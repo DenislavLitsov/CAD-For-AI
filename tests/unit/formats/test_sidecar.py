@@ -58,9 +58,15 @@ def test_rle_round_trip_and_broken_runs() -> None:
 
 
 def test_units_precedence(ws: object) -> None:
-    """units= > the file's declared unit > the record's unit > settings.unitless_files (assumed)."""
+    """units= > the file's declared unit > the record's unit > settings.unitless_files (assumed); units= that replaces
+    a declared unit names it in `overrides` (warn_assumed then warns W_UNITS_ASSUMED); a record that no longer matches
+    the file (record_ok false) is not used and is named in `stale`."""
     rec = {"units": "in"}
-    assert sidecar.resolve_units("cm", declared="m", record=rec) == sidecar.Units("cm", 10.0, "param")
+    got = sidecar.resolve_units("cm", declared="m", record=rec)
+    assert got == sidecar.Units("cm", 10.0, "param", overrides="m")
+    assert sidecar.resolve_units("mm", declared="mm").overrides is None
+    stale = sidecar.resolve_units(None, record=rec, record_ok=False)
+    assert (stale.unit, stale.source, stale.assumed, stale.stale) == ("mm", "assumed", True, "in")
     assert sidecar.resolve_units(None, declared="m", declared_source="gltf_metres", record=rec).scale == 1000.0
     got = sidecar.resolve_units(None, record=rec)
     assert (got.unit, got.scale, got.source, got.assumed) == ("in", 25.4, "sidecar", False)

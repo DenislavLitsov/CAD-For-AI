@@ -4,7 +4,9 @@ The format comes from format= or the path's extension; writers are registered wi
 B-rep written to a mesh format is tessellated at tol_mm / angle_deg (method tess, accuracy.abs_mm = the chord
 tolerance used); a sheet-metal B-rep writes its thickened solid unless sheet="shell"; an assembly written to a
 single-mesh format is merged at its home pose. Names, tags and intents persist: inside 3MF and glTF, as XCAF face
-names plus a sidecar for STEP, and in a sidecar <file>.cadforai.json for the other formats (sidecar=false skips it).
+names plus a sidecar for STEP, and in a sidecar <file>.cadforai.json for the other formats (sidecar=false skips it
+and deletes the sidecar an earlier write left next to the file: it would describe the old content). format= that
+contradicts the extension warns W_IO_FORMAT_MISMATCH (readers pick the format by extension).
 """
 
 from __future__ import annotations
@@ -13,13 +15,21 @@ from pathlib import Path
 from typing import Any, Literal
 
 from cad_for_ai.core.ctx import Ctx
-from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.errors import CadError, register_error
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Angle, FileOut, ModelRef, PosLength
 from cad_for_ai.lib.formats import dxf, meshfmt, pointcloud, scad, step, svg, threemf  # noqa: F401 - writers
+from cad_for_ai.lib.formats import sidecar as records
 
 __all__ = ["write"]
+
+register_error(
+    "W_IO_FORMAT_MISMATCH",
+    exit=0,
+    fix="name the file with the extension of its format (io.read picks the format by extension)",
+    doc="io.write format= contradicts the file extension",
+)
 
 _MESH_FORMATS_FIX = "write meshes as stl, 3mf, obj, ply, off or glb; B-reps as step, iges or brep; 2D as dxf or svg"
 
@@ -31,8 +41,34 @@ def _target(ctx: Ctx, path: str) -> tuple[Path, str]:
     except NotImplementedError:
         target = Path(path).resolve()
         return target, target.as_posix()
-    target = Path(ws.path_in(path))
+    try:
+        target = Path(ws.path_in(path))
+    except CadError as exc:
+        if exc.code != "E_PATH_OUTSIDE":
+            raise
+        inside = f"out/{Path(path).name or 'model'}"
+        raise CadError(
+            "E_PATH_OUTSIDE",
+            f"{Path(path).as_posix()} lies outside the workspace; io.write writes inside it only",
+            f"write inside the workspace, e.g. path={inside}",
+            param="path",
+            retry={"path": inside},
+        ) from exc
     return target, ws.rel(target)
+
+
+def _warn_mismatch(ctx: Ctx, spec: Any, target: Path, format: str | None) -> None:
+    """W_IO_FORMAT_MISMATCH when format= names another format than the file's extension."""
+    suffix = target.suffix.lower()
+    if not format or not suffix or suffix in tuple(spec.exts):
+        return
+    ctx.warn(
+        "W_IO_FORMAT_MISMATCH",
+        f"wrote {spec.fmt} into {target.name}: io.read takes {suffix} files as another format (pass format="
+        f"{spec.fmt} when reading it, or name it {target.stem}{spec.exts[0]})",
+        format=spec.fmt,
+        extension=suffix,
+    )
 
 
 def _shell_surface(model: Any, tol_mm: float, angle_deg: float) -> Any:
@@ -45,6 +81,10 @@ def _accepted(ctx: Ctx, model: Any, spec: Any, tol_mm: float, angle_deg: float, 
     kind = model.kind
     exact = {"mesh": "exact_mesh", "surface": "exact_mesh", "pointcloud": "exact_mesh", "brep": "exact_brep"}
     if kind in spec.accepts:
+        if kind == "asm" and "brep" not in spec.accepts and meshfmt.asm_has_brep(model):
+            return model, "tess", {"abs_mm": float(tol_mm)}  # the writer tessellates the B-rep parts (3MF)
+        if kind == "asm":
+            return model, "exact_brep" if meshfmt.asm_has_brep(model) else "exact_mesh", {"rel": 1e-9}
         return model, exact.get(kind, "analytic"), {"rel": 1e-9}
     if kind == "brep" and ("mesh" in spec.accepts or "surface" in spec.accepts):
         from cad_for_ai.kernel.convert import to_mesh
@@ -59,6 +99,9 @@ def _accepted(ctx: Ctx, model: Any, spec: Any, tol_mm: float, angle_deg: float, 
     if kind == "asm" and ("mesh" in spec.accepts or "brep" in spec.accepts):
         target = "mesh" if "mesh" in spec.accepts else "brep"
         merged = meshfmt.convert_kind(model, target, ctx=ctx, tol_mm=tol_mm, angle_deg=angle_deg)
+        if target == "mesh" and meshfmt.asm_has_brep(model):
+            tess = getattr(merged.provenance, "tess", None) or {}
+            return merged, "tess", {"abs_mm": float(tess.get("tol_mm", tol_mm))}
         return merged, exact.get(target, "exact_mesh"), {"rel": 1e-9}
     if kind in ("sketch", "flat") and ({"sketch", "flat"} & set(spec.accepts)):
         other = "flat" if kind == "sketch" else "sketch"
@@ -133,12 +176,13 @@ def write(
         tol_mm: B-rep tessellation chord.
         angle_deg: B-rep tessellation angle.
         binary: binary STL/PLY.
-        layers: DXF/SVG layer renames.
+        layers: DXF/SVG {old: new}; "" drops.
         sidecar: write <file>.cadforai.json.
         sheet: sheet parts: solid or shell.
     """
     target, rel = _target(ctx, path)
     spec = meshfmt.find_extension("writer", format, target)
+    _warn_mismatch(ctx, spec, target, format)
     loaded = ctx.load(model)
     if units not in ("mm",) and spec.fmt in ("glb", "gltf"):
         ctx.warn("W_ATTRIBUTES_LOST", f"glTF is always in metres; units={units} was not applied", lost=["units"])
@@ -158,6 +202,7 @@ def write(
     )
     out = dict(out or {})
     side = out.get("sidecar")
+    removed = records.remove_stale_record(target) if side is None else None
     side_rel = None
     files = {"out": rel}
     if side:
@@ -190,4 +235,6 @@ def write(
         parts.append(f"{data['tris']} tris")
     if method == "tess":
         parts.append(f"tessellated at {accuracy.get('abs_mm', tol_mm):g} mm")
+    if removed is not None:
+        parts.append(f"removed the old {removed.name}")
     return Result(data=data, files=files, method=method, accuracy=accuracy, summary=", ".join(parts))

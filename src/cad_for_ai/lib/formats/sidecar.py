@@ -52,21 +52,53 @@ __all__ = [
     "file_sha256",
     "labels_from_record",
     "read_record_file",
+    "record_unit",
     "rematch_names",
+    "remove_stale_record",
     "resolve_units",
     "rle_decode",
     "rle_encode",
     "sidecar_path",
     "triangle_fingerprints",
     "triangle_record",
+    "warn_assumed",
     "workspace_of",
     "write_record_file",
 ]
 
 RECORD_VERSION = 1
 SIDECAR_SUFFIX = ".cadforai.json"
-# Millimetres per unit (2.7: everything inside is mm).
-UNIT_MM: dict[str, float] = {"um": 0.001, "mm": 1.0, "cm": 10.0, "m": 1000.0, "in": 25.4, "ft": 304.8}
+# Millimetres per unit (2.7: everything inside is mm): the units= values (mm cm m in ft) and every length unit a file
+# can declare (DXF $INSUNITS, IGES unit flags, STEP header units, SVG px and pt).
+UNIT_MM: dict[str, float] = {
+    "angstrom": 1e-7,
+    "nm": 1e-6,
+    "uin": 2.54e-5,
+    "um": 0.001,
+    "mil": 0.0254,
+    "px": 25.4 / 96.0,
+    "pt": 25.4 / 72.0,
+    "pica": 25.4 / 6.0,
+    "mm": 1.0,
+    "cm": 10.0,
+    "in": 25.4,
+    "dm": 100.0,
+    "ft": 304.8,
+    "us_in": 25400.0 / 999.998,
+    "us_ft": 304800.0 / 999.998,
+    "yd": 914.4,
+    "us_yd": 914400.0 / 999.998,
+    "m": 1000.0,
+    "dam": 1e4,
+    "hm": 1e5,
+    "km": 1e6,
+    "mi": 1609344.0,
+    "us_mi": 1609344000.0 / 999.998,
+    "gigametre": 1e12,
+    "au": 1.495978707e14,
+    "light_year": 9.4607304725808e18,
+    "parsec": 3.0856775814913673e19,
+}
 # Face fingerprints stored per record (re-matching builds an old x new cost matrix in Python).
 MAX_FINGERPRINTS = 400
 _WORD_RE = re.compile(r"[a-z][a-z0-9_]*")
@@ -79,13 +111,25 @@ _GENERATED_READ = re.compile(r"read\d+")
 @dataclass(frozen=True)
 class Units:
     """How the coordinates of a file were read: their unit, the factor to mm, where the unit came from (param,
-    3mf_unit, step_header, dxf_insunits, svg_viewbox, gltf_metres, sidecar, embedded, native, assumed) and whether it
-    was assumed (W_UNITS_ASSUMED)."""
+    3mf_unit, step_header, iges_header, dxf_insunits, svg_viewbox, gltf_metres, sidecar, embedded, native, assumed)
+    and whether it was assumed (W_UNITS_ASSUMED). `overrides`: the unit the file (or its record) names that units=
+    replaced; `stale`: the unit of a record that no longer matches the file (not used)."""
 
     unit: str
     scale: float
     source: str
     assumed: bool = False
+    overrides: str | None = None
+    stale: str | None = None
+    over_scale: float | None = None  # mm per unit the file declares, when it is not UNIT_MM[overrides] (SVG)
+
+
+def record_unit(record: Mapping[str, Any] | None) -> str | None:
+    """The unit a record names, or None."""
+    if record is None:
+        return None
+    unit = record.get("units")
+    return str(unit) if isinstance(unit, str) and unit in UNIT_MM else None
 
 
 def resolve_units(
@@ -95,20 +139,28 @@ def resolve_units(
     declared_source: str = "native",
     record: Mapping[str, Any] | None = None,
     record_source: str = "sidecar",
+    record_ok: bool = True,
+    default: str | None = None,
     ctx: Ctx | None = None,
 ) -> Units:
-    """The units of a file (2.7): units= wins; then the unit the file declares; then the unit its record names; else
-    settings.unitless_files (mm by default) as an assumption (the caller warns W_UNITS_ASSUMED)."""
+    """The units of a file (2.7): units= wins (`overrides` names the unit the file or its record declares when it
+    differs); then the unit the file declares; then the unit its record names, when the record still matches the
+    file (record_ok); else `default` or settings.unitless_files (mm by default) as an assumption. warn_assumed
+    warns for an assumption and for an override."""
+    rec = record_unit(record)
     if param:
-        return Units(param, _scale(param), "param")
+        known = declared or (rec if record_ok else None)
+        over = known if known is not None and _scale(known) != _scale(param) else None
+        return Units(param, _scale(param), "param", overrides=over)
     if declared:
         return Units(declared, _scale(declared), declared_source)
-    if record is not None and isinstance(record.get("units"), str) and record["units"] in UNIT_MM:
-        return Units(str(record["units"]), _scale(str(record["units"])), record_source)
-    unit = str(getattr(getattr(ctx, "settings", None), "unitless_files", "mm") or "mm")
+    if rec is not None and record_ok:
+        return Units(rec, _scale(rec), record_source)
+    unit = default or str(getattr(getattr(ctx, "settings", None), "unitless_files", "mm") or "mm")
     if unit not in UNIT_MM:
         unit = "mm"
-    return Units(unit, _scale(unit), "assumed", True)
+    stale = rec if rec is not None and not record_ok else None
+    return Units(unit, _scale(unit), "assumed", True, stale=stale)
 
 
 def _scale(unit: str) -> float:
@@ -124,12 +176,26 @@ def _scale(unit: str) -> float:
         ) from None
 
 
-def warn_assumed(ctx: Ctx | None, name: str, units: Units) -> None:
-    """W_UNITS_ASSUMED (trust-critical) for a file read in an assumed unit."""
-    if ctx is not None and units.assumed:
+def warn_assumed(ctx: Ctx | None, name: str, units: Units, *, what: str = "") -> None:
+    """W_UNITS_ASSUMED (trust-critical) for a file read in an assumed unit, and for units= replacing the unit the
+    file or its record declares (an agent passing units=mm to every read must see that it rescaled the file)."""
+    if ctx is None:
+        return
+    if units.overrides is not None:
+        factor = units.scale / (units.over_scale or UNIT_MM.get(units.overrides, units.scale))
         ctx.warn(
             "W_UNITS_ASSUMED",
-            f"{name} has no units: read as {units.unit} (pass units=, or set settings.unitless_files)",
+            f"{name}: units={units.unit} overrides the unit the file declares ({units.overrides}): coordinates scaled "
+            f"x{factor:.6g} against the file's own unit (omit units= to use it)",
+            units=units.unit,
+            declared=units.overrides,
+        )
+    elif units.assumed:
+        stale = f"; its sidecar (unit {units.stale}) no longer matches the file and was not used" if units.stale else ""
+        hint = what or "pass units=, or set settings.unitless_files"
+        ctx.warn(
+            "W_UNITS_ASSUMED",
+            f"{name} has no units: read as {units.unit}{stale} ({hint})",
             units=units.unit,
         )
 
@@ -246,6 +312,20 @@ def sidecar_path(path: Path | str) -> Path:
     """<file>.cadforai.json next to a file."""
     p = Path(path)
     return p.with_name(p.name + SIDECAR_SUFFIX)
+
+
+def remove_stale_record(path: Path | str) -> Path | None:
+    """Delete the record next to a file that was just rewritten without one (io.write sidecar=false): it describes
+    the previous content and would otherwise set names and units on the next read. Only a record (a JSON object
+    with "cadforai": 1) is deleted; returns its path, or None when there was none."""
+    side = sidecar_path(path)
+    try:
+        if loads(side.read_bytes()) is None:
+            return None
+        side.unlink()
+    except OSError:
+        return None
+    return side
 
 
 def dumps(record: Mapping[str, Any]) -> str:
@@ -391,10 +471,13 @@ def triangle_record(
     return record
 
 
-def labels_from_record(record: Mapping[str, Any], corners: np.ndarray) -> tuple[np.ndarray, NameTable] | None:
+def labels_from_record(
+    record: Mapping[str, Any], corners: np.ndarray, *, canonical: tuple[np.ndarray, str] | None = None
+) -> tuple[np.ndarray, NameTable] | None:
     """(labels in file order, name table) when the record's digest matches these triangles (m, 3, 3, file units),
-    else None (the file changed after it was written, or the record is broken)."""
-    order, digest = canonical_triangles(corners)
+    else None (the file changed after it was written, or the record is broken). `canonical`: canonical_triangles of
+    the corners when the caller has them already."""
+    order, digest = canonical if canonical is not None else canonical_triangles(corners)
     if record.get("digest") != digest:
         return None
     canonical = rle_decode(record.get("labels") or [], len(order))

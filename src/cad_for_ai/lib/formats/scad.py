@@ -4,6 +4,7 @@
 OpenSCAD sources are unitless and read as mm (2.7); units= scales them. -D values: numbers as written, booleans as
 true/false, strings as OpenSCAD string literals. Builds without 3MF export (no lib3mf) are retried once with an STL
 output. Exit codes and quirks are data (data/tools/openscad.json). Without OpenSCAD the read raises E_TOOL_MISSING.
+The files a source includes, uses or imports are cache dependencies of the read (source_files).
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ if TYPE_CHECKING:
     from cad_for_ai.core.ctx import Ctx
     from cad_for_ai.kernel.model import Model
 
-__all__ = ["OpenScad", "read_scad", "scad_value"]
+__all__ = ["OpenScad", "read_scad", "scad_value", "source_files"]
 
 _NAME_RE = re.compile(r"[A-Za-z_$][A-Za-z0-9_]*")
 _DEFAULT_TIMEOUT_S = 600.0
@@ -106,11 +107,13 @@ def read_scad(path: Path, *, units: str | None = None, ctx: Ctx | None = None, *
     """Render a .scad source with OpenSCAD (tool:openscad) and read the result; opts params = -D definitions."""
     from cad_for_ai.core.ctx import Ctx as _Ctx
     from cad_for_ai.lib.formats import threemf
+    from cad_for_ai.lib.formats.meshfmt import record_files
 
     path = Path(path)
     params = _check_params(dict(opts.get("params") or {}))
     run_ctx = ctx if ctx is not None else _Ctx(op="io.read")
     run_ctx.require("tool:openscad")
+    record_files(ctx, source_files(path))  # include/use/import files: editing one re-runs io.read (4.12)
     adapter = OpenScad()
     remaining = run_ctx.remaining_s() if hasattr(run_ctx, "remaining_s") else None
     timeout = float(remaining) if remaining else _DEFAULT_TIMEOUT_S
@@ -141,3 +144,34 @@ def read_scad(path: Path, *, units: str | None = None, ctx: Ctx | None = None, *
 
 def _pass(opts: Mapping[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in opts.items() if k in ("feature", "as_kind", "heal")}
+
+
+_INCLUDE_RE = re.compile(r"^\s*(?:include|use)\s*<([^>]+)>", re.MULTILINE)
+_FILE_ARG_RE = re.compile(r"\b(?:import|surface)\s*\(\s*(?:file\s*=\s*)?\"((?:[^\"\\]|\\.)*)\"")
+_MAX_SOURCES = 256
+
+
+def source_files(path: Path) -> list[Path]:
+    """The files an OpenSCAD source reads besides itself, found next to the file that names them: include <...> and
+    use <...> (followed recursively) and the file arguments of import() and surface(). Library folders (OPENSCADPATH)
+    are not searched; comments are not parsed, so a commented-out include may be listed (harmless: a dependency)."""
+    seen: set[Path] = set()
+    out: list[Path] = []
+    todo = [Path(path)]
+    while todo and len(out) < _MAX_SOURCES:
+        src = todo.pop()
+        try:
+            text = src.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        found = [(m.group(1), True) for m in _INCLUDE_RE.finditer(text)]
+        found += [(m.group(1), False) for m in _FILE_ARG_RE.finditer(text)]
+        for name, follow in found:
+            target = (src.parent / name.strip()).resolve()
+            if target in seen or not target.is_file():
+                continue
+            seen.add(target)
+            out.append(target)
+            if follow:
+                todo.append(target)
+    return out

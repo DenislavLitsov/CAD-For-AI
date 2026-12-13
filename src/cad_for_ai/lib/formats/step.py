@@ -8,9 +8,10 @@ Units come from the file header (OCCT converts to mm; FileUnits names the header
 brep, an assembly (or several free shapes) an asm whose parts are the referred shapes placed by their locations.
 Colours of shapes and faces go to meta.colors.
 
-IGES: IGESControl_Reader (faces sewn into a solid when they close) and IGESControl_Writer (faces mode, unit from
-units=). BREP: BRepTools.Read_s and the canonical BREP text of the kernel; BREP has no units (mm assumed unless the
-sidecar or units= says otherwise).
+IGES: IGESControl_Reader (the unit from OCCT's global section; faces sewn into a solid when they close, at 1e-5 of the
+size) and IGESControl_Writer (BRep mode: solids stay solids; unit from units=). BREP: BRepTools.Read_s and the
+canonical BREP text of the kernel; BREP has no units (mm assumed unless the sidecar or units= says otherwise). A
+B-rep file without a closed solid warns W_NOT_SOLID; units= replacing the unit a file declares warns W_UNITS_ASSUMED.
 
 Every file gets a sidecar <file>.cadforai.json (units, the file's sha256 as digest, names, face fingerprints, tags,
 intents); a digest match restores tags and intents, a mismatch re-matches names by fingerprint (W_REF_UNSTABLE).
@@ -19,6 +20,7 @@ OCCT's static parameters are process-wide: every read and write sets them under 
 
 from __future__ import annotations
 
+import contextlib
 import math
 import re
 import threading
@@ -57,23 +59,55 @@ __all__ = [
 _LOCK = threading.RLock()
 _INIT: dict[str, bool] = {}
 _LOAD_FIX = "check that the file is a complete STEP (ISO 10303-21), IGES or BREP file"
-# STEP header units (FileUnits names) -> our unit names
+# STEP header units (FileUnits names: SI prefixes + metre, or conversion-based unit names) -> our unit names
 STEP_UNITS: dict[str, str] = {
+    "nanometre": "nm",
+    "nanometer": "nm",
+    "micrometre": "um",
+    "micrometer": "um",
+    "micron": "um",
     "millimetre": "mm",
     "millimeter": "mm",
     "mm": "mm",
     "centimetre": "cm",
     "centimeter": "cm",
+    "decimetre": "dm",
+    "decimeter": "dm",
     "metre": "m",
     "meter": "m",
+    "decametre": "dam",
+    "decameter": "dam",
+    "hectometre": "hm",
+    "hectometer": "hm",
+    "kilometre": "km",
+    "kilometer": "km",
+    "microinch": "uin",
+    "mil": "mil",
+    "thou": "mil",
     "inch": "in",
     "foot": "ft",
-    "micrometre": "um",
-    "micron": "um",
+    "feet": "ft",
+    "yard": "yd",
+    "mile": "mi",
 }
 _STEP_WRITE_UNIT = {"mm": "MM", "cm": "CM", "m": "M", "in": "INCH", "ft": "FT", "um": "UM"}
 _IGES_WRITE_UNIT = {"mm": "MM", "cm": "CM", "m": "M", "in": "IN", "ft": "FT", "um": "UM"}
-_IGES_UNIT_FLAGS = {1: "in", 2: "mm", 4: "ft", 6: "m", 8: "um", 10: "cm"}
+# IGES 5.3 global parameter 14 (unit flag); flag 3 names the unit in parameter 15
+_IGES_UNIT_FLAGS = {1: "in", 2: "mm", 4: "ft", 5: "mi", 6: "m", 7: "km", 8: "mil", 9: "um", 10: "cm", 11: "uin"}
+_IGES_UNIT_NAMES = {
+    "IN": "in",
+    "INCH": "in",
+    "MM": "mm",
+    "FT": "ft",
+    "MI": "mi",
+    "M": "m",
+    "KM": "km",
+    "MIL": "mil",
+    "UM": "um",
+    "MICRON": "um",
+    "CM": "cm",
+    "UIN": "uin",
+}
 _TAG_RE = re.compile(r"[^a-z0-9_]")
 
 
@@ -111,7 +145,8 @@ def _init(kind: str) -> None:
 
 class _Statics:
     """Set OCCT static parameters for one read or write and restore them afterwards (under _LOCK); OCCT's message
-    printers are silenced meanwhile."""
+    printers are detached from the default messenger meanwhile (failures included: a malformed file must not print
+    on stdout either)."""
 
     def __init__(self, values: Mapping[str, Any]) -> None:
         self.values = dict(values)
@@ -122,11 +157,14 @@ class _Statics:
         from OCP.Message import Message, Message_Gravity
 
         _LOCK.acquire()
-        # OCCT prints transfer statistics on file descriptor 1; ops never write to stdout (section 5.1)
+        # OCCT prints transfer statistics and parse errors on file descriptor 1; ops never write to stdout (5.1)
         self.printers = []
-        for printer in Message.DefaultMessenger_s().Printers():
+        messenger = Message.DefaultMessenger_s()
+        for printer in list(messenger.Printers()):
             self.printers.append((printer, printer.GetTraceLevel()))
             printer.SetTraceLevel(Message_Gravity.Message_Fail)
+            with contextlib.suppress(Exception):
+                messenger.RemovePrinter(printer)
         for key, value in self.values.items():
             if not Interface_Static.IsPresent_s(key):
                 continue
@@ -139,6 +177,7 @@ class _Statics:
 
     def __exit__(self, *exc: object) -> None:
         from OCP.Interface import Interface_Static
+        from OCP.Message import Message
 
         try:
             for key, (is_int, value) in self.saved.items():
@@ -146,8 +185,13 @@ class _Statics:
                     Interface_Static.SetIVal_s(key, int(value))
                 else:
                     Interface_Static.SetCVal_s(key, str(value))
+            messenger = Message.DefaultMessenger_s()
+            attached = list(messenger.Printers())
             for printer, level in self.printers:
                 printer.SetTraceLevel(level)
+                if not any(p is printer for p in attached):
+                    with contextlib.suppress(Exception):
+                        messenger.AddPrinter(printer)
         finally:
             _LOCK.release()
 
@@ -338,12 +382,13 @@ def _rematch_brep(model: Model, record: Mapping[str, Any], *, feature: str, ctx:
     return model.evolve(names=NameTable(table))
 
 
-def _meta(fmt: str, path: Path, u: sidecar.Units, how: str, **extra: Any) -> dict[str, Any]:
+def _meta(fmt: str, path: Path, u: sidecar.Units, how: str, *, unknown: bool = False, **extra: Any) -> dict[str, Any]:
+    """meta of an imported B-rep; unknown: OCCT converted a unit outside the tables (scale_applied not known)."""
     return {
         "format": fmt,
         "source": sidecar.display_name(path),
         "units_source": u.source,
-        "scale_applied": float(u.scale),
+        "scale_applied": None if unknown else float(u.scale),
         "restored": how,
         **{k: v for k, v in extra.items() if v is not None},
     }
@@ -405,11 +450,13 @@ def _named_shape(st: Any, ct: Any, label: Any, feature: str) -> tuple[BrepModel,
         if hexcol:
             colours[idx] = hexcol
     model = _model_from(shape, names, feature)
-    tags: dict[str, str] = {}
+    members: dict[str, list[str]] = {}
     for idx, text in sorted(foreign.items()):
-        tag = _tag_name(text)
-        if tag not in tags:
-            tags[tag] = model.names.name(idx) or ""
+        nm = model.names.name(idx)
+        if nm and nm not in members.setdefault(_tag_name(text), []):
+            members[_tag_name(text)].append(nm)
+    # a tag is an entity set (2.6): a name carried by several faces selects all of them ("a+b")
+    tags = {tag: "+".join(faces) for tag, faces in members.items() if faces}
     face_colours = {model.names.name(i) or f"face:{i}": c for i, c in colours.items()}
     whole = _colour_hex(ct, shape)
     if whole:
@@ -417,7 +464,9 @@ def _named_shape(st: Any, ct: Any, label: Any, feature: str) -> tuple[BrepModel,
     return model, len(names), tags, face_colours
 
 
-def _step_unit(reader_: Any) -> str | None:
+def _step_unit(reader_: Any) -> tuple[str | None, str | None]:
+    """(our name of the file's length unit, the header's own name) from FileUnits; (None, name) for a unit outside
+    STEP_UNITS, (None, None) when the header names none."""
     from OCP.collections import Sequence_TCollection_AsciiString
 
     lengths = Sequence_TCollection_AsciiString()
@@ -426,12 +475,15 @@ def _step_unit(reader_: Any) -> str | None:
     try:
         reader_.FileUnits(lengths, angles, solids)
     except Exception:  # noqa: BLE001 - an unreadable header leaves the default
-        return None
+        return None, None
+    raw = None
     for i in range(1, lengths.Length() + 1):
-        unit = STEP_UNITS.get(lengths.Value(i).ToCString().strip().lower())
+        text = lengths.Value(i).ToCString().strip()
+        unit = STEP_UNITS.get(text.lower())
         if unit is not None:
-            return unit
-    return None
+            return unit, text
+        raw = raw or text or None
+    return None, raw
 
 
 @reader("step", exts=(".step", ".stp"), produces=("brep", "asm"), units="file")
@@ -456,7 +508,7 @@ def read_step(path: Path, *, units: str | None = None, ctx: Ctx | None = None, *
         rd.SetColorMode(True)
         if rd.ReadFile(str(path)) != IFSelect_RetDone:
             raise CadError("E_MODEL_LOAD", f"{name} is not a readable STEP file", _LOAD_FIX)
-        header_unit = _step_unit(rd.ChangeReader())
+        header_unit, header_raw = _step_unit(rd.ChangeReader())
         doc = TDocStd_Document(TCollection_ExtendedString("XmlOcaf"))
         if not rd.Transfer(doc):
             raise CadError("E_MODEL_LOAD", f"{name}: STEP transfer failed", _LOAD_FIX)
@@ -469,15 +521,36 @@ def read_step(path: Path, *, units: str | None = None, ctx: Ctx | None = None, *
         raise CadError("E_MODEL_LOAD", f"{name} holds no shapes", _LOAD_FIX)
     record = sidecar.read_record_file(path)
     _record_dep(ctx, path)
-    u = sidecar.resolve_units(units, declared=header_unit or "mm", declared_source="step_header", ctx=ctx)
-    factor = u.scale / sidecar.UNIT_MM[header_unit or "mm"] if units else 1.0
+    unknown = header_unit is None and header_raw is not None
+    if unknown:  # OCCT converted the geometry to mm, but the factor it used is not known here
+        u = sidecar.Units("mm", 1.0, "step_header")
+        factor = 1.0
+        if ctx is not None:
+            ignored = f"; units={units} was not applied" if units else ""
+            ctx.warn(
+                "W_UNITS_ASSUMED",
+                f"{name}: header unit {header_raw!r} is not in the unit table; the geometry is OCCT's conversion to "
+                f"mm and scale_applied is not known{ignored}",
+                units="mm",
+                declared=header_raw,
+            )
+    else:
+        u = sidecar.resolve_units(units, declared=header_unit or "mm", declared_source="step_header", ctx=ctx)
+        sidecar.warn_assumed(ctx, name, u)
+        factor = u.scale / sidecar.UNIT_MM[header_unit or "mm"] if units else 1.0
     as_kind = str(opts.get("as_kind", "auto"))
     assembly = len(labels) > 1 or st.IsAssembly_s(labels[0])
+    flat = None
+    if assembly and as_kind != "asm":
+        flat = _flatten_labels(st, ct, labels, np.eye(4), feature)
+        if len(flat) == 1 and np.allclose(flat[0][2], np.eye(4), atol=1e-12):
+            labels = [flat[0][3]]  # a one-part assembly at the origin reads as that part (a brep)
+            assembly = False
     if assembly and as_kind != "brep":
-        return _step_asm(st, ct, labels, path, u, factor, record, feature, ctx)
+        return _step_asm(st, ct, labels, path, u, factor, record, feature, ctx, flat=flat, unknown=unknown)
     if assembly:
-        parts = _flatten_labels(st, ct, labels, np.eye(4), feature)
-        shape = asm_compound_shapes([(m.shape, place) for _n, m, place in parts])
+        parts = flat if flat is not None else _flatten_labels(st, ct, labels, np.eye(4), feature)
+        shape = asm_compound_shapes([(m.shape, place) for _n, m, place, _lab in parts])
         model = _model_from(_scaled(shape, factor), {}, feature)
         how = "none"
         tags: dict[str, str] = {}
@@ -487,13 +560,28 @@ def read_step(path: Path, *, units: str | None = None, ctx: Ctx | None = None, *
         if factor != 1.0:
             model = model.evolve(shape=_scaled(model.shape, factor))  # type: ignore[assignment]
         how = "embedded" if restored else "none"
-        top_name = _label_name(labels[0])
-        if top_name:
-            colours = dict(colours)
-    meta = _meta("step", path, u, how, colors=colours or None, product=_label_name(labels[0]))
+    meta = _meta("step", path, u, how, colors=colours or None, product=_label_name(labels[0]), unknown=unknown)
     model = model.evolve(meta=meta, tags=tags, provenance=_provenance("step", u, path))  # type: ignore[assignment]
     model, how = _finish(model, path, record, how_names=how, feature=feature, ctx=ctx)
+    _warn_not_solid(model, ctx, name)
     return model.evolve(meta={**meta, "restored": how})
+
+
+def _warn_not_solid(model: Model, ctx: Ctx | None, name: str) -> None:
+    """W_NOT_SOLID when a B-rep file holds faces but no closed solid (measure.volume and friends would fail)."""
+    from OCP.TopAbs import TopAbs_SOLID
+    from OCP.TopExp import TopExp_Explorer
+
+    if ctx is None or model.kind != "brep":
+        return
+    shape = model.shape  # type: ignore[attr-defined]
+    if TopExp_Explorer(shape, TopAbs_SOLID).More() or not _faces_of(shape).Extent():
+        return
+    ctx.warn(
+        "W_NOT_SOLID",
+        f"{name}: {_faces_of(shape).Extent()} faces that do not close into a solid; read as open faces",
+        reason="open faces",
+    )
 
 
 def _provenance(fmt: str, u: sidecar.Units, path: Path) -> Any:
@@ -510,14 +598,15 @@ def _record_dep(ctx: Ctx | None, path: Path) -> None:
 
 def _flatten_labels(
     st: Any, ct: Any, labels: list[Any], m4: np.ndarray, feature: str, depth: int = 0
-) -> list[tuple[str, BrepModel, np.ndarray]]:
-    """(part name, model of the referred shape, placement) of every simple shape under the labels."""
+) -> list[tuple[str, BrepModel, np.ndarray, Any]]:
+    """(part name, model of the referred shape, placement, the referred label) of every simple shape under the
+    labels."""
     if depth > 32:
         raise CadError("E_MODEL_LOAD", "STEP assembly nests deeper than 32 levels", _LOAD_FIX)
     from OCP.collections import Sequence_TDF_Label
     from OCP.TDF import TDF_Label
 
-    out: list[tuple[str, BrepModel, np.ndarray]] = []
+    out: list[tuple[str, BrepModel, np.ndarray, Any]] = []
     for label in labels:
         place = m4
         target = label
@@ -538,7 +627,7 @@ def _flatten_labels(
         model, _n, _tags, _col = _named_shape(st, ct, target, feature)
         instance = _label_name(label) if target is not label else None
         pname = instance or _label_name(target) or "part"
-        out.append((pname, model, place))
+        out.append((pname, model, place, target))
     return out
 
 
@@ -552,31 +641,36 @@ def _step_asm(
     record: Mapping[str, Any] | None,
     feature: str,
     ctx: Ctx | None,
+    *,
+    flat: list[tuple[str, BrepModel, np.ndarray, Any]] | None = None,
+    unknown: bool = False,
 ) -> Model:
     from cad_for_ai.kernel.asm import AsmModel, PartRef
 
     ws = sidecar.workspace_of(ctx)
-    flat = _flatten_labels(st, ct, labels, np.eye(4), feature)
+    if flat is None:
+        flat = _flatten_labels(st, ct, labels, np.eye(4), feature)
     taken: set[str] = set()
     parts: dict[str, PartRef] = {}
     placements: dict[str, np.ndarray] = {}
     models: dict[str, Model] = {}
     named = 0
-    for pname, model, place in flat:
+    for pname, model, place, _label in flat:
         part = _part_name(pname, taken)
         if factor != 1.0:
             model = model.evolve(shape=_scaled(model.shape, factor))  # type: ignore[assignment]
             place = np.array(place)
             place[:3, 3] *= factor
         named += sum(1 for _, nm in model.names.items() if not nm.startswith(f"{feature}.f"))
-        model = model.evolve(meta=_meta("step", path, u, "embedded" if named else "none"))  # type: ignore[assignment]
+        part_meta = _meta("step", path, u, "embedded" if named else "none", unknown=unknown)
+        model = model.evolve(meta=part_meta)  # type: ignore[assignment]
         h = model.version_hash()
         if ws is not None:
             ws.store_object(model)
         parts[part] = PartRef(hash=h, source=part)
         placements[part] = place
         models[part] = model
-    meta = _meta("step", path, u, "embedded" if named else "none")
+    meta = _meta("step", path, u, "embedded" if named else "none", unknown=unknown)
     asm = AsmModel(parts=parts, placements=placements, meta=meta, provenance=_provenance("step", u, path))
     asm.with_parts(models)
     out, how = _finish(asm, path, record, how_names=meta["restored"], feature=feature, ctx=ctx)
@@ -644,12 +738,29 @@ def _shape_for(model: Model, sheet: str) -> Any:
     return model.shape if sheet == "shell" else model.solid()  # type: ignore[attr-defined]
 
 
+def _unlocated(shape: Any) -> Any:
+    """XCAF writes a shape whose own location is not the identity as an assembly instance (a COMPOUND product and a
+    NEXT_ASSEMBLY_USAGE_OCCURRENCE), so a located sphere would read back as an assembly of one part: such a shape is
+    wrapped in a compound with the identity location (its faces keep their placement)."""
+    if shape.Location().IsIdentity():
+        return shape
+    from OCP.BRep import BRep_Builder
+    from OCP.TopoDS import TopoDS_Compound
+
+    builder = BRep_Builder()
+    comp = TopoDS_Compound()
+    builder.MakeCompound(comp)
+    builder.Add(comp, shape)
+    return comp
+
+
 def _add_named(st: Any, shape: Any, model: Model, name: str) -> Any:
     """An XCAF label for `shape` with sub-shape labels carrying the face names of `model` (faces of solid() that are
     the model's own faces; a thickened sheet's new faces keep no name)."""
     from OCP.TCollection import TCollection_ExtendedString
     from OCP.TDataStd import TDataStd_Name
 
+    shape = _unlocated(shape)
     label = st.AddShape(shape, False, False)
     TDataStd_Name.Set_s(label, TCollection_ExtendedString(name))
     fmap = _faces_of(shape)
@@ -741,13 +852,17 @@ def info_step(path: Path) -> dict[str, Any]:
     text = head.decode("latin-1")
     schema = re.search(r"FILE_SCHEMA\s*\(\s*\(\s*'([^']+)'", text)
     unit = None
+    prefixes = {"NANO": "nm", "MICRO": "um", "MILLI": "mm", "CENTI": "cm", "DECI": "dm", "DECA": "dam"}
+    prefixes.update({"HECTO": "hm", "KILO": "km"})
     for m in re.finditer(r"SI_UNIT\s*\(\s*\.(\w+)\.\s*,\s*\.METRE\.\s*\)", text):
-        unit = {"MILLI": "mm", "CENTI": "cm", "MICRO": "um"}.get(m.group(1), unit)
+        unit = prefixes.get(m.group(1), unit)
     if re.search(r"SI_UNIT\s*\(\s*\$\s*,\s*\.METRE\.\s*\)", text):
         unit = unit or "m"
-    conv = re.search(r"CONVERSION_BASED_UNIT\s*\(\s*'([^']+)'", text)
-    if conv and STEP_UNITS.get(conv.group(1).strip().lower()) in ("in", "ft"):
-        unit = STEP_UNITS[conv.group(1).strip().lower()]
+    for conv in re.finditer(r"CONVERSION_BASED_UNIT\s*\(\s*'([^']+)'", text):
+        found = STEP_UNITS.get(conv.group(1).strip().lower())
+        if found is not None:  # a named length unit (INCH, FOOT, MILE, MIL, ...) is the file's unit
+            unit = found
+            break
     return {
         "units_declared": unit,
         "faces": len(re.findall(r"=\s*ADVANCED_FACE\s*\(", text)),
@@ -760,16 +875,35 @@ def info_step(path: Path) -> dict[str, Any]:
 # --- IGES ----------------------------------------------------------------------------------------------------------------
 
 
+# Sewing tolerance of IGES faces (faces mode writes each face with its own boundary curves): relative to the size
+SEW_REL = 1e-5
+
+
+def _diagonal(shape: Any) -> float:
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
+
+    box = Bnd_Box()
+    BRepBndLib.Add_s(shape, box)
+    if box.IsVoid():
+        return 0.0
+    lo, hi = box.CornerMin(), box.CornerMax()
+    return math.dist((lo.X(), lo.Y(), lo.Z()), (hi.X(), hi.Y(), hi.Z()))
+
+
 def _sew_solid(shape: Any) -> Any:
-    """Faces sewn into closed solids where they close (IGES faces mode), else the sewn shape."""
+    """Faces sewn into a closed solid where they close (IGES faces mode), else the sewn shape. The sewing tolerance
+    is SEW_REL x the diagonal (at least 1e-6 mm): faces-mode curved faces leave gaps of about 1e-4 of the size. A
+    single closed face (a sphere, a torus) becomes a one-face shell."""
+    from OCP.BRep import BRep_Builder, BRep_Tool
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid, BRepBuilderAPI_Sewing
-    from OCP.TopAbs import TopAbs_SHELL, TopAbs_SOLID
+    from OCP.TopAbs import TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID
     from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
+    from OCP.TopoDS import TopoDS, TopoDS_Shell
 
     if TopExp_Explorer(shape, TopAbs_SOLID).More():
         return shape
-    sew = BRepBuilderAPI_Sewing(1e-6)
+    sew = BRepBuilderAPI_Sewing(max(1e-6, SEW_REL * _diagonal(shape)))
     sew.Add(shape)
     sew.Perform()
     sewn = sew.SewedShape()
@@ -779,12 +913,22 @@ def _sew_solid(shape: Any) -> Any:
         shells.append(TopoDS.Shell(ex.Current()))
         ex.Next()
     if not shells:
-        return sewn
+        faces = TopExp_Explorer(sewn, TopAbs_FACE)
+        if not faces.More():
+            return sewn
+        shell = TopoDS_Shell()
+        builder = BRep_Builder()
+        builder.MakeShell(shell)
+        while faces.More():
+            builder.Add(shell, faces.Current())
+            faces.Next()
+        shells = [shell]
     try:
         mk = BRepBuilderAPI_MakeSolid()
         for sh in shells:
-            if not sh.Closed():
+            if not BRep_Tool.IsClosed_s(sh):
                 return sewn
+            sh.Closed(True)
             mk.Add(sh)
         solid = mk.Solid()
     except Exception:  # noqa: BLE001 - an open shell stays a shell
@@ -799,8 +943,15 @@ def _sew_solid(shape: Any) -> Any:
     return solid
 
 
+def _iges_unit_of(flag: int | None, unit_name: str | None) -> str | None:
+    """Our unit name of an IGES unit flag (global parameter 14; flag 3: the name in parameter 15)."""
+    if flag == 3 or flag is None:
+        return _IGES_UNIT_NAMES.get(str(unit_name or "").strip().upper())
+    return _IGES_UNIT_FLAGS.get(int(flag))
+
+
 def _iges_unit(path: Path) -> str | None:
-    """The unit flag of an IGES global section (parameter 14), None when unreadable."""
+    """The unit of an IGES global section (parameter 14, or 15 for flag 3), None when unreadable or unknown."""
     try:
         lines = Path(path).read_text(encoding="latin-1").splitlines()
     except OSError:
@@ -826,7 +977,7 @@ def _iges_unit(path: Path) -> str | None:
             buf += ch
         i += 1
     try:
-        return _IGES_UNIT_FLAGS.get(int(fields[13]))
+        return _iges_unit_of(int(fields[13]), fields[14] if len(fields) > 14 else None)
     except (IndexError, ValueError):
         return None
 
@@ -846,20 +997,44 @@ def read_iges(path: Path, *, units: str | None = None, ctx: Ctx | None = None, *
         rd = IGESControl_Reader()
         if rd.ReadFile(str(path)) != IFSelect_RetDone:
             raise CadError("E_MODEL_LOAD", f"{name} is not a readable IGES file", _LOAD_FIX)
+        flag, unit_name, unit_mm = _iges_global_unit(rd)
         rd.TransferRoots()
         shape = rd.OneShape()
     if shape is None or shape.IsNull():
         raise CadError("E_MODEL_LOAD", f"{name} holds no shapes", _LOAD_FIX)
-    header_unit = _iges_unit(path) or "mm"
+    header_unit = _iges_unit_of(flag, unit_name)
+    if header_unit is None and unit_mm:  # a unit known to OCCT by its factor only
+        header_unit = next((k for k, v in sidecar.UNIT_MM.items() if math.isclose(v, unit_mm, rel_tol=1e-9)), None)
+    if header_unit is None:
+        header_unit = "mm"
+        if ctx is not None:
+            ctx.warn(
+                "W_UNITS_ASSUMED",
+                f"{name}: IGES unit flag {flag} ({unit_name or 'no name'}) is not known; read as mm",
+                units="mm",
+            )
     record = sidecar.read_record_file(path)
     _record_dep(ctx, path)
     u = sidecar.resolve_units(units, declared=header_unit, declared_source="iges_header", ctx=ctx)
+    sidecar.warn_assumed(ctx, name, u)
     factor = u.scale / sidecar.UNIT_MM[header_unit] if units else 1.0
     model = _model_from(_scaled(_sew_solid(shape), factor), {}, feature)
     meta = _meta("iges", path, u, "none")
     model = model.evolve(meta=meta, provenance=_provenance("iges", u, path))  # type: ignore[assignment]
     out, how = _finish(model, path, record, how_names="none", feature=feature, ctx=ctx)
+    _warn_not_solid(out, ctx, name)
     return out.evolve(meta={**meta, "restored": how})
+
+
+def _iges_global_unit(rd: Any) -> tuple[int | None, str | None, float | None]:
+    """(unit flag, unit name, mm per file unit) of the global section OCCT read; Nones when unavailable."""
+    try:
+        gs = rd.IGESModel().GlobalSection()
+        name = gs.UnitName()
+        text = name.ToCString() if name is not None and not name.IsEmpty() else None
+        return int(gs.UnitFlag()), text, float(gs.UnitValue())
+    except Exception:  # noqa: BLE001 - the text parser of io.info is the fallback
+        return None, None, None
 
 
 @writer("iges", exts=(".iges", ".igs"), accepts=("brep",))
@@ -873,15 +1048,16 @@ def write_iges(
     ctx: Ctx | None = None,
     **opts: Any,
 ) -> dict[str, Any]:
-    """IGES 5.3 through IGESControl_Writer (faces mode, unit from units=); names, tags and intents in the sidecar."""
+    """IGES 5.3 through IGESControl_Writer in BRep mode (MSBO solids: curved solids read back as solids; faces mode
+    leaves gaps), unit from units=; names, tags and intents in the sidecar."""
     _require(ctx)
     from OCP.IGESControl import IGESControl_Writer
 
     path = Path(path)
     shape = _shape_for(model, str(opts.get("sheet", "solid")))
     _init("iges")
-    with _Statics({"write.iges.brep.mode": 0}):
-        wr = IGESControl_Writer(_IGES_WRITE_UNIT[units], 0)
+    with _Statics({"write.iges.brep.mode": 1}):
+        wr = IGESControl_Writer(_IGES_WRITE_UNIT[units], 1)
         wr.AddShape(shape)
         wr.ComputeModel()
         if not wr.Write(str(path)):
@@ -918,12 +1094,14 @@ def read_brep(path: Path, *, units: str | None = None, ctx: Ctx | None = None, *
         raise CadError("E_MODEL_LOAD", f"{name} holds no shape", _LOAD_FIX)
     record = sidecar.read_record_file(path)
     _record_dep(ctx, path)
-    u = sidecar.resolve_units(units, record=record, ctx=ctx)
+    ok = record is not None and record.get("digest") == sidecar.file_sha256(path)
+    u = sidecar.resolve_units(units, record=record, record_ok=ok, ctx=ctx)
     sidecar.warn_assumed(ctx, name, u)
     model = _model_from(_scaled(shape, u.scale), {}, feature)
     meta = _meta("brep", path, u, "none")
     model = model.evolve(meta=meta, provenance=_provenance("brep", u, path))  # type: ignore[assignment]
     out, how = _finish(model, path, record, how_names="none", feature=feature, ctx=ctx)
+    _warn_not_solid(out, ctx, name)
     return out.evolve(meta={**meta, "restored": how})
 
 

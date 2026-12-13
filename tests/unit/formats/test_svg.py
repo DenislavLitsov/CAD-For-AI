@@ -57,15 +57,21 @@ def test_arc_round_trip_without_sidecar(tmp_path: Path) -> None:
 
 def test_px_units_and_transforms(tmp_path: Path) -> None:
     """Without a unit on width, user units are px at 96 dpi (25.4 / 96 mm); a translate(96, 0) moves by 25.4 mm;
-    model y is the negated SVG y."""
+    model y is the negated SVG y. The px reading is an assumption (no absolute unit): units_source assumed and
+    W_UNITS_ASSUMED (review rev-io-use F10)."""
     text = (
         '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">'
         '<g transform="translate(96,0)"><line x1="0" y1="0" x2="96" y2="96"/></g></svg>'
     )
-    model = _read(tmp_path, text)
+    target = tmp_path / "a.svg"
+    target.write_text(text, encoding="utf-8")
+    ctx = Ctx(op="io.read")
+    model = svg.read_svg(target, ctx=ctx)
     line = model.entities[0]
     assert line["p0"] == pytest.approx([25.4, 0.0]) and line["p1"] == pytest.approx([50.8, -25.4])
-    assert model.meta["units_source"] == "svg_viewbox"
+    assert model.meta["units_source"] == "assumed"
+    assert model.meta["scale_applied"] == pytest.approx(25.4 / 96.0, rel=1e-12)
+    assert [w["code"] for w in ctx.warnings] == ["W_UNITS_ASSUMED"]
 
 
 def test_mm_viewbox_and_layers(tmp_path: Path) -> None:
@@ -128,3 +134,87 @@ def test_svg_rejects_metres(tmp_path: Path) -> None:
         svg.write_svg(sketch, tmp_path / "x.svg", units="m")
     assert info.value.code == "E_PARAM_RANGE" and info.value.retry == {"units": "mm"}
     assert math.isfinite(1.0)
+
+
+# --- fixes after the reviews (fix-io) ----------------------------------------------------------------------------------
+
+_MM = '<svg xmlns="http://www.w3.org/2000/svg" width="{w}mm" height="{h}mm" viewBox="0 0 {w} {h}">{body}</svg>'
+
+
+def _profile_area(model: object) -> tuple[int, float]:
+    from cad_for_ai.lib.formats import meshfmt
+
+    stats = meshfmt.model_stats(model)
+    return stats["faces"], stats["area_mm2"]
+
+
+@pytest.mark.parametrize("phi", [0, 30, 90])
+def test_circular_arc_ignores_x_axis_rotation(tmp_path: Path, phi: int) -> None:
+    """'M 10 0 A 10 10 phi 0 1 0 10': for a circle the rotation is irrelevant; the arc runs from SVG (10, 0) to
+    (0, 10), i.e. model (10, 0) to (0, -10) clockwise: centre (0, 0), r 10, counter-clockwise from 270 to 0 deg
+    (review rev-io-correct F6)."""
+    model = _read(tmp_path, _MM.format(w=40, h=40, body=f'<path d="M 10 0 A 10 10 {phi} 0 1 0 10"/>'))
+    arc = model.entities[0]
+    assert arc["type"] == "arc" and arc["c"] == pytest.approx([0.0, 0.0], abs=1e-9) and arc["r"] == pytest.approx(10)
+    assert arc["a0_deg"] == pytest.approx(270.0, abs=1e-9) and arc["a1_deg"] % 360.0 == pytest.approx(0.0, abs=1e-9)
+
+
+def test_percent_size_and_aspect_ratio(tmp_path: Path) -> None:
+    """width 100% is not px: user units are px at 96 dpi (a 96-unit line is 25.4 mm) and assumed; width 100 mm x
+    height 50 mm over a 100 x 100 viewBox scales by min(1, 0.5) = 0.5 (meet, review rev-io-correct F7), and by
+    (1, 0.5) per axis with preserveAspectRatio none."""
+    pct = _read(tmp_path, '<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 96 96">'
+                          '<line x1="0" y1="0" x2="96" y2="0"/></svg>')  # fmt: skip
+    assert pct.entities[0]["p1"] == pytest.approx([25.4, 0.0]) and pct.meta["units_source"] == "assumed"
+    head = '<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="50mm" viewBox="0 0 100 100"{}>'
+    line = '<line x1="0" y1="0" x2="100" y2="100"/></svg>'
+    meet = _read(tmp_path, head.format("") + line)
+    assert meet.entities[0]["p1"] == pytest.approx([50.0, -50.0]) and meet.meta["scale_applied"] == 0.5
+    stretched = _read(tmp_path, head.format(' preserveAspectRatio="none"') + line)
+    assert stretched.entities[0]["p1"] == pytest.approx([100.0, -50.0])
+
+
+def test_use_elements_are_expanded(tmp_path: Path) -> None:
+    """<use href="#c" x="20" y="20"> of a circle r 2 at (5, 5) in <defs> adds that circle at (25, 25) (model y
+    negated: (25, -25)); xlink:href works alike; an <image> is skipped with W_ATTRIBUTES_LOST (review
+    rev-io-correct F8)."""
+    body = (
+        '<defs><circle id="c" cx="5" cy="5" r="2"/></defs><rect width="10" height="10"/>'
+        '<use href="#c" x="20" y="20"/><use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#c" x="40"/>'
+        '<image href="photo.png" width="5" height="5"/>'
+    )
+    target = tmp_path / "use.svg"
+    target.write_text(_MM.format(w=60, h=60, body=body), encoding="utf-8")
+    ctx = Ctx(op="io.read")
+    model = svg.read_svg(target, ctx=ctx)
+    circles = sorted(tuple(e["c"]) for e in model.entities if e["type"] == "circle")
+    assert circles == [pytest.approx((25.0, -25.0)), pytest.approx((45.0, -5.0))]
+    assert [w["code"] for w in ctx.warnings] == ["W_ATTRIBUTES_LOST"] and "image" in ctx.warnings[0]["msg"]
+
+
+@pytest.mark.parametrize("units", ["mm", "cm", "in"])
+def test_record_digest_holds_in_every_unit(tmp_path: Path, units: str) -> None:
+    """A sketch written with units cm or in reads back restored from its sidecar with no W_REF_UNSTABLE: the digest
+    is taken on the file's user units at write and read (review rev-io-correct F9)."""
+    sketch = SketchModel(entities=[{"id": "e0", "type": "polyline", "pts": [[0, 0], [10, 0], [10, 10], [0, 10]],
+                                    "closed": True}])  # fmt: skip
+    target = tmp_path / "sq.svg"
+    svg.write_svg(sketch, target, units=units)
+    ctx = Ctx(op="io.read")
+    back = svg.read_svg(target, ctx=ctx)
+    assert back.meta["restored"] == "sidecar" and not ctx.warnings
+    assert _profile_area(back)[1] == pytest.approx(100.0, rel=1e-9)
+
+
+def test_rounded_rect_and_minified_arc_flags(tmp_path: Path) -> None:
+    """<rect width=10 height=10 rx=2> has quarter-arc corners: A = 100 - (4 - pi) 2^2 = 96.5664 (review
+    rev-io-correct F23); rx = 9 is clamped to 5, a circle: 25 pi; the same rounded square as minified path data with
+    arc flags written without separators ('A2 2 0 0110 2') reads the same area (F24)."""
+    rect = _read(tmp_path, _MM.format(w=20, h=20, body='<rect width="10" height="10" rx="2"/>'))
+    assert _profile_area(rect) == (1, pytest.approx(100.0 - (4.0 - math.pi) * 4.0, rel=1e-9))
+    assert sum(1 for e in rect.entities if e["type"] == "arc") == 4
+    disc = _read(tmp_path, _MM.format(w=20, h=20, body='<rect width="10" height="10" rx="9"/>'))
+    assert _profile_area(disc) == (1, pytest.approx(25.0 * math.pi, rel=1e-9))
+    d = "M2 0H8A2 2 0 0110 2V8A2 2 0 018 10H2A2 2 0 010 8V2A2 2 0 012 0Z"
+    mini = _read(tmp_path, _MM.format(w=20, h=20, body=f'<path d="{d}"/>'))
+    assert _profile_area(mini) == (1, pytest.approx(100.0 - (4.0 - math.pi) * 4.0, rel=1e-9))

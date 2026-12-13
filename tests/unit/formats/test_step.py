@@ -200,3 +200,106 @@ def test_meshes_never_become_breps(tmp_path: Path) -> None:
     with pytest.raises(CadError) as info:
         step.write_step(mesh, tmp_path / "m.step", ctx=Ctx(op="io.write"))
     assert info.value.code == "E_KERNEL_MISMATCH" and "model.convert" in info.value.fix
+
+
+# --- fixes after the reviews (fix-io) ----------------------------------------------------------------------------------
+
+
+def _ocp_iges(path: Path, shape: object, *, unit: str = "MM", mode: int = 1) -> None:
+    """Write an IGES file with OCP directly (an independent writer): mode 0 = faces, 1 = BRep (MSBO solids)."""
+    from OCP.IGESControl import IGESControl_Controller, IGESControl_Writer
+
+    IGESControl_Controller.Init_s()
+    w = IGESControl_Writer(unit, mode)
+    w.AddShape(shape)
+    w.ComputeModel()
+    assert w.Write(str(path))
+
+
+@pytest.mark.parametrize(
+    ("unit", "name", "scale"), [("KM", "km", 1e6), ("MI", "mi", 1609344.0), ("MIL", "mil", 0.0254)]
+)
+def test_step_header_units_outside_the_common_ones(tmp_path: Path, unit: str, name: str, scale: float) -> None:
+    """A 10 x 20 x 30 mm box written by OCP with header unit KM, MILE or MIL reads V = 6000 mm3 (OCCT converts) with
+    scale_applied = mm per file unit (review rev-io-correct F2); units=mm takes the file's numbers as mm: the 30 mm
+    edge becomes 30 / scale, with W_UNITS_ASSUMED."""
+    target = tmp_path / f"{unit}.step"
+    _ocp_step(target, _box_shape(10, 20, 30), unit=unit)
+    model = step.read_step(target, ctx=Ctx(op="io.read"))
+    assert step.brep_stats(model)["volume_mm3"] == pytest.approx(6000.0, rel=1e-9)
+    assert model.meta["scale_applied"] == pytest.approx(scale, rel=1e-12)
+    assert step.info_step(target)["units_declared"] == name
+    ctx = Ctx(op="io.read")
+    over = step.read_step(target, units="mm", ctx=ctx)
+    assert over.bbox()[1][2] == pytest.approx(30.0 / scale, rel=1e-9)
+    assert [w["code"] for w in ctx.warnings] == ["W_UNITS_ASSUMED"]
+
+
+@pytest.mark.parametrize(("unit", "name", "scale"), [("MIL", "mil", 0.0254), ("UM", "um", 0.001), ("IN", "in", 25.4)])
+def test_iges_unit_flags(tmp_path: Path, unit: str, name: str, scale: float) -> None:
+    """IGES unit flags 8 (mils, 0.0254 mm) and 9 (microns) per IGES 5.3 global parameter 14 (review rev-io-correct
+    F1): V = 6000 mm3, scale_applied = mm per file unit, io.info names the unit."""
+    target = tmp_path / f"{unit}.igs"
+    _ocp_iges(target, _box_shape(10, 20, 30), unit=unit)
+    model = step.read_iges(target, ctx=Ctx(op="io.read"))
+    assert step.brep_stats(model)["volume_mm3"] == pytest.approx(6000.0, rel=1e-9)
+    assert model.meta["scale_applied"] == pytest.approx(scale, rel=1e-12)
+    assert model.meta["units_source"] == "iges_header" and step.info_iges(target)["units_declared"] == name
+
+
+@pytest.mark.parametrize("fx", ["cylinder", "sphere", "torus", "bracket"])
+def test_iges_round_trip_keeps_curved_solids(tmp_path: Path, fx: str) -> None:
+    """write_iges (BRep mode) + read_iges of a curved fixture is one solid of the exact fixture volume, names
+    restored (review rev-io-correct F20); a faces-mode file from OCP's own writer is sewn at 1e-5 of the size (one-face
+    sphere and torus included) into the same solid within 1e-6."""
+    model, exact = fixture_model(fx, kernel="brep")
+    target = tmp_path / f"{fx}.igs"
+    step.write_iges(model, target, units="mm", ctx=Ctx(op="io.write"))
+    back = step.read_iges(target, ctx=Ctx(op="io.read"))
+    stats = step.brep_stats(back)
+    assert stats["bodies"] == 1 and stats["volume_mm3"] == pytest.approx(exact["volume_mm3"], rel=1e-9)
+    assert sorted(back.names.names()) == sorted(model.names.names())
+    faces = tmp_path / f"{fx}_faces.igs"
+    _ocp_iges(faces, model.solid(), mode=0)
+    ctx = Ctx(op="io.read")
+    sewn = step.brep_stats(step.read_iges(faces, ctx=ctx))
+    assert sewn["bodies"] == 1 and sewn["volume_mm3"] == pytest.approx(exact["volume_mm3"], rel=1e-6)
+    assert not ctx.warnings
+
+
+def test_open_faces_warn_not_solid(tmp_path: Path) -> None:
+    """An IGES of one planar face is no solid: read as open faces with W_NOT_SOLID (review rev-io-use F2)."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
+    from OCP.gp import gp_Pln
+
+    target = tmp_path / "face.igs"
+    _ocp_iges(target, BRepBuilderAPI_MakeFace(gp_Pln(), 0.0, 10.0, 0.0, 5.0).Face(), mode=0)
+    ctx = Ctx(op="io.read")
+    model = step.read_iges(target, ctx=ctx)
+    assert step.brep_stats(model)["bodies"] == 0 and [w["code"] for w in ctx.warnings] == ["W_NOT_SOLID"]
+
+
+@pytest.mark.parametrize("fx", ["sphere", "torus"])
+def test_one_face_solid_step_is_a_brep(tmp_path: Path, fx: str) -> None:
+    """A sphere (a located shape) written to STEP is one product, not an assembly (review rev-io-correct F21): it reads
+    back as a brep with its face name from the file itself (no sidecar) and the exact volume."""
+    model, exact = fixture_model(fx, kernel="brep")
+    target = tmp_path / f"{fx}.step"
+    step.write_step(model, target, sidecar=False)
+    assert target.read_text(encoding="latin-1").count("NEXT_ASSEMBLY_USAGE_OCCURRENCE") == 0
+    back = step.read_step(target, ctx=Ctx(op="io.read"))
+    assert back.kind == "brep" and back.meta["restored"] == "embedded"
+    assert sorted(back.names.names()) == sorted(model.names.names())
+    assert step.brep_stats(back)["volume_mm3"] == pytest.approx(exact["volume_mm3"], rel=1e-9)
+
+
+def test_foreign_name_on_two_faces_tags_both(tmp_path: Path) -> None:
+    """An XCAF name that is no entity name, carried by two faces, becomes one tag selecting both faces (2.6: tags are
+    entity sets; review rev-io-correct F22)."""
+    from cad_for_ai.kernel.select import select
+
+    target = tmp_path / "tags.step"
+    _ocp_step(target, _box_shape(10, 20, 30), names={0: "Mount Face", 1: "Mount Face"})
+    model = step.read_step(target, ctx=Ctx(op="io.read"))
+    assert model.tags["step_mount_face"] == "import.f1+import.f2"
+    assert len(select(model, "step_mount_face").ids) == 2

@@ -220,3 +220,58 @@ def test_info_mesh_headers(tmp_path: Path) -> None:
     assert (glb["tris"], glb["version"], glb["units_declared"]) == (12, "2.0", "m")
     data = (tmp_path / "b.glb").read_bytes()
     assert struct.unpack("<I", data[8:12])[0] == len(data)
+
+
+# --- fixes after the reviews (fix-io) ----------------------------------------------------------------------------------
+
+
+def test_watertight_means_a_valid_closed_solid() -> None:
+    """A surface with closed edges is not a solid when it is inside out or has a flipped triangle: watertight false
+    (review rev-io-correct F16); the box surface as it is (negative control) is watertight."""
+    surf = _box().to_surface()
+    assert meshfmt.model_stats(surf)["watertight"] is True
+    tris = np.asarray(surf.tris)
+    inside_out = SurfaceModel(verts=surf.verts, tris=tris[:, ::-1].copy(), labels=surf.labels, names=surf.names)
+    one = tris.copy()
+    one[0] = one[0][::-1]
+    flipped = SurfaceModel(verts=surf.verts, tris=one, labels=surf.labels, names=surf.names)
+    assert meshfmt.model_stats(inside_out)["watertight"] is False
+    assert meshfmt.model_stats(flipped)["watertight"] is False
+
+
+def test_cmyk_texture_is_converted_not_dropped(tmp_path: Path) -> None:
+    """An OBJ whose MTL maps a CMYK JPEG (Pillow writes it; PNG cannot hold CMYK) keeps a texture: the image is
+    converted to RGB before it is stored (review rev-io-correct F26)."""
+    from PIL import Image
+
+    Image.new("CMYK", (4, 4), (0, 255, 255, 0)).save(tmp_path / "t.jpg", format="JPEG")
+    verts = "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\n"
+    (tmp_path / "t.obj").write_text(f"mtllib t.mtl\n{verts}usemtl skin\nf 1/1 2/2 3/3\nf 1/1 3/3 4/4\n")
+    (tmp_path / "t.mtl").write_text("newmtl skin\nKd 1 1 1\nmap_Kd t.jpg\n")
+    ctx = Ctx(op="io.read")
+    model = meshfmt.read_obj(tmp_path / "t.obj", units="mm", ctx=ctx)
+    assert model.materials and model.materials[0].texture is not None
+    assert "W_ATTRIBUTES_LOST" not in [w["code"] for w in ctx.warnings]
+
+
+@pytest.mark.parametrize(("fmt", "opts"), [("ply", {"binary": True}), ("ply", {"binary": False}), ("off", {})])
+def test_info_counts_triangles_of_ply_and_off(tmp_path: Path, fmt: str, opts: dict) -> None:
+    """io.info of the 12-triangle box as PLY (binary and ASCII) and OFF reports tris 12 next to faces 12 (review
+    rev-io-use N6); a quad face counts as 2 triangles (4 - 2)."""
+    target = tmp_path / f"box.{fmt}"
+    getattr(meshfmt, f"write_{fmt}")(_box(), target, units="mm", sidecar=False, **opts)
+    info = meshfmt.info_mesh(target, fmt)
+    assert info["faces"] == 12 and info["tris"] == 12
+    quad = tmp_path / "quad.off"
+    quad.write_text("OFF\n4 1 0\n0 0 0\n1 0 0\n1 1 0\n0 1 0\n4 0 1 2 3\n")
+    assert meshfmt.info_mesh(quad, "off") == {"faces": 1, "tris": 2, "objects": 1}
+
+
+def test_base64_hint() -> None:
+    """Text that is base64 of a recognisable file names that format; plain model text (ASCII STL, XYZ) does not."""
+    import base64
+
+    stl = (b"\0" * 80) + struct.pack("<I", 1) + bytes(50)
+    assert meshfmt.base64_hint(base64.b64encode(stl).decode("ascii")) == "stl"
+    assert meshfmt.base64_hint("solid t\nfacet normal 0 0 1\nendsolid t\n") is None
+    assert meshfmt.base64_hint("0 0 0\n10 0 0\n") is None

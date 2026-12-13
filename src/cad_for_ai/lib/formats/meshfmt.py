@@ -15,8 +15,11 @@ Pipeline of every triangle reader (`build_triangles`):
 5. tags and intents of the record, validated (W_TAG_LOST / W_INTENT_LOST); meta format, source, units_source,
    scale_applied, restored.
 
-glTF is in metres: x1000 on read, /1000 on write (trimesh alone would write a 10 mm part as 10 m). Texture images are
-kept content-addressed in the workspace (Material.texture is the sha256 of the image bytes).
+glTF is in metres: x1000 on read; written as mm positions under a root-node scale of 0.001 (trimesh alone would write a
+10 mm part as 10 m). Texture images are kept content-addressed in the workspace (Material.texture is the sha256 of
+the image bytes). Every file a reader opens besides its own (sidecar, glTF buffers and images, OBJ materials and
+textures) is a cache dependency of the call (record_files). Writers of float32 formats (STL, PLY, glTF) warn
+W_LOW_RESOLUTION when float32 moves a vertex by more than 0.001 mm.
 """
 
 from __future__ import annotations
@@ -52,6 +55,9 @@ if TYPE_CHECKING:
 
 __all__ = [
     "TriSet",
+    "asm_has_brep",
+    "base64_error",
+    "base64_hint",
     "build_triangles",
     "convert_kind",
     "find_extension",
@@ -61,6 +67,7 @@ __all__ = [
     "load_texture",
     "model_stats",
     "provenance",
+    "record_files",
     "sniff",
     "store_texture",
     "triangles_of",
@@ -119,10 +126,12 @@ def build_triangles(
     heal: bool = False,
     as_kind: str = "auto",
     extra_meta: Mapping[str, Any] | None = None,
-    prescaled: bool = False,
+    to_mm: float | None = None,
+    canonical: tuple[np.ndarray, str] | None = None,
 ) -> Model:
-    """Steps 3-5 of the module docstring: a MeshModel or SurfaceModel in mm from a TriSet in file units (in mm
-    already when prescaled; the record digest is taken on the TriSet's coordinates either way)."""
+    """Steps 3-5 of the module docstring: a MeshModel or SurfaceModel in mm from a TriSet in file units. to_mm: the
+    factor from the TriSet's coordinates to mm (default units.scale; glTF passes its sets in mm already); the record
+    digest is taken on the TriSet's coordinates either way (canonical: their canonical_triangles, when known)."""
     from cad_for_ai.kernel.segment import segment_labels
     from cad_for_ai.kernel.surface import SurfaceModel
 
@@ -134,8 +143,9 @@ def build_triangles(
         raise CadError("E_MODEL_LOAD", f"{name} has non-finite coordinates", _LOAD_FIX)
     if tris.min() < 0 or tris.max() >= len(verts_file):
         raise CadError("E_MODEL_LOAD", f"{name} has triangle indices out of range", _LOAD_FIX)
-    restored = sidecar.labels_from_record(record, verts_file[tris]) if record is not None else None
-    verts = verts_file if prescaled else verts_file * float(units.scale)
+    restored = sidecar.labels_from_record(record, verts_file[tris], canonical=canonical) if record is not None else None
+    factor = float(units.scale if to_mm is None else to_mm)
+    verts = verts_file if factor == 1.0 else verts_file * factor
     if restored is not None:
         labels, names = restored
         how = record_how
@@ -245,13 +255,31 @@ def _read_bytes(path: Path) -> bytes:
 
 def _record_dep(ctx: Ctx | None, path: Path) -> None:
     """Make a sidecar a cache dependency of the call that read it (4.12: a changed sidecar re-runs io.read)."""
-    deps = getattr(ctx, "deps", None)
-    side = sidecar.sidecar_path(path)
-    if isinstance(deps, dict) and side.is_file():
-        from cad_for_ai.core.cache import file_digest
+    record_files(ctx, [sidecar.sidecar_path(path)])
 
+
+def record_files(ctx: Ctx | None, paths: Sequence[Path]) -> None:
+    """Make every file a reader opened besides the one it was given (sidecars, glTF buffers and images, OBJ
+    materials and textures, OpenSCAD includes) a cache dependency of the call (4.12: a hit re-validates them, so an
+    edited .bin, .mtl or include re-runs io.read). Files that do not exist are skipped."""
+    deps = getattr(ctx, "deps", None)
+    if not isinstance(deps, dict):
+        return
+    from cad_for_ai.core.cache import file_digest
+
+    for p in paths:
         with contextlib.suppress(OSError):
-            deps[f"file:{side.resolve().as_posix()}"] = file_digest(side)
+            q = Path(p)
+            if q.is_file():
+                deps[f"file:{q.resolve().as_posix()}"] = file_digest(q)
+
+
+def _record_ok(record: Mapping[str, Any] | None, corners: np.ndarray) -> tuple[bool, tuple[np.ndarray, str] | None]:
+    """(the record's digest matches these triangle corners in file units, their canonical_triangles)."""
+    if record is None:
+        return False, None
+    canon = sidecar.canonical_triangles(corners)
+    return record.get("digest") == canon[1], canon
 
 
 def _faces_count(model: Model, labels: np.ndarray) -> int:
@@ -306,10 +334,11 @@ def read_stl(path: Path, *, units: str | None = None, ctx: Ctx | None = None, **
         raise CadError("E_MODEL_LOAD", f"{name} holds no triangles", _LOAD_FIX)
     record = sidecar.read_record_file(path) if opts.get("sidecar", True) else None
     _record_dep(ctx, path)
-    u = sidecar.resolve_units(units, record=record, ctx=ctx)
-    sidecar.warn_assumed(ctx, name, u)
     verts, inv = np.unique(corners.reshape(-1, 3), axis=0, return_inverse=True)
     ts = TriSet(verts=verts, tris=inv.reshape(-1, 3))
+    ok, canon = _record_ok(record, ts.corners())
+    u = sidecar.resolve_units(units, record=record, record_ok=ok, ctx=ctx)
+    sidecar.warn_assumed(ctx, name, u)
     return build_triangles(
         ts,
         name=name,
@@ -322,6 +351,7 @@ def read_stl(path: Path, *, units: str | None = None, ctx: Ctx | None = None, **
         heal=bool(opts.get("heal", False)),
         as_kind=str(opts.get("as_kind", "auto")),
         extra_meta={"stl_binary": bool(binary)},
+        canonical=canon,
     )
 
 
@@ -366,16 +396,43 @@ def _trimesh() -> Any:
     return trimesh
 
 
-def _load_scene(path: Path, fmt: str) -> Any:
+def _load_scene(path: Path, fmt: str, opened: list[Path] | None = None) -> Any:
+    """The trimesh scene of a file; `opened` collects the other files trimesh read through its resolver (glTF
+    buffers and images, OBJ materials and textures)."""
     tm = _trimesh()
+    resolver = _recording_resolver(Path(path), opened) if opened is not None else None
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         try:
-            return tm.load(str(path), file_type=fmt, force="scene", process=False, maintain_order=True)
+            return tm.load(
+                str(path), file_type=fmt, force="scene", process=False, maintain_order=True, resolver=resolver
+            )
         except CadError:
             raise
         except Exception as exc:
             raise CadError("E_MODEL_LOAD", f"cannot read {path.name} as {fmt.upper()}: {exc}", _LOAD_FIX) from exc
+
+
+def _recording_resolver(path: Path, opened: list[Path]) -> Any:
+    """A trimesh FilePathResolver for the folder of `path` that appends every file it reads to `opened`."""
+    import os
+
+    from trimesh import resolvers
+
+    class _Recorder(resolvers.FilePathResolver):  # type: ignore[misc]
+        def get(self, name: str) -> Any:
+            data = super().get(name)
+            for candidate in (name.strip(), name.strip().lstrip("/"), os.path.split(name)[-1]):
+                try:
+                    found = Path(self.absolute(candidate))
+                except ValueError:
+                    continue
+                if found.is_file():
+                    opened.append(found)
+                    break
+            return data
+
+    return _Recorder(str(path))
 
 
 def _colour01(c: Any) -> tuple[float, float, float, float]:
@@ -390,10 +447,15 @@ def _colour01(c: Any) -> tuple[float, float, float, float]:
 
 
 def _image_bytes(image: Any) -> bytes | None:
+    """PNG bytes of a texture image; modes PNG cannot hold (CMYK, YCbCr, LAB, HSV, float) are converted to RGB or
+    RGBA first. None when the image cannot be encoded (the caller warns W_ATTRIBUTES_LOST)."""
     if image is None:
         return None
     buf = io.BytesIO()
     try:
+        mode = str(getattr(image, "mode", "RGB"))
+        if mode not in ("1", "L", "LA", "P", "RGB", "RGBA", "I;16"):
+            image = image.convert("RGBA" if "A" in mode else "RGB")
         image.save(buf, format="PNG")
     except Exception:  # noqa: BLE001 - an unreadable texture is dropped (W_ATTRIBUTES_LOST)
         return None
@@ -417,6 +479,12 @@ def _material_of(mat: Any, ctx: Ctx | None, fallback: str) -> Material:
     data = _image_bytes(image)
     if data is not None:
         texture = store_texture(ctx, data, "png")
+    elif image is not None and ctx is not None:
+        ctx.warn(
+            "W_ATTRIBUTES_LOST",
+            f"the texture of material {name} could not be stored as PNG; the material has no texture",
+            lost=["texture"],
+        )
     return Material(name=name, base_color=colour, texture=texture, metallic=metallic, roughness=rough)
 
 
@@ -551,28 +619,35 @@ def _trimesh_reader(fmt: str, path: Path, units: str | None, ctx: Ctx | None, op
 
     path = Path(path)
     name = sidecar.display_name(path)
-    scene = _load_scene(path, "glb" if fmt == "glb" else fmt)
+    opened: list[Path] = []
+    scene = _load_scene(path, "glb" if fmt == "glb" else fmt, opened)
+    record_files(ctx, opened)  # buffers, materials and textures read besides the file (4.12)
     gltf = fmt in ("gltf", "glb")
+    canon = None
     if gltf:
         doc = _gltf_json(path) or {}
         rec = (doc.get("extras") or {}).get("cadforai") if isinstance(doc.get("extras"), dict) else None
         record = rec if isinstance(rec, dict) and rec.get("cadforai") == sidecar.RECORD_VERSION else None
         how = "embedded"
         u = sidecar.resolve_units(units, declared="m", declared_source="gltf_metres", ctx=ctx)
-        ts, cloud = _scene_triset(scene, ctx, unit_scale=u.scale)  # mm, with the unit folded into the nodes
+        # mm of the file's metres (the unit folded into the nodes), so the record digest holds whatever units= says
+        ts, cloud = _scene_triset(scene, ctx, unit_scale=1000.0)
+        to_mm = u.scale / 1000.0
     else:
         record = sidecar.read_record_file(path) if opts.get("sidecar", True) else None
         _record_dep(ctx, path)
         how = "sidecar"
-        u = sidecar.resolve_units(units, record=record, ctx=ctx)
-        sidecar.warn_assumed(ctx, name, u)
         ts, cloud = _scene_triset(scene, ctx)
+        ok, canon = _record_ok(record, ts.corners()) if ts is not None else (record is not None, None)
+        u = sidecar.resolve_units(units, record=record, record_ok=ok, ctx=ctx)
+        to_mm = u.scale
+    sidecar.warn_assumed(ctx, name, u)
     if ts is None:
         if cloud is None:
             raise CadError("E_MODEL_LOAD", f"{name} holds no triangles and no points", _LOAD_FIX)
         pts, col = cloud
         meta = {"format": fmt, "source": name, "units_source": u.source, "scale_applied": float(u.scale)}
-        points = pts if gltf else pts * u.scale
+        points = pts * to_mm if to_mm != 1.0 else pts
         return PointCloudModel(points=points, colors=col, meta=meta, provenance=provenance(fmt, u))
     return build_triangles(
         ts,
@@ -585,7 +660,8 @@ def _trimesh_reader(fmt: str, path: Path, units: str | None, ctx: Ctx | None, op
         ctx=ctx,
         heal=bool(opts.get("heal", False)),
         as_kind=str(opts.get("as_kind", "auto")),
-        prescaled=gltf,
+        to_mm=to_mm,
+        canonical=canon,
     )
 
 
@@ -815,6 +891,8 @@ def _write_trimesh(
                     material_map=material_map if keeps_materials else {},
                 )
                 side = sidecar.write_record_file(path, record)
+    if fmt in ("ply", "glb", "gltf"):  # float32 positions (OBJ and OFF are written with 10 decimals)
+        _warn_float32(ctx, [np.asarray(m.vertices, dtype=np.float64) for _, m in meshes], 1.0 / scale, fmt)
     size = path.stat().st_size + sum(p.stat().st_size for p in extra)
     return {
         "bytes": int(size),
@@ -823,6 +901,23 @@ def _write_trimesh(
         "sidecar": side,
         "extra_files": [p.name for p in extra],
     }
+
+
+def _warn_float32(ctx: Ctx | None, coords: Sequence[np.ndarray], unit_mm: float, fmt: str) -> None:
+    """W_LOW_RESOLUTION when storing coordinates (file units, unit_mm mm each) as float32 moves a vertex by more than
+    kernel.stl.FLOAT32_LOSS_MM (2.7), as the STL writer does."""
+    from cad_for_ai.kernel.stl import FLOAT32_LOSS_MM
+
+    loss = 0.0
+    for v in coords:
+        if len(v):
+            loss = max(loss, float(np.abs(v.astype(np.float32).astype(np.float64) - v).max()) * abs(unit_mm))
+    if loss > FLOAT32_LOSS_MM and ctx is not None:
+        ctx.warn(
+            "W_LOW_RESOLUTION",
+            f"{fmt.upper()} float32 coordinates move vertices by up to {loss:.4g} mm",
+            loss_mm=loss,
+        )
 
 
 def _labels_in_file_order(meshes: list[tuple[str, Any]], written: np.ndarray, corners_read: np.ndarray) -> np.ndarray:
@@ -1070,8 +1165,37 @@ def convert_kind(model: Model, as_kind: str, *, ctx: Ctx | None, tol_mm: float, 
     )
 
 
+def asm_has_brep(model: Model) -> bool:
+    """True when an assembly has a B-rep part (its triangles are then a tessellation, not exact)."""
+    if model.kind != "asm":
+        return False
+    return any(model.part_model(p).kind == "brep" for p in model.parts)  # type: ignore[attr-defined]
+
+
+def _part_feature(part: str, feature: str) -> str:
+    """The feature id of a part's faces in a merged assembly mesh: <part>_<feature> ([a-z][a-z0-9_]*)."""
+    text = re.sub(r"[^a-z0-9_]", "_", f"{part}_{feature}".lower()).strip("_") or "part"
+    return text if text[0].isalpha() else "p" + text
+
+
+def _qualified(name: str, part: str, label: int) -> str:
+    """A face name of one part made unique among the parts: its feature prefixed with the part name
+    (import.f1 of part box -> box_import.f1)."""
+    from cad_for_ai.kernel.names import Name
+
+    try:
+        parsed = Name.parse(name)
+    except CadError:
+        return f"{_part_feature(part, 'face')}.f{int(label)}"
+    return str(Name(_part_feature(part, parsed.feature), parsed.role, parsed.key, parsed.split))
+
+
 def _asm_mesh(model: Model, *, ctx: Ctx | None, tol_mm: float, angle_deg: float) -> MeshModel:
-    """The parts of an assembly placed at their home pose, as one mesh (one body per part instance; names kept)."""
+    """The parts of an assembly placed at their home pose, as one mesh (one body per part instance). With several
+    parts every face name is qualified by its part (feature <part>_<feature>), so faces of different parts never
+    share a label; B-rep parts are tessellated (provenance.tess holds the largest chord tolerance used)."""
+    import dataclasses
+
     from cad_for_ai.kernel.mesh import MeshModel
 
     verts: list[np.ndarray] = []
@@ -1079,11 +1203,15 @@ def _asm_mesh(model: Model, *, ctx: Ctx | None, tol_mm: float, angle_deg: float)
     labels: list[np.ndarray] = []
     table = NameTable()
     offset = 0
+    tess_tol: float | None = None
     placed = model.pose({})  # type: ignore[attr-defined]
-    for part in sorted(model.parts):  # type: ignore[attr-defined]
+    parts = sorted(model.parts)  # type: ignore[attr-defined]
+    for part in parts:
         sub = model.part_model(part)  # type: ignore[attr-defined]
         if sub.kind == "brep":
             sub = convert_kind(sub, "mesh", ctx=ctx, tol_mm=tol_mm, angle_deg=angle_deg)
+            tess = getattr(sub.provenance, "tess", None) or {}
+            tess_tol = max(tess_tol or 0.0, float(tess.get("tol_mm", tol_mm)))
         if sub.kind not in ("mesh", "surface"):
             raise CadError("E_KERNEL_MISMATCH", f"part {part} is a {sub.kind}", "read the assembly as_kind=asm")
         v, t, lab = triangles_of(sub)
@@ -1091,6 +1219,8 @@ def _asm_mesh(model: Model, *, ctx: Ctx | None, tol_mm: float, angle_deg: float)
         v = v @ m4[:3, :3].T + m4[:3, 3]
         remap: dict[int, int] = {}
         for label, nm in sub.names.items():
+            if len(parts) > 1:
+                nm = _qualified(nm, part, label)
             same = [i for i in table.ids(nm) if table.name(i) == nm]
             new = same[0] if same else table.next_label()
             if not same:
@@ -1103,9 +1233,16 @@ def _asm_mesh(model: Model, *, ctx: Ctx | None, tol_mm: float, angle_deg: float)
         offset += len(v)
     if not tris:
         raise CadError("E_GEOM_EMPTY", "the assembly has no parts", "read a file with parts")
+    prov = model.provenance
+    if tess_tol is not None:
+        tess = {"tol_mm": tess_tol, "angle_deg": float(angle_deg)}
+        if prov is None:
+            prov = Provenance(op="io.read", params_hash="", inputs=(), kernels=MappingProxyType({}), tess=tess)
+        else:
+            prov = dataclasses.replace(prov, tess=tess)
     return MeshModel.from_arrays(
         np.vstack(verts), np.vstack(tris), np.concatenate(labels), table, feature="import"
-    ).evolve(meta=dict(model.meta), provenance=model.provenance)
+    ).evolve(meta=dict(model.meta), provenance=prov)
 
 
 # --- io.info -------------------------------------------------------------------------------------------------------------
@@ -1137,14 +1274,21 @@ def info_mesh(path: Path, fmt: str) -> dict[str, Any]:
         faces = int(nf.group(1)) if nf else 0
         return {
             "faces": faces or None,
+            "tris": _ply_tris(data, head, end) if faces else None,
             "points": int(nv.group(1)) if nv and not faces else None,
             "objects": 1,
             "version": version.group(1) if version else None,
         }
     if fmt == "off":
-        nums = re.findall(rb"[-+]?\d+", re.sub(rb"#[^\n]*", b"", data[:4096]).split(b"OFF", 1)[-1])
-        faces = int(nums[1]) if len(nums) > 1 else None
-        return {"faces": faces, "objects": 1}
+        text = re.sub(rb"#[^\n]*", b"", data).split(b"OFF", 1)[-1].decode("ascii", "replace")
+        nums = text.split()
+        try:
+            nverts, nfaces = int(nums[0]), int(nums[1])
+        except (IndexError, ValueError):
+            return {"faces": None, "objects": 1}
+        rows = [line.split() for line in text.splitlines() if line.strip()][1 + nverts : 1 + nverts + nfaces]
+        tris = sum(max(0, int(r[0]) - 2) for r in rows if r and r[0].isdigit())
+        return {"faces": nfaces, "tris": tris if len(rows) == nfaces else None, "objects": 1}
     if fmt in ("glb", "gltf"):
         doc = _gltf_json(path, data) or {}
         tris = 0
@@ -1167,6 +1311,53 @@ def info_mesh(path: Path, fmt: str) -> dict[str, Any]:
             "version": str((doc.get("asset") or {}).get("version") or "") or None,
         }
     raise CadError("E_PARAM_RANGE", f"no header reader for {fmt}", "pass a mesh format", param="format")
+
+
+_PLY_SIZES = {
+    "char": 1, "uchar": 1, "int8": 1, "uint8": 1, "short": 2, "ushort": 2, "int16": 2, "uint16": 2,
+    "int": 4, "uint": 4, "int32": 4, "uint32": 4, "float": 4, "float32": 4, "double": 8, "float64": 8,
+}  # fmt: skip
+
+
+def _ply_tris(data: bytes, head: str, end: int) -> int | None:
+    """Triangles of a PLY's face element (sum of n - 2 over its polygons) without building geometry: ASCII from the
+    face lines; binary when the vertex element has fixed-size properties (all-triangle files in one step)."""
+    nv = re.search(r"^element\s+vertex\s+(\d+)", head, re.MULTILINE)
+    nf = re.search(r"^element\s+face\s+(\d+)", head, re.MULTILINE)
+    if nv is None or nf is None or end < 0:
+        return None
+    n_vert, n_face = int(nv.group(1)), int(nf.group(1))
+    body_start = data.find(b"\n", end) + 1
+    if "ascii" in head:
+        lines = data[body_start:].decode("ascii", "replace").splitlines()
+        rows = [ln.split() for ln in lines[n_vert : n_vert + n_face]]
+        return sum(max(0, int(r[0]) - 2) for r in rows if r and r[0].isdigit())
+    elements = re.findall(r"^element\s+(\w+)\s+(\d+)((?:\s*\nproperty[^\n]*)*)", head, re.MULTILINE)
+    offset = body_start
+    for el_name, count, props in elements:
+        rows = [p.split() for p in props.strip().splitlines()]
+        if el_name == "face":
+            lists = [r for r in rows if len(r) >= 5 and r[1] == "list"]
+            if len(lists) != 1 or len(rows) != 1:
+                return None
+            csize, isize = _PLY_SIZES.get(lists[0][2]), _PLY_SIZES.get(lists[0][3])
+            if csize is None or isize is None:
+                return None
+            if len(data) - offset == n_face * (csize + 3 * isize) and n_face:
+                return n_face  # every face a triangle
+            fmt_c = {1: "B", 2: "H", 4: "I"}[csize]
+            order = "<" if "little" in head else ">"
+            tris, pos = 0, offset
+            for _ in range(n_face):
+                (n,) = struct.unpack_from(order + fmt_c, data, pos)
+                tris += max(0, int(n) - 2)
+                pos += csize + int(n) * isize
+            return tris
+        sizes = [_PLY_SIZES.get(r[1]) for r in rows if len(r) >= 3 and r[0] == "property"]
+        if any(s is None for s in sizes) or any(r[1] == "list" for r in rows if len(r) > 1):
+            return None
+        offset += int(count) * sum(s for s in sizes if s is not None)
+    return None
 
 
 # --- support of the io ops ------------------------------------------------------------------------------------------------
@@ -1252,6 +1443,9 @@ def inline_file(ctx: Ctx, content: str, encoding: str, fmt: str | None) -> tuple
     else:
         found = sniff(data)
         if found is None:
+            hinted = base64_hint(content) if encoding == "text" else None
+            if hinted is not None:
+                raise base64_error(hinted)
             raise CadError(
                 "E_PARAM_MISSING",
                 "the format of the inline content cannot be recognised",
@@ -1264,6 +1458,37 @@ def inline_file(ctx: Ctx, content: str, encoding: str, fmt: str | None) -> tuple
     target = ctx.tmpdir() / f"inline{spec.exts[0]}"
     target.write_bytes(data)
     return target, spec.fmt
+
+
+_BASE64_RE = re.compile(r"[A-Za-z0-9+/\r\n]+={0,2}\s*")
+
+
+def base64_hint(content: str) -> str | None:
+    """The format of text content that is really base64 of a file (sent without encoding=base64): the sniffed format
+    of the decoded bytes, or None when the text is not plain base64 of a recognisable file."""
+    import base64
+    import binascii
+
+    text = str(content).strip()
+    if len(text) < 16 or not _BASE64_RE.fullmatch(text):
+        return None
+    try:
+        data = base64.b64decode("".join(text.split()), validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    return sniff(data)
+
+
+def base64_error(fmt: str) -> CadError:
+    """E_PARAM_RANGE for base64 content sent as text, with the retry patch encoding=base64."""
+    return CadError(
+        "E_PARAM_RANGE",
+        f"content looks like base64 of a {fmt} file but was read as text",
+        "pass encoding=base64 with base64 content",
+        param="encoding",
+        retry={"encoding": "base64"},
+        allowed=["text", "base64"],
+    )
 
 
 def model_stats(model: Model) -> dict[str, Any]:
@@ -1294,7 +1519,7 @@ def model_stats(model: Model) -> dict[str, Any]:
             bodies=int(st["components"]),
             faces=len({int(x) for x in np.unique(model.labels)}),  # type: ignore[attr-defined]
             tris=int(st["tris"]),
-            watertight=bool(st["watertight"]),
+            watertight=_closed_solid(model),
         )
     elif kind == "pointcloud":
         out.update(points=len(model.points))  # type: ignore[attr-defined]
@@ -1325,26 +1550,71 @@ def model_stats(model: Model) -> dict[str, Any]:
             volume_mm3=total_v if have_volume else None,
         )
     try:
-        lo, hi = model.bbox()
+        if kind in ("sketch", "flat"):
+            lo, hi = _bbox_2d(model)
+        else:
+            lo, hi = model.bbox()
         out["bbox_min_mm"], out["bbox_max_mm"] = [float(v) for v in lo], [float(v) for v in hi]
     except (CadError, ValueError):
         out["bbox_min_mm"] = out["bbox_max_mm"] = None
     return out
 
 
+def _closed_solid(model: Model) -> bool:
+    """True when a surface's triangles form a valid closed manifold (SurfaceModel.to_mesh succeeds): closed edges
+    alone are not enough (an inside-out box or a flipped triangle is not a solid)."""
+    try:
+        model.to_mesh()  # type: ignore[attr-defined]
+    except CadError:
+        return False
+    return True
+
+
+def _bbox_2d(model: Model) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
+    """The exact bounding box of a sketch or flat (arc and circle extremes, lib.formats.dxf.entity_bbox); the core's
+    bbox samples arcs at 0.01 mm. Sketches on a plane other than XY keep the core's box."""
+    from cad_for_ai.lib.formats.dxf import entity_bbox
+
+    if model.kind == "sketch":
+        plane = getattr(model, "plane", None)
+        if plane is not None and not _xy_plane(plane):
+            return model.bbox()
+        ents = [e for e in model.entities if not e.get("construction")]  # type: ignore[attr-defined]
+    else:
+        ents = [e for layer in model.layers.values() for e in layer]  # type: ignore[attr-defined]
+    box = entity_bbox(ents)
+    if box is None:
+        return model.bbox()
+    return (box[0], box[1], 0.0), (box[2], box[3], 0.0)
+
+
+def _xy_plane(plane: Any) -> bool:
+    """True for the XY plane at the origin (origin, x and normal of a sketch plane)."""
+    try:
+        rows = [tuple(float(c) for c in v) for v in plane]
+    except (TypeError, ValueError):
+        return False
+    return len(rows) >= 3 and rows[0] == (0.0, 0.0, 0.0) and rows[1] == (1.0, 0.0, 0.0) and rows[2] == (0.0, 0.0, 1.0)
+
+
+# Layers whose closed loops are not part outlines: dimensions, hatching, hidden lines, bend lines.
+_NOT_PROFILE_LAYERS = ("DIM", "HATCH", "HIDDEN", "BEND")
+
+
 def _profile_stats(model: Model) -> tuple[int, float]:
-    """(closed profiles, their area in mm2: exact for arcs and circles) of a sketch, or of a flat's profile layers."""
+    """(closed profiles, their area in mm2: exact for arcs and circles) of a sketch, or of a flat: the closed loops
+    of all its layers nested together (holes drawn on another layer than the outline are holes), except DIM*,
+    HATCH*, HIDDEN* and BEND* layers."""
     from cad_for_ai.kernel.sketch import arc_table, entity_loops, nest_loops
 
     if model.kind == "sketch":
         profiles = model.profiles()  # type: ignore[attr-defined]
         return len(profiles), float(sum(p.area_mm2 for p in profiles))
-    count, area = 0, 0.0
-    for layer, ents in model.layers.items():  # type: ignore[attr-defined]
-        if layer in ("DIM", "HATCH"):
+    ents: list[dict[str, Any]] = []
+    for layer, layer_ents in model.layers.items():  # type: ignore[attr-defined]
+        if str(layer).upper().startswith(_NOT_PROFILE_LAYERS):
             continue
-        loops, _open = entity_loops(ents)
-        profiles = nest_loops(loops, arc_table(ents))
-        count += len(profiles)
-        area += float(sum(p.area_mm2 for p in profiles))
-    return count, area
+        ents.extend({**dict(e), "id": f"{layer}/{e.get('id', len(ents))}"} for e in layer_ents)
+    loops, _open = entity_loops(ents)
+    profiles = nest_loops(loops, arc_table(ents))
+    return len(profiles), float(sum(p.area_mm2 for p in profiles))

@@ -404,6 +404,8 @@ def model_from_package(
 
     declared_source = str(opts.get("units_source", "3mf_unit"))
     u = sidecar.resolve_units(units, declared=pkg.unit, declared_source=declared_source, ctx=ctx)
+    if declared_source != "native":  # OpenSCAD output is unitless mm: units= scales it without a warning
+        sidecar.warn_assumed(ctx, name, u)
     record = pkg.record
     objects_rec = (record or {}).get("objects") or {}
     feature = sidecar.feature_of(opts)

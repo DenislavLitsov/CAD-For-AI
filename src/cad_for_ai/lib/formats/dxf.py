@@ -9,8 +9,9 @@ flat are written as a LINE and a TEXT.
 Reader: ezdxf when it is importable (it comes with build123d): LINE, ARC, CIRCLE, LWPOLYLINE and POLYLINE (bulges
 become arcs), SPLINE, ELLIPSE (as polylines), POINT, TEXT, MTEXT and INSERT (exploded); else the in-house subset
 LINE, ARC, CIRCLE, LWPOLYLINE, POLYLINE, POINT, TEXT. Entities in a mirrored object coordinate system (extrusion
-0,0,-1) are converted to the world frame. $INSUNITS gives the unit; 0 means unitless: mm with W_UNITS_ASSUMED. One
-layer gives a sketch, several a flat (as_kind= overrides).
+0,0,-1: ARC, CIRCLE, LWPOLYLINE and 2D POLYLINE) are converted to the world frame; zero-length polyline segments are
+skipped. $INSUNITS of the file's own HEADER gives the unit (every AutoCAD code, 1-24); 0 or no HEADER means unitless:
+mm with W_UNITS_ASSUMED. One layer gives a sketch, several a flat (as_kind= overrides).
 
 Records: the sidecar of a DXF or SVG holds the written model itself (entity ids, constraints, dimensions, layers),
 its tags and intents, and the digest of the entities as the file holds them (canonical: per entity its layer, type
@@ -46,6 +47,7 @@ __all__ = [
     "entities_digest",
     "entity_bbox",
     "info_dxf",
+    "insunits_of",
     "layered_entities",
     "model_2d",
     "parse_dxf",
@@ -57,9 +59,35 @@ __all__ = [
 
 SKETCH_LAYER = "SKETCH"
 SKETCH_TYPES = ("line", "arc", "circle", "polyline", "spline", "point")
-# $INSUNITS codes (AutoCAD) -> our units, and back
-INSUNITS: dict[int, str] = {1: "in", 2: "ft", 4: "mm", 5: "cm", 6: "m", 13: "um"}
+# $INSUNITS codes (AutoCAD; 0 = unitless) -> our units (sidecar.UNIT_MM), and back
+INSUNITS: dict[int, str] = {
+    1: "in",
+    2: "ft",
+    3: "mi",
+    4: "mm",
+    5: "cm",
+    6: "m",
+    7: "km",
+    8: "uin",
+    9: "mil",
+    10: "yd",
+    11: "angstrom",
+    12: "nm",
+    13: "um",
+    14: "dm",
+    15: "dam",
+    16: "hm",
+    17: "gigametre",
+    18: "au",
+    19: "light_year",
+    20: "parsec",
+    21: "us_ft",
+    22: "us_in",
+    23: "us_yd",
+    24: "us_mi",
+}
 _INSUNITS_CODE = {v: k for k, v in INSUNITS.items()}
+_INSUNITS_RE = re.compile(rb"\$INSUNITS[ \t]*\r?\n[ \t]*70[ \t]*\r?\n[ \t]*(-?\d+)")
 _LAYER_RE = re.compile(r"[A-Z][A-Za-z0-9_]*")
 _LOAD_FIX = "check that the file is a complete ASCII DXF"
 
@@ -152,7 +180,9 @@ def entity_bbox(entities: Iterable[Mapping[str, Any]]) -> tuple[float, float, fl
 
 
 def layered_entities(model: Model, rename: Mapping[str, str] | None = None) -> dict[str, list[dict[str, Any]]]:
-    """Layer -> entities of a sketch (layer SKETCH) or flat, renamed by `rename` (an empty name drops a layer)."""
+    """Layer -> entities of a sketch (layer SKETCH) or flat, renamed by `rename` (old -> new layer name; an empty
+    name drops a layer). A key that names no layer of the model is E_PARAM_RANGE (param layers) with the layers in
+    allowed: a misspelt rename must not write the original names silently."""
     if model.kind == "sketch":
         src = {SKETCH_LAYER: [dict(e) for e in model.entities if not e.get("construction")]}  # type: ignore[attr-defined]
     elif model.kind == "flat":
@@ -162,6 +192,19 @@ def layered_entities(model: Model, rename: Mapping[str, str] | None = None) -> d
             "E_KERNEL_MISMATCH",
             f"DXF and SVG files hold 2D sketches and flats, not a {model.kind}",
             "make a 2D view first: draw.views, draw.section or measure.section",
+        )
+    unknown = sorted(k for k in (rename or {}) if k not in src)
+    if unknown:
+        import difflib
+
+        close = [m for k in unknown for m in difflib.get_close_matches(k, list(src), n=2, cutoff=0.5)]
+        raise CadError(
+            "E_PARAM_RANGE",
+            f"layers= renames {', '.join(repr(k) for k in unknown[:3])}, which the {model.kind} does not have",
+            "key layers= by the model's layer names (old -> new; an empty new name drops the layer)",
+            param="layers",
+            allowed=sorted(src),
+            did_you_mean=close[:3],
         )
     out: dict[str, list[dict[str, Any]]] = {}
     for layer, ents in src.items():
@@ -292,15 +335,26 @@ def restore_2d(
     provenance: Any,
     ctx: Ctx | None,
     name: str,
+    scale: float | None = None,
 ) -> Model:
     """The 2D model of parsed entities (file units already scaled to mm): the record's model when its digest matches
-    `digest_layers` (the entities in file units), else a fresh sketch or flat (W_REF_UNSTABLE when a record existed)."""
+    meta["_digest"] (the entities in file units) and the file is read at the scale of the record's unit, else a fresh
+    sketch or flat (W_REF_UNSTABLE when the file changed after the record was written; none when only units= gave
+    another scale: the record's model is in mm of its own unit)."""
     from cad_for_ai.kernel.flat import FlatModel
     from cad_for_ai.kernel.names import NameTable
     from cad_for_ai.kernel.sketch import SketchModel
 
     model: Model | None = None
-    if record is not None and record.get("digest") == meta.get("_digest") and isinstance(record.get("model"), dict):
+    matches = record is not None and record.get("digest") == meta.get("_digest")
+    rec_unit = sidecar.record_unit(record)
+    rescaled = (
+        matches
+        and scale is not None
+        and rec_unit is not None
+        and not math.isclose(sidecar.UNIT_MM[rec_unit], float(scale), rel_tol=1e-12)
+    )
+    if record is not None and matches and not rescaled and isinstance(record.get("model"), dict):
         rec = record["model"]
         try:
             if record.get("kind") == "sketch":
@@ -324,7 +378,7 @@ def restore_2d(
             model = sketch_flat(model, as_kind)
     else:
         model = model_2d(parsed, as_kind=as_kind, meta={**clean, "restored": "none"}, provenance=provenance)
-        if record is not None:
+        if record is not None and not rescaled:
             from cad_for_ai.kernel import guards
 
             guards.warn(
@@ -332,7 +386,7 @@ def restore_2d(
                 f"{name}: the file changed after it was written; entity ids renumbered in file order",
                 ctx=ctx,
             )
-    if record is not None:
+    if record is not None and not rescaled:
         tags, intents = sidecar.record_tags_intents(record)
         if tags or intents:
             model = sidecar.check_tags_intents(model.evolve(tags=tags, intents=intents), ctx)
@@ -610,7 +664,8 @@ def _bulge_arc(p0: Sequence[float], p1: Sequence[float], bulge: float) -> dict[s
 
 
 def _poly_entities(pts: Sequence[Sequence[float]], bulges: Sequence[float], closed: bool) -> list[dict[str, Any]]:
-    """A polyline entity when no segment bulges, else one line or arc entity per segment."""
+    """A polyline entity when no segment bulges, else one line or arc entity per segment; zero-length segments (a
+    repeated vertex, with or without a bulge) are skipped."""
     pts = [list(map(float, p[:2])) for p in pts]
     if len(pts) < 2:
         return []
@@ -621,6 +676,8 @@ def _poly_entities(pts: Sequence[Sequence[float]], bulges: Sequence[float], clos
     n = len(pts)
     for i in range(n if closed else n - 1):
         a, b = pts[i], pts[(i + 1) % n]
+        if math.hypot(b[0] - a[0], b[1] - a[1]) <= 1e-12 * max(1.0, abs(a[0]), abs(a[1])):
+            continue
         if abs(bul[i]) > 1e-12:
             out.append(_bulge_arc(a, b, bul[i]))
         else:
@@ -707,6 +764,10 @@ def _inhouse(data: bytes) -> tuple[dict[str, list[dict[str, Any]]], int]:
                 bulges: list[float] = []
                 flags = int(next((v for c, v in ordered if c == 70), "0") or 0)
                 layer = next((v for c, v in ordered if c == 8), "0")
+                try:
+                    ez = float(next((v for c, v in ordered if c == 230), "1") or 1.0)
+                except ValueError:
+                    ez = 1.0
                 while j < len(pairs) and pairs[j] == (0, "VERTEX"):
                     k = j + 1
                     vg: dict[int, list[str]] = {}
@@ -721,6 +782,9 @@ def _inhouse(data: bytes) -> tuple[dict[str, list[dict[str, Any]]], int]:
                     while j < len(pairs) and pairs[j][0] != 0:
                         j += 1
                 if not flags & (8 | 16 | 64):
+                    if ez < 0:  # a mirrored object coordinate system (2D POLYLINE vertices are OCS)
+                        verts = [[-p[0], p[1]] for p in verts]
+                        bulges = [-b for b in bulges]
                     layers.setdefault(layer, []).extend(_poly_entities(verts, bulges, bool(flags & 1)))
                 i = j
                 continue
@@ -800,7 +864,14 @@ def _ezdxf(path: Path) -> tuple[dict[str, list[dict[str, Any]]], int]:
         doc, _auditor = recover.readfile(str(path))
     except OSError as exc:
         raise CadError("E_MODEL_LOAD", f"cannot read {path.name}: {exc}", _LOAD_FIX) from exc
-    insunits = int(doc.header.get("$INSUNITS", 0) or 0)
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        raise CadError("E_MODEL_LOAD", f"cannot read {path.name}: {exc.strerror}", _LOAD_FIX) from exc
+    if raw.startswith(b"AutoCAD Binary DXF"):
+        insunits = int(doc.header.get("$INSUNITS", 0) or 0)
+    else:  # the file's own header: ezdxf fills a missing $INSUNITS (no HEADER section) with its default, 6 = m
+        insunits = insunits_of(raw)
     layers: dict[str, list[dict[str, Any]]] = {}
 
     def visit(entity: Any, depth: int = 0) -> None:
@@ -841,6 +912,9 @@ def _ezdxf(path: Path) -> tuple[dict[str, list[dict[str, Any]]], int]:
                 verts = list(entity.vertices)
                 pts = [[float(v.dxf.location[0]), float(v.dxf.location[1])] for v in verts]
                 bul = [float(v.dxf.get("bulge", 0.0)) for v in verts]
+                if ez < 0:  # a mirrored object coordinate system (2D POLYLINE vertices are OCS)
+                    pts = [[-p[0], p[1]] for p in pts]
+                    bul = [-b for b in bul]
                 for ent in _poly_entities(pts, bul, bool(entity.is_closed)):
                     add(ent)
             elif entity.is_3d_polyline:
@@ -899,6 +973,17 @@ def _ezdxf(path: Path) -> tuple[dict[str, list[dict[str, Any]]], int]:
     return layers, insunits
 
 
+def insunits_of(data: bytes) -> int:
+    """The $INSUNITS code an ASCII DXF's own HEADER declares; 0 (unitless) when it has none (or no HEADER)."""
+    found = _INSUNITS_RE.search(data)
+    if found is None:
+        return 0
+    try:
+        return int(found.group(1))
+    except ValueError:
+        return 0
+
+
 def _have_ezdxf() -> bool:
     import importlib.util
 
@@ -933,14 +1018,19 @@ def read_dxf(path: Path, *, units: str | None = None, ctx: Ctx | None = None, **
     record = sidecar.read_record_file(path)
     _record_dep(ctx, path)
     declared = INSUNITS.get(insunits)
-    u = sidecar.resolve_units(units, declared=declared, declared_source="dxf_insunits", record=record, ctx=ctx)
-    sidecar.warn_assumed(ctx, name, u)
+    digest = entities_digest(parsed)
+    ok = record is not None and record.get("digest") == digest
+    u = sidecar.resolve_units(
+        units, declared=declared, declared_source="dxf_insunits", record=record, record_ok=ok, ctx=ctx
+    )
+    what = "" if insunits in (0, *INSUNITS) else f"$INSUNITS {insunits} is not a unit code; "
+    sidecar.warn_assumed(ctx, name, u, what=what + "pass units=, or set settings.unitless_files")
     meta = {
         "format": "dxf",
         "source": name,
         "units_source": u.source,
         "scale_applied": float(u.scale),
-        "_digest": entities_digest(parsed),
+        "_digest": digest,
     }
     return restore_2d(
         scaled_entities(parsed, u.scale),
@@ -950,6 +1040,7 @@ def read_dxf(path: Path, *, units: str | None = None, ctx: Ctx | None = None, **
         provenance=provenance("dxf", u),
         ctx=ctx,
         name=name,
+        scale=u.scale,
     )
 
 

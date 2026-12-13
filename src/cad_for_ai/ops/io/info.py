@@ -9,6 +9,7 @@ without a header reader are read and summarised.
 
 from __future__ import annotations
 
+import struct
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
@@ -21,6 +22,20 @@ from cad_for_ai.core.types import FileIn
 from cad_for_ai.lib.formats import dxf, meshfmt, pointcloud, scad, step, svg, threemf  # noqa: F401 - readers
 
 __all__ = ["info"]
+
+_TETRA_STL = (
+    "solid t\n"
+    "facet normal 0 0 -1\nouter loop\nvertex 0 0 0\nvertex 0 10 0\nvertex 10 0 0\nendloop\nendfacet\n"
+    "facet normal 0 -1 0\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 0 10\nendloop\nendfacet\n"
+    "facet normal -1 0 0\nouter loop\nvertex 0 0 0\nvertex 0 0 10\nvertex 0 10 0\nendloop\nendfacet\n"
+    "facet normal 1 1 1\nouter loop\nvertex 10 0 0\nvertex 0 10 0\nvertex 0 0 10\nendloop\nendfacet\n"
+    "endsolid t\n"
+)
+_TETRA_OBJ = "v 0 0 0\nv 10 0 0\nv 0 10 0\nv 0 0 10\nf 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4\n"
+_LINE_DXF = (
+    "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1015\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n"
+    "0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n0\n20\n0\n30\n0\n11\n10\n21\n0\n31\n0\n0\nENDSEC\n0\nEOF\n"
+)
 
 _HEADERS: dict[str, Callable[[Path], dict[str, Any]]] = {
     "stl": lambda p: meshfmt.info_mesh(p, "stl"),
@@ -82,10 +97,25 @@ def _by_reading(ctx: Ctx, spec: Any, path: Path) -> dict[str, Any]:
     ),
     examples=[
         Example(
-            {"content": "0 0 0\n10 0 0\n0 10 0\n0 0 10\n", "format": "xyz"},
-            expect={"points": (4, 0)},
-            note="an inline XYZ point cloud",
-        )
+            {"content": "1 2 3", "format": "xyz"},
+            expect={"points": (1, 0)},
+            note="an inline one-point XYZ cloud (one line, so it runs as shown in any shell)",
+        ),
+        Example(
+            {"content": _TETRA_STL, "format": "stl"},
+            expect={"tris": (4, 0), "objects": (1, 0)},
+            note="an inline ASCII STL tetrahedron: 4 facets, version ascii, no unit",
+        ),
+        Example(
+            {"content": _TETRA_OBJ, "format": "obj"},
+            expect={"tris": (4, 0), "faces": (4, 0)},
+            note="the same tetrahedron as OBJ: 4 polygon faces",
+        ),
+        Example(
+            {"content": _LINE_DXF, "format": "dxf"},
+            expect={"entities": (1, 0), "objects": (1, 0)},
+            note="an R2000 DXF with one LINE on layer 0: $INSUNITS 4 = mm, version AC1015",
+        ),
     ],
 )
 def info(
@@ -128,13 +158,20 @@ def info(
         spec = meshfmt.find_extension("reader", fmt_name, None)
     header = _HEADERS.get(spec.fmt)
     try:
-        found = header(file) if header is not None else _by_reading(ctx, spec, file)
-    except CadError:
+        try:
+            found = header(file) if header is not None else _by_reading(ctx, spec, file)
+        except CadError:
+            raise
+        except (OSError, ValueError, KeyError, IndexError, struct.error) as exc:
+            raise CadError(
+                "E_MODEL_LOAD", f"cannot read the {spec.fmt} header of {file.name}: {exc}", "check the file"
+            ) from exc
+    except CadError as exc:
+        if exc.code == "E_MODEL_LOAD" and content is not None and encoding == "text":
+            hinted = meshfmt.base64_hint(str(content))
+            if hinted is not None:
+                raise meshfmt.base64_error(hinted) from exc
         raise
-    except (OSError, ValueError, KeyError, IndexError) as exc:
-        raise CadError(
-            "E_MODEL_LOAD", f"cannot read the {spec.fmt} header of {file.name}: {exc}", "check the file"
-        ) from exc
     data: dict[str, Any] = {"format": spec.fmt, "bytes": file.stat().st_size, **found}
     data = {k: v for k, v in data.items() if v is not None}
     parts = [f"{spec.fmt} {data['bytes']} bytes"]
@@ -144,5 +181,7 @@ def info(
         parts.append("no units declared")
     for key in ("objects", "tris", "faces", "entities", "points"):
         if data.get(key):
-            parts.append(f"{data[key]} {key}")
-    return Result(data=data, method="exact_mesh", accuracy={"rel": 0.0}, summary=", ".join(parts))
+            word = key if data[key] != 1 else {"entities": "entity"}.get(key, key[:-1])
+            parts.append(f"{data[key]} {word}")
+    # counts read from the header or the text: exact, but no geometry was built (analytic, not exact_mesh)
+    return Result(data=data, method="analytic", accuracy={"rel": 0.0}, summary=", ".join(parts))

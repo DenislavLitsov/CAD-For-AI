@@ -1,0 +1,42 @@
+{
+  "cadforai": 1,
+  "cases": [
+    {
+      "id": "R-io-0001-stl",
+      "title": "an inline ASCII STL tetrahedron with 10 mm legs reads without trimesh: V = 10^3 / 6 = 166.6667 mm3",
+      "op": "io.read",
+      "with": {
+        "content": "solid t\nfacet normal 0 0 -1\nouter loop\nvertex 0 0 0\nvertex 0 10 0\nvertex 10 0 0\nendloop\nendfacet\nfacet normal 0 -1 0\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 0 10\nendloop\nendfacet\nfacet normal -1 0 0\nouter loop\nvertex 0 0 0\nvertex 0 0 10\nvertex 0 10 0\nendloop\nendfacet\nfacet normal 1 1 1\nouter loop\nvertex 10 0 0\nvertex 0 10 0\nvertex 0 0 10\nendloop\nendfacet\nendsolid t\n",
+        "format": "stl",
+        "units": "mm"
+      },
+      "assert": [
+        "ok == True",
+        "kind == 'mesh'",
+        "tris == 4",
+        "within(volume_mm3, 166.6667, 0.001)"
+      ],
+      "near_policy": "fail",
+      "source": "appendix A: a past project's 3MF import needed an optional XML library (lxml through trimesh); WP-io reads STL with numpy (kernel/stl.py) and 3MF with zipfile + xml.etree. These cases run both readers on inline content; tests/unit/formats/test_import_blocker.py checks in a fresh interpreter that neither path imports trimesh or lxml."
+    },
+    {
+      "id": "R-io-0001-3mf",
+      "title": "a minimal 3MF (3D/3dmodel.model with a 10 mm cube, unit millimeter) reads without lxml: V = 10^3 = 1000 mm3",
+      "op": "io.read",
+      "with": {
+        "content": "UEsDBBQAAAAIAAAAIVy7VpL0wgAAAD0BAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbIXQW2rDMBCF4a2IeS223AZCKLbz0MsK0gUIaWyLSiOhGQd19yVOSiEU+n74Pzj9scagzljYJxrgse1AIdnkPM0DfJzemwMcx/70lZFVjYF4gEUkP2vNdsFouE0ZqcYwpRKNcJvKrLOxn2ZG/dR1e20TCZI0cmnA2L/iZNYg6q0K0pUtGBjUy3V4sQYwOQdvjfhE+kzuTmluQlswbBtefOaHGgPoP4WYHIZ/iPib3bloaJ2MlbV4mpud2wI/gN7+GL8BUEsDBBQAAAAIAAAAIVyr9/5HsgAAAAIBAAALAAAAX3JlbHMvLnJlbHNlz8FqwzAQBNBfEXuvVo6hlGA5lxDINTgfIOS1LCpphaQE5+9LCoWGXOY2b5jhsMUg7lSq56ShkwoEJcuzT07DdTp9fMFhHC4UTPOc6upzFVsMqWpYW8t7xGpXiqZKzpS2GBYu0bQquTjMxn4bR7hT6hPLfwNeTTGZ4qhpwP6I/Rx5piB/E8R51lAoKBDTI9PbbPS2cOWlScvx2TXpthjbbsUnhzvV9ai6PxNwHPDlzPgDUEsDBBQAAAAIAAAAIVxLoSvNMwEAAIUDAAAQAAAAM0QvM2Rtb2RlbC5tb2RlbIXS3W6DIBQH8Fch534i9mtZgN7tCbYHsHjasgg0gMbu6RfFpS7qekNIfvI/Bzz82JmatOiDdlYAy3IgaJWrtL0I+Px4f3mFo+TGVViTxuoowOi61gYjeiCdqW0QcI3x9kZpUFc0ZciMVt4Fd46ZcoZuKlPa5lyq2HhtL1Q5j7TI2Y7mBUjuMbjGKwySu9MXqkh0JYABifcbChgqg+QGw1XyFn3Uw7f9DjvSCciB3If1u1/plNhzY4v43BKx/wquIFvWBaSP60avS3upp1vSsuFUWwgogLSb/tXosm+SFzPfJt8l36/5PvlhLZ8l3635mL+dOfvT/7z+6GP9eX5/8HG/eX+jH9by+4NFanOxv9H7Z/jNp5N/QdNY0jS5ktPJNJ8aXVeS64iGJE+D3UeMRofplj9QSwECFAAUAAAACAAAACFcu1aS9MIAAAA9AQAAEwAAAAAAAAAAAAAApAEAAAAAW0NvbnRlbnRfVHlwZXNdLnhtbFBLAQIUABQAAAAIAAAAIVyr9/5HsgAAAAIBAAALAAAAAAAAAAAAAACkAfMAAABfcmVscy8ucmVsc1BLAQIUABQAAAAIAAAAIVxLoSvNMwEAAIUDAAAQAAAAAAAAAAAAAACkAc4BAAAzRC8zZG1vZGVsLm1vZGVsUEsFBgAAAAADAAMAuAAAAC8DAAAAAA==",
+        "format": "3mf",
+        "encoding": "base64"
+      },
+      "assert": [
+        "ok == True",
+        "kind == 'mesh'",
+        "tris == 12",
+        "units_source == '3mf_unit'",
+        "within(volume_mm3, 1000.0, 0.001)"
+      ],
+      "near_policy": "fail",
+      "source": "appendix A: a past project's 3MF import needed an optional XML library (lxml through trimesh); WP-io reads STL with numpy (kernel/stl.py) and 3MF with zipfile + xml.etree. These cases run both readers on inline content; tests/unit/formats/test_import_blocker.py checks in a fresh interpreter that neither path imports trimesh or lxml."
+    }
+  ]
+}

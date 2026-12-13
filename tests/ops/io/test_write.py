@@ -211,3 +211,56 @@ def test_envelope_lists_files_and_is_never_cached() -> None:
     assert first["id"] != second["id"] and "cached" not in second.get("meta", {})
     record = json.loads((_root() / "out" / "c.stl.cadforai.json").read_text(encoding="utf-8"))
     assert record["cadforai"] == 1 and record["units"] == "mm" and record["tris"] == 12
+
+
+# --- fixes after the reviews (fix-io) ----------------------------------------------------------------------------------
+
+
+def _warn_codes(env: dict) -> list[str]:
+    return sorted(w["code"] for w in env.get("warn", []))
+
+
+def test_path_outside_names_the_parameter() -> None:
+    """E_PATH_OUTSIDE names param path and offers a path inside the workspace as the retry (review rev-io-use N4)."""
+    with pytest.raises(CadError) as info:
+        call("io.write", model="fixture:box", path="../escape.stl")
+    assert info.value.code == "E_PATH_OUTSIDE" and info.value.param == "path"
+    assert info.value.retry == {"path": "out/escape.stl"} and "out/escape.stl" in info.value.fix
+
+
+def test_format_that_contradicts_the_extension_warns() -> None:
+    """format=3mf into a .stl path writes the 3MF but warns W_IO_FORMAT_MISMATCH (review rev-io-use N5); negative
+    control: a format= that agrees with the extension warns nothing."""
+    env = envelope("io.write", model="fixture:box", path="out/box.stl", format="3mf")
+    assert env["data"]["format"] == "3mf" and _warn_codes(env) == ["W_IO_FORMAT_MISMATCH"]
+    ok = envelope("io.write", model="fixture:box", path="out/box2.stl", format="stl")
+    assert "warn" not in ok
+
+
+def test_unknown_layer_rename_is_an_error() -> None:
+    """layers= keyed by a layer the model does not have is E_PARAM_RANGE (param layers, the layers in allowed, the
+    close name in did_you_mean) instead of a silent no-op (review rev-io-use F5); a valid rename writes the new name."""
+    from cad_for_ai.kernel.flat import FlatModel
+
+    line = {"id": "e0", "type": "line", "p0": [0, 0], "p1": [10, 0]}
+    flat = FlatModel(layers={"VISIBLE": [line], "HIDDEN": [dict(line)]})
+    with pytest.raises(CadError) as info:
+        call("io.write", model=flat, path="out/v.dxf", layers={"VISBLE": "CUT"})
+    assert info.value.code == "E_PARAM_RANGE" and info.value.param == "layers"
+    assert list(info.value.allowed) == ["HIDDEN", "VISIBLE"] and list(info.value.did_you_mean) == ["VISIBLE"]
+    call("io.write", model=flat, path="out/v.dxf", layers={"VISIBLE": "CUT", "HIDDEN": ""})
+    text = (_root() / "out" / "v.dxf").read_text(encoding="ascii")
+    assert "\nCUT\n" in text and "HIDDEN" not in text
+
+
+def test_float32_formats_warn_low_resolution() -> None:
+    """A box moved to x = 100000.004 mm: float32 spacing there is 2^-7 = 0.0078 mm, so PLY and glTF (float32
+    positions, like STL) move vertices by about 0.0038 mm > 0.001 and warn W_LOW_RESOLUTION (review rev-io-correct
+    F13); OBJ and OFF (10 decimals) and 3MF (12 digits) keep the coordinates and warn nothing."""
+    box, _ = fixture_model("box")
+    far = cad.save(box.translate((100000.004, 0.0, 0.0)), "far")
+    for fmt, warned in (("stl", True), ("ply", True), ("glb", True), ("gltf", True), ("obj", False), ("off", False)):
+        env = envelope("io.write", model=far, path=f"out/far.{fmt}")
+        assert ("W_LOW_RESOLUTION" in _warn_codes(env)) is warned, fmt
+    back = call("io.read", path="out/far.obj", units="mm")
+    assert back.data["bbox_min_mm"][0] == pytest.approx(99995.004, abs=1e-6)

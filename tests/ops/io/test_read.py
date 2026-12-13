@@ -233,7 +233,9 @@ def test_names_tags_intents_round_trip(tmp_path: Path) -> None:
     rec["v"][:, :, 0] += 1.0
     stl.write_bytes(bytes(data[:84]) + rec.tobytes())
     env = envelope("io.read", path="out/t.stl")
-    assert [w["code"] for w in env["warn"]] == ["W_REF_UNSTABLE"] and env["data"]["restored"] == "none"
+    # the stale sidecar's unit is not used either: mm is assumed with W_UNITS_ASSUMED (review rev-io-use F8)
+    codes = sorted(w["code"] for w in env["warn"])
+    assert codes == ["W_REF_UNSTABLE", "W_UNITS_ASSUMED"] and env["data"]["restored"] == "none"
     moved = cad.load(env["models"]["out"])
     assert sorted(moved.names.names()) == sorted(box.names.names())
     assert dict(moved.tags) == {"mount": "box.bottom"} and [i.id for i in moved.intents] == ["wall"]
@@ -358,3 +360,250 @@ def test_dxf_reads_as_sketch_with_exact_area(tmp_path: Path) -> None:
     assert res.data["kind"] == "sketch" and res.data["faces"] == 1
     assert res.data["area_mm2"] == pytest.approx(5000.0 - 25.0 * np.pi, abs=1e-9)
     assert res.data["units_source"] == "dxf_insunits"
+
+
+# --- fixes after the reviews (fix-io) ----------------------------------------------------------------------------------
+
+
+def _codes(env: dict) -> list[str]:
+    return sorted(w["code"] for w in env.get("warn", []))
+
+
+def test_units_override_of_a_declared_unit_warns(tmp_path: Path) -> None:
+    """units= replaces a unit the file declares, and says so with W_UNITS_ASSUMED (review rev-io-use F4): a 10 mm
+    cube written as an inch STEP reads V = 1000 mm3; with units=mm its inch coordinates are taken as mm,
+    V = (10 / 25.4)^3 = 0.0610237 mm3. A mm 3MF read with units=in: V = 1000 x 25.4^3 = 16387064 mm3. A GLB (metres)
+    read with units=mm: V = 1000 x 0.001^3 = 1e-6 mm3, and its embedded record still matches (no W_REF_UNSTABLE).
+    Negative control: units equal to the declared unit warns nothing."""
+    pytest.importorskip("OCP")
+    call("io.write", model="fixture:cube:kernel=brep", path="b/cube_in.step", units="in")
+    plain = envelope("io.read", path="b/cube_in.step")
+    assert call("io.read", path="b/cube_in.step").data["volume_mm3"] == pytest.approx(1000.0, rel=1e-9)
+    assert "warn" not in plain
+    over = envelope("io.read", path="b/cube_in.step", units="mm")
+    got = call("io.read", path="b/cube_in.step", units="mm").data["volume_mm3"]
+    assert got == pytest.approx((10 / 25.4) ** 3, rel=1e-9)
+    assert _codes(over) == ["W_UNITS_ASSUMED"] and "overrides" in over["warn"][0]["msg"]
+    same = envelope("io.read", path="b/cube_in.step", units="in")
+    assert "warn" not in same and same["data"]["volume_mm3"] == pytest.approx(1000.0, rel=1e-9)
+    call("io.write", model="fixture:cube", path="m/cube.3mf")
+    big = envelope("io.read", path="m/cube.3mf", units="in")
+    assert call("io.read", path="m/cube.3mf", units="in").data["volume_mm3"] == pytest.approx(1000 * 25.4**3)
+    assert _codes(big) == ["W_UNITS_ASSUMED"]
+    call("io.write", model="fixture:cube", path="m/cube.glb")
+    small = envelope("io.read", path="m/cube.glb", units="mm")
+    assert call("io.read", path="m/cube.glb", units="mm").data["volume_mm3"] == pytest.approx(1e-6, rel=1e-6)
+    assert _codes(small) == ["W_UNITS_ASSUMED"] and small["data"]["restored"] == "embedded"
+
+
+def test_stale_sidecar_sets_no_unit(tmp_path: Path) -> None:
+    """A sidecar that no longer matches its file is not used for the unit (review rev-io-use F8). (1) io.write
+    sidecar=false over a file that had one deletes the old record: the cylinder written in mm then reads in mm
+    (V of fixture:cylinder) with W_UNITS_ASSUMED, not x25.4^3. (2) A box STL written in inches and edited afterwards
+    (every vertex moved by 1 file unit: same volume) reads as mm with W_UNITS_ASSUMED naming the stale unit:
+    V = 6000 / 25.4^3 = 0.366142 mm3."""
+    call("io.write", model="fixture:box", path="s/part.stl", units="in")
+    side = _root() / "s" / "part.stl.cadforai.json"
+    assert side.is_file()
+    res = call("io.write", model="fixture:cylinder", path="s/part.stl", sidecar=False)
+    assert not side.exists() and "removed the old part.stl.cadforai.json" in res.summary
+    _cyl, exact = fixture_model("cylinder")
+    back = envelope("io.read", path="s/part.stl")
+    assert call("io.read", path="s/part.stl").data["volume_mm3"] == pytest.approx(exact["volume_mm3"], rel=1e-6)
+    assert _codes(back) == ["W_UNITS_ASSUMED"] and back["data"]["units_source"] == "assumed"
+    call("io.write", model="fixture:box", path="s/edited.stl", units="in")
+    stl = _root() / "s" / "edited.stl"
+    data = bytearray(stl.read_bytes())
+    rec = np.frombuffer(bytes(data[84:]), dtype=[("n", "<f4", (3,)), ("v", "<f4", (3, 3)), ("a", "<u2")]).copy()
+    rec["v"][:, :, 0] += 1.0
+    stl.write_bytes(bytes(data[:84]) + rec.tobytes())
+    edited = envelope("io.read", path="s/edited.stl")
+    assert call("io.read", path="s/edited.stl").data["volume_mm3"] == pytest.approx(6000.0 / 25.4**3, rel=1e-6)
+    assert "W_UNITS_ASSUMED" in _codes(edited) and edited["data"]["units_source"] == "assumed"
+    assert any("unit in" in w["msg"] for w in edited["warn"] if w["code"] == "W_UNITS_ASSUMED")
+
+
+def _open_box(tmp_path: Path) -> Path:
+    corners = _box_corners()
+    top = np.flatnonzero(corners[:, :, 2].min(axis=1) > 29.999)
+    target = tmp_path / "open.stl"
+    target.write_bytes(_stl_bytes(np.delete(corners, top, axis=0)))
+    return target
+
+
+def test_heal_before_as_kind_mesh(tmp_path: Path) -> None:
+    """as_kind=mesh on an open STL raises E_MODEL_INVALID with the retry heal=true; following the retry heals first
+    and returns the mesh (review rev-io-correct F11): V = 10 x 20 x 30 = 6000 from the stubbed repair."""
+    target = _open_box(tmp_path)
+    with pytest.raises(CadError) as info:
+        call("io.read", path=target.as_posix(), units="mm", as_kind="mesh")
+    assert info.value.code == "E_MODEL_INVALID" and info.value.retry == {"heal": True}
+    repaired, _ = fixture_model("box")
+    with stub_op("mesh.repair", returns={"holes_filled": 1, "watertight": True}, models={"out": repaired}) as calls:
+        res = call("io.read", path=target.as_posix(), units="mm", as_kind="mesh", **info.value.retry)
+    assert len(calls) == 1 and res.data["kind"] == "mesh" and res.data["volume_mm3"] == pytest.approx(6000.0)
+    assert res.data["healed"] is True and res.method == "exact_mesh"
+
+
+def test_heal_reports_a_voxel_rebuild(tmp_path: Path) -> None:
+    """heal=true keeps mesh.repair's method and accuracy (review rev-io-use F3, rev-io-correct F12): a voxel rebuild
+    (method voxel, accuracy abs_mm 0.05) is reported as such with W_ESTIMATE, data healed true and the repair counts
+    in the summary. Negative control: an exact repair keeps exact_mesh and warns nothing."""
+    from cad_for_ai.core.result import Result
+
+    target = _open_box(tmp_path)
+    repaired, _ = fixture_model("box")
+
+    def voxel(**_params: object) -> Result:
+        data = {"holes_filled": 1, "watertight": True, "voxel_remeshed": True, "volume_delta_pct": 1.5}
+        return Result(data=data, models={"out": repaired}, method="voxel", accuracy={"abs_mm": 0.05})
+
+    with stub_op("mesh.repair", fn=voxel):
+        env = envelope("io.read", path=target.as_posix(), units="mm", heal=True)
+    assert env["method"] == "voxel" and env["accuracy"] == {"abs_mm": 0.05}
+    assert env["data"]["healed"] is True and _codes(env) == ["W_ESTIMATE"]
+    assert "healed by mesh.repair (holes_filled 1), voxel rebuild" in env["summary"]
+    second = tmp_path / "open2.stl"
+    shutil.copyfile(target, second)
+    with stub_op("mesh.repair", returns={"holes_filled": 1, "watertight": True}, models={"out": repaired}):
+        exact = envelope("io.read", path=second.as_posix(), units="mm", heal=True)
+    assert exact["method"] == "exact_mesh" and "warn" not in exact and exact["data"]["healed"] is True
+
+
+def _3mf_two_items(target: Path, open_second: bool) -> None:
+    """A 3MF (zipfile + text, an independent writer) of two unit cubes as two build items, x 0 and x 5 (mm); the
+    second loses its top face when open_second."""
+    vs = "".join(f'<vertex x="{x}" y="{y}" z="{z}"/>' for x, y, z in UNIT_CUBE_V)
+    tri_b = UNIT_CUBE_T[:2] + UNIT_CUBE_T[4:] if open_second else UNIT_CUBE_T
+    obj = []
+    for oid, tris in ((1, UNIT_CUBE_T), (2, tri_b)):
+        ts = "".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in tris)
+        obj.append(f'<object id="{oid}" type="model"><mesh><vertices>{vs}</vertices><triangles>{ts}</triangles>'
+                   "</mesh></object>")  # fmt: skip
+    xml = (
+        f'<model unit="millimeter" xmlns="{CORE}"><resources>{"".join(obj)}</resources><build>'
+        '<item objectid="1"/><item objectid="2" transform="1 0 0 0 1 0 0 0 1 5 0 0"/></build></model>'
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("3D/3dmodel.model", xml)
+    target.write_bytes(buf.getvalue())
+
+
+def test_heal_repairs_each_open_part_of_an_assembly(tmp_path: Path) -> None:
+    """A 3MF of two build items, the second an open unit cube (its top removed): heal=false keeps it a surface with
+    W_NOT_SOLID; heal=true repairs that part through mesh.repair (stubbed: a closed unit cube), so the asm holds two
+    meshes, V = 2 x 1 mm3 (review rev-io-correct F18)."""
+    target = tmp_path / "two.3mf"
+    _3mf_two_items(target, open_second=True)
+    plain = envelope("io.read", path=target.as_posix())
+    assert plain["data"]["kind"] == "asm" and "W_NOT_SOLID" in _codes(plain) and "volume_mm3" not in plain["data"]
+    cube, _ = fixture_model("cube", size_mm=1.0)
+    with stub_op("mesh.repair", returns={"holes_filled": 1, "watertight": True}, models={"out": cube}) as calls:
+        healed = call("io.read", path=target.as_posix(), heal=True)
+    assert len(calls) == 1 and healed.data["kind"] == "asm" and healed.data["healed"] is True
+    assert healed.data["volume_mm3"] == pytest.approx(2.0, rel=1e-9)
+
+
+def test_assembly_as_mesh_is_a_tessellation_with_part_names(tmp_path: Path) -> None:
+    """A STEP assembly of two B-rep boxes and a cylinder read as_kind=mesh: method tess with accuracy.abs_mm (not
+    exact, review rev-io-correct F19), and every part keeps its own labels (F14): 6 + 6 + 3 = 15 faces, names
+    qualified by part. V = 2 x 6000 + the cylinder's within its tessellation (rel 1e-3)."""
+    pytest.importorskip("OCP")
+    from cad_for_ai.kernel.asm import AsmModel, PartRef
+    from cad_for_ai.lib.formats import step
+
+    box, _ = fixture_model("box", kernel="brep")
+    cyl, exact = fixture_model("cylinder", kernel="brep")
+    moves = {}
+    for part, dx in (("b", 50.0), ("c", 100.0)):
+        moves[part] = np.eye(4)
+        moves[part][0, 3] = dx
+    asm = AsmModel(
+        parts={"a": PartRef(box.version_hash(), "a"), "b": PartRef(box.version_hash(), "b"),
+               "c": PartRef(cyl.version_hash(), "c")},
+        placements=moves,
+    ).with_parts({"a": box, "b": box, "c": cyl})  # fmt: skip
+    target = _root() / "asm.step"
+    step.write_step(asm, target, sidecar=False)
+    res = call("io.read", path="asm.step", as_kind="mesh")
+    assert res.method == "tess" and res.accuracy["abs_mm"] > 0
+    assert res.data["faces"] == 15
+    names = _model(res.models["out"]).names.names()
+    assert len(names) == 15 and all(n.split(".")[0].split("_")[0] in ("a", "b", "c") for n in names)
+    assert res.data["volume_mm3"] == pytest.approx(12000.0 + exact["volume_mm3"], rel=1e-3)
+    written = call("io.write", model=asm, path="out/asm.3mf")
+    assert written.method == "tess"
+    merged = call("io.write", model=asm, path="out/asm.stl")
+    assert merged.method == "tess"
+
+
+def test_base64_sent_as_text_gets_a_retry(tmp_path: Path) -> None:
+    """Base64 of a binary STL sent without encoding=base64 fails with E_PARAM_RANGE param encoding and the retry
+    encoding=base64 (review rev-io-use F7), with and without format=; the retry reads V = 6000."""
+    data = _stl_bytes(_box_corners())
+    text = base64.b64encode(data).decode("ascii")
+    for fmt in ("stl", None):
+        with pytest.raises(CadError) as info:
+            call("io.read", content=text, format=fmt, units="mm")
+        assert info.value.code == "E_PARAM_RANGE" and info.value.param == "encoding"
+        assert info.value.retry == {"encoding": "base64"}
+    res = call("io.read", content=text, format="stl", units="mm", **info.value.retry)
+    assert res.data["volume_mm3"] == pytest.approx(6000.0)
+    with pytest.raises(CadError) as info:
+        call("io.info", content=text, format="3mf")
+    assert info.value.retry == {"encoding": "base64"}
+
+
+def test_edited_buffer_or_material_is_not_served_from_the_cache(tmp_path: Path) -> None:
+    """Files a reader opens besides its own are cache dependencies (review rev-io-correct F17): a glTF whose .bin is
+    rewritten (positions x2, JSON unchanged) reads V = 8 x 1000 mm3 fresh, not the cached 1000; an OBJ whose .mtl
+    colour changes reads the new colour. Negative control: an unchanged re-read is served from the cache."""
+    import trimesh
+
+    folder = _root() / "g"
+    folder.mkdir(parents=True, exist_ok=True)
+    cube = trimesh.creation.box((0.01, 0.01, 0.01))
+    files = trimesh.exchange.gltf.export_gltf(trimesh.Scene(cube), embed_buffers=False)
+    for fname, blob in files.items():
+        (folder / fname).write_bytes(blob)
+    gltf = next(n for n in files if n.endswith(".gltf"))
+    first = envelope("io.read", path=f"g/{gltf}")
+    again = envelope("io.read", path=f"g/{gltf}")
+    assert first["data"]["volume_mm3"] == pytest.approx(1000.0, rel=1e-6) and again["meta"].get("cached") is True
+    doc = json.loads(files[gltf])
+    acc = doc["accessors"][doc["meshes"][0]["primitives"][0]["attributes"]["POSITION"]]
+    view = doc["bufferViews"][acc["bufferView"]]
+    binary = bytearray((folder / doc["buffers"][view["buffer"]]["uri"]).read_bytes())
+    start = view.get("byteOffset", 0) + acc.get("byteOffset", 0)
+    pos = np.frombuffer(bytes(binary[start : start + 12 * acc["count"]]), dtype="<f4") * 2.0
+    binary[start : start + 12 * acc["count"]] = pos.astype("<f4").tobytes()
+    (folder / doc["buffers"][view["buffer"]]["uri"]).write_bytes(bytes(binary))
+    edited = envelope("io.read", path=f"g/{gltf}")
+    assert edited["meta"].get("cached") is not True
+    assert edited["data"]["volume_mm3"] == pytest.approx(8000.0, rel=1e-6)
+    folder = _root() / "o"
+    folder.mkdir(parents=True, exist_ok=True)
+    faces = "".join(f"f {a + 1} {b + 1} {c + 1}\n" for a, b, c in UNIT_CUBE_T)
+    verts = "".join(f"v {x} {y} {z}\n" for x, y, z in UNIT_CUBE_V)
+    (folder / "c.obj").write_text(f"mtllib c.mtl\n{verts}usemtl paint\n{faces}", encoding="utf-8")
+    (folder / "c.mtl").write_text("newmtl paint\nKd 0 0 1\n", encoding="utf-8")
+    blue = call("io.read", path="o/c.obj", units="mm")
+    assert _model(blue.models["out"]).materials[0].base_color[:3] == pytest.approx((0.0, 0.0, 1.0))
+    (folder / "c.mtl").write_text("newmtl paint\nKd 1 0 0\n", encoding="utf-8")
+    red = envelope("io.read", path="o/c.obj", units="mm")
+    assert red["meta"].get("cached") is not True
+    assert cad.load(red["models"]["out"]).materials[0].base_color[:3] == pytest.approx((1.0, 0.0, 0.0))
+
+
+@pytest.mark.xfail(strict=True, reason="core issue fix-io/C1")
+def test_identical_bytes_with_and_without_a_sidecar_read_differently(tmp_path: Path) -> None:
+    """Two byte-identical STLs, one with an inch sidecar and one without (io.write sidecar=false): each read must
+    describe its own file (rev-io-use F1). The core keys a FileIn by content only (core issue fix-io/C1), so the
+    second read is served the first file's cached envelope (scale 25.4, no W_UNITS_ASSUMED)."""
+    call("io.write", model="fixture:box", path="c/inch.stl", units="in")
+    call("io.write", model="fixture:box", path="c/plain.stl", units="in", sidecar=False)
+    assert (_root() / "c" / "inch.stl").read_bytes() == (_root() / "c" / "plain.stl").read_bytes()
+    call("io.read", path="c/inch.stl")
+    plain = envelope("io.read", path="c/plain.stl")
+    assert plain["data"]["units_source"] == "assumed" and "W_UNITS_ASSUMED" in _codes(plain)

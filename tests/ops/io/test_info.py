@@ -71,3 +71,11 @@ def test_missing_file(tmp_path: Path) -> None:
     with pytest.raises(CadError) as info:
         call("io.info", path=(tmp_path / "nope.stl").as_posix())
     assert (info.value.code, info.value.param) == ("E_REF_NOT_FOUND", "path")
+
+
+def test_counts_are_analytic_and_singular() -> None:
+    """io.info reads counts from the header or the text: method analytic (no mesh was built; review rev-io-use N6);
+    a one-point cloud reads "1 point"."""
+    env = call("io.info", content="1 2 3", format="xyz")
+    assert env.method == "analytic" and env.data["points"] == 1 and "1 point" in env.summary
+    assert "1 points" not in env.summary

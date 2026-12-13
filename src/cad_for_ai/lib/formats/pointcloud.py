@@ -142,17 +142,17 @@ def write_ply_points(model: Model, path: Path, *, units: str, binary: bool) -> d
 
 
 def info_points(path: Path) -> dict[str, Any]:
-    """io.info of an XYZ/PTS file: the number of point lines (a PTS count line is not a point)."""
+    """io.info of an XYZ/PTS file: the number of point lines, i.e. lines that start with at least three numbers (a
+    PTS count line and text lines are not points)."""
     count = 0
-    first = True
     with open(path, encoding="utf-8", errors="replace") as fh:
         for line in fh:
-            s = line.strip()
-            if not s or s.startswith(("#", "//")):
+            fields = line.replace(",", " ").replace(";", " ").split()
+            if len(fields) < 3:
                 continue
-            if first and len(s.split()) == 1:
-                first = False
+            try:
+                float(fields[0]) + float(fields[1]) + float(fields[2])
+            except ValueError:
                 continue
-            first = False
             count += 1
     return {"points": count, "units_declared": None}

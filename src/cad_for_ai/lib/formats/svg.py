@@ -6,12 +6,16 @@ one <g> per layer (sketches: SKETCH; `layers` renames, an empty name drops a lay
 arc commands, polylines and polygons, splines as polylines through their fit points, text; dimensions as a line and
 a text. Points have no extent in SVG and are left out.
 
-Reader: the root viewBox and width/height give the unit: user units are mm when width and height carry no unit
-conversion to the viewBox (1 user unit = width / viewBox width), else px at 96 dpi. Elements: line, polyline,
-polygon, rect, circle, ellipse (a circle when rx = ry, else a polyline), path (M L H V Z, A as true arcs when the
-radii are equal and the transform keeps circles, C S Q T as polylines at 0.01 mm), text; transforms (matrix,
-translate, scale, rotate, skewX, skewY) nest; top-level groups are layers (id or inkscape:label). One layer gives a
-sketch, several a flat. The sidecar restores the written model like DXF's (lib.formats.dxf).
+Reader: the root width/height and viewBox give the unit (SVG 1.1 7.8): with an absolute unit (mm, cm, in, pt, pc)
+1 user unit = width / viewBox width (preserveAspectRatio: meet by default, slice, or none per axis); with px, %, no
+unit or no viewBox, user units are px at 96 dpi and W_UNITS_ASSUMED says so; units= sets the user unit (and warns
+when it replaces a declared one). Elements: line, polyline, polygon, rect (rounded corners as quarter arcs), circle,
+ellipse (a circle when rx = ry, else a polyline), path (M L H V Z, A as true arcs when the radii are equal and the
+transform keeps circles, flags read as single characters, C S Q T as polylines at 0.01 mm), text, use (of an element
+or symbol by id); transforms (matrix, translate, scale, rotate, skewX, skewY) nest; top-level groups are layers (id
+or inkscape:label). image and other non-geometry elements are skipped with W_ATTRIBUTES_LOST. One layer gives a
+sketch, several a flat. The sidecar restores the written model like DXF's (lib.formats.dxf); its digest is taken on
+the entities in user units, so it holds in every unit.
 """
 
 from __future__ import annotations
@@ -31,8 +35,6 @@ from cad_for_ai.kernel.model import atomic_write_bytes
 from cad_for_ai.lib.formats import dxf, sidecar
 
 if TYPE_CHECKING:
-    from xml.etree import ElementTree as ET
-
     from cad_for_ai.core.ctx import Ctx
     from cad_for_ai.kernel.model import Model
 
@@ -52,6 +54,7 @@ _LENGTH_MM = {
 _SVG_UNITS = ("mm", "cm", "in")
 _LOAD_FIX = "check that the file is a complete SVG document"
 _NUM = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
+_COMMANDS = "MmLlHhVvCcSsQqTtAaZz"
 _FLATTEN_MM = 0.01
 
 
@@ -166,9 +169,9 @@ def write_svg(
     data = text.encode("ascii")
     atomic_write_bytes(path, data)
     side = None
-    if bool(opts.get("sidecar", True)):
-        parsed, _scale = parse_svg(data, units=units)
-        side = sidecar.write_record_file(path, dxf.record_2d(model, dxf.entities_digest(parsed), units))
+    if bool(opts.get("sidecar", True)):  # the digest of the entities in user units, as read_svg takes it
+        digest = _digest(_entities(_document(data), 1.0, 1.0))
+        side = sidecar.write_record_file(path, dxf.record_2d(model, digest, units))
     return {"bytes": len(data), "entities": int(count), "sidecar": side}
 
 
@@ -224,6 +227,8 @@ class _Builder:
         self.base = base  # SVG user units -> model mm (incl. the y flip)
         self.scale = scale
         self.layers: dict[str, list[dict[str, Any]]] = {}
+        self.ids: dict[str, Any] = {}  # id -> element, for <use>
+        self.skipped: list[str] = []  # elements with no geometry this reader reads (image, ...)
 
     def pts(self, m: np.ndarray, p: np.ndarray) -> np.ndarray:
         full = self.base @ m
@@ -328,9 +333,47 @@ def _segments(points: list[np.ndarray], scale: float) -> int:
     return max(4, min(256, math.ceil(math.sqrt(max(length, 1e-9) / _FLATTEN_MM))))
 
 
+class _Scan:
+    """SVG path data: commands, numbers and the one-character arc flags (minified data writes "0110 2" for the flags
+    0, 1 and the number 10)."""
+
+    def __init__(self, d: str) -> None:
+        self.d = d
+        self.i = 0
+
+    def skip(self) -> None:
+        while self.i < len(self.d) and (self.d[self.i].isspace() or self.d[self.i] == ","):
+            self.i += 1
+
+    def done(self) -> bool:
+        self.skip()
+        return self.i >= len(self.d)
+
+    def command(self) -> str | None:
+        self.skip()
+        if self.i < len(self.d) and self.d[self.i] in _COMMANDS:
+            self.i += 1
+            return self.d[self.i - 1]
+        return None
+
+    def number(self) -> float:
+        self.skip()
+        found = _NUM.match(self.d, self.i)
+        if found is None:
+            raise ValueError(f"a number expected at character {self.i + 1}")
+        self.i = found.end()
+        return float(found.group(0))
+
+    def flag(self) -> int:
+        self.skip()
+        if self.i < len(self.d) and self.d[self.i] in "01":
+            self.i += 1
+            return int(self.d[self.i - 1])
+        raise ValueError(f"an arc flag (0 or 1) expected at character {self.i + 1}")
+
+
 def _path(b: _Builder, layer: str, m: np.ndarray, d: str) -> None:
-    tokens = re.findall(r"[MmLlHhVvCcSsQqTtAaZz]|" + _NUM.pattern, d)
-    i = 0
+    scan = _Scan(d)
     cmd = ""
     cur = np.zeros(2)
     start = np.zeros(2)
@@ -344,16 +387,11 @@ def _path(b: _Builder, layer: str, m: np.ndarray, d: str) -> None:
             b.polyline(layer, m, np.asarray(run), closed)
         run = []
 
-    def num() -> float:
-        nonlocal i
-        v = float(tokens[i])
-        i += 1
-        return v
-
-    while i < len(tokens):
-        if re.fullmatch(r"[A-Za-z]", tokens[i]):
-            cmd = tokens[i]
-            i += 1
+    num = scan.number
+    while not scan.done():
+        given = scan.command()
+        if given is not None:
+            cmd = given
             if cmd in "Zz":
                 if run and not np.allclose(run[-1], start):
                     run.append(start.copy())
@@ -364,6 +402,8 @@ def _path(b: _Builder, layer: str, m: np.ndarray, d: str) -> None:
                 continue
         if not cmd:
             raise CadError("E_MODEL_LOAD", "SVG path data must start with a command", _LOAD_FIX)
+        if cmd in "Zz":
+            raise CadError("E_MODEL_LOAD", "SVG path data has numbers after Z without a command", _LOAD_FIX)
         rel = cmd.islower()
         c = cmd.upper()
         try:
@@ -414,7 +454,7 @@ def _path(b: _Builder, layer: str, m: np.ndarray, d: str) -> None:
                 continue
             elif c == "A":
                 rx, ry, phi = num(), num(), num()
-                fa, fs = int(num()), int(num())
+                fa, fs = scan.flag(), scan.flag()
                 x, y = num(), num()
                 end = cur + [x, y] if rel else np.array([x, y])
                 got = _arc_center(cur[0], cur[1], rx, ry, math.radians(phi), fa, fs, end[0], end[1])
@@ -426,7 +466,8 @@ def _path(b: _Builder, layer: str, m: np.ndarray, d: str) -> None:
                     centre, rxx, ryy, t1, dt = got
                     if abs(rxx - ryy) <= 1e-9 * max(rxx, ryy):
                         flush()
-                        b.arc(layer, m, centre, rxx, t1, dt)
+                        # t1 is measured in the frame rotated by phi; for a circle the world angle is t1 + phi
+                        b.arc(layer, m, centre, rxx, t1 + math.radians(phi), dt)
                         run = [end.copy()]
                     else:
                         n = max(8, math.ceil(abs(dt) / math.radians(5)))
@@ -441,7 +482,7 @@ def _path(b: _Builder, layer: str, m: np.ndarray, d: str) -> None:
             else:
                 raise CadError("E_MODEL_LOAD", f"unknown SVG path command {cmd!r}", _LOAD_FIX)
         except (IndexError, ValueError) as exc:
-            raise CadError("E_MODEL_LOAD", f"truncated SVG path data near command {cmd!r}", _LOAD_FIX) from exc
+            raise CadError("E_MODEL_LOAD", f"bad SVG path data near command {cmd!r}: {exc}", _LOAD_FIX) from exc
         last_cmd = c
         last_ctrl = None
     flush()
@@ -451,7 +492,34 @@ def _local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 
 
-def _walk(b: _Builder, el: ET.Element, m: np.ndarray, layer: str, depth: int) -> None:
+_XLINK_NS = "http://www.w3.org/1999/xlink"
+_NOT_GEOMETRY = ("defs", "metadata", "title", "desc", "style", "symbol", "clipPath", "mask", "marker", "pattern")
+_SKIPPED = ("image", "foreignObject", "video", "audio", "iframe", "canvas")
+_MAX_USE_DEPTH = 16
+
+
+def _rect_path(x: float, y: float, w: float, h: float, rx: float, ry: float) -> str:
+    """Path data of a rounded rectangle (SVG 1.1 rect: lines and four quarter arcs clockwise on screen, rx and ry
+    clamped to half the size; edges of zero length are left out)."""
+    rx, ry = min(rx, w / 2.0), min(ry, h / 2.0)
+    arc = f"A {rx!r} {ry!r} 0 0 1"
+    parts = [f"M {x + rx!r} {y!r}"]
+    if w - 2 * rx > 1e-12 * w:
+        parts.append(f"H {x + w - rx!r}")
+    parts.append(f"{arc} {x + w!r} {y + ry!r}")
+    if h - 2 * ry > 1e-12 * h:
+        parts.append(f"V {y + h - ry!r}")
+    parts.append(f"{arc} {x + w - rx!r} {y + h!r}")
+    if w - 2 * rx > 1e-12 * w:
+        parts.append(f"H {x + rx!r}")
+    parts.append(f"{arc} {x!r} {y + h - ry!r}")
+    if h - 2 * ry > 1e-12 * h:
+        parts.append(f"V {y + ry!r}")
+    parts.append(f"{arc} {x + rx!r} {y!r} Z")
+    return " ".join(parts)
+
+
+def _walk(b: _Builder, el: Any, m: np.ndarray, layer: str, depth: int, uses: tuple[str, ...] = ()) -> None:
     for child in el:
         tag = _local(child.tag)
         cm = m @ _transform(child.get("transform"))
@@ -459,16 +527,21 @@ def _walk(b: _Builder, el: ET.Element, m: np.ndarray, layer: str, depth: int) ->
             name = layer
             if depth == 0:
                 name = child.get(f"{{{INKSCAPE_NS}}}label") or child.get("id") or layer
-            _walk(b, child, cm, name, depth + 1)
+            _walk(b, child, cm, name, depth + 1, uses)
             continue
-        if tag in ("defs", "metadata", "title", "desc", "style", "symbol", "clipPath", "mask"):
+        if tag in _NOT_GEOMETRY:
+            continue
+        if tag in _SKIPPED:
+            b.skipped.append(tag)
             continue
 
-        def f(key: str, default: float = 0.0, el: ET.Element = child) -> float:
+        def f(key: str, default: float = 0.0, el: Any = child) -> float:
             v, _u = _length(el.get(key))
             return default if v is None else v
 
-        if tag == "line":
+        if tag == "use":
+            _use(b, child, cm, layer, depth, uses, f("x"), f("y"))
+        elif tag == "line":
             b.polyline(layer, cm, np.array([[f("x1"), f("y1")], [f("x2"), f("y2")]]), False)
             ents = b.layers.get(layer, [])
             if ents and ents[-1]["type"] == "polyline" and len(ents[-1]["pts"]) == 2:
@@ -480,8 +553,15 @@ def _walk(b: _Builder, el: ET.Element, m: np.ndarray, layer: str, depth: int) ->
             b.polyline(layer, cm, pts, tag == "polygon")
         elif tag == "rect":
             x, y, w, h = f("x"), f("y"), f("width"), f("height")
+            rx_v, _ = _length(child.get("rx"))
+            ry_v, _ = _length(child.get("ry"))
+            rx = rx_v if rx_v is not None and rx_v > 0 else (ry_v if ry_v is not None and ry_v > 0 else 0.0)
+            ry = ry_v if ry_v is not None and ry_v > 0 else rx
             if w > 0 and h > 0:
-                b.polyline(layer, cm, np.array([[x, y], [x + w, y], [x + w, y + h], [x, y + h]]), True)
+                if rx > 0 and ry > 0:  # rounded corners: lines and quarter arcs (exact when rx = ry)
+                    _path(b, layer, cm, _rect_path(x, y, w, h, rx, ry))
+                else:
+                    b.polyline(layer, cm, np.array([[x, y], [x + w, y], [x + w, y + h], [x, y + h]]), True)
         elif tag == "circle":
             r = f("r")
             if r > 0:
@@ -505,12 +585,57 @@ def _walk(b: _Builder, el: ET.Element, m: np.ndarray, layer: str, depth: int) ->
                 s = b.similarity(cm) or 1.0
                 b.add(layer, {"type": "text", "at": at.tolist(), "h_mm": (size or 16.0) * s, "s": text})
         else:
-            _walk(b, child, cm, layer, depth + 1)
+            _walk(b, child, cm, layer, depth + 1, uses)
 
 
-def parse_svg(data: bytes, *, units: str | None = None) -> tuple[dict[str, list[dict[str, Any]]], float]:
-    """(layer -> entities in mm (model frame, y up), user unit in mm) of an SVG document; units= sets the user
-    unit."""
+def _use(
+    b: _Builder, el: Any, cm: np.ndarray, layer: str, depth: int, uses: tuple[str, ...], x: float, y: float
+) -> None:
+    """A <use> of an element or symbol by id (href or xlink:href "#id"), moved by x, y after the use's transform;
+    a missing target, an outside file or a loop is skipped (W_ATTRIBUTES_LOST names it)."""
+    href = str(el.get("href") or el.get(f"{{{_XLINK_NS}}}href") or "")
+    key = href[1:] if href.startswith("#") else ""
+    target = b.ids.get(key) if key else None
+    if target is None or key in uses or len(uses) >= _MAX_USE_DEPTH:
+        b.skipped.append("use" if target is None else "use loop")
+        return
+    shifted = cm @ np.array([[1.0, 0.0, x], [0.0, 1.0, y], [0.0, 0.0, 1.0]])
+    if _local(target.tag) == "symbol":
+        _walk(b, target, shifted, layer, depth + 1, (*uses, key))
+    else:
+        _walk(b, [target], shifted, layer, depth + 1, (*uses, key))
+
+
+_ABSOLUTE = {"mm": "mm", "cm": "cm", "in": "in", "pt": "pt", "pc": "pica"}  # SVG unit -> sidecar.UNIT_MM name
+
+
+def _viewport(root: Any) -> tuple[float, float, str | None]:
+    """(mm per user unit in x, in y, the absolute unit the document's size declares or None) from width, height,
+    viewBox and preserveAspectRatio (SVG 1.1 7.8: meet by default, so the smaller scale; slice the larger; none
+    scales each axis). Without a viewBox, or with a size in px, %, or no unit, user units are px at 96 dpi and the
+    unit is None (assumed: W_UNITS_ASSUMED)."""
+    px = _LENGTH_MM["px"]
+    view = [float(v) for v in _NUM.findall(root.get("viewBox", ""))]
+    width, wunit = _length(root.get("width"))
+    height, hunit = _length(root.get("height"))
+    unit = next((_ABSOLUTE[u] for u in (wunit, hunit) if u in _ABSOLUTE), None)
+    if len(view) != 4 or view[2] <= 0 or view[3] <= 0:
+        return px, px, None  # no viewBox: user units are px whatever the size says (often meant as mm: assumed)
+    sx = width * _LENGTH_MM[wunit] / view[2] if width is not None and wunit in _LENGTH_MM and width > 0 else None
+    sy = height * _LENGTH_MM[hunit] / view[3] if height is not None and hunit in _LENGTH_MM and height > 0 else None
+    if sx is None and sy is None:
+        return px, px, unit
+    if sx is None or sy is None:
+        s = sx if sx is not None else sy
+        return float(s), float(s), unit  # type: ignore[arg-type]
+    aspect = str(root.get("preserveAspectRatio", "")).split()
+    if aspect and aspect[0] == "none":
+        return sx, sy, unit
+    s = max(sx, sy) if aspect[-1:] == ["slice"] else min(sx, sy)
+    return s, s, unit
+
+
+def _document(data: bytes) -> Any:
     from xml.etree import ElementTree as ET
 
     try:
@@ -519,24 +644,45 @@ def parse_svg(data: bytes, *, units: str | None = None) -> tuple[dict[str, list[
         raise CadError("E_MODEL_LOAD", f"not a well-formed SVG ({exc})", _LOAD_FIX) from exc
     if _local(root.tag) != "svg":
         raise CadError("E_MODEL_LOAD", f"the root element is <{_local(root.tag)}>, not <svg>", _LOAD_FIX)
-    view = [float(x) for x in _NUM.findall(root.get("viewBox", ""))]
-    width, wunit = _length(root.get("width"))
-    if units:
-        scale = sidecar.UNIT_MM[units]
-    elif len(view) == 4 and view[2] > 0 and width is not None:
-        scale = width * _LENGTH_MM.get(wunit, _LENGTH_MM["px"]) / view[2]
-    else:
-        scale = _LENGTH_MM["px"]
-    base = np.array([[scale, 0.0, 0.0], [0.0, -scale, 0.0], [0.0, 0.0, 1.0]])
-    b = _Builder(base, scale)
+    return root
+
+
+def _entities(
+    root: Any, sx: float, sy: float, *, flatten: float | None = None, skipped: list[str] | None = None
+) -> dict[str, list[dict[str, Any]]]:
+    """layer -> entities (model frame, y up) with sx, sy mm (or file units) per user unit; flatten: mm per user unit
+    for the curve sampling (default max(sx, sy))."""
+    base = np.array([[sx, 0.0, 0.0], [0.0, -sy, 0.0], [0.0, 0.0, 1.0]])
+    b = _Builder(base, flatten if flatten is not None else max(sx, sy))
+    b.ids = {str(e.get("id")): e for e in root.iter() if e.get("id")}
     _walk(b, root, _transform(root.get("transform")), "SVG", 0)
-    return {k: v for k, v in b.layers.items() if v}, scale
+    if skipped is not None:
+        skipped.extend(b.skipped)
+    return {k: v for k, v in b.layers.items() if v}
+
+
+def parse_svg(data: bytes, *, units: str | None = None) -> tuple[dict[str, list[dict[str, Any]]], float]:
+    """(layer -> entities in mm (model frame, y up), mm per user unit in x) of an SVG document; units= sets the user
+    unit."""
+    root = _document(data)
+    if units:
+        sx = sy = sidecar.UNIT_MM[units]
+    else:
+        sx, sy, _unit = _viewport(root)
+    return _entities(root, sx, sy), sx
+
+
+def _digest(layers: Mapping[str, Sequence[Mapping[str, Any]]]) -> str:
+    """The record digest of an SVG: the entities in user units (the file's own numbers), so it does not depend on the
+    unit the file is read in."""
+    return dxf.entities_digest(layers)
 
 
 @reader("svg", exts=(".svg",), produces=("sketch", "flat"), units="file")
 def read_svg(path: Path, *, units: str | None = None, ctx: Ctx | None = None, **opts: Any) -> Model:
-    """SVG -> sketch (one layer) or flat (one per top-level group): viewBox units (mm, or px at 96 dpi), true arcs
-    and circles, curves as polylines at 0.01 mm; the sidecar restores the written model."""
+    """SVG -> sketch (one layer) or flat (one per top-level group): the unit from width/height and the viewBox (an
+    absolute unit: mm, cm, in, pt, pc); px at 96 dpi with W_UNITS_ASSUMED when the size has none; true arcs and
+    circles, curves as polylines at 0.01 mm; the sidecar restores the written model."""
     from cad_for_ai.lib.formats.meshfmt import _record_dep, provenance
 
     path = Path(path)
@@ -547,19 +693,40 @@ def read_svg(path: Path, *, units: str | None = None, ctx: Ctx | None = None, **
         raise CadError("E_MODEL_LOAD", f"cannot read {name}: {exc.strerror}", "check the path") from exc
     record = sidecar.read_record_file(path)
     _record_dep(ctx, path)
-    unit = units or (record.get("units") if record and record.get("units") in _SVG_UNITS else None)
-    parsed_mm, scale = parse_svg(data, units=unit)
-    if not parsed_mm:
+    root = _document(data)
+    sx, sy, declared = _viewport(root)
+    skipped: list[str] = []
+    user = _entities(root, 1.0, 1.0, flatten=max(sx, sy), skipped=skipped)
+    if not user:
         raise CadError("E_MODEL_LOAD", f"{name} holds no shapes this reader understands", _LOAD_FIX)
-    source = "param" if units else ("sidecar" if unit else "svg_viewbox")
-    u = sidecar.Units(unit or "mm", scale, source)
-    file_units = dxf.scaled_entities(parsed_mm, 1.0 / scale)
+    digest = _digest(user)
+    ok = record is not None and record.get("digest") == digest
+    rec_unit = sidecar.record_unit(record) if ok else None
+    if units:
+        over = declared if declared is not None and not math.isclose(sx, sidecar.UNIT_MM[units]) else None
+        if over is None and declared is None and rec_unit is not None and rec_unit != units:
+            over = rec_unit
+        u = sidecar.Units(units, sidecar.UNIT_MM[units], "param", overrides=over, over_scale=sx if over else None)
+        sx = sy = u.scale
+    elif declared is not None:
+        u = sidecar.Units(declared, sx, "svg_viewbox")
+    elif rec_unit is not None:
+        u = sidecar.Units(rec_unit, sidecar.UNIT_MM[rec_unit], "sidecar")
+        sx = sy = u.scale
+    else:
+        stale = sidecar.record_unit(record) if record is not None and not ok else None
+        u = sidecar.Units("px", sx, "assumed", True, stale=stale)
+    sidecar.warn_assumed(ctx, name, u, what=f"px at 96 dpi, {sx:.6g} mm per user unit; pass units=, e.g. units=mm")
+    if skipped and ctx is not None:
+        lost = sorted(set(skipped))
+        ctx.warn("W_ATTRIBUTES_LOST", f"{name}: skipped {', '.join(lost)} (no geometry this reader reads)", lost=lost)
+    parsed_mm = dxf.scaled_entities(user, sx) if math.isclose(sx, sy) else _entities(root, sx, sy)
     meta = {
         "format": "svg",
         "source": name,
-        "units_source": source,
-        "scale_applied": float(scale),
-        "_digest": dxf.entities_digest(file_units),
+        "units_source": u.source,
+        "scale_applied": float(sx),
+        "_digest": digest,
     }
     return dxf.restore_2d(
         parsed_mm,
@@ -569,24 +736,20 @@ def read_svg(path: Path, *, units: str | None = None, ctx: Ctx | None = None, **
         provenance=provenance("svg", u),
         ctx=ctx,
         name=name,
+        scale=float(sx),
     )
 
 
 def info_svg(path: Path) -> dict[str, Any]:
-    """io.info of an SVG: version, declared width unit, layers and shapes."""
-    from xml.etree import ElementTree as ET
-
+    """io.info of an SVG: version, the absolute unit its size declares (None: px/unitless, read as px at 96 dpi),
+    layers and shapes."""
     data = Path(path).read_bytes()
-    parsed, _scale = parse_svg(data)
-    try:
-        root = ET.fromstring(data)
-        version = root.get("version")
-        _w, wunit = _length(root.get("width"))
-    except ET.ParseError:
-        version, wunit = None, ""
+    root = _document(data)
+    sx, sy, declared = _viewport(root)
+    parsed = _entities(root, sx, sy)
     return {
-        "version": version,
-        "units_declared": wunit if wunit in ("mm", "cm", "in") else ("px" if wunit in ("px", "") else wunit),
+        "version": root.get("version"),
+        "units_declared": declared,
         "entities": sum(len(v) for v in parsed.values()),
         "objects": len(parsed),
     }
