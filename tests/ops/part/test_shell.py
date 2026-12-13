@@ -54,3 +54,12 @@ def test_too_thick_shell_fails() -> None:
     assert err.value.code in ("E_GEOM_OP_FAILED", "E_GEOM_EMPTY")
     ok = call("part.shell", model=BOX, open_faces="box.top", thickness_mm=4)
     assert ok.data["volume_mm3"] == approx(6000.0 - 2 * 12 * 26, rel=REL)
+
+
+def test_outward_shell_with_an_open_face() -> None:
+    """Open top, t 1, inward=false on the box: the walls grow outside (round joins) and stop at the top plane, so
+    V = V_grown - V_above - V with V_grown = V + A t + pi (a + b + c) t^2 + 4/3 pi t^3 = 6000 + 2200 + 60 pi + 4/3 pi
+    (Steiner) and V_above = 10 x 20 x 1 + pi/4 x 60 + 4 x pi/6 (slab, quarter cylinders along the top edges, eighth
+    spheres at its corners): 2000 + (45 + 2/3) pi = 2143.466."""
+    res = call("part.shell", model=BOX, open_faces="box.top", thickness_mm=1, inward=False)
+    assert res.data["volume_mm3"] == approx(2000 + (45 + 2 / 3) * math.pi, rel=REL)

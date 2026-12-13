@@ -23,6 +23,7 @@ from cad_for_ai.lib.part import features
         "tests/ops/part/test_mirror.py::test_mirror_a_box_off_the_plane_doubles_the_volume",
         "tests/ops/part/test_mirror.py::test_half_model_mirrored_onto_itself_merges",
         "tests/ops/part/test_mirror.py::test_mirror_names_and_keep_original_false",
+        "tests/ops/part/test_mirror.py::test_a_face_given_as_plane_gets_a_retry",
     ),
     examples=[
         Example(

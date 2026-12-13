@@ -86,3 +86,37 @@ def test_include_original_and_bad_specs() -> None:
     with pytest.raises(CadError) as err:
         call("part.pattern", model=PLATE, tool=tool, linear={"n": 2, "stepmm": 5})
     assert err.value.code == "E_PARAM_UNKNOWN" and "step_mm" in err.value.did_you_mean
+
+
+def test_dict_values_are_checked() -> None:
+    """Values inside linear and polar convert like op parameters: angle_deg "120deg" and center_mm ["0 in", 0, 0]
+    run (3 lugs, 400 pi + 3 x 64); NaN, zero and absurd steps are E_PARAM_RANGE on linear; a boolean n and a word
+    for a number are E_PARAM_TYPE (never E_INTERNAL)."""
+    import build123d as bd
+
+    disc = call("part.primitive", shape="cylinder", r_mm=10, h_mm=4, feature="disc").models["out"]
+    lug = BrepModel.from_shape((bd.Pos(14, 0, 0) * bd.Box(4, 4, 4)).wrapped, feature="lug")
+    polar = {"n": 3, "angle_deg": "120deg", "center_mm": ["0 in", 0, 0]}
+    res = call("part.pattern", model=disc, tool=lug, op="union", polar=polar)
+    assert res.data["volume_mm3"] == approx(400 * math.pi + 192, rel=REL)
+    for step, code in ((float("nan"), "E_PARAM_RANGE"), (0, "E_PARAM_RANGE"), (1e200, "E_PARAM_RANGE")):
+        with pytest.raises(CadError) as err:
+            call("part.pattern", model=PLATE, tool=cylinder_at(-15.0), linear={"n": 2, "step_mm": step})
+        assert err.value.code == code and err.value.param == "linear"
+    for spec in ({"n": True, "step_mm": 5}, {"n": 2, "step_mm": "five"}):
+        with pytest.raises(CadError) as err:
+            call("part.pattern", model=PLATE, tool=cylinder_at(-15.0), linear=spec)
+        assert err.value.code == "E_PARAM_TYPE" and err.value.param == "linear"
+
+
+def test_coinciding_copies_and_missed_tools_warn() -> None:
+    """A pin on the polar axis copied 4 times falls on itself: one hole of 25 pi x 8 = 628.319 and
+    W_PART_COINCIDENT; tools at x 100, off the plate, remove nothing: W_PART_NO_EFFECT."""
+    from cad_for_ai.testing import envelope
+
+    pin = BrepModel.from_shape(cylinder_at(0.0, r=5.0).shape, feature="pin")
+    env = envelope("part.pattern", model=PLATE, tool=pin, polar={"n": 4})
+    assert 19200 - env["data"]["volume_mm3"] == pytest.approx(200 * math.pi, abs=0.01)  # envelopes round to 0.01
+    assert any(w["code"] == "W_PART_COINCIDENT" for w in env.get("warn", []))
+    env = envelope("part.pattern", model=PLATE, tool=cylinder_at(100.0), linear={"n": 2, "step_mm": 10})
+    assert any(w["code"] == "W_PART_NO_EFFECT" for w in env.get("warn", []))

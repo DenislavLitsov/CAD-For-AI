@@ -27,6 +27,7 @@ from cad_for_ai.lib.part import features
         "tests/ops/part/test_shell.py::test_inner_faces_are_named_after_their_faces",
         "tests/ops/part/test_shell.py::test_closed_shell_and_outward_shell",
         "tests/ops/part/test_shell.py::test_too_thick_shell_fails",
+        "tests/ops/part/test_shell.py::test_outward_shell_with_an_open_face",
     ),
     examples=[
         Example(

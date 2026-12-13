@@ -101,3 +101,17 @@ def test_missing_and_bad_sizes_are_coded() -> None:
     with pytest.raises(CadError) as err:
         call("part.primitive", shape="cone", r_mm=5, r2_mm=5, h_mm=3)
     assert err.value.code == "E_PARAM_RANGE"
+
+
+def test_sizes_the_shape_does_not_use_conflict() -> None:
+    """size_mm on a cylinder, r_mm on a box and h_mm on a sphere are E_PARAM_CONFLICT naming the parameter, with the
+    parameters the shape takes in allowed."""
+    for params, name in (
+        ({"shape": "cylinder", "r_mm": 5, "h_mm": 10, "size_mm": [1, 2, 3]}, "size_mm"),
+        ({"shape": "box", "size_mm": [10, 20, 30], "r_mm": 4}, "r_mm"),
+        ({"shape": "sphere", "r_mm": 5, "h_mm": 3}, "h_mm"),
+    ):
+        with pytest.raises(CadError) as err:
+            call("part.primitive", **params)
+        assert err.value.code == "E_PARAM_CONFLICT" and err.value.param == name
+    assert err.value.allowed == ("r_mm",) or list(err.value.allowed) == ["r_mm"]

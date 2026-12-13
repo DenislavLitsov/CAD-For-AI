@@ -5,10 +5,13 @@ from __future__ import annotations
 from typing import Literal
 
 from cad_for_ai.core.ctx import Ctx
+from cad_for_ai.core.errors import register_error
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import BrepIn, SketchIn
-from cad_for_ai.lib.part import features
+from cad_for_ai.lib.part import failures, features
+
+register_error("W_PART_NO_EFFECT", **failures.WARNINGS["W_PART_NO_EFFECT"])
 
 
 @op(
@@ -19,12 +22,14 @@ from cad_for_ai.lib.part import features
     requires=("brep",),
     cost="slow",
     stability="stable",
-    errors=("E_GEOM_EMPTY", "E_GEOM_OP_FAILED", "E_PARAM_RANGE"),
+    errors=("E_GEOM_EMPTY", "E_GEOM_OP_FAILED", "E_PARAM_RANGE", "W_PART_NO_EFFECT"),
     keywords=("blend sections", "transition", "skin", "frustum"),
     validated_by=(
         "tests/ops/part/test_loft.py::test_ruled_square_frustum",
         "tests/ops/part/test_loft.py::test_equal_sections_give_a_prism",
         "tests/ops/part/test_loft.py::test_one_profile_is_rejected",
+        "tests/ops/part/test_loft.py::test_sections_in_one_plane_have_no_volume",
+        "tests/ops/part/test_loft.py::test_holed_sections_keep_start_end_and_bore_names",
     ),
     examples=[
         Example(

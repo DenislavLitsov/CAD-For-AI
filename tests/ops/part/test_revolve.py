@@ -51,7 +51,7 @@ def test_axis_from_a_sketch_line() -> None:
         {"id": "e1", "type": "line", "p0": [15, 0], "p1": [15, 5]},
         {"id": "e2", "type": "line", "p0": [15, 5], "p1": [10, 5]},
         {"id": "e3", "type": "line", "p0": [10, 5], "p1": [10, 0]},
-        {"id": "e4", "type": "line", "p0": [0, -1], "p1": [0, 1], "construction": True, "name": "axis"},
+        {"id": "e4", "type": "line", "p0": [0, -1], "p1": [0, 1], "construction": True, "key": "axis"},
         {"id": "e5", "type": "point", "p": [0, 0]},
     ]
     sk = SketchModel(entities=ents, plane=XZ)
@@ -90,3 +90,16 @@ def test_profile_crossing_the_axis_fails() -> None:
         plane=XZ,
     )
     assert call("part.revolve", profile=good, axis="z").data["volume_mm3"] == approx(125.0 * math.pi, rel=REL)
+
+
+def test_axis_across_the_sketch_plane_is_rejected() -> None:
+    """A circle r 5 at (20, 0) on the default XY sketch about z: the axis crosses the sketch plane, so the turn
+    would be a flat disc without volume: E_PARAM_RANGE naming axis (fix: sketch on xz or yz). The same circle on
+    XZ about z is a torus, V = 2 pi R x pi r^2 = 2 pi^2 x 20 x 25 = 1000 pi^2 (Pappus)."""
+    ring = [{"id": "e0", "type": "circle", "c": [20, 0], "r": 5}]
+    with pytest.raises(CadError) as err:
+        call("part.revolve", profile=SketchModel(entities=ring), axis="z")
+    assert err.value.code == "E_PARAM_RANGE" and err.value.param == "axis" and "xz" in err.value.fix
+    xz = ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, -1.0, 0.0))
+    res = call("part.revolve", profile=SketchModel(entities=ring, plane=xz), axis="z")
+    assert res.data["volume_mm3"] == approx(1000.0 * math.pi**2, rel=REL)

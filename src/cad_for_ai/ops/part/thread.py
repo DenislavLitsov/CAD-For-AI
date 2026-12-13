@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from typing import Any
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
-from cad_for_ai.core.op import Metric, op
+from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import BrepIn, OneFace, PosLength
 from cad_for_ai.lib.part import features
@@ -15,6 +16,9 @@ from cad_for_ai.lib.part import features
 _TAG_PREFIX = "thread_"
 MARGIN = 0.1  # the groove body reaches this fraction of the pitch past the hole wall or boss surface
 SELF_CHECK_REL = 0.02  # a modelled thread must remove the screw-motion volume within this
+# where a modelled groove ends, in pitches past the face's end, tried in order until the cut is clean
+OPEN_END = (0.25, 0.1, -0.1, -0.2)  # run out into the air beyond an open end, else stop short
+CLOSED_END = (-0.1, -0.05, -0.2)  # stop short of a shoulder or a hole floor
 
 
 @op(
@@ -36,7 +40,14 @@ SELF_CHECK_REL = 0.02  # a modelled thread must remove the screw-motion volume w
         "tests/ops/part/test_thread.py::test_cosmetic_thread_tag_and_intent_survive_later_ops",
         "tests/ops/part/test_thread.py::test_wrong_hole_size_and_flat_face_are_rejected",
         "tests/ops/part/test_thread.py::test_modelled_internal_thread_removes_the_screw_volume",
+        "tests/ops/part/test_thread.py::test_modelled_external_thread_on_a_plain_boss",
     ),
+    examples=[
+        Example(
+            {"model": "fixture:plate_holes:kernel=brep,n=1,d_mm=5", "face": "hole.wall[0]", "spec": "M6x1"},
+            note="manual: reads d and pitch from std.thread (WP-std)",
+        )
+    ],
 )
 def thread(
     ctx: Ctx,
@@ -50,16 +61,15 @@ def thread(
 
     Args:
         model: the solid.
-        face: one cylindrical face: a hole wall (internal thread) or a boss (external thread).
-        spec: thread designation such as M6x1; d and pitch come from std.thread.
-        length_mm: threaded length from the face's start along its axis (default: the whole face).
-        modelled: cut the real helical groove (beta; slow) instead of recording a cosmetic thread.
+        face: a hole wall (internal) or a round boss (external).
+        spec: designation such as M6x1; d and pitch from std.thread.
+        length_mm: from the face's open end (default: the whole face).
+        modelled: cut the helical groove (beta, slow).
 
     Notes:
-        Cosmetic: the face gets the tag thread_<k> and a dimension intent (the drilled or turned diameter the
-        thread needs, measured as a diameter), and meta.threads records spec, d, pitch, length and side; the
-        geometry is unchanged. Modelled (beta): the ISO 68-1 basic groove swept along the exact helix (fixed
-        binormal), roles thread; internal threads need the tap-drill hole, external ones a boss at d.
+        Cosmetic: tag thread_<k>, a dimension intent and meta.threads; geometry unchanged. Modelled (beta): ISO
+        68-1 groove on the exact helix (roles thread), up to 0.2 P short of a face end; it must remove its screw
+        volume within 2 %, else E_GEOM_OP_FAILED, retry modelled=false.
     """
     from cad_for_ai.kernel.model import Intent, raw_ref
 
@@ -91,9 +101,10 @@ def thread(
         pts, _area, _rc = features.thread_profile(internal, d, pitch, 0.5 * face_d, MARGIN * pitch)
         run = axis * sense
         cutter = features.thread_cutter(pts, origin, run, float(start * sense), length, pitch, feature)
-        cutter = _trim(cutter, origin + start * axis + length * run, run, feature)
-        out = features.boolean(base, [cutter], "cut", feature=feature, ctx=ctx)
-        _check_removed(base, out, pts, 0.5 * face_d, internal, length, pitch)
+        ends = _end_candidates(base, origin, axis, start + sense * length, sense, face_d, internal, length, face_len)
+        out, length = _cut_groove(
+            base, cutter, ends, origin + start * axis, run, pts, face_d, internal, length, pitch, ctx
+        )
     else:
         k = 1 + sum(1 for t in base.tags if t.startswith(_TAG_PREFIX))
         while f"{_TAG_PREFIX}{k}" in base.tags:
@@ -154,25 +165,73 @@ def _check_fit(internal: bool, face_d: float, d: float, data: dict[str, Any], sp
             )
 
 
-def _check_removed(
-    base: Any, out: Any, pts: Any, r_surface: float, internal: bool, length: float, pitch: float
-) -> None:
-    """The groove of a screw motion removes length / pitch x A x 2 pi r_c (A, r_c: the profile part in the
-    material); a boolean that misses it by more than SELF_CHECK_REL raises E_GEOM_OP_FAILED."""
-    area, rc = features.groove_in_material(pts, r_surface, internal)
+def _cut_groove(
+    base: Any,
+    cutter: Any,
+    ends: Sequence[float],
+    start_point: Any,
+    run: Any,
+    pts: Any,
+    face_d: float,
+    internal: bool,
+    length: float,
+    pitch: float,
+    ctx: Ctx,
+) -> tuple[Any, float]:
+    """Cut the groove trimmed at each candidate end (fractions of the pitch past the threaded length) until the cut
+    removes the screw-motion volume: length / pitch x A x 2 pi r_c (A, r_c: the profile part in the material)
+    within SELF_CHECK_REL. Returns (model, threaded length); E_GEOM_OP_FAILED with retry modelled=false when no
+    candidate cuts cleanly (the OCCT boolean of a helical sweep is not always clean)."""
+    area, rc = features.groove_in_material(pts, 0.5 * face_d, internal)
+    before = features.volume_of(base.shape)
+    seen = []
+    for extra in ends:
+        threaded = length + min(extra, 0.0) * pitch
+        expected = threaded / pitch * area * 2.0 * math.pi * rc
+        try:
+            trimmed = _trim(cutter, start_point + (length + extra * pitch) * run, run, ctx.feature)
+            out = features.boolean(base, [trimmed], "cut", feature=ctx.feature, ctx=ctx)
+        except CadError:
+            seen.append("failed")
+            continue
+        removed = before - features.volume_of(out.shape)
+        if expected > 0 and abs(removed - expected) <= SELF_CHECK_REL * expected:
+            return out, threaded
+        seen.append(f"{removed:.3f}")
     expected = length / pitch * area * 2.0 * math.pi * rc
-    removed = features.volume_of(base.shape) - features.volume_of(out.shape)
-    if expected <= 0 or abs(removed - expected) > SELF_CHECK_REL * expected:
-        raise CadError(
-            "E_GEOM_OP_FAILED",
-            f"the modelled thread removed {removed:.3f} mm3 instead of {expected:.3f} mm3",
-            "use a cosmetic thread (modelled=false); the helical boolean did not cut cleanly",
-            param="modelled",
-            retry={"modelled": False},
-        )
+    raise CadError(
+        "E_GEOM_OP_FAILED",
+        f"the modelled thread removed {', '.join(seen)} mm3 instead of about {expected:.3f} mm3",
+        "use a cosmetic thread (modelled=false); the helical boolean did not cut cleanly",
+        param="modelled",
+        retry={"modelled": False},
+    )
+
+
+def _end_candidates(
+    base: Any,
+    origin: Any,
+    axis: Any,
+    s_end: float,
+    sense: float,
+    face_d: float,
+    internal: bool,
+    length: float,
+    face_len: float,
+) -> tuple[float, ...]:
+    """Where the groove may end, in pitches past the threaded length, tried in order: a thread to the face's end
+    runs out into the air beyond an open end (a through hole, a free boss end) or stops short of a closed one (a
+    shoulder, a hole floor), so the groove's end face never lies on or near a face of the part; a shorter thread
+    stops at its length. The fallbacks stop up to 0.2 P short."""
+    if abs(length - face_len) > 1e-6 * max(1.0, face_len):
+        return (0.0, -0.1)
+    eps = max(1e-3, 1e-4 * face_len)
+    if features.open_beyond(base, origin, axis, s_end, sense, 0.5 * face_d, internal, eps):
+        return OPEN_END
+    return CLOSED_END
 
 
 def _trim(cutter: Any, end: Any, run: Any, feature: str) -> Any:
     """Cut the groove body off past the threaded length: everything beyond the plane at `end` along `run`."""
-    tool = features.halfspace(end, run, cutter.size_mm() + 1.0, feature, "cap")
+    tool = features.halfspace(end, run, cutter.bbox(), feature, "cap")
     return features.boolean(cutter, [tool], "cut", feature=feature)

@@ -5,11 +5,13 @@ from __future__ import annotations
 from typing import Literal
 
 from cad_for_ai.core.ctx import Ctx
-from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.errors import CadError, register_error
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Angle, BrepIn, Length, OneFace, SketchIn
-from cad_for_ai.lib.part import features
+from cad_for_ai.lib.part import failures, features
+
+register_error("W_PART_NO_EFFECT", **failures.WARNINGS["W_PART_NO_EFFECT"])
 
 
 @op(
@@ -23,7 +25,14 @@ from cad_for_ai.lib.part import features
     requires=("brep",),
     cost="fast",
     stability="stable",
-    errors=("E_GEOM_EMPTY", "E_GEOM_OP_FAILED", "E_PARAM_MISSING", "E_PARAM_CONFLICT", "E_NOT_IMPLEMENTED"),
+    errors=(
+        "E_GEOM_EMPTY",
+        "E_GEOM_OP_FAILED",
+        "E_PARAM_MISSING",
+        "E_PARAM_CONFLICT",
+        "E_NOT_IMPLEMENTED",
+        "W_PART_NO_EFFECT",
+    ),
     keywords=("pad", "prism", "boss", "pocket", "taper", "sketch to solid"),
     validated_by=(
         "tests/ops/part/test_extrude.py::test_plate_volume_area_and_names",
@@ -32,6 +41,11 @@ from cad_for_ai.lib.part import features
         "tests/ops/part/test_extrude.py::test_taper_volume_is_a_frustum",
         "tests/ops/part/test_extrude.py::test_union_and_cut_into_a_model",
         "tests/ops/part/test_extrude.py::test_until_a_planar_face",
+        "tests/ops/part/test_extrude.py::test_a_pocket_splitting_the_end_face_numbers_its_pieces",
+        "tests/ops/part/test_extrude.py::test_until_on_a_model_far_from_the_origin",
+        "tests/ops/part/test_extrude.py::test_until_a_tilted_face_with_a_circle",
+        "tests/ops/part/test_extrude.py::test_crossing_loops_fill_even_odd",
+        "tests/ops/part/test_extrude.py::test_a_cut_that_misses_warns",
     ),
     examples=[
         Example(
@@ -50,21 +64,19 @@ def extrude(
     model: BrepIn | None = None,
     op: Literal["new", "union", "cut"] = "new",
 ) -> Result:
-    """Extrude the closed profiles of a sketch along its normal into an exact solid.
+    """Extrude a sketch's closed profiles along its normal into an exact solid.
 
     Args:
-        profile: sketch (or flat: its CUT layer) whose closed loops are extruded; holes stay holes.
-        distance_mm: length along the sketch normal (negative: the other way).
-        both: extrude distance_mm to each side of the sketch plane (total 2 x distance_mm).
-        taper_deg: draft of the sides; a positive angle narrows the solid away from the profile.
-        until: a planar face of `model` to extrude up to (distance_mm then gives only the direction).
-        model: the body to add to (op=union) or cut from (op=cut); needed for until.
-        op: new (just the extrusion), union or cut with model.
+        profile: sketch (or flat: its CUT layer); crossing loops fill even-odd.
+        distance_mm: along the sketch normal (negative: the other way).
+        both: distance_mm to each side.
+        taper_deg: positive narrows away from the profile.
+        until: a planar face of model to run up to.
+        model: the body for union, cut or until.
+        op: new, union or cut with model.
 
     Notes:
-        Roles start (on the sketch plane), end and side[<sketch edge id>] (an entity's "name" replaces its id
-        when it has one: a rectangle named n e s w gives side[n] ... side[w]). With op union or cut the faces of
-        model keep their names and the extrusion's faces keep theirs where they remain.
+        Roles start, end, side[<sketch edge key>] (sketch.rect: side[n|e|s|w]); model faces keep their names.
     """
     feature = ctx.feature
     sketch = features.as_sketch(ctx.load(profile))

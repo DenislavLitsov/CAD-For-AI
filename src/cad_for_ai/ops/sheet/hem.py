@@ -23,12 +23,20 @@ from cad_for_ai.lib.sheet import ops as sheet_ops
     requires=("brep",),
     cost="slow",
     stability="stable",
-    errors=("E_KERNEL_MISMATCH", "E_PARAM_TYPE", "E_PARAM_MISSING", "E_GEOM_OP_FAILED"),
+    errors=(
+        "E_KERNEL_MISMATCH",
+        "E_PARAM_TYPE",
+        "E_PARAM_MISSING",
+        "E_PARAM_RANGE",
+        "E_PARAM_CONFLICT",
+        "E_GEOM_OP_FAILED",
+    ),
     keywords=("sheet metal", "fold back", "safe edge", "teardrop", "rolled edge", "curl"),
     validated_by=(
         "tests/ops/sheet/test_hem.py::test_open_hem_adds_its_leg",
         "tests/ops/sheet/test_hem.py::test_hem_names_and_kinds",
         "tests/ops/sheet/test_hem.py::test_missing_width_and_plain_solid",
+        "tests/ops/sheet/test_hem.py::test_unused_parameters_and_narrow_hems",
     ),
     examples=[
         Example(
@@ -49,16 +57,16 @@ def hem(
     """Hem free straight edges of a sheet part: flat, open, teardrop or rolled.
 
     Args:
-        model: a sheet-metal part.
-        edge: free straight edges to hem.
-        kind: flat (leg on the sheet), open (leg opening_mm off it), teardrop, rolled (a curl).
-        width_mm: the hem's outside width (flat, open, teardrop).
-        opening_mm: gap between the leg and the sheet (open; teardrop optional).
-        radius_mm: curl radius (teardrop, rolled; default the sheet's bend radius).
+        model: a sheet part.
+        edge: free straight edges.
+        kind: flat, open, teardrop or rolled (a curl).
+        width_mm: outside width (flat, open, teardrop).
+        opening_mm: leg gap (open; teardrop optional).
+        radius_mm: curl radius (teardrop, rolled).
 
     Notes:
-        Roles hem[<edge name>] (bend and leg; several faces are numbered ~k). A flat hem folds about a 0.001 mm
-        radius: two legs on each other cannot be modelled with zero gap.
+        Roles hem[<edge name>]. A flat hem folds about a 0.001 mm radius. A parameter the kind does not use:
+        E_PARAM_CONFLICT.
     """
     base = sheet_ops.require_sheet(ctx.load(model, "brep"), model, ctx.op)
     sel = features.selected(ctx, edge, base, "edge", "edge")

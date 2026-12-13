@@ -28,6 +28,8 @@ from cad_for_ai.lib.part import features
         "tests/ops/part/test_heal.py::test_loose_box_faces_are_sewn_into_a_valid_solid",
         "tests/ops/part/test_heal.py::test_an_open_face_stays_invalid",
         "tests/ops/part/test_heal.py::test_a_valid_solid_is_left_alone",
+        "tests/ops/part/test_heal.py::test_self_intersecting_solids_are_not_valid",
+        "tests/ops/part/test_heal.py::test_a_closed_shell_becomes_a_solid",
     ),
     examples=[Example({"model": "fixture:box:kernel=brep"}, expect={"sewn": (0.0, 0.0)})],
 )
@@ -39,8 +41,9 @@ def heal(ctx: Ctx, model: BrepIn, tol_mm: PosLength = 0.001) -> Result:
         tol_mm: sewing and fixing tolerance: gaps up to this are closed.
 
     Notes:
-        valid = a valid closed solid after healing (BRepCheck_Analyzer, no free edges); the check solid.valid
-        fails otherwise. Faces keep their names through the sewing record.
+        Closed shells become solids. valid: BrepModel.check() finds no failure (BRepCheck_Analyzer and
+        self-intersections), with a solid, no free edges and a positive volume; else the check solid.valid fails.
+        Faces keep their names (after sewing: by fingerprint).
     """
     base = features.load_brep(ctx, model)
     out, stats = features.heal(base, float(tol_mm), feature=ctx.feature, ctx=ctx)

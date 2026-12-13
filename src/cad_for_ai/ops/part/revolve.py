@@ -5,10 +5,13 @@ from __future__ import annotations
 from typing import Literal
 
 from cad_for_ai.core.ctx import Ctx
+from cad_for_ai.core.errors import register_error
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Angle, BrepIn, SketchIn
-from cad_for_ai.lib.part import features
+from cad_for_ai.lib.part import failures, features
+
+register_error("W_PART_NO_EFFECT", **failures.WARNINGS["W_PART_NO_EFFECT"])
 
 
 @op(
@@ -22,13 +25,14 @@ from cad_for_ai.lib.part import features
     requires=("brep",),
     cost="fast",
     stability="stable",
-    errors=("E_GEOM_EMPTY", "E_GEOM_OP_FAILED", "E_PARAM_MISSING", "E_PARAM_RANGE"),
+    errors=("E_GEOM_EMPTY", "E_GEOM_OP_FAILED", "E_PARAM_MISSING", "E_PARAM_RANGE", "W_PART_NO_EFFECT"),
     keywords=("lathe", "turn", "revolution", "ring", "axisymmetric"),
     validated_by=(
         "tests/ops/part/test_revolve.py::test_full_revolution_is_pappus",
         "tests/ops/part/test_revolve.py::test_partial_revolution_has_start_and_end",
         "tests/ops/part/test_revolve.py::test_axis_from_a_sketch_line",
         "tests/ops/part/test_revolve.py::test_profile_crossing_the_axis_fails",
+        "tests/ops/part/test_revolve.py::test_axis_across_the_sketch_plane_is_rejected",
     ),
     examples=[
         Example(
@@ -48,14 +52,15 @@ def revolve(
     """Revolve the closed profiles of a sketch about an axis into an exact solid.
 
     Args:
-        profile: sketch (or flat) whose closed loops are revolved; they must not cross the axis.
-        axis: x, y or z (or +x ... -z: global axes through the origin), or the id or name of a sketch line.
+        profile: sketch (or flat); its loops must not cross the axis.
+        axis: x, y or z (+x ... -z, through the origin) or a sketch line; it must lie in the sketch plane.
         angle_deg: revolution angle, (0, 360]; 360 is a full turn.
-        model: the body to add to (op=union) or cut from (op=cut).
-        op: new (just the revolution), union or cut with model.
+        model: the body for union or cut.
+        op: new, union or cut with model.
 
     Notes:
-        Roles face[<sketch edge id>] for the faces each profile edge sweeps, start and end for partial turns.
+        Roles face[<sketch edge key>] for the faces each profile edge sweeps, start and end for partial turns. An
+        axis across the sketch plane (an XY sketch about z) is E_PARAM_RANGE: sketch on xz or yz.
     """
     feature = ctx.feature
     sketch = features.as_sketch(ctx.load(profile))

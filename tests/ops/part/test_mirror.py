@@ -44,3 +44,15 @@ def test_mirror_names_and_keep_original_false() -> None:
     assert face.normal == pytest.approx((-1, 0, 0), abs=1e-12)
     lo, hi = model.bbox()
     assert lo[0] == pytest.approx(-10, abs=1e-6) and hi[0] == pytest.approx(0, abs=1e-6)
+
+
+def test_a_face_given_as_plane_gets_a_retry() -> None:
+    """plane="box.side[+x]" is a face, not a plane: E_PARAM_TYPE with retry plane(box.side[+x]); the retry mirrors
+    the box about x = 5, so the union is 20 x 20 x 30 = 12000."""
+    from cad_for_ai.core.errors import CadError
+
+    with pytest.raises(CadError) as err:
+        call("part.mirror", model="fixture:box:kernel=brep", plane="box.side[+x]")
+    assert err.value.code == "E_PARAM_TYPE" and err.value.retry == {"plane": "plane(box.side[+x])"}
+    res = call("part.mirror", model="fixture:box:kernel=brep", **err.value.retry)
+    assert res.data["volume_mm3"] == approx(12000.0, rel=REL)

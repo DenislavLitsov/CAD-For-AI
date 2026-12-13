@@ -81,25 +81,29 @@ def _shapes(lst: Any) -> list[Any]:
         return list(list_shapes(lst))
 
 
+GPROP_EPS = 1e-7  # relative precision of the adaptive BRepGProp integration (the declared accuracy is rel 1e-6)
+
+
 def volume_of(shape: Any) -> float:
-    """Volume of the solids of a shape (BRepGProp.VolumeProperties_s; 0 for shells and faces)."""
+    """Volume of the solids of a shape (adaptive BRepGProp.VolumeProperties_s to GPROP_EPS: the default
+    integration is off by a few 1e-6 on helical B-spline faces; 0 for shells and faces)."""
     from OCP.BRepGProp import BRepGProp
     from OCP.GProp import GProp_GProps
 
     if failures.count_solids(shape) == 0:
         return 0.0
     props = GProp_GProps()
-    BRepGProp.VolumeProperties_s(shape, props)
+    BRepGProp.VolumeProperties_s(shape, props, GPROP_EPS)
     return float(props.Mass())
 
 
 def area_of(shape: Any) -> float:
-    """Total face area of a shape (BRepGProp.SurfaceProperties_s)."""
+    """Total face area of a shape (adaptive BRepGProp.SurfaceProperties_s to GPROP_EPS)."""
     from OCP.BRepGProp import BRepGProp
     from OCP.GProp import GProp_GProps
 
     props = GProp_GProps()
-    BRepGProp.SurfaceProperties_s(shape, props)
+    BRepGProp.SurfaceProperties_s(shape, props, GPROP_EPS)
     return float(props.Mass())
 
 
@@ -111,18 +115,20 @@ def _unit(v: Sequence[float], what: str = "direction") -> np.ndarray:
     return a / n
 
 
-def direction(value: Any, what: str = "direction") -> np.ndarray:
-    """A unit vector from a token (+x -x x ... +z) or three numbers."""
+def direction(value: Any, what: str = "direction", *, param: str | None = None) -> np.ndarray:
+    """A unit vector from a token (+x -x x ... +z) or three finite numbers."""
+    fix = "use +x -x +y -y +z -z or [x, y, z]"
     if isinstance(value, str):
         key = value.strip().lower()
         if key not in _DIRS:
-            raise CadError(
-                "E_PARAM_RANGE", f"{what} {value!r} is not a direction", "use +x -x +y -y +z -z or [x, y, z]"
-            )
+            raise CadError("E_PARAM_RANGE", f"{what} {value!r} is not a direction", fix, param=param)
         return np.asarray(_DIRS[key], dtype=float)
-    vals = [float(v) for v in value]
-    if len(vals) != 3:
-        raise CadError("E_PARAM_TYPE", f"{what} needs three numbers", "use +x -x +y -y +z -z or [x, y, z]")
+    try:
+        vals = [float(v) for v in value if not isinstance(v, bool)]
+    except (TypeError, ValueError) as exc:
+        raise CadError("E_PARAM_TYPE", f"{what} needs three numbers, not {value!r}", fix, param=param) from exc
+    if len(vals) != 3 or not all(math.isfinite(v) for v in vals):
+        raise CadError("E_PARAM_TYPE", f"{what} needs three finite numbers", fix, param=param)
     return _unit(vals, what)
 
 
@@ -219,12 +225,80 @@ def edge_key(sketch: SketchModel, edge: Any) -> str:
 
 
 def profile_faces(sketch: SketchModel) -> list[Any]:
-    """The build123d faces of a sketch's closed profiles (true arcs), on its plane; E_GEOM_EMPTY without one."""
+    """The build123d faces of a sketch's closed profiles (true arcs), on its plane; E_GEOM_EMPTY without one.
+    Loops that cross are filled even-odd (what sketch areas and mesh.extrude use): SketchModel.to_faces gives one
+    face per outer loop, so overlapping faces are combined by symmetric difference (a repeated face counts once)."""
     with failures.kernel_errors("building the profile face", "close the outline; avoid self-intersections"):
-        faces = sketch.to_faces()
+        faces = list(sketch.to_faces())
+        if len(faces) > 1:
+            faces = _even_odd(faces, np.asarray(sketch.plane[2], dtype=float))
     if not faces:
         raise CadError("E_GEOM_EMPTY", "the sketch has no closed profile", "close the outline", param="profile")
-    return list(faces)
+    return faces
+
+
+def _overlap_area(a: Any, b: Any) -> float:
+    """Area of the common part of two coplanar faces (BRepAlgoAPI_Common); 0 for disjoint bounding boxes."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
+
+    ba, bb = a.bounding_box(), b.bounding_box()
+    lo_a, hi_a = (ba.min.X, ba.min.Y, ba.min.Z), (ba.max.X, ba.max.Y, ba.max.Z)
+    lo_b, hi_b = (bb.min.X, bb.min.Y, bb.min.Z), (bb.max.X, bb.max.Y, bb.max.Z)
+    if any(lo_a[k] > hi_b[k] or lo_b[k] > hi_a[k] for k in range(3)):
+        return 0.0
+    op = BRepAlgoAPI_Common(a.wrapped, b.wrapped)
+    op.Build()
+    return area_of(op.Shape()) if op.IsDone() else 0.0
+
+
+def _even_odd(faces: list[Any], normal: np.ndarray) -> list[Any]:
+    """Faces filled by the even-odd rule: unchanged when no two overlap; else the symmetric difference of all of
+    them (duplicates dropped first), merged where coplanar pieces share edges, oriented along `normal`."""
+    import build123d as bd
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+    from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
+
+    areas = [float(f.area) for f in faces]
+    tol = 1e-9 * max(sum(areas), 1.0)
+    keep = list(range(len(faces)))
+    overlap = False
+    for i in range(len(faces)):
+        for j in range(i + 1, len(faces)):
+            if i not in keep or j not in keep:
+                continue
+            common = _overlap_area(faces[i], faces[j])
+            if common <= tol:
+                continue
+            if abs(common - areas[i]) <= 1e-6 * areas[i] and abs(common - areas[j]) <= 1e-6 * areas[j]:
+                keep.remove(j)  # the same loop drawn twice counts once
+            else:
+                overlap = True
+    faces = [faces[k] for k in keep]
+    if not overlap:
+        return faces
+    acc = faces[0].wrapped
+    for f in faces[1:]:
+        both = BRepAlgoAPI_Common(acc, f.wrapped)
+        both.Build()
+        union = BRepAlgoAPI_Fuse(acc, f.wrapped)
+        union.Build()
+        acc = union.Shape()
+        if both.IsDone() and area_of(both.Shape()) > tol:
+            cut = BRepAlgoAPI_Cut(acc, both.Shape())
+            cut.Build()
+            acc = cut.Shape()
+    unify = ShapeUpgrade_UnifySameDomain(acc, True, True, True)
+    unify.Build()
+    out = []
+    for topo in _faces_of(unify.Shape()):
+        face = bd.Face(topo)
+        if area_of(topo) <= tol:
+            continue
+        n = face.normal_at()
+        if float(np.dot([n.X, n.Y, n.Z], normal)) < 0:
+            face = bd.Face(topo.Reversed())
+        out.append(face)
+    return out
 
 
 def _edges_of(shape: Any) -> list[Any]:
@@ -251,8 +325,8 @@ def _faces_of(shape: Any) -> list[Any]:
 
 
 def _fuse_all(shapes: Sequence[Any]) -> Any:
-    """One shape of several solids: a fuse when they touch, a compound otherwise (no history needed: the faces of
-    the inputs are named afterwards by IsSame)."""
+    """One compound of several solids (no history needed: the faces of the inputs are named afterwards by IsSame).
+    The solids of one sketch do not overlap: profile_faces fills crossing loops even-odd, so they touch at most."""
     if len(shapes) == 1:
         return shapes[0]
     from OCP.BRep import BRep_Builder
@@ -464,8 +538,36 @@ def extrude(
     return model if topo is model.shape else model.evolve(shape=topo)
 
 
+def _boundary_points(face: Any, n: int = 64) -> list[np.ndarray]:
+    """Points on every edge of a face (n + 1 per edge, ends included)."""
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+
+    pts = []
+    for e in _edges_of(face):
+        ad = BRepAdaptor_Curve(e)
+        t0, t1 = ad.FirstParameter(), ad.LastParameter()
+        for k in range(n + 1):
+            p = ad.Value(t0 + (t1 - t0) * k / n)
+            pts.append(np.array([p.X(), p.Y(), p.Z()]))
+    return pts
+
+
+def _bbox_corners(shape: Any) -> np.ndarray:
+    """The 8 corners of a shape's bounding box (BRepBndLib, enlarged by its tolerance: an outer bound)."""
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
+
+    box = Bnd_Box()
+    BRepBndLib.Add_s(shape, box)
+    lo, hi = box.CornerMin(), box.CornerMax()
+    x0, y0, z0, x1, y1, z1 = lo.X(), lo.Y(), lo.Z(), hi.X(), hi.Y(), hi.Z()
+    return np.array([[x, y, z] for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)], dtype=float)
+
+
 def _until_length(faces: Sequence[Any], d: np.ndarray, until: tuple[Any, Any]) -> float:
-    """The extrusion length that passes the plane of the until face from every profile vertex (plus a margin)."""
+    """An extrusion length that takes every point of the profiles past the plane of the until face (the run is
+    linear in the point, so the corners of the profiles' bounding box bound it; plus a margin); the plane must lie
+    ahead of some point of the profile boundary."""
     _face, frame = until
     c, nu = np.asarray(frame.origin, dtype=float), np.asarray(frame.normal, dtype=float)
     dn = float(d @ nu)
@@ -476,19 +578,17 @@ def _until_length(faces: Sequence[Any], d: np.ndarray, until: tuple[Any, Any]) -
             "pick a face the extrusion runs into",
             param="until",
         )
-    ts = []
-    for f in faces:
-        for v in f.vertices():
-            p = np.array([v.X, v.Y, v.Z])
-            ts.append(float((c - p) @ nu) / dn)
-    if not ts or max(ts) <= 1e-9:
+    ahead = [float((c - p) @ nu) / dn for f in faces for p in _boundary_points(f.wrapped)]
+    if not ahead or max(ahead) <= 1e-9:
         raise CadError(
             "E_PARAM_RANGE",
             "the until face lies behind the profile",
             "flip the sign of distance_mm, or pick a face ahead of the profile",
             param="until",
         )
-    return max(ts) + max(1.0, 0.1 * max(ts))
+    run = max(float((c - p) @ nu) / dn for f in faces for p in _bbox_corners(f.wrapped))
+    run = max(run, max(ahead))
+    return run + max(1.0, 0.1 * run)
 
 
 def _cut_beyond(model: BrepModel, until: tuple[Any, Any], d: np.ndarray, feature: str) -> BrepModel:
@@ -497,24 +597,37 @@ def _cut_beyond(model: BrepModel, until: tuple[Any, Any], d: np.ndarray, feature
     nu = np.asarray(frame.normal, dtype=float)
     # the half-space on the far side of the plane, seen along d
     away = nu if float(d @ nu) > 0 else -nu
-    tool = halfspace(frame.origin, away, _size(model) + float(np.linalg.norm(np.asarray(frame.origin))), feature, "end")
-    out = boolean(model, [tool], "cut", feature=feature, role_fn=roles.constant("end"))
-    # the old far cap is gone; drop the stale "end" names of faces the cut did not reach
-    return out
+    tool = halfspace(frame.origin, away, model.bbox(), feature, "end")
+    return boolean(model, [tool], "cut", feature=feature, role_fn=roles.constant("end"))
 
 
-def halfspace(origin: Sequence[float], normal: Sequence[float], size: float, feature: str, role: str) -> BrepModel:
-    """A box standing on the plane (origin, normal) on the side of `normal`, large enough to hold a model of
-    `size`; every face is <feature>.<role>."""
+def halfspace(
+    origin: Sequence[float],
+    normal: Sequence[float],
+    around: tuple[Sequence[float], Sequence[float]],
+    feature: str,
+    role: str,
+) -> BrepModel:
+    """A box standing on the plane (origin, normal) on the side of `normal` that holds every point of the bounding
+    box `around` = (lo, hi) on that side: centred on the box centre's projection onto the plane, as wide as twice
+    the box diagonal and as tall as the centre's distance from the plane plus the diagonal. Every face is
+    <feature>.<role>."""
     import build123d as bd
 
     n = _unit(normal, "plane normal")
-    big = 4.0 * max(size, 1.0)
+    o = np.asarray(origin, dtype=float)
+    lo, hi = np.asarray(around[0], dtype=float), np.asarray(around[1], dtype=float)
+    mid = 0.5 * (lo + hi)
+    diag = max(float(np.linalg.norm(hi - lo)), 1.0)
+    rise = float((mid - o) @ n)
+    centre = mid - rise * n
+    half = 2.0 * diag
+    height = abs(rise) + 2.0 * diag
     ref = np.array([1.0, 0.0, 0.0]) if abs(n[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
     x = np.cross(n, ref)
     x /= np.linalg.norm(x)
-    plane = bd.Plane(origin=tuple(float(v) for v in origin), x_dir=tuple(float(v) for v in x), z_dir=tuple(n))
-    box = plane * bd.Box(2 * big, 2 * big, big, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
+    plane = bd.Plane(origin=tuple(float(v) for v in centre), x_dir=tuple(float(v) for v in x), z_dir=tuple(n))
+    box = plane * bd.Box(2 * half, 2 * half, height, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
     return _model(box.wrapped, feature, roles.constant(role))
 
 
@@ -523,12 +636,12 @@ def halfspace(origin: Sequence[float], normal: Sequence[float], size: float, fea
 
 def revolve_axis(sketch: SketchModel, axis: str) -> tuple[np.ndarray, np.ndarray]:
     """(point, unit direction) of a revolve axis: a direction token (x y z, +x ... -z: a global axis through the
-    origin) or the id or name of a line entity of the sketch (its direction from p0 to p1)."""
+    origin) or the id, key or name of a line entity of the sketch (its direction from p0 to p1)."""
     key = axis.strip()
     if key.lower() in _DIRS:
         return np.zeros(3), np.asarray(_DIRS[key.lower()], dtype=float)
     for ent in sketch.entities:
-        if key in (str(ent.get("id")), str(ent.get("name", ""))):
+        if key in (str(ent.get("id")), str(ent.get("key", "")), str(ent.get("name", ""))):
             if ent.get("type") != "line":
                 raise CadError(
                     "E_PARAM_TYPE",
@@ -557,6 +670,7 @@ def revolve(sketch: SketchModel, axis: str, angle_deg: float, *, feature: str) -
     if not 0 < abs(a) <= 360:
         raise CadError("E_PARAM_RANGE", "angle_deg must lie in (0, 360]", "pass 360 for a full turn", param="angle_deg")
     point, dirn = revolve_axis(sketch, axis)
+    _axis_in_plane(sketch, axis, point, dirn)
     faces = profile_faces(sketch)
     table = roles.RoleTable()
     solids = []
@@ -578,8 +692,31 @@ def revolve(sketch: SketchModel, axis: str, angle_deg: float, *, feature: str) -
         _claim_by_edge_midpoints(table, solid, profile_edges, "face")
         solids.append(solid)
     shape = _fuse_all(solids)
-    topo = failures.check_result(shape, "part.revolve", "keep the profile on one side of the axis")
+    topo = failures.check_result(
+        shape, "part.revolve", "keep the profile on one side of the axis", empty_fix=_AXIS_PLANE_FIX
+    )
     return _model(topo, feature, table)
+
+
+_AXIS_PLANE_FIX = "sketch on a plane that contains the axis (xz or yz to revolve about z), or pick a sketch line"
+
+
+def _axis_in_plane(sketch: SketchModel, axis: str, point: np.ndarray, dirn: np.ndarray) -> None:
+    """A revolve axis must lie in the sketch plane: an axis across the plane sweeps the profile into a flat disc
+    (zero volume); E_PARAM_RANGE otherwise."""
+    o, _x, n = (np.asarray(v, dtype=float) for v in sketch.plane)
+    off = abs(float((point - o) @ n))
+    if abs(float(dirn @ n)) > 1e-9 or off > 1e-9 * max(1.0, float(np.linalg.norm(point - o))):
+        raise CadError(
+            "E_PARAM_RANGE",
+            f"axis {axis!r} does not lie in the sketch plane (normal {_fmt_vec(n)}): the revolution has no volume",
+            _AXIS_PLANE_FIX,
+            param="axis",
+        )
+
+
+def _fmt_vec(v: Sequence[float]) -> str:
+    return "[" + ", ".join(f"{float(c) + 0.0:.6g}" for c in v) + "]"
 
 
 def _claim_by_edge_midpoints(table: roles.RoleTable, solid: Any, edges: Sequence[tuple[Any, str]], role: str) -> None:
@@ -703,17 +840,43 @@ def sweep(sketch: SketchModel, spine: Any, *, frenet: bool, feature: str) -> Bre
                 hole = pipe(w)
                 cut = BRepAlgoAPI_Cut(body, hole)
                 cut.Build()
+                table.carry(cut)  # the holed caps keep start / end
                 body = cut.Shape()
         solids.append(body)
     shape = _fuse_all(solids)
-    topo = failures.check_result(shape, "part.sweep", "keep the profile small against the path's curvature")
+    topo = failures.check_result(
+        shape,
+        "part.sweep",
+        "keep the profile small against the path's curvature",
+        empty_fix="draw the profile across the path (its plane normal to the path's start), not in the path's plane",
+    )
     out = _model(topo, feature, table)
     return out
 
 
+def path_gap(faces: Sequence[Any], spine: Any) -> tuple[float, np.ndarray, float]:
+    """(distance from the path's start point to the nearest profile face, that start point, profile size): a
+    profile far from its path is swept "as placed", away from the path."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
+    from OCP.BRepTools import BRepTools_WireExplorer
+
+    ex = BRepTools_WireExplorer(spine)
+    vertex = ex.CurrentVertex()
+    from OCP.BRep import BRep_Tool
+
+    p = BRep_Tool.Pnt_s(vertex)
+    start = np.array([p.X(), p.Y(), p.Z()])
+    probe = BRepBuilderAPI_MakeVertex(p).Vertex()
+    gap = min(_distance_shapes(probe, f.wrapped) for f in faces)
+    corners = np.vstack([_bbox_corners(f.wrapped) for f in faces])
+    size = float(np.linalg.norm(corners.max(axis=0) - corners.min(axis=0)))
+    return gap, start, size
+
+
 def loft(sketches: Sequence[SketchModel], *, ruled: bool, feature: str) -> BrepModel:
     """Loft through one closed profile per sketch (BRepOffsetAPI_ThruSections, solid); profiles with the same
-    number of holes loft their holes too. Roles start end side[k] (k = edge index in the first profile)."""
+    number of holes loft their holes too. Roles start end side[k] (k = edge index in the first profile: its outer
+    wire first, then each hole's wire)."""
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
     from OCP.BRepOffsetAPI import BRepOffsetAPI_ThruSections
 
@@ -740,28 +903,36 @@ def loft(sketches: Sequence[SketchModel], *, ruled: bool, feature: str) -> BrepM
         )
     table = roles.RoleTable()
 
-    def thru(wires: Sequence[Any], name_sides: bool) -> Any:
+    def thru(wires: Sequence[Any], k0: int, caps: bool) -> tuple[Any, int]:
         mk = BRepOffsetAPI_ThruSections(True, bool(ruled), 1e-6)
         for w in wires:
             mk.AddWire(w)
         mk.Build()
         if not mk.IsDone():
             raise CadError("E_GEOM_OP_FAILED", "the loft failed", "check the section order and orientation")
-        if name_sides:
+        if caps:
             table.add(mk.FirstShape(), "start")
             table.add(mk.LastShape(), "end")
-            for k, e in enumerate(_ordered_wire_edges(wires[0])):
-                table.add_all(_shapes(mk.Generated(e)), "side", str(k))
-        return mk.Shape()
+        edges = _ordered_wire_edges(wires[0])
+        for k, e in enumerate(edges):
+            table.add_all(_shapes(mk.Generated(e)), "side", str(k0 + k))
+        return mk.Shape(), len(edges)
 
     with failures.kernel_errors("the loft", "check that the sections do not cross; try ruled=true"):
-        body = thru([outer for outer, _i in sections], True)
+        body, k = thru([outer for outer, _i in sections], 0, True)
         for j in range(next(iter(holes))):
-            hole = thru([inner[j] for _o, inner in sections], False)
+            hole, nk = thru([inner[j] for _o, inner in sections], k, False)  # bore walls continue the side index
+            k += nk
             cut = BRepAlgoAPI_Cut(body, hole)
             cut.Build()
+            table.carry(cut)  # the holed caps keep start / end
             body = cut.Shape()
-    topo = failures.check_result(body, "part.loft", "check that the sections do not cross; try ruled=true")
+    topo = failures.check_result(
+        body,
+        "part.loft",
+        "check that the sections do not cross; try ruled=true",
+        empty_fix="place the sections apart along the loft (each sketch on its own plane, e.g. part_rect z_mm)",
+    )
     return _model(topo, feature, table)
 
 
@@ -788,9 +959,11 @@ def boolean(
     role_fn: Callable[..., Any] | None = None,
     ctx: Any = None,
     solid: bool = True,
+    warn_no_effect: bool = False,
 ) -> BrepModel:
     """a op tools (union: fuse, cut, intersect: common one tool after the other) with build123d's recorded history
-    and clean-up; faces of `a` and of the tools keep their names."""
+    and clean-up; faces of `a` and of the tools keep their names. warn_no_effect: a union or cut that leaves the
+    volume unchanged warns W_PART_NO_EFFECT to ctx (the tool misses the model, or lies inside it)."""
     import build123d as bd
 
     if not tools:
@@ -818,6 +991,16 @@ def boolean(
             "the tool removed everything or the bodies do not overlap: move the tool",
         )
     topo = failures.check_result(res.wrapped, f"the {op}", BOOLEAN_FIX, solid=solid)
+    if warn_no_effect and ctx is not None and op in ("union", "cut"):
+        before, after = volume_of(a.shape), volume_of(topo)
+        if abs(after - before) <= 1e-9 * max(abs(before), 1.0):
+            where = "misses the model" if op == "cut" else "lies inside the model"
+            ctx.warn(
+                "W_PART_NO_EFFECT",
+                f"the {op} left the volume unchanged ({before:.6g} mm3): the tool {where}",
+                op=op,
+                volume_mm3=before,
+            )
     return a.derive(topo, hist, feature=feature, roles=role_fn, inputs=list(tools), ctx=ctx)
 
 
@@ -855,7 +1038,7 @@ def combine(model: BrepModel | None, tool: BrepModel, op: str, *, feature: str, 
         raise CadError(
             "E_PARAM_MISSING", f"op={op} needs model", "pass model (the body to add to or cut from)", param="model"
         )
-    return boolean(model, [tool], op, feature=feature, ctx=ctx)
+    return boolean(model, [tool], op, feature=feature, ctx=ctx, warn_no_effect=True)
 
 
 # --- fillet and chamfer ----------------------------------------------------------------------------------------------
@@ -954,6 +1137,26 @@ def fillet(
     return out, best
 
 
+def blend_edges(model: BrepModel, edge_ids: Sequence[int]) -> tuple[list[int], list[str]]:
+    """(edge ids between two distinct faces, names of the others): seams (a face meeting itself) and free edges
+    cannot be rounded; OCCT skips them. E_PARAM_TYPE when no edge is left."""
+    topo = model._topo()
+    kept, skipped = [], []
+    for i in edge_ids:
+        if len(set(topo.edge_faces[i])) >= 2:
+            kept.append(i)
+        else:
+            skipped.append(model.edge_name(i) or f"edge:{i}")
+    if not kept:
+        raise CadError(
+            "E_PARAM_TYPE",
+            f"edge {skipped[0]} joins no two faces (a seam or a free edge): it cannot be rounded",
+            "pick edges between two faces (no seams, no free edges)",
+            param="edges",
+        )
+    return kept, skipped
+
+
 def chamfer_faces(model: BrepModel, edge_ids: Sequence[int]) -> list[Any]:
     """For each edge, the face distance_mm is measured on: the first of its two faces in byte-wise name order (the
     first operand of the edge name)."""
@@ -983,8 +1186,10 @@ def chamfer(
     ctx: Any = None,
 ) -> BrepModel:
     """Bevel the edges (BRepFilletAPI_MakeChamfer): equal distances, two distances (distance on the first face of
-    the edge name, distance2 on the second) or a distance and an angle; roles bevel[<edge name>]. A failure raises
-    E_GEOM_OP_FAILED with retry.distance_mm = 0.95 x the largest distance that works (same distance2/angle ratio)."""
+    the edge name, distance2 on the second) or a distance and an angle (AddDA: the bevel at angle_deg to the first
+    face, so the second setback is d sin a / sin(phi + a) on an edge of dihedral angle phi); roles
+    bevel[<edge name>]. A failure raises E_GEOM_OP_FAILED with retry.distance_mm = 0.95 x the largest distance
+    that works (distance2_mm scaled with it, the angle kept)."""
     from build123d.topology.history import ShapeHistory
     from OCP.BRepCheck import BRepCheck_Analyzer
     from OCP.BRepFilletAPI import BRepFilletAPI_MakeChamfer
@@ -993,19 +1198,19 @@ def chamfer(
     all_edges = model.edges()
     edges = [all_edges[i] for i in edge_ids]
     faces = chamfer_faces(model, edge_ids)
+    angle = None
     if angle_deg is not None:
         if not 0.0 < float(angle_deg) < 90.0:
             raise CadError("E_PARAM_RANGE", "angle_deg must lie in (0, 90)", "pass 45", param="angle_deg")
-        ratio = math.tan(math.radians(float(angle_deg)))
-    elif distance2 is not None:
-        ratio = float(distance2) / float(distance)
-    else:
-        ratio = 1.0
+        angle = math.radians(float(angle_deg))
+    ratio = float(distance2) / float(distance) if distance2 is not None else 1.0
 
     def build(d: float) -> Any:
         mk = BRepFilletAPI_MakeChamfer(solid)
         for e, f in zip(edges, faces):
-            if angle_deg is None and distance2 is None:
+            if angle is not None:
+                mk.AddDA(float(d), angle, e, f)
+            elif distance2 is None:
                 mk.Add(float(d), e)
             else:
                 mk.Add(float(d), float(d) * ratio, e, f)
@@ -1039,12 +1244,18 @@ def chamfer(
                 param="distance_mm",
             )
         retry = failures.retry_value(limit)
+        patch: dict[str, float] = {"distance_mm": retry}
+        fix = f"use distance_mm <= {retry:g}"
+        if distance2 is not None:
+            # the bisection kept distance2 / distance fixed: so does the patch
+            patch["distance2_mm"] = math.floor(retry * ratio * 1000.0) / 1000.0
+            fix += f" with distance2_mm <= {patch['distance2_mm']:g} (the same ratio)"
         raise CadError(
             "E_GEOM_OP_FAILED",
             f"distance_mm={distance:g} failed: the largest distance that works is {limit:.3f} mm",
-            f"use distance_mm <= {retry:g}",
+            fix,
             param="distance_mm",
-            retry={"distance_mm": retry},
+            retry=patch,
         )
     result = mk.Shape()
     hist = ShapeHistory.from_algorithm(mk, [solid], result)
@@ -1116,8 +1327,10 @@ def shell(
         result = mk.Shape()
     topo = failures.check_result(result, f"a {t:g} mm shell", fix)
     before, after = volume_of(model.shape), volume_of(topo)
-    if (after >= before) if inward else (after <= before):
-        # OCCT returns the input unchanged when the inner offset collapses (walls that would meet)
+    # OCCT returns the input unchanged when the inner offset collapses (walls that would meet). A shell's volume is
+    # its walls, so only an inward shell must come out smaller than the solid; an outward one may be either.
+    unchanged = topo.IsSame(model.shape) or abs(after - before) <= 1e-9 * max(before, 1.0)
+    if unchanged or (inward and after >= before):
         raise CadError("E_GEOM_OP_FAILED", f"a {t:g} mm shell left the solid unchanged", fix, param="thickness_mm")
     hist = ShapeHistory.from_algorithm(mk, [model.shape], topo)
     return model.derive(topo, hist, feature=feature, roles=join_roles(model, "inner", "blend"), ctx=ctx)
@@ -1319,7 +1532,8 @@ def draft(
             raise CadError(
                 "E_GEOM_OP_FAILED",
                 f"the draft cannot be applied to face {model.names.name(i) or i}",
-                "check that the face is not parallel to pull and meets the neutral plane's neighbourhood",
+                "a face whose normal is along pull (a top or bottom) cannot be drafted: pick the walls "
+                "(faces(parallel=z) for pull +z), or another neutral plane",
                 param="faces",
             )
     with failures.kernel_errors("the draft", "use a smaller angle_deg or another neutral plane", param="angle_deg"):
@@ -1378,6 +1592,19 @@ def hole_frame(model: BrepModel, face_id: int) -> FaceFrame:
     return face_frame_of(p.centroid_mm, p.normal)
 
 
+def hole_clearances(model: BrepModel, face_id: int, points: Sequence[np.ndarray]) -> list[float]:
+    """The distance from each hole centre (on the face) to the face's boundary (every wire, other holes included):
+    a hole wider than twice this breaks out of the face."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
+
+    edges = _edges_of(model.faces()[face_id])
+    out = []
+    for p in points:
+        v = BRepBuilderAPI_MakeVertex(_pnt(p)).Vertex()
+        out.append(min((_distance_shapes(v, e) for e in edges), default=math.inf))
+    return out
+
+
 def hole_tools(
     model: BrepModel,
     face_id: int,
@@ -1413,6 +1640,7 @@ def hole_tools(
                 "pass positions on the face (Point2 in the face frame, Point3 projected along the normal)",
                 param="at_mm",
             )
+    for i, p in enumerate(points):
         through = depth is None
         length = (2.0 * size + margin) if through else float(depth)
         plane = bd.Plane(origin=tuple(float(v) for v in p), z_dir=tuple(float(v) for v in (-n)))
@@ -1579,13 +1807,21 @@ def pattern_copies(
             'pass linear={"n": 3, "step_mm": 15, "dir": "+x"} or polar={"n": 6}',
             param="linear",
         )
+    what = "linear" if linear is not None else "polar"
     spec = dict(linear if linear is not None else polar)  # type: ignore[arg-type]
-    n = _count(spec.get("n"), "n")
+    n = _count(spec.get("n"), f"{what}.n")
     copies = []
     if linear is not None:
         _known(spec, ("n", "step_mm", "dir"), "linear")
-        step = _length(spec.get("step_mm"), "linear.step_mm")
-        d = direction(spec.get("dir", "+x"), "linear.dir")
+        step = _number(spec.get("step_mm"), "linear.step_mm", "mm")
+        if step == 0 or abs(step) * (n - 1) > MAX_REACH_MM:
+            raise CadError(
+                "E_PARAM_RANGE",
+                f"linear.step_mm {step:g} must be non-zero and keep the copies within {MAX_REACH_MM:g} mm",
+                'pass a step such as {"n": 3, "step_mm": 15, "dir": "+x"}',
+                param="linear",
+            )
+        d = direction(spec.get("dir", "+x"), "linear.dir", param="linear")
         trsfs = []
         for k in range(n):
             tr = gp_Trsf()
@@ -1593,11 +1829,26 @@ def pattern_copies(
             trsfs.append(tr)
     else:
         _known(spec, ("n", "angle_deg", "axis", "center_mm"), "polar")
-        ang = float(spec.get("angle_deg", 360.0 / n))
-        axis = direction(spec.get("axis", "+z"), "polar.axis")
-        center = [float(v) for v in spec.get("center_mm", (0.0, 0.0, 0.0))]
-        if len(center) != 3:
+        ang = _number(spec.get("angle_deg", 360.0 / n), "polar.angle_deg", "deg")
+        if ang == 0 and n > 1:
+            raise CadError(
+                "E_PARAM_RANGE",
+                "polar.angle_deg must not be 0",
+                "pass the angle between copies (default 360/n)",
+                param="polar",
+            )
+        axis = direction(spec.get("axis", "+z"), "polar.axis", param="polar")
+        raw = spec.get("center_mm", (0.0, 0.0, 0.0))
+        if isinstance(raw, (str, bytes)) or not hasattr(raw, "__len__") or len(raw) != 3:
             raise CadError("E_PARAM_TYPE", "polar.center_mm needs three numbers", "pass [x, y, z]", param="polar")
+        center = [_number(v, "polar.center_mm", "mm") for v in raw]
+        if max(abs(v) for v in center) > MAX_REACH_MM:
+            raise CadError(
+                "E_PARAM_RANGE",
+                f"polar.center_mm lies beyond {MAX_REACH_MM:g} mm",
+                "pass a nearby centre",
+                param="polar",
+            )
         trsfs = []
         for k in range(n):
             tr = gp_Trsf()
@@ -1610,8 +1861,29 @@ def pattern_copies(
         renamed = roles.renamed(tool, lambda nm, k=k: roles.copy_name(nm, feature, copy=k))
         copies.append(_BM(shape=moved, names=renamed.names))
     if not copies:
-        raise CadError("E_PARAM_RANGE", "the pattern has no copies", "raise n, or include the original", param="linear")
+        raise CadError("E_PARAM_RANGE", "the pattern has no copies", "raise n, or include the original", param=what)
     return copies
+
+
+def coincident(shapes: Sequence[Any], tol: float) -> list[tuple[int, int]]:
+    """Pairs (i, j), i < j, of shapes with the same volume centroid and bounding box within tol: copies that fall on
+    each other (a tool on the polar axis, a repeated position)."""
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+
+    keys = []
+    for s in shapes:
+        props = GProp_GProps()
+        BRepGProp.VolumeProperties_s(s, props)
+        c = props.CentreOfMass()
+        corners = _bbox_corners(s)
+        keys.append(np.concatenate([[c.X(), c.Y(), c.Z()], corners.min(axis=0), corners.max(axis=0)]))
+    return [
+        (i, j)
+        for i in range(len(keys))
+        for j in range(i + 1, len(keys))
+        if float(np.max(np.abs(keys[i] - keys[j]))) <= tol
+    ]
 
 
 def _known(spec: Mapping[str, Any], keys: Sequence[str], what: str) -> None:
@@ -1629,27 +1901,34 @@ def _known(spec: Mapping[str, Any], keys: Sequence[str], what: str) -> None:
             )
 
 
+MAX_REACH_MM = 1e6  # pattern copies and centres stay within 1 km (far larger values crash OCCT)
+
+
 def _count(value: Any, what: str) -> int:
+    param = what.split(".")[0]
     if value is None:
-        raise CadError("E_PARAM_MISSING", f"the pattern needs {what}", f"pass {what} >= 1", param=what)
+        raise CadError("E_PARAM_MISSING", f"the pattern needs {what}", f"pass {what} >= 1", param=param)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise CadError("E_PARAM_TYPE", f"{what} must be an integer, not {value!r}", f"pass {what} >= 1", param=param)
+    if not math.isfinite(float(value)) or int(value) != float(value) or not 1 <= int(value) <= 10000:
+        raise CadError("E_PARAM_RANGE", f"{what} must be an integer in [1, 10000]", f"pass {what} >= 1", param=param)
+    return int(value)
+
+
+def _number(value: Any, what: str, unit: str) -> float:
+    """A finite number in `unit` from a pattern dict value: numbers as given, strings with units converted."""
+    from cad_for_ai.core.units import convert
+
+    param = what.split(".")[0]
+    if value is None:
+        raise CadError("E_PARAM_MISSING", f"the pattern needs {what}", f"pass {what}", param=param)
     try:
-        n = int(value)
-    except (TypeError, ValueError) as exc:
-        raise CadError("E_PARAM_TYPE", f"{what} must be an integer", f"pass {what} >= 1", param=what) from exc
-    if n != float(value) or n < 1 or n > 10000:
-        raise CadError("E_PARAM_RANGE", f"{what} must be an integer in [1, 10000]", f"pass {what} >= 1", param=what)
-    return n
-
-
-def _length(value: Any, what: str) -> float:
-    if value is None:
-        raise CadError("E_PARAM_MISSING", f"the pattern needs {what}", f"pass {what}", param=what.split(".")[0])
-    if isinstance(value, str):
-        from cad_for_ai.core.units import convert
-
-        v, _note = convert(value, "mm")
-        return float(v)
-    return float(value)
+        v, _note = convert(value, unit)
+    except CadError as exc:
+        raise CadError(exc.code, f"{what}: {exc.msg}", exc.fix, param=param) from exc
+    if not math.isfinite(float(v)):
+        raise CadError("E_PARAM_RANGE", f"{what} must be finite, not {v}", f"pass a number in {unit}", param=param)
+    return float(v)
 
 
 def mirror_copy(model: BrepModel, origin: Sequence[float], normal: Sequence[float], feature: str) -> BrepModel:
@@ -1692,12 +1971,12 @@ def split(
 ) -> dict[str, BrepModel]:
     """Split by a plane: "above" is the side the normal points to, "below" the other (2.5 rule 7); the new faces
     are <feature>.cut. Returns the kept sides by role."""
-    size = _size(model) + float(np.linalg.norm(np.asarray(origin, dtype=float)))
+    around = model.bbox()
     out: dict[str, BrepModel] = {}
     for side in ("above", "below"):
         if keep not in ("both", side):
             continue
-        tool = halfspace(origin, normal, size, feature, "cut")
+        tool = halfspace(origin, normal, around, feature, "cut")
         op = "intersect" if side == "above" else "cut"
         try:
             out[side] = boolean(model, [tool], op, feature=feature, ctx=ctx)
@@ -1722,19 +2001,54 @@ def _free_edge_count(shape: Any) -> int:
     return sum(1 for fids in _Topo(shape).edge_faces if len(fids) == 1)
 
 
-def heal(model: BrepModel, tol: float, *, feature: str, ctx: Any = None) -> tuple[BrepModel, dict[str, Any]]:
-    """Sew loose faces (BRepBuilderAPI_Sewing at tol), make closed shells solids, and fix the rest with
-    ShapeFix_Shape at tol. Returns (model, {fixed_faces, fixed_edges, sewn, valid}); valid means a valid closed
-    solid (BRepCheck_Analyzer). Healing does not move faces, so after sewing (whose record loses located faces)
-    the names are re-matched by fingerprint (2.6, confidence ~1, W_REF_UNSTABLE); without sewing they follow
-    ShapeFix's record."""
-    from build123d.topology.history import ShapeHistory
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid, BRepBuilderAPI_Sewing
-    from OCP.BRepCheck import BRepCheck_Analyzer
-    from OCP.ShapeFix import ShapeFix_Shape, ShapeFix_Solid
-    from OCP.TopAbs import TopAbs_SHELL
+def _solids_of_closed_shells(shape: Any) -> Any | None:
+    """A compound in which every closed shell of `shape` is made a solid (BRepBuilderAPI_MakeSolid + ShapeFix_Solid,
+    which orients it outward); open shells and loose faces are kept. None when the shape has no closed shell."""
+    from OCP.BRep import BRep_Builder
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid
+    from OCP.ShapeFix import ShapeFix_Solid
+    from OCP.TopAbs import TopAbs_FACE, TopAbs_SHELL
     from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
+    from OCP.TopoDS import TopoDS, TopoDS_Compound
+
+    from cad_for_ai.kernel.brep import _Topo
+
+    comp = TopoDS_Compound()
+    builder = BRep_Builder()
+    builder.MakeCompound(comp)
+    made = 0
+    in_shells: list[Any] = []
+    ex = TopExp_Explorer(shape, TopAbs_SHELL)
+    while ex.More():
+        sh = TopoDS.Shell(ex.Current())
+        ex.Next()
+        in_shells += list(_Topo(sh).faces)
+        if any(len(fids) == 1 for fids in _Topo(sh).edge_faces):  # a free edge: the shell is open
+            builder.Add(comp, sh)
+            continue
+        fixer = ShapeFix_Solid(BRepBuilderAPI_MakeSolid(sh).Solid())
+        fixer.Perform()
+        builder.Add(comp, fixer.Solid())
+        made += 1
+    ex = TopExp_Explorer(shape, TopAbs_FACE)
+    while ex.More():
+        f = ex.Current()
+        ex.Next()
+        if not any(f.IsSame(g) for g in in_shells):
+            builder.Add(comp, f)
+    return comp if made else None
+
+
+def heal(model: BrepModel, tol: float, *, feature: str, ctx: Any = None) -> tuple[BrepModel, dict[str, Any]]:
+    """Sew loose faces (BRepBuilderAPI_Sewing at tol; a shape without solids is always sewn, so faces that share
+    edges become a shell), make every closed shell a solid, and fix the rest with ShapeFix_Shape at tol. Returns
+    (model, {fixed_faces, fixed_edges, sewn, valid}); valid: BrepModel.check() finds no failure (BRepCheck_Analyzer
+    and BOPAlgo_ArgumentAnalyzer, so self-intersections count), there is a solid, no free edge and a positive
+    volume. Healing does not move faces, so after sewing (whose record loses located faces) the names are
+    re-matched by fingerprint (2.6, confidence ~1, W_REF_UNSTABLE); without sewing they follow ShapeFix's record."""
+    from build123d.topology.history import ShapeHistory
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Sewing
+    from OCP.ShapeFix import ShapeFix_Shape
 
     from cad_for_ai.kernel.brep import _Topo
 
@@ -1744,7 +2058,8 @@ def heal(model: BrepModel, tol: float, *, feature: str, ctx: Any = None) -> tupl
     hist = None
     sewn = 0
     current = shape
-    if free_before:
+    sewed_any = bool(free_before) or failures.count_solids(shape) == 0
+    if sewed_any:
         sewing = BRepBuilderAPI_Sewing(float(tol))
         sewing.Add(shape)
         sewing.Perform()
@@ -1753,17 +2068,11 @@ def heal(model: BrepModel, tol: float, *, feature: str, ctx: Any = None) -> tupl
         after = _Topo(sewed)
         free_after = sum(1 for fids in after.edge_faces if len(fids) == 1)
         sewn = max(0, free_before - free_after)
-        if failures.count_solids(current) == 0 and free_after == 0:
-            ex = TopExp_Explorer(current, TopAbs_SHELL)
-            shells = []
-            while ex.More():
-                shells.append(TopoDS.Shell(ex.Current()))
-                ex.Next()
-            if len(shells) == 1:
-                mk = BRepBuilderAPI_MakeSolid(shells[0])
-                fixer = ShapeFix_Solid(mk.Solid())
-                fixer.Perform()
-                current = fixer.Solid()
+    if failures.count_solids(current) == 0:
+        solids = _solids_of_closed_shells(current)
+        if solids is not None:
+            current = solids
+            sewed_any = True
     fix = ShapeFix_Shape(current)
     fix.SetPrecision(float(tol))
     fix.SetMaxTolerance(max(float(tol), 1e-7) * 10.0)
@@ -1779,15 +2088,18 @@ def heal(model: BrepModel, tol: float, *, feature: str, ctx: Any = None) -> tupl
         mid = _Topo(current)
         fixed_faces = sum(1 for f in mid.faces if ctx_hist.IsRemoved(f) or not ctx_hist.Modified(f).IsEmpty())
         fixed_edges = sum(1 for e in mid.edges if ctx_hist.IsRemoved(e) or not ctx_hist.Modified(e).IsEmpty())
-        if not sewn:
+        if not sewed_any:
             hist = ShapeHistory(ctx_hist)
-    valid = (
-        bool(BRepCheck_Analyzer(fixed).IsValid()) and failures.count_solids(fixed) > 0 and _free_edge_count(fixed) == 0
-    )
-    if fixed is shape or (not sewn and not fixed_faces and not fixed_edges and fixed.IsSame(shape)):
+    if fixed is shape or (not sewed_any and not fixed_faces and not fixed_edges and fixed.IsSame(shape)):
         out = model
     else:
         out = model.derive(fixed, hist, feature=feature, ctx=ctx)  # hist None after sewing: fingerprint re-match
+    valid = (
+        failures.count_solids(fixed) > 0
+        and _free_edge_count(fixed) == 0
+        and volume_of(fixed) > 0
+        and not any(f.sev == "fail" for f in out.check())
+    )
     return out, {"fixed_faces": fixed_faces, "fixed_edges": fixed_edges, "sewn": sewn, "valid": valid}
 
 
@@ -1861,20 +2173,30 @@ def thread_start(
     """(axial position, direction +1/-1) of the open end of a threaded face, where the thread starts: the end with
     no material just beyond it (hole: on the axis; boss: on the surface). Both ends open: the upper (s1) end."""
     eps = max(1e-3, 1e-4 * (s1 - s0))
+    if open_beyond(model, origin, axis, s1, 1.0, radius, internal, eps):
+        return s1, -1.0
+    if open_beyond(model, origin, axis, s0, -1.0, radius, internal, eps):
+        return s0, 1.0
+    return s1, -1.0
+
+
+def open_beyond(
+    model: BrepModel,
+    origin: np.ndarray,
+    axis: np.ndarray,
+    s: float,
+    sense: float,
+    radius: float,
+    internal: bool,
+    eps: float,
+) -> bool:
+    """True when no material lies just beyond axial position s (looking along sense x axis) where a thread runs:
+    on the axis for a hole, half way in for a boss."""
     ref = np.array([1.0, 0.0, 0.0]) if abs(axis[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
     radial = np.cross(axis, ref)
     radial /= np.linalg.norm(radial)
     probe_r = 0.0 if internal else radius * 0.5
-
-    def solid_beyond(s: float) -> bool:
-        p = origin + s * axis + probe_r * radial
-        return point_inside(model.shape, p)
-
-    if not solid_beyond(s1 + eps):
-        return s1, -1.0
-    if not solid_beyond(s0 - eps):
-        return s0, 1.0
-    return s1, -1.0
+    return not point_inside(model.shape, origin + (s + sense * eps) * axis + probe_r * radial)
 
 
 def thread_profile(
@@ -2084,11 +2406,13 @@ def plane_of(ctx: Any, text: str, model: Any, param: str) -> tuple[np.ndarray, n
 
     sel = ctx.entities(text, model, one=True)
     if sel.kind != "plane":
+        planar = sel.kind == "face" and len(sel.ids) == 1 and model.face_props(sel.ids[0]).type == "plane"
         raise CadError(
             "E_PARAM_TYPE",
             f"{param} is a {sel.kind}, not a plane",
-            "use xy, yz, xz, plane:z=5 or plane(<face>)",
+            f"use plane({text})" if planar else "use xy, yz, xz, plane:z=5 or plane(<face>)",
             param=param,
+            retry={param: f"plane({text})"} if planar else None,
         )
     o, _x, n = plane_frame(model, sel)
     return np.asarray(o, dtype=float), np.asarray(n, dtype=float)
@@ -2103,15 +2427,15 @@ def solid_count(model: BrepModel) -> int:
 
 
 def rect_sketch(w: float, h: float, plane: tuple[Any, Any, Any] | None = None) -> SketchModel:
-    """A w x h rectangle centred on the sketch origin; edges e0..e3 named s e n w (south, east, north, west)."""
+    """A w x h rectangle centred on the sketch origin; edges e0..e3 keyed s e n w (south, east, north, west)."""
     from cad_for_ai.kernel.sketch import SketchModel
 
     x, y = 0.5 * float(w), 0.5 * float(h)
     ents = [
-        {"id": "e0", "type": "line", "p0": [-x, -y], "p1": [x, -y], "name": "s"},
-        {"id": "e1", "type": "line", "p0": [x, -y], "p1": [x, y], "name": "e"},
-        {"id": "e2", "type": "line", "p0": [x, y], "p1": [-x, y], "name": "n"},
-        {"id": "e3", "type": "line", "p0": [-x, y], "p1": [-x, -y], "name": "w"},
+        {"id": "e0", "type": "line", "p0": [-x, -y], "p1": [x, -y], "key": "s"},
+        {"id": "e1", "type": "line", "p0": [x, -y], "p1": [x, y], "key": "e"},
+        {"id": "e2", "type": "line", "p0": [x, y], "p1": [-x, y], "key": "n"},
+        {"id": "e3", "type": "line", "p0": [-x, y], "p1": [-x, -y], "key": "w"},
     ]
     if plane is None:
         return SketchModel(entities=ents)
@@ -2123,7 +2447,7 @@ def _register_fixtures() -> None:
 
     @fixture("part_rect", kernels=("sketch",))
     def _part_rect(kernel: str, w_mm: float = 60, h_mm: float = 40, z_mm: float = 0) -> tuple[Any, dict[str, float]]:
-        """A w x h rectangle sketch parallel to XY at height z, centred on the z axis, edges e0..e3 named s e n w:
+        """A w x h rectangle sketch parallel to XY at height z, centred on the z axis, edges e0..e3 keyed s e n w:
         area w h."""
         if not (float(w_mm) > 0 and float(h_mm) > 0):
             raise CadError("E_PARAM_RANGE", "w_mm and h_mm must be > 0", "pass positive sizes", param="w_mm")
@@ -2134,13 +2458,13 @@ def _register_fixtures() -> None:
     def _part_circle(
         kernel: str, r_mm: float = 5, cx_mm: float = 0, cy_mm: float = 0, z_mm: float = 0
     ) -> tuple[Any, dict[str, float]]:
-        """A circle of radius r centred at (cx, cy) on the plane parallel to XY at height z (entity e0 named c):
+        """A circle of radius r centred at (cx, cy) on the plane parallel to XY at height z (entity e0 keyed c):
         area pi r^2."""
         from cad_for_ai.kernel.sketch import SketchModel
 
         if not float(r_mm) > 0:
             raise CadError("E_PARAM_RANGE", "r_mm must be > 0", "pass a positive radius", param="r_mm")
-        ents = [{"id": "e0", "type": "circle", "c": [float(cx_mm), float(cy_mm)], "r": float(r_mm), "name": "c"}]
+        ents = [{"id": "e0", "type": "circle", "c": [float(cx_mm), float(cy_mm)], "r": float(r_mm), "key": "c"}]
         plane = ((0.0, 0.0, float(z_mm)), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0))
         return SketchModel(entities=ents, plane=plane), {"area_mm2": math.pi * float(r_mm) ** 2}
 
@@ -2148,7 +2472,7 @@ def _register_fixtures() -> None:
     def _part_ring_section(
         kernel: str, r1_mm: float = 10, r2_mm: float = 20, h_mm: float = 5
     ) -> tuple[Any, dict[str, float]]:
-        """The rectangle x r1..r2, z 0..h on the XZ plane (edges e0..e3 named bottom outer top inner): revolved
+        """The rectangle x r1..r2, z 0..h on the XZ plane (edges e0..e3 keyed bottom outer top inner): revolved
         360 deg about z it is a ring of V = pi (r2^2 - r1^2) h (Pappus)."""
         from cad_for_ai.kernel.sketch import SketchModel
 
@@ -2156,10 +2480,10 @@ def _register_fixtures() -> None:
         if not (0 <= r1 < r2 and h > 0):
             raise CadError("E_PARAM_RANGE", "need 0 <= r1_mm < r2_mm and h_mm > 0", "fix the sizes", param="r1_mm")
         ents = [
-            {"id": "e0", "type": "line", "p0": [r1, 0.0], "p1": [r2, 0.0], "name": "bottom"},
-            {"id": "e1", "type": "line", "p0": [r2, 0.0], "p1": [r2, h], "name": "outer"},
-            {"id": "e2", "type": "line", "p0": [r2, h], "p1": [r1, h], "name": "top"},
-            {"id": "e3", "type": "line", "p0": [r1, h], "p1": [r1, 0.0], "name": "inner"},
+            {"id": "e0", "type": "line", "p0": [r1, 0.0], "p1": [r2, 0.0], "key": "bottom"},
+            {"id": "e1", "type": "line", "p0": [r2, 0.0], "p1": [r2, h], "key": "outer"},
+            {"id": "e2", "type": "line", "p0": [r2, h], "p1": [r1, h], "key": "top"},
+            {"id": "e3", "type": "line", "p0": [r1, h], "p1": [r1, 0.0], "key": "inner"},
         ]
         plane = ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, -1.0, 0.0))
         exact = {"area_mm2": (r2 - r1) * h, "volume_mm3": math.pi * (r2 * r2 - r1 * r1) * h}

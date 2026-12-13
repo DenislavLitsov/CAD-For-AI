@@ -7,7 +7,7 @@ import pytest
 
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.ops.part import split as _split  # noqa: F401 - registers part.split
-from cad_for_ai.testing import approx, call
+from cad_for_ai.testing import approx, call, envelope
 
 pytestmark = pytest.mark.brep
 
@@ -46,3 +46,19 @@ def test_plane_missing_the_model_fails() -> None:
     assert err.value.code == "E_GEOM_EMPTY" and err.value.param == "plane"
     below = call("part.split", model=BOX, plane="plane:z=50", keep="below")
     assert below.data["volumes_mm3"]["below"] == approx(6000.0, rel=REL)
+
+
+def test_a_model_far_from_the_origin_is_split_where_it_lies() -> None:
+    """The 10 x 20 x 30 box centred at (1000, 0, 0) (z -15..15) split by plane:z=10: above 10 x 20 x 5 = 1000,
+    below 10 x 20 x 25 = 5000 (the cutting half-space follows the model, not the plane's origin); the envelope's
+    summary lists both sides (a map metric has no generated summary)."""
+    import build123d as bd
+
+    from cad_for_ai.kernel.brep import BrepModel
+
+    far = BrepModel.from_shape((bd.Pos(1000, 0, 0) * bd.Box(10, 20, 30)).wrapped, feature="far")
+    res = call("part.split", model=far, plane="plane:z=10", feature="sp")
+    assert res.data["volumes_mm3"]["above"] == approx(1000.0, rel=REL)
+    assert res.data["volumes_mm3"]["below"] == approx(5000.0, rel=REL)
+    env = envelope("part.split", model=BOX, plane="plane:z=10", detail="summary")
+    assert env["summary"] == "above 4000 mm3, below 2000 mm3"

@@ -44,7 +44,8 @@ def defeature(ctx: Ctx, model: BrepIn, faces: FaceSel) -> Result:
 
     Notes:
         BRepAlgoAPI_Defeaturing; neighbouring faces keep their names. Remove whole features: a blend chain or a
-        hole wall without the faces it closes against fails (E_GEOM_OP_FAILED).
+        hole wall without the faces it closes against fails (E_GEOM_OP_FAILED). Beta gap: partial features are
+        not completed automatically, and measure.features rows are taken by their face refs only.
     """
     base = features.load_brep(ctx, model)
     sel = features.selected(ctx, faces, base, "face", "faces")

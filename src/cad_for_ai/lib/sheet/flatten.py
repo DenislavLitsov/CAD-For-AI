@@ -4,8 +4,8 @@ layer of a FlatModel and each bend's centre line a BEND_UP or BEND_DOWN line, wi
 
 Bend table (per bend face of the sheet): ref (its name), angle_deg, radius_mm (inside radius), allowance_mm
 BA = angle (rad) x (r + K t) (the neutral arc length), deduction_mm BD = 2 (r + t) tan(angle / 2) - BA (two outside
-setbacks minus the allowance), up (the bend folds toward +z of the blank as it lies). OCP and build123d are imported
-inside the functions.
+setbacks minus the allowance; null from 180 deg on, hems and curls, whose outside setback is undefined), up (the
+bend folds toward +z of the blank as it lies). OCP and build123d are imported inside the functions.
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 __all__ = ["BendRow", "allowance", "deduction", "unfold"]
 
 _JOIN = 1e-6
+MAX_DEDUCTION_ANGLE_DEG = 180.0 - 1e-6  # bends from here on (hems, curls) have no bend deduction
 
 
 def allowance(angle_deg: float, radius: float, thickness: float, k: float) -> float:
@@ -32,8 +33,11 @@ def allowance(angle_deg: float, radius: float, thickness: float, k: float) -> fl
     return math.radians(abs(angle_deg)) * (radius + k * thickness)
 
 
-def deduction(angle_deg: float, radius: float, thickness: float, k: float) -> float:
-    """Bend deduction BD = 2 (r + t) tan(angle / 2) - BA: the two outside setbacks minus the allowance."""
+def deduction(angle_deg: float, radius: float, thickness: float, k: float) -> float | None:
+    """Bend deduction BD = 2 (r + t) tan(angle / 2) - BA: the two outside setbacks minus the allowance; None from
+    180 deg on (a hem or curl has no outside virtual sharp, so no setback)."""
+    if abs(angle_deg) >= MAX_DEDUCTION_ANGLE_DEG:
+        return None
     return 2.0 * (radius + thickness) * math.tan(math.radians(abs(angle_deg)) / 2.0) - allowance(
         angle_deg, radius, thickness, k
     )

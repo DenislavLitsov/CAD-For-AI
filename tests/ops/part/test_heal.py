@@ -48,3 +48,26 @@ def test_a_valid_solid_is_left_alone() -> None:
     res = call("part.heal", model="fixture:box:kernel=brep")
     assert res.data == {"fixed_faces": 0, "fixed_edges": 0, "sewn": 0, "valid": True}
     assert res.verdict == "pass"
+
+
+def test_self_intersecting_solids_are_not_valid() -> None:
+    """Negative control: two overlapping 10 x 20 x 30 boxes (the second moved 5 in x) as one compound pass
+    BRepCheck_Analyzer, but they intersect each other, so valid is false and the check fails."""
+    import build123d as bd
+
+    pair = bd.Compound([bd.Box(10, 20, 30), bd.Pos(5, 0, 0) * bd.Box(10, 20, 30)])
+    res = call("part.heal", model=BrepModel.from_shape(pair.wrapped, feature="pair"))
+    assert res.data["valid"] is False and res.checks[0].status == "fail"
+
+
+def test_a_closed_shell_becomes_a_solid() -> None:
+    """The six faces of the 10 x 20 x 30 box as one closed shell (no solid, no free edges, as many STEP files hold):
+    made a valid solid of 10 x 20 x 30 = 6000."""
+    import build123d as bd
+
+    from cad_for_ai.lib.part.features import volume_of
+
+    shell = bd.Shell(bd.Box(10, 20, 30).faces())
+    res = call("part.heal", model=BrepModel.from_shape(shell.wrapped, feature="sh"))
+    assert res.data["valid"] is True and res.data["sewn"] == 0
+    assert volume_of(res.models["out"].shape) == approx(6000.0, rel=1e-6)

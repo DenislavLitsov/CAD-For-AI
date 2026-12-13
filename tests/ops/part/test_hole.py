@@ -155,3 +155,20 @@ def test_curved_face_and_outside_position_are_rejected() -> None:
     with pytest.raises(CadError) as err:
         call("part.hole", model=PLATE, face="plate.end", at_mm=[[0, 0]])
     assert err.value.code == "E_PARAM_MISSING" and err.value.param == "diameter_mm"
+
+
+def test_unused_sizes_breakouts_and_repeats() -> None:
+    """kind=simple with cbore_d_mm is E_PARAM_CONFLICT (retry kind=cbore); a d10 hole at x -29 on the 60 x 40 plate's
+    end face lies 1 mm from its west side and breaks out (W_PART_HOLE_BREAKOUT, a notch); two equal positions drill
+    one hole (W_PART_COINCIDENT)."""
+    from cad_for_ai.testing import envelope
+
+    with pytest.raises(CadError) as err:
+        call("part.hole", model=PLATE, face="plate.end", at_mm=[[0, 0]], diameter_mm=6.6, cbore_d_mm=11)
+    assert err.value.code == "E_PARAM_CONFLICT" and err.value.retry == {"kind": "cbore"}
+    env = envelope("part.hole", model=PLATE, face="plate.end", at_mm=[[-29, 0]], diameter_mm=10)
+    assert any(w["code"] == "W_PART_HOLE_BREAKOUT" for w in env.get("warn", []))
+    env = envelope("part.hole", model=PLATE, face="plate.end", at_mm=[[-15, 0]], diameter_mm=10)
+    assert not env.get("warn")
+    env = envelope("part.hole", model=PLATE, face="plate.end", at_mm=[[-15, 0], [-15, 0]], diameter_mm=6)
+    assert any(w["code"] == "W_PART_COINCIDENT" for w in env.get("warn", []))

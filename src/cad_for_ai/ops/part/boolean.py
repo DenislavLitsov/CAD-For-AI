@@ -5,10 +5,13 @@ from __future__ import annotations
 from typing import Literal
 
 from cad_for_ai.core.ctx import Ctx
+from cad_for_ai.core.errors import register_error
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import BrepIn
-from cad_for_ai.lib.part import features
+from cad_for_ai.lib.part import failures, features
+
+register_error("W_PART_NO_EFFECT", **failures.WARNINGS["W_PART_NO_EFFECT"])
 
 
 @op(
@@ -22,13 +25,14 @@ from cad_for_ai.lib.part import features
     requires=("brep",),
     cost="fast",
     stability="stable",
-    errors=("E_GEOM_EMPTY", "E_GEOM_OP_FAILED", "E_KERNEL_MISMATCH"),
+    errors=("E_GEOM_EMPTY", "E_GEOM_OP_FAILED", "E_KERNEL_MISMATCH", "W_PART_NO_EFFECT"),
     keywords=("union", "difference", "subtract", "intersect", "combine", "fuse", "csg"),
     validated_by=(
         "tests/ops/part/test_boolean.py::test_cut_union_intersect_volumes",
         "tests/ops/part/test_boolean.py::test_names_of_both_operands_survive",
         "tests/ops/part/test_boolean.py::test_list_of_tools_and_split_bodies",
         "tests/ops/part/test_boolean.py::test_disjoint_intersection_and_mesh_input_fail",
+        "tests/ops/part/test_boolean.py::test_a_cut_that_misses_warns",
     ),
     examples=[
         Example(
@@ -47,12 +51,12 @@ def boolean(ctx: Ctx, a: BrepIn, b: BrepIn | list[BrepIn], op: Literal["union", 
 
     Notes:
         Faces keep the names they had in a or b (several faces of one name are numbered ~k). A cut that splits a
-        into pieces warns W_BODIES_CHANGED; bodies counts the solids of the result.
+        into pieces warns W_BODIES_CHANGED; one that changes no volume warns W_PART_NO_EFFECT.
     """
     first = features.load_brep(ctx, a, param="a")
     refs = b if isinstance(b, list) else [b]
     tools = [features.load_brep(ctx, r, param="b") for r in refs]
-    out = features.boolean(first, tools, op, feature=ctx.feature, ctx=ctx)
+    out = features.boolean(first, tools, op, feature=ctx.feature, ctx=ctx, warn_no_effect=True)
     bodies = features.solid_count(out)
     before = features.solid_count(first)
     if op == "cut" and bodies != before:

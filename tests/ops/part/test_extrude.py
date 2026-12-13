@@ -16,7 +16,7 @@ from cad_for_ai.ops.part import extrude as _extrude  # noqa: F401 - registers pa
 from cad_for_ai.ops.part import fillet as _fillet  # noqa: F401 - registers part.fillet
 from cad_for_ai.ops.part import hole as _hole  # noqa: F401 - registers part.hole
 from cad_for_ai.ops.part import primitive as _primitive  # noqa: F401 - registers part.primitive
-from cad_for_ai.testing import approx, call
+from cad_for_ai.testing import approx, call, envelope
 
 pytestmark = pytest.mark.brep
 
@@ -155,3 +155,97 @@ def test_until_a_planar_face() -> None:
     with pytest.raises(CadError) as err:
         call("part.extrude", profile=rect_sketch(20, 20), distance_mm=1, until="c.wall", model=cyl)
     assert err.value.code == "E_NOT_IMPLEMENTED"
+
+
+def test_a_pocket_splitting_the_end_face_numbers_its_pieces() -> None:
+    """A 10 x 50 slot cut 2 deep from z = 6 across the 60 x 40 x 8 plate splits plate.end in two: V = 19200 - 10 x
+    40 x 2 = 18400; the pieces are plate.end~1 and plate.end~2 (2.6: a split face keeps its name with ~k), the
+    slot's walls slot.side[e] and slot.side[w] and its floor slot.start; the other plate names do not change."""
+    plate = call("part.extrude", profile="fixture:part_rect:w_mm=60,h_mm=40", distance_mm=8, feature="plate")
+    res = call(
+        "part.extrude",
+        profile="fixture:part_rect:w_mm=10,h_mm=50,z_mm=6",
+        distance_mm=2,
+        model=plate.models["out"],
+        op="cut",
+        feature="slot",
+    )
+    assert res.data["volume_mm3"] == approx(18400.0, rel=REL)
+    names = res.models["out"].names.names()
+    for name in ("plate.end~1", "plate.end~2", "slot.side[e]", "slot.side[w]", "slot.start"):
+        assert name in names, name
+    assert "plate.end" not in names
+    for name in ("plate.start", "plate.side[e]", "plate.side[w]"):
+        assert name in names, name
+    ends = [res.models["out"].face_props(res.models["out"].names.ids(n)[0]) for n in ("plate.end~1", "plate.end~2")]
+    assert sorted(p.area_mm2 for p in ends) == [approx(25.0 * 40.0, rel=REL), approx(25.0 * 40.0, rel=REL)]
+
+
+def test_until_on_a_model_far_from_the_origin() -> None:
+    """A 4 x 4 square on z = -30 below a 10 x 20 x 30 box centred at (300, 0, 0) (top z = 15), extruded up to b.top:
+    V = 16 x 45 = 720 (the trim follows the model, not the plane's origin)."""
+    import build123d as bd
+
+    from cad_for_ai.kernel.brep import BrepModel
+    from cad_for_ai.lib.part.roles import primitive_roles
+
+    far = BrepModel.from_shape(
+        (bd.Pos(300, 0, 0) * bd.Box(10, 20, 30)).wrapped, feature="b", roles=primitive_roles("box")
+    )
+    sk = SketchModel(entities=rect_sketch(4, 4).entities, plane=((300.0, 0.0, -30.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0)))
+    res = call("part.extrude", profile=sk, distance_mm=1, until="b.top", model=far, feature="u")
+    assert res.data["volume_mm3"] == approx(720.0, rel=REL)
+
+
+def test_until_a_tilted_face_with_a_circle() -> None:
+    """A circle r 10 on z = -20 (centred on the z axis) extruded up to the tilted face x + z = 10 of a wedge: each
+    point runs to z = 10 - x, so V = integral over the disc of (30 - x) dA = 30 x 100 pi = 3000 pi (the odd x term
+    integrates to 0), with one end face (the old flat cap is gone)."""
+    import build123d as bd
+
+    from cad_for_ai.kernel.brep import BrepModel
+
+    al = (bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)
+    wedge = bd.Box(40, 40, 40) - bd.Plane(origin=(0, 0, 10), z_dir=(1, 0, 1)) * bd.Box(200, 200, 100, align=al)
+    model = BrepModel.from_shape(wedge.wrapped, feature="w")
+    tilted = next(
+        model.names.name(i)
+        for i in range(len(model.faces()))
+        if model.face_props(i).normal is not None and min(abs(model.face_props(i).normal[k]) for k in (0, 2)) > 0.5
+    )
+    circ = SketchModel(
+        entities=[{"id": "e0", "type": "circle", "c": [0, 0], "r": 10}],
+        plane=((0.0, 0.0, -20.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0)),
+    )
+    res = call("part.extrude", profile=circ, distance_mm=1, until=tilted, model=model, feature="u")
+    assert res.data["volume_mm3"] == approx(3000.0 * math.pi, rel=REL)
+    assert [n for n in res.models["out"].names.names() if n.startswith("u.end")] == ["u.end"]
+
+
+def test_crossing_loops_fill_even_odd() -> None:
+    """Loops that cross fill even-odd, as sketch areas and mesh.extrude do. Two circles r 5 with centres 5 apart,
+    extruded 1: the circles less twice their lens L = 2 r^2 acos(d / 2r) - (d / 2) sqrt(4 r^2 - d^2) = 50 pi/3 -
+    2.5 sqrt(75), so V = 50 pi - 2 L = 50 pi/3 + 5 sqrt(75) = 95.661; a 20 x 20 square with a circle r 5 centred on
+    its east side: 400 + 25 pi - 2 x 12.5 pi = 400 x 1. The pieces touch only where the loops cross (a compound of
+    overlapping solids would count the lens twice: 50 pi)."""
+    two = SketchModel(
+        entities=[
+            {"id": "e0", "type": "circle", "c": [20, 0], "r": 5},
+            {"id": "e1", "type": "circle", "c": [25, 0], "r": 5},
+        ]
+    )
+    res = call("part.extrude", profile=two, distance_mm=1)
+    assert res.data["volume_mm3"] == approx(50 * math.pi / 3 + 5 * math.sqrt(75), rel=REL)
+    notch = SketchModel(entities=[*rect_sketch(20, 20).entities, {"id": "e4", "type": "circle", "c": [10, 0], "r": 5}])
+    res = call("part.extrude", profile=notch, distance_mm=1)
+    assert res.data["volume_mm3"] == approx(400.0, rel=REL)
+
+
+def test_a_cut_that_misses_warns() -> None:
+    """A 5 x 5 pocket sketched at x 200, away from the 60 x 40 x 8 plate, removes nothing: the volume stays 19200
+    and W_PART_NO_EFFECT says the tool misses the model."""
+    plate = call("part.extrude", profile="fixture:part_rect:w_mm=60,h_mm=40", distance_mm=8, feature="plate")
+    sk = SketchModel(entities=rect_sketch(5, 5).entities, plane=((200.0, 0.0, 8.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0)))
+    env = envelope("part.extrude", profile=sk, distance_mm=-2, model=plate.models["out"], op="cut")
+    assert env["data"]["volume_mm3"] == pytest.approx(19200.0, rel=REL)
+    assert any(w["code"] == "W_PART_NO_EFFECT" for w in env.get("warn", []))

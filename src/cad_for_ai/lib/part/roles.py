@@ -3,16 +3,16 @@ BrepModel.derive call for faces that inherit no name, and the renaming of tool b
 
 Roles per op:
 - part.primitive: box top bottom side[+x|-x|+y|-y]; cylinder and cone top bottom wall; sphere and torus surface;
-- part.extrude start end side[<sketch edge id>]; part.revolve face[<sketch edge id>] start end; part.sweep start end
-  side[<sketch edge id>]; part.loft start end side[k] (k = edge index in the first profile);
+- part.extrude start end side[<sketch edge key>]; part.revolve face[<sketch edge key>] start end; part.sweep start end
+  side[<sketch edge key>]; part.loft start end side[k] (k = edge index in the first profile);
 - part.fillet blend[<edge name>] (corner patches blend[<vertex name>]); part.chamfer bevel[<edge name>];
   part.shell inner[<face name>]; part.offset blend[<edge or vertex name>] for the rounded joins;
 - part.hole wall[i] floor[i] tip[i] cbore_wall[i] cbore_floor[i] csk[i] (i = index in at_mm);
 - part.pattern: the tool face's role with the copy index appended to its key (<feature>.wall[2], <feature>.side[+x,2]);
 - part.mirror: the mirror image of face N is <feature>.mirror[N]; part.split and the cut of a cutter: cut;
 - sheet.base face; sheet.flange bend[<edge name>] flange[<edge name>]; sheet.hem hem[<edge name>].
-Sketch edge ids are the entity ids (e<k>), or an entity's own "name" when it has one ([a-z][a-z0-9_]*), so a
-rectangle whose edges are named n e s w extrudes to side[n] ... side[w].
+Sketch edge keys are an entity's "key" (what sketch.* ops write, [a-z][a-z0-9_]*), else its "name" when that is a
+word, else its id (e<k>), so a sketch.rect (keys n e s w) extrudes to side[n] ... side[w].
 
 Faces with neither history nor a role keep the kernel defaults (<feature>.face[<source>], <feature>.face).
 """
@@ -45,10 +45,12 @@ RoleFn = Callable[[int, Any, Any], "tuple[str, str | None] | None"]
 
 
 def entity_key(entity: Mapping[str, Any]) -> str:
-    """The side key of a sketch entity: its own "name" when it is a word ([a-z][a-z0-9_]*), else its id."""
-    name = entity.get("name")
-    if isinstance(name, str) and ROLE_KEY_RE.fullmatch(name):
-        return name
+    """The side key of a sketch entity: its "key" (written by the sketch.* ops), else its "name", when that is a word
+    ([a-z][a-z0-9_]*); else its id."""
+    for field in ("key", "name"):
+        word = entity.get(field)
+        if isinstance(word, str) and ROLE_KEY_RE.fullmatch(word):
+            return word
     return str(entity.get("id", ""))
 
 
@@ -72,6 +74,17 @@ class RoleTable:
         """Give every shape in `shapes` the same role."""
         for s in shapes:
             self.add(s, role, key)
+
+    def carry(self, algo: Any) -> None:
+        """Give the images an algorithm reports for recorded shapes (`algo.Modified`) the same roles, so a cut that
+        holes a cap keeps the cap's role."""
+        for shape, role in list(self._entries):
+            try:
+                images = list(algo.Modified(shape))
+            except Exception:  # noqa: BLE001 - OCP failures have no common base class
+                images = []
+            for img in images:
+                self._entries.append((img, role))
 
     def lookup(self, face: Any) -> tuple[str, str | None] | None:
         """The role recorded for `face` (IsSame, so orientation does not matter), or None."""

@@ -16,6 +16,7 @@ from cad_for_ai.core.errors import CadError
 
 __all__ = [
     "RETRY_FACTOR",
+    "WARNINGS",
     "check_result",
     "count_solids",
     "kernel_errors",
@@ -24,6 +25,36 @@ __all__ = [
 ]
 
 RETRY_FACTOR = 0.95  # the retry radius is this fraction of the largest radius that works
+
+# Warning codes of the part.* ops: each op module that emits one registers it with
+# register_error(code, **WARNINGS[code]) and lists it in its `errors`.
+WARNINGS: dict[str, dict[str, Any]] = {
+    "W_PART_NO_EFFECT": {
+        "exit": 0,
+        "fix": "move the tool so that it overlaps the model (check its position and the op)",
+        "doc": "a union or cut left the volume unchanged: the tool misses the model or lies inside it",
+    },
+    "W_PART_HOLE_BREAKOUT": {
+        "exit": 0,
+        "fix": "move the hole away from the face boundary, or drill a smaller diameter",
+        "doc": "a hole crosses the boundary of its face, so it cuts a notch",
+    },
+    "W_PART_EDGES_SKIPPED": {
+        "exit": 0,
+        "fix": "select edges between two faces (no seams, no free edges)",
+        "doc": "selected seam or free edges were skipped: they join no two faces",
+    },
+    "W_PART_PROFILE_OFF_PATH": {
+        "exit": 0,
+        "fix": "draw the profile at the path's start, across the path",
+        "doc": "the sweep profile lies far from the path's start, so the solid does not follow the path",
+    },
+    "W_PART_COINCIDENT": {
+        "exit": 0,
+        "fix": "check the pattern centre and step, or remove repeated positions",
+        "doc": "pattern copies or hole positions fall on each other and count once in the geometry",
+    },
+}
 
 
 def retry_value(limit: float, factor: float = RETRY_FACTOR) -> float:
@@ -62,9 +93,10 @@ def count_solids(shape: Any) -> int:
     return n
 
 
-def check_result(shape: Any, what: str, fix: str, *, solid: bool = True) -> Any:
+def check_result(shape: Any, what: str, fix: str, *, solid: bool = True, empty_fix: str | None = None) -> Any:
     """BRepCheck_Analyzer on an op's result: a null or invalid shape raises E_GEOM_OP_FAILED; with solid=True a
-    result without solids raises E_GEOM_EMPTY. Returns the TopoDS_Shape."""
+    result without solids, or whose solids enclose no volume (a flat or inside-out solid, which BRepCheck accepts),
+    raises E_GEOM_EMPTY with `empty_fix` (default `fix`). Returns the TopoDS_Shape."""
     from OCP.BRepCheck import BRepCheck_Analyzer
 
     from cad_for_ai.kernel.brep import unwrap_shape
@@ -74,10 +106,34 @@ def check_result(shape: Any, what: str, fix: str, *, solid: bool = True) -> Any:
     except CadError as exc:
         raise CadError("E_GEOM_OP_FAILED", f"{what} gave no shape ({exc.msg})", fix) from exc
     if solid and count_solids(topo) == 0:
-        raise CadError("E_GEOM_EMPTY", f"{what} left no solid", fix)
+        raise CadError("E_GEOM_EMPTY", f"{what} left no solid", empty_fix or fix)
     if not BRepCheck_Analyzer(topo).IsValid():
         raise CadError("E_GEOM_OP_FAILED", f"{what} gave an invalid B-rep (BRepCheck_Analyzer)", fix)
+    if solid:
+        volume, size = _volume_and_size(topo)
+        if not volume > 1e-9 * size**3:
+            raise CadError(
+                "E_GEOM_EMPTY",
+                f"{what} gave a solid without volume ({volume:.3g} mm3: flat or inside out)",
+                empty_fix or fix,
+            )
     return topo
+
+
+def _volume_and_size(shape: Any) -> tuple[float, float]:
+    """(BRepGProp volume, bounding-box diagonal (at least 1e-3)) of a shape."""
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+
+    props = GProp_GProps()
+    BRepGProp.VolumeProperties_s(shape, props)
+    box = Bnd_Box()
+    BRepBndLib.Add_s(shape, box)
+    lo, hi = box.CornerMin(), box.CornerMax()
+    x0, y0, z0, x1, y1, z1 = lo.X(), lo.Y(), lo.Z(), hi.X(), hi.Y(), hi.Z()
+    return float(props.Mass()), max(math.dist((x0, y0, z0), (x1, y1, z1)), 1e-3)
 
 
 def max_radius(

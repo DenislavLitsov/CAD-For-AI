@@ -23,13 +23,15 @@ from cad_for_ai.lib.sheet import ops as sheet_ops
     requires=("brep",),
     cost="slow",
     stability="stable",
-    errors=("E_KERNEL_MISMATCH", "E_GEOM_OP_FAILED"),
+    errors=("E_KERNEL_MISMATCH", "E_GEOM_OP_FAILED", "W_ESTIMATE"),
     keywords=("flat pattern", "blank", "develop", "bend allowance", "bend deduction", "dxf for laser"),
     validated_by=(
         "tests/ops/sheet/test_unfold.py::test_l_bracket_t2_r2_k05_20_30",
         "tests/ops/sheet/test_unfold.py::test_l_bracket_t1_r1_k044_20_20",
         "tests/ops/sheet/test_unfold.py::test_flat_layers_and_bend_table",
         "tests/ops/sheet/test_unfold.py::test_plain_solid_needs_from_solid",
+        "tests/ops/sheet/test_unfold.py::test_hems_have_no_deduction",
+        "tests/ops/sheet/test_unfold.py::test_assumed_k_factor_is_an_estimate",
     ),
     examples=[Example({"model": "fixture:part_sheet_l"}, expect={"area_mm2": (467.123890, 1e-3)})],
 )
@@ -40,10 +42,13 @@ def unfold(ctx: Ctx, model: BrepIn) -> Result:
         model: a sheet-metal part (a plain solid: run sheet.from_solid first).
 
     Notes:
-        models.out is a flat (CUT: the outline; BEND_UP / BEND_DOWN: bend centre lines, as the blank lies with
-        its lower-left corner at the origin). Bends are developed at the neutral radius r + K t: allowance
-        BA = angle x (r + K t), deduction BD = 2 (r + t) tan(angle / 2) - BA.
+        models.out is a flat (CUT outline; BEND_UP / BEND_DOWN centre lines; lower-left corner at the origin).
+        Bends develop at r + K t: BA = angle x (r + K t), BD = 2 (r + t) tan(angle / 2) - BA (null from 180 deg:
+        hems, curls). A K-factor or radius that was defaulted warns W_ESTIMATE.
     """
     base = sheet_ops.require_sheet(ctx.load(model, "brep"), model, ctx.op)
     flat, data = flatten.unfold(base)
+    assumed = list(base.meta.get(sheet_ops.ASSUMED_KEY) or [])
+    if assumed and base.sheet is not None:
+        ctx.warn("W_ESTIMATE", sheet_ops.assumed_note(assumed, base.sheet), assumed=assumed)
     return Result(data=data, models={"out": flat}, method="exact_brep", accuracy={**features.ACCURACY, "abs_mm": 1e-6})

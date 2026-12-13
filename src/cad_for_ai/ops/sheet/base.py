@@ -26,10 +26,11 @@ KFactor = Annotated[float, Range(ge=0.0, le=1.0)]
     requires=("brep",),
     cost="fast",
     stability="stable",
-    errors=("E_PARAM_MISSING", "E_PARAM_RANGE", "E_GEOM_EMPTY", "E_PROFILE_NOT_FOUND"),
+    errors=("E_PARAM_MISSING", "E_PARAM_RANGE", "E_GEOM_EMPTY", "E_PROFILE_NOT_FOUND", "W_ESTIMATE"),
     keywords=("sheet metal", "blank", "plate", "base flange", "tab"),
     validated_by=(
         "tests/ops/sheet/test_base.py::test_t2_on_a_40_by_20_face",
+        "tests/ops/sheet/test_base.py::test_holes_stay_holes",
         "tests/ops/sheet/test_base.py::test_profile_defaults_and_explicit_overrides",
         "tests/ops/sheet/test_base.py::test_no_thickness_is_a_missing_param",
     ),
@@ -52,24 +53,26 @@ def base(
     """A flat sheet-metal part: the sketch's closed profiles as the reference face of a sheet.
 
     Args:
-        profile: sketch (or flat) whose closed loops are the blank; holes stay holes.
-        thickness_mm: sheet thickness (default: from sheet).
-        sheet: a sheet profile (sheet:steel_1mm ...) giving thickness, bend radius and K-factor.
-        bend_radius_mm: default inside bend radius of later flanges (default: the profile's, else the thickness).
-        k_factor: neutral-fibre position from the inside, 0..1 (default: the profile's, else 0.5).
-        surface: which metal surface the sketch is: inside, outside or mid.
+        profile: sketch (or flat); its loops are the blank.
+        thickness_mm: default: from sheet.
+        sheet: sheet profile: thickness, bend radius, K.
+        bend_radius_mm: inside radius of later bends (default: sheet's, else t).
+        k_factor: neutral fibre from the inside (default: sheet's, else 0.5).
+        surface: the metal surface the sketch is.
 
     Notes:
-        Explicit values override the sheet profile. Roles face; free edges <feature>.edge[<sketch edge id>]
-        (named entities give their name: a rectangle named s e n w gives base.edge[e]). The model's metal solid
-        (what measure and check ops see) is the face thickened by thickness_mm.
+        Explicit values override the profile; a defaulted K or radius warns W_ESTIMATE. Roles face; free edges
+        <feature>.edge[<sketch edge key>] (sketch.rect: base.edge[e]).
     """
     sketch = features.as_sketch(ctx.load(profile))
     prof = ctx.profile(sheet) if sheet is not None else None
-    params = sheet_ops.sheet_params(
+    params, assumed = sheet_ops.sheet_params(
         prof, thickness=thickness_mm, bend_radius=bend_radius_mm, k_factor=k_factor, surface=surface
     )
     out = sheet_ops.base(sketch, params, feature=ctx.feature)
+    if assumed:
+        ctx.warn("W_ESTIMATE", sheet_ops.assumed_note(assumed, params), assumed=assumed)
+        out = out.evolve(meta={**out.meta, sheet_ops.ASSUMED_KEY: assumed})
     area = features.area_of(out.shape)
     data = {"area_mm2": area, "volume_mm3": sheet_ops.metal_volume(out), "thickness_mm": params.thickness_mm}
     return Result(data=data, models={"out": out}, method="exact_brep", accuracy=dict(features.ACCURACY))

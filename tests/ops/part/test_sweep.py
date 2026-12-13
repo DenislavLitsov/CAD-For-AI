@@ -21,7 +21,7 @@ XZ = ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, -1.0, 0.0))  # sketch u = global x
 
 
 def circle(r: float, plane: tuple) -> SketchModel:
-    return SketchModel(entities=[{"id": "e0", "type": "circle", "c": [0, 0], "r": r, "name": "c"}], plane=plane)
+    return SketchModel(entities=[{"id": "e0", "type": "circle", "c": [0, 0], "r": r, "key": "c"}], plane=plane)
 
 
 def test_straight_sweep_is_a_prism() -> None:
@@ -86,3 +86,34 @@ def test_open_path_gap_fails() -> None:
     )
     res = call("part.sweep", profile=prof, path=save(joined, "joined") + "::all")
     assert res.data["volume_mm3"] == approx(40.0 * math.pi, rel=REL)
+
+
+def test_holed_profile_keeps_start_and_end() -> None:
+    """A 10 x 10 square with a centred circle r 2 swept 25 along a line: V = (100 - 4 pi) x 25 = 2185.841; the
+    holed caps keep start and end, the bore wall is side[c] (the circle's key)."""
+    ents = [
+        {"id": "e0", "type": "line", "p0": [-5, -5], "p1": [5, -5]},
+        {"id": "e1", "type": "line", "p0": [5, -5], "p1": [5, 5]},
+        {"id": "e2", "type": "line", "p0": [5, 5], "p1": [-5, 5]},
+        {"id": "e3", "type": "line", "p0": [-5, 5], "p1": [-5, -5]},
+        {"id": "e4", "type": "circle", "c": [0, 0], "r": 2, "key": "c"},
+    ]
+    prof = SketchModel(entities=ents, plane=((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0)))
+    rail = SketchModel(entities=[{"id": "e0", "type": "line", "p0": [0, 0], "p1": [0, 25]}], plane=XZ)
+    res = call("part.sweep", profile=prof, path=f"{save(rail, 'rail')}::all", feature="sw")
+    assert res.data["volume_mm3"] == approx((100 - 4 * math.pi) * 25, rel=REL)
+    names = set(res.models["out"].names.names())
+    assert {"sw.start", "sw.end", "sw.side[c]"} <= names
+
+
+def test_profile_far_from_the_path_warns() -> None:
+    """part_circle r 1 at the origin swept along the box edge at x -5, y -10: the profile lies sqrt(125) - 1 = 10.2
+    mm or more from the path's start, more than its own size: W_PART_PROFILE_OFF_PATH (it is swept as placed); the
+    op's example, with the circle centred on that edge, does not warn."""
+    from cad_for_ai.testing import envelope
+
+    edge = "fixture:box:kernel=brep::box.side[-x]^box.side[-y]"
+    env = envelope("part.sweep", profile="fixture:part_circle:r_mm=1", path=edge)
+    assert any(w["code"] == "W_PART_PROFILE_OFF_PATH" for w in env.get("warn", []))
+    env = envelope("part.sweep", profile="fixture:part_circle:r_mm=1,cx_mm=-5,cy_mm=-10", path=edge)
+    assert not any(w["code"] == "W_PART_PROFILE_OFF_PATH" for w in env.get("warn", []))

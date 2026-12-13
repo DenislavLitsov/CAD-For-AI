@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any, Literal
 
 from cad_for_ai.core.ctx import Ctx
-from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.errors import CadError, register_error
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Angle, BrepIn, OneFace, Point2, Point3, PosLength
-from cad_for_ai.lib.part import features
+from cad_for_ai.lib.part import failures, features
 from cad_for_ai.lib.part.frame import place_points
+
+for _code in ("W_PART_HOLE_BREAKOUT", "W_PART_COINCIDENT"):
+    register_error(_code, **failures.WARNINGS[_code])
 
 TIP_ANGLE_DEG = 118.0  # the drill point of a blind tapped hole (twist drill)
 _SPEC_KIND = {"simple": "clearance", "cbore": "cbore", "csk": "csk", "tapped": "tap"}
@@ -28,7 +32,16 @@ _SPEC_KIND = {"simple": "clearance", "cbore": "cbore", "csk": "csk", "tapped": "
     requires=("brep",),
     cost="fast",
     stability="stable",
-    errors=("E_PARAM_TYPE", "E_PARAM_RANGE", "E_PARAM_MISSING", "E_GEOM_OP_FAILED", "E_GEOM_EMPTY"),
+    errors=(
+        "E_PARAM_TYPE",
+        "E_PARAM_RANGE",
+        "E_PARAM_MISSING",
+        "E_PARAM_CONFLICT",
+        "E_GEOM_OP_FAILED",
+        "E_GEOM_EMPTY",
+        "W_PART_HOLE_BREAKOUT",
+        "W_PART_COINCIDENT",
+    ),
     exclusive=[("diameter_mm", "spec")],
     keywords=("drill", "bore", "counterbore", "countersink", "tapped", "clearance hole", "screw hole"),
     validated_by=(
@@ -38,6 +51,7 @@ _SPEC_KIND = {"simple": "clearance", "cbore": "cbore", "csk": "csk", "tapped": "
         "tests/ops/part/test_hole.py::test_spec_takes_the_diameter_from_std_hole_spec",
         "tests/ops/part/test_hole.py::test_counterbore_countersink_and_tapped_volumes",
         "tests/ops/part/test_hole.py::test_curved_face_and_outside_position_are_rejected",
+        "tests/ops/part/test_hole.py::test_unused_sizes_breakouts_and_repeats",
     ),
     examples=[
         Example(
@@ -71,23 +85,21 @@ def hole(
 
     Args:
         model: the solid.
-        face: one planar face (curved faces: cut a cylinder with part.boolean).
-        at_mm: hole centres: [x, y] in the face frame (faces parallel to XY: global X and Y) or global [x, y, z].
-        diameter_mm: drill diameter (exclusive with spec).
-        spec: screw size such as M6: diameters from std.hole_spec (clearance, cbore, csk or tap drill by kind).
-        kind: simple, cbore (counterbore), csk (countersink) or tapped (tap drill; blind ones get a 118 deg point).
-        fit: clearance class of spec holes: fine, medium or coarse (ISO 273).
-        depth_mm: depth of the cylindrical part below the face (none: through the whole model).
-        cbore_d_mm: counterbore diameter (default from spec).
-        cbore_depth_mm: counterbore depth (default from spec).
-        csk_d_mm: countersink diameter at the face (default from spec).
-        csk_angle_deg: countersink included angle.
+        face: a planar face.
+        at_mm: [x, y] in the face frame, or [x, y, z].
+        diameter_mm: drill diameter.
+        spec: screw size (M6): std.hole_spec.
+        kind: tapped drills the tap drill.
+        fit: spec clearance (ISO 273).
+        depth_mm: none: through.
+        cbore_d_mm: kind=cbore.
+        cbore_depth_mm: kind=cbore.
+        csk_d_mm: kind=csk.
+        csk_angle_deg: included angle.
 
     Notes:
-        Face frame: faces parallel to XY use global X and Y; other faces put the origin at the area-weighted
-        centroid with y up the slope (+z projected) and x = y x n; [x, y, z] points are projected along the
-        normal. The axis is -n. Roles wall[i] floor[i] tip[i] cbore_wall[i] cbore_floor[i] csk[i], i = the index
-        in at_mm, so moving a hole keeps its names and another hole changes none.
+        Frame: global X, Y on faces parallel to XY, else y up the slope. Roles wall[i] floor[i] tip[i]
+        cbore_wall[i] cbore_floor[i] csk[i]. Warns when a hole breaks out of the face.
     """
     base = features.load_brep(ctx, model)
     sel = features.selected(ctx, face, base, "face", "face", one=True)
@@ -96,7 +108,22 @@ def hole(
     if not at_mm:
         raise CadError("E_PARAM_MISSING", "at_mm lists no position", "pass at least one [x, y]", param="at_mm")
     points = place_points(frame, at_mm)
+    for name, value, kinds in (
+        ("cbore_d_mm", cbore_d_mm, ("cbore",)),
+        ("cbore_depth_mm", cbore_depth_mm, ("cbore",)),
+        ("csk_d_mm", csk_d_mm, ("csk",)),
+        ("csk_angle_deg", None if float(csk_angle_deg) == 90.0 else csk_angle_deg, ("csk",)),
+    ):
+        if value is not None and kind not in kinds:
+            raise CadError(
+                "E_PARAM_CONFLICT",
+                f"kind={kind} does not use {name}",
+                f"drop {name}, or pass kind={kinds[0]}",
+                param=name,
+                retry={"kind": kinds[0]},
+            )
     sizes = _sizes(ctx, spec, kind, fit, diameter_mm, cbore_d_mm, cbore_depth_mm, csk_d_mm, float(csk_angle_deg))
+    _warn_positions(ctx, base, fid, points, sizes, kind)
     tools = features.hole_tools(
         base,
         fid,
@@ -162,3 +189,32 @@ def _sizes(
 
 def _num(value: Any) -> float | None:
     return None if value is None else float(value)
+
+
+def _warn_positions(ctx: Ctx, model: Any, face_id: int, points: Any, sizes: dict[str, Any], kind: str) -> None:
+    """W_PART_HOLE_BREAKOUT for holes (with their counterbore or countersink) wider than twice their centre's
+    distance to the face boundary; W_PART_COINCIDENT for repeated positions."""
+    radius = 0.5 * float(sizes["diameter"])
+    if kind == "cbore" and sizes["cbore_d"] is not None:
+        radius = max(radius, 0.5 * float(sizes["cbore_d"]))
+    if kind == "csk" and sizes["csk_d"] is not None:
+        radius = max(radius, 0.5 * float(sizes["csk_d"]))
+    tol = 1e-6 * max(1.0, float(model.size_mm()))
+    clear = features.hole_clearances(model, face_id, points)
+    out = [i for i, c in enumerate(clear) if c < radius - tol]
+    if out:
+        i = out[0]
+        ctx.warn(
+            "W_PART_HOLE_BREAKOUT",
+            f"hole at_mm[{i}] (radius {radius:g}) is {clear[i]:.4g} mm from the face boundary: it breaks out"
+            + (f" (+{len(out) - 1} more)" if len(out) > 1 else ""),
+            holes=out,
+        )
+    same = [(i, j) for i in range(len(points)) for j in range(i + 1, len(points)) if _dist(points[i], points[j]) <= tol]
+    if same:
+        i, j = same[0]
+        ctx.warn("W_PART_COINCIDENT", f"at_mm[{i}] and at_mm[{j}] are the same position: one hole", pairs=same[:5])
+
+
+def _dist(a: Any, b: Any) -> float:
+    return math.dist([float(v) for v in a], [float(v) for v in b])

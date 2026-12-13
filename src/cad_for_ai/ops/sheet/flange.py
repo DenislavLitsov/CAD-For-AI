@@ -23,13 +23,14 @@ from cad_for_ai.lib.sheet import ops as sheet_ops
     requires=("brep",),
     cost="slow",
     stability="stable",
-    errors=("E_KERNEL_MISMATCH", "E_PARAM_TYPE", "E_GEOM_OP_FAILED", "E_REF_NOT_FOUND"),
+    errors=("E_KERNEL_MISMATCH", "E_PARAM_TYPE", "E_PARAM_RANGE", "E_GEOM_OP_FAILED", "E_REF_NOT_FOUND"),
     keywords=("sheet metal", "bend", "wall", "l bracket", "u channel", "edge flange"),
     validated_by=(
         "tests/ops/sheet/test_flange.py::test_l_bracket_outside_legs_and_metal_volume",
         "tests/ops/sheet/test_flange.py::test_flange_names_and_new_free_edges",
         "tests/ops/sheet/test_flange.py::test_positions_shift_the_bend",
         "tests/ops/sheet/test_flange.py::test_plain_solid_and_inner_edge_are_rejected",
+        "tests/ops/sheet/test_flange.py::test_too_short_a_flange_gets_a_retry",
     ),
     examples=[
         Example(
@@ -57,20 +58,17 @@ def flange(
     """Bend a wall off free straight edges of a sheet-metal part.
 
     Args:
-        model: a sheet-metal part (sheet.base, sheet.from_solid); plain solids: run sheet.from_solid first.
-        edge: free straight edges, e.g. base.edge[e1] or fl.edge[tip].
-        length_mm: the wall's outside length, from the outer virtual sharp (the corner the outer faces would
-            make if folded sharp).
-        angle_deg: bend angle; positive folds toward the face's normal side, negative away.
-        bend_radius_mm: inside bend radius (default: the sheet's).
-        position: bend_outside (the bend starts at the edge), material_inside / material_outside (the inner /
-            outer mould line lies on the edge, so faces drawn to the part's corners keep their size), center.
-        relief: rect or round reliefs where a bend ends inside the sheet (ends at the blank edge need none).
+        model: a sheet part.
+        edge: free straight edges (fl.edge[tip]).
+        length_mm: outside length from the outer virtual sharp.
+        angle_deg: positive folds toward the face normal.
+        bend_radius_mm: inside radius (default: the sheet's).
+        position: bend_outside starts at the edge; material_*: that mould line on it.
+        relief: where a bend ends inside the sheet.
 
     Notes:
-        Roles bend[<edge name>] and flange[<edge name>]; new free edges <feature>.edge[tip], [end_a] (at the
-        start of the flanged edge) and [end_b]. Outside legs a and b of a 90 deg L: base face a, length_mm b,
-        position material_outside.
+        Roles bend[<edge>] flange[<edge>]; free edges <feature>.edge[tip|end_a|end_b]. L with outside legs a, b:
+        base face a, length_mm b, material_outside.
     """
     base = sheet_ops.require_sheet(ctx.load(model, "brep"), model, ctx.op)
     sel = features.selected(ctx, edge, base, "edge", "edge")

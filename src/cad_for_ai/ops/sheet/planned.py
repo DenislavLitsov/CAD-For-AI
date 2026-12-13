@@ -9,9 +9,9 @@ from typing import Any, Literal
 from cad_for_ai.core.op import Case, Metric, interface
 from cad_for_ai.core.types import Angle, BrepIn, EdgeSel, Length, OneFace, Point2, PosLength
 
-# Z profile, outside legs 30/10/30, t 1, r 1, K 0.5: BD = 2 (r + t) - pi/2 (r + K t) per 90 deg bend
+# t 1, r 1, K 0.5: BD = 2 (r + t) - pi/2 (r + K t) per 90 deg bend; a 70 - 2 BD blank is the flat of a Z with
+# outside legs 30/10/30
 _BD = 2.0 * (1.0 + 1.0) - 0.5 * math.pi * (1.0 + 0.5 * 1.0)
-# the blank of that Z (a jog bends material that is there, so the developed length is kept)
 _FLAT = f"fixture:part_sheet_flat:w_mm={70.0 - 2.0 * _BD:.8f},h_mm=10,t_mm=1,r_mm=1"
 
 
@@ -28,7 +28,9 @@ _FLAT = f"fixture:part_sheet_flat:w_mm={70.0 - 2.0 * _BD:.8f},h_mm=10,t_mm=1,r_m
         Case(
             {"model": _FLAT, "edge": "base.edge[e]", "offset_mm": 10},
             {"bends": (2.0, 0.0), "flat_length_mm": (70.0 - 2.0 * _BD, 1e-6)},
-            "Z profile with outside legs 30/10/30, t1, r1, K0.5: 70 - 2 BD, BD = 2 (r + t) - pi/2 (r + K t) = 1.6438",
+            "a jog bends material that is already there, so the developed length of the blank is kept by definition"
+            " (70 - 2 BD, BD = 2 (r + t) - pi/2 (r + K t) = 1.6438, the flat of a 30/10/30 Z); the case pins the two"
+            " bends and that invariant, not where the jog lies",
         )
     ],
 )

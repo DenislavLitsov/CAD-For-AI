@@ -53,3 +53,32 @@ def test_bevel_names_and_too_large_distance() -> None:
     retry = exc.retry["distance_mm"]
     assert 0 < retry < 12
     assert call("part.chamfer", model=BOX, edges="all", distance_mm=retry).data["volume_mm3"] < 6000
+
+
+def test_angle_on_60_degree_edges() -> None:
+    """The three vertical edges of an equilateral prism (circumradius 10, height 10) have a dihedral angle phi of
+    60 deg. A chamfer d 1 at a deg from the first face leaves d2 = d sin a / sin(phi + a) on the second (law of
+    sines; d tan a only when phi = 90), removing 3 x 1/2 d d2 sin phi x 10: a 30 -> d2 0.5, 6.4952; a 45 ->
+    d2 0.7320508, 9.5096."""
+    import build123d as bd
+
+    from cad_for_ai.kernel.brep import BrepModel
+
+    prism = BrepModel.from_shape(bd.extrude(bd.RegularPolygon(10, 3), 10).wrapped, feature="t")
+    v0 = 0.75 * math.sqrt(3) * 100 * 10  # 3 sqrt(3) / 4 R^2 h
+    for a in (30.0, 45.0):
+        d2 = math.sin(math.radians(a)) / math.sin(math.radians(60 + a))
+        res = call("part.chamfer", model=prism, edges="edges(parallel=z)", distance_mm=1, angle_deg=a)
+        assert v0 - res.data["volume_mm3"] == approx(3 * 0.5 * d2 * math.sin(math.radians(60)) * 10, rel=1e-6)
+
+
+def test_retry_keeps_the_distance_ratio() -> None:
+    """distance_mm 1 on box.side[+x] with distance2_mm 12 on the 10 mm wide box.side[+y] cannot be built: the retry
+    holds both distances in the same 1 : 12 ratio (distance2_mm < 10), and applying it works."""
+    with pytest.raises(CadError) as err:
+        call("part.chamfer", model=BOX, edges=EDGE, distance_mm=1, distance2_mm=12)
+    retry = dict(err.value.retry)
+    assert set(retry) == {"distance_mm", "distance2_mm"} and retry["distance2_mm"] < 10
+    assert retry["distance2_mm"] == pytest.approx(12 * retry["distance_mm"], abs=0.002)
+    res = call("part.chamfer", model=BOX, edges=EDGE, **retry)
+    assert 6000 - res.data["volume_mm3"] == approx(0.5 * retry["distance_mm"] * retry["distance2_mm"] * 30, rel=1e-6)

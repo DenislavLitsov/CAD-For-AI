@@ -93,3 +93,22 @@ def test_names_survive_a_parameter_change() -> None:
     names = set(two.models["out"].names.names())
     assert set(a.names.names()) <= names and names - set(a.names.names()) == {"hole2.wall[0]"}
     assert set(a.edge_name_list()) <= set(two.models["out"].edge_name_list())
+
+
+def test_seam_edges_are_skipped_or_rejected() -> None:
+    """The 60 x 40 x 8 plate with a d10 through hole: edges(parallel=z) holds the 4 outer vertical edges and the hole
+    wall's seam, which joins no two faces: it is skipped (W_PART_EDGES_SKIPPED) and edges_filleted is 4, V = 19200 -
+    200 pi - 4 x (4 - pi) x 8 = 18544.212; the seam alone is E_PARAM_TYPE naming edges."""
+    from cad_for_ai.testing import envelope
+
+    plate = call("part.extrude", profile="fixture:part_rect:w_mm=60,h_mm=40", distance_mm=8, feature="plate")
+    holed = call(
+        "part.hole", model=plate.models["out"], face="plate.end", at_mm=[[15, 0]], diameter_mm=10, feature="hole"
+    ).models["out"]
+    env = envelope("part.fillet", model=holed, edges="edges(parallel=z)", radius_mm=2)
+    assert env["data"]["edges_filleted"] == 4
+    assert env["data"]["volume_mm3"] == pytest.approx(19200 - 200 * math.pi - 32 * (4 - math.pi), rel=REL)
+    assert any(w["code"] == "W_PART_EDGES_SKIPPED" for w in env.get("warn", []))
+    with pytest.raises(CadError) as err:
+        call("part.fillet", model=holed, edges="hole.wall[0]^hole.wall[0]", radius_mm=0.5)
+    assert err.value.code == "E_PARAM_TYPE" and err.value.param == "edges"

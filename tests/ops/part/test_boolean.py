@@ -75,3 +75,19 @@ def test_disjoint_intersection_and_mesh_input_fail() -> None:
     with pytest.raises(CadError) as err:
         call("part.boolean", a="fixture:box", b=PIN, op="cut")
     assert err.value.code == "E_KERNEL_MISMATCH"
+
+
+def test_a_cut_that_misses_warns() -> None:
+    """A 5 mm cube at x 100 misses the box: the cut leaves 6000 and warns W_PART_NO_EFFECT; the pin cut (which
+    removes 120 pi) does not warn."""
+    import build123d as bd
+
+    from cad_for_ai.kernel.brep import BrepModel
+    from cad_for_ai.testing import envelope
+
+    far = BrepModel.from_shape((bd.Pos(100, 0, 0) * bd.Box(5, 5, 5)).wrapped, feature="far")
+    env = envelope("part.boolean", a=BOX, b=far, op="cut")
+    assert env["data"]["volume_mm3"] == pytest.approx(6000.0, rel=REL)
+    assert any(w["code"] == "W_PART_NO_EFFECT" for w in env.get("warn", []))
+    env = envelope("part.boolean", a=BOX, b=PIN, op="cut")
+    assert not any(w["code"] == "W_PART_NO_EFFECT" for w in env.get("warn", []))

@@ -8,6 +8,7 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import BrepIn, PlaneSpec
+from cad_for_ai.core.units import format_number
 from cad_for_ai.lib.part import features
 
 
@@ -25,6 +26,7 @@ from cad_for_ai.lib.part import features
         "tests/ops/part/test_split.py::test_split_a_box_at_mid_height",
         "tests/ops/part/test_split.py::test_keep_one_side_and_tilted_plane",
         "tests/ops/part/test_split.py::test_plane_missing_the_model_fails",
+        "tests/ops/part/test_split.py::test_a_model_far_from_the_origin_is_split_where_it_lies",
     ),
     examples=[
         Example(
@@ -49,4 +51,5 @@ def split(ctx: Ctx, model: BrepIn, plane: PlaneSpec, keep: Literal["both", "abov
     parts = features.split(base, origin, normal, keep=keep, feature=ctx.feature, ctx=ctx)
     data = {"volumes_mm3": {side: features.volume_of(m.shape) for side, m in parts.items()}}
     models = dict(parts) if keep == "both" else {"out": parts[keep]}
-    return Result(data=data, models=models, method="exact_brep", accuracy=dict(features.ACCURACY))
+    summary = ", ".join(f"{side} {format_number(v)} mm3" for side, v in data["volumes_mm3"].items())
+    return Result(data=data, models=models, method="exact_brep", accuracy=dict(features.ACCURACY), summary=summary)

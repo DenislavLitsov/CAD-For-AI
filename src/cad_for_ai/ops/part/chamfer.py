@@ -24,6 +24,8 @@ from cad_for_ai.lib.part import features
         "tests/ops/part/test_chamfer.py::test_d1_on_a_straight_edge_removes_the_closed_form",
         "tests/ops/part/test_chamfer.py::test_two_distances_and_distance_angle",
         "tests/ops/part/test_chamfer.py::test_bevel_names_and_too_large_distance",
+        "tests/ops/part/test_chamfer.py::test_angle_on_60_degree_edges",
+        "tests/ops/part/test_chamfer.py::test_retry_keeps_the_distance_ratio",
     ),
     examples=[
         Example(
@@ -45,13 +47,13 @@ def chamfer(
     Args:
         model: the solid.
         edges: the edges: names, edges(...) filters, or all.
-        distance_mm: setback along the first face of each edge (the first operand of its name, byte-wise sorted).
-        distance2_mm: setback along the second face (default: distance_mm).
-        angle_deg: bevel angle from the first face, instead of distance2_mm.
+        distance_mm: setback on each edge's first face (its name's first operand).
+        distance2_mm: setback on the second face (default: distance_mm).
+        angle_deg: bevel angle from the first face (instead of distance2_mm).
 
     Notes:
-        Roles bevel[<edge name>]. A distance that fails raises E_GEOM_OP_FAILED with retry.distance_mm = 0.95 x
-        the largest distance that works.
+        Roles bevel[<edge name>]. A failing distance raises E_GEOM_OP_FAILED, retry.distance_mm 0.95 x the
+        largest that works (distance2_mm scaled alike).
     """
     base = features.load_brep(ctx, model)
     sel = features.selected(ctx, edges if edges != "all" else "edges(all)", base, "edge", "edges")

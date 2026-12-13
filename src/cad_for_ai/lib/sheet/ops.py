@@ -2,7 +2,7 @@
 shape is the zero-thickness reference Shell and whose meta.sheet holds the SheetParams; BrepModel.solid() thickens
 it. These functions wrap build123d's flange, hem, bend_relief and sheet_shells (OCP and build123d imported inside).
 
-Names (2.6): sheet.base faces <feature>.face and free edges <feature>.edge[<sketch edge id>]; sheet.flange new faces
+Names (2.6): sheet.base faces <feature>.face and free edges <feature>.edge[<sketch edge key>]; sheet.flange new faces
 <feature>.bend[<edge name>] and <feature>.flange[<edge name>], new free edges <feature>.edge[tip], [end_a], [end_b]
 (end_a at the start of the flanged edge, end_b at its end); sheet.hem new faces <feature>.hem[<edge name>].
 Untouched and modified faces keep their names through build123d's recorded history; stored free-edge names follow
@@ -45,6 +45,12 @@ _POSITIONS = {
     "center": "CENTER",
 }
 _HEMS = {"flat": "FLAT", "open": "OPEN", "teardrop": "TEARDROP", "rolled": "ROLLED"}
+HEM_PARAMS = {  # the parameters each hem kind uses (build123d hem rejects the others)
+    "flat": ("width_mm",),
+    "open": ("width_mm", "opening_mm"),
+    "teardrop": ("width_mm", "opening_mm", "radius_mm"),
+    "rolled": ("radius_mm",),
+}
 
 
 # --- parameters and checks -------------------------------------------------------------------------------------------
@@ -66,6 +72,9 @@ def require_sheet(model: Any, ref: Any, op: str, param: str = "model") -> BrepMo
     )
 
 
+ASSUMED_KEY = "sheet_assumed"  # meta key: the sheet values a default supplied (sheet.unfold warns about them)
+
+
 def sheet_params(
     profile: Any,
     *,
@@ -73,9 +82,10 @@ def sheet_params(
     bend_radius: float | None,
     k_factor: float | None,
     surface: str,
-) -> SheetParams:
-    """SheetParams from explicit values over a sheet profile (thickness_mm, bend_radius_mm, k_factor); bend radius
-    defaults to the thickness and k_factor to 0.5 without either. No thickness at all: E_PARAM_MISSING."""
+) -> tuple[SheetParams, list[str]]:
+    """(SheetParams from explicit values over a sheet profile (thickness_mm, bend_radius_mm, k_factor), the names
+    of the values a default supplied): bend radius defaults to the thickness and k_factor to 0.5 without either.
+    No thickness at all: E_PARAM_MISSING."""
     from cad_for_ai.kernel.brep import SheetParams
 
     data = dict(getattr(profile, "data", {}) or {})
@@ -84,16 +94,27 @@ def sheet_params(
         raise CadError(
             "E_PARAM_MISSING",
             "sheet metal needs a thickness: thickness_mm or a sheet profile",
-            "pass thickness_mm, or sheet=sheet:steel_1mm (cadforai profile list sheet)",
+            "pass thickness_mm, or sheet=sheet:<id> (list them: cadforai profile ls sheet)",
             param="thickness_mm",
         )
     r = bend_radius if bend_radius is not None else data.get("bend_radius_mm")
     k = k_factor if k_factor is not None else data.get("k_factor")
-    return SheetParams(
+    assumed = [name for name, v in (("bend_radius_mm", r), ("k_factor", k)) if v is None]
+    params = SheetParams(
         thickness_mm=float(t),
         bend_radius_mm=float(t) if r is None else float(r),
         k_factor=0.5 if k is None else float(k),
         surface=surface,  # type: ignore[arg-type]
+    )
+    return params, assumed
+
+
+def assumed_note(assumed: Sequence[str], params: SheetParams) -> str:
+    """The W_ESTIMATE text for defaulted sheet values."""
+    vals = {"k_factor": f"k_factor {params.k_factor:g}", "bend_radius_mm": f"bend radius {params.bend_radius_mm:g} mm"}
+    return (
+        f"{' and '.join(vals[a] for a in assumed)} assumed (no value or sheet profile): flat lengths depend on it; "
+        "pass k_factor / bend_radius_mm or sheet=sheet:<id>"
     )
 
 
@@ -163,7 +184,7 @@ def _kernel(what: str, fix: str, param: str | None = None) -> Any:
 
 def base(sketch: SketchModel, params: SheetParams, *, feature: str) -> BrepModel:
     """A flat sheet from the closed profiles of a sketch: faces <feature>.face, free edges
-    <feature>.edge[<sketch edge id>]."""
+    <feature>.edge[<sketch edge key>]."""
     from build123d import Shell
 
     from cad_for_ai.kernel.brep import BrepModel
@@ -280,16 +301,20 @@ def flange(
     sources = [(model.edge_name(i) or f"edge:{i}", model.edges()[i]) for i in edge_ids]
     sp = _b3d_params(params)
     fix = "shorten the flange, change angle_deg or bend_radius_mm, or flange fewer edges (walls must not meet)"
-    with _kernel(f"a {length:g} mm flange", fix, "length_mm"):
-        result = bd.flange(
-            edges,
-            length=float(length),
-            angle=float(angle_deg),
-            radius=None if radius is None else float(radius),
-            position=getattr(bd.BendPosition, _POSITIONS[position]),
-            length_from=bd.LengthFrom.OUTER_SHARP,
-            sheet_parameters=sp,
-        )
+    r = params.bend_radius_mm if radius is None else float(radius)
+    try:
+        with _kernel(f"a {length:g} mm flange", fix, "length_mm"):
+            result = bd.flange(
+                edges,
+                length=float(length),
+                angle=float(angle_deg),
+                radius=None if radius is None else float(radius),
+                position=getattr(bd.BendPosition, _POSITIONS[position]),
+                length_from=bd.LengthFrom.OUTER_SHARP,
+                sheet_parameters=sp,
+            )
+    except CadError as exc:
+        raise _flange_error(exc, float(length), float(angle_deg), r, params.thickness_mm) from exc
     hist = getattr(result, "_history", None)
     new = _new_faces(hist, model, result.wrapped)
     bend_count = sum(1 for f in new if _face_type(f) == "cyl")
@@ -301,6 +326,55 @@ def flange(
     out = _name_flange_edges(out, walls, sources, feature)
     _thicken_or_fail(out)
     return out, bend_count
+
+
+def _round_up(v: float) -> float:
+    return math.ceil(v * 1000.0 - 1e-9) / 1000.0
+
+
+def _flange_error(exc: CadError, length: float, angle_deg: float, r: float, t: float) -> CadError:
+    """A specific fix and retry for build123d's "length must exceed the <s> from the virtual sharp" (the wall must
+    be longer than the outer setback (r + t) tan(angle / 2)); other failures unchanged."""
+    import re
+
+    found = re.search(r"length must exceed the ([0-9.eE+-]+)", exc.msg)
+    if not found:
+        return exc
+    try:
+        setback = float(found.group(1))
+    except ValueError:
+        setback = (r + t) * math.tan(math.radians(abs(angle_deg)) / 2.0)
+    retry = _round_up(setback + t)
+    return CadError(
+        "E_PARAM_RANGE",
+        f"length_mm {length:g} is shorter than the {setback:.4g} mm outer setback of the bend ((r + t) tan(angle/2)):"
+        " the flange has no wall",
+        f"pass length_mm > {setback:.4g} (the outside length from the virtual sharp), e.g. {retry:g}",
+        param="length_mm",
+        retry={"length_mm": retry},
+    )
+
+
+def _hem_error(exc: CadError, kind: str, width: float | None, opening: float, r: float, t: float) -> CadError:
+    """Specific fixes and retries for build123d's hem width rules: flat and open hems need width > their bend
+    (opening / 2, at least 0.001) + t; a teardrop needs width >= 2 (r + t)."""
+    if "width must be greater or equal than twice the bend width" in exc.msg:
+        need = 2.0 * (r + t)
+        retry = _round_up(1.1 * need)
+        why = f"a teardrop hem needs width_mm >= 2 (r + t) = {need:.4g}"
+    elif "width must be greater than the bend width" in exc.msg:
+        need = max(0.5 * opening, 0.001) + t
+        retry = _round_up(2.0 * need)
+        why = f"a {kind} hem needs width_mm > its bend (opening / 2) + thickness = {need:.4g}"
+    else:
+        return exc
+    return CadError(
+        "E_PARAM_RANGE",
+        f"width_mm {width:g} is too narrow: {why}",
+        f"pass width_mm >= {retry:g}",
+        param="width_mm",
+        retry={"width_mm": retry},
+    )
 
 
 def _relieve(result: Any, hist: Any, new: Sequence[Any], relief: str, sp: Any) -> tuple[Any, Any]:
@@ -383,6 +457,17 @@ def hem(
     shell = _shell(model)
     edges = _edges_on(shell, model, edge_ids, "edge")
     sources = [(model.edge_name(i) or f"edge:{i}", model.edges()[i]) for i in edge_ids]
+    uses = HEM_PARAMS[kind]
+    given = {"width_mm": width, "opening_mm": opening, "radius_mm": radius}
+    for name, value in given.items():
+        if value is not None and name not in uses and not (name == "opening_mm" and value == 0):
+            raise CadError(
+                "E_PARAM_CONFLICT",
+                f"kind={kind} does not use {name}",
+                f"drop {name}; a {kind} hem takes {', '.join(uses)}",
+                param=name,
+                allowed=list(uses),
+            )
     kw: dict[str, Any] = {}
     if kind in ("flat", "open", "teardrop"):
         if width is None:
@@ -397,8 +482,12 @@ def hem(
     if kind in ("teardrop", "rolled") and radius is not None:
         kw["radius"] = float(radius)
     sp = _b3d_params(params)
-    with _kernel(f"a {kind} hem", "check width_mm against the bend (width > radius + thickness)", "width_mm"):
-        result = bd.hem(edges, getattr(bd.HemType, _HEMS[kind]), sheet_parameters=sp, **kw)
+    r = params.bend_radius_mm if radius is None else float(radius)
+    try:
+        with _kernel(f"a {kind} hem", "check width_mm against the bend (width > radius + thickness)", "width_mm"):
+            result = bd.hem(edges, getattr(bd.HemType, _HEMS[kind]), sheet_parameters=sp, **kw)
+    except CadError as exc:
+        raise _hem_error(exc, kind, width, float(opening or 0.0), r, params.thickness_mm) from exc
     hist = getattr(result, "_history", None)
     new = _new_faces(hist, model, result.wrapped)
     bends = sum(1 for f in new if _face_type(f) == "cyl")
@@ -425,10 +514,12 @@ def from_solid(
     ctx: Any = None,
 ) -> tuple[BrepModel, float, int]:
     """The sheet model of a constant-thickness solid: build123d sheet_shells gives its two sheet surfaces and the
-    thickness; the inside surface is the one with the smaller bend radii (the outside the larger), and must
-    thicken back into the solid (volume and overlap within 1e-6), else E_GEOM_OP_FAILED. Faces keep the solid's
-    names. Returns (sheet model, thickness, bends)."""
-    from cad_for_ai.kernel.brep import BrepModel, SheetParams
+    thickness; the inside surface is the one with the smaller bend radii (the outside the larger). The chosen
+    surface, as sheet_shells orients it or reversed (whichever faces the material for its surface kind), must
+    thicken back into the solid (volume and common volume within 1e-4 relative), else E_GEOM_OP_FAILED. Faces keep
+    the solid's names. Returns (sheet model, thickness, bends)."""
+    from cad_for_ai.kernel.brep import BrepModel, SheetParams, _Topo
+    from cad_for_ai.kernel.names import NameTable
     from cad_for_ai.kernel.sheet import sheet_shells
     from cad_for_ai.lib.part.features import volume_of
 
@@ -445,34 +536,28 @@ def from_solid(
         k_factor=float(k_factor),
         surface=surface,  # type: ignore[arg-type]
     )
-    names = {}
-    from cad_for_ai.kernel.brep import _Topo
-
     src = model._topo()
+    table = NameTable()
     for j, f in enumerate(_Topo(ref["shape"]).faces):
         i = src.face_id(f)
-        nm = model.names.name(i) if i >= 0 else None
-        names[j] = nm or f"{feature}.face"
-    from cad_for_ai.kernel.names import NameTable
-
-    table = NameTable()
-    for j, nm in names.items():
-        table.add(nm, [j])
-    sheet = BrepModel(shape=ref["shape"], names=table, sheet=params, meta=dict(model.meta))
+        table.add((model.names.name(i) if i >= 0 else None) or f"{feature}.face", [j])
     v_solid = volume_of(solid)
-    thick = sheet.solid()
-    v_thick = volume_of(thick)
-    common = _common_volume(solid, thick)
-    tol = 1e-6 * max(v_solid, 1.0) + 1e-6
-    if abs(v_thick - v_solid) > 100 * tol or abs(common - v_solid) > 100 * tol:
-        raise CadError(
-            "E_GEOM_OP_FAILED",
-            f"the solid is not a constant-thickness sheet: {t:g} mm sheet surfaces thicken to {v_thick:.3f} mm3 "
-            f"of its {v_solid:.3f} mm3",
-            "pass a solid of constant thickness (an extruded or thickened profile with concentric bends)",
-            param="model",
-        )
-    return sheet, float(t), bends
+    tol = 1e-4 * max(v_solid, 1.0)
+    v_thick = 0.0
+    for shape in (ref["shape"], ref["shape"].Reversed()):
+        # sheet_shells orients both surfaces alike; SheetParams thickens a surface toward its material side
+        sheet = BrepModel(shape=shape, names=table, sheet=params, meta=dict(model.meta))
+        thick = sheet.solid()
+        v_thick = volume_of(thick)
+        if abs(v_thick - v_solid) <= tol and abs(_common_volume(solid, thick) - v_solid) <= tol:
+            return sheet, float(t), bends
+    raise CadError(
+        "E_GEOM_OP_FAILED",
+        f"the solid is not a constant-thickness sheet: {t:g} mm sheet surfaces thicken to {v_thick:.3f} mm3 "
+        f"of its {v_solid:.3f} mm3",
+        "pass a solid of constant thickness (an extruded or thickened profile with concentric bends)",
+        param="model",
+    )
 
 
 def _shell_info(shell: Any) -> dict[str, Any]:
