@@ -1,0 +1,1342 @@
+{
+ "cadforai": 1,
+ "about": "search synonyms (section 8.16): a task word (US and UK spellings, lowercase) -> op vocabulary added at half weight; read by core/search.py",
+ "source": "hand-written search vocabulary of the CAD_For_AI contributors (common engineering and 3D-printing task words, US and UK spellings); no external data",
+ "synonyms": {
+  "286": [
+   "iso286"
+  ],
+  "3mf": [
+   "io",
+   "read",
+   "write"
+  ],
+  "aluminium": [
+   "bend_allowance"
+  ],
+  "aluminum": [
+   "bend_allowance"
+  ],
+  "architecture": [
+   "arch"
+  ],
+  "array": [
+   "pattern"
+  ],
+  "as-printed": [
+   "twin",
+   "gcode"
+  ],
+  "assemble": [
+   "create",
+   "asm"
+  ],
+  "assembly": [
+   "create",
+   "asm"
+  ],
+  "b-rep": [
+   "convert",
+   "brep"
+  ],
+  "batch": [
+   "run"
+  ],
+  "bed": [
+   "arrange",
+   "place"
+  ],
+  "bend": [
+   "bend_allowance",
+   "sheet"
+  ],
+  "bending": [
+   "bend_allowance",
+   "sheet"
+  ],
+  "bevel": [
+   "chamfer"
+  ],
+  "bim": [
+   "arch"
+  ],
+  "bitmap": [
+   "image",
+   "view",
+   "render"
+  ],
+  "blob": [
+   "sculpt",
+   "sdf"
+  ],
+  "blobs": [
+   "sculpt",
+   "sdf"
+  ],
+  "blueprint": [
+   "draw",
+   "views"
+  ],
+  "board": [
+   "ecad",
+   "board_outline"
+  ],
+  "bolt": [
+   "screw",
+   "bolt"
+  ],
+  "bolts": [
+   "screw",
+   "bolt"
+  ],
+  "bom": [
+   "bom"
+  ],
+  "boss": [
+   "features"
+  ],
+  "bosses": [
+   "features"
+  ],
+  "bottle": [
+   "vessel",
+   "capacity"
+  ],
+  "box": [
+   "enclosure"
+  ],
+  "brep": [
+   "convert",
+   "brep"
+  ],
+  "broken": [
+   "repair",
+   "heal"
+  ],
+  "buckle": [
+   "column"
+  ],
+  "buckling": [
+   "column"
+  ],
+  "build123d": [
+   "script"
+  ],
+  "cable": [
+   "route",
+   "pipe"
+  ],
+  "cadquery": [
+   "script"
+  ],
+  "calculate": [
+   "expr"
+  ],
+  "cam": [
+   "cam"
+  ],
+  "cap": [
+   "screw"
+  ],
+  "card": [
+   "card"
+  ],
+  "case": [
+   "enclosure"
+  ],
+  "center": [
+   "mass"
+  ],
+  "centre": [
+   "mass"
+  ],
+  "centroid": [
+   "mass"
+  ],
+  "change": [
+   "diff"
+  ],
+  "changed": [
+   "diff"
+  ],
+  "changes": [
+   "diff"
+  ],
+  "circular": [
+   "pattern"
+  ],
+  "clash": [
+   "interference",
+   "sweep"
+  ],
+  "clashes": [
+   "interference",
+   "sweep"
+  ],
+  "clean": [
+   "gc"
+  ],
+  "cleanup": [
+   "gc"
+  ],
+  "clip": [
+   "snap_fit"
+  ],
+  "code": [
+   "script"
+  ],
+  "collide": [
+   "interference",
+   "sweep"
+  ],
+  "collision": [
+   "interference",
+   "sweep"
+  ],
+  "collisions": [
+   "interference",
+   "sweep"
+  ],
+  "com": [
+   "mass"
+  ],
+  "compare": [
+   "diff",
+   "compare",
+   "deviation"
+  ],
+  "comparison": [
+   "diff",
+   "compare",
+   "deviation"
+  ],
+  "compression": [
+   "spring"
+  ],
+  "convert": [
+   "units"
+  ],
+  "convex": [
+   "hull"
+  ],
+  "corners": [
+   "fillet"
+  ],
+  "cost": [
+   "cost"
+  ],
+  "counterbore": [
+   "hole",
+   "hole_spec"
+  ],
+  "counterbored": [
+   "hole",
+   "hole_spec"
+  ],
+  "countersink": [
+   "hole",
+   "hole_spec"
+  ],
+  "countersunk": [
+   "hole",
+   "hole_spec"
+  ],
+  "creature": [
+   "sculpt",
+   "sdf"
+  ],
+  "cup": [
+   "vessel",
+   "capacity"
+  ],
+  "defeature": [
+   "defeature",
+   "decimate"
+  ],
+  "deflect": [
+   "beam"
+  ],
+  "deflection": [
+   "beam"
+  ],
+  "denoise": [
+   "smooth"
+  ],
+  "dependencies": [
+   "doctor",
+   "meta"
+  ],
+  "developable": [
+   "flatten",
+   "surface"
+  ],
+  "diagnose": [
+   "doctor",
+   "meta"
+  ],
+  "difference": [
+   "diff"
+  ],
+  "differences": [
+   "diff"
+  ],
+  "dimension": [
+   "dims"
+  ],
+  "dimensioned": [
+   "dims"
+  ],
+  "dimensions": [
+   "bbox",
+   "dims"
+  ],
+  "disk": [
+   "gc"
+  ],
+  "draft": [
+   "draft"
+  ],
+  "drain": [
+   "sla",
+   "check"
+  ],
+  "drawing": [
+   "draw",
+   "views"
+  ],
+  "drawings": [
+   "draw",
+   "views"
+  ],
+  "drill": [
+   "hole",
+   "hole_spec"
+  ],
+  "dxf": [
+   "io",
+   "write"
+  ],
+  "element": [
+   "fe",
+   "voxel_static"
+  ],
+  "elements": [
+   "fe",
+   "voxel_static"
+  ],
+  "elephant": [
+   "relieve_first_layer"
+  ],
+  "emboss": [
+   "text"
+  ],
+  "engrave": [
+   "text"
+  ],
+  "environment": [
+   "doctor",
+   "meta"
+  ],
+  "equation": [
+   "expr"
+  ],
+  "export": [
+   "write",
+   "io"
+  ],
+  "expression": [
+   "expr"
+  ],
+  "extents": [
+   "bbox"
+  ],
+  "external": [
+   "thread"
+  ],
+  "extrusion": [
+   "gaps"
+  ],
+  "fea": [
+   "fe",
+   "voxel_static"
+  ],
+  "fewer": [
+   "decimate"
+  ],
+  "figurine": [
+   "sculpt",
+   "sdf"
+  ],
+  "filament": [
+   "stats",
+   "gcode"
+  ],
+  "file": [
+   "io"
+  ],
+  "files": [
+   "io"
+  ],
+  "finding": [
+   "regress",
+   "report"
+  ],
+  "findings": [
+   "regress",
+   "report"
+  ],
+  "finite": [
+   "fe",
+   "voxel_static"
+  ],
+  "fix": [
+   "repair",
+   "heal"
+  ],
+  "flange": [
+   "flange",
+   "sheet"
+  ],
+  "flat": [
+   "unfold",
+   "sheet"
+  ],
+  "flatten": [
+   "unfold",
+   "sheet"
+  ],
+  "foot": [
+   "relieve_first_layer"
+  ],
+  "formula": [
+   "expr"
+  ],
+  "frame": [
+   "frame",
+   "member"
+  ],
+  "frames": [
+   "frame",
+   "member"
+  ],
+  "g-code": [
+   "gcode"
+  ],
+  "g6": [
+   "iso286"
+  ],
+  "gap": [
+   "clearance"
+  ],
+  "gaps": [
+   "clearance"
+  ],
+  "garbage": [
+   "gc"
+  ],
+  "gauge": [
+   "fit_gauge"
+  ],
+  "gcode": [
+   "gcode"
+  ],
+  "genus": [
+   "topology",
+   "measure"
+  ],
+  "glb": [
+   "io",
+   "read",
+   "write"
+  ],
+  "gltf": [
+   "io",
+   "read",
+   "write"
+  ],
+  "grams": [
+   "mass"
+  ],
+  "gravity": [
+   "mass"
+  ],
+  "gyroid": [
+   "lattice",
+   "fill"
+  ],
+  "h6": [
+   "iso286"
+  ],
+  "h7": [
+   "iso286"
+  ],
+  "heat": [
+   "thermal_expansion"
+  ],
+  "heavy": [
+   "mass"
+  ],
+  "hem": [
+   "hem",
+   "sheet"
+  ],
+  "hex": [
+   "nut",
+   "screw"
+  ],
+  "hinge": [
+   "pip_hinge",
+   "mate"
+  ],
+  "hinged": [
+   "pip_hinge",
+   "mate"
+  ],
+  "hold": [
+   "capacity"
+  ],
+  "holding": [
+   "press_fit"
+  ],
+  "holds": [
+   "capacity"
+  ],
+  "hollow": [
+   "hollow",
+   "shell"
+  ],
+  "hook": [
+   "snap_fit"
+  ],
+  "hose": [
+   "route",
+   "pipe"
+  ],
+  "housing": [
+   "enclosure"
+  ],
+  "iges": [
+   "io",
+   "read",
+   "write"
+  ],
+  "igs": [
+   "io",
+   "read",
+   "write"
+  ],
+  "import": [
+   "read",
+   "io"
+  ],
+  "inch": [
+   "units"
+  ],
+  "inches": [
+   "units"
+  ],
+  "inertia": [
+   "mass"
+  ],
+  "infill": [
+   "lattice",
+   "fill"
+  ],
+  "information": [
+   "info"
+  ],
+  "injection": [
+   "molding"
+  ],
+  "install": [
+   "doctor",
+   "meta"
+  ],
+  "installation": [
+   "doctor",
+   "meta"
+  ],
+  "installed": [
+   "detect",
+   "doctor"
+  ],
+  "intents": [
+   "intent"
+  ],
+  "interference": [
+   "interference"
+  ],
+  "internal": [
+   "thread"
+  ],
+  "island": [
+   "fdm"
+  ],
+  "islands": [
+   "fdm"
+  ],
+  "iso": [
+   "iso286"
+  ],
+  "isotropic": [
+   "remesh"
+  ],
+  "jar": [
+   "vessel",
+   "capacity"
+  ],
+  "joint": [
+   "pose",
+   "mate"
+  ],
+  "joints": [
+   "pose",
+   "mate"
+  ],
+  "kicad": [
+   "ecad",
+   "board_outline"
+  ],
+  "label": [
+   "text"
+  ],
+  "lathe": [
+   "revolve"
+  ],
+  "leak": [
+   "solid",
+   "check"
+  ],
+  "lettering": [
+   "text"
+  ],
+  "lineage": [
+   "history"
+  ],
+  "linear": [
+   "pattern"
+  ],
+  "liquid": [
+   "capacity"
+  ],
+  "liters": [
+   "capacity"
+  ],
+  "litres": [
+   "capacity"
+  ],
+  "lod": [
+   "decimate"
+  ],
+  "look": [
+   "view",
+   "ascii",
+   "render"
+  ],
+  "machinability": [
+   "cnc"
+  ],
+  "machined": [
+   "cnc"
+  ],
+  "machining": [
+   "cnc"
+  ],
+  "manifold": [
+   "solid",
+   "check"
+  ],
+  "materials": [
+   "bom"
+  ],
+  "meter": [
+   "units"
+  ],
+  "metre": [
+   "units"
+  ],
+  "metric": [
+   "thread"
+  ],
+  "mill": [
+   "cnc"
+  ],
+  "millimeter": [
+   "units"
+  ],
+  "millimeters": [
+   "units"
+  ],
+  "millimetre": [
+   "units"
+  ],
+  "millimetres": [
+   "units"
+  ],
+  "milling": [
+   "cnc"
+  ],
+  "mirrored": [
+   "symmetry"
+  ],
+  "modifier": [
+   "zones"
+  ],
+  "modifiers": [
+   "zones"
+  ],
+  "module": [
+   "gear"
+  ],
+  "mold": [
+   "molding"
+  ],
+  "molding": [
+   "molding"
+  ],
+  "moment": [
+   "mass",
+   "section"
+  ],
+  "mould": [
+   "molding"
+  ],
+  "moulding": [
+   "molding"
+  ],
+  "mount": [
+   "bracket"
+  ],
+  "mounting": [
+   "bracket"
+  ],
+  "move": [
+   "transform"
+  ],
+  "neck": [
+   "fill",
+   "coverage"
+  ],
+  "nest": [
+   "nest"
+  ],
+  "nesting": [
+   "nest"
+  ],
+  "noisy": [
+   "smooth"
+  ],
+  "nylon": [
+   "sls"
+  ],
+  "obj": [
+   "io",
+   "read",
+   "write"
+  ],
+  "off": [
+   "io",
+   "read",
+   "write"
+  ],
+  "open": [
+   "read",
+   "io"
+  ],
+  "opening": [
+   "sweep"
+  ],
+  "opens": [
+   "sweep"
+  ],
+  "optimisation": [
+   "search",
+   "optimize"
+  ],
+  "optimise": [
+   "search",
+   "optimize"
+  ],
+  "optimization": [
+   "search",
+   "optimize"
+  ],
+  "optimize": [
+   "search",
+   "optimize"
+  ],
+  "orca": [
+   "slice"
+  ],
+  "orcaslicer": [
+   "slice"
+  ],
+  "organic": [
+   "sculpt",
+   "sdf"
+  ],
+  "orientation": [
+   "orient"
+  ],
+  "outline": [
+   "polygon",
+   "silhouette"
+  ],
+  "overhang": [
+   "fdm"
+  ],
+  "overhangs": [
+   "fdm"
+  ],
+  "overview": [
+   "summary"
+  ],
+  "pack": [
+   "rules"
+  ],
+  "packaging": [
+   "flatten",
+   "surface"
+  ],
+  "parameter": [
+   "sweep",
+   "search"
+  ],
+  "parameters": [
+   "sweep",
+   "search"
+  ],
+  "pcb": [
+   "ecad",
+   "board_outline"
+  ],
+  "permanent": [
+   "regress",
+   "report"
+  ],
+  "photo": [
+   "image",
+   "view",
+   "render"
+  ],
+  "picture": [
+   "image",
+   "view",
+   "render",
+   "ascii"
+  ],
+  "pip": [
+   "pip_hinge",
+   "pip_swivel"
+  ],
+  "pipe": [
+   "route",
+   "pipe"
+  ],
+  "pipeline": [
+   "run"
+  ],
+  "pipelines": [
+   "run"
+  ],
+  "pitch": [
+   "thread"
+  ],
+  "plate": [
+   "arrange",
+   "place"
+  ],
+  "ply": [
+   "io",
+   "read",
+   "write"
+  ],
+  "png": [
+   "render"
+  ],
+  "pockets": [
+   "features"
+  ],
+  "polygon": [
+   "decimate"
+  ],
+  "polygons": [
+   "decimate"
+  ],
+  "pot": [
+   "vessel",
+   "capacity"
+  ],
+  "powder": [
+   "sls"
+  ],
+  "preload": [
+   "bolt"
+  ],
+  "preview": [
+   "ascii",
+   "view"
+  ],
+  "price": [
+   "cost"
+  ],
+  "print": [
+   "fdm",
+   "print"
+  ],
+  "print-in-place": [
+   "pip_hinge",
+   "pip_swivel"
+  ],
+  "printable": [
+   "fdm"
+  ],
+  "printed": [
+   "twin",
+   "gcode"
+  ],
+  "printer": [
+   "print",
+   "fdm"
+  ],
+  "printing": [
+   "fdm",
+   "print"
+  ],
+  "prints": [
+   "fdm",
+   "print"
+  ],
+  "projected": [
+   "silhouette"
+  ],
+  "prusaslicer": [
+   "slice"
+  ],
+  "python": [
+   "script"
+  ],
+  "rate": [
+   "spring"
+  ],
+  "ratio": [
+   "gear_pair"
+  ],
+  "rectangle": [
+   "rect"
+  ],
+  "reduce": [
+   "decimate"
+  ],
+  "regression": [
+   "regress"
+  ],
+  "regressions": [
+   "regress"
+  ],
+  "requirement": [
+   "intent"
+  ],
+  "requirements": [
+   "intent"
+  ],
+  "resin": [
+   "sla",
+   "check"
+  ],
+  "rib": [
+   "features"
+  ],
+  "ribs": [
+   "features"
+  ],
+  "rotate": [
+   "transform"
+  ],
+  "rounded": [
+   "fillet"
+  ],
+  "route": [
+   "route",
+   "pipe"
+  ],
+  "routing": [
+   "route",
+   "pipe"
+  ],
+  "rule": [
+   "rules"
+  ],
+  "rules": [
+   "rules"
+  ],
+  "running": [
+   "fit",
+   "suggest"
+  ],
+  "safety": [
+   "fe",
+   "voxel_static"
+  ],
+  "sag": [
+   "beam"
+  ],
+  "saved": [
+   "models",
+   "ws"
+  ],
+  "scale": [
+   "transform"
+  ],
+  "scan": [
+   "deviation",
+   "align"
+  ],
+  "scanned": [
+   "deviation",
+   "align"
+  ],
+  "scans": [
+   "deviation",
+   "align"
+  ],
+  "screenshot": [
+   "render"
+  ],
+  "seam": [
+   "seams"
+  ],
+  "see": [
+   "view",
+   "ascii",
+   "render"
+  ],
+  "separate": [
+   "bodies"
+  ],
+  "settings": [
+   "config"
+  ],
+  "shadow": [
+   "silhouette"
+  ],
+  "shell": [
+   "shell",
+   "hollow"
+  ],
+  "shells": [
+   "bodies"
+  ],
+  "show": [
+   "view",
+   "ascii",
+   "render"
+  ],
+  "silhouette": [
+   "silhouette"
+  ],
+  "simplify": [
+   "defeature",
+   "decimate",
+   "part"
+  ],
+  "simulation": [
+   "fe",
+   "voxel_static"
+  ],
+  "size": [
+   "bbox"
+  ],
+  "slicer": [
+   "slice"
+  ],
+  "slicers": [
+   "slice"
+  ],
+  "slices": [
+   "compare"
+  ],
+  "slicing": [
+   "slice"
+  ],
+  "sliding": [
+   "fit",
+   "suggest"
+  ],
+  "sls": [
+   "sls"
+  ],
+  "socket": [
+   "screw"
+  ],
+  "space": [
+   "gc"
+  ],
+  "spur": [
+   "gear"
+  ],
+  "square": [
+   "rect"
+  ],
+  "stack": [
+   "stackup"
+  ],
+  "stack-up": [
+   "stackup"
+  ],
+  "stackup": [
+   "stackup"
+  ],
+  "standard": [
+   "std",
+   "lookup"
+  ],
+  "step": [
+   "io",
+   "read",
+   "write"
+  ],
+  "stiffness": [
+   "spring"
+  ],
+  "stl": [
+   "io",
+   "read",
+   "write"
+  ],
+  "stp": [
+   "io",
+   "read",
+   "write"
+  ],
+  "stress": [
+   "fe",
+   "voxel_static"
+  ],
+  "stresses": [
+   "fe",
+   "voxel_static"
+  ],
+  "structural": [
+   "frame",
+   "member"
+  ],
+  "subtract": [
+   "boolean"
+  ],
+  "summary": [
+   "summary"
+  ],
+  "supports": [
+   "fdm"
+  ],
+  "svg": [
+   "io",
+   "path"
+  ],
+  "swivel": [
+   "pip_swivel"
+  ],
+  "symmetric": [
+   "symmetry"
+  ],
+  "symmetrical": [
+   "symmetry"
+  ],
+  "tap": [
+   "hole_spec"
+  ],
+  "teeth": [
+   "gear"
+  ],
+  "temperature": [
+   "thermal_expansion"
+  ],
+  "tests": [
+   "validation"
+  ],
+  "texture": [
+   "uv_unwrap",
+   "asset"
+  ],
+  "texturing": [
+   "uv_unwrap",
+   "asset"
+  ],
+  "thick": [
+   "thickness"
+  ],
+  "thickest": [
+   "thickness"
+  ],
+  "thin": [
+   "thickness"
+  ],
+  "thinnest": [
+   "thickness",
+   "search"
+  ],
+  "three-view": [
+   "draw",
+   "views"
+  ],
+  "tightening": [
+   "bolt"
+  ],
+  "time": [
+   "stats",
+   "gcode"
+  ],
+  "tip": [
+   "stability"
+  ],
+  "tipping": [
+   "stability"
+  ],
+  "tolerance": [
+   "fit",
+   "iso286"
+  ],
+  "tolerances": [
+   "fit",
+   "iso286"
+  ],
+  "tolerancing": [
+   "fit",
+   "iso286"
+  ],
+  "toolpath": [
+   "gcode"
+  ],
+  "toolpaths": [
+   "gcode"
+  ],
+  "topple": [
+   "stability"
+  ],
+  "torque": [
+   "bolt",
+   "torsion"
+  ],
+  "trace": [
+   "from_image"
+  ],
+  "traced": [
+   "from_image"
+  ],
+  "translate": [
+   "transform"
+  ],
+  "triangles": [
+   "decimate",
+   "remesh"
+  ],
+  "twist": [
+   "torsion"
+  ],
+  "twisting": [
+   "torsion"
+  ],
+  "undercut": [
+   "molding"
+  ],
+  "undercuts": [
+   "molding"
+  ],
+  "unfold": [
+   "unfold",
+   "sheet"
+  ],
+  "unfolded": [
+   "unfold",
+   "sheet"
+  ],
+  "uniform": [
+   "remesh"
+  ],
+  "union": [
+   "boolean"
+  ],
+  "unit": [
+   "units",
+   "info"
+  ],
+  "units": [
+   "units",
+   "info"
+  ],
+  "unwrap": [
+   "uv_unwrap",
+   "asset"
+  ],
+  "uv": [
+   "uv_unwrap",
+   "asset"
+  ],
+  "validated": [
+   "validation"
+  ],
+  "validation": [
+   "validation"
+  ],
+  "vase": [
+   "vessel",
+   "capacity"
+  ],
+  "versions": [
+   "ws",
+   "models"
+  ],
+  "visualise": [
+   "render",
+   "view"
+  ],
+  "visualize": [
+   "render",
+   "view"
+  ],
+  "voxelise": [
+   "voxelize"
+  ],
+  "voxelize": [
+   "voxelize"
+  ],
+  "wall": [
+   "thickness"
+  ],
+  "walls": [
+   "thickness"
+  ],
+  "water": [
+   "capacity"
+  ],
+  "watertight": [
+   "solid",
+   "check"
+  ],
+  "weigh": [
+   "mass"
+  ],
+  "weighs": [
+   "mass"
+  ],
+  "weight": [
+   "mass"
+  ],
+  "wobble": [
+   "stability"
+  ],
+  "workflow": [
+   "run"
+  ],
+  "workspace": [
+   "ws",
+   "info"
+  ],
+  "xyz": [
+   "io",
+   "read",
+   "write"
+  ]
+ }
+}

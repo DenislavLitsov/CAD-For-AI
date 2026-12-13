@@ -1,0 +1,99 @@
+---
+package: WP-core
+ops: none
+tier: P0
+---
+# Core: contracts, kernels and runtime
+
+The core owns no ops: it runs every other op the same way from Python, the CLI, pipelines and MCP, and returns one
+compact JSON envelope per call.
+
+## Calling ops
+
+```
+cadforai ops wall thickness                    # ranked signature lines (no words: the namespace map)
+cadforai describe measure.thickness            # params with unit, default, range; metrics; errors; example
+cadforai measure.thickness model=part.stl limit_mm=0.8
+cadforai call measure.volume,measure.bbox model=part.stl      # multi-call: JSON array, OP.k=v for one op
+$p = @'
+{"model": "part.stl", "limit_mm": "0.8 mm"}
+'@; $p | cadforai measure.thickness --json -   # PowerShell: params as JSON on stdin
+```
+
+- `k=v` is JSON when it parses (`12`, `[1,2]`, `true`), else a string (`"0.25 in"`, refs, selectors).
+- Python: `cad.call(op, **params)` never raises; `env.unwrap()` gives the full-precision Result.
+- Flags: `--detail summary|normal|full --fields a,b --since r:ID --budget N --format text --no-cache --timeout S
+  --parallel --job --ws DIR --plugin PATH`.
+- Exit codes: 0 pass/warn/none, 1 fail or incomplete, 2 usage, 3 model/ref, 4 missing dependency/tool/plugin,
+  5 tool failed, 6 timeout/cancel/size, 7 planned op, 10 internal.
+- stdout holds exactly one line; prints from ops, OCCT and plugins go to stderr.
+
+## Envelope
+
+`ok op id summary verdict data checks findings models files method accuracy warn meta`, keys with units in their
+suffix (`min_mm`, `mass_g`). `normal` stays within `settings.budget_tokens` (600), `summary` about 60; `since=r:ID`
+returns only `changed`. Trust-critical warnings (units assumed, slivers removed, intent lost, low resolution, ...)
+survive every detail level. Errors carry `code msg fix param retry did_you_mean allowed`: apply `retry`.
+
+## Kernels
+
+`mesh` (manifold3d, float64, labels in `face_id`), `surface`, `pointcloud`, `brep` (build123d/OCP, Python 3.11-3.14;
+else `E_DEP_MISSING`), `sketch`, `flat`, `asm`, `toolpath`. B-rep to mesh tessellates at `tess_tol_mm`
+(`W_AUTO_TESSELLATED`); mesh to B-rep is never implicit. Names (`hole.wall[0]`), tags and intents travel through
+every op (`kernel.carry`).
+
+Conventions both kernels share:
+- Edges: `type=circle` is any circular edge, closed or not; `type=arc` a circular edge that is not closed (sketch and
+  flat entities keep their own entity type). `edge_names()` maps each edge name to its polyline on meshes and
+  B-reps (`BrepModel.edge_name_list()` gives the names by edge id). Mesh edges carry no convexity, so
+  `edges(convex)` and `edges(concave)` match nothing on meshes (`E_REF_NOT_FOUND`).
+- Unnamed faces, edges, vertices and bodies are reported as raw refs `<kind>:<id>@<hash8>`: pasteable as selectors
+  for that version only (`W_REF_UNSTABLE`; another version gives `E_REF_STALE`).
+- Mesh faces are label groups typed by fits: plane, cyl, cone, sphere when the fit is within 2 x `tess_tol_mm` and
+  every facet normal is within 20 deg of the fitted surface (12-gon and finer walls are `cyl`, an 8-gon wall
+  `other`).
+- Planar sections cut the closed solid: a face lying in the plane is part of the section (`xy`, `plane:z=5`,
+  `plane(<planar face>)`); B-rep sections keep true arcs.
+- `PlaneSpec` values (`xy`, `plane:z=5`, `bracket::plane(plate.end)`) are selectors, never model names.
+- `model.convert to=brep method=primitives` builds exact planes only; curved regions answer `E_NOT_IMPLEMENTED`
+  with the retry `method=faceted`.
+
+## Runner
+
+- Workers: `python -m cad_for_ai.runner.worker` processes, one per 2-CPU slot of the process affinity (6 CPUs: 3
+  workers), capped by `CADFORAI_MAX_WORKERS`; thread variables (`OMP_NUM_THREADS` ...) set at creation, stdout to
+  stderr. Scripts need no `if __name__ == "__main__"` guard.
+- CPU slots: OS file locks in the per-user cache; concurrent cadforai processes never use more CPUs than the
+  affinity. Heavy ops hold a slot; `threads="all"` ops wait for idle workers and hold every slot; orchestrators
+  (`runs_in="main"`) hold none, so the work they submit can lease one.
+- Timeouts (`timeout_s`, else 10/60/600/3600 s by cost) kill the worker's process tree and answer `E_TIMEOUT`;
+  `Pool.cancel` stops an op at its next `ctx.progress`.
+- Jobs: `--job` prints `{"job": "j:..."}` (Python `cad.call(..., job=True)`: an envelope whose `id` and `meta.job`
+  are the job id); the runner survives the caller where job-object breakaway is allowed, else `detached: false` with
+  `W_JOB_NOT_DETACHED`. Files: `.cadforai/jobs/j-<hex>/`.
+
+## External programs
+
+One `ToolAdapter` per program (`tool:<name>`): lookup (config `tools.<name>.exe`, PATH, install dirs), version
+probe, isolated workdir, argument lists only, inherited CPU slot, process-tree kill on timeout, exit codes from a
+data file, success judged from output files, `repeat=2` hashes outputs (`W_NONDETERMINISTIC`). Missing programs give
+`E_TOOL_MISSING` with the config fix.
+
+## Plugins
+
+Installed distributions (entry point `cad_for_ai.plugins`), workspace `cadforai_plugins/*.py` (not `test_*.py`),
+`CADFORAI_PLUGIN_PATH` and `--plugin`. Free-form ops are `x.<plugin>.<op>`. A broken plugin is listed by
+`cadforai doctor` with `E_PLUGIN` and a log; calling its ops gives that error.
+
+## Workspace and cache
+
+`--ws DIR` > `CADFORAI_WORKSPACE` > nearest `.cadforai/` or `cadforai.json` > cwd (home and system dirs, and a cwd
+inside a system or application dir, use a per-user default). Models are versioned (`bracket@v3`); identical calls
+return the same id with `meta.cached` (the key covers `unitless_files`); `cadforai ws gc` also evicts the cache down to
+`settings.cache_gb`.
+
+## Accuracy and limits
+
+- The runtime adds no numeric error: values, `accuracy` and `method` come from the ops.
+- Windows affinity masks cover one processor group (64 CPUs); macOS cannot pin processes, so slots only count CPUs.
+- File plugins are loaded per process (CLI, workers, jobs), never into the warm manifest.

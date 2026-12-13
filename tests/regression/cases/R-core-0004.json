@@ -1,0 +1,36 @@
+{
+  "cadforai": 1,
+  "cases": [
+    {
+      "id": "R-core-0004",
+      "title": "an op importing a missing optional module gives E_DEP_MISSING naming it, never a crash",
+      "op": "x.coretest.import_missing",
+      "with": {
+        "module": "cadforai_absent_optional_module"
+      },
+      "assert": [
+        "ok == False",
+        "error.code == 'E_DEP_MISSING'",
+        "'cadforai_absent_optional_module' in error.msg",
+        "len(error.fix) > 0"
+      ],
+      "near_policy": "fail",
+      "source": "appendix A: a missing optional dependency (rtree) crashed ray casts; the op is a fake op of cad_for_ai.testing.fake_ops(), which runners activate with cad_for_ai.testing.case_context(case)"
+    },
+    {
+      "id": "R-core-0004-dotted",
+      "title": "a dotted import of a missing package names the missing package",
+      "op": "x.coretest.import_missing",
+      "with": {
+        "module": "cadforai_absent_optional_module.sub"
+      },
+      "assert": [
+        "ok == False",
+        "error.code == 'E_DEP_MISSING'",
+        "'cadforai_absent_optional_module' in error.msg"
+      ],
+      "near_policy": "fail",
+      "source": "appendix A: ImportError -> E_DEP_MISSING (errors.wrap is the one mapping place); same fake op and hook as R-core-0004"
+    }
+  ]
+}

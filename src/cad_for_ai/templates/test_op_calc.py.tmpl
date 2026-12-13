@@ -1,0 +1,19 @@
+"""Tests of ${op_name} (generated; the plugin loader skips test_*.py files, pytest collects them)."""
+
+from __future__ import annotations
+
+import math
+
+from cad_for_ai.testing import approx, call
+
+
+def test_three_four_five() -> None:
+    """A 3-4-5 triangle: c = sqrt(3^2 + 4^2) = 5 mm; the angle opposite a is atan(3 / 4) = 36.8699 deg."""
+    res = call("${op_name}", a_mm=3, b_mm=4)
+    assert res.data["hypotenuse_mm"] == approx(5.0)
+    assert res.data["angle_deg"] == approx(math.degrees(math.atan2(3, 4)))
+
+
+def test_quantity_strings_convert() -> None:
+    """3 cm and 40 mm: legs 30 and 40 mm give a 50 mm hypotenuse."""
+    assert call("${op_name}", a_mm="3 cm", b_mm=40).data["hypotenuse_mm"] == approx(50.0)

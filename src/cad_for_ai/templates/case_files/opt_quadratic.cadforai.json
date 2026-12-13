@@ -1,0 +1,7 @@
+{
+ "cadforai": 1,
+ "name": "opt_quadratic",
+ "description": "opt.parameters acceptance case: f(x) = (x - 3)^2, minimum at x = 3",
+ "vars": {"x": 0},
+ "steps": {"f": {"op": "calc.expr", "with": {"expr": "(x - 3) ** 2", "vars": {"x": "$vars.x"}}}}
+}

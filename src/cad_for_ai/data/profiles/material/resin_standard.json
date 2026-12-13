@@ -1,0 +1,15 @@
+{
+  "kind": "material",
+  "id": "resin_standard",
+  "inherits": null,
+  "source": "typical datasheet ranges for generic cured standard photopolymer resin (brittle: no yield) (material datasheet class), not a specific product",
+  "density_g_cm3": 1.18,
+  "e_mpa": 2500,
+  "poisson_ratio": 0.35,
+  "uts_mpa": 55,
+  "elongation_pct": 6,
+  "alpha_per_c": 8e-05,
+  "conductivity_w_per_m_k": 0.2,
+  "max_service_degc": 50,
+  "uncertainty_ratio": 0.4
+}

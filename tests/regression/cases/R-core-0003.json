@@ -1,0 +1,61 @@
+{
+  "cadforai": 1,
+  "cases": [
+    {
+      "id": "R-core-0003-prism",
+      "title": "exact layer sections drop no layer: a 20 mm, 32768-triangle prism has 100 layers of 0.2 mm",
+      "op": "check.fdm",
+      "with": {
+        "model": "fixture:prism:n=8192",
+        "printer": "printer:fdm_generic_0.4"
+      },
+      "assert": [
+        "layers == 100"
+      ],
+      "near_policy": "fail",
+      "source": "appendix A: trimesh slicing dropped layers; only exact Manifold.slice sections with LayerPlan mid-layer heights"
+    },
+    {
+      "id": "R-core-0003-sphere",
+      "title": "exact layer sections drop no layer: a sphere r 10 on the bed has ceil(20 / 0.2) = 100 layers",
+      "op": "check.fdm",
+      "with": {
+        "model": "fixture:sphere:r_mm=10",
+        "printer": "printer:fdm_generic_0.4"
+      },
+      "assert": [
+        "layers == 100"
+      ],
+      "near_policy": "fail",
+      "source": "appendix A: trimesh slicing dropped layers"
+    },
+    {
+      "id": "R-core-0003-top",
+      "title": "a flat top at a mid-layer height keeps its last layer: a 20.1 mm box has ceil(20.1 / 0.2) = 101 layers",
+      "op": "check.fdm",
+      "with": {
+        "model": "fixture:box:x_mm=10,y_mm=10,z_mm=20.1",
+        "printer": "printer:fdm_generic_0.4"
+      },
+      "assert": [
+        "layers == 101"
+      ],
+      "near_policy": "fail",
+      "source": "review of WP-core: the last layer's nominal middle lay on the top face, where Manifold.slice is empty; LayerPlan.mids slices a partial last layer in the middle of what it prints"
+    },
+    {
+      "id": "R-core-0003-plate",
+      "title": "a 0.1 mm plate is one layer with material, not an empty first layer",
+      "op": "check.fdm",
+      "with": {
+        "model": "fixture:box:x_mm=10,y_mm=10,z_mm=0.1",
+        "printer": "printer:fdm_generic_0.4"
+      },
+      "assert": [
+        "layers == 1"
+      ],
+      "near_policy": "fail",
+      "source": "review of WP-core: a plate thinner than the first layer was sliced at its top face (empty section)"
+    }
+  ]
+}

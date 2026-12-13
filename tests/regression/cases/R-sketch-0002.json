@@ -1,0 +1,36 @@
+{
+  "cadforai": 1,
+  "cases": [
+    {
+      "id": "R-sketch-0002-kerf",
+      "title": "kerf compensation of a 50 mm square with kerf 0.2 encloses a^2 + 2ak + pi k^2 / 4 = 2520.031 mm2",
+      "op": "draw.kerf",
+      "with": {
+        "target": "fixture:flat_square",
+        "kerf_mm": 0.2
+      },
+      "assert": [
+        "within(area_mm2, 2520.0314, 0.001)",
+        "contours_outer == 1",
+        "contours_inner == 0"
+      ],
+      "near_policy": "fail",
+      "source": "section 8.3 acceptance and the benchmark task of section 12.5 (laser kerf-compensated area)"
+    },
+    {
+      "id": "R-sketch-0002-section",
+      "title": "draw.section of the 10 x 20 x 30 box by xz is its 10 x 30 face: 300 mm2, one region",
+      "op": "draw.section",
+      "with": {
+        "model": "fixture:box",
+        "plane": "xz"
+      },
+      "assert": [
+        "within(area_mm2, 300.0, 0.001)",
+        "regions == 1"
+      ],
+      "near_policy": "fail",
+      "source": "a section on a face plane of the solid is the face (the closure rule of kernel.sections)"
+    }
+  ]
+}

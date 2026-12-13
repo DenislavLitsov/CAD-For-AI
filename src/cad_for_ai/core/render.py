@@ -1,0 +1,866 @@
+"""Envelope rendering (section 4.7): the only serialiser for the CLI, Python str(), MCP, jsonl and the daemon.
+
+Compact separators, ensure_ascii, fixed key order, empty keys omitted, rounding by unit suffix (4.2), budgets with the
+one token estimator, trust-critical warnings kept at every detail level, `since` deltas, `fields` projections, tables
+for three or more homogeneous records, and the text format of `--format text`.
+
+The input is the stored full-precision envelope (results/<fs id>.json): the keys of ENVELOPE_KEYS at full precision
+(checks and findings as lists of objects, warnings as {"code", "msg", ...}), plus "metrics" (metric key ->
+{"unit", "priority", "volatile", "shape"} from the op's `returns`), "size_mm" (the model size for the 1e-9 x size zero
+rule) and "params" (the coerced parameters); the renderer ignores any other key.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+from cad_for_ai.core.types import Detail
+
+__all__ = [
+    "CHECK_COLS",
+    "DEFAULT_BUDGET_TOKENS",
+    "ENVELOPE_KEYS",
+    "ENVELOPE_VERSION",
+    "ERROR_BUDGET_TOKENS",
+    "ERROR_KEYS",
+    "FINDING_KEYS",
+    "LIST_STATS_KEYS",
+    "META_KEYS",
+    "PAGE_CHARS",
+    "SUMMARY_BUDGET_TOKENS",
+    "SUMMARY_MAX_CHARS",
+    "dumps",
+    "estimate_tokens",
+    "render",
+    "render_dict",
+    "render_text",
+    "round_value",
+    "to_table",
+]
+
+ENVELOPE_VERSION = 1  # meta.v
+# Envelope v1 key order (section 4.7); keys whose value is null, empty or default are omitted.
+ENVELOPE_KEYS: tuple[str, ...] = (
+    "ok",
+    "op",
+    "id",
+    "summary",
+    "verdict",
+    "data",
+    "checks",
+    "findings",
+    "models",
+    "files",
+    "method",
+    "accuracy",
+    "warn",
+    "changed",
+    "more",
+    "truncated",
+    "error",
+    "meta",
+)
+FINDING_KEYS: tuple[str, ...] = (
+    "code",
+    "sev",
+    "at",
+    "extent",
+    "count",
+    "size",
+    "value",
+    "limit",
+    "unit",
+    "z_mm",
+    "ref",
+    "hint",
+    "fix",
+)
+ERROR_KEYS: tuple[str, ...] = ("code", "msg", "fix", "param", "retry", "did_you_mean", "allowed", "candidates", "log")
+CHECK_COLS: tuple[str, ...] = ("id", "status", "value", "limit", "margin")
+META_KEYS: tuple[str, ...] = ("cached", "v", "converted", "job", "workspace", "ms")
+LIST_STATS_KEYS: tuple[str, ...] = ("n", "min", "p05", "p50", "p95", "max")
+SUMMARY_MAX_CHARS = 160
+DEFAULT_BUDGET_TOKENS = 600  # detail=normal; detail=summary targets <= 60 tokens, error envelopes <= 120
+SUMMARY_BUDGET_TOKENS = 60  # detail=summary: failing check rows are dropped (last first) beyond it
+ERROR_BUDGET_TOKENS = 120  # error envelopes, candidate rows not counted (sections 4.8 and 9)
+PAGE_CHARS = 4000  # detail=full is stored and paged by cadforai show / cad_show
+MAX_SIGNIFICANT = 7
+UNITLESS_SIGNIFICANT = 4
+STEPLESS_SIGNIFICANT = 6
+POSITION_STEP = 0.01  # `at` and `extent`
+LIST_LIMIT = 12
+_FINDINGS_SHOWN = (5, 3, 1)
+_WARN_NORMAL = 5
+_WARN_SHRUNK = 3
+
+
+def estimate_tokens(text: str) -> int:
+    """ceil(len(text.encode("utf-8")) / 3.5): the one token estimator used by every budget (renderer, kit, CI)."""
+    return math.ceil(len(text.encode("utf-8")) / 3.5)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# serialisation
+
+
+def _float_text(x: float) -> str:
+    if not math.isfinite(x):
+        return "null"
+    if x == 0:
+        return "0"
+    if x.is_integer() and abs(x) < 1e16:
+        return str(int(x))
+    text = repr(x)
+    if "e" in text:
+        mantissa, exp = text.split("e")
+        sign = "-" if exp.startswith("-") else ""
+        text = f"{mantissa}e{sign}{exp.lstrip('+-').lstrip('0') or '0'}"
+    return text
+
+
+def dumps(obj: Any) -> str:
+    """Compact ASCII JSON with the key order of the mappings given; floats without noise ("1e-9", integral floats
+    as integers), NaN and infinities as null."""
+    parts: list[str] = []
+    _dump(obj, parts)
+    return "".join(parts)
+
+
+def _dump(obj: Any, out: list[str]) -> None:
+    if obj is None:
+        out.append("null")
+    elif obj is True:
+        out.append("true")
+    elif obj is False:
+        out.append("false")
+    elif isinstance(obj, int):
+        out.append(str(int(obj)))
+    elif isinstance(obj, float):
+        out.append(_float_text(obj))
+    elif isinstance(obj, str):
+        out.append(json.dumps(obj, ensure_ascii=True))
+    elif isinstance(obj, Mapping):
+        out.append("{")
+        first = True
+        for key, value in obj.items():
+            if not first:
+                out.append(",")
+            first = False
+            out.append(json.dumps(str(key), ensure_ascii=True))
+            out.append(":")
+            _dump(value, out)
+        out.append("}")
+    elif isinstance(obj, (list, tuple)):
+        out.append("[")
+        for i, value in enumerate(obj):
+            if i:
+                out.append(",")
+            _dump(value, out)
+        out.append("]")
+    else:
+        tolist = getattr(obj, "tolist", None)
+        if callable(tolist):
+            _dump(tolist(), out)
+        else:
+            out.append(json.dumps(str(obj), ensure_ascii=True))
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# rounding (4.2)
+
+
+def _accuracy_step(key: str, unit: str | None, accuracy: Mapping[str, float] | None, x: float) -> float | None:
+    if not accuracy:
+        return None
+    acc = None
+    for name in (key, f"abs_{unit}" if unit else None):
+        if name and isinstance(accuracy.get(name), (int, float)) and accuracy[name] > 0:
+            acc = float(accuracy[name])
+            break
+    if acc is None and unit and isinstance(accuracy.get("rel"), (int, float)) and accuracy["rel"] > 0 and x:
+        acc = abs(x) * float(accuracy["rel"])
+    if acc is None or not math.isfinite(acc) or acc <= 0:
+        return None
+    return float(10.0 ** (math.floor(math.log10(acc)) - 1))
+
+
+def _round_to_step(x: float, step: float) -> float:
+    exponent = math.log10(step)
+    if abs(exponent - round(exponent)) < 1e-9:
+        return round(x, -round(exponent))
+    return float(f"{round(x / step) * step:.12g}")
+
+
+def _significant(x: float, digits: int) -> float:
+    if x == 0 or not math.isfinite(x):
+        return x
+    return round(x, digits - 1 - math.floor(math.log10(abs(x))))
+
+
+def _round_float(
+    x: float, key: str, unit: str | None, accuracy: Mapping[str, float] | None, size_mm: float | None, pos: bool
+) -> float | int | None:
+    if not math.isfinite(x):
+        return None
+    if size_mm and abs(x) < 1e-9 * size_mm:
+        return 0
+    if pos:
+        y = _round_to_step(x, POSITION_STEP)
+        y = _significant(y, MAX_SIGNIFICANT)
+    elif unit is not None:
+        from cad_for_ai.core.units import step_of
+
+        step = step_of(unit)
+        if step is None:
+            y = _significant(x, STEPLESS_SIGNIFICANT)
+        else:
+            acc_step = _accuracy_step(key, unit, accuracy, x)
+            if acc_step is not None:
+                step = max(step, acc_step)
+            y = _round_to_step(x, step)
+            y = _significant(y, MAX_SIGNIFICANT)
+    else:
+        y = _significant(x, UNITLESS_SIGNIFICANT)
+    if y == 0:
+        return 0
+    if float(y).is_integer() and abs(y) < 2**53:
+        return int(y)
+    return y
+
+
+def round_value(
+    key: str,
+    value: Any,
+    *,
+    accuracy: Mapping[str, float] | None = None,
+    size_mm: float | None = None,
+    unit: str | None = None,
+) -> Any:
+    """Round a metric by its key's unit suffix (4.2): step = max(suffix step, 10^(floor(log10(accuracy)) - 1)).
+
+    At most 7 significant digits; vectors and matrices element-wise; `at` and `extent` to 0.01 mm; |x| < 1e-9 x
+    size_mm -> 0; -0.0 -> 0; NaN and inf -> None (the caller warns W_NONFINITE); unsuffixed floats 4 significant.
+    `unit` is the inherited unit for nested keys without a suffix (the stats of a `_mm` list keep mm).
+    """
+    from cad_for_ai.core.units import suffix_of
+
+    own = suffix_of(key) if key else None
+    eff = own or unit
+    pos = key in ("at", "extent")
+    if value is None or isinstance(value, (bool, str)):
+        return value
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return _round_float(value, key, eff, accuracy, size_mm, pos)
+    if isinstance(value, Mapping):
+        if set(value) == {"cols", "rows"} and isinstance(value.get("rows"), list):
+            cols = list(value["cols"])
+            rows = []
+            for row in value["rows"]:
+                rows.append(
+                    [round_value(str(c), v, accuracy=accuracy, size_mm=size_mm, unit=eff) for c, v in zip(cols, row)]
+                )
+            return {"cols": cols, "rows": rows}
+        return {k: round_value(str(k), v, accuracy=accuracy, size_mm=size_mm, unit=eff) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [round_value(key, v, accuracy=accuracy, size_mm=size_mm, unit=eff) for v in value]
+    tolist = getattr(value, "tolist", None)
+    if callable(tolist):
+        return round_value(key, tolist(), accuracy=accuracy, size_mm=size_mm, unit=unit)
+    return value
+
+
+def to_table(rows: Sequence[Mapping[str, Any]]) -> dict[str, list[Any]]:
+    """Three or more homogeneous records -> {"cols": [...], "rows": [[...], ...]} (token-economy rule 4)."""
+    rows = list(rows)
+    if not rows:
+        return {"cols": [], "rows": []}
+    cols = list(rows[0])
+    return {"cols": cols, "rows": [[row.get(c) for c in cols] for row in rows]}
+
+
+def _tables(value: Any) -> Any:
+    """Lists of three or more dicts with the same keys become tables, recursively."""
+    if isinstance(value, Mapping):
+        if set(value) == {"cols", "rows"}:
+            return value
+        return {k: _tables(v) for k, v in value.items()}
+    if isinstance(value, list):
+        items = [_tables(v) for v in value]
+        if len(items) >= 3 and all(isinstance(v, Mapping) for v in items):
+            keys = list(items[0])
+            if keys and all(list(v) == keys for v in items) and set(keys) != {"cols", "rows"}:
+                return to_table(items)
+        return items
+    return value
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# envelope assembly
+
+
+def _critical(code: str) -> bool:
+    from cad_for_ai.core.errors import code_info
+
+    info = code_info(code)
+    return bool(info is not None and info.critical)
+
+
+def _metric_meta(full: Mapping[str, Any], key: str) -> Mapping[str, Any]:
+    metrics = full.get("metrics") or {}
+    meta = metrics.get(key)
+    return meta if isinstance(meta, Mapping) else {}
+
+
+def _data(full: Mapping[str, Any], detail: str) -> tuple[dict[str, Any], list[str]]:
+    from cad_for_ai.core.op import NON_UNIT_METRICS
+
+    data = full.get("data") or {}
+    accuracy = full.get("accuracy") or {}
+    size = full.get("size_mm")
+    shown: dict[str, Any] = {}
+    hidden: list[str] = []
+    for key, value in data.items():
+        meta = _metric_meta(full, key)
+        if detail != "full" and int(meta.get("priority", 1)) >= 2:
+            hidden.append(f"data.{key}")
+            continue
+        unit = meta.get("unit") if isinstance(meta.get("unit"), str) else None
+        unit = unit if unit is not None and unit not in NON_UNIT_METRICS else None
+        shown[key] = _tables(round_value(key, value, accuracy=accuracy, size_mm=size, unit=unit))
+    return shown, hidden
+
+
+def _check_row(c: Mapping[str, Any], accuracy: Mapping[str, Any], size: Any) -> list[Any]:
+    unit = c.get("unit") or None
+    key = c.get("id", "").split(".", 1)[-1]
+    return [
+        c.get("id"),
+        c.get("status"),
+        round_value(key, c.get("value"), accuracy=accuracy, size_mm=size, unit=unit),
+        round_value(key, c.get("limit"), accuracy=accuracy, size_mm=size, unit=unit),
+        round_value(key, c.get("margin"), accuracy=accuracy, size_mm=size, unit=unit),
+    ]
+
+
+def _finding(f: Mapping[str, Any], size: Any) -> dict[str, Any]:
+    from cad_for_ai.core.errors import FINDINGS
+
+    out: dict[str, Any] = {}
+    info = FINDINGS.get(str(f.get("code", "")))
+    size_unit = info.unit if info is not None and info.unit != "count" else None
+    for key in FINDING_KEYS:
+        value = f.get(key)
+        if value is None or (key == "count" and value == 1):
+            continue
+        if key in ("at", "extent"):
+            value = round_value(key, value, size_mm=size)
+        elif key == "size":
+            value = round_value("size", value, unit=size_unit)
+        elif key in ("value", "limit"):
+            value = round_value(key, value, unit=f.get("unit") or None)
+        elif key == "z_mm":
+            value = round_value("z_mm", value)
+        elif key == "fix" and isinstance(value, Mapping):
+            value = dict(value)
+        out[key] = value
+    return out
+
+
+def _warnings(full: Mapping[str, Any]) -> list[dict[str, Any]]:
+    seen: set[tuple[str, str]] = set()
+    out = []
+    for w in full.get("warn") or ():
+        code = str(w.get("code", ""))
+        msg = str(w.get("msg", ""))
+        if (code, msg) in seen:
+            continue
+        seen.add((code, msg))
+        out.append({"code": code, "msg": msg})
+    return out
+
+
+def _limit_warnings(warns: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
+    critical = [w for w in warns if _critical(w["code"])]
+    rest = [w for w in warns if not _critical(w["code"])]
+    room = max(0, limit - len(critical))
+    keep = {id(w) for w in critical} | {id(w) for w in rest[:room]}
+    return [w for w in warns if id(w) in keep]
+
+
+def _meta(full: Mapping[str, Any], detail: str) -> dict[str, Any]:
+    meta = full.get("meta") or {}
+    out: dict[str, Any] = {}
+    for key in META_KEYS:
+        value = meta.get(key)
+        if key == "v":
+            out["v"] = ENVELOPE_VERSION
+            continue
+        if key == "ms" and detail != "full":
+            continue
+        if key == "cached" and not value:
+            continue
+        if value in (None, "", [], {}):
+            continue
+        out[key] = value
+    return out
+
+
+def _error(full: Mapping[str, Any]) -> dict[str, Any] | None:
+    err = full.get("error")
+    if not err:
+        return None
+    out = {}
+    for key in ERROR_KEYS:
+        value = err.get(key)
+        if value in (None, "", [], {}, ()):
+            continue
+        if key == "candidates" and isinstance(value, list):
+            value = to_table(value) if value and isinstance(value[0], Mapping) else value
+        out[key] = value
+    return out
+
+
+def _assemble(full: Mapping[str, Any], detail: str) -> tuple[dict[str, Any], list[str]]:
+    """The envelope at `detail` before budgets and projections, plus the paths hidden by priority."""
+    env: dict[str, Any] = {"ok": bool(full.get("ok", False)), "op": full.get("op", ""), "id": full.get("id", "")}
+    accuracy = full.get("accuracy") or {}
+    size = full.get("size_mm")
+    if full.get("summary"):
+        env["summary"] = full["summary"]
+    if full.get("verdict"):
+        env["verdict"] = full["verdict"]
+    checks = list(full.get("checks") or ())
+    warns = _warnings(full)
+    hidden: list[str] = []
+    if detail == "summary":
+        failing = [_check_row(c, accuracy, size) for c in checks if c.get("status") == "fail"]
+        if failing:
+            env["checks"] = {"cols": list(CHECK_COLS), "rows": failing}
+        codes = [w["code"] for w in warns if _critical(w["code"])]
+        if codes:
+            env["warn"] = list(dict.fromkeys(codes))
+        error = _error(full)
+        if error:
+            env["error"] = error
+        if (full.get("meta") or {}).get("cached"):
+            env["meta"] = {"cached": True}
+        return env, hidden
+    data, hidden = _data(full, detail)
+    if data:
+        env["data"] = data
+    if checks:
+        env["checks"] = {"cols": list(CHECK_COLS), "rows": [_check_row(c, accuracy, size) for c in checks]}
+    findings = list(full.get("findings") or ())
+    if findings:
+        shown = findings if detail == "full" else findings[: _FINDINGS_SHOWN[0]]
+        env["findings"] = {"n": len(findings), "top": [_finding(f, size) for f in shown]}
+    for key in ("models", "files"):
+        value = full.get(key)
+        if value:
+            env[key] = dict(value)
+    if full.get("method"):
+        env["method"] = full["method"]
+    if accuracy:
+        env["accuracy"] = {k: v for k, v in accuracy.items()}
+    if warns:
+        env["warn"] = warns if detail == "full" else _limit_warnings(warns, _WARN_NORMAL)
+    error = _error(full)
+    if error:
+        env["error"] = error
+    env["meta"] = _meta(full, detail)
+    return env, hidden
+
+
+def _ordered(env: Mapping[str, Any]) -> dict[str, Any]:
+    out = {key: env[key] for key in ENVELOPE_KEYS if key in env and env[key] not in (None, "", [], {})}
+    if "ok" in env:
+        out["ok"] = env["ok"]
+        out = {key: out[key] for key in ENVELOPE_KEYS if key in out}
+    return out
+
+
+def _stats(values: Sequence[float]) -> dict[str, Any]:
+    xs = sorted(float(v) for v in values)
+    n = len(xs)
+
+    def q(p: float) -> float:
+        if n == 1:
+            return xs[0]
+        pos = p * (n - 1)
+        lo = math.floor(pos)
+        hi = min(lo + 1, n - 1)
+        return xs[lo] + (xs[hi] - xs[lo]) * (pos - lo)
+
+    return {"n": n, "min": xs[0], "p05": q(0.05), "p50": q(0.5), "p95": q(0.95), "max": xs[-1]}
+
+
+def _shrink_lists(env: dict[str, Any], full: Mapping[str, Any]) -> bool:
+    """Lists longer than 12 in data become {n, min, p05, p50, p95, max} (numbers) or keep 12 items (others)."""
+    data = env.get("data")
+    if not isinstance(data, dict):
+        return False
+    accuracy = full.get("accuracy") or {}
+    size = full.get("size_mm")
+    truncated = env.setdefault("truncated", {})
+    changed = False
+
+    def walk(container: dict[str, Any], prefix: str, unit: str | None) -> None:
+        nonlocal changed
+        from cad_for_ai.core.units import suffix_of
+
+        for key, value in list(container.items()):
+            path = f"{prefix}.{key}"
+            eff = suffix_of(key) or unit
+            if isinstance(value, list) and len(value) > LIST_LIMIT:
+                flat = [v for v in value if isinstance(v, (int, float)) and not isinstance(v, bool)]
+                if len(flat) == len(value):
+                    container[key] = round_value(key, _stats(flat), accuracy=accuracy, size_mm=size, unit=eff)
+                    truncated[path] = [0, len(value)]
+                else:
+                    container[key] = value[:LIST_LIMIT]
+                    truncated[path] = [LIST_LIMIT, len(value)]
+                changed = True
+            elif isinstance(value, dict) and set(value) == {"cols", "rows"} and len(value["rows"]) > LIST_LIMIT:
+                truncated[path] = [LIST_LIMIT, len(value["rows"])]
+                container[key] = {"cols": value["cols"], "rows": value["rows"][:LIST_LIMIT]}
+                changed = True
+            elif isinstance(value, dict):
+                walk(value, path, eff)
+
+    walk(data, "data", None)
+    if not truncated:
+        env.pop("truncated", None)
+    return changed
+
+
+def _fits(env: Mapping[str, Any], budget: int) -> bool:
+    return estimate_tokens(dumps(_ordered(env))) <= budget
+
+
+def _shrink_summary(env: dict[str, Any], budget: int) -> dict[str, Any]:
+    """detail=summary within its budget: failing check rows go first (they are not among the keys that are never
+    dropped: ok, op, id, summary, verdict, error, trust-critical warning codes, meta.cached)."""
+    checks = env.get("checks")
+    while isinstance(checks, dict) and checks["rows"] and not _fits(env, budget):
+        checks["rows"] = checks["rows"][:-1]
+        if not checks["rows"]:
+            env.pop("checks")
+            break
+    return env
+
+
+def _error_tokens(env: Mapping[str, Any]) -> int:
+    """The tokens of an error envelope without its candidate rows (the 120-token rule of 4.8 excludes them)."""
+    probe = dict(env)
+    error = env.get("error")
+    if isinstance(error, Mapping):
+        probe["error"] = {k: v for k, v in error.items() if k != "candidates"}
+    return estimate_tokens(dumps(_ordered(probe)))
+
+
+def _cut(text: str, keep: int) -> str:
+    return text if len(text) <= keep else text[: max(0, keep - 3)].rstrip() + "..."
+
+
+def _shrink_error(env: dict[str, Any], budget: int) -> dict[str, Any]:
+    """Keep an error envelope within `budget` tokens (candidate rows excluded). code, param, retry, did_you_mean,
+    log and candidates are always kept. In this order, until it fits: non-critical warnings go; the per-param
+    `allowed` entries of a multi-problem error go, largest first; a fix's trailing "(param, ...)" list goes (msg
+    names each param); the problems of a multi-problem msg beyond the first are counted ("+N more"); a long
+    `allowed` value list is cut (msg says how many more); then fix and msg are shortened, and `allowed` dropped."""
+    error = env.get("error")
+    if not isinstance(error, Mapping) or _error_tokens(env) <= budget:
+        return env
+    error = dict(error)
+    env["error"] = error
+
+    def fits() -> bool:
+        return _error_tokens(env) <= budget
+
+    warns = env.get("warn")
+    if isinstance(warns, list) and warns:
+        kept = [w for w in warns if _critical(w["code"] if isinstance(w, Mapping) else str(w))]
+        if kept:
+            env["warn"] = kept
+        else:
+            env.pop("warn")
+    allowed = error.get("allowed")
+    if isinstance(allowed, list) and allowed and all(isinstance(a, Mapping) for a in allowed):
+        entries = list(allowed)
+        while entries and not fits():
+            entries.remove(max(entries, key=lambda a: len(dumps(a))))
+            error["allowed"] = entries
+        if not entries:
+            error.pop("allowed", None)
+    fix = str(error.get("fix") or "")
+    if not fits() and fix.endswith(")") and " (" in fix:
+        error["fix"] = fix[: fix.rindex(" (")]
+    parts = str(error.get("msg") or "").split("; ")
+    shown = len(parts)
+    while shown > 1 and not fits():
+        shown -= 1
+        error["msg"] = "; ".join(parts[:shown]) + f"; +{len(parts) - shown} more"
+    allowed = error.get("allowed")
+    if isinstance(allowed, list) and len(allowed) > 4 and not all(isinstance(a, Mapping) for a in allowed):
+        total = len(allowed)
+        base = str(error.get("msg") or "")
+        while len(allowed) > 4 and not fits():
+            allowed = allowed[:-1]
+            error["allowed"] = allowed
+            error["msg"] = f"{base} ({total - len(allowed)} more allowed values: cadforai describe)"
+    for key, floor in (("fix", 40), ("msg", 30)):
+        text = str(error.get(key) or "")
+        while len(text) > floor and not fits():
+            text = _cut(text, max(floor, len(text) - 12))
+            error[key] = text
+    if not fits():
+        error.pop("allowed", None)
+    return env
+
+
+def _shrink(env: dict[str, Any], full: Mapping[str, Any], budget: int) -> dict[str, Any]:
+    if _fits(env, budget):
+        return env
+    findings = env.get("findings")
+    if isinstance(findings, dict):
+        for k in _FINDINGS_SHOWN[1:]:
+            if len(findings["top"]) > k:
+                findings["top"] = findings["top"][:k]
+                if _fits(env, budget):
+                    return env
+    if _shrink_lists(env, full) and _fits(env, budget):
+        return env
+    data = env.get("data")
+    if isinstance(data, dict):
+        more = env.setdefault("more", [])
+        for priority in (2, 1):
+            for key in reversed(list(data)):
+                if int(_metric_meta(full, key).get("priority", 1)) == priority:
+                    del data[key]
+                    more.append(f"data.{key}")
+                    if _fits(env, budget):
+                        return env
+        if not data:
+            env.pop("data", None)
+            # every metric moved: the one path "data" names them all, so a small budget never lists each of them
+            more[:] = ["data"] + [p for p in more if p != "data" and not p.startswith("data.")]
+    warns = env.get("warn")
+    if isinstance(warns, list):
+        env["warn"] = _limit_warnings(warns, _WARN_SHRUNK)
+    return env
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# since and fields
+
+
+def _leaves(value: Any, prefix: str, out: dict[str, Any]) -> None:
+    if isinstance(value, Mapping) and set(value) != {"cols", "rows"}:
+        for k, v in value.items():
+            _leaves(v, f"{prefix}.{k}", out)
+    else:
+        out[prefix] = value
+
+
+def _comparable(full: Mapping[str, Any]) -> dict[str, Any]:
+    env, _ = _assemble(full, "full")
+    leaves: dict[str, Any] = {}
+    _leaves(env.get("data", {}), "data", leaves)
+    if env.get("verdict") is not None:
+        leaves["verdict"] = env.get("verdict")
+    for c in full.get("checks") or ():
+        leaves[f"checks.{c.get('id')}"] = c.get("status")
+    return leaves
+
+
+def _changed(full: Mapping[str, Any], since: Mapping[str, Any]) -> dict[str, Any]:
+    new = _comparable(full)
+    old = _comparable(since)
+    changed: dict[str, Any] = {}
+    for path in list(old) + [p for p in new if p not in old]:
+        a, b = old.get(path), new.get(path)
+        if a != b:
+            changed[path] = [a, b]
+    return changed or {"unchanged": True}
+
+
+def _get_path(env: Mapping[str, Any], path: str) -> tuple[bool, Any]:
+    node: Any = env
+    for part in path.split("."):
+        if isinstance(node, Mapping) and part in node:
+            node = node[part]
+        else:
+            return False, None
+    return True, node
+
+
+def _set_path(out: dict[str, Any], path: str, value: Any) -> None:
+    parts = path.split(".")
+    node = out
+    for part in parts[:-1]:
+        node = node.setdefault(part, {})
+    node[parts[-1]] = value
+
+
+def _project(full: Mapping[str, Any], fields: Sequence[str]) -> dict[str, Any]:
+    env, _ = _assemble(full, "full")
+    out: dict[str, Any] = {"ok": env["ok"], "op": env["op"], "id": env["id"]}
+    picked: dict[str, Any] = {}
+    for path in fields:
+        path = path.strip()
+        if not path:
+            continue
+        found, value = _get_path(env, path)
+        if not found and "." in path and not path.startswith(("data.", "meta.")):
+            found, value = _get_path(env, "data." + path)
+            path = "data." + path if found else path
+        if not found and "." not in path and path not in ENVELOPE_KEYS:
+            found, value = _get_path(env, "data." + path)
+            path = "data." + path if found else path
+        if found:
+            _set_path(picked, path, value)
+    for key in ENVELOPE_KEYS:
+        if key in picked:
+            out[key] = picked[key]
+    codes = [w["code"] for w in _warnings(full) if _critical(w["code"])]
+    if codes:
+        out["warn"] = list(dict.fromkeys(codes))
+    error = _error(full)
+    if error:
+        out["error"] = error
+    if (full.get("meta") or {}).get("cached"):
+        out["meta"] = {"cached": True}
+    return _ordered(out)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# entry points
+
+
+def render_dict(
+    full: Mapping[str, Any],
+    *,
+    detail: Detail = "normal",
+    budget_tokens: int | None = None,
+    fields: Sequence[str] = (),
+    since: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """The rendered envelope as an ordered dict (what `render` serialises)."""
+    if detail not in ("summary", "normal", "full"):
+        detail = "normal"
+    error_budget = ERROR_BUDGET_TOKENS if budget_tokens is None else min(int(budget_tokens), ERROR_BUDGET_TOKENS)
+    if fields:
+        return _shrink_error(_project(full, fields), error_budget)
+    env, hidden = _assemble(full, detail)
+    if since is not None and env.get("ok"):
+        env.pop("data", None)
+        env.pop("checks", None)
+        env["changed"] = _changed(full, since)
+        hidden = []
+    if hidden:
+        env["more"] = list(hidden)
+    if detail == "normal":
+        budget = DEFAULT_BUDGET_TOKENS if budget_tokens is None else int(budget_tokens)
+        env = _shrink(env, full, budget)
+    elif detail == "full" and budget_tokens is not None:
+        env = _shrink(env, full, int(budget_tokens))
+    elif detail == "summary":
+        budget = SUMMARY_BUDGET_TOKENS if budget_tokens is None else int(budget_tokens)
+        env = _shrink_summary(env, budget)
+    if env.get("more") == []:
+        env.pop("more")
+    if detail != "full":
+        env = _shrink_error(env, error_budget)
+    return _ordered(env)
+
+
+def render(
+    full: Mapping[str, Any],
+    *,
+    detail: Detail = "normal",
+    budget_tokens: int | None = None,
+    fields: Sequence[str] = (),
+    since: Mapping[str, Any] | None = None,
+) -> str:
+    """Render a stored full-precision envelope (results/<fs id>.json) as one compact JSON line.
+
+    summary keeps ok, op, id, summary, verdict, failing check rows, error, trust-critical warning codes and
+    meta.cached; normal adds the rest within `budget_tokens` (default 600), shrinking in order: findings 5 -> 3 -> 1,
+    lists over 12 -> {n, min, p05, p50, p95, max}, priority 2 then 1 metrics -> `more`, non-critical warnings beyond
+    3 dropped. `since` (the earlier full envelope) replaces data and checks by `changed`; `fields` projects paths.
+    Error envelopes (summary and normal detail, and projections) stay within 120 tokens, candidate rows excluded.
+    meta.ms appears only at detail=full. Identical inputs give identical bytes excluding meta and volatile metrics.
+
+    Lists shortened to statistics keep their full values in results/<fs id>.json (`cadforai show r:ID
+    data.<key>`), and `truncated` names each shortened path with [shown, total].
+    """
+    return dumps(render_dict(full, detail=detail, budget_tokens=budget_tokens, fields=fields, since=since))
+
+
+def _text_value(value: Any) -> str:
+    if isinstance(value, str):
+        return value
+    return dumps(value)
+
+
+def render_text(full: Mapping[str, Any], *, detail: Detail = "normal") -> str:
+    """The --format text form: "PASS check.fdm r:91ab03c4 | <summary>", then "key value" lines per metric,
+    "check <id> <status> <value> <limit>", "finding <code> <sev> at x,y,z ref <ref>" and "warn <code>"."""
+    env = render_dict(full, detail=detail)
+    if not env.get("ok"):
+        head = "ERROR"
+    elif env.get("verdict"):
+        head = str(env["verdict"]).upper()
+    else:
+        head = "OK"
+    op_name = str(env.get("op", "")).split("@")[0]
+    first = f"{head} {op_name} {env.get('id', '')}".rstrip()
+    if env.get("summary"):
+        first += f" | {env['summary']}"
+    elif env.get("error"):
+        first += f" | {env['error'].get('code')} {env['error'].get('msg', '')}"
+    lines = [first]
+    error = env.get("error")
+    if error:
+        if env.get("summary"):
+            lines.append(f"error {error.get('code')} {error.get('msg', '')}")
+        if error.get("fix"):
+            lines.append(f"fix {error['fix']}")
+        for key in ("param", "did_you_mean", "allowed", "retry"):
+            if error.get(key):
+                lines.append(f"{key} {_text_value(error[key])}")
+    for key, value in (env.get("data") or {}).items():
+        lines.append(f"{key} {_text_value(value)}")
+    for path, change in (env.get("changed") or {}).items():
+        lines.append(f"changed {path} {_text_value(change)}")
+    checks = env.get("checks")
+    if checks:
+        for row in checks["rows"]:
+            cid, status, value, limit = row[0], row[1], row[2], row[3]
+            lines.append(f"check {cid} {status} {_text_value(value)} {_text_value(limit)}")
+    findings = env.get("findings")
+    if findings:
+        for f in findings["top"]:
+            line = f"finding {f.get('code')} {f.get('sev')}"
+            if f.get("at") is not None:
+                line += " at " + ",".join(_text_value(c) for c in f["at"])
+            if f.get("ref"):
+                line += f" ref {f['ref']}"
+            lines.append(line)
+    for key in ("models", "files"):
+        for role, ref in (env.get(key) or {}).items():
+            lines.append(f"{key[:-1]} {role} {ref}")
+    warns = env.get("warn") or []
+    for w in warns:
+        lines.append(f"warn {w['code'] if isinstance(w, Mapping) else w}")
+    if env.get("more"):
+        lines.append("more " + " ".join(env["more"]))
+    if (env.get("meta") or {}).get("cached"):
+        lines.append("cached true")
+    text = "\n".join(lines)
+    return text.encode("ascii", "replace").decode("ascii")

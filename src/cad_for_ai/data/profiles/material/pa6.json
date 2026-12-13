@@ -1,0 +1,23 @@
+{
+  "kind": "material",
+  "id": "pa6",
+  "inherits": null,
+  "source": "typical datasheet ranges for generic PA6, dry as moulded; moisture lowers stiffness and strength by up to half (material datasheet class), not a specific product",
+  "density_g_cm3": 1.13,
+  "e_mpa": 2800,
+  "poisson_ratio": 0.39,
+  "yield_mpa": 80,
+  "uts_mpa": 80,
+  "elongation_pct": 30,
+  "alpha_per_c": 8.5e-05,
+  "conductivity_w_per_m_k": 0.25,
+  "max_service_degc": 100,
+  "fdm": {
+    "e_z_ratio": 0.7,
+    "e_across_ratio": 0.9,
+    "bond_strength_ratio": 0.5,
+    "nozzle_degc": 255,
+    "bed_degc": 80
+  },
+  "uncertainty_ratio": 0.35
+}

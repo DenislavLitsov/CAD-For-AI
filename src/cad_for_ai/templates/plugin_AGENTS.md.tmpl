@@ -1,0 +1,21 @@
+# AGENTS.md for ${dist}
+
+This is a CAD_For_AI plugin. Its ops are named `${namespace}.<op>`${implements_note}.
+
+## Loop
+
+1. `pip install -e ".[test]"` once.
+2. Edit the op in `src/${package}/`; keep the unit suffix in every dimensional parameter and metric name
+   (`_mm`, `_deg`, `_mm2`, `_g`, ...).
+3. `cadforai describe <op>` shows the signature the registry built from the type hints.
+4. `cadforai plugin test ${plugin}` runs the contract kit and the tests; fix every problem it lists.
+5. Expected values in tests are closed forms with the formula in the docstring; tolerances come from the op's
+   declared accuracy.
+
+## Rules
+
+- Import plugin APIs from `cad_for_ai.plugin` only; import heavy libraries (scipy, shapely, trimesh, build123d,
+  ...) inside functions.
+- Ops never print: write nothing to stdout.
+- Raise `CadError(code, msg, fix)` with a registered code (`register_error("E_X_${PLUGIN}_...", ...)`).
+- Never put personal data, local paths or machine settings into the repository.

@@ -1,0 +1,27 @@
+{
+  "kind": "printer",
+  "id": "fdm_generic_0.6",
+  "inherits": "fdm_generic_0.4",
+  "source": "generic 0.6 mm nozzle FDM values: the 0.4 mm profile scaled by line width and layer height (public slicer default profile class), not a specific printer",
+  "nozzle_mm": 0.6,
+  "layer_mm": 0.3,
+  "first_layer_mm": 0.3,
+  "line_width_mm": {
+    "outer": 0.62,
+    "inner": 0.65,
+    "solid": 0.65
+  },
+  "top_layers": 3,
+  "bottom_layers": 3,
+  "min_wall_mm": 1.2,
+  "elephant_foot_mm": 0.2,
+  "fit": {
+    "sliding_mm": 0.3,
+    "running_mm": 0.35,
+    "press_mm": -0.05,
+    "snap_mm": 0.15,
+    "pip_radial_mm": 0.45,
+    "pip_face_mm": 0.55,
+    "pip_bridge_mm": 0.8
+  }
+}

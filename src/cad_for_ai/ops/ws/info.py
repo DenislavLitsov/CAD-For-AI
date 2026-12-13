@@ -1,0 +1,47 @@
+"""ws.info: the workspace in numbers: root, models, versions, stored results, cache size, running jobs."""
+
+from __future__ import annotations
+
+from cad_for_ai.core.ctx import Ctx
+from cad_for_ai.core.op import Example, Metric, op
+from cad_for_ai.core.result import Result
+
+
+@op(
+    "ws.info",
+    version="1.0.0",
+    returns={
+        "root": Metric("path", "the workspace root", priority=0, volatile=True),
+        "default": Metric("bool", "the per-user default workspace (the server started in a home or system folder)"),
+        "models": Metric("count", "model names", priority=0),
+        "versions": Metric("count", "stored model versions"),
+        "results": Metric("count", "stored results", volatile=True),
+        "cache_mb": Metric("mb", "size of .cadforai/", volatile=True),
+        "jobs_running": Metric("count", "jobs queued or running"),
+    },
+    cost="instant",
+    cacheable=False,
+    stability="stable",
+    keywords=("workspace", "project", "folder", "where", "storage", "disk", "jobs"),
+    validated_by=("tests/ops/ws/test_info.py::test_info_counts_models_and_versions",),
+    examples=[Example({})],
+)
+def info(ctx: Ctx) -> Result:
+    """Describe the workspace: root, models, versions, stored results, cache size, running jobs.
+
+    Notes:
+        A server started in a root, home or system folder works in the per-user default workspace.
+    """
+    report = ctx.workspace.info()
+    data = {
+        "root": report["root"],
+        "default": bool(report["default"]),
+        "models": int(report["models"]),
+        "versions": int(report["versions"]),
+        "results": int(report["results"]),
+        "cache_mb": float(report["cache_mb"]),
+        "jobs_running": int(report["jobs_running"]),
+    }
+    where = "per-user default workspace" if data["default"] else "workspace"
+    summary = f"{where}: {data['models']} models, {data['versions']} versions, {data['jobs_running']} jobs running"
+    return Result(data=data, summary=summary, method="workspace")

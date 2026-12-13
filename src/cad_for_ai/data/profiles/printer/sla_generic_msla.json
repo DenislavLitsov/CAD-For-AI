@@ -1,0 +1,27 @@
+{
+  "kind": "printer",
+  "id": "sla_generic_msla",
+  "process": "sla",
+  "inherits": null,
+  "source": "typical values of generic monochrome-LCD resin printers and public resin design guides (class), not a specific printer",
+  "bed_mm": [
+    130,
+    80,
+    160
+  ],
+  "layer_mm": 0.05,
+  "first_layer_mm": 0.05,
+  "pixel_um": 50,
+  "min_wall_mm": 0.5,
+  "min_hole_mm": 0.5,
+  "min_drain_hole_mm": 3.5,
+  "fit": {
+    "sliding_mm": 0.15,
+    "running_mm": 0.2,
+    "press_mm": -0.02,
+    "snap_mm": 0.05,
+    "pip_radial_mm": 0.3,
+    "pip_face_mm": 0.35,
+    "pip_bridge_mm": 0.5
+  }
+}

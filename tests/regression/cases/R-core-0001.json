@@ -1,0 +1,112 @@
+{
+  "cadforai": 1,
+  "cases": [
+    {
+      "id": "R-core-0001-cw",
+      "title": "a clockwise 10 x 10 outline keeps its area 100.000 (never the positive fill rule)",
+      "op": "sketch.polygon",
+      "with": {
+        "points_mm": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            10
+          ],
+          [
+            10,
+            10
+          ],
+          [
+            10,
+            0
+          ]
+        ]
+      },
+      "assert": [
+        "within(area_mm2, 100.0, 0.001)"
+      ],
+      "near_policy": "fail",
+      "source": "appendix A: a clockwise outline gave an empty solid; kernel.guards.section builds sections even-odd"
+    },
+    {
+      "id": "R-core-0001-ccw",
+      "title": "a counter-clockwise 10 x 10 outline has area 100.000",
+      "op": "sketch.polygon",
+      "with": {
+        "points_mm": [
+          [
+            0,
+            0
+          ],
+          [
+            10,
+            0
+          ],
+          [
+            10,
+            10
+          ],
+          [
+            0,
+            10
+          ]
+        ]
+      },
+      "assert": [
+        "within(area_mm2, 100.0, 0.001)"
+      ],
+      "near_policy": "fail",
+      "source": "appendix A: a clockwise outline gave an empty solid (reference orientation)"
+    },
+    {
+      "id": "R-core-0001-extrude",
+      "title": "a clockwise 10 x 10 outline extruded 10 mm gives 1000.000 mm3, not an empty solid",
+      "op": "design.run",
+      "with": {
+        "steps": {
+          "outline": {
+            "op": "sketch.polygon",
+            "with": {
+              "points_mm": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  10
+                ],
+                [
+                  10,
+                  10
+                ],
+                [
+                  10,
+                  0
+                ]
+              ]
+            }
+          },
+          "solid": {
+            "op": "mesh.extrude",
+            "with": {
+              "profile": "$outline",
+              "height_mm": 10
+            },
+            "assert": [
+              "within(volume_mm3, 1000.0, 0.001)"
+            ]
+          }
+        }
+      },
+      "assert": [
+        "verdict != 'fail'"
+      ],
+      "near_policy": "fail",
+      "source": "appendix A: a clockwise outline gave an empty solid"
+    }
+  ]
+}

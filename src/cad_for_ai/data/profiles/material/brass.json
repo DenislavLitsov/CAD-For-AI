@@ -1,0 +1,16 @@
+{
+  "kind": "material",
+  "id": "brass",
+  "inherits": null,
+  "source": "handbook typical values for free-cutting brass C36000, half hard (materials handbook class), not a specific supplier",
+  "density_g_cm3": 8.5,
+  "e_mpa": 97000,
+  "g_mpa": 37000,
+  "poisson_ratio": 0.31,
+  "yield_mpa": 310,
+  "uts_mpa": 385,
+  "elongation_pct": 25,
+  "alpha_per_c": 2.05e-05,
+  "conductivity_w_per_m_k": 115,
+  "uncertainty_ratio": 0.15
+}

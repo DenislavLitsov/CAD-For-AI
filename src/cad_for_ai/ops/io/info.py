@@ -1,0 +1,148 @@
+"""io.info: what a model file holds, from its header and a quick scan, without importing it (section 8.2).
+
+Per format: STL triangle count and binary/ascii; 3MF unit, build items, triangles and application; OBJ, PLY and OFF
+element counts; glTF meshes, triangles and version (metres); XYZ/PTS points; STEP schema, header unit, faces,
+entities and products (read from the text, no OCP); IGES unit and entities; BREP format version and faces; DXF
+version, $INSUNITS unit, entities and layers; SVG version, width unit, shapes and layers. Formats that plugins add
+without a header reader are read and summarised.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any, Literal
+
+from cad_for_ai.core.ctx import Ctx
+from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.op import Example, Metric, op
+from cad_for_ai.core.result import Result
+from cad_for_ai.core.types import FileIn
+from cad_for_ai.lib.formats import dxf, meshfmt, pointcloud, scad, step, svg, threemf  # noqa: F401 - readers
+
+__all__ = ["info"]
+
+_HEADERS: dict[str, Callable[[Path], dict[str, Any]]] = {
+    "stl": lambda p: meshfmt.info_mesh(p, "stl"),
+    "obj": lambda p: meshfmt.info_mesh(p, "obj"),
+    "ply": lambda p: meshfmt.info_mesh(p, "ply"),
+    "off": lambda p: meshfmt.info_mesh(p, "off"),
+    "glb": lambda p: meshfmt.info_mesh(p, "glb"),
+    "gltf": lambda p: meshfmt.info_mesh(p, "gltf"),
+    "3mf": threemf.info_3mf,
+    "xyz": pointcloud.info_points,
+    "pts": pointcloud.info_points,
+    "step": step.info_step,
+    "iges": step.info_iges,
+    "brep": step.info_brep,
+    "dxf": dxf.info_dxf,
+    "svg": svg.info_svg,
+    "scad": lambda p: {"units_declared": None},
+}
+
+
+def _by_reading(ctx: Ctx, spec: Any, path: Path) -> dict[str, Any]:
+    """A format without a header reader: read it and count what the model holds."""
+    model = spec.func(path, units=None, ctx=ctx)
+    stats = meshfmt.model_stats(model)
+    return {
+        "objects": 1,
+        "tris": stats.get("tris"),
+        "faces": stats.get("faces"),
+        "points": stats.get("points"),
+        "units_declared": None,
+    }
+
+
+@op(
+    "io.info",
+    version="1.0.0",
+    returns={
+        "format": Metric("str", "file format", priority=0),
+        "bytes": Metric("count", "file size"),
+        "units_declared": Metric("enum", "unit the file declares (null: unitless)", priority=0),
+        "objects": Metric("count", "objects, build items, meshes, products or layers"),
+        "tris": Metric("count", "triangles (mesh formats)"),
+        "faces": Metric("count", "faces (B-rep faces, polygon faces)"),
+        "entities": Metric("count", "entities (STEP records, DXF and SVG shapes, IGES directory entries)"),
+        "points": Metric("count", "points (point clouds, PLY without faces)"),
+        "version": Metric("str", "format version or variant (binary/ascii, schema, $ACADVER, application)"),
+    },
+    cost="fast",
+    stability="stable",
+    exclusive=[("path", "content")],
+    errors=("E_REF_NOT_FOUND", "E_PARAM_RANGE", "E_PARAM_MISSING", "E_TOO_LARGE", "E_MODEL_LOAD"),
+    keywords=("inspect", "header", "units", "file", "format", "triangles", "step", "stl", "3mf", "dxf"),
+    validated_by=(
+        "tests/ops/io/test_info.py::test_stl_counts",
+        "tests/ops/io/test_info.py::test_3mf_unit_and_objects",
+        "tests/ops/io/test_info.py::test_step_header",
+        "tests/ops/io/test_info.py::test_dxf_and_svg_entities",
+        "tests/ops/io/test_info.py::test_xyz_points",
+    ),
+    examples=[
+        Example(
+            {"content": "0 0 0\n10 0 0\n0 10 0\n0 0 10\n", "format": "xyz"},
+            expect={"points": (4, 0)},
+            note="an inline XYZ point cloud",
+        )
+    ],
+)
+def info(
+    ctx: Ctx,
+    path: FileIn | None = None,
+    content: str | None = None,
+    format: str | None = None,
+    encoding: Literal["text", "base64"] = "text",
+) -> Result:
+    """What a model file holds from its header and a quick scan: format, unit, counts.
+
+    Args:
+        path: the file.
+        content: inline file text, or base64 of a binary file (instead of path).
+        format: format name or extension when the extension does not say it.
+        encoding: text, or base64 for binary content.
+    """
+    if path is None and content is None:
+        raise CadError(
+            "E_PARAM_MISSING",
+            "io.info needs path= or content=",
+            "pass path=<file>, or content= with format=",
+            param="path",
+        )
+    if path is not None:
+        try:
+            file = Path(ctx.workspace.file_path(path))
+        except NotImplementedError:
+            file = Path(path)
+        if not file.is_file():
+            raise CadError(
+                "E_REF_NOT_FOUND",
+                f"no file {Path(path).as_posix()}",
+                "check the path (relative paths are read from the current directory or the workspace root)",
+                param="path",
+            )
+        spec = meshfmt.find_extension("reader", format, file)
+    else:
+        file, fmt_name = meshfmt.inline_file(ctx, str(content), encoding, format)
+        spec = meshfmt.find_extension("reader", fmt_name, None)
+    header = _HEADERS.get(spec.fmt)
+    try:
+        found = header(file) if header is not None else _by_reading(ctx, spec, file)
+    except CadError:
+        raise
+    except (OSError, ValueError, KeyError, IndexError) as exc:
+        raise CadError(
+            "E_MODEL_LOAD", f"cannot read the {spec.fmt} header of {file.name}: {exc}", "check the file"
+        ) from exc
+    data: dict[str, Any] = {"format": spec.fmt, "bytes": file.stat().st_size, **found}
+    data = {k: v for k, v in data.items() if v is not None}
+    parts = [f"{spec.fmt} {data['bytes']} bytes"]
+    if data.get("units_declared"):
+        parts.append(f"units {data['units_declared']}")
+    else:
+        parts.append("no units declared")
+    for key in ("objects", "tris", "faces", "entities", "points"):
+        if data.get(key):
+            parts.append(f"{data[key]} {key}")
+    return Result(data=data, method="exact_mesh", accuracy={"rel": 0.0}, summary=", ".join(parts))

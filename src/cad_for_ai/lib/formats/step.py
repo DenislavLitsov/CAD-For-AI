@@ -1,0 +1,1040 @@
+"""STEP, IGES and BREP files through OCP (section 8.2, [brep]; OCP is imported inside functions only).
+
+STEP: STEPCAFControl_Reader/Writer on an XCAF document. Face names travel as XCAF sub-shape names (written into the
+ADVANCED_FACE entity names with write.stepcaf.subshapes.name; read back with read.stepcaf.subshapes.name). On read,
+an XCAF name that parses as an entity name restores that name; any other name becomes a tag step_<name> (lowercase,
+characters outside [a-z0-9_] replaced by "_") on the face's import name; faces without a name are <feature>.f<k>.
+Units come from the file header (OCCT converts to mm; FileUnits names the header unit). One free shape gives a
+brep, an assembly (or several free shapes) an asm whose parts are the referred shapes placed by their locations.
+Colours of shapes and faces go to meta.colors.
+
+IGES: IGESControl_Reader (faces sewn into a solid when they close) and IGESControl_Writer (faces mode, unit from
+units=). BREP: BRepTools.Read_s and the canonical BREP text of the kernel; BREP has no units (mm assumed unless the
+sidecar or units= says otherwise).
+
+Every file gets a sidecar <file>.cadforai.json (units, the file's sha256 as digest, names, face fingerprints, tags,
+intents); a digest match restores tags and intents, a mismatch re-matches names by fingerprint (W_REF_UNSTABLE).
+OCCT's static parameters are process-wide: every read and write sets them under one lock and restores them.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+import threading
+from collections.abc import Mapping
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+
+from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.extensions import reader, writer
+from cad_for_ai.kernel.names import NameTable, is_name
+from cad_for_ai.lib.formats import sidecar
+
+if TYPE_CHECKING:
+    from cad_for_ai.core.ctx import Ctx
+    from cad_for_ai.kernel.brep import BrepModel
+    from cad_for_ai.kernel.model import Model
+
+__all__ = [
+    "STEP_UNITS",
+    "asm_compound",
+    "brep_stats",
+    "info_brep",
+    "info_iges",
+    "info_step",
+    "read_brep",
+    "read_iges",
+    "read_step",
+    "shell_surface",
+    "write_brep",
+    "write_iges",
+    "write_step",
+]
+
+_LOCK = threading.RLock()
+_INIT: dict[str, bool] = {}
+_LOAD_FIX = "check that the file is a complete STEP (ISO 10303-21), IGES or BREP file"
+# STEP header units (FileUnits names) -> our unit names
+STEP_UNITS: dict[str, str] = {
+    "millimetre": "mm",
+    "millimeter": "mm",
+    "mm": "mm",
+    "centimetre": "cm",
+    "centimeter": "cm",
+    "metre": "m",
+    "meter": "m",
+    "inch": "in",
+    "foot": "ft",
+    "micrometre": "um",
+    "micron": "um",
+}
+_STEP_WRITE_UNIT = {"mm": "MM", "cm": "CM", "m": "M", "in": "INCH", "ft": "FT", "um": "UM"}
+_IGES_WRITE_UNIT = {"mm": "MM", "cm": "CM", "m": "M", "in": "IN", "ft": "FT", "um": "UM"}
+_IGES_UNIT_FLAGS = {1: "in", 2: "mm", 4: "ft", 6: "m", 8: "um", 10: "cm"}
+_TAG_RE = re.compile(r"[^a-z0-9_]")
+
+
+def _require(ctx: Ctx | None) -> None:
+    if ctx is not None and hasattr(ctx, "require"):
+        try:
+            ctx.require("brep")
+            return
+        except NotImplementedError:
+            pass
+    import importlib.util
+
+    if importlib.util.find_spec("OCP") is None:
+        raise CadError(
+            "E_DEP_MISSING",
+            "STEP, IGES and BREP files need build123d/OCP (the brep extra)",
+            'pip install "cad-for-ai[brep]" (Python 3.11-3.14)',
+        )
+
+
+def _init(kind: str) -> None:
+    if _INIT.get(kind):
+        return
+    with _LOCK:
+        if kind == "step":
+            from OCP.STEPCAFControl import STEPCAFControl_Controller
+
+            STEPCAFControl_Controller.Init_s()
+        else:
+            from OCP.IGESControl import IGESControl_Controller
+
+            IGESControl_Controller.Init_s()
+        _INIT[kind] = True
+
+
+class _Statics:
+    """Set OCCT static parameters for one read or write and restore them afterwards (under _LOCK); OCCT's message
+    printers are silenced meanwhile."""
+
+    def __init__(self, values: Mapping[str, Any]) -> None:
+        self.values = dict(values)
+        self.saved: dict[str, tuple[bool, Any]] = {}
+
+    def __enter__(self) -> None:
+        from OCP.Interface import Interface_Static
+        from OCP.Message import Message, Message_Gravity
+
+        _LOCK.acquire()
+        # OCCT prints transfer statistics on file descriptor 1; ops never write to stdout (section 5.1)
+        self.printers = []
+        for printer in Message.DefaultMessenger_s().Printers():
+            self.printers.append((printer, printer.GetTraceLevel()))
+            printer.SetTraceLevel(Message_Gravity.Message_Fail)
+        for key, value in self.values.items():
+            if not Interface_Static.IsPresent_s(key):
+                continue
+            if isinstance(value, int):
+                self.saved[key] = (True, Interface_Static.IVal_s(key))
+                Interface_Static.SetIVal_s(key, value)
+            else:
+                self.saved[key] = (False, Interface_Static.CVal_s(key))
+                Interface_Static.SetCVal_s(key, str(value))
+
+    def __exit__(self, *exc: object) -> None:
+        from OCP.Interface import Interface_Static
+
+        try:
+            for key, (is_int, value) in self.saved.items():
+                if is_int:
+                    Interface_Static.SetIVal_s(key, int(value))
+                else:
+                    Interface_Static.SetCVal_s(key, str(value))
+            for printer, level in self.printers:
+                printer.SetTraceLevel(level)
+        finally:
+            _LOCK.release()
+
+
+# --- shapes, matrices, statistics ------------------------------------------------------------------------------------
+
+
+def _faces_of(shape: Any) -> Any:
+    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher as IndexedMap
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopExp import TopExp
+
+    fmap = IndexedMap()
+    TopExp.MapShapes_s(shape, TopAbs_FACE, fmap)
+    return fmap
+
+
+def _trsf_matrix(trsf: Any) -> np.ndarray:
+    m = np.eye(4)
+    for r in range(3):
+        for c in range(4):
+            m[r, c] = trsf.Value(r + 1, c + 1)
+    return m
+
+
+def _matrix_trsf(m4: np.ndarray) -> Any:
+    from OCP.gp import gp_Trsf
+
+    a = np.asarray(m4, dtype=np.float64)
+    t = gp_Trsf()
+    t.SetValues(*(float(a[r, c]) for r in range(3) for c in range(4)))
+    return t
+
+
+def _scaled(shape: Any, factor: float) -> Any:
+    if factor == 1.0:
+        return shape
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+    from OCP.gp import gp_Pnt, gp_Trsf
+
+    t = gp_Trsf()
+    t.SetScale(gp_Pnt(0, 0, 0), float(factor))
+    return BRepBuilderAPI_Transform(shape, t, True).Shape()
+
+
+def brep_stats(model: Model) -> dict[str, Any]:
+    """bodies (solids), faces, volume_mm3 (BRepGProp of solid()), watertight (valid closed solids) of a brep."""
+    from OCP.BRepCheck import BRepCheck_Analyzer
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+    from OCP.TopAbs import TopAbs_SOLID
+    from OCP.TopExp import TopExp_Explorer
+
+    shape = model.solid()  # type: ignore[attr-defined]
+    solids = 0
+    ex = TopExp_Explorer(shape, TopAbs_SOLID)
+    while ex.More():
+        solids += 1
+        ex.Next()
+    volume = None
+    if solids:
+        props = GProp_GProps()
+        BRepGProp.VolumeProperties_s(shape, props)
+        volume = float(props.Mass())
+    valid = bool(BRepCheck_Analyzer(shape).IsValid())
+    return {
+        "bodies": solids,
+        "faces": len(model.faces()),  # type: ignore[attr-defined]
+        "volume_mm3": volume,
+        "watertight": bool(solids > 0 and valid),
+    }
+
+
+def _model_from(shape: Any, names: Mapping[int, str], feature: str) -> BrepModel:
+    """A BrepModel whose faces carry `names` (face id -> name) and <feature>.f<k> elsewhere (k skips taken names)."""
+    from cad_for_ai.kernel.brep import BrepModel
+
+    model = BrepModel(shape=shape)
+    n = len(model.faces())
+    table: dict[int, str] = {}
+    taken = set(names.values())
+    k = 1
+    for i in range(n):
+        if i in names:
+            table[i] = names[i]
+            continue
+        while f"{feature}.f{k}" in taken:
+            k += 1
+        table[i] = f"{feature}.f{k}"
+        taken.add(table[i])
+        k += 1
+    return model.evolve(names=NameTable(table))  # type: ignore[return-value]
+
+
+def _tag_name(text: str) -> str:
+    base = _TAG_RE.sub("_", text.lower())
+    return ("step_" + base)[:64]
+
+
+def _brep_fingerprints(model: Model) -> list[dict[str, Any]]:
+    out = []
+    faces = model.faces()  # type: ignore[attr-defined]
+    for i in range(min(len(faces), sidecar.MAX_FINGERPRINTS)):
+        name = model.names.name(i)
+        if name is None:
+            continue
+        try:
+            out.append({"name": name, "fp": model.fingerprint(i).to_dict()})  # type: ignore[attr-defined]
+        except (CadError, ValueError):
+            continue
+    return out
+
+
+def _record(model: Model, path: Path, units: str) -> dict[str, Any]:
+    return {
+        "cadforai": sidecar.RECORD_VERSION,
+        "kind": model.kind,
+        "units": units,
+        "digest": sidecar.file_sha256(path),
+        "names": model.names.to_json(),
+        "faces": _brep_fingerprints(model) if model.kind == "brep" else [],
+        "tags": dict(sorted((str(k), str(v)) for k, v in model.tags.items())),
+        "intents": [i.to_dict() for i in model.intents],
+    }
+
+
+def _finish(
+    model: Model, path: Path, record: Mapping[str, Any] | None, *, how_names: str, feature: str, ctx: Ctx | None
+) -> tuple[Model, str]:
+    """Tags, intents and names from the sidecar record: digest match -> restored "sidecar"; mismatch -> faces without
+    a file name re-matched by fingerprint (W_REF_UNSTABLE)."""
+    if record is None:
+        return model, how_names
+    if record.get("digest") == sidecar.file_sha256(path):
+        how = "sidecar"
+        names = record.get("names")
+        if how_names == "none" and isinstance(names, dict) and model.kind == "brep":
+            try:
+                table = NameTable.from_json(names)
+                if len(table.items()) and max(i for i, _ in table.items()) < len(model.faces()):  # type: ignore[attr-defined]
+                    model = model.evolve(names=table)
+            except (CadError, ValueError, TypeError, KeyError):
+                pass
+    else:
+        how = how_names if how_names != "none" else "none"
+        if model.kind == "brep" and record.get("faces"):
+            model = _rematch_brep(model, record, feature=feature, ctx=ctx, name=sidecar.display_name(path))
+    tags, intents = sidecar.record_tags_intents(record)
+    if tags or intents:
+        model = sidecar.check_tags_intents(model.evolve(tags=tags, intents=intents), ctx)
+    return model, how
+
+
+def _rematch_brep(model: Model, record: Mapping[str, Any], *, feature: str, ctx: Ctx | None, name: str) -> Model:
+    from cad_for_ai.kernel import guards
+    from cad_for_ai.kernel.names import Fingerprint, rematch
+
+    have = set(model.names.names())
+    old = []
+    for row in record.get("faces") or ():
+        try:
+            if str(row["name"]) not in have:
+                old.append((str(row["name"]), Fingerprint.from_dict(row["fp"])))
+        except (KeyError, TypeError, ValueError):
+            continue
+    if not old:
+        return model
+    free = [
+        (i, model.fingerprint(i))  # type: ignore[attr-defined]
+        for i in range(len(model.faces()))  # type: ignore[attr-defined]
+        if (model.names.name(i) or "").startswith(f"{feature}.f")
+    ]
+    lo, hi = model.bbox()
+    matched = rematch(old, free, size_mm=math.dist(lo, hi) or 1.0)
+    table = {i: nm for i, nm in model.names.items()}
+    for nm, (ids, _c) in matched.items():
+        for i in ids:
+            table[i] = nm
+    lowest = min((c for _, c in matched.values()), default=1.0)
+    low = f" (lowest confidence {lowest:.3f})" if matched else ""
+    guards.warn(
+        "W_REF_UNSTABLE",
+        f"{name}: the file changed after it was written; {len(matched)} face names re-matched by fingerprint{low}, "
+        f"{len({n for n, _ in old}) - len(matched)} not re-matched",
+        ctx=ctx,
+        rebound=len(matched),
+    )
+    return model.evolve(names=NameTable(table))
+
+
+def _meta(fmt: str, path: Path, u: sidecar.Units, how: str, **extra: Any) -> dict[str, Any]:
+    return {
+        "format": fmt,
+        "source": sidecar.display_name(path),
+        "units_source": u.source,
+        "scale_applied": float(u.scale),
+        "restored": how,
+        **{k: v for k, v in extra.items() if v is not None},
+    }
+
+
+# --- STEP reading --------------------------------------------------------------------------------------------------------
+
+
+def _label_name(label: Any) -> str | None:
+    from OCP.TDataStd import TDataStd_Name
+
+    attr = TDataStd_Name()
+    if label.FindAttribute(TDataStd_Name.GetID_s(), attr):
+        text = attr.Get().ToExtString()
+        return str(text) if text else None
+    return None
+
+
+def _colour_hex(tool: Any, target: Any) -> str | None:
+    from OCP.Quantity import Quantity_Color
+    from OCP.XCAFDoc import XCAFDoc_ColorType
+
+    colour = Quantity_Color()
+    for kind in (XCAFDoc_ColorType.XCAFDoc_ColorSurf, XCAFDoc_ColorType.XCAFDoc_ColorGen):
+        try:
+            found = tool.GetColor(target, kind, colour)
+        except Exception:  # noqa: BLE001 - colours are optional metadata
+            found = False
+        if found:
+            vals = [colour.Red(), colour.Green(), colour.Blue()]
+            return "#" + "".join(f"{max(0, min(255, round(v * 255))):02X}" for v in vals)
+    return None
+
+
+def _named_shape(st: Any, ct: Any, label: Any, feature: str) -> tuple[BrepModel, int, dict[str, str], dict[str, str]]:
+    """(model, names restored, tags for foreign names, colours) of a simple shape label and its sub-shape labels."""
+    from OCP.collections import Sequence_TDF_Label
+
+    shape = st.GetShape_s(label)
+    fmap = _faces_of(shape)
+    names: dict[int, str] = {}
+    foreign: dict[int, str] = {}
+    colours: dict[int, str] = {}
+    subs = Sequence_TDF_Label()
+    st.GetSubShapes_s(label, subs)
+    for k in range(1, subs.Length() + 1):
+        sub = subs.Value(k)
+        sub_shape = st.GetShape_s(sub)
+        idx = fmap.FindIndex(sub_shape) - 1
+        if idx < 0:
+            continue
+        text = _label_name(sub)
+        if text:
+            if is_name(text):
+                names.setdefault(idx, text)
+            else:
+                foreign[idx] = text
+        hexcol = _colour_hex(ct, sub_shape)
+        if hexcol:
+            colours[idx] = hexcol
+    model = _model_from(shape, names, feature)
+    tags: dict[str, str] = {}
+    for idx, text in sorted(foreign.items()):
+        tag = _tag_name(text)
+        if tag not in tags:
+            tags[tag] = model.names.name(idx) or ""
+    face_colours = {model.names.name(i) or f"face:{i}": c for i, c in colours.items()}
+    whole = _colour_hex(ct, shape)
+    if whole:
+        face_colours["model"] = whole
+    return model, len(names), tags, face_colours
+
+
+def _step_unit(reader_: Any) -> str | None:
+    from OCP.collections import Sequence_TCollection_AsciiString
+
+    lengths = Sequence_TCollection_AsciiString()
+    angles = Sequence_TCollection_AsciiString()
+    solids = Sequence_TCollection_AsciiString()
+    try:
+        reader_.FileUnits(lengths, angles, solids)
+    except Exception:  # noqa: BLE001 - an unreadable header leaves the default
+        return None
+    for i in range(1, lengths.Length() + 1):
+        unit = STEP_UNITS.get(lengths.Value(i).ToCString().strip().lower())
+        if unit is not None:
+            return unit
+    return None
+
+
+@reader("step", exts=(".step", ".stp"), produces=("brep", "asm"), units="file")
+def read_step(path: Path, *, units: str | None = None, ctx: Ctx | None = None, **opts: Any) -> Model:
+    """STEP AP203/AP214/AP242 through STEPCAFControl_Reader: header units, XCAF face names (names or step_* tags),
+    colours, assemblies -> asm."""
+    _require(ctx)
+    from OCP.collections import Sequence_TDF_Label
+    from OCP.IFSelect import IFSelect_RetDone
+    from OCP.STEPCAFControl import STEPCAFControl_Reader
+    from OCP.TCollection import TCollection_ExtendedString
+    from OCP.TDocStd import TDocStd_Document
+    from OCP.XCAFDoc import XCAFDoc_DocumentTool
+
+    path = Path(path)
+    name = sidecar.display_name(path)
+    feature = sidecar.feature_of(opts)
+    _init("step")
+    with _Statics({"read.stepcaf.subshapes.name": 1, "xstep.cascade.unit": "MM"}):
+        rd = STEPCAFControl_Reader()
+        rd.SetNameMode(True)
+        rd.SetColorMode(True)
+        if rd.ReadFile(str(path)) != IFSelect_RetDone:
+            raise CadError("E_MODEL_LOAD", f"{name} is not a readable STEP file", _LOAD_FIX)
+        header_unit = _step_unit(rd.ChangeReader())
+        doc = TDocStd_Document(TCollection_ExtendedString("XmlOcaf"))
+        if not rd.Transfer(doc):
+            raise CadError("E_MODEL_LOAD", f"{name}: STEP transfer failed", _LOAD_FIX)
+    st = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
+    ct = XCAFDoc_DocumentTool.ColorTool_s(doc.Main())
+    free = Sequence_TDF_Label()
+    st.GetFreeShapes(free)
+    labels = [free.Value(i) for i in range(1, free.Length() + 1)]
+    if not labels:
+        raise CadError("E_MODEL_LOAD", f"{name} holds no shapes", _LOAD_FIX)
+    record = sidecar.read_record_file(path)
+    _record_dep(ctx, path)
+    u = sidecar.resolve_units(units, declared=header_unit or "mm", declared_source="step_header", ctx=ctx)
+    factor = u.scale / sidecar.UNIT_MM[header_unit or "mm"] if units else 1.0
+    as_kind = str(opts.get("as_kind", "auto"))
+    assembly = len(labels) > 1 or st.IsAssembly_s(labels[0])
+    if assembly and as_kind != "brep":
+        return _step_asm(st, ct, labels, path, u, factor, record, feature, ctx)
+    if assembly:
+        parts = _flatten_labels(st, ct, labels, np.eye(4), feature)
+        shape = asm_compound_shapes([(m.shape, place) for _n, m, place in parts])
+        model = _model_from(_scaled(shape, factor), {}, feature)
+        how = "none"
+        tags: dict[str, str] = {}
+        colours: dict[str, str] = {}
+    else:
+        model, restored, tags, colours = _named_shape(st, ct, labels[0], feature)
+        if factor != 1.0:
+            model = model.evolve(shape=_scaled(model.shape, factor))  # type: ignore[assignment]
+        how = "embedded" if restored else "none"
+        top_name = _label_name(labels[0])
+        if top_name:
+            colours = dict(colours)
+    meta = _meta("step", path, u, how, colors=colours or None, product=_label_name(labels[0]))
+    model = model.evolve(meta=meta, tags=tags, provenance=_provenance("step", u, path))  # type: ignore[assignment]
+    model, how = _finish(model, path, record, how_names=how, feature=feature, ctx=ctx)
+    return model.evolve(meta={**meta, "restored": how})
+
+
+def _provenance(fmt: str, u: sidecar.Units, path: Path) -> Any:
+    from cad_for_ai.lib.formats.meshfmt import provenance
+
+    return provenance(fmt, u)
+
+
+def _record_dep(ctx: Ctx | None, path: Path) -> None:
+    from cad_for_ai.lib.formats.meshfmt import _record_dep as dep
+
+    dep(ctx, path)
+
+
+def _flatten_labels(
+    st: Any, ct: Any, labels: list[Any], m4: np.ndarray, feature: str, depth: int = 0
+) -> list[tuple[str, BrepModel, np.ndarray]]:
+    """(part name, model of the referred shape, placement) of every simple shape under the labels."""
+    if depth > 32:
+        raise CadError("E_MODEL_LOAD", "STEP assembly nests deeper than 32 levels", _LOAD_FIX)
+    from OCP.collections import Sequence_TDF_Label
+    from OCP.TDF import TDF_Label
+
+    out: list[tuple[str, BrepModel, np.ndarray]] = []
+    for label in labels:
+        place = m4
+        target = label
+        if st.IsReference_s(label):
+            ref = TDF_Label()
+            st.GetReferredShape_s(label, ref)
+            place = m4 @ _trsf_matrix(st.GetLocation_s(label).Transformation())
+            target = ref
+        if st.IsAssembly_s(target):
+            comps = Sequence_TDF_Label()
+            st.GetComponents_s(target, comps, False)
+            out.extend(
+                _flatten_labels(
+                    st, ct, [comps.Value(i) for i in range(1, comps.Length() + 1)], place, feature, depth + 1
+                )
+            )
+            continue
+        model, _n, _tags, _col = _named_shape(st, ct, target, feature)
+        instance = _label_name(label) if target is not label else None
+        pname = instance or _label_name(target) or "part"
+        out.append((pname, model, place))
+    return out
+
+
+def _step_asm(
+    st: Any,
+    ct: Any,
+    labels: list[Any],
+    path: Path,
+    u: sidecar.Units,
+    factor: float,
+    record: Mapping[str, Any] | None,
+    feature: str,
+    ctx: Ctx | None,
+) -> Model:
+    from cad_for_ai.kernel.asm import AsmModel, PartRef
+
+    ws = sidecar.workspace_of(ctx)
+    flat = _flatten_labels(st, ct, labels, np.eye(4), feature)
+    taken: set[str] = set()
+    parts: dict[str, PartRef] = {}
+    placements: dict[str, np.ndarray] = {}
+    models: dict[str, Model] = {}
+    named = 0
+    for pname, model, place in flat:
+        part = _part_name(pname, taken)
+        if factor != 1.0:
+            model = model.evolve(shape=_scaled(model.shape, factor))  # type: ignore[assignment]
+            place = np.array(place)
+            place[:3, 3] *= factor
+        named += sum(1 for _, nm in model.names.items() if not nm.startswith(f"{feature}.f"))
+        model = model.evolve(meta=_meta("step", path, u, "embedded" if named else "none"))  # type: ignore[assignment]
+        h = model.version_hash()
+        if ws is not None:
+            ws.store_object(model)
+        parts[part] = PartRef(hash=h, source=part)
+        placements[part] = place
+        models[part] = model
+    meta = _meta("step", path, u, "embedded" if named else "none")
+    asm = AsmModel(parts=parts, placements=placements, meta=meta, provenance=_provenance("step", u, path))
+    asm.with_parts(models)
+    out, how = _finish(asm, path, record, how_names=meta["restored"], feature=feature, ctx=ctx)
+    return out.evolve(meta={**meta, "restored": how})
+
+
+def _part_name(text: str, taken: set[str]) -> str:
+    base = re.sub(r"[^a-z0-9_]", "_", str(text).lower()).strip("_") or "part"
+    if not base[0].isalpha():
+        base = "p" + base
+    base = base[:48]
+    name, k = base, 2
+    while name in taken:
+        name = f"{base}_{k}"
+        k += 1
+    taken.add(name)
+    return name
+
+
+def asm_compound_shapes(placed: list[tuple[Any, np.ndarray]]) -> Any:
+    """A compound of shapes moved by 4x4 placements."""
+    from OCP.BRep import BRep_Builder
+    from OCP.TopLoc import TopLoc_Location
+    from OCP.TopoDS import TopoDS_Compound
+
+    builder = BRep_Builder()
+    comp = TopoDS_Compound()
+    builder.MakeCompound(comp)
+    for shape, m4 in placed:
+        if np.allclose(m4, np.eye(4)):
+            builder.Add(comp, shape)
+        else:
+            builder.Add(comp, shape.Moved(TopLoc_Location(_matrix_trsf(m4))))
+    return comp
+
+
+def asm_compound(asm: Model) -> BrepModel:
+    """An assembly of B-rep parts as one brep (a compound of the parts at their home placements; names kept per part
+    where they do not collide)."""
+    placed = asm.pose({})  # type: ignore[attr-defined]
+    shapes = []
+    for part in sorted(asm.parts):  # type: ignore[attr-defined]
+        sub = asm.part_model(part)  # type: ignore[attr-defined]
+        if sub.kind != "brep":
+            raise CadError(
+                "E_KERNEL_MISMATCH",
+                f"part {part} is a {sub.kind}; only B-rep parts make a brep",
+                "read the assembly as_kind=mesh, or as_kind=asm",
+            )
+        shapes.append((sub.solid(), placed[part]))  # type: ignore[attr-defined]
+    model = _model_from(asm_compound_shapes(shapes), {}, "import")
+    return model.evolve(meta=dict(asm.meta), provenance=asm.provenance)  # type: ignore[return-value]
+
+
+# --- STEP writing --------------------------------------------------------------------------------------------------------
+
+
+def _shape_for(model: Model, sheet: str) -> Any:
+    if model.kind != "brep":
+        raise CadError(
+            "E_KERNEL_MISMATCH",
+            f"STEP, IGES and BREP files hold B-reps, not a {model.kind} (meshes never become B-reps implicitly)",
+            "convert it first: model.convert to=brep method=faceted, or write a mesh format (STL, 3MF)",
+        )
+    return model.shape if sheet == "shell" else model.solid()  # type: ignore[attr-defined]
+
+
+def _add_named(st: Any, shape: Any, model: Model, name: str) -> Any:
+    """An XCAF label for `shape` with sub-shape labels carrying the face names of `model` (faces of solid() that are
+    the model's own faces; a thickened sheet's new faces keep no name)."""
+    from OCP.TCollection import TCollection_ExtendedString
+    from OCP.TDataStd import TDataStd_Name
+
+    label = st.AddShape(shape, False, False)
+    TDataStd_Name.Set_s(label, TCollection_ExtendedString(name))
+    fmap = _faces_of(shape)
+    own = _faces_of(model.shape)  # type: ignore[attr-defined]
+    for i in range(1, fmap.Extent() + 1):
+        face = fmap.FindKey(i)
+        j = own.FindIndex(face) - 1
+        nm = model.names.name(j) if j >= 0 else None
+        if nm is None:
+            continue
+        sub = st.AddSubShape(label, face)
+        if not sub.IsNull():
+            TDataStd_Name.Set_s(sub, TCollection_ExtendedString(nm))
+    return label
+
+
+@writer("step", exts=(".step", ".stp"), accepts=("brep", "asm"))
+def write_step(
+    model: Model,
+    path: Path,
+    *,
+    units: str = "mm",
+    tol_mm: float = 0.01,
+    angle_deg: float = 2.0,
+    ctx: Ctx | None = None,
+    **opts: Any,
+) -> dict[str, Any]:
+    """STEP AP214 through STEPCAFControl_Writer with face names as XCAF sub-shape names, the header unit from units=,
+    assemblies of B-rep parts as STEP assemblies; a sidecar with tags and intents."""
+    _require(ctx)
+    from OCP.IFSelect import IFSelect_RetDone
+    from OCP.STEPCAFControl import STEPCAFControl_Writer
+    from OCP.STEPControl import STEPControl_AsIs
+    from OCP.TCollection import TCollection_ExtendedString
+    from OCP.TDataStd import TDataStd_Name
+    from OCP.TDocStd import TDocStd_Document
+    from OCP.TopLoc import TopLoc_Location
+    from OCP.XCAFDoc import XCAFDoc_DocumentTool
+
+    path = Path(path)
+    sheet = str(opts.get("sheet", "solid"))
+    doc = TDocStd_Document(TCollection_ExtendedString("XmlOcaf"))
+    st = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
+    faces = 0
+    if model.kind == "asm":
+        asm_label = st.NewShape()
+        TDataStd_Name.Set_s(asm_label, TCollection_ExtendedString(str(model.meta.get("name") or path.stem)))
+        placed = model.pose({})  # type: ignore[attr-defined]
+        prototypes: dict[str, Any] = {}  # one prototype label per part model (instances share it)
+        for part in sorted(model.parts):  # type: ignore[attr-defined]
+            sub = model.part_model(part)  # type: ignore[attr-defined]
+            shape = _shape_for(sub, sheet)
+            key = sub.version_hash()
+            if key not in prototypes:
+                prototypes[key] = _add_named(st, shape, sub, part)
+            faces += _faces_of(shape).Extent()
+            comp = st.AddComponent(asm_label, prototypes[key], TopLoc_Location(_matrix_trsf(placed[part])))
+            if not comp.IsNull():
+                TDataStd_Name.Set_s(comp, TCollection_ExtendedString(part))
+        st.UpdateAssemblies()
+    else:
+        shape = _shape_for(model, sheet)
+        _add_named(st, shape, model, str(model.meta.get("name") or path.stem))
+        faces = _faces_of(shape).Extent()
+    _init("step")
+    statics = {
+        "write.step.unit": _STEP_WRITE_UNIT[units],
+        "write.stepcaf.subshapes.name": 1,
+        "write.step.schema": "AP214IS",
+    }
+    with _Statics(statics):
+        wr = STEPCAFControl_Writer()
+        wr.SetNameMode(True)
+        wr.SetColorMode(True)
+        if not wr.Transfer(doc, STEPControl_AsIs):
+            raise CadError("E_GEOM_OP_FAILED", "STEP transfer failed", "check the model with model.info")
+        if wr.Write(str(path)) != IFSelect_RetDone:
+            raise CadError("E_MODEL_LOAD", f"cannot write {path.name}", "check that the folder is writable")
+    text = path.read_bytes()
+    side = None
+    if bool(opts.get("sidecar", True)):
+        side = sidecar.write_record_file(path, _record(model, path, units))
+    return {"bytes": len(text), "faces": int(faces), "entities": text.count(b"\n#"), "sidecar": side}
+
+
+def info_step(path: Path) -> dict[str, Any]:
+    """io.info of a STEP file from its text (no OCP): schema, header unit, faces (ADVANCED_FACE), entities, roots."""
+    head = Path(path).read_bytes()
+    text = head.decode("latin-1")
+    schema = re.search(r"FILE_SCHEMA\s*\(\s*\(\s*'([^']+)'", text)
+    unit = None
+    for m in re.finditer(r"SI_UNIT\s*\(\s*\.(\w+)\.\s*,\s*\.METRE\.\s*\)", text):
+        unit = {"MILLI": "mm", "CENTI": "cm", "MICRO": "um"}.get(m.group(1), unit)
+    if re.search(r"SI_UNIT\s*\(\s*\$\s*,\s*\.METRE\.\s*\)", text):
+        unit = unit or "m"
+    conv = re.search(r"CONVERSION_BASED_UNIT\s*\(\s*'([^']+)'", text)
+    if conv and STEP_UNITS.get(conv.group(1).strip().lower()) in ("in", "ft"):
+        unit = STEP_UNITS[conv.group(1).strip().lower()]
+    return {
+        "units_declared": unit,
+        "faces": len(re.findall(r"=\s*ADVANCED_FACE\s*\(", text)),
+        "entities": len(re.findall(r"^#\d+\s*=", text, re.MULTILINE)),
+        "objects": len(re.findall(r"=\s*PRODUCT\s*\(", text)),
+        "version": schema.group(1) if schema else None,
+    }
+
+
+# --- IGES ----------------------------------------------------------------------------------------------------------------
+
+
+def _sew_solid(shape: Any) -> Any:
+    """Faces sewn into closed solids where they close (IGES faces mode), else the sewn shape."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid, BRepBuilderAPI_Sewing
+    from OCP.TopAbs import TopAbs_SHELL, TopAbs_SOLID
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+
+    if TopExp_Explorer(shape, TopAbs_SOLID).More():
+        return shape
+    sew = BRepBuilderAPI_Sewing(1e-6)
+    sew.Add(shape)
+    sew.Perform()
+    sewn = sew.SewedShape()
+    ex = TopExp_Explorer(sewn, TopAbs_SHELL)
+    shells = []
+    while ex.More():
+        shells.append(TopoDS.Shell(ex.Current()))
+        ex.Next()
+    if not shells:
+        return sewn
+    try:
+        mk = BRepBuilderAPI_MakeSolid()
+        for sh in shells:
+            if not sh.Closed():
+                return sewn
+            mk.Add(sh)
+        solid = mk.Solid()
+    except Exception:  # noqa: BLE001 - an open shell stays a shell
+        return sewn
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+
+    props = GProp_GProps()
+    BRepGProp.VolumeProperties_s(solid, props)
+    if props.Mass() < 0:
+        solid.Reverse()
+    return solid
+
+
+def _iges_unit(path: Path) -> str | None:
+    """The unit flag of an IGES global section (parameter 14), None when unreadable."""
+    try:
+        lines = Path(path).read_text(encoding="latin-1").splitlines()
+    except OSError:
+        return None
+    glob = "".join(line[:72] for line in lines if len(line) >= 73 and line[72] == "G")
+    if not glob:
+        return None
+    delim = glob[2] if glob.startswith("1H") and len(glob) > 2 else ","
+    fields, buf, i = [], "", 0
+    while i < len(glob):
+        m = re.match(r"(\d+)H", glob[i:])
+        if m and (buf == ""):
+            n = int(m.group(1))
+            start = i + len(m.group(0))
+            buf = glob[start : start + n]
+            i = start + n
+            continue
+        ch = glob[i]
+        if ch in (delim, ";"):
+            fields.append(buf)
+            buf = ""
+        else:
+            buf += ch
+        i += 1
+    try:
+        return _IGES_UNIT_FLAGS.get(int(fields[13]))
+    except (IndexError, ValueError):
+        return None
+
+
+@reader("iges", exts=(".iges", ".igs"), produces=("brep",), units="file")
+def read_iges(path: Path, *, units: str | None = None, ctx: Ctx | None = None, **opts: Any) -> Model:
+    """IGES through IGESControl_Reader (OCCT converts the global-section unit to mm); faces sewn into solids."""
+    _require(ctx)
+    from OCP.IFSelect import IFSelect_RetDone
+    from OCP.IGESControl import IGESControl_Reader
+
+    path = Path(path)
+    name = sidecar.display_name(path)
+    feature = sidecar.feature_of(opts)
+    _init("iges")
+    with _Statics({"xstep.cascade.unit": "MM"}):
+        rd = IGESControl_Reader()
+        if rd.ReadFile(str(path)) != IFSelect_RetDone:
+            raise CadError("E_MODEL_LOAD", f"{name} is not a readable IGES file", _LOAD_FIX)
+        rd.TransferRoots()
+        shape = rd.OneShape()
+    if shape is None or shape.IsNull():
+        raise CadError("E_MODEL_LOAD", f"{name} holds no shapes", _LOAD_FIX)
+    header_unit = _iges_unit(path) or "mm"
+    record = sidecar.read_record_file(path)
+    _record_dep(ctx, path)
+    u = sidecar.resolve_units(units, declared=header_unit, declared_source="iges_header", ctx=ctx)
+    factor = u.scale / sidecar.UNIT_MM[header_unit] if units else 1.0
+    model = _model_from(_scaled(_sew_solid(shape), factor), {}, feature)
+    meta = _meta("iges", path, u, "none")
+    model = model.evolve(meta=meta, provenance=_provenance("iges", u, path))  # type: ignore[assignment]
+    out, how = _finish(model, path, record, how_names="none", feature=feature, ctx=ctx)
+    return out.evolve(meta={**meta, "restored": how})
+
+
+@writer("iges", exts=(".iges", ".igs"), accepts=("brep",))
+def write_iges(
+    model: Model,
+    path: Path,
+    *,
+    units: str = "mm",
+    tol_mm: float = 0.01,
+    angle_deg: float = 2.0,
+    ctx: Ctx | None = None,
+    **opts: Any,
+) -> dict[str, Any]:
+    """IGES 5.3 through IGESControl_Writer (faces mode, unit from units=); names, tags and intents in the sidecar."""
+    _require(ctx)
+    from OCP.IGESControl import IGESControl_Writer
+
+    path = Path(path)
+    shape = _shape_for(model, str(opts.get("sheet", "solid")))
+    _init("iges")
+    with _Statics({"write.iges.brep.mode": 0}):
+        wr = IGESControl_Writer(_IGES_WRITE_UNIT[units], 0)
+        wr.AddShape(shape)
+        wr.ComputeModel()
+        if not wr.Write(str(path)):
+            raise CadError("E_MODEL_LOAD", f"cannot write {path.name}", "check that the folder is writable")
+    side = None
+    if bool(opts.get("sidecar", True)):
+        side = sidecar.write_record_file(path, _record(model, path, units))
+    return {"bytes": path.stat().st_size, "faces": _faces_of(shape).Extent(), "sidecar": side}
+
+
+# --- BREP ------------------------------------------------------------------------------------------------------------
+
+
+@reader("brep", exts=(".brep", ".brp"), produces=("brep",), units="none")
+def read_brep(path: Path, *, units: str | None = None, ctx: Ctx | None = None, **opts: Any) -> Model:
+    """OCCT BREP text through BRepTools.Read_s; no units in the format (mm assumed with W_UNITS_ASSUMED unless the
+    sidecar or units= names them)."""
+    _require(ctx)
+    import io
+
+    from OCP.BRep import BRep_Builder
+    from OCP.BRepTools import BRepTools
+    from OCP.TopoDS import TopoDS_Shape
+
+    path = Path(path)
+    name = sidecar.display_name(path)
+    feature = sidecar.feature_of(opts)
+    shape = TopoDS_Shape()
+    try:
+        BRepTools.Read_s(shape, io.BytesIO(path.read_bytes()), BRep_Builder())
+    except Exception as exc:
+        raise CadError("E_MODEL_LOAD", f"{name} is not a readable BREP file ({exc})", _LOAD_FIX) from exc
+    if shape.IsNull():
+        raise CadError("E_MODEL_LOAD", f"{name} holds no shape", _LOAD_FIX)
+    record = sidecar.read_record_file(path)
+    _record_dep(ctx, path)
+    u = sidecar.resolve_units(units, record=record, ctx=ctx)
+    sidecar.warn_assumed(ctx, name, u)
+    model = _model_from(_scaled(shape, u.scale), {}, feature)
+    meta = _meta("brep", path, u, "none")
+    model = model.evolve(meta=meta, provenance=_provenance("brep", u, path))  # type: ignore[assignment]
+    out, how = _finish(model, path, record, how_names="none", feature=feature, ctx=ctx)
+    return out.evolve(meta={**meta, "restored": how})
+
+
+@writer("brep", exts=(".brep", ".brp"), accepts=("brep",))
+def write_brep(
+    model: Model,
+    path: Path,
+    *,
+    units: str = "mm",
+    tol_mm: float = 0.01,
+    angle_deg: float = 2.0,
+    ctx: Ctx | None = None,
+    **opts: Any,
+) -> dict[str, Any]:
+    """The canonical OCCT BREP text (no triangulation, fixed format version) and a sidecar with units and names."""
+    _require(ctx)
+    from cad_for_ai.kernel.brep import BrepModel
+    from cad_for_ai.kernel.model import atomic_write_bytes
+
+    path = Path(path)
+    shape = _shape_for(model, str(opts.get("sheet", "solid")))
+    shape = _scaled(shape, 1.0 / sidecar.UNIT_MM[units])
+    data = BrepModel(shape=shape).brep_bytes()
+    atomic_write_bytes(path, data)
+    side = None
+    if bool(opts.get("sidecar", True)):
+        side = sidecar.write_record_file(path, _record(model, path, units))
+    return {"bytes": len(data), "faces": _faces_of(shape).Extent(), "sidecar": side}
+
+
+def info_iges(path: Path) -> dict[str, Any]:
+    """io.info of an IGES file from its text: global-section unit, directory entries (entities), version."""
+    lines = Path(path).read_text(encoding="latin-1").splitlines()
+    directory = sum(1 for line in lines if len(line) >= 73 and line[72] == "D")
+    return {"units_declared": _iges_unit(Path(path)), "entities": directory // 2, "version": "IGES"}
+
+
+def info_brep(path: Path) -> dict[str, Any]:
+    """io.info of an OCCT BREP file: the format line and the face count (OCP when importable)."""
+    head = Path(path).read_bytes()[:256].decode("latin-1")
+    version = re.search(r"CASCADE Topology V(\d+)", head)
+    faces = None
+    try:
+        import io as _io
+
+        from OCP.BRep import BRep_Builder
+        from OCP.BRepTools import BRepTools
+        from OCP.TopoDS import TopoDS_Shape
+
+        shape = TopoDS_Shape()
+        BRepTools.Read_s(shape, _io.BytesIO(Path(path).read_bytes()), BRep_Builder())
+        faces = _faces_of(shape).Extent()
+    except Exception:  # noqa: BLE001 - io.info works without OCP (no face count then)
+        faces = None
+    return {
+        "units_declared": None,
+        "faces": faces,
+        "objects": 1,
+        "version": f"V{version.group(1)}" if version else None,
+    }
+
+
+def shell_surface(model: Model, tol_mm: float, angle_deg: float) -> Model:
+    """The zero-thickness reference shell of a sheet-metal B-rep (or any open B-rep) as a SurfaceModel: triangles of
+    BRepMesh_IncrementalMesh on a copy, labelled by face (names kept)."""
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.TopAbs import TopAbs_REVERSED
+    from OCP.TopLoc import TopLoc_Location
+    from OCP.TopoDS import TopoDS
+
+    from cad_for_ai.kernel.surface import SurfaceModel
+
+    shape = model.shape  # type: ignore[attr-defined]
+    copier = BRepBuilderAPI_Copy(shape, True, False)
+    copy = copier.Shape()
+    BRepMesh_IncrementalMesh(copy, float(tol_mm), False, math.radians(float(angle_deg)), False)
+    own = _faces_of(shape)
+    copies = _faces_of(copy)
+    pts_all, tri_all, lab_all = [], [], []
+    offset = 0
+    for i in range(1, own.Extent() + 1):
+        face = TopoDS.Face(copier.ModifiedShape(own.FindKey(i)))
+        if copies.FindIndex(face) <= 0:
+            continue
+        loc = TopLoc_Location()
+        tri = BRep_Tool.Triangulation_s(face, loc)
+        if tri is None or tri.NbTriangles() == 0:
+            continue
+        pts = np.array([[tri.Node(j).X(), tri.Node(j).Y(), tri.Node(j).Z()] for j in range(1, tri.NbNodes() + 1)])
+        if not loc.IsIdentity():
+            pts = pts @ _trsf_matrix(loc.Transformation())[:3, :3].T + _trsf_matrix(loc.Transformation())[:3, 3]
+        tris = np.array([tri.Triangle(j).Get() for j in range(1, tri.NbTriangles() + 1)], dtype=np.int64) - 1
+        if face.Orientation() == TopAbs_REVERSED:
+            tris = tris[:, [0, 2, 1]]
+        pts_all.append(pts)
+        tri_all.append(tris + offset)
+        lab_all.append(np.full(len(tris), i, dtype=np.uint32))
+        offset += len(pts)
+    if not tri_all:
+        raise CadError("E_GEOM_EMPTY", "the shell tessellated to no triangles", "check the model with model.info")
+    verts, inv = np.unique(np.vstack(pts_all), axis=0, return_inverse=True)
+    tris = inv.reshape(-1)[np.vstack(tri_all)]
+    names = NameTable({i + 1: n for i, n in model.names.items()})
+    return SurfaceModel(
+        verts=verts,
+        tris=tris.astype(np.uint32),
+        labels=np.concatenate(lab_all),
+        names=names,
+        tags=model.tags,
+        intents=model.intents,
+        meta={k: v for k, v in model.meta.items() if k != "sheet"},
+    )

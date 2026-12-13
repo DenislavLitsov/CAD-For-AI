@@ -1,0 +1,15 @@
+"""Tests of ${op_name} and its ToolAdapter (generated; the plugin loader skips test_*.py files)."""
+
+from __future__ import annotations
+
+from cad_for_ai.testing import approx, call
+
+
+def test_sum_through_the_program() -> None:
+    """The program adds 1 + 2 + 3.5 = 6.5."""
+    assert call("${op_name}", values=[1.0, 2.0, 3.5]).data["total"] == approx(6.5)
+
+
+def test_empty_list() -> None:
+    """An empty list sums to 0."""
+    assert call("${op_name}", values=[]).data["total"] == approx(0.0, abs=1e-12)

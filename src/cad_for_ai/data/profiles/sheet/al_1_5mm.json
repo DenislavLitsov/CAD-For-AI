@@ -1,0 +1,17 @@
+{
+  "kind": "sheet",
+  "id": "al_1_5mm",
+  "inherits": null,
+  "source": "DIN 6935 bend correction k = 0.65 + 0.5 lg(r/s) at r = s (K-factor = k/2 = 0.325) and generic sheet-metal design-guide minimums (flange 4t, hole to bend 2.5t + r, hole to edge 2t, hole diameter t, relief t wide and r + t deep), not a specific shop",
+  "thickness_mm": 1.5,
+  "bend_radius_mm": 1.5,
+  "k_factor": 0.325,
+  "material": "material:al5052",
+  "surface": "inside",
+  "min_flange_mm": 6.0,
+  "min_hole_to_bend_mm": 5.25,
+  "min_hole_to_edge_mm": 3.0,
+  "min_hole_d_mm": 1.5,
+  "relief_width_mm": 1.5,
+  "relief_depth_mm": 3.0
+}

@@ -1,0 +1,73 @@
+[build-system]
+requires = ["hatchling>=1.27", "hatch-vcs>=0.4"]
+build-backend = "hatchling.build"
+
+[project]
+name = "cad-for-ai"
+dynamic = ["version"]
+description = "CAD toolkit and MCP server for AI agents: parametric modeling, exact measurements, manufacturing checks, slicing and FEA as JSON."
+# readme = "README.md"   restored when README.md lands (WP-docs): hatchling refuses to build with a missing readme file
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.10"
+authors = [{ name = "CAD_For_AI contributors" }]
+keywords = ["cad", "3d-modeling", "text-to-cad", "code-cad", "parametric-cad", "b-rep", "opencascade", "build123d",
+  "cadquery", "openscad", "manifold3d", "mesh", "sdf", "ai-agents", "llm", "mcp", "mcp-server", "mechanical-engineering",
+  "measurement", "mass-properties", "tolerance", "iso-286", "dfm", "3d-printing", "fdm", "slicer", "gcode", "cnc",
+  "injection-molding", "sheet-metal", "laser-cutting", "fea", "step", "stl", "3mf", "dxf", "gltf", "point-cloud"]
+classifiers = [
+  "Development Status :: 3 - Alpha", "Environment :: Console", "Intended Audience :: Developers",
+  "Intended Audience :: Manufacturing", "Intended Audience :: Science/Research", "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3", "Programming Language :: Python :: 3.10", "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12", "Programming Language :: Python :: 3.13", "Programming Language :: Python :: 3.14",
+  "Topic :: Multimedia :: Graphics :: 3D Modeling", "Topic :: Scientific/Engineering",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence", "Typing :: Typed"]
+dependencies = [
+  "numpy>=1.26", "scipy>=1.11", "manifold3d>=4.0,<5", "trimesh>=4.4", "shapely>=2.0", "scikit-image>=0.22", "networkx>=3.2",
+  # Day-0 marker: the three CI platforms with OCP wheels for 3.11-3.14. tools/ocp_marker.py regenerates the platform
+  # alternatives from the cadquery-ocp-novtk 8.0.x wheel tags at every release; the install smoke jobs verify it.
+  "build123d>=0.14,<0.16; python_version >= '3.11' and python_version < '3.15' and ((sys_platform == 'win32' and platform_machine == 'AMD64') or (sys_platform == 'linux' and platform_machine == 'x86_64') or (sys_platform == 'darwin' and platform_machine == 'arm64'))",
+]
+
+[project.optional-dependencies]
+brep = ["build123d>=0.14,<0.16"]
+mcp = ["mcp>=1.10,<3", "pyyaml>=6"]
+render = ["pyvista>=0.44"]
+yaml = ["pyyaml>=6"]
+affinity = ["psutil>=5.9"]
+plugin-dev = ["pytest>=8", "hypothesis>=6.100", "jsonschema>=4.21"]
+all = ["cad-for-ai[mcp,render,yaml,affinity]"]
+docs = ["mkdocs-material>=9.5", "pyyaml>=6"]
+dev = ["cad-for-ai[all,plugin-dev]", "pytest-xdist>=3.5", "pytest-timeout>=2.3", "ruff>=0.6"]
+
+[project.scripts]
+cadforai = "cad_for_ai.cli.main:main"
+
+[project.urls]
+Homepage = "https://github.com/OWNER/CAD-For-AI"
+Documentation = "https://OWNER.github.io/CAD-For-AI/"
+Source = "https://github.com/OWNER/CAD-For-AI"
+Issues = "https://github.com/OWNER/CAD-For-AI/issues"
+Changelog = "https://github.com/OWNER/CAD-For-AI/blob/main/CHANGELOG.md"
+
+[tool.hatch.version]
+source = "vcs"
+fallback-version = "0.1.0.dev0"
+
+[tool.hatch.build.hooks.vcs]
+version-file = "src/cad_for_ai/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cad_for_ai"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["brep", "slicer", "tool", "render", "mcp", "slow", "integration"]
+addopts = "--import-mode=importlib -m 'not slicer and not tool and not integration'"
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+# ruff >= 0.17 also formats the Python blocks of Markdown files; the design documents hold signature sketches
+# (several statements per line), and only the lead edits them.
+extend-exclude = ["docs/design/"]

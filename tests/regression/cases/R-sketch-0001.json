@@ -1,0 +1,50 @@
+{
+  "cadforai": 1,
+  "cases": [
+    {
+      "id": "R-sketch-0001-path-arc",
+      "title": "an SVG arc stays a true arc: the half disc 'M0 0 A10 10 0 0 1 20 0 Z' encloses pi 100 / 2 = 157.0796",
+      "op": "sketch.path",
+      "with": {
+        "d": "M0 0 A10 10 0 0 1 20 0 Z"
+      },
+      "assert": [
+        "within(area_mm2, 157.0796, 0.001)",
+        "loops == 1",
+        "open_ends == 0"
+      ],
+      "near_policy": "fail",
+      "source": "section 8.3: arcs become true arcs; a discretised arc would lose up to its sagitta x length"
+    },
+    {
+      "id": "R-sketch-0001-offset-round",
+      "title": "a 40 x 20 rectangle offset by 2 with round joins keeps exact corner arcs: 1052.566 mm2",
+      "op": "sketch.offset",
+      "with": {
+        "sketch": "fixture:sketch_rect",
+        "distance_mm": 2
+      },
+      "assert": [
+        "within(area_mm2, 1052.5664, 0.001)"
+      ],
+      "near_policy": "fail",
+      "source": "section 8.3 acceptance: (40 + 4)(20 + 4) - 4 (4 - pi)"
+    },
+    {
+      "id": "R-sketch-0001-boolean-arc",
+      "title": "a 2D boolean rebuilds exact arcs: rectangle union a half-overlapping r5 circle is 800 + 25 pi / 2",
+      "op": "sketch.boolean",
+      "with": {
+        "a": "fixture:sketch_rect",
+        "b": "fixture:sketch_circle:x_mm=20",
+        "op": "union"
+      },
+      "assert": [
+        "within(area_mm2, 839.2699, 0.001)",
+        "regions == 1"
+      ],
+      "near_policy": "fail",
+      "source": "the boolean runs on polylines; snapping back to the source arcs must keep the area exact"
+    }
+  ]
+}

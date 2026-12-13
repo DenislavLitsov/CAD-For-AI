@@ -1,0 +1,23 @@
+{
+  "kind": "material",
+  "id": "tpu95a",
+  "inherits": null,
+  "source": "typical datasheet ranges for generic Shore 95A TPU filament (material datasheet class), not a specific product; yield is the stress where the curve turns nonlinear",
+  "density_g_cm3": 1.22,
+  "e_mpa": 26,
+  "poisson_ratio": 0.48,
+  "yield_mpa": 9,
+  "uts_mpa": 39,
+  "elongation_pct": 550,
+  "alpha_per_c": 0.00015,
+  "conductivity_w_per_m_k": 0.2,
+  "max_service_degc": 80,
+  "fdm": {
+    "e_z_ratio": 0.9,
+    "e_across_ratio": 0.95,
+    "bond_strength_ratio": 0.8,
+    "nozzle_degc": 225,
+    "bed_degc": 50
+  },
+  "uncertainty_ratio": 0.4
+}

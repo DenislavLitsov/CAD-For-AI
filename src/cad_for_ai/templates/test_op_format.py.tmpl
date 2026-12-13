@@ -1,0 +1,19 @@
+"""Round-trip test of the ${plugin} format (generated; the plugin loader skips test_*.py files)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from cad_for_ai.core.ctx import Ctx
+from cad_for_ai.core.registry import active
+from cad_for_ai.testing import approx, fixture_model
+
+
+def test_round_trip(tmp_path: Path) -> None:
+    """A 10 x 20 x 30 box written and read back is a 10 x 20 x 30 box: V = 6000 mm3."""
+    model, _ = fixture_model("box", x_mm=10, y_mm=20, z_mm=30)
+    path = tmp_path / "part.${ext}"
+    ctx = Ctx(op="io.write")
+    active().extension("writer", "${plugin}").func(model, path, units="mm", tol_mm=0.01, angle_deg=2.0, ctx=ctx)
+    back = active().extension("reader", ".${ext}").func(path, units=None, ctx=ctx)
+    assert back.volume_mm3() == approx(6000.0)

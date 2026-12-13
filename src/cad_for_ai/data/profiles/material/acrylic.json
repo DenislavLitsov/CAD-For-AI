@@ -1,0 +1,15 @@
+{
+  "kind": "material",
+  "id": "acrylic",
+  "inherits": null,
+  "source": "typical datasheet ranges for generic cast acrylic sheet (PMMA; brittle: no yield) (material datasheet class), not a specific product",
+  "density_g_cm3": 1.19,
+  "e_mpa": 3200,
+  "poisson_ratio": 0.37,
+  "uts_mpa": 72,
+  "elongation_pct": 4,
+  "alpha_per_c": 7e-05,
+  "conductivity_w_per_m_k": 0.19,
+  "max_service_degc": 80,
+  "uncertainty_ratio": 0.2
+}

@@ -1,0 +1,728 @@
+"""Ctx (section 4.5): everything an op may touch. The runtime builds one per call; ops never construct it.
+
+Ops read models, entities, profiles, tables and data through it (each read is recorded as a cache dependency, 4.12),
+compose other ops with `call` (in-process) or `submit` (the process pool, for runs_in="main" ops), report warnings
+and progress, and write files only through `tmpdir`, `out_path` and `artifact`.
+
+The runtime (core.execute) gives every call its workspace, its result id and the model refs it resolved in step 5,
+so `load` reads the versions the cache key was computed from. A Ctx built by hand without a workspace (unit tests
+calling an op function directly) is detached: fixtures and in-memory models load, but workspace refs, out_path,
+artifact and index need `workspace=` (they raise NotImplementedError saying so), and `save` returns the default name.
+Overlays of testing.profile and testing.table (`overlay_profile`, `overlay_table`) are consulted first by
+profiles.load_profile and resources.load_json, so they are visible everywhere; a profile overlay is validated against
+its kind's schema when it is pushed and is read like a profile file (dotted keys included).
+"""
+
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import json
+import math
+import os
+import re
+import shutil
+import tempfile
+import threading
+import time
+from collections.abc import Callable, Iterable, Mapping
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal, TypeVar
+
+from cad_for_ai.core.errors import CadError
+
+if TYPE_CHECKING:
+    from concurrent.futures import Future
+
+    import numpy
+
+    from cad_for_ai.core.config import Settings
+    from cad_for_ai.core.op import Kind, OpSpec
+    from cad_for_ai.core.profiles import Profile
+    from cad_for_ai.core.result import Envelope, Result
+    from cad_for_ai.core.tools import ToolAdapter
+    from cad_for_ai.core.workspace import IndexStore, ModelHandle, Workspace
+    from cad_for_ai.kernel.model import Model, Selection
+
+__all__ = [
+    "Ctx",
+    "default_name",
+    "overlay_profile",
+    "overlay_table",
+    "pop_overlay",
+    "push_profile",
+    "push_table",
+    "sanitize_name",
+]
+
+T = TypeVar("T")
+R = TypeVar("R")
+
+_ROLE_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+_DETACHED = (
+    "this Ctx has no workspace: the runtime gives every op call one (WP-core M2); run the op through "
+    "cad_for_ai.call, or build the Ctx with workspace=Workspace.find()"
+)
+
+# ---------------------------------------------------------------------------------------------------------------
+# overlays for testing.profile and testing.table (visible to ctx.profile / ctx.table, profiles.load_profile and
+# resources.load_json)
+
+_OVERLAY_LOCK = threading.RLock()
+_PROFILES: list[tuple[str, Any]] = []  # (ref, Profile)
+_TABLES: list[tuple[str, Any]] = []  # (name, data)
+
+
+def push_profile(ref: str, profile: Any) -> None:
+    """Make a temporary profile visible under "<kind>:<id>" (testing.profile).
+
+    The profile's data is validated against the kind's schema first (section 12.2: unit and type of every declared
+    key, the kind's required keys; the keys of a printer's process are not required, so partial test profiles keep
+    working): problems raise one E_PROFILE_INVALID listing them, and nothing is pushed. Kinds that are not
+    registered are accepted unvalidated. The overlay is stored as a plain core.profiles.Profile, so ops read it
+    exactly like a profile file (dotted keys such as "fit.pip_radial_mm" included)."""
+    plain = _overlay_profile(ref, profile)
+    with _OVERLAY_LOCK:
+        _PROFILES.append((ref, plain))
+
+
+def _overlay_profile(ref: str, profile: Any) -> Any:
+    """`profile` (a Profile, or a mapping of its data) checked against its kind's schema, as a plain Profile."""
+    from types import MappingProxyType
+
+    from cad_for_ai.core.profiles import Profile, profile_kind, validate_profile
+
+    kind, _, pid = str(ref).partition(":")
+    data = getattr(profile, "data", profile)
+    if not isinstance(data, Mapping):
+        raise CadError(
+            "E_PROFILE_INVALID",
+            f"profile {ref}: the data is a {type(data).__name__}, not a mapping of keys",
+            "pass the profile's keys as a dict",
+        )
+    try:
+        info = profile_kind(str(getattr(profile, "kind", "") or kind))
+    except CadError:
+        info = None  # a kind no module registered (yet): accepted unvalidated
+    if info is not None:
+        problems = validate_profile(info, data, process_keys=False)
+        if problems:
+            shown = problems[:12]
+            more = f"; and {len(problems) - len(shown)} more" if len(problems) > len(shown) else ""
+            raise CadError(
+                "E_PROFILE_INVALID",
+                f"test profile {ref}: " + "; ".join(shown) + more,
+                "give every key the unit or type of the profile kind's schema (cadforai profile show shows one)",
+            )
+    return Profile(
+        kind=str(getattr(profile, "kind", "") or kind),
+        id=str(getattr(profile, "id", "") or pid),
+        data=MappingProxyType(dict(data)),
+        source=str(getattr(profile, "source", "") or "test"),
+        path=str(getattr(profile, "path", "") or ""),
+        digest=str(getattr(profile, "digest", "") or _json_digest(dict(data))),
+    )
+
+
+def push_table(name: str, data: Any) -> None:
+    """Make a temporary std table visible under `name` (testing.table)."""
+    with _OVERLAY_LOCK:
+        _TABLES.append((name, data))
+
+
+def pop_overlay(kind: Literal["profile", "table"], key: str) -> None:
+    """Remove the newest overlay entry `key` of `kind`."""
+    with _OVERLAY_LOCK:
+        stack = _PROFILES if kind == "profile" else _TABLES
+        for i in range(len(stack) - 1, -1, -1):
+            if stack[i][0] == key:
+                del stack[i]
+                return
+
+
+def overlay_profile(ref: str) -> Any | None:
+    """The temporary profile registered for `ref` by testing.profile, or None (profiles.load_profile consults it)."""
+    with _OVERLAY_LOCK:
+        for key, value in reversed(_PROFILES):
+            if key == ref:
+                return value
+    return None
+
+
+def overlay_table(name: str) -> Any | None:
+    """The temporary table registered for `name` by testing.table, or None (resources.load_json("std", name)
+    consults it)."""
+    with _OVERLAY_LOCK:
+        for key, value in reversed(_TABLES):
+            if key == name:
+                return value
+    return None
+
+
+def sanitize_name(text: str) -> str:
+    """A model NAME (4.11): lowercase, characters outside [a-z0-9_-] replaced by "_", at most 64 characters,
+    starting with a letter ("m" is prefixed otherwise)."""
+    from cad_for_ai.core.workspace import sanitize_name as _sanitize
+
+    return _sanitize(text)
+
+
+def _json_digest(data: Any) -> str:
+    text = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=True, default=str)
+    return hashlib.sha256(text.encode("ascii")).hexdigest()
+
+
+def default_name(op: str, feature: str, save_as: str | None, model_param: Any, role: str = "out") -> str:
+    """Default model names of section 4.11: the out model of a modifying op keeps the input's name (a file stem or
+    fixture name, sanitised, for inputs without a workspace name); creating ops use save_as, else the feature id;
+    every other role is "<base>-<role>"."""
+    base = None
+    if save_as:
+        base = save_as
+    elif isinstance(model_param, str) and model_param:
+        from cad_for_ai.core.refs import parse_model_ref
+
+        try:
+            ref = parse_model_ref(model_param)
+        except CadError:
+            ref = None
+        if ref is not None:
+            if ref.kind in ("name", "fixture"):
+                base = ref.value
+            elif ref.kind == "file":
+                base = Path(ref.value).stem
+    elif model_param is not None and hasattr(model_param, "meta"):
+        source = (getattr(model_param, "meta", {}) or {}).get("name")
+        base = source if isinstance(source, str) else None
+    base = sanitize_name(base or feature)
+    if role == "out":
+        return base
+    return sanitize_name(f"{base}-{role}")[:64]
+
+
+class Ctx:
+    """The per-call context of one op run (section 4.5)."""
+
+    op: str  # "part.fillet"
+    feature: str  # step id, `feature` param, or "<op short><n>": n = 1 + the number of features named
+    # <op short><digits> in the input model's name table (n = 1 without an input model); deterministic across runs
+    save_as: str | None  # workspace name for the produced model
+    cpus: tuple[int, ...]  # CPUs this call may use (the leased slot)
+    settings: Settings  # effective config (4.13)
+    workspace: Workspace
+    rng: numpy.random.Generator  # seeded from settings.seed and the cache key
+
+    def __init__(
+        self,
+        *,
+        op: str,
+        spec: OpSpec | None = None,
+        feature: str = "",
+        save_as: str | None = None,
+        settings: Settings | None = None,
+        workspace: Any = None,
+        cpus: tuple[int, ...] = (),
+        deadline: float | None = None,
+        cancel: threading.Event | None = None,
+        on_progress: Callable[[float, str], None] | None = None,
+        key: str = "",
+        params: Mapping[str, Any] | None = None,
+        opts: Any = None,
+        depth: int = 0,
+        rid: str = "",
+        pinned: Mapping[str, ModelHandle] | None = None,
+    ) -> None:
+        self.op = op
+        self.spec = spec
+        self.feature = feature
+        self.save_as = save_as
+        if settings is None:
+            from cad_for_ai.core.config import Settings as _Settings
+
+            settings = _Settings()
+        self.settings = settings
+        self._workspace = workspace
+        self._cpus: tuple[int, ...] = tuple(cpus)  # empty: computed on first use (a cache hit never needs it)
+        self.deadline = deadline
+        self.cancel_event = cancel if cancel is not None else threading.Event()
+        self.on_progress = on_progress
+        self.key = key
+        self.rid = rid  # this call's result id ("r:..."): out_path and artifact names use it
+        self.params = dict(params or {})
+        self.opts = opts
+        self.depth = depth
+        self.warnings: list[dict[str, Any]] = []
+        self.deps: dict[str, str] = {}  # cache dependencies: "profile:<ref>", "table:<name>", "op:<name>" -> digest
+        self.produced: dict[str, Any] = {}  # role -> Model saved through ctx.save
+        self.saved: dict[str, ModelHandle] = {}  # role -> the workspace version ctx.save wrote
+        self.uncacheable: list[str] = []  # why this result must not be cached (uncacheable nested calls)
+        self.nondeterministic = False  # a nested op is nondeterministic (W_CACHED_NONDETERMINISTIC on hits)
+        self.progress_log: list[tuple[float, str]] = []
+        self._pinned: dict[str, ModelHandle] = dict(pinned or {})
+        self._tmpdirs: list[Path] = []
+        self._rng: Any = None
+        self._loaded: list[Any] = []  # models read through load(): the inputs kernel.carry unites (execute step 8)
+        self._submitted: list[tuple[Any, Any]] = []  # (pool, future) of ctx.submit: pending ones cancel at cleanup
+
+    # -- attributes ----------------------------------------------------------------------------------------------
+    @property
+    def workspace(self) -> Workspace:  # type: ignore[override]
+        """The call's workspace (every Ctx the runtime builds has one)."""
+        if self._workspace is None:
+            raise NotImplementedError(f"Ctx.workspace: {_DETACHED}")
+        return self._workspace  # type: ignore[no-any-return]
+
+    @property
+    def cpus(self) -> tuple[int, ...]:  # type: ignore[override]
+        """The CPUs this call may use: the leased slot, else the slot this process holds or its CPU affinity."""
+        if not self._cpus:
+            self._cpus = _default_cpus()
+        return self._cpus
+
+    @cpus.setter
+    def cpus(self, value: tuple[int, ...]) -> None:
+        self._cpus = tuple(value)
+
+    @property
+    def rng(self) -> numpy.random.Generator:  # type: ignore[override]
+        """A numpy Generator seeded from settings.seed and the call's key (deterministic across runs)."""
+        if self._rng is None:
+            import numpy as np
+
+            seed = int(getattr(self.settings, "seed", 0) or 0)
+            salt = int(hashlib.sha256((self.key or self.op).encode("utf-8")).hexdigest()[:16], 16)
+            self._rng = np.random.default_rng([seed, salt])
+        return self._rng  # type: ignore[no-any-return]
+
+    # -- models ----------------------------------------------------------------------------------------------------
+    def load(self, ref: str | Model, want: Kind | Literal["any"] = "any") -> Model:
+        """Load a model ref. brep -> mesh when want="mesh": tessellate (2.4) with W_AUTO_TESSELLATED; mesh ->
+        surface: lossless; surface -> mesh when the triangles form a closed manifold; mesh -> brep:
+        E_KERNEL_MISMATCH (fix: model.convert to=brep)."""
+        self.check_cancel()
+        model = self._load_ref(ref) if isinstance(ref, str) else ref
+        if not any(m is model for m in self._loaded):
+            self._loaded.append(model)
+        return self._convert(model, want)
+
+    def _load_ref(self, ref: str) -> Model:
+        from cad_for_ai.core.refs import parse_model_ref
+
+        parsed = parse_model_ref(ref)
+        if parsed.kind == "fixture":
+            from cad_for_ai.kernel.fixtures import get_fixture
+
+            model, _ = get_fixture(parsed.value, **dict(parsed.params or {}))
+            return model
+        if parsed.kind == "result":
+            from cad_for_ai.core import execute
+
+            found = execute.result_model(f"r:{parsed.value}", parsed.path)
+            if found is not None:
+                return found  # type: ignore[no-any-return]
+        if parsed.kind == "step":
+            raise CadError(
+                "E_REF_SYNTAX",
+                f"{ref!r} is a pipeline step ref; $<step> refs resolve inside design.run only",
+                "pass a model name, file, fixture or r:ID ref",
+            )
+        if self._workspace is None:
+            raise NotImplementedError(f"Ctx.load({ref!r}): {_DETACHED}")
+        ws: Workspace = self._workspace
+        handle = self._pinned.get(ref)
+        if handle is None:
+            handle = ws.resolve(ref)
+        return ws.load(handle, ctx=self)
+
+    def _convert(self, model: Model, want: str) -> Model:
+        kind = getattr(model, "kind", None)
+        if want == "any" or kind == want:
+            return model
+        if want == "surface" and kind in ("mesh", "brep"):
+            mesh = self._convert(model, "mesh") if kind == "brep" else model  # SurfaceIn: anything with triangles
+            to_surface = getattr(mesh, "to_surface", None)
+            if callable(to_surface):
+                return to_surface()  # type: ignore[no-any-return]
+            return mesh
+        if want == "mesh" and kind in ("brep", "surface"):
+            from cad_for_ai.kernel import convert
+
+            mesh = convert.to_mesh(
+                model,
+                tol_mm=float(getattr(self.settings, "tess_tol_mm", 0.01)),
+                angle_deg=float(getattr(self.settings, "tess_angle_deg", 2.0)),
+                max_tris=int(getattr(self.settings, "max_tris", 5_000_000)),
+                ctx=self,
+            )
+            if kind == "brep":
+                self.warn("W_AUTO_TESSELLATED", f"{self.op}: the B-rep input was tessellated for a mesh op")
+            return mesh
+        if want == "brep" and kind in ("mesh", "surface"):
+            raise CadError(
+                "E_KERNEL_MISMATCH",
+                f"{self.op} needs a B-rep; got a {kind} (meshes never become B-reps implicitly)",
+                "convert it first: model.convert to=brep method=faceted|primitives",
+            )
+        raise CadError(
+            "E_KERNEL_MISMATCH",
+            f"{self.op} needs a {want} model; got a {kind}",
+            "convert it with model.convert, or pass a model of the kind the op accepts",
+        )
+
+    def entities(
+        self,
+        ref: str,
+        model: Model | None = None,
+        *,
+        one: bool | None = None,
+        pose: Mapping[str, float | str] | None = None,
+    ) -> Selection:
+        """Resolve "model::[qual/]selector" or a selector relative to `model` (rules of 4.9); assembly geometry in the
+        assembly frame at `pose` (home pose when None).
+
+        The value of a PlaneSpec parameter (Ref kinds plane, point or axis only) is always a selector, as in
+        coercion, so "xy" is the plane, not a model named xy. Without a model, the model-free constructs "xy", "yz",
+        "xz", "plane:z=5" and "point(x,y,z)" resolve to a plane or point Selection whose `model` is None
+        (kernel.sections.plane_frame(None, selection) gives the frame); other selectors need "<model>::"."""
+        from cad_for_ai.core.refs import parse_entity_value, split_model
+
+        self.check_cancel()
+        model_text, _, _ = split_model(ref)
+        parsed = parse_entity_value(ref, has_model=model is not None, kinds=self._ref_kinds(ref))
+        target = model
+        if parsed.model is not None:
+            target = self.load(model_text if model_text is not None else ref)
+        from cad_for_ai.kernel.select import select
+
+        if target is None:  # model-free constructs only (E_REF_SYNTAX "names no model" otherwise)
+            return select(None, parsed.selector, one=one)
+        return select(target, parsed.selector, qual=parsed.qual, one=one, pose=pose)
+
+    def _ref_kinds(self, value: str) -> tuple[str, ...] | None:
+        """The Ref kinds of this op's parameter that holds `value` (directly or as a list item), else None."""
+        if self.spec is None:
+            return None
+        from cad_for_ai.core.schema import _typed_params
+
+        try:
+            infos, _ = _typed_params(self.spec)
+        except Exception:  # noqa: BLE001 - an op without typed params reads values by the bare-word rule
+            return None
+        for info in infos or ():
+            current = self.params.get(info.name)
+            if current == value or (isinstance(current, (list, tuple)) and value in current):
+                ref = _node_ref(info.node, value)
+                if ref is not None:
+                    return tuple(ref.kinds)
+        return None
+
+    def save(self, model: Model, role: str = "out", *, name: str | None = None) -> str:
+        """Save a produced model now and return its ref "name@vN" (default names of 4.11). The model gets the
+        inputs' tags and intents (kernel.carry) first, as the runtime does for returned models; a Ctx without a
+        workspace returns the default name."""
+        if not _ROLE_RE.match(role):
+            raise CadError("E_PARAM_TYPE", f"model role {role!r} must match [a-z][a-z0-9_]*", "use a lowercase role")
+        from cad_for_ai.core import execute
+
+        if self._workspace is None:
+            self.produced[role] = model
+            return execute._save_model(self, model, role, name)
+        from cad_for_ai.core.schema import _is_model
+
+        if not _is_model(model):
+            raise CadError(
+                "E_INTERNAL",
+                f"{self.op}: ctx.save got a {type(model).__name__}",
+                "report it: ctx.save takes kernel Model objects",
+            )
+        if self.spec is not None:
+            model = execute._carry(self.spec, self, execute._model_inputs(self.params, self), model)
+        self.produced[role] = model
+        handle = execute._save_handle(self, model, role, name)
+        self.saved[role] = handle
+        return str(handle)
+
+    # -- data ------------------------------------------------------------------------------------------------------
+    def profile(self, ref: str) -> Profile:
+        """Load "<kind>:<id>" (E_PROFILE_NOT_FOUND / E_PROFILE_INVALID); records its digest as a cache dependency."""
+        from cad_for_ai.core.profiles import load_profile
+
+        found = load_profile(ref)
+        self.deps[f"profile:{ref}"] = str(getattr(found, "digest", "") or _json_digest(getattr(found, "data", {})))
+        return found
+
+    def table(self, name: str, key: str | None = None) -> Any:
+        """data/std/<name>.json (+plugins, workspace), or one row of it; records its digest as a cache dependency."""
+        from cad_for_ai.core.resources import data_digest, dep_key, load_json
+
+        data = load_json("std", name)
+        self.deps[dep_key("std", name)] = data_digest("std", name)
+        if key is None:
+            return data
+        return _table_row(name, data, key)
+
+    def data(self, area: str, name: str) -> Any:
+        """Rule packs, quirks and tool data (resources.py); records the digest as a cache dependency."""
+        from cad_for_ai.core.resources import data_digest, dep_key, load_json
+
+        data = load_json(area, name)
+        self.deps[dep_key(area, name)] = data_digest(area, name)
+        return data
+
+    # -- environment -------------------------------------------------------------------------------------------------
+    def require(self, name: str) -> None:
+        """Check a requirement of the 2.2 vocabulary (brep, render, yaml, mcp, affinity, tool:<name>);
+        E_DEP_MISSING / E_TOOL_MISSING with the install command and, where one exists, a retry patch."""
+        from cad_for_ai.core import execute
+
+        err = execute.requirement_error(name, self.spec, op=self.op)
+        if err is not None:
+            raise err
+
+    def tool(self, name: str) -> ToolAdapter:
+        """The registered ToolAdapter `name` (7.2, core.tools); E_TOOL_MISSING when its program is not found."""
+        self.require(f"tool:{name}")
+        from cad_for_ai.core.registry import active
+
+        adapter = active().extension("tool", name)
+        if adapter is None:
+            raise CadError(
+                "E_TOOL_MISSING",
+                f"{self.op} needs tool '{name}', which no installed package registers",
+                "install the package that provides the adapter; cadforai doctor lists the tools",
+            )
+        return adapter()  # type: ignore[no-any-return]
+
+    # -- composition -------------------------------------------------------------------------------------------------
+    def call(self, op: str, /, **params: Any) -> Result:
+        """Compose through the registry: cached, counts toward the caller's timeout, records the nested op's code
+        digest and dependencies. Raises CadError with the nested op's code and fields, msg prefixed "<op>: "."""
+        from cad_for_ai.core import execute
+
+        self.check_cancel()
+        return execute._nested_call(self, op, params)
+
+    def map(self, fn: Callable[[T], R], items: Iterable[T], *, threads: int | None = None) -> list[R]:
+        """Thread pool limited to len(cpus) (manifold and numpy release the GIL); order preserved."""
+        seq = list(items)
+        if not seq:
+            return []
+        workers = max(1, min(len(self.cpus) or 1, threads or len(self.cpus) or 1, len(seq)))
+        if workers == 1:
+            out = []
+            for item in seq:
+                self.check_cancel()
+                out.append(fn(item))
+            return out
+        import contextvars
+        from concurrent.futures import ThreadPoolExecutor
+
+        def run(item: T) -> R:
+            self.check_cancel()
+            return fn(item)
+
+        context = contextvars.copy_context()
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(context.copy().run, run, item) for item in seq]
+            return [f.result() for f in futures]
+
+    def submit(self, op: str, /, **params: Any) -> Future[Envelope]:
+        """Run an op on the process pool; for runs_in="main" ops only (design.run, report.card). The future's
+        envelope comes from a pool worker that ran the call in this call's workspace."""
+        if self.spec is None:
+            raise NotImplementedError(
+                "Ctx.submit: this Ctx belongs to no op call; the runtime's process pool (WP-core M3) takes the "
+                "submissions of runs_in='main' ops"
+            )
+        if self.spec.runs_in != "main":
+            raise CadError(
+                "E_INTERNAL",
+                f"{self.op}: ctx.submit is for runs_in='main' ops; {self.spec.name} runs in a worker",
+                "report it: use ctx.call for nested calls, or declare runs_in='main'",
+            )
+        self.check_cancel()
+        from cad_for_ai.core import execute
+
+        return execute._submit(self, op, params)
+
+    def warn(self, code: str, msg: str, **data: Any) -> None:
+        """Add a registered W_* warning to the envelope (trust-critical codes survive every detail level)."""
+        if not isinstance(code, str) or not code.startswith("W_"):
+            raise CadError("E_INTERNAL", f"{self.op}: ctx.warn needs a W_* code, got {code!r}", "use a W_* code")
+        record: dict[str, Any] = {"code": code, "msg": str(msg)}
+        for key, value in data.items():
+            if key not in record:
+                record[key] = value
+        self.warnings.append(record)
+
+    def progress(self, frac: float, note: str = "") -> None:
+        """Report progress (MCP progress notification, job status); a cancellation point."""
+        frac = 0.0 if math.isnan(frac) else min(1.0, max(0.0, float(frac)))
+        self.progress_log.append((frac, note))
+        if self.on_progress is not None:
+            self.on_progress(frac, note)
+        self.check_cancel()
+
+    def check_cancel(self) -> None:
+        """Raise E_CANCELLED or E_TIMEOUT when the call was cancelled or ran out of time."""
+        if self.cancel_event.is_set():
+            raise CadError("E_CANCELLED", f"{self.op}: cancelled", "run the call again")
+        if self.deadline is not None and time.monotonic() > self.deadline:
+            raise CadError(
+                "E_TIMEOUT",
+                f"{self.op}: timed out",
+                "raise timeout_s, or run it as a job (--job)",
+                retry={"timeout_s": _retry_timeout(self)},
+            )
+
+    def tmpdir(self) -> Path:
+        """A private temporary directory, deleted after the call."""
+        path = Path(tempfile.mkdtemp(prefix="cadforai-"))
+        self._tmpdirs.append(path)
+        return path
+
+    def out_path(self, stem: str, ext: str) -> Path:
+        """.cadforai/out/<fs id>-<stem>.<ext>, kept after the call."""
+        if self._workspace is None:
+            raise NotImplementedError(f"Ctx.out_path: {_DETACHED}")
+        if not self.rid:
+            raise CadError("E_INTERNAL", f"{self.op}: ctx.out_path needs the call's result id", "report it")
+        ws: Workspace = self._workspace
+        ws.ensure()
+        return ws.out_path(self.rid, stem, ext)
+
+    def artifact(self, stem: str, data: Mapping[str, Any] | bytes, ext: str = "json") -> str:
+        """Write under .cadforai/out/ and return the workspace-relative POSIX path for Result.files (mappings are
+        written as compact JSON)."""
+        if self._workspace is None:
+            raise NotImplementedError(f"Ctx.artifact: {_DETACHED}")
+        from cad_for_ai.core.workspace import _json_default, atomic_write
+
+        if isinstance(data, (bytes, bytearray)):
+            body = bytes(data)
+        elif isinstance(data, Mapping):
+            text = json.dumps(dict(data), ensure_ascii=True, separators=(",", ":"), default=_json_default)
+            body = text.encode("ascii")
+        else:
+            raise CadError(
+                "E_INTERNAL",
+                f"{self.op}: ctx.artifact takes a mapping or bytes, not {type(data).__name__}",
+                "report it: pass a dict (written as JSON) or bytes",
+            )
+        path = atomic_write(self.out_path(stem, ext), body)
+        ws: Workspace = self._workspace
+        return ws.rel(path)
+
+    def index(self, name: str) -> IndexStore:
+        """The locked JSON key-value store .cadforai/index/<name>.json."""
+        if self._workspace is None:
+            raise NotImplementedError(f"Ctx.index: {_DETACHED}")
+        return self._workspace.index(name)  # type: ignore[no-any-return]
+
+    # -- runtime -------------------------------------------------------------------------------------------------
+    def remaining_s(self) -> float | None:
+        """Seconds left before the deadline (None without one)."""
+        if self.deadline is None:
+            return None
+        return max(0.0, self.deadline - time.monotonic())
+
+    def cleanup(self) -> None:
+        """Delete the call's temporary directories and cancel its ctx.submit calls that are still pending (the
+        runtime calls it after the op returned, failed or timed out)."""
+        submitted, self._submitted = self._submitted, []
+        for pool, fut in submitted:
+            if not fut.done():
+                with contextlib.suppress(Exception):  # a pool that cannot cancel lets the task time out
+                    pool.cancel(fut)
+        for path in self._tmpdirs:
+            shutil.rmtree(path, ignore_errors=True)
+        self._tmpdirs.clear()
+
+
+def _node_ref(node: Any, value: str) -> Any:
+    """The Ref a string `value` was coerced as under the type node `node` (lists and tuples searched), or None."""
+    if node.kind in ("str", "union"):
+        from cad_for_ai.core.execute import _ref_for
+
+        return _ref_for(node, value)
+    if node.kind in ("list", "tuple"):
+        for arg in node.args:
+            found = _node_ref(arg, value)
+            if found is not None:
+                return found
+    return None
+
+
+def _retry_timeout(ctx: Ctx) -> float:
+    opts = ctx.opts
+    current = getattr(opts, "timeout_s", None) if opts is not None else None
+    return float(current) * 4 if current else 600.0
+
+
+def _table_row(name: str, data: Any, key: str) -> Any:
+    """One row of a table: a mapping's entry, or the row of a {"cols","rows"} table (or a list of records) whose
+    first column equals `key`."""
+    if isinstance(data, Mapping):
+        rows = data.get("rows")
+        if key in data and key not in ("cols", "rows"):
+            return data[key]
+        if isinstance(rows, Mapping) and key in rows:
+            return rows[key]
+        cols = data.get("cols")
+        if isinstance(rows, list) and isinstance(cols, list):
+            for row in rows:
+                if isinstance(row, list) and row and str(row[0]) == key:
+                    return dict(zip(cols, row))
+    elif isinstance(data, list):
+        for row in data:
+            if isinstance(row, Mapping) and row and str(next(iter(row.values()))) == key:
+                return row
+    keys = _table_keys(data)
+    import difflib
+
+    raise CadError(
+        "E_REF_NOT_FOUND",
+        f"table {name!r} has no row {key!r}",
+        "use a key listed in allowed",
+        allowed=keys[:20],
+        did_you_mean=difflib.get_close_matches(key, keys, n=3, cutoff=0.6),
+    )
+
+
+def _table_keys(data: Any) -> list[str]:
+    if isinstance(data, Mapping):
+        rows = data.get("rows")
+        if isinstance(rows, list):
+            return [str(r[0]) for r in rows if isinstance(r, list) and r]
+        if isinstance(rows, Mapping):
+            return [str(k) for k in rows]
+        return [str(k) for k in data if k not in ("cols", "rows")]
+    if isinstance(data, list):
+        return [str(next(iter(r.values()))) for r in data if isinstance(r, Mapping) and r]
+    return []
+
+
+def _default_cpus() -> tuple[int, ...]:
+    try:
+        from cad_for_ai.runner.lease import held_cpus
+
+        held = held_cpus()
+        if held:
+            return tuple(held)
+    except (NotImplementedError, ImportError, AttributeError):
+        pass
+    try:
+        from cad_for_ai.runner.cpu import allowed_cpus
+
+        cpus = tuple(allowed_cpus())
+        if cpus:
+            return cpus
+    except (NotImplementedError, ImportError, OSError, ValueError, AttributeError):
+        pass  # the runner lands in M3; fall back to the affinity below
+    getaffinity = getattr(os, "sched_getaffinity", None)
+    if getaffinity is not None:
+        try:
+            return tuple(sorted(getaffinity(0)))
+        except OSError:
+            pass
+    return tuple(range(min(os.cpu_count() or 1, 2)))

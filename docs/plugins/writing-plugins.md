@@ -1,0 +1,93 @@
+# Writing plugins
+
+A plugin adds ops, readers, writers, fixtures, units, profile kinds or tools without touching the core. Its ops are
+named `x.<plugin>.<op>`; built-in namespaces are reserved and entered only by implementing a declared interface
+([interfaces](interfaces.md)).
+
+## The 5-minute path
+
+```
+cadforai plugin new x.belt.length --kind calc   # cadforai_plugins/belt.py + test_belt.py
+cadforai describe x.belt.length                 # signature built from the type hints
+cadforai plugin test cadforai_plugins/belt.py   # contract kit + the plugin's tests (extra plugin-dev)
+cadforai x.belt.length d_small_mm=20 d_large_mm=40 center_mm=100
+```
+
+`--kind`: `calc` (closed form), `measure` (reads a model), `check` (verdict, checks, findings), `build` (makes a
+model), `format` (reader + writer), `tool` (wraps a program), `rules` (rule pack), `composite` (pipeline as an op).
+`--implements cam.face` pre-fills an interface's signature and acceptance cases. `--package` writes a distribution
+`cadforai-<plugin>/`; `cadforai plugin pack cadforai_plugins/belt.py` turns a workspace plugin into one.
+
+## Sources
+
+- `cadforai_plugins/*.py` in the workspace: the file stem is the plugin name; `test_*.py` and `conftest.py` are
+  skipped; `*.cadforai.json|yaml` with an `op:` header are [composite ops](composite-ops.md).
+- Distributions: entry point group `cad_for_ai.plugins` -> `Plugin(name, version, modules, data, domains)`.
+- `CADFORAI_PLUGIN_PATH`, `--plugin PATH`, a pipeline's `plugins:` list.
+
+The CLI and MCP stdio load all sources (MCP HTTP only built-ins and distributions unless `--allow-plugins`). A plugin
+that fails to import is listed `broken` (E_PLUGIN) and the rest keeps working: `cadforai plugin ls`.
+
+## An op
+
+```python
+from cad_for_ai.plugin import CadError, Metric, PosLength, op
+
+
+@op(
+    "x.belt.length",
+    version="0.1.0",
+    cost="instant",
+    stability="beta",
+    domain="Analytic calculators",
+    returns={"length_mm": Metric("mm", "pitch length of the open belt")},
+    examples=[
+        {"params": {"d_small_mm": 20, "d_large_mm": 40, "center_mm": 100}, "expect": {"length_mm": (295.2486, 1e-3)}}
+    ],
+)
+def belt_length(d_small_mm: PosLength, d_large_mm: PosLength, center_mm: PosLength) -> dict:
+    """Open-belt pitch length from two pulley diameters and their centre distance.
+
+    Args:
+        d_small_mm: pitch diameter of the smaller pulley.
+        d_large_mm: pitch diameter of the larger pulley.
+        center_mm: distance between the pulley axes.
+    """
+```
+
+The contract kit checks that:
+- dimensional parameters and metrics carry unit suffixes (`_mm _deg _mm2 _g _n`) and unit types; every parameter
+  has an `Args:` line; the summary is <= 90 ASCII characters; no reserved parameter names;
+- there is >= 1 example and `expect` holds (one needing workspace files sets `note="manual: <why>"` and is
+  not run); `stable` needs `validated_by`;
+- errors are `CadError(code, msg, fix)` with registered codes (`register_error("E_X_BELT_...", exit=, fix=, doc=)`,
+  `register_finding("X_BELT_...", unit=, doc=)`); bad input never raises a raw exception or returns nothing;
+- file parameters open with `ctx.workspace.file_path(path)`; outputs go to `ctx.workspace.path_in(path)`;
+- nothing goes to stdout; files only inside the workspace or `ctx.tmpdir()`; threads within `ctx.cpus`; two runs
+  give the same rounded envelope (<= 600 tokens, summary <= 160 characters);
+- module level imports only the standard library, numpy, manifold3d and `cad_for_ai.plugin`;
+- produced models are valid, non-empty and have every face named; `ctx.call` targets exist.
+
+## Testing
+
+`cad_for_ai.testing`: `call(op, **params)` (in-process), `envelope`, `approx`, `fixture_model`, `polygon(n)`,
+`stub_op` (stands in for another op), `profile`, `table`. Expected values are closed forms with the formula in the
+docstring; tolerances come from the declared accuracy. `pytest -p cad_for_ai.testing.pytest_plugin` isolates every
+test (own workspace and per-user directories, `ws` fixture, markers, `--update-golden`).
+
+`cadforai plugin test TARGET` (file, directory, distribution or op) runs the kit areas spec, import, schema, run,
+errors, geometry, calls and accept, then the target's tests. Flags: `--areas spec,run`, `--no-tests`,
+`--max-examples N`, `--timing` (import budget 0.3 s). Exit 0 when all pass; one JSON line lists the problems.
+
+## Publishing
+
+Name distributions `cadforai-<plugin>` with the GitHub topic `cadforai-plugin`, then add an entry to
+`ecosystem/plugins.json` by pull request (name, pypi, namespace, ops, implements, kit status, core version). Agents
+find it with `cadforai plugin index WORDS` and in the fix of E_NOT_IMPLEMENTED; install commands are shown, never
+run. A plugin op shadowing a built-in is skipped (W_PLUGIN_SHADOWED); two providers of one interface give
+E_OP_CONFLICT until config `providers` picks one; another `api` than "1" gives E_PLUGIN_INCOMPATIBLE. Op versions are
+semver: renaming a parameter or metric is a major version.
+
+More: [readers and writers](readers-writers.md), [tool adapters](tool-adapters.md),
+[profile kinds](profile-kinds.md), [rule packs](rule-packs.md), [fixtures](fixtures.md),
+[units, intent and model kinds](units-intents-kinds.md).

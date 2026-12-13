@@ -1,0 +1,38 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "${dist}"
+version = "0.1.0"
+description = "${summary}"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [{ name = "The ${dist} contributors" }]
+keywords = ["cad", "cad-for-ai", "cadforai", "cadforai-plugin", "ai-agents", "mcp", "${keyword}"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering",
+]
+dependencies = ["cad-for-ai>=0.1,<2"]
+
+[project.optional-dependencies]
+test = ["cad-for-ai[plugin-dev]"]
+
+[project.entry-points."cad_for_ai.plugins"]
+${plugin} = "${package}:plugin"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/${package}"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib -p cad_for_ai.testing.pytest_plugin"
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"

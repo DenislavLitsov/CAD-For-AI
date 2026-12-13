@@ -1,0 +1,78 @@
+{
+  "cadforai": 1,
+  "cases": [
+    {
+      "id": "R-pipe-0001",
+      "title": "strength versus fit: a clearance that passes and a load intent without FE evidence give incomplete, never pass",
+      "op": "design.run",
+      "with": {
+        "steps": {
+          "fit": {
+            "op": "model.intent",
+            "with": {
+              "model": "fixture:two_boxes:gap_mm=0.5",
+              "kind": "clearance",
+              "id": "hinge1_clearance",
+              "targets": [
+                "faces(of=box_a)",
+                "faces(of=box_b)"
+              ],
+              "params": {
+                "min_gap_mm": 0.35
+              },
+              "why": "the knuckles must turn freely"
+            }
+          },
+          "held": {
+            "op": "model.intent",
+            "with": {
+              "model": "$fit",
+              "kind": "fixture",
+              "id": "hinge1_fixed",
+              "targets": [
+                "box_a.side[-x]"
+              ]
+            }
+          },
+          "loaded": {
+            "op": "model.intent",
+            "with": {
+              "model": "$held",
+              "kind": "load",
+              "id": "hinge1_load",
+              "targets": [
+                "box_b.side[+x]"
+              ],
+              "params": {
+                "force_n": [
+                  0,
+                  0,
+                  -20
+                ]
+              },
+              "why": "the lid is pressed shut"
+            }
+          },
+          "check": {
+            "op": "check.intent",
+            "with": {
+              "model": "$loaded"
+            },
+            "assert": [
+              "verdict == 'incomplete'",
+              "passed == 1",
+              "unchecked == 1",
+              "failed == 0"
+            ]
+          }
+        }
+      },
+      "assert": [
+        "ok == True",
+        "verdict == 'incomplete'"
+      ],
+      "near_policy": "fail",
+      "source": "appendix A: fit and motion passed while strength failed; check.intent (and report.card) stay incomplete until fe.voxel_static gives strength evidence (run_fe=true)"
+    }
+  ]
+}

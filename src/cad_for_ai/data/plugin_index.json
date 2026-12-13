@@ -1,0 +1,6 @@
+{
+ "cadforai": 1,
+ "updated": "2026-12-11",
+ "source": "ecosystem/plugins.json of the CAD_For_AI repository: the community index of cadforai-* plugin distributions (schema plugin-index-1); add an entry by pull request once the plugin passes cadforai plugin test",
+ "plugins": []
+}

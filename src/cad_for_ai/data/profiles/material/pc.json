@@ -1,0 +1,23 @@
+{
+  "kind": "material",
+  "id": "pc",
+  "inherits": null,
+  "source": "typical datasheet ranges for generic polycarbonate (material datasheet class), not a specific product",
+  "density_g_cm3": 1.2,
+  "e_mpa": 2350,
+  "poisson_ratio": 0.37,
+  "yield_mpa": 62,
+  "uts_mpa": 65,
+  "elongation_pct": 100,
+  "alpha_per_c": 6.8e-05,
+  "conductivity_w_per_m_k": 0.2,
+  "max_service_degc": 115,
+  "fdm": {
+    "e_z_ratio": 0.75,
+    "e_across_ratio": 0.9,
+    "bond_strength_ratio": 0.5,
+    "nozzle_degc": 270,
+    "bed_degc": 110
+  },
+  "uncertainty_ratio": 0.3
+}

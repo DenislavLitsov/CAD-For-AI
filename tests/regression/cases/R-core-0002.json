@@ -1,0 +1,81 @@
+{
+  "cadforai": 1,
+  "cases": [
+    {
+      "id": "R-core-0002-sliver",
+      "title": "a union leaving a 1e-4 mm3 sliver body removes it (W_SLIVERS_REMOVED) and keeps 1000 mm3",
+      "op": "design.run",
+      "with": {
+        "steps": {
+          "big": {
+            "op": "mesh.primitive",
+            "with": {
+              "shape": "box",
+              "size_mm": [
+                10,
+                10,
+                10
+              ]
+            }
+          },
+          "chip": {
+            "op": "mesh.primitive",
+            "with": {
+              "shape": "box",
+              "size_mm": [
+                0.1,
+                0.1,
+                0.01
+              ]
+            }
+          },
+          "far": {
+            "op": "model.transform",
+            "with": {
+              "model": "$chip",
+              "translate_mm": [
+                20,
+                0,
+                0
+              ]
+            }
+          },
+          "join": {
+            "op": "mesh.boolean",
+            "with": {
+              "a": "$big",
+              "b": "$far",
+              "op": "union"
+            },
+            "assert": [
+              "slivers_removed == 1",
+              "bodies == 1",
+              "within(volume_mm3, 1000.0, 0.001)"
+            ]
+          }
+        }
+      },
+      "assert": [
+        "verdict != 'fail'"
+      ],
+      "near_policy": "fail",
+      "source": "appendix A: booleans left slivers and extra bodies; kernel.guards.checked"
+    },
+    {
+      "id": "R-core-0002-bodies",
+      "title": "a 1 mm3 body is not a sliver: two boxes 2 mm apart and a 1 mm cube in their gap make 3 bodies",
+      "op": "mesh.boolean",
+      "with": {
+        "a": "fixture:two_boxes:gap_mm=2",
+        "b": "fixture:cube:size_mm=1",
+        "op": "union",
+        "expect_bodies": 3
+      },
+      "assert": [
+        "bodies == 3"
+      ],
+      "near_policy": "fail",
+      "source": "appendix A: booleans left slivers and extra bodies; expect_bodies guards the body count"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "kind": "material",
+  "id": "copper",
+  "inherits": null,
+  "source": "handbook typical values for copper C11000, annealed (materials handbook class), not a specific supplier",
+  "density_g_cm3": 8.94,
+  "e_mpa": 115000,
+  "g_mpa": 44000,
+  "poisson_ratio": 0.33,
+  "yield_mpa": 69,
+  "uts_mpa": 220,
+  "elongation_pct": 45,
+  "alpha_per_c": 1.7e-05,
+  "conductivity_w_per_m_k": 391,
+  "uncertainty_ratio": 0.1
+}

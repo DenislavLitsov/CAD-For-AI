@@ -1,0 +1,23 @@
+{
+  "kind": "material",
+  "id": "pla",
+  "inherits": null,
+  "source": "typical datasheet ranges for generic PLA filament (material datasheet class), not a specific product",
+  "density_g_cm3": 1.24,
+  "e_mpa": 3500,
+  "poisson_ratio": 0.36,
+  "yield_mpa": 55,
+  "uts_mpa": 60,
+  "elongation_pct": 6,
+  "alpha_per_c": 6.8e-05,
+  "conductivity_w_per_m_k": 0.13,
+  "max_service_degc": 50,
+  "fdm": {
+    "e_z_ratio": 0.75,
+    "e_across_ratio": 0.9,
+    "bond_strength_ratio": 0.5,
+    "nozzle_degc": 210,
+    "bed_degc": 60
+  },
+  "uncertainty_ratio": 0.3
+}

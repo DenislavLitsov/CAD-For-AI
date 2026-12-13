@@ -1,0 +1,89 @@
+{
+  "cadforai": 1,
+  "cases": [
+    {
+      "id": "R-mesh-0001-mirror-one-side",
+      "title": "sdf.sculpt mirror_y copies a part given on one side: a capsule r 1 x 10 at y = +3 gives 2 bodies of 2 (pi 10 + 4/3 pi) = 71.209 mm3",
+      "op": "sdf.sculpt",
+      "with": {
+        "parts": [
+          {
+            "id": "arm",
+            "shape": "capsule",
+            "a_mm": [
+              0,
+              3,
+              0
+            ],
+            "b_mm": [
+              10,
+              3,
+              0
+            ],
+            "r_mm": 1
+          }
+        ],
+        "voxel_mm": 0.1,
+        "mirror_y": true
+      },
+      "assert": [
+        "bodies == 2",
+        "within(volume_mm3, 71.2094, 7.540)"
+      ],
+      "near_policy": "fail",
+      "source": "the reference script averaged the field with its mirror, which deleted a one-sided part (E_GEOM_EMPTY); tolerance = area x voxel/2"
+    },
+    {
+      "id": "R-mesh-0001-hull-one-point",
+      "title": "mesh.hull of a 10 mm cube (z 0..10) and one extra point (0, 0, 20) adds the pyramid 100 x 10 / 3: 1333.333 mm3",
+      "op": "mesh.hull",
+      "with": {
+        "models": [
+          "fixture:cube"
+        ],
+        "points_mm": [
+          [
+            0,
+            0,
+            20
+          ]
+        ]
+      },
+      "assert": [
+        "within(volume_mm3, 1333.3333333, 1e-6)"
+      ],
+      "near_policy": "fail",
+      "source": "core issue impl-mesh/hull-points: manifold3d hull_points of 1 to 3 points is empty, so the kernel hull silently dropped them"
+    },
+    {
+      "id": "R-mesh-0001-split-halves",
+      "title": "mesh.split of a 10 mm cube at z = 5 gives two halves of 500.000 mm3",
+      "op": "mesh.split",
+      "with": {
+        "model": "fixture:cube",
+        "plane": "plane:z=5"
+      },
+      "assert": [
+        "within(volumes_mm3[0], 500.0, 1e-6)",
+        "within(volumes_mm3[1], 500.0, 1e-6)"
+      ],
+      "near_policy": "fail",
+      "source": "section 8.5 acceptance (split cube at z = 5)"
+    },
+    {
+      "id": "R-mesh-0001-repair-duplicates",
+      "title": "mesh.repair of a closed cube with one face's two triangles duplicated removes 2 duplicates and keeps 1000.000 mm3",
+      "op": "mesh.repair",
+      "with": {
+        "model": "fixture:mesh_open_cube:missing_tris=0,dup_tris=2"
+      },
+      "assert": [
+        "duplicates_removed == 2",
+        "holes_filled == 0",
+        "watertight == True"
+      ],
+      "near_policy": "fail",
+      "source": "section 8.5 acceptance (a cube STL with one face's two triangles duplicated)"
+    }
+  ]
+}

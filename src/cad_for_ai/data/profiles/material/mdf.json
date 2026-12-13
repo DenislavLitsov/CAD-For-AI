@@ -1,0 +1,14 @@
+{
+  "kind": "material",
+  "id": "mdf",
+  "inherits": null,
+  "source": "typical values for generic medium-density fibreboard (EN 622-5 board class), in-plane; not a specific product",
+  "density_g_cm3": 0.75,
+  "e_mpa": 3000,
+  "poisson_ratio": 0.25,
+  "uts_mpa": 15,
+  "elongation_pct": 1,
+  "alpha_per_c": 1e-05,
+  "conductivity_w_per_m_k": 0.12,
+  "uncertainty_ratio": 0.5
+}

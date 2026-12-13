@@ -1,0 +1,23 @@
+{
+  "kind": "material",
+  "id": "asa",
+  "inherits": null,
+  "source": "typical datasheet ranges for generic ASA filament (material datasheet class), not a specific product",
+  "density_g_cm3": 1.07,
+  "e_mpa": 2000,
+  "poisson_ratio": 0.35,
+  "yield_mpa": 45,
+  "uts_mpa": 47,
+  "elongation_pct": 25,
+  "alpha_per_c": 9.5e-05,
+  "conductivity_w_per_m_k": 0.17,
+  "max_service_degc": 90,
+  "fdm": {
+    "e_z_ratio": 0.7,
+    "e_across_ratio": 0.9,
+    "bond_strength_ratio": 0.45,
+    "nozzle_degc": 250,
+    "bed_degc": 100
+  },
+  "uncertainty_ratio": 0.3
+}

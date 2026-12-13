@@ -1,0 +1,16 @@
+{
+  "kind": "material",
+  "id": "ti6al4v",
+  "inherits": null,
+  "source": "handbook typical values for titanium Ti-6Al-4V (grade 5), annealed (materials handbook class), not a specific supplier",
+  "density_g_cm3": 4.43,
+  "e_mpa": 113800,
+  "g_mpa": 44000,
+  "poisson_ratio": 0.34,
+  "yield_mpa": 880,
+  "uts_mpa": 950,
+  "elongation_pct": 14,
+  "alpha_per_c": 8.6e-06,
+  "conductivity_w_per_m_k": 6.7,
+  "uncertainty_ratio": 0.05
+}

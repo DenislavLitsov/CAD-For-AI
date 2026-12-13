@@ -1,0 +1,35 @@
+# ${dist}
+
+${summary} A plugin for [CAD_For_AI](https://pypi.org/project/cad-for-ai/), the CAD toolkit whose users are AI
+agents: every op returns compact JSON numbers.
+
+## Install
+
+```text
+pip install ${dist}
+```
+
+## Use
+
+${ops_line}
+
+```text
+cadforai ops ${plugin}
+${use_lines}
+```
+
+From Python: `import cad_for_ai as cad; ${python_call}`. Pipelines and the MCP server find the ops too, by the
+same names.
+
+## Develop
+
+```text
+pip install -e ".[test]"
+cadforai plugin test ${plugin}
+python -m pytest
+```
+
+`cadforai plugin test` runs the CAD_For_AI contract kit (units in names, examples, budgets, error codes, no output
+on stdout, lazy imports) and then these tests.
+
+Licence: MIT.

@@ -1,0 +1,17 @@
+{
+  "kind": "material",
+  "id": "abs_molding",
+  "inherits": null,
+  "source": "typical datasheet ranges for generic injection-moulding ABS (material datasheet class), not a specific product",
+  "density_g_cm3": 1.05,
+  "e_mpa": 2300,
+  "poisson_ratio": 0.35,
+  "yield_mpa": 43,
+  "uts_mpa": 45,
+  "elongation_pct": 25,
+  "alpha_per_c": 9e-05,
+  "conductivity_w_per_m_k": 0.17,
+  "max_service_degc": 85,
+  "shrink_pct": 0.6,
+  "uncertainty_ratio": 0.2
+}

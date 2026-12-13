@@ -1,0 +1,17 @@
+"""Tests of ${op_name} (generated; the plugin loader skips test_*.py files, pytest collects them)."""
+
+from __future__ import annotations
+
+from cad_for_ai.testing import approx, call
+
+
+def test_plate_volume_and_names() -> None:
+    """A 40 x 20 x 5 plate: V = 4000 mm3, one body, six named faces, resting on z = 0."""
+    res = call("${op_name}", x_mm=40, y_mm=20, z_mm=5)
+    assert res.data["volume_mm3"] == approx(4000.0)
+    assert res.data["bodies"] == 1
+    model = res.models["out"]
+    model = model if not isinstance(model, str) else None
+    if model is not None:
+        assert len(model.names.names()) == 6
+        assert model.bbox()[0][2] == approx(0.0, abs=1e-12)

@@ -1,0 +1,17 @@
+{
+  "kind": "material",
+  "id": "pp_molding",
+  "inherits": null,
+  "source": "typical datasheet ranges for generic injection-moulding polypropylene homopolymer (material datasheet class), not a specific product",
+  "density_g_cm3": 0.905,
+  "e_mpa": 1500,
+  "poisson_ratio": 0.42,
+  "yield_mpa": 33,
+  "uts_mpa": 35,
+  "elongation_pct": 150,
+  "alpha_per_c": 0.00012,
+  "conductivity_w_per_m_k": 0.22,
+  "max_service_degc": 100,
+  "shrink_pct": 1.6,
+  "uncertainty_ratio": 0.25
+}

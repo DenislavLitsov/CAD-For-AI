@@ -1,0 +1,18 @@
+{
+  "tool": "openscad",
+  "source": "OpenSCAD user manual, chapter 'Using OpenSCAD in a command line environment' (public documentation of the openscad command line: -o, -D, exit status)",
+  "exit_codes": {
+    "1": {
+      "code": "E_TOOL_FAILED",
+      "msg": "OpenSCAD reported an error: a syntax or evaluation error, or an export it could not write",
+      "fix": "read the OpenSCAD log named in log; check the .scad source and the -D params (names must be variables of the file)"
+    }
+  },
+  "quirks": {
+    "output_format_from_suffix": "the export format follows the -o file suffix; out.3mf needs a build with 3MF export (lib3mf, 2019.05 and later), otherwise the adapter retries with out.stl",
+    "empty_top_level": "a source that creates no top-level 3D object exits 0 with no output file (E_TOOL_NO_OUTPUT)",
+    "units": "OpenSCAD has no units; models are read as mm",
+    "string_definitions": "-D string values are OpenSCAD string literals with double quotes; the adapter quotes them",
+    "gui_on_windows": "openscad.exe is a console program on Windows; openscad.com exists in some installs and behaves the same"
+  }
+}

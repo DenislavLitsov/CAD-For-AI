@@ -1,0 +1,27 @@
+{
+  "kind": "printer",
+  "id": "sls_generic_pa12",
+  "process": "sls",
+  "inherits": null,
+  "source": "typical values of generic PA12 powder-bed laser sintering and public SLS design guides (class), not a specific machine",
+  "bed_mm": [
+    200,
+    250,
+    330
+  ],
+  "layer_mm": 0.1,
+  "first_layer_mm": 0.1,
+  "min_wall_mm": 0.8,
+  "min_hole_mm": 1.0,
+  "min_escape_hole_mm": 5.0,
+  "min_clearance_mm": 0.5,
+  "fit": {
+    "sliding_mm": 0.3,
+    "running_mm": 0.4,
+    "press_mm": -0.05,
+    "snap_mm": 0.1,
+    "pip_radial_mm": 0.5,
+    "pip_face_mm": 0.5,
+    "pip_bridge_mm": 0.6
+  }
+}

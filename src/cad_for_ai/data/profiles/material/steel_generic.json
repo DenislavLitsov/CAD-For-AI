@@ -1,0 +1,16 @@
+{
+  "kind": "material",
+  "id": "steel_generic",
+  "inherits": null,
+  "source": "handbook typical values for generic mild carbon steel (materials handbook class), not a specific supplier",
+  "density_g_cm3": 7.85,
+  "e_mpa": 210000,
+  "g_mpa": 81000,
+  "poisson_ratio": 0.3,
+  "yield_mpa": 250,
+  "uts_mpa": 400,
+  "elongation_pct": 20,
+  "alpha_per_c": 1.2e-05,
+  "conductivity_w_per_m_k": 50,
+  "uncertainty_ratio": 0.15
+}

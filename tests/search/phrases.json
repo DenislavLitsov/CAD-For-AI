@@ -1,0 +1,1611 @@
+{
+ "cadforai": 1,
+ "about": "task phrases for search recall (section 8.16): q, the ops that answer it (any in the top 3 counts), its taxonomy domain (2.1), its spelling (us, uk or both), planned ops searched with include_planned",
+ "phrases": [
+  {
+   "q": "convert STEP to STL",
+   "ops": [
+    "io.write",
+    "io.read"
+   ],
+   "domain": "File exchange",
+   "spelling": "both"
+  },
+  {
+   "q": "export a glTF for a game engine",
+   "ops": [
+    "io.write"
+   ],
+   "domain": "File exchange",
+   "spelling": "both"
+  },
+  {
+   "q": "open an OBJ file",
+   "ops": [
+    "io.read"
+   ],
+   "domain": "File exchange",
+   "spelling": "both"
+  },
+  {
+   "q": "load a 3MF project file",
+   "ops": [
+    "io.read"
+   ],
+   "domain": "File exchange",
+   "spelling": "both"
+  },
+  {
+   "q": "save the outline as DXF for the laser cutter",
+   "ops": [
+    "io.write"
+   ],
+   "domain": "File exchange",
+   "spelling": "both"
+  },
+  {
+   "q": "what units does this file use",
+   "ops": [
+    "io.info",
+    "io.read"
+   ],
+   "domain": "File exchange",
+   "spelling": "both"
+  },
+  {
+   "q": "import a point cloud from an XYZ file",
+   "ops": [
+    "io.read"
+   ],
+   "domain": "File exchange",
+   "spelling": "both"
+  },
+  {
+   "q": "read an IGES file",
+   "ops": [
+    "io.read"
+   ],
+   "domain": "File exchange",
+   "spelling": "both"
+  },
+  {
+   "q": "list the faces of the model",
+   "ops": [
+    "model.faces"
+   ],
+   "domain": "Model inspection, names, intent",
+   "spelling": "both"
+  },
+  {
+   "q": "which edges does this part have",
+   "ops": [
+    "model.edges"
+   ],
+   "domain": "Model inspection, names, intent",
+   "spelling": "both"
+  },
+  {
+   "q": "what changed between two versions of the model",
+   "ops": [
+    "model.diff",
+    "report.diff"
+   ],
+   "domain": "Model inspection, names, intent",
+   "spelling": "both"
+  },
+  {
+   "q": "tag the top face as lid",
+   "ops": [
+    "model.tag"
+   ],
+   "domain": "Model inspection, names, intent",
+   "spelling": "both"
+  },
+  {
+   "q": "add a design intent for a minimum clearance",
+   "ops": [
+    "model.intent"
+   ],
+   "domain": "Model inspection, names, intent",
+   "spelling": "both"
+  },
+  {
+   "q": "run a build123d design script",
+   "ops": [
+    "model.script"
+   ],
+   "domain": "Model inspection, names, intent",
+   "spelling": "both"
+  },
+  {
+   "q": "move and rotate the model",
+   "ops": [
+    "model.transform"
+   ],
+   "domain": "Model inspection, names, intent",
+   "spelling": "both"
+  },
+  {
+   "q": "convert the mesh to a B-rep",
+   "ops": [
+    "model.convert"
+   ],
+   "domain": "Model inspection, names, intent",
+   "spelling": "both"
+  },
+  {
+   "q": "align the scan to the CAD model",
+   "ops": [
+    "model.align"
+   ],
+   "domain": "Model inspection, names, intent",
+   "spelling": "both"
+  },
+  {
+   "q": "model history and lineage",
+   "ops": [
+    "model.history"
+   ],
+   "domain": "Model inspection, names, intent",
+   "spelling": "both"
+  },
+  {
+   "q": "show information about this model",
+   "ops": [
+    "model.info",
+    "measure.summary"
+   ],
+   "domain": "Model inspection, names, intent",
+   "spelling": "both"
+  },
+  {
+   "q": "draw a rectangle sketch",
+   "ops": [
+    "sketch.rect"
+   ],
+   "domain": "2D sketching and constraints",
+   "spelling": "both"
+  },
+  {
+   "q": "sketch a circle of radius 5",
+   "ops": [
+    "sketch.circle"
+   ],
+   "domain": "2D sketching and constraints",
+   "spelling": "both"
+  },
+  {
+   "q": "polygon outline from points",
+   "ops": [
+    "sketch.polygon"
+   ],
+   "domain": "2D sketching and constraints",
+   "spelling": "both"
+  },
+  {
+   "q": "slot shape for an adjustable bolt",
+   "ops": [
+    "sketch.slot"
+   ],
+   "domain": "2D sketching and constraints",
+   "spelling": "both"
+  },
+  {
+   "q": "offset the outline outward by 2 mm",
+   "ops": [
+    "sketch.offset"
+   ],
+   "domain": "2D sketching and constraints",
+   "spelling": "both"
+  },
+  {
+   "q": "round the corners of a sketch",
+   "ops": [
+    "sketch.fillet"
+   ],
+   "domain": "2D sketching and constraints",
+   "spelling": "both"
+  },
+  {
+   "q": "trace a drawing from a photo",
+   "ops": [
+    "sketch.from_image"
+   ],
+   "domain": "2D sketching and constraints",
+   "spelling": "both"
+  },
+  {
+   "q": "cross-section of the part as a sketch",
+   "ops": [
+    "sketch.from_section",
+    "measure.section"
+   ],
+   "domain": "2D sketching and constraints",
+   "spelling": "both"
+  },
+  {
+   "q": "engrave text on the lid",
+   "ops": [
+    "sketch.text"
+   ],
+   "domain": "2D sketching and constraints",
+   "spelling": "both"
+  },
+  {
+   "q": "sketch from an SVG path",
+   "ops": [
+    "sketch.path"
+   ],
+   "domain": "2D sketching and constraints",
+   "spelling": "both"
+  },
+  {
+   "q": "extrude a profile into a solid",
+   "ops": [
+    "part.extrude",
+    "mesh.extrude"
+   ],
+   "domain": "Exact parametric solids",
+   "spelling": "both"
+  },
+  {
+   "q": "fillet the vertical edges",
+   "ops": [
+    "part.fillet"
+   ],
+   "domain": "Exact parametric solids",
+   "spelling": "both"
+  },
+  {
+   "q": "chamfer the edges",
+   "ops": [
+    "part.chamfer"
+   ],
+   "domain": "Exact parametric solids",
+   "spelling": "both"
+  },
+  {
+   "q": "drill a counterbored hole",
+   "ops": [
+    "part.hole",
+    "std.hole_spec"
+   ],
+   "domain": "Exact parametric solids",
+   "spelling": "both"
+  },
+  {
+   "q": "hollow out the part with 2 mm walls",
+   "ops": [
+    "part.shell",
+    "mesh.hollow"
+   ],
+   "domain": "Exact parametric solids",
+   "spelling": "both"
+  },
+  {
+   "q": "add 2 degrees of draft to the part",
+   "ops": [
+    "part.draft"
+   ],
+   "domain": "Exact parametric solids",
+   "spelling": "both"
+  },
+  {
+   "q": "revolve a profile around an axis",
+   "ops": [
+    "part.revolve",
+    "mesh.revolve"
+   ],
+   "domain": "Exact parametric solids",
+   "spelling": "both"
+  },
+  {
+   "q": "loft between two sections",
+   "ops": [
+    "part.loft"
+   ],
+   "domain": "Exact parametric solids",
+   "spelling": "both"
+  },
+  {
+   "q": "sweep a circle profile along a path into a part",
+   "ops": [
+    "part.sweep"
+   ],
+   "domain": "Exact parametric solids",
+   "spelling": "both"
+  },
+  {
+   "q": "mirror the part",
+   "ops": [
+    "part.mirror"
+   ],
+   "domain": "Exact parametric solids",
+   "spelling": "both"
+  },
+  {
+   "q": "cut an external thread on a shaft",
+   "ops": [
+    "part.thread",
+    "std.thread"
+   ],
+   "domain": "Exact parametric solids",
+   "spelling": "both"
+  },
+  {
+   "q": "boolean union of two solids",
+   "ops": [
+    "part.boolean",
+    "mesh.boolean"
+   ],
+   "domain": "Exact parametric solids",
+   "spelling": "both"
+  },
+  {
+   "q": "simplify the part before simulation by removing small features",
+   "ops": [
+    "part.defeature"
+   ],
+   "domain": "Exact parametric solids",
+   "spelling": "both"
+  },
+  {
+   "q": "heal a broken STEP model",
+   "ops": [
+    "part.heal"
+   ],
+   "domain": "Exact parametric solids",
+   "spelling": "both"
+  },
+  {
+   "q": "circular pattern of holes",
+   "ops": [
+    "part.pattern",
+    "mesh.pattern"
+   ],
+   "domain": "Exact parametric solids",
+   "spelling": "both"
+  },
+  {
+   "q": "split the solid with a plane",
+   "ops": [
+    "part.split",
+    "mesh.split"
+   ],
+   "domain": "Exact parametric solids",
+   "spelling": "both"
+  },
+  {
+   "q": "flat pattern of a sheet metal bracket",
+   "ops": [
+    "sheet.unfold"
+   ],
+   "domain": "Sheet metal",
+   "spelling": "both"
+  },
+  {
+   "q": "add a flange to the sheet",
+   "ops": [
+    "sheet.flange"
+   ],
+   "domain": "Sheet metal",
+   "spelling": "both"
+  },
+  {
+   "q": "hem the edge of the sheet",
+   "ops": [
+    "sheet.hem"
+   ],
+   "domain": "Sheet metal",
+   "spelling": "both"
+  },
+  {
+   "q": "turn a solid into sheet metal",
+   "ops": [
+    "sheet.from_solid"
+   ],
+   "domain": "Sheet metal",
+   "spelling": "both"
+  },
+  {
+   "q": "bend allowance for 2 mm aluminium",
+   "ops": [
+    "calc.bend_allowance"
+   ],
+   "domain": "Sheet metal",
+   "spelling": "uk"
+  },
+  {
+   "q": "bend allowance for 2 mm aluminum",
+   "ops": [
+    "calc.bend_allowance"
+   ],
+   "domain": "Sheet metal",
+   "spelling": "us"
+  },
+  {
+   "q": "make a three-view engineering drawing",
+   "ops": [
+    "draw.views"
+   ],
+   "domain": "2D drawings, DXF/SVG for laser/CNC",
+   "spelling": "both"
+  },
+  {
+   "q": "section view on a drawing",
+   "ops": [
+    "draw.section"
+   ],
+   "domain": "2D drawings, DXF/SVG for laser/CNC",
+   "spelling": "both"
+  },
+  {
+   "q": "add dimensions to the drawing",
+   "ops": [
+    "draw.dims"
+   ],
+   "domain": "2D drawings, DXF/SVG for laser/CNC",
+   "spelling": "both"
+  },
+  {
+   "q": "kerf compensation for laser cutting",
+   "ops": [
+    "draw.kerf"
+   ],
+   "domain": "2D drawings, DXF/SVG for laser/CNC",
+   "spelling": "both"
+  },
+  {
+   "q": "repair a broken STL with holes",
+   "ops": [
+    "mesh.repair"
+   ],
+   "domain": "Meshes, surfaces, repair, assets",
+   "spelling": "both"
+  },
+  {
+   "q": "decimate the mesh to fewer triangles",
+   "ops": [
+    "mesh.decimate"
+   ],
+   "domain": "Meshes, surfaces, repair, assets",
+   "spelling": "both"
+  },
+  {
+   "q": "remesh to uniform triangles",
+   "ops": [
+    "mesh.remesh"
+   ],
+   "domain": "Meshes, surfaces, repair, assets",
+   "spelling": "both"
+  },
+  {
+   "q": "smooth a noisy scanned mesh",
+   "ops": [
+    "mesh.smooth"
+   ],
+   "domain": "Meshes, surfaces, repair, assets",
+   "spelling": "both"
+  },
+  {
+   "q": "convex hull of the mesh",
+   "ops": [
+    "mesh.hull"
+   ],
+   "domain": "Meshes, surfaces, repair, assets",
+   "spelling": "both"
+  },
+  {
+   "q": "minkowski sum to round everything",
+   "ops": [
+    "mesh.minkowski"
+   ],
+   "domain": "Meshes, surfaces, repair, assets",
+   "spelling": "both"
+  },
+  {
+   "q": "separate the bodies of a mesh",
+   "ops": [
+    "mesh.bodies"
+   ],
+   "domain": "Meshes, surfaces, repair, assets",
+   "spelling": "both"
+  },
+  {
+   "q": "reduce the polygon count of a game asset",
+   "ops": [
+    "mesh.decimate"
+   ],
+   "domain": "Meshes, surfaces, repair, assets",
+   "spelling": "both"
+  },
+  {
+   "q": "mesh primitive sphere",
+   "ops": [
+    "mesh.primitive"
+   ],
+   "domain": "Meshes, surfaces, repair, assets",
+   "spelling": "both"
+  },
+  {
+   "q": "sculpt an organic figurine with SDF blobs",
+   "ops": [
+    "sdf.sculpt"
+   ],
+   "domain": "Implicit/organic",
+   "spelling": "both"
+  },
+  {
+   "q": "gyroid lattice infill",
+   "ops": [
+    "sdf.lattice"
+   ],
+   "domain": "Implicit/organic",
+   "spelling": "both"
+  },
+  {
+   "q": "generate a vase",
+   "ops": [
+    "gen.vessel"
+   ],
+   "domain": "Part generators",
+   "spelling": "both"
+  },
+  {
+   "q": "enclosure box for a circuit board",
+   "ops": [
+    "gen.enclosure"
+   ],
+   "domain": "Part generators",
+   "spelling": "both"
+  },
+  {
+   "q": "parametric mounting bracket",
+   "ops": [
+    "gen.bracket"
+   ],
+   "domain": "Part generators",
+   "spelling": "both"
+  },
+  {
+   "q": "print-in-place hinge",
+   "ops": [
+    "print.pip_hinge"
+   ],
+   "domain": "FDM design and prep",
+   "spelling": "both"
+  },
+  {
+   "q": "swivel joint printed in place",
+   "ops": [
+    "print.pip_swivel"
+   ],
+   "domain": "FDM design and prep",
+   "spelling": "both"
+  },
+  {
+   "q": "clearance test print for my printer",
+   "ops": [
+    "print.fit_gauge",
+    "fit.print_clearance"
+   ],
+   "domain": "FDM design and prep",
+   "spelling": "both"
+  },
+  {
+   "q": "elephant foot on the first layer",
+   "ops": [
+    "print.relieve_first_layer"
+   ],
+   "domain": "FDM design and prep",
+   "spelling": "both"
+  },
+  {
+   "q": "best orientation for printing",
+   "ops": [
+    "print.orient"
+   ],
+   "domain": "FDM design and prep",
+   "spelling": "both"
+  },
+  {
+   "q": "place the part flat on the build plate",
+   "ops": [
+    "print.place"
+   ],
+   "domain": "FDM design and prep",
+   "spelling": "both"
+  },
+  {
+   "q": "arrange several parts on the bed",
+   "ops": [
+    "print.arrange"
+   ],
+   "domain": "FDM design and prep",
+   "spelling": "both"
+  },
+  {
+   "q": "modifier zones for solid infill",
+   "ops": [
+    "print.zones"
+   ],
+   "domain": "FDM design and prep",
+   "spelling": "both"
+  },
+  {
+   "q": "do the parts collide when the lid opens",
+   "ops": [
+    "asm.sweep",
+    "asm.interference"
+   ],
+   "domain": "Assemblies and kinematics",
+   "spelling": "both"
+  },
+  {
+   "q": "check interference between parts",
+   "ops": [
+    "asm.interference"
+   ],
+   "domain": "Assemblies and kinematics",
+   "spelling": "both"
+  },
+  {
+   "q": "assemble parts with a hinge joint",
+   "ops": [
+    "asm.create",
+    "asm.mate"
+   ],
+   "domain": "Assemblies and kinematics",
+   "spelling": "both"
+  },
+  {
+   "q": "bill of materials",
+   "ops": [
+    "asm.bom"
+   ],
+   "domain": "Assemblies and kinematics",
+   "spelling": "both"
+  },
+  {
+   "q": "set the joint to 90 degrees",
+   "ops": [
+    "asm.pose"
+   ],
+   "domain": "Assemblies and kinematics",
+   "spelling": "both"
+  },
+  {
+   "q": "mate two faces together",
+   "ops": [
+    "asm.mate"
+   ],
+   "domain": "Assemblies and kinematics",
+   "spelling": "both"
+  },
+  {
+   "q": "beam deflection under load",
+   "ops": [
+    "calc.beam"
+   ],
+   "domain": "Analytic calculators",
+   "spelling": "both"
+  },
+  {
+   "q": "bolt preload and tightening torque",
+   "ops": [
+    "calc.bolt"
+   ],
+   "domain": "Analytic calculators",
+   "spelling": "both"
+  },
+  {
+   "q": "press fit pressure and holding force",
+   "ops": [
+    "calc.press_fit"
+   ],
+   "domain": "Analytic calculators",
+   "spelling": "both"
+  },
+  {
+   "q": "gear ratio and centre distance of two gears",
+   "ops": [
+    "calc.gear_pair"
+   ],
+   "domain": "Analytic calculators",
+   "spelling": "uk"
+  },
+  {
+   "q": "gear ratio and center distance of two gears",
+   "ops": [
+    "calc.gear_pair"
+   ],
+   "domain": "Analytic calculators",
+   "spelling": "us"
+  },
+  {
+   "q": "snap fit hook strain",
+   "ops": [
+    "calc.snap_fit"
+   ],
+   "domain": "Analytic calculators",
+   "spelling": "both"
+  },
+  {
+   "q": "spring rate of a compression spring",
+   "ops": [
+    "calc.spring",
+    "std.spring"
+   ],
+   "domain": "Analytic calculators",
+   "spelling": "both"
+  },
+  {
+   "q": "buckling load of a column",
+   "ops": [
+    "calc.column"
+   ],
+   "domain": "Analytic calculators",
+   "spelling": "both"
+  },
+  {
+   "q": "torsion of a shaft",
+   "ops": [
+    "calc.torsion"
+   ],
+   "domain": "Analytic calculators",
+   "spelling": "both"
+  },
+  {
+   "q": "thermal expansion of a steel rod",
+   "ops": [
+    "calc.thermal_expansion"
+   ],
+   "domain": "Analytic calculators",
+   "spelling": "both"
+  },
+  {
+   "q": "second moment of area of a cross section",
+   "ops": [
+    "calc.section"
+   ],
+   "domain": "Analytic calculators",
+   "spelling": "both"
+  },
+  {
+   "q": "plate bending stress",
+   "ops": [
+    "calc.plate"
+   ],
+   "domain": "Analytic calculators",
+   "spelling": "both"
+  },
+  {
+   "q": "evaluate a formula",
+   "ops": [
+    "calc.expr"
+   ],
+   "domain": "Analytic calculators",
+   "spelling": "both"
+  },
+  {
+   "q": "M3 socket head cap screw dimensions",
+   "ops": [
+    "std.screw"
+   ],
+   "domain": "Standard parts",
+   "spelling": "both"
+  },
+  {
+   "q": "hex nut size for M5",
+   "ops": [
+    "std.nut"
+   ],
+   "domain": "Standard parts",
+   "spelling": "both"
+  },
+  {
+   "q": "washer for an M6 bolt",
+   "ops": [
+    "std.washer"
+   ],
+   "domain": "Standard parts",
+   "spelling": "both"
+  },
+  {
+   "q": "tap drill size for M4",
+   "ops": [
+    "std.hole_spec"
+   ],
+   "domain": "Standard parts",
+   "spelling": "both"
+  },
+  {
+   "q": "metric thread pitch",
+   "ops": [
+    "std.thread"
+   ],
+   "domain": "Standard parts",
+   "spelling": "both"
+  },
+  {
+   "q": "608 ball bearing dimensions",
+   "ops": [
+    "std.bearing"
+   ],
+   "domain": "Standard parts",
+   "spelling": "both"
+  },
+  {
+   "q": "spur gear module 1 with 20 teeth",
+   "ops": [
+    "std.gear"
+   ],
+   "domain": "Standard parts",
+   "spelling": "both"
+  },
+  {
+   "q": "look up a standard table",
+   "ops": [
+    "std.lookup"
+   ],
+   "domain": "Standard parts",
+   "spelling": "both"
+  },
+  {
+   "q": "ISO 286 tolerance for H7 g6",
+   "ops": [
+    "fit.iso286"
+   ],
+   "domain": "Fits and tolerances",
+   "spelling": "both"
+  },
+  {
+   "q": "suggest a fit for a sliding shaft",
+   "ops": [
+    "fit.suggest"
+   ],
+   "domain": "Fits and tolerances",
+   "spelling": "both"
+  },
+  {
+   "q": "tolerance stack-up of the assembly",
+   "ops": [
+    "fit.stackup"
+   ],
+   "domain": "Fits and tolerances",
+   "spelling": "both"
+  },
+  {
+   "q": "check the fit between a hole and a shaft",
+   "ops": [
+    "fit.check"
+   ],
+   "domain": "Fits and tolerances",
+   "spelling": "both"
+  },
+  {
+   "q": "printed clearance for a sliding fit",
+   "ops": [
+    "fit.print_clearance"
+   ],
+   "domain": "Fits and tolerances",
+   "spelling": "both"
+  },
+  {
+   "q": "how thick are the walls",
+   "ops": [
+    "measure.thickness"
+   ],
+   "domain": "Measurement",
+   "spelling": "both"
+  },
+  {
+   "q": "weight of the part in PETG",
+   "ops": [
+    "measure.mass"
+   ],
+   "domain": "Measurement",
+   "spelling": "both"
+  },
+  {
+   "q": "centre of gravity",
+   "ops": [
+    "measure.mass"
+   ],
+   "domain": "Measurement",
+   "spelling": "uk"
+  },
+  {
+   "q": "center of mass",
+   "ops": [
+    "measure.mass"
+   ],
+   "domain": "Measurement",
+   "spelling": "us"
+  },
+  {
+   "q": "moment of inertia of the part",
+   "ops": [
+    "measure.mass"
+   ],
+   "domain": "Measurement",
+   "spelling": "both"
+  },
+  {
+   "q": "volume of the part",
+   "ops": [
+    "measure.volume"
+   ],
+   "domain": "Measurement",
+   "spelling": "both"
+  },
+  {
+   "q": "surface area",
+   "ops": [
+    "measure.area"
+   ],
+   "domain": "Measurement",
+   "spelling": "both"
+  },
+  {
+   "q": "bounding box size",
+   "ops": [
+    "measure.bbox"
+   ],
+   "domain": "Measurement",
+   "spelling": "both"
+  },
+  {
+   "q": "distance between two faces",
+   "ops": [
+    "measure.distance"
+   ],
+   "domain": "Measurement",
+   "spelling": "both"
+  },
+  {
+   "q": "angle between two faces",
+   "ops": [
+    "measure.angle"
+   ],
+   "domain": "Measurement",
+   "spelling": "both"
+  },
+  {
+   "q": "radius of the hole",
+   "ops": [
+    "measure.radius"
+   ],
+   "domain": "Measurement",
+   "spelling": "both"
+  },
+  {
+   "q": "smallest gap between the lid and the box",
+   "ops": [
+    "measure.clearance"
+   ],
+   "domain": "Measurement",
+   "spelling": "both"
+  },
+  {
+   "q": "will it tip over",
+   "ops": [
+    "measure.stability"
+   ],
+   "domain": "Measurement",
+   "spelling": "both"
+  },
+  {
+   "q": "compare the scan with the CAD",
+   "ops": [
+    "measure.deviation"
+   ],
+   "domain": "Measurement",
+   "spelling": "both"
+  },
+  {
+   "q": "how much water does the cup hold",
+   "ops": [
+    "measure.capacity"
+   ],
+   "domain": "Measurement",
+   "spelling": "both"
+  },
+  {
+   "q": "curvature of the surface",
+   "ops": [
+    "measure.curvature"
+   ],
+   "domain": "Measurement",
+   "spelling": "both"
+  },
+  {
+   "q": "draft angle analysis",
+   "ops": [
+    "measure.draft"
+   ],
+   "domain": "Measurement",
+   "spelling": "both"
+  },
+  {
+   "q": "is the part symmetric",
+   "ops": [
+    "measure.symmetry"
+   ],
+   "domain": "Measurement",
+   "spelling": "both"
+  },
+  {
+   "q": "find holes and bosses",
+   "ops": [
+    "measure.features"
+   ],
+   "domain": "Measurement",
+   "spelling": "both"
+  },
+  {
+   "q": "quick summary of an STL",
+   "ops": [
+    "measure.summary"
+   ],
+   "domain": "Measurement",
+   "spelling": "both"
+  },
+  {
+   "q": "length of an edge",
+   "ops": [
+    "measure.length"
+   ],
+   "domain": "Measurement",
+   "spelling": "both"
+  },
+  {
+   "q": "silhouette seen from above",
+   "ops": [
+    "measure.silhouette"
+   ],
+   "domain": "Measurement",
+   "spelling": "both"
+  },
+  {
+   "q": "topology of the model: number of bodies and genus",
+   "ops": [
+    "measure.topology"
+   ],
+   "domain": "Measurement",
+   "spelling": "both"
+  },
+  {
+   "q": "is it printable",
+   "ops": [
+    "check.fdm"
+   ],
+   "domain": "Manufacturing checks",
+   "spelling": "both"
+  },
+  {
+   "q": "check overhangs and islands for FDM",
+   "ops": [
+    "check.fdm"
+   ],
+   "domain": "Manufacturing checks",
+   "spelling": "both"
+  },
+  {
+   "q": "is the mesh watertight",
+   "ops": [
+    "check.solid"
+   ],
+   "domain": "Manufacturing checks",
+   "spelling": "both"
+  },
+  {
+   "q": "drain holes for an SLA resin print",
+   "ops": [
+    "check.sla"
+   ],
+   "domain": "Manufacturing checks",
+   "spelling": "both"
+  },
+  {
+   "q": "SLS powder escape holes",
+   "ops": [
+    "check.sls"
+   ],
+   "domain": "Manufacturing checks",
+   "spelling": "both"
+  },
+  {
+   "q": "CNC machinability and tool access",
+   "ops": [
+    "check.cnc"
+   ],
+   "domain": "Manufacturing checks",
+   "spelling": "both"
+  },
+  {
+   "q": "injection moulding undercuts",
+   "ops": [
+    "check.molding"
+   ],
+   "domain": "Manufacturing checks",
+   "spelling": "uk"
+  },
+  {
+   "q": "injection molding undercuts",
+   "ops": [
+    "check.molding"
+   ],
+   "domain": "Manufacturing checks",
+   "spelling": "us"
+  },
+  {
+   "q": "sheet metal bend radius check",
+   "ops": [
+    "check.sheet"
+   ],
+   "domain": "Manufacturing checks",
+   "spelling": "both"
+  },
+  {
+   "q": "laser cut minimum feature size",
+   "ops": [
+    "check.laser"
+   ],
+   "domain": "Manufacturing checks",
+   "spelling": "both"
+  },
+  {
+   "q": "run my shop's rule pack",
+   "ops": [
+    "check.rules"
+   ],
+   "domain": "Manufacturing checks",
+   "spelling": "both"
+  },
+  {
+   "q": "verify the design intents",
+   "ops": [
+    "check.intent"
+   ],
+   "domain": "Manufacturing checks",
+   "spelling": "both"
+  },
+  {
+   "q": "re-run the regression checks",
+   "ops": [
+    "check.regress"
+   ],
+   "domain": "Manufacturing checks",
+   "spelling": "both"
+  },
+  {
+   "q": "slice the model with OrcaSlicer",
+   "ops": [
+    "slice.run"
+   ],
+   "domain": "Slicing",
+   "spelling": "both"
+  },
+  {
+   "q": "which slicer is installed",
+   "ops": [
+    "slice.detect"
+   ],
+   "domain": "Slicing",
+   "spelling": "both"
+  },
+  {
+   "q": "slicer settings in effect",
+   "ops": [
+    "slice.config"
+   ],
+   "domain": "Slicing",
+   "spelling": "both"
+  },
+  {
+   "q": "read the G-code",
+   "ops": [
+    "gcode.read"
+   ],
+   "domain": "As-printed twin",
+   "spelling": "both"
+  },
+  {
+   "q": "print time and filament used",
+   "ops": [
+    "gcode.stats"
+   ],
+   "domain": "As-printed twin",
+   "spelling": "both"
+  },
+  {
+   "q": "is the neck printed solid",
+   "ops": [
+    "gcode.fill",
+    "gcode.coverage"
+   ],
+   "domain": "As-printed twin",
+   "spelling": "both"
+  },
+  {
+   "q": "seams on the visible face",
+   "ops": [
+    "gcode.seams"
+   ],
+   "domain": "As-printed twin",
+   "spelling": "both"
+  },
+  {
+   "q": "bridges in the toolpath",
+   "ops": [
+    "gcode.bridges"
+   ],
+   "domain": "As-printed twin",
+   "spelling": "both"
+  },
+  {
+   "q": "compare two slices",
+   "ops": [
+    "gcode.compare"
+   ],
+   "domain": "As-printed twin",
+   "spelling": "both"
+  },
+  {
+   "q": "as-printed twin of the part",
+   "ops": [
+    "gcode.twin"
+   ],
+   "domain": "As-printed twin",
+   "spelling": "both"
+  },
+  {
+   "q": "gaps between extrusion lines",
+   "ops": [
+    "gcode.gaps"
+   ],
+   "domain": "As-printed twin",
+   "spelling": "both"
+  },
+  {
+   "q": "register the toolpath to the model",
+   "ops": [
+    "gcode.register"
+   ],
+   "domain": "As-printed twin",
+   "spelling": "both"
+  },
+  {
+   "q": "voxelize the toolpath",
+   "ops": [
+    "gcode.voxelize"
+   ],
+   "domain": "As-printed twin",
+   "spelling": "us"
+  },
+  {
+   "q": "stress and safety factor under load",
+   "ops": [
+    "fe.voxel_static"
+   ],
+   "domain": "Finite elements",
+   "spelling": "both"
+  },
+  {
+   "q": "finite element analysis",
+   "ops": [
+    "fe.voxel_static"
+   ],
+   "domain": "Finite elements",
+   "spelling": "uk"
+  },
+  {
+   "q": "finite element analysis of the bracket",
+   "ops": [
+    "fe.voxel_static"
+   ],
+   "domain": "Finite elements",
+   "spelling": "us"
+  },
+  {
+   "q": "run a pipeline",
+   "ops": [
+    "design.run"
+   ],
+   "domain": "Design exploration",
+   "spelling": "both"
+  },
+  {
+   "q": "parameter sweep over wall thickness",
+   "ops": [
+    "design.sweep"
+   ],
+   "domain": "Design exploration",
+   "spelling": "both"
+  },
+  {
+   "q": "find the thinnest wall that still passes",
+   "ops": [
+    "design.search"
+   ],
+   "domain": "Design exploration",
+   "spelling": "both"
+  },
+  {
+   "q": "optimise a dimension automatically",
+   "ops": [
+    "design.search"
+   ],
+   "domain": "Design exploration",
+   "spelling": "uk"
+  },
+  {
+   "q": "optimize a dimension automatically",
+   "ops": [
+    "design.search"
+   ],
+   "domain": "Design exploration",
+   "spelling": "us"
+  },
+  {
+   "q": "report card of every check",
+   "ops": [
+    "report.card"
+   ],
+   "domain": "Reports and regressions",
+   "spelling": "both"
+  },
+  {
+   "q": "make this finding a permanent regression check",
+   "ops": [
+    "report.regress"
+   ],
+   "domain": "Reports and regressions",
+   "spelling": "both"
+  },
+  {
+   "q": "difference between two results",
+   "ops": [
+    "report.diff"
+   ],
+   "domain": "Reports and regressions",
+   "spelling": "both"
+  },
+  {
+   "q": "show me a picture of the model",
+   "ops": [
+    "view.ascii",
+    "view.render"
+   ],
+   "domain": "Views (numbers first)",
+   "spelling": "both"
+  },
+  {
+   "q": "render a PNG",
+   "ops": [
+    "view.render"
+   ],
+   "domain": "Views (numbers first)",
+   "spelling": "both"
+  },
+  {
+   "q": "ascii preview from the top",
+   "ops": [
+    "view.ascii"
+   ],
+   "domain": "Views (numbers first)",
+   "spelling": "both"
+  },
+  {
+   "q": "visualise the part",
+   "ops": [
+    "view.render",
+    "view.ascii"
+   ],
+   "domain": "Views (numbers first)",
+   "spelling": "uk"
+  },
+  {
+   "q": "visualize the part",
+   "ops": [
+    "view.render",
+    "view.ascii"
+   ],
+   "domain": "Views (numbers first)",
+   "spelling": "us"
+  },
+  {
+   "q": "check my installation",
+   "ops": [
+    "meta.doctor"
+   ],
+   "domain": "Meta and workspace",
+   "spelling": "both"
+  },
+  {
+   "q": "convert inches to millimetres",
+   "ops": [
+    "meta.units"
+   ],
+   "domain": "Meta and workspace",
+   "spelling": "uk"
+  },
+  {
+   "q": "convert inches to millimeters",
+   "ops": [
+    "meta.units"
+   ],
+   "domain": "Meta and workspace",
+   "spelling": "us"
+  },
+  {
+   "q": "how is this op validated",
+   "ops": [
+    "meta.validation"
+   ],
+   "domain": "Meta and workspace",
+   "spelling": "both"
+  },
+  {
+   "q": "workspace info",
+   "ops": [
+    "ws.info"
+   ],
+   "domain": "Meta and workspace",
+   "spelling": "both"
+  },
+  {
+   "q": "list saved models",
+   "ops": [
+    "ws.models"
+   ],
+   "domain": "Meta and workspace",
+   "spelling": "both"
+  },
+  {
+   "q": "free disk space",
+   "ops": [
+    "ws.gc"
+   ],
+   "domain": "Meta and workspace",
+   "spelling": "both"
+  },
+  {
+   "q": "clean up old versions",
+   "ops": [
+    "ws.gc"
+   ],
+   "domain": "Meta and workspace",
+   "spelling": "both"
+  },
+  {
+   "q": "CAM pocket toolpath",
+   "ops": [
+    "cam.pocket"
+   ],
+   "domain": "CAM, nesting",
+   "spelling": "both",
+   "planned": true
+  },
+  {
+   "q": "nest parts on a sheet",
+   "ops": [
+    "nest.rect",
+    "nest.true_shape"
+   ],
+   "domain": "CAM, nesting",
+   "spelling": "both",
+   "planned": true
+  },
+  {
+   "q": "BIM wall with an opening",
+   "ops": [
+    "arch.wall",
+    "arch.opening"
+   ],
+   "domain": "Architecture/BIM",
+   "spelling": "both",
+   "planned": true
+  },
+  {
+   "q": "UV unwrap for texturing",
+   "ops": [
+    "asset.uv_unwrap"
+   ],
+   "domain": "Assets (rendering)",
+   "spelling": "both",
+   "planned": true
+  },
+  {
+   "q": "register a scan to another scan",
+   "ops": [
+    "scan.register"
+   ],
+   "domain": "Scans and reverse engineering",
+   "spelling": "both",
+   "planned": true
+  },
+  {
+   "q": "structural frame members",
+   "ops": [
+    "frame.member"
+   ],
+   "domain": "Structural frames, weldments",
+   "spelling": "both",
+   "planned": true
+  },
+  {
+   "q": "route a pipe between two points",
+   "ops": [
+    "route.pipe"
+   ],
+   "domain": "Pipe, hose and cable routing",
+   "spelling": "both",
+   "planned": true
+  },
+  {
+   "q": "split a mould into two halves",
+   "ops": [
+    "mold.split"
+   ],
+   "domain": "Mould tooling",
+   "spelling": "uk",
+   "planned": true
+  },
+  {
+   "q": "split a mold into two halves",
+   "ops": [
+    "mold.split"
+   ],
+   "domain": "Mould tooling",
+   "spelling": "us",
+   "planned": true
+  },
+  {
+   "q": "flatten a surface for packaging",
+   "ops": [
+    "flatten.surface"
+   ],
+   "domain": "Developable surfaces, packaging",
+   "spelling": "both",
+   "planned": true
+  },
+  {
+   "q": "topology optimisation",
+   "ops": [
+    "opt.topology"
+   ],
+   "domain": "Optimisation",
+   "spelling": "uk",
+   "planned": true
+  },
+  {
+   "q": "topology optimization",
+   "ops": [
+    "opt.topology"
+   ],
+   "domain": "Optimisation",
+   "spelling": "us",
+   "planned": true
+  },
+  {
+   "q": "cost of printing a part",
+   "ops": [
+    "cost.fdm"
+   ],
+   "domain": "Cost",
+   "spelling": "both",
+   "planned": true
+  },
+  {
+   "q": "PCB board outline from KiCad",
+   "ops": [
+    "ecad.board_outline"
+   ],
+   "domain": "Electronics enclosures",
+   "spelling": "both",
+   "planned": true
+  }
+ ]
+}

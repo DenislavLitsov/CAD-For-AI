@@ -1,0 +1,16 @@
+{
+  "kind": "material",
+  "id": "al6061",
+  "inherits": null,
+  "source": "handbook typical values for aluminium 6061-T6 (materials handbook class), not a specific supplier",
+  "density_g_cm3": 2.7,
+  "e_mpa": 68900,
+  "g_mpa": 26000,
+  "poisson_ratio": 0.33,
+  "yield_mpa": 276,
+  "uts_mpa": 310,
+  "elongation_pct": 12,
+  "alpha_per_c": 2.36e-05,
+  "conductivity_w_per_m_k": 167,
+  "uncertainty_ratio": 0.05
+}

@@ -1,0 +1,13 @@
+{
+ "cadforai": 1,
+ "op": {"name": "${op_name}", "version": "0.1.0", "summary": "Volume and size of a part in one call"},
+ "inputs": {"model": {"type": "ref", "kinds": ["mesh", "brep"]}},
+ "steps": {
+  "vol": {"op": "measure.volume", "with": {"model": "$$inputs.model"}},
+  "box": {"op": "measure.bbox", "with": {"model": "$$inputs.model"}}
+ },
+ "returns": {
+  "volume_mm3": {"from": "$$vol.data.volume_mm3", "unit": "mm3"},
+  "size_mm": {"from": "$$box.data.size_mm", "unit": "mm"}
+ }
+}

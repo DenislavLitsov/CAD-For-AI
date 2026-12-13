@@ -1,0 +1,1354 @@
+"""The workspace (section 4.11): discovery, versioned model names, content-addressed objects, results and indexes.
+
+Discovery: --ws DIR > CADFORAI_WORKSPACE > the nearest ancestor holding .cadforai/ or cadforai.json > the current
+directory, created on first write. A filesystem root, the home directory or a system/application directory is
+replaced by the per-user default workspace <data dir>/workspace (stated in meta.workspace); the current-directory
+fallback is also replaced anywhere inside a system or application directory, while a directory that was named or
+holds .cadforai/ or cadforai.json is used as it is. Inside a running call, `Workspace.find()` without arguments
+returns that call's workspace (`using` / `current`).
+
+Writes use a temp file + os.replace (a Windows PermissionError is retried with backoff: 10 ms doubling up to 1 s, 8
+tries; reads too); names.json, baselines.json, workspace.json and index files are updated under workspace.lock
+(msvcrt.locking on Windows, fcntl.flock elsewhere, reentrant within a process). Every stored path is POSIX, relative
+to the root, and every stored id goes through paths.fs_id, so no ":" reaches the filesystem.
+
+Layout of .cadforai/: workspace.json (format, run_counter), names.json (name -> versions), objects/<hh>/<hash>.*
+(immutable, content-addressed models), results/r-<hex>.json, cache.sqlite, runs/r-<hex>/run.json,
+jobs/j-<hex>/, scripts/<sha256>.py, index/<name>.json, out/r-<hex>-<stem>.<ext>, logs/<fs id>.txt,
+baselines.json, workspace.lock.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import contextvars
+import copy
+import difflib
+import hashlib
+import json
+import os
+import re
+import sys
+import threading
+import time
+from collections import OrderedDict
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from cad_for_ai.core.errors import CadError
+
+if TYPE_CHECKING:
+    from cad_for_ai.core.cache import Cache
+    from cad_for_ai.core.op import Kind
+    from cad_for_ai.kernel.model import Model
+
+__all__ = [
+    "CONFIG_FILE",
+    "NAME_MAX",
+    "PROFILES_DIR",
+    "STATE_DIR",
+    "IndexStore",
+    "ModelHandle",
+    "Workspace",
+    "atomic_write",
+    "confined",
+    "current",
+    "current_or_find",
+    "fixture_ref",
+    "read_bytes",
+    "read_json",
+    "reads_confined",
+    "sanitize_name",
+    "using",
+]
+
+NAME_MAX = 64  # model names: [a-z][a-z0-9_-]{0,63}
+STATE_DIR = ".cadforai"
+CONFIG_FILE = "cadforai.json"
+PROFILES_DIR = "cadforai_profiles"
+PLUGINS_DIR = "cadforai_plugins"
+FORMAT = 1  # workspace.json "cadforai"
+
+RETRY_TRIES = 8  # PermissionError retries of os.replace and reads (section 4.11)
+RETRY_FIRST_S = 0.01
+RETRY_MAX_S = 1.0
+LOCK_TIMEOUT_S = 120.0
+GC_GRACE_S = 60.0  # objects younger than this are never collected (a concurrent save may not have named them yet)
+
+_NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
+_NAME_CLEAN = re.compile(r"[^a-z0-9_-]")
+_INDEX_RE = re.compile(r"^[a-z][a-z0-9_.-]{0,63}$")
+_HASH_RE = re.compile(r"^[0-9a-f]{64}$")
+_HEX_PREFIX_RE = re.compile(r"^[0-9a-f]{8,64}$")
+_STEM_CLEAN = re.compile(r"[^a-z0-9_-]")
+_EXT_RE = re.compile(r"^[a-z0-9]{1,16}$")
+_RID_RE = re.compile(r"\br:[0-9a-f]{8,64}\b")
+_MODELS_KEPT = 32  # loaded models memoised per workspace (models are immutable)
+
+_CURRENT: contextvars.ContextVar[Workspace | None] = contextvars.ContextVar("cadforai_workspace", default=None)
+_CONFINE: contextvars.ContextVar[bool] = contextvars.ContextVar("cadforai_confine_reads", default=False)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# names
+
+
+def sanitize_name(s: str) -> str:
+    """A NAME: lowercase, characters outside [a-z0-9_-] replaced by "_", at most 64 characters, starting with a
+    letter (default names of section 4.11: file stems, fixture names, "<base>-<role>")."""
+    name = _NAME_CLEAN.sub("_", str(s).lower())[:NAME_MAX]
+    if not name or not name[0].isalpha() or not name[0].isascii():
+        name = ("m" + name)[:NAME_MAX]
+    return name
+
+
+def _check_name(name: str) -> None:
+    if not isinstance(name, str) or not _NAME_RE.match(name):
+        raise CadError(
+            "E_REF_SYNTAX",
+            f"model name {name!r} must match [a-z][a-z0-9_-]{{0,63}}",
+            "use lowercase letters, digits, '_' and '-', starting with a letter",
+            param="name",
+            retry={"name": sanitize_name(str(name))} if isinstance(name, str) and name else None,
+        )
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# file helpers: atomic writes and reads retried on PermissionError
+
+
+def _retry(fn: Callable[..., Any], *args: Any) -> Any:
+    delay = RETRY_FIRST_S
+    for attempt in range(RETRY_TRIES):
+        try:
+            return fn(*args)
+        except PermissionError:
+            if attempt == RETRY_TRIES - 1:
+                raise
+            time.sleep(delay)
+            delay = min(delay * 2.0, RETRY_MAX_S)
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
+def atomic_write(path: str | os.PathLike[str], data: bytes) -> Path:
+    """Write `data` to `path` through a temp file and os.replace; a PermissionError (Windows: another process has
+    the file open) is retried with backoff, 10 ms doubling up to 1 s, 8 tries."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_name(f".{target.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    with open(tmp, "wb") as fh:
+        fh.write(data)
+    try:
+        _retry(_replace, tmp, target)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+    return target
+
+
+def _replace(src: Path, dst: Path) -> None:
+    os.replace(src, dst)  # looked up at call time, so a test can simulate a sharing violation
+
+
+def read_bytes(path: str | os.PathLike[str]) -> bytes:
+    """A file's bytes, retried on PermissionError like writes."""
+    return _retry(Path(path).read_bytes)  # type: ignore[no-any-return]
+
+
+def read_json(path: str | os.PathLike[str], default: Any = None) -> Any:
+    """Parse a JSON file (UTF-8); `default` when it does not exist."""
+    try:
+        data = read_bytes(path)
+    except FileNotFoundError:
+        return default
+    return json.loads(data.decode("utf-8"))
+
+
+def _json_default(value: Any) -> Any:
+    tolist = getattr(value, "tolist", None)
+    if callable(tolist):
+        return tolist()
+    if isinstance(value, (set, frozenset, tuple)):
+        return list(value)
+    if isinstance(value, Mapping):
+        return dict(value)
+    if isinstance(value, os.PathLike):
+        return Path(value).as_posix()
+    return str(value)
+
+
+def _dumps(data: Any, *, pretty: bool = False) -> bytes:
+    if pretty:
+        text = json.dumps(data, ensure_ascii=True, indent=1, sort_keys=True, default=_json_default)
+    else:
+        text = json.dumps(data, ensure_ascii=True, separators=(",", ":"), default=_json_default)
+    return text.encode("ascii")
+
+
+def _stat_key(path: Path) -> tuple[int, int, int] | None:
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return (st.st_size, st.st_mtime_ns, st.st_ino)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# workspace.lock: an OS lock (released by the OS when the holder dies), reentrant within one process
+
+
+class _OsLock:
+    """msvcrt.locking / fcntl.flock on one lock file; nested acquisitions in a process share one OS lock."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self._thread_lock = threading.RLock()
+        self._depth = 0
+        self._fd: int | None = None
+
+    def acquire(self, timeout_s: float = LOCK_TIMEOUT_S) -> None:
+        self._thread_lock.acquire()
+        if self._depth == 0:
+            try:
+                self._fd = self._lock_os(timeout_s)
+            except BaseException:
+                self._thread_lock.release()
+                raise
+        self._depth += 1
+
+    def release(self) -> None:
+        self._depth -= 1
+        if self._depth == 0 and self._fd is not None:
+            fd, self._fd = self._fd, None
+            try:
+                if sys.platform == "win32":
+                    import msvcrt
+
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+            except OSError:
+                pass
+            finally:
+                os.close(fd)
+        self._thread_lock.release()
+
+    def _lock_os(self, timeout_s: float) -> int:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o644)
+        deadline = time.monotonic() + timeout_s
+        delay = 0.002
+        while True:
+            try:
+                if sys.platform == "win32":
+                    import msvcrt
+
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return fd
+            except OSError:
+                if time.monotonic() > deadline:
+                    os.close(fd)
+                    raise CadError(
+                        "E_TIMEOUT",
+                        f"workspace.lock stayed held by another process for {timeout_s:g} s",
+                        "retry; if no other cadforai process runs, delete .cadforai/workspace.lock",
+                    ) from None
+                time.sleep(delay)
+                delay = min(delay * 2.0, 0.05)
+
+
+_LOCKS: dict[str, _OsLock] = {}
+_LOCKS_GUARD = threading.Lock()
+
+
+def _os_lock(path: Path) -> _OsLock:
+    key = os.path.normcase(os.path.abspath(path))
+    with _LOCKS_GUARD:
+        lock = _LOCKS.get(key)
+        if lock is None:
+            lock = _LOCKS[key] = _OsLock(path)
+        return lock
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# the current workspace of a running call
+
+
+def current() -> Workspace | None:
+    """The workspace of the call running in this context (set by the runtime with `using`), else None."""
+    return _CURRENT.get()
+
+
+def current_or_find() -> Workspace:
+    """The running call's workspace, else the one discovered from the environment and current directory."""
+    ws = _CURRENT.get()
+    return ws if ws is not None else Workspace.find()
+
+
+@contextlib.contextmanager
+def using(ws: Workspace) -> Iterator[Workspace]:
+    """Make `ws` the current workspace of this context (profile, data and log lookups, Workspace.find())."""
+    token = _CURRENT.set(ws)
+    try:
+        yield ws
+    finally:
+        _CURRENT.reset(token)
+
+
+@contextlib.contextmanager
+def confined(on: bool = True) -> Iterator[None]:
+    """Confine file refs read in this context to the workspace and settings.allow_roots (path_in): servers that
+    take requests from agents (MCP, section 6) run calls inside it. The CLI and the Python API read the files
+    their user names; produced files are always written inside the workspace."""
+    token = _CONFINE.set(bool(on))
+    try:
+        yield
+    finally:
+        _CONFINE.reset(token)
+
+
+def reads_confined() -> bool:
+    """True inside `confined()`."""
+    return _CONFINE.get()
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# discovery
+
+
+def _system_dirs() -> list[str]:
+    if sys.platform == "win32":
+        names = ("WINDIR", "SYSTEMROOT", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432", "APPDATA")
+        dirs = [os.environ.get(n, "") for n in names]
+    elif sys.platform == "darwin":
+        dirs = ["/System", "/Applications", "/Library"]
+    else:
+        dirs = ["/usr", "/etc", "/opt", "/bin", "/sbin"]
+    return [os.path.normcase(os.path.abspath(d)) for d in dirs if d]
+
+
+def _unsuitable(root: Path, *, implicit: bool = False) -> bool:
+    """A filesystem root, the home directory, or one of the system or application directories of section 4.11.
+
+    `implicit` (the current-directory fallback: nothing named the directory and it holds no .cadforai/ or
+    cadforai.json) also covers every directory inside a system or application directory, e.g. C:/Windows/System32,
+    the usual working directory of services and scheduled tasks, or an application's install folder: a workspace
+    is never created there by accident. A directory named by --ws, a session or CADFORAI_WORKSPACE, or found
+    holding .cadforai/ or cadforai.json, is used as it is unless it is one of the listed directories itself."""
+    r = os.path.normcase(os.path.abspath(root))
+    if os.path.dirname(r) == r:
+        return True
+    try:
+        home = os.path.normcase(os.path.abspath(Path.home()))
+    except (RuntimeError, KeyError, OSError):
+        home = ""
+    if home and r == home:
+        return True
+    for d in _system_dirs():
+        if r == d or (implicit and r.startswith(d.rstrip("\\/") + os.sep)):
+            return True
+    return False
+
+
+def _ancestor(base: Path) -> Path | None:
+    for d in (base, *base.parents):
+        if (d / STATE_DIR).is_dir() or (d / CONFIG_FILE).is_file():
+            return d
+    return None
+
+
+_INSTANCES: dict[tuple[str, bool], Workspace] = {}
+_INSTANCES_GUARD = threading.Lock()
+
+
+def _instance(root: Path, default: bool) -> Workspace:
+    key = (os.path.normcase(os.path.abspath(root)), default)
+    with _INSTANCES_GUARD:
+        ws = _INSTANCES.get(key)
+        if ws is None:
+            ws = _INSTANCES[key] = Workspace(root, is_default=default)
+        return ws
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# model handles
+
+
+@dataclass(frozen=True)
+class ModelHandle:
+    """A resolved model reference: workspace name and version, or an unsaved file; never loads geometry."""
+
+    name: str | None
+    version: int | None
+    hash: str
+    kind: Kind
+    path: Path
+
+    def __str__(self) -> str:
+        """The display form: "bracket@v3", or "file:parts/x.step" for unsaved files."""
+        if self.name is not None:
+            return f"{self.name}@v{self.version}" if self.version is not None else f"{self.name}@{self.hash[:8]}"
+        if self.path != Path() and self.path.suffix != "":
+            ws = current()
+            shown = ws.rel(self.path) if ws is not None else self.path.as_posix()
+            return f"file:{shown}"
+        return f"model:{self.hash[:12]}"
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# the workspace
+
+
+class Workspace:
+    """One workspace root and its .cadforai/ runtime state (layout in section 4.11)."""
+
+    root: Path
+
+    def __init__(self, root: str | os.PathLike[str], *, is_default: bool = False) -> None:
+        self.root = Path(os.path.abspath(os.path.expanduser(os.fspath(root))))
+        self.is_default = bool(is_default)  # the per-user default replaced an unsuitable directory
+        self.state = self.root / STATE_DIR
+        self._lock = _os_lock(self.state / "workspace.lock")
+        self._memo_guard = threading.RLock()
+        self._names_memo: tuple[Any, dict[str, list[dict[str, Any]]]] | None = None
+        self._models: OrderedDict[str, Model] = OrderedDict()
+
+    def __repr__(self) -> str:
+        return f"Workspace({self.root.as_posix()!r}{', default' if self.is_default else ''})"
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Workspace) and os.path.normcase(str(self.root)) == os.path.normcase(str(other.root))
+
+    def __hash__(self) -> int:
+        return hash(os.path.normcase(str(self.root)))
+
+    @classmethod
+    def find(cls, start: Path | None = None, explicit: Path | None = None) -> Workspace:
+        """Discover the workspace by the rules above (explicit = --ws or a session's workspace). Without arguments
+        inside a running call, the call's workspace."""
+        implicit = False
+        if explicit is not None:
+            root = Path(explicit)
+        else:
+            running = _CURRENT.get()
+            if start is None and running is not None:
+                return running
+            env = os.environ.get("CADFORAI_WORKSPACE", "").strip()
+            if env:
+                root = Path(env)
+            else:
+                try:
+                    base = Path(os.path.abspath(start if start is not None else Path.cwd()))
+                except OSError:  # the current directory was deleted
+                    base = Path(os.path.abspath(os.sep))
+                found = _ancestor(base)
+                implicit = found is None
+                root = found or base
+        root = Path(os.path.abspath(os.path.expanduser(os.fspath(root))))
+        if _unsuitable(root, implicit=implicit):
+            from cad_for_ai.core import paths
+
+            return _instance(paths.data_dir() / "workspace", True)
+        return _instance(root, False)
+
+    # -- paths ---------------------------------------------------------------------------------------------------
+    def rel(self, path: str | os.PathLike[str]) -> str:
+        """`path` relative to the root with forward slashes; absolute (forward slashes) when outside the root."""
+        p = os.path.abspath(os.fspath(path))
+        r = os.path.abspath(self.root)
+        try:
+            inside = os.path.commonpath([os.path.normcase(p), os.path.normcase(r)]) == os.path.normcase(r)
+        except ValueError:
+            inside = False
+        if inside:
+            rel = os.path.relpath(p, r)
+            return "." if rel == "." else rel.replace("\\", "/")
+        return p.replace("\\", "/")
+
+    def object_stem(self, hash: str) -> Path:
+        """objects/<hh>/<hash>: the stem of a content-addressed model (<stem>.<ext> + <stem>.meta.json)."""
+        if not _HASH_RE.match(hash):
+            raise CadError("E_MODEL_LOAD", f"not a version hash: {hash!r}", "use a full 64-hex version hash")
+        return self.state / "objects" / hash[:2] / hash
+
+    def has_object(self, hash: str) -> bool:
+        """True when the object `hash` is stored (its meta record and a geometry file exist)."""
+        stem = self.object_stem(hash)
+        meta = stem.with_name(stem.name + ".meta.json")
+        if not meta.is_file():
+            return False
+        return any(p.name != meta.name for p in stem.parent.glob(stem.name + ".*") if not p.name.endswith(".tmp"))
+
+    def result_path(self, rid: str) -> Path:
+        """results/<fs id>.json of result `rid`."""
+        return self.state / "results" / f"{_fs(rid)}.json"
+
+    def out_path(self, rid: str, stem: str, ext: str) -> Path:
+        """out/<fs id>-<stem>.<ext>: a produced file of result `rid` (the directory is created)."""
+        clean = _STEM_CLEAN.sub("_", str(stem).lower()).strip("_") or "out"
+        e = str(ext).lower().lstrip(".")
+        if not _EXT_RE.match(e):
+            raise CadError("E_PARAM_TYPE", f"file extension {ext!r} must be 1-16 of [a-z0-9]", "pass e.g. 'json'")
+        path = self.state / "out" / f"{_fs(rid)}-{clean[:48]}.{e}"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def log_path(self, rid: str) -> Path:
+        """logs/<fs id>.txt of a result or job id."""
+        return self.state / "logs" / f"{_fs(rid)}.txt"
+
+    def run_dir(self, rid: str) -> Path:
+        """runs/<fs id>/ of a pipeline run."""
+        return self.state / "runs" / _fs(rid)
+
+    def job_dir(self, jid: str) -> Path:
+        """jobs/<fs id>/ of a job (spec.json, status.json, result.json)."""
+        return self.state / "jobs" / _fs(jid)
+
+    # -- creation and locking ----------------------------------------------------------------------------------
+    def ensure(self) -> Path:
+        """Create .cadforai/ and workspace.json on first write; returns the state directory."""
+        meta = self.state / "workspace.json"
+        if meta.is_file():
+            return self.state
+        with self.lock():
+            if not meta.is_file():
+                from cad_for_ai.core.registry import _package_version
+
+                atomic_write(meta, _dumps({"cadforai": FORMAT, "created_with": _package_version(), "run_counter": 0}))
+        return self.state
+
+    def init(self) -> dict[str, Any]:
+        """`cadforai ws init`: create .cadforai/ and workspace.json (idempotent); returns info()."""
+        self.ensure()
+        return self.info()
+
+    @contextlib.contextmanager
+    def lock(self, timeout_s: float = LOCK_TIMEOUT_S) -> Iterator[None]:
+        """Hold workspace.lock (reentrant within this process)."""
+        self._lock.acquire(timeout_s)
+        try:
+            yield
+        finally:
+            self._lock.release()
+
+    def next_run_counter(self) -> int:
+        """Increment and return workspace.json's run_counter (fresh ids of uncached runs, 4.12)."""
+        self.ensure()
+        meta = self.state / "workspace.json"
+        with self.lock():
+            data = read_json(meta, {}) or {}
+            counter = int(data.get("run_counter", 0)) + 1
+            data["run_counter"] = counter
+            data.setdefault("cadforai", FORMAT)
+            atomic_write(meta, _dumps(data))
+        return counter
+
+    # -- names.json ----------------------------------------------------------------------------------------------
+    def _names(self) -> dict[str, list[dict[str, Any]]]:
+        path = self.state / "names.json"
+        key = _stat_key(path)
+        with self._memo_guard:
+            memo = self._names_memo
+            if memo is not None and memo[0] == key:
+                return memo[1]
+            data = read_json(path, {}) if key is not None else {}
+            if not isinstance(data, dict):
+                raise CadError("E_MODEL_LOAD", ".cadforai/names.json is not an object", "restore or delete it")
+            self._names_memo = (key, data)
+            return data
+
+    def names(self) -> dict[str, list[dict[str, Any]]]:
+        """A copy of names.json: name -> versions {"v", "hash", "kind", "op", "parent", "result", "time"}."""
+        return copy.deepcopy(self._names())
+
+    def models(self, name: str | None = None, kind: str | None = None) -> list[dict[str, Any]]:
+        """Rows {name, v, kind, hash, op, time} of every stored version (ws.models), optionally of one name or
+        kind, sorted by name and version."""
+        rows = []
+        for n, entries in sorted(self._names().items()):
+            if name is not None and n != name:
+                continue
+            for e in entries:
+                if kind is not None and e.get("kind") != kind:
+                    continue
+                rows.append(
+                    {
+                        "name": n,
+                        "v": e.get("v"),
+                        "kind": e.get("kind"),
+                        "hash": e.get("hash"),
+                        "op": e.get("op"),
+                        "time": e.get("time"),
+                    }
+                )
+        return rows
+
+    # -- resolve and load ------------------------------------------------------------------------------------------
+    def resolve(self, ref: str) -> ModelHandle:
+        """Resolve a model ref without loading geometry; files are imported once and cached by digest. Names give
+        their version (latest by default); files their path and sha256 digest; r:ID[.models.<role>] the result's
+        model; fixtures a handle hashed from their canonical ref."""
+        from cad_for_ai.core.refs import parse_model_ref
+
+        parsed = parse_model_ref(ref)
+        if parsed.kind == "name":
+            return self._resolve_name(parsed.value, parsed.version)
+        if parsed.kind == "file":
+            path = self.file_path(parsed.value)
+            if not path.is_file():
+                raise CadError(
+                    "E_REF_NOT_FOUND",
+                    f"no file {parsed.value}",
+                    "check the path (relative paths are read from the current directory or the workspace root)",
+                    param="model",
+                )
+            from cad_for_ai.core.cache import file_digest
+
+            return ModelHandle(None, None, file_digest(path), _file_kind(path), path)
+        if parsed.kind == "result":
+            return self.resolve(self._result_model_ref(parsed.value, parsed.path))
+        if parsed.kind == "fixture":
+            canonical = fixture_ref(parsed.value, parsed.params or {})
+            digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+            return ModelHandle(None, None, digest, _fixture_kind(parsed.value, parsed.params or {}), Path())
+        raise CadError(
+            "E_REF_SYNTAX",
+            f"{ref!r} is a pipeline step ref; $<step> refs resolve inside design.run only",
+            "pass a model name, file, fixture or r:ID ref",
+        )
+
+    def _result_model_ref(self, hex_id: str, path: str | None) -> str:
+        rid = f"r:{hex_id}"
+        full = self.result(rid)
+        role = "out"
+        if path:
+            parts = path.split(".")
+            if parts[0] != "models" or len(parts) != 2:
+                raise CadError(
+                    "E_REF_SYNTAX",
+                    f"r:{hex_id}.{path} is not a model: model refs of results are r:ID or r:ID.models.<role>",
+                    "use r:ID.models.<role>",
+                )
+            role = parts[1]
+        models = dict(full.get("models") or {})
+        ref = models.get(role)
+        if not isinstance(ref, str):
+            raise CadError(
+                "E_REF_NOT_FOUND",
+                f"{rid} produced no model with role {role!r}",
+                "use one of the roles in allowed",
+                allowed=sorted(models),
+            )
+        return ref
+
+    def _resolve_name(self, name: str, version: str | None) -> ModelHandle:
+        entries = self._names().get(name) or []
+        if not entries and version is not None and _HEX_PREFIX_RE.match(version):
+            found = self._object_by_prefix(version)  # name@<hash> of an object no version lists (assembly parts)
+            if found is not None:
+                return ModelHandle(name, None, found[0], found[1], self.object_stem(found[0]))
+        if not entries:
+            known = sorted(self._names())
+            close = difflib.get_close_matches(name, known, n=3, cutoff=0.6)
+            raise CadError(
+                "E_REF_NOT_FOUND",
+                f"no model named {name!r} in the workspace",
+                f"did you mean {close[0]}?" if close else "save a model first, or list names with cadforai ws models",
+                did_you_mean=close,
+            )
+        if version is None or version == "latest":
+            entry = entries[-1]
+        elif version.startswith("v"):
+            wanted = int(version[1:])
+            matches = [e for e in entries if e.get("v") == wanted]
+            if not matches:
+                versions = [f"v{e.get('v')}" for e in entries]
+                removed = 1 <= wanted < int(entries[0].get("v", 1))  # numbering starts at v1 and never repeats
+                raise CadError(
+                    "E_REF_NOT_FOUND",
+                    f"{name}@{version} does not exist" + (" (removed by ws.gc)" if removed else ""),
+                    f"use one of {name}@{versions[0]}..{name}@{versions[-1]}",
+                    allowed=versions[-12:],
+                )
+            entry = matches[-1]
+        else:
+            matches = [e for e in entries if str(e.get("hash", "")).startswith(version)]
+            hashes = sorted({str(e["hash"]) for e in matches})
+            if len(hashes) > 1:
+                raise CadError(
+                    "E_REF_AMBIGUOUS",
+                    f"{name}@{version} matches {len(hashes)} versions",
+                    "give more hash digits or use name@vN",
+                    candidates=[{"ref": f"{name}@v{e['v']}", "hash": e["hash"][:16]} for e in matches[:5]],
+                )
+            if not matches:
+                found = self._object_by_prefix(version)
+                if found is None:
+                    raise CadError(
+                        "E_REF_NOT_FOUND",
+                        f"no version of {name} has a hash starting {version}",
+                        "use name@vN or a hash listed by cadforai ws models",
+                    )
+                h, kind = found
+                return ModelHandle(name, None, h, kind, self.object_stem(h))
+            entry = matches[-1]
+        h = str(entry["hash"])
+        return ModelHandle(name, int(entry["v"]), h, str(entry.get("kind", "")), self.object_stem(h))
+
+    def _object_by_prefix(self, prefix: str) -> tuple[str, str] | None:
+        if not _HEX_PREFIX_RE.match(prefix):
+            return None
+        folder = self.state / "objects" / prefix[:2]
+        hits = sorted({p.name[:64] for p in folder.glob(prefix + "*.meta.json")}) if folder.is_dir() else []
+        if len(hits) != 1:
+            return None
+        record = read_json(self.object_stem(hits[0]).with_name(hits[0] + ".meta.json"), {}) or {}
+        return hits[0], str(record.get("kind", ""))
+
+    def file_path(self, value: str) -> Path:
+        """The path of a file ref: relative paths are read from the current directory, else from the root; inside
+        `confined()` the path_in rules apply (E_PATH_OUTSIDE)."""
+        raw = Path(value)
+        if raw.is_absolute():
+            found = raw
+        else:
+            candidates = [Path.cwd() / raw, self.root / raw]
+            found = next((c for c in candidates if c.exists()), candidates[-1])
+        if _CONFINE.get():
+            return self.path_in(found)
+        return Path(os.path.abspath(found))
+
+    def load(self, ref: str | ModelHandle, *, ctx: Any = None) -> Model:
+        """Load a model by ref or handle (workspace names and hashes, files imported once and cached by digest,
+        fixtures, r:ID refs)."""
+        if isinstance(ref, str):
+            from cad_for_ai.core.refs import parse_model_ref
+
+            parsed = parse_model_ref(ref)
+            if parsed.kind == "fixture":
+                from cad_for_ai.kernel.fixtures import get_fixture
+
+                model, _ = get_fixture(parsed.value, **dict(parsed.params or {}))
+                return model
+            handle = self.resolve(ref)
+        else:
+            handle = ref
+        if handle.name is None and handle.path != Path() and not self._is_object_path(handle.path):
+            return self.import_file(handle.path, ctx=ctx)
+        if handle.name is None and handle.path == Path():
+            raise CadError(
+                "E_MODEL_LOAD",
+                "a fixture handle has no stored geometry",
+                "load the fixture by its ref (fixture:<name>:<k=v>)",
+            )
+        return self.load_object(handle.hash)
+
+    def _is_object_path(self, path: Path) -> bool:
+        objects = os.path.normcase(os.path.abspath(self.state / "objects"))
+        try:
+            return os.path.commonpath([os.path.normcase(os.path.abspath(path)), objects]) == objects
+        except ValueError:
+            return False
+
+    def load_object(self, hash: str) -> Model:
+        """The stored model with version hash `hash` (memoised; models are immutable). Assemblies are bound to this
+        workspace (AsmModel.bind_workspace), so their parts load from here."""
+        with self._memo_guard:
+            found = self._models.get(hash)
+            if found is not None:
+                self._models.move_to_end(hash)
+                return self._bound(found)
+        if not self.has_object(hash):
+            raise CadError(
+                "E_MODEL_LOAD",
+                f"model object {hash[:12]} is missing from the workspace (removed by ws.gc?)",
+                "re-run the op that produced it, or use a kept version (cadforai ws models)",
+            )
+        from cad_for_ai.kernel.model import load_model
+
+        model = self._bound(load_model(self.object_stem(hash)))
+        with self._memo_guard:
+            self._models[hash] = model
+            while len(self._models) > _MODELS_KEPT:
+                self._models.popitem(last=False)
+        return model
+
+    def _bound(self, model: Model) -> Model:
+        bind = getattr(model, "bind_workspace", None)
+        if callable(bind):  # assemblies load their parts from the workspace they were loaded from
+            bind(self)
+        return model
+
+    def import_file(self, path: str | os.PathLike[str], *, ctx: Any = None) -> Model:
+        """Read a model file once: the registered reader for its extension (WP-io), or the core STL reader; the
+        result is stored as an object and indexed by the file digest (index/imports.json), so later loads skip
+        the import and replay its warnings.
+
+        The reader gets the call's Ctx, or (loads outside a call: cad.load, Envelope.model, assembly parts) a Ctx
+        with this workspace's settings; the index key holds the unitless_files setting that reader sees."""
+        from cad_for_ai.core.cache import file_digest
+
+        p = Path(path)
+        digest = file_digest(p)
+        spec = _reader_for(p)
+        fmt = spec.fmt if spec is not None else ("stl-core" if p.suffix.lower() == ".stl" else None)
+        if fmt is None:
+            raise CadError(
+                "E_MODEL_LOAD",
+                f"no reader is registered for {p.suffix or 'files without an extension'} ({p.name})",
+                "install the io package (WP-io readers), or convert the file to STL",
+                param="model",
+            )
+        reader_ctx = ctx if ctx is not None or spec is None else _reader_ctx(self)
+        units = _unit_of(getattr(reader_ctx, "settings", None)) if reader_ctx is not None else _unitless(self)
+        code = _module_digest(spec.module) if spec is not None else _module_digest("cad_for_ai.kernel.stl")
+        key = hashlib.sha256(f"{digest}|{fmt}|{code}|{units}".encode()).hexdigest()
+        index = self.index("imports")
+        rec = index.get(key)
+        if isinstance(rec, Mapping) and isinstance(rec.get("hash"), str) and self.has_object(rec["hash"]):
+            for w in rec.get("warn") or ():
+                _warn(ctx, str(w.get("code", "")), str(w.get("msg", "")))
+            return self.load_object(rec["hash"])
+        from cad_for_ai.kernel import guards
+
+        direct: list[dict[str, Any]] = []  # warnings the reader already gave to `ctx`
+        with guards.collect_warnings() as sink:
+            if spec is not None:
+                before = len(getattr(reader_ctx, "warnings", []))
+                model = spec.func(p, units=None, ctx=reader_ctx)
+                given = list(getattr(reader_ctx, "warnings", [])[before:])
+                if ctx is not None:
+                    direct = given
+                else:
+                    sink.extend(given)
+            else:
+                model = _read_stl_core(p, units, sink)
+        h = self.store_object(model)
+        index.put(
+            key,
+            {
+                "hash": h,
+                "kind": model.kind,
+                "file": self.rel(p),
+                "fmt": fmt,
+                "warn": [{"code": w.get("code"), "msg": w.get("msg")} for w in [*direct, *sink]],
+            },
+        )
+        for w in sink:
+            _warn(ctx, str(w.get("code", "")), str(w.get("msg", "")))
+        return model
+
+    # -- save --------------------------------------------------------------------------------------------------------
+    def store_object(self, model: Model) -> str:
+        """Store `model` content-addressed (objects/<hh>/<hash>.*) unless present; returns its version hash."""
+        h = model.version_hash()
+        if not self.has_object(h):
+            self.ensure()
+            model.save(self.object_stem(h))
+        with self._memo_guard:
+            self._models[h] = model
+            self._models.move_to_end(h)
+            while len(self._models) > _MODELS_KEPT:
+                self._models.popitem(last=False)
+        return h
+
+    def save(
+        self, model: Model, name: str, *, op: str, result: str | None, parent: str | None = None, ctx: Any = None
+    ) -> ModelHandle:
+        """Save a new version of `name`, atomic and locked; `parent` = the version hash the op read. When the name's
+        latest version moved meanwhile, the save still succeeds and warns W_VERSION_RACE (trust-critical) with retry
+        {"model": "<name>@v<parent's v>"}. Saving the content of the latest version again returns that version."""
+        _check_name(name)
+        h = self.store_object(model)
+        race: int | None = None
+        with self.lock():
+            if not self.has_object(h):  # a concurrent gc removed an old, then unnamed, copy meanwhile
+                model.save(self.object_stem(h))
+            names = copy.deepcopy(self._names())
+            entries = names.setdefault(name, [])
+            if entries and entries[-1].get("hash") == h:
+                e = entries[-1]
+                return ModelHandle(name, int(e["v"]), h, model.kind, self.object_stem(h))
+            if parent is not None and entries and entries[-1].get("hash") != parent:
+                read = [int(e["v"]) for e in entries if e.get("hash") == parent]
+                race = max(read) if read else None
+            v = int(entries[-1]["v"]) + 1 if entries else 1
+            entries.append(
+                {
+                    "v": v,
+                    "hash": h,
+                    "kind": model.kind,
+                    "op": op,
+                    "parent": parent,
+                    "result": result,
+                    "time": round(time.time(), 3),
+                }
+            )
+            atomic_write(self.state / "names.json", _dumps(names, pretty=True))
+            with self._memo_guard:
+                self._names_memo = None
+            latest = int(entries[-2]["v"]) if len(entries) > 1 else 0
+        if race is not None:
+            retry = {"model": f"{name}@v{race}"}
+            _warn(
+                ctx,
+                "W_VERSION_RACE",
+                f"{name} moved to v{latest} while this op read v{race}; saved as {name}@v{v} from v{race} "
+                f"(retry {json.dumps(retry, separators=(',', ':'))} pins the version read)",
+                retry=retry,
+            )
+        return ModelHandle(name, v, h, model.kind, self.object_stem(h))
+
+    # -- results, runs, baselines, scripts --------------------------------------------------------------------------
+    def store_result(self, rid: str, full: Mapping[str, Any]) -> None:
+        """Write results/<fs id>.json: the full-precision envelope and the coerced params."""
+        self.ensure()
+        atomic_write(self.result_path(rid), _dumps(dict(full)))
+
+    def has_result(self, rid: str) -> bool:
+        """True when results/<fs id>.json exists."""
+        return self.result_path(rid).is_file()
+
+    def result(self, rid: str) -> Mapping[str, Any]:
+        """Read a stored full envelope; unknown id -> E_REF_NOT_FOUND."""
+        path = self.result_path(rid)
+        data = read_json(path)
+        if not isinstance(data, dict):
+            raise CadError(
+                "E_REF_NOT_FOUND",
+                f"no stored result {rid}",
+                "pass the id of an earlier result of this workspace",
+                param="since",
+            )
+        return data
+
+    def store_run(self, rid: str, run: Mapping[str, Any]) -> Path:
+        """Write runs/<fs id>/run.json (pipeline runs); the "runs" index keeps the last run per pipeline name."""
+        self.ensure()
+        path = atomic_write(self.run_dir(rid) / "run.json", _dumps(dict(run)))
+        name = run.get("name") or run.get("pipeline")
+        if isinstance(name, str) and name:
+            self.index("runs").put(name, rid)
+        return path
+
+    def load_run(self, rid: str) -> Mapping[str, Any]:
+        """Read runs/<fs id>/run.json; unknown -> E_REF_NOT_FOUND."""
+        data = read_json(self.run_dir(rid) / "run.json")
+        if not isinstance(data, dict):
+            raise CadError("E_REF_NOT_FOUND", f"no stored run {rid}", "pass the id of a pipeline run (design.run)")
+        return data
+
+    def last_run(self, name: str) -> str | None:
+        """The id of the last stored run of pipeline `name` (baseline: last), or None."""
+        rid = self.index("runs").get(name)
+        return rid if isinstance(rid, str) and (self.run_dir(rid) / "run.json").is_file() else None
+
+    def baselines(self) -> dict[str, str]:
+        """baselines.json: baseline name -> run id."""
+        data = read_json(self.state / "baselines.json", {}) or {}
+        return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
+
+    def baseline(self, name: str) -> str:
+        """The run id of baseline `name`; unknown -> E_REF_NOT_FOUND."""
+        found = self.baselines().get(name)
+        if found is None:
+            known = sorted(self.baselines())
+            raise CadError(
+                "E_REF_NOT_FOUND",
+                f"no baseline named {name!r}",
+                "use last, none, r:<run id> or a baseline listed in allowed",
+                allowed=known,
+                did_you_mean=difflib.get_close_matches(name, known, n=3, cutoff=0.6),
+            )
+        return found
+
+    def set_baseline(self, name: str, rid: str) -> None:
+        """Name a run as a baseline (under workspace.lock)."""
+        self.ensure()
+        with self.lock():
+            data = self.baselines()
+            data[str(name)] = str(rid)
+            atomic_write(self.state / "baselines.json", _dumps(data, pretty=True))
+
+    def store_script(self, source: str) -> Path:
+        """scripts/<sha256>.py: an inline model.script source, content-addressed."""
+        data = source.encode("utf-8")
+        path = self.state / "scripts" / f"{hashlib.sha256(data).hexdigest()}.py"
+        if not path.is_file():
+            self.ensure()
+            atomic_write(path, data)
+        return path
+
+    # -- indexes, cache, confinement --------------------------------------------------------------------------------
+    def index(self, name: str) -> IndexStore:
+        """The locked JSON key-value store .cadforai/index/<name>.json."""
+        return IndexStore(self, name)
+
+    @property
+    def cache(self) -> Cache:
+        """The result cache of this workspace (.cadforai/cache.sqlite)."""
+        from cad_for_ai.core.cache import Cache
+
+        return Cache(self)
+
+    def allow_roots(self) -> list[Path]:
+        """settings.allow_roots as absolute paths (relative entries are read from the root)."""
+        try:
+            from cad_for_ai.core.config import load_settings
+
+            roots = load_settings(self.root).allow_roots
+        except NotImplementedError:
+            roots = ()
+        return [Path(r) if os.path.isabs(r) else self.root / r for r in roots]
+
+    def path_in(self, p: str | os.PathLike[str]) -> Path:
+        """Confine a path: normcase(realpath(p)) must lie under normcase(realpath(root)) or an allow_roots entry
+        (os.path.commonpath); else E_PATH_OUTSIDE. Relative paths are read from the root."""
+        raw = os.fspath(p)
+        full = raw if os.path.isabs(raw) else os.path.join(self.root, raw)
+        real = os.path.realpath(full)
+        target = os.path.normcase(real)
+        for base in [self.root, *self.allow_roots()]:
+            b = os.path.normcase(os.path.realpath(base))
+            try:
+                if os.path.commonpath([target, b]) == b:
+                    return Path(real)
+            except ValueError:  # another drive
+                continue
+        raise CadError(
+            "E_PATH_OUTSIDE",
+            f"{str(raw).replace(chr(92), '/')} lies outside the workspace",
+            "move the file into the workspace, or add its folder to settings.allow_roots in cadforai.json",
+        )
+
+    # -- reports and gc --------------------------------------------------------------------------------------------
+    def info(self) -> dict[str, Any]:
+        """ws.info: root, default, models, versions, results, cache_mb, jobs_running."""
+        names = self._names()
+        results = self.state / "results"
+        jobs_running = 0
+        jobs = self.state / "jobs"
+        if jobs.is_dir():
+            for status in jobs.glob("*/status.json"):
+                with contextlib.suppress(OSError, ValueError):
+                    if (read_json(status, {}) or {}).get("state") in ("queued", "running"):
+                        jobs_running += 1
+        return {
+            "root": self.root.as_posix(),
+            "default": self.is_default,
+            "models": len(names),
+            "versions": sum(len(v) for v in names.values()),
+            "results": sum(1 for _ in results.glob("*.json")) if results.is_dir() else 0,
+            "cache_mb": round(_tree_bytes(self.state) / 1e6, 3),
+            "jobs_running": jobs_running,
+        }
+
+    def gc(self, keep_versions: int = 5, *, grace_s: float = GC_GRACE_S) -> dict[str, float]:
+        """Remove unreferenced objects. Roots: the newest keep_versions of every name, every object a kept model
+        references (assembly parts by hash), results named by baselines and indexes (their models and run steps).
+        Versions whose objects were removed leave names.json; objects younger than grace_s are kept."""
+        if not isinstance(keep_versions, int) or keep_versions < 1:
+            raise CadError(
+                "E_PARAM_RANGE",
+                f"keep_versions must be an integer >= 1, not {keep_versions!r}",
+                "pass keep_versions >= 1",
+                param="keep_versions",
+                allowed=[1, None],
+            )
+        objects_dir = self.state / "objects"
+        if not objects_dir.is_dir():
+            return {"objects_removed": 0, "freed_mb": 0.0, "versions_removed": 0}
+        with self.lock():
+            names = copy.deepcopy(self._names())
+            keep = {str(e["hash"]) for entries in names.values() for e in entries[-keep_versions:]}
+            keep |= self._indexed_roots(names)
+            keep = self._closure(keep)
+            now = time.time()
+            removed = 0
+            freed = 0
+            for meta in objects_dir.glob("*/*.meta.json"):
+                h = meta.name[:64]
+                if h in keep or not _HASH_RE.match(h):
+                    continue
+                try:
+                    if now - meta.stat().st_mtime < grace_s:
+                        continue
+                except OSError:
+                    continue
+                for f in meta.parent.glob(h + "*"):
+                    with contextlib.suppress(OSError):
+                        size = f.stat().st_size
+                        f.unlink()
+                        freed += size
+                removed += 1
+                with self._memo_guard:
+                    self._models.pop(h, None)
+            versions_removed = 0
+            for name in list(names):
+                kept = [e for e in names[name] if str(e["hash"]) in keep or self.has_object(str(e["hash"]))]
+                versions_removed += len(names[name]) - len(kept)
+                if kept:
+                    names[name] = kept
+                else:
+                    del names[name]
+            if versions_removed:
+                atomic_write(self.state / "names.json", _dumps(names, pretty=True))
+                with self._memo_guard:
+                    self._names_memo = None
+        return {"objects_removed": removed, "freed_mb": round(freed / 1e6, 6), "versions_removed": versions_removed}
+
+    def _indexed_roots(self, names: Mapping[str, list[dict[str, Any]]]) -> set[str]:
+        """Objects named by baselines and indexes: object hashes in index values, and the models of results (and
+        of runs' steps) whose ids appear in baselines.json or an index."""
+        hashes: set[str] = set()
+        rids: set[str] = set(self.baselines().values())
+        index_dir = self.state / "index"
+        texts: list[str] = []
+        if index_dir.is_dir():
+            for f in index_dir.glob("*.json"):
+                with contextlib.suppress(OSError, ValueError):
+                    texts.append(read_bytes(f).decode("utf-8"))
+        for text in texts:
+            hashes |= set(re.findall(r"\b[0-9a-f]{64}\b", text))
+            rids |= set(_RID_RE.findall(text))
+        refs: set[str] = set()
+        for rid in rids:
+            with contextlib.suppress(CadError, OSError, ValueError):
+                refs |= {str(v) for v in (self.result(rid).get("models") or {}).values()}
+            with contextlib.suppress(CadError, OSError, ValueError):
+                refs |= set(re.findall(r"[a-z][a-z0-9_-]{0,63}@v[0-9]+", json.dumps(self.load_run(rid))))
+        for ref in refs:
+            name, _, version = ref.partition("@")
+            for e in names.get(name, ()):
+                if version in (f"v{e.get('v')}",) or (version and str(e.get("hash", "")).startswith(version)):
+                    hashes.add(str(e["hash"]))
+        return hashes
+
+    def _closure(self, keep: set[str]) -> set[str]:
+        """Add every object a kept model references (assembly parts by hash)."""
+        out = set(keep)
+        todo = list(keep)
+        while todo:
+            h = todo.pop()
+            if not _HASH_RE.match(h):
+                continue
+            stem = self.object_stem(h)
+            record = read_json(stem.with_name(stem.name + ".meta.json"), {}) or {}
+            if record.get("kind") != "asm":
+                continue
+            body = read_json(stem.with_name(stem.name + ".json"), {}) or {}
+            for part in (body.get("parts") or {}).values():
+                ph = part.get("hash") if isinstance(part, Mapping) else None
+                if isinstance(ph, str) and ph not in out:
+                    out.add(ph)
+                    todo.append(ph)
+        return out
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# indexes
+
+
+class IndexStore:
+    """A small JSON key-value store at .cadforai/index/<name>.json, written atomically under workspace.lock
+    (slices: the last slice per model, printer, material and slicer)."""
+
+    def __init__(self, workspace: Workspace, name: str) -> None:
+        if not isinstance(name, str) or not _INDEX_RE.match(name):
+            raise CadError(
+                "E_PARAM_TYPE",
+                f"index name {name!r} must match [a-z][a-z0-9_.-]{{0,63}}",
+                "use a lowercase index name such as 'slices'",
+            )
+        self.workspace = workspace
+        self.name = name
+        self.path = workspace.state / "index" / f"{name}.json"
+
+    def _read(self) -> dict[str, Any]:
+        data = read_json(self.path, {})
+        return data if isinstance(data, dict) else {}
+
+    def get(self, key: str, default: Any = None) -> Any:
+        """The value stored under `key`, else `default`."""
+        return self._read().get(key, default)
+
+    def put(self, key: str, value: Any) -> None:
+        """Store a JSON-safe value under `key` (read-modify-write under the lock)."""
+        try:
+            json.dumps(value, allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise CadError(
+                "E_INTERNAL", f"index {self.name}: value of {key!r} is not JSON ({exc})", "store JSON"
+            ) from exc
+        self.workspace.ensure()
+        with self.workspace.lock():
+            data = self._read()
+            data[str(key)] = value
+            atomic_write(self.path, _dumps(data, pretty=True))
+
+    def delete(self, key: str) -> bool:
+        """Remove `key`; True when it existed."""
+        if not self.path.is_file():
+            return False
+        with self.workspace.lock():
+            data = self._read()
+            if key not in data:
+                return False
+            del data[key]
+            atomic_write(self.path, _dumps(data, pretty=True))
+        return True
+
+    def keys(self) -> Iterator[str]:
+        """The stored keys."""
+        return iter(sorted(self._read()))
+
+    def items(self) -> list[tuple[str, Any]]:
+        """(key, value) pairs, sorted by key."""
+        return sorted(self._read().items())
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# helpers
+
+
+def _fs(id_: str) -> str:
+    from cad_for_ai.core.paths import fs_id
+
+    try:
+        return fs_id(id_)
+    except ValueError:
+        raise CadError(
+            "E_REF_SYNTAX",
+            f"{id_!r} is not a result or job id",
+            "pass r:<8-64 hex digits> or j:<8-64 hex digits>",
+        ) from None
+
+
+def _tree_bytes(root: Path) -> int:
+    total = 0
+    for dirpath, _, files in os.walk(root):
+        for f in files:
+            with contextlib.suppress(OSError):
+                total += os.path.getsize(os.path.join(dirpath, f))
+    return total
+
+
+def _warn(ctx: Any, code: str, msg: str, **data: Any) -> None:
+    if not code:
+        return
+    from cad_for_ai.kernel import guards
+
+    guards.warn(code, msg, ctx=ctx, **data)
+
+
+def fixture_ref(name: str, params: Mapping[str, Any]) -> str:
+    """The canonical spelling of a fixture ref: parameters sorted by name."""
+    if not params:
+        return f"fixture:{name}"
+    return f"fixture:{name}:" + ",".join(f"{k}={params[k]}" for k in sorted(params))
+
+
+def _fixture_kind(name: str, params: Mapping[str, Any]) -> str:
+    kernel = params.get("kernel")
+    if isinstance(kernel, str):
+        return kernel
+    try:
+        from cad_for_ai.kernel.fixtures import _spec
+
+        kernels = _spec(name).kernels
+        return "mesh" if "mesh" in kernels else kernels[0]
+    except (CadError, ImportError, IndexError):
+        return "mesh"
+
+
+def _reader_for(path: Path) -> Any:
+    ext = path.suffix.lower()
+    if not ext:
+        return None
+    try:
+        from cad_for_ai.core.registry import active
+
+        spec = active().extension("reader", ext)
+    except Exception:  # noqa: BLE001 - a broken manifest leaves the core STL reader
+        spec = None
+    return spec if spec is not None and callable(getattr(spec, "func", None)) else None
+
+
+def _file_kind(path: Path) -> str:
+    spec = _reader_for(path)
+    if spec is not None and getattr(spec, "produces", ()):
+        return str(spec.produces[0])
+    return "mesh" if path.suffix.lower() == ".stl" else "file"
+
+
+def _module_digest(module: str) -> str:
+    mod = sys.modules.get(module)
+    file = getattr(mod, "__file__", None) if mod is not None else None
+    if not file:
+        return module
+    from cad_for_ai.core.cache import file_digest
+
+    try:
+        return file_digest(Path(file))
+    except OSError:
+        return module
+
+
+_UNIT_SCALE = {"mm": 1.0, "cm": 10.0, "m": 1000.0, "in": 25.4, "ft": 304.8}
+
+
+def _unitless(ws: Workspace) -> str:
+    """settings.unitless_files of the workspace's own configuration."""
+    return _unit_of(_settings_of(ws))
+
+
+def _unit_of(settings: Any) -> str:
+    """The unitless_files setting of `settings` ("mm" when it is missing or unknown)."""
+    unit = str(getattr(settings, "unitless_files", "mm") or "mm")
+    return unit if unit in _UNIT_SCALE else "mm"
+
+
+def _settings_of(ws: Workspace) -> Any:
+    """The workspace's effective settings (config.load_settings), or None before the config module can tell."""
+    try:
+        from cad_for_ai.core.config import load_settings
+
+        return load_settings(ws.root)
+    except NotImplementedError:
+        return None
+
+
+def _read_stl_core(path: Path, units: str, warned: list[dict[str, Any]]) -> Model:
+    """The core STL reader (kernel.stl): unitless, read in settings.unitless_files with W_UNITS_ASSUMED, labelled by
+    segmentation as <stem>.f<k> (io.read of WP-io restores sidecar names)."""
+    from cad_for_ai.kernel.segment import segment
+    from cad_for_ai.kernel.stl import read_stl
+
+    model = read_stl(path, scale=_UNIT_SCALE[units])
+    warned.append(
+        {"code": "W_UNITS_ASSUMED", "msg": f"{path.name} has no units: read as {units} (settings.unitless_files)"}
+    )
+    feature = re.sub(r"[^a-z0-9_]", "_", path.stem.lower()) or "import"
+    if not feature[0].isalpha():
+        feature = "m" + feature
+    model = segment(model, feature=feature[:48])
+    return model.evolve(meta={**dict(model.meta), "source": path.name, "units_source": "assumed"})
+
+
+def _reader_ctx(ws: Workspace) -> Any:
+    """The Ctx a reader gets for a load outside any call: this workspace and its settings (unitless_files)."""
+    from cad_for_ai.core.ctx import Ctx
+
+    return Ctx(op="io.read", workspace=ws, settings=_settings_of(ws))

@@ -1,0 +1,41 @@
+{
+  "kind": "printer",
+  "id": "fdm_generic_0.4",
+  "process": "fdm",
+  "inherits": null,
+  "source": "typical values of generic 0.4 mm nozzle FDM printers (public slicer default profile class), not a specific printer",
+  "bed_mm": [
+    220,
+    220,
+    250
+  ],
+  "nozzle_mm": 0.4,
+  "filament_mm": 1.75,
+  "layer_mm": 0.2,
+  "first_layer_mm": 0.2,
+  "line_width_mm": {
+    "outer": 0.42,
+    "inner": 0.45,
+    "solid": 0.45
+  },
+  "walls": 2,
+  "top_layers": 4,
+  "bottom_layers": 4,
+  "infill": {
+    "density_ratio": 0.15,
+    "pattern": "grid"
+  },
+  "overhang_deg": 45,
+  "bridge_max_mm": 10,
+  "min_wall_mm": 0.8,
+  "elephant_foot_mm": 0.15,
+  "fit": {
+    "sliding_mm": 0.25,
+    "running_mm": 0.3,
+    "press_mm": -0.05,
+    "snap_mm": 0.1,
+    "pip_radial_mm": 0.35,
+    "pip_face_mm": 0.45,
+    "pip_bridge_mm": 0.6
+  }
+}

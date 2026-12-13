@@ -1,0 +1,460 @@
+"""check.fdm: will it print on an FDM printer? Exact layer sections give overhangs, islands, thin regions, sparse
+cores in necks, bridges, z and xy gaps between bodies, the first layer and the bed fit."""
+
+from __future__ import annotations
+
+import math
+from typing import Any
+
+from cad_for_ai.core.ctx import Ctx
+from cad_for_ai.core.errors import CadError, register_finding
+from cad_for_ai.core.op import Example, Metric, op
+from cad_for_ai.core.result import Check, Finding, Result
+from cad_for_ai.core.types import Angle, EntitySel, MeshIn, PosLength, ProfileRef, Ratio
+from cad_for_ai.lib.printcheck import fdm as lib
+from cad_for_ai.lib.printcheck.cluster import LabelNamer, Place, Spot, cluster_spots, findings_from
+from cad_for_ai.lib.printcheck.sparse import neck_direction
+
+register_finding("FDM_ISLAND", unit="mm2", doc="a region that starts in mid-air (under island_share_ratio supported)")
+register_finding("FDM_OVERHANG", unit="mm2", doc="projected area of surfaces steeper than overhang_deg")
+register_finding("FDM_THIN_1LINE", unit="mm2", doc="a region narrower than one line width: it does not print")
+register_finding("FDM_THIN_2LINES", unit="mm2", doc="a region narrower than two line widths: fragile")
+register_finding("FDM_SPARSE_CORE", unit="mm2", doc="a neck whose core prints as sparse infill (predicted fill < 0.9)")
+register_finding("FDM_BRIDGE", unit="mm", doc="a bridge longer than bridge_max_mm")
+register_finding("FDM_Z_GAP", unit="count", doc="fewer empty layers than z_gap_layers between two bodies")
+register_finding("FDM_GAP_FUSE", unit="mm", doc="bodies closer in a layer than the printer's pip_radial_mm (they fuse)")
+register_finding("FDM_OFF_BED", unit="mm", doc="a body that does not touch the bed (size: its height above it)")
+register_finding("FDM_BED_FIT", unit="mm", doc="the model does not fit the build volume (size: the overshoot)")
+register_finding("FDM_FIRST_LAYER_GAP", unit="mm", doc="first-layer pieces closer than elephant foot + one line")
+register_finding("FDM_BELOW_BED", unit="mm", doc="with place=false, geometry below the bed plane z = 0")
+
+_RETURNS = {
+    "layers": Metric("count", "layers of the layer plan", priority=0),
+    "bodies": Metric("count", "separate bodies"),
+    "bodies_off_bed": Metric("count", "bodies whose lowest point is above the bed"),
+    "fits_bed": Metric("bool", "fits the build volume as placed", priority=0),
+    "fits_bed_rotated_deg": Metric("deg", "z rotation with the most clearance when it does not fit as placed"),
+    "islands": Metric("count", "places where a layer starts in mid-air", priority=0),
+    "overhang_mm2": Metric("mm2", "projected xy area steeper than overhang_deg", priority=0),
+    "thin_under_1line_mm2": Metric("mm2", "xy area of regions narrower than one line"),
+    "thin_under_2lines_mm2": Metric("mm2", "xy area of regions narrower than two lines"),
+    "sparse_core_area_mm2": Metric("mm2", "largest sparse core of a flagged neck (0: none)"),
+    "predicted_fill_min_ratio": Metric("ratio", "lowest predicted fill of a neck (null: no neck)"),
+    "bridge_max_span_mm": Metric("mm", "longest bridge (null: none)"),
+    "z_gap_min_layers": Metric("count", "fewest empty layers between counted bodies (null: none)"),
+    "xy_gap_min_mm": Metric("mm", "smallest in-layer distance between counted bodies within 2 mm (null: none)"),
+    "first_layer_contact_mm2": Metric("mm2", "area touching the bed"),
+    "first_layer_gap_min_mm": Metric("mm", "smallest gap between first-layer pieces (null: one piece)"),
+}
+
+
+@op(
+    "check.fdm",
+    version="1.0.0",
+    returns=_RETURNS,
+    accepts=("mesh", "brep"),
+    cost="slow",
+    stability="stable",
+    findings=(
+        "FDM_ISLAND",
+        "FDM_OVERHANG",
+        "FDM_THIN_1LINE",
+        "FDM_THIN_2LINES",
+        "FDM_SPARSE_CORE",
+        "FDM_BRIDGE",
+        "FDM_Z_GAP",
+        "FDM_GAP_FUSE",
+        "FDM_OFF_BED",
+        "FDM_BED_FIT",
+        "FDM_FIRST_LAYER_GAP",
+        "FDM_BELOW_BED",
+    ),
+    keywords=(
+        "3d printing",
+        "printability",
+        "overhang",
+        "support",
+        "islands",
+        "thin walls",
+        "bridges",
+        "infill",
+        "hollow neck",
+        "print in place",
+        "bed size",
+    ),
+    validated_by=(
+        "tests/ops/check/test_fdm.py::test_inverted_frustum_overhang",
+        "tests/ops/check/test_fdm.py::test_sphere_overhang_is_the_projected_cap",
+        "tests/ops/check/test_fdm.py::test_chamfer_45_raises_no_overhang",
+        "tests/ops/check/test_fdm.py::test_t_bar_has_one_island_at_the_bar_underside",
+        "tests/ops/check/test_fdm.py::test_thin_walls_by_line_count",
+        "tests/ops/check/test_fdm.py::test_neck_sparse_core_predicted_fill",
+        "tests/ops/check/test_fdm.py::test_roof_bridge_span",
+        "tests/ops/check/test_fdm.py::test_z_gap_counts_empty_mid_planes",
+        "tests/ops/check/test_fdm.py::test_xy_gap_against_pip_radial",
+        "tests/ops/check/test_fdm.py::test_bar_bed_fit_rotation",
+    ),
+    examples=[
+        Example({"model": "fixture:chamfer_block:angle_deg=45,segments=24"}, expect={"overhang_mm2": (0.0, 0.01)}),
+        Example({"model": "fixture:t_bar"}, expect={"islands": (1, 0)}),
+        Example({"model": "fixture:neck"}, expect={"predicted_fill_min_ratio": (0.597, 0.01)}),
+    ],
+)
+def fdm(
+    ctx: Ctx,
+    model: MeshIn,
+    printer: ProfileRef = "printer:fdm_generic_0.4",
+    layer_plan: str = "profile",
+    overhang_deg: Angle = 45,
+    z_gap_layers: int = 2,
+    between: list[EntitySel] | None = None,
+    bridge_max_mm: PosLength | None = None,
+    island_share_ratio: Ratio = 0.03,
+    place: bool = True,
+) -> Result:
+    """Will it print on FDM? Overhangs, islands, thin walls, sparse cores, gaps and bed fit.
+
+    Args:
+        model: the part (a B-rep is tessellated at tess_tol_mm; names survive).
+        printer: FDM printer profile: bed, layers, line widths, walls, infill, fit.pip_radial_mm, elephant foot.
+        layer_plan: "profile" (the printer's layer heights) or "gcode:<toolpath ref>" (the heights it was printed at).
+        overhang_deg: surfaces more than this from vertical are overhangs (projected area in overhang_mm2).
+        z_gap_layers: fewest empty layers between two bodies that print apart.
+        between: restrict z and xy gap checks to these targets (faces or bodies); default: differently named bodies.
+        bridge_max_mm: longest bridge allowed; default the printer's bridge_max_mm.
+        island_share_ratio: a region with less than this share of its area over the layer below is an island.
+        place: drop the model onto the bed first (its lowest point at z = 0); false: the bed is z = 0 as modelled.
+
+    Notes:
+        Layers are exact mid-layer sections. Overhang of layer k: its new area beyond layer k-1 offset by
+        dz tan(overhang_deg), so a tessellated 45 deg chamfer raises nothing. A neck (a section narrower than the
+        column 4 mm below and above it, or with inscribed radius under 3 lines) whose predicted fill
+        (area - core + density x core) / area is below 0.9 gives FDM_SPARSE_CORE with a solid_zone fix.
+    """
+    source = ctx.load(model)
+    mesh = ctx.load(source, "mesh")
+    prof = ctx.profile(printer)
+    process = str(prof.data.get("process", "fdm"))
+    if process != "fdm":
+        hint = {"sla": "check.sla", "sls": "check.sls"}.get(process, "an fdm printer profile")
+        raise CadError(
+            "E_PARAM_RANGE",
+            f"check.fdm needs an fdm printer profile; {printer} is process {process}",
+            f"use {hint}, or pass an fdm printer profile",
+            param="printer",
+        )
+    rules = _rules(prof, overhang_deg, z_gap_layers, bridge_max_mm, island_share_ratio)
+    plan = _plan(ctx, prof, layer_plan)
+    targets = _between(ctx, mesh, between) if between else None
+
+    def tick(frac: float, note: str) -> None:
+        ctx.progress(frac, note)
+
+    rep = lib.analyse_fdm(mesh, plan, rules, place=place, between=targets, tick=tick)
+    namer = LabelNamer(mesh)
+    islands = cluster_spots(rep.spots["island"])
+    data = dict(rep.metrics)
+    data["islands"] = len(islands)
+    data = {key: data.get(key) for key in _RETURNS}
+    findings = _findings(rep, islands, rules, namer)
+    checks = _checks(data, rules)
+    method = "tess" if getattr(source, "kind", "mesh") == "brep" else "exact_mesh"
+    accuracy = {
+        "abs_mm": 1e-3,
+        "abs_mm2": 0.01,
+        "abs_ratio": 0.005,
+        "abs_deg": 0.3,
+        "fits_bed_rotated_deg": 1.0,
+        "bridge_max_span_mm": rep.resolution_mm,
+    }
+    return Result(data=data, checks=checks, findings=findings, method=method, accuracy=accuracy)
+
+
+def _rules(
+    prof: Any, overhang_deg: float, z_gap_layers: int, bridge_max_mm: float | None, share: float
+) -> lib.FdmRules:
+    data = prof.data
+    infill = data.get("infill") or {}
+    bed = prof["bed_mm"]
+    if z_gap_layers < 0:
+        raise CadError("E_PARAM_RANGE", "z_gap_layers must be >= 0", "pass z_gap_layers=2", param="z_gap_layers")
+    if not 0.0 <= overhang_deg <= 90.0:
+        raise CadError("E_PARAM_RANGE", "overhang_deg must lie in [0, 90]", "pass 45", param="overhang_deg")
+    return lib.FdmRules(
+        line_outer_mm=float(prof["line_width_mm.outer"]),
+        line_inner_mm=float(prof["line_width_mm.inner"]),
+        walls=int(prof["walls"]),
+        top_layers=int(data.get("top_layers", 0) or 0),
+        bottom_layers=int(data.get("bottom_layers", 0) or 0),
+        density_ratio=float(prof["infill.density_ratio"]),
+        solid_below_mm2=float(infill.get("solid_below_mm2", 0.0) or 0.0),
+        overhang_deg=float(overhang_deg),
+        island_share_ratio=float(share),
+        z_gap_layers=int(z_gap_layers),
+        bridge_max_mm=float(bridge_max_mm if bridge_max_mm is not None else data.get("bridge_max_mm", 10.0)),
+        pip_radial_mm=float(prof["fit.pip_radial_mm"]),
+        elephant_foot_mm=float(data.get("elephant_foot_mm", 0.0) or 0.0),
+        bed_mm=(float(bed[0]), float(bed[1]), float(bed[2]) if len(bed) > 2 else math.inf),
+    )
+
+
+def _plan(ctx: Ctx, prof: Any, layer_plan: str) -> Any:
+    from cad_for_ai.kernel.layers import LayerPlan
+
+    text = str(layer_plan).strip()
+    if text == "profile":
+        return LayerPlan.from_profile(prof)
+    if text.startswith("gcode:"):
+        tp = ctx.load(text[len("gcode:") :], "toolpath")
+        try:
+            return LayerPlan.from_toolpath(tp)
+        except ValueError as exc:
+            raise CadError(
+                "E_PARAM_RANGE", f"layer_plan: {exc}", "pass a toolpath with extrusion moves", param="layer_plan"
+            ) from exc
+    raise CadError(
+        "E_PARAM_RANGE",
+        f"layer_plan must be 'profile' or 'gcode:<toolpath ref>', not {layer_plan!r}",
+        "pass layer_plan=profile",
+        param="layer_plan",
+        retry={"layer_plan": "profile"},
+    )
+
+
+def _between(ctx: Ctx, mesh: Any, between: list[str]) -> list[set[int]]:
+    """Each `between` target as the set of bodies it selects (faces select the bodies that carry them)."""
+    labels = lib.body_labels(mesh)
+    out: list[set[int]] = []
+    for target in between:
+        sel = ctx.entities(target, mesh)
+        if sel.kind == "body":
+            out.append({int(i) for i in sel.ids})
+        elif sel.kind == "face":
+            ids = {int(i) for i in sel.ids}
+            out.append({b for b, labs in enumerate(labels) if labs & ids})
+        else:
+            raise CadError(
+                "E_PARAM_TYPE",
+                f"between target {target!r} selects {sel.kind}s; use faces or bodies",
+                "pass face names, tags or bodies(...) selectors",
+                param="between",
+            )
+    return out
+
+
+def _findings(rep: lib.FdmReport, islands: list[Place], rules: lib.FdmRules, namer: LabelNamer) -> list[Finding]:
+    out: list[Finding] = []
+    out += findings_from(
+        islands,
+        "FDM_ISLAND",
+        "fail",
+        namer=namer,
+        unit="mm2",
+        hint="starts in mid-air: add support or a 45 deg chamfer",
+    )
+    out += findings_from(
+        cluster_spots(rep.spots["below_bed"]),
+        "FDM_BELOW_BED",
+        "fail",
+        namer=namer,
+        unit="mm",
+        hint="below the bed: move it up or pass place=true",
+    )
+    out += findings_from(
+        cluster_spots(rep.spots["off_bed"]),
+        "FDM_OFF_BED",
+        "fail",
+        namer=namer,
+        unit="mm",
+        size=lambda p: p.size_max,
+        hint="the body floats above the bed: lower it or join it to the part",
+    )
+    out += findings_from(
+        cluster_spots(rep.spots["bed"]),
+        "FDM_BED_FIT",
+        "fail",
+        namer=None,
+        unit="mm",
+        size=lambda p: p.size_max,
+        hint="larger than the build volume: rotate, scale or split it",
+        z_mm=False,
+    )
+    gaps = [g for g in rep.gaps if g["layers"] < rules.z_gap_layers]
+    out += _gap_findings(gaps, rules, namer)
+    fuse = [s for s in rep.spots["xy_gap"] if s.size < rules.pip_radial_mm]
+    out += findings_from(
+        cluster_spots([Spot(s.x, s.y, s.z, rules.pip_radial_mm - s.size, value=s.size) for s in fuse]),
+        "FDM_GAP_FUSE",
+        "fail",
+        namer=namer,
+        unit="mm",
+        size=lambda p: p.size_max,
+        value=lambda p: min(s.value for s in p.spots if s.value is not None),
+        limit=rules.pip_radial_mm,
+        hint=f"bodies closer than {rules.pip_radial_mm:g} mm fuse: widen the gap",
+    )
+    out += findings_from(
+        cluster_spots(rep.spots["thin_1line"]),
+        "FDM_THIN_1LINE",
+        "fail",
+        namer=namer,
+        unit="mm2",
+        size=lambda p: p.size_max,
+        hint=f"narrower than one {rules.line_inner_mm:g} mm line: thicken it",
+    )
+    flagged = rep.spots["sparse_core"]
+    out += findings_from(
+        cluster_spots(flagged),
+        "FDM_SPARSE_CORE",
+        "warn",
+        namer=namer,
+        unit="mm2",
+        size=lambda p: p.size_max,
+        value=lambda p: min(s.value for s in p.spots if s.value is not None),
+        limit=rules.min_fill_ratio,
+        hint="hollow neck: add a solid_zone intent (print.zones) or more walls",
+        fix=lambda p, ref: _zone_fix(p, ref, rules),
+    )
+    out += findings_from(
+        cluster_spots(rep.spots["overhang"]),
+        "FDM_OVERHANG",
+        "warn",
+        namer=namer,
+        unit="mm2",
+        hint=f"steeper than {rules.overhang_deg:g} deg: chamfer it or add support",
+    )
+    out += findings_from(
+        cluster_spots(rep.spots["thin_2lines"]),
+        "FDM_THIN_2LINES",
+        "warn",
+        namer=namer,
+        unit="mm2",
+        size=lambda p: p.size_max,
+        hint=f"narrower than two {rules.line_inner_mm:g} mm lines: fragile",
+    )
+    long = [s for s in rep.spots["bridge"] if s.size > rules.bridge_max_mm]
+    out += findings_from(
+        cluster_spots(long),
+        "FDM_BRIDGE",
+        "warn",
+        namer=namer,
+        unit="mm",
+        size=lambda p: p.size_max,
+        value=lambda p: p.size_max,
+        limit=rules.bridge_max_mm,
+        hint=f"bridge over {rules.bridge_max_mm:g} mm: add a pillar or support",
+    )
+    limit = rules.elephant_foot_mm + rules.line_outer_mm
+    close = [s for s in rep.spots["first_layer_gap"] if s.size < limit]
+    out += findings_from(
+        cluster_spots([Spot(s.x, s.y, s.z, limit - s.size, value=s.size) for s in close]),
+        "FDM_FIRST_LAYER_GAP",
+        "warn",
+        namer=namer,
+        unit="mm",
+        size=lambda p: p.size_max,
+        value=lambda p: min(s.value for s in p.spots if s.value is not None),
+        limit=limit,
+        hint="first-layer pieces this close merge (elephant foot): widen the gap",
+    )
+    return out
+
+
+def _gap_findings(gaps: list[dict[str, Any]], rules: lib.FdmRules, namer: LabelNamer) -> list[Finding]:
+    spots = [
+        Spot(
+            g["at"][0],
+            g["at"][1],
+            g["at"][2],
+            float(rules.z_gap_layers - g["layers"]),
+            value=float(g["layers"]),
+            data={"need_mm": g["need_mm"], "gap_mm": g["gap_mm"]},
+        )
+        for g in gaps
+    ]
+    layers = int(rules.z_gap_layers)
+
+    def fix(place: Place, ref: str | None) -> dict[str, Any] | None:
+        needs = [s.data["need_mm"] for s in place.spots if s.data.get("need_mm") is not None]
+        if not needs:
+            return None
+        return {"param": "gap_mm", "value": math.ceil(max(needs) * 100.0 + 1e-6) / 100.0}
+
+    def hint(place: Place) -> str:
+        f = fix(place, None)
+        if f is None:
+            return f"fewer than {layers} empty layers between the bodies: widen the gap"
+        return f"raise the gap to {f['value']:.2f} mm ({layers} layers)"
+
+    return findings_from(
+        cluster_spots(spots),
+        "FDM_Z_GAP",
+        "fail",
+        namer=namer,
+        unit="count",
+        size=lambda p: p.size_max,
+        value=lambda p: min(s.value for s in p.spots if s.value is not None),
+        limit=float(layers),
+        hint=hint,
+        fix=fix,
+    )
+
+
+def _zone_fix(place: Place, ref: str | None, rules: lib.FdmRules) -> dict[str, Any] | None:
+    if not ref:
+        return None
+    direction = neck_direction(place.spots)
+    return {
+        "op": "model.intent",
+        "with": {
+            "kind": "solid_zone",
+            "targets": [ref],
+            "params": {
+                "direction": [round(c, 6) for c in direction],
+                "reach_mm": float(rules.reach_mm),
+                "min_fill_ratio": float(rules.min_fill_ratio),
+            },
+        },
+    }
+
+
+def _checks(data: dict[str, Any], rules: lib.FdmRules) -> list[Check]:
+    out = [
+        Check("fdm.islands", data["islands"], 0, "<=", why="layers that start in mid-air need support"),
+        Check("fdm.bodies_off_bed", data["bodies_off_bed"], 0, "<="),
+        Check("fdm.fits_bed", data["fits_bed"], True, "=="),
+    ]
+    if data["z_gap_min_layers"] is not None:
+        out.append(Check("fdm.z_gap_min_layers", data["z_gap_min_layers"], rules.z_gap_layers, ">="))
+    if data["xy_gap_min_mm"] is not None:
+        out.append(Check("fdm.xy_gap_min_mm", data["xy_gap_min_mm"], rules.pip_radial_mm, ">=", unit="mm"))
+    # zero-limit areas: specks are dropped before summing, so any residue is real (tol 0, no near band at 0)
+    out.append(Check("fdm.thin_under_1line_mm2", data["thin_under_1line_mm2"], 0.0, "<=", unit="mm2", tol=0.0))
+    out.append(Check("fdm.overhang_mm2", data["overhang_mm2"], 0.0, "<=", unit="mm2", sev="warn", tol=0.0))
+    out.append(
+        Check("fdm.thin_under_2lines_mm2", data["thin_under_2lines_mm2"], 0.0, "<=", unit="mm2", sev="warn", tol=0.0)
+    )
+    if data["predicted_fill_min_ratio"] is not None:
+        out.append(
+            Check(
+                "fdm.predicted_fill_min_ratio",
+                data["predicted_fill_min_ratio"],
+                rules.min_fill_ratio,
+                ">=",
+                unit="ratio",
+                sev="warn",
+                why="necks with sparse cores are weak",
+            )
+        )
+    if data["bridge_max_span_mm"] is not None:
+        out.append(
+            Check(
+                "fdm.bridge_max_span_mm", data["bridge_max_span_mm"], rules.bridge_max_mm, "<=", unit="mm", sev="warn"
+            )
+        )
+    if data["first_layer_gap_min_mm"] is not None:
+        limit = rules.elephant_foot_mm + rules.line_outer_mm
+        out.append(
+            Check("fdm.first_layer_gap_min_mm", data["first_layer_gap_min_mm"], limit, ">=", unit="mm", sev="warn")
+        )
+    return out

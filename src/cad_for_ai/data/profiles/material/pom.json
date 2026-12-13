@@ -1,0 +1,16 @@
+{
+  "kind": "material",
+  "id": "pom",
+  "inherits": null,
+  "source": "typical datasheet ranges for generic acetal copolymer (POM-C) (material datasheet class), not a specific product",
+  "density_g_cm3": 1.41,
+  "e_mpa": 2800,
+  "poisson_ratio": 0.35,
+  "yield_mpa": 65,
+  "uts_mpa": 65,
+  "elongation_pct": 30,
+  "alpha_per_c": 0.00011,
+  "conductivity_w_per_m_k": 0.31,
+  "max_service_degc": 100,
+  "uncertainty_ratio": 0.2
+}

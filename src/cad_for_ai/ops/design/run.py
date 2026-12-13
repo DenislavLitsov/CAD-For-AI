@@ -1,0 +1,141 @@
+"""design.run: run a pipeline (section 5.2) with assertions, foreach, matrix and baselines."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from cad_for_ai.core.ctx import Ctx
+from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.op import Example, Metric, op
+from cad_for_ai.core.result import Result
+from cad_for_ai.pipeline import composite as _composite  # noqa: F401 - installs the composite-op loader
+
+_EXAMPLE_STEPS = {"c": {"op": "mesh.primitive", "with": {"shape": "box", "size_mm": [10, 10, 10]}}}
+
+
+@op(
+    "design.run",
+    version="1.0.0",
+    returns={
+        "run": Metric("ref", "run id: .cadforai/runs/<fs id>/run.json", priority=0, volatile=True),
+        "steps": Metric("table", "per step: step status summary cached", shape="table", priority=0),
+        "failed": Metric(
+            "table",
+            "failures: step with assert lhs rhs (lhs_<unit> rhs_<unit> for unit metrics), error msg fix, or verdict",
+            shape="list",
+            priority=0,
+        ),
+        "vs_baseline": Metric(
+            "table", "largest changes vs the baseline run: path a b delta_pct", shape="table", priority=0
+        ),
+        "baseline": Metric("ref", "the baseline run compared with"),
+        "outputs": Metric("ref", "the pipeline outputs, references resolved", shape="map"),
+    },
+    cost="heavy",
+    runs_in="main",
+    cacheable=False,
+    deterministic=False,
+    stability="stable",
+    exclusive=[("pipeline", "steps")],
+    errors=("E_PIPELINE_INVALID", "E_PIPELINE_CYCLE", "E_PARAM_RANGE", "W_OUTPUT_UNRESOLVED"),
+    keywords=("pipeline", "batch", "workflow", "dag", "matrix", "foreach", "baseline", "assert", "cadforai run"),
+    validated_by=(
+        "tests/ops/design/test_run.py::test_var_typo",
+        "tests/ops/design/test_run.py::test_step_warnings",
+        "tests/ops/design/test_run.py::test_candidates",
+        "tests/ops/design/test_run.py::test_outputs_and_null_verdict",
+        "tests/ops/design/test_run.py::test_dag_from_refs_needs_and_expression_names",
+        "tests/ops/design/test_run.py::test_three_seeded_errors_one_envelope",
+        "tests/ops/design/test_run.py::test_failed_step_skips_only_dependents",
+        "tests/ops/design/test_run.py::test_foreach_list_in_index_order",
+        "tests/ops/design/test_run.py::test_matrix_33_steps_and_saves",
+        "tests/ops/design/test_run.py::test_baseline_last_compares_second_with_first",
+        "tests/ops/design/test_run.py::test_second_identical_run_all_cache_hits",
+        "tests/ops/design/test_run.py::test_unit_literal_assertion_and_dry_run",
+    ),
+    examples=[Example({"steps": _EXAMPLE_STEPS}, note="one step making a 10 mm box (V = 1000 mm3)")],
+)
+def run(
+    ctx: Ctx,
+    pipeline: str | dict | None = None,
+    steps: dict | None = None,
+    vars: dict = {},  # noqa: B006 - the documented signature; never mutated
+    only: list[str] | None = None,
+    from_step: str | None = None,
+    baseline: str | None = None,
+    dry_run: bool = False,
+    workers: int | None = None,
+    save_baseline: str | None = None,
+) -> Result:
+    """Run a pipeline of op steps (assertions, foreach, matrix, baseline).
+
+    Args:
+        pipeline: a workspace file, or the pipeline.
+        steps: inline steps instead.
+        vars: var overrides (--set k=v).
+        only: these steps and their inputs.
+        from_step: this step and what follows.
+        baseline: last, none, a name or r:<id>.
+        dry_run: plan only (cache status).
+        workers: steps at once.
+        save_baseline: store the run as this baseline.
+
+    Notes:
+        Failed assertions fail their step; op errors skip the dependents.
+    """
+    from cad_for_ai.lib.intent.compile import least_exact
+    from cad_for_ai.pipeline.execute import critical_warnings, run_pipeline
+    from cad_for_ai.pipeline.load import check_var_names, load_pipeline, load_plugins_of
+
+    if workers is not None and workers < 1:
+        raise CadError(
+            "E_PARAM_RANGE", "workers must be >= 1", "pass workers >= 1", param="workers", retry={"workers": 1}
+        )
+    if save_baseline is not None:
+        from cad_for_ai.pipeline.spec import NAME_RE
+
+        if not NAME_RE.match(save_baseline):
+            raise CadError(
+                "E_PARAM_TYPE",
+                f"save_baseline {save_baseline!r} must match [a-z0-9_-]+",
+                "use a lowercase baseline name",
+                param="save_baseline",
+            )
+    spec = load_pipeline(ctx, pipeline, steps, extra_vars=tuple(vars))
+    check_var_names(spec, vars, "vars")
+    load_plugins_of(ctx, spec)
+    outcome = run_pipeline(
+        ctx,
+        spec,
+        vars_override=vars,
+        only=only,
+        from_step=from_step,
+        baseline=baseline,
+        dry_run=dry_run,
+        workers=workers,
+        record=not dry_run,
+    )
+    for w in [*outcome.warnings, *([] if dry_run else critical_warnings(outcome.states))]:
+        ctx.warn(str(w.get("code")), str(w.get("msg")))
+    if save_baseline and not dry_run and outcome.rid:
+        ctx.workspace.set_baseline(save_baseline, outcome.rid)
+    data: dict[str, Any] = {
+        "run": outcome.rid if not dry_run else None,
+        "steps": {"cols": ["step", "status", "summary", "cached"], "rows": outcome.rows()},
+    }
+    if outcome.failed:
+        data["failed"] = outcome.failed
+    if outcome.vs_baseline:
+        data["vs_baseline"] = {"cols": ["path", "a", "b", "delta_pct"], "rows": outcome.vs_baseline}
+    if outcome.baseline:
+        data["baseline"] = outcome.baseline
+    if outcome.outputs:
+        data["outputs"] = outcome.outputs
+    files = {"run": outcome.record_path} if outcome.record_path else {}
+    return Result(
+        data={k: v for k, v in data.items() if v is not None},
+        verdict=None if dry_run else outcome.verdict,  # type: ignore[arg-type]
+        files=files,
+        summary=outcome.summary(),
+        method=least_exact([s.method for s in outcome.states]),
+    )

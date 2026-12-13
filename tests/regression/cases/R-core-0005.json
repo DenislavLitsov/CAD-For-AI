@@ -1,0 +1,21 @@
+{
+  "cadforai": 1,
+  "cases": [
+    {
+      "id": "R-core-0005",
+      "title": "a result whose values look like ids renders and reloads unchanged (the envelope side of fs ids)",
+      "op": "x.coretest.echo",
+      "with": {
+        "value_mm": 2.5,
+        "label": "r:91ab03c4"
+      },
+      "assert": [
+        "ok == True",
+        "within(length_mm, 2.5, 0.001)",
+        "label == 'r:91ab03c4'"
+      ],
+      "near_policy": "fail",
+      "source": "appendix A: on Windows 'r:91ab03c4.json' names drive R: and a raw open of a name with ':' creates an NTFS alternate data stream, so results, runs, jobs, logs and out files go through paths.fs_id (r:<hex> -> r-<hex>). This case checks the envelope only; tests/unit/core/test_ws_fsids.py runs it, reloads its stored result and checks every stored path (results, runs, jobs, logs, out files: no ':'). The op is a fake op registered by cad_for_ai.testing.fake_ops()"
+    }
+  ]
+}
