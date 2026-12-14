@@ -142,7 +142,7 @@ def test_search_order_and_inheritance(ws: Workspace) -> None:
     child = load_profile("printer:fdm_generic_0.6")
     assert child["nozzle_mm"] == 0.6 and child["walls"] == 2  # walls inherited
     assert child["line_width_mm"]["outer"] == 0.62 and child["infill"]["pattern"] == "grid"  # nested objects merge
-    assert child["fit.pip_radial_mm"] == 0.45 and child.get("fit.nothing", 1) == 1 and "fit.snap_mm" in child
+    assert child["fit.pip_radial_mm"] == 0.55 and child.get("fit.nothing", 1) == 1 and "fit.snap_mm" in child
     assert child.data["inherits"] == "fdm_generic_0.4" and child.data["id"] == "fdm_generic_0.6"
     user = _write(paths.config_dir() / "profiles" / "printer" / "fdm_generic_0.4.json", {"inherits": None})
     with pytest.raises(CadError) as info:

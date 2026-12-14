@@ -3,7 +3,7 @@
   "id": "fdm_generic_0.4",
   "process": "fdm",
   "inherits": null,
-  "source": "typical values of generic 0.4 mm nozzle FDM printers (public slicer default profile class), not a specific printer",
+  "source": "typical values of generic 0.4 mm nozzle FDM printers (public slicer default profile class), not a specific printer; print-in-place fits follow one rule: pip_radial_mm = 0.85 x outer line width (walls spread and positioning error), pip_face_mm = one inner line width (sliding faces fuse more easily), pip_bridge_mm = 3 layer heights (bridges sag one to two layers), rounded to 0.05 mm; a fit gauge print calibrates a real printer",
   "bed_mm": [
     220,
     220,
