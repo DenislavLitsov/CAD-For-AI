@@ -78,13 +78,59 @@ def test_path() -> None:
     _replay(coupled, sweep.data)
 
 
-def test_slide_with_extra_check() -> None:
+@pytest.mark.parametrize("refine", [True, False])
+def test_slide_with_extra_check(refine: bool) -> None:
     rig = _rig(m3d.Manifold.cube(), m3d.Manifold.cube().translate((5, 0, 0)), extra=True)
-    result = call("asm.sweep", asm=rig, joint="travel", range_mm=[-1, 1], also=[{"op": "measure.bbox"}])
+    result = call("asm.sweep", asm=rig, joint="travel", range_mm=[-1, 1], also=[{"op": "measure.bbox"}], refine=refine)
     assert result.data["at_mm"] == -1
-    assert result.data["poses"] == len(result.data["also"]["rows"]) == 3
+    rows = result.data["also"]["rows"]
+    assert result.data["poses"] == len(rows)
     assert result.data["at_pose"] == {"travel": -1, "hinge": 0}
-    assert [row[0]["travel"] for row in result.data["also"]["rows"]] == [-1, 0, 1]
+    travel = [row[0]["travel"] for row in rows]
+    if refine:
+        assert len(travel) > 3 and travel == sorted(set(travel))
+        assert travel[0] == -1 and 0 in travel and travel[-1] == 1
+    else:
+        assert travel == [-1, 0, 1]
+
+
+def _slider(fixed):
+    moving = m3d.Manifold.cube((0.2, 0.2, 0.2), center=True).translate((0, 0, 0.1))
+    joint = Joint("slide", "prismatic", "fixed", "moving", (0, 0, 0), (1, 0, 0))
+    return _rig(fixed, moving).evolve(joints=(joint,))
+
+
+@pytest.mark.parametrize("refine", [True, False])
+def test_clearance_dip_between_positive_samples(refine: bool) -> None:
+    # Gaps at 0, 1 and 2 mm are all >1.01. The two cubes pass each other 1 mm apart.
+    fixed = m3d.Manifold.cube((0.2, 0.2, 0.2), center=True).translate((0.4, 1.2, 0.1))
+    rig = _slider(fixed)
+    sweep = call("asm.sweep", asm=rig, joint="slide", range_mm=[0, 2], min_gap_mm=1.01, refine=refine)
+    assert sweep.verdict == "fail"
+    assert sweep.data["min_gap_mm"] == pytest.approx(1.0, abs=1e-6)
+    _replay(rig, sweep.data)
+
+
+def test_boss_on_continuously_touching_bed() -> None:
+    bed = m3d.Manifold.cube((5, 2, 1), center=True).translate((1, 0, -0.5))
+    boss = m3d.Manifold.cube((0.2, 0.2, 0.2), center=True).translate((0.4, 0, 0.1))
+    rig = _slider(bed + boss)
+    sweep = call("asm.sweep", asm=rig, joint="slide", range_mm=[0, 2])
+    assert sweep.verdict == "fail"
+    assert sweep.data["max_overlap_mm3"] > 0
+    replay = call("asm.interference", asm=rig, pose=sweep.data["at_pose"])
+    assert replay.data["max_overlap_mm3"] == pytest.approx(sweep.data["max_overlap_mm3"])
+    # A finite set of touching samples cannot rule out a narrower obstacle.
+    flat = call("asm.sweep", asm=_slider(bed), joint="slide", range_mm=[0, 2])
+    assert flat.verdict == "incomplete"
+    assert flat.data["poses"] < 100
+
+
+def test_extra_with_required_model_and_optional_asm() -> None:
+    rig = _slider(m3d.Manifold.cube().translate((10, 0, 0)))
+    result = call("asm.sweep", asm=rig, joint="slide", range_mm=[0, 2], also=[{"op": "check.intent"}])
+    assert result.verdict == "incomplete"  # No intents on this assembly.
+    assert result.data["also"]["rows"][0][1:3] == ["check.intent", "incomplete"]
 
 
 @pytest.mark.parametrize(

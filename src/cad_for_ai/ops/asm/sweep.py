@@ -10,7 +10,16 @@ from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import VERDICT_ORDER, Check, Result
 from cad_for_ai.core.types import Angle, AngleRange, AsmIn, LengthRange, NonNegLength, Pose
 from cad_for_ai.kernel.asm import AsmModel
-from cad_for_ai.lib.kin.sweep import RESOLUTION, Sample, Scene, keyframes, motion_bounds, sample_motion, select_pairs
+from cad_for_ai.lib.kin.sweep import (
+    RESOLUTION,
+    Sample,
+    Scene,
+    gap_bound,
+    keyframes,
+    motion_bounds,
+    sample_motion,
+    select_pairs,
+)
 from cad_for_ai.lib.kin.tree import free_joints, rebase
 
 
@@ -25,7 +34,7 @@ def _extra(ctx: Ctx, asm: AsmModel, samples: list[Sample], calls: list[dict]) ->
             raise CadError("E_PARAM_TYPE", "invalid also entry", "use {op: name, with: {...}}", param="also")
         spec = active().get(name)
         fields = spec.params_schema["properties"]
-        target = "asm" if "asm" in fields else "model"
+        target = "model" if "model" in spec.params_schema.get("required", ()) or "asm" not in fields else "asm"
         if target not in fields or spec.name == "asm.sweep" or any(k in params for k in ("asm", "model", "pose")):
             raise CadError(
                 "E_PARAM_CONFLICT",
@@ -48,7 +57,7 @@ def _extra(ctx: Ctx, asm: AsmModel, samples: list[Sample], calls: list[dict]) ->
 
 @op(
     "asm.sweep",
-    version="1.0.0",
+    version="1.0.1",
     accepts=("asm",),
     returns={
         "poses": Metric("count", "poses evaluated", priority=0),
@@ -107,8 +116,7 @@ def sweep(
         also: extra checks per pose, e.g. [{"op":"measure.mass","with":{"material":"material:pla"}}].
 
     Notes:
-        B-reps are tessellated. Adaptive samples check possible crossings down to 0.001 mm travel.
-        Overlap volumes and extrema are sampled. Use at_pose with asm.interference to repeat the measurement.
+        Sampled on meshes. Unresolved clearance gives incomplete. Replay at_pose with asm.interference.
     """
     model = ctx.load(asm, "asm")
     frames = keyframes(model, joint, range_deg, range_mm, path)
@@ -124,8 +132,9 @@ def sweep(
                 "E_PARAM_RANGE", "no relative motion", "select pairs=all to include rigid pairs", param="pairs"
             )
     scene = Scene(ctx, model, selected)
-    samples = sample_motion(ctx, scene, frames, bounds, step, refine)
-    closest = min(samples, key=lambda s: s.gap)
+    samples = sample_motion(ctx, scene, frames, bounds, step, refine, min_gap_mm or 0.0)
+    closest = min(samples, key=lambda s: (s.gap, -s.overlap))
+    lower = gap_bound(samples, bounds)
     contact = [s for s in samples if s.gap == 0]
     overlap = [s for s in contact if s.overlap > 0]
     peak = max(s.overlap for s in samples)
@@ -146,15 +155,20 @@ def sweep(
         data["at_mm"] = closest.pose[joint]
     checks = [Check("asm.max_overlap_mm3", peak, 0, "<=", "mm3")]
     if min_gap_mm is not None:
-        checks.append(Check("asm.min_gap_mm", closest.gap, min_gap_mm, ">=", "mm"))
+        checks.append(Check("asm.min_gap_mm", closest.gap, min_gap_mm, ">=", "mm", near_policy="fail"))
     verdict = None
     if also:
         data["also"], verdict = _extra(ctx, model, samples, also)
+    required = min_gap_mm or 0.0
+    if not peak and closest.gap >= required and lower < required and verdict != "fail":
+        verdict = "incomplete"
+        ctx.warn("W_LOW_RESOLUTION", "cannot rule out a clearance violation between samples; narrow the range")
+    uncertainty = max(RESOLUTION, closest.gap - max(0.0, lower))
     return Result(
         data=data,
         checks=checks,
         verdict=verdict,
         summary=f"{len(samples)} poses, min gap {closest.gap:.6g} mm, max overlap {peak:.6g} mm3",
         method="sampled",
-        accuracy={"abs_mm": RESOLUTION + 2 * scene.tol, "abs_deg": 0.01 if refine else step},
+        accuracy={"abs_mm": uncertainty + 2 * scene.tol, "abs_deg": 0.01 if refine else step},
     )

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import math
+from collections import deque
 from dataclasses import dataclass
 from typing import Any
 
@@ -165,6 +166,10 @@ def _speeds(asm: AsmModel, part: str, a: dict[str, float], b: dict[str, float]) 
 
 def motion_bounds(asm: AsmModel, pairs: list[Pair], frames: list[dict[str, float]]) -> list[dict[Pair, float]]:
     """Relative speed bounds per segment. Rigid motion of a common ancestor cancels."""
+    if 2 * len(frames) - 1 > MAX_POSES:
+        raise _too_many()
+    if len(pairs) * (len(frames) - 1) > 1_000_000:
+        raise CadError("E_TOO_LARGE", "too many pair and segment combinations", "split the path or specify pairs")
     full = [asm.joint_values(frame) for frame in frames]
     bounds = []
     for a, b in itertools.pairwise(full):
@@ -200,8 +205,27 @@ def _too_many() -> CadError:
     return CadError("E_TOO_LARGE", f"sweep exceeds {MAX_POSES} poses", "split the range or select fewer pairs")
 
 
+def gap_bound(samples: list[Sample], bounds: list[dict[Pair, float]]) -> float:
+    """Conservative lower bound on the gap, possibly negative at unresolved contact.
+
+    For a gap g anywhere in an interval, the two endpoint gaps sum to at most
+    2*g + relative travel. Every interval lies inside a single keyframe segment.
+    """
+    return min(
+        (x.gap + y.gap - (b.t - a.t) * bounds[int(a.t)][x.pair]) / 2
+        for a, b in itertools.pairwise(samples)
+        for x, y in zip(a.values, b.values)
+    )
+
+
 def sample_motion(
-    ctx: Ctx, scene: Scene, frames: list[dict[str, float]], bounds: list[dict[Pair, float]], step: float, refine: bool
+    ctx: Ctx,
+    scene: Scene,
+    frames: list[dict[str, float]],
+    bounds: list[dict[Pair, float]],
+    step: float,
+    refine: bool,
+    required: float,
 ) -> list[Sample]:
     """Sample the path, subdivide possible crossings, refine local minima and contact boundaries."""
     cache: dict[float, Sample] = {}
@@ -233,20 +257,35 @@ def sample_motion(
         grid.extend(i + n / count for n in range(1, count + 1))
     cache.update(zip(grid, ctx.map(evaluate, grid)))
 
-    # A contact would have to close the left gap and reopen the right gap.
-    # Check every pair separately so a permanently touching hinge cannot mask
-    # a collision elsewhere on the lid.
-    pending = list(itertools.pairwise(grid))
+    # Check each pair separately, including pairs already touching. Persistent
+    # contact has no positive lower bound. Probe it at a bounded finer spacing
+    # and report an incomplete check if separation still cannot be established.
+    best = min(s.gap for s in cache.values())
+    pending = deque((a, b, 0) for a, b in itertools.pairwise(grid))
+    extra = 512  # additional probes to improve positive minima or resolve grazing contact
     while pending:
-        lo, hi = pending.pop()
+        lo, hi, depth = pending.popleft()
         limits = bounds[int(lo)]
-        if any(
-            x.gap > 0 and y.gap > 0 and (hi - lo) * limits[x.pair] >= max(RESOLUTION, x.gap + y.gap)
-            for x, y in zip(cache[lo].values, cache[hi].values)
-        ):
+        probe = False
+        necessary = False
+        for x, y in zip(cache[lo].values, cache[hi].values):
+            travel = (hi - lo) * limits[x.pair]
+            if travel <= RESOLUTION or x.overlap or y.overlap:
+                continue
+            lower = (x.gap + y.gap - travel) / 2
+            if x.gap == 0 or y.gap == 0:
+                probe |= depth < 3
+            elif lower <= 0 or (lower < required and best > required + RESOLUTION):
+                necessary = True
+                break
+            elif (refine and lower < best - RESOLUTION) or lower < required <= best:
+                probe = True
+        if necessary or (probe and extra):
+            if not necessary:
+                extra -= 1
             mid = (lo + hi) / 2
-            at(mid)
-            pending.extend(((lo, mid), (mid, hi)))
+            best = min(best, at(mid).gap)
+            pending.extend(((lo, mid, depth + 1), (mid, hi, depth + 1)))
 
     if refine:
         ordered = sorted(cache.values(), key=lambda s: s.t)
