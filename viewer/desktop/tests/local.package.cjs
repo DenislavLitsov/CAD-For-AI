@@ -38,9 +38,9 @@ test("archive extracts, opens the installed CAD engine and rejects changed pairi
     XDG_STATE_HOME: join(home, "state"),
   };
   const executable = command();
-  function check(sha256, status) {
-    writeFileSync(join(storage, "engine.json"), JSON.stringify({ cadforai: 1, executable, sha256 }));
-    const run = spawnSync(binary, ["--user-data-dir=" + storage, "--check-engine"], {
+  const pairing = join(storage, "engine.json");
+  function check(expectedFailure) {
+    const run = spawnSync(binary, ["--user-data-dir=" + storage, "--check-engine", "--json"], {
       cwd: home,
       env,
       windowsHide: true,
@@ -48,8 +48,31 @@ test("archive extracts, opens the installed CAD engine and rejects changed pairi
       timeout: 95000,
     });
     assert.equal(run.error, undefined);
-    assert.equal(run.status, status, run.stderr);
+    assert.equal(run.status, expectedFailure ? 3 : 0, run.stderr);
+    assert.doesNotMatch(run.stderr, /ShaderCache/i);
+    const result = JSON.parse(run.stdout);
+    assert.equal(result.ok, !expectedFailure);
+    if (expectedFailure) {
+      assert.equal(result.error.code, expectedFailure);
+      assert.ok(result.error.msg.length && result.error.fix.length);
+    } else {
+      assert.equal(result.protocol, 1);
+      assert.ok(result.engine);
+    }
+    assert.doesNotMatch(run.stdout, /\?t=|127\.0\.0\.1|[A-Za-z]:\\\\|\/sensitive\//);
   }
-  check(createHash("sha256").update(readFileSync(executable)).digest("hex"), 0);
-  check("0".repeat(64), 3);
+  check("E_PAIR_MISSING");
+  writeFileSync(pairing, "{");
+  check("E_PAIR_INVALID");
+  assert.equal(readFileSync(pairing, "utf8"), "{");
+  const sha256 = createHash("sha256").update(readFileSync(executable)).digest("hex");
+  const record = { cadforai: 1, executable, sha256 };
+  writeFileSync(pairing, JSON.stringify({ ...record, executable: join(home, "missing", basename(executable)) }));
+  check("E_ENGINE_MISSING");
+  writeFileSync(pairing, JSON.stringify({ ...record, sha256: "0".repeat(64) }));
+  // Repeat against the same profile to catch Windows shader-cache races on quick exits.
+  for (let attempt = 0; attempt < 5; attempt++) check("E_PAIR_CHANGED");
+  writeFileSync(pairing, JSON.stringify(record));
+  check();
+  assert.deepEqual(JSON.parse(readFileSync(pairing, "utf8")), record);
 });

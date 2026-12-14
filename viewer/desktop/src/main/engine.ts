@@ -1,17 +1,19 @@
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
+import { EngineError, engineFileError } from "./diagnostics";
 
 /** Use a fixed executable. Neither the selected project nor PATH participates in discovery. */
 export function command(env = process.env): string {
   const configured = env.CADFORAI_COMMAND;
   if (configured !== undefined) {
-    if (!isAbsolute(configured) || !existsSync(configured)) throw Error("Invalid CADFORAI_COMMAND");
+    if (!isAbsolute(configured) || !statSync(configured, { throwIfNoEntry: false })?.isFile())
+      throw new EngineError("E_ENGINE_OVERRIDE");
     return configured;
   }
   const venv = resolve(__dirname, "../../../..", ".venv");
   const file = resolve(venv, process.platform === "win32" ? "Scripts/cadforai.exe" : "bin/cadforai");
-  if (!existsSync(file)) throw Error("Install cad-for-ai in .venv or set CADFORAI_COMMAND");
+  if (!existsSync(file)) throw new EngineError("E_PAIR_MISSING");
   return file;
 }
 
@@ -48,7 +50,7 @@ export function launchURL(line: string): URL {
   } catch {
     // All boot protocol errors use the same redacted message.
   }
-  throw Error("Invalid CAD engine startup record");
+  throw new EngineError("E_ENGINE_PROTOCOL");
 }
 
 export function start(target: string, cwd: string, executable: string) {
@@ -78,20 +80,21 @@ export function start(target: string, cwd: string, executable: string) {
   // An early engine exit can close its pipe before the parent finishes writing EOF.
   child.stdin.on("error", () => stop());
   const ready = new Promise<URL>((resolve, reject) => {
-    const timer = setTimeout(() => fail(), 15000);
-    function fail() {
+    const timer = setTimeout(() => fail(new EngineError("E_ENGINE_TIMEOUT")), 15000);
+    function fail(error: EngineError) {
       clearTimeout(timer);
       child.stdout.off("data", onData);
-      reject(Error("The CAD engine could not start"));
+      reject(error);
       void stop();
     }
-    child.once("error", fail);
-    child.once("exit", fail);
+    const onClose = () => fail(new EngineError("E_ENGINE_START"));
+    child.once("error", (err) => fail(engineFileError(err)));
+    child.once("close", onClose);
     let text = "";
     child.stdout.setEncoding("utf8");
     function onData(chunk: string) {
       text += chunk;
-      if (text.length > 4096) return fail();
+      if (text.length > 4096) return fail(new EngineError("E_ENGINE_PROTOCOL"));
       const newline = text.indexOf("\n");
       if (newline < 0) return;
       clearTimeout(timer);
@@ -99,9 +102,18 @@ export function start(target: string, cwd: string, executable: string) {
       child.stdout.resume();
       try {
         resolve(launchURL(text.slice(0, newline)));
-        child.off("exit", fail);
+        child.off("close", onClose);
       } catch {
-        fail();
+        // The CLI can emit a structured error in place of its startup record.
+        // Map only known codes and discard all untrusted text.
+        try {
+          const code = JSON.parse(text.slice(0, newline)).error?.code;
+          if (code === "E_PARAM_RANGE") return fail(new EngineError("E_PROJECT_OPEN"));
+          if (code === "E_DEP_MISSING") return fail(new EngineError("E_ENGINE_UI"));
+        } catch {
+          /* malformed startup record */
+        }
+        fail(new EngineError("E_ENGINE_PROTOCOL"));
       }
     }
     child.stdout.on("data", onData);

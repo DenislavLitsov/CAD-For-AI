@@ -46,7 +46,7 @@ function options() {
       electronDist: join(root, "node_modules", "electron", "dist"),
       asar: true,
       // Never sweep the checkout or a generated package into the app.
-      files: ["out/main/{engine,main,security,setup}.js", "package.json"],
+      files: ["out/main/{diagnostics,engine,main,security,setup}.js", "package.json"],
       extraResources: [
         { from: "../..", to: "legal", filter: ["LICENSE", "NOTICE"] },
         { from: "build/icon.svg", to: "icon.svg" },
@@ -104,6 +104,7 @@ async function verify({ binary, resources, archive } = layout()) {
   assert.deepEqual(entries.sort(), [
     "out",
     "out/main",
+    "out/main/diagnostics.js",
     "out/main/engine.js",
     "out/main/main.js",
     "out/main/security.js",

@@ -33,6 +33,11 @@ Use **File → Open Folder** or **File → Open Model** to open another window. 
 reconnects to a fresh engine. If a running engine exits unexpectedly, the window retries up to
 three times in one minute. Closing the window stops that project's engine.
 
+**File → Check Engine** tests the active installation on a temporary model without changing
+the pairing. For an automated check, supply `--check-engine --json` to the desktop executable.
+The terminal check needs no GPU shader cache. Ordinary viewer windows still use WebGL 2.
+The [setup guide](SETUP.md) covers missing executables, changed pairings and error codes.
+
 ## Work with an agent
 
 1. Open a workspace containing saved models. Click a face, choose **Add a note**, type a request

@@ -1,4 +1,5 @@
 import type { WebContents, Session } from "electron";
+import { diagnostic } from "./diagnostics";
 
 export const starting = "cadforai://shell/starting";
 export const failed = "cadforai://shell/error";
@@ -14,12 +15,20 @@ export function allowed(source: string, origin: string | null): boolean {
   }
 }
 
-function statusPage(source: string): Response {
+function statusPage(source: string, issue: unknown): Response {
   if (source !== starting && source !== failed) return new Response(null, { status: 404 });
+  // Only fixed, redacted diagnostic text is permitted in shell pages.
+  const { code, msg, fix } = diagnostic(issue);
   const message =
     source === starting
       ? "<h1>Starting the CAD engine…</h1><progress aria-label='Starting'></progress>"
-      : "<h1>Could not open this project</h1><p>Check the project path and the viewer installation. If the engine moved or changed, choose File → Choose Engine.</p><p>Choose File → Retry to reconnect, or open a different project.</p>";
+      : "<h1>" +
+        msg +
+        "</h1><p>" +
+        fix +
+        "</p><p>Use File → Check Engine for a local test, File → Choose Engine to pair, or File → Retry to reconnect.</p><code>" +
+        code +
+        "</code>";
   const html =
     "<!doctype html><html lang='en'><meta charset='utf-8'><title>CAD for AI</title>" +
     "<meta http-equiv='Content-Security-Policy' content=\"default-src 'none';style-src 'unsafe-inline';base-uri 'none';form-action 'none'\">" +
@@ -31,8 +40,8 @@ function statusPage(source: string): Response {
   return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 }
 
-export function guardSession(session: Session, origin: () => string | null) {
-  session.protocol.handle("cadforai", (request) => statusPage(request.url));
+export function guardSession(session: Session, origin: () => string | null, issue: () => unknown) {
+  session.protocol.handle("cadforai", (request) => statusPage(request.url, issue()));
   session.webRequest.onBeforeRequest((request, respond) => respond({ cancel: !allowed(request.url, origin()) }));
   session.on("will-download", (event) => event.preventDefault());
   const canWrite = (request: string, permission: string) =>

@@ -128,13 +128,25 @@ test(
     await canvas.waitFor();
     const retried = page.url();
     await assert.rejects(fetch(address, { signal: AbortSignal.timeout(3000) }), TypeError);
-    // Stub only the native file chooser and consent dialog. Run the real self-test and pairing write.
+    // Stub the native dialogs, including an unsuccessful first choice, then exercise the real probe.
     await app.evaluate(({ BrowserWindow, Menu, dialog }) => {
       const file = process.env.CADFORAI_COMMAND;
       delete process.env.CADFORAI_COMMAND;
-      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
+      let candidate = file + ".missing";
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [candidate] });
       dialog.showMessageBox = async (options) => {
-        if (options.buttons?.[1] !== "Test and pair" || !options.detail.startsWith(file)) throw Error(options.message);
+        if (options.buttons?.[1] === "Choose Another Engine…" && candidate !== file) {
+          if (!options.detail.includes("E_ENGINE_MISSING") || options.detail.includes(candidate))
+            throw Error("unsafe or unclear pairing error");
+          candidate = file;
+          return { response: 1 };
+        }
+        if (
+          options.buttons?.[1] !== "Test and pair" ||
+          !options.detail.startsWith(candidate) ||
+          options.defaultId !== 0
+        )
+          throw Error(options.message);
         return { response: 1 };
       };
       BrowserWindow.getAllWindows()[0].focus();
@@ -146,6 +158,35 @@ test(
     assert.equal(paired.executable, env.CADFORAI_COMMAND);
     assert.match(paired.sha256, /^[a-f0-9]{64}$/);
     const reconnected = page.url();
+
+    const report = await app.evaluate(
+      ({ Menu, dialog }) =>
+        new Promise((resolve) => {
+          dialog.showMessageBox = async (options) => {
+            resolve(options);
+            return { response: 0 };
+          };
+          Menu.getApplicationMenu().getMenuItemById("check-engine").click();
+        }),
+    );
+    assert.equal(report.type, "info");
+    assert.match(report.detail, /temporary STL/);
+    assert.equal(page.url(), reconnected);
+    assert.deepEqual(JSON.parse(readFileSync(join(storage, "engine.json"), "utf8")), paired);
+
+    // A bad project must not leak the path or disturb the healthy session.
+    const pending = app.waitForEvent("window");
+    await app.evaluate(
+      ({ app }, target) => {
+        app.emit("second-instance", {}, [], process.cwd(), { target });
+      },
+      join(home, "missing-private-project.stl"),
+    );
+    const failed = await pending;
+    await failed.getByText("E_PROJECT_OPEN", { exact: true }).waitFor({ timeout: 30000 });
+    assert.doesNotMatch(await failed.locator("body").innerText(), /missing-private-project|\?t=/);
+    await failed.close();
+    assert.equal(page.url(), reconnected);
     await app.close();
     app = undefined;
     await assert.rejects(fetch(reconnected, { signal: AbortSignal.timeout(3000) }), TypeError);
