@@ -86,19 +86,20 @@ CREATE TABLE IF NOT EXISTS entries (
 # digests
 
 
-_DIGESTS: dict[tuple[str, int, int], str] = {}
+_DIGESTS: dict[str, tuple[tuple[int, ...], str]] = {}
 _DIGESTS_LOCK = threading.Lock()
 
 
 def file_digest(path: Path) -> str:
-    """sha256 of a file's bytes, memoised by (path, size, mtime_ns): touching a file keeps it, a changed byte not."""
+    """SHA-256 of file bytes. Keep only the most recent observed identity and timestamps for each path."""
     p = os.path.abspath(os.fspath(path))
     st = os.stat(p)
-    key = (os.path.normcase(p), st.st_size, st.st_mtime_ns)
+    key = os.path.normcase(p)
+    identity = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
     with _DIGESTS_LOCK:
         found = _DIGESTS.get(key)
-    if found is not None:
-        return found
+    if found is not None and found[0] == identity:
+        return found[1]
     h = hashlib.sha256()
     from cad_for_ai.core.workspace import _retry
 
@@ -112,7 +113,7 @@ def file_digest(path: Path) -> str:
     with _DIGESTS_LOCK:
         if len(_DIGESTS) > 4096:
             _DIGESTS.clear()
-        _DIGESTS[key] = digest
+        _DIGESTS[key] = (identity, digest)
     return digest
 
 

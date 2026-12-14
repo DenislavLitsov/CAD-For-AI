@@ -74,6 +74,7 @@ def test_file_digest_is_memoised_by_size_and_mtime(tmp_path: Path) -> None:
     os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 3_000_000_000))
     assert file_digest(path) == first  # touched: same bytes, same digest
     path.write_bytes(b"solid b")
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))  # returning to a previous timestamp must not revive it
     assert file_digest(path) != first
 
 
