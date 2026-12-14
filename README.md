@@ -40,6 +40,23 @@ hands back short, exact answers:
 Measured savings (tokens, steps and correct answers per task, compared with an AI that writes its own scripts) will
 be published with the first release.
 
+## Missing a calculation? Your AI can add it
+
+The toolkit is built to be extended by the AI that uses it, without touching the core:
+
+- **One command starts a new tool.** `cadforai plugin new x.belt.length --kind calc` writes a new operation and its
+  test into your project's `cadforai_plugins/` folder. The AI fills in the calculation, and the new operation is
+  ready to use at once, from the command line and through MCP, described from its type hints.
+- **The same checks as the built-in tools.** `cadforai plugin test` runs the contract kit that every built-in
+  operation passes: units, answer format, accuracy and test cases.
+- **The wish list is already written.** 67 planned operations (CAM, nesting, more FE, more generators and others)
+  are declared with their signature and a test case with the expected answer. Calling one returns the exact command
+  that starts it, and `--implements` fills in its signature and test.
+- **Often no code at all.** Rule packs, composite operations (a pipeline saved as a new operation), profiles and
+  standard tables are plain JSON or YAML.
+- **Yours to read and share.** A plugin is an ordinary file in your project, so you can read every line before it
+  runs. `cadforai plugin pack` turns a working plugin into a package others can install.
+
 ## What exists today
 
 - The core: one registry of ops, served to Python, the `cadforai` command line, pipelines and an MCP server.
