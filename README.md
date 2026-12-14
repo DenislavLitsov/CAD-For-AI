@@ -1,16 +1,44 @@
 # CAD_For_AI
 
-CAD tools made for AI agents. Exact B-rep and mesh modelling, 2D sketches, measurements, manufacturing
-checks, assemblies, metric holes and threads, slicing, G-code analysis and FE. Every tool returns compact JSON numbers, so an agent works
-with numbers instead of pictures. 3D printing is one domain among many.
+CAD tools made for AI agents. **Made for AI.** Build a part, measure a STEP or STL file, check manufacturing
+constraints or test moving assemblies. Use a local MCP server, the `cadforai` CLI or Python
+(`cad_for_ai`, distribution `cad-for-ai`). Get structured JSON with units, accuracy and references
+you can pass to the next operation.
 
 **Status: in development, not released.** Nothing is on PyPI yet and the interfaces can still change.
 
-Try the [interactive 3D viewer prototype](viewer) to inspect sample parts, measure distances and compare
-revisions. File access and AI edits are simulated.
+**Start here** · [Agent guide](docs/agent-guide.md) · [Ten-command quickstart](docs/quickstart.md) ·
+[MCP setup](docs/domains/agent-interfaces.md) · [Agent skill](skills/cad-for-ai/SKILL.md) ·
+[Domain guides](docs/domains) · [Plugins](docs/plugins)
 
-- Docs for AI readers: [docs/domains](docs/domains) (what each part of the toolkit does) and
-  [docs/plugins](docs/plugins) (how to extend it).
+## Is CAD_For_AI right for this task?
+
+| What the user needs | How an agent can help |
+| --- | --- |
+| Inspect a STEP, STL or 3MF file | Read the file, check scale and closed bodies, compute dimensions, volume and mass. |
+| Generate parametric CAD | Create sketches and solids, identify faces by name, export STEP, STL, DXF or glTF. |
+| Check whether parts collide | Place parts, set joint limits, measure clearances and replay the closest pose. |
+| Review a manufacturing process | Check FDM, CNC or molding constraints, then inspect findings and compare revisions. |
+| Automate a design decision | Search parameter ranges, record assertions and reproduce an accepted design. |
+
+Use the [interactive 3D viewer prototype](viewer) to inspect sample parts and compare revisions.
+The prototype simulates file access and AI edits. The core tools operate on real local files.
+
+## Try it from a clone
+
+With [uv](https://docs.astral.sh/uv/) installed, run these commands from the repository root.
+
+```sh
+uv venv --python 3.14
+uv pip install -e ".[mcp]"
+uv run --no-sync cadforai ops "wall thickness" --limit 3
+uv run --no-sync cadforai measure.mass model=fixture:cube material=material:pla --fields mass_g
+```
+
+The last command returns `data.mass_g` of **1.24** for a solid 10 mm cube. Use
+`cadforai describe measure.mass --schema` to see the accepted inputs. In a separate design project,
+`cadforai init --agents` installs a short, updateable guide for agents. See the [quickstart](docs/quickstart.md)
+to build a model and verify its volume after exporting to STL.
 
 ## Bring your own AI
 
@@ -65,20 +93,10 @@ The toolkit is built to be extended by the AI that uses it, without touching the
 - Built and tested: file exchange (STL, 3MF, STEP, DXF, SVG and more), 2D sketches, exact B-rep parts and sheet
   metal, meshes, measurements, manufacturing checks (3D printing, CNC, moulding), slicer adapters, G-code analysis,
   strength analysis (FE), print-in-place joints and print preparation, pipelines, plugins and the agent/MCP layer.
-- [Assemblies](docs/domains/assemblies-and-calculators.md) support joints, couplings, poses, interference checks,
+- [Assemblies](docs/domains/assemblies-and-calculators.md) support mates, joints, couplings, poses, interference checks,
   motion sweeps (beta) and bills of materials.
 - [Metric holes and threads](docs/domains/standard-parts-and-fits.md) include drill dimensions and thread geometry
   (beta).
-
-## Try it from a clone
-
-```
-uv venv --python 3.14
-uv pip install -e ".[dev]"
-cadforai ops
-cadforai std.hole_spec size=M6 kind=tap
-cadforai asm.bom asm=fixture:asm_hinge
-```
 
 See the [sliding carriage example](docs/domains/assemblies-and-calculators.md) to check clearance through motion.
 

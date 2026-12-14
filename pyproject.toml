@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 name = "cad-for-ai"
 dynamic = ["version"]
 description = "CAD toolkit and MCP server for AI agents: parametric modeling, exact measurements, manufacturing checks, slicing and FEA as JSON."
-# readme = "README.md"   restored when README.md lands (WP-docs): hatchling refuses to build with a missing readme file
+readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.10"
@@ -44,11 +44,11 @@ dev = ["cad-for-ai[all,plugin-dev]", "pytest-xdist>=3.5", "pytest-timeout>=2.3",
 cadforai = "cad_for_ai.cli.main:main"
 
 [project.urls]
-Homepage = "https://github.com/OWNER/CAD-For-AI"
-Documentation = "https://OWNER.github.io/CAD-For-AI/"
-Source = "https://github.com/OWNER/CAD-For-AI"
-Issues = "https://github.com/OWNER/CAD-For-AI/issues"
-Changelog = "https://github.com/OWNER/CAD-For-AI/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/DenislavLitsov/CAD-For-AI"
+Documentation = "https://github.com/DenislavLitsov/CAD-For-AI/blob/main/docs/agent-guide.md"
+Source = "https://github.com/DenislavLitsov/CAD-For-AI"
+Issues = "https://github.com/DenislavLitsov/CAD-For-AI/issues"
+Changelog = "https://github.com/DenislavLitsov/CAD-For-AI/blob/main/CHANGELOG.md"
 
 [tool.hatch.version]
 source = "vcs"
@@ -59,6 +59,15 @@ version-file = "src/cad_for_ai/_version.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/cad_for_ai"]
+
+[tool.hatch.build.targets.sdist]
+exclude = ["/docs/design", "**/.cadforai", "/site"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"docs/agent-guide.md" = "cad_for_ai/data/docs/agent-guide.md"
+"docs/quickstart.md" = "cad_for_ai/data/docs/quickstart.md"
+"docs/domains" = "cad_for_ai/data/docs/domains"
+"docs/plugins" = "cad_for_ai/data/docs/plugins"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
