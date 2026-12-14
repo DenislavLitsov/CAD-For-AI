@@ -1606,6 +1606,86 @@
    "domain": "Electronics enclosures",
    "spelling": "both",
    "planned": true
+  },
+  {
+   "q": "the edge I clicked",
+   "ops": [
+    "viewer.selection"
+   ],
+   "domain": "Meta and workspace",
+   "spelling": "both"
+  },
+  {
+   "q": "what did I select in the viewer",
+   "ops": [
+    "viewer.selection"
+   ],
+   "domain": "Meta and workspace",
+   "spelling": "both"
+  },
+  {
+   "q": "respond to pins",
+   "ops": [
+    "viewer.notes"
+   ],
+   "domain": "Meta and workspace",
+   "spelling": "both"
+  },
+  {
+   "q": "reply to the open comments",
+   "ops": [
+    "viewer.notes"
+   ],
+   "domain": "Meta and workspace",
+   "spelling": "both"
+  },
+  {
+   "q": "check installed dependencies",
+   "ops": [
+    "meta.doctor"
+   ],
+   "domain": "Meta and workspace",
+   "spelling": "both"
+  },
+  {
+   "q": "inspect a new 3D file",
+   "ops": [
+    "io.info"
+   ],
+   "domain": "File exchange",
+   "spelling": "both"
+  },
+  {
+   "q": "how wide is this part",
+   "ops": [
+    "measure.bbox"
+   ],
+   "domain": "Measurement",
+   "spelling": "both"
+  },
+  {
+   "q": "mating faces",
+   "ops": [
+    "asm.mate"
+   ],
+   "domain": "Assemblies and kinematics",
+   "spelling": "both"
+  },
+  {
+   "q": "choose a running fit",
+   "ops": [
+    "fit.suggest"
+   ],
+   "domain": "Fits and tolerances",
+   "spelling": "both"
+  },
+  {
+   "q": "what is the volume",
+   "ops": [
+    "measure.volume"
+   ],
+   "domain": "Measurement",
+   "spelling": "both"
   }
  ]
 }

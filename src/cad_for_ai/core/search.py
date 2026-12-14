@@ -1,8 +1,9 @@
 """Op search (section 4.4 Registry.find): BM25 over name segments, summary and keywords, with synonym expansion.
 
 Synonyms come from data/synonyms.json (WP-agent) when present: task words in US and UK spellings mapped to op
-vocabulary ("gap" -> clearance, "wall" -> thickness, "weight" -> mass). Tokens are lowercase words; dotted op names
-and snake_case keys split into their parts, and a light plural rule maps "holes" to "hole" on both sides.
+vocabulary ("gap" -> clearance, "wall" -> thickness, "weight" -> mass). Query phrases such as "this face" supply
+context that distinguishes a viewer pick from a request to list all faces. Tokens are lowercase words. Dotted
+op names and snake_case keys split into their parts, and a light plural rule maps "holes" to "hole" on both sides.
 """
 
 from __future__ import annotations
@@ -12,15 +13,23 @@ import math
 import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-__all__ = ["BM25_B", "BM25_K1", "SYNONYM_WEIGHT", "load_synonyms", "rank", "tokenize"]
+__all__ = ["BM25_B", "BM25_K1", "SYNONYM_WEIGHT", "extract_codes", "load_synonyms", "rank", "tokenize"]
 
 BM25_K1 = 1.2
 BM25_B = 0.75
 SYNONYM_WEIGHT = 0.5  # a query word's synonyms count half as much as the word itself
 _WORD_RE = re.compile(r"[a-z0-9]+")
+_CODE_RE = re.compile(r"(?<![\w.])[EW]_(?!MM\b)[A-Z][A-Z0-9_]+\b", re.IGNORECASE | re.ASCII)
+# Pronouns and common verbs in a question can outweigh a technical term when only one op's summary
+# happens to use them. Keep them for phrase matching and out of the individual word scores.
+_QUESTION_WORDS = frozenset(
+    "a an am and are as at be by can could did do does for from has have how i in into is it its me my "  # noqa: SIM905
+    "of on or our should that the their there these this to was were what when which who why will with would you your".split()
+)
 _SYNONYMS: dict[str, dict[str, list[str]]] = {}
 
 
@@ -67,15 +76,40 @@ def load_synonyms() -> dict[str, list[str]]:
     return out
 
 
+def extract_codes(query: str) -> tuple[str, set[str]]:
+    """Keep error and warning identifiers whole. Their E and W prefixes can also be sketch dimensions."""
+    codes = {word.upper() for word in _CODE_RE.findall(query)}
+    return (_CODE_RE.sub(" ", query).strip(), codes) if codes else (query, codes)
+
+
+@lru_cache(maxsize=1024)
+def _document(text: str) -> tuple[int, Counter[str]]:
+    """Reuse unchanged term counts in a warm agent. Corpus statistics still respect namespace filters."""
+    tokens = tokenize(text)
+    return len(tokens), Counter(tokens)
+
+
 def _query_weights(query: str, synonyms: Mapping[str, Sequence[str]] | None) -> dict[str, float]:
     weights: dict[str, float] = {}
-    for word in re.findall(r"[a-z0-9_.]+", query.lower()):
-        for tok in tokenize(word):
-            weights[tok] = max(weights.get(tok, 0.0), 1.0)
+    text = re.sub(r"\bcad[_ -]?for[_ -]?ai\b", "cadforai", query.lower())
+    text = re.sub(r"\bwhat['’]s\b", "what is", text)
+    text = re.sub(r"['’](?:m|s|ve|re|d|ll)\b", "", text)
+    words = [match.strip("._") for match in re.findall(r"[a-z0-9_.]+", text) if match.strip("._")]
+    for i, word in enumerate(words):
+        instruction = len(words) > 1 and word in ("show", "find", "get")
+        if not instruction and word not in _QUESTION_WORDS:
+            for tok in tokenize(word):
+                if tok not in _QUESTION_WORDS:
+                    weights[tok] = 1.0
         if synonyms:
-            for expansion in synonyms.get(word, ()) or synonyms.get(_stem(word), ()):
-                for tok in tokenize(expansion):
-                    weights[tok] = max(weights.get(tok, 0.0), SYNONYM_WEIGHT)
+            for end in range(i + (2 if instruction else 1), min(len(words), i + 3) + 1):
+                phrase = " ".join(words[i:end])
+                expansions = (
+                    synonyms.get(phrase) or synonyms.get(_stem(phrase)) or synonyms.get(phrase.replace(" ", "-"), ())
+                )
+                for expansion in expansions:
+                    for tok in tokenize(expansion):
+                        weights[tok] = max(weights.get(tok, 0.0), SYNONYM_WEIGHT)
     return weights
 
 
@@ -91,16 +125,14 @@ def rank(
     weights = _query_weights(query, synonyms)
     if not weights or not docs:
         return []
-    tokenized = {key: tokenize(text) for key, text in docs.items()}
+    tokenized = {key: _document(text) for key, text in docs.items()}
     n = len(tokenized)
-    avg = sum(len(t) for t in tokenized.values()) / n or 1.0
+    avg = sum(length for length, _ in tokenized.values()) / n or 1.0
     df: Counter[str] = Counter()
-    for toks in tokenized.values():
-        df.update(set(toks))
+    for _, tf in tokenized.values():
+        df.update(tf.keys())
     scored: list[tuple[str, float]] = []
-    for key, toks in tokenized.items():
-        tf = Counter(toks)
-        length = len(toks)
+    for key, (length, tf) in tokenized.items():
         score = 0.0
         for term, weight in weights.items():
             f = tf.get(term, 0)

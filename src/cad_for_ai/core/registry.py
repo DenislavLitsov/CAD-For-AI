@@ -73,7 +73,7 @@ ExtensionKind = Literal[
     "schema",
 ]
 
-MANIFEST_VERSION = 2
+MANIFEST_VERSION = 3  # include declared diagnostic codes in the warm search index
 ENTRY_POINT_GROUP = "cad_for_ai.plugins"
 # Origins never written to the shared manifest: testing.stub_op specs and file plugins (they exist in one process).
 _PROCESS_ORIGINS = ("stub", "file:")
@@ -98,6 +98,8 @@ class ManifestEntry:
     namespace: str
     domain: str
     code_digest: str
+    aliases: tuple[str, ...] = ()
+    errors: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -750,6 +752,7 @@ class Registry:
             "domain": spec.domain,
             "code_digest": spec.code_digest,
             "aliases": list(spec.aliases),
+            "errors": list(spec.errors),
             "major": _major(spec.version),
         }
 
@@ -999,7 +1002,11 @@ class Registry:
     def find(
         self, query: str = "", namespace: str = "", *, planned: bool = False, limit: int = 15
     ) -> list[ManifestEntry]:
-        """BM25 over name parts, summary, keywords and synonyms (core/search.py); planned ops only when asked."""
+        """Find operations by task, exact name or alias, or declared error and warning codes.
+
+        A code restricts results to its declaring operations. Extra search words rank those operations without
+        importing their modules. Planned operations are included only when requested.
+        """
         from cad_for_ai.core import search
 
         entries = [e for key, e in self._entries().items() if "@" not in key]
@@ -1009,14 +1016,26 @@ class Registry:
             if (planned or e.stability != "planned")
             and (not namespace or e.namespace == namespace or e.name.startswith(namespace + "."))
         ]
+        query, codes = search.extract_codes(query)
+        if codes:
+            cands = [e for e in cands if codes.issubset(e.errors)]
         if not query.strip():
             return sorted(cands, key=lambda e: e.name)[:limit]
+        exact = query.strip().strip("`").lower()
+        if "." in exact:
+            direct = {e.name for e in entries if exact == e.name or exact in e.aliases}
+            if direct:
+                # If an explicit identifier is filtered out, never substitute a different op sharing its namespace.
+                matches = [e for e in cands if e.name in direct]
+                return sorted(matches, key=lambda e: (e.name != exact, e.name))[:limit]
         docs = {}
         for e in cands:
             name_text = " ".join(e.name.split(".")[1:] if e.name.startswith("x.") else e.name.split("."))
             docs[e.name] = " ".join([name_text] * 3 + [" ".join(e.keywords)] * 2 + [e.summary])
         by_name = {e.name: e for e in cands}
         ranked = search.rank(query, docs, synonyms=search.load_synonyms(), limit=limit)
+        if codes and not ranked and limit > 0:
+            return sorted(cands, key=lambda e: e.name)[:limit]
         return [by_name[key] for key, _ in ranked]
 
     def namespaces(self) -> list[NamespaceInfo]:

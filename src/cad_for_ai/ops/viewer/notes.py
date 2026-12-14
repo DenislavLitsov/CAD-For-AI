@@ -31,6 +31,7 @@ from cad_for_ai.lib.viewer import store
         "E_VIEW_UNVERIFIED",
         "E_SCHEMA_INVALID",
         "E_PATH_OUTSIDE",
+        "W_NOTE_UNVERIFIED",
     ),
     keywords=(
         "pin",

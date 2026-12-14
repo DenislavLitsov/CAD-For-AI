@@ -28,7 +28,7 @@ Read what the user selected in the CAD_For_AI viewer at the saved pose.
 
 Confirm unverified picks with the user. Cleared picks retain the last items.
 
-[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_SCHEMA_INVALID`, `E_PATH_OUTSIDE`.
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_SCHEMA_INVALID`, `E_PATH_OUTSIDE`, `W_NOTE_UNVERIFIED`, `W_REF_UNSTABLE`, `W_VIEWER_ELSEWHERE`.
 
 ## Example 1
 

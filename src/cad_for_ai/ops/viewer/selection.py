@@ -55,7 +55,14 @@ def _properties(ctx: Ctx, item: dict, pose: dict) -> tuple[str | None, float | N
         "via": Metric("enum", "hosted for hosted selections"),
         "items": Metric("table", "kind, pinned ref, type, radius, area, point", shape="table"),
     },
-    errors=("E_PARAM_RANGE", "E_SCHEMA_INVALID", "E_PATH_OUTSIDE"),
+    errors=(
+        "E_PARAM_RANGE",
+        "E_SCHEMA_INVALID",
+        "E_PATH_OUTSIDE",
+        "W_NOTE_UNVERIFIED",
+        "W_REF_UNSTABLE",
+        "W_VIEWER_ELSEWHERE",
+    ),
     keywords=(
         "selection",
         "selected",

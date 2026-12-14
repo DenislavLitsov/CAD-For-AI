@@ -21,7 +21,7 @@ Read or answer notes in the CAD_For_AI viewer for this workspace.
 | `open_count` | count | scalar | open notes in this folder |
 | `notes` | table | table | id, no, reference, point, pose, text, cut, status, reply, age, by |
 
-[Diagnostics](../errors.md) include `E_PARAM_MISSING`, `E_PARAM_CONFLICT`, `E_PARAM_TYPE`, `E_REF_NOT_FOUND`, `E_VIEW_UNVERIFIED`, `E_SCHEMA_INVALID`, `E_PATH_OUTSIDE`.
+[Diagnostics](../errors.md) include `E_PARAM_MISSING`, `E_PARAM_CONFLICT`, `E_PARAM_TYPE`, `E_REF_NOT_FOUND`, `E_VIEW_UNVERIFIED`, `E_SCHEMA_INVALID`, `E_PATH_OUTSIDE`, `W_NOTE_UNVERIFIED`.
 
 ## Example 1
 

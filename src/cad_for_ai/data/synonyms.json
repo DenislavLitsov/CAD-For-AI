@@ -1,6 +1,6 @@
 {
  "cadforai": 1,
- "about": "search synonyms (section 8.16): a task word (US and UK spellings, lowercase) -> op vocabulary added at half weight; read by core/search.py",
+ "about": "search synonyms (section 8.16): a task word (US and UK spellings, lowercase) -> op vocabulary added at half weight; read by core/search.py. Task phrases of up to three words also match in context.",
  "source": "hand-written search vocabulary of the CAD_For_AI contributors (common engineering and 3D-printing task words, US and UK spellings); no external data",
  "synonyms": {
   "286": [
@@ -10,6 +10,17 @@
    "io",
    "read",
    "write"
+  ],
+  "about this": [
+   "inspect",
+   "header",
+   "overview"
+  ],
+  "ai do": [
+   "environment",
+   "extras",
+   "validation",
+   "dependencies"
   ],
   "aluminium": [
    "bend_allowance"
@@ -35,6 +46,16 @@
    "create",
    "asm"
   ],
+  "available programs": [
+   "environment",
+   "dependencies",
+   "tools"
+  ],
+  "available tools": [
+   "environment",
+   "dependencies",
+   "extras"
+  ],
   "b-rep": [
    "convert",
    "brep"
@@ -56,6 +77,12 @@
   ],
   "bevel": [
    "chamfer"
+  ],
+  "big": [
+   "dimensions",
+   "bbox",
+   "size",
+   "bounding"
   ],
   "bim": [
    "arch"
@@ -84,6 +111,11 @@
   "bolt": [
    "screw",
    "bolt"
+  ],
+  "bolt fits": [
+   "hole_spec",
+   "clearance",
+   "tap"
   ],
   "bolts": [
    "screw",
@@ -126,6 +158,12 @@
    "route",
    "pipe"
   ],
+  "cadforai do": [
+   "environment",
+   "extras",
+   "validation",
+   "dependencies"
+  ],
   "cadquery": [
    "script"
   ],
@@ -138,6 +176,13 @@
   "cap": [
    "screw"
   ],
+  "capability": [
+   "environment",
+   "setup",
+   "kernel",
+   "extras",
+   "validation"
+  ],
   "card": [
    "card"
   ],
@@ -145,10 +190,12 @@
    "enclosure"
   ],
   "center": [
-   "mass"
+   "mass",
+   "cog"
   ],
   "centre": [
-   "mass"
+   "mass",
+   "cog"
   ],
   "centroid": [
    "mass"
@@ -161,6 +208,14 @@
   ],
   "changes": [
    "diff"
+  ],
+  "choose": [
+   "suggest",
+   "candidate"
+  ],
+  "choosing": [
+   "suggest",
+   "candidate"
   ],
   "circular": [
    "pattern"
@@ -179,8 +234,16 @@
   "cleanup": [
    "gc"
   ],
+  "click": [
+   "clicked",
+   "selection"
+  ],
   "clip": [
    "snap_fit"
+  ],
+  "close a pin": [
+   "note",
+   "viewer"
   ],
   "code": [
    "script"
@@ -200,6 +263,11 @@
   "com": [
    "mass"
   ],
+  "comment": [
+   "annotation",
+   "reply",
+   "viewer"
+  ],
   "compare": [
    "diff",
    "compare",
@@ -212,6 +280,10 @@
   ],
   "compression": [
    "spring"
+  ],
+  "contents": [
+   "header",
+   "inspect"
   ],
   "convert": [
    "units"
@@ -264,7 +336,9 @@
   ],
   "dependencies": [
    "doctor",
-   "meta"
+   "meta",
+   "environment",
+   "extras"
   ],
   "developable": [
    "flatten",
@@ -288,7 +362,9 @@
   ],
   "dimensions": [
    "bbox",
-   "dims"
+   "dims",
+   "bounding",
+   "extent"
   ],
   "disk": [
    "gc"
@@ -316,6 +392,9 @@
    "io",
    "write"
   ],
+  "edges": [
+   "edge names"
+  ],
   "element": [
    "fe",
    "voxel_static"
@@ -340,6 +419,9 @@
   "equation": [
    "expr"
   ],
+  "error": [
+   "diagnose"
+  ],
   "export": [
    "write",
    "io"
@@ -356,9 +438,18 @@
   "extrusion": [
    "gaps"
   ],
+  "failed": [
+   "validation",
+   "diagnose"
+  ],
   "fea": [
    "fe",
    "voxel_static"
+  ],
+  "feedback": [
+   "annotation",
+   "comment",
+   "viewer"
   ],
   "fewer": [
    "decimate"
@@ -372,10 +463,12 @@
    "gcode"
   ],
   "file": [
-   "io"
+   "io",
+   "header"
   ],
   "files": [
-   "io"
+   "io",
+   "header"
   ],
   "finding": [
    "regress",
@@ -388,6 +481,10 @@
   "finite": [
    "fe",
    "voxel_static"
+  ],
+  "fit class": [
+   "iso286",
+   "tolerance"
   ],
   "fix": [
    "repair",
@@ -444,6 +541,12 @@
    "topology",
    "measure"
   ],
+  "get started": [
+   "setup",
+   "environment",
+   "validation",
+   "examples"
+  ],
   "glb": [
    "io",
    "read",
@@ -484,6 +587,10 @@
    "nut",
    "screw"
   ],
+  "highlight": [
+   "highlighted",
+   "selection"
+  ],
   "hinge": [
    "pip_hinge",
    "mate"
@@ -514,6 +621,19 @@
   ],
   "housing": [
    "enclosure"
+  ],
+  "how large": [
+   "bounding",
+   "bbox",
+   "dimensions"
+  ],
+  "human pin": [
+   "note",
+   "viewer"
+  ],
+  "i pin": [
+   "viewer",
+   "annotation"
   ],
   "iges": [
    "io",
@@ -565,6 +685,10 @@
   ],
   "interference": [
    "interference"
+  ],
+  "interference fit": [
+   "press",
+   "suggest"
   ],
   "internal": [
    "thread"
@@ -646,8 +770,34 @@
    "solid",
    "check"
   ],
+  "mated": [
+   "mate",
+   "asm"
+  ],
   "materials": [
    "bom"
+  ],
+  "mates": [
+   "mate",
+   "asm"
+  ],
+  "mating": [
+   "mate",
+   "asm"
+  ],
+  "measure": [
+   "summary"
+  ],
+  "measurement": [
+   "measure",
+   "summary",
+   "dimensions"
+  ],
+  "measurements": [
+   "summary",
+   "measure",
+   "dimensions",
+   "overview"
   ],
   "meter": [
    "units"
@@ -713,6 +863,10 @@
   "move": [
    "transform"
   ],
+  "my pin": [
+   "viewer",
+   "annotation"
+  ],
   "neck": [
    "fill",
    "coverage"
@@ -743,11 +897,20 @@
    "read",
    "io"
   ],
+  "open pin": [
+   "viewer",
+   "annotation",
+   "note"
+  ],
   "opening": [
    "sweep"
   ],
   "opens": [
    "sweep"
+  ],
+  "operation": [
+   "validation",
+   "examples"
   ],
   "optimisation": [
    "search",
@@ -825,6 +988,14 @@
    "render",
    "ascii"
   ],
+  "pinned": [
+   "note",
+   "viewer",
+   "annotation"
+  ],
+  "pins": [
+   "note"
+  ],
   "pip": [
    "pip_hinge",
    "pip_swivel"
@@ -856,6 +1027,10 @@
   ],
   "pockets": [
    "features"
+  ],
+  "pointing": [
+   "pointed",
+   "selection"
   ],
   "polygon": [
    "decimate"
@@ -907,6 +1082,10 @@
    "fdm",
    "print"
   ],
+  "programs": [
+   "tools",
+   "environment"
+  ],
   "projected": [
    "silhouette"
   ],
@@ -916,11 +1095,18 @@
   "python": [
    "script"
   ],
+  "quick summary": [
+   "measure",
+   "overview"
+  ],
   "rate": [
    "spring"
   ],
   "ratio": [
    "gear_pair"
+  ],
+  "recommended": [
+   "suggest"
   ],
   "rectangle": [
    "rect"
@@ -943,6 +1129,16 @@
   "resin": [
    "sla",
    "check"
+  ],
+  "respond": [
+   "reply",
+   "answer",
+   "comment"
+  ],
+  "responding": [
+   "reply",
+   "answer",
+   "comment"
   ],
   "rib": [
    "features"
@@ -1011,6 +1207,10 @@
    "ascii",
    "render"
   ],
+  "select": [
+   "selected",
+   "selection"
+  ],
   "separate": [
    "bodies"
   ],
@@ -1063,6 +1263,9 @@
    "fit",
    "suggest"
   ],
+  "slot": [
+   "sketch"
+  ],
   "sls": [
    "sls"
   ],
@@ -1099,6 +1302,11 @@
   "stiffness": [
    "spring"
   ],
+  "still passes": [
+   "search",
+   "design",
+   "parameter"
+  ],
   "stl": [
    "io",
    "read",
@@ -1126,6 +1334,10 @@
   ],
   "summary": [
    "summary"
+  ],
+  "supported formats": [
+   "header",
+   "io"
   ],
   "supports": [
    "fdm"
@@ -1176,6 +1388,14 @@
    "thickness",
    "search"
   ],
+  "this edge": [
+   "selected",
+   "selection"
+  ],
+  "this face": [
+   "selected",
+   "selection"
+  ],
   "three-view": [
    "draw",
    "views"
@@ -1205,11 +1425,22 @@
    "fit",
    "iso286"
   ],
+  "tool do": [
+   "environment",
+   "extras",
+   "validation",
+   "dependencies"
+  ],
   "toolpath": [
    "gcode"
   ],
   "toolpaths": [
    "gcode"
+  ],
+  "tools support": [
+   "environment",
+   "extras",
+   "validation"
   ],
   "topple": [
    "stability"
@@ -1230,6 +1461,11 @@
   "triangles": [
    "decimate",
    "remesh"
+  ],
+  "troubleshoot": [
+   "diagnose",
+   "validation",
+   "verify"
   ],
   "twist": [
    "torsion"
@@ -1265,9 +1501,28 @@
    "units",
    "info"
   ],
+  "unread": [
+   "note",
+   "comment"
+  ],
+  "unresolved": [
+   "note",
+   "annotation",
+   "viewer"
+  ],
   "unwrap": [
    "uv_unwrap",
    "asset"
+  ],
+  "use cadforai": [
+   "setup",
+   "environment",
+   "validation",
+   "examples"
+  ],
+  "user pin": [
+   "viewer",
+   "annotation"
   ],
   "uv": [
    "uv_unwrap",
@@ -1287,6 +1542,10 @@
    "ws",
    "models"
   ],
+  "viewer pin": [
+   "note",
+   "viewer"
+  ],
   "visualise": [
    "render",
    "view"
@@ -1294,6 +1553,9 @@
   "visualize": [
    "render",
    "view"
+  ],
+  "volume": [
+   "measure"
   ],
   "voxelise": [
    "voxelize"
@@ -1321,13 +1583,47 @@
    "mass"
   ],
   "weight": [
-   "mass"
+   "mass",
+   "weigh",
+   "heavy"
+  ],
+  "what is in": [
+   "inspect",
+   "header"
+  ],
+  "what is inside": [
+   "inspect",
+   "header"
+  ],
+  "what is this": [
+   "model",
+   "info"
+  ],
+  "what size": [
+   "bounding",
+   "extent"
+  ],
+  "wide": [
+   "dimensions",
+   "bbox",
+   "bounding",
+   "extent"
+  ],
+  "width": [
+   "dimensions",
+   "bbox",
+   "extent"
   ],
   "wobble": [
    "stability"
   ],
   "workflow": [
    "run"
+  ],
+  "working in": [
+   "workspace",
+   "models",
+   "ws"
   ],
   "workspace": [
    "ws",
