@@ -28,12 +28,20 @@ The project list, file picker, AI connections, notes, findings and revision even
 does not open personal files, start an AI app or change its settings. Copy buttons use the system clipboard.
 Measurements use the sample meshes. Reloading resets the demo.
 
-## Check the assets
+## Use the view cube
+
+Click a face of the cube in the upper right for a straight-on view. Click an edge for a 45° view or a corner
+for an isometric view. All 26 views fit the whole model, even with a face selected. Click the same face,
+edge or corner again to recenter after panning or zooming. Drag the cube to orbit freely.
+
+## Check the viewer
 
 With the development dependencies installed, run the following command at the repository root.
 
 ```sh
 python -m pytest -m integration tests/integration/test_viewer_assets.py
+node --test viewer/tests/viewcube.test.mjs
 ```
 
 The checks match each GLB mesh to its JSON metadata and verify face names, triangle counts and finding references.
+The cube tests use Node.js 24 and cover direction mapping and pointer gestures.

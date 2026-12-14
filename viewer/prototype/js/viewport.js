@@ -11,6 +11,7 @@ import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import CameraControls from "camera-controls";
 import { splitTop } from "./labels.js";
+import { projectedCenter } from "./framing.js";
 
 CameraControls.install({ THREE });
 
@@ -902,7 +903,7 @@ export class Viewport {
     return { f, r, u };
   }
 
-  fitParams(box, dir, margin = 0.8) {
+  fitParams(box, dir, margin = 0.8, frame) {
     const { f, r, u } = this.basisFor(dir);
     const c = box.getCenter(new V3());
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, near = -Infinity;
@@ -912,12 +913,15 @@ export class Viewport {
       minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); near = Math.max(near, z);
     }
     const target = c.clone().addScaledVector(r, (minX + maxX) / 2).addScaledVector(u, (minY + maxY) / 2);
-    const halfW = (maxX - minX) / 2 / margin, halfH = (maxY - minY) / 2 / margin;
+    const halfW = (maxX - minX) / 2 / (frame?.width ?? margin);
+    const halfH = (maxY - minY) / 2 / (frame?.height ?? margin);
     const aspect = this.size.w / this.size.h;
     const tv = Math.tan(THREE.MathUtils.degToRad(this.persp.fov / 2));
-    const dist = Math.max(halfH / tv, halfW / (tv * aspect)) + near;
+    // At an off-center target, the nearest corners also spread away from the screen center.
+    const spread = frame ? Math.max(frame.x / frame.width, frame.y / frame.height) : 0;
+    const dist = Math.max(halfH / tv, halfW / (tv * aspect)) + near * (1 + spread);
     const zoom = 100 / Math.max(2 * halfH, (2 * halfW) / aspect);
-    return { target, dist, zoom };
+    return { target, dist, zoom, tv };
   }
 
   // Standard views in the toolkit's directions (2.5 rule 7): front looks along +y, right along -x, top along -z.
@@ -926,7 +930,7 @@ export class Viewport {
     iso: [1, -1, 0.85],
   };
 
-  view(name, { animate = true, distanceScale = 1, box } = {}) {
+  view(name, { animate = true, distanceScale = 1, box, frame } = {}) {
     if (!this.current) return;
     if (this.instant) animate = false;
     let dir;
@@ -935,7 +939,24 @@ export class Viewport {
     else dir = new V3(...Viewport.DIRS[name]);
     dir.normalize();
     const bx = box || this.current.view.bbox;
-    const { target, dist, zoom } = this.fitParams(bx, dir);
+    const { target, dist, zoom, tv } = this.fitParams(bx, dir, 0.8, frame);
+    if (frame) {
+      // The box guarantees clearance. Center the actual outline of asymmetric parts inside it.
+      const { r, u } = this.basisFor(dir);
+      const points = [], p = new V3();
+      for (const { geo } of this.current.faces.values()) {
+        const pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          p.fromBufferAttribute(pos, i).sub(target);
+          points.push([p.dot(r), p.dot(u), p.dot(dir)]);
+        }
+      }
+      const ortho = this.camera.isOrthographicCamera;
+      const halfHeight = (ortho ? 50 / zoom : dist * tv) * distanceScale;
+      const desired = [frame.x * halfHeight * this.persp.aspect, frame.y * halfHeight];
+      const [x, y] = projectedCenter(points, ortho ? Infinity : dist * distanceScale, desired);
+      target.addScaledVector(r, x).addScaledVector(u, y);
+    }
     const eye = target.clone().addScaledVector(dir, dist * distanceScale);
     for (const c of [this.controls.persp, this.controls.ortho]) {
       c.setLookAt(eye.x, eye.y, eye.z, target.x, target.y, target.z, animate && c === this.ctl);

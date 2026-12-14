@@ -465,11 +465,33 @@ async function copySettingsExample(text) {
 }
 
 // --- viewer: opening ---------------------------------------------------------------------------------------------------
+function cubeFrame() {
+  const stage = $("#canvas-wrap").getBoundingClientRect();
+  const cube = $(".vc-wrap").getBoundingClientRect();
+  const bar = ($("#selbar").offsetHeight ? $("#selbar") : $("#toolbar")).getBoundingClientRect();
+  // On narrow screens the project and details panels overlap the canvas.
+  const left = compact() && S.leftOpen && !S.focus ? $(".panel.left").offsetWidth : 0;
+  const bottom = compact() && S.rightOpen && !S.focus ? Math.max(0, stage.bottom - $("#inspector").getBoundingClientRect().top) : 0;
+  const sidePad = stage.right - cube.left + 10;
+  const bottomPad = Math.max(10, stage.bottom - bar.top - bottom + 10);
+  // Keep the part centered in the uncovered canvas with room for the floating tools.
+  return {
+    x: left / stage.width, y: bottom / stage.height,
+    width: Math.max(0.1, Math.min(0.8, (stage.width - left - 2 * sidePad) / stage.width)),
+    height: Math.max(0.1, Math.min(0.8, (stage.height - bottom - 2 * bottomPad) / stage.height)),
+  };
+}
+
 function ensureEngine() {
   if (engine) return;
   engine = new Viewport($("#gl"), $("#canvas-wrap"));
   engine.instant = !!SCENE || matchMedia("(prefers-reduced-motion: reduce)").matches;
-  cube = new ViewCube($("#viewcube-host"), engine, (dir) => engine.view(dir));
+  cube = new ViewCube($("#viewcube-host"), engine, (dir, pointer) => {
+    if (pointer) $("#canvas-wrap").focus({ preventScroll: true });
+    S.fitToggle = false;
+    S.lastKeyView = null;
+    engine.view(dir, { frame: cubeFrame() });
+  });
   engine.on("move", onMove);
   engine.on("leave", () => setHover(null));
   engine.on("click", onClick);
