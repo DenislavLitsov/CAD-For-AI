@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-from dataclasses import replace
 
 import numpy as np
 
@@ -14,7 +13,7 @@ from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import AsmIn, Pose
 from cad_for_ai.kernel.asm import AsmModel
 from cad_for_ai.kernel.model import Model, Provenance
-from cad_for_ai.lib.kin.tree import free_joints
+from cad_for_ai.lib.kin.tree import free_joints, rebase
 
 
 def _xyz_deg(matrix: np.ndarray) -> list[float]:
@@ -27,18 +26,6 @@ def _xyz_deg(matrix: np.ndarray) -> list[float]:
     else:
         x, z = math.atan2(r[2, 1], r[2, 2]), math.atan2(r[1, 0], r[0, 0])
     return [math.degrees(a) + 0.0 for a in (x, y, z)]
-
-
-def _rebase(assembly: AsmModel, placed: dict[str, np.ndarray], values: dict[str, float]) -> AsmModel:
-    """Move each joint frame with its parent and take the current joint reading as its new zero of motion."""
-    joints = []
-    for joint in assembly.joints:
-        parent = joint.parent
-        delta = placed[parent] @ np.linalg.inv(assembly.placements[parent])
-        axis = delta[:3, :3] @ joint.axis
-        origin = delta[:3, :3] @ joint.origin_mm + delta[:3, 3]
-        joints.append(replace(joint, axis=tuple(axis), origin_mm=tuple(origin), home=values[joint.name]))
-    return assembly.evolve(placements=placed, joints=tuple(joints), provenance=None)
 
 
 def _union(ctx: Ctx, assembly: AsmModel, placed: dict[str, np.ndarray]) -> Model:
@@ -127,7 +114,7 @@ def pose(ctx: Ctx, asm: AsmIn, pose: Pose, merge: bool = False) -> Result:
             method = "tess"
             accuracy["abs_mm"] = out.provenance.tess["tol_mm"]
     else:
-        out = _rebase(assembly, placed, assembly.joint_values(coordinates))
+        out = rebase(assembly, placed, assembly.joint_values(coordinates))
         method = "analytic"
     return Result(
         data={"transforms": {"cols": ["part", "translation_mm", "rotation_deg"], "rows": rows}},

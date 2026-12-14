@@ -13,6 +13,7 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.types import Pose
 from cad_for_ai.kernel.asm import AsmModel
+from cad_for_ai.lib.kin.tree import free_joints
 
 Pair = tuple[str, str]
 
@@ -95,3 +96,184 @@ class Scene:
         placed = {k: solid.transform(frames[k][:3]) for k, solid in self.solids.items()}
         boxes = {k: np.asarray(m.bounding_box()).reshape(2, 3) for k, m in placed.items()}
         return [_measure(pair, placed, boxes, self.search) for pair in self.pairs]
+
+
+# Maximum unresolved travel at a possible contact, in mm. Keep a hard cap so a
+# difficult trajectory fails explicitly instead of returning a partial result.
+RESOLUTION = 0.001
+MAX_POSES = 20000
+
+
+def keyframes(
+    asm: AsmModel, joint: str | None, degrees: tuple | None, travel: tuple | None, path: list[Pose]
+) -> list[dict[str, float]]:
+    """Expand each keyframe independently from home. Interpolate only the independent coordinates."""
+    free = free_joints(asm)
+    if path:
+        if joint is not None or degrees is not None or travel is not None:
+            raise CadError("E_PARAM_CONFLICT", "path and joint range supplied", "pass path alone", param="path")
+        if len(path) < 2:
+            raise CadError("E_PARAM_RANGE", "a path needs two or more poses", "add an end pose", param="path")
+    else:
+        if joint is None:
+            raise CadError("E_PARAM_MISSING", "no sweep specified", "pass joint or path", param="joint")
+        if joint not in free:
+            # Use the kernel's precise diagnostics for fixed, unknown and driven joints.
+            asm.joint_values({joint: 0})
+        link = free[joint]
+        if (travel is not None and link.unit == "deg") or (degrees is not None and link.unit == "mm"):
+            raise CadError("E_UNIT_DIMENSION", f"{joint} takes {link.unit}", f"pass range_{link.unit}")
+        limits = degrees or travel or link.range
+        if limits is None:
+            raise CadError("E_PARAM_MISSING", f"{joint} has no range", f"pass range_{link.unit}")
+        path = [{joint: value} for value in limits]
+    frames = []
+    for frame in path:
+        values = asm.joint_values(frame)
+        frames.append({k: values[k] for k in free})
+    if all(frame == frames[0] for frame in frames):
+        raise CadError("E_PARAM_RANGE", "no motion in sweep", "give at least two different poses")
+    return frames
+
+
+def _speeds(asm: AsmModel, part: str, a: dict[str, float], b: dict[str, float]) -> dict[str, float]:
+    """Bound a point's travel per unit interval by summing joint speeds up the chain.
+
+    Use a sphere around the part box, then enclose each downstream sphere about
+    the next pivot. A slide can extend that radius by its furthest displacement.
+    """
+    parent = {j.child: j for j in asm.joints}
+    lo, hi = map(np.asarray, asm.part_model(part).bbox())
+    home = asm.placements[part]
+    center = home[:3, :3] @ ((lo + hi) / 2) + home[:3, 3]
+    radius = math.dist(lo, hi) / 2
+    speeds = {}
+    while part in parent:
+        link = parent[part]
+        name = link.name
+        delta = abs(b[name] - a[name])
+        if link.kind == "revolute":
+            radius += math.dist(center, link.origin_mm)
+            center = link.origin_mm
+            speeds[name] = math.radians(delta) * radius
+        elif link.kind == "prismatic":
+            speeds[name] = delta
+            radius += max(abs(a[name] - link.home), abs(b[name] - link.home))
+        part = link.parent
+    return speeds
+
+
+def motion_bounds(asm: AsmModel, pairs: list[Pair], frames: list[dict[str, float]]) -> list[dict[Pair, float]]:
+    """Relative speed bounds per segment. Rigid motion of a common ancestor cancels."""
+    full = [asm.joint_values(frame) for frame in frames]
+    bounds = []
+    for a, b in itertools.pairwise(full):
+        speeds = {p: _speeds(asm, p, a, b) for p in {name for pair in pairs for name in pair}}
+        row = {}
+        for x, y in pairs:
+            left, right = speeds[x], speeds[y]
+            row[x, y] = sum(left.get(k, 0) + right.get(k, 0) for k in left.keys() ^ right.keys())
+        bounds.append(row)
+    return bounds
+
+
+@dataclass(frozen=True)
+class Sample:
+    t: float  # keyframe index plus fraction along its following segment
+    pose: dict[str, float]
+    values: list[Clearance]
+
+    @property
+    def closest(self) -> Clearance:
+        return min(self.values, key=lambda v: (v.gap, -v.overlap))
+
+    @property
+    def gap(self) -> float:
+        return self.closest.gap
+
+    @property
+    def overlap(self) -> float:
+        return max(v.overlap for v in self.values)
+
+
+def _too_many() -> CadError:
+    return CadError("E_TOO_LARGE", f"sweep exceeds {MAX_POSES} poses", "split the range or select fewer pairs")
+
+
+def sample_motion(
+    ctx: Ctx, scene: Scene, frames: list[dict[str, float]], bounds: list[dict[Pair, float]], step: float, refine: bool
+) -> list[Sample]:
+    """Sample the path, subdivide possible crossings, refine local minima and contact boundaries."""
+    cache: dict[float, Sample] = {}
+    last = len(frames) - 1
+    free = free_joints(scene.asm)
+
+    def evaluate(t: float) -> Sample:
+        i = min(int(t), last - 1)
+        alpha = t - i
+        a, b = frames[i], frames[i + 1]
+        pose = {k: (1 - alpha) * a[k] + alpha * b[k] for k in free}
+        return Sample(t, pose, scene.measure(pose))
+
+    def at(t: float) -> Sample:
+        if t not in cache:
+            ctx.check_cancel()
+            if len(cache) >= MAX_POSES:
+                raise _too_many()
+            cache[t] = evaluate(t)
+        return cache[t]
+
+    grid = [0.0]
+    for i, (a, b) in enumerate(itertools.pairwise(frames)):
+        q0, q1 = scene.asm.joint_values(a), scene.asm.joint_values(b)
+        steps = max(abs(q1[j.name] - q0[j.name]) / (step if j.unit == "deg" else 1.0) for j in scene.asm.joints)
+        if not math.isfinite(steps) or len(grid) + max(2, math.ceil(steps)) > MAX_POSES:
+            raise _too_many()
+        count = max(2, math.ceil(steps))
+        grid.extend(i + n / count for n in range(1, count + 1))
+    cache.update(zip(grid, ctx.map(evaluate, grid)))
+
+    # A contact would have to close the left gap and reopen the right gap.
+    # Check every pair separately so a permanently touching hinge cannot mask
+    # a collision elsewhere on the lid.
+    pending = list(itertools.pairwise(grid))
+    while pending:
+        lo, hi = pending.pop()
+        limits = bounds[int(lo)]
+        if any(
+            x.gap > 0 and y.gap > 0 and (hi - lo) * limits[x.pair] >= max(RESOLUTION, x.gap + y.gap)
+            for x, y in zip(cache[lo].values, cache[hi].values)
+        ):
+            mid = (lo + hi) / 2
+            at(mid)
+            pending.extend(((lo, mid), (mid, hi)))
+
+    if refine:
+        ordered = sorted(cache.values(), key=lambda s: s.t)
+        golden = (math.sqrt(5) - 1) / 2
+        for a, mid, b in zip(ordered, ordered[1:], ordered[2:]):
+            if mid.gap == 0 or mid.gap > min(a.gap, b.gap) or mid.gap >= max(a.gap, b.gap) - 1e-10:
+                continue
+            lo, hi = a.t, b.t
+            for _ in range(35):
+                left = hi - (hi - lo) * golden
+                right = lo + (hi - lo) * golden
+                if at(left).gap <= at(right).gap:
+                    hi = right
+                else:
+                    lo = left
+        # Bisect both entry and exit, including reverse sweeps.
+        ordered = sorted(cache.values(), key=lambda s: s.t)
+        for a, b in itertools.pairwise(ordered):
+            if (a.gap == 0) == (b.gap == 0):
+                continue
+            lo, hi = a, b
+            for _ in range(32):
+                mid = at((lo.t + hi.t) / 2)
+                if (lo.gap == 0) == (mid.gap == 0):
+                    lo = mid
+                else:
+                    hi = mid
+                if hi.t - lo.t <= 1e-7:
+                    break
+    return sorted(cache.values(), key=lambda s: s.t)

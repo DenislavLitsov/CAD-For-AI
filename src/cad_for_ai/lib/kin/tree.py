@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
@@ -110,3 +111,15 @@ def rigid_placement(name: str, rows: list[list[float]]) -> np.ndarray:
         "use a 4x4 rotation and translation matrix",
         param="placements",
     )
+
+
+def rebase(assembly: AsmModel, placed: dict[str, np.ndarray], values: dict[str, float]) -> AsmModel:
+    """Move each joint frame with its parent and take the current joint reading as its new zero of motion."""
+    joints = []
+    for joint in assembly.joints:
+        parent = joint.parent
+        delta = placed[parent] @ np.linalg.inv(assembly.placements[parent])
+        axis = delta[:3, :3] @ joint.axis
+        origin = delta[:3, :3] @ joint.origin_mm + delta[:3, 3]
+        joints.append(replace(joint, axis=tuple(axis), origin_mm=tuple(origin), home=values[joint.name]))
+    return assembly.evolve(placements=placed, joints=tuple(joints), provenance=None)
