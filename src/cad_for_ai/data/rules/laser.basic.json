@@ -1,0 +1,14 @@
+{
+  "rules":"laser.basic",
+  "version":"1.0.0",
+  "source":"Planning limits for the CAD_For_AI generic 60 W CO2 profile",
+  "description":"Inspect closed outlines, repeated or crossing cuts, opening widths and webs.",
+  "checks":[
+    {"id":"closed","op":"check.laser","assert":"open_contours == 0","sev":"fail","why":"join all loose ends"},
+    {"id":"unique","op":"check.laser","assert":"duplicate_segments == 0","sev":"fail","why":"cut each segment once"},
+    {"id":"simple","op":"check.laser","assert":"intersections == 0","sev":"fail","why":"separate touching or crossing contours"},
+    {"id":"features","op":"check.laser","assert":"min_feature_mm == None or min_feature_mm >= 0.5","sev":"fail","why":"minimum outline width 0.5 mm"},
+    {"id":"webs","op":"check.laser","assert":"min_web_mm == None or min_web_mm >= 1","sev":"fail","why":"webs at least 1 mm"},
+    {"id":"holes","op":"check.laser","assert":"min_hole_d_mm == None or min_hole_d_mm >= 1","sev":"fail","why":"openings at least 1 mm"}
+  ]
+}

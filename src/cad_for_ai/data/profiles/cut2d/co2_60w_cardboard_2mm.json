@@ -1,0 +1,14 @@
+{
+  "kind": "cut2d",
+  "id": "co2_60w_cardboard_2mm",
+  "inherits": "co2_60w_generic",
+  "source": "CAD_For_AI generic 60 W CO2 planning assumptions for cardboard. Calibrate kerf, feature limits and times on representative coupons.",
+  "material": "material:cardboard",
+  "thickness_mm": 2,
+  "kerf_mm": 0.2,
+  "min_feature_mm": 0.6,
+  "min_web_mm": 1,
+  "min_hole_d_mm": 1,
+  "pierce_s": 0.2,
+  "speed_mm_s": 20
+}

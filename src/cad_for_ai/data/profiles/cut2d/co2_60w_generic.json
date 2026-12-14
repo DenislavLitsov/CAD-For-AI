@@ -1,0 +1,14 @@
+{
+  "kind": "cut2d",
+  "id": "co2_60w_generic",
+  "inherits": null,
+  "source": "CAD_For_AI generic 60 W CO2 planning assumptions for flat stock. Calibrate kerf, feature limits and times on representative coupons.",
+  "process": "laser",
+  "power_w": 60,
+  "kerf_mm": 0.2,
+  "min_feature_mm": 0.5,
+  "min_web_mm": 1,
+  "min_hole_d_mm": 1,
+  "pierce_s": 0.3,
+  "speed_mm_s": 10
+}
