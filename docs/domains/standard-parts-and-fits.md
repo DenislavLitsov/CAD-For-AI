@@ -1,5 +1,69 @@
 # Standard parts and fits
 
+Use `std.lookup` for dimensions, `std.hole_spec` for a drill or recess, and the part generators for
+geometry. Each generator writes a reusable `models.out` reference. Reuse that reference with
+`measure.bbox`, `check.solid`, `asm.create` or `io.write`. For shaft tolerances, print clearance and
+tolerance chains, see [Fits and cutting](fits-and-cutting.md).
+
+## Find a table or add a size
+
+```sh
+cadforai std.lookup table=ISO4762 key=M4
+cadforai std.lookup table=iso261
+cadforai std.lookup table=sheet_gauges key=16
+```
+
+The first command returns a 7 mm head diameter, 4 mm head height and 3 mm socket across flats. Read
+`data.row` for a keyed query, or `data.rows.cols` and `data.rows.rows` for the whole table. The first
+column supplies the key. Use a string for numeric identifiers in JSON. Consult `data.source` and confirm
+the supplier's edition before specifying production tolerances. An unknown table or key returns alternatives.
+
+- `sheet_gauges` lists [US sheet thicknesses](https://www.ljametal.com/blog/post/sheet-metal-gauge-chart-reading-the-thickness-standard).
+  Gauge 16 corresponds to 1.518 mm steel, 1.291 mm aluminum or 1.587 mm stainless.
+- `bolt_grades` covers [steel classes](https://standards.iteh.ai/catalog/standards/sist/c0fa227b-27f3-474b-8fbf-e3a76c57156c/sist-en-iso-898-1-2013)
+  and [stainless grades](https://www.standards.iteh.ai/catalog/standards/iso/0dd603dd-eb8b-4f26-96ce-dee3518d24b2/iso-3506-1-2020).
+  Select `8.8>16` above 16 mm. Class 9.8 ends at 16 mm. Stainless proof uses the 0.2% offset stress.
+  The 4.8, 5.8 and 6.8 yield entries are full-size reference values for the proof ratio.
+
+For a custom socket head, save a data-only table at `cadforai_profiles/std/x_acme_screws.json`
+in the workspace. Use a supplier drawing as the source. This illustration uses invented dimensions.
+
+```json
+{
+  "source": "Illustrative screw",
+  "kind": "screw",
+  "rows": {"M4": {"head_d_mm": 8, "head_h_mm": 4, "drive_s_mm": 3, "socket_depth_mm": 2}}
+}
+```
+
+Run `cadforai std.screw standard=x_acme_screws size=M4 kernel=mesh`. The thread uses the coarse
+pitch of `iso261`. Override a built-in table with the same filename to change its rows.
+
+## Select hardware
+
+```sh
+cadforai std.screw standard=ISO4762 size=M4 length_mm=16 kernel=mesh
+cadforai std.nut size=M4 kernel=mesh
+cadforai std.washer size=M4 kernel=mesh
+cadforai std.bearing designation=608 kernel=mesh
+```
+
+These four commands default to B-rep if you omit `kernel=mesh`. Each part starts at z=0.
+The screw tip is at the origin and the drive faces +Z. Unthreaded shank length uses the table's
+reference thread length, when available. `thread=cosmetic` records a thread on a smooth cylinder.
+Use `thread=modelled` for an external helical thread. The screw generator is in beta.
+
+| Generator | Standard | Dimensions and assumptions |
+| --- | --- | --- |
+| `std.screw` | [ISO4762](https://lz-engineering.com/engineering-center/iso-4762/), [ISO4017](https://bomproof.ai/standard-parts/hex-head-screw-iso-4017), [ISO7380](https://cdn.standards.iteh.ai/samples/78699/a175805085534f98983d6c8aa583a5b0/ISO-7380-1-2022.pdf), [ISO10642](https://cdn.standards.iteh.ai/samples/18737/b9949b6e0b564fe4b10fb4f8f7334fb9/ISO-10642-1997.pdf) | Socket, external hex, button or countersunk. Only the countersunk length includes the head. |
+| `std.nut` | [ISO4032](https://cdn.standards.iteh.ai/samples/75016/5b1f83bd2dc44fc199973e9957a75086/ISO-4032-2023.pdf), [ISO4035](https://cdn.standards.iteh.ai/samples/75019/bdc8627c7e5e456593a9c1cca4e051ab/ISO-4035-2023.pdf) | Regular or thin. Nominal bore, sharp corners. `e_mm` is the minimum over corners. |
+| `std.washer` | [ISO7089](https://www.fasten.it/en/norms/norm/din_en_iso_7089), [ISO7090](https://www.fasten.it/en/norms/norm/din_en_iso_7090) | Flat or with a 45° outer chamfer one third of the thickness. |
+| `std.bearing` | [ATF ball bearings](https://pub-mediabox-storage.rxweb-prd.com/exhibitor/document/exh-80aa12d3-bcac-42a1-869f-2489991bd687/1762d59a-4059-4145-b316-2e653dede737.pdf#page=7) | Annular envelope. A 608 has an 8 mm bore, 22 mm OD and 7 mm width. |
+
+These are simplified nominal models without thread runout or detailed edge radii. Nut and screw masses
+assume 7.85 g/cm³ steel. For bearings use the table mass and vendor ratings. Measuring the solid annulus
+would count the voids between the balls as material.
+
 ## Metric holes
 
 `std.hole_spec` looks up dimensions in millimetres. Use a nominal size such as `M6` or `M2.5`.
@@ -50,3 +114,25 @@ a bore by 0.2 mm. The reported basic diameters stay unchanged.
 This operation is in beta. The default mesh approximates a twisted section at the configured tessellation
 tolerance. The B-rep version sweeps a spline profile with a helical guide and supports up to 128 turns.
 Both have flat ends without chamfers or thread runout.
+
+## Gears and springs
+
+```sh
+cadforai std.gear module_mm=2 teeth=20 bore_mm=8
+cadforai std.gear kind=rack module_mm=2 teeth=10
+cadforai std.spring wire_d_mm=1 mean_d_mm=10 free_length_mm=20 active_coils=10
+```
+
+Both generators are in beta and default to mesh. Set `kernel=brep` for spline geometry.
+
+- The example spur has 40 mm pitch, 44 mm tip, 35 mm root and 37.588 mm base diameters.
+  [Involute tooth thickness](https://www.tec-science.com/mechanical-power-transmission/involute-gear/calculation-of-involute-gears/)
+  includes profile shift. `backlash_mm` subtracts thickness on this gear alone. The flanks use a
+  0.000001 mm interpolation target. The mesh root and tip arcs use the configured tessellation tolerance.
+  Roots extend radially below the base circle. Cutter fillets and undercut are omitted, so check the
+  assembled gears for collisions. The rack runs along +X, with its pitch line at y=0 and teeth facing +Y.
+- The spring has 12 turns, 12 mm solid length and 1.8 mm nominal active pitch. Its
+  [end treatment](https://www.secs.oakland.edu/~latcha/me486/ME_486_Equations.pdf#page=16) sets the
+  inactive turns and solid length. Circular wire sections follow radial planes with up to 0.001 mm
+  separation added at each closed end to avoid self-contact. Ground ends are clipped flat. Choose
+  `free_length_mm` above coil bind. Use `calc.spring` to estimate the rate.
