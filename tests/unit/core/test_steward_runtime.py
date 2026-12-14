@@ -6,6 +6,7 @@ makes itself (fix-fe/C1), parameters filled from config defaults (impl-check/C1)
 
 from __future__ import annotations
 
+import json
 import textwrap
 from collections.abc import Iterator
 from pathlib import Path
@@ -78,6 +79,51 @@ def test_digests_follow_the_pipeline_engine_and_modules_run_by_name() -> None:
     regress = op_module._lib_imports(ROOT / "ops" / "check" / "regress.py")
     assert "cad_for_ai.pipeline.regress" in regress
     assert "cad_for_ai.pipeline.script_worker" in op_module._lib_imports(ROOT / "pipeline" / "scripts.py")
+
+
+def test_import_memo_follows_cache_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A later workspace must not write new dependency records into the cache used during discovery."""
+    from cad_for_ai.core import paths
+
+    monkeypatch.setattr(op_module, "_PERSISTED", {})
+    monkeypatch.setattr(op_module, "_LIB_IMPORTS", {})
+    source = tmp_path / "source.py"
+    source.write_text("from cad_for_ai import script\n", encoding="utf-8")
+    target = tmp_path / "discovery"
+    monkeypatch.setattr(paths, "cache_dir", lambda: target)
+    assert op_module._lib_imports(source) == ("cad_for_ai.script",)
+    first = target / "lib-imports.json"
+    snapshot = first.read_bytes()
+
+    target = tmp_path / "active"
+    other = tmp_path / "other.py"
+    other.write_text("import cad_for_ai.pipeline.regress\n", encoding="utf-8")
+    assert op_module._lib_imports(other) == ("cad_for_ai.pipeline.regress",)
+    assert first.read_bytes() == snapshot
+    active = json.loads((target / "lib-imports.json").read_text(encoding="utf-8"))
+    assert list(active["entries"].values()) == [["cad_for_ai.pipeline.regress"]]
+
+    # Switching back also reads the earlier on-disk memo without parsing the source again.
+    target = first.parent
+    op_module._LIB_IMPORTS.clear()
+    key = op_module._stat_key(source)
+    assert key and op_module._persisted_imports(key) == ("cad_for_ai.script",)
+
+
+def test_import_memo_switch_during_scan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A write cannot reuse the previous lookup's directory if the active cache changed during the AST scan."""
+    from cad_for_ai.core import paths
+
+    monkeypatch.setattr(op_module, "_PERSISTED", {})
+    monkeypatch.setattr(op_module, "_LIB_IMPORTS", {})
+    target = tmp_path / "lookup"
+    monkeypatch.setattr(paths, "cache_dir", lambda: target)
+    key = op_module._stat_key(Path(__file__))
+    assert key and op_module._persisted_imports(key) is None
+    target = tmp_path / "write"
+    op_module._persist_imports(key, ())
+    assert not (tmp_path / "lookup").exists()
+    assert (target / "lib-imports.json").is_file()
 
 
 def test_fixture_refs_are_keyed_by_their_module(ws: Workspace) -> None:

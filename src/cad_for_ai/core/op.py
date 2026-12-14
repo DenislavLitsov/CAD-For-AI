@@ -293,7 +293,7 @@ def _lib_module_path(name: str) -> Path | None:
 
 
 _MEMO_VERSION = 3  # 2: FOLLOWED_PACKAGES (lib, pipeline, script); 3: modules named in string constants
-_PERSISTED: dict[str, Any] = {}  # {"path": the memo file, "loaded": bool, "new": {key text: names}}
+_PERSISTED: dict[str, Path] = {}  # last memo read, never the destination for a later write
 _PERSIST_LOCK = threading.Lock()
 
 
@@ -301,22 +301,33 @@ def _memo_text(key: tuple[str, int, int]) -> str:
     return f"{key[0]}|{key[1]}|{key[2]}"
 
 
+def _memo_file() -> Path | None:
+    """Resolve the current cache for each disk operation. Discovery and execution can use different roots."""
+    try:
+        from cad_for_ai.core.paths import cache_dir
+
+        return cache_dir() / "lib-imports.json"
+    except (OSError, ValueError, ImportError, NotImplementedError, AttributeError):
+        return None
+
+
+def _memo_entries(target: Path) -> dict[str, Any]:
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    entries = data.get("entries") if isinstance(data, dict) and data.get("v") == _MEMO_VERSION else None
+    return entries if isinstance(entries, dict) else {}
+
+
 def _persisted_imports(key: tuple[str, int, int]) -> tuple[str, ...] | None:
     """The lib imports of a source file as an earlier process found them (<cache dir>/lib-imports.json, keyed by
     path, size and mtime_ns): warm processes do not parse lib sources again."""
     with _PERSIST_LOCK:
-        if not _PERSISTED.get("loaded"):
-            _PERSISTED["loaded"] = True
-            _PERSISTED["new"] = {}
-            try:
-                from cad_for_ai.core.paths import cache_dir
-
-                _PERSISTED["path"] = cache_dir() / "lib-imports.json"
-                data = json.loads(_PERSISTED["path"].read_text(encoding="utf-8"))
-                entries = data.get("entries") if isinstance(data, dict) and data.get("v") == _MEMO_VERSION else None
-            except (OSError, ValueError, ImportError, NotImplementedError, AttributeError):
-                entries = None
-            for text, names in (entries or {}).items():
+        target = _memo_file()
+        if target is not None and _PERSISTED.get("path") != target:
+            _PERSISTED["path"] = target
+            for text, names in _memo_entries(target).items():
                 if isinstance(names, list) and all(isinstance(n, str) for n in names):
                     _LIB_IMPORTS.setdefault(_split_memo(str(text)), tuple(names))
         return _LIB_IMPORTS.get(key)
@@ -335,17 +346,11 @@ def _persist_imports(key: tuple[str, int, int], names: tuple[str, ...]) -> None:
     """Add one file's lib imports to <cache dir>/lib-imports.json (merged with what other processes wrote; entries
     of files that changed or disappeared are dropped)."""
     with _PERSIST_LOCK:
-        target = _PERSISTED.get("path")
+        target = _memo_file()
         if target is None:
             return
         try:
-            try:
-                data = json.loads(target.read_text(encoding="utf-8"))
-                entries = (
-                    dict(data.get("entries") or {}) if isinstance(data, dict) and data.get("v") == _MEMO_VERSION else {}
-                )
-            except (OSError, ValueError):
-                entries = {}
+            entries = _memo_entries(target)
             entries[_memo_text(key)] = list(names)
             kept = {}
             for text, value in entries.items():
