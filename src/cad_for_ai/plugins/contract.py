@@ -1536,6 +1536,7 @@ _PATH_EVENTS = {
     "os.truncate": 0,
 }
 _DST_EVENTS = ("os.rename", "shutil.copyfile", "shutil.copytree", "shutil.move")
+_DIR_FD_INDEX = {"os.remove": 1, "os.rmdir": 1, "os.mkdir": 2, "os.rename": 3, "shutil.rmtree": 1}
 
 
 def _audit_hook(event: str, args: tuple[Any, ...]) -> None:
@@ -1559,6 +1560,18 @@ def _audit_hook(event: str, args: tuple[Any, ...]) -> None:
         text = os.fsdecode(target) if isinstance(target, (str, bytes, os.PathLike)) else None
         if not text or text in (os.devnull, ":memory:") or text.startswith("file:"):
             return
+        # shutil.rmtree uses descriptor-relative unlink/rmdir on Linux. Logging the basename
+        # relative to cwd would report unrelated files outside a plugin's temporary workspace.
+        index = _DIR_FD_INDEX.get(event)
+        if index is not None and index < len(args) and not os.path.isabs(text):
+            fd = args[index]
+            if isinstance(fd, int) and fd >= 0:
+                for base in ("/proc/self/fd", "/dev/fd"):
+                    try:
+                        text = os.path.join(os.readlink(f"{base}/{fd}"), text)
+                        break
+                    except OSError:
+                        continue
         full = os.path.abspath(text)
         for sink in list(_AUDIT_SINKS):  # noqa: PERF101 - a copy: other threads may add or remove sinks
             sink.append(full)

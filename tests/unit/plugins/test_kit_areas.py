@@ -6,6 +6,7 @@ threads, namespace ownership, implements, validated_by, rule packs, layering, ow
 from __future__ import annotations
 
 import json
+import os
 import textwrap
 from pathlib import Path
 
@@ -229,6 +230,21 @@ def test_expect_values_and_writes_outside_the_workspace(
     assert ("run", "writes") in _checks(report)
     assert contract._outside(target, [os.path.normcase(os.path.realpath(workspace))])
     assert not contract._outside((workspace / "x.txt").as_posix(), [os.path.normcase(os.path.realpath(workspace))])
+
+
+@pytest.mark.skipif(not Path("/proc/self/fd").is_dir(), reason="requires descriptor paths")
+def test_record_writes_resolves_relative_file_descriptors(tmp_path: Path) -> None:
+    (tmp_path / "source").touch()
+    fd = os.open(tmp_path, os.O_RDONLY)
+    try:
+        with contract.record_writes() as seen:
+            os.rename("source", "dest", src_dir_fd=fd, dst_dir_fd=fd)
+            os.unlink("dest", dir_fd=fd)
+            os.mkdir("child", dir_fd=fd)
+            os.rmdir("child", dir_fd=fd)
+        assert seen == [str(tmp_path / name) for name in ("dest", "dest", "child", "child")]
+    finally:
+        os.close(fd)
 
 
 def test_record_writes_sees_files_opened_for_writing(tmp_path: Path) -> None:
