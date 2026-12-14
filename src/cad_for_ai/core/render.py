@@ -340,6 +340,11 @@ def _data(full: Mapping[str, Any], detail: str) -> tuple[dict[str, Any], list[st
         if detail != "full" and int(meta.get("priority", 1)) >= 2:
             hidden.append(f"data.{key}")
             continue
+        # A sweep pose is a reusable input. Rounding can move a joint past its limit, and the keys
+        # are user-defined joint names even when they happen to end in a unit suffix.
+        if key == "at_pose" and str(full.get("op", "")).partition("@")[0] == "asm.sweep" and isinstance(value, Mapping):
+            shown[key] = dict(value)
+            continue
         unit = meta.get("unit") if isinstance(meta.get("unit"), str) else None
         unit = unit if unit is not None and unit not in NON_UNIT_METRICS else None
         shown[key] = _tables(round_value(key, value, accuracy=accuracy, size_mm=size, unit=unit))

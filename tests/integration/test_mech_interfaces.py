@@ -37,9 +37,11 @@ async def _exercise(call: Callable[..., Awaitable[dict]]) -> None:
     assert measured["data"]["distance_mm"] == clearance["data"]["min_gap_mm"] == 5
     clash = await call("asm.interference", asm=assembly, pose={"slide": -4})
     assert clash["data"]["max_overlap_mm3"] == 200
-    motion = await call("asm.sweep", asm=assembly, joint="slide", range_mm=[-1, 3], pairs=[["base", "block"]])
-    assert motion["data"]["min_gap_mm"] == 1
-    assert motion["data"]["at_pose"] == {"slide": -1}
+    motion = await call("asm.sweep", asm=assembly, joint="slide", range_mm=[-1.123789, 3], pairs=[["base", "block"]])
+    assert motion["data"]["min_gap_mm"] == 0.876
+    assert motion["data"]["at_pose"] == {"slide": -1.123789}
+    replay = await call("asm.interference", asm=assembly, pose=motion["data"]["at_pose"])
+    assert replay["data"]["min_gap_mm"] == motion["data"]["min_gap_mm"]
     hole = await call("std.hole_spec", size="M6", kind="tap")
     assert hole["data"]["tap_drill_mm"] == 5
 
@@ -89,3 +91,33 @@ def test_assembly_mcp_stdio(ws: Any) -> None:
             await _exercise(call)
 
     anyio.run(main)
+
+
+def test_sweep_replay_at_joint_limit(ws: Any) -> None:
+    """Even a joint name ending in a unit suffix must not round a replay coordinate past a limit."""
+    from cad_for_ai.testing import envelope
+
+    created = envelope(
+        "asm.create",
+        parts={"a": "fixture:cube", "b": "fixture:cube"},
+        placements={"b": [[1, 0, 0, 20], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]},
+        joints=[
+            {
+                "name": "travel_mm",
+                "kind": "prismatic",
+                "parent": "a",
+                "child": "b",
+                "axis": "-x",
+                "range_mm": [0, 5.1237],
+            }
+        ],
+    )
+    assert created["ok"], created
+    asm = created["models"]["out"]
+    for detail in ("normal", "full"):
+        sweep = envelope("asm.sweep", asm=asm, joint="travel_mm", detail=detail)
+        assert sweep["ok"], sweep
+        replay = envelope("asm.interference", asm=asm, pose=sweep["data"]["at_pose"])
+        assert replay["ok"], replay
+        assert sweep["data"]["at_pose"] == {"travel_mm": 5.1237}
+        assert replay["data"]["min_gap_mm"] == sweep["data"]["min_gap_mm"] == 4.876
