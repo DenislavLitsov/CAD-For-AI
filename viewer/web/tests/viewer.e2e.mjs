@@ -55,8 +55,6 @@ test(
       }
       rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     });
-    save(8);
-    assert.equal(run("io.write", "model=foot", "path=foot.stl", "sidecar=false").ok, true);
     server = spawn(cli, ["view", cwd, "--no-open", "--json", "--lifeline"], opts);
     const lines = createInterface({ input: server.stdout });
     const first = await Promise.race([
@@ -88,8 +86,22 @@ test(
     const canvas = page.getByLabel("3D model");
     const text = (value) => page.getByText(value, { exact: true }).waitFor();
     await page.goto(url);
+    await button("Create sample models here").click();
     await canvas.waitFor();
     await text("Watching");
+    await button("Play hinge").waitFor();
+    await button("Fit model to top view").click();
+    await canvas.click();
+    await button("Add a note").waitFor();
+    await page.getByRole("slider", { name: "hinge", exact: true }).press("ArrowRight");
+    await button("Add a note").waitFor({ state: "hidden" });
+    await button("Play input").click();
+    await button("Pause motion").click();
+    await button("Reset pose").click();
+    save(8);
+    assert.equal(run("io.write", "model=foot", "path=foot.stl", "sidecar=false").ok, true);
+    await button("foot mesh · 1 version").click();
+    await text("8 mm");
     assert.equal(new URL(page.url()).search, "");
     await button("Connect an AI").click();
     await page.getByLabel("AI client", { exact: true }).selectOption("codex");
@@ -188,6 +200,15 @@ test(
     await text("Shared workspace");
     await page.getByRole("heading", { name: "second_foot", exact: true }).waitFor();
     assert.equal(run("measure.bbox", "model=second_foot@v1").ok, true);
+    await button("Project panel").click();
+    await button("foot.stl").click();
+    await text("Read-only preview");
+    await text("8 mm");
+    assert.equal(run("io.write", "model=foot@v3", "path=foot.stl", "sidecar=false").ok, true);
+    await text("4 mm");
+    await button("Section (S)").click();
+    await button("Analyze").click();
+    await text("72 mm²");
     assert.deepEqual(errors, []);
     assert.deepEqual(external, []);
   },

@@ -18,6 +18,9 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("--app", choices=["desktop", "browser"], default="browser")
     p.add_argument("--static", type=Path, help="local developer build directory")
     one = p.add_mutually_exclusive_group()
+    one.add_argument("--new", metavar="NAME", help="create a new empty project")
+    one.add_argument("--sample", action="store_true", help="create a working gearbox example in a fresh project")
+    p.add_argument("--projects-dir", type=Path, help="parent for new projects, default ~/CAD_For_AI")
     one.add_argument("--url", action="store_true", help="get a fresh link from a running project viewer")
     one.add_argument("--self-test", action="store_true", help="test the UI, local API and isolated CAD export")
     one.add_argument("--trust", type=Path, help="confirm local execution for a reviewed project and descendants")
@@ -42,6 +45,11 @@ def run(args: argparse.Namespace) -> int:
     if not 0 <= args.port <= 65535:
         raise CadError("E_PARAM_RANGE", "invalid viewer port", "use 0 for automatic assignment", param="port")
     static = args.static or STATIC
+    creating = args.new is not None or args.sample
+    if (args.path and creating) or (args.projects_dir and not creating):
+        raise CadError(
+            "E_PARAM_CONFLICT", "ambiguous project path", "use --projects-dir DIR with --new NAME or --sample"
+        )
     if args.url:
         from cad_for_ai.viewer.diagnostics import fresh_link
 
@@ -78,10 +86,21 @@ def run(args: argparse.Namespace) -> int:
     if not (static / "index.html").is_file() and not args.json:
         raise CadError("E_DEP_MISSING", "viewer assets are missing", "run npm ci and npm run build in viewer/web")
     try:
-        server = Server(args.path or Workspace.find().root, port=args.port, app=args.app, static=static)
+        if creating:
+            from cad_for_ai.viewer.samples import new_project
+
+            path = new_project(args.projects_dir or Path.home() / "CAD_For_AI", args.new)
+        else:
+            path = args.path or Workspace.find().root
+        server = Server(path, port=args.port, app=args.app, static=static)
     except (OSError, ValueError) as err:
         raise CadError("E_PARAM_RANGE", str(err), "pass a local project or a supported CAD model") from err
     with server:
+        if args.sample:
+            try:
+                server.project.save("sample", {})
+            except ViewerError as err:
+                raise CadError(err.error["code"], err.error["msg"], err.error["fix"]) from err
         server.timeout = 0.4
         stop = threading.Event()
 
@@ -96,6 +115,7 @@ def run(args: argparse.Namespace) -> int:
                             "pid": os.getpid(),
                             "protocol": 1,
                             "engine": __version__,
+                            **({"project": path.as_posix()} if creating else {}),
                         }
                     )
                 )

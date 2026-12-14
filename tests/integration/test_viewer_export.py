@@ -144,6 +144,46 @@ def viewer(tmp_path, target):
         assert process.returncode == 0, (process.stdout.read(1024), errors.read(1024))
 
 
+def test_new_project_and_sample_startup(ws, tmp_path):
+    parent = tmp_path / "Projects"
+
+    def start(*args, expected=0):
+        created = subprocess.run(
+            [CLI, "view", "--projects-dir", parent, "--json", "--lifeline", *args],
+            input=b"",
+            capture_output=True,
+            timeout=120,
+            check=False,
+        )
+        assert created.returncode == expected, created.stderr
+        return json.loads(created.stdout)
+
+    assert Path(start("--new", "Desk hook")["project"]) == parent / "Desk hook"
+    assert not list((parent / "Desk hook").iterdir())
+    assert start("--new", "Desk hook", expected=2)["error"]["code"] == "E_PARAM_RANGE"
+    sample = start("--sample")
+    assert Path(sample["project"]) == parent / "Gearbox"
+    measured = call("asm.pose", asm="gearbox@v1", pose={"input": 90}, workspace=parent / "Gearbox").unwrap()
+    assert len(measured.data["transforms"]["rows"]) == 4
+    assert not ws.names()
+
+
+def test_sample_has_saved_revisions_and_coupled_motion(ws, tmp_path):
+    with viewer(tmp_path, ws.root) as api:
+        result = api.request("project", {"sample": True})
+        assert result["model"] == "gearbox" and result["v"] == 1
+        gearbox = api.export(model="gearbox", v=1)
+        assert len(gearbox["parts"]["rows"]) == 4
+        assert len(api.request("history?model=plate")) == 2
+        pose = api.request("pose", {"model": "gearbox", "v": 1, "pose": {"input": 90, "hinge": 0}})
+        assert pose["values"]["output"] == -45
+        assert [row[3] for row in pose["placements"]["lid"][:3]] == pytest.approx([0, 0, 9])
+        assert api.request("pose?model=gearbox@v1")["values"]["hinge"] == 65
+        api.request("project", {"sample": True}, status=422)
+        api.request("project", {"sample": True, "path": "elsewhere"}, status=404)
+    assert ws.resolve("gearbox@v1").hash == result["hash"]
+
+
 def test_local_diagnostics_and_noninteractive_trust(ws, tmp_path):
     from cad_for_ai.core import link
 

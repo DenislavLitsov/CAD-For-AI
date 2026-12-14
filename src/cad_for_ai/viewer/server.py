@@ -235,6 +235,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(project.view(data))
             if route in ("import", "restore"):
                 return self._json(project.save(route, data))
+            if route == "project" and data.get("sample") is True and len(data) == 1:
+                return self._json(project.save("sample", data))
             if route in ("pose", "motion", "props", "compare", "measure", "section"):
                 return self._json(project.inspect(route, data))
             if route.startswith("connect/") and data == {"action": "preview"}:

@@ -43,6 +43,10 @@ uv run --no-sync cadforai view --self-test
 uv run --no-sync cadforai view .
 ```
 
+To start without a CAD file, replace the last command with `uv run --no-sync cadforai view --sample`.
+This creates a new project with a hinged gearbox, two coupled gears and two plate revisions.
+Try playing the input joint, compare the plate revisions, then ask an agent to measure a selected face.
+
 Open a saved model and click a face. An agent in the same project can read the exact feature name,
 version, coordinates and joint pose with `viewer.selection`. Pin a question in the viewer and use
 `viewer.notes` to read or answer it. A stand-alone `cadforai view part.stl` is a read-only preview.

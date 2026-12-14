@@ -85,6 +85,10 @@ def dispatch(request: dict[str, Any]) -> dict[str, Any]:
         return store.write_selection(ws, args, base_rev=rev)
     with tempfile.TemporaryDirectory(dir=Path.cwd()) as temp:
         warnings = []
+        if job == "sample":
+            from cad_for_ai.viewer.samples import create_sample
+
+            return create_sample(ws, Path(temp))
         if job == "self-test":
             from importlib.util import find_spec
 

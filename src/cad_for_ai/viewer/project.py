@@ -378,6 +378,8 @@ class Project:
     def save(self, kind: str, args: dict):
         if self.read_only or not self.available():
             raise ViewerError(403, "E_VIEW_LOOK_ONLY", "Open a writable project first.")
+        if kind == "sample":
+            return self.bulk.submit("sample", root=str(self.root))
         name = args.get("name")
         if not isinstance(name, str) or not _NAME.fullmatch(name):
             raise ValueError("Choose a lowercase model name beginning with a letter, up to 64 characters.")

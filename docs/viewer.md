@@ -31,6 +31,8 @@ and styles and can run offline. Close the terminal process with Ctrl+C when fini
 | --- | --- |
 | `cadforai view` | Resolve the default workspace for this command. |
 | `cadforai view "Desk hinge"` | Watch saved models, checks and notes in that project. |
+| `cadforai view --new "Desk hinge"` | Create an empty project under your home directory's `CAD_For_AI` folder. Existing names are refused. |
+| `cadforai view --sample` | Create and open a fresh gearbox project with saved models and moving parts. |
 | `cadforai view bracket.stl` | Inspect one local file in a temporary workspace. |
 | `cadforai view . --no-open` | Print a single-use local URL for a browser on the same machine. |
 | `cadforai view . --json --lifeline` | Start under another application. Read one JSON record and keep stdin open. |
@@ -42,6 +44,25 @@ spaces needs quotes. A startup link expires in ten minutes or on first use. Trea
 Do not paste links into issue trackers, AI prompts or logs. Press Enter in an interactive viewer
 terminal to obtain a new link. The launcher record contains `url`, `port`, `pid`, `protocol` and
 `engine`. In lifeline mode the service exits when its caller closes stdin.
+
+## Try a complete project
+
+Use `cadforai view --sample` to try the workflow without supplying a file. The command creates
+a folder named **Gearbox**, adding a number if needed. To choose another parent directory,
+use `cadforai view --sample --projects-dir "CAD examples"`. The same option works with
+`--new NAME`. A program using `--json` receives the newly created path in `project`.
+In an existing empty workspace, **Create sample models here** writes the same example into
+that workspace. It refuses to modify a project that already has saved models.
+
+1. Select **gearbox**. A lid starts at 65°. Move **hinge** to 0° to close it. Use **Reset pose**
+   to put it back. Play **input** to drive the 18-tooth pinion. The 36-tooth wheel turns in
+   the opposite direction at half the speed. Use the project panel to hide the lid.
+2. Select **plate**. Compare its two revisions with 5 mm and 6 mm through holes. Pick a
+   hole wall and read the measured diameter and fit residual.
+3. If the B-rep kernel is installed, select **bracket**. Section at Z = 4 mm and choose
+   **Analyze**. The result should contain one region, one hole and about 2,318.03 mm² of material.
+4. Open a terminal in the sample project. Run `cadforai asm.bom asm=gearbox@v1` or
+   `cadforai model.diff a=plate@v1 b=plate@v2`. An agent can read the same models by name.
 
 ## From file to shared model
 
@@ -133,6 +154,8 @@ display. The inspector reports the shortest distance between the source faces. T
 a zero gap even when the clicks are far apart. **Show nearest points** marks the pair used for the
 minimum. **Show picked points** restores the original two clicks. An angle and its supplement appear
 only when both surfaces have a defined direction. The result uses the current assembly pose.
+Changing a joint clears point measurements and selections so a note cannot accidentally combine
+coordinates from one pose with the joint values from another.
 
 Press **S**, choose an axis and adjust the plane. **Analyze** draws the contour and reports the plane's
 coordinate, area, perimeter, centroid, connected regions and holes. The analysis uses the actual model
@@ -206,6 +229,9 @@ lifeline when the parent exits.
 
 All routes below are relative to `/api/v1/`. The request bodies for inspection use local feature
 names on a pinned target, for example `{"model":"foot","v":1,"refs":["foot.top","foot.bottom"]}`.
+For a file preview, send its `file` identifier and the displayed index hash as `expected` for
+measurement, section and property requests. If a file changed, request a fresh view and reselect
+the feature. A model in the workspace uses its saved name and version instead.
 
 | Request | Purpose |
 | --- | --- |

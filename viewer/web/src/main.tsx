@@ -225,8 +225,8 @@ function App() {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
   }, [dark]);
   useEffect(() => {
-    if (snapshot && !target && snapshot.models.length) choose({ model: snapshot.models[0].name });
-  }, [snapshot, target]);
+    if (snapshot && !busy && !target && snapshot.models.length) choose({ model: snapshot.models[0].name });
+  }, [snapshot, target, busy]);
   useEffect(() => {
     if (!source || !stage.current) {
       if (target) {
@@ -418,6 +418,19 @@ function App() {
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, [index, linked, selection]);
+  async function sample() {
+    setError("");
+    setBusy("Building the sample gearbox");
+    try {
+      const target = await api<{ model: string }>("project", { sample: true });
+      await refresh();
+      choose({ model: target.model });
+    } catch (e) {
+      setError(human(e));
+    } finally {
+      setBusy("");
+    }
+  }
   async function localFile(input?: File) {
     if (!input) return;
     setError("");
@@ -836,6 +849,12 @@ function App() {
                   <Upload />
                   Open model
                 </button>
+                {snapshot?.folder.writable && !snapshot.models.length && (
+                  <button className="subtle" onClick={sample}>
+                    <Boxes />
+                    Create sample models here
+                  </button>
+                )}
                 <small>Files are processed locally.</small>
               </div>
             )
