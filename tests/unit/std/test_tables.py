@@ -7,17 +7,38 @@ from cad_for_ai.core.schemas import problems
 from cad_for_ai.lib.std.tables import table_schema
 
 
-@pytest.mark.parametrize("name", ["iso261", "iso273", "tap_drills", "din74_f", "din974_1", "heatset_generic"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "iso261",
+        "iso273",
+        "tap_drills",
+        "din74_f",
+        "din974_1",
+        "heatset_generic",
+        "iso4762",
+        "iso4017",
+        "iso7380",
+        "iso10642",
+        "iso4032",
+        "iso4035",
+        "iso7089",
+        "iso7090",
+        "bearings_ball",
+        "bolt_grades",
+        "sheet_gauges",
+    ],
+)
 def test_sourced_rows(name: str) -> None:
     data = load_json("std", name)
     cols = data["cols"]
     rows = data["rows"]
-    assert cols[0] == "size" and len(set(cols)) == len(cols)
+    assert cols[0] in ("size", "grade", "designation", "gauge") and len(set(cols)) == len(cols)
     assert rows and len({row[0] for row in rows}) == len(rows)
     assert data["source"] and data["url"].startswith("https://")
     for row in rows:
         assert len(row) == len(cols)
-        assert row[cols.index("source")] == data["source"]
+        assert row[cols.index("source")] and row[cols.index("source")] in data["source"]
 
 
 def test_table_formats() -> None:

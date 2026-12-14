@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
 
 from cad_for_ai.core.ctx import Ctx
@@ -35,6 +36,13 @@ def table_schema() -> dict[str, Any]:
 
 
 register_schema("std-table-1", table_schema)
+
+
+def table_name(name: str) -> str:
+    """Canonical spelling of ISO tables. Keep plugin names case sensitive."""
+    name = name.strip()
+    iso = re.fullmatch(r"ISO\s*(\d+)", name, re.IGNORECASE)
+    return f"iso{iso[1]}" if iso else name
 
 
 def size_row(ctx: Ctx, table: str, size: str, *, param: str = "size") -> dict[str, Any]:

@@ -1,0 +1,22 @@
+{
+  "source": "ISO 898-1:2013 Table 3 and ISO 3506-1:2020 Table 2, Rp0.2",
+  "url": "https://standards.iteh.ai/catalog/standards/sist/c0fa227b-27f3-474b-8fbf-e3a76c57156c/sist-en-iso-898-1-2013",
+  "stainless_url": "https://www.standards.iteh.ai/catalog/standards/iso/0dd603dd-eb8b-4f26-96ce-dee3518d24b2/iso-3506-1-2020",
+  "cols": ["grade", "proof_mpa", "yield_mpa", "tensile_mpa", "source"],
+  "rows": [
+    ["4.6", 225, 240, 400, "ISO 898-1:2013 Table 3"],
+    ["4.8", 310, 340, 420, "ISO 898-1:2013 Table 3"],
+    ["5.6", 280, 300, 500, "ISO 898-1:2013 Table 3"],
+    ["5.8", 380, 420, 520, "ISO 898-1:2013 Table 3"],
+    ["6.8", 440, 480, 600, "ISO 898-1:2013 Table 3"],
+    ["8.8", 580, 640, 800, "ISO 898-1:2013 Table 3"],
+    ["8.8>16", 600, 660, 830, "ISO 898-1:2013 Table 3"],
+    ["9.8", 650, 720, 900, "ISO 898-1:2013 Table 3"],
+    ["10.9", 830, 940, 1040, "ISO 898-1:2013 Table 3"],
+    ["12.9", 970, 1100, 1220, "ISO 898-1:2013 Table 3"],
+    ["A2-70", 450, 450, 700, "ISO 3506-1:2020 Table 2, Rp0.2"],
+    ["A2-80", 600, 600, 800, "ISO 3506-1:2020 Table 2, Rp0.2"],
+    ["A4-70", 450, 450, 700, "ISO 3506-1:2020 Table 2, Rp0.2"],
+    ["A4-80", 600, 600, 800, "ISO 3506-1:2020 Table 2, Rp0.2"]
+  ]
+}

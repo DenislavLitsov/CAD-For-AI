@@ -1,0 +1,27 @@
+{
+  "source": "Cixi ATF Bearing catalogue, 6000 and 6200 series (2025)",
+  "url": "https://pub-mediabox-storage.rxweb-prd.com/exhibitor/document/exh-80aa12d3-bcac-42a1-869f-2489991bd687/1762d59a-4059-4145-b316-2e653dede737.pdf#page=7",
+  "cols": ["designation", "d_mm", "outer_d_mm", "width_mm", "cr_n", "c0r_n", "mass_g", "source"],
+  "rows": [
+    ["606", 6, 17, 6, 1950, 720, 5.7, "Cixi ATF Bearing catalogue, 6000 and 6200 series (2025)"],
+    ["607", 7, 19, 6, 2880, 1080, 7.1, "Cixi ATF Bearing catalogue, 6000 and 6200 series (2025)"],
+    ["608", 8, 22, 7, 3320, 1380, 11, "Cixi ATF Bearing catalogue, 6000 and 6200 series (2025)"],
+    ["609", 9, 24, 7, 3350, 1400, 14, "Cixi ATF Bearing catalogue, 6000 and 6200 series (2025)"],
+    ["6000", 10, 26, 8, 4580, 1980, 18, "Cixi ATF Bearing catalogue, 6000 and 6200 series (2025)"],
+    ["6001", 12, 28, 8, 5100, 2380, 20, "Cixi ATF Bearing catalogue, 6000 and 6200 series (2025)"],
+    ["6002", 15, 32, 9, 5580, 2850, 26, "Cixi ATF Bearing catalogue, 6000 and 6200 series (2025)"],
+    ["6003", 17, 35, 10, 6000, 3250, 36, "Cixi ATF Bearing catalogue, 6000 and 6200 series (2025)"],
+    ["6004", 20, 42, 12, 9380, 5020, 69, "Cixi ATF Bearing catalogue, 6000 and 6200 series (2025)"],
+    ["6005", 25, 47, 12, 10100, 5850, 75, "Cixi ATF Bearing catalogue, 6000 and 6200 series (2025)"],
+    ["626", 6, 19, 6, 2800, 1050, 7.5, "Cixi ATF Bearing catalogue, 6000 and 6200 series (2025)"],
+    ["627", 7, 22, 7, 3280, 1350, 12, "Cixi ATF Bearing catalogue, 6000 and 6200 series (2025)"],
+    ["628", 8, 24, 8, 3350, 1400, 17, "Cixi ATF Bearing catalogue, 6000 and 6200 series (2025)"],
+    ["629", 9, 26, 8, 4450, 1950, 19, "Cixi ATF Bearing catalogue, 6000 and 6200 series (2025)"],
+    ["6200", 10, 30, 9, 5100, 2380, 28, "Cixi ATF Bearing catalogue, 6000 and 6200 series (2025)"],
+    ["6201", 12, 32, 10, 6820, 3050, 34, "Cixi ATF Bearing catalogue, 6000 and 6200 series (2025)"],
+    ["6202", 15, 35, 11, 7650, 3720, 43, "Cixi ATF Bearing catalogue, 6000 and 6200 series (2025)"],
+    ["6203", 17, 40, 12, 9580, 4470, 62, "Cixi ATF Bearing catalogue, 6000 and 6200 series (2025)"],
+    ["6204", 20, 47, 14, 9880, 6200, 102, "Cixi ATF Bearing catalogue, 6000 and 6200 series (2025)"],
+    ["6205", 25, 52, 15, 10780, 6980, 120, "Cixi ATF Bearing catalogue, 6000 and 6200 series (2025)"]
+  ]
+}

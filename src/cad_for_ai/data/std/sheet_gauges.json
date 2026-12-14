@@ -1,0 +1,17 @@
+{
+  "source": "LJA Metal, US sheet gauges, nominal mm (2026)",
+  "url": "https://www.ljametal.com/blog/post/sheet-metal-gauge-chart-reading-the-thickness-standard",
+  "cols": ["gauge", "steel_mm", "aluminium_mm", "stainless_mm", "source"],
+  "rows": [
+    ["10", 3.416, 2.588, 3.571, "LJA Metal, US sheet gauges, nominal mm (2026)"],
+    ["12", 2.656, 2.053, 2.778, "LJA Metal, US sheet gauges, nominal mm (2026)"],
+    ["14", 1.897, 1.628, 1.984, "LJA Metal, US sheet gauges, nominal mm (2026)"],
+    ["16", 1.518, 1.291, 1.587, "LJA Metal, US sheet gauges, nominal mm (2026)"],
+    ["18", 1.214, 1.024, 1.27, "LJA Metal, US sheet gauges, nominal mm (2026)"],
+    ["20", 0.911, 0.812, 0.953, "LJA Metal, US sheet gauges, nominal mm (2026)"],
+    ["22", 0.759, 0.644, 0.794, "LJA Metal, US sheet gauges, nominal mm (2026)"],
+    ["24", 0.607, 0.511, 0.635, "LJA Metal, US sheet gauges, nominal mm (2026)"],
+    ["26", 0.454, 0.405, 0.476, "LJA Metal, US sheet gauges, nominal mm (2026)"],
+    ["28", 0.378, 0.321, 0.396, "LJA Metal, US sheet gauges, nominal mm (2026)"]
+  ]
+}
