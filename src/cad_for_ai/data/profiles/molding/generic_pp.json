@@ -1,0 +1,15 @@
+{
+  "kind": "molding",
+  "id": "generic_pp",
+  "inherits": null,
+  "source": "typical injection-moulding design-guide values for polypropylene (public moulding design guide class), not a specific material grade or mould",
+  "material": "material:pp_molding",
+  "nominal_wall_mm": 2.0,
+  "min_wall_mm": 0.8,
+  "max_wall_mm": 3.8,
+  "min_draft_deg": 1.0,
+  "max_wall_ratio": 2.0,
+  "max_thick_ratio": 2.0,
+  "min_corner_r_ratio": 0.5,
+  "shrink_pct": 1.5
+}

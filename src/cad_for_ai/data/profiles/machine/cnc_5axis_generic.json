@@ -1,0 +1,12 @@
+{
+  "kind": "machine",
+  "id": "cnc_5axis_generic",
+  "inherits": "cnc_3axis_generic",
+  "source": "typical values of generic 5-axis (3 + 2 trunnion) machining centres and public CNC design guides (class), not a specific machine",
+  "axes": 5,
+  "travel_mm": [
+    400,
+    400,
+    350
+  ]
+}

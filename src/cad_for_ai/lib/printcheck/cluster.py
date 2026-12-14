@@ -31,12 +31,15 @@ __all__ = [
     "LabelNamer",
     "Place",
     "Spot",
+    "anchor",
     "boundary_lines",
     "cluster_spots",
     "cs_centroid",
     "findings_from",
+    "num",
     "piece_table",
     "section_key",
+    "summary_line",
     "surface_samples",
 ]
 
@@ -120,14 +123,17 @@ def cluster_spots(spots: Sequence[Spot], radius_mm: float = MERGE_RADIUS_MM) -> 
 
 
 def surface_samples(
-    verts: np.ndarray, tris: np.ndarray, spacing_mm: float, max_samples: int = 400_000
-) -> tuple[np.ndarray, np.ndarray]:
+    verts: np.ndarray, tris: np.ndarray, spacing_mm: float, max_samples: int = 400_000, *, grid: bool = False
+) -> Any:
     """Points on every triangle on a barycentric grid about spacing_mm apart (at least the centroid), and the index
-    of the triangle each point lies on; deterministic. The spacing grows when the count would pass max_samples."""
+    of the triangle each point lies on; deterministic. The spacing grows when the count would pass max_samples.
+    With grid=True also each point's grid cell (i, j) on its triangle (neighbours differ by one in i, j or both
+    in opposite directions)."""
     v = np.asarray(verts, dtype=np.float64)
     t = np.asarray(tris, dtype=np.int64)
     if len(t) == 0:
-        return np.zeros((0, 3)), np.zeros(0, dtype=np.int64)
+        empty = np.zeros(0, dtype=np.int64)
+        return (np.zeros((0, 3)), empty, np.zeros((0, 2), dtype=np.int64)) if grid else (np.zeros((0, 3)), empty)
     a, b, c = v[t[:, 0]], v[t[:, 1]], v[t[:, 2]]
     longest = np.maximum(
         np.maximum(np.linalg.norm(b - a, axis=1), np.linalg.norm(c - b, axis=1)), np.linalg.norm(a - c, axis=1)
@@ -139,6 +145,7 @@ def surface_samples(
         n_sub = np.maximum(1, np.floor(n_sub * math.sqrt(max_samples / total))).astype(np.int64)
     pts: list[np.ndarray] = []
     owner: list[np.ndarray] = []
+    cells: list[np.ndarray] = []
     for n in np.unique(n_sub):
         idx = np.flatnonzero(n_sub == n)
         i, j = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
@@ -150,6 +157,10 @@ def surface_samples(
         p = p + bary[None, :, 2, None] * c[idx, None]
         pts.append(p.reshape(-1, 3))
         owner.append(np.repeat(idx, len(bary)))
+        if grid:
+            cells.append(np.tile(np.column_stack([i[m], j[m]]), (len(idx), 1)))
+    if grid:
+        return np.concatenate(pts), np.concatenate(owner), np.concatenate(cells).astype(np.int64)
     return np.concatenate(pts), np.concatenate(owner)
 
 
@@ -200,19 +211,23 @@ def findings_from(
     fix: Callable[[Place, str | None], Mapping[str, Any] | None] | None = None,
     z_mm: bool = True,
     top: int = MAX_FINDINGS,
+    ref: Callable[[Place], str | None] | None = None,
 ) -> list[Finding]:
     """One Finding per place (the largest `top` places): at the worst spot, the place's extent and z range, the face
-    name nearest to `at` as `ref`, size (default: summed spot sizes), value and limit."""
+    name nearest to `at` as `ref` (or `ref(place)` when given), size (default: summed spot sizes), value and
+    limit."""
     from cad_for_ai.core.result import Finding
 
     chosen = list(places)[: max(0, int(top))]
     if not chosen:
         return []
     refs: list[str | None] = [None] * len(chosen)
-    if namer is not None:
+    if ref is not None:
+        refs = [ref(p) for p in chosen]
+    elif namer is not None:
         refs = namer.names(np.array([p.at for p in chosen], dtype=np.float64))
     out: list[Finding] = []
-    for place, ref in zip(chosen, refs):
+    for place, name in zip(chosen, refs):
         text = hint(place) if callable(hint) else hint
         out.append(
             Finding(
@@ -226,12 +241,44 @@ def findings_from(
                 limit=None if limit is None else float(limit),
                 unit=unit,
                 z_mm=(_clean(place.z_range[0]), _clean(place.z_range[1])) if z_mm else None,
-                ref=ref,
+                ref=name,
                 hint=(text[:100] if text else None),
-                fix=None if fix is None else fix(place, ref),
+                fix=None if fix is None else fix(place, name),
             )
         )
     return out
+
+
+def num(x: float | None, digits: int = 3) -> str:
+    """A number for a summary: `digits` significant digits, plain decimals (1120, 0.597, 12.4); "-" for None."""
+    if x is None:
+        return "-"
+    from cad_for_ai.core.units import format_number
+
+    v = float(x)
+    if v == 0 or not math.isfinite(v):
+        return format_number(v)
+    scale = 10.0 ** (digits - 1 - math.floor(math.log10(abs(v))))
+    return format_number(round(v * scale) / scale)
+
+
+def summary_line(
+    checks: Sequence[Any], findings: Sequence[Any], accuracy: Mapping[str, float], parts: Sequence[str]
+) -> str:
+    """The op's summary (section 9 rule 1): the verdict the runtime will derive (4.6 statuses of the checks with
+    this accuracy, the findings' severities), then the key numbers `parts`, at most 160 characters."""
+    import dataclasses
+
+    from cad_for_ai.core.result import check_status, derive_verdict
+
+    done = []
+    for c in checks:
+        copy = dataclasses.replace(c)
+        copy.status, copy.margin = check_status(copy, accuracy)  # type: ignore[assignment]
+        done.append(copy)
+    verdict = derive_verdict(done, findings)
+    text = "; ".join(p for p in parts if p)
+    return f"{verdict.upper() if verdict else ''} {text}".strip()[:160]
 
 
 def _clean(x: float) -> float:
@@ -267,6 +314,26 @@ def cs_centroid(cs: manifold3d.CrossSection) -> tuple[float, float]:
         b = cs.bounds()
         return ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0)
     return (sx / sa, sy / sa)
+
+
+def anchor(cs: manifold3d.CrossSection) -> tuple[float, float]:
+    """Where to anchor a finding on a region: its centroid when that lies inside the region, else the region's
+    contour vertex of lowest x (then y): on the region's outline, on the same side for every layer of a stack of
+    rings (so they cluster into one place), and naming the face the region belongs to, not its hole."""
+    import shapely
+
+    c = cs_centroid(cs)
+    polys = [np.asarray(p, dtype=np.float64) for p in cs.to_polygons() if len(p) >= 3]
+    if not polys:
+        return c
+    region = shapely.Polygon(polys[0])
+    for p in polys[1:]:
+        region = shapely.symmetric_difference(region, shapely.Polygon(p))
+    if region.is_empty or region.covers(shapely.Point(c)):
+        return c
+    v = np.concatenate(polys)
+    best = v[np.lexsort((np.round(v[:, 1], 9), np.round(v[:, 0], 9)))[0]]
+    return (float(best[0]), float(best[1]))
 
 
 def piece_table(cs: manifold3d.CrossSection, min_area_mm2: float = 0.0) -> list[dict[str, Any]]:

@@ -8,8 +8,9 @@ smaller than the profile's optional `infill.solid_below_mm2` prints solid (defau
 
 A region is a neck when
 - its section is a local minimum of its column: following the regions linked through overlapping layers, the
-  section stays within 1 % of the region's area (a run of any length) and then widens by 10 % or more within
-  `reach` (4 mm) both below and above it (a constriction between two wider parts, not the free end of a column);
+  section stays within 1 % of the region's area (a run of any length) and then widens by more than 1 % within
+  `reach` (4 mm) both below and above it (a constriction between two wider parts, however gentle, not the free end
+  of a column and not a taper);
 - or its inscribed radius is below 3 inner line widths.
 A neck whose predicted fill is below min_fill_ratio (0.9) gives FDM_SPARSE_CORE; the fix is a `solid_zone` intent.
 """
@@ -26,7 +27,7 @@ import numpy as np
 
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.kernel.fixtures import fixture, sagitta_segments
-from cad_for_ai.lib.printcheck.cluster import Spot, cs_centroid
+from cad_for_ai.lib.printcheck.cluster import Spot, anchor
 
 if TYPE_CHECKING:
     from cad_for_ai.lib.printcheck.fdm import FdmRules, Layers
@@ -34,7 +35,7 @@ if TYPE_CHECKING:
 __all__ = ["NECK_MARGIN", "RUN_TOL", "SparseResult", "neck_flags", "predicted_fill", "sparse_cores", "wall_band_mm"]
 
 RUN_TOL = 0.01  # sections within 1 % of a region's area continue its run
-NECK_MARGIN = 0.10  # a neck widens by at least 10 % in area on both sides
+NECK_MARGIN = RUN_TOL  # a neck widens past its run on both sides (8.11: a local minimum over +-reach)
 MAX_WALK = 5000  # layers followed by one column walk
 TINY_MM2 = 1e-6
 
@@ -192,9 +193,7 @@ def _interior(layers: Layers, k: int, below: int, above: int, cache: dict[int, A
     return out
 
 
-def sparse_cores(
-    layers: Layers, rules: FdmRules, *, tick: Callable[[float, str], None] | None = None
-) -> SparseResult:
+def sparse_cores(layers: Layers, rules: FdmRules, *, tick: Callable[[float, str], None] | None = None) -> SparseResult:
     """Necks of the layer stack, their predicted fill, and the necks whose fill is below rules.min_fill_ratio."""
     from cad_for_ai.lib.printcheck.fdm import offset
 
@@ -227,7 +226,7 @@ def sparse_cores(
             fills.append(fill)
             if fill < float(rules.min_fill_ratio) and core > TINY_MM2:
                 core_cs = p["cs"]
-                ccx, ccy = cs_centroid(core_cs)
+                ccx, ccy = anchor(core_cs)
                 out.flagged.append(Spot(ccx, ccy, z, core, value=fill, data={"area_mm2": p["area"]}))
         if tick is not None and k % 50 == 0:
             tick(0.55 + 0.2 * k / n, f"sparse cores {k}/{n}")
@@ -307,9 +306,9 @@ def _neck(
     """A round neck between a base and a head (the sparse-core lesson): a base_mm square base base_h_mm high
     (faces base.*), a neck of diameter d_mm and length_mm (neck.wall), a 45 deg flare out to head_d_mm (head.flare,
     printable without support), then a head cylinder head_h_mm high (head.wall, head.top). Round parts are n-gons
-    (segments, default by the 0.01 mm sagitta rule: 40 for d 5.6). Exact: the neck's layer area n/2 r^2 sin(2 pi/n)
-    (neck_area_mm2) and its predicted fill at 2 walls of 0.42 + 0.45 mm and 15 % infill (fill_2walls_ratio): the
-    core is the n-gon of apothem r cos(pi/n) - 0.87, area n (a - w)^2 tan(pi/n)."""
+    (segments, default by the 0.01 mm sagitta rule on the head radius: 64 for head_d 16). Exact: the neck's layer
+    area n/2 r^2 sin(2 pi/n) (neck_area_mm2) and its predicted fill at 2 walls of 0.42 + 0.45 mm and 15 % infill
+    (fill_2walls_ratio): the core is the n-gon of apothem r cos(pi/n) - 0.87, area n (a - w)^2 tan(pi/n)."""
     from cad_for_ai.kernel.mesh import MeshModel
     from cad_for_ai.kernel.names import NameTable
 
@@ -317,7 +316,9 @@ def _neck(
     if min(d, length, base, bh, hd, hh) <= 0:
         raise CadError("E_PARAM_RANGE", "neck sizes must be > 0", "pass positive sizes", param="d_mm")
     if d >= min(base, hd):
-        raise CadError("E_PARAM_RANGE", "d_mm must be smaller than the base and the head", "pass a thinner neck", param="d_mm")
+        raise CadError(
+            "E_PARAM_RANGE", "d_mm must be smaller than the base and the head", "pass a thinner neck", param="d_mm"
+        )
     r, rh = d / 2.0, hd / 2.0
     n = sagitta_segments(rh) if segments is None else int(segments)
     if n < 3:

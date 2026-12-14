@@ -12,20 +12,29 @@ dense tessellations stay fast; identical consecutive sections (prismatic layers)
   only partly steep are re-sliced at a quarter layer (a steep surface ending inside a layer is not lost). A
   tessellated 45 deg chamfer moves exactly dz per layer and raises nothing.
 - Islands: pieces of layer k with less than island_share_ratio of their area over layer k-1.
-- Thin: the residue of a morphological opening of radius line/2 (narrower than one line) and line (two lines);
-  residues smaller than r^2 (the corner specks an opening always leaves, r^2 (1 - pi/4)) are dropped; reported as
-  the union of the residues projected on xy.
+- Thin: the residue of a morphological opening of radius line/2 (narrower than one line) and line (two lines),
+  reported as the union of the residues projected on xy. Pieces the opening removes whole (a pin, a fin) always
+  count; only the specks it shaves off the convex corners of a region that stays (under SPECK_RATIO r^2: a right
+  angle leaves r^2 (1 - pi/4), corners down to about 65 deg less than r^2) are dropped. What is narrower than one
+  line is narrower than two: the 2-line residue includes the 1-line residue.
 - Bridges: unsupported new area anchored on two or more sides (two anchor pieces, or its farthest point inside the
   hull of the anchors); span = 2 x the largest distance to the support below (raster distance transform).
-- Z gaps: downward-facing area of a body looks down through empty layers to the next material of another,
-  differently named body (or another `between` target): the number of empty layers between them.
-- XY gaps: per layer, the distance between the boundaries of differently named bodies (shapely).
+- Z gaps: downward-facing area of a body looks down through empty layers to the next material of another body
+  (or another `between` target): the number of empty layers between them.
+- XY gaps: per layer, the distance between the boundaries of two separate bodies (shapely); every pair of bodies
+  counts unless `between` narrows the pairs (bodies of one STL or one boolean share a name, so names cannot tell
+  them apart).
+- Unprinted bodies: a body no mid-layer plane cuts (thinner than half a layer at its height) prints nothing.
+- Overhang accuracy: exact for straight surfaces (a whole layer ring is steep or not); where the cut-off angle
+  falls inside a curved surface the transition ring is counted whole or not at all, so the bound is the length of
+  the border between steep and non-steep new area (same and adjacent layers) x half the ring width dz tan(limit).
 - First layer: the bed contact area and the smallest distance between first-layer pieces.
 - Bed fit: kernel.bed.bed_fit as placed; when it does not fit, the 1 deg rotation with the largest clearance.
 """
 
 from __future__ import annotations
 
+import contextlib
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -36,7 +45,7 @@ import numpy as np
 
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.kernel.fixtures import fixture
-from cad_for_ai.lib.printcheck.cluster import Spot, boundary_lines, cs_centroid, piece_table, section_key
+from cad_for_ai.lib.printcheck.cluster import Spot, anchor, boundary_lines, piece_table, section_key
 
 if TYPE_CHECKING:
     from cad_for_ai.kernel.layers import LayerPlan
@@ -67,6 +76,8 @@ OFF_BED_MM = 0.01  # a body whose lowest point is higher than this above the bed
 REFINE_STEPS = 4  # sub-slices per layer where a steep surface may end inside the layer
 MAX_GAP_LAYERS = 10  # z gaps are searched this many layers down (at least 2 x z_gap_layers)
 XY_SEARCH_MM = 2.0  # bodies farther apart than this in a layer are not measured (their gap is large)
+SPECK_RATIO = 1.0  # thin residue under this x r^2 next to a region the opening keeps is a corner speck
+BAND_MM = 1e-3  # width of the band that measures the length of a border between two regions
 ROUND = manifold3d.JoinType.Round
 
 
@@ -128,6 +139,7 @@ class FdmReport:
     gaps: list[dict[str, Any]] = field(default_factory=list)  # z gaps: spot data with the fix
     bodies: list[str] = field(default_factory=list)
     resolution_mm: float = 0.05
+    overhang_bound_mm2: float = 0.0
 
 
 def simplified(cs: manifold3d.CrossSection) -> manifold3d.CrossSection:
@@ -212,7 +224,9 @@ def build_layers(
             pieces.append(pieces[k - 1])
         else:
             pieces.append(piece_table(cs, SPECK_MM2))
-    contact = simplified(m.slice(bed_z + BED_CONTACT_MM)) if lo[2] <= bed_z + BED_CONTACT_MM else manifold3d.CrossSection()
+    contact = (
+        simplified(m.slice(bed_z + BED_CONTACT_MM)) if lo[2] <= bed_z + BED_CONTACT_MM else manifold3d.CrossSection()
+    )
     return Layers(
         bed_z=bed_z,
         zs=zs,
@@ -248,24 +262,29 @@ def steep_new_area(
     return steep, float(steep.area()), new
 
 
-def overhang_layers(layers: Layers, rules: FdmRules) -> tuple[list[float], list[list[Spot]], list[manifold3d.CrossSection]]:
+def overhang_layers(
+    layers: Layers, rules: FdmRules
+) -> tuple[list[float], list[list[Spot]], list[manifold3d.CrossSection], float]:
     """Per layer: the steep area, its spots, and the new area (layer k minus layer k-1, kept for islands and
-    bridges)."""
+    bridges); and the error bound of the summed steep area (module doc)."""
     n = len(layers)
     deg = float(rules.overhang_deg)
     tan_limit = math.tan(math.radians(deg)) if deg < 89.999 else math.inf
     steep_area = [0.0] * n
     spots: list[list[Spot]] = [[] for _ in range(n)]
     news: list[manifold3d.CrossSection] = []
+    regions: list[manifold3d.CrossSection] = []
     partial = [False] * n
     for k in range(n):
         prev = layers.contact if k == 0 else layers.sections[k - 1]
         dz = layers.zs[k] - (layers.bed_z + BED_CONTACT_MM if k == 0 else layers.zs[k - 1])
         if layers.same(k):
             news.append(manifold3d.CrossSection())
+            regions.append(manifold3d.CrossSection())
             continue
         steep, area, new = steep_new_area(prev, layers.sections[k], float(dz), tan_limit)
         news.append(new)
+        regions.append(steep)
         new_area = float(new.area()) if not new.is_empty() else 0.0
         steep_area[k] = area
         spots[k] = _region_spots(steep, float(layers.zs[k]))
@@ -279,7 +298,38 @@ def overhang_layers(layers: Layers, rules: FdmRules) -> tuple[list[float], list[
             if refined > steep_area[k]:
                 steep_area[k] = refined
                 spots[k] = refined_spots
-    return steep_area, spots, news
+    bound = _overhang_bound(layers, regions, news, tan_limit) if math.isfinite(tan_limit) else 0.0
+    return steep_area, spots, news, bound
+
+
+def _overhang_bound(
+    layers: Layers, steep: Sequence[manifold3d.CrossSection], news: Sequence[manifold3d.CrossSection], tan_limit: float
+) -> float:
+    """Sum over layers of the border between a layer's steep area and the non-steep new area of the same or an
+    adjacent layer (measured as a BAND_MM band) x half the ring width at the cut-off."""
+    n = len(layers)
+    flat: list[manifold3d.CrossSection | None] = []
+    for k in range(n):
+        new = news[k]
+        if new.is_empty() or new.area() <= SPECK_MM2:
+            flat.append(None)
+            continue
+        rest = new - steep[k] if not steep[k].is_empty() else new
+        flat.append(rest if not rest.is_empty() and rest.area() > SPECK_MM2 else None)
+    total = 0.0
+    for k in range(n):
+        s = steep[k]
+        if s.is_empty() or s.area() <= SPECK_MM2:
+            continue
+        others = [flat[j] for j in (k - 1, k, k + 1) if 0 <= j < n and flat[j] is not None]
+        if not others:
+            continue
+        band = offset(s, BAND_MM) - s
+        near = manifold3d.CrossSection.batch_boolean(others, manifold3d.OpType.Add)  # type: ignore[arg-type]
+        length = float((band ^ near).area()) / BAND_MM
+        dz = float(layers.zs[k] - (layers.bed_z if k == 0 else layers.zs[k - 1]))
+        total += length * dz * tan_limit / 2.0
+    return total
 
 
 def _refine(layers: Layers, k: int, tan_limit: float) -> tuple[float, list[Spot]]:
@@ -306,7 +356,7 @@ def _region_spots(region: manifold3d.CrossSection, z: float, min_area: float = S
     for piece in region.decompose():
         area = float(piece.area())
         if area > min_area:
-            cx, cy = cs_centroid(piece)
+            cx, cy = anchor(piece)
             out.append(Spot(cx, cy, z, area))
     return out
 
@@ -330,7 +380,7 @@ def island_spots(layers: Layers, news: Sequence[manifold3d.CrossSection], share:
             if area - unsupported < share * area:
                 # at the largest unsupported part (the underside), not at the support's centroid
                 parts = sorted(loose.decompose(), key=lambda c: -c.area())
-                cx, cy = cs_centroid(parts[0]) if parts else piece["c"]
+                cx, cy = anchor(parts[0]) if parts else piece["c"]
                 out.append(Spot(cx, cy, float(layers.zs[k]), area, value=area - unsupported))
     return out
 
@@ -338,9 +388,16 @@ def island_spots(layers: Layers, news: Sequence[manifold3d.CrossSection], share:
 # --- thin regions ------------------------------------------------------------------------------------------------
 
 
-def _thin(layers: Layers, radius: float, tick: Callable[[float, str], None] | None) -> tuple[float, list[Spot]]:
-    """(xy-projected area of the residue of an opening by `radius`, residue spots per layer)."""
-    keep = radius * radius
+def _thin(
+    layers: Layers,
+    radius: float,
+    tick: Callable[[float, str], None] | None,
+    also: Sequence[manifold3d.CrossSection] = (),
+) -> tuple[float, list[Spot], list[manifold3d.CrossSection]]:
+    """(xy-projected area of the residue of an opening by `radius` united with `also`, residue spots per layer, the
+    residue pieces): pieces removed whole always count; a piece under SPECK_RATIO r^2 that touches what the
+    opening keeps is a corner speck."""
+    speck = SPECK_RATIO * radius * radius
     residues: list[manifold3d.CrossSection] = []
     spots: list[Spot] = []
     last: list[tuple[manifold3d.CrossSection, float, float, float]] = []
@@ -349,20 +406,25 @@ def _thin(layers: Layers, radius: float, tick: Callable[[float, str], None] | No
         if not layers.same(k):
             last = []
             if not cs.is_empty():
-                resid = cs - opening(cs, radius)
+                kept = opening(cs, radius)
+                resid = cs - kept
                 for piece in resid.decompose():
                     area = float(piece.area())
-                    if area >= keep:
-                        cx, cy = cs_centroid(piece)
-                        last.append((piece, cx, cy, area))
-                        residues.append(piece)
+                    if area <= TINY_MM2:
+                        continue
+                    if area < speck and not kept.is_empty() and not (offset(piece, BAND_MM) ^ kept).is_empty():
+                        continue
+                    cx, cy = anchor(piece)
+                    last.append((piece, cx, cy, area))
+                    residues.append(piece)
         spots += [Spot(cx, cy, z, area) for _, cx, cy, area in last]
         if tick is not None and k % 50 == 0:
             tick(0.3 + 0.2 * k / max(1, len(layers)), f"thin regions {k}/{len(layers)}")
-    if not residues:
-        return 0.0, spots
-    union = manifold3d.CrossSection.batch_boolean(residues, manifold3d.OpType.Add)
-    return float(union.area()), spots
+    pieces = residues + list(also)
+    if not pieces:
+        return 0.0, spots, residues
+    union = manifold3d.CrossSection.batch_boolean(pieces, manifold3d.OpType.Add)
+    return float(union.area()), spots, residues
 
 
 # --- bridges -----------------------------------------------------------------------------------------------------
@@ -389,7 +451,7 @@ def _bridges(layers: Layers, news: Sequence[manifold3d.CrossSection], rules: Fdm
                 continue
             span = _span(piece, prev, res, line)
             if span is not None:
-                cx, cy = cs_centroid(piece)
+                cx, cy = anchor(piece)
                 out.append(Spot(cx, cy, float(layers.zs[k]), span[0], value=span[0], data={"anchors": span[1]}))
     return out, res
 
@@ -481,16 +543,14 @@ def body_labels(model: MeshModel) -> list[set[int]]:
     return out
 
 
-def _gap_pairs(names: Sequence[str], between: Sequence[set[int]] | None) -> set[tuple[int, int]]:
-    """Unordered body pairs whose gaps count: different names, or bodies of two different `between` targets (one
-    target: the target's bodies against every other body)."""
-    n = len(names)
+def _gap_pairs(n: int, between: Sequence[set[int]] | None) -> set[tuple[int, int]]:
+    """Unordered body pairs whose gaps count: every pair of the n bodies, or bodies of two different `between`
+    targets (one target: the target's bodies against every other body)."""
     pairs: set[tuple[int, int]] = set()
     if between is None:
         for a in range(n):
             for b in range(a + 1, n):
-                if names[a] != names[b]:
-                    pairs.add((a, b))
+                pairs.add((a, b))
         return pairs
     targets = [set(t) for t in between if t]
     if len(targets) == 1:
@@ -559,7 +619,7 @@ def _z_gaps(
                     part = remaining ^ xs[j]
                     area = float(part.area())
                     if area > SPECK_MM2:
-                        cx, cy = cs_centroid(part)
+                        cx, cy = anchor(part)
                         out.append(_gap_record(layers, model, x, y, j, k, cx, cy, area, rules))
                 remaining = remaining - full
                 if remaining.is_empty() or remaining.area() <= SPECK_MM2:
@@ -647,7 +707,7 @@ def _xy_gaps(layers: Layers, secs: dict[int, list[Any]], pairs: set[tuple[int, i
                 continue
             if (ca ^ cb).area() > SPECK_MM2:
                 d = 0.0
-                px, py = cs_centroid(ca ^ cb)
+                px, py = anchor(ca ^ cb)
             else:
                 la, lb = lines(a, k), lines(b, k)
                 d = float(shapely.distance(la, lb))
@@ -689,9 +749,7 @@ def _first_layer_gap(layers: Layers) -> tuple[float | None, list[Spot]]:
     return best, spots
 
 
-def bed_fit_report(
-    verts: np.ndarray, height_mm: float, bed_mm: Sequence[float]
-) -> tuple[bool, float | None, float]:
+def bed_fit_report(verts: np.ndarray, height_mm: float, bed_mm: Sequence[float]) -> tuple[bool, float | None, float]:
     """(fits as placed incl. height, rotation in deg with the largest clearance when it does not fit as placed
     (None when no rotation fits), overshoot in mm as placed (0 when it fits))."""
     from cad_for_ai.kernel.bed import bed_fit, rotated_extent
@@ -700,10 +758,8 @@ def bed_fit_report(
     if len(pts) > 64:
         from scipy.spatial import ConvexHull
 
-        try:
+        with contextlib.suppress(Exception):  # degenerate footprints (a line) keep every point
             pts = pts[ConvexHull(pts).vertices]
-        except Exception:  # noqa: BLE001 - degenerate footprints (a line) keep every point
-            pass
     bx, by = float(bed_mm[0]), float(bed_mm[1])
     bz = float(bed_mm[2]) if len(bed_mm) > 2 else math.inf
     fits_xy, smallest = bed_fit(pts, (bx, by))
@@ -758,6 +814,13 @@ def analyse_fdm(
         )
         for b in off
     ]
+    rep.spots["no_layer"] = []
+    for b in bodies:
+        bb = b.bounding_box()
+        if not np.any((layers.zs > bb[2]) & (layers.zs < bb[5])):
+            rep.spots["no_layer"].append(
+                Spot((bb[0] + bb[3]) / 2.0, (bb[1] + bb[4]) / 2.0, bb[2], bb[5] - bb[2], value=bb[5] - bb[2])
+            )
     below = layers.bed_z - float(lo[2])
     rep.spots["below_bed"] = (
         [Spot((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, float(lo[2]), below, value=below)]
@@ -771,8 +834,9 @@ def analyse_fdm(
     rep.metrics["fits_bed_rotated_deg"] = rot
     rep.spots["bed"] = [] if fits else [Spot((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, float(lo[2]), over)]
 
-    steep, steep_spots, news = overhang_layers(layers, rules)
+    steep, steep_spots, news, bound = overhang_layers(layers, rules)
     rep.metrics["overhang_mm2"] = float(sum(steep))
+    rep.overhang_bound_mm2 = bound
     rep.spots["overhang"] = [s for layer in steep_spots for s in layer]
     if tick is not None:
         tick(0.3, "overhangs")
@@ -781,8 +845,8 @@ def analyse_fdm(
     islands = island_spots(layers, news, float(rules.island_share_ratio), min_island)
     rep.spots["island"] = islands
 
-    thin1, thin1_spots = _thin(layers, rules.line_inner_mm / 2.0, tick)
-    thin2, thin2_spots = _thin(layers, rules.line_inner_mm, None)
+    thin1, thin1_spots, thin1_pieces = _thin(layers, rules.line_inner_mm / 2.0, tick)
+    thin2, thin2_spots, _ = _thin(layers, rules.line_inner_mm, None, also=thin1_pieces)
     rep.metrics["thin_under_1line_mm2"] = thin1
     rep.metrics["thin_under_2lines_mm2"] = thin2
     rep.spots["thin_1line"] = thin1_spots
@@ -803,7 +867,7 @@ def analyse_fdm(
     if tick is not None:
         tick(0.8, "bridges")
 
-    pairs = _gap_pairs(names, between) if len(bodies) > 1 else set()
+    pairs = _gap_pairs(len(bodies), between) if len(bodies) > 1 else set()
     rep.metrics["z_gap_min_layers"] = None
     rep.metrics["xy_gap_min_mm"] = None
     rep.spots["xy_gap"] = []
@@ -848,12 +912,16 @@ def _t_bar(
     if min(s, length, d, h, t) <= 0:
         raise CadError("E_PARAM_RANGE", "t_bar sizes must be > 0", "pass positive sizes", param="stem_mm")
     if s >= length:
-        raise CadError("E_PARAM_RANGE", "stem_mm must be < bar_mm", "pass a stem narrower than the bar", param="stem_mm")
+        raise CadError(
+            "E_PARAM_RANGE", "stem_mm must be < bar_mm", "pass a stem narrower than the bar", param="stem_mm"
+        )
     stem = MeshModel.from_manifold(
         manifold3d.Manifold.cube((s, d, h)).translate((-s / 2, -d / 2, 0.0)), feature="stem", roles_by_normal=True
     )
     bar = MeshModel.from_manifold(
-        manifold3d.Manifold.cube((length, d, t)).translate((-length / 2, -d / 2, h)), feature="bar", roles_by_normal=True
+        manifold3d.Manifold.cube((length, d, t)).translate((-length / 2, -d / 2, h)),
+        feature="bar",
+        roles_by_normal=True,
     )
     model = stem.boolean(bar, "union", feature="t_bar", expect_bodies=1)
     exact = {

@@ -4,22 +4,29 @@ cores in necks, bridges, z and xy gaps between bodies, the first layer and the b
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import Annotated, Any
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError, register_finding
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Finding, Result
-from cad_for_ai.core.types import Angle, EntitySel, MeshIn, PosLength, ProfileRef, Ratio
+from cad_for_ai.core.types import EntitySel, MeshIn, PosLength, ProfileRef, Range, Unit
 from cad_for_ai.lib.printcheck import fdm as lib
-from cad_for_ai.lib.printcheck.cluster import LabelNamer, Place, Spot, cluster_spots, findings_from
+from cad_for_ai.lib.printcheck.cluster import LabelNamer, Place, Spot, cluster_spots, findings_from, num, summary_line
+from cad_for_ai.lib.printcheck.sls import process_profile, round_up
 from cad_for_ai.lib.printcheck.sparse import neck_direction
+
+OverhangDeg = Annotated[float, Unit("deg"), Range(ge=0, le=90)]
+ShareRatio = Annotated[float, Unit("ratio"), Range(ge=0, le=1)]
+LayerCount = Annotated[int, Range(ge=0)]
 
 register_finding("FDM_ISLAND", unit="mm2", doc="a region that starts in mid-air (under island_share_ratio supported)")
 register_finding("FDM_OVERHANG", unit="mm2", doc="projected area of surfaces steeper than overhang_deg")
 register_finding("FDM_THIN_1LINE", unit="mm2", doc="a region narrower than one line width: it does not print")
 register_finding("FDM_THIN_2LINES", unit="mm2", doc="a region narrower than two line widths: fragile")
-register_finding("FDM_SPARSE_CORE", unit="mm2", doc="a neck whose core prints as sparse infill (predicted fill < 0.9)")
+register_finding(
+    "FDM_SPARSE_CORE", unit="mm2", doc="a neck whose core prints sparse (size: core; value: predicted fill)"
+)
 register_finding("FDM_BRIDGE", unit="mm", doc="a bridge longer than bridge_max_mm")
 register_finding("FDM_Z_GAP", unit="count", doc="fewer empty layers than z_gap_layers between two bodies")
 register_finding("FDM_GAP_FUSE", unit="mm", doc="bodies closer in a layer than the printer's pip_radial_mm (they fuse)")
@@ -27,6 +34,7 @@ register_finding("FDM_OFF_BED", unit="mm", doc="a body that does not touch the b
 register_finding("FDM_BED_FIT", unit="mm", doc="the model does not fit the build volume (size: the overshoot)")
 register_finding("FDM_FIRST_LAYER_GAP", unit="mm", doc="first-layer pieces closer than elephant foot + one line")
 register_finding("FDM_BELOW_BED", unit="mm", doc="with place=false, geometry below the bed plane z = 0")
+register_finding("FDM_NO_LAYER", unit="mm", doc="a body no layer's mid-plane cuts: nothing prints (size: its height)")
 
 _RETURNS = {
     "layers": Metric("count", "layers of the layer plan", priority=0),
@@ -42,7 +50,7 @@ _RETURNS = {
     "predicted_fill_min_ratio": Metric("ratio", "lowest predicted fill of a neck (null: no neck)"),
     "bridge_max_span_mm": Metric("mm", "longest bridge (null: none)"),
     "z_gap_min_layers": Metric("count", "fewest empty layers between counted bodies (null: none)"),
-    "xy_gap_min_mm": Metric("mm", "smallest in-layer distance between counted bodies within 2 mm (null: none)"),
+    "xy_gap_min_mm": Metric("mm", "smallest in-layer distance between bodies within 2 mm (null: none)"),
     "first_layer_contact_mm2": Metric("mm2", "area touching the bed"),
     "first_layer_gap_min_mm": Metric("mm", "smallest gap between first-layer pieces (null: one piece)"),
 }
@@ -68,6 +76,7 @@ _RETURNS = {
         "FDM_BED_FIT",
         "FDM_FIRST_LAYER_GAP",
         "FDM_BELOW_BED",
+        "FDM_NO_LAYER",
     ),
     keywords=(
         "3d printing",
@@ -83,20 +92,20 @@ _RETURNS = {
         "bed size",
     ),
     validated_by=(
+        "tests/ops/check/test_fdm.py::test_roof_bridge_span",
+        "tests/ops/check/test_fdm.py::test_bar_bed_fit_rotation",
+        "tests/ops/check/test_fdm.py::test_thin_walls_by_line_count",
         "tests/ops/check/test_fdm.py::test_inverted_frustum_overhang",
         "tests/ops/check/test_fdm.py::test_sphere_overhang_is_the_projected_cap",
         "tests/ops/check/test_fdm.py::test_chamfer_45_raises_no_overhang",
         "tests/ops/check/test_fdm.py::test_t_bar_has_one_island_at_the_bar_underside",
-        "tests/ops/check/test_fdm.py::test_thin_walls_by_line_count",
         "tests/ops/check/test_fdm.py::test_neck_sparse_core_predicted_fill",
-        "tests/ops/check/test_fdm.py::test_roof_bridge_span",
         "tests/ops/check/test_fdm.py::test_z_gap_counts_empty_mid_planes",
         "tests/ops/check/test_fdm.py::test_xy_gap_against_pip_radial",
-        "tests/ops/check/test_fdm.py::test_bar_bed_fit_rotation",
     ),
     examples=[
-        Example({"model": "fixture:chamfer_block:angle_deg=45,segments=24"}, expect={"overhang_mm2": (0.0, 0.01)}),
         Example({"model": "fixture:t_bar"}, expect={"islands": (1, 0)}),
+        Example({"model": "fixture:chamfer_block:angle_deg=45,segments=24"}, expect={"overhang_mm2": (0.0, 0.01)}),
         Example({"model": "fixture:neck"}, expect={"predicted_fill_min_ratio": (0.597, 0.01)}),
     ],
 )
@@ -105,44 +114,36 @@ def fdm(
     model: MeshIn,
     printer: ProfileRef = "printer:fdm_generic_0.4",
     layer_plan: str = "profile",
-    overhang_deg: Angle = 45,
-    z_gap_layers: int = 2,
+    overhang_deg: OverhangDeg = 45,
+    z_gap_layers: LayerCount = 2,
     between: list[EntitySel] | None = None,
     bridge_max_mm: PosLength | None = None,
-    island_share_ratio: Ratio = 0.03,
+    island_share_ratio: ShareRatio = 0.03,
     place: bool = True,
 ) -> Result:
-    """Will it print on FDM? Overhangs, islands, thin walls, sparse cores, gaps and bed fit.
+    """Will it print on FDM? Overhangs, islands, thin walls, necks, gaps, bed fit.
 
     Args:
-        model: the part (a B-rep is tessellated at tess_tol_mm; names survive).
-        printer: FDM printer profile: bed, layers, line widths, walls, infill, fit.pip_radial_mm, elephant foot.
-        layer_plan: "profile" (the printer's layer heights) or "gcode:<toolpath ref>" (the heights it was printed at).
-        overhang_deg: surfaces more than this from vertical are overhangs (projected area in overhang_mm2).
-        z_gap_layers: fewest empty layers between two bodies that print apart.
-        between: restrict z and xy gap checks to these targets (faces or bodies); default: differently named bodies.
-        bridge_max_mm: longest bridge allowed; default the printer's bridge_max_mm.
-        island_share_ratio: a region with less than this share of its area over the layer below is an island.
-        place: drop the model onto the bed first (its lowest point at z = 0); false: the bed is z = 0 as modelled.
-
-    Notes:
-        Layers are exact mid-layer sections. Overhang of layer k: its new area beyond layer k-1 offset by
-        dz tan(overhang_deg), so a tessellated 45 deg chamfer raises nothing. A neck (a section narrower than the
-        column 4 mm below and above it, or with inscribed radius under 3 lines) whose predicted fill
-        (area - core + density x core) / area is below 0.9 gives FDM_SPARSE_CORE with a solid_zone fix.
+        model: the part (a B-rep keeps its names).
+        printer: FDM printer profile.
+        layer_plan: "profile" or "gcode:<toolpath ref>".
+        overhang_deg: overhang limit from vertical.
+        z_gap_layers: fewest empty layers between bodies.
+        between: gap-check targets (default every body pair).
+        bridge_max_mm: longest bridge (default printer's).
+        island_share_ratio: least supported share of a region.
+        place: drop it onto the bed (z = 0) first.
     """
     source = ctx.load(model)
     mesh = ctx.load(source, "mesh")
-    prof = ctx.profile(printer)
-    process = str(prof.data.get("process", "fdm"))
-    if process != "fdm":
-        hint = {"sla": "check.sla", "sls": "check.sls"}.get(process, "an fdm printer profile")
-        raise CadError(
-            "E_PARAM_RANGE",
-            f"check.fdm needs an fdm printer profile; {printer} is process {process}",
-            f"use {hint}, or pass an fdm printer profile",
-            param="printer",
-        )
+    printer, prof = process_profile(
+        ctx,
+        printer,
+        "fdm",
+        "printer:fdm_generic_0.4",
+        "check.fdm",
+        fix="use check.sla or check.sls for resin and powder printers, or pass an fdm printer profile",
+    )
     rules = _rules(prof, overhang_deg, z_gap_layers, bridge_max_mm, island_share_ratio)
     plan = _plan(ctx, prof, layer_plan)
     targets = _between(ctx, mesh, between) if between else None
@@ -162,12 +163,31 @@ def fdm(
     accuracy = {
         "abs_mm": 1e-3,
         "abs_mm2": 0.01,
+        "overhang_mm2": round_up(max(0.01, rep.overhang_bound_mm2)),
         "abs_ratio": 0.005,
         "abs_deg": 0.3,
         "fits_bed_rotated_deg": 1.0,
-        "bridge_max_span_mm": rep.resolution_mm,
+        "bridge_max_span_mm": round_up(rep.resolution_mm),
     }
-    return Result(data=data, checks=checks, findings=findings, method=method, accuracy=accuracy)
+    summary = summary_line(checks, findings, accuracy, _parts(data))
+    return Result(data=data, checks=checks, findings=findings, method=method, accuracy=accuracy, summary=summary)
+
+
+def _parts(data: dict[str, Any]) -> list[str]:
+    parts = [
+        f"islands {data['islands']}",
+        f"overhang {num(data['overhang_mm2'], 4)} mm2",
+        f"thin {num(data['thin_under_1line_mm2'])}/{num(data['thin_under_2lines_mm2'])} mm2 (1/2 lines)",
+    ]
+    if data["predicted_fill_min_ratio"] is not None:
+        parts.append(f"neck fill {num(data['predicted_fill_min_ratio'])}")
+    if data["z_gap_min_layers"] is not None:
+        parts.append(f"z gap {data['z_gap_min_layers']} layers")
+    if data["xy_gap_min_mm"] is not None:
+        parts.append(f"xy gap {num(data['xy_gap_min_mm'])} mm")
+    if not data["fits_bed"]:
+        parts.append("does not fit the bed")
+    return parts
 
 
 def _rules(
@@ -176,10 +196,6 @@ def _rules(
     data = prof.data
     infill = data.get("infill") or {}
     bed = prof["bed_mm"]
-    if z_gap_layers < 0:
-        raise CadError("E_PARAM_RANGE", "z_gap_layers must be >= 0", "pass z_gap_layers=2", param="z_gap_layers")
-    if not 0.0 <= overhang_deg <= 90.0:
-        raise CadError("E_PARAM_RANGE", "overhang_deg must lie in [0, 90]", "pass 45", param="overhang_deg")
     return lib.FdmRules(
         line_outer_mm=float(prof["line_width_mm.outer"]),
         line_inner_mm=float(prof["line_width_mm.inner"]),
@@ -249,7 +265,6 @@ def _findings(rep: lib.FdmReport, islands: list[Place], rules: lib.FdmRules, nam
         "FDM_ISLAND",
         "fail",
         namer=namer,
-        unit="mm2",
         hint="starts in mid-air: add support or a 45 deg chamfer",
     )
     out += findings_from(
@@ -257,7 +272,6 @@ def _findings(rep: lib.FdmReport, islands: list[Place], rules: lib.FdmRules, nam
         "FDM_BELOW_BED",
         "fail",
         namer=namer,
-        unit="mm",
         hint="below the bed: move it up or pass place=true",
     )
     out += findings_from(
@@ -265,18 +279,30 @@ def _findings(rep: lib.FdmReport, islands: list[Place], rules: lib.FdmRules, nam
         "FDM_OFF_BED",
         "fail",
         namer=namer,
-        unit="mm",
         size=lambda p: p.size_max,
         hint="the body floats above the bed: lower it or join it to the part",
     )
+    out += findings_from(
+        cluster_spots(rep.spots["no_layer"]),
+        "FDM_NO_LAYER",
+        "fail",
+        namer=namer,
+        size=lambda p: p.size_max,
+        hint="no layer's mid-plane cuts it: nothing prints; make it at least one layer thick",
+    )
+    turn = rep.metrics.get("fits_bed_rotated_deg")
     out += findings_from(
         cluster_spots(rep.spots["bed"]),
         "FDM_BED_FIT",
         "fail",
         namer=None,
-        unit="mm",
         size=lambda p: p.size_max,
-        hint="larger than the build volume: rotate, scale or split it",
+        hint=(
+            "larger than the build volume: rotate, scale or split it"
+            if turn is None
+            else f"does not fit as placed: turn it {turn:g} deg about z"
+        ),
+        fix=None if turn is None else (lambda p, ref: {"op": "model.transform", "with": {"rotate_deg": [0, 0, turn]}}),
         z_mm=False,
     )
     gaps = [g for g in rep.gaps if g["layers"] < rules.z_gap_layers]
@@ -298,7 +324,6 @@ def _findings(rep: lib.FdmReport, islands: list[Place], rules: lib.FdmRules, nam
         "FDM_THIN_1LINE",
         "fail",
         namer=namer,
-        unit="mm2",
         size=lambda p: p.size_max,
         hint=f"narrower than one {rules.line_inner_mm:g} mm line: thicken it",
     )
@@ -308,7 +333,7 @@ def _findings(rep: lib.FdmReport, islands: list[Place], rules: lib.FdmRules, nam
         "FDM_SPARSE_CORE",
         "warn",
         namer=namer,
-        unit="mm2",
+        unit="ratio",
         size=lambda p: p.size_max,
         value=lambda p: min(s.value for s in p.spots if s.value is not None),
         limit=rules.min_fill_ratio,
@@ -320,7 +345,6 @@ def _findings(rep: lib.FdmReport, islands: list[Place], rules: lib.FdmRules, nam
         "FDM_OVERHANG",
         "warn",
         namer=namer,
-        unit="mm2",
         hint=f"steeper than {rules.overhang_deg:g} deg: chamfer it or add support",
     )
     out += findings_from(
@@ -328,7 +352,6 @@ def _findings(rep: lib.FdmReport, islands: list[Place], rules: lib.FdmRules, nam
         "FDM_THIN_2LINES",
         "warn",
         namer=namer,
-        unit="mm2",
         size=lambda p: p.size_max,
         hint=f"narrower than two {rules.line_inner_mm:g} mm lines: fragile",
     )

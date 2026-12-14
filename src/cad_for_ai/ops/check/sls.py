@@ -9,10 +9,10 @@ from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Finding, Result
 from cad_for_ai.core.types import MeshIn, ProfileRef
 from cad_for_ai.lib.printcheck import sls as lib
-from cad_for_ai.lib.printcheck.cluster import LabelNamer, Spot, cluster_spots, findings_from
+from cad_for_ai.lib.printcheck.cluster import LabelNamer, Spot, cluster_spots, findings_from, num, summary_line
 
-register_finding("SLS_TRAPPED", unit="mm3", doc="powder sealed in a void without a large enough escape hole")
-register_finding("SLS_ESCAPE_SMALL", unit="count", doc="an escape hole smaller than the printer's min_escape_hole_mm")
+register_finding("SLS_TRAPPED", unit="mm3", doc="powder in a void without an escape hole of min_escape_hole_mm")
+register_finding("SLS_ESCAPE_SMALL", unit="count", doc="an escape hole under min_escape_hole_mm (value: its width)")
 register_finding("SLS_THIN_WALL", unit="mm", doc="a wall thinner than the printer's min_wall_mm")
 register_finding("SLS_CLEARANCE", unit="mm", doc="bodies closer than the printer's min_clearance_mm (they sinter)")
 
@@ -22,8 +22,8 @@ register_finding("SLS_CLEARANCE", unit="mm", doc="bodies closer than the printer
     version="1.0.0",
     returns={
         "trapped_powder_volume_mm3": Metric("mm3", "powder in voids without a large enough escape hole", priority=0),
-        "escape_holes": Metric("count", "holes of at least min_escape_hole_mm into cavities"),
-        "min_wall_mm": Metric("mm", "thinnest wall (inscribed spheres)", priority=0),
+        "escape_holes": Metric("count", "holes of at least min_escape_hole_mm into cavities (sealed or narrow)"),
+        "min_wall_mm": Metric("mm", "thinnest wall (exact rays across the walls)", priority=0),
         "min_clearance_mm": Metric("mm", "smallest gap between bodies within 10 mm (null: one body)", priority=0),
         "thick_section_max_mm": Metric("mm", "largest inscribed sphere diameter"),
     },
@@ -49,8 +49,9 @@ def sls(ctx: Ctx, model: MeshIn, printer: ProfileRef = "printer:sls_generic_pa12
         printer: powder-bed printer profile: min_wall_mm, min_escape_hole_mm, min_clearance_mm.
 
     Notes:
-        Trapped powder: flood fill from outside on voxels with holes below min_escape_hole_mm plugged; walls and
-        thick sections from inscribed spheres (+- voxel/2); clearance is the exact Manifold.min_gap.
+        Trapped powder: voids whose every way out is narrower than min_escape_hole_mm (voxels, +- voxel);
+        walls exact (rays), thick sections from inscribed spheres; clearance exact (min_gap). Beta: warping and
+        depowdering effort are not estimated.
     """
     source = ctx.load(model)
     mesh = ctx.load(source, "mesh")
@@ -84,14 +85,24 @@ def sls(ctx: Ctx, model: MeshIn, printer: ProfileRef = "printer:sls_generic_pa12
         checks.append(Check("sls.min_wall_mm", wall.min_mm, min_wall, ">=", unit="mm"))
     if cav.cavity_volume_mm3 > 0:
         checks.append(Check("sls.escape_holes", len(good), 2, ">=", sev="warn", why="two holes let powder out"))
-    findings = _findings(cav, wall, clear_spots, min_wall, min_clear, namer)
+    findings = _findings(cav, wall, clear_spots, min_wall, min_clear, min_hole, namer)
+    r = lib.round_up
     accuracy = {
-        "voxel_mm": voxel,
-        "abs_mm": voxel / 2.0,
+        "voxel_mm": r(voxel),
+        "abs_mm": r(voxel / 2.0),
+        "min_wall_mm": r(wall.min_accuracy_mm),
         "min_clearance_mm": 1e-6,
-        "trapped_powder_volume_mm3": max(cav.trapped_bound_mm3, voxel**3),
+        "trapped_powder_volume_mm3": r(max(cav.trapped_bound_mm3, voxel**3)),
     }
-    return Result(data=data, checks=checks, findings=findings, method="voxel", accuracy=accuracy)
+    parts = [
+        f"trapped {num(cav.trapped_volume_mm3, 4)} mm3",
+        f"escape holes {len(good)}" if cav.cavity_volume_mm3 > 0 else None,
+        None if wall.min_mm is None else f"wall {num(wall.min_mm)} mm",
+        None if clear is None else f"clearance {num(clear)} mm",
+        None if wall.max_mm is None else f"thickest {num(wall.max_mm)} mm",
+    ]
+    summary = summary_line(checks, findings, accuracy, [x for x in parts if x])
+    return Result(data=data, checks=checks, findings=findings, method="voxel", accuracy=accuracy, summary=summary)
 
 
 def _findings(
@@ -100,6 +111,7 @@ def _findings(
     clear_spots: list[Spot],
     min_wall: float,
     min_clear: float,
+    min_hole: float,
     namer: LabelNamer,
 ) -> list[Finding]:
     out = findings_from(
@@ -107,16 +119,17 @@ def _findings(
         "SLS_TRAPPED",
         "fail",
         namer=namer,
-        unit="mm3",
-        hint="sealed powder: add two escape holes or print it solid",
+        hint="trapped powder: add two escape holes or print it solid",
     )
     out += findings_from(
         cluster_spots([h for h in cav.holes if not h.value]),
         "SLS_ESCAPE_SMALL",
         "warn",
         namer=namer,
-        unit="count",
-        hint="escape hole below the printer's minimum: widen it",
+        unit="mm",
+        value=lambda p: max(float(s.data.get("d_mm", 0.0)) for s in p.spots),
+        limit=min_hole,
+        hint=f"escape hole below the printer's {min_hole:g} mm minimum: widen it",
     )
     close = [Spot(s.x, s.y, s.z, min_clear - s.size, value=s.size) for s in clear_spots if s.size < min_clear]
     out += findings_from(
@@ -131,21 +144,16 @@ def _findings(
         hint=f"parts closer than {min_clear:g} mm sinter together: widen the gap",
         z_mm=False,
     )
-    if wall.samples is not None:
-        thin = [
-            Spot(float(x), float(y), float(z), min_wall - float(t), value=float(t))
-            for x, y, z, t in wall.samples
-            if t < min_wall
-        ]
-        out += findings_from(
-            cluster_spots(thin),
-            "SLS_THIN_WALL",
-            "fail",
-            namer=namer,
-            unit="mm",
-            size=lambda p: p.size_max,
-            value=lambda p: min(s.value for s in p.spots if s.value is not None),
-            limit=min_wall,
-            hint=f"wall under {min_wall:g} mm: thicken it",
-        )
+    thin = [Spot(x, y, z, min_wall - t, value=t) for x, y, z, t in lib.thin_rows(wall, min_wall)]
+    out += findings_from(
+        cluster_spots(thin),
+        "SLS_THIN_WALL",
+        "fail",
+        namer=namer,
+        unit="mm",
+        size=lambda p: p.size_max,
+        value=lambda p: min(s.value for s in p.spots if s.value is not None),
+        limit=min_wall,
+        hint=f"wall under {min_wall:g} mm: thicken it",
+    )
     return out

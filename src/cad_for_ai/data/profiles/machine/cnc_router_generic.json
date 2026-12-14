@@ -1,0 +1,28 @@
+{
+  "kind": "machine",
+  "id": "cnc_router_generic",
+  "inherits": "cnc_3axis_generic",
+  "source": "typical values of generic 3-axis gantry routers for plastics, wood and aluminium (public router design guide class), not a specific machine",
+  "process": "router",
+  "travel_mm": [
+    1200,
+    800,
+    150
+  ],
+  "max_spindle_rpm": 24000,
+  "spindle_w": 2200,
+  "feed_mm_s": 80,
+  "tools": [
+    "tool:endmill_3",
+    "tool:endmill_6",
+    "tool:ballmill_3",
+    "tool:ballmill_6",
+    "tool:drill_3",
+    "tool:drill_5",
+    "tool:drill_6",
+    "tool:drill_8"
+  ],
+  "max_depth_width_ratio": 3,
+  "min_wall_mm": 1.5,
+  "min_inner_radius_mm": 1.5
+}

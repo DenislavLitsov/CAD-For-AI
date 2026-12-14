@@ -1,0 +1,14 @@
+{
+  "kind": "tool",
+  "id": "drill_8",
+  "inherits": null,
+  "source": "nominal dimensions of standard jobber-length twist drills (DIN 338 / ISO 235 class: 118 deg point), not a specific product",
+  "type": "drill",
+  "d_mm": 8,
+  "flutes": 2,
+  "flute_length_mm": 75,
+  "length_mm": 117,
+  "shank_d_mm": 8,
+  "tip_angle_deg": 118,
+  "material": "hss"
+}

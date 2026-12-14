@@ -1,0 +1,65 @@
+{
+  "cadforai": 1,
+  "cases": [
+    {
+      "id": "R-check-0001-mesh12",
+      "title": "a 45 deg chamfer as a 12-segment mesh (facets lean atan(1 / cos 15 deg) = 45.993 deg) raises no overhang: overhang_mm2 0, never fail",
+      "op": "check.fdm",
+      "with": {
+        "model": "fixture:chamfer_block:angle_deg=45,segments=12",
+        "printer": "printer:fdm_generic_0.4"
+      },
+      "assert": [
+        "overhang_mm2 == 0",
+        "verdict != 'fail'"
+      ],
+      "near_policy": "fail",
+      "source": "appendix A: tessellated 45 deg chamfers measured 45.96 deg; overhang from exact layer offsets (each layer inside the one below offset by h tan 45 deg)"
+    },
+    {
+      "id": "R-check-0001-mesh24",
+      "title": "a 45 deg chamfer as a 24-segment mesh raises no overhang: overhang_mm2 0, never fail",
+      "op": "check.fdm",
+      "with": {
+        "model": "fixture:chamfer_block:angle_deg=45,segments=24",
+        "printer": "printer:fdm_generic_0.4"
+      },
+      "assert": [
+        "overhang_mm2 == 0",
+        "verdict != 'fail'"
+      ],
+      "near_policy": "fail",
+      "source": "appendix A: tessellated 45 deg chamfers measured 45.96 deg"
+    },
+    {
+      "id": "R-check-0001-mesh64",
+      "title": "a 45 deg chamfer as a 64-segment mesh raises no overhang: overhang_mm2 0, never fail",
+      "op": "check.fdm",
+      "with": {
+        "model": "fixture:chamfer_block:angle_deg=45,segments=64",
+        "printer": "printer:fdm_generic_0.4"
+      },
+      "assert": [
+        "overhang_mm2 == 0",
+        "verdict != 'fail'"
+      ],
+      "near_policy": "fail",
+      "source": "appendix A: tessellated 45 deg chamfers measured 45.96 deg"
+    },
+    {
+      "id": "R-check-0001-brep",
+      "title": "the exact 45 deg B-rep chamfer (tessellated at tess_tol_mm) raises no overhang: overhang_mm2 0, never fail",
+      "op": "check.fdm",
+      "with": {
+        "model": "fixture:chamfer_block:kernel=brep",
+        "printer": "printer:fdm_generic_0.4"
+      },
+      "assert": [
+        "overhang_mm2 == 0",
+        "verdict != 'fail'"
+      ],
+      "near_policy": "fail",
+      "source": "appendix A: tessellated 45 deg chamfers measured 45.96 deg"
+    }
+  ]
+}

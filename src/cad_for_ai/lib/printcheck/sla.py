@@ -40,13 +40,11 @@ class LayerReport:
     peel_z_mm: float | None = None
 
 
-def layer_report(
-    model: MeshModel, plan: LayerPlan, *, tick: Callable[[float, str], None] | None = None
-) -> LayerReport:
+def layer_report(model: MeshModel, plan: LayerPlan, *, tick: Callable[[float, str], None] | None = None) -> LayerReport:
     """Islands (pieces with no overlap with the layer below) and the largest layer area."""
     layers = build_layers(model, plan, place=True, tick=tick)
     out = LayerReport(layers=len(layers))
-    _, _, news = overhang_layers(layers, FdmRules(overhang_deg=90.0))
+    _, _, news, _ = overhang_layers(layers, FdmRules(overhang_deg=90.0))
     out.islands = island_spots(layers, news, 1e-9, 1e-3)
     areas = [float(cs.area()) if not cs.is_empty() else 0.0 for cs in layers.sections]
     if areas:

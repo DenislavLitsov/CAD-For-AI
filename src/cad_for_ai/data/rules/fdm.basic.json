@@ -1,0 +1,17 @@
+{
+  "rules": "fdm.basic",
+  "version": "1.0.0",
+  "source": "generic FDM design-guide limits for 0.4 mm nozzles (public printing design guide class), not a specific printer",
+  "description": "Basic FDM printability: no islands, nothing floating, fits the bed, no unprintable walls, enough layers between bodies; overhangs, fragile walls, hollow necks and long bridges warn.",
+  "checks": [
+    {"id": "islands", "op": "check.fdm", "assert": "islands == 0", "sev": "fail", "why": "regions that start in mid-air need support"},
+    {"id": "on_bed", "op": "check.fdm", "assert": "bodies_off_bed == 0", "sev": "fail", "why": "every body must touch the bed"},
+    {"id": "fits_bed", "op": "check.fdm", "assert": "fits_bed == True", "sev": "fail", "why": "the part must fit the build volume"},
+    {"id": "thin_1line", "op": "check.fdm", "assert": "round(thin_under_1line_mm2, 2) == 0", "sev": "fail", "why": "regions narrower than one line do not print"},
+    {"id": "z_gap", "op": "check.fdm", "assert": "z_gap_min_layers == None or z_gap_min_layers >= 2", "sev": "fail", "why": "bodies need two empty layers to print apart"},
+    {"id": "overhang", "op": "check.fdm", "assert": "round(overhang_mm2, 2) == 0", "sev": "warn", "why": "surfaces past 45 deg need support"},
+    {"id": "thin_2lines", "op": "check.fdm", "assert": "round(thin_under_2lines_mm2, 2) == 0", "sev": "warn", "why": "regions narrower than two lines are fragile"},
+    {"id": "neck_fill", "op": "check.fdm", "assert": "predicted_fill_min_ratio == None or predicted_fill_min_ratio >= 0.9", "sev": "warn", "why": "necks with sparse cores are weak"},
+    {"id": "bridge", "op": "check.fdm", "assert": "bridge_max_span_mm == None or bridge_max_span_mm <= 10", "sev": "warn", "why": "bridges over 10 mm sag"}
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "kind": "tool",
+  "id": "ballmill_6",
+  "inherits": null,
+  "source": "nominal dimensions of standard solid carbide ball-nose end mills (DIN 6527 class), not a specific product",
+  "type": "ballmill",
+  "d_mm": 6,
+  "flutes": 2,
+  "flute_length_mm": 13,
+  "length_mm": 57,
+  "shank_d_mm": 6,
+  "corner_r_mm": 3.0,
+  "material": "carbide"
+}

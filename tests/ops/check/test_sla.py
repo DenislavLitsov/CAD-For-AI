@@ -74,7 +74,7 @@ def test_upside_down_cup_is_a_cup() -> None:
     are 2.000 thick."""
     down = call("check.sla", model=_cup(open_down=True))
     assert down.data["cups"] == 1
-    cup = [f for f in down.findings if f.code == "SLA_CUP"][0]
+    cup = next(f for f in down.findings if f.code == "SLA_CUP")
     assert cup.size == pytest.approx(3072.0, rel=0.05)
     assert down.verdict == "warn"
     up = call("check.sla", model=_cup(open_down=False))
@@ -111,7 +111,29 @@ def test_default_printer_falls_back_to_resin() -> None:
 
     env = envelope("check.sla", model="fixture:cube")
     assert any(w["code"] == "W_CHECK_DEFAULT_PRINTER" for w in env.get("warn", []))
-    with profile("printer", "other_fdm", {"inherits": "fdm_generic_0.4"}) as other:
-        with pytest.raises(CadError) as info:
-            call("check.sla", model="fixture:cube", printer=other)
+    with profile("printer", "other_fdm", {"inherits": "fdm_generic_0.4"}) as other, pytest.raises(CadError) as info:
+        call("check.sla", model="fixture:cube", printer=other)
     assert info.value.param == "printer" and info.value.retry == {"printer": "printer:sla_generic_msla"}
+
+
+def test_small_cavity_counts_its_holes() -> None:
+    """A hollow sphere 6/4.5 with a d4 hole through both poles: a cavity smaller than three minimum holes still has
+    its holes counted: both are above the 3.5 mm minimum (4 +- one voxel), so drain_holes 2, nothing trapped, the
+    drain-hole check passes."""
+    shell = m3d.Manifold.sphere(6.0, 72) - m3d.Manifold.sphere(4.5, 72)
+    shell = shell - m3d.Manifold.cylinder(30.0, 2.0, 2.0, 48).translate((0.0, 0.0, -15.0))
+    res = call("check.sla", model=MeshModel.from_manifold(shell, feature="shell"))
+    assert res.data["drain_holes"] == 2 and res.data["trapped_volume_mm3"] == 0.0
+    assert next(c for c in res.checks if c.id == "sla.drain_holes").status == "pass"
+
+
+def test_thin_shell_small_holes_trap_resin() -> None:
+    """A hollow sphere 10/9 (1 mm shell) with a d3 hole through both poles: the holes are below the 3.5 mm minimum
+    however thin the shell, so the void (the inner 72-segment sphere's volume, within the declared bound) is
+    trapped, drain_holes 0 and both holes are SLA_DRAIN_SMALL."""
+    inner = m3d.Manifold.sphere(9.0, 72)
+    shell = m3d.Manifold.sphere(10.0, 72) - inner - m3d.Manifold.cylinder(30.0, 1.5, 1.5, 48).translate((0, 0, -15))
+    res = call("check.sla", model=MeshModel.from_manifold(shell, feature="shell"))
+    assert res.data["trapped_volume_mm3"] == pytest.approx(inner.volume(), abs=res.accuracy["trapped_volume_mm3"])
+    assert res.data["drain_holes"] == 0
+    assert len([f for f in res.findings if f.code == "SLA_DRAIN_SMALL"]) == 2

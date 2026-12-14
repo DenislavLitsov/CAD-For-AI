@@ -35,7 +35,8 @@ def test_inverted_frustum_overhang() -> None:
     """chamfer_block: an inverted frustum from r0 = 5 at the bed out to R = 10. Its surface makes angle_deg with the
     bed, i.e. 90 - angle_deg with the vertical. Flaring at 40 deg from vertical (angle_deg 50) is within the 45 deg
     rule: overhang 0. Flaring at 50 deg (angle_deg 40) is steep everywhere: the projected flare is the annulus
-    between the 64-gons r 10 and r 5, n/2 sin(2 pi/n) (R^2 - r0^2) = 235.2411 (polygon-exact), +- 1 %."""
+    between the 64-gons r 10 and r 5, n/2 sin(2 pi/n) (R^2 - r0^2) = 235.2411 (polygon-exact), +- 1 %, one
+    FDM_OVERHANG place named by the chamfer face (anchored on the ring, not on its axis)."""
     ok = call("check.fdm", model="fixture:chamfer_block:angle_deg=50,segments=64")
     assert ok.data["overhang_mm2"] == 0.0
     assert _check(ok, "fdm.overhang_mm2").status == "pass"
@@ -43,7 +44,9 @@ def test_inverted_frustum_overhang() -> None:
     annulus = polygon(64).area_mm2(10.0) - polygon(64).area_mm2(5.0)
     assert steep.data["overhang_mm2"] == pytest.approx(annulus, rel=0.01)
     assert _check(steep, "fdm.overhang_mm2").status == "warn"
-    assert "FDM_OVERHANG" in _codes(steep)
+    over = [f for f in steep.findings if f.code == "FDM_OVERHANG"]
+    assert len(over) == 1 and over[0].ref == "chamfer_block.chamfer"
+    assert over[0].size == pytest.approx(annulus, rel=0.01)
 
 
 @pytest.mark.brep
@@ -53,6 +56,8 @@ def test_inverted_frustum_overhang_brep() -> None:
     res = call("check.fdm", model="fixture:chamfer_block:angle_deg=40,kernel=brep")
     assert res.data["overhang_mm2"] == pytest.approx(math.pi * 75.0, rel=0.01)
     assert res.method == "tess"
+    over = [f for f in res.findings if f.code == "FDM_OVERHANG"]
+    assert len(over) == 1 and over[0].ref == "chamfer_block.chamfer"
 
 
 def test_sphere_overhang_is_the_projected_cap() -> None:
@@ -348,3 +353,121 @@ def test_envelope_within_budget() -> None:
     env = envelope("check.fdm", model="fixture:neck")
     assert env["findings"]["top"][0]["code"] == "FDM_SPARSE_CORE"
     assert estimate_tokens(json.dumps(env, separators=(",", ":"))) <= 600
+
+
+# --- review fixes ----------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("side", [0.2, 0.3, 0.4])
+def test_thin_pins_count_whole(side: float) -> None:
+    """A free-standing square pin side x side, 5 mm high, is narrower than one 0.45 line (and two): the opening
+    removes every section whole, so thin_under_1line_mm2 = thin_under_2lines_mm2 = side^2 (projected), never a speck,
+    and the check fails. A 0.3 x 0.6 fin likewise gives 0.18 in both."""
+    pin = _box("pin", (-side / 2, -side / 2, 0.0), (side, side, 5.0))
+    res = call("check.fdm", model=pin)
+    assert res.data["thin_under_1line_mm2"] == pytest.approx(side * side, abs=0.01)
+    assert res.data["thin_under_2lines_mm2"] >= res.data["thin_under_1line_mm2"] - 1e-9
+    assert _check(res, "fdm.thin_under_1line_mm2").status == "fail"
+    fin = call("check.fdm", model=_box("fin", (0.0, 0.0, 0.0), (0.3, 0.6, 5.0)))
+    assert fin.data["thin_under_1line_mm2"] == pytest.approx(0.18, abs=0.01)
+    assert fin.data["thin_under_2lines_mm2"] == pytest.approx(0.18, abs=0.01)
+
+
+def test_gaps_between_bodies_of_one_name() -> None:
+    """Two 10 mm cubes 0.1 apart that share one feature name (one STL, one boolean of two primitives) are still two
+    bodies: xy_gap_min_mm 0.1 < pip_radial_mm 0.35 fails with FDM_GAP_FUSE; names do not decide which pairs count.
+    Likewise the z gap pair (1.95 / from 2.25, mid-planes 1.9, 2.1, 2.3) made of one feature: z_gap_min_layers 1."""
+    a = m3d.Manifold.cube((10.0, 10.0, 10.0)).translate((-10.05, -5.0, 0.0))
+    b = m3d.Manifold.cube((10.0, 10.0, 10.0)).translate((0.05, -5.0, 0.0))
+    res = call("check.fdm", model=MeshModel.from_manifold(a + b, feature="pair"))
+    assert res.data["bodies"] == 2
+    assert res.data["xy_gap_min_mm"] == pytest.approx(0.1, abs=1e-3)
+    assert "FDM_GAP_FUSE" in _codes(res) and res.verdict == "fail"
+    lower = m3d.Manifold.cube((10.0, 10.0, 1.95)).translate((-5.0, -5.0, 0.0))
+    upper = m3d.Manifold.cube((10.0, 10.0, 1.75)).translate((-5.0, -5.0, 2.25))
+    stack = call("check.fdm", model=MeshModel.from_manifold(lower + upper, feature="stack"))
+    assert stack.data["z_gap_min_layers"] == 1 and "FDM_Z_GAP" in _codes(stack)
+
+
+def test_body_no_layer_cuts_does_not_print() -> None:
+    """A 0.05 mm plate beside a 10 mm cube: the layer plan's mid-planes are 0.1, 0.3, ... above the bed, none inside
+    the plate (0 to 0.05), so it prints nothing: FDM_NO_LAYER (size 0.05, its height), verdict fail. A 0.12 mm plate
+    is cut at 0.1 and prints."""
+    cube = _box("cube", (0.0, 0.0, 0.0), (10.0, 10.0, 10.0))
+    for h, prints in ((0.05, False), (0.12, True)):
+        plate = _box("plate", (15.0, 0.0, 0.0), (20.0, 20.0, h))
+        res = call("check.fdm", model=cube.boolean(plate, "union", feature="pair"))
+        found = [f for f in res.findings if f.code == "FDM_NO_LAYER"]
+        if prints:
+            assert not found
+        else:
+            assert len(found) == 1 and found[0].size == pytest.approx(h) and res.verdict == "fail"
+
+
+def test_gentle_neck_is_a_neck() -> None:
+    """An hourglass column: two 64-gon cones meeting at a waist of r 2.8 (the neck fixture's 5.6 mm) that widen
+    linearly to r 2.9 at +-4 mm (area +7.3 %) and on to r 6, on a 14 x 14 x 3 base. The waist is a local minimum of
+    the section over +-4 mm however gently it widens (8.11), so its fill (A - core + 0.15 core) / A at 2 walls is
+    about the neck fixture's 0.597 (+- 0.01) and FDM_SPARSE_CORE is reported."""
+    slope = 0.1 / 4.0
+    dz = (6.0 - 2.8) / slope
+    low = m3d.Manifold.cylinder(dz, 6.0, 2.8, 64).translate((0.0, 0.0, 10.0 - dz))
+    high = m3d.Manifold.cylinder(dz, 2.8, 6.0, 64).translate((0.0, 0.0, 10.0))
+    base = m3d.Manifold.cube((14.0, 14.0, 3.0), center=True).translate((0.0, 0.0, 10.0 - dz - 1.5))
+    res = call("check.fdm", model=MeshModel.from_manifold(base + low + high, feature="hourglass"))
+    assert res.data["predicted_fill_min_ratio"] == pytest.approx(0.597, abs=0.01)
+    assert "FDM_SPARSE_CORE" in _codes(res)
+    core = next(f for f in res.findings if f.code == "FDM_SPARSE_CORE")
+    assert core.unit == "ratio" and core.limit == 0.9
+
+
+def test_overhang_accuracy_covers_the_facets() -> None:
+    """The layer method counts a curved surface's transition ring at the cut-off whole or not at all; the declared
+    accuracy.overhang_mm2 bounds that: for spheres R 5 and 10 it covers the difference to an independent oracle, the
+    projected area of the facets steeper than 45 deg (normal within 45 deg of -z). Straight surfaces stay exact: the
+    45 deg chamfer reads 0 with accuracy 0.01."""
+
+    def facets(model: MeshModel) -> float:
+        v, t, _ = model.arrays()
+        t = t.astype(np.int64)
+        cr = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]) / 2.0
+        area = np.linalg.norm(cr, axis=1)
+        nz = cr[:, 2] / np.where(area > 0, area, 1.0)
+        return float((-cr[nz < -math.cos(math.radians(45.0)) + 1e-12, 2]).sum())
+
+    for r in (5.0, 10.0):
+        model, _ = fixture_model("sphere", r_mm=r)
+        res = call("check.fdm", model=model)
+        assert abs(res.data["overhang_mm2"] - facets(model)) <= res.accuracy["overhang_mm2"]
+    chamfer = call("check.fdm", model="fixture:chamfer_block:angle_deg=45,segments=24")
+    assert chamfer.data["overhang_mm2"] == 0.0 and chamfer.accuracy["overhang_mm2"] == 0.01
+
+
+def test_parameter_ranges_and_bed_fix() -> None:
+    """overhang_deg outside [0, 90] and island_share_ratio outside [0, 1] are usage errors naming the parameter with
+    the allowed range; the 300 x 40 bar that fits the 250 bed turned 45 deg gets FDM_BED_FIT with that turn as a
+    model.transform fix."""
+    from cad_for_ai.core.errors import CadError
+
+    for key, bad in (("overhang_deg", 100.0), ("island_share_ratio", 2.0), ("z_gap_layers", -1)):
+        with pytest.raises(CadError) as info:
+            call("check.fdm", model="fixture:cube", **{key: bad})
+        assert info.value.code == "E_PARAM_RANGE" and info.value.param == key
+    with profile("printer", "bed250b", {"inherits": "fdm_generic_0.4", "bed_mm": [250, 250, 250]}) as bed:
+        res = call("check.fdm", model="fixture:box:x_mm=300,y_mm=40,z_mm=5", printer=bed)
+    fit = next(f for f in res.findings if f.code == "FDM_BED_FIT")
+    assert fit.fix == {"op": "model.transform", "with": {"rotate_deg": [0, 0, 45.0]}}
+
+
+def test_configured_resin_printer_falls_back() -> None:
+    """With a resin printer as the session default, check.fdm uses its own default printer:fdm_generic_0.4 and
+    warns W_CHECK_DEFAULT_PRINTER (as check.sla and check.sls do the other way round)."""
+    from cad_for_ai.core import execute
+
+    saved = execute.session_state()
+    execute.set_session(saved[0], {**saved[1], "printer": "printer:sla_generic_msla"})
+    try:
+        env = envelope("check.fdm", model="fixture:cube")
+    finally:
+        execute.set_session(*saved)
+    assert env["ok"] and any(w["code"] == "W_CHECK_DEFAULT_PRINTER" for w in env.get("warn", []))

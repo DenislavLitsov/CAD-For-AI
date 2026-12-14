@@ -11,7 +11,7 @@ from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Finding, Result
 from cad_for_ai.core.types import SurfaceIn
 from cad_for_ai.lib.printcheck import solid as lib
-from cad_for_ai.lib.printcheck.cluster import cluster_spots, findings_from
+from cad_for_ai.lib.printcheck.cluster import cluster_spots, findings_from, summary_line
 
 register_finding("SOLID_OPEN_EDGES", unit="count", doc="edges used by one triangle only: the surface has holes")
 register_finding("SOLID_NONMANIFOLD", unit="count", doc="edges shared by more than two triangles")
@@ -20,6 +20,7 @@ register_finding("SOLID_DEGENERATE", unit="count", doc="zero-area triangles (a r
 register_finding("SOLID_FLIPPED", unit="count", doc="edges whose two triangles disagree on orientation")
 register_finding("SOLID_SELF_INTERSECTION", unit="count", doc="pairs of triangles that cross each other")
 register_finding("SOLID_SLIVER", unit="mm2", doc="a region thinner than 0.01 mm, e.g. the skin of a coplanar cut")
+register_finding("SOLID_INSIDE_OUT", unit="count", doc="a closed surface whose normals point inward (size: triangles)")
 # SOLID_BREP_INVALID, SOLID_BREP_SELF_INTERSECTION and SOLID_BREP_SMALL_EDGE are registered by kernel.brep (check()).
 
 _HINTS = {
@@ -28,6 +29,7 @@ _HINTS = {
     "SOLID_DUPLICATE": ("duplicate", "fail", "duplicate triangles: mesh.repair removes them"),
     "SOLID_DEGENERATE": ("degenerate", "warn", "zero-area triangles: mesh.repair removes them"),
     "SOLID_FLIPPED": ("flipped", "fail", "inconsistent normals: mesh.repair orients them"),
+    "SOLID_INSIDE_OUT": ("inside_out", "fail", "normals point inward (negative volume): mesh.repair flips them"),
 }
 
 
@@ -36,7 +38,7 @@ _HINTS = {
     version="1.0.0",
     returns={
         "valid": Metric(
-            "bool", "closed, manifold, oriented, no duplicates, degenerates, crossings or slivers", priority=0
+            "bool", "closed, manifold, oriented outward, a body, no duplicates, crossings or slivers", priority=0
         ),
         "watertight": Metric("bool", "no open or non-manifold edges and no duplicate triangles", priority=0),
         "manifold": Metric("bool", "every edge has at most two consistently oriented triangles"),
@@ -59,6 +61,7 @@ _HINTS = {
         "SOLID_FLIPPED",
         "SOLID_SELF_INTERSECTION",
         "SOLID_SLIVER",
+        "SOLID_INSIDE_OUT",
         "SOLID_BREP_INVALID",
         "SOLID_BREP_SELF_INTERSECTION",
         "SOLID_BREP_SMALL_EDGE",
@@ -70,6 +73,7 @@ _HINTS = {
         "tests/ops/check/test_solid.py::test_coplanar_cut_sliver_is_found",
         "tests/ops/check/test_solid.py::test_open_surface_counts_its_hole",
         "tests/ops/check/test_solid.py::test_crossing_bodies_self_intersect",
+        "tests/ops/check/test_solid.py::test_invalid_input_never_passes",
     ),
     examples=[
         Example({"model": "fixture:cube"}, expect={"open_edges": (0, 0), "bodies": (1, 0), "slivers": (0, 0)}),
@@ -86,7 +90,7 @@ def solid(ctx: Ctx, model: SurfaceIn) -> Result:
     Notes:
         Vertices are welded by exact position. Duplicate triangles stay in the edge counts, so a duplicated face
         also makes its edges non-manifold. Slivers are regions thinner than 0.01 mm (inward rays from every
-        triangle), for closed meshes only.
+        triangle), for closed meshes only. Degenerate triangles warn; they do not make it invalid.
     """
     m = ctx.load(model)
     kind = getattr(m, "kind", None)
@@ -155,7 +159,7 @@ def solid(ctx: Ctx, model: SurfaceIn) -> Result:
     valid = bool(
         watertight
         and manifold
-        and stats["degenerate_tris"] == 0
+        and not stats["inside_out"]
         and crossings == 0
         and (sliver_count == 0)
         and stats["bodies"] >= 1
@@ -172,18 +176,47 @@ def solid(ctx: Ctx, model: SurfaceIn) -> Result:
         "slivers": sliver_count,
         "self_intersections": int(crossings),
     }
-    checks = _checks(data, stats["flipped_edges"])
+    why = _why_invalid(data, stats["inside_out"], sliver_count is None and watertight)
+    checks = _checks(data, stats["flipped_edges"], why)
+    accuracy = {"rel": 1e-9, "abs_mm": lib.SLIVER_MM}
     return Result(
         data=data,
         checks=checks,
         findings=findings,
         method="exact_mesh",
-        accuracy={"rel": 1e-9, "abs_mm": lib.SLIVER_MM},
+        accuracy=accuracy,
+        summary=summary_line(checks, findings, accuracy, _parts(data, why)),
     )
 
 
-def _checks(data: dict[str, Any], flipped: int) -> list[Check]:
+def _why_invalid(data: dict[str, Any], inside_out: bool, unchecked: bool) -> str | None:
+    reasons = [
+        "no body" if data["bodies"] < 1 else None,
+        "open" if data["open_edges"] else None,
+        "non-manifold" if data["nonmanifold_edges"] else None,
+        "duplicates" if data["duplicate_tris"] else None,
+        "not oriented" if not data["manifold"] and not data["nonmanifold_edges"] else None,
+        "inside out" if inside_out else None,
+        "self-intersecting" if data["self_intersections"] else None,
+        "slivers" if data["slivers"] else None,
+        "not a closed mesh (slivers unchecked)" if unchecked and not inside_out else None,
+    ]
+    found = [r for r in reasons if r]
+    return ", ".join(found) if found else None
+
+
+def _parts(data: dict[str, Any], why: str | None) -> list[str]:
+    parts = [f"bodies {data['bodies']}", f"invalid: {why}" if why else "valid"]
+    for key in ("open_edges", "nonmanifold_edges", "duplicate_tris", "self_intersections", "slivers"):
+        if data.get(key):
+            parts.append(f"{key.replace('_', ' ')} {data[key]}")
+    return parts
+
+
+def _checks(data: dict[str, Any], flipped: int, why: str | None) -> list[Check]:
     out = [
+        Check("solid.valid", data["valid"], True, "==", why=why or "a closed, oriented solid"),
+        Check("solid.bodies", data["bodies"], 1, ">=", why="a solid encloses at least one body"),
         Check("solid.open_edges", data["open_edges"], 0, "<=", why="holes in the surface"),
         Check("solid.nonmanifold_edges", data["nonmanifold_edges"], 0, "<=", why="edges shared by 3+ triangles"),
         Check("solid.duplicate_tris", data["duplicate_tris"], 0, "<="),
@@ -191,7 +224,7 @@ def _checks(data: dict[str, Any], flipped: int) -> list[Check]:
         Check("solid.degenerate_tris", data["degenerate_tris"], 0, "<=", sev="warn"),
     ]
     if data["slivers"] is not None:
-        out.insert(4, Check("solid.slivers", data["slivers"], 0, "<=", why="regions thinner than 0.01 mm"))
+        out.insert(6, Check("solid.slivers", data["slivers"], 0, "<=", why="regions thinner than 0.01 mm"))
     if flipped:
         out.append(Check("solid.manifold", data["manifold"], True, "==", why=f"{flipped} edges with flipped triangles"))
     return out
@@ -240,6 +273,14 @@ def _brep(ctx: Ctx, m: Any) -> Result:
         "slivers": sliver_count,
         "self_intersections": int(crossings),
     }
-    checks = _checks(data, 0)
-    checks.append(Check("solid.valid", data["valid"], True, "==", why=f"{invalid} invalid B-rep sub-shapes"))
-    return Result(data=data, checks=checks, findings=findings, method="exact_brep", accuracy={"rel": 1e-9})
+    why = f"{invalid} invalid B-rep sub-shapes" if invalid else _why_invalid(data, False, False)
+    checks = _checks(data, 0, why)
+    accuracy = {"rel": 1e-9}
+    return Result(
+        data=data,
+        checks=checks,
+        findings=findings,
+        method="exact_brep",
+        accuracy=accuracy,
+        summary=summary_line(checks, findings, accuracy, _parts(data, why)),
+    )

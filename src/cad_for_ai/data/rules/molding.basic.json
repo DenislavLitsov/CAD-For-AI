@@ -1,0 +1,14 @@
+{
+  "rules": "molding.basic",
+  "version": "1.0.0",
+  "source": "generic injection-moulding design-guide limits (public moulding design guide class), not a specific mould shop",
+  "description": "Basic injection moulding: drafted faces, no undercuts, walls of at least 1.2 mm (the default ABS profile); uneven walls, thick zones and sharp internal corners warn.",
+  "checks": [
+    {"id": "draft", "op": "check.molding", "assert": "round(area_below_draft_mm2, 2) == 0", "sev": "fail", "why": "undrafted faces drag on ejection"},
+    {"id": "undercut", "op": "check.molding", "assert": "round(undercut_area_mm2, 2) == 0", "sev": "fail", "why": "undercuts need side actions"},
+    {"id": "min_wall", "op": "check.molding", "assert": "wall_min_mm == None or wall_min_mm >= 1.2", "sev": "fail", "why": "walls under 1.2 mm do not fill (molding:generic_abs)"},
+    {"id": "wall_ratio", "op": "check.molding", "assert": "wall_ratio == None or wall_ratio <= 2", "sev": "warn", "why": "uneven walls warp"},
+    {"id": "thick_zones", "op": "check.molding", "assert": "thick_zones == 0", "sev": "warn", "why": "thick zones sink"},
+    {"id": "corners", "op": "check.molding", "assert": "sharp_internal_corners == 0", "sev": "warn", "why": "sharp internal corners concentrate stress"}
+  ]
+}

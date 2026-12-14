@@ -1,0 +1,80 @@
+---
+package: WP-check
+tier: P0
+---
+# Manufacturing checks: 3D printing, CNC machining, injection molding
+
+Will it print, mill or mold? `check.*` ops return checks (pass, near, warn, fail, margin) and findings clustered
+within 2 mm, each at the worst spot (on or inside the region) and named by its face.
+
+## Ops
+
+```
+check.solid(model) -> valid watertight manifold bodies open_edges nonmanifold_edges duplicate_tris degenerate_tris
+    slivers self_intersections
+check.fdm(model, printer=printer:fdm_generic_0.4, layer_plan="profile", overhang_deg=45, z_gap_layers=2,
+    between=None, bridge_max_mm=None, island_share_ratio=0.03, place=true)
+    -> layers bodies bodies_off_bed fits_bed fits_bed_rotated_deg islands overhang_mm2 thin_under_1line_mm2
+       thin_under_2lines_mm2 sparse_core_area_mm2 predicted_fill_min_ratio bridge_max_span_mm z_gap_min_layers
+       xy_gap_min_mm first_layer_contact_mm2 first_layer_gap_min_mm
+check.sla(model, printer=printer:sla_generic_msla) -> islands cups trapped_volume_mm3 drain_holes min_wall_mm
+    peel_area_max_mm2                                                                                      [beta]
+check.sls(model, printer=printer:sls_generic_pa12) -> trapped_powder_volume_mm3 escape_holes min_wall_mm
+    min_clearance_mm thick_section_max_mm                                                                  [beta]
+check.cnc(model, machine=machine:cnc_3axis_generic, setups=["-z"], tools=None) -> inaccessible_area_mm2
+    min_inner_radius_mm tool_r_mm max_depth_width_ratio thin_wall_min_mm deep_holes nonstandard_drills     [beta]
+check.molding(model, pull="+z", parting="auto", min_draft_deg=1, molding=molding:generic_abs)
+    -> area_below_draft_mm2 undercut_area_mm2 wall_min_mm wall_max_mm wall_ratio sharp_internal_corners
+       thick_zones                                                                                         [beta]
+```
+
+Reserved (planned; E_NOT_IMPLEMENTED until a plugin implements them): `check.dmls check.casting check.turning
+check.cnc5 check.mjf check.weld check.thermoform`.
+
+```
+cadforai check.fdm model=part.stl
+cadforai check.cnc model=bracket setups='["-z", "+x"]' tools='["tool:endmill_3"]'          # bash
+@'
+{"model": "bracket", "setups": ["-z", "+x"], "tools": ["tool:endmill_3"]}
+'@ | cadforai check.cnc --json -                                                          # PowerShell
+cadforai check.rules model=bracket pack=cnc.shop_basic          # also fdm.basic, molding.basic
+```
+
+## Reading results
+
+- Ids `fdm.*`, `cnc.*`, `mold.*` ...; codes `FDM_*`, `CNC_*`, `MOLD_*` ...: `size` in the code's unit, `value`
+  and `limit` in `unit`. `fix`: FDM_Z_GAP a gap_mm, FDM_SPARSE_CORE a `solid_zone` intent, FDM_BED_FIT a turn.
+- CNC setups are tool directions, spindle to tip (`-z` cuts faces facing +z; or `"0,0,-1"`).
+- Profile limits are floors: molding min_draft_deg, machine min_inner_radius_mm.
+- Profiles: `machine:cnc_3axis_generic|cnc_5axis_generic|cnc_router_generic`, `tool:endmill_1..12`,
+  `tool:ballmill_3|6`, `tool:drill_2.5..10.2`, `molding:generic_abs|generic_pp`.
+
+## Algorithms
+
+- FDM: exact mid-layer sections. Overhang = a layer's area beyond the layer below offset by dz tan(overhang_deg)
+  (a tessellated 45 deg chamfer reads 0). Thin: openings by half a line and a line. Necks (narrower than both
+  sides within 4 mm) eroded by w = outer + (walls - 1) inner predict fill (A - core + density x core) / A; under
+  0.9: FDM_SPARSE_CORE. Gaps between every pair of bodies (`between` narrows them); xy against
+  `fit.pip_radial_mm`. A body no mid-plane cuts: FDM_NO_LAYER.
+- SLA, SLS (voxels): trapped = sealed voids plus cavities whose every way out is narrower than the minimum hole.
+- Walls: thinnest exact on the mesh (rays between nearly opposite faces); thick sections from inscribed spheres.
+- CNC: inaccessible = surface no setup reaches, stock faces excepted (T-slot from -z: ceiling, floor under the
+  lips, walls; never grows with setups). On exact depth slices a tool of radius r leaves (r^2 - rc^2)(1 - pi/4)
+  per corner of radius rc; min_inner_radius_mm is the largest r leaving nothing (round holes are drilled).
+  Pockets: depth / (2 x inscribed radius). Holes (`measure.features`): deep over 10 x d; DIN 338 sizes.
+- Molding: draft from `measure.draft`; undercut = surface neither half releases (a numeric parting splits
+  them); thick zones over max_thick_ratio x the median wall; sharp corners: concave creases over 30 deg, fillets
+  under min_corner_r_ratio x that wall.
+
+## Accuracy
+
+- check.fdm: abs_mm 1e-3, abs_mm2 0.01, ratios 0.005; `overhang_mm2` bounds curved surfaces' cut-off ring.
+- Thinnest walls exact; thick side voxel / 2; hole widths +- one voxel; trapped volumes and areas (exact for whole
+  faces) within their `accuracy` entry; min_inner_radius_mm +- 0.5 %.
+
+## Limits
+
+- check.cnc: no tilted setups, tool length or holders (5-axis profiles warn); no measure.features: hole metrics
+  null (W_CHECK_NO_FEATURES). check.molding: no flow or cooling; fillets on labelled meshes and B-reps.
+- Cores printed solid by slicers: printer key `infill.solid_below_mm2` (off).
+- A configured default printer of another process is replaced by the op's own (W_CHECK_DEFAULT_PRINTER).

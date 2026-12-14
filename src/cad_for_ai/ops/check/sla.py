@@ -12,14 +12,14 @@ from cad_for_ai.core.result import Check, Finding, Result
 from cad_for_ai.core.types import MeshIn, ProfileRef
 from cad_for_ai.lib.printcheck import sla as lib
 from cad_for_ai.lib.printcheck import sls as vox
-from cad_for_ai.lib.printcheck.cluster import LabelNamer, Spot, cluster_spots, findings_from
+from cad_for_ai.lib.printcheck.cluster import LabelNamer, Spot, cluster_spots, findings_from, num, summary_line
 
 register_finding(
     "SLA_ISLAND", unit="mm2", doc="a layer piece that starts in mid-air (a local minimum): needs a support"
 )
 register_finding("SLA_CUP", unit="mm3", doc="a cavity open downward that traps resin and sucks on every peel")
-register_finding("SLA_TRAPPED", unit="mm3", doc="resin sealed in a void without a large enough drain hole")
-register_finding("SLA_DRAIN_SMALL", unit="count", doc="a drain hole smaller than the printer's min_drain_hole_mm")
+register_finding("SLA_TRAPPED", unit="mm3", doc="resin in a void without a drain hole of min_drain_hole_mm")
+register_finding("SLA_DRAIN_SMALL", unit="count", doc="a drain hole smaller than min_drain_hole_mm (value: its width)")
 register_finding("SLA_THIN_WALL", unit="mm", doc="a wall thinner than the printer's min_wall_mm")
 
 
@@ -30,8 +30,8 @@ register_finding("SLA_THIN_WALL", unit="mm", doc="a wall thinner than the printe
         "islands": Metric("count", "places where a layer starts in mid-air (needs a support)", priority=0),
         "cups": Metric("count", "cavities open downward (suction, trapped resin)", priority=0),
         "trapped_volume_mm3": Metric("mm3", "resin in voids without a large enough drain", priority=0),
-        "drain_holes": Metric("count", "holes of at least min_drain_hole_mm into cavities"),
-        "min_wall_mm": Metric("mm", "thinnest wall (inscribed spheres)"),
+        "drain_holes": Metric("count", "holes of at least min_drain_hole_mm into cavities (sealed or narrow)"),
+        "min_wall_mm": Metric("mm", "thinnest wall (exact rays across the walls)"),
         "peel_area_max_mm2": Metric("mm2", "largest layer section (peel force)"),
     },
     accepts=("mesh", "brep"),
@@ -57,8 +57,8 @@ def sla(ctx: Ctx, model: MeshIn, printer: ProfileRef = "printer:sla_generic_msla
         printer: resin printer profile: layer_mm, min_wall_mm, min_drain_hole_mm.
 
     Notes:
-        Islands come from exact layer sections; cups, trapped resin, holes and walls from a voxel grid
-        (accuracy.voxel_mm, walls +- voxel/2, trapped volume within accuracy.trapped_volume_mm3).
+        Islands from exact layer sections; cups, trapped resin and holes from voxels (hole widths +- voxel);
+        walls exact (rays). Beta: supports and peel forces are not simulated.
     """
     from cad_for_ai.kernel.layers import LayerPlan
 
@@ -93,7 +93,7 @@ def sla(ctx: Ctx, model: MeshIn, printer: ProfileRef = "printer:sla_generic_msla
         "min_wall_mm": wall.min_mm,
         "peel_area_max_mm2": layers.peel_area_max_mm2,
     }
-    findings = _findings(layers.islands, islands, cup_spots, cav, wall, min_wall, namer)
+    findings = _findings(islands, cup_spots, cav, wall, min_wall, min_drain, namer)
     checks = [
         Check("sla.islands", data["islands"], 0, "<=", why="every local minimum needs a support"),
         Check("sla.trapped_volume_mm3", data["trapped_volume_mm3"], 0.0, "<=", unit="mm3", tol=0.0),
@@ -103,39 +103,48 @@ def sla(ctx: Ctx, model: MeshIn, printer: ProfileRef = "printer:sla_generic_msla
         checks.append(Check("sla.drain_holes", data["drain_holes"], 2, ">=", sev="warn", why="two holes: one vents"))
     if wall.min_mm is not None:
         checks.append(Check("sla.min_wall_mm", wall.min_mm, min_wall, ">=", unit="mm"))
+    r = vox.round_up
     accuracy = {
-        "voxel_mm": voxel,
-        "abs_mm": voxel / 2.0,
+        "voxel_mm": r(voxel),
+        "abs_mm": r(voxel / 2.0),
+        "min_wall_mm": r(wall.min_accuracy_mm),
         "abs_mm2": 0.01,
-        "trapped_volume_mm3": max(cav.trapped_bound_mm3, voxel**3),
+        "trapped_volume_mm3": r(max(cav.trapped_bound_mm3, voxel**3)),
     }
-    return Result(data=data, checks=checks, findings=findings, method="voxel", accuracy=accuracy)
+    parts = [
+        f"islands {len(islands)}",
+        f"trapped {num(cav.trapped_volume_mm3, 4)} mm3",
+        f"cups {len(cup_spots)}" if cup_spots else None,
+        f"drain holes {len(good_holes)}" if cav.cavity_volume_mm3 > 0 else None,
+        None if wall.min_mm is None else f"wall {num(wall.min_mm)} mm",
+        f"peel {num(layers.peel_area_max_mm2, 4)} mm2",
+    ]
+    summary = summary_line(checks, findings, accuracy, [x for x in parts if x])
+    return Result(data=data, checks=checks, findings=findings, method="voxel", accuracy=accuracy, summary=summary)
 
 
 def _findings(
-    island_spots: list[Spot],
     islands: list[Any],
     cup_spots: list[Spot],
     cav: vox.Cavities,
     wall: vox.Walls,
     min_wall: float,
+    min_drain: float,
     namer: LabelNamer,
 ) -> list[Finding]:
-    out = findings_from(islands, "SLA_ISLAND", "fail", namer=namer, unit="mm2", hint="local minimum: add a support")
+    out = findings_from(islands, "SLA_ISLAND", "fail", namer=namer, hint="local minimum: add a support")
     out += findings_from(
         cluster_spots(cav.trapped),
         "SLA_TRAPPED",
         "fail",
         namer=namer,
-        unit="mm3",
-        hint="sealed resin: add two drain holes or print it solid",
+        hint="trapped resin: add two drain holes or print it solid",
     )
     out += findings_from(
         cluster_spots(cup_spots),
         "SLA_CUP",
         "warn",
         namer=namer,
-        unit="mm3",
         hint="cavity open downward: reorient it or add a vent at its top",
     )
     small = [h for h in cav.holes if not h.value]
@@ -144,24 +153,21 @@ def _findings(
         "SLA_DRAIN_SMALL",
         "warn",
         namer=namer,
-        unit="count",
-        hint="drain hole below the printer's minimum: widen it",
+        unit="mm",
+        value=lambda p: max(float(s.data.get("d_mm", 0.0)) for s in p.spots),
+        limit=min_drain,
+        hint=f"drain hole below the printer's {min_drain:g} mm minimum: widen it",
     )
-    if wall.samples is not None:
-        thin = [
-            Spot(float(x), float(y), float(z), min_wall - float(t), value=float(t))
-            for x, y, z, t in wall.samples
-            if t < min_wall
-        ]
-        out += findings_from(
-            cluster_spots(thin),
-            "SLA_THIN_WALL",
-            "fail",
-            namer=namer,
-            unit="mm",
-            size=lambda p: p.size_max,
-            value=lambda p: min(s.value for s in p.spots if s.value is not None),
-            limit=min_wall,
-            hint=f"wall under {min_wall:g} mm: thicken it",
-        )
+    thin = [Spot(x, y, z, min_wall - t, value=t) for x, y, z, t in vox.thin_rows(wall, min_wall)]
+    out += findings_from(
+        cluster_spots(thin),
+        "SLA_THIN_WALL",
+        "fail",
+        namer=namer,
+        unit="mm",
+        size=lambda p: p.size_max,
+        value=lambda p: min(s.value for s in p.spots if s.value is not None),
+        limit=min_wall,
+        hint=f"wall under {min_wall:g} mm: thicken it",
+    )
     return out

@@ -1,0 +1,14 @@
+{
+  "kind": "tool",
+  "id": "endmill_4",
+  "inherits": null,
+  "source": "nominal dimensions of standard solid carbide end mills (DIN 6527 class: cutting length about 1.3 to 2 x d), not a specific product",
+  "type": "endmill",
+  "d_mm": 4,
+  "flutes": 3,
+  "flute_length_mm": 11,
+  "length_mm": 57,
+  "shank_d_mm": 4,
+  "corner_r_mm": 0,
+  "material": "carbide"
+}

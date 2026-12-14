@@ -145,3 +145,24 @@ def test_brep_bracket_is_valid() -> None:
     assert res.data["valid"] is True and res.data["bodies"] == 1
     assert res.data["open_edges"] == 0 and res.data["nonmanifold_edges"] == 0
     assert res.verdict == "pass"
+
+
+def test_invalid_input_never_passes() -> None:
+    """Invalid triangles fail solid.valid whatever else they pass: the cube surface with every triangle reversed is
+    closed and consistently oriented but encloses -1000 mm3 (normals inward): valid false, SOLID_INSIDE_OUT, verdict
+    fail; an empty surface has no body (solid.bodies 0 < 1, fail); a single degenerate triangle (three collinear
+    points) is not watertight (no triangle with area) and not valid."""
+    verts, tris, labels, cube = _cube_surface()
+    inside_out = SurfaceModel(verts=verts, tris=tris[:, ::-1].copy(), labels=labels, names=cube.names)  # type: ignore[attr-defined]
+    res = call("check.solid", model=inside_out)
+    assert res.data["valid"] is False and res.verdict == "fail"
+    assert "SOLID_INSIDE_OUT" in _codes(res)
+    assert next(c for c in res.checks if c.id == "solid.valid").status == "fail"
+    empty = SurfaceModel(verts=np.zeros((0, 3)), tris=np.zeros((0, 3), dtype=np.uint32), labels=np.zeros(0, np.uint32))
+    res = call("check.solid", model=empty)
+    assert res.data["bodies"] == 0 and res.verdict == "fail"
+    assert next(c for c in res.checks if c.id == "solid.bodies").status == "fail"
+    flat = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0]])
+    one = SurfaceModel(verts=flat, tris=np.array([[0, 1, 2]], dtype=np.uint32), labels=np.zeros(1, np.uint32))
+    res = call("check.solid", model=one)
+    assert res.data["watertight"] is False and res.data["valid"] is False and res.verdict == "fail"

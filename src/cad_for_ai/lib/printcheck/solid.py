@@ -51,7 +51,11 @@ def _components(n: int, a: np.ndarray, b: np.ndarray) -> np.ndarray:
 
 
 def triangle_stats(verts: np.ndarray, tris: np.ndarray) -> dict[str, Any]:
-    """Counts of a triangle set and the spots of its problems (edge midpoints, triangle centroids)."""
+    """Counts of a triangle set and the spots of its problems (edge midpoints, triangle centroids). Bodies are the
+    triangle components connected through shared edges; on a closed, oriented mesh only shells of positive signed
+    volume count (an inner shell is a void of its body: a hollow sphere is one body, as for the kernel), and a
+    negative total volume means the normals point inward (inside_out). Watertight needs at least one triangle that
+    is not degenerate."""
     v, t = _weld(verts, tris)
     m = len(t)
     out: dict[str, Any] = {
@@ -64,7 +68,8 @@ def triangle_stats(verts: np.ndarray, tris: np.ndarray) -> dict[str, Any]:
         "bodies": 0,
         "watertight": False,
         "oriented": True,
-        "spots": {"open": [], "nonmanifold": [], "duplicate": [], "degenerate": [], "flipped": []},
+        "inside_out": False,
+        "spots": {"open": [], "nonmanifold": [], "duplicate": [], "degenerate": [], "flipped": [], "inside_out": []},
         "good": np.zeros(0, dtype=np.int64),
     }
     if m == 0:
@@ -112,7 +117,20 @@ def triangle_stats(verts: np.ndarray, tris: np.ndarray) -> dict[str, Any]:
         oriented=bool(not flipped.any()),
         good=good[first],
     )
-    out["watertight"] = bool(out["open_edges"] == 0 and out["nonmanifold_edges"] == 0 and out["duplicate_tris"] == 0)
+    out["watertight"] = bool(
+        len(first) > 0 and out["open_edges"] == 0 and out["nonmanifold_edges"] == 0 and out["duplicate_tris"] == 0
+    )
+    if out["watertight"] and out["oriented"]:
+        # a closed, oriented shell of negative signed volume is a void of the body around it, not a body; when the
+        # whole surface encloses a negative volume its normals point inward (inside out)
+        keep = good[first]
+        vol = np.einsum("ij,ij->i", p0[keep], np.cross(p1[keep], p2[keep])) / 6.0
+        shell_vol = np.bincount(comp[first], weights=vol)
+        out["bodies"] = max(1, int((shell_vol > 0).sum()))
+        if float(vol.sum()) < 0:
+            out["inside_out"] = True
+            c = centroids[keep].mean(axis=0)
+            out["spots"]["inside_out"] = [Spot(float(c[0]), float(c[1]), float(c[2]), float(len(keep)))]
     spots = out["spots"]
     spots["open"] = [Spot(*mids[i], 1.0) for i in np.flatnonzero(counts == 1)[:5000]]
     spots["nonmanifold"] = [Spot(*mids[i], 1.0, value=float(counts[i])) for i in np.flatnonzero(counts > 2)[:5000]]
@@ -283,7 +301,7 @@ def slivers(model: MeshModel, sliver_mm: float = SLIVER_MM) -> tuple[int, list[S
         return 0, [], complete
     bad = idx[thin]
     # connect sliver triangles through shared (welded) edges
-    v, tw = _weld(verts, t)
+    _, tw = _weld(verts, t)
     sub = tw[bad]
     directed = np.concatenate([sub[:, [0, 1]], sub[:, [1, 2]], sub[:, [2, 0]]])
     owner = np.tile(np.arange(len(sub)), 3)

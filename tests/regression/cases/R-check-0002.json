@@ -1,0 +1,21 @@
+{
+  "cadforai": 1,
+  "cases": [
+    {
+      "id": "R-check-0002-neck",
+      "title": "the neck fixture (5.6 mm round neck, 64-gon) at 2 walls (0.42 + 0.45) and 15 % infill: FDM_SPARSE_CORE, predicted fill (A - core + 0.15 core) / A = 0.5966 with A 24.591 and core 11.671 mm2",
+      "op": "check.fdm",
+      "with": {
+        "model": "fixture:neck",
+        "printer": "printer:fdm_generic_0.4"
+      },
+      "assert": [
+        "within(predicted_fill_min_ratio, 0.596, 0.01)",
+        "findings[0].code == 'FDM_SPARSE_CORE'",
+        "checks['fdm.predicted_fill_min_ratio'].status == 'warn'"
+      ],
+      "near_policy": "fail",
+      "source": "appendix A: the model is not the print (hollow necks); check.fdm predicts the sparse core before slicing"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "kind": "molding",
+  "id": "generic_abs",
+  "inherits": null,
+  "source": "typical injection-moulding design-guide values for ABS (public moulding design guide class), not a specific material grade or mould",
+  "material": "material:abs_molding",
+  "nominal_wall_mm": 2.5,
+  "min_wall_mm": 1.2,
+  "max_wall_mm": 3.5,
+  "min_draft_deg": 1.0,
+  "max_wall_ratio": 2.0,
+  "max_thick_ratio": 2.0,
+  "min_corner_r_ratio": 0.5,
+  "shrink_pct": 0.6
+}

@@ -1,0 +1,32 @@
+{
+  "kind": "machine",
+  "id": "cnc_3axis_generic",
+  "inherits": null,
+  "source": "typical values of generic 3-axis vertical machining centres and public CNC design guides (class), not a specific machine",
+  "process": "mill",
+  "axes": 3,
+  "travel_mm": [
+    500,
+    400,
+    400
+  ],
+  "max_spindle_rpm": 12000,
+  "spindle_w": 5500,
+  "feed_mm_s": 100,
+  "tools": [
+    "tool:endmill_3",
+    "tool:endmill_6",
+    "tool:endmill_10",
+    "tool:ballmill_6",
+    "tool:drill_2.5",
+    "tool:drill_3.3",
+    "tool:drill_4.2",
+    "tool:drill_5",
+    "tool:drill_6.8",
+    "tool:drill_8.5",
+    "tool:drill_10.2"
+  ],
+  "max_depth_width_ratio": 4,
+  "min_wall_mm": 0.8,
+  "min_inner_radius_mm": 1.5
+}

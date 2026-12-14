@@ -1,0 +1,14 @@
+{
+  "rules": "cnc.shop_basic",
+  "version": "1.0.0",
+  "source": "generic 3-axis milling design-guide limits (public CNC design guide class), not a specific shop",
+  "description": "Basic 3-axis milling: every surface reachable, inner corners no sharper than a 3 mm end mill; deep pockets, thin walls, deep holes and odd drill sizes warn.",
+  "checks": [
+    {"id": "inner_radius", "op": "check.cnc", "with": {"tools": ["tool:endmill_3"]}, "assert": "min_inner_radius_mm == None or min_inner_radius_mm >= 1.5", "sev": "fail", "why": "smallest end mill is 3 mm"},
+    {"id": "pocket_ratio", "op": "check.cnc", "assert": "max_depth_width_ratio == None or max_depth_width_ratio <= 4", "sev": "warn", "why": "deep narrow pockets need long tools"},
+    {"id": "access", "op": "check.cnc", "assert": "round(inaccessible_area_mm2, 2) == 0", "sev": "fail", "why": "every surface must be reachable from a setup"},
+    {"id": "thin_wall", "op": "check.cnc", "assert": "thin_wall_min_mm == None or thin_wall_min_mm >= 0.8", "sev": "warn", "why": "walls under 0.8 mm chatter"},
+    {"id": "deep_holes", "op": "check.cnc", "assert": "deep_holes == None or deep_holes == 0", "sev": "warn", "why": "holes over 10 x d need long drills"},
+    {"id": "drill_sizes", "op": "check.cnc", "assert": "nonstandard_drills == None or nonstandard_drills == 0", "sev": "warn", "why": "odd hole sizes need special drills or milling"}
+  ]
+}
