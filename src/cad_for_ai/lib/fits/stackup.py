@@ -24,10 +24,11 @@ class Link:
 
 def measured_chain(ctx: Ctx, model: str, intents: list[str]) -> list[dict]:
     """Resolve selectors on this model revision, including in-memory models."""
-    from cad_for_ai.lib.measure import distance as dist
-
     part = ctx.load(model)
     by_id = {i.id: i for i in part.intents if i.kind == "dimension"}
+    # Pin every measurement to the loaded geometry. The object store also supports inline
+    # models and does not create names or change any existing workspace version.
+    ref = f"stackup@{ctx.workspace.store_object(part)}"
     links = []
     for name in intents:
         if name not in by_id:
@@ -39,13 +40,12 @@ def measured_chain(ctx: Ctx, model: str, intents: list[str]) -> list[dict]:
                 allowed=sorted(by_id)[:20],
             )
         intent = by_id[name]
-        targets = [dist.items_of(ctx.entities(t, part)) for t in intent.targets]
+        targets = [t if "::" in t else f"{ref}::{t}" for t in intent.targets]
         if len(targets) == 2:
-            tess = dist.Tess(float(ctx.settings.tess_tol_mm), float(ctx.settings.tess_angle_deg))
-            nominal = dist.min_distance(*targets, tess).distance_mm
-        elif len(targets) == 1 and len(targets[0]) == 1:
-            radius = dist.radius_of(targets[0][0], "intents").radius_mm
-            nominal = radius if intent.params.get("measure") == "radius" else 2 * radius
+            nominal = ctx.call("measure.distance", a=targets[0], b=targets[1]).data["distance_mm"]
+        elif len(targets) == 1:
+            key = "radius_mm" if intent.params.get("measure") == "radius" else "diameter_mm"
+            nominal = ctx.call("measure.radius", entity=targets[0]).data[key]
         else:
             raise CadError(
                 "E_PARAM_RANGE",

@@ -39,7 +39,6 @@ def inspect(model: Any, profile: dict) -> tuple[int, list[Feature], list[tuple[V
     from build123d.sheet_utils import is_positive_bend, surface_offset
 
     from cad_for_ai.kernel.sheet import b3d_params
-    from cad_for_ai.lib.sheet.ops import bend_faces
 
     t = model.sheet.thickness_mm
     params = b3d_params(model.sheet)
@@ -47,9 +46,11 @@ def inspect(model: Any, profile: dict) -> tuple[int, list[Feature], list[tuple[V
     radii = {}
     observations = []
     missing = {}
-    for i in bend_faces(model):
+    for i, face in enumerate(shell_faces):
         props = model.face_props(i)
-        r = props.radius_mm - surface_offset(params, is_positive_bend(shell_faces[i]))
+        if props.type != "cyl":
+            continue
+        r = props.radius_mm - surface_offset(params, is_positive_bend(face))
         radii[i] = r
         observations.append(
             Feature("min_bend_radius_mm", r, profile.get("bend_radius_mm", t), props.centroid_mm, props.name)

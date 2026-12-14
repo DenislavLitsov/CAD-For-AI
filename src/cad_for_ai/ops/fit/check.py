@@ -11,14 +11,16 @@ from cad_for_ai.lib.fits.iso286 import band, limits
 
 
 def _measure(ctx: Ctx, selector: str, role: str) -> tuple[float, float, bool]:
-    from cad_for_ai.lib.measure import distance, topology
-
-    with distance.param_errors(role):
-        items = distance.items_of(ctx.entities(selector, one=True))
-    if len(items) != 1 or items[0].kind != "face" or len(items[0].ids) != 1:
+    try:
+        item = ctx.entities(selector, one=True)
+    except CadError as err:
+        err.param = role
+        raise
+    if item.kind != "face" or len(item.ids) != 1:
         raise CadError("E_PARAM_TYPE", f"{role} must be a single face", "select one cylindrical wall", param=role)
-    item = items[0]
-    topology.warn_units(ctx, item.model)
+    source = getattr(item.model.provenance, "units_source", None) or item.model.meta.get("units_source")
+    if source == "assumed" and not any(w["code"] == "W_UNITS_ASSUMED" for w in ctx.warnings):
+        ctx.warn("W_UNITS_ASSUMED", f"Imported {role} units were assumed to be mm.", units="mm")
     props = item.model.face_props(item.ids[0])
     if props.type != "cyl" or props.radius_mm is None or props.convex != (role == "shaft"):
         wall = "inside" if role == "hole" else "outside"

@@ -32,10 +32,10 @@ class Drawing:
 
 
 def drawing(ctx: Ctx, target: Any, plane: str | None) -> Drawing:
-    from cad_for_ai.lib.measure import distance, sections, topology
-
-    topology.warn_units(ctx, target)
     if target.kind in ("flat", "sketch"):
+        source = getattr(target.provenance, "units_source", None) or target.meta.get("units_source")
+        if source == "assumed" and not any(w["code"] == "W_UNITS_ASSUMED" for w in ctx.warnings):
+            ctx.warn("W_UNITS_ASSUMED", "Imported drawing units were assumed to be mm.", units="mm")
         if plane is not None:
             raise CadError(
                 "E_PARAM_CONFLICT",
@@ -56,22 +56,20 @@ def drawing(ctx: Ctx, target: Any, plane: str | None) -> Drawing:
         )
         return Drawing(target.layers[layer], frame, target.meta.get("thickness_mm"))
 
-    from cad_for_ai.kernel.sections import planar_section
-
-    distance.require_solid(target, "cutting section")
+    if target.kind not in ("brep", "mesh"):
+        raise CadError(
+            "E_KERNEL_MISMATCH", "target has no cut profile", "supply a sketch, flat or closed solid", param="target"
+        )
     lo, hi = map(np.array, target.bbox())
     if plane is None:
         # Ties (e.g. a tube with height equal to diameter) favor the XY section.
         axis = 2 - int(np.argmin((hi - lo)[::-1]))
         plane = f"plane:{'xyz'[axis]}={(hi[axis] + lo[axis]) / 2}"
-    section = planar_section(target, ctx.entities(plane, target), ctx=ctx)
-    if not section.loops:
-        raise CadError(
-            "E_GEOM_EMPTY", "the plane misses the solid", "choose a plane that crosses the stock", param="plane"
-        )
-    normal = np.abs(section.plane[2])
-    thickness = float((hi - lo) @ normal) if max(normal) > 1 - 1e-10 else None
-    return Drawing(sections.section_entities(section), section.plane, thickness)
+    flat = ctx.call("measure.section", model=target, plane=plane).models["section"]
+    profile = drawing(ctx, flat, None)
+    normal = np.abs(profile.frame[2])
+    profile.thickness = float((hi - lo) @ normal) if max(normal) > 1 - 1e-10 else None
+    return profile
 
 
 def _paths(d: Drawing) -> tuple[list, list, float]:
@@ -114,15 +112,19 @@ def _paths(d: Drawing) -> tuple[list, list, float]:
 
 
 def _width(poly: Any) -> float:
-    # Preserve exact circle diameters for true circles. A mesh's hole is measured across flats.
-    from cad_for_ai.lib.measure.obb import width2d
-
-    coords = np.array(poly.exterior.coords)[:-1]
-    if len(coords) > 1024:
-        # Keep memory linear on dense paths.
-        frame = np.asarray(poly.minimum_rotated_rectangle.exterior.coords)
-        return float(np.linalg.norm(np.diff(frame, axis=0), axis=1).min())
-    return width2d(coords)[0]
+    """Minimum caliper width. On a convex ring the opposite vertex is where
+    the tangent first turns through pi. Find it for each edge in linear space.
+    """
+    ring = poly.convex_hull.exterior
+    points = np.asarray(ring.coords)[:-1]
+    if not ring.is_ccw:
+        points = points[::-1]
+    edges = np.roll(points, -1, axis=0) - points
+    tangent = np.unwrap(np.arctan2(edges[:, 1], edges[:, 0]))
+    opposite = np.searchsorted(np.concatenate((tangent, tangent + math.tau)), tangent + math.pi)
+    delta = points[opposite % len(points)] - points
+    area = edges[:, 0] * delta[:, 1] - edges[:, 1] * delta[:, 0]
+    return float(np.min(area / np.linalg.norm(edges, axis=1)))
 
 
 def _neck(poly: Any, width: float) -> tuple[float, Any] | None:

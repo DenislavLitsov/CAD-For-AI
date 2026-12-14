@@ -102,6 +102,18 @@ def test_narrow_neck() -> None:
     assert report.verdict == "fail"
 
 
+def test_caliper_width() -> None:
+    # The shortest altitude of a 3-4-5 triangle is 12 / 5, along an oblique direction.
+    triangle = flat({"type": "polyline", "pts": [[0, 0], [3, 0], [0, 4]], "closed": True})
+    assert call("check.laser", target=triangle).data["min_feature_mm"] == pytest.approx(2.4)
+    # A sampled circle has width across opposite edges, even on a dense path.
+    count = 2048
+    points = [[5 * math.cos(i * math.tau / count), 5 * math.sin(i * math.tau / count)] for i in range(count)]
+    polygon = flat({"type": "polyline", "pts": points, "closed": True})
+    expected = 10 * math.cos(math.pi / count)
+    assert call("check.laser", target=polygon).data["min_feature_mm"] == pytest.approx(expected, abs=2e-7)
+
+
 def test_profile() -> None:
     acrylic = "cut2d:co2_60w_acrylic_3mm"
     result = call("check.laser", target=SHEET, cut2d=acrylic)

@@ -51,10 +51,17 @@ def sheet(ctx: Ctx, model: BrepIn, sheet: ProfileRef | None = None) -> Result:
         model: reference sheet from sheet.base, sheet.flange or sheet.from_solid.
         sheet: sheet profile with shop limits. Defaults use model thickness and measured radii.
     """
-    from cad_for_ai.lib.part.failures import kernel_errors
-    from cad_for_ai.lib.sheet.ops import require_sheet
-
-    part = require_sheet(ctx.load(model, "brep"), model, ctx.op)
+    part = ctx.load(model, "brep")
+    if part.sheet is None:
+        raise CadError(
+            "E_KERNEL_MISMATCH",
+            "check.sheet requires a sheet-metal reference shell",
+            "convert a constant-thickness solid with sheet.from_solid first",
+            param="model",
+            retry={"op": "sheet.from_solid", "with": {"model": model}}
+            if isinstance(model, str)
+            else {"op": "sheet.from_solid"},
+        )
     limits = {}
     if sheet:
         profile = ctx.profile(sheet)
@@ -67,8 +74,17 @@ def sheet(ctx: Ctx, model: BrepIn, sheet: ProfileRef | None = None) -> Result:
             )
         limits = dict(profile.data)
     t = part.sheet.thickness_mm
-    with kernel_errors("checking sheet metal", "use a developable sheet with planar walls and cylindrical bends"):
+    try:
         bends, observations, missing = sheet_rules.inspect(part, limits)
+    except (CadError, MemoryError):
+        raise
+    except Exception as exc:
+        raise CadError(
+            "E_GEOM_OP_FAILED",
+            f"checking sheet metal failed ({type(exc).__name__})",
+            "use a developable sheet with planar walls and cylindrical bends",
+            param="model",
+        ) from exc
     data = {"thickness_mm": t, "bends": bends, "missing_reliefs": len(missing)}
     checks = [Check("sheet.missing_reliefs", len(missing), 0, "<=")]
     findings = [
