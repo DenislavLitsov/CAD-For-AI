@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CAD_For_AI viewer - look-and-feel prototype</title>
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<script>
+  // Theme before first paint: saved choice, else the OS.
+  (function () {
+    var saved = null;
+    try { saved = sessionStorage.getItem("cfa-theme"); } catch (e) {}
+    var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  })();
+</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5.3.1/index.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/geist-mono@5.3.1/index.css">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+    "camera-controls": "https://cdn.jsdelivr.net/npm/camera-controls@3.1.2/dist/camera-controls.module.js"
+  }
+}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.89.0/dist/umd/lucide.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+
+<!-- ===================================================================== Home -->
+<section class="screen" id="screen-home" aria-label="Home">
+  <header class="topbar">
+    <div class="brand"><svg class="mark" data-mark viewBox="0 0 24 24" aria-hidden="true"></svg><span class="name">CAD_For_AI</span></div>
+    <span class="pill outline">Interactive demo</span>
+    <div class="spacer"></div>
+    <button class="btn ghost dense" data-action="goto-connect" data-tip="Add CAD_For_AI to your AI app"><i data-lucide="plug"></i>Connect your AI</button>
+    <button class="btn ghost icon dense" data-action="theme" data-tip="Light or dark theme" aria-label="Switch theme"><i data-lucide="sun-moon"></i></button>
+  </header>
+  <div class="home-scroll">
+    <div class="home-wrap">
+      <div class="hero">
+        <div>
+          <h1>Explore a design in 3D</h1>
+          <p>Inspect a bracket, measure a gap and compare revisions. This prototype uses sample geometry and simulates projects, AI connections and edits.</p>
+          <ol class="how">
+            <li><span class="how-n">1</span><span>Open the <b>sample project</b></span></li>
+            <li><span class="how-n">2</span><span>Click a <b>face</b> to inspect it</span></li>
+            <li><span class="how-n">3</span><span>Press <b>N</b> to simulate an edit</span></li>
+          </ol>
+        </div>
+      </div>
+      <div class="home-top">
+        <div class="dropzone" id="dropzone">
+          <svg class="dz-art" viewBox="0 0 120 120" aria-hidden="true" data-dz-art></svg>
+          <div>
+            <h2>Open a demo workspace</h2>
+            <div class="formats">Browse the sample files or create a temporary project. Reload to reset the demo.</div>
+            <div class="actions">
+              <button class="btn primary large" data-action="open-sample"><i data-lucide="sparkles"></i>Try the sample project</button>
+              <button class="btn large" data-action="new-project"><i data-lucide="folder-plus"></i>New project</button>
+              <button class="btn large" data-action="open-folder"><i data-lucide="folder-open"></i>Open folder</button>
+              <button class="btn large" data-action="open-file"><i data-lucide="file-up"></i>Open file</button>
+            </div>
+          </div>
+        </div>
+        <div class="card yourai" id="yourai-card"></div>
+      </div>
+      <div class="section-head"><h2>Recent projects</h2><span class="t3 small" id="recent-count"></span></div>
+      <div class="recent-grid" id="recent-grid"></div>
+      <div class="home-foot">
+        <span class="row"><span class="dot live"></span>Viewer prototype</span>
+        <span class="spacer"></span>
+        <span class="row"><i data-lucide="shield-check"></i>Sample files only</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== Connect your AI -->
+<section class="screen" id="screen-connect" aria-label="Connect your AI">
+  <header class="topbar">
+    <button class="btn ghost dense" data-action="back" aria-label="Back"><i data-lucide="chevron-left"></i>Back</button>
+    <div class="brand"><svg class="mark" data-mark viewBox="0 0 24 24" aria-hidden="true"></svg><span class="name">Connect your AI</span></div>
+    <div class="spacer"></div>
+    <button class="btn ghost icon dense" data-action="theme" data-tip="Light or dark theme" aria-label="Switch theme"><i data-lucide="sun-moon"></i></button>
+  </header>
+  <div class="home-scroll">
+    <div class="connect-wrap">
+      <div class="connect-head">
+        <h1>Connect your AI</h1>
+        <p>This screen simulates the connection process. It cannot detect installed apps, write settings or start an AI session. Copied settings are examples with placeholder paths.</p>
+      </div>
+      <div class="connect-notes">
+        <span class="n"><i data-lucide="archive"></i>Backs up a settings file before it changes it</span>
+        <span class="n"><i data-lucide="file-pen-line"></i>Adds one entry named <span class="mono">cad-for-ai</span>, changes nothing else</span>
+        <span class="n"><i data-lucide="undo-2"></i>Disconnect removes it again</span>
+        <span class="n"><i data-lucide="shield-check"></i>Python scripts stay off (safe mode)</span>
+      </div>
+      <div class="app-grid" id="app-grid"></div>
+      <div class="card other-apps">
+        <div>
+          <div class="row" style="margin-bottom:6px"><i data-lucide="app-window"></i><b>Another MCP app?</b></div>
+          <div class="t2 small">Preview a sample MCP configuration. Replace the placeholder launcher path before use.</div>
+        </div>
+        <div>
+          <pre class="diff" id="generic-settings"></pre>
+          <div class="btnrow" style="margin-top:8px"><button class="btn dense" data-action="copy-generic"><i data-lucide="copy"></i>Copy settings</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== Viewer -->
+<section class="screen" id="screen-viewer" aria-label="Viewer">
+  <header class="topbar" id="viewer-topbar">
+    <button class="btn ghost icon dense" data-action="home" data-tip="Home" aria-label="Home"><svg class="mark" data-mark viewBox="0 0 24 24" aria-hidden="true"></svg></button>
+    <button class="btn ghost icon dense" data-action="toggle-left" data-tip="Project panel" aria-label="Toggle project panel"><i data-lucide="panel-left"></i></button>
+    <button class="chipbtn folder-chip" id="folder-chip" aria-haspopup="dialog" aria-expanded="false" data-tip="The folder your AI's CAD tools work in">
+      <i data-lucide="folder"></i><b id="folder-name">Sample</b>
+      <span class="ai-here" id="ai-here"><span class="dot pass"></span><span id="ai-here-text">AI works here</span></span>
+    </button>
+    <div class="crumb" id="crumb"></div>
+    <div class="spacer"></div>
+    <button class="chipbtn ai-chip" id="ai-chip" aria-haspopup="dialog" aria-expanded="false"></button>
+    <span class="livestat" id="live" role="status" aria-live="polite"><span class="dot live"></span><span id="live-text">Watching</span></span>
+    <button class="btn ghost dense searchbtn" disabled data-tip="Command palette (P1)" aria-label="Search"><i data-lucide="search"></i><span class="s-label">Search</span><span class="kbd">Ctrl K</span></button>
+    <button class="btn ghost icon dense" data-action="goto-connect" data-tip="Connect your AI" aria-label="Connect your AI"><i data-lucide="plug"></i></button>
+    <button class="btn ghost icon dense" data-action="settings" data-tip="Settings" aria-label="Settings"><i data-lucide="settings"></i></button>
+    <button class="btn ghost icon dense" data-action="toggle-right" data-tip="Inspector" aria-label="Toggle inspector"><i data-lucide="panel-right"></i></button>
+    <div class="progress-line" id="progress-line"></div>
+  </header>
+  <div id="banners"></div>
+  <div class="viewer-grid" id="viewer-grid">
+    <aside class="panel left" aria-label="Project">
+      <div class="panel-head"><h2>Project</h2><div class="spacer"></div>
+        <button class="btn ghost icon dense" data-action="toggle-left" aria-label="Collapse project panel" data-tip="Collapse"><i data-lucide="chevrons-left"></i></button></div>
+      <div class="panel-scroll" id="project-list"></div>
+      <div class="panel-foot" id="project-foot"></div>
+    </aside>
+
+    <div class="stage">
+      <div class="canvas-wrap" id="canvas-wrap" tabindex="0" role="application" aria-label="3D view">
+        <canvas class="gl" id="gl"></canvas>
+        <div class="overlay-layer" id="overlay-layer"></div>
+        <div class="chips-top" id="chips-top"></div>
+        <div class="vc-wrap">
+          <div id="viewcube-host"></div>
+          <div class="glass vc-tools">
+            <button class="btn ghost icon" data-action="view-home" data-tip="Home view" data-key="0" aria-label="Home view"><i data-lucide="house"></i></button>
+            <button class="btn ghost icon" data-action="view-fit" data-tip="Fit" data-key="F" aria-label="Fit"><i data-lucide="maximize"></i></button>
+            <button class="btn ghost icon" data-action="projection" data-tip="Perspective or orthographic" data-key="5" aria-label="Projection" id="proj-btn"><i data-lucide="box"></i></button>
+          </div>
+        </div>
+        <div class="glass selbar" id="selbar" aria-label="Selection"></div>
+        <div class="glass toolbar" id="toolbar" role="toolbar" aria-label="Tools"></div>
+        <div class="glass legend hidden" id="legend"></div>
+        <div class="glass hover-label" id="hover-label"></div>
+        <div id="section-host"></div>
+        <div class="empty-stage hidden" id="empty-stage"></div>
+        <div class="sr-only" aria-live="polite" id="announcer"></div>
+      </div>
+      <div class="timeline" id="timeline"></div>
+    </div>
+
+    <aside class="panel right" aria-label="Inspector" id="inspector">
+      <div class="tabs" role="tablist" id="tabs"></div>
+      <div class="panel-scroll" id="tab-body"></div>
+      <div class="ask" id="ask"></div>
+    </aside>
+  </div>
+  <footer class="statusbar" id="statusbar">
+    <span class="sb-item sb-hover" id="sb-hover"><i data-lucide="mouse-pointer-2"></i><span>Hover a face to see its name</span></span>
+    <span class="spacer"></span>
+    <span class="activity" id="activity"></span>
+    <span class="spacer"></span>
+    <span class="sb-item" id="sb-grid"><i data-lucide="grid-3x3"></i>Grid 10 mm</span>
+    <span class="sb-item">mm</span>
+    <span class="sb-item" id="sb-engine"><i data-lucide="cpu"></i>Engine 0.1.0</span>
+  </footer>
+</section>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="proto-dock" id="proto-dock"></div>
+<div class="glass tip" id="tip" role="tooltip"></div>
+
+</body>
+</html>

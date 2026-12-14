@@ -4,8 +4,10 @@ CAD tools made for AI agents. Exact B-rep and mesh modelling, 2D sketches, measu
 checks, assemblies, metric holes and threads, slicing, G-code analysis and FE. Every tool returns compact JSON numbers, so an agent works
 with numbers instead of pictures. 3D printing is one domain among many.
 
-**Status: in development, not released.** Nothing is on PyPI yet and the interfaces can still change. A live 3D
-viewer, for the humans who watch their AI work, is planned.
+**Status: in development, not released.** Nothing is on PyPI yet and the interfaces can still change.
+
+Try the [interactive 3D viewer prototype](viewer) to inspect sample parts, measure distances and compare
+revisions. File access and AI edits are simulated.
 
 - Docs for AI readers: [docs/domains](docs/domains) (what each part of the toolkit does) and
   [docs/plugins](docs/plugins) (how to extend it).
