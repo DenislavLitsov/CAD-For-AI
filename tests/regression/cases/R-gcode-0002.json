@@ -1,0 +1,37 @@
+{
+  "cadforai": 1,
+  "cases": [
+    {
+      "id": "R-gcode-0002",
+      "title": "bead widening: a 0.35 mm joint between two cubes whose facing walls carry twice their volume (;WIDTH still 0.42): each bead grows by A / h = 0.2 (0.42 - 0.2 (1 - pi/4)) / 0.2 = 0.377 mm, gap 0.35 - 0.377 = -0.027 mm: a fused pair",
+      "op": "gcode.gaps",
+      "with": {
+        "toolpath": "fixture:gcode_joint:gap_mm=0.35,widen=2",
+        "model": "fixture:two_boxes:gap_mm=0.35"
+      },
+      "assert": [
+        "fused_pairs == 1",
+        "within(min_bead_gap_mm, -0.0271, 0.001)",
+        "checks['gcode.min_bead_gap_mm'].status == 'fail'"
+      ],
+      "near_policy": "fail",
+      "source": "appendix A (bead_widening quirk, 8.12): appendix A: seams jumped and beads widened after small changes; a past project's slices showed it. The recorded prints were private, so the pair is synthesized by cad_for_ai.lib.gcode.synth with the same mechanism. gcode.gaps measures widths from the extruded volume."
+    },
+    {
+      "id": "R-gcode-0002-nominal",
+      "title": "control: the same joint at nominal volume keeps the beads 0.35 mm apart and passes min_gap_mm 0.25",
+      "op": "gcode.gaps",
+      "with": {
+        "toolpath": "fixture:gcode_joint:gap_mm=0.35",
+        "model": "fixture:two_boxes:gap_mm=0.35"
+      },
+      "assert": [
+        "fused_pairs == 0",
+        "within(min_bead_gap_mm, 0.35, 0.001)",
+        "verdict == 'pass'"
+      ],
+      "near_policy": "fail",
+      "source": "negative control of R-gcode-0002"
+    }
+  ]
+}

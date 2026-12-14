@@ -1,0 +1,44 @@
+{
+  "cadforai": 1,
+  "cases": [
+    {
+      "id": "R-gcode-0003",
+      "title": "zone narrow-infill: a 6 x 20 x 4 mm bar loaded along y with its solid infill along x inside the middle 8 mm modifier zone (zone_narrow_ignored): along about 0.2 < 0.7, along_min_ratio fails",
+      "op": "gcode.coverage",
+      "with": {
+        "toolpath": "fixture:gcode_zone_bar:infill_along=x",
+        "model": "fixture:box:x_mm=6,y_mm=20,z_mm=4",
+        "zones": [
+          "fixture:box:x_mm=6,y_mm=8,z_mm=4"
+        ],
+        "load_dir": "+y"
+      },
+      "assert": [
+        "along_min_ratio < 0.7",
+        "checks['gcode.along_min_ratio'].status == 'fail'"
+      ],
+      "near_policy": "fail",
+      "source": "appendix A (the model is not the print; zone_narrow_ignored quirk, 8.12): lines inside a modifier zone ran across the load. a past project's slices showed it. The recorded prints were private, so the pair is synthesized by cad_for_ai.lib.gcode.synth with the same mechanism."
+    },
+    {
+      "id": "R-gcode-0003-along",
+      "title": "control: infill along the load (y) in the zone gives along 1.0 and the zone prints solid",
+      "op": "gcode.coverage",
+      "with": {
+        "toolpath": "fixture:gcode_zone_bar:infill_along=y",
+        "model": "fixture:box:x_mm=6,y_mm=20,z_mm=4",
+        "zones": [
+          "fixture:box:x_mm=6,y_mm=8,z_mm=4"
+        ],
+        "load_dir": "+y"
+      },
+      "assert": [
+        "within(along_min_ratio, 1.0, 0.001)",
+        "fill_min_ratio >= 0.99",
+        "verdict == 'pass'"
+      ],
+      "near_policy": "fail",
+      "source": "negative control of R-gcode-0003"
+    }
+  ]
+}

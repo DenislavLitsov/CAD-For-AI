@@ -1,0 +1,38 @@
+{
+  "cadforai": 1,
+  "cases": [
+    {
+      "id": "R-gcode-0001",
+      "title": "seam jump: four pillars grown 0.2 mm in x whose slice moved the seams to the outer sides and the visiting order to a zigzag (the synthetic pair writes that slicer reaction; the case checks that gcode.compare flags it): travel +8.59 m > 5 m, 600 seams moved, the default comparison fails",
+      "op": "gcode.compare",
+      "with": {
+        "a": "fixture:gcode_pillars:variant=a",
+        "b": "fixture:gcode_pillars:variant=b"
+      },
+      "assert": [
+        "travel_delta_m > 5",
+        "seams_moved > 0",
+        "checks['gcode.travel_delta_m'].status == 'fail'",
+        "verdict == 'fail'"
+      ],
+      "near_policy": "fail",
+      "source": "appendix A (seam_jump quirk, 8.12): seams jumped after small geometry changes in recorded slices that cannot be published, so the pair is synthesized by cad_for_ai.lib.gcode.synth (fixture gcode_pillars a/b) with the same mechanism; the visiting order is part of the fixture, not caused by the 0.2 mm change. Extra travel per layer 2 (60 sqrt(2) - 60) = 49.7 mm plus the seams' own detours."
+    },
+    {
+      "id": "R-gcode-0001-same",
+      "title": "control: the same slice compared with itself has every delta 0 and passes",
+      "op": "gcode.compare",
+      "with": {
+        "a": "fixture:gcode_pillars:variant=a",
+        "b": "fixture:gcode_pillars:variant=a"
+      },
+      "assert": [
+        "travel_delta_m == 0",
+        "seams_moved == 0",
+        "verdict == 'pass'"
+      ],
+      "near_policy": "fail",
+      "source": "negative control of R-gcode-0001"
+    }
+  ]
+}

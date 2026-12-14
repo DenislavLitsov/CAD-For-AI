@@ -1,0 +1,85 @@
+---
+package: WP-gcode
+tier: P1
+---
+# G-code analysis: the as-printed twin
+
+Is the print what the model says? `gcode.*` ops read FDM G-code into a toolpath (moves as columns) and measure
+the beads against the model: fill per layer, solid zones, line direction, gaps between parts, seams, bridges,
+slice-to-slice changes and voxels for FE.
+
+## Ops
+
+```
+gcode.read(path=None, flavor=auto|marlin|klipper|reprap, plate_transform=None, content=None)
+    -> layers moves extruded_mm3 time_s slicer slicer_version bounds_min_mm bounds_max_mm     models.out (toolpath)
+gcode.stats(toolpath) -> time_s travel_m retractions z_hops layers features
+gcode.fill(toolpath, model, min_ratio=0.95) -> layers_compared min_ratio low_layers          files.per_layer
+gcode.coverage(toolpath, model, zones="intents", load_dir=None, along_deg=30) -> fill_min_ratio along_min_ratio zones
+gcode.gaps(toolpath, model, min_gap_mm=0.25) -> min_bead_gap_mm at_layer pairs fused_pairs
+gcode.seams(toolpath, model, near_mm=0.8) -> seams seams_on_tagged_faces
+gcode.bridges(toolpath, model=None) -> unsupported_beads max_unsupported_mm
+gcode.register(toolpath, model) -> offset_mm rotation_deg residual_mm transform reference
+gcode.compare(a, b, model=None, max_time_delta_pct=3, max_travel_delta_m=5, max_solid_fill_short_layers=0)
+    -> time_a_s time_b_s time_delta_pct travel_delta_m filament_delta_g retractions_delta layers_compared
+       solid_fill_short_layers seams_moved features                                           files.per_layer
+gcode.twin(toolpath, model, zones="intents") -> registration_mm wall_residual_mm extruded_vs_model_min_ratio zones
+    min_bead_gap_mm seams_on_tagged_faces
+gcode.voxelize(toolpath, voxel_mm=0.1, region=None) -> filled_ratio voxels                      files.voxels
+```
+
+Reserved: `gcode.thermal_history(toolpath, voxel_mm=0.5) -> layer_time_min_s layer_time_max_s reheat_count`.
+
+`gcode.read path=plate.gcode` saves `plate-toolpath`; a `.gcode` path also works wherever a toolpath does.
+`slice.run` returns `models.toolpath` and runs `gcode.fill` and `gcode.compare` itself.
+
+```
+cadforai gcode.read path=plate.gcode
+cadforai gcode.twin toolpath=plate-toolpath model=part
+cadforai gcode.coverage toolpath=plate-toolpath model=part zones='["neck_zone"]' load_dir=+y
+```
+
+PowerShell keeps list values intact as JSON through `--json -`:
+
+```
+@'
+{"toolpath": "plate-toolpath", "model": "part", "zones": ["neck_zone"], "load_dir": "+y"}
+'@ | cadforai gcode.coverage --json -
+```
+
+## Reading results
+
+- Columns: layer, x0..z1_mm, feature, run (one continuous path), object, feed_mm_s, kind (0 travel, 1 extrude,
+  2 retract, 3 wipe), e_mm3 (after M221), width_mm (from volume), height_mm, slicer_width_mm.
+- Bounds are bead edges (centre lines +- w/2, z from the first layer's bottom).
+- Twin ops register first; walls over 0.05 mm off raise E_TWIN_REGISTRATION. Offsets are against the recorded
+  plate transform (or the model passed as placed); round outlines leave the turn unknown (abs_deg 180); without
+  a placement `gcode.twin` gives registration_mm null.
+- Fill and coverage use the model's layers: a layer the toolpath never prints counts 0 (truncated prints fail).
+- Seams count on the wall faces whose outline passes within near_mm in the layer plane (top and bottom faces
+  carry none); seams_on_tagged_faces counts the faces of no_seam intents.
+- Compare maps each slice back by its recorded plate transform: a print placed elsewhere is unchanged.
+- Codes: GCODE_LOW_FILL, GCODE_HIGH_FILL, GCODE_ZONE_FILL, GCODE_ZONE_ACROSS, GCODE_BARE_SPOT, GCODE_FUSED,
+  GCODE_GAP_NARROW, GCODE_SEAM_ON_FACE, GCODE_SEAM_MOVED, GCODE_SOLID_FILL_SHORT, GCODE_UNSUPPORTED. Warnings:
+  W_GCODE_NO_FEATURES (no ;TYPE: comments), W_GCODE_NO_WALLS (walls unchecked), W_GCODE_PLATE_FRAME.
+
+## Algorithms
+
+- Parser: one pass; G0-G3 (arcs within 0.01 mm), G20/G21, G90/G91 with M82/M83 by flavor, G92, G10/G11, M200,
+  M221; feature, layer, height, width and object comments of common slicers.
+- Width from volume: a stadium w x h holds A = h (w - h (1 - pi/4)), so w = A/h + h (1 - pi/4).
+- Registration: plate transform, identity or bounding boxes, FFT cross-correlation of the first layer, then
+  point-to-line ICP of outer walls onto the outline inset by w/2.
+- Fill: extruded volume / (exact section x layer height), judged without sparse infill or bridges; reasons
+  first_layer, shell, narrow. Coverage: bead capsules on 0.02 mm cells (coarser on big zones); along = bead
+  length within along_deg of the load; bare spot = widest empty circle.
+- Gaps: segment distances minus half the two volume widths. Bridges: points carried by a bead of the layer
+  below (by height) overlapping a quarter width; stretches >= 1 mm. Voxels: occupied where the beads cover at
+  least half of the voxel's height.
+
+## Accuracy and limits
+
+- Volumes and widths exact to the file's digits; registration 0.005 mm with walls; coverage within one cell
+  along the zone outline (fill, along) and two cells (bare spots); bridges 0.1 mm.
+- Time is the slicer's estimate when the file has one, else feed-rate time (no acceleration).
+- Binary G-code (.bgcode), CNC dialects (`cam.read` reserved) and placements that tilt the model are not read.
