@@ -10,6 +10,7 @@ import pytest
 from cad_for_ai.core import link
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.execute import session_state
+from cad_for_ai.core.registry import Registry, use_registry
 from cad_for_ai.serve import jsonl
 from cad_for_ai.serve.session import AgentSession
 
@@ -163,6 +164,13 @@ def test_signed_hint_and_safe_mode(agent, projects, monkeypatch):
 
 
 def test_trust_change_and_plugin_removal(projects, noisy_plugin_text):
+    # This case deliberately reloads the operation registry. Preserve in-memory ops installed
+    # by the test runner and by other embedders in the same interpreter.
+    with use_registry(Registry(packages=(), plugins=False)):
+        _probe_plugin_switch(projects, noisy_plugin_text)
+
+
+def _probe_plugin_switch(projects, noisy_plugin_text):
     a, b, _, _ = projects
     plugin = a / "cadforai_plugins" / "loud.py"
     plugin.parent.mkdir()
