@@ -1,6 +1,6 @@
 # CAD_For_AI
 
-CAD tools made by AI, for AI agents. Exact B-rep and mesh modelling, 2D sketches, measurements, manufacturing
+CAD tools made for AI agents. Exact B-rep and mesh modelling, 2D sketches, measurements, manufacturing
 checks, standard parts, slicing, G-code analysis and FE. Every tool returns compact JSON numbers, so an agent works
 with numbers instead of pictures. 3D printing is one domain among many.
 
