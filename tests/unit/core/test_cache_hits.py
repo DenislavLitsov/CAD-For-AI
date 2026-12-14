@@ -95,6 +95,39 @@ def test_identical_calls_hit_and_an_edited_op_module_gets_a_new_id(reg: Registry
     assert edited.data == first.data
 
 
+def test_cache_distinguishes_implicit_and_explicit_profiles(reg: Registry, ws: Workspace) -> None:
+    """A tool can choose a process-specific material only when the user omitted the profile."""
+    from cad_for_ai.core.execute import cache_status
+
+    _plugin(
+        ws.root / "cadforai_plugins",
+        "fakeprofile",
+        HEADER
+        + '''
+@op("x.fakecache.profile", version="1.0.0", returns={"defaulted": Metric("bool", "used configured default")})
+def profile(ctx, material: ProfileRef | None = None) -> dict:
+    """Check whether the profile came from the workspace.
+
+    Args:
+        material: the selected material.
+    """
+    return {"defaulted": "material" in ctx.defaulted}
+''',
+    )
+    op_name = "x.fakecache.profile"
+    explicit = {"material": "material:pla"}
+    implicit = call(op_name)
+    assert implicit.ok and implicit.data == {"defaulted": True}
+    assert cache_status(op_name, {})[0] is True
+    assert cache_status(op_name, explicit)[0] is False
+    chosen = call(op_name, **explicit)
+    assert chosen.ok and chosen.data == {"defaulted": False}
+    assert implicit.id != chosen.id
+    for params, original in ((explicit, chosen), ({}, implicit)):
+        hit = call(op_name, **params)
+        assert hit.meta["cached"] and hit.id == original.id and hit.data == original.data
+
+
 def test_cache_false_runs_get_distinct_ids(reg: Registry, ws: Workspace) -> None:
     _plugin(ws.root / "cadforai_plugins", "fakecache", SCALE)
     ids = {call("x.fakecache.scale", value_mm=2, cache=False).id for _ in range(3)}

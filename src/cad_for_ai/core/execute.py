@@ -1478,6 +1478,9 @@ def _keyed(
         "__save_as": save_as,
         "__step": opts.step_id,
     }
+    if filled:
+        # An op can distinguish a configured fallback from an identical explicit choice via ctx.defaulted.
+        key_params["__defaulted"] = sorted(filled)
     if opts.crosscheck and not nested:
         key_params["__crosscheck"] = True  # the second kernel's verdict is part of the result
     key = cache_key(
