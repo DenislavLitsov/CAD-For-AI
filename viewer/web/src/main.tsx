@@ -54,6 +54,7 @@ import { Stage, defaults } from "./viewport/scene";
 import { Comparison } from "./Comparison";
 import { FaceAnalysis, SectionAnalysis } from "./Inspection";
 import { SaveVersion } from "./SaveVersion";
+import { ConnectClient } from "./ConnectClient";
 import "../../prototype/css/tokens.css";
 import "./style.css";
 
@@ -364,6 +365,7 @@ function App() {
   const project = () => setOrtho(stage.current?.projection() ?? false);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (document.querySelector("dialog[open]")) return;
       if (e.key === "Escape") {
         clear();
         if (innerWidth <= 830) {
@@ -649,6 +651,7 @@ function App() {
             {snapshot?.folder.writable && (
               <>
                 <h3>AI workspace</h3>
+                <ConnectClient />
                 {snapshot.ai.sessions.map((s, i) => (
                   <p key={i}>
                     {s.name} ·{" "}

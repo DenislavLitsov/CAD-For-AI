@@ -344,6 +344,15 @@ def test_pose_overlay_and_annotations(ws, tmp_path):
             assert [r[3] for r in actual["placements"][name][:3]] == translation
             assert rotation == [0, 0, 0]
         assert actual["values"] == pose
+        compact = api.request("pose?model=assembly@v1&pose=%7B%22travel%22%3A1%7D")
+        assert compact == actual
+        assert compact["matrices"][compact["parts"].index("slide")][12:15] == [13, 0, 0]
+        motion = api.request("motion?model=assembly@v1&joint=travel&from=0&to=0.4cm&n=5")
+        assert motion["values"] == [0, 1, 2, 3, 4] and motion["unit"] == "mm"
+        assert motion["frames"][1] == compact["matrices"]
+        assert [row[motion["parts"].index("slide")][12] for row in motion["frames"]] == [12, 13, 14, 15, 16]
+        for n in (False, 1, 722):
+            api.request("motion", {**target, "joint": "travel", "from": 0, "to": 4, "n": n}, status=422)
         api.request("pose", {**target, "pose": {"travel": 5}}, status=422)
         api.request("pose", {**target, "pose": {"unknown": 0}}, status=422)
         ref = "slide/cube.top"

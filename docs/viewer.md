@@ -188,3 +188,56 @@ For local integration see [workspace events](domains/workspace-events.md), the
   The viewer rejects writes based on an outdated revision.
 - Keep the project's `.cadforai` state private. Model history, note text and the event stream can
   reveal details of the work. Use a disposable project when demonstrating the viewer.
+
+## Integrate a local viewer client
+
+For normal AI work use [MCP or the CLI](connect.md). They resolve the workspace, validate the
+requested action and supply the CAD results directly. The viewer's loopback API is useful when
+building a local inspection interface or checking that it agrees with the CAD kernel. Start the
+service with `cadforai view FOLDER --json --lifeline`. Keep the child process and its stdin open.
+
+The URL in the startup record belongs to this process. A browser can consume it directly.
+For an independent client, use its `http://127.0.0.1:PORT` origin and exchange the one-time
+`t` query value exactly once. Send a JSON object with the field `code` to
+`POST /api/v1/session`. Supply the original `Origin` header for writes and the returned
+`secret` as `X-CadForAI-Session` on all subsequent requests. Use a separate link for each
+client. Never log the startup link, exchange body, session secret or settings. Close the
+lifeline when the parent exits.
+
+All routes below are relative to `/api/v1/`. The request bodies for inspection use local feature
+names on a pinned target, for example `{"model":"foot","v":1,"refs":["foot.top","foot.bottom"]}`.
+
+| Request | Purpose |
+| --- | --- |
+| `GET hello`, `GET state` | Check protocol 1 and read model versions, session state, files, reports and selection revisions. |
+| `GET history?model=foot` | Obtain the version list and parent links. A given geometry hash can appear more than once. |
+| `GET events` | Subscribe to local changes. Reconnect with the last event ID, then refresh state after a reset. |
+| `POST view` | Send a saved target with `model` and `v`, or a `file` returned by the service. Read the indicated GLB and index with the same session. Match the hash and quality before rendering. |
+| `POST measure` | Supply one or two local face references and an optional pose. Retrieve source properties, nearest points, distance and any defined angle. |
+| `POST section` | Supply `axis`, `level_mm` and an optional pose. Read the loops in world mm and the reported aggregation before using the area. |
+| `POST compare` | Supply `model`, `v` and the other revision in `against`. Validate both returned hashes. |
+| `GET overlay?result=r:ID` | Read the report and pose for the pinned model that generated it. Use the actual result ID. |
+| `GET connect`, `GET diagnostics` | Read observed local client activity or plain-text diagnostics. A client with no recent activity may still be configured. |
+
+### Replay assembly motion
+
+Send a free joint name and values in that joint's own unit. For a saved assembly named
+`assembly@v1` with a prismatic joint named `travel`, these two requests evaluate the
+placement at 1 mm and five equally spaced placements from 0 to 4 mm.
+
+```text
+GET /api/v1/pose?model=assembly@v1&pose=%7B%22travel%22%3A1%7D
+GET /api/v1/motion?model=assembly@v1&joint=travel&from=0&to=0.4cm&n=5
+```
+
+The equivalent `POST motion` body uses JSON and accepts a pose for the other free joints.
+
+```json
+{"model":"assembly","v":1,"joint":"travel","from":0,"to":"0.4 cm","n":5,"pose":{}}
+```
+
+The result orders instances by `parts`. Each frame contains one column-major 4 × 4 transform
+per instance. Translation is in entries 12 through 14 using zero-based indices. A pose response
+includes both these matrices and a named row-major `placements` object. Driven joints follow
+their drivers. Use 2 to 721 frames and at most 100,000 placements per request. A motion response
+describes positions only. It cannot certify collision-free travel between frames.

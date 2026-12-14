@@ -14,6 +14,49 @@ FORMATS = {".stl", ".step", ".stp", ".brep", ".iges", ".igs", ".3mf", ".ply", ".
 MAX_FILE = 512 * 1024 * 1024
 
 
+def _kinematics(model, job: str, args: dict) -> dict:
+    from cad_for_ai.core.errors import CadError
+
+    pose = args.get("pose", {})
+    if model.kind != "asm":
+        raise CadError("E_KERNEL_MISMATCH", "This model has no joints.", "Select a saved assembly.")
+    if not isinstance(pose, dict):
+        raise CadError("E_PARAM_TYPE", "Expected a pose object.", "Pass free joint names and values.")
+    values = model.joint_values(pose)
+    parts = sorted(model.parts)
+
+    def matrices(placement):
+        return [placement[part].ravel(order="F").tolist() for part in parts]
+
+    if job == "pose":
+        placed = model.pose(pose)
+        return {
+            "placements": {part: m.tolist() for part, m in placed.items()},
+            "values": values,
+            "parts": parts,
+            "matrices": matrices(placed),
+        }
+    count = args.get("n")
+    if type(count) is not int or not 2 <= count <= 721:
+        raise CadError("E_PARAM_RANGE", "Invalid frame count.", "Choose 2 to 721 frames.")
+    if len(parts) * count > 100_000:
+        raise CadError("E_TOO_LARGE", "Motion contains too many placements.", "Use fewer frames.")
+    joint = args.get("joint")
+    if not isinstance(joint, str) or joint not in values:
+        raise CadError("E_PARAM_UNKNOWN", "Unknown joint.", "Choose an assembly joint.", allowed=sorted(values))
+    start = model.joint_values({**pose, joint: args["from"]})[joint]
+    end = model.joint_values({**pose, joint: args["to"]})[joint]
+    steps = [start + (end - start) * i / (count - 1) for i in range(count)]
+    steps[-1] = end
+    return {
+        "parts": parts,
+        "joint": joint,
+        "unit": next(j.unit for j in model.joints if j.name == joint),
+        "values": steps,
+        "frames": [matrices(model.pose({**pose, joint: value})) for value in steps],
+    }
+
+
 def _import(path: Path, scratch: Path):
     from cad_for_ai import call
 
@@ -86,14 +129,8 @@ def dispatch(request: dict[str, Any]) -> dict[str, Any]:
                 "method": result.method,
                 "accuracy": result.accuracy,
             }
-        if job == "pose":
-            pose = args.get("pose", {})
-            if model.kind != "asm" or not isinstance(pose, dict):
-                raise ValueError("Choose a saved assembly and supply a pose object.")
-            return {
-                "placements": {part: m.tolist() for part, m in model.pose(pose).items()},
-                "values": model.joint_values(pose),
-            }
+        if job in ("pose", "motion"):
+            return _kinematics(model, job, args)
         if job == "props":
             from dataclasses import asdict
 

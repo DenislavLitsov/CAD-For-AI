@@ -29,6 +29,13 @@ activity. It cannot determine which third-party applications are installed.
 
 ## 2. Generate one configuration fragment
 
+With a writable project open in the viewer, choose **Project panel → Connect an AI**.
+Choose your AI client in the dropdown. Review its settings and use **Copy settings**
+to place the fragment on the clipboard. The preview comes from the same local installation
+as the viewer. Keep personal paths private. **Check again** refreshes recent activity,
+and **Show diagnostics** reports the local engine version, platform, UI availability and
+counts without exposing project paths, notes or session links. Use Escape to dismiss the guide.
+
 For example, choose **one** of these commands to match the client.
 
 ```sh

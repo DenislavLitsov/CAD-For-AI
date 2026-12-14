@@ -235,8 +235,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(project.view(data))
             if route in ("import", "restore"):
                 return self._json(project.save(route, data))
-            if route in ("pose", "props", "compare", "measure", "section"):
+            if route in ("pose", "motion", "props", "compare", "measure", "section"):
                 return self._json(project.inspect(route, data))
+            if route.startswith("connect/") and data == {"action": "preview"}:
+                from cad_for_ai.viewer import connect
+
+                name = route.split("/", 1)[1]
+                if name not in connect.CLIENTS:
+                    raise ValueError("Unknown AI client.")
+                return self._json({"client": name, "settings": connect.setup(name)})
             if route == "notes":
                 return self._json(project.update("notes", data))
             if route == "ai-folder":
@@ -259,6 +266,29 @@ class Handler(BaseHTTPRequestHandler):
                 )
             if route == "state":
                 return self._json(project.snapshot())
+            if route == "connect":
+                from cad_for_ai.viewer import connect
+
+                return self._json({"targets": connect.clients(), **connect.status()})
+            if route == "diagnostics":
+                import platform
+                import sys
+
+                fields = {
+                    "engine": __version__,
+                    "protocol": 1,
+                    "app": self.server.app,
+                    "python": sys.version.split()[0],
+                    "platform": platform.system(),
+                    "ui": (self.server.static / "index.html").is_file(),
+                    "read_only": project.read_only,
+                    "clients": project.sse_clients,
+                    "cached_displays": len(project.cache),
+                    "temporary_uploads": len(project.uploads),
+                }
+                body = "".join(f"{key}={value}\n" for key, value in fields.items()).encode()
+                self._headers(200, "text/plain; charset=utf-8", len(body))
+                return self.wfile.write(body)
             if route == "history":
                 return self._json(project.history(query.get("model", "")))
             if route == "overlay":
@@ -271,14 +301,17 @@ class Handler(BaseHTTPRequestHandler):
                 finally:
                     with project.condition:
                         project.sse_clients -= 1
-            if route == "props":
+            if route in ("props", "pose", "motion"):
                 name, _, version = query["model"].partition("@v")
                 payload = {
                     "model": name,
                     "v": int(version),
-                    "refs": query["refs"].split(","),
                     "pose": json.loads(query.get("pose", "{}")),
                 }
+                if route == "props":
+                    payload["refs"] = query["refs"].split(",")
+                if route == "motion":
+                    payload.update({key: query[key] for key in ("joint", "from", "to")}, n=int(query["n"]))
                 return self._json(project.inspect(route, payload))
             if route.startswith("blob/") and route[5:] in project.blobs:
                 return self._file(project.blobs[route[5:]])

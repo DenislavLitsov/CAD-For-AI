@@ -7,6 +7,72 @@
   padding-bottom: 8px;
   border-bottom: 1px solid var(--border);
 }
+.connect-dialog {
+  color: var(--text);
+  background: var(--surface-2);
+  width: min(480px, calc(100vw - 28px));
+  max-height: calc(100dvh - 40px);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  padding: 0;
+}
+.connect-dialog::backdrop {
+  background: rgb(8 14 29 / 36%);
+  backdrop-filter: blur(3px);
+}
+.connect-dialog .panel-title {
+  position: sticky;
+  top: 0;
+  padding: 14px 18px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+}
+.connect-dialog h2 {
+  margin: 0;
+}
+.dialog-content {
+  padding: 16px 20px;
+}
+.dialog-content p {
+  margin: 6px 0 16px;
+}
+.dialog-content label {
+  font-weight: 600;
+  display: block;
+  margin: 10px 0 16px;
+}
+.dialog-content select {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  padding: 8px;
+  max-width: none;
+  border: 1px solid var(--border);
+}
+.dialog-content pre,
+.dialog-content textarea {
+  color: var(--text);
+  font: 12px/1.6 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.dialog-content textarea {
+  height: 140px;
+}
+.app-check {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  gap: 6px;
+  font-size: 13px;
+}
+.app-check button {
+  color: var(--accent-text);
+  flex-shrink: 0;
+}
 .save-version {
   padding: 10px 6px;
   font-size: 13px;

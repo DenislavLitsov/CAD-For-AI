@@ -44,6 +44,29 @@ export async function assertCentered(page, canvas, button) {
     assert.ok(Math.min(...pixels.margins) > 10, detail);
   };
   const home = [1, -1, 1];
+  // Camera-controls applies setLookAt on the next animation frame. A stale
+  // orientation can expose a different cell for the same shared edge.
+  const settled = async (direction) => {
+    const expected = direction
+      .flatMap((sign, index) => {
+        if (!sign) return [];
+        const key = [0, 0, 0];
+        key[index] = sign;
+        return [key.join(",")];
+      })
+      .sort();
+    await page.waitForFunction(
+      (keys) => {
+        const visible = [...document.querySelectorAll(".vc-cell.center")]
+          .filter((el) => getComputedStyle(el).visibility === "visible")
+          .map((el) => el.dataset.key)
+          .sort();
+        return visible.join("/") === keys.join("/");
+      },
+      expected,
+      { timeout: 8000 },
+    );
+  };
   for (const projection of ["orthographic", "perspective"]) {
     if (projection === "perspective") await button("Orthographic projection").click();
     let total = 0;
@@ -53,14 +76,17 @@ export async function assertCentered(page, canvas, button) {
           const target = [x, y, z];
           if (!x && !y && !z) continue;
           await button("Home view").click();
+          await settled(home);
           // If all target sides are hidden, rotate to a shared edge by keeping one home side.
           if (!target.some((n, i) => n === home[i])) {
             const via = [...target];
             const axis = via.findIndex((n) => !n);
             via[axis === -1 ? 0 : axis] = home[axis === -1 ? 0 : axis];
             await cell(via).click({ timeout: 5000 });
+            await settled(via);
           }
           await cell(target).click({ timeout: 5000 });
+          await settled(target);
           await check(projection + " " + target.join(","));
           total++;
         }
@@ -68,6 +94,7 @@ export async function assertCentered(page, canvas, button) {
     // A repeated click must also undo a pan when the camera is already aligned.
     const right = [1, 0, 0];
     await cell(right).click();
+    await settled(right);
     const box = await canvas.boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down({ button: "right" });

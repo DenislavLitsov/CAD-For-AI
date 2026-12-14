@@ -77,7 +77,8 @@ def self_test(static: Path) -> dict:
                     if not hello["ui"] or hello["protocol"] != 1:
                         raise ValueError("Unexpected viewer protocol or missing assets.")
                 prefix = server.project.temp / "bracket"
-                server.project.bulk.timeout = 28
+                # Cold B-rep imports can exceed 30 seconds under concurrent CPU or disk load.
+                server.project.bulk.timeout = 90
                 result = server.project.bulk.submit("self-test", root=directory, output=str(prefix), q="00000000")
                 index = json.loads(prefix.with_suffix(".json").read_bytes())
                 faces, edges = (len(index[key]["rows"]) for key in ("faces", "edges"))

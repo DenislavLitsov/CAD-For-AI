@@ -136,6 +136,10 @@ export async function connect() {
   return api<Snapshot>("state");
 }
 
+export async function diagnostics() {
+  return (await call(prefix + "diagnostics")).text();
+}
+
 export async function upload(file: File): Promise<{ file: string; name: string }> {
   const result = await call(prefix + "upload?name=" + encodeURIComponent(file.name), {
     method: "POST",

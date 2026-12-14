@@ -71,6 +71,20 @@ def test_private_session(service):
     assert request(service, "POST", "/api/v1/notes", secret, **{"Content-Length": "2000000"})[0] == 413
 
 
+def test_diagnostics_and_client_previews_are_local_and_read_only(service):
+    _, secret = login(service)
+    assert request(service, "GET", "/api/v1/connect")[0] == 401
+    targets = request(service, "GET", "/api/v1/connect", secret)[1]["targets"]
+    assert "codex" in {row["id"] for row in targets}
+    path = "/api/v1/connect/codex"
+    response = request(service, "POST", path, secret, {"action": "preview"})
+    assert response[0] == 200 and "mcp_servers." in response[1]["settings"]
+    assert request(service, "POST", path, secret, {"action": "add"})[0] == 404
+    _, body, _ = request(service, "GET", "/api/v1/diagnostics", secret)
+    assert b"protocol=1" in body
+    assert secret.encode() not in body and service.project.root.as_posix().encode() not in body
+
+
 def test_fresh_link_requires_a_local_owner_record(service):
     from cad_for_ai.core import link
     from cad_for_ai.core.errors import CadError

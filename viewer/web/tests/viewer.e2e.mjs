@@ -91,6 +91,16 @@ test(
     await canvas.waitFor();
     await text("Watching");
     assert.equal(new URL(page.url()).search, "");
+    await button("Connect an AI").click();
+    await page.getByLabel("AI client", { exact: true }).selectOption("codex");
+    const config = page.getByLabel("Client settings");
+    await config.waitFor();
+    assert.match(await config.inputValue(), /\[mcp_servers\.cad-for-ai\]/);
+    await button("Check again").click();
+    await button("Show diagnostics").click();
+    await page.getByText(/protocol=1/).waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
     await canvas.click();
     await button("Add a note").click();
     await page.getByLabel("Note text").fill("Confirm the dimensions.");
