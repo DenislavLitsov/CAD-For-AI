@@ -339,6 +339,14 @@ class _Daemon:
             current = read_daemon(self.root)
             if current is not None and int(current["pid"]) == os.getpid():
                 daemon_file(self.root).unlink()
+        # On POSIX, closing a socket from the watchdog does not wake an accept()
+        # already blocked in the main thread. Connect and immediately drop the local
+        # socket so the accept loop sees the stop event even when there are no clients.
+        if os.name == "posix":
+            import socket
+
+            with contextlib.suppress(OSError):
+                socket.create_connection(self.listener.address, timeout=1).close()
         with contextlib.suppress(Exception):
             self.listener.close()
 

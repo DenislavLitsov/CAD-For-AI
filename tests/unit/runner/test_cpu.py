@@ -150,6 +150,7 @@ def test_allowed_cpus_without_any_affinity_api_falls_back_to_the_cpu_count(monke
     fake_psutil.Error = Exception  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "psutil", fake_psutil)
     monkeypatch.delattr(os, "sched_getaffinity", raising=False)
+    monkeypatch.delattr(os, "sched_setaffinity", raising=False)
     monkeypatch.setattr(cpu, "_WIN", False)
     assert allowed_cpus() == list(range(os.cpu_count() or 1))
     monkeypatch.setitem(sys.modules, "psutil", None)  # psutil not installed at all
