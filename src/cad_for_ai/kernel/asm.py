@@ -287,6 +287,19 @@ class AsmModel(Model):
             if j.kind == "fixed":
                 raise CadError("E_PARAM_RANGE", f"joint {name!r} is fixed and takes no value", "drop it", param="pose")
             q = _joint_value(raw, j)
+            given[name] = q
+        out: dict[str, float] = {}
+
+        def value(name: str) -> float:
+            if name in out:
+                return out[name]
+            j = by_name[name]
+            c = driven.get(name)
+            q = c.ratio * value(c.driver) + c.offset if c else given.get(name, j.home)
+            if not math.isfinite(q):
+                raise CadError(
+                    "E_PARAM_RANGE", f"joint {name!r} has a non-finite value", "use finite values", param="pose"
+                )
             if j.range is not None and not (j.range[0] - 1e-9 <= q <= j.range[1] + 1e-9):
                 raise CadError(
                     "E_PARAM_RANGE",
@@ -295,17 +308,6 @@ class AsmModel(Model):
                     param="pose",
                     allowed=list(j.range),
                 )
-            given[name] = q
-        out: dict[str, float] = {}
-
-        def value(name: str) -> float:
-            if name in out:
-                return out[name]
-            c = driven.get(name)
-            if c is not None:
-                q = c.ratio * value(c.driver) + c.offset
-            else:
-                q = given.get(name, by_name[name].home)
             out[name] = q
             return q
 
