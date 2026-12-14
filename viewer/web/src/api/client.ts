@@ -1,0 +1,193 @@
+export type Vec = [number, number, number];
+export type Pose = Record<string, number>;
+export type Source = { model: string; v: number } | { file: string };
+export type Version = { v: number; hash: string; kind: string; op: string; time: number };
+export type Saved = { name: string; kind: string; versions: Version[] };
+export type Selection = {
+  kind: string;
+  ref: string;
+  at_mm: Vec;
+  normal?: Vec;
+  type?: string;
+  area_mm2?: number;
+  radius_mm?: number;
+};
+export type Note = {
+  id: string;
+  no: number;
+  model: string;
+  v: number;
+  verified: boolean;
+  status: string;
+  ref: string;
+  text: string;
+  reply?: string;
+  at_mm: Vec;
+  pose: Pose;
+};
+export type Job = { id: string; op: string; inputs: Record<string, string>; verdict?: string; findings: number };
+export type Client = { name: string; here: boolean; following: boolean; folder: string };
+export type Snapshot = {
+  inst: string;
+  seq: number;
+  folder: { root: string; name: string; writable: boolean; file?: string };
+  ai: { active: boolean; sessions: Client[]; busy: Client[] };
+  models: Saved[];
+  files: { path: string; bytes: number }[];
+  results: Job[];
+  selection: { rev: number; active: boolean; items: Selection[] };
+  notes: { rev: number; notes: Note[] };
+};
+export type Table = { cols: string[]; rows: unknown[][] };
+export type Index = {
+  hash: string;
+  q: string;
+  kind: string;
+  bbox_mm: number[];
+  origin_mm: Vec;
+  faces: Table;
+  edges: Table;
+  parts: Table;
+  joints: Table;
+  tess: { tris: number; preview: boolean; coarsened: boolean; decimated: boolean };
+  warn: string[];
+  unsupported: boolean;
+};
+export type Face = {
+  name: string;
+  prim: number;
+  start: number;
+  count: number;
+  area_mm2: number;
+  type: string | null;
+  normal: Vec | null;
+  centroid_mm: Vec;
+  radius_mm: number | null;
+};
+export type Joint = {
+  name: string;
+  kind: string;
+  parent: string;
+  child: string;
+  origin_mm: Vec;
+  axis: Vec;
+  range: [number, number] | null;
+  home: number;
+  unit: string;
+  driver: string | null;
+  ratio: number | null;
+  offset: number | null;
+};
+export type Overlay = {
+  op: string;
+  summary: string;
+  model: string;
+  verdict?: string;
+  pose: Pose;
+  checks: { id: string; status: string; value: unknown; unit: string }[];
+  findings: { code: string; hint: string; ref?: string; at?: Vec }[];
+};
+export function records<T>(table: Table): T[] {
+  return table.rows.map((row) => Object.fromEntries(table.cols.map((key, i) => [key, row[i]])) as T);
+}
+
+const prefix = "/api/v1/";
+let key = sessionStorage.getItem("viewer-session") || "";
+
+async function call(path: string, init: RequestInit = {}) {
+  if (!path.startsWith(prefix) || path.includes("..") || path.includes("\\")) throw Error("Invalid viewer path.");
+  const headers = new Headers(init.headers);
+  if (key) headers.set("X-CadForAI-Session", key);
+  const response = await fetch(path, {
+    ...init,
+    headers,
+    mode: "same-origin",
+    redirect: "error",
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    const failure = await response.json().catch(() => ({}));
+    const err = failure.error;
+    throw Error(
+      err ? [err.msg, err.fix].filter(Boolean).join(" ") : "Viewer request failed (" + response.status + ").",
+    );
+  }
+  return response;
+}
+
+export async function api<T>(route: string, data?: unknown, signal?: AbortSignal): Promise<T> {
+  const hasBody = data !== undefined;
+  const response = await call(prefix + route, {
+    method: hasBody ? (route === "selection" ? "PUT" : "POST") : "GET",
+    signal,
+    headers: hasBody ? { "Content-Type": "application/json" } : {},
+    body: hasBody ? JSON.stringify(data) : undefined,
+  });
+  return response.json();
+}
+
+export async function connect() {
+  const code = new URLSearchParams(location.search).get("t");
+  if (code) {
+    history.replaceState(null, "", location.pathname);
+    key = (await api<{ secret: string }>("session", { code })).secret;
+    sessionStorage.setItem("viewer-session", key);
+  }
+  return api<Snapshot>("state");
+}
+
+export async function upload(file: File): Promise<{ file: string; name: string }> {
+  const result = await call(prefix + "upload?name=" + encodeURIComponent(file.name), {
+    method: "POST",
+    body: file,
+  });
+  return result.json();
+}
+
+export async function loadView(src: Source, signal: AbortSignal) {
+  const paths = await api<{ index: string; glb: string; hash: string; q: string }>("view", src, signal);
+  const [index, glb]: [Index, ArrayBuffer] = await Promise.all([
+    call(paths.index, { signal }).then((r) => r.json()),
+    call(paths.glb, { signal }).then((r) => r.arrayBuffer()),
+  ]);
+  if (index.hash !== paths.hash || index.q !== paths.q)
+    throw Error("The display index belongs to a different revision.");
+  if (index.unsupported)
+    throw Error("This model kind has no 3D display yet. Inspect its result with cadforai show.");
+  return { index, glb };
+}
+
+export async function watch(
+  initial: Snapshot,
+  signal: AbortSignal,
+  refresh: () => Promise<void>,
+  setOnline: (on: boolean) => void,
+) {
+  let cursor = initial.inst + ":" + initial.seq;
+  while (!signal.aborted) {
+    try {
+      const events = await call(prefix + "events", { signal, headers: { "Last-Event-ID": cursor } });
+      const reader = events.body!.pipeThrough(new TextDecoderStream()).getReader();
+      setOnline(true);
+      await refresh();
+      let pending = "";
+      while (!signal.aborted) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        const messages = (pending + value).split("\n\n");
+        pending = messages.pop()!;
+        let changed = false;
+        for (const msg of messages) {
+          const id = msg.match(/^id: (.*)$/m);
+          if (id) cursor = id[1];
+          if (/^event: (model|gc|result|selection|notes|reset|files|sessions)$/m.test(msg)) changed = true;
+        }
+        if (changed) await refresh();
+      }
+    } catch {
+      if (signal.aborted) return;
+      setOnline(false);
+    }
+    if (!signal.aborted) await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+}

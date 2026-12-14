@@ -1,9 +1,28 @@
 # CAD_For_AI viewer
 
-[Open the prototype source](prototype). The viewer runs in a browser and uses the sample models in this repository.
-You can rotate and section the models, select named faces, measure distances and compare revisions.
+Use the [local viewer](../docs/viewer.md) for your own STEP, STL and 3MF files, saved versions,
+pinned notes, moving assemblies and live CAD results. Use the [desktop launcher](desktop) for native
+project windows. The [web app](web) is shared by the browser and desktop.
 
-## Run locally
+## Run the local viewer
+
+Install the Python project as described in the [quickstart](../docs/quickstart.md). From the repository
+root, with the virtual environment active and Node.js 24 installed, run the following.
+
+```sh
+npm --prefix viewer/web ci
+npm --prefix viewer/web run build
+cadforai view --self-test
+cadforai view .
+```
+
+For review with an AI, share a saved model in the same project and use the
+[selection and notes guide](../docs/domains/viewer-bridge.md). For an isolated, read-only view,
+use `cadforai view part.stl`. A terminal running `cadforai view` accepts Enter for a fresh link.
+
+## Run the separate sample prototype
+
+The original [prototype](prototype) is a static demonstration with bundled sample parts.
 
 From the repository root, start a local server with Python.
 
@@ -40,8 +59,17 @@ With the development dependencies installed, run the following command at the re
 
 ```sh
 python -m pytest -m integration tests/integration/test_viewer_assets.py
+python -m pytest -m "not slow" tests/unit/viewer tests/integration -k viewer
 node --test viewer/tests/viewcube.test.mjs
+npm --prefix viewer/web test
+npm --prefix viewer/web run test:e2e
+npm --prefix viewer/desktop run test:e2e
 ```
 
 The checks match each GLB mesh to its JSON metadata and verify face names, triangle counts and finding references.
 The cube tests use Node.js 24 and cover direction mapping and pointer gestures.
+The browser test launches an isolated CLI service and uses Microsoft Edge on Windows or Playwright
+Chromium on other systems. Install the latter with `npx playwright install chromium` inside
+`viewer/web`. Set `CADFORAI_BROWSER` to an installed Playwright channel to override the default.
+It checks model updates, revision pinning, AI replies, section menus, compact layouts and a real STL
+import. The [desktop tests](desktop) require the desktop dependencies as well.

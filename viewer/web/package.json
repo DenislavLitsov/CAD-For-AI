@@ -1,0 +1,28 @@
+{
+  "name": "cad-for-ai-viewer",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "dev": "vite build --watch --outDir dist",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "test:e2e": "node --test tests/*.e2e.mjs"
+  },
+  "dependencies": {
+    "camera-controls": "3.1.2",
+    "lucide-react": "1.89.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/three": "0.187.0",
+    "playwright": "1.66.0",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "vite": "8.4.2"
+  }
+}
