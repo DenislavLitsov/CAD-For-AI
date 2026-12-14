@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from cad_for_ai.kernel.asm import Joint
+from cad_for_ai.kernel.asm import Coupling, Joint
 from cad_for_ai.kernel.model import Intent
 from cad_for_ai.lib.intent.card import Missing, card_verdict, group_verdict, plan_card
 
@@ -87,6 +87,18 @@ def test_motion_slice_and_regressions() -> None:
     assert ("slice", "gcode.compare") in ops and ("regressions", "check.regress") in ops
     assert plan.calls[2].params == {"model": "m", "run_fe": False, "gcode": "tp@v2", "asm": "box@v1"}
     assert plan.missing == []
+
+
+def test_motion_sweeps_only_independent_coordinates() -> None:
+    assembly = _Asm(
+        (
+            Joint("gear", "revolute", "case", "pinion", (0, 0, 0), range=(0, 90)),
+            Joint("rack", "prismatic", "case", "slide", (0, 0, 0), range=(0, 9)),
+        )
+    )
+    assembly.couplings = (Coupling("gear", "rack", 0.1),)
+    plan = plan_card(model=_Model(), model_ref="m", process="fdm", asm_ref="machine", asm=assembly)
+    assert [c.params["joint"] for c in plan.calls if c.op == "asm.sweep"] == ["gear"]
 
 
 def test_verdicts() -> None:

@@ -137,9 +137,10 @@ def plan_card(
         asm_ref, asm = model_ref, model
     if asm_ref is not None:
         plan.calls.append(CardCall("motion", "asm.interference", {"asm": asm_ref}))
+        driven = {c.driven for c in getattr(asm, "couplings", ())}
         for joint in getattr(asm, "joints", ()) or ():
             rng = getattr(joint, "range", None)
-            if rng is None or getattr(joint, "kind", "fixed") not in ("revolute", "prismatic"):
+            if joint.name in driven or rng is None or getattr(joint, "kind", "fixed") not in ("revolute", "prismatic"):
                 continue
             key = "range_deg" if joint.kind == "revolute" else "range_mm"
             plan.calls.append(
