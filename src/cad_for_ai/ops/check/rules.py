@@ -62,7 +62,8 @@ def _profile_param(op_name: str, profile: str) -> str | None:
     examples=[
         Example(
             {"model": "fixture:cube", "pack": "fdm.basic"},
-            note="manual: needs the fdm.basic rule pack and check.fdm (WP-check); the generic FDM rules on a cube",
+            expect={"failed": (0, 0)},
+            note="the generic FDM rules on a 10 mm cube standing on the bed: every rule passes",
         )
     ],
 )

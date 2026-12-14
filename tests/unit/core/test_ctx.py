@@ -95,17 +95,20 @@ def test_map_tmpdir_cpus_and_rng() -> None:
     assert a == b != c
 
 
-def test_workspace_backed_parts_name_their_milestone(reg: Registry) -> None:
+def test_detached_ctx_says_how_to_get_a_workspace(reg: Registry) -> None:
+    """A Ctx built by hand has no workspace: workspace-backed members say how to get one (the runtime's calls), and
+    the texts name no internal milestone (public output never points at the design documents)."""
     ctx = Ctx(op="calc.x")
-    with pytest.raises(NotImplementedError, match="M2"):
+    with pytest.raises(NotImplementedError, match="cad_for_ai.call"):
         ctx.load("bracket@v3")
-    with pytest.raises(NotImplementedError, match="M2"):
+    with pytest.raises(NotImplementedError, match="no workspace"):
         ctx.out_path("x", "csv")
-    with pytest.raises(NotImplementedError, match="M2"):
+    with pytest.raises(NotImplementedError, match="no workspace"):
         ctx.artifact("x", {})
-    with pytest.raises(NotImplementedError, match="M2"):
+    with pytest.raises(NotImplementedError, match="no workspace") as info:
         ctx.index("slices")
-    with pytest.raises(NotImplementedError, match="M3"):
+    assert "WP-" not in str(info.value)
+    with pytest.raises(NotImplementedError, match="process pool"):
         ctx.submit("calc.x")
     with pytest.raises(CadError) as info:
         ctx.load("fixture:cube").kind  # noqa: B018

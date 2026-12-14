@@ -146,6 +146,21 @@ def test_sharp_joint_within_the_join_tolerance_is_no_crossing() -> None:
     assert self_intersections([v2, w2]) == [approx((0.0, 0.0), abs=1e-12)]
 
 
+def test_end_on_a_side_is_the_lines_only_meeting() -> None:
+    """A closed polygon whose corner (0, 0) lies 6e-8 mm off another side (from (1, 0) to (-1, 1.19e-7): within
+    JOIN_MM, so a touch) while its next side leaves that corner at slope 1/17 (computed crossing 1.0e-6 mm further
+    on): two lines meet once, at the touching corner, so the drawing stays even-odd. Its three faces are the
+    triangle (-1, 0) (0, -2) (0, 0) of area 1, the triangle (0, -1) (1, 0) (0, 0) of 0.5 and the quad (0, 0)
+    (17, 1) (0, -1) (1, 0) of 17 / 2 - 0.5 = 8; even-odd fills 1 + 8 = 9 (the 0.5 triangle is inside two sides),
+    as manifold3d's CrossSection fills it (hypothesis found 9.5: a doubled sliver piece made the parity ambiguous
+    and every face was filled)."""
+    pts = [(-1.0, 1.192092896e-07), (0.0, -2.0), (0.0, 0.0), (17.0, 1.0), (0.0, -1.0), (1.0, 0.0)]
+    ents = normalise_entities([{"type": "polyline", "pts": [list(q) for q in pts], "closed": True}])
+    regions, g = regions_of(ents)
+    assert g.even_odd and sorted(round(reg.area(), 6) for reg in regions) == [1.0, 8.0]
+    assert summarise(ents).area_mm2 == approx(9.0, abs=1e-6)
+
+
 def _xor_area(*shapes: object) -> float:
     """Area of the even-odd fill of shapely shapes (their symmetric difference) at 2048 segments per quarter circle:
     an independent reference within 1e-4 mm2 for radii up to 10 mm."""

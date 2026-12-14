@@ -22,7 +22,7 @@ from cad_for_ai.core.op import Metric, op
 from cad_for_ai.core.registry import Registry, use_registry
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import MeshIn, ModelRef, PosLength, SolidIn
-from cad_for_ai.core.workspace import Workspace, confined
+from cad_for_ai.core.workspace import Workspace, _reader_for, confined
 from cad_for_ai.kernel import guards
 from cad_for_ai.kernel.names import NameTable
 from cad_for_ai.testing import fixture_model
@@ -96,7 +96,9 @@ def test_stl_files_are_imported_once(reg: Registry, ws: Workspace) -> None:
     assert [w["code"] for w in first.warn] == ["W_UNITS_ASSUMED"]
     assert first.summary.endswith("(units assumed)")
     imports = ws.index("imports").items()
-    assert len(imports) == 1 and imports[0][1]["file"] == "part.stl" and imports[0][1]["fmt"] == "stl-core"
+    reader = _reader_for(ws.root / "part.stl")  # WP-io's stl reader once its module was imported, else the core's
+    fmt = reader.fmt if reader is not None else "stl-core"
+    assert len(imports) == 1 and imports[0][1]["file"] == "part.stl" and imports[0][1]["fmt"] == fmt
     again = call("measure.fakebox", model="part.stl", cache=False)
     assert [w["code"] for w in again.warn] == ["W_UNITS_ASSUMED"]  # replayed from the imports index
     (ws.root / "cadforai.json").write_text(json.dumps({"settings": {"unitless_files": "cm"}}), encoding="utf-8")
@@ -104,7 +106,9 @@ def test_stl_files_are_imported_once(reg: Registry, ws: Workspace) -> None:
     assert scaled.data == {"x_mm": 40, "tris": 12} and "read as cm" in scaled.warn[0]["msg"]
     with guards.collect_warnings() as warned:
         loaded = ws.load("part.stl")  # without a Ctx the replayed warning goes to the kernel's warning sink
-    assert loaded.kind == "mesh" and all(n.startswith("part.f") for n in loaded.names.names())
+    assert loaded.kind == "mesh" and loaded.names.names()
+    if fmt == "stl-core":  # the core reader names faces by segmentation (WP-io's reader has its own naming)
+        assert all(n.startswith("part.f") for n in loaded.names.names())
     assert [w["code"] for w in warned] == ["W_UNITS_ASSUMED"]
 
 

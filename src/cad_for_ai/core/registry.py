@@ -143,11 +143,15 @@ class Description:
     schema: Mapping[str, Any]  # params_schema
 
     def text(self, *, schema: bool = False, examples: bool = False) -> str:
-        """The describe block of section 5.1 (CLI `describe` and MCP `cad_describe` print the same text)."""
+        """The describe block of section 5.1 (CLI `describe` and MCP `cad_describe` print the same text).
+
+        The type column is as wide as the widest type up to DESCRIBE_TYPE_WIDTH characters (a longer type overflows
+        its own row only); example lines quote values for POSIX shells and PowerShell (_cli_word); the validated line
+        names the first test and how many more there are; --schema appends the parameters' JSON Schema."""
         lines = [f"{self.name}@{self.version} {self.stability} - {self.summary}"]
         if self.params:
             w_name = max(len(p.name) for p in self.params)
-            w_type = max(len(p.type) for p in self.params)
+            w_type = min(DESCRIBE_TYPE_WIDTH, max(len(p.type) for p in self.params))
             for p in self.params:
                 default = "" if p.required else f"= {_default_text(p.default)}"
                 row = f"  {p.name.ljust(w_name)}  {p.type.ljust(w_type)}"
@@ -170,19 +174,33 @@ class Description:
         lines += tail
         shown = self.examples if examples else self.examples[:1]
         for ex in shown:
-            args = " ".join(f"{k}={_cli_value(v)}" for k, v in ex.params.items())
+            args = " ".join(_cli_word(k, v) for k, v in ex.params.items())
             line = f"example  cadforai {self.name} {args}".rstrip()
             if ex.expect:
                 path, (value, _) = next(iter(ex.expect.items()))
                 line += f"   -> {path} {value:g}" if isinstance(value, (int, float)) else f"   -> {path} {value}"
             lines.append(line)
         if self.validated_by:
-            lines.append(
-                "validated " + " ".join(self.validated_by[:3]) + (" ..." if len(self.validated_by) > 3 else "")
-            )
+            more = len(self.validated_by) - 1
+            lines.append("validated " + self.validated_by[0] + (f" (+{more} more)" if more else ""))
         if schema:
-            lines.append("schema   " + json.dumps(self.schema, separators=(",", ":"), sort_keys=False))
+            lines.append("schema   " + json.dumps(plain_json(self.schema), separators=(",", ":"), sort_keys=False))
         return "\n".join(lines)
+
+
+# Widest type column of describe rows: a longer type (a long union) overflows its own row instead of padding every
+# row of the table (section 9 budget: describe <= 350 tokens).
+DESCRIBE_TYPE_WIDTH = 24
+
+
+def plain_json(value: Any) -> Any:
+    """A JSON-serialisable copy of a frozen structure: read-only mappings (MappingProxyType) to dicts and tuples to
+    lists, recursively (op schemas are frozen; json.dumps cannot encode a mappingproxy)."""
+    if isinstance(value, Mapping):
+        return {str(k): plain_json(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [plain_json(v) for v in value]
+    return value
 
 
 def _default_text(value: Any) -> str:
@@ -197,10 +215,42 @@ def _default_text(value: Any) -> str:
 
 
 def _cli_value(value: Any) -> str:
+    """The value of one example k=v as the CLI parses it (section 5.1: JSON when it parses, else a string): plain
+    strings as they are; strings that would parse as JSON (numbers, true, null, lists), or that hold quotes,
+    newlines or other control characters, as JSON strings; everything else as compact JSON. ASCII only, and no
+    single quote (escaped as \\u0027), so the word can be single-quoted for a shell (_cli_word)."""
     if isinstance(value, str):
-        plain = value.isascii() and all(c not in value for c in " ,()[]|\"'")
-        return value if plain else json.dumps(value)  # json.dumps escapes non-ASCII: describe output stays ASCII
-    return json.dumps(value, separators=(",", ":"), default=str)
+        plain = value.isascii() and value.isprintable() and not any(c in value for c in "\"'")
+        if value and plain and not _parses_as_json(value):
+            return value
+        text = json.dumps(value, ensure_ascii=True)  # json.dumps escapes newlines and non-ASCII
+    else:
+        text = json.dumps(value, separators=(",", ":"), default=str, ensure_ascii=True)
+    return text.replace("'", "\\u0027")  # a quote can only stand inside a JSON string here
+
+
+def _parses_as_json(text: str) -> bool:
+    try:
+        json.loads(text)
+    except ValueError:
+        return False
+    return True
+
+
+# Characters a k=v word may hold unquoted in bash, zsh and PowerShell (no globbing, brace or tilde expansion,
+# variables, script blocks, array commas, comments or redirections).
+_SHELL_SAFE = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-.:/=@+%^")
+
+
+def _cli_word(key: str, value: Any) -> str:
+    """One `k=v` word of an example command line that survives a paste into bash, zsh and PowerShell: bare when every
+    character is safe, else single-quoted as a whole ('zones=["bodies()"]', 'source="a\\nb"'): single quotes keep
+    the text literal in POSIX shells and PowerShell, and the CLI decodes the JSON value (newlines included). A
+    value with a single quote of its own is written with the JSON escape \\u0027, so no quote needs escaping.
+    Windows PowerShell 5.1 drops double quotes inside arguments of native programs: there, values holding JSON
+    strings go through `--json -` (the documented way around PowerShell and cmd quoting)."""
+    word = f"{key}={_cli_value(value)}"
+    return word if all(c in _SHELL_SAFE for c in word) else f"'{word}'"
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -507,6 +557,11 @@ class Registry:
 
         try:
             module = sys.modules.get(name)
+            if module is not None and getattr(getattr(module, "__spec__", None), "_initializing", False) is True:
+                # Another thread is still executing the module (its @op decorators have not all run): import_module
+                # waits on the module's import lock until that import ends. The thread importing it gets the
+                # partial module back at once (the lock is re-entrant), as a plain import would.
+                module = importlib.import_module(name)
             stat = _module_stat(module) if module is not None else None
             if module is not None and name in self._imported and self._imported[name] != stat:
                 module = importlib.reload(module)

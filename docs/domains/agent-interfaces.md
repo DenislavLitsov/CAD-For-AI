@@ -33,7 +33,9 @@ cad_session(workspace=None, defaults=None, expose=None)
   the first response (`meta.workspace`) and by `cad_session`.
 - Safety: stdout is protected; file refs stay in the workspace and `allow_roots`. streamable-http binds 127.0.0.1,
   keeps `cad_session` there, and without `--allow-scripts` / `--allow-plugins` refuses `model.script` and pipelines
-  with `plugins:` (`E_SCRIPTS_DISABLED`) and skips workspace plugins. Pipelines in a call never add plugin files.
+  with `plugins:` (`E_SCRIPTS_DISABLED`) and skips workspace plugins: the process runs with
+  `CADFORAI_ALLOW_SCRIPTS=0` and `CADFORAI_ALLOW_PLUGINS=0`, so nested calls and pool workers follow. Pipelines in a
+  call never add plugin files.
 
 ```text
 {"mcpServers":{"cad-for-ai":{"command":"cadforai","args":["serve","mcp"],"env":{"CADFORAI_WORKSPACE":"/path/to/project"}}}}
@@ -49,7 +51,8 @@ cadforai daemon start|stop|status [--idle-s S] [--ws DIR]
 
 The daemon's random authkey lives in `<state dir>/daemons/<hash16>.json` (owner-only, not in the workspace). It
 serves `cadforai <op>` calls of its workspace warm (`CADFORAI_DAEMON=off` disables that); clients of another version
-ignore it; it exits after 30 idle minutes or on `daemon stop`.
+ignore it, and so do clients with `CADFORAI_ALLOW_PLUGINS=0` (it loaded the workspace's plugin files); it exits after
+30 idle minutes or on `daemon stop`.
 
 ## Views
 

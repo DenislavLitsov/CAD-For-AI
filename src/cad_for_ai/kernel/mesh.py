@@ -250,6 +250,26 @@ def _tri_geometry(verts: np.ndarray, tris: np.ndarray) -> tuple[np.ndarray, np.n
     return cr / safe[:, None], 0.5 * norm, (a + b + c) / 3.0
 
 
+def _piece_base(name: str) -> str:
+    """A face name without its ~k piece number."""
+    base, sep, k = name.rpartition("~")
+    return base if sep and k.isdigit() and not base.endswith("~") else name
+
+
+def _number_pieces(names: NameTable, bases: set[str], present: set[int]) -> NameTable:
+    """Rename the surviving labels of each base name held by several boolean operands: one survivor keeps the bare
+    name, several become base~1, base~2, ... in label order (the first operand's labels come first)."""
+    out = names.copy()
+    for base in sorted(bases):
+        labels = [i for i, n in names.items() if i in present and _piece_base(n) == base]
+        if len(labels) == 1:
+            out.add(base, labels)
+        else:
+            for k, label in enumerate(labels, start=1):
+                out.add(f"{base}~{k}", [label])
+    return out
+
+
 def _merge_materials(
     mats: list[Material], names: NameTable, other_mats: Sequence[Material], other_names: NameTable
 ) -> NameTable:
@@ -515,10 +535,12 @@ class MeshModel(Model):
         expect_bodies: int | None = None,
         ctx: Ctx | None = None,
     ) -> MeshModel:
-        """Boolean with labels merged (colliding ids remapped; a name present in both operands keeps one label
-        when its material agrees) and guards applied (kernel.guards.checked). cut subtracts every other operand
-        from this one. The result has this model's props (channels missing in an operand are zero) and no tags,
-        intents or meta (kernel.carry restores them)."""
+        """Boolean with labels merged (colliding ids remapped) and guards applied (kernel.guards.checked). A name
+        present in two operands names different faces (two primitive1.top), so each operand keeps its own label:
+        when faces of both survive, they become pieces name~1, name~2, ... (this model's first; 2.6: the bare name
+        selects every piece), else the survivor keeps the bare name. cut subtracts every other operand from this
+        one. The result has this model's props (channels missing in an operand are zero) and no tags, intents or
+        meta (kernel.carry restores them)."""
         _check_word(feature, "feature")
         ops = {
             "union": manifold3d.OpType.Add,
@@ -537,6 +559,7 @@ class MeshModel(Model):
         if not rest:
             raise CadError("E_PARAM_MISSING", "a boolean needs a second operand", "pass at least one other model")
         names = self.names.copy()
+        collided: set[str] = set()  # base names that several operands hold (numbered as pieces in the result)
         mats = list(self.materials)
         props = self.props
         own = self.arrays()[2]
@@ -560,12 +583,8 @@ class MeshModel(Model):
                     mapping[int(x)] = 0  # a label without a name stays unnamed
             for label, text in onames.items():
                 mat = onames.material(label)
-                if names.name(label) == text and names.material(label) == mat:
-                    continue  # the same entry in both tables
-                same = [i for i in names.ids(text) if names.name(i) == text and names.material(i) == mat]
-                if same:
-                    mapping[label] = same[0]
-                    continue
+                if names.ids(_piece_base(text)):
+                    collided.add(_piece_base(text))  # another operand has faces of this name: kept apart
                 new = label if names.name(label) is None else names.next_label()
                 names.add(text, [new], material=mat)
                 if new != label:
@@ -581,6 +600,9 @@ class MeshModel(Model):
         result = guards.checked(result, op=f"{feature}: boolean {op}", expect_bodies=expect_bodies, ctx=ctx)
         n_prop = result.num_prop()
         props = tuple(props[:n_prop]) + tuple(f"p{i}" for i in range(len(props), n_prop))
+        if collided:
+            present = {int(x) for x in np.unique(_face_ids(result.to_mesh64()))} - {0}
+            names = _number_pieces(names, collided, present)
         return self._derived(result, names, props=props, materials=tuple(mats), tags={}, intents=(), meta={})
 
     def transform(self, m4: np.ndarray) -> MeshModel:
@@ -687,13 +709,18 @@ class MeshModel(Model):
         points_mm: np.ndarray | None = None,
         ctx: Ctx | None = None,
     ) -> MeshModel:
-        """Convex hull of this model, `others` and extra points: labels are dropped by the kernel, so the result is
-        named "<feature>.surface" and W_NAMES_RESET is warned."""
+        """Convex hull of this model, `others` and extra points (any number of them: manifold3d's hull of fewer than
+        four points, or of coplanar points, is empty, so the points join the models' vertices in one hull_points);
+        labels are dropped by the kernel, so the result is named "<feature>.surface" and W_NAMES_RESET is warned."""
         _check_word(feature, "feature")
         parts = [self.manifold, *(o.manifold for o in others)]
         if points_mm is not None and len(points_mm):
-            parts.append(manifold3d.Manifold.hull_points(np.ascontiguousarray(np.asarray(points_mm, dtype=np.float64))))
-        result = manifold3d.Manifold.batch_hull(parts)
+            extra = np.asarray(points_mm, dtype=np.float64).reshape(-1, 3)
+            clouds = [np.asarray(m.to_mesh().vert_properties, dtype=np.float64)[:, :3] for m in parts]
+            cloud = np.ascontiguousarray(np.vstack([*clouds, extra]))
+            result = manifold3d.Manifold.hull_points(cloud)
+        else:
+            result = manifold3d.Manifold.batch_hull(parts)
         return self._reset(result, feature, "hull", ctx)
 
     def minkowski(self, other: MeshModel, *, feature: str, ctx: Ctx | None = None) -> MeshModel:

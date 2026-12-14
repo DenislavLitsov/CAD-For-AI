@@ -80,3 +80,16 @@ def test_size_guard() -> None:
     assert info.value.code == "E_TOO_LARGE" and info.value.param == "segments"
     n = info.value.retry["segments"]
     assert 3 <= n and 2 * (n + 1) * 4 <= 5_000_000
+
+
+def test_faces_are_named_by_edge_keys() -> None:
+    """Keyed entities name the surfaces they sweep, as part.revolve does: the ring profile r 10..20, z 0..5 with
+    its lines keyed bottom, out, top, in gives face[bottom] face[in] face[out] face[top]; face[out] is the r = 20
+    cylinder."""
+    profile, _ = fixture_model("mesh_profile", x_mm=10, y_mm=5, u0_mm=10, plane="xz")
+    keys = {"e0": "bottom", "e1": "out", "e2": "top", "e3": "in"}
+    keyed = profile.evolve(entities=[dict(e, key=keys[e["id"]]) for e in profile.entities])
+    model = call("mesh.revolve", profile=keyed, feature="rev").models["out"]
+    assert model.names.names() == ["rev.face[bottom]", "rev.face[in]", "rev.face[out]", "rev.face[top]"]
+    outer = model.face_props(model.names.ids("rev.face[out]")[0])
+    assert outer.type == "cyl" and outer.radius_mm == approx(20.0)

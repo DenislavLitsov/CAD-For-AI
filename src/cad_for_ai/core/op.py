@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import contextvars
 import hashlib
+import json
 import keyword
 import os
 import re
@@ -27,7 +28,9 @@ from cad_for_ai.core.errors import CadError
 __all__ = [
     "BUILTIN_MODEL_KINDS",
     "ENTITY_KINDS",
+    "FOLLOWED_PACKAGES",
     "NON_UNIT_METRICS",
+    "PRODUCES_ANY",
     "RESERVED_PARAMS",
     "Case",
     "Cost",
@@ -49,6 +52,9 @@ __all__ = [
 F = TypeVar("F", bound=Callable[..., Any])
 
 Kind = str  # a registered model kind (4.10.1): mesh surface pointcloud brep sketch flat asm toolpath
+# produces="any": the op returns a model of whatever kind it gets or is asked for (model.transform, model.convert),
+# and gets `feature` and `save_as` like any producing op (core issue fix-mesh/produces-same-kind).
+PRODUCES_ANY = "any"
 Cost = Literal["instant", "fast", "slow", "heavy"]  # default timeouts 10 / 60 / 600 / 3600 s
 Stability = Literal["planned", "experimental", "beta", "stable", "deprecated"]
 RESERVED_PARAMS = frozenset(
@@ -101,7 +107,10 @@ class Metric:
     """A returned metric: unit symbol (or "count" "bool" "str" "enum" "ref" "table" "path"), one-line doc, shape.
 
     priority 0 is always shown, 1 at normal detail, 2 only at detail=full; volatile metrics (timestamps, machine
-    facts) are excluded from golden files and byte-identity checks.
+    facts) are excluded from golden files and byte-identity checks. crosscheck (2.5 rule 5): None compares the
+    metric between the B-rep and its tessellation when the result declares a positive band for it; True compares
+    it always, exactly when its band is 0 (counts both kernels must agree on: genus, voids); False never (counts
+    that differ by nature: B-rep edges against triangle edges).
     """
 
     unit: str
@@ -109,6 +118,7 @@ class Metric:
     shape: Literal["scalar", "vec2", "vec3", "mat3", "list", "table", "map", "stats"] = "scalar"
     priority: int = 1
     volatile: bool = False
+    crosscheck: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -165,6 +175,16 @@ class OpSpec:
     # | "local" (scripts and tests outside a plugin) | "stub" (testing.stub_op)
     code_digest: str  # digest of the op's code (4.12): module + imported lib modules, or the composite file
     module: str  # import path for lazy loading
+
+    def __getattribute__(self, name: str) -> Any:
+        # @op stores a _LazyDigest: the digest is computed on first read (a cache key, the manifest), not at import
+        # time, so importing an op module stays within the import budget of 7.6 (core issues impl-io/C1, impl-fe/C1);
+        # the value then replaces it. Copies made from the fields or __dict__ carry the pending digest along.
+        value = object.__getattribute__(self, name)
+        if name == "code_digest" and type(value) is _LazyDigest:
+            value = value()
+            object.__setattr__(self, "code_digest", value)
+        return value
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -251,9 +271,19 @@ def _module_path(module: str) -> Path | None:
     return path if path.suffix == ".py" and path.exists() else None
 
 
+# First-party code an op runs besides its own module, followed by its code digest (4.12): the shared libraries, the
+# pipeline engine (design.*, check.regress, report.*) and model.script's sandbox (core issue impl-pipeline/PIPE-3).
+FOLLOWED_PACKAGES: tuple[str, ...] = ("cad_for_ai.lib", "cad_for_ai.pipeline", "cad_for_ai.script")
+
+
+def _followed(name: str) -> bool:
+    return any(name == p or name.startswith(p + ".") for p in FOLLOWED_PACKAGES)
+
+
 def _lib_module_path(name: str) -> Path | None:
+    """The source file of a followed first-party module (FOLLOWED_PACKAGES), else None."""
     parts = name.split(".")
-    if parts[:2] != ["cad_for_ai", "lib"] or len(parts) < 3:
+    if not _followed(name) or name == "cad_for_ai.lib" or len(parts) < 2:
         return None
     base = _PKG_ROOT.joinpath(*parts[1:])
     for candidate in (base.with_suffix(".py"), base / "__init__.py"):
@@ -262,11 +292,85 @@ def _lib_module_path(name: str) -> Path | None:
     return None
 
 
+_MEMO_VERSION = 3  # 2: FOLLOWED_PACKAGES (lib, pipeline, script); 3: modules named in string constants
+_PERSISTED: dict[str, Any] = {}  # {"path": the memo file, "loaded": bool, "new": {key text: names}}
+_PERSIST_LOCK = threading.Lock()
+
+
+def _memo_text(key: tuple[str, int, int]) -> str:
+    return f"{key[0]}|{key[1]}|{key[2]}"
+
+
+def _persisted_imports(key: tuple[str, int, int]) -> tuple[str, ...] | None:
+    """The lib imports of a source file as an earlier process found them (<cache dir>/lib-imports.json, keyed by
+    path, size and mtime_ns): warm processes do not parse lib sources again."""
+    with _PERSIST_LOCK:
+        if not _PERSISTED.get("loaded"):
+            _PERSISTED["loaded"] = True
+            _PERSISTED["new"] = {}
+            try:
+                from cad_for_ai.core.paths import cache_dir
+
+                _PERSISTED["path"] = cache_dir() / "lib-imports.json"
+                data = json.loads(_PERSISTED["path"].read_text(encoding="utf-8"))
+                entries = data.get("entries") if isinstance(data, dict) and data.get("v") == _MEMO_VERSION else None
+            except (OSError, ValueError, ImportError, NotImplementedError, AttributeError):
+                entries = None
+            for text, names in (entries or {}).items():
+                if isinstance(names, list) and all(isinstance(n, str) for n in names):
+                    _LIB_IMPORTS.setdefault(_split_memo(str(text)), tuple(names))
+        return _LIB_IMPORTS.get(key)
+
+
+def _split_memo(text: str) -> tuple[str, int, int]:
+    head, _, mtime = text.rpartition("|")
+    path, _, size = head.rpartition("|")
+    try:
+        return (path, int(size), int(mtime))
+    except ValueError:
+        return (text, -1, -1)
+
+
+def _persist_imports(key: tuple[str, int, int], names: tuple[str, ...]) -> None:
+    """Add one file's lib imports to <cache dir>/lib-imports.json (merged with what other processes wrote; entries
+    of files that changed or disappeared are dropped)."""
+    with _PERSIST_LOCK:
+        target = _PERSISTED.get("path")
+        if target is None:
+            return
+        try:
+            try:
+                data = json.loads(target.read_text(encoding="utf-8"))
+                entries = (
+                    dict(data.get("entries") or {}) if isinstance(data, dict) and data.get("v") == _MEMO_VERSION else {}
+                )
+            except (OSError, ValueError):
+                entries = {}
+            entries[_memo_text(key)] = list(names)
+            kept = {}
+            for text, value in entries.items():
+                path, size, mtime = _split_memo(str(text))
+                if _stat_key(Path(path)) == (path, size, mtime):
+                    kept[text] = value
+            target.parent.mkdir(parents=True, exist_ok=True)
+            tmp = target.with_name(f"{target.name}.{os.getpid()}.tmp")
+            tmp.write_text(json.dumps({"v": _MEMO_VERSION, "entries": kept}, sort_keys=True), encoding="utf-8")
+            os.replace(tmp, target)
+        except OSError:
+            return  # a read-only or busy cache directory only costs a parse in the next process
+
+
 def _lib_imports(path: Path) -> tuple[str, ...]:
-    """cad_for_ai.lib modules imported by a source file (AST scan, memoised by path, size and mtime_ns)."""
+    """Followed first-party modules (FOLLOWED_PACKAGES: cad_for_ai.lib, .pipeline, .script) imported by a source file
+    (AST scan, memoised by path, size and mtime_ns in this process and in <cache dir>/lib-imports.json across
+    processes)."""
     key = _stat_key(path)
     if key is not None and key in _LIB_IMPORTS:
         return _LIB_IMPORTS[key]
+    if key is not None:
+        found_before = _persisted_imports(key)
+        if found_before is not None:
+            return found_before
     import ast
 
     found: list[str] = []
@@ -277,18 +381,19 @@ def _lib_imports(path: Path) -> tuple[str, ...]:
     if tree is not None:
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
-                found += [a.name for a in node.names if a.name.startswith("cad_for_ai.lib.")]
-            elif (
-                isinstance(node, ast.ImportFrom)
-                and node.module
-                and node.level == 0
-                and node.module.startswith("cad_for_ai.lib")
-            ):
-                found.append(node.module)
-                found += [f"{node.module}.{a.name}" for a in node.names]
+                found += [a.name for a in node.names if _followed(a.name)]
+            elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+                if _followed(node.module):
+                    found.append(node.module)
+                    found += [f"{node.module}.{a.name}" for a in node.names]
+                elif node.module == "cad_for_ai":  # from cad_for_ai import script
+                    found += [f"cad_for_ai.{a.name}" for a in node.names if _followed(f"cad_for_ai.{a.name}")]
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str) and _followed(node.value):
+                found.append(node.value)  # a module run by name: python -m cad_for_ai.pipeline.script_worker
     result = tuple(sorted({name for name in found if _lib_module_path(name) is not None}))
     if key is not None:
         _LIB_IMPORTS[key] = result
+        _persist_imports(key, result)
     return result
 
 
@@ -317,10 +422,21 @@ def _tree_digest(dirs: Sequence[str]) -> str:
     return cached
 
 
+class _LazyDigest:
+    """code_digest(module, origin, func=func), computed when OpSpec.code_digest is first read."""
+
+    def __init__(self, module: str, origin: str, func: Callable[..., Any] | None) -> None:
+        self.module, self.origin, self.func = module, origin, func
+
+    def __call__(self) -> str:
+        return code_digest(self.module, self.origin, func=self.func)
+
+
 def code_digest(module: str, origin: str, *, func: Callable[..., Any] | None = None) -> str:
-    """The code digest of an op (section 4.12). Built-in: its module source and every cad_for_ai.lib module it
-    imports (transitively within lib/), plus core/ and kernel/ in a source or editable checkout. A file plugin:
-    the file's sha256. A distribution plugin: its origin with the module source. Composite ops bring their own."""
+    """The code digest of an op (section 4.12). Built-in: its module source and every first-party module of
+    FOLLOWED_PACKAGES (cad_for_ai.lib, cad_for_ai.pipeline, cad_for_ai.script) it imports, transitively, plus core/ and
+    kernel/ in a source or editable checkout. A file plugin: the file's sha256. A distribution plugin: its origin
+    with the module source. Composite ops bring their own."""
     path = _module_path(module)
     h = hashlib.sha256()
     if path is None:
@@ -381,7 +497,9 @@ def _domain_for(name: str, declared: str | None, problems: list[str]) -> str:
     ns = name.split(".")[0]
     if declared is not None:
         if declared not in domains:
-            problems.append(f"domain {declared!r} is not a taxonomy domain (section 2.1)")
+            problems.append(
+                f"domain {declared!r} is not a taxonomy domain (cad_for_ai.core.taxonomy.TAXONOMY lists them)"
+            )
         return declared
     if ns == "x":
         return taxonomy.PLUGIN_DOMAIN
@@ -542,8 +660,8 @@ def build_spec(
     for kind in accepts:
         if kind not in known:
             problems.append(f"accepts: {kind!r} is not a registered model kind")
-    if produces is not None and produces not in known:
-        problems.append(f"produces: {produces!r} is not a registered model kind")
+    if produces is not None and produces != PRODUCES_ANY and produces not in known:
+        problems.append(f"produces: {produces!r} is not a registered model kind (or 'any')")
     valid_ref_kinds = known | set(ENTITY_KINDS) | set(REF_SPECIAL_KINDS)
     for p in analysis.params:
         for ref in p.node.refs():
@@ -612,7 +730,7 @@ def build_spec(
         exclusive=tuple(groups),
         domain=domain_,
         origin=origin_,
-        code_digest=digest or code_digest(mod, origin_, func=func),
+        code_digest=digest or _LazyDigest(mod, origin_, func),  # type: ignore[arg-type]
         module=mod,
     )
     example_problems: list[str] = []

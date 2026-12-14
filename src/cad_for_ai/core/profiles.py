@@ -352,6 +352,10 @@ PROCESS_KEYS: dict[str, tuple[str, str, dict[str, tuple[str, ...]]]] = {
             ),
             "sla": ("bed_mm", "layer_mm", "min_wall_mm", "min_drain_hole_mm", *FIT_KEYS),
             "sls": ("bed_mm", "layer_mm", "min_wall_mm", "min_escape_hole_mm", "min_clearance_mm", *FIT_KEYS),
+            # powder-bed fusion of polymers with fusing agents (MJF) and of metals (DMLS, SLM): reserved check.mjf
+            # and check.dmls (2.1) read these; a metal printer also states its self-supporting overhang
+            "mjf": ("bed_mm", "layer_mm", "min_wall_mm", "min_escape_hole_mm", "min_clearance_mm", *FIT_KEYS),
+            "dmls": ("bed_mm", "layer_mm", "min_wall_mm", "min_escape_hole_mm", "overhang_deg", *FIT_KEYS),
         },
     )
 }
@@ -360,7 +364,7 @@ BUILTIN_KINDS: dict[str, tuple[dict[str, str], dict[str, str], str]] = {
     "printer": (
         {},
         {
-            "process": "enum:fdm|sla|sls",
+            "process": "enum:fdm|sla|sls|mjf|dmls",
             "bed_mm": "mm[3]",
             "nozzle_mm": "mm",
             "filament_mm": "mm",
@@ -385,7 +389,7 @@ BUILTIN_KINDS: dict[str, tuple[dict[str, str], dict[str, str], str]] = {
             "pixel_um": "um",
             **dict.fromkeys(FIT_KEYS, "mm"),
         },
-        "3D printer: process fdm|sla|sls, build volume, layers, lines, walls, infill, rules and fit clearances",
+        "3D printer: process fdm|sla|sls|mjf|dmls, build volume, layers, lines, walls, infill, rules, fits",
     ),
     "material": (
         {"density_g_cm3": "g_cm3"},

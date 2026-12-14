@@ -242,7 +242,7 @@ def test_ctx_submit_is_for_runs_in_main_ops(reg: Registry, ws: Workspace, pool: 
     assert env.error.code == "E_INTERNAL" and "runs_in='main'" in env.error.msg
     assert pool.submitted == []
     detached = Ctx(op="calc.x")
-    with pytest.raises(NotImplementedError, match="M3"):
+    with pytest.raises(NotImplementedError, match="process pool"):
         detached.submit("x.fakepool.heavy")
 
 

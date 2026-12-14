@@ -35,7 +35,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 
-from cad_for_ai.core.errors import CadError, register_finding
+from cad_for_ai.core.errors import CadError, register_error, register_finding
 from cad_for_ai.core.types import Vec3
 from cad_for_ai.kernel.model import (
     EdgeProps,
@@ -52,12 +52,28 @@ if TYPE_CHECKING:
     from cad_for_ai.core.result import Finding
     from cad_for_ai.kernel.mesh import MeshModel
 
-__all__ = ["BrepModel", "FaceOrigin", "RoleFn", "SheetParams", "unwrap_shape"]
+__all__ = [
+    "BrepModel",
+    "FaceOrigin",
+    "RoleFn",
+    "SheetParams",
+    "edge_polyline",
+    "face_centroid",
+    "face_props",
+    "unwrap_shape",
+]
 
 # Finding codes of BrepModel.check() (domain "solid", B-rep specific names so they never clash with check.solid).
 register_finding("SOLID_BREP_INVALID", unit="count", doc="BRepCheck_Analyzer reports an invalid B-rep sub-shape")
 register_finding("SOLID_BREP_SELF_INTERSECTION", unit="count", doc="the B-rep intersects itself")
 register_finding("SOLID_BREP_SMALL_EDGE", unit="count", doc="a B-rep edge is shorter than its tolerance")
+register_finding("SOLID_BREP_INSIDE_OUT", unit="count", doc="a B-rep solid's faces point inwards (negative volume)")
+register_error(
+    "W_BREP_REORIENTED",
+    exit=0,
+    fix="check the source of the shape; the geometry is unchanged",
+    doc="an inside-out B-rep solid (faces pointing inwards) was turned outward (BrepModel.outward)",
+)
 
 _FIX_SHAPE = "pass a TopoDS_Shape, a build123d or CadQuery shape, or a CadQuery Workplane"
 _ROUND = 6  # centroid rounding (mm) for ~k and ~~k numbering
@@ -144,6 +160,48 @@ def unwrap_shape(shape: Any) -> Any:
     if out.IsNull():
         raise CadError("E_GEOM_EMPTY", "the B-rep shape is null", "check the operation that produced it")
     return out
+
+
+def _inside_out(solid: Any) -> bool:
+    """True when a closed solid's faces point inwards: the point at infinity classifies as inside (the test
+    BRepLib::OrientClosedSolid uses); such a solid has a negative volume."""
+    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+    from OCP.TopAbs import TopAbs_IN
+
+    try:
+        classifier = BRepClass3d_SolidClassifier(solid)
+        classifier.PerformInfinitePoint(1e-7)
+        return bool(classifier.State() == TopAbs_IN)
+    except Exception:  # noqa: BLE001 - an unclassifiable (open, invalid) solid is left to check()
+        return False
+
+
+def _outward(shape: Any) -> tuple[Any, int]:
+    """(the shape with its inside-out solids reversed, how many were): a solid, or the solids among a compound's
+    direct children. Other shapes are returned as they are (check() reports deeper ones)."""
+    from OCP.BRep import BRep_Builder
+    from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_SOLID
+    from OCP.TopoDS import TopoDS_Compound, TopoDS_Iterator
+
+    kind = shape.ShapeType()
+    if kind == TopAbs_SOLID:
+        return (shape.Reversed(), 1) if _inside_out(shape) else (shape, 0)
+    if kind != TopAbs_COMPOUND:
+        return shape, 0
+    children = []
+    it = TopoDS_Iterator(shape)
+    while it.More():
+        children.append(it.Value())
+        it.Next()
+    flipped = [c.ShapeType() == TopAbs_SOLID and _inside_out(c) for c in children]
+    if not any(flipped):
+        return shape, 0
+    builder = BRep_Builder()
+    out = TopoDS_Compound()
+    builder.MakeCompound(out)
+    for child, flip in zip(children, flipped):
+        builder.Add(out, child.Reversed() if flip else child)
+    return out, sum(flipped)
 
 
 def _imap(shape: Any, kind: Any) -> Any:
@@ -862,6 +920,86 @@ class BrepModel(Model):
         """TopoDS_Vertices in vertex-id order."""
         return list(self._topo().vertices)
 
+    # --- orientation (core issue fix-measure-a/C3) ------------------------------------------------------------------
+
+    def inside_out(self) -> list[int]:
+        """Body ids (TopExp order of the solids of `shape`) of the solids whose faces point inwards: their volume
+        integrates negative. Such a model is not a valid solid (check() reports SOLID_BREP_INSIDE_OUT; MeshModel
+        rejects inside-out meshes); measuring ops report it invalid, outward() repairs it."""
+        from OCP.TopAbs import TopAbs_SOLID
+
+        solids = _imap(self.shape, TopAbs_SOLID)
+        return [k - 1 for k in range(1, solids.Extent() + 1) if _inside_out(solids.FindKey(k))]
+
+    def outward(self, *, ctx: Ctx | None = None) -> BrepModel:
+        """This model with its inside-out solids turned outward (a solid, or the solids among a compound's direct
+        children), names, tags and intents kept (the faces are the same, reversed), W_BREP_REORIENTED when any was;
+        self when none was."""
+        fixed, count = _outward(self.shape)
+        if not count:
+            return self
+        from cad_for_ai.kernel.guards import warn
+
+        warn(
+            "W_BREP_REORIENTED",
+            f"{count} inside-out solid(s) turned outward (their faces pointed inwards)",
+            ctx=ctx,
+            count=count,
+        )
+        return self.evolve(shape=fixed)  # type: ignore[return-value]
+
+    # --- adjacency and shape -> id lookups (public; core issues fix-measure-b/mb-2, impl-part/C2) ------------------
+
+    def face_id(self, face: Any) -> int:
+        """The face id of a TopoDS_Face (or build123d Face) of this model's shape (IsSame), -1 when it is none of
+        them: name the faces an algorithm returns."""
+        return self._topo().face_id(unwrap_shape(face))
+
+    def edge_id(self, edge: Any) -> int:
+        """The edge id of a TopoDS_Edge of this model's shape, -1 when it is none of them (or degenerate)."""
+        return self._topo().edge_id(unwrap_shape(edge))
+
+    def vertex_id(self, vertex: Any) -> int:
+        """The vertex id of a TopoDS_Vertex of this model's shape, -1 when it is none of them."""
+        return self._topo().vertex_id(unwrap_shape(vertex))
+
+    def edge_faces(self, i: int) -> list[int]:
+        """The ids of the faces edge i bounds (two for a manifold edge, one for a free edge or a seam's face)."""
+        faces = self._topo().edge_faces
+        if not 0 <= int(i) < len(faces):
+            raise CadError("E_REF_NOT_FOUND", f"edge {i} does not exist ({len(faces)} edges)", "use model.edges")
+        return list(faces[int(i)])
+
+    def vertex_faces(self, i: int) -> list[int]:
+        """The ids of the faces meeting at vertex i (sorted, unique)."""
+        faces = self._topo().vertex_adjacency()[0]
+        if not 0 <= int(i) < len(faces):
+            raise CadError("E_REF_NOT_FOUND", f"vertex {i} does not exist ({len(faces)} vertices)", "use model.edges")
+        return list(faces[int(i)])
+
+    def vertex_edges(self, i: int) -> list[int]:
+        """The ids of the non-degenerate edges ending at vertex i (sorted, unique)."""
+        edges = self._topo().vertex_adjacency()[1]
+        if not 0 <= int(i) < len(edges):
+            raise CadError("E_REF_NOT_FOUND", f"vertex {i} does not exist ({len(edges)} vertices)", "use model.edges")
+        return list(edges[int(i)])
+
+    def solid_faces(self) -> list[list[int]]:
+        """The face ids of each body of `shape`, in TopExp order of its solids (of its shells when it has no solid,
+        as sheets and open shells): bodies are numbered like the `body` selector's on non-sheet models."""
+        from OCP.TopAbs import TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID
+
+        bodies = _imap(self.shape, TopAbs_SOLID)
+        if bodies.Extent() == 0:
+            bodies = _imap(self.shape, TopAbs_SHELL)
+        topo = self._topo()
+        out = []
+        for k in range(1, bodies.Extent() + 1):
+            fmap = _imap(bodies.FindKey(k), TopAbs_FACE)
+            ids = {topo.face_id(fmap.FindKey(j)) for j in range(1, fmap.Extent() + 1)}
+            out.append(sorted(ids - {-1}))
+        return out
+
     def b3d(self) -> Any:
         """The build123d wrapper of `shape` (imports build123d)."""
         from build123d import Shape
@@ -1133,6 +1271,21 @@ class BrepModel(Model):
                 findings.append(
                     Finding(code="SOLID_BREP_INVALID", sev="fail", size=1, hint="invalid shape: heal it with part.heal")
                 )
+        from OCP.TopAbs import TopAbs_SOLID
+        from OCP.TopExp import TopExp_Explorer
+
+        explorer = TopExp_Explorer(shape, TopAbs_SOLID)
+        while explorer.More():
+            if _inside_out(explorer.Current()):
+                findings.append(
+                    Finding(
+                        code="SOLID_BREP_INSIDE_OUT",
+                        sev="fail",
+                        size=1,
+                        hint="the solid's faces point inwards: BrepModel.outward() turns it outward",
+                    )
+                )
+            explorer.Next()
         ana = BOPAlgo_ArgumentAnalyzer()
         ana.SetShape1(shape)
         ana.SelfInterMode = True
@@ -1264,6 +1417,24 @@ def _numbered(base: Mapping[int, Name], faces: Sequence[Any]) -> dict[int, str]:
         for k, i in enumerate(ids, 1):
             out[i] = str(Name(nm.feature, nm.role, nm.key, k))
     return out
+
+
+def face_props(face: Any) -> FaceProps:
+    """The properties (type, area, centroid, normal, radius, axis) of a loose face, one that belongs to no model yet
+    (roles assigned while an algorithm's result is named); id -1, no name."""
+    return _face_props(unwrap_shape(face), -1, None)
+
+
+def face_centroid(face: Any) -> np.ndarray:
+    """The area centroid of a face (BRepGProp), shape (3,)."""
+    return _face_centroid(unwrap_shape(face))
+
+
+def edge_polyline(edge: Any, sagitta_mm: float = 0.01, max_step_deg: float = 5.0) -> np.ndarray:
+    """Points (k, 3) along an edge in its parameter direction: lines by their ends, circles in equal steps (sagitta <=
+    sagitta_mm, at most max_step_deg), other curves by GCPnts_QuasiUniformDeflection; a closed edge ends where it
+    starts."""
+    return _edge_polyline(unwrap_shape(edge), sagitta_mm, max_step_deg)
 
 
 def _face_centroid(face: Any) -> np.ndarray:

@@ -196,10 +196,17 @@ class ToolAdapter:
                 return {**dict(entry), "exit": returncode}
         return None
 
-    def normalize(self, name: str, content: bytes) -> bytes:
+    def normalize(self, name: str, content: bytes) -> bytes | None:
         """An output file's bytes with volatile parts (timestamps, temp paths) removed before determinism hashing;
-        the base class keeps them unchanged."""
+        None leaves the output out of the comparison (a log only some runs write). The base class keeps the bytes
+        unchanged."""
         return content
+
+    def cached_version(self, exe: Path) -> str:
+        """The program's version without starting it when that is costly (doctor, cache keys): adapters whose
+        version() needs a probe run (slicers) return what an earlier probe found, else "unknown"; the base class
+        calls version()."""
+        return self.version(exe)
 
     def private_dir(self, workdir: Path) -> Path:
         """An isolated config/data directory inside the workdir (slicers pass it with --datadir)."""
@@ -417,13 +424,14 @@ def run_tool(
     if len(runs) >= 2:
         digests: list[dict[str, str]] = []
         for run in runs:
-            digests.append(
-                {
-                    name: hashlib.sha256(adapter.normalize(name, path.read_bytes())).hexdigest()
-                    for name, path in run.outputs.items()
-                    if path.is_file()
-                }
-            )
+            found: dict[str, str] = {}
+            for name, path in run.outputs.items():
+                if not path.is_file():
+                    continue
+                content = adapter.normalize(name, path.read_bytes())
+                if content is not None:  # None: the adapter leaves this output out of the comparison
+                    found[name] = hashlib.sha256(content).hexdigest()
+            digests.append(found)
         names = sorted(set().union(*digests))
         differing = [n for n in names if len({d.get(n) for d in digests}) > 1]
         deterministic = not differing
@@ -488,7 +496,7 @@ def describe_tools(settings: Settings | None = None) -> list[dict[str, Any]]:
         try:
             adapter = cls()
             exe = adapter.find(settings)
-            version = adapter.version(exe) if exe is not None else None
+            version = adapter.cached_version(exe) if exe is not None else None
         except Exception as exc:  # noqa: BLE001 - one broken adapter must not hide the others
             rows.append({"name": name, "found": False, "path": None, "version": None, "error": str(exc)[:120]})
             continue

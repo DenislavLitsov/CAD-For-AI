@@ -41,7 +41,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.errors import REF_SYNTAX_FIX, CadError
 
 if TYPE_CHECKING:
     from cad_for_ai.core.ctx import Ctx
@@ -734,7 +734,7 @@ class _Resolver:
             return self.axis(t, depth)
         if kind == "plane":
             return self.plane(t, depth)
-        raise CadError("E_REF_SYNTAX", f"unknown selector term {kind!r}", "see section 4.9")
+        raise CadError("E_REF_SYNTAX", f"unknown selector term {kind!r}", REF_SYNTAX_FIX)
 
     def all(self) -> _Set:
         m = self.model
@@ -767,6 +767,9 @@ class _Resolver:
             else:
                 ids = sorted(e.id for e in self.universe.entities("face") if _name_match(e.name, name))
             if not ids:
+                edges = self.stored_edges(name, t.k)
+                if edges:  # a free edge's own name (2.6: base.edge[e1], fl.edge[tip]), as edge names list it
+                    return _Set("edge", edges)
                 raise self.not_found("face", name)
             return _Set("face", ids)
         kind = "edge" if n == 2 else "vertex"
@@ -783,6 +786,18 @@ class _Resolver:
         if loose:
             return _Set(kind, loose)
         raise self.not_found(kind, text)
+
+    def stored_edges(self, name: str, k: int | None) -> list[int]:
+        """Edges whose own stored name (one operand, no "^": the free edges of sheet models) is `name`: the exact
+        name first, else every piece (~k) and copy (~~k) of it, or copy k when given."""
+        if not self.universe.supports("edge"):
+            return []
+        ents = [e for e in self.universe.entities("edge") if e.name and "^" not in e.name]
+        if k is None:
+            exact = [e.id for e in ents if e.name == name]
+            if exact:
+                return exact
+        return [e.id for e in ents if _eref_match(e.name or "", [name], False, k)]
 
     def entity_id(self, eid: str) -> _Set:
         ents = self.universe.entities("entity")
@@ -1029,7 +1044,7 @@ class _Resolver:
             return e.convex is True
         if name == "concave":
             return e.convex is False
-        raise CadError("E_REF_SYNTAX", f"unknown filter {name!r}", "see section 4.9")
+        raise CadError("E_REF_SYNTAX", f"unknown filter {name!r}", REF_SYNTAX_FIX)
 
     def late(self, ents: list[_Ent], f: FilterAst, tol: float, kind: str) -> list[_Ent]:
         if not ents:

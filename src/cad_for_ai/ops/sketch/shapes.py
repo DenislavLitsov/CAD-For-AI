@@ -70,7 +70,7 @@ def rect(
         plane: xy, yz, xz, plane:z=5 or <model>::plane(<face>) (origin: face centroid).
 
     Notes:
-        Extrusions name sides by entity id for now: e0 n, e1 e, e2 s, e3 w, e4..e7 ne nw se sw.
+        Edge keys n e s w (lines) and ne nw se sw (corner arcs) name extruded sides: side[n], side[ne] ...
     """
     cx, cy = float(center_mm[0]), float(center_mm[1])
     r = float(corner_r_mm)
@@ -233,7 +233,7 @@ def slot(
         plane: xy, yz, xz, plane:z=5 or <model>::plane(<face>) (origin: face centroid).
 
     Notes:
-        Extrusions name sides by entity id for now: e0 s0, e1 a0, e2 s1, e3 a1.
+        Edge keys s0 a0 s1 a1 (sides and end arcs) name extruded sides: side[s0], side[a0] ...
     """
     if length_mm < width_mm - 1e-12:
         raise CadError(

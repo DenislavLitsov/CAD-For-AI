@@ -9,7 +9,7 @@ kernels: brep
 parts, unfolds them to DXF-ready flats and recognises them in plain solids. Every op needs the `brep` dependency
 (signatures: `cadforai ops part`, `cadforai ops sheet`).
 
-## Names (section 2.6)
+## Names
 
 Faces are named `<feature>.<role>[<key>]`; `feature=` sets the feature id (default `<op short><n>`). Names come from
 the kernel's history, so they survive parameter changes; a face split in two becomes `name~1`, `name~2`, and a

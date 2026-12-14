@@ -222,8 +222,26 @@ def _coerce(spec: FixtureSpec, params: Mapping[str, Any]) -> dict[str, Any]:
         p = sig.parameters.get(key)
         default = p.default if p is not None and p.default is not inspect.Parameter.empty else None
         annotation = p.annotation if p is not None else inspect.Parameter.empty
-        out[key] = _coerce_value(key, value, default, _integer_param(annotation, default))
+        try:
+            out[key] = _coerce_value(key, value, default, _integer_param(annotation, default))
+        except CadError as err:
+            raise CadError(err.code, f"fixture {spec.name!r}: {err.msg}", err.fix) from None
+        if isinstance(out[key], str) and _numeric_param(annotation, default):
+            raise CadError(
+                "E_PARAM_TYPE",
+                f"fixture {spec.name!r}: {key} must be a number, not {value!r}",
+                "write fixture parameters as fixture:<name>:k=<number>,k=<number>",
+            )
     return out
+
+
+def _numeric_param(annotation: Any, default: Any) -> bool:
+    """True for parameters that take numbers (annotated float or int without str, or a numeric default)."""
+    if annotation is inspect.Parameter.empty:
+        return isinstance(default, (int, float)) and not isinstance(default, bool)
+    text = annotation if isinstance(annotation, str) else getattr(annotation, "__name__", str(annotation))
+    words = set(re.findall(r"[A-Za-z_]+", text))
+    return bool(words & {"int", "float"}) and "str" not in words
 
 
 def _integer_param(annotation: Any, default: Any) -> bool:
@@ -913,6 +931,32 @@ def _prism(kernel: str, n: int = 64, r_mm: float = 10, h_mm: float = 20) -> tupl
         labels += [1, 2, 3 + j, 3 + j]
     names = {1: "prism.bottom", 2: "prism.top", **{3 + j: f"prism.side[{j}]" for j in range(sides)}}
     return _mesh_model(verts, np.array(tris), np.array(labels), names), exact
+
+
+@fixture("asm_hinge", kernels=("asm",))
+def _asm_hinge(kernel: str, lid_mm: float = 4.0) -> tuple[Model, dict[str, float]]:
+    """A two-part assembly with materials and a revolute joint (mesh parts attached in memory): base, a 40 x 40 x 10
+    box (x, y from -20 to 20, z 0..10) of material:pla, and lid, a 40 x 40 x t box (t = lid_mm) placed on the base's
+    top (z 10..10 + t) of material:petg, hinged on the joint "hinge" about -y at the base's top back edge
+    (x = -20, z = 10), range 0..110 deg. V = 16000 + 1600 t, parts 2, lid com z = 10 + t / 2 at the home pose."""
+    _positive(lid_mm=lid_mm)
+    t = float(lid_mm)
+    from cad_for_ai.kernel.asm import AsmModel, Joint, PartRef
+
+    base = _mesh_model(*_box_arrays((-20.0, -20.0, 0.0), (20.0, 20.0, 10.0), 1), _box_names("base", 1))
+    lid = _mesh_model(*_box_arrays((-20.0, -20.0, 0.0), (20.0, 20.0, t), 1), _box_names("lid", 1))
+    place = np.eye(4)
+    place[2, 3] = 10.0
+    asm = AsmModel(
+        parts={
+            "base": PartRef(base.version_hash(), "base", "material:pla"),
+            "lid": PartRef(lid.version_hash(), "lid", "material:petg"),
+        },
+        placements={"lid": place},
+        joints=(Joint("hinge", "revolute", "base", "lid", (-20.0, 0.0, 10.0), (0.0, -1.0, 0.0), (0.0, 110.0)),),
+    ).with_parts({"base": base, "lid": lid})
+    exact = {"volume_mm3": 16000.0 + 1600.0 * t, "parts": 2.0, "lid_com_z_mm": 10.0 + t / 2}
+    return asm, exact
 
 
 @fixture("bracket", kernels=("brep",))

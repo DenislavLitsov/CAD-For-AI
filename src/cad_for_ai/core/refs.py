@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any, Literal
 
-from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.errors import REF_SYNTAX_FIX, CadError
 
 __all__ = [
     "FACE_TYPES",
@@ -179,11 +179,7 @@ _KV_KEY_RE = re.compile(r"[a-z][a-z0-9_]*")
 def _error(text: str, pos: int, what: str) -> CadError:
     col = pos + 1
     shown = text if len(text) <= 80 else text[:77] + "..."
-    err = CadError(
-        "E_REF_SYNTAX",
-        f"{what} at col {col} in {shown!r}",
-        "fix the reference at the reported column (grammar in section 4.9; quote selectors in YAML and shells)",
-    )
+    err = CadError("E_REF_SYNTAX", f"{what} at col {col} in {shown!r}", REF_SYNTAX_FIX)
     err.column = col  # type: ignore[attr-defined]
     return err
 
@@ -298,6 +294,10 @@ def _fixture_ref(full: str, s: str, base: int) -> ModelRefAst:
         value = s[pos:end]
         if not value or any(c.isspace() for c in value):
             raise _error(full, base + pos, f"expected a value for {key}")
+        if "=" in value:  # "x_mm=15:y_mm=5": the parameters are separated by ":" instead of ","
+            sep = max(value.rfind(":", 0, value.index("=")), value.rfind(";", 0, value.index("=")))
+            at = pos + (sep if sep >= 0 else value.index("="))
+            raise _error(full, base + at, "expected ',' between fixture parameters (fixture:<name>:k=v,k=v)")
         if key in params:
             raise _error(full, base + kmatch.start(), f"parameter {key} given twice")
         params[key] = value

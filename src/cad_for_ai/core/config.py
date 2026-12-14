@@ -13,11 +13,13 @@ the environment and the session layer.
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import copy
 import json
 import os
 import threading
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, fields
 from pathlib import Path
 from types import MappingProxyType
@@ -26,9 +28,18 @@ from typing import Any, Literal
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.types import Detail
 
-__all__ = ["ENV_VARS", "SETTINGS_KEYS", "Layer", "Settings", "config_schema", "effective", "load_settings"]
+__all__ = [
+    "ENV_VARS",
+    "SETTINGS_KEYS",
+    "Layer",
+    "Settings",
+    "config_schema",
+    "effective",
+    "load_settings",
+    "overlay",
+]
 
-Layer = Literal["package", "user", "workspace", "env", "session", "pipeline", "call"]
+Layer = Literal["package", "user", "workspace", "env", "overlay", "session", "pipeline", "call"]
 
 # Environment variables of layer 4.
 ENV_VARS: tuple[str, ...] = (
@@ -39,6 +50,7 @@ ENV_VARS: tuple[str, ...] = (
     "CADFORAI_PLUGIN_PATH",
     "CADFORAI_DAEMON",
     "CADFORAI_ALLOW_SCRIPTS",
+    "CADFORAI_ALLOW_PLUGINS",
 )
 
 
@@ -137,7 +149,11 @@ def config_schema() -> dict[str, Any]:
                 "type": "object",
                 "additionalProperties": {
                     "type": "object",
-                    "properties": {"exe": {"type": "string", "minLength": 1}},
+                    "properties": {
+                        "exe": {"type": "string", "minLength": 1},
+                        # arguments placed before the tool's own (a flatpak wrapper, a stand-in script in tests)
+                        "args": {"type": "array", "items": {"type": "string"}},
+                    },
                 },
             },
             "plugins": {
@@ -265,11 +281,12 @@ def _env_layer(env: Mapping[str, str]) -> tuple[dict[str, Any], int | None, tupl
                 problems.append(f"CADFORAI_DAEMON={raw!r}: expected auto, on or off")
             else:
                 settings["daemon"] = "on" if flag else "off"
-    raw = env.get("CADFORAI_ALLOW_SCRIPTS")
-    if raw is not None and raw.strip():
-        flag = _bool_env("CADFORAI_ALLOW_SCRIPTS", raw, problems)
-        if flag is not None:
-            settings["allow_scripts"] = flag
+    for var, key in (("CADFORAI_ALLOW_SCRIPTS", "allow_scripts"), ("CADFORAI_ALLOW_PLUGINS", "allow_plugins")):
+        raw = env.get(var)
+        if raw is not None and raw.strip():
+            flag = _bool_env(var, raw, problems)
+            if flag is not None:
+                settings[key] = flag
     if problems:
         raise CadError("E_SCHEMA_INVALID", "environment: " + "; ".join(problems), "fix or unset the variables")
     return settings, max_workers, plugin_path
@@ -323,6 +340,26 @@ def _settings_from(
 
 _MEMO: dict[tuple[Any, ...], Settings] = {}
 _MEMO_LOCK = threading.Lock()
+_OVERLAY: contextvars.ContextVar[tuple[Mapping[str, Any], ...]] = contextvars.ContextVar(
+    "cadforai_config_overlay", default=()
+)
+
+
+@contextlib.contextmanager
+def overlay(layer: Mapping[str, Any]) -> Iterator[None]:
+    """A config layer above the environment for the calls made inside the block (layer "overlay"): a config-1
+    document such as {"tools": {"orca": {"exe": "/usr/bin/python3", "args": ["stand_in.py"]}}}, validated like a
+    cadforai.json. Tests and regression cases use it (testing.case_context) to point a tool at a recorded stand-in
+    without writing the workspace's cadforai.json; blocks nest (the inner one wins)."""
+    from cad_for_ai.core.schemas import validate
+
+    doc = {"cadforai": 1, **dict(layer)}
+    validate(doc, config_schema(), code="E_SCHEMA_INVALID", source="config overlay")
+    token = _OVERLAY.set((*_OVERLAY.get(), doc))
+    try:
+        yield
+    finally:
+        _OVERLAY.reset(token)
 
 
 def load_settings(workspace: Path | None = None, *, session: Mapping[str, Any] | None = None) -> Settings:
@@ -344,7 +381,17 @@ def load_settings(workspace: Path | None = None, *, session: Mapping[str, Any] |
         session_key = json.dumps(dict(session or {}), sort_keys=True, default=repr)
     except (TypeError, ValueError):
         session_key = repr(sorted((session or {}).items()))
-    key = (str(user_path), _stat(user_path), str(ws_path), _stat(ws_path), tuple(sorted(env.items())), session_key)
+    layers = _OVERLAY.get()
+    overlay_key = json.dumps(list(layers), sort_keys=True, default=repr) if layers else ""
+    key = (
+        str(user_path),
+        _stat(user_path),
+        str(ws_path),
+        _stat(ws_path),
+        tuple(sorted(env.items())),
+        session_key,
+        overlay_key,
+    )
     with _MEMO_LOCK:
         found = _MEMO.get(key)
     if found is not None:
@@ -363,6 +410,8 @@ def load_settings(workspace: Path | None = None, *, session: Mapping[str, Any] |
         sources["max_workers"] = "env"
     if plugin_path is not None:
         sources["plugin_path"] = "env"
+    for layer in layers:
+        _merge(doc, layer, "overlay", sources)
     if session:
         _merge(doc, {"defaults": dict(session)}, "session", sources)
     settings = _settings_from(doc, sources, max_workers, plugin_path or ())

@@ -85,7 +85,10 @@ ENVELOPE_ROOTS: tuple[str, ...] = (
     "summary",
 )
 
-_FIX = "use only the operators, names and functions of section 4.14"
+_FIX = (
+    "use arithmetic, comparisons, and/or/not, in, the functions abs min max len round sum all any sqrt within sin "
+    "cos tan radians degrees exp log, pi, and the names of the call"
+)
 _ALLOWED_NODES: tuple[type, ...] = (
     ast.Expression,
     ast.BoolOp,

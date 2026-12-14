@@ -586,7 +586,7 @@ def check_spec(spec: OpSpec, *, plugin: str | None = None, root: Path | None = N
     ns = spec.name.split(".")[0]
     if spec.origin == "builtin":
         if ns == "x" or ns not in taxonomy.BY_NAMESPACE:
-            add("namespace", f"built-in ops use a namespace of section 2.1, not {ns!r}")
+            add("namespace", f"built-in ops use a namespace of the taxonomy (cadforai ops lists them), not {ns!r}")
     elif spec.origin != "stub":
         if ns != "x" and not planned:
             add(
@@ -956,7 +956,7 @@ def check_code_prefixes(module: str, plugin: str) -> list[Problem]:
                     "spec",
                     "code_namespace",
                     module,
-                    f"{code} is outside the plugin's codes: register {code[0]}_X_{up}_<NAME> (section 4.8)",
+                    f"{code} is outside the plugin's codes: register {code[0]}_X_{up}_<NAME>",
                 )
             )
     for code in sorted(FINDINGS):
@@ -966,7 +966,7 @@ def check_code_prefixes(module: str, plugin: str) -> list[Problem]:
                     "spec",
                     "code_namespace",
                     module,
-                    f"finding {code} is outside the plugin's codes: register X_{up}_<NAME> (section 4.8)",
+                    f"finding {code} is outside the plugin's codes: register X_{up}_<NAME>",
                 )
             )
     return out
@@ -1409,7 +1409,7 @@ def check_schema(spec: OpSpec) -> list[Problem]:
                     "schema",
                     "sig_line",
                     target,
-                    f"signature line is {estimate_tokens(sig)} tokens (section 9: <= {SIG_TOKENS})",
+                    f"signature line is {estimate_tokens(sig)} tokens (budget {SIG_TOKENS})",
                     "warn",
                 )
             )

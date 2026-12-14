@@ -40,12 +40,17 @@ _AXIS_PLANE = re.compile(r"^\s*plane:\s*([xyz])\s*=\s*([-+]?(?:\d+\.?\d*|\.\d+)(
 
 @dataclass(frozen=True)
 class Section2D:
-    """A planar section in plane coordinates: closed loops (outer CCW, holes CW), exact arcs from B-rep input, area."""
+    """A planar section in plane coordinates: closed loops (outer CCW, holes CW), exact arcs from B-rep input, area.
+
+    From B-rep input `faces` holds the section faces themselves (OCCT TopoDS_Face, in model space): curves other than
+    circles (the ellipse of a tilted cylinder, B-splines) are polylines in `loops`, so exact moments, perimeters and
+    widths integrate the faces (BRepGProp) instead of computing the section again (core issue fix-measure-a/C2)."""
 
     plane: tuple[Vec3, Vec3, Vec3]  # origin_mm, x_dir, normal
     loops: list[np.ndarray]  # closed polylines in plane coordinates; outer CCW, holes CW (first point not repeated)
     arcs: list[Mapping[str, Any]]  # exact arcs from B-rep input: {"loop", "span", "c", "r", "a0_deg", "a1_deg"}
     area_mm2: float
+    faces: tuple[Any, ...] = ()  # B-rep input: the exact section faces (TopoDS_Face); () for meshes
 
 
 def _frame(origin: Sequence[float], x_dir: Sequence[float], normal: Sequence[float]) -> tuple[Vec3, Vec3, Vec3]:
@@ -235,7 +240,7 @@ def _brep_section(model: Model, frame: tuple[Vec3, Vec3, Vec3]) -> Section2D:
             is_outer = wire.IsSame(outer)
             _add_loop(wire, face, frame, is_outer, loops, arcs)
             wex.Next()
-    return Section2D(plane=frame, loops=loops, arcs=arcs, area_mm2=area)
+    return Section2D(plane=frame, loops=loops, arcs=arcs, area_mm2=area, faces=tuple(faces))
 
 
 def _add_loop(

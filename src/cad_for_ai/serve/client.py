@@ -4,7 +4,9 @@ It finds the daemon file of the workspace the command would use (--ws, else CADF
 cwd), ignores it when the daemon's version differs from this cad_for_ai's or its process is gone, connects with the
 authkey, asks for the daemon ("busy" -> None: run in-process), then sends argv, cwd, the CADFORAI_* environment and,
 for `--json -`, the bytes of stdin (read only once the daemon has accepted the call). Returns (exit code, output
-line), or None to run in-process. Everything is imported inside the function (lazy-import rule of section 2.2).
+line), or None to run in-process. A client whose environment turns plugin files off (CADFORAI_ALLOW_PLUGINS=0) always
+runs in-process: the daemon loaded the workspace's plugin files when it warmed up. Everything is imported inside the
+function (lazy-import rule of section 2.2).
 """
 
 from __future__ import annotations
@@ -52,6 +54,10 @@ def forward(argv: list[str], *, cwd: str) -> tuple[int, str] | None:
 
     from cad_for_ai.serve import daemon
 
+    # plugins.loader.files_allowed() read without importing the loader (this path is the fast one): with plugin files
+    # off for this client, never use a daemon, which loaded the workspace's plugin files when it warmed up
+    if os.environ.get("CADFORAI_ALLOW_PLUGINS", "").strip().lower() in ("0", "false", "no", "off"):
+        return None
     try:
         root = workspace_of(argv, cwd)
     except Exception:  # noqa: BLE001 - discovery problems are reported by the in-process run

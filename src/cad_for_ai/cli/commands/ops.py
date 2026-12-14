@@ -87,16 +87,44 @@ def run(args: argparse.Namespace) -> int:
     entries = active().find(words, namespace=args.ns or "", planned=args.planned, limit=limit)
     if args.planned and not (words or args.ns or args.all):
         entries = [e for e in entries if e.stability == "planned"]
+    planned = [e.name for e in entries if e.stability == "planned"]
+    providers = _providers(planned) if planned else {}
     if args.format == "json":
-        rows: list[dict[str, Any]] = [
-            {"name": e.name, "sig": e.sig, "stability": e.stability, "available": e.available, "reason": e.reason}
-            for e in entries
-        ]
+        rows: list[dict[str, Any]] = []
+        for e in entries:
+            row: dict[str, Any] = {
+                "name": e.name,
+                "sig": e.sig,
+                "stability": e.stability,
+                "available": e.available,
+                "reason": e.reason,
+            }
+            if e.stability == "planned":
+                row["providers"] = providers[e.name]
+            rows.append(row)
         write_line(dumps_line(rows))
         return 0
     if not entries:
         write_line("no op matches; cadforai ops lists the namespaces, cadforai ops --planned the wanted ones")
         return 0
-    lines = [e.sig if e.available else f"{e.sig} (unavailable: {e.reason})" for e in entries]
+    lines = []
+    for e in entries:
+        line = e.sig if e.available else f"{e.sig} (unavailable: {e.reason})"
+        if providers.get(e.name):
+            line += " providers: " + "; ".join(providers[e.name][:2])
+        lines.append(line)
     write_line("\n".join(lines))
     return 0
+
+
+def _providers(names: list[str]) -> dict[str, list[str]]:
+    """Install hints of the known plugins implementing each reserved contract (section 7.4: the plugin index in its
+    load order, CADFORAI_PLUGIN_INDEX > the refreshed copy > the shipped snapshot); empty lists when the index
+    cannot be read."""
+    try:
+        from cad_for_ai.plugins import index
+
+        idx = index.load_index()
+        return {name: [str(h) for h in index.install_hints(name, idx)] for name in names}
+    except Exception:  # noqa: BLE001 - an unreadable index leaves the lines as they are
+        return {name: [] for name in names}

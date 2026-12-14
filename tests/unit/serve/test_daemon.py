@@ -119,7 +119,9 @@ def test_cli_process_forwards_with_cwd_and_stdin(ws: Any, running: dict[str, Any
 
 def test_wrong_authkey_and_other_version(ws: Any, running: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
     """A connection with a wrong authkey is refused (AuthenticationError) and the daemon goes on serving; a client
-    whose cad_for_ai version differs ignores the daemon (forward returns None, so the CLI runs in-process)."""
+    whose cad_for_ai version differs ignores the daemon (forward returns None, so the CLI runs in-process), and so
+    does a client with plugin files off (CADFORAI_ALLOW_PLUGINS=0: the daemon loaded the workspace's plugin files
+    when it warmed up)."""
     from multiprocessing import AuthenticationError
     from multiprocessing.connection import Client
 
@@ -132,6 +134,9 @@ def test_wrong_authkey_and_other_version(ws: Any, running: dict[str, Any], monke
         patched.setattr(daemon, "_version", lambda: "999.0.0")
         assert client.forward(["meta.units", "value=1 in"], cwd=root.as_posix()) is None
         assert daemon.status(root)["same_version"] is False
+    with monkeypatch.context() as patched:
+        patched.setenv("CADFORAI_ALLOW_PLUGINS", "0")
+        assert client.forward(["meta.units", "value=1 in"], cwd=root.as_posix()) is None
     assert _served(root) == 1
 
 

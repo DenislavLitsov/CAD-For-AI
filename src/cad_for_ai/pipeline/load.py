@@ -193,11 +193,23 @@ def check_var_names(pipeline: Any, names: Any, param: str) -> None:
 
 
 def load_plugins_of(ctx: Any, pipeline: Any) -> None:
-    """Load a pipeline's plugins: list (workspace-relative files) into this process."""
+    """Load a pipeline's plugins: list (workspace-relative files) into this process. Where plugin files are off
+    (settings.allow_plugins false, e.g. CADFORAI_ALLOW_PLUGINS=0 on an HTTP server) the list is refused with
+    E_SCRIPTS_DISABLED before any file is imported (the loader would skip the files, and their ops would then be
+    unknown)."""
     if not pipeline.plugins:
         return
-    from cad_for_ai.plugins.loader import load_plugins
+    from cad_for_ai.plugins.loader import files_allowed, load_plugins
 
+    if not files_allowed() or not bool(getattr(ctx.settings, "allow_plugins", True)):
+        listed = ", ".join(str(p) for p in pipeline.plugins)[:80]
+        raise CadError(
+            "E_SCRIPTS_DISABLED",
+            f"the pipeline lists plugins: ({listed}), but plugin files are off here (settings.allow_plugins)",
+            "drop plugins: from the pipeline, or allow plugin files (allow_plugins in cadforai.json; a server needs "
+            "--allow-plugins)",
+            param="pipeline",
+        )
     for rec in load_plugins(extra_paths=[str(ctx.workspace.path_in(p)) for p in pipeline.plugins]):
         if rec.status != "ok" and not rec.origin.startswith("dist:"):
             raise CadError(

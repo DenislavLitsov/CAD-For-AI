@@ -146,10 +146,16 @@ def parse_address(text: str) -> Any:
     return text
 
 
+# CallOptions fields that hold in-process objects (a callable, an Event): never sent to a worker or job.
+_LOCAL_OPTIONS = ("progress_hook", "cancel_event")
+
+
 def options_to_dict(opts: CallOptions) -> dict[str, Any]:
-    """The CallOptions fields as JSON values."""
+    """The CallOptions fields as JSON values (the in-process hooks are left out)."""
     out: dict[str, Any] = {}
     for f in dataclasses.fields(opts):
+        if f.name in _LOCAL_OPTIONS:
+            continue
         value = getattr(opts, f.name)
         if isinstance(value, PurePath):
             value = value.as_posix()
@@ -182,8 +188,11 @@ def options_from_dict(data: Mapping[str, Any], **overrides: Any) -> CallOptions:
 
 def task_context(opts: CallOptions | None = None) -> dict[str, Any]:
     """The caller's context a worker or job runner needs to run a call exactly as in-process: the cwd, the session
-    layer (workspace and defaults), the pipeline default layers and the file plugins loaded in this process."""
+    layer (workspace and defaults), the pipeline default layers, the file plugins loaded in this process and
+    whether file reads are confined to the workspace (core.workspace.confined(): an MCP server's calls, section 6;
+    core issue impl-agent/C1)."""
     from cad_for_ai.core import execute
+    from cad_for_ai.core.workspace import reads_confined
 
     workspace, defaults = execute.session_state()
     layers: Sequence[Any] = ()
@@ -205,17 +214,22 @@ def task_context(opts: CallOptions | None = None) -> dict[str, Any]:
         },
         "pipeline": [to_json_value(dict(layer), "pipeline") for layer in layers],
         "plugins": plugins,
+        "confined": bool(reads_confined()),
     }
 
 
 @contextlib.contextmanager
 def apply_context(context: Mapping[str, Any]) -> Iterator[None]:
-    """Run the block in a task context made by task_context(): cwd, session layer, pipeline layers, plugins."""
+    """Run the block in a task context made by task_context(): cwd, session layer, pipeline layers, plugins, and
+    the confinement of file reads (entered first, so plugin files and every ref of the task read confined)."""
     from cad_for_ai.core import execute
+    from cad_for_ai.core.workspace import confined
 
     old_cwd = os.getcwd()
     old_session = execute.session_state()
     with contextlib.ExitStack() as stack:
+        if context.get("confined"):
+            stack.enter_context(confined())
         cwd = context.get("cwd")
         if isinstance(cwd, str) and os.path.isdir(cwd):
             os.chdir(cwd)

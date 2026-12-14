@@ -12,7 +12,8 @@ A hit is verified before it is served: every recorded dependency digest is recom
 std tables, rule packs, quirks and tool data, input files, nested ops' code digests; files memoised by path + size +
 mtime_ns) and every output (stored model objects, produced files with their sha256) must still exist; any mismatch
 drops the entry. Dependency keys: "profile:<kind>:<id>", "table:<name>" and "<area>:<name>" (data files),
-"op:<name>@<version>" (nested ops), "file:<path>" (input files; workspace-relative POSIX or absolute) and
+"op:<name>@<version>" (nested ops), "file:<path>" (input files; workspace-relative POSIX or absolute; the digest
+ABSENT records a file that did not exist, so creating it later invalidates the entry: file_dep) and
 "tool_data:<tool>" (a ToolAdapter's data file given by path, core.tools). Any other key cannot be re-validated, so
 an entry recording one is never served. Output keys: "model:<hash>" and "file:<workspace-relative path>".
 
@@ -43,17 +44,20 @@ if TYPE_CHECKING:
     from cad_for_ai.core.workspace import Workspace
 
 __all__ = [
+    "ABSENT",
     "GEOMETRY_SETTINGS",
     "KEY_SETTINGS",
     "Cache",
     "Hit",
     "cache_key",
     "dep_digest",
+    "file_dep",
     "file_digest",
     "kernel_versions",
 ]
 
 GEOMETRY_SETTINGS: tuple[str, ...] = ("tess_tol_mm", "tess_angle_deg", "max_tris", "seed")
+ABSENT = "absent"  # the digest of a file dependency that did not exist (dep_digest gives it while it still does not)
 # Every setting the key covers: the geometry settings and the unit unitless input files are read in.
 KEY_SETTINGS: tuple[str, ...] = (*GEOMETRY_SETTINGS, "unitless_files")
 BUSY_TIMEOUT_MS = 5000
@@ -193,7 +197,8 @@ def cache_key(
 
 
 def dep_digest(key: str, workspace: Workspace | None = None) -> str | None:
-    """The current digest of a recorded dependency, or None when it no longer resolves (a hit is then dropped)."""
+    """The current digest of a recorded dependency, or None when it no longer resolves (a hit is then dropped); a
+    file that does not exist gives ABSENT (valid for a dependency recorded as missing, file_dep)."""
     kind, _, rest = key.partition(":")
     try:
         if kind == "op":
@@ -214,12 +219,23 @@ def dep_digest(key: str, workspace: Workspace | None = None) -> str | None:
             path = Path(rest)
             if not path.is_absolute() and workspace is not None:
                 path = workspace.root / rest
-            return file_digest(path) if path.is_file() else None
+            if path.is_file():
+                return file_digest(path)
+            return ABSENT if not path.exists() else None
         if kind == "tool_data":
             return _tool_data_digest(rest)
     except (CadError, OSError, ValueError, NotImplementedError):
         return None
     return None
+
+
+def file_dep(path: str | os.PathLike[str]) -> tuple[str, str]:
+    """The dependency record of a file an op read besides its inputs, or looked for and did not find: ("file:<absolute
+    POSIX path>", sha256 of its bytes, or ABSENT when no file is there). Recorded in ctx.deps (Ctx.file_dep), a cache
+    hit is served only while the file still has that digest, or is still missing."""
+    p = Path(os.path.abspath(os.fspath(path)))
+    key = "file:" + p.as_posix()
+    return key, (file_digest(p) if p.is_file() else ABSENT)
 
 
 def _tool_data_digest(name: str) -> str | None:

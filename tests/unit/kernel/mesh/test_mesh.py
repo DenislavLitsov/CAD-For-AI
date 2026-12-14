@@ -92,11 +92,16 @@ def test_colliding_label_ids_are_remapped() -> None:
     assert out.bodies() == 2
 
 
-def test_a_name_in_both_operands_keeps_one_label() -> None:
+def test_a_name_in_both_operands_becomes_pieces() -> None:
+    """2.6 one name per face (core issue fix-mesh/boolean-merges-same-names): the box and its copy moved by 5 in x
+    both name their faces box.*; faces of both that survive the union become pieces ~1 (this model's) and ~2, a
+    face of one operand only (side[+x] of the copy, side[-x] of the original) keeps the bare name, and the bare
+    name still selects every piece."""
     a = box("box")
     out = a.boolean(a.translate((5.0, 0.0, 0.0)), "union", feature="join")
-    assert out.names.names() == BOX_NAMES
-    assert len(out.names) == 6
+    pieces = [f"box.{role}~{k}" for role in ("bottom", "side[+y]", "side[-y]", "top") for k in (1, 2)]
+    assert sorted(out.names.names()) == sorted([*pieces, "box.side[+x]", "box.side[-x]"])
+    assert len(out.names.ids("box.top")) == 2
     assert out.volume_mm3() == pytest.approx(1500.0, rel=1e-12)
 
 

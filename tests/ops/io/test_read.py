@@ -596,7 +596,6 @@ def test_edited_buffer_or_material_is_not_served_from_the_cache(tmp_path: Path) 
     assert cad.load(red["models"]["out"]).materials[0].base_color[:3] == pytest.approx((1.0, 0.0, 0.0))
 
 
-@pytest.mark.xfail(strict=True, reason="core issue fix-io/C1")
 def test_identical_bytes_with_and_without_a_sidecar_read_differently(tmp_path: Path) -> None:
     """Two byte-identical STLs, one with an inch sidecar and one without (io.write sidecar=false): each read must
     describe its own file (rev-io-use F1). The core keys a FileIn by content only (core issue fix-io/C1), so the
@@ -607,3 +606,21 @@ def test_identical_bytes_with_and_without_a_sidecar_read_differently(tmp_path: P
     call("io.read", path="c/inch.stl")
     plain = envelope("io.read", path="c/plain.stl")
     assert plain["data"]["units_source"] == "assumed" and "W_UNITS_ASSUMED" in _codes(plain)
+
+
+def test_a_sidecar_created_after_a_read_is_read(tmp_path: Path) -> None:
+    """A read records the sidecar it looked for and did not find as a cache dependency (absent), so a sidecar that
+    appears later is read instead of a cache hit: fixture:box (10 x 20 x 30 = 6000 mm3) written in inches reads
+    without its record in assumed mm, V = 6000 / 25.4^3 = 0.366142 mm3 with W_UNITS_ASSUMED; with the record put
+    back the same bytes read in inches, V = 6000 mm3."""
+    call("io.write", model="fixture:box", path="late/box.stl", units="in")
+    side = _root() / "late" / "box.stl.cadforai.json"
+    kept = side.read_bytes()
+    side.unlink()
+    first = envelope("io.read", path="late/box.stl")
+    assert first["data"]["units_source"] == "assumed" and "W_UNITS_ASSUMED" in _codes(first)
+    assert call("io.read", path="late/box.stl").data["volume_mm3"] == pytest.approx(6000.0 / 25.4**3, rel=1e-6)
+    side.write_bytes(kept)
+    second = envelope("io.read", path="late/box.stl")
+    assert second["data"]["units_source"] != "assumed" and "W_UNITS_ASSUMED" not in _codes(second)
+    assert call("io.read", path="late/box.stl").data["volume_mm3"] == pytest.approx(6000.0, rel=1e-6)

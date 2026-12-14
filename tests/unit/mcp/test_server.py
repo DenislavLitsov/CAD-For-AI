@@ -303,6 +303,26 @@ def test_http_refuses_scripts_unless_allowed(needs_mcp: None, ws: Any) -> None:
     assert all(e["ok"] for e in allowed)
 
 
+def test_http_turns_scripts_and_plugin_files_off_for_the_process(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An HTTP server without --allow-scripts / --allow-plugins sets CADFORAI_ALLOW_SCRIPTS=0 and
+    CADFORAI_ALLOW_PLUGINS=0 for its whole process, so the plugin loader refuses files there (a pipeline's plugins:
+    list included); with both flags the environment is left alone."""
+    import os
+
+    from cad_for_ai.mcp.server import http_switches
+    from cad_for_ai.plugins.loader import files_allowed
+
+    for name in ("CADFORAI_ALLOW_SCRIPTS", "CADFORAI_ALLOW_PLUGINS"):
+        monkeypatch.setenv(name, "1")  # recorded first, so the test leaves the variable as it found it
+        monkeypatch.delenv(name)
+    http_switches(allow_scripts=True, allow_plugins=True)
+    assert "CADFORAI_ALLOW_SCRIPTS" not in os.environ and "CADFORAI_ALLOW_PLUGINS" not in os.environ
+    assert files_allowed()
+    http_switches(allow_scripts=False, allow_plugins=False)
+    assert os.environ["CADFORAI_ALLOW_SCRIPTS"] == "0" and os.environ["CADFORAI_ALLOW_PLUGINS"] == "0"
+    assert not files_allowed()
+
+
 def test_home_directory_uses_the_default_workspace(
     needs_mcp: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

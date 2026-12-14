@@ -297,7 +297,11 @@ def _meet(p: Prim, q: Prim) -> tuple[list[tuple[float, float]], list[tuple[float
     if straight and shared and not overlap:
         return [], [], []  # two lines meet at most once: at the end they share
     pts = [e for e in eq if p.distance(e) <= JOIN_MM] + [e for e in ep if q.distance(e) <= JOIN_MM]
-    if not overlap:  # ends first: a crossing found within JOIN_MM of an end is that end
+    # ends first: a crossing found within JOIN_MM of an end is that end. Two lines meet at most once, so an end of
+    # one lying on the other is their meeting: the crossing computed from the unsnapped end lies beside it (an end
+    # 6e-8 off a side crossed it 1.0e-6 further on, and the two cuts made a doubled sliver piece, kept once, whose
+    # odd-degree ends made the whole drawing's parity ambiguous)
+    if not overlap and not (straight and pts):
         scale = 1.0 + max(abs(v) for v in (*p.a, *p.b, *q.a, *q.b))
         pts.extend(intersect(p, q, tol=1e-9 * scale))
     cut_p: list[tuple[float, float]] = []

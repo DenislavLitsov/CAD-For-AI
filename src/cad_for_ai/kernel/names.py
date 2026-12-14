@@ -36,7 +36,7 @@ __all__ = [
 REMATCH_WEIGHTS: Mapping[str, float] = MappingProxyType({"pos": 0.4, "area": 0.3, "dir": 0.2, "rad": 0.1})
 
 _WORD_RE = re.compile(r"[a-z][a-z0-9_]*")
-_FIX_NAME = "write names as feature.role[key]~k: feature and role match [a-z][a-z0-9_]*, k >= 1 (section 4.9)"
+_FIX_NAME = "write names as feature.role[key]~k: feature and role match [a-z][a-z0-9_]*, k >= 1"
 
 
 def _syntax(s: str, col: int, what: str) -> CadError:

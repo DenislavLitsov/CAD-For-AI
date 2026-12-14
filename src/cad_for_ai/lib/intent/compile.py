@@ -969,10 +969,18 @@ def _case(intent: Any) -> str:
     return str(case) if case not in (None, "") else ""
 
 
+def _fixture_dofs(intent: Any) -> str:
+    """The DOFs a fixture intent holds, letters sorted ("xyz" when it names none, or names all three): a roller
+    holds "z" only, and fe.voxel_static takes it as {"at": ref, "dofs": "z"}."""
+    text = str(intent.params.get("dofs") or "xyz").strip().lower() or "xyz"
+    letters = "".join(sorted(set(text)))
+    return "xyz" if letters == "xyz" else text  # anything else goes as written (fe.voxel_static reports bad letters)
+
+
 def _compile_fe(plans: list[Plan], s: Subject) -> None:
     """One fe.voxel_static call per load case: fixtures from the fixture intents of the case (case-less fixtures
-    belong to every case), loads from its load intents; load intents pass at safety_factor >= 1, max_deflection
-    intents at max_disp_mm <= max_mm."""
+    belong to every case) with the DOFs each holds, loads from its load intents; load intents pass at
+    safety_factor >= 1, max_deflection intents at max_disp_mm <= max_mm."""
     fixtures = [p for p in plans if p.intent.kind == "fixture"]
     loads = [p for p in plans if p.intent.kind == "load"]
     deflections = [p for p in plans if p.intent.kind == "max_deflection"]
@@ -988,7 +996,9 @@ def _compile_fe(plans: list[Plan], s: Subject) -> None:
             for p in members:
                 _unchecked(p, "fe.voxel_static", "no FE evidence: pass run_fe=true")
             continue
-        supports = [t for p in fixtures if _case(p.intent) in ("", case) for t in p.intent.targets]
+        holding = [p for p in fixtures if _case(p.intent) in ("", case)]
+        supports = [t for p in holding for t in p.intent.targets]
+        support_dofs = [_fixture_dofs(p.intent) for p in holding for _ in p.intent.targets]
         if not supports:
             for p in members:
                 _unchecked(p, "model.intent", "no fixture intent holds the part for the load case")
@@ -1024,7 +1034,7 @@ def _compile_fe(plans: list[Plan], s: Subject) -> None:
             continue
         params: dict[str, Any] = {
             "model": arg,
-            "fixtures": list(fixed),
+            "fixtures": [sel if dofs == "xyz" else {"at": sel, "dofs": dofs} for sel, dofs in zip(fixed, support_dofs)],
             "loads": load_list,
             "from_intents": False,
         }

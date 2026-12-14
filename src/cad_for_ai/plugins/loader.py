@@ -40,6 +40,7 @@ __all__ = [
     "ENTRY_POINT_GROUP",
     "WS_PLUGIN_PACKAGE",
     "PluginRecord",
+    "files_allowed",
     "forget_file",
     "load_file",
     "load_plugins",
@@ -311,6 +312,9 @@ def _load_composite(path: Path) -> PluginRecord | None:
     reg = active()
     loaders = [reg.extension("op_loader", pattern) for pattern in reg.extension_keys("op_loader")]
     matching = [ld for ld in loaders if ld is not None and fnmatch.fnmatch(path.name, ld.pattern)]
+    # the most specific pattern wins ("*.rt.cadforai.json" over the pipeline package's "*.cadforai.json"), whatever
+    # order the loaders were registered in
+    matching.sort(key=lambda ld: -sum(c not in "*?[]" for c in ld.pattern))
     if not matching:
         record = _broken(
             key, name, origin, f"no op loader handles {path.name} (the pipeline package registers *.cadforai.json)"
@@ -328,10 +332,25 @@ def _load_composite(path: Path) -> PluginRecord | None:
     return record
 
 
+def files_allowed() -> bool:
+    """False when this process's environment forbids plugin files (CADFORAI_ALLOW_PLUGINS=0/false/no/off): the
+    process-wide switch a server sets next to CADFORAI_ALLOW_SCRIPTS (core issue fix-agent/C1)."""
+    raw = os.environ.get("CADFORAI_ALLOW_PLUGINS", "").strip().lower()
+    return raw not in ("0", "false", "no", "off")
+
+
 def load_file(path: Path) -> PluginRecord:
-    """Load one workspace plugin file (*.py as cadforai_ws_plugins.<stem>, or a composite op file)."""
+    """Load one workspace plugin file (*.py as cadforai_ws_plugins.<stem>, or a composite op file); a broken record
+    naming E_SCRIPTS_DISABLED in a process where files_allowed() is false."""
     resolved = Path(path).resolve()
     key = f"file:{resolved.as_posix()}"
+    if not files_allowed():
+        return _broken(
+            key,
+            resolved.stem,
+            f"file:{_display(resolved)}",
+            "E_SCRIPTS_DISABLED: plugin files are disabled in this process (CADFORAI_ALLOW_PLUGINS)",
+        )
     if resolved.name.endswith(_COMPOSITE_SUFFIXES):
         record = _load_composite(resolved)
         if record is None:
@@ -409,14 +428,16 @@ def load_plugins(
     return one record per plugin; never raises for a broken plugin.
 
     Distributions always load. With allow_files: the workspace's plugin dirs and CADFORAI_PLUGIN_PATH when
-    `workspace` is given, and `extra_paths` (--plugin, a pipeline's plugins: list; files or directories)."""
+    `workspace` is given, and `extra_paths` (--plugin, a pipeline's plugins: list; files or directories). A process
+    started with CADFORAI_ALLOW_PLUGINS=0 (an HTTP server, section 6) loads no file plugin at all: whatever a
+    caller passes, file sources are left out (files_allowed())."""
     out: list[PluginRecord] = []
     for ep in _entry_points():
         record = _load_dist(ep)
         with _LOCK:
             _RECORDS[f"dist:{ep.name}"] = record
         out.append(record)
-    if not allow_files:
+    if not allow_files or not files_allowed():
         return out
     sources: list[Path] = []
     if workspace is not None:

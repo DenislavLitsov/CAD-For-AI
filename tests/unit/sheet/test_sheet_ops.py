@@ -85,7 +85,6 @@ def test_part_selection_resolves_stored_free_edge_names() -> None:
 
 
 @pytest.mark.brep
-@pytest.mark.xfail(strict=True, reason="core issue impl-part/C1")
 def test_core_select_finds_stored_free_edge_names() -> None:
     """Section 2.6 names the free edges of sheet models (fl.edge[tip]) and 4.9 lets output refs be pasted back:
     kernel.select must find the stored edge name (one edge)."""

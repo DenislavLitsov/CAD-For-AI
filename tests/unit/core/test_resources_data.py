@@ -38,13 +38,15 @@ def _write(path: Path, data: Any) -> Path:
 
 
 def test_search_order_workspace_user_package(ws: Workspace) -> None:
-    user = _write(paths.config_dir() / "profiles" / "rules" / "fdm.shop.json", {"rules": "fdm.shop", "from": "user"})
+    # valid rule packs (rules-1 needs "rules" and "checks"), so the test holds once WP-pipeline registered rules-1
+    pack = {"rules": "fdm.shop", "checks": []}
+    user = _write(paths.config_dir() / "profiles" / "rules" / "fdm.shop.json", {**pack, "source": "user"})
     assert find_data("rules", "fdm.shop") == user
-    assert load_json("rules", "fdm.shop")["from"] == "user"
-    local = _write(ws.root / "cadforai_profiles" / "rules" / "fdm.shop.json", {"rules": "fdm.shop", "from": "ws"})
+    assert load_json("rules", "fdm.shop")["source"] == "user"
+    local = _write(ws.root / "cadforai_profiles" / "rules" / "fdm.shop.json", {**pack, "source": "ws"})
     assert find_data("rules", "fdm.shop.json") == local
-    assert load_json("rules", "fdm.shop")["from"] == "ws"
-    assert list_data("rules") == ["fdm.shop"]
+    assert load_json("rules", "fdm.shop")["source"] == "ws"
+    assert "fdm.shop" in list_data("rules")  # with the package's own packs (WP-check) besides it
     sources = [s for s, _ in search_dirs("std")]
     assert sources[0] == "workspace" and sources[1] == "user" and sources[-1] == "package"
     assert search_dirs("index")[-1] == ("package", resources.package_data_dir())

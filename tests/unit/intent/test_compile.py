@@ -145,6 +145,21 @@ def test_fe_load_cases() -> None:
     assert (no_fix["l1"].status, no_fix["l1"].missing) == ("unchecked", "model.intent")
 
 
+def test_fe_fixture_dofs() -> None:
+    """The DOFs a fixture intent holds reach fe.voxel_static: a roller (dofs z) on two faces goes as one
+    {"at": ref, "dofs": "z"} per face; a fixture naming no DOFs, or all three in any order, is the bare ref that
+    holds x, y and z (a roller passed as a clamp would stiffen the part)."""
+    intents = [
+        Intent("fx", "fixture", ("root",), {}),
+        Intent("roll", "fixture", ("foot", "heel"), {"dofs": "z"}),
+        Intent("all", "fixture", ("wall",), {"dofs": "ZYX"}),
+        Intent("l1", "load", ("tip",), {"force_n": [0, 0, -10]}),
+    ]
+    plans = {p.intent.id: p for p in compile_intents(intents, _subject(run_fe=True))}
+    fixtures = plans["l1"].steps[0][0].params["fixtures"]
+    assert fixtures == ["root", {"at": "foot", "dofs": "z"}, {"at": "heel", "dofs": "z"}, "wall"]
+
+
 def test_plugin_kind_and_unknown_kind() -> None:
     """A plugin kind's compile function returns op calls; its checks map metric -> (cmp, limit). An unregistered
     kind is unchecked."""

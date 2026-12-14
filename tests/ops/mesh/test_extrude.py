@@ -112,3 +112,17 @@ def test_size_guard() -> None:
     assert info.value.code == "E_TOO_LARGE" and info.value.param == "divisions"
     d = info.value.retry["divisions"]
     assert 0 < d and 2 * (d + 1) * 4 + 8 <= 5_000_000
+
+
+def test_sides_are_named_by_edge_keys() -> None:
+    """Entities carrying a sketch edge key name their sides by it, as part.extrude does (sketch.rect keys its lines
+    n e s w): the 10 x 10 rectangle's lines keyed s e n w give side[s] side[e] side[n] side[w], each a 10 x 2 =
+    20 mm2 plane, side[n] facing +y; the unkeyed hole keeps its id, side[e4]."""
+    profile, _ = fixture_model("mesh_profile", x_mm=10, y_mm=10, hole_r_mm=2)
+    keys = {"e0": "s", "e1": "e", "e2": "n", "e3": "w"}
+    keyed = profile.evolve(entities=[dict(e, key=keys[e["id"]]) if e["id"] in keys else e for e in profile.entities])
+    model = call("mesh.extrude", profile=keyed, height_mm=2, feature="plate").models["out"]
+    sides = {"plate.side[s]", "plate.side[e]", "plate.side[n]", "plate.side[w]", "plate.side[e4]"}
+    assert set(model.names.names()) == sides | {"plate.start", "plate.end"}
+    north = model.face_props(model.names.ids("plate.side[n]")[0])
+    assert north.type == "plane" and north.area_mm2 == approx(20.0) and north.normal == approx((0.0, 1.0, 0.0))

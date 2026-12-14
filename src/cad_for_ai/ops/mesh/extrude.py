@@ -92,7 +92,8 @@ def extrude(
         divisions: extra sections; 0 = automatic (twists stay within settings.tess_tol_mm).
 
     Notes:
-        Roles start, end, side[<sketch entity id>]. Without a twist the volume is polygon-exact.
+        Roles start, end, side[<sketch edge key>] (sketch.rect: side[n] ...). Without a twist the volume is
+        polygon-exact.
     """
     model = ctx.load(profile)
     tol = float(getattr(ctx.settings, "tess_tol_mm", 0.01))

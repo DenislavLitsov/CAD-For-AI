@@ -46,7 +46,7 @@ import threading
 import time
 import traceback
 from collections import OrderedDict
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -67,6 +67,7 @@ if TYPE_CHECKING:
 __all__ = [
     "MAX_DEPTH",
     "CallOptions",
+    "cache_status",
     "execute",
     "in_process",
     "pipeline_defaults",
@@ -99,6 +100,11 @@ class CallOptions:
     crosscheck: bool = False
     workspace: Path | None = None
     step_id: str | None = None  # pipeline step id = default feature id
+    # Hooks of a caller that is not a runner task (an MCP server, a GUI): progress notifications and cancellation
+    # reach the op's Ctx, and the call still goes to the pool when step 7 sends it there (core issue
+    # impl-agent/C2). Never serialised; a pool task gets them as Pool.submit's on_progress and Pool.cancel.
+    progress_hook: Callable[[float, str], None] | None = field(default=None, compare=False, repr=False)
+    cancel_event: threading.Event | None = field(default=None, compare=False, repr=False)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -328,7 +334,18 @@ def _not_implemented(spec: OpSpec) -> CadError:
 
 
 def _known_providers(name: str) -> list[str]:
-    """Install hints from data/plugin_index.json (WP-plugins; optional)."""
+    """Install hints of the known providers of reserved contract `name` (section 7.4): from the plugin index in its
+    load order (CADFORAI_PLUGIN_INDEX > the copy `cadforai plugin index --refresh` wrote > the shipped snapshot),
+    through cad_for_ai.plugins.index.install_hints; the shipped snapshot is read directly when that module is
+    missing or fails."""
+    try:
+        from cad_for_ai.plugins import index as plugin_index
+
+        hints: list[str] | None = [str(h) for h in plugin_index.install_hints(name)]
+    except Exception:  # noqa: BLE001 - an unreadable index must not hide the E_NOT_IMPLEMENTED being built
+        hints = None
+    if hints is not None:
+        return hints
     path = Path(__file__).resolve().parent.parent / "data" / "plugin_index.json"
     try:
         index = json.loads(path.read_text(encoding="utf-8"))
@@ -636,8 +653,8 @@ def _model_key(text: str, res: _Resolved, ws: Workspace) -> str:
     from cad_for_ai.core.workspace import fixture_ref
 
     parsed = parse_model_ref(text)
-    if parsed.kind == "fixture":
-        return fixture_ref(parsed.value, parsed.params or {})
+    if parsed.kind == "fixture":  # a fixture is an input whose definition is code: its module's digest keys it (G1)
+        return f"{fixture_ref(parsed.value, parsed.params or {})}#{_fixture_digest(parsed.value)}"
     if parsed.kind == "step":
         return text
     try:
@@ -648,10 +665,31 @@ def _model_key(text: str, res: _Resolved, ws: Workspace) -> str:
         return text  # not there (yet): the text keys the call; ctx.load raises E_REF_NOT_FOUND if the op reads it
     res.pinned[text] = handle
     res.inputs.append(handle.hash)
+    if parsed.kind == "file":  # what a file reads as depends on its path too (name, format, sidecar): fix-io/C1
+        return f"model:{ws.rel(handle.path)}:{handle.hash}"
     return f"model:{handle.hash}"
 
 
+def _fixture_digest(name: str) -> str:
+    """The code digest of the module that registers fixture `name` (with the first-party modules it imports, as an
+    op's), so editing a fixture's geometry code turns a cached result into a miss (core issue impl-gcode/G1); "" for
+    an unknown fixture (ctx.load reports it)."""
+    try:
+        from cad_for_ai.kernel.fixtures import _spec
+
+        module = _spec(name).module
+    except Exception:  # noqa: BLE001 - an unknown fixture keys by its ref; loading it raises the error
+        return ""
+    from cad_for_ai.core.op import code_digest
+
+    origin = "builtin" if module == "cad_for_ai" or module.startswith("cad_for_ai.") else "file:"
+    return code_digest(module, origin)[:16]
+
+
 def _file_key(text: str, res: _Resolved, ws: Workspace) -> str:
+    """A FileIn value keys the call by its path and its content (4.12): two files with the same bytes can still read
+    differently (the model name is the file's stem, the format comes from the extension, a sidecar sits next to
+    one of them), so they never share a cache entry (core issue fix-io/C1)."""
     from cad_for_ai.core.cache import file_digest
 
     path = ws.file_path(text)
@@ -659,7 +697,7 @@ def _file_key(text: str, res: _Resolved, ws: Workspace) -> str:
         return text
     digest = file_digest(path)
     res.inputs.append(digest)
-    return f"file:{digest}"
+    return f"file:{ws.rel(path)}:{digest}"
 
 
 def _profile_key(text: str, res: _Resolved) -> str:
@@ -704,7 +742,7 @@ def _tool_version(name: str, settings: Settings) -> str:
             return "unknown"
         exe = Path(found)
         memo = (str(exe), name, exe.stat().st_mtime_ns)
-        version = _TOOL_VERSIONS.get(memo) or str(adapter().version(exe))
+        version = _TOOL_VERSIONS.get(memo) or str(adapter().cached_version(exe))
         _TOOL_VERSIONS[memo] = version
     except Exception:  # noqa: BLE001 - a failed probe still keys the call (by the executable and the tool config)
         version = "unknown"
@@ -752,6 +790,26 @@ def _cache_lookup(spec: OpSpec, key: str, opts: CallOptions, ws: Workspace) -> t
     return full, hit
 
 
+def _renew_names(full: dict[str, Any], ws: Workspace, rid: str) -> dict[str, Any]:
+    """A cache hit names its produced models as a fresh run would (save_as, default names; core issue PIPE-2): each
+    "name@vN" whose name has moved to another object since gets a new version holding vN's object
+    (Workspace.renew_name), and the served envelope names that version. The stored result is left as it is."""
+    models = full.get("models") or {}
+    if not isinstance(models, Mapping) or not models:
+        return full
+    renewed = {}
+    for role, ref in models.items():
+        try:
+            renewed[role] = ws.renew_name(ref, result=rid) if isinstance(ref, str) else ref
+        except (CadError, OSError):  # a locked or unreadable names.json leaves the stored ref
+            renewed[role] = ref
+    if renewed == dict(models):
+        return full
+    out = dict(full)
+    out["models"] = renewed
+    return out
+
+
 def _cached_full(
     full: dict[str, Any], hit: Hit | None, converted: Sequence[str], ms: int | None = None
 ) -> dict[str, Any]:
@@ -761,7 +819,7 @@ def _cached_full(
     out = dict(full)
     meta = dict(out.get("meta") or {})
     meta["cached"] = True
-    meta["converted"] = list(converted)
+    meta["converted"] = [*converted, *(full.get("converted_by_op") or ())]
     if ms is not None:
         meta["ms"] = int(ms)
     out["meta"] = meta
@@ -938,7 +996,11 @@ def _dispatch(spec: OpSpec, params: dict[str, Any], ctx: Ctx, opts: CallOptions,
 
 
 def _worker_opts(opts: CallOptions, ws: Workspace) -> CallOptions:
-    return dataclasses.replace(opts, parallel=False, job=False, since=None, workspace=ws.root)
+    """The options a pool task runs with: no dispatch options, the call's workspace, and no hooks (the pool gets the
+    progress callback as on_progress and the cancellation through Pool.cancel)."""
+    return dataclasses.replace(
+        opts, parallel=False, job=False, since=None, workspace=ws.root, progress_hook=None, cancel_event=None
+    )
 
 
 def _run_in_pool(pool: Any, name: str, raw: Mapping[str, Any], ctx: Ctx, opts: CallOptions) -> Envelope:
@@ -1209,6 +1271,8 @@ def _summary(spec: OpSpec, result: Result, verdict: str | None, warnings: Sequen
             body = f"{verdict.upper()} {body}".strip()
     markers: list[str] = []
     for w in warnings:
+        if w.get("resolved"):  # Ctx.resolve_warning: the result no longer has the input's problem
+            continue
         info = code_info(str(w.get("code", "")))
         if (
             info is not None
@@ -1291,8 +1355,6 @@ def _run_resolved(
     t0: float,
     ws: Workspace,
 ) -> _Run:
-    from cad_for_ai.core import schema
-    from cad_for_ai.core.cache import KEY_SETTINGS, cache_key
     from cad_for_ai.core.ctx import Ctx
 
     if spec.stability == "planned":
@@ -1302,28 +1364,10 @@ def _run_resolved(
         err = requirement_error(req, spec, op=spec.name)
         if err is not None:
             raise err
-    # 3 + 4 defaults, coercion and validation (every problem at once)
-    typed, converted = schema.coerce(spec, dict(params), _defaults(settings))
-    explicit_feature = typed.pop("feature", None)
-    save_as = typed.pop("save_as", None)
-    # 5 model refs -> version hashes, files -> digests, profiles -> digests
-    resolved = _resolve_refs(spec, typed, ws)
-    key_params = {
-        **resolved.key_params,
-        "__feature": explicit_feature,
-        "__save_as": save_as,
-        "__step": opts.step_id,
-    }
-    if opts.crosscheck and parent is None:
-        key_params["__crosscheck"] = True  # the second kernel's verdict is part of the result
-    key = cache_key(
-        spec,
-        key_params,
-        inputs=resolved.inputs,
-        profiles=resolved.profiles,
-        settings={k: getattr(settings, k, None) for k in KEY_SETTINGS},
-        extra=_tool_extra(spec, settings),
-    )
+    # 3 + 4 defaults, coercion and validation (every problem at once); 5 refs -> hashes and digests; the key
+    keyed = _keyed(spec, params, opts, settings, ws, nested=parent is not None)
+    typed, converted, resolved, key = keyed.typed, keyed.converted, keyed.resolved, keyed.key
+    explicit_feature, save_as = keyed.feature, keyed.save_as
     cache_ok = _cacheable(spec, opts)
     rid = _result_id(spec, key, opts, ws)
     deadline = _deadline(spec, settings, opts)
@@ -1333,10 +1377,10 @@ def _run_resolved(
     names = _names_of(resolved.pinned.get(model_ref), ws) if isinstance(model_ref, str) else []
     if parent is not None:
         cancel, on_progress = parent.cancel_event, parent.on_progress
-    else:  # a pool worker's or job runner's task: its cancel event and progress callback (runner.task_hooks)
+    else:  # the caller's hooks (CallOptions), else a pool worker's or job runner's task (runner.task_hooks)
         hooks = _task_hooks()
-        cancel = getattr(hooks, "cancel", None)
-        on_progress = getattr(hooks, "on_progress", None)
+        cancel = opts.cancel_event if opts.cancel_event is not None else getattr(hooks, "cancel", None)
+        on_progress = opts.progress_hook if opts.progress_hook is not None else getattr(hooks, "on_progress", None)
     ctx = Ctx(
         op=spec.name,
         spec=spec,
@@ -1354,11 +1398,13 @@ def _run_resolved(
         depth=(parent.depth + 1) if parent is not None else 0,
         rid=rid,
         pinned=resolved.pinned,
+        defaulted=keyed.defaulted,
     )
     # 6 cache lookup
     found = _cache_lookup(spec, key, opts, ws) if cache_ok else None
     if found is not None:
         full, hit = found
+        full = _renew_names(full, ws, hit.rid)
         load = parent is not None  # nested callers get Model objects; top-level results load them on access
         result = _result_from_full(full, ws, load_models=load)
         _bind_models(result, ws)
@@ -1398,6 +1444,86 @@ def _run_resolved(
         _crosscheck(spec, result, ctx, typed, settings)
     ms = round((time.perf_counter() - t0) * 1000)
     return _Run(spec, result, ctx, typed, list(converted), key, rid, ms, cache_ok=cache_ok)
+
+
+@dataclass
+class _Keyed:
+    """Steps 3-5 and the key of step 6 for one call: typed params, conversion notes, resolved refs, the key."""
+
+    typed: dict[str, Any]
+    converted: list[str]
+    resolved: _Resolved
+    key: str
+    feature: str | None
+    save_as: str | None
+    defaulted: frozenset[str] = frozenset()
+
+
+def _keyed(
+    spec: OpSpec, params: Mapping[str, Any], opts: CallOptions, settings: Settings, ws: Workspace, *, nested: bool
+) -> _Keyed:
+    """Defaults and coercion (steps 3-4), refs to version hashes and digests (step 5) and the cache key; raises the
+    CadError of the first step that fails. execute and cache_status share it, so both compute the same key."""
+    from cad_for_ai.core import schema
+    from cad_for_ai.core.cache import KEY_SETTINGS, cache_key
+
+    filled: set[str] = set()
+    typed, converted = schema.coerce(spec, dict(params), _defaults(settings), filled=filled)
+    explicit_feature = typed.pop("feature", None)
+    save_as = typed.pop("save_as", None)
+    resolved = _resolve_refs(spec, typed, ws)
+    key_params = {
+        **resolved.key_params,
+        "__feature": explicit_feature,
+        "__save_as": save_as,
+        "__step": opts.step_id,
+    }
+    if opts.crosscheck and not nested:
+        key_params["__crosscheck"] = True  # the second kernel's verdict is part of the result
+    key = cache_key(
+        spec,
+        key_params,
+        inputs=resolved.inputs,
+        profiles=resolved.profiles,
+        settings={k: getattr(settings, k, None) for k in KEY_SETTINGS},
+        extra=_tool_extra(spec, settings),
+    )
+    return _Keyed(typed, list(converted), resolved, key, explicit_feature, save_as, frozenset(filled))
+
+
+def cache_status(
+    name: str, params: Mapping[str, Any], opts: CallOptions = CallOptions()
+) -> tuple[bool | None, dict[str, Any] | None]:
+    """Whether a call would be served from the cache, without running it (dry runs, 5.2 step 2): (True, the stored
+    full envelope) for a valid hit (dependencies and outputs re-validated as a hit is), (False, None) for a miss,
+    (None, None) when it cannot be told (the op is not cacheable, cache=False, or a step before the lookup fails:
+    an unknown op, a missing requirement, a parameter or reference problem). The key is execute's (same steps,
+    same layers of defaults, opts.workspace, opts.step_id); nothing is run, saved or stored."""
+    from cad_for_ai.core import schema, workspace
+    from cad_for_ai.core.registry import active
+
+    try:
+        _check_options(opts)
+        ws = _call_workspace(opts)
+        settings = _settings(opts, ws)
+        token = schema.CURRENCY.set(str(getattr(settings, "currency", "USD") or "USD"))
+        try:
+            with workspace.using(ws):
+                spec = active().get(name)
+                if spec.stability == "planned" or not _cacheable(spec, opts):
+                    return None, None
+                for req in spec.requires:
+                    if requirement_error(req, spec, op=spec.name) is not None:
+                        return None, None
+                keyed = _keyed(spec, params, opts, settings, ws, nested=False)
+                found = _cache_lookup(spec, keyed.key, opts, ws)
+        finally:
+            schema.CURRENCY.reset(token)
+    except CadError:
+        return None, None
+    if found is None:
+        return False, None
+    return True, dict(found[0])
 
 
 def _model_kinds(spec: OpSpec) -> set[str]:
@@ -1457,11 +1583,14 @@ def _crosscheck(spec: OpSpec, result: Result, ctx: Ctx, typed: Mapping[str, Any]
         if not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (a, b)):
             continue
         metric = spec.returns.get(key)
+        wanted = metric.crosscheck if metric is not None else None
+        if wanted is False:  # differs between the kernels by nature (Metric.crosscheck)
+            continue
         unit = metric.unit if metric is not None else suffix_of(key)
         band = _band(unit, float(a), result.accuracy) + _band(unit, float(b), other.accuracy)
         if unit == "mm":
             band = max(band, tol)
-        if band > 0 and abs(float(a) - float(b)) > band:
+        if (band > 0 or wanted is True) and abs(float(a) - float(b)) > band:
             mismatches.append(f"{key} {float(a):.6g} (B-rep) vs {float(b):.6g} (mesh), band {band:.3g}")
     if mismatches:
         ctx.warn(
@@ -1526,16 +1655,43 @@ def _postconditions(spec: OpSpec, result: Result, ctx: Ctx, typed: Mapping[str, 
 # step 9: save, store, cache
 
 
-def _base_name(ctx: Ctx, role: str) -> str:
-    """The default name of a produced model (4.11), using the resolved name of the input `model`."""
-    from cad_for_ai.core.ctx import default_name
+def _base_name(ctx: Ctx, role: str, model: Any = None) -> str:
+    """The default name of a produced model (4.11), using the resolved name of the input `model`; an out model of
+    another kind than the input (ctx.derives_kind) is "<input name>-<op short>"."""
+    from cad_for_ai.core.ctx import default_name, derives_kind
 
     model_param = ctx.params.get("model")
+    derived = role == "out" and derives_kind(_input_kind(ctx, model_param), getattr(model, "kind", None))
     if isinstance(model_param, str):
         handle = ctx._pinned.get(model_param)
         if handle is not None and handle.name is not None:
             model_param = handle.name
-    return default_name(ctx.op, ctx.feature, ctx.save_as, model_param, role)
+    return default_name(ctx.op, ctx.feature, ctx.save_as, model_param, role, derived=derived)
+
+
+def _input_kind(ctx: Ctx, model_param: Any) -> str | None:
+    """The kind of the call's `model` input without loading it: a Model's kind, a pinned handle's (names, files,
+    r:ID refs), a fixture's kernel; None without a model input."""
+    if model_param is None:
+        return None
+    kind = getattr(model_param, "kind", None)
+    if isinstance(kind, str):
+        return kind
+    if not isinstance(model_param, str):
+        return None
+    handle = ctx._pinned.get(model_param)
+    if handle is not None and handle.kind:
+        return str(handle.kind)
+    from cad_for_ai.core.refs import parse_model_ref
+    from cad_for_ai.core.workspace import _fixture_kind
+
+    try:
+        parsed = parse_model_ref(model_param)
+    except CadError:
+        return None
+    if parsed.kind == "fixture":
+        return _fixture_kind(parsed.value, parsed.params or {})
+    return None
 
 
 def _save_handle(ctx: Ctx, model: Any, role: str, name: str | None) -> ModelHandle:
@@ -1544,7 +1700,7 @@ def _save_handle(ctx: Ctx, model: Any, role: str, name: str | None) -> ModelHand
     from cad_for_ai.core.workspace import sanitize_name
 
     ws: Workspace = ctx.workspace
-    target = sanitize_name(name) if name else _base_name(ctx, role)
+    target = sanitize_name(name) if name else _base_name(ctx, role, model)
     parent = None
     model_param = ctx.params.get("model")
     if role == "out" and isinstance(model_param, str):
@@ -1558,12 +1714,12 @@ def _save_handle(ctx: Ctx, model: Any, role: str, name: str | None) -> ModelHand
 
 def _save_model(ctx: Ctx, model: Any, role: str, name: str | None) -> str:
     """Save one produced model and return its ref ("name@vN"); a Ctx without a workspace gets the default name."""
-    from cad_for_ai.core.ctx import default_name, sanitize_name
+    from cad_for_ai.core.ctx import sanitize_name
 
     if ctx._workspace is None:
         if name:
             return sanitize_name(name)
-        return default_name(ctx.op, ctx.feature, ctx.save_as, ctx.params.get("model"), role)
+        return _base_name(ctx, role, model)
     return str(_save_handle(ctx, model, role, name))
 
 
@@ -1607,7 +1763,13 @@ def _full(run: _Run, opts: CallOptions) -> dict[str, Any]:
         "accuracy": _jsonable(dict(result.accuracy)),
         "warn": [_jsonable(w) for w in warnings],
         "error": None,
-        "meta": {"cached": False, "v": ENVELOPE_VERSION, "converted": list(run.converted), "ms": run.ms},
+        "meta": {
+            "cached": False,
+            "v": ENVELOPE_VERSION,
+            "converted": [*run.converted, *ctx.converted],
+            "ms": run.ms,
+        },
+        "converted_by_op": list(ctx.converted),  # the op's own conversions (Ctx.note_conversion): kept on hits
         "metrics": {
             k: {"unit": m.unit, "priority": m.priority, "volatile": m.volatile, "shape": m.shape}
             for k, m in spec.returns.items()
@@ -1909,6 +2071,10 @@ def _check_options(opts: CallOptions) -> None:
         raise _option_error("workspace", opts.workspace, "a directory path")
     if opts.step_id is not None and not isinstance(opts.step_id, str):
         raise _option_error("step_id", opts.step_id, "a pipeline step id")
+    if opts.progress_hook is not None and not callable(opts.progress_hook):
+        raise _option_error("progress_hook", opts.progress_hook, "a callable(frac, note)")
+    if opts.cancel_event is not None and not callable(getattr(opts.cancel_event, "is_set", None)):
+        raise _option_error("cancel_event", opts.cancel_event, "a threading.Event")
 
 
 def _start_job(name: str, params: Mapping[str, Any], opts: CallOptions) -> Envelope:
@@ -1940,7 +2106,9 @@ def _start_job(name: str, params: Mapping[str, Any], opts: CallOptions) -> Envel
                 raise
     finally:
         schema.CURRENCY.reset(token)
-    jid = jobs.start_job(name, params, dataclasses.replace(opts, workspace=ws.root))
+    jid = jobs.start_job(
+        name, params, dataclasses.replace(opts, workspace=ws.root, progress_hook=None, cancel_event=None)
+    )
     try:
         st = jobs.status(jid, workspace=ws.root)
         state, warn = st.state, [dict(w) for w in st.warn]
@@ -1974,18 +2142,7 @@ def _nested_call(parent: Ctx, name: str, params: Mapping[str, Any]) -> Result:
     try:
         run = _run(name, params, opts, parent)
     except CadError as err:
-        nested = CadError(
-            err.code,
-            f"{name}: {err.msg}",
-            err.fix,
-            param=err.param,
-            retry=err.retry,
-            did_you_mean=err.did_you_mean,
-            allowed=err.allowed,
-            candidates=err.candidates,
-            log=err.log,
-        )
-        raise nested from err
+        raise _nested_error(parent, name, params, err) from err
     parent.deps[f"op:{run.spec.name}@{run.spec.version}"] = run.spec.code_digest
     deps = dict(run.hit.deps) if run.hit is not None else dict(run.ctx.deps)
     for key, digest in deps.items():
@@ -2004,6 +2161,49 @@ def _nested_call(parent: Ctx, name: str, params: Mapping[str, Any]) -> Result:
         full = _full(run, opts)
         _store(run, full)
     return run.result
+
+
+def _nested_error(parent: Ctx, name: str, params: Mapping[str, Any], err: CadError) -> CadError:
+    """The error a failed ctx.call raises in its caller: the nested op's code, msg prefixed "<op>: ", fix, allowed
+    and candidates. `param`, `retry` and `did_you_mean` describe the caller's own call (4.8), so they are kept only
+    where they name a parameter of the caller that the nested call got unchanged (the caller passed it through);
+    an unknown or missing nested op (E_OP_UNKNOWN, E_OP_VERSION) names no parameter of the caller at all."""
+    caller = dict(parent.params)
+    if err.code in ("E_OP_UNKNOWN", "E_OP_VERSION"):
+        return CadError(
+            err.code,
+            f"{name}: {err.msg}",
+            f"{parent.op} needs op {name}, which is not installed: install the package that provides it "
+            "(cadforai ops lists the installed ops)",
+            log=err.log,
+        )
+
+    def passed_through(key: str) -> bool:
+        return key in caller and key in params and _same_value(caller[key], params[key])
+
+    options = {f.name for f in dataclasses.fields(CallOptions)}  # e.g. {"timeout_s": 120}: an option of the caller too
+    param = err.param if err.param is not None and passed_through(err.param) else None
+    retry = {k: v for k, v in (err.retry or {}).items() if passed_through(k) or k in options} or None
+    return CadError(
+        err.code,
+        f"{name}: {err.msg}",
+        err.fix,
+        param=param,
+        retry=retry,
+        did_you_mean=err.did_you_mean if param is not None else (),
+        allowed=err.allowed,
+        candidates=err.candidates,
+        log=err.log,
+    )
+
+
+def _same_value(a: Any, b: Any) -> bool:
+    if a is b:
+        return True
+    try:
+        return bool(a == b)
+    except Exception:  # noqa: BLE001 - arrays and other values without a plain ==
+        return False
 
 
 def split_multicall(ops: Sequence[str], params: Mapping[str, Any]) -> list[tuple[str, dict[str, Any]]]:

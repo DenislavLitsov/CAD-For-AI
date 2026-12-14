@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
 from cad_for_ai.core import types as ctypes
-from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.errors import REF_SYNTAX_FIX, CadError
 from cad_for_ai.core.types import DIR_TOKENS, Doc, Range, Ref, Unit
 
 if TYPE_CHECKING:
@@ -50,7 +50,9 @@ __all__ = [
 ]
 
 SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
-SIG_MAX_CHARS = 159
+SIG_MAX_CHARS = 159  # section 7.6: a signature line is shorter than 160 characters
+SIG_MAX_TOKENS = 40  # section 9: a signature line is at most 40 tokens (render.estimate_tokens: bytes / 3.5)
+SIG_BUDGET_CHARS = int(SIG_MAX_TOKENS * 3.5)  # 140 ASCII characters are 40 tokens
 _DIR3_DOC: Doc = typing.get_args(ctypes.Dir3)[1]
 _DIR_VECTORS: dict[str, tuple[float, float, float]] = {
     "+x": (1.0, 0.0, 0.0),
@@ -1019,13 +1021,16 @@ def _typed_params(spec: OpSpec) -> tuple[list[ParamInfo] | None, bool]:
     return params, any(p.name == "model" for p in params)
 
 
-def coerce(spec: OpSpec, raw: Mapping[str, Any], defaults: Mapping[str, Any]) -> tuple[dict[str, Any], list[str]]:
+def coerce(
+    spec: OpSpec, raw: Mapping[str, Any], defaults: Mapping[str, Any], *, filled: set[str] | None = None
+) -> tuple[dict[str, Any], list[str]]:
     """Typed parameters and the meta.converted notes ("thickness_mm: 0.25 in -> 6.35").
 
     Applies `defaults` (skipping members of an exclusive group when another member is explicit), converts units,
     checks ranges, enums, unions and reference syntax, and collects ALL problems into one CadError (msg joined with
     "; ", `allowed` per parameter). Op defaults fill the remaining parameters; producing ops also get `feature` and
-    `save_as` (validated) in the returned mapping.
+    `save_as` (validated) in the returned mapping. `filled`, when given, receives the names of the parameters that
+    took their value from `defaults` (Ctx.defaulted).
     """
     from cad_for_ai.core.op import RESERVED_PARAMS
 
@@ -1143,13 +1148,15 @@ def coerce(spec: OpSpec, raw: Mapping[str, Any], defaults: Mapping[str, Any]) ->
                     )
                 )
                 continue
-            typed[p.name] = p.default
+            typed[p.name] = _coerced_default(p, st)
             continue
         st.param = p.name
+        if source == "default" and filled is not None:
+            filled.add(p.name)
         try:
             typed[p.name] = _coerce(p.node, value, st, p.name)
         except _CoerceProblem as exc:
-            problems.append((p.name, exc))
+            problems.append((p.name, _with_list_retry(p, value, exc, st)))
     for name in injected:
         if name in raw and raw[name] is not None:
             value = raw[name]
@@ -1164,6 +1171,41 @@ def coerce(spec: OpSpec, raw: Mapping[str, Any], defaults: Mapping[str, Any]) ->
     if problems:
         raise _combine(spec, problems)
     return typed, st.notes
+
+
+def _coerced_default(p: ParamInfo, st: _State) -> Any:
+    """An op default typed like a passed value (4.4: defaults apply before coercion): a Dir3 token becomes its
+    vector, an int default of a float parameter a float, a list a fresh list. Conversion notes of defaults are not
+    echoed (meta.converted lists what the caller passed); a default that does not coerce is passed as written."""
+    if p.default is None:
+        return None
+    quiet = _State(notes=[], currency=st.currency, has_model=st.has_model, param=p.name)
+    try:
+        return _coerce(p.node, p.default, quiet, p.name)
+    except (_CoerceProblem, CadError, TypeError, ValueError):
+        return p.default
+
+
+def _with_list_retry(p: ParamInfo, value: Any, problem: _CoerceProblem, st: _State) -> _CoerceProblem:
+    """A single item where the parameter takes a list (`at_mm=[15,0]` for list[Point2], `vertices="e0.p1"` for
+    list[str] | Literal["all"]): when the value wrapped in a list coerces, the problem gets the unambiguous retry
+    patch {param: [value]} (4.8)."""
+    if problem.retry is not None or value is None or not _jsonable(value):
+        return problem
+    lists = [p.node] if p.node.kind in ("list", "tuple") else [m for m in p.node.args if m.kind in ("list", "tuple")]
+    if not any(m.kind == "list" or m.variadic for m in lists):
+        return problem
+    trial = _State(notes=[], currency=st.currency, has_model=st.has_model, param=p.name)
+    try:
+        _coerce(p.node, [value], trial, p.name)
+    except (_CoerceProblem, CadError, TypeError, ValueError):
+        return problem
+    listed = json.dumps([value], separators=(",", ":"), ensure_ascii=True)
+    listed = listed if len(listed) <= 60 else listed[:57] + "..."
+    problem.retry = {p.name: [value]}
+    problem.msg += f" (the parameter takes a list: {listed})"
+    problem.fix = f"wrap the value in a list: {p.name}={listed}"
+    return problem
 
 
 def _jsonable(value: Any) -> bool:
@@ -1212,7 +1254,7 @@ def _default_fix(code: str, spec: OpSpec) -> str:
         "E_PARAM_MISSING": "pass the parameter named in param",
         "E_UNIT_DIMENSION": "use a unit of the dimension the name suffix states",
         "E_UNIT_UNKNOWN": "use a unit string listed by meta.units",
-        "E_REF_SYNTAX": "fix the reference at the reported column (section 4.9)",
+        "E_REF_SYNTAX": REF_SYNTAX_FIX,
     }.get(code, f"see cadforai describe {spec.name}")
 
 
@@ -1324,10 +1366,11 @@ def _param_text(p: ParamInfo, config_defaults: Mapping[str, Any]) -> str:
 
 
 def sig_line(spec: OpSpec) -> str:
-    """One signature line (< 160 chars), e.g. 'measure.thickness(model, of=material|gap, method=ray|sphere|layer,
-    limit_mm=0.8, region=None, voxel_mm=None, top_k=5) -> min_mm p05_mm median_mm thin_area_mm2 spots [stable]'.
-    Defaults that come from the configuration (printer, material) show as "=default"; when the line is too long the
-    trailing parameters are replaced by "..."."""
+    """One signature line within SIG_MAX_TOKENS (40 tokens of render.estimate_tokens, i.e. at most 140 characters;
+    section 9), e.g. 'measure.thickness(model, of=material|gap, method=ray|sphere|layer, limit_mm=0.8, region=None,
+    voxel_mm=None, ...) -> min_mm p05_mm [stable]'. Defaults that come from the configuration (printer, material)
+    show as "=default"; when the line is too long the trailing parameters are replaced by "...", then trailing
+    return keys are dropped."""
     params, _ = _typed_params(spec)
     config_defaults = _config_default_names()
     texts = [_param_text(p, config_defaults) for p in params] if params is not None else ["..."]
@@ -1335,10 +1378,11 @@ def sig_line(spec: OpSpec) -> str:
     if spec.name.split(".")[0] == "check":
         keys = ["verdict", *keys]
     tail = f" [{spec.stability}]"
+    limit = min(SIG_MAX_CHARS, SIG_BUDGET_CHARS)
     while True:
         returns = " ".join(keys)
         line = f"{spec.name}({', '.join(texts)})" + (f" -> {returns}" if returns else "") + tail
-        if len(line) <= SIG_MAX_CHARS:
+        if len(line) <= limit:
             return line
         if len(texts) > 1 and (texts[-1] != "..." or len(texts) > 2):
             if texts[-1] == "...":
@@ -1349,7 +1393,7 @@ def sig_line(spec: OpSpec) -> str:
         if len(keys) > 1:
             keys.pop()
             continue
-        return line[: SIG_MAX_CHARS - 3] + "..."
+        return line[: limit - 3] + "..."
 
 
 def _config_default_names() -> frozenset[str]:

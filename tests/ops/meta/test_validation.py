@@ -10,8 +10,8 @@ from __future__ import annotations
 import pytest
 
 from cad_for_ai.core.errors import CadError
-from cad_for_ai.core.op import Example, Metric, op
-from cad_for_ai.core.types import Length
+from cad_for_ai.core.op import Case, Example, Metric, interface, op
+from cad_for_ai.core.types import Length, PosLength
 from cad_for_ai.testing import call, envelope
 
 
@@ -63,6 +63,57 @@ def tooled(a_mm: Length) -> dict:
     return {"area_mm2": a_mm * a_mm}
 
 
+@op(
+    "x.valtest.table",
+    version="0.1.0",
+    returns={
+        "layers": Metric("table", "layer and count per layer", shape="table"),
+        "offset_mm": Metric("mm", "an offset pair", shape="vec2"),
+        "label": Metric("str", "a word"),
+    },
+    examples=[
+        Example(
+            {"n": 3},
+            expect={"layers[1].count": (2.0, 0.0), "offset_mm": ([0.0, 1.0], 0.0), "label": ("three", 0.0)},
+        )
+    ],
+)
+def table(n: int) -> dict:
+    """Counts per layer as a table, an offset pair and a word (test op).
+
+    Args:
+        n: number of layers.
+    """
+    return {
+        "layers": {"cols": ["layer", "count"], "rows": [[k, k + 1] for k in range(n)]},
+        "offset_mm": (0.0, 1.0),
+        "label": "three",
+    }
+
+
+@interface(
+    "x.valtest.planned",
+    version="0.1.0",
+    returns={
+        "frames": Metric("table", "kind and value_mm per frame", shape="table"),
+        "gap_mm": Metric("mm", "space left"),
+    },
+    acceptance=[
+        Case(
+            params={"value_mm": 0.05},
+            expect={"frames[0].value_mm": (0.05, 0.01), "frames[0].kind": ("flatness", 0.0), "gap_mm": (0.0, 0.01)},
+            derivation="one flatness frame echoes its value and leaves no gap (test interface)",
+        )
+    ],
+)
+def planned(value_mm: PosLength) -> None:
+    """A reserved contract whose case expects text and a zero (test interface).
+
+    Args:
+        value_mm: the frame's tolerance value.
+    """
+
+
 def test_examples_rerun_against_expectations() -> None:
     """meta.units' example (0.25 in -> 6.35 mm) is re-run: one row, actual 6.35, pass; verdict pass."""
     env = envelope("meta.validation", op="meta.units")
@@ -97,6 +148,31 @@ def test_planned_op_lists_its_cases() -> None:
     assert all(r[1] == 2 and r[2] is None and r[3] == pytest.approx(0.1) for r in data["rows"]["rows"])
     assert all(r[4] == "planned" for r in data["rows"]["rows"])
     assert "verdict" not in env
+
+
+def test_tables_pairs_and_text_are_read_as_the_contract_kit_reads_them() -> None:
+    """Expectation paths index {cols, rows} tables by row and read the record (layers[1].count: the row [1, 2], count
+    = 1 + 1 = 2), a pair compares equal as a list ((0, 1) -> [0, 1]) and text compares equal ("three"): three passing
+    rows, as the contract kit judges examples (gcode.seams' seams[0].count and measure.ray's hits[0].distance_mm
+    are such paths)."""
+    data = call("meta.validation", op="x.valtest.table").data
+    rows = data["rows"]["rows"]
+    assert [r[0] for r in rows] == ["example[0] layers[1].count", "example[0] offset_mm", "example[0] label"]
+    assert [r[2] for r in rows] == [2, [0.0, 1.0], "three"]
+    assert [r[4] for r in rows] == ["pass", "pass", "pass"] and data["failed"] == 0
+    assert envelope("meta.validation", op="x.valtest.table")["verdict"] == "pass"
+
+
+def test_planned_case_with_text_and_zero() -> None:
+    """A reserved contract's case may expect text (a frame kind) and 0: the text row has no band (None, compared
+    equal), 0.05 at relative 0.01 has the band 0.05 x 0.01 = 5e-4, and 0 keeps its relative tolerance as an absolute
+    band (|actual| <= 0.01, as the contract kit compares cases); every row is planned, never E_INTERNAL."""
+    data = call("meta.validation", op="x.valtest.planned").data
+    rows = {r[0]: r for r in data["rows"]["rows"]}
+    assert rows["case[0] frames[0].kind"][1:4] == ["flatness", None, None]
+    assert rows["case[0] frames[0].value_mm"][3] == pytest.approx(5e-4)
+    assert rows["case[0] gap_mm"][3] == pytest.approx(0.01)
+    assert [r[4] for r in rows.values()] == ["planned"] * 3
 
 
 def test_missing_tool_rows_are_skipped() -> None:

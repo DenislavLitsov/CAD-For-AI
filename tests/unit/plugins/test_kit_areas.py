@@ -292,12 +292,15 @@ def test_threads_are_compared_with_the_calls_ctx_cpus(tmp_path: Path, sandbox: o
     assert _kit(_plugin(tmp_path, stem, THREADS.format(stem=stem, cost=cost, body=fit)), "run").ok
 
 
-def test_schema_and_signature_budgets(tmp_path: Path, sandbox: object) -> None:
-    """Twelve long parameter names push the signature line past 40 tokens (section 9). The core's sig_line elides
-    trailing parameters to stay under 160 characters (7.6), so the line itself never breaks the character limit;
-    the token budget is reported as a warn-level problem (core issue impl-plugins/CI-2: the generator should also
-    keep the line within 40 tokens). Two short parameters stay within both budgets."""
-    from cad_for_ai.core.schema import sig_line
+def test_schema_and_signature_budgets(tmp_path: Path, sandbox: object, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Twelve long parameter names (33 characters each with their default) would make a signature line of several
+    hundred characters. The core's sig_line elides trailing parameters until the line fits 40 tokens (section 9;
+    render.estimate_tokens = ceil(bytes / 3.5), so at most 140 characters), which is also under the 160 characters
+    of 7.6: the kit finds no sig_line problem (core issue impl-plugins/CI-2, fixed in the core). The kit's budget
+    check still reports a line over 40 tokens from elsewhere as a warn-level problem: 150 characters are
+    ceil(150 / 3.5) = 43 tokens. Two short parameters stay within both budgets."""
+    from cad_for_ai.core import schema
+    from cad_for_ai.core.render import estimate_tokens
 
     names = [f"a_very_long_parameter_name_{i}_mm" for i in range(12)]
 
@@ -321,9 +324,15 @@ def test_schema_and_signature_budgets(tmp_path: Path, sandbox: object) -> None:
     path = tmp_path / "badsig.py"
     path.write_text(HEADER + "\n" + source("badsig", names) + "\n", encoding="utf-8")
     report = _kit(path, "schema")
-    sig = [p for p in report.problems if (p.area, p.check) == ("schema", "sig_line")]
-    assert len(sig) == 1 and sig[0].sev == "warn" and "tokens" in sig[0].msg
-    assert len(sig_line(contract.spec_of("x.badsig.op"))) < 160
+    assert not [p for p in report.problems if (p.area, p.check) == ("schema", "sig_line")]
+    spec = contract.spec_of("x.badsig.op")
+    line = schema.sig_line(spec)
+    assert line.startswith("x.badsig.op(") and "..." in line
+    assert len(line) < 160 and estimate_tokens(line) <= 40
+    monkeypatch.setattr(schema, "sig_line", lambda spec: "x" * 150)  # a line the generator did not shorten
+    sig = [p for p in contract.check_schema(spec) if p.check == "sig_line"]
+    assert len(sig) == 1 and sig[0].sev == "warn" and "43 tokens" in sig[0].msg
+    monkeypatch.undo()
     good = tmp_path / "goodsig.py"
     good.write_text(HEADER + "\n" + source("goodsig", ["a_mm", "b_mm"]) + "\n", encoding="utf-8")
     assert not [p for p in _kit(good, "schema").problems if p.check == "sig_line"]

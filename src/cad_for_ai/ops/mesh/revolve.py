@@ -48,7 +48,7 @@ def revolve(ctx: Ctx, profile: SketchIn, angle_deg: Angle = 360, segments: int |
         segments: segments of a full turn; default from settings.tess_tol_mm on the largest radius.
 
     Notes:
-        Roles: face[<sketch entity id>] for the surface each profile entity sweeps; start and end caps for a
+        Roles: face[<sketch edge key>] for the surface each profile entity sweeps; start and end caps for a
         partial turn. Polygon-exact volume: n sin(2 pi/n) Int_P r dA (Pappus on the inscribed n-gon).
     """
     if segments is not None and segments < 3:

@@ -48,8 +48,8 @@ distance (`axis: x|y`) angle radius diameter length on. Drawn coordinates are th
 - Profiles: ends within 1e-6 mm join; crossing outlines are filled even-odd (what `mesh.extrude` fills); repeated
   entities count once; both give `SKETCH_SELF_INTERSECTION`. Three entities ending at one point give `SKETCH_BRANCH`.
 - Edge keys (rect `n e s w ne nw se sw`, slot `s0 a0 s1 a1`, circle `c`) are kept by offsets, fillets and booleans,
-  but extrusions name sides by id for now: rect e0 n, e1 e, e2 s, e3 w, e4..e7 ne nw se sw (a missing side
-  leaves a gap); slot e0 s0, e1 a0, e2 s1, e3 a1; circle e0.
+  and name the sides of extrusions (`part.extrude`, `mesh.extrude`: `plate.side[n]`, a corner `plate.side[ne]`) and
+  the faces of revolutions (`face[c]`); an entity without a key is named by its id (`side[e0]`).
 
 ## Drawings
 

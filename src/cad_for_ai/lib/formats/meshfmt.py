@@ -259,19 +259,16 @@ def _record_dep(ctx: Ctx | None, path: Path) -> None:
 
 
 def record_files(ctx: Ctx | None, paths: Sequence[Path]) -> None:
-    """Make every file a reader opened besides the one it was given (sidecars, glTF buffers and images, OBJ
-    materials and textures, OpenSCAD includes) a cache dependency of the call (4.12: a hit re-validates them, so an
-    edited .bin, .mtl or include re-runs io.read). Files that do not exist are skipped."""
-    deps = getattr(ctx, "deps", None)
-    if not isinstance(deps, dict):
+    """Make every file a reader opened, or looked for, besides the one it was given (sidecars, glTF buffers and
+    images, OBJ materials and textures, OpenSCAD includes) a cache dependency of the call (4.12: a hit re-validates
+    them, so an edited .bin, .mtl or include re-runs io.read). A file that does not exist is recorded as absent
+    (Ctx.file_dep), so a sidecar created after a read is read by the next call instead of a cache hit."""
+    file_dep = getattr(ctx, "file_dep", None)
+    if not callable(file_dep):
         return
-    from cad_for_ai.core.cache import file_digest
-
     for p in paths:
         with contextlib.suppress(OSError):
-            q = Path(p)
-            if q.is_file():
-                deps[f"file:{q.resolve().as_posix()}"] = file_digest(q)
+            file_dep(Path(p))
 
 
 def _record_ok(record: Mapping[str, Any] | None, corners: np.ndarray) -> tuple[bool, tuple[np.ndarray, str] | None]:

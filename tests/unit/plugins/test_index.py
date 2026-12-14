@@ -132,7 +132,6 @@ def test_planned_op_fix_names_the_provider_through_the_index_hook(
     assert "pip install cadforai-femodal (kit pass, core 0.1)" in env.error.fix
 
 
-@pytest.mark.xfail(strict=True, reason="core issue impl-plugins/CI-1")
 def test_planned_op_fix_reads_the_refreshed_index(tmp_path: Path) -> None:
     """Without any hook: after `plugin index --refresh` the fix of E_NOT_IMPLEMENTED lists the provider. The core
     reads only the shipped snapshot today (core issue impl-plugins/CI-1)."""

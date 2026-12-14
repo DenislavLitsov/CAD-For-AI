@@ -22,6 +22,7 @@ __all__ = [
     "ERROR_EXITS",
     "EXIT_MEANINGS",
     "FINDINGS",
+    "REF_SYNTAX_FIX",
     "CadError",
     "CodeInfo",
     "ErrorInfo",
@@ -49,6 +50,11 @@ EXIT_MEANINGS: Mapping[int, str] = MappingProxyType(
     }
 )
 ERROR_EXITS: frozenset[int] = frozenset({2, 3, 4, 5, 6, 7, 10})
+# The fix of E_REF_SYNTAX: self-contained (public output never points at the design documents).
+REF_SYNTAX_FIX = (
+    "fix the reference at the reported column (models: name, name@v2, parts/x.stl, fixture:box:x_mm=10,y_mm=5, "
+    "r:<id>; entities: model::faces(type=cyl)); quote selectors in YAML and shells"
+)
 
 
 class CadError(Exception):
@@ -496,12 +502,19 @@ _CORE_CODES: tuple[tuple[str, int, str, str, bool, str | None], ...] = (
     (
         "E_REF_SYNTAX",
         2,
-        "fix the reference at the reported column (section 4.9)",
+        REF_SYNTAX_FIX,
         "reference does not parse",
         False,
         None,
     ),
-    ("E_EXPR_INVALID", 2, "use only the operators, names and functions of 4.14", "invalid expression", False, None),
+    (
+        "E_EXPR_INVALID",
+        2,
+        "use arithmetic, comparisons, and/or/not, in, abs min max len round sum sqrt sin cos tan, and call names",
+        "invalid expression",
+        False,
+        None,
+    ),
     ("E_PIPELINE_INVALID", 2, "fix every listed problem and run again", "invalid pipeline file", False, None),
     ("E_PIPELINE_CYCLE", 2, "remove one of the dependencies listed", "pipeline steps form a cycle", False, None),
     (

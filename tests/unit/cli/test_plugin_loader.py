@@ -215,7 +215,9 @@ def test_composite_op_files_go_through_the_registered_op_loader(reg: Registry, c
         assert [p.name for p in seen] == ["comp.rt.cadforai.json"]  # the pipeline file has no op: header
         assert recs["x.comp.run"].status == "ok" and recs["x.comp.run"].origin.startswith("composite:")
         assert reg.get("x.comp.run").origin.startswith("composite:cadforai_plugins/comp.rt.cadforai.json#")
-        assert recs["orphan"].status == "broken" and "no op loader" in (recs["orphan"].error or "")
+        assert recs["orphan"].status == "broken"
+        if reg.extension("op_loader", "*.cadforai.json") is None:  # no pipeline package loaded in this process
+            assert "no op loader" in (recs["orphan"].error or "")
     finally:
         forget_extension("op_loader", "*.rt.cadforai.json")
         for p in ws_plugins.glob("*.cadforai.json"):

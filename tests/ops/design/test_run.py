@@ -343,7 +343,6 @@ def test_composite_registers_in_a_fresh_process(ws: Any) -> None:
     assert line["data"]["matched"] == 1
 
 
-@pytest.mark.xfail(strict=True, reason="core issue impl-pipeline/PIPE-2")
 def test_cached_save_step_moves_its_name(ws: Any) -> None:
     """save: names the step's out model of this run (5.2): runs with selectors +z, -z, then +z again (all of the
     third run's steps cached) leave the name cubey on the +z model, the one the third run's outputs name."""
@@ -467,3 +466,34 @@ def test_outputs_and_null_verdict(ws: Any) -> None:
         res = call("design.run", steps={"a": {"op": "x.pipetest.boom"}})
     (failed,) = res.data["failed"]
     assert failed["fix"] == "use a smaller cutter" and failed["param"] == "x"
+
+
+def test_plugins_list_refused_where_plugin_files_are_off(ws: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A pipeline's plugins: list imports workspace files: where plugin files are off (CADFORAI_ALLOW_PLUGINS=0, as
+    an HTTP server sets it) it is refused with E_SCRIPTS_DISABLED naming the pipeline, before the file is imported.
+    Control: with plugin files on, the same file is imported, and its import error is E_PLUGIN."""
+    from cad_for_ai.plugins.loader import forget_file
+
+    extra = Path(ws.root) / "extra"
+    extra.mkdir()
+    plugin = extra / "pipeboom.py"
+    plugin.write_text('raise RuntimeError("imported")\n', encoding="utf-8")
+    pipeline = {
+        "cadforai": 1,
+        "name": "plug",
+        "plugins": ["extra/pipeboom.py"],
+        "steps": {"a": {"op": "x.pipetest.ok"}},
+    }
+    try:
+        with stub_op("x.pipetest.ok", returns={"v_mm": 1.5}):
+            with monkeypatch.context() as patched:
+                patched.setenv("CADFORAI_ALLOW_PLUGINS", "0")
+                with pytest.raises(CadError) as refused:
+                    call("design.run", pipeline=pipeline)
+            with pytest.raises(CadError) as imported:
+                call("design.run", pipeline=pipeline)
+    finally:
+        forget_file(plugin)
+    assert refused.value.code == "E_SCRIPTS_DISABLED" and refused.value.param == "pipeline"
+    assert "extra/pipeboom.py" in refused.value.msg
+    assert imported.value.code == "E_PLUGIN"

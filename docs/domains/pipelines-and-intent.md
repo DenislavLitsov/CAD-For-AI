@@ -44,8 +44,8 @@ at_deg*, tol_deg): asm.sweep; min_wall (region; min_mm*): measure.thickness; z_g
 bed_face (face): check.fdm; fit (hole, shaft; fit): fit.check; symmetry (plane, tol_mm), max_mass (max_g*,
 material), envelope (max_size_mm*), dimension (a [, b]; nominal_mm, plus_mm, minus_mm), min_radius (min_mm*),
 draft (min_deg, pull): measure.*; solid_zone (region; direction): gcode.coverage; no_seam: gcode.seams; load
-(force_n* or pressure_mpa*, case), fixture, max_deflection (max_mm*): fe.voxel_static; assert (op*, with,
-assert*, sev): any op.
+(force_n* or pressure_mpa*, case), fixture (dofs: z is a roller), max_deflection (max_mm*): fe.voxel_static;
+assert (op*, with, assert*, sev): any op.
 
 A dimension without `nominal_mm` stores the value measured now. The verdict is `incomplete` when evidence is
 missing (no `run_fe`, no `gcode`, no assembly, an op not installed: its row names it) or there are no intents.
@@ -79,11 +79,12 @@ A child process (`E_TIMEOUT`; `allow_scripts=false`: `E_SCRIPTS_DISABLED`) retur
 Manifolds, trimesh meshes or a dict of parts (saved as `<base>-<part>`; `<base>` is `save_as`, else the file
 stem). Helpers in `cad_for_ai.script`: `P design tag label intent`. A composite op is a pipeline file in
 `cadforai_plugins/` with `op: {name: x.<plugin>.<op>, version}`, `inputs` (read as `$inputs.<name>`) and
-`returns: {key: {from: "$step.data.key"}}`.
+`returns: {key: {from: "$step.data.key"}}`. A pipeline's `plugins:` list is refused (`E_SCRIPTS_DISABLED`)
+where plugin files are off (`allow_plugins` false, `CADFORAI_ALLOW_PLUGINS=0`).
 
 ## Accuracy
 
-Checks keep the measuring op's accuracy band (4.6): inside it a result is `near`, which `near_policy` makes warn
+Checks keep the measuring op's accuracy band: inside it a result is `near`, which `near_policy` makes warn
 or fail (regression cases: fail). Aggregates report the least exact `method` of their evidence.
 
 ## Limits

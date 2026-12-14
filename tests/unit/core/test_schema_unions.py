@@ -13,6 +13,7 @@ import pytest
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Metric, OpSpec, op
 from cad_for_ai.core.registry import Registry, use_registry
+from cad_for_ai.core.render import estimate_tokens
 from cad_for_ai.core.schema import coerce, sig_line
 from cad_for_ai.core.types import (
     Dir3,
@@ -393,10 +394,14 @@ def test_sig_line_format(reg: Registry) -> None:
         """
         return {}
 
-    assert sig_line(reg.get("measure.thickfake")) == (
+    # The full line is 143 characters, 41 tokens: section 9 allows 40 (140 characters), so the last parameter
+    # becomes "..." (core issues impl-plugins/CI-2, fix-pipeline/FP-4, fix-mesh/sig-line-budget).
+    line = sig_line(reg.get("measure.thickfake"))
+    assert line == (
         "measure.thickfake(model, of=material|gap, method=ray|sphere|layer, limit_mm=0.8, region=None, "
-        "voxel_mm=None, top_k=5) -> min_mm p05_mm [beta]"
+        "voxel_mm=None, ...) -> min_mm p05_mm [beta]"
     )
+    assert estimate_tokens(line) <= 40
 
 
 def test_plane_spec_on_an_op_without_a_model_parameter(reg: Registry) -> None:

@@ -107,13 +107,14 @@ def estimate_tokens(text: str) -> int:
 
 
 def _float_text(x: float) -> str:
+    x = float(x)  # numpy floats subclass float, but their repr is "np.float64(20.1)", which is not JSON
     if not math.isfinite(x):
         return "null"
     if x == 0:
         return "0"
     if x.is_integer() and abs(x) < 1e16:
         return str(int(x))
-    text = repr(x)
+    text = float.__repr__(x)
     if "e" in text:
         mantissa, exp = text.split("e")
         sign = "-" if exp.startswith("-") else ""
@@ -203,6 +204,7 @@ def _significant(x: float, digits: int) -> float:
 def _round_float(
     x: float, key: str, unit: str | None, accuracy: Mapping[str, float] | None, size_mm: float | None, pos: bool
 ) -> float | int | None:
+    x = float(x)  # a numpy float stays a Python float through the rounding
     if not math.isfinite(x):
         return None
     if size_mm and abs(x) < 1e-9 * size_mm:
@@ -310,6 +312,15 @@ def _critical(code: str) -> bool:
     return bool(info is not None and info.critical)
 
 
+# A warning an op resolved (Ctx.resolve_warning: the input was not a closed solid, the op closed it) keeps its code
+# and says so in its msg; it no longer counts as trust-critical (kept first, listed at detail=summary).
+_RESOLVED = " (resolved: "
+
+
+def _critical_warning(w: Mapping[str, Any]) -> bool:
+    return _critical(str(w.get("code", ""))) and _RESOLVED not in str(w.get("msg", ""))
+
+
 def _metric_meta(full: Mapping[str, Any], key: str) -> Mapping[str, Any]:
     metrics = full.get("metrics") or {}
     meta = metrics.get(key)
@@ -377,6 +388,9 @@ def _warnings(full: Mapping[str, Any]) -> list[dict[str, Any]]:
     for w in full.get("warn") or ():
         code = str(w.get("code", ""))
         msg = str(w.get("msg", ""))
+        resolved = w.get("resolved")
+        if resolved and _RESOLVED not in msg:
+            msg = f"{msg}{_RESOLVED}{resolved})"
         if (code, msg) in seen:
             continue
         seen.add((code, msg))
@@ -385,8 +399,8 @@ def _warnings(full: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 
 def _limit_warnings(warns: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
-    critical = [w for w in warns if _critical(w["code"])]
-    rest = [w for w in warns if not _critical(w["code"])]
+    critical = [w for w in warns if _critical_warning(w)]
+    rest = [w for w in warns if not _critical_warning(w)]
     room = max(0, limit - len(critical))
     keep = {id(w) for w in critical} | {id(w) for w in rest[:room]}
     return [w for w in warns if id(w) in keep]
@@ -441,7 +455,7 @@ def _assemble(full: Mapping[str, Any], detail: str) -> tuple[dict[str, Any], lis
         failing = [_check_row(c, accuracy, size) for c in checks if c.get("status") == "fail"]
         if failing:
             env["checks"] = {"cols": list(CHECK_COLS), "rows": failing}
-        codes = [w["code"] for w in warns if _critical(w["code"])]
+        codes = [w["code"] for w in warns if _critical_warning(w)]
         if codes:
             env["warn"] = list(dict.fromkeys(codes))
         error = _error(full)
@@ -538,6 +552,21 @@ def _shrink_lists(env: dict[str, Any], full: Mapping[str, Any]) -> bool:
     return changed
 
 
+def _shrink_maps(env: dict[str, Any]) -> bool:
+    """The models and files maps keep LIST_LIMIT entries ("out" first) when they hold more; `truncated` names them
+    with [shown, total] and the full maps stay in results/<fs id>.json (cadforai show r:ID models)."""
+    changed = False
+    for key in ("models", "files"):
+        value = env.get(key)
+        if not isinstance(value, dict) or len(value) <= LIST_LIMIT:
+            continue
+        roles = sorted(value, key=lambda role: role != "out")  # stable: "out" first, then the op's order
+        env[key] = {role: value[role] for role in roles[:LIST_LIMIT]}
+        env.setdefault("truncated", {})[key] = [LIST_LIMIT, len(value)]
+        changed = True
+    return changed
+
+
 def _fits(env: Mapping[str, Any], budget: int) -> bool:
     return estimate_tokens(dumps(_ordered(env))) <= budget
 
@@ -584,7 +613,7 @@ def _shrink_error(env: dict[str, Any], budget: int) -> dict[str, Any]:
 
     warns = env.get("warn")
     if isinstance(warns, list) and warns:
-        kept = [w for w in warns if _critical(w["code"] if isinstance(w, Mapping) else str(w))]
+        kept = [w for w in warns if (_critical_warning(w) if isinstance(w, Mapping) else _critical(str(w)))]
         if kept:
             env["warn"] = kept
         else:
@@ -634,6 +663,8 @@ def _shrink(env: dict[str, Any], full: Mapping[str, Any], budget: int) -> dict[s
                 if _fits(env, budget):
                     return env
     if _shrink_lists(env, full) and _fits(env, budget):
+        return env
+    if _shrink_maps(env) and _fits(env, budget):
         return env
     data = env.get("data")
     if isinstance(data, dict):
@@ -727,7 +758,7 @@ def _project(full: Mapping[str, Any], fields: Sequence[str]) -> dict[str, Any]:
     for key in ENVELOPE_KEYS:
         if key in picked:
             out[key] = picked[key]
-    codes = [w["code"] for w in _warnings(full) if _critical(w["code"])]
+    codes = [w["code"] for w in _warnings(full) if _critical_warning(w)]
     if codes:
         out["warn"] = list(dict.fromkeys(codes))
     error = _error(full)

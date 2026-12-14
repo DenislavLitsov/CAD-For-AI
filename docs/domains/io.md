@@ -66,7 +66,8 @@ factor to mm.
 
 Stored in the file where the format allows (3MF, glTF, STEP face names) and in a sidecar `<file>.cadforai.json`
 (`sidecar=false` skips it and deletes an old one). `restored` is `embedded`, `sidecar` or `none`. An edited file
-re-matches faces by fingerprint (`W_REF_UNSTABLE`); faces without a record are `import.f<k>`.
+re-matches faces by fingerprint (`W_REF_UNSTABLE`); faces without a record are `import.f<k>`. Sidecars, buffers,
+textures and includes are cache dependencies of a read, also when missing: a sidecar created later is read.
 
 ## Accuracy
 

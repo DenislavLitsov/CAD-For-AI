@@ -198,7 +198,9 @@ def test_fe_case_runs_once_for_loads_and_deflection(ws: Any) -> None:
 
 def test_toolpath_and_kinds_filter(ws: Any) -> None:
     """With gcode a solid_zone runs gcode.coverage on its region with the load direction (fill 0.95 >= 0.9, along
-    0.8 >= 0.7: pass); kinds limits the check to the named kinds."""
+    0.8 >= 0.7: pass); kinds limits the check to the named kinds. Where gcode.coverage is installed, stub_op records
+    its parameters coerced against the real op, so load_dir arrives as a Dir3 tuple (0.0, 0.0, 1.0): compared as a
+    list."""
     intents = (_clearance(), Intent("neck", "solid_zone", ("box_a.top",), {"direction": [0, 0, 1]}))
     ref = _save(ws, "neck", intents)
     with (
@@ -206,7 +208,8 @@ def test_toolpath_and_kinds_filter(ws: Any) -> None:
         stub_op("measure.clearance", returns={"min_gap_mm": 0.5, "interference_mm3": 0.0}) as clr,
     ):
         res = call("check.intent", model=ref, gcode="fixture:cube", kinds=["solid_zone"])
-    assert cov[0]["toolpath"] == "fixture:cube" and cov[0]["zones"] == ["box_a.top"] and cov[0]["load_dir"] == [0, 0, 1]
+    assert cov[0]["toolpath"] == "fixture:cube" and cov[0]["zones"] == ["box_a.top"]
+    assert list(cov[0]["load_dir"]) == [0, 0, 1]
     assert clr == []
     assert list(_rows(res)) == ["neck"] and res.verdict == "pass"
 

@@ -45,8 +45,10 @@ if TYPE_CHECKING:
     from cad_for_ai.kernel.model import Model, Selection
 
 __all__ = [
+    "PART_KINDS",
     "Ctx",
     "default_name",
+    "derives_kind",
     "overlay_profile",
     "overlay_table",
     "pop_overlay",
@@ -60,7 +62,7 @@ R = TypeVar("R")
 
 _ROLE_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 _DETACHED = (
-    "this Ctx has no workspace: the runtime gives every op call one (WP-core M2); run the op through "
+    "this Ctx has no workspace: the runtime gives every op call one; run the op through "
     "cad_for_ai.call, or build the Ctx with workspace=Workspace.find()"
 )
 
@@ -172,10 +174,31 @@ def _json_digest(data: Any) -> str:
     return hashlib.sha256(text.encode("ascii")).hexdigest()
 
 
-def default_name(op: str, feature: str, save_as: str | None, model_param: Any, role: str = "out") -> str:
+# Kinds that hold the 3D geometry of one part: an op turning one of them into another (tessellation, repair,
+# conversion) still modifies that part and keeps its name (default_name).
+PART_KINDS = frozenset({"brep", "mesh", "surface"})
+
+
+def derives_kind(input_kind: str | None, output_kind: str | None) -> bool:
+    """True when a model of `output_kind` made from a model of `input_kind` is another artifact (a drawing, a sketch,
+    a flat, a toolpath of a solid...), not a new version of the input: the kinds differ and are not both part
+    geometry (PART_KINDS)."""
+    if not input_kind or not output_kind or input_kind == output_kind:
+        return False
+    return not (input_kind in PART_KINDS and output_kind in PART_KINDS)
+
+
+def default_name(
+    op: str, feature: str, save_as: str | None, model_param: Any, role: str = "out", *, derived: bool = False
+) -> str:
     """Default model names of section 4.11: the out model of a modifying op keeps the input's name (a file stem or
     fixture name, sanitised, for inputs without a workspace name); creating ops use save_as, else the feature id;
-    every other role is "<base>-<role>"."""
+    every other role is "<base>-<role>". An op that makes another kind of model from its input (`derived`, see
+    derives_kind: sheet.unfold's flat, a silhouette sketch) names its out model "<input name>-<op short>", so the
+    input's name keeps meaning the input."""
+    if derived and role == "out" and not save_as:
+        base = default_name(op, feature, None, model_param, "out")
+        return sanitize_name(f"{base}-{op.split('.')[-1]}")[:64]
     base = None
     if save_as:
         base = save_as
@@ -231,6 +254,7 @@ class Ctx:
         depth: int = 0,
         rid: str = "",
         pinned: Mapping[str, ModelHandle] | None = None,
+        defaulted: Iterable[str] = (),
     ) -> None:
         self.op = op
         self.spec = spec
@@ -258,6 +282,10 @@ class Ctx:
         self.uncacheable: list[str] = []  # why this result must not be cached (uncacheable nested calls)
         self.nondeterministic = False  # a nested op is nondeterministic (W_CACHED_NONDETERMINISTIC on hits)
         self.progress_log: list[tuple[float, str]] = []
+        # parameters filled from config, session or pipeline defaults (4.13), not passed by the caller nor op defaults
+        self.defaulted: frozenset[str] = frozenset(defaulted)
+        self.converted: list[str] = []  # unit conversions the op made itself (note_conversion): meta.converted
+        self._resolved: dict[str, str] = {}  # warning code -> note: problems of an input this op's result has not
         self._pinned: dict[str, ModelHandle] = dict(pinned or {})
         self._tmpdirs: list[Path] = []
         self._rng: Any = None
@@ -300,10 +328,28 @@ class Ctx:
         surface: lossless; surface -> mesh when the triangles form a closed manifold; mesh -> brep:
         E_KERNEL_MISMATCH (fix: model.convert to=brep)."""
         self.check_cancel()
-        model = self._load_ref(ref) if isinstance(ref, str) else ref
-        if not any(m is model for m in self._loaded):
-            self._loaded.append(model)
-        return self._convert(model, want)
+        try:
+            model = self._load_ref(ref) if isinstance(ref, str) else ref
+            if not any(m is model for m in self._loaded):
+                self._loaded.append(model)
+            return self._convert(model, want)
+        except CadError as err:
+            if err.param is None:  # the error names the op parameter that holds the ref (4.8)
+                err.param = self.param_of(ref)
+            raise
+
+    def param_of(self, value: Any) -> str | None:
+        """The name of this call's parameter that holds `value` (a ref string or a Model, directly or as a list
+        item), or None."""
+        for name, current in self.params.items():
+            if current is value or (isinstance(value, str) and isinstance(current, str) and current == value):
+                return str(name)
+            if isinstance(current, (list, tuple)) and any(
+                item is value or (isinstance(value, str) and isinstance(item, str) and item == value)
+                for item in current
+            ):
+                return str(name)
+        return None
 
     def _load_ref(self, ref: str) -> Model:
         from cad_for_ai.core.refs import parse_model_ref
@@ -363,11 +409,11 @@ class Ctx:
                 f"{self.op} needs a B-rep; got a {kind} (meshes never become B-reps implicitly)",
                 "convert it first: model.convert to=brep method=faceted|primitives",
             )
-        raise CadError(
-            "E_KERNEL_MISMATCH",
-            f"{self.op} needs a {want} model; got a {kind}",
-            "convert it with model.convert, or pass a model of the kind the op accepts",
-        )
+        if want in ("mesh", "brep") and kind in ("brep", "mesh", "surface"):
+            fix = f"convert it with model.convert to={want}, or pass a {want} model"
+        else:  # model.convert turns B-reps, meshes and surfaces into meshes or B-reps only
+            fix = f"pass a {want} model: no op converts a {kind} into a {want} implicitly"
+        raise CadError("E_KERNEL_MISMATCH", f"{self.op} needs a {want} model; got a {kind}", fix)
 
     def entities(
         self,
@@ -461,6 +507,35 @@ class Ctx:
             return data
         return _table_row(name, data, key)
 
+    def note_conversion(self, path: str, note: str) -> None:
+        """Echo a unit conversion the op made itself in meta.converted (4.2), like the runtime's for parameters:
+        `path` names where the value was ("loads[0].force_n[2]"), `note` is what core.units.convert returned
+        ("-2 lbf -> -8.896443")."""
+        self.converted.append(f"{path}: {note}")
+
+    def convert(self, value: float | str, unit: str, path: str) -> float:
+        """Read `value` in unit `unit` (core.units.convert with the call's currency): numbers as given, quantity
+        strings converted and echoed in meta.converted under `path`; E_UNIT_* errors name `path`."""
+        from cad_for_ai.core.units import convert
+
+        try:
+            number, note = convert(value, unit, currency=str(getattr(self.settings, "currency", "USD") or "USD"))
+        except CadError as err:
+            raise CadError(err.code, f"{path}: {err.msg}", err.fix, did_you_mean=err.did_you_mean) from None
+        if note:
+            self.note_conversion(path, note)
+        return float(number)
+
+    def file_dep(self, path: str | os.PathLike[str]) -> str:
+        """Record a file this call read besides its file parameters (a sidecar, a texture, an include), or looked for
+        and did not find, as a cache dependency (4.12): a hit is served only while the file keeps its digest, or
+        stays missing. Returns the digest (cache.ABSENT for a missing file)."""
+        from cad_for_ai.core.cache import file_dep
+
+        key, digest = file_dep(path)
+        self.deps[key] = digest
+        return digest
+
     def data(self, area: str, name: str) -> Any:
         """Rule packs, quirks and tool data (resources.py); records the digest as a cache dependency."""
         from cad_for_ai.core.resources import data_digest, dep_key, load_json
@@ -531,8 +606,8 @@ class Ctx:
         envelope comes from a pool worker that ran the call in this call's workspace."""
         if self.spec is None:
             raise NotImplementedError(
-                "Ctx.submit: this Ctx belongs to no op call; the runtime's process pool (WP-core M3) takes the "
-                "submissions of runs_in='main' ops"
+                "Ctx.submit: this Ctx belongs to no op call; the runtime's process pool takes the submissions of "
+                "runs_in='main' ops called through cad_for_ai.call"
             )
         if self.spec.runs_in != "main":
             raise CadError(
@@ -553,7 +628,19 @@ class Ctx:
         for key, value in data.items():
             if key not in record:
                 record[key] = value
+        if code in self._resolved and "resolved" not in record:
+            record["resolved"] = self._resolved[code]
         self.warnings.append(record)
+
+    def resolve_warning(self, code: str, note: str) -> None:
+        """Say that this op's result no longer has the problem warning `code` reported about an input (W_NOT_SOLID
+        of an open scan that mesh.repair closed): such warnings, given before or after this call, stay in the
+        envelope with "(resolved: <note>)" but no longer count as trust-critical, so their marker does not join the
+        summary (core issue fix-mesh/not-solid-input-marker)."""
+        self._resolved[str(code)] = str(note) or "fixed by this op"
+        for record in self.warnings:
+            if record.get("code") == code:
+                record["resolved"] = self._resolved[str(code)]
 
     def progress(self, frac: float, note: str = "") -> None:
         """Report progress (MCP progress notification, job status); a cancellation point."""

@@ -486,12 +486,21 @@ def slivers_removed(ctx: Ctx | None, start: int) -> int:
 
 class Profile:
     """The closed regions of a sketch or flat model: loops (outer counter-clockwise, holes clockwise) whose segment
-    labels index `entity_ids` from 1 (label k = entity_ids[k - 1]), and the plane frame (origin, x_dir, normal)."""
+    labels index `entity_ids` from 1 (label k = entity_ids[k - 1]), the sketch edge key of each of those entities
+    (`side_keys[k - 1]`: its "key", else its id; extruded sides and revolved faces are named by it, as part.extrude
+    names them), and the plane frame (origin, x_dir, normal)."""
 
-    def __init__(self, loops: list[Loop], entity_ids: list[str], plane: tuple[Any, Any, Any]) -> None:
+    def __init__(
+        self,
+        loops: list[Loop],
+        entity_ids: list[str],
+        plane: tuple[Any, Any, Any],
+        side_keys: list[str] | None = None,
+    ) -> None:
         self.loops = loops
         self.entity_ids = entity_ids
         self.plane = plane
+        self.side_keys = list(side_keys) if side_keys is not None else list(entity_ids)
 
     def frame(self) -> np.ndarray:
         """4x4 matrix from sketch coordinates (u, v, w) to model space: o + u x + v (n x x) + w n."""
@@ -507,8 +516,8 @@ class Profile:
 
 def profile_of(model: Any, tol_mm: float, *, layer: str | None = None) -> Profile:
     """The closed loops of a sketch (its profiles) or of a flat model's layer (CUT, else the first layer with closed
-    loops), arcs at the sagitta tolerance tol_mm; E_GEOM_EMPTY without a closed loop."""
-    from cad_for_ai.kernel.sketch import arc_table, entity_loops, nest_loops
+    loops), arcs at the sagitta tolerance tol_mm, with each entity's edge key; E_GEOM_EMPTY without a closed loop."""
+    from cad_for_ai.kernel.sketch import arc_table, edge_key, entity_loops, nest_loops
 
     kind = getattr(model, "kind", None)
     if kind == "sketch":
@@ -550,7 +559,9 @@ def profile_of(model: Any, tol_mm: float, *, layer: str | None = None) -> Profil
                 labs.append(index[eid])
             start += m
             out.append(Loop(pts, labs))
-    return Profile(out, ids, tuple(tuple(float(c) for c in v) for v in plane))  # type: ignore[arg-type]
+    keys = {str(e.get("id", "")): edge_key(e) for e in entities}
+    plane3 = tuple(tuple(float(c) for c in v) for v in plane)
+    return Profile(out, ids, plane3, [keys.get(eid, eid) for eid in ids])  # type: ignore[arg-type]
 
 
 def transformed(model: MeshModel, m4: np.ndarray) -> MeshModel:
@@ -609,7 +620,7 @@ def extrude(
     max_len_mm: float | None = None,
 ) -> MeshModel:
     """The profile extruded along its plane normal (Manifold.extrude, any loop orientation through
-    kernel.guards.section): roles start (on the sketch plane), end, side[<entity id>] by the nearest profile segment
+    kernel.guards.section): roles start (on the sketch plane), end, side[<edge key>] by the nearest profile segment
     of each side triangle's centroid with twist and scale undone. max_len_mm splits longer profile segments first
     (twisted extrusions, see twist_plan)."""
     from cad_for_ai.kernel import guards
@@ -650,9 +661,9 @@ def extrude(
     if side.any():
         labels[side] = nearest_segment(np.column_stack([qx[side], qy[side]]), loops)
     names = NameTable()
-    for k, eid in enumerate(prof.entity_ids, start=1):
+    for k, key in enumerate(prof.side_keys, start=1):
         if (labels == k).any():
-            names.add(str(Name(feature, "side", eid)), [k])
+            names.add(str(Name(feature, "side", key)), [k])
     names.add(str(Name(feature, "start")), [n_ids + 1])
     if end.any():
         names.add(str(Name(feature, "end")), [n_ids + 2])
@@ -670,7 +681,7 @@ def revolve(
     max_tris: int | None = None,
 ) -> tuple[MeshModel, int]:
     """The profile revolved about its local v axis (the line through the plane origin along n x x_dir, u = radius):
-    roles face[<entity id>] for the surface each profile segment sweeps, start and end for the caps of a partial
+    roles face[<edge key>] for the surface each profile segment sweeps, start and end for the caps of a partial
     turn. A profile entirely at u <= 0 is mirrored first; one that crosses the axis raises E_PARAM_RANGE; more than
     max_tris triangles raise E_TOO_LARGE before building. Returns (model, segments of a full turn)."""
     loops = prof.loops
@@ -704,9 +715,9 @@ def revolve(
     verts, tris, labels = revolution(loops, n, angle_deg, start_label=n_ids + 1, end_label=n_ids + 2)
     names = NameTable()
     present = set(np.unique(labels).tolist())
-    for k, eid in enumerate(prof.entity_ids, start=1):
+    for k, key in enumerate(prof.side_keys, start=1):
         if k in present:
-            names.add(str(Name(feature, "face", eid)), [k])
+            names.add(str(Name(feature, "face", key)), [k])
     if n_ids + 1 in present:
         names.add(str(Name(feature, "start")), [n_ids + 1])
         names.add(str(Name(feature, "end")), [n_ids + 2])

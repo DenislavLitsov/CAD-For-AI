@@ -87,13 +87,18 @@ def to_mesh(
 def _choose_resolution(shape: Any, tol0: float, angle0: float, max_tris: int) -> tuple[float, float, Any]:
     """(chord tolerance, angle, meshed copy or None) with at most max_tris triangles.
 
-    A probe at 16 x tol0 bounds the count at tol0 (it grows at most like 1/tol, the doubly curved case), so most
-    models are meshed once. Otherwise a second probe at 64 x tol0 gives the exponent of the count in 1/tol (0 when
-    the angular deflection limits it) to start near the limit; then the tolerance is doubled while that lowers the
-    count by at least 10 %, else the angle is doubled (up to 45 deg)."""
+    A cheap probe at 16 x tol0 and 4 x angle0 bounds the count at (tol0, angle0): per surface direction a chord
+    tolerance 16 times coarser needs at least 1/4 of the segments (sagitta ~ length^2 / tol) and an angle 4 times
+    coarser 1/4 of them, so the count grows at most 16-fold (the doubly curved case); most models are then meshed
+    once, and models whose mesh the angle limits (small curved parts) no longer pay a probe as costly as the mesh
+    itself (core issue impl-measure-a/C1). Otherwise a probe at 16 x tol0 and a second at 64 x tol0 give the
+    exponent of the count in 1/tol (0 when the angular deflection limits it) to start near the limit; then the
+    tolerance is doubled while that lowers the count by at least 10 %, else the angle is doubled (up to 45 deg)."""
     from cad_for_ai.kernel.brep import _mesh_copy
 
     probe = tol0 * 16.0
+    if _mesh_copy(shape, probe, min(_MAX_ANGLE_DEG, angle0 * 4.0))[2] * 16 <= max_tris:
+        return tol0, angle0, None
     n16 = _mesh_copy(shape, probe, angle0)[2]
     if n16 * 16 <= max_tris:
         return tol0, angle0, None
@@ -166,7 +171,7 @@ def to_brep(
             raise CadError(
                 "E_NOT_IMPLEMENTED",
                 f"method=primitives builds planes only so far: {len(curved)} curved regions "
-                f"({', '.join(sorted(set(curved)))}) would need cylinder, cone or sphere faces (WP-core M2)",
+                f"({', '.join(sorted(set(curved)))}) would need cylinder, cone or sphere faces",
                 "use method=faceted (exact to the mesh)",
                 param="method",
                 retry={"method": "faceted"},

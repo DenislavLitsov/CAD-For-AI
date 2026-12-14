@@ -612,7 +612,6 @@ class Workspace:
                     "E_REF_NOT_FOUND",
                     f"no file {parsed.value}",
                     "check the path (relative paths are read from the current directory or the workspace root)",
-                    param="model",
                 )
             from cad_for_ai.core.cache import file_digest
 
@@ -793,12 +792,15 @@ class Workspace:
 
     def import_file(self, path: str | os.PathLike[str], *, ctx: Any = None) -> Model:
         """Read a model file once: the registered reader for its extension (WP-io), or the core STL reader; the
-        result is stored as an object and indexed by the file digest (index/imports.json), so later loads skip
-        the import and replay its warnings.
+        result is stored as an object and indexed by the file's path and digest (index/imports.json), so later loads
+        skip the import and replay its warnings.
 
         The reader gets the call's Ctx, or (loads outside a call: cad.load, Envelope.model, assembly parts) a Ctx
-        with this workspace's settings; the index key holds the unitless_files setting that reader sees."""
-        from cad_for_ai.core.cache import file_digest
+        with this workspace's settings; the index key holds the unitless_files setting that reader sees. Files the
+        reader recorded as dependencies (ctx.deps "file:..." keys: sidecars, textures, includes, files it found
+        missing) are kept with the index entry: an entry whose dependency changed is read again, and a reuse adds
+        them to the calling Ctx's dependencies, so the call's cache entry follows them too (core issue fix-io/C1)."""
+        from cad_for_ai.core.cache import dep_digest, file_digest
 
         p = Path(path)
         digest = file_digest(p)
@@ -808,27 +810,40 @@ class Workspace:
             raise CadError(
                 "E_MODEL_LOAD",
                 f"no reader is registered for {p.suffix or 'files without an extension'} ({p.name})",
-                "install the io package (WP-io readers), or convert the file to STL",
-                param="model",
+                "convert the file to a format with a reader (cadforai ops io lists the readers), or to STL",
             )
         reader_ctx = ctx if ctx is not None or spec is None else _reader_ctx(self)
         units = _unit_of(getattr(reader_ctx, "settings", None)) if reader_ctx is not None else _unitless(self)
         code = _module_digest(spec.module) if spec is not None else _module_digest("cad_for_ai.kernel.stl")
-        key = hashlib.sha256(f"{digest}|{fmt}|{code}|{units}".encode()).hexdigest()
+        key = hashlib.sha256(f"{self.rel(p)}|{digest}|{fmt}|{code}|{units}".encode()).hexdigest()
         index = self.index("imports")
         rec = index.get(key)
         if isinstance(rec, Mapping) and isinstance(rec.get("hash"), str) and self.has_object(rec["hash"]):
-            for w in rec.get("warn") or ():
-                _warn(ctx, str(w.get("code", "")), str(w.get("msg", "")))
-            return self.load_object(rec["hash"])
+            deps = rec.get("deps") if isinstance(rec.get("deps"), Mapping) else {}
+            if all(dep_digest(str(k), self) == v for k, v in deps.items()):
+                for w in rec.get("warn") or ():
+                    _warn(ctx, str(w.get("code", "")), str(w.get("msg", "")))
+                ctx_deps = getattr(ctx, "deps", None)
+                if isinstance(ctx_deps, dict):
+                    for k, v in deps.items():
+                        ctx_deps.setdefault(str(k), str(v))
+                return self.load_object(rec["hash"])
         from cad_for_ai.kernel import guards
 
         direct: list[dict[str, Any]] = []  # warnings the reader already gave to `ctx`
+        read_deps: dict[str, str] = {}  # file dependencies the reader recorded
         with guards.collect_warnings() as sink:
             if spec is not None:
                 before = len(getattr(reader_ctx, "warnings", []))
+                known = dict(getattr(reader_ctx, "deps", None) or {})
                 model = spec.func(p, units=None, ctx=reader_ctx)
                 given = list(getattr(reader_ctx, "warnings", [])[before:])
+                after = getattr(reader_ctx, "deps", None) or {}
+                read_deps = {
+                    str(k): str(v)
+                    for k, v in after.items()
+                    if str(k).startswith("file:") and (k not in known or known[k] != v)
+                }
                 if ctx is not None:
                     direct = given
                 else:
@@ -844,6 +859,7 @@ class Workspace:
                 "file": self.rel(p),
                 "fmt": fmt,
                 "warn": [{"code": w.get("code"), "msg": w.get("msg")} for w in [*direct, *sink]],
+                "deps": dict(sorted(read_deps.items())),
             },
         )
         for w in sink:
@@ -852,7 +868,12 @@ class Workspace:
 
     # -- save --------------------------------------------------------------------------------------------------------
     def store_object(self, model: Model) -> str:
-        """Store `model` content-addressed (objects/<hh>/<hash>.*) unless present; returns its version hash."""
+        """Store `model` content-addressed (objects/<hh>/<hash>.*) unless present; returns its version hash. An
+        assembly's part models attached in memory (AsmModel.with_parts: a fixture's, a script's) are stored too, so
+        the saved assembly places its parts in any later call (part_model loads "<name>@<hash>")."""
+        attached = getattr(model, "_c", {}).get("models") if getattr(model, "kind", None) == "asm" else None
+        for part in dict(attached or {}).values():
+            self.store_object(part)
         h = model.version_hash()
         if not self.has_object(h):
             self.ensure()
@@ -911,6 +932,46 @@ class Workspace:
             )
         return ModelHandle(name, v, h, model.kind, self.object_stem(h))
 
+    def renew_name(self, ref: str, *, result: str | None = None) -> str:
+        """Make the name of a version ref "name@vN" point at that version's object again, as saving the same model
+        would (a cache hit names what a fresh run names, 4.12): when the name's latest version holds another
+        object, a new version with vN's object is added (kind, op and parent copied, `result` the hit's id).
+        Returns the ref of the version now holding the object (unchanged when the name still points at it); refs of
+        another form, unknown names and versions are returned as given."""
+        match = re.fullmatch(r"([a-z][a-z0-9_-]{0,63})@v(\d+)", ref) if isinstance(ref, str) else None
+        if match is None:
+            return ref
+        name, wanted = match.group(1), int(match.group(2))
+        current = self._names().get(name) or []
+        version = [e for e in current if int(e.get("v", -1)) == wanted]
+        if not version or current[-1].get("hash") == version[-1].get("hash"):
+            return f"{name}@v{int(current[-1]['v'])}" if version else ref  # the usual hit: nothing to write
+        with self.lock():
+            names = copy.deepcopy(self._names())
+            entries = names.get(name) or []
+            found = [e for e in entries if int(e.get("v", -1)) == wanted]
+            if not found or not self.has_object(str(found[-1].get("hash", ""))):
+                return ref
+            entry = found[-1]
+            if entries[-1].get("hash") == entry.get("hash"):
+                return f"{name}@v{int(entries[-1]['v'])}"
+            v = int(entries[-1]["v"]) + 1
+            entries.append(
+                {
+                    "v": v,
+                    "hash": entry["hash"],
+                    "kind": entry.get("kind", ""),
+                    "op": entry.get("op"),
+                    "parent": entry.get("parent"),
+                    "result": result if result is not None else entry.get("result"),
+                    "time": round(time.time(), 3),
+                }
+            )
+            atomic_write(self.state / "names.json", _dumps(names, pretty=True))
+            with self._memo_guard:
+                self._names_memo = None
+        return f"{name}@v{v}"
+
     # -- results, runs, baselines, scripts --------------------------------------------------------------------------
     def store_result(self, rid: str, full: Mapping[str, Any]) -> None:
         """Write results/<fs id>.json: the full-precision envelope and the coerced params."""
@@ -922,7 +983,8 @@ class Workspace:
         return self.result_path(rid).is_file()
 
     def result(self, rid: str) -> Mapping[str, Any]:
-        """Read a stored full envelope; unknown id -> E_REF_NOT_FOUND."""
+        """Read a stored full envelope; unknown id -> E_REF_NOT_FOUND without `param` (the caller names the
+        parameter that held the id: execute's since=, ctx.load the op parameter of an r:ID model ref)."""
         path = self.result_path(rid)
         data = read_json(path)
         if not isinstance(data, dict):
@@ -930,7 +992,6 @@ class Workspace:
                 "E_REF_NOT_FOUND",
                 f"no stored result {rid}",
                 "pass the id of an earlier result of this workspace",
-                param="since",
             )
         return data
 

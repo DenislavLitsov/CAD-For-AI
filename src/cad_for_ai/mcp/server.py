@@ -26,7 +26,7 @@ import time
 from collections.abc import Callable, Sequence
 from typing import Any
 
-__all__ = ["build_server", "serve", "wait_record"]
+__all__ = ["build_server", "http_switches", "serve", "wait_record"]
 
 _ANNOTATIONS: dict[str, dict[str, bool]] = {
     "cad_find": {"read_only": True},
@@ -342,6 +342,17 @@ def build_server(session: Any, *, expose: Sequence[str] = ()) -> Any:
     return server
 
 
+def http_switches(*, allow_scripts: bool, allow_plugins: bool) -> None:
+    """Over HTTP every call of this process (nested ones, pipelines, pool workers) sees settings.allow_scripts and
+    settings.allow_plugins false unless the server was started with --allow-scripts / --allow-plugins: their
+    environment layers CADFORAI_ALLOW_SCRIPTS=0 and CADFORAI_ALLOW_PLUGINS=0 (the latter also makes the plugin loader
+    refuse files, plugins.loader.files_allowed, so a pipeline's plugins: list cannot import them)."""
+    if not allow_scripts:
+        os.environ["CADFORAI_ALLOW_SCRIPTS"] = "0"
+    if not allow_plugins:
+        os.environ["CADFORAI_ALLOW_PLUGINS"] = "0"
+
+
 def serve(
     *,
     transport: str = "stdio",
@@ -360,9 +371,8 @@ def serve(
 
     out = stdout if stdout is not None else protect_stdout()
     http = transport in HTTP_TRANSPORTS
-    if http and not allow_scripts:
-        # every call of this process (nested ones, pipelines, pool workers) sees settings.allow_scripts = false
-        os.environ["CADFORAI_ALLOW_SCRIPTS"] = "0"
+    if http:
+        http_switches(allow_scripts=allow_scripts, allow_plugins=allow_plugins)
     session = AgentSession(
         workspace=workspace,
         transport=transport,

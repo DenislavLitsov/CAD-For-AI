@@ -20,7 +20,9 @@ $p = @'
 '@; $p | cadforai measure.thickness --json -   # PowerShell: params as JSON on stdin
 ```
 
-- `k=v` is JSON when it parses (`12`, `[1,2]`, `true`), else a string (`"0.25 in"`, refs, selectors).
+- `k=v` is JSON when it parses (`12`, `[1,2]`, `true`), else a string (`"0.25 in"`, refs, selectors). The example
+  lines of `describe` single-quote a whole `k=v` when needed, so they paste into bash, zsh and PowerShell 7; Windows
+  PowerShell 5.1 drops double quotes inside arguments, so pass values holding JSON strings there with `--json -`.
 - Python: `cad.call(op, **params)` never raises; `env.unwrap()` gives the full-precision Result.
 - Flags: `--detail summary|normal|full --fields a,b --since r:ID --budget N --format text --no-cache --timeout S
   --parallel --job --ws DIR --plugin PATH`.
@@ -57,6 +59,13 @@ Conventions both kernels share:
 - `PlaneSpec` values (`xy`, `plane:z=5`, `bracket::plane(plate.end)`) are selectors, never model names.
 - `model.convert to=brep method=primitives` builds exact planes only; curved regions answer `E_NOT_IMPLEMENTED`
   with the retry `method=faceted`.
+- A name two operands of a mesh boolean both hold (two `primitive1.top`) becomes pieces `~1`, `~2` when faces of
+  both survive; the bare name selects every piece, as on B-reps.
+- Sketch entities keep ids `e<k>` for selection and may carry a `key` (sketch.rect: `n e s w`), the edge id that
+  extruded sides are named by (`plate.side[n]`). Where three or more entities meet, profiles are the faces of the
+  drawing, whatever the entity order.
+- A B-rep solid whose faces point inwards is not a valid solid: `BrepModel.check()` reports it and
+  `BrepModel.outward()` turns it outward (`W_BREP_REORIENTED`); inside-out meshes are rejected when built.
 
 ## Runner
 
@@ -76,21 +85,26 @@ Conventions both kernels share:
 
 One `ToolAdapter` per program (`tool:<name>`): lookup (config `tools.<name>.exe`, PATH, install dirs), version
 probe, isolated workdir, argument lists only, inherited CPU slot, process-tree kill on timeout, exit codes from a
-data file, success judged from output files, `repeat=2` hashes outputs (`W_NONDETERMINISTIC`). Missing programs give
-`E_TOOL_MISSING` with the config fix.
+data file, success judged from output files, `repeat=2` hashes outputs (`W_NONDETERMINISTIC`; an adapter can leave a
+log out of the comparison). Missing programs give `E_TOOL_MISSING` with the config fix; `tools.<name>.args` places
+arguments before the program's own (a wrapper or a stand-in script).
 
 ## Plugins
 
 Installed distributions (entry point `cad_for_ai.plugins`), workspace `cadforai_plugins/*.py` (not `test_*.py`),
 `CADFORAI_PLUGIN_PATH` and `--plugin`. Free-form ops are `x.<plugin>.<op>`. A broken plugin is listed by
-`cadforai doctor` with `E_PLUGIN` and a log; calling its ops gives that error.
+`cadforai doctor` with `E_PLUGIN` and a log; calling its ops gives that error. `CADFORAI_ALLOW_PLUGINS=0` (as servers
+set it) loads no plugin file at all in that process; installed distributions still load.
 
 ## Workspace and cache
 
 `--ws DIR` > `CADFORAI_WORKSPACE` > nearest `.cadforai/` or `cadforai.json` > cwd (home and system dirs, and a cwd
 inside a system or application dir, use a per-user default). Models are versioned (`bracket@v3`); identical calls
-return the same id with `meta.cached` (the key covers `unitless_files`); `cadforai ws gc` also evicts the cache down to
+return the same id with `meta.cached` (the key covers `unitless_files`, and an input file by its path and content);
+a cached call names its models again, as a fresh run would; `cadforai ws gc` also evicts the cache down to
 `settings.cache_gb`.
+- Default names: an op changing a model keeps its name (`bracket@v4`); an op making another kind of model from it (a
+  flat, a sketch, a toolpath) saves `<input>-<op>` (`l_sheet-unfold`), so the input's name keeps meaning the input.
 
 ## Accuracy and limits
 

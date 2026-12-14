@@ -15,8 +15,9 @@ import hashlib
 import json
 import math
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
+from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
@@ -367,11 +368,59 @@ FAKE_OP_PREFIX = "x.coretest."
 
 @contextmanager
 def case_context(case: Mapping[str, Any]) -> Iterator[None]:
-    """What a regression case (tests/regression/cases/R-*.json) needs around its op call besides the registry: the
-    core's fake ops for cases of x.coretest.* ops (R-core-0004, R-core-0005); nothing for other cases. The generic
-    regression runner enters it around every case, so core-specific setup stays here."""
-    if str(case.get("op", "")).startswith(FAKE_OP_PREFIX):
-        with fake_ops():
-            yield
-    else:
+    """What a regression case (tests/regression/cases/R-*.json) needs around its op call besides the registry; the
+    generic regression runner enters it around every case:
+    - the core's fake ops for cases of x.coretest.* ops (R-core-0004, R-core-0005);
+    - "tools": {"<tool>": {"exe": ..., "args": [...]}}: a config overlay (core.config.overlay) for the call, so a
+      case replays a recorded tool run through a stand-in program (core issue impl-slice/CS-1). "exe": "<python>"
+      is this interpreter; an exe or arg naming an existing relative path becomes absolute (tools run in a
+      temporary directory);
+    - "env": {"NAME": "value"}: environment variables set for the call and restored after it."""
+    with ExitStack() as stack:
+        if str(case.get("op", "")).startswith(FAKE_OP_PREFIX):
+            stack.enter_context(fake_ops())
+        tools = case.get("tools")
+        if isinstance(tools, Mapping) and tools:
+            from cad_for_ai.core.config import overlay
+
+            stack.enter_context(overlay({"tools": {str(k): _case_tool(v) for k, v in tools.items()}}))
+        env = case.get("env")
+        if isinstance(env, Mapping) and env:
+            stack.enter_context(_case_env({str(k): str(v) for k, v in env.items()}))
         yield
+
+
+def _case_tool(conf: Any) -> dict[str, Any]:
+    """A case's tool config with "<python>" and relative paths resolved."""
+    import sys
+
+    out = dict(conf) if isinstance(conf, Mapping) else {}
+
+    def resolved(text: Any) -> Any:
+        if text == "<python>":
+            return sys.executable
+        if isinstance(text, str) and text and not Path(text).is_absolute() and Path(text).exists():
+            return Path(text).resolve().as_posix()
+        return text
+
+    if "exe" in out:
+        out["exe"] = resolved(out["exe"])
+    if isinstance(out.get("args"), list):
+        out["args"] = [resolved(a) for a in out["args"]]
+    return out
+
+
+@contextmanager
+def _case_env(values: Mapping[str, str]) -> Iterator[None]:
+    import os
+
+    saved = {k: os.environ.get(k) for k in values}
+    os.environ.update(values)
+    try:
+        yield
+    finally:
+        for k, old in saved.items():
+            if old is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = old

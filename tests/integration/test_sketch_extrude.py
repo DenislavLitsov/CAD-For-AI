@@ -1,7 +1,7 @@
 """Integration (run after merge): sketches extruded by WP-part and WP-mesh. Volumes follow the sketch's exact
 profile; side faces should be named by the sketch's edge keys (ARCHITECTURE.md 2.6 "extrude: side[<sketch edge
 id>]", the 5.2 pipeline example "plate.side[n|e|s|w]"): sketch.rect keys its edges n e s w and its corner arcs
-ne nw se sw in each entity's "key", because SketchModel ids must be e<k> (core issue impl-sketch/C1)."""
+ne nw se sw in each entity's "key" (SketchModel ids must be e<k>), and both kernels name sides by that key."""
 
 from __future__ import annotations
 
@@ -22,7 +22,6 @@ def test_mesh_extrude_of_rect(ws: object) -> None:
     assert ext.unwrap().data["volume_mm3"] == pytest.approx(19200.0, rel=1e-9)
 
 
-@pytest.mark.xfail(strict=True, reason="core issue impl-sketch/C1")
 def test_mesh_extrude_side_keys(ws: object) -> None:
     """The extruded sides are named by the rectangle's keys: plate.side[n], [e], [s], [w]."""
     from cad_for_ai.api import call
@@ -45,7 +44,6 @@ def test_part_extrude_of_rounded_rect(ws: object) -> None:
 
 
 @pytest.mark.brep
-@pytest.mark.xfail(strict=True, reason="core issue impl-sketch/C1")
 def test_part_extrude_side_keys(ws: object) -> None:
     """The B-rep sides carry the keys too: plate.side[n] and the corner blend side plate.side[ne]."""
     from cad_for_ai.api import call

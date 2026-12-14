@@ -21,7 +21,7 @@ cadforai ops --planned
 (pytest, hypothesis, jsonschema), prints one JSON line and exits 0 (pass) or 1. `new` refuses to overwrite files
 (E_SCAFFOLD_EXISTS, exit 2) unless `--force`. See [writing plugins](../plugins/writing-plugins.md).
 
-## Contract kit areas (section 7.6)
+## Contract kit areas
 
 | Area | Checks |
 |---|---|
@@ -31,7 +31,7 @@ cadforai ops --planned
 | run | each example twice in-process: cost-class time, nothing on fd 1, writes only in the workspace or temp, threads <= `len(ctx.cpus)` + 1, declared metrics, JSON-safe, no NaN, normal envelope <= 600 tokens, summary <= 160 ASCII, `expect`, identical normalized envelopes |
 | errors | fixed bad values and hypothesis draws (wrong types, 0, negative, NaN, empty or clockwise outlines, open meshes, unknown refs, wrong units): a registered CadError with a fix, never a raw exception or a result without a value |
 | geometry | produced models non-empty, valid, declared body count, no slivers, every face named |
-| calls / layering | literal `ctx.call` targets declared in `work_packages.json`; `lib/<area>` imports core, kernel, types and its own area |
+| calls / layering | (this repository) literal `ctx.call` targets are the package's own ops or calls it declares; `lib/<area>` imports core, kernel, types and its own area |
 | accept | providers (`implements=`) pass the interface's cases |
 
 Python: `cad_for_ai.testing.contract` (`assert_contract`, `assert_plugin`, `assert_spec`, `assert_run`,

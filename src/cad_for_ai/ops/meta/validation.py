@@ -52,6 +52,7 @@ def validation(ctx: Ctx, op: str) -> Result:
 
     Notes:
         Example rows re-run the op (cached runs are reused); a row whose op needs a missing tool is "skipped".
+        Paths index lists and tables by row (seams[0].count); expected text and lists compare equal.
         The verdict judges re-run rows only: none (no expectation, all skipped) gives no verdict. Planned ops
         list their acceptance cases with status "planned".
     """
@@ -63,7 +64,7 @@ def validation(ctx: Ctx, op: str) -> Result:
     if spec.stability == "planned":
         for i, case in enumerate(acceptance(spec.name)):
             for path, (value, rel) in case.expect.items():
-                rows.append([f"case[{i}] {path}", value, None, abs(float(rel) * float(value)), "planned"])
+                rows.append([f"case[{i}] {path}", value, None, _case_tol(value, rel), "planned"])
     else:
         examples = [ex for ex in spec.examples if ex.expect]
         for i, ex in enumerate(examples):
@@ -101,23 +102,58 @@ def _example_rows(ctx: Ctx, name: str, index: int, ex: Example) -> list[list[Any
     rows = []
     for path, (value, tol) in ex.expect.items():
         actual = _at(result.data, path)
-        ok = (
-            isinstance(actual, (int, float))
-            and not isinstance(actual, bool)
-            and math.isfinite(float(actual))
-            and abs(float(actual) - float(value)) <= float(tol) + 1e-12 * max(1.0, abs(float(value)))
-        )
-        rows.append([f"example[{index}] {path}", value, actual, tol, "pass" if ok else "fail"])
+        rows.append([f"example[{index}] {path}", value, actual, tol, "pass" if _close(actual, value, tol) else "fail"])
     return rows
 
 
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _close(actual: Any, value: Any, tol: Any) -> bool:
+    """An example's expectation (value, absolute tol) as the contract kit judges it: a number within tol (a boolean
+    result reads as 0 or 1); any other expected value (text, a list) compares equal."""
+    if not _is_number(value):
+        return actual == _plain(value)
+    if not isinstance(actual, (int, float)) or not math.isfinite(float(actual)):
+        return False
+    return abs(float(actual) - float(value)) <= float(tol) + 1e-12 * max(1.0, abs(float(value)))
+
+
+def _case_tol(value: Any, rel: Any) -> float | None:
+    """The absolute band of an acceptance case's (value, relative tol) as the contract kit compares cases: rel x
+    |value|, rel itself for an expected 0; None for a value that is not a number (compared equal)."""
+    if not _is_number(value):
+        return None
+    return float(rel) if value == 0 else abs(float(rel) * float(value))
+
+
+def _plain(value: Any) -> Any:
+    """A result value as its envelope carries it: numpy scalars and arrays as Python numbers and lists, tuples as
+    lists."""
+    if hasattr(value, "tolist") and not isinstance(value, (str, bytes)):
+        return _plain(value.tolist())
+    if isinstance(value, (list, tuple)):
+        return [_plain(v) for v in value]
+    if isinstance(value, Mapping):
+        return {k: _plain(v) for k, v in value.items()}
+    return value
+
+
 def _at(data: Mapping[str, Any], path: str) -> Any:
-    """The value at an expectation path: "mass_g", "data.mass_g", "freqs_hz[0]" or "a.b[1]"; None when absent."""
+    """The value at an expectation path: "mass_g", "data.mass_g", "freqs_hz[0]", "a.b[1]" or "seams[0].count";
+    tables ({"cols", "rows"}) are indexed by row and read as records, as the contract kit reads them. None when
+    absent."""
     text = path.removeprefix("data.")
     node: Any = data
     for name, index in _PATH_RE.findall(text):
         try:
-            node = node[name] if name else node[int(index)]
+            if name:
+                node = node[name]
+            elif isinstance(node, Mapping) and set(node) == {"cols", "rows"}:
+                node = dict(zip(node["cols"], node["rows"][int(index)]))
+            else:
+                node = node[int(index)]
         except (KeyError, IndexError, TypeError):
             return None
-    return node
+    return _plain(node)
