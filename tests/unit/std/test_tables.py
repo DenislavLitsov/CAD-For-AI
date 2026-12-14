@@ -7,7 +7,7 @@ from cad_for_ai.core.schemas import problems
 from cad_for_ai.lib.std.tables import table_schema
 
 
-@pytest.mark.parametrize("name", ["iso273", "tap_drills", "din74_f", "din974_1", "heatset_generic"])
+@pytest.mark.parametrize("name", ["iso261", "iso273", "tap_drills", "din74_f", "din974_1", "heatset_generic"])
 def test_sourced_rows(name: str) -> None:
     data = load_json("std", name)
     cols = data["cols"]

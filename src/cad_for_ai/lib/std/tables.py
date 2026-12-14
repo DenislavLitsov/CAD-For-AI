@@ -37,7 +37,7 @@ def table_schema() -> dict[str, Any]:
 register_schema("std-table-1", table_schema)
 
 
-def dimensions(ctx: Ctx, table: str, size: str, *fields: str, param: str = "size") -> tuple[float, ...]:
+def size_row(ctx: Ctx, table: str, size: str, *, param: str = "size") -> dict[str, Any]:
     """Load one row through the cache-aware resolver. A local override can change any of these tables."""
     try:
         row = ctx.table(table, size)
@@ -52,9 +52,17 @@ def dimensions(ctx: Ctx, table: str, size: str, *fields: str, param: str = "size
             allowed=exc.allowed,
             did_you_mean=exc.did_you_mean,
         ) from exc
+    if not isinstance(row, dict):
+        raise CadError("E_SCHEMA_INVALID", f"{table} {size} needs a record", f"check the {table}.json override")
+    return row
+
+
+def dimensions(ctx: Ctx, table: str, size: str, *fields: str) -> tuple[float, ...]:
+    """Positive dimensions in caller order."""
+    row = size_row(ctx, table, size)
     values = []
     for field in fields:
-        value = row.get(field) if isinstance(row, dict) else None
+        value = row.get(field)
         if type(value) not in (int, float) or not 0 < value < math.inf:
             raise CadError(
                 "E_SCHEMA_INVALID",

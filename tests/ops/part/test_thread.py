@@ -34,7 +34,9 @@ def test_cosmetic_thread_takes_d_and_pitch_from_std_thread() -> None:
     with stub_op("std.thread", returns=M6) as calls:
         res = call("part.thread", model=holed, face="h.wall[0]", spec="M6x1")
     assert res.data == {"d_mm": 6.0, "pitch_mm": 1.0, "length_mm": pytest.approx(10.0)}
-    assert calls == [{"spec": "M6x1", "length_mm": pytest.approx(10.0), "internal": True}]
+    assert calls == [
+        {"spec": "M6x1", "length_mm": pytest.approx(10.0), "internal": True, "allowance_mm": 0, "kernel": "mesh"}
+    ]
     assert volume_of(res.models["out"].shape) == pytest.approx(volume_of(holed.shape), rel=1e-12)
 
 

@@ -28,3 +28,25 @@ To cut the last hole directly, use `part.hole` with `spec=M6 kind=cbore` on a se
 by supplier and length, so check the specific insert before using a pocket. A missing size gives
 `E_PARAM_RANGE` with alternatives. Tables under `data/std/` include sources for each size. A project can
 override a table by placing its replacement in `cadforai_profiles/std/` under the same filename.
+
+## Metric threads
+
+```sh
+cadforai std.thread spec=M6x1 length_mm=10
+cadforai std.thread spec=M8x1 internal=true allowance_mm=0.1 kernel=brep
+```
+
+`std.thread` creates a right-handed solid on the Z axis, starting at z=0. The first call makes a threaded
+rod. The second makes a cutter for an internal fine thread. Subtract it from a part to form the threaded bore.
+For a cosmetic thread on an existing hole or boss, use `part.thread`.
+
+Omit the pitch for the coarse series. The included table covers selected sizes and pitches from
+[ISO 261:1998](https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf).
+The returned `d_mm`, `d2_mm`, `d1_mm` and `d3_mm` are the basic major, pitch, internal minor and external
+minor diameters from [ISO 724:2023](https://cdn.standards.iteh.ai/samples/85104/9815392ad8904c9aa23cf7727e7b1dde/ISO-724-2023.pdf).
+`allowance_mm` moves the surface radially. A 0.1 mm allowance reduces a rod's diameter by 0.2 mm or enlarges
+a bore by 0.2 mm. The reported basic diameters stay unchanged.
+
+This operation is in beta. The default mesh approximates a twisted section at the configured tessellation
+tolerance. The B-rep version sweeps a spline profile with a helical guide and supports up to 128 turns.
+Both have flat ends without chamfers or thread runout.

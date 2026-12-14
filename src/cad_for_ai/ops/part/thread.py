@@ -45,7 +45,7 @@ CLOSED_END = (-0.1, -0.05, -0.2)  # stop short of a shoulder or a hole floor
     examples=[
         Example(
             {"model": "fixture:plate_holes:kernel=brep,n=1,d_mm=5", "face": "hole.wall[0]", "spec": "M6x1"},
-            note="manual: reads d and pitch from std.thread (WP-std)",
+            expect={"d_mm": (6, 0), "pitch_mm": (1, 0)},
         )
     ],
 )
