@@ -255,6 +255,7 @@ test(
     const previous = await page.context().newPage();
     await previous.goto(run("view", cwd, "--url", "--json").url);
     await previous.getByText("Watching", { exact: true }).waitFor();
+    await page.bringToFront();
     const thumb = page.waitForResponse((r) => r.url().endsWith("/api/v1/thumbnail"));
     save(12);
     await text("12 mm");
@@ -304,6 +305,7 @@ test(
     await button("Create project").click();
     await page.setViewportSize({ width: 1280, height: 780 });
     await current("Desk hinge");
+    await previous.bringToFront();
     await previous.getByRole("alert").filter({ hasText: "This tab is disconnected" }).waitFor();
     assert.equal(await previous.locator("header .folder").innerText(), "Test hinge");
     await previous.close();

@@ -102,6 +102,23 @@ function square(frame, width, height) {
   assert.equal(frame.data[3], 255, "background is transparent");
 }
 
+function sameView(saved, copied) {
+  square(copied, saved.width, saved.height);
+  for (let i = 0; i < saved.data.length; i += 4) {
+    // Chromium can dither successive renders of the CSS gradient differently.
+    // Require identical foreground and alpha, including the red model's outline.
+    const background = saved.data[i + 2] > 220 && copied.data[i + 2] > 220;
+    for (let channel = 0; channel < 4; channel++) {
+      const difference = Math.abs(saved.data[i + channel] - copied.data[i + channel]);
+      if (difference > (background && channel < 3 ? 2 : 0)) {
+        assert.fail(
+          "Clipboard and download differ at pixel " + i / 4 + ", channel " + channel + " by " + difference,
+        );
+      }
+    }
+  }
+}
+
 test(
   "PNG export preserves framing, excludes page content and handles unavailable features",
   { timeout: 60000 },
@@ -160,7 +177,7 @@ test(
     await copy.click();
     await status("Image copied.");
     const copied = await page.evaluate(() => window.image);
-    assert.deepEqual(PNG.sync.read(Buffer.from(copied)).data, frame.data);
+    sameView(frame, PNG.sync.read(Buffer.from(copied)));
     await page.evaluate(() => {
       navigator.clipboard.write = async () => {
         throw new DOMException("refused", "NotAllowedError");
