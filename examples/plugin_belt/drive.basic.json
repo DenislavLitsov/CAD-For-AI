@@ -1,0 +1,9 @@
+{
+  "rules": "drive.basic",
+  "version": "1.0.0",
+  "source": "Example design requirement for a 2 g pulley mass budget",
+  "checks": [
+    {"id": "mass", "op": "measure.mass", "with": {"material": "material:pla"},
+     "assert": "mass_g <= 2g", "sev": "fail", "why": "single component must stay below 2 g"}
+  ]
+}

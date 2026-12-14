@@ -10,8 +10,13 @@ named `x.<plugin>.<op>`; built-in namespaces are reserved and entered only by im
 cadforai plugin new x.belt.length --kind calc   # cadforai_plugins/belt.py + test_belt.py
 cadforai describe x.belt.length                 # signature built from the type hints
 cadforai plugin test cadforai_plugins/belt.py   # contract kit + the plugin's tests (extra plugin-dev)
-cadforai x.belt.length d_small_mm=20 d_large_mm=40 center_mm=100
+cadforai x.belt.length a_mm=3 b_mm=4           # unchanged calculator template, hypotenuse 5 mm
 ```
+
+The generated calculator starts with a working right triangle. Replace its body, inputs, outputs and tests
+for your calculation. The [complete belt recipe](../recipes/plugin_belt.md) shows a belt calculator,
+a reserved interface provider and a rule pack. Its [belt.py](../../examples/plugin_belt/belt.py) accepts
+`cadforai x.belt.length d_small_mm=20 d_large_mm=40 center_mm=100` and returns 295.249 mm.
 
 `--kind`: `calc` (closed form), `measure` (reads a model), `check` (verdict, checks, findings), `build` (makes a
 model), `format` (reader + writer), `tool` (wraps a program), `rules` (rule pack), `composite` (pipeline as an op).
@@ -31,6 +36,10 @@ that fails to import is listed `broken` (E_PLUGIN) and the rest keeps working: `
 ## An op
 
 ```python
+from __future__ import annotations
+
+import math
+
 from cad_for_ai.plugin import CadError, Metric, PosLength, op
 
 
@@ -40,19 +49,28 @@ from cad_for_ai.plugin import CadError, Metric, PosLength, op
     cost="instant",
     stability="beta",
     domain="Analytic calculators",
-    returns={"length_mm": Metric("mm", "pitch length of the open belt")},
+    returns={"length_mm": Metric("mm", "pitch length of an open belt", priority=0)},
     examples=[
         {"params": {"d_small_mm": 20, "d_large_mm": 40, "center_mm": 100}, "expect": {"length_mm": (295.2486, 1e-3)}}
     ],
 )
-def belt_length(d_small_mm: PosLength, d_large_mm: PosLength, center_mm: PosLength) -> dict:
-    """Open-belt pitch length from two pulley diameters and their centre distance.
+def length(d_small_mm: PosLength, d_large_mm: PosLength, center_mm: PosLength) -> dict:
+    """Open belt pitch length from pulley diameters and center distance.
 
     Args:
         d_small_mm: pitch diameter of the smaller pulley.
         d_large_mm: pitch diameter of the larger pulley.
         center_mm: distance between the pulley axes.
     """
+    if d_small_mm > d_large_mm:
+        raise CadError("E_PARAM_RANGE", "diameters reversed", "swap the pulley diameters", param="d_small_mm")
+    total = (d_large_mm + d_small_mm) / 2
+    if center_mm <= total:
+        raise CadError("E_PARAM_RANGE", "pulleys touch or overlap", "increase center_mm", param="center_mm")
+    delta = (d_large_mm - d_small_mm) / 2
+    tangent = math.sqrt(center_mm**2 - delta**2)
+    arc = math.pi * total + 2 * delta * math.asin(delta / center_mm)
+    return {"length_mm": 2 * tangent + arc}
 ```
 
 The contract kit checks that:
