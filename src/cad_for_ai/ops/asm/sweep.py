@@ -75,7 +75,17 @@ def _extra(ctx: Ctx, asm: AsmModel, samples: list[Sample], calls: list[dict]) ->
     cost="slow",
     stability="beta",
     errors=("E_PARAM_MISSING", "E_PARAM_RANGE", "E_PARAM_CONFLICT", "E_PARAM_TYPE", "E_UNIT_DIMENSION", "E_TOO_LARGE"),
-    keywords=("do the parts collide when the lid opens", "motion", "clearance", "first contact", "hinge", "keyframes"),
+    keywords=(
+        "do the parts collide when the lid opens",
+        "motion",
+        "clearance",
+        "first contact",
+        "hinge",
+        "keyframes",
+        "assembly collision throughout travel",
+        "moving parts",
+        "range of motion",
+    ),
     validated_by=(
         "tests/ops/asm/test_sweep.py::test_polygon_clearance",
         "tests/ops/asm/test_sweep.py::test_thin_wall",

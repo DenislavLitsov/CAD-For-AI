@@ -142,6 +142,26 @@ class Description:
     notes: str  # the docstring's "Notes:" section (accuracy and limits)
     schema: Mapping[str, Any]  # params_schema
 
+    def as_dict(self, *, schema: bool = True, examples: bool = True) -> dict[str, Any]:
+        """Return a structured description without requiring a client to scrape the human text."""
+        doc = {
+            "name": self.name,
+            "version": self.version,
+            "stability": self.stability,
+            "summary": self.summary,
+            "signature": self.sig,
+            "returns": {key: vars(metric) for key, metric in self.returns.items()},
+            "errors": self.errors,
+            "findings": self.findings,
+            "notes": self.notes,
+            "validated_by": self.validated_by,
+        }
+        if schema:
+            doc["parameters"] = self.schema
+        if examples:
+            doc["examples"] = [vars(ex) for ex in self.examples]
+        return plain_json(doc)
+
     def text(self, *, schema: bool = False, examples: bool = False) -> str:
         """The describe block of section 5.1 (CLI `describe` and MCP `cad_describe` print the same text).
 

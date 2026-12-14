@@ -106,6 +106,8 @@ _PRINTED_EXTRA_MM = 0.6  # labels reach this much further in printed mode (beads
         "deflection",
         "deform",
         "displacement",
+        "flex under load",
+        "deformation",
         "stiffness",
         "structural",
         "break",

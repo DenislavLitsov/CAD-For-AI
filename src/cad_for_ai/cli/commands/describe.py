@@ -22,6 +22,12 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("op", help="op name, e.g. measure.thickness")
     p.add_argument("--schema", action="store_true", help="append the JSON Schema of the parameters")
     p.add_argument("--examples", action="store_true", help="every example instead of the first")
+    p.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="json includes the full schema, metrics and all examples",
+    )
     add_common_flags(p)
 
 
@@ -41,5 +47,10 @@ def run(args: argparse.Namespace) -> int:
         env = error_envelope(args.op, err)
         write_line(format_envelope(env))
         return exit_code(env)
-    write_line(description.text(schema=args.schema, examples=args.examples))
+    if args.format == "json":
+        from cad_for_ai.cli.format import dumps_line
+
+        write_line(dumps_line(description.as_dict()))
+    else:
+        write_line(description.text(schema=args.schema, examples=args.examples))
     return 0

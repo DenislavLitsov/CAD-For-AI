@@ -28,6 +28,8 @@ part, state what the model and checks actually establish and which physical test
    have documented limits. A planned entry describes an interface that needs an implementation.
 3. **Inspect one signature.** Use `cadforai describe measure.mass --schema` or
    `cad_describe(op="measure.mass", schema=true)`. Check required inputs, units, defaults and notes.
+   For machine-readable input and output definitions, run `cadforai describe measure.mass --format json`.
+   The `parameters` object is a JSON Schema. Each item in `returns` has a unit, shape and description.
 4. **Call the tool.** Pass JSON through `--json -` for nested parameters, or call `cad_call` on MCP.
    Choose `detail="summary"` for triage and `fields=["mass_g"]` for a specific answer.
 5. **Verify.** Inspect the verdict and compare with a stated target. Read the result ID using `cad_show`

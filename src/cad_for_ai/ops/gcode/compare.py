@@ -52,7 +52,16 @@ _TESTS = "tests/ops/gcode/test_compare.py::"
     stability="stable",
     errors=("E_KERNEL_MISMATCH", "E_GEOM_EMPTY", "E_TWIN_REGISTRATION", "E_PARAM_RANGE"),
     findings=("GCODE_SOLID_FILL_SHORT", "GCODE_SEAM_MOVED"),
-    keywords=("compare slices", "diff", "regression", "seam jump", "travel", "dropped infill", "before after"),
+    keywords=(
+        "compare slices",
+        "compare G-code files",
+        "diff",
+        "regression",
+        "seam jump",
+        "travel",
+        "dropped infill",
+        "before after",
+    ),
     validated_by=(
         _TESTS + "test_identical_files_have_all_deltas_zero",
         _TESTS + "test_seam_jump_pair_fails_the_default_comparison",
