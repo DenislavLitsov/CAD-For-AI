@@ -51,6 +51,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from cad_for_ai.core import link
 from cad_for_ai.core.errors import CadError, ErrorInfo
 from cad_for_ai.core.types import Detail
 
@@ -78,6 +79,8 @@ __all__ = [
 ]
 
 MAX_DEPTH = 32  # nested ctx.call depth
+RUNNER_PROCESS = False  # set only inside worker/job entry points, never by server task hooks
+_CALLS = itertools.count(1)
 _RESULTS_KEPT = 256  # in-process memory of full envelopes (since= and cad.show without reading the workspace)
 _UNCACHED_ORIGINS = ("local", "stub")  # code digests that cannot see closures and redefinitions
 _DETAILS = ("summary", "normal", "full")
@@ -1317,16 +1320,20 @@ class _Run:
     pooled: bool = False
     cache_ok: bool = False
     handles: dict[str, ModelHandle] = field(default_factory=dict)  # role -> saved version (step 9)
+    model_inputs: dict[str, str] = field(default_factory=dict)  # only model refs may enter workspace notifications
 
 
-def _run(name: str, params: Mapping[str, Any], opts: CallOptions, parent: Ctx | None) -> _Run:
+def _run(
+    name: str, params: Mapping[str, Any], opts: CallOptions, parent: Ctx | None, *, ws: Workspace | None = None
+) -> _Run:
     """Steps 1-8 (raises CadError). The caller saves and stores (step 9) and renders (execute) or unwraps
     (ctx.call)."""
     from cad_for_ai.core import schema, workspace
     from cad_for_ai.core.registry import active
 
     t0 = time.perf_counter()
-    ws = parent._workspace if parent is not None and parent._workspace is not None else _call_workspace(opts)
+    if ws is None:
+        ws = parent._workspace if parent is not None and parent._workspace is not None else _call_workspace(opts)
     settings = parent.settings if parent is not None else _settings(opts, ws)
     token = schema.CURRENCY.set(str(getattr(settings, "currency", "USD") or "USD"))
     try:
@@ -1726,6 +1733,87 @@ def _save_model(ctx: Ctx, model: Any, role: str, name: str | None) -> str:
     return str(_save_handle(ctx, model, role, name))
 
 
+def _model_refs(spec: OpSpec, params: Mapping[str, Any]) -> Iterator[tuple[tuple[str | int, ...], str]]:
+    """Visit model references declared by the schema. Never infer them from arbitrary strings or JSON."""
+    from cad_for_ai.core.refs import split_model
+    from cad_for_ai.core.schema import _typed_params
+
+    infos, has_model = _typed_params(spec)
+
+    def walk(node: Any, value: Any, path: tuple[str | int, ...]) -> Iterator[tuple[tuple[str | int, ...], str]]:
+        if isinstance(value, str):
+            ref = _ref_for(node, value)
+            if not ref:
+                return
+            if ref.entity:
+                model, _, _ = split_model(value)
+                if model is not None:
+                    yield path, model
+                elif not has_model and _names_a_model(value, ref.kinds):
+                    yield path, value
+            elif set(ref.kinds) - {"file", "outfile", "profile", "result"}:
+                if (
+                    "profile" in ref.kinds
+                    and _PROFILE_RE.match(value)
+                    and not value.startswith(("fixture:", "r:", "file:"))
+                ):
+                    return
+                yield path, value
+            return
+        if node.kind == "union":
+            member = _member_for(node, value)
+            if member is not None:
+                yield from walk(member, value, path)
+        elif node.kind == "dict" and node.args and isinstance(value, Mapping):
+            for k, v in value.items():
+                yield from walk(node.args[0], v, (*path, str(k)))
+        elif node.kind == "object" and isinstance(value, Mapping):
+            for k, sub, _, _ in node.fields:
+                if k in value:
+                    yield from walk(sub, value[k], (*path, k))
+        elif node.kind in ("list", "tuple") and node.args and isinstance(value, (list, tuple)):
+            for i, v in enumerate(value):
+                j = 0 if node.kind == "list" or node.variadic else i
+                if j < len(node.args):
+                    yield from walk(node.args[j], v, (*path, i))
+
+    for p in infos or ():
+        if p.name in params:
+            yield from walk(p.node, params[p.name], (p.name,))
+
+
+def _stored_inputs(run: _Run, params: dict[str, Any]) -> dict[str, Any]:
+    """Keep the original parameters and a second view pinned to the exact versions used in this run."""
+    import copy
+
+    from cad_for_ai.core.refs import parse_model_ref
+    from cad_for_ai.core.workspace import fixture_ref
+
+    inputs = params
+    try:
+        for path, ref in _model_refs(run.spec, params):
+            handle = run.ctx._pinned.get(ref)
+            if handle is not None:
+                display = str(handle)
+            elif ref.startswith("fixture:"):
+                fixture = parse_model_ref(ref)
+                display = fixture_ref(fixture.value, fixture.params or {})
+            else:
+                continue
+            if inputs is params:
+                inputs = copy.deepcopy(params)
+            target = inputs
+            for part in path[:-1]:
+                target = target[part]
+            key = path[-1]
+            target[key] = display + target[key][len(ref) :]
+            label = "".join(f"[{part}]" if isinstance(part, int) else "." + part for part in path)[1:]
+            run.model_inputs[label] = display
+    except Exception as exc:  # noqa: BLE001 - optional input metadata cannot change execution
+        link.report_once("result input identity", exc)
+    return inputs
+
+
 def _full(run: _Run, opts: CallOptions) -> dict[str, Any]:
     """Save the produced models (step 9) and build the full-precision envelope stored in results/<fs id>.json."""
     from cad_for_ai.core.render import ENVELOPE_VERSION
@@ -1750,6 +1838,7 @@ def _full(run: _Run, opts: CallOptions) -> dict[str, Any]:
     produced = [m for m in result.models.values() if not isinstance(m, str)]
     size = _size_mm(produced + _model_inputs(run.typed, ctx))
     warnings = _dedupe_warnings(ctx.warnings)
+    params = _jsonable(run.typed)
     full: dict[str, Any] = {
         "key": run.key,
         "ok": True,
@@ -1778,7 +1867,8 @@ def _full(run: _Run, opts: CallOptions) -> dict[str, Any]:
             for k, m in spec.returns.items()
         },
         "size_mm": size,
-        "params": _jsonable(run.typed),
+        "params": params,
+        "inputs": _stored_inputs(run, params),
         "deps": dict(sorted(ctx.deps.items())),
     }
     return full
@@ -1791,7 +1881,7 @@ def _store(run: _Run, full: Mapping[str, Any]) -> None:
     ws = ctx._workspace
     if ws is None:
         return
-    ws.store_result(run.rid, full)
+    ws.store_result(run.rid, full, model_inputs=run.model_inputs)
     if not run.cache_ok or ctx.uncacheable:
         return
     from cad_for_ai.core.cache import file_digest
@@ -1947,6 +2037,26 @@ def _error_envelope(
     return _envelope_from_full(full, None, opts, None)
 
 
+def _start_event(ws: Workspace, name: str, params: Mapping[str, Any]) -> None:
+    """Record the first typed model ref without coercing arguments, loading geometry or logging source."""
+    from cad_for_ai.core import workspace
+    from cad_for_ai.core.refs import parse_model_ref
+    from cad_for_ai.core.registry import active
+
+    model = None
+    try:
+        with workspace.using(ws):
+            item = next(_model_refs(active().get(name), params), None)
+            if item is not None:
+                parse_model_ref(item[1])
+                model = item[1]
+    except CadError:
+        pass  # the normal execution path reports unknown ops and malformed arguments
+    except Exception as exc:  # noqa: BLE001 - optional input metadata cannot change execution
+        link.report_once("start event model", exc)
+    ws.append_event({"ev": "start", "op": name, "call": link.call_id.get(), "model": model})
+
+
 def execute(name: str, params: Mapping[str, Any], opts: CallOptions = CallOptions()) -> Envelope:
     """The only execution path (Python, CLI, pipelines, MCP). Never raises.
 
@@ -1974,12 +2084,21 @@ def execute(name: str, params: Mapping[str, Any], opts: CallOptions = CallOption
     budget_tokens defaults to settings.budget_tokens.
     """
     spec: OpSpec | None = None
+    ws = None
+    token = None
+    env = None
+    start = time.perf_counter()
     try:
         _check_options(opts)
+        ws = _call_workspace(opts)
+        if not RUNNER_PROCESS and link.call_id.get() is None:
+            token = link.call_id.set(f"{os.getpid()}-{next(_CALLS)}")
+            _start_event(ws, name, params)
         if opts.job and not _in_runner_task():
-            return _start_job(name, params, opts)
+            env = _start_job(name, params, opts, ws)
+            return env
         since_full = _load_result(opts.since, opts) if opts.since else None
-        run = _run(name, params, opts, None)
+        run = _run(name, params, opts, None, ws=ws)
         spec = run.spec
         if run.hit is not None:  # 6 a verified hit: the stored envelope, re-rendered
             full = _cached_full(run.full, run.hit, run.converted, run.ms)
@@ -1995,16 +2114,35 @@ def execute(name: str, params: Mapping[str, Any], opts: CallOptions = CallOption
         _remember(full, run.result)
         # 10 render (Envelope.__str__ / to_json render at the requested detail within the budget)
         shown = _shown(opts, run.ctx.settings)
-        return _envelope_from_full(full, run.result, shown, since_full, workspace=run.ctx.workspace)
+        env = _envelope_from_full(full, run.result, shown, since_full, workspace=run.ctx.workspace)
     except CadError as err:
-        return _error_envelope(name, params, err, _shown(opts), spec or getattr(err, "spec", None))
+        env = _error_envelope(name, params, err, _shown(opts), spec or getattr(err, "spec", None))
     except (Exception, SystemExit) as exc:  # noqa: BLE001 - execute never raises: unexpected exceptions -> E_INTERNAL
         from cad_for_ai.core.errors import wrap
 
         err = wrap(exc, op=str(name))
         if err.code == "E_INTERNAL":
             err.log = _write_log(_error_id(str(name), params, err.code), "".join(traceback.format_exception(exc)), opts)
-        return _error_envelope(name, params, err, _shown(opts), spec or getattr(exc, "_cadforai_spec", None))
+        env = _error_envelope(name, params, err, _shown(opts), spec or getattr(exc, "_cadforai_spec", None))
+    finally:
+        if token is not None and ws is not None:
+            try:
+                ws.append_event(
+                    {
+                        "ev": "end",
+                        "op": name,
+                        "call": link.call_id.get(),
+                        "ok": env.ok if env else False,
+                        "ms": round((time.perf_counter() - start) * 1000),
+                        "result": env.id if env and env.id.startswith("r:") else None,
+                        "cached": bool(env and env.meta.get("cached")),
+                        "error": env.error.code if env and env.error else None,
+                        "job": env.meta.get("job") if env else None,
+                    }
+                )
+            finally:
+                link.call_id.reset(token)
+    return env
 
 
 def _valid_budget(value: Any) -> bool:
@@ -2080,7 +2218,7 @@ def _check_options(opts: CallOptions) -> None:
         raise _option_error("cancel_event", opts.cancel_event, "a threading.Event")
 
 
-def _start_job(name: str, params: Mapping[str, Any], opts: CallOptions) -> Envelope:
+def _start_job(name: str, params: Mapping[str, Any], opts: CallOptions, ws: Workspace) -> Envelope:
     """CallOptions.job (5.3): check the call (steps 1-4: the op, its requirements, every parameter problem) and
     start it as a detached job in the call's workspace. The envelope's id and meta.job are the job id
     (cadforai job wait / cad.show take it); a runner that could not leave the parent's job object warns
@@ -2090,7 +2228,6 @@ def _start_job(name: str, params: Mapping[str, Any], opts: CallOptions) -> Envel
     from cad_for_ai.core.render import ENVELOPE_VERSION
     from cad_for_ai.runner import jobs
 
-    ws = _call_workspace(opts)
     settings = _settings(opts, ws)
     token = schema.CURRENCY.set(str(getattr(settings, "currency", "USD") or "USD"))
     try:

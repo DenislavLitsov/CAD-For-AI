@@ -643,11 +643,13 @@ class AgentSession:
         self, name: str, params: Mapping[str, Any], opts: CallOptions, record: CallRecord, hook: Callable[..., None]
     ) -> Envelope:
         """Run one op in this thread, confined to the workspace, with the record's progress and cancel hooks."""
+        from cad_for_ai.core import link
         from cad_for_ai.core import workspace as wsmod
         from cad_for_ai.core.execute import execute
         from cad_for_ai.runner import task_hooks
 
-        with wsmod.confined(self.confine), task_hooks(on_progress=hook, cancel=record.cancel_event):
+        channel = "jsonl" if self.transport == "jsonl" else "mcp"
+        with link.via(channel), wsmod.confined(self.confine), task_hooks(on_progress=hook, cancel=record.cancel_event):
             return execute(name, dict(params), opts)
 
     def render(self, env: Envelope, note: str | None = None) -> str:

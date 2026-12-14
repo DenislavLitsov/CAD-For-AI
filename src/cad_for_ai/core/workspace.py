@@ -15,7 +15,7 @@ to the root, and every stored id goes through paths.fs_id, so no ":" reaches the
 Layout of .cadforai/: workspace.json (format, run_counter), names.json (name -> versions), objects/<hh>/<hash>.*
 (immutable, content-addressed models), results/r-<hex>.json, cache.sqlite, runs/r-<hex>/run.json,
 jobs/j-<hex>/, scripts/<sha256>.py, index/<name>.json, out/r-<hex>-<stem>.<ext>, logs/<fs id>.txt,
-baselines.json, workspace.lock.
+baselines.json, workspace.lock and the optional events.jsonl change log with its own events.lock.
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import sys
 import threading
 import time
@@ -37,6 +38,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from cad_for_ai.core import link
 from cad_for_ai.core.errors import CadError
 
 if TYPE_CHECKING:
@@ -86,6 +88,10 @@ _STEM_CLEAN = re.compile(r"[^a-z0-9_-]")
 _EXT_RE = re.compile(r"^[a-z0-9]{1,16}$")
 _RID_RE = re.compile(r"\br:[0-9a-f]{8,64}\b")
 _MODELS_KEPT = 32  # loaded models memoised per workspace (models are immutable)
+_EVENT_LIMIT = 4096
+_EVENT_ROTATE = 8 * 1024 * 1024
+_EVENT_WAIT = 0.05
+_EVENT_LOSS: dict[Path, int] = {}
 
 _CURRENT: contextvars.ContextVar[Workspace | None] = contextvars.ContextVar("cadforai_workspace", default=None)
 _CONFINE: contextvars.ContextVar[bool] = contextvars.ContextVar("cadforai_confine_reads", default=False)
@@ -209,11 +215,13 @@ class _OsLock:
         self._depth = 0
         self._fd: int | None = None
 
-    def acquire(self, timeout_s: float = LOCK_TIMEOUT_S) -> None:
-        self._thread_lock.acquire()
+    def acquire(self, timeout_s: float = LOCK_TIMEOUT_S, *, bounded: bool = False) -> None:
+        deadline = time.monotonic() + timeout_s if bounded else None
+        if not self._thread_lock.acquire(timeout=timeout_s if bounded else -1):
+            raise TimeoutError(self.path)
         if self._depth == 0:
             try:
-                self._fd = self._lock_os(timeout_s)
+                self._fd = self._lock_os(timeout_s, deadline)
             except BaseException:
                 self._thread_lock.release()
                 raise
@@ -239,11 +247,15 @@ class _OsLock:
                 os.close(fd)
         self._thread_lock.release()
 
-    def _lock_os(self, timeout_s: float) -> int:
+    def _lock_os(self, timeout_s: float, deadline: float | None = None) -> int:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o644)
-        deadline = time.monotonic() + timeout_s
-        delay = 0.002
+        bounded = deadline is not None
+        if deadline is None:
+            deadline = time.monotonic() + timeout_s
+        # A writer can reacquire an events lock in well under a millisecond.
+        # Sleep briefly enough for a contending process to see the gap.
+        delay = 0.0002 if bounded else 0.002
         while True:
             try:
                 if sys.platform == "win32":
@@ -257,15 +269,19 @@ class _OsLock:
                     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 return fd
             except OSError:
-                if time.monotonic() > deadline:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
                     os.close(fd)
+                    if bounded:
+                        raise TimeoutError(self.path) from None
                     raise CadError(
                         "E_TIMEOUT",
                         f"workspace.lock stayed held by another process for {timeout_s:g} s",
                         "retry; if no other cadforai process runs, delete .cadforai/workspace.lock",
                     ) from None
-                time.sleep(delay)
-                delay = min(delay * 2.0, 0.05)
+                time.sleep(min(delay, remaining))
+                if not bounded:
+                    delay = min(delay * 2.0, 0.05)
 
 
 _LOCKS: dict[str, _OsLock] = {}
@@ -420,6 +436,7 @@ class Workspace:
         self.is_default = bool(is_default)  # the per-user default replaced an unsuitable directory
         self.state = self.root / STATE_DIR
         self._lock = _os_lock(self.state / "workspace.lock")
+        self._event_tail: tuple[int, int, int] | None = None
         self._memo_guard = threading.RLock()
         self._names_memo: tuple[Any, dict[str, list[dict[str, Any]]]] | None = None
         self._models: OrderedDict[str, Model] = OrderedDict()
@@ -533,6 +550,74 @@ class Workspace:
         """`cadforai ws init`: create .cadforai/ and workspace.json (idempotent); returns info()."""
         self.ensure()
         return self.info()
+
+    def append_event(self, ev: Mapping[str, Any]) -> None:
+        """Best-effort notification. A dropped line flags the next successful append for a full resync."""
+        lost = 0
+        try:
+            self.ensure()
+            record = dict(ev)
+            record.setdefault("t", round(time.time(), 3))
+            if "by" not in record:
+                record["by"] = link.actor()
+            lock = _os_lock(self.state / "events.lock")
+            with _LOCKS_GUARD:
+                lost = _EVENT_LOSS.pop(self.state, 0)
+            if lost:
+                record["lost"] = lost
+            line = _event_line(record)
+            lock.acquire(_EVENT_WAIT, bounded=True)
+            try:
+                # Leaf lock. Do not acquire other locks, invoke user code or retry rotation here.
+                path = self.state / "events.jsonl"
+                try:
+                    info = path.lstat()
+                except FileNotFoundError:
+                    info = None
+                if info and not stat.S_ISREG(info.st_mode):
+                    raise OSError("the workspace event log must be a regular file")
+                if info and info.st_size > _EVENT_ROTATE:
+                    with contextlib.suppress(OSError):
+                        os.replace(path, self.state / "events.1.jsonl")
+                        info = None
+                # Windows can perform expensive reads when a writer reopens a just-modified file.
+                # Skip the read only if our latest complete append still identifies this exact tail.
+                check = bool(
+                    info and info.st_size and self._event_tail != (info.st_size, info.st_mtime_ns, info.st_ino)
+                )
+                with path.open("a+b" if check else "ab", buffering=0) as stream:
+                    if check and stream.seek(0, os.SEEK_END):
+                        stream.seek(-1, os.SEEK_END)
+                        if stream.read(1) != b"\n":
+                            line = b"\n" + line
+                    if stream.write(line) != len(line):
+                        raise OSError("short event log write")
+                self._event_tail = _stat_key(path)
+            finally:
+                lock.release()
+        except Exception as exc:  # noqa: BLE001 - event hooks must not fail the operation
+            with _LOCKS_GUARD:
+                _EVENT_LOSS[self.state] = _EVENT_LOSS.get(self.state, 0) + lost + 1
+            link.report_once("workspace change notification", exc)
+
+    def _model_event(self, name: str, entries: list[dict[str, Any]], *, race: bool = False) -> None:
+        """The names file has committed, including a version renewed from the cache."""
+        current = entries[-1]
+        parent = current.get("parent")
+        parent_v = next((e["v"] for e in reversed(entries[:-1]) if e["hash"] == parent), None) if parent else None
+        self.append_event(
+            {
+                "ev": "model",
+                "name": name,
+                "v": current["v"],
+                "hash": current["hash"],
+                "kind": current["kind"],
+                "op": current.get("op"),
+                "parent_v": parent_v,
+                "race": race,
+                "result": current.get("result"),
+            }
+        )
 
     @contextlib.contextmanager
     def lock(self, timeout_s: float = LOCK_TIMEOUT_S) -> Iterator[None]:
@@ -921,6 +1006,7 @@ class Workspace:
             with self._memo_guard:
                 self._names_memo = None
             latest = int(entries[-2]["v"]) if len(entries) > 1 else 0
+            self._model_event(name, entries, race=race is not None)
         if race is not None:
             retry = {"model": f"{name}@v{race}"}
             _warn(
@@ -970,13 +1056,28 @@ class Workspace:
             atomic_write(self.state / "names.json", _dumps(names, pretty=True))
             with self._memo_guard:
                 self._names_memo = None
+            self._model_event(name, entries)
         return f"{name}@v{v}"
 
     # -- results, runs, baselines, scripts --------------------------------------------------------------------------
-    def store_result(self, rid: str, full: Mapping[str, Any]) -> None:
+    def store_result(self, rid: str, full: Mapping[str, Any], *, model_inputs: Mapping[str, str] | None = None) -> None:
         """Write results/<fs id>.json: the full-precision envelope and the coerced params."""
         self.ensure()
         atomic_write(self.result_path(rid), _dumps(dict(full)))
+        # Only the typed model-reference projection from the execution path is safe to log.
+        findings = full.get("findings")
+        self.append_event(
+            {
+                "ev": "result",
+                "id": rid,
+                "op": full.get("op"),
+                "ok": full.get("ok"),
+                "verdict": full.get("verdict"),
+                "inputs": dict(model_inputs or {}),
+                "findings": len(findings) if isinstance(findings, list) else 0,
+                "call": link.call_id.get(),
+            }
+        )
 
     def has_result(self, rid: str) -> bool:
         """True when results/<fs id>.json exists."""
@@ -1156,18 +1257,24 @@ class Workspace:
                 removed += 1
                 with self._memo_guard:
                     self._models.pop(h, None)
-            versions_removed = 0
+            dropped = []
             for name in list(names):
-                kept = [e for e in names[name] if str(e["hash"]) in keep or self.has_object(str(e["hash"]))]
-                versions_removed += len(names[name]) - len(kept)
+                kept = []
+                for e in names[name]:
+                    if str(e["hash"]) in keep or self.has_object(str(e["hash"])):
+                        kept.append(e)
+                    else:
+                        dropped.append([name, e["v"]])
                 if kept:
                     names[name] = kept
                 else:
                     del names[name]
-            if versions_removed:
+            versions_removed = len(dropped)
+            if dropped:
                 atomic_write(self.state / "names.json", _dumps(names, pretty=True))
                 with self._memo_guard:
                     self._names_memo = None
+                self.append_event({"ev": "gc", "dropped": dropped})
         return {"objects_removed": removed, "freed_mb": round(freed / 1e6, 6), "versions_removed": versions_removed}
 
     def _indexed_roots(self, names: Mapping[str, list[dict[str, Any]]]) -> set[str]:
@@ -1282,6 +1389,24 @@ class IndexStore:
 
 # ---------------------------------------------------------------------------------------------------------------
 # helpers
+
+
+def _event_line(record: dict[str, Any]) -> bytes:
+    """Bound a complete ASCII JSON line, retaining identifiers before any payload."""
+
+    def encode(data: dict[str, Any]) -> bytes:
+        return json.dumps(data, ensure_ascii=True, separators=(",", ":"), allow_nan=False).encode("ascii") + b"\n"
+
+    line = encode(record)
+    if len(line) <= _EVENT_LIMIT:
+        return line
+    reduced: dict[str, Any] = {"cut": True}
+    for key in ("t", "ev", "by", "lost", "id", "call", "name", "v", "hash", "result", "job", "op", "kind"):
+        if key in record:
+            reduced[key] = record[key]
+            if len(encode(reduced)) > _EVENT_LIMIT:
+                del reduced[key]
+    return encode(reduced)
 
 
 def _fs(id_: str) -> str:

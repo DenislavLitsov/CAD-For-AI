@@ -150,6 +150,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     10 internal."""
     from cad_for_ai.cli.args import UsageError
     from cad_for_ai.cli.format import error_envelope, exit_code, format_envelope, write_line
+    from cad_for_ai.core import link
     from cad_for_ai.core.errors import CadError
     from cad_for_ai.core.stdio import is_protected, protect_stdout, restore_stdout
 
@@ -157,7 +158,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     was_protected = is_protected()
     protect_stdout()
     try:
-        return _run(args)
+        with link.via("cli"):
+            return _run(args)
     except UsageError as err:
         env = error_envelope("cadforai", err.to_error())
         write_line(format_envelope(env))

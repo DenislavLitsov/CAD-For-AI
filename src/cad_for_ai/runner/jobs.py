@@ -485,6 +485,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     detached = "--not-detached" not in args
     if isinstance(launch, Mapping) and launch.get("detached") is False:
         detached = False
+    from cad_for_ai.core import execute
+
+    execute.RUNNER_PROCESS = True
+    os.environ["CADFORAI_VIA"] = "job"
     runner = _Runner(d, spec, detached)
     try:
         return runner.run()

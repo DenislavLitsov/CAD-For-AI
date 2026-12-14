@@ -191,7 +191,7 @@ def task_context(opts: CallOptions | None = None) -> dict[str, Any]:
     layer (workspace and defaults), the pipeline default layers, the file plugins loaded in this process and
     whether file reads are confined to the workspace (core.workspace.confined(): an MCP server's calls, section 6;
     core issue impl-agent/C1)."""
-    from cad_for_ai.core import execute
+    from cad_for_ai.core import execute, link
     from cad_for_ai.core.workspace import reads_confined
 
     workspace, defaults = execute.session_state()
@@ -215,6 +215,7 @@ def task_context(opts: CallOptions | None = None) -> dict[str, Any]:
         "pipeline": [to_json_value(dict(layer), "pipeline") for layer in layers],
         "plugins": plugins,
         "confined": bool(reads_confined()),
+        "call": link.call_id.get(),
     }
 
 
@@ -222,12 +223,13 @@ def task_context(opts: CallOptions | None = None) -> dict[str, Any]:
 def apply_context(context: Mapping[str, Any]) -> Iterator[None]:
     """Run the block in a task context made by task_context(): cwd, session layer, pipeline layers, plugins, and
     the confinement of file reads (entered first, so plugin files and every ref of the task read confined)."""
-    from cad_for_ai.core import execute
+    from cad_for_ai.core import execute, link
     from cad_for_ai.core.workspace import confined
 
     old_cwd = os.getcwd()
     old_session = execute.session_state()
     with contextlib.ExitStack() as stack:
+        stack.callback(link.call_id.reset, link.call_id.set(context.get("call")))
         if context.get("confined"):
             stack.enter_context(confined())
         cwd = context.get("cwd")
@@ -431,6 +433,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (OSError, EOFError) as exc:
         print(f"cadforai worker: cannot reach the pool at {args.address}: {exc}", file=sys.stderr)
         return 3
+    from cad_for_ai.core import execute
+
+    execute.RUNNER_PROCESS = True
+    os.environ["CADFORAI_VIA"] = "worker"
     worker = _Worker(conn, args.name, args.wide)
     worker.send(["hello", args.name, os.getpid(), startup_info()])
     _preload([m.strip() for m in os.environ.get(PRELOAD_ENV, "").split(",")])
