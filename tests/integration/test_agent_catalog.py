@@ -56,3 +56,14 @@ def test_catalog_is_complete_and_verified():
             assert "Reserved interface" in guide
     assert "E_REF_NOT_FOUND" in read_doc("design")
     assert "E_REF_NOT_FOUND" in read_doc("../design/roadmap")
+
+
+def test_full_manual_contains_every_public_topic_once():
+    topics = json.loads((ROOT / "docs/reference/topics.json").read_text("utf8"))
+    manual = (ROOT / "llms-full.txt").read_text("utf8")
+    assert manual.count("Source document [") == len(topics)
+    for source in topics.values():
+        assert manual.count(f"Source document [{source}]") == 1
+        body = (ROOT / "docs" / source).read_text("utf8")
+        assert "\n".join(line.rstrip() for line in body.strip().splitlines()) in manual
+    assert manual.index("# Implemented operations") < manual.index("# Reserved interfaces requiring a provider")

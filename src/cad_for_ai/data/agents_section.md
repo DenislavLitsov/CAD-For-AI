@@ -21,3 +21,7 @@ pin a revision and `model::feature.face` to select an entity. Lengths use mm and
 Read `ok`, then `verdict`, `warn` and `accuracy`. An incomplete report can exit 1 even when `ok` is true.
 For the sample cube the card can lack slicing and design intents. Check `error.fix` before retrying.
 Use `cadforai show` with the returned result ID for unrounded values. Read `cadforai docs` for topics.
+
+For a selected feature or review pin, use `viewer.selection` or `viewer.notes`. Confirm the
+workspace, revision, pose, age and verification status before acting. Recheck the geometry before
+replying. Use `cadforai docs viewer` and `cadforai docs connect` for setup and client behavior.

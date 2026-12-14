@@ -170,7 +170,13 @@ def build(reg: Registry) -> dict[str, str]:
     catalog = {}
     index = list(START)
     public = set(page_paths(navigation()))
-    full = [read_public(ROOT, "docs/agent-guide.md")]
+    full = [
+        "# CAD_For_AI full agent manual",
+        "",
+        "Use this manual for offline indexing or detailed reference. The installed registry reports local availability.",
+        "Reserved interfaces appear in a separate final section and need a provider.",
+        "",
+    ]
     capability = [
         "# CAD tools by task",
         "",
@@ -199,8 +205,6 @@ def build(reg: Registry) -> dict[str, str]:
             body = read_public(ROOT, f"docs/{name}")
             heading = next((line[2:].strip() for line in body.splitlines() if line.startswith("# ")), Path(name).stem)
             index.append(f"- [{heading}]({RAW}/docs/{name})")
-            if folder == "concepts":
-                full.append(body)
     implemented = sorted(n for n, entry in entries.items() if entry.stability != "planned")
     reserved = sorted(set(entries) - set(implemented))
     if set(implemented) != set(results):
@@ -222,9 +226,6 @@ def build(reg: Registry) -> dict[str, str]:
                 capability.append(f"- [`{n}`](ops/{n}.md) ({item.stability}) — {item.summary}")
                 index.append(f"- [{n}]({RAW}/docs/ops/{n}.md) — {item.stability}. {item.summary}")
         capability.append("")
-    full.extend(
-        ["## Implemented operation signatures", "", "```text", "\n".join(entries[n].sig for n in implemented), "```"]
-    )
     for n in implemented + reserved:
         entry = entries[n]
         op = reg.get(n)
@@ -268,7 +269,6 @@ def build(reg: Registry) -> dict[str, str]:
         codes.append(f"| `{code}` | {info.exit} | {cell(info.doc)} | {cell(info.fix)} |")
     codes.extend(["", "## Finding codes", "", "| Code | Unit | Meaning |", "| --- | --- | --- |"])
     codes.extend(f"| `{code}` | {f.unit} | {cell(f.doc)} |" for code, f in sorted(errors.FINDINGS.items()))
-    full.extend(["", *codes])
     index.extend(
         ["", "## Extensions", "", f"- [Reserved interfaces]({RAW}/docs/plugins/wanted.md) — require a provider"]
     )
@@ -278,9 +278,33 @@ def build(reg: Registry) -> dict[str, str]:
         ("docs/validation.md", validation),
         ("docs/plugins/wanted.md", wanted),
         ("llms.txt", index),
-        ("llms-full.txt", full),
     ]:
         pages[path] = "\n".join(lines)
+
+    # One delimited Markdown source per topic gives local retrievers a stable URI
+    # for each chunk, including the examples and their measured results.
+    def include(name: str):
+        relative = f"docs/{name}"
+        body = pages[relative] if relative in pages else read_public(ROOT, relative)
+        full.extend(["", "---", "", f"Source document [{name}]({RAW}/{relative})", "", body.strip()])
+
+    start = ["agent-guide.md", "index.md", "quickstart.md", "connect.md", "viewer.md", "capabilities.md"]
+    for guide in start:
+        include(guide)
+    full.extend(
+        ["## Implemented operation signatures", "", "```text", "\n".join(entries[n].sig for n in implemented), "```"]
+    )
+    for guide in sorted(public - set(start) - {"plugins/wanted.md"}):
+        if not guide.startswith("ops/"):
+            include(guide)
+    full.append("# Implemented operations")
+    for name in implemented:
+        include(f"ops/{name}.md")
+    full.append("# Reserved interfaces requiring a provider")
+    include("plugins/wanted.md")
+    for name in reserved:
+        include(f"ops/{name}.md")
+    pages["llms-full.txt"] = "\n".join(full)
     pages["docs/reference/catalog.json"] = encode(
         {"implemented": [catalog[n] for n in implemented], "reserved": [catalog[n] for n in reserved]}
     )
