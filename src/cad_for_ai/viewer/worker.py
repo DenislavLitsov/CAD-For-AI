@@ -1,0 +1,151 @@
+"""Isolated geometry jobs for the local viewer. Only the engine controls input and output paths."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+FORMATS = {".stl", ".step", ".stp", ".brep", ".iges", ".igs", ".3mf", ".ply", ".off", ".dxf", ".xyz", ".pts"}
+MAX_FILE = 512 * 1024 * 1024
+
+
+def _import(path: Path, scratch: Path):
+    from cad_for_ai import call
+
+    if path.suffix.lower() not in FORMATS or not path.is_file() or path.stat().st_size > MAX_FILE:
+        raise ValueError("Choose a supported local model smaller than 512 MiB.")
+    # Import just this file under a generated name. The source folder may contain user scripts or presets.
+    target = scratch / ("part" + path.suffix.lower())
+    shutil.copyfile(path, target)
+    env = call("io.read", path=str(target), workspace=scratch, cache=False)
+    env.unwrap()
+    return env.model(), [w["code"] for w in env.warn]
+
+
+def dispatch(request: dict[str, Any]) -> dict[str, Any]:
+    from cad_for_ai.core.workspace import Workspace, atomic_write
+
+    job = request["job"]
+    ws = Workspace(request["root"])
+    args = request.get("args", {})
+    if job in {"selection", "notes"}:
+        from cad_for_ai.lib.viewer import store
+
+        rev = args.pop("base_rev")
+        if job == "notes":
+            return store.update_notes(ws, args.pop("action"), args, base_rev=rev)
+        return store.write_selection(ws, args, base_rev=rev)
+    with tempfile.TemporaryDirectory(dir=Path.cwd()) as temp:
+        warnings = []
+        if job == "self-test":
+            from importlib.util import find_spec
+
+            from cad_for_ai.testing import fixture_model
+
+            model, _ = (
+                fixture_model("bracket", kernel="brep") if find_spec("build123d") else fixture_model("plate_holes")
+            )
+            job = "export"
+        elif "file" in request:
+            model, warnings = _import(Path(request["file"]), Path(temp))
+        else:
+            model = ws.load_object(request["hash"])
+        if job == "pose":
+            pose = args.get("pose", {})
+            if model.kind != "asm" or not isinstance(pose, dict):
+                raise ValueError("Choose a saved assembly and supply a pose object.")
+            return {
+                "placements": {part: m.tolist() for part, m in model.pose(pose).items()},
+                "values": model.joint_values(pose),
+            }
+        if job == "props":
+            from dataclasses import asdict
+
+            from cad_for_ai.core.refs import parse_entity_ref
+            from cad_for_ai.kernel.select import select
+
+            rows = []
+            for ref in args["refs"]:
+                parsed = parse_entity_ref(ref)
+                if parsed.model is not None:
+                    raise ValueError("Select features of the shown version only.")
+                item = select(model, parsed.selector, qual=parsed.qual, one=True, pose=args.get("pose", {}))
+                if item.kind == "face" and hasattr(item.model, "face_props"):
+                    props = asdict(item.model.face_props(item.ids[0]))
+                    if item.frame is not None:
+                        for k in ("normal", "axis", "centroid_mm", "axis_point_mm"):
+                            if props.get(k) is not None:
+                                v = item.frame[:3, :3] @ props[k]
+                                props[k] = (v + item.frame[:3, 3] if k.endswith("_mm") else v).tolist()
+                else:
+                    props = {"kind": item.kind, "names": list(item.names)}
+                rows.append({"ref": ref, **props})
+            return {"items": rows}
+        if job != "export":
+            raise ValueError("Unknown geometry job.")
+        from cad_for_ai.viewer.display import export_model
+
+        glb, index = export_model(model, quality=request["q"])
+        if warnings:
+            index["warn"] = [*index.get("warn", []), *warnings]
+        stem = Path(request["output"])
+        atomic_write(stem.with_suffix(".glb"), glb)
+        atomic_write(
+            stem.with_suffix(".json"),
+            json.dumps(index, ensure_ascii=True, allow_nan=False, separators=(",", ":")).encode(),
+        )
+        return {"tris": index.get("tess", {}).get("tris", 0), "kind": model.kind, "hash": index["hash"]}
+
+
+def main():
+    from cad_for_ai.core.stdio import protect_stdout
+
+    out = protect_stdout()
+    os.environ.update(CADFORAI_ALLOW_PLUGINS="0", CADFORAI_ALLOW_SCRIPTS="0", CADFORAI_VIA="viewer")
+    from cad_for_ai.core.errors import CadError
+    from cad_for_ai.core.execute import in_process
+    from cad_for_ai.core.registry import Registry, use_registry
+    from cad_for_ai.runner.lease import hold
+
+    with use_registry(Registry(plugins=False)), in_process():
+        for line in sys.stdin:
+            try:
+                request = json.loads(line)
+                with hold(timeout_s=60):
+                    data = dispatch(request)
+                response = json.dumps({"ok": True, "out": data}, allow_nan=False, default=lambda v: v.tolist())
+            except CadError as exc:
+                response = json.dumps({"ok": False, "error": {"code": exc.code, "msg": exc.msg, "fix": exc.fix}})
+            except (ValueError, TypeError, KeyError, OSError) as exc:
+                response = json.dumps(
+                    {
+                        "ok": False,
+                        "error": {
+                            "code": "E_VIEW_INPUT",
+                            "msg": str(exc)[:240],
+                            "fix": "Check the model and revision, then try again.",
+                        },
+                    }
+                )
+            except Exception:  # noqa: BLE001 - do not leak internal paths or exceptions across the process boundary
+                response = json.dumps(
+                    {
+                        "ok": False,
+                        "error": {
+                            "code": "E_VIEW_EXPORT",
+                            "msg": "The geometry worker could not build this view.",
+                            "fix": "Check the model with measure.summary and validate its geometry.",
+                        },
+                    }
+                )
+            out.write(response + "\n")
+            out.flush()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,104 @@
+{
+  "$id": "https://cad-for-ai.dev/schemas/viewer-overlay-1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CAD for AI viewer result overlay, version 1",
+  "description": "Result metadata returned by /api/v1/overlay. Only display locations on the matching source version and pose. Null coordinates do not identify a location.",
+  "type": "object",
+  "properties": {
+    "cadforai_overlay": {"const": 1},
+    "result": {"type": "string", "pattern": "^r:[0-9a-f]{8,64}$"},
+    "op": {"type": ["string", "null"]},
+    "model": {"type": ["string", "null"]},
+    "verdict": {"enum": ["pass", "warn", "fail", "incomplete", null]},
+    "summary": {"type": ["string", "null"]},
+    "checks": {"type": "array", "items": {"$ref": "#/$defs/check"}},
+    "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}},
+    "pose": {
+      "description": "Joint values for the result or the worst pose of a sweep. Values on pinned workspace models use mm or degrees. Unpinned references can retain unit strings. An empty object represents the home pose.",
+      "type": "object",
+      "additionalProperties": {"type": ["number", "string"]}
+    }
+  },
+  "required": ["cadforai_overlay", "result", "op", "model", "verdict", "summary", "checks", "findings", "pose"],
+  "if": {"properties": {"model": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}@v[0-9]+$"}}},
+  "then": {"properties": {"pose": {"additionalProperties": {"type": "number"}}}},
+  "$defs": {
+    "vec3": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+    "check": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string"},
+        "value": {"type": ["number", "boolean", "string"]},
+        "limit": {"type": ["number", "boolean", "string", "null"]},
+        "cmp": {"enum": ["<=", "<", ">=", ">", "==", "!="]},
+        "unit": {"type": "string"},
+        "sev": {"enum": ["fail", "warn"]},
+        "tol": {"type": ["number", "null"]},
+        "near_policy": {"enum": ["warn", "fail"]},
+        "at": {"anyOf": [{"$ref": "#/$defs/vec3"}, {"type": "null"}]},
+        "ref": {"type": ["string", "null"]},
+        "why": {"type": ["string", "null"]},
+        "status": {"enum": ["pass", "near", "warn", "fail", null]},
+        "margin": {"type": ["number", "null"]}
+      },
+      "required": [
+        "id",
+        "value",
+        "limit",
+        "cmp",
+        "unit",
+        "sev",
+        "tol",
+        "near_policy",
+        "at",
+        "ref",
+        "why",
+        "status",
+        "margin"
+      ]
+    },
+    "finding": {
+      "type": "object",
+      "properties": {
+        "code": {"type": "string"},
+        "sev": {"enum": ["fail", "warn", "info"]},
+        "at": {"anyOf": [{"$ref": "#/$defs/vec3"}, {"type": "null"}]},
+        "extent": {
+          "anyOf": [
+            {"type": "array", "items": {"type": "number"}, "minItems": 6, "maxItems": 6},
+            {"type": "null"}
+          ]
+        },
+        "count": {"type": "integer", "minimum": 0},
+        "size": {"type": ["number", "null"]},
+        "value": {"type": ["number", "null"]},
+        "limit": {"type": ["number", "null"]},
+        "unit": {"type": ["string", "null"]},
+        "z_mm": {
+          "anyOf": [
+            {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+            {"type": "null"}
+          ]
+        },
+        "ref": {"type": ["string", "null"]},
+        "hint": {"type": ["string", "null"]},
+        "fix": {"type": ["object", "null"]}
+      },
+      "required": [
+        "code",
+        "sev",
+        "at",
+        "extent",
+        "count",
+        "size",
+        "value",
+        "limit",
+        "unit",
+        "z_mm",
+        "ref",
+        "hint",
+        "fix"
+      ]
+    }
+  }
+}

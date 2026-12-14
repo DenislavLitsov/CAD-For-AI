@@ -1,0 +1,252 @@
+{
+  "$id": "https://cad-for-ai.dev/schemas/viewer-index-1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CAD for AI viewer index, version 1",
+  "description": "Pair with /api/v1/blob/{hash}-{q}.glb. JSON points are world coordinates at the home pose in mm. The GLB root converts to glTF metres and Y-up. A Z-up client may skip the root and add origin_mm back to transformed positions.",
+  "type": "object",
+  "properties": {
+    "cadforai_view": {"const": 1},
+    "hash": {"$ref": "#/$defs/hash"},
+    "q": {"type": "string", "pattern": "^[0-9a-f]{8}$"},
+    "kind": {"type": "string"},
+    "units": {"const": "mm"},
+    "origin_mm": {"$ref": "#/$defs/vec3"},
+    "bbox_mm": {
+      "description": "[xmin, ymin, zmin, xmax, ymax, zmax]",
+      "type": "array",
+      "items": {"type": "number"},
+      "minItems": 6,
+      "maxItems": 6
+    },
+    "tess": {
+      "type": "object",
+      "properties": {
+        "tol_mm": {"type": "number", "minimum": 0},
+        "angle_deg": {"type": "number", "minimum": 0},
+        "tris": {"type": "integer", "minimum": 0},
+        "preview": {"type": "boolean"},
+        "coarsened": {"type": "boolean"},
+        "decimated": {"type": "boolean"}
+      },
+      "required": ["tol_mm", "angle_deg", "tris", "preview", "coarsened", "decimated"]
+    },
+    "faces": {
+      "description": "prim is the zero-based part ordinal (zero for a single model). start and count are triangles in its TRIANGLES index buffer. Multiply both by three to index individual corners. Properties describe the source, including when display geometry was reduced.",
+      "type": "object",
+      "properties": {
+        "cols": {
+          "const": [
+            "name",
+            "label",
+            "prim",
+            "start",
+            "count",
+            "type",
+            "area_mm2",
+            "centroid_mm",
+            "normal",
+            "axis",
+            "radius_mm"
+          ]
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {"type": "string"},
+              {"type": "integer", "minimum": 0},
+              {"type": "integer", "minimum": 0},
+              {"type": "integer", "minimum": 0},
+              {"type": "integer", "minimum": 1},
+              {"type": ["string", "null"]},
+              {"type": "number", "minimum": 0},
+              {"$ref": "#/$defs/vec3"},
+              {"anyOf": [{"$ref": "#/$defs/vec3"}, {"type": "null"}]},
+              {"anyOf": [{"$ref": "#/$defs/vec3"}, {"type": "null"}]},
+              {"type": ["number", "null"]}
+            ],
+            "minItems": 11,
+            "maxItems": 11
+          }
+        }
+      },
+      "required": ["cols", "rows"]
+    },
+    "edges": {
+      "description": "start and count are segments in the local LINES primitive. Assembly names use the part/ prefix.",
+      "type": "object",
+      "properties": {
+        "cols": {"const": ["name", "start", "count", "length_mm"]},
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {"type": "string"},
+              {"type": "integer", "minimum": 0},
+              {"type": "integer", "minimum": 1},
+              {"type": "number", "minimum": 0}
+            ],
+            "minItems": 4,
+            "maxItems": 4
+          }
+        }
+      },
+      "required": ["cols", "rows"]
+    },
+    "vertices": {
+      "description": "Named model vertices.",
+      "type": "object",
+      "properties": {
+        "cols": {"const": ["name", "at_mm"]},
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [{"type": "string"}, {"$ref": "#/$defs/vec3"}],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        }
+      },
+      "required": ["cols", "rows"]
+    },
+    "parts": {
+      "description": "Assembly instances in prim order. node is the GLB node index. Multiple instances can share a GLB mesh. Set the node transform to Translate(-origin_mm) times the /pose placement for an animated pose.",
+      "type": "object",
+      "properties": {
+        "cols": {"const": ["name", "node", "hash", "hue"]},
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {"type": "string"},
+              {"type": "integer", "minimum": 1},
+              {"$ref": "#/$defs/hash"},
+              {"type": "integer", "minimum": 0, "maximum": 9}
+            ],
+            "minItems": 4,
+            "maxItems": 4
+          }
+        }
+      },
+      "required": ["cols", "rows"]
+    },
+    "joints": {
+      "description": "The range, home and offset use the joint unit. Driven joints reference a driver with ratio and offset. Submit only independent joint values to /pose.",
+      "type": "object",
+      "properties": {
+        "cols": {
+          "const": [
+            "name",
+            "kind",
+            "parent",
+            "child",
+            "origin_mm",
+            "axis",
+            "range",
+            "home",
+            "unit",
+            "driver",
+            "ratio",
+            "offset"
+          ]
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {"type": "string"},
+              {"enum": ["fixed", "revolute", "prismatic"]},
+              {"type": "string"},
+              {"type": "string"},
+              {"$ref": "#/$defs/vec3"},
+              {"$ref": "#/$defs/vec3"},
+              {
+                "anyOf": [
+                  {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+                  {"type": "null"}
+                ]
+              },
+              {"type": "number"},
+              {"enum": ["", "deg", "mm"]},
+              {"type": ["string", "null"]},
+              {"type": ["number", "null"]},
+              {"type": ["number", "null"]}
+            ],
+            "minItems": 12,
+            "maxItems": 12
+          }
+        }
+      },
+      "required": ["cols", "rows"]
+    },
+    "tags": {"type": "object", "additionalProperties": {"type": "string"}},
+    "intents": {"type": "array", "items": {"$ref": "#/$defs/intent"}},
+    "materials": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {"part": {"type": "string"}, "profile": {"type": "string"}},
+            "required": ["part", "profile"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "name": {"type": "string"},
+              "base_color": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4},
+              "texture": {"type": ["string", "null"]},
+              "metallic": {"type": "number"},
+              "roughness": {"type": "number"}
+            },
+            "required": ["name", "base_color", "texture", "metallic", "roughness"]
+          }
+        ]
+      }
+    },
+    "unsupported": {"type": "boolean"},
+    "warn": {"type": "array", "items": {"type": "string"}}
+  },
+  "required": [
+    "cadforai_view",
+    "hash",
+    "q",
+    "kind",
+    "units",
+    "origin_mm",
+    "bbox_mm",
+    "tess",
+    "faces",
+    "edges",
+    "vertices",
+    "parts",
+    "joints",
+    "tags",
+    "intents",
+    "materials",
+    "unsupported",
+    "warn"
+  ],
+  "$defs": {
+    "vec3": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+    "hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "intent": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string"},
+        "kind": {"type": "string"},
+        "targets": {"type": "array", "items": {"type": "string"}},
+        "params": {"type": "object"},
+        "why": {"type": "string"},
+        "source": {"type": "string"},
+        "near_policy": {"enum": ["warn", "fail"]}
+      },
+      "required": ["id", "kind", "targets", "params"]
+    }
+  }
+}

@@ -1,0 +1,306 @@
+"""Authenticated loopback service. The browser sees exported geometry and projected metadata only."""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import mimetypes
+import re
+import secrets
+import shutil
+import socket
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from cad_for_ai import __version__
+from cad_for_ai.core.errors import CadError
+from cad_for_ai.viewer.jobs import ViewerError
+from cad_for_ai.viewer.project import Project
+from cad_for_ai.viewer.worker import MAX_FILE
+
+STATIC = Path(__file__).parent / "static"
+PREFIX = "/api/v1/"
+CSP = (
+    "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob:; "
+    "worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; "
+    "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+)
+
+
+class Server(ThreadingHTTPServer):
+    allow_reuse_address = False
+    request_queue_size = 64
+
+    def __init__(self, path: Path, *, port=0, static: Path = STATIC, app="browser"):
+        self.project = Project(path, app=app)
+        self.static = static.resolve()
+        self.app = app
+        self.auth_lock = threading.Lock()
+        self.codes: dict[str, float] = {}
+        self.sessions: dict[str, float] = {}
+        self.slots = threading.BoundedSemaphore(64)
+        self.last_seen = time.monotonic()
+        try:
+            super().__init__(("127.0.0.1", port), Handler)
+        except OSError:
+            self.project.close()
+            raise
+        self.project.port = self.server_port
+        if not self.project.read_only:
+            with contextlib.suppress(OSError):
+                self.project.take_folder(opening=True)
+        self.project.publish()
+        self.watcher = threading.Thread(target=self.project.watch, daemon=True)
+        self.watcher.start()
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+    def process_request(self, request, address):
+        if not self.slots.acquire(blocking=False):
+            with contextlib.suppress(OSError):
+                request.sendall(b"HTTP/1.1 503 Busy\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
+            self.shutdown_request(request)
+            return
+        request.settimeout(30)
+        super().process_request(request, address)
+
+    def process_request_thread(self, request, address):
+        try:
+            super().process_request_thread(request, address)
+        finally:
+            self.slots.release()
+
+    def server_close(self):
+        self.project.stopped.set()
+        super().server_close()
+        if hasattr(self, "watcher"):
+            self.watcher.join(timeout=3)
+            self.project.close()
+
+    def issue_url(self):
+        code = secrets.token_urlsafe(32)
+        now = time.monotonic()
+        with self.auth_lock:
+            self.codes = {k: v for k, v in self.codes.items() if v > now}
+            self.codes[code] = now + 600
+        return f"http://127.0.0.1:{self.server_port}/?t={code}"
+
+    def exchange(self, code):
+        now = time.monotonic()
+        with self.auth_lock:
+            if not isinstance(code, str) or self.codes.pop(code, 0) <= now:
+                raise ViewerError(
+                    401,
+                    "E_VIEW_SESSION",
+                    "The link has expired or was already used.",
+                    "Get a fresh link from the terminal.",
+                )
+            secret = secrets.token_urlsafe(32)
+            self.sessions[secret] = now
+            self.last_seen = now
+        return {"secret": secret, "protocol": 1, "engine": __version__}
+
+    def authenticate(self, secret):
+        now = time.monotonic()
+        with self.auth_lock:
+            if secret not in self.sessions or now - self.sessions[secret] > 1800:
+                raise ViewerError(401, "E_VIEW_SESSION", "Open a fresh viewer link.")
+            self.sessions[secret] = now
+            self.last_seen = now
+
+
+class Handler(BaseHTTPRequestHandler):
+    server: Server
+    protocol_version = "HTTP/1.1"
+    server_version = "CAD_For_AI"
+    sys_version = ""
+
+    def log_message(self, *_args):
+        # The bootstrap URL contains a single-use code.
+        pass
+
+    def _headers(self, status: int, mime: str, length: int | None = None):
+        self.send_response(status)
+        self.send_header("Content-Type", mime)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", CSP)
+        if length is not None:
+            self.send_header("Content-Length", str(length))
+        if self.close_connection:
+            self.send_header("Connection", "close")
+        self.end_headers()
+
+    def _json(self, data, status=200):
+        encoded = json.dumps(data, ensure_ascii=True, allow_nan=False, separators=(",", ":")).encode()
+        self._headers(status, "application/json; charset=utf-8", len(encoded))
+        self.wfile.write(encoded)
+
+    def _file(self, path: Path):
+        mime = {
+            ".mjs": "text/javascript",
+            ".js": "text/javascript",
+            ".css": "text/css",
+            ".glb": "model/gltf-binary",
+        }.get(path.suffix)
+        with path.open("rb") as stream:
+            self._headers(
+                200, mime or mimetypes.guess_type(path.name)[0] or "application/octet-stream", path.stat().st_size
+            )
+            shutil.copyfileobj(stream, self.wfile)
+
+    def _events(self, query):
+        project = self.server.project
+        last = self.headers.get("Last-Event-ID") or query.get("after", "")
+        inst, _, num = last.partition(":")
+        cursor = int(num) if num.isdigit() and len(num) < 18 else -1
+        self.close_connection = True
+        self._headers(200, "text/event-stream; charset=utf-8")
+        while not project.stopped.is_set():
+            with project.condition:
+                if inst != project.inst or cursor > project.seq or cursor < project.seq - len(project.events):
+                    pending = [(project.seq, {"ev": "reset"})]
+                else:
+                    pending = [(n, item) for n, item in project.events if n > cursor]
+                if not pending:
+                    project.condition.wait(15)
+            if not pending:
+                self.wfile.write(b": alive\n\n")
+            for cursor, event in pending:
+                inst = project.inst
+                self.wfile.write(f"id: {inst}:{cursor}\nevent: {event['ev']}\ndata: {json.dumps(event)}\n\n".encode())
+            self.wfile.flush()
+
+    def _route(self):
+        host = self.headers.get("Host")
+        if host not in {f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"}:
+            raise ViewerError(421, "E_VIEW_HOST", "Use the loopback address in the viewer link.")
+        if self.headers.get("Sec-Fetch-Site") == "cross-site" and self.command != "GET":
+            raise ViewerError(403, "E_VIEW_ORIGIN", "Cross-site request refused.")
+        url = urlsplit(self.path)
+        path = url.path
+        method = self.command
+        if method == "OPTIONS":
+            raise ViewerError(405, "E_VIEW_METHOD", "Only local requests are supported.")
+        if method == "GET" and (path == "/" or re.fullmatch(r"/assets/[a-zA-Z0-9._-]+", path)):
+            root = self.server.static
+            file = root / ("index.html" if path == "/" else path[1:])
+            if file.is_file() and file.resolve() == file:
+                return self._file(file)
+            if path == "/":
+                raise ViewerError(
+                    503, "E_VIEW_UI", "Build the viewer first.", "Run npm ci and npm run build in viewer/web."
+                )
+        if not path.startswith(PREFIX):
+            raise ViewerError(404, "E_REF_NOT_FOUND", "No such viewer resource.")
+        if self.headers.get("Sec-Fetch-Site") == "cross-site":
+            raise ViewerError(403, "E_VIEW_ORIGIN", "Cross-site request refused.")
+        route = path[len(PREFIX) :]
+        query = {k: v[0] for k, v in parse_qs(url.query, max_num_fields=16).items()}
+        project = self.server.project
+        if method != "GET" and self.headers.get("Origin") != "http://" + host:
+            raise ViewerError(403, "E_VIEW_ORIGIN", "Only the local viewer can make this change.")
+        if route not in ("session", "code") or method != "POST":
+            self.server.authenticate(self.headers.get("X-CadForAI-Session", ""))
+        if route not in ("session", "alive", "bye") and not project.available():
+            raise ViewerError(410, "E_WS_GONE", "Project moved or removed. Reopen it at the new location.")
+        if self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length", [])) > 1:
+            raise ViewerError(400, "E_VIEW_INPUT", "Supply one content length.")
+        size = int(self.headers.get("Content-Length", "0"))
+        upload = method == "POST" and route == "upload"
+        if size < 0 or size > (MAX_FILE if upload else 1024 * 1024):
+            raise ViewerError(413, "E_TOO_LARGE", "Request exceeds the viewer size limit.")
+        if upload:
+            return self._json(project.upload(query.get("name", ""), self.rfile, size))
+        data = json.loads(self.rfile.read(size)) if size else {}
+        if not isinstance(data, dict):
+            raise TypeError("Expected a JSON object.")
+        if method == "POST":
+            if route == "code":
+                mint = data.get("mint")
+                if not isinstance(mint, str) or not secrets.compare_digest(mint.encode(), project.mint.encode()):
+                    raise ViewerError(401, "E_VIEW_SESSION", "Request a new link from the viewer terminal.")
+                return self._json({"url": self.server.issue_url(), "inst": project.inst, "engine": __version__})
+            if route == "session":
+                return self._json(self.server.exchange(data.get("code")))
+            if route == "view":
+                return self._json(project.view(data))
+            if route in ("pose", "props"):
+                return self._json(project.inspect(route, data))
+            if route == "notes":
+                return self._json(project.update("notes", data))
+            if route == "ai-folder":
+                return self._json(project.take_folder(move=data.get("move") is True))
+            if route in ("alive", "bye"):
+                return self._json({"ok": True})
+        if method == "PUT" and route == "selection":
+            return self._json(project.update("selection", data))
+        if method == "GET":
+            if route == "hello":
+                return self._json(
+                    {
+                        "cadforai_view": 1,
+                        "protocol": 1,
+                        "engine": __version__,
+                        "app": self.server.app,
+                        "test": False,
+                        "ui": (self.server.static / "index.html").is_file(),
+                    }
+                )
+            if route == "state":
+                return self._json(project.snapshot())
+            if route == "history":
+                return self._json(project.history(query.get("model", "")))
+            if route == "overlay":
+                return self._json(project.overlay(query.get("result", "")))
+            if route == "events":
+                with project.condition:
+                    project.sse_clients += 1
+                try:
+                    return self._events(query)
+                finally:
+                    with project.condition:
+                        project.sse_clients -= 1
+            if route == "props":
+                name, _, version = query["model"].partition("@v")
+                payload = {
+                    "model": name,
+                    "v": int(version),
+                    "refs": query["refs"].split(","),
+                    "pose": json.loads(query.get("pose", "{}")),
+                }
+                return self._json(project.inspect(route, payload))
+            if route.startswith("blob/") and route[5:] in project.blobs:
+                return self._file(project.blobs[route[5:]])
+        raise ViewerError(404, "E_REF_NOT_FOUND", "Unknown viewer route.")
+
+    def _handle(self):
+        try:
+            self._route()
+        except (BrokenPipeError, ConnectionError, TimeoutError):
+            self.close_connection = True
+        except ViewerError as exc:
+            self.close_connection = True
+            self._json({"error": exc.error}, exc.status)
+        except CadError as exc:
+            self.close_connection = True
+            self._json({"error": {"code": exc.code, "msg": exc.msg, "fix": exc.fix}}, 422)
+        except (ValueError, TypeError, KeyError, OSError) as exc:
+            self.close_connection = True
+            self._json(
+                {"error": {"code": "E_VIEW_INPUT", "msg": str(exc)[:240], "fix": "Check your input and try again."}},
+                400,
+            )
+
+    do_GET = _handle
+    do_POST = _handle
+    do_PUT = _handle
+    do_OPTIONS = _handle

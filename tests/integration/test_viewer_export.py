@@ -1,0 +1,345 @@
+"""Run the installed viewer as a child, through its actual loopback API and geometry workers."""
+
+from __future__ import annotations
+
+import http.client
+import json
+import os
+import queue
+import struct
+import subprocess
+import sysconfig
+import threading
+from contextlib import contextmanager
+from functools import lru_cache
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+import jsonschema
+import pytest
+
+from cad_for_ai import call
+from cad_for_ai.testing import fixture_model
+from cad_for_ai.viewer.jobs import ViewerError, Worker
+
+pytestmark = pytest.mark.integration
+CLI = Path(sysconfig.get_path("scripts")) / ("cadforai.exe" if os.name == "nt" else "cadforai")
+SCHEMAS = Path(__file__).resolve().parents[2] / "viewer" / "schemas"
+
+
+@lru_cache(maxsize=2)
+def schema(name):
+    contract = json.loads((SCHEMAS / f"viewer-{name}-1.json").read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator.check_schema(contract)
+    return jsonschema.Draft202012Validator(contract)
+
+
+class Viewer:
+    def __init__(self, record):
+        link = urlsplit(record["url"])
+        assert link.scheme == "http" and link.hostname == "127.0.0.1" and link.port == record["port"]
+        assert record["protocol"] == 1
+        self.port = link.port
+        payload = {"code": parse_qs(link.query)["t"][0]}
+        self.secret = self.request("session", payload, auth=False)["secret"]
+        self.request("session", payload, auth=False, status=401)
+        assert self.request("hello")["ui"]
+
+    def request(self, route, payload=None, *, auth=True, status=200):
+        path = route if route.startswith("/") else "/api/v1/" + route
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=150)
+        headers = {"Origin": f"http://127.0.0.1:{self.port}"}
+        if auth:
+            headers["X-CadForAI-Session"] = self.secret
+        if payload is not None and not isinstance(payload, bytes):
+            payload = json.dumps(payload).encode()
+            headers["Content-Type"] = "application/json"
+        try:
+            conn.request("GET" if payload is None else "POST", path, body=payload, headers=headers)
+            response = conn.getresponse()
+            raw = response.read()
+            assert response.status == status, (route, response.status, raw[:400])
+            if status == 200 and path.endswith(".glb"):
+                return raw
+            data = json.loads(raw)
+            if status != 200:
+                assert data["error"]["code"]
+            return data
+        finally:
+            conn.close()
+
+    def export(self, **target):
+        record = self.request("view", target)
+        assert record["status"] == "ready" and not record["preview"]
+        assert self.request("view", target) == record
+        stem = f"/api/v1/blob/{record['hash']}-{record['q']}"
+        assert record["index"] == stem + ".json" and record["glb"] == stem + ".glb"
+        for field in ("glb", "index"):
+            self.request(record[field], auth=False, status=401)
+        binary = self.request(record["glb"])
+        assert struct.unpack_from("<4sII", binary) == (b"glTF", 2, len(binary))
+        length, magic = struct.unpack_from("<I4s", binary, 12)
+        assert magic == b"JSON"
+        gltf = json.loads(binary[20 : 20 + length])
+        index = self.request(record["index"])
+        schema("index").validate(index)
+        assert all(record[k] == index[k] for k in ("hash", "kind", "q"))
+        assert record["tris"] == index["tess"]["tris"]
+        # Every index range is local to one TRIANGLES primitive. Count shared assembly
+        # instances separately, as the rendered triangle count does.
+        total = 0
+        for ordinal, node in enumerate(gltf["nodes"][1:]):
+            mesh = gltf["meshes"][node["mesh"]]
+            (triangle,) = [p for p in mesh["primitives"] if p["mode"] == 4]
+            starts = [(start, count) for _, _, prim, start, count, *_ in index["faces"]["rows"] if prim == ordinal]
+            end = 0
+            for start, count in starts:
+                assert start == end
+                end += count
+            assert end * 3 == gltf["accessors"][triangle["indices"]]["count"]
+            total += end
+        assert total == record["tris"] > 0
+        return index
+
+
+@contextmanager
+def viewer(tmp_path, target):
+    static = tmp_path / "static"
+    static.mkdir()
+    (static / "index.html").write_text("<title>Viewer test</title>", encoding="utf-8")
+    cmd = [str(CLI), "view", "--no-open", "--json", "--lifeline", "--static", str(static), str(target)]
+    with (
+        (tmp_path / "viewer.stderr").open("w+b") as errors,
+        subprocess.Popen(
+            cmd,
+            cwd=tmp_path,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=errors,
+            encoding="utf-8",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        ) as process,
+    ):
+        lines = queue.Queue()
+        threading.Thread(target=lambda: lines.put(process.stdout.readline()), daemon=True).start()
+        try:
+            try:
+                line = lines.get(timeout=60)
+            except queue.Empty:
+                pytest.fail("No startup record within 60 s")
+            if not line:
+                errors.seek(0)
+                pytest.fail(f"Viewer exited before startup: {errors.read(1000)!r}")
+            yield Viewer(json.loads(line))
+        finally:
+            # Exercise the desktop lifeline, including cleanup of both geometry workers.
+            process.stdin.close()
+            try:
+                process.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+                pytest.fail("Viewer did not exit on stdin EOF")
+        errors.seek(0)
+        assert process.returncode == 0, (process.stdout.read(1024), errors.read(1024))
+
+
+def test_local_diagnostics_and_noninteractive_trust(ws, tmp_path):
+    from cad_for_ai.core import link
+
+    probe = subprocess.run(
+        [CLI, "view", "--self-test", "--static", tmp_path], capture_output=True, timeout=30, check=False
+    )
+    assert probe.returncode == 4 and not json.loads(probe.stdout)["ok"]
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "ui.js").touch()
+    (tmp_path / "index.html").write_text('<script src="/assets/ui.js"></script>', encoding="utf-8")
+    probe = subprocess.run(
+        [CLI, "view", "--self-test", "--static", tmp_path], capture_output=True, timeout=60, check=False
+    )
+    assert probe.returncode == 0, probe.stdout
+    assert json.loads(probe.stdout)["tris"] > 0
+    assert not link.viewer_active() and not link.last_ai()
+    trust = subprocess.run(
+        [CLI, "view", "--trust", ws.root], input=b"TRUST\n", capture_output=True, timeout=15, check=False
+    )
+    assert trust.returncode and not link.trusted(ws.root)
+
+
+def test_pinned_versions_and_malformed_requests(ws, tmp_path):
+    def save(height):
+        call("mesh.primitive", shape="box", size_mm=[10, 20, height], feature="box", save_as="part").unwrap()
+
+    save(30)
+    with viewer(tmp_path, ws.root) as api:
+        old = api.export(model="part", v=1)
+        save(40)
+        current = api.export(model="part", v=2)
+        assert old != current and api.export(model="part", v=1) == old
+        versions = api.request("state")["models"][0]["versions"]
+        assert [(v["v"], v["hash"]) for v in versions] == [(1, old["hash"]), (2, current["hash"])]
+        assert {row["v"] for row in api.request("history?model=part")} == {1, 2}
+        assert old["bbox_mm"] == [-5, -10, -15, 5, 10, 15]
+        assert current["bbox_mm"] == [-5, -10, -20, 5, 10, 20]
+        for bad in (b"{", [], {"model": "part", "v": True}, {"model": "part", "v": -1}):
+            api.request("view", bad, status=400)
+        api.request("view", {"model": "part", "v": 8}, status=422)
+        api.request("view", {"file": "../part.stl"}, status=404)
+        api.request("blob/missing.glb", status=404)
+        api.request("upload?name=bogus.txt", b"x", status=400)
+        api.request("upload?name=empty.stl", b"", status=400)
+        damaged = api.request("upload?name=damaged.stl", b"broken")
+        api.request("view", {"file": damaged["file"]}, status=422)
+        api.request("overlay?result=r:bad", status=404)
+        assert not schema("index").is_valid({**current, "q": "hello"})
+        current["faces"]["rows"][0][3] = -1
+        assert not schema("index").is_valid(current)
+
+
+def test_finding_location_stays_on_checked_version(ws, tmp_path):
+    for angle in (40, 50):
+        body, _ = fixture_model("chamfer_block", angle_deg=angle, segments=64)
+        ws.save(body, "part", op="test", result=None)
+    review = call("check.fdm", model="part@v1")
+    review.unwrap()
+    with viewer(tmp_path, ws.root) as api:
+        index = api.export(model="part", v=1)
+        overlay = api.request("overlay?result=" + review.id)
+        schema("overlay").validate(overlay)
+        assert overlay["model"] == "part@v1" and overlay["findings"] == review.full["findings"]
+        (overhang,) = [f for f in overlay["findings"] if f["code"] == "FDM_OVERHANG"]
+        assert overhang["ref"] in {row[0] for row in index["faces"]["rows"]}
+        assert len(overhang["at"]) == 3
+        overhang["at"].pop()
+        assert not schema("overlay").is_valid(overlay)
+
+
+@pytest.mark.parametrize(
+    ("extension", "model", "kind"),
+    [("stl", "fixture:box", "mesh"), pytest.param("step", "fixture:box:kernel=brep", "brep", marks=pytest.mark.brep)],
+)
+def test_local_file_and_temporary_upload(ws, tmp_path, extension, model, kind):
+    target = ws.root / ("part with space." + extension)
+    call("io.write", path=str(target), model=model, sidecar=False).unwrap()
+    binary = target.read_bytes()
+    before = set(ws.root.iterdir())
+    with viewer(tmp_path, ws.root) as api:
+        assert target.name in {f["path"] for f in api.request("state")["files"]}
+        local = api.export(file=target.name)
+        assert local["kind"] == kind
+        token = api.request(f"upload?name=uploaded.{extension}", binary)
+        assert token["name"] == "uploaded." + extension and token["file"] != token["name"]
+        assert api.export(file=token["file"]) == local
+        assert token["name"] not in {f["path"] for f in api.request("state")["files"]}
+        assert api.request("state")["models"] == []
+    assert set(ws.root.iterdir()) == before and target.read_bytes() == binary
+
+
+def test_standalone_view_is_read_only(ws, tmp_path):
+    folder = tmp_path / "standalone"
+    folder.mkdir()
+    call("io.write", path="part.stl", model="fixture:cube", sidecar=False).unwrap()
+    target = folder / "part.stl"
+    target.write_bytes((ws.root / target.name).read_bytes())
+    with viewer(tmp_path, target) as api:
+        state = api.request("state")
+        assert not state["folder"]["writable"] and state["folder"]["file"] == target.name
+        assert api.export(file=target.name)["tess"]["tris"] == 12
+        error = api.request("notes", {"action": "add", "base_rev": 0}, status=403)["error"]
+        assert error["code"] == "E_VIEW_LOOK_ONLY"
+    assert list(folder.iterdir()) == [target]
+
+
+def assembly():
+    call(
+        "asm.create",
+        parts={"base": "fixture:cube", "slide": "fixture:cube"},
+        placements={"slide": [[1, 0, 0, 12], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]},
+        joints=[
+            {
+                "name": "travel",
+                "kind": "prismatic",
+                "parent": "base",
+                "child": "slide",
+                "axis": "+x",
+                "range_mm": [0, 4],
+            }
+        ],
+        save_as="assembly",
+    ).unwrap()
+
+
+def test_pose_overlay_and_annotations(ws, tmp_path):
+    assembly()
+    model = "assembly@v1"
+    target = {"model": "assembly", "v": 1}
+    sweep = call("asm.sweep", asm=model, joint="travel", range_mm=[1, 4], min_gap_mm=4)
+    sweep.unwrap()
+    with viewer(tmp_path, ws.root) as api:
+        index = api.export(**target)
+        assert len(index["parts"]["rows"]) == 2 and index["tess"]["tris"] == 24
+        assert index["joints"]["rows"][0][:4] == ["travel", "prismatic", "base", "slide"]
+        overlay = api.request("overlay?result=" + sweep.id)
+        schema("overlay").validate(overlay)
+        assert overlay["result"] == sweep.id and overlay["model"] == model
+        assert overlay["op"] == sweep.op and overlay["verdict"] == "fail"
+        assert overlay["checks"] == sweep.full["checks"]
+        assert not schema("overlay").is_valid({**overlay, "pose": {"travel": True}})
+        pose = overlay["pose"]
+        assert pose == {"travel": 1}
+        unitful = call("asm.interference", asm=model, pose={"travel": "0.2 cm"})
+        unitful.unwrap()
+        assert unitful.full["inputs"]["pose"]["travel"] == "0.2 cm"
+        normalized = api.request("overlay?result=" + unitful.id)
+        schema("overlay").validate(normalized)
+        assert normalized["model"] == model and normalized["pose"] == {"travel": 2}
+        engine = call("asm.pose", asm=model, pose=pose).unwrap().data["transforms"]["rows"]
+        actual = api.request("pose", {**target, "pose": pose})
+        for name, translation, rotation in engine:
+            assert [r[3] for r in actual["placements"][name][:3]] == translation
+            assert rotation == [0, 0, 0]
+        assert actual["values"] == pose
+        api.request("pose", {**target, "pose": {"travel": 5}}, status=422)
+        api.request("pose", {**target, "pose": {"unknown": 0}}, status=422)
+        ref = "slide/cube.top"
+        props = api.request("props", {**target, "pose": pose, "refs": [ref]})["items"][0]
+        assert props["area_mm2"] == 100 and props["centroid_mm"] == [13, 0, 10]
+        note = {
+            **target,
+            "pose": pose,
+            "action": "add",
+            "base_rev": 0,
+            "ref": ref,
+            "text": "Check this face",
+            "at_mm": props["centroid_mm"],
+        }
+        created = api.request("notes", note)
+        pin = created["notes"][0]
+        assert created["rev"] == 1 and pin["verified"] and "sig" not in pin
+        assert pin["hash"] == index["hash"] and pin["pose"] == pose
+        assert api.request("notes", note, status=409)["error"]["code"] == "E_VIEW_STALE_REV"
+        rows = call("viewer.notes").unwrap().data["notes"]["rows"]
+        assert rows[0][:6] == [pin["id"], 1, model + "::" + ref, note["at_mm"], pose, note["text"]]
+        call("viewer.notes", answer=[pin["id"]], reply="Checked", done=False).unwrap()
+        updated = api.request("state")["notes"]
+        assert updated["rev"] == 2 and updated["notes"][0]["reply"] == "Checked"
+        final = api.request("notes", {"action": "done", "base_rev": 2, "id": pin["id"]})
+        assert final["rev"] == 3 and final["notes"][0]["status"] == "done"
+    assert call("viewer.notes").unwrap().data["open_count"] == 0
+
+
+def test_timed_out_worker_can_restart(ws, tmp_path):
+    assembly()
+    args = {"root": str(ws.root), "hash": ws.resolve("assembly@v1").hash, "args": {"pose": {"travel": 2}}}
+    # A fresh Python worker must import the CAD kernel before processing its first job.
+    worker = Worker(tmp_path, timeout=0.001)
+    try:
+        with pytest.raises(ViewerError) as err:
+            worker.submit("pose", **args)
+        assert err.value.status == 503 and err.value.error["code"] == "E_VIEW_WORKER"
+        worker.timeout = 90
+        assert worker.submit("pose", **args)["values"] == {"travel": 2}
+    finally:
+        worker.close()
+    with pytest.raises(ViewerError, match="closed"):
+        worker.submit("pose", **args)
