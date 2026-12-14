@@ -214,6 +214,19 @@ def _stdout_target() -> Any:
     return subprocess.DEVNULL
 
 
+def _child_launch(module: str) -> tuple[list[str], str]:
+    """Bootstrap in a private directory. Only apply_context enters a task's project folder."""
+    from cad_for_ai.core.paths import cache_dir
+    from cad_for_ai.serve.keyfile import owner_only, private_dir
+
+    directory = cache_dir() / "run"
+    if directory.is_symlink() or not owner_only(private_dir(directory)):
+        raise PermissionError("runner startup directory must be private")
+    # -P prevents Python from prepending cwd to sys.path. Keep user sites and checkout PYTHONPATH.
+    flags = ["-P"] if sys.version_info >= (3, 11) else []
+    return [sys.executable, *flags, "-m", module], str(directory)
+
+
 def _child_pythonpath() -> str | None:
     """PYTHONPATH for a child: the source tree first when cad_for_ai runs from a checkout (never site-packages,
     which would shadow the standard library)."""
@@ -239,7 +252,7 @@ class Pool:
         preload: Iterable[str] = (),
         mem_budget_mb: int | None = None,
     ) -> None:
-        """Workers are subprocess.Popen([sys.executable, "-m", "cad_for_ai.runner.worker", <address>], env=...) that
+        """Workers are subprocess.Popen instances running cad_for_ai.runner.worker from a private directory that
         talk to the parent over multiprocessing.connection with an authkey; no __main__ re-import happens, so a script
         calling cad.call(..., parallel=True) needs no `if __name__ == "__main__"` guard. The child environment sets
         OMP/OPENBLAS/MKL/NUMEXPR_NUM_THREADS to cpus_per_worker and PYTHONIOENCODING=utf-8 at creation, and its stdout
@@ -540,15 +553,16 @@ class Pool:
         pythonpath = _child_pythonpath()
         if pythonpath:
             env["PYTHONPATH"] = pythonpath
-        cmd = [sys.executable, "-m", "cad_for_ai.runner.worker", address_text(self._address), "--name", name]
-        if wide:
-            cmd.append("--wide")
         try:
+            cmd, cwd = _child_launch("cad_for_ai.runner.worker")
+            cmd.extend([address_text(self._address), "--name", name])
+            if wide:
+                cmd.append("--wide")
             rec.proc = subprocess.Popen(
                 cmd,
                 stdin=subprocess.DEVNULL,
                 stdout=_stdout_target(),
-                cwd=os.getcwd(),
+                cwd=cwd,
                 env=env,
                 close_fds=True,
                 **spawn_options(),

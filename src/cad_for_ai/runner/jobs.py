@@ -203,11 +203,13 @@ def start_job(op: str, params: Mapping[str, Any], opts: CallOptions) -> str:
     retried without it, with detached=false and W_JOB_NOT_DETACHED (the job ends with its parent). POSIX:
     start_new_session=True. Raises CadError for params that cannot be stored (in-memory models)."""
     from cad_for_ai.core.paths import fs_id
+    from cad_for_ai.runner.pool import _child_launch
     from cad_for_ai.runner.worker import options_to_dict, task_context, to_json_value
 
     root = _workspace_root(opts.workspace)
     stored = to_json_value(dict(params))
     context = task_context(opts)
+    argv, cwd = _child_launch("cad_for_ai.runner.jobs")
     seed = f"{op}|{json.dumps(stored, sort_keys=True, default=str)}|{time.time_ns()}|{os.getpid()}|{next(_COUNTER)}"
     jid = "j:" + hashlib.sha256(seed.encode("utf-8")).hexdigest()[:8]
     d = root / ".cadforai" / "jobs" / fs_id(jid)
@@ -220,8 +222,7 @@ def start_job(op: str, params: Mapping[str, Any], opts: CallOptions) -> str:
         {"id": jid, "op": str(op), "params": stored, "opts": opts_data, "context": context, "created": now},
     )
     _write_json(d / "status.json", asdict(JobStatus(id=jid, state="queued", op=str(op), updated=now)))
-    argv = [sys.executable, "-m", "cad_for_ai.runner.jobs", fs_id(jid)]
-    cwd = str(context.get("cwd") or os.getcwd())
+    argv.append(fs_id(jid))
     proc, detached = _spawn_runner(argv, cwd=cwd, env=_child_env(root), log=d / "runner.log")
     warn = [] if detached else [{"code": "W_JOB_NOT_DETACHED", "msg": _NOT_DETACHED_MSG}]
     _write_json(d / "launch.json", {"pid": proc.pid, "detached": detached, "warn": warn, "started": now})
