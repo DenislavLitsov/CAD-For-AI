@@ -46,6 +46,10 @@ def _platform() -> str:
 
 def _env_dir(name: str, default: Path) -> Path:
     """An XDG-style directory variable: used only when set to an absolute path (the XDG rule), else `default`."""
+    # A Flatpak host rewrites XDG_* to the app's private sandbox. Local viewer and agent processes share
+    # the user's host directories, including on versions that omit HOST_XDG_STATE_HOME.
+    if os.environ.get("FLATPAK_ID"):
+        name = f"HOST_{name}"
     value = os.environ.get(name, "")
     if value and os.path.isabs(value):
         return Path(value)
