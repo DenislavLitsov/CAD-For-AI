@@ -40,9 +40,16 @@ def private_dir(path: Path) -> Path:
     return path
 
 
-def write_private(path: Path, data: bytes) -> Path:
-    """Write `data` to `path` so that only the current user can read it (replacing any older file)."""
-    private_dir(path.parent)
+def write_private(path: Path, data: bytes, *, private_parent: bool = True) -> Path:
+    """Write an owner-only file. Keep a shared config directory's ACL intact when requested.
+
+    On Windows, replacing the ACL of an existing parent can revoke inherited access to adjacent
+    settings and locks. Use a private parent only for a dedicated secrets directory.
+    """
+    if private_parent:
+        private_dir(path.parent)
+    else:
+        path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
     fd = os.open(tmp, flags, 0o600)

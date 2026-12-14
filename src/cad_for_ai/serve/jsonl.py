@@ -51,8 +51,7 @@ def handle(session: Any, request: Mapping[str, Any]) -> dict[str, Any]:
 
     rid = request.get("id")
     cmd = request.get("cmd", "call")
-    first = not session.announced
-    note = session.workspace_note() if first else None
+    before = session.announced_root if session.announced else None
     try:
         if cmd == "call":
             timeout = _timeout(request.get("wait_s"))
@@ -96,8 +95,8 @@ def handle(session: Any, request: Mapping[str, Any]) -> dict[str, Any]:
     except (TypeError, ValueError) as exc:
         text = session.error_text(str(cmd), CadError("E_PARAM_TYPE", f"malformed request: {exc}", "fix the field"))
     answer: dict[str, Any] = {"id": rid, "out": _out(text)}
-    if note:
-        answer["workspace"] = note
+    if session.announced_root is not None and session.announced_root != before:
+        answer["workspace"] = session.announced_root.as_posix()
     return answer
 
 

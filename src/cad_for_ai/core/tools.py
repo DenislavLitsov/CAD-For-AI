@@ -77,8 +77,12 @@ class ToolAdapter:
 
     def find(self, settings: Settings) -> Path | None:
         """The executable: config tools.<name>.exe, else PATH, else the platform's install directories."""
+        from cad_for_ai.core import link
+
         tools = getattr(settings, "tools", None) or {}
         conf = tools.get(self.name) if isinstance(tools, Mapping) else None
+        if link.restriction() and getattr(settings, "sources", {}).get(f"tools.{self.name}.exe") == "workspace":
+            conf = None  # a settings object obtained before trust was revoked
         exe = conf.get("exe", "auto") if isinstance(conf, Mapping) else conf
         if isinstance(exe, str) and exe.strip() and exe.strip() != "auto":
             configured = Path(os.path.expandvars(os.path.expanduser(exe.strip())))

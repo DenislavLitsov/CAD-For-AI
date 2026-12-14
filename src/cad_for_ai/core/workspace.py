@@ -1,11 +1,8 @@
 """The workspace (section 4.11): discovery, versioned model names, content-addressed objects, results and indexes.
 
-Discovery: --ws DIR > CADFORAI_WORKSPACE > the nearest ancestor holding .cadforai/ or cadforai.json > the current
-directory, created on first write. A filesystem root, the home directory or a system/application directory is
-replaced by the per-user default workspace <data dir>/workspace (stated in meta.workspace); the current-directory
-fallback is also replaced anywhere inside a system or application directory, while a directory that was named or
-holds .cadforai/ or cadforai.json is used as it is. Inside a running call, `Workspace.find()` without arguments
-returns that call's workspace (`using` / `current`).
+Discovery prefers an explicit workspace or CADFORAI_WORKSPACE, then the nearest marked project or suitable start
+directory. Only unpinned callers follow the live or last viewer project before falling back to <data dir>/workspace.
+Inside a running call, `Workspace.find()` without arguments returns that call's workspace (`using` / `current`).
 
 Writes use a temp file + os.replace (a Windows PermissionError is retried with backoff: 10 ms doubling up to 1 s, 8
 tries; reads too); names.json, baselines.json, workspace.json and index files are updated under workspace.lock
@@ -34,9 +31,10 @@ import threading
 import time
 from collections import OrderedDict
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from cad_for_ai.core import link
 from cad_for_ai.core.errors import CadError
@@ -51,6 +49,7 @@ __all__ = [
     "NAME_MAX",
     "PROFILES_DIR",
     "STATE_DIR",
+    "Discovery",
     "IndexStore",
     "ModelHandle",
     "Workspace",
@@ -58,6 +57,7 @@ __all__ = [
     "confined",
     "current",
     "current_or_find",
+    "discover",
     "fixture_ref",
     "read_bytes",
     "read_json",
@@ -374,6 +374,19 @@ def _unsuitable(root: Path, *, implicit: bool = False) -> bool:
     for d in _system_dirs():
         if r == d or (implicit and r.startswith(d.rstrip("\\/") + os.sep)):
             return True
+    if implicit:
+        extras = [os.environ.get("LOCALAPPDATA", "")]
+        if home:
+            extras.extend(os.path.join(home, d) for d in (".local", ".config", ".cache"))
+            library = os.path.join(home, "Library")
+            sync = (os.path.join(library, d) for d in ("CloudStorage", "Mobile Documents"))
+            if not any(r == os.path.normcase(d) or r.startswith(os.path.normcase(d) + os.sep) for d in sync):
+                extras.append(library)
+        for path in extras:
+            if path:
+                d = os.path.normcase(os.path.abspath(path))
+                if r == d or r.startswith(d.rstrip("\\/") + os.sep):
+                    return True
     return False
 
 
@@ -395,6 +408,136 @@ def _instance(root: Path, default: bool) -> Workspace:
         if ws is None:
             ws = _INSTANCES[key] = Workspace(root, is_default=default)
         return ws
+
+
+@dataclass(frozen=True)
+class Discovery:
+    workspace: Workspace
+    mode: Literal["pinned", "chosen", "follow", "sticky", "default"]
+    source: str
+
+
+@dataclass
+class _History:
+    followed: set[Path] = field(default_factory=set)
+    last: Path | None = None
+    reopened: Path | None = None
+    warned: set[Path] = field(default_factory=set)
+
+
+@lru_cache(maxsize=8)
+def _history(state_dir: Path) -> _History:
+    return _History()
+
+
+_LAST: contextvars.ContextVar[Discovery | None] = contextvars.ContextVar("cadforai_discovery", default=None)
+
+
+def last_discovery() -> Discovery | None:
+    return _LAST.get()
+
+
+def followed(root: Path) -> bool:
+    from cad_for_ai.core.paths import state_dir
+
+    roots = _history(state_dir()).followed
+    return root in roots or any(link.same_folder(root, p) for p in roots.copy())
+
+
+_WARNING_LOCK = threading.Lock()
+
+
+def folder_warnings(root: Path, mode: str, restricted: bool) -> list[dict[str, str]]:
+    """Transient client notices. Never store these as a property of a cached CAD result."""
+    from cad_for_ai.core.paths import state_dir
+
+    warnings = []
+    with _WARNING_LOCK:
+        history = _history(state_dir())
+        if mode == "sticky" and history.reopened == root:
+            history.reopened = None
+            warnings.append(
+                {
+                    "code": "W_VIEWER_CLOSED",
+                    "msg": f"the CAD_For_AI viewer is closed. Working in {root.as_posix()}, the folder it showed last",
+                }
+            )
+        if restricted and root not in history.warned and (items := link.restricted_content(root)):
+            history.warned.add(root)
+            warnings.append(
+                {
+                    "code": "W_FOLDER_RESTRICTED",
+                    "msg": "this folder's plugins or settings were ignored because the user has not trusted the folder in the CAD_For_AI viewer ("
+                    + ", ".join(items[:3])
+                    + ")",
+                }
+            )
+    return warnings
+
+
+def _start(start: Path | None = None) -> tuple[Path | None, str]:
+    base = start if start is not None else link.start_dir()
+    if base is not None:
+        base = Path(os.path.abspath(base))
+        project = _ancestor(base)
+        if project is not None and not _unsuitable(project):
+            return project, "project"
+        if not _unsuitable(base, implicit=True):
+            return base, "start"
+    return None, "default"
+
+
+def start_pin() -> Path | None:
+    env = os.environ.get("CADFORAI_WORKSPACE", "").strip()
+    return Workspace.find(explicit=Path(env)).root if env else _start()[0]
+
+
+def _available(folder: Path | None) -> bool:
+    try:
+        return folder is not None and folder.is_dir() and not _unsuitable(folder, implicit=True)
+    except (OSError, ValueError):
+        return False
+
+
+def discover(start: Path | None = None, *, following: bool = False) -> Discovery:
+    """Resolve once per call. A startup pin always beats an implicit request to follow the viewer."""
+    from cad_for_ai.core.paths import data_dir, state_dir
+
+    env = os.environ.get("CADFORAI_WORKSPACE", "").strip()
+    if env:
+        result = Discovery(Workspace.find(explicit=Path(env)), "pinned", "environment")
+        _LAST.set(result)
+        return result
+    if not following:
+        pin, source = _start(start)
+        if pin is not None:
+            result = Discovery(_instance(pin, False), "pinned", source)
+            _LAST.set(result)
+            return result
+    history = _history(state_dir())
+    active = link.viewer_active()
+    recent = history.last
+    if active and _available(active.workspace):
+        result = Discovery(_instance(active.workspace, False), "follow", "active")
+        history.reopened = None
+    elif recent is not None and _available(recent):
+        result = Discovery(_instance(recent, False), "sticky", "process")
+    elif recent is not None and link.session_running() and link.viewers():
+        raise CadError(
+            "E_WS_GONE",
+            f"the folder {recent.as_posix()} was moved or deleted",
+            "ask the user to open the project again in the CAD_For_AI viewer",
+        )
+    elif (last := link.last_ai()) is not None and _available(last):
+        result = Discovery(_instance(last, False), "sticky", "last_ai")
+        history.reopened = last
+    else:
+        result = Discovery(_instance(data_dir() / "workspace", True), "default", "default")
+    if result.mode in ("follow", "sticky"):
+        history.followed.add(result.workspace.root)
+        history.last = result.workspace.root
+    _LAST.set(result)
+    return result
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -454,26 +597,13 @@ class Workspace:
     def find(cls, start: Path | None = None, explicit: Path | None = None) -> Workspace:
         """Discover the workspace by the rules above (explicit = --ws or a session's workspace). Without arguments
         inside a running call, the call's workspace."""
-        implicit = False
-        if explicit is not None:
-            root = Path(explicit)
-        else:
+        if explicit is None:
             running = _CURRENT.get()
             if start is None and running is not None:
                 return running
-            env = os.environ.get("CADFORAI_WORKSPACE", "").strip()
-            if env:
-                root = Path(env)
-            else:
-                try:
-                    base = Path(os.path.abspath(start if start is not None else Path.cwd()))
-                except OSError:  # the current directory was deleted
-                    base = Path(os.path.abspath(os.sep))
-                found = _ancestor(base)
-                implicit = found is None
-                root = found or base
-        root = Path(os.path.abspath(os.path.expanduser(os.fspath(root))))
-        if _unsuitable(root, implicit=implicit):
+            return discover(start).workspace
+        root = Path(os.path.abspath(os.path.expanduser(os.fspath(explicit))))
+        if _unsuitable(root):
             from cad_for_ai.core import paths
 
             return _instance(paths.data_dir() / "workspace", True)

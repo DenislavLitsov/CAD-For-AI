@@ -7,6 +7,7 @@ without interpreting a screenshot. They read the most recent saved state on ever
 Use the same project folder in the viewer and the agent. A standalone file opened for inspection has no
 shared project. To work together, import it into a writable workspace and reopen that workspace in the viewer.
 The [workspace event stream](workspace-events.md) tells local clients when a selection or note changes.
+For setup, project changes and trust warnings, see [follow a viewer project](viewer-follow.md).
 
 ## First calls
 

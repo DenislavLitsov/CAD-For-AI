@@ -61,7 +61,7 @@ class PluginRecord:
 
     name: str
     origin: str  # "dist:<name>==<ver>" | "file:<path>#<sha8>" | "composite:<path>#<sha8>"
-    status: Literal["ok", "broken", "incompatible"]
+    status: Literal["ok", "broken", "incompatible", "restricted"]
     ops: tuple[str, ...] = ()
     domains: tuple[str, ...] = ()
     modules: tuple[str, ...] = ()
@@ -80,6 +80,7 @@ class _FileState:
 _LOCK = threading.RLock()
 _RECORDS: dict[str, PluginRecord] = {}  # "dist:<entry point>" or "file:<resolved path>" -> record
 _FILES: dict[Path, _FileState] = {}
+_FILE_ROOTS: dict[Path, Path] = {}  # files discovered through a project's plugin directories
 _STEMS: dict[str, Path] = {}
 _DATA_DIRS: dict[str, tuple[Path, ...]] = {}
 _WORKSPACE: list[Path] = []  # the workspace of the last load_plugins(workspace=...) (display paths)
@@ -91,10 +92,21 @@ def records() -> list[PluginRecord]:
         return sorted(_RECORDS.values(), key=lambda r: (not r.origin.startswith("dist:"), r.name))
 
 
-def loaded_files() -> list[Path]:
+def loaded_files(*, include_workspace: bool = True) -> list[Path]:
     """The plugin files loaded successfully in this process (pool workers and job runners load the same ones)."""
     with _LOCK:
-        return [s.path for s in _FILES.values() if s.record.status == "ok"]
+        return [
+            s.path
+            for s in _FILES.values()
+            if s.record.status == "ok" and (include_workspace or s.path not in _FILE_ROOTS)
+        ]
+
+
+def workspace_files(root: Path) -> list[Path]:
+    """Include skipped and broken plugins so a session change also clears their diagnostics."""
+    project = root.resolve()
+    with _LOCK:
+        return [p for p, r in _FILE_ROOTS.items() if r == project]
 
 
 def plugin_data_dirs() -> list[Path]:
@@ -410,12 +422,12 @@ def _load_source(entry: Path, out: list[PluginRecord]) -> None:
         out.append(record)
 
 
-def _workspace_dirs(workspace: Path) -> list[Path]:
+def _workspace_dirs(workspace: Path, *, restricted: bool | None = None) -> list[Path]:
     dirs: Sequence[str] = ("cadforai_plugins",)
     with contextlib.suppress(Exception):  # incl. NotImplementedError before config lands: the default directory
         from cad_for_ai.core.config import load_settings
 
-        dirs = load_settings(workspace).plugin_dirs or dirs
+        dirs = load_settings(workspace, restricted=restricted).plugin_dirs or dirs
     out = []
     for d in dirs:
         p = Path(d)
@@ -424,7 +436,11 @@ def _workspace_dirs(workspace: Path) -> list[Path]:
 
 
 def load_plugins(
-    *, workspace: Path | None = None, extra_paths: Sequence[str] = (), allow_files: bool = True
+    *,
+    workspace: Path | None = None,
+    extra_paths: Sequence[str] = (),
+    allow_files: bool = True,
+    restricted: bool | None = None,
 ) -> list[PluginRecord]:
     """Import every plugin of the sources above (allow_files=False: built-ins and installed distributions only) and
     return one record per plugin; never raises for a broken plugin.
@@ -439,15 +455,32 @@ def load_plugins(
         with _LOCK:
             _RECORDS[f"dist:{ep.name}"] = record
         out.append(record)
-    if not allow_files or not files_allowed():
-        return out
     sources: list[Path] = []
     if workspace is not None:
+        from cad_for_ai.core import link
+
         root = Path(workspace).resolve()
         with _LOCK:
             _WORKSPACE[:] = [root]
-        sources += [d for d in _workspace_dirs(root) if d.is_dir()]
+        if restricted is None:
+            restricted = link.restriction(root)
+        if restricted:
+            for path in _dir_files(root / "cadforai_plugins"):
+                record = PluginRecord(path.stem, f"file:{_display(path)}", "restricted")
+                with _LOCK:
+                    _FILE_ROOTS[path.resolve()] = root
+                    _RECORDS[f"file:{path.resolve().as_posix()}"] = record
+                out.append(record)
+        elif allow_files and files_allowed():
+            for directory in _workspace_dirs(root, restricted=restricted):
+                if directory.is_dir():
+                    with _LOCK:
+                        for item in _dir_files(directory):
+                            _FILE_ROOTS[item.resolve()] = root
+                    sources.append(directory)
         sources += [Path(p.strip()) for p in os.environ.get("CADFORAI_PLUGIN_PATH", "").split(os.pathsep) if p.strip()]
+    if not allow_files or not files_allowed():
+        return out
     sources += [Path(p) for p in extra_paths if str(p).strip()]
     seen: set[Path] = set()
     for entry in sources:
@@ -464,6 +497,7 @@ def forget_file(path: Path) -> None:
     resolved = Path(path).resolve()
     with _LOCK:
         state = _FILES.pop(resolved, None)
+        _FILE_ROOTS.pop(resolved, None)
         _RECORDS.pop(f"file:{resolved.as_posix()}", None)
         if state is not None and _STEMS.get(resolved.stem) == resolved:
             _STEMS.pop(resolved.stem, None)

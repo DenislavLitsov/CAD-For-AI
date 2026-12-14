@@ -206,16 +206,16 @@ def start_job(op: str, params: Mapping[str, Any], opts: CallOptions) -> str:
     from cad_for_ai.runner.pool import _child_launch
     from cad_for_ai.runner.worker import options_to_dict, task_context, to_json_value
 
-    root = _workspace_root(opts.workspace)
     stored = to_json_value(dict(params))
     context = task_context(opts)
+    root = Path(context["root"])
     argv, cwd = _child_launch("cad_for_ai.runner.jobs")
     seed = f"{op}|{json.dumps(stored, sort_keys=True, default=str)}|{time.time_ns()}|{os.getpid()}|{next(_COUNTER)}"
     jid = "j:" + hashlib.sha256(seed.encode("utf-8")).hexdigest()[:8]
     d = root / ".cadforai" / "jobs" / fs_id(jid)
     d.mkdir(parents=True, exist_ok=False)
     opts_data = options_to_dict(opts)
-    opts_data.update(parallel=False, job=False, workspace=root.as_posix())
+    opts_data.update(parallel=False, job=False, workspace=root.as_posix(), restricted=context["restricted"])
     now = time.time()
     _write_json(
         d / "spec.json",

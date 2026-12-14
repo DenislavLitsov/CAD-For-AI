@@ -1,0 +1,124 @@
+# Follow a viewer project from a CAD agent
+
+Use this workflow when a human works in the CAD_For_AI viewer and wants their AI client to inspect the same project.
+The server resolves one folder at the start of each request. Changing projects while an operation runs affects
+the next request. The completed operation still reports the folder where it ran.
+
+For a quick, read-only check, call `cad_show` with `{"ref":"ws","path":"root"}`. Compare the returned root with
+the intended project before using any model reference. See [viewer selections and notes](viewer-bridge.md) for
+how to inspect “this face” or respond to a pin.
+
+## Choose a workspace
+
+Configure the client process before launching `cadforai serve mcp`. The same rules apply to `serve jsonl`,
+CLI operations and the Python API. The first matching choice wins.
+
+| Priority | Choice | Behavior |
+| --- | --- | --- |
+| 1 | CLI `--ws DIR` or Python call option `workspace=DIR` | Explicit pin for that operation or server. |
+| 2 | MCP `cad_session(workspace=...)` or Python `session(workspace=...)` | Session choice. The MCP guard below applies while a viewer owns the active folder. |
+| 3 | `CADFORAI_WORKSPACE` | Environment pin. |
+| 4 | Nearest directory at or above the start location containing `.cadforai/` or `cadforai.json` | Use that marked project. |
+| 5 | A suitable start location | Use the folder itself, creating workspace data only when needed. |
+| 6 | Live viewer project chosen for AI work | Follow the owner’s folder. A heartbeat remains valid for 30 seconds. |
+| 7 | Last project this process followed, then the last AI project used locally | Keep working there if the folder still exists. |
+| 8 | Per-user data directory under `workspace/` | Fall back to an isolated default project. |
+
+An explicit workspace already selected in a running server can be changed through `cad_session` within the
+server’s limits. A persistent `--ws` or `CADFORAI_WORKSPACE` pin keeps automatic viewer changes from moving
+the server. Remove those launch pins before using automatic following.
+
+`CADFORAI_START_DIR` sets the start location. Without it, an agent starts in its working directory. Supply an
+absolute directory path, use `env:PROJECT_DIR` to read another environment variable, or set it to `-` to skip
+both start-location checks. An unset, unresolved, relative or missing path falls back to the working directory.
+Implicit starts avoid filesystem roots, the home directory, system folders and private application data.
+A marked project inside an application directory can still be selected deliberately.
+
+### Start an MCP client that follows the viewer
+
+Use a client-specific configuration file or form. This generic JSON entry sets the environment for just the
+server process. Leave `CADFORAI_WORKSPACE` unset in the parent environment.
+
+```json
+{
+  "mcpServers": {
+    "cadforai": {
+      "command": "cadforai",
+      "args": ["serve", "mcp"],
+      "env": {
+        "CADFORAI_START_DIR": "-",
+        "CADFORAI_ALLOW_SCRIPTS": "0",
+        "CADFORAI_CLIENT": "local-cad-client"
+      }
+    }
+  }
+}
+```
+
+Set `CADFORAI_CLIENT` to a short label for local diagnostics. The server publishes the active workspace, mode,
+effective script and plugin permissions, client name, version and heartbeat in the current user's state directory.
+This status contains no operation arguments. The server removes it on clean exit. A crashed server's record
+expires after 90 seconds.
+
+### Check the current project
+
+With MCP, pass the following to `cad_session` to read the workspace and effective policy.
+
+```json
+{}
+```
+
+Then pass this request to `cad_call` for a non-destructive check of length units.
+
+```json
+{"op":"meta.units","params":{"value":"1 in","to":"mm"}}
+```
+
+The same request can be sent over the installed JSON-lines server. Start `cadforai serve jsonl` with the same
+environment and write one JSON object per line to standard input.
+
+```jsonl
+{"id":1,"cmd":"session"}
+{"id":2,"cmd":"show","ref":"ws","path":"root"}
+{"id":3,"cmd":"call","op":"meta.units","params":{"value":"1 in","to":"mm"}}
+```
+
+Expect the measurement to return `25.4` mm. After the user switches projects, repeat the root check. A changed
+workspace invalidates assumptions about model versions, local result IDs, files and pin IDs. Keep references
+scoped by project even when two projects have the same model names.
+
+## Agent response rules
+
+- Read `meta.workspace` on the first envelope and after a change. For text responses, read the leading
+  `workspace:` line. The JSON-lines wrapper also provides `workspace` when it changes.
+- On `W_FOLDER_CHANGED`, stop reusing the previous project's references. Read the new workspace report,
+  identify the intended model again and check its version before making changes.
+- On `W_VIEWER_CLOSED`, a fresh process resumed the last saved AI project. Check with the human if the task
+  depends on what they are currently viewing.
+- A `meta.viewer` value or a `viewer:` text line is a brief hint about a verified selection or open notes. It
+  appears once for a changed revision pair while a viewer is present. It contains counts and selection age.
+  Read `viewer.selection` or `viewer.notes` for details. An old pick can still be read explicitly.
+- On `E_PATH_OUTSIDE`, the server refused a folder outside the active viewer project and its startup pin.
+  Ask the human to open the intended project. Calling `cad_session` with no workspace recovers from a blocked
+  session choice. Streamable HTTP also enforces its original workspace and allowed roots.
+- On `E_WS_GONE`, the project that the server followed was moved or deleted while a viewer remained live.
+  Ask the user to reopen it. Leave recovery and folder creation to the user.
+
+## Trust and Python execution
+
+Opening a folder in the viewer can make it available for inspection without enabling its executable content.
+An untrusted followed project skips workspace plugin imports and ignores its `tools`, `providers`, `plugins`
+and `settings.allow_roots` settings. It forces both `settings.allow_scripts` and `settings.allow_plugins` off
+for local calls, pool workers and detached jobs. Project defaults such as dimension values remain available.
+The first applicable call reports `W_FOLDER_RESTRICTED` with up to three examples.
+
+To diagnose the effective configuration, run `cadforai config show --why` with the same environment as the
+agent. Look for the `restricted` layer. A trusted parent directory covers its descendants. Trust changes take
+effect on the next request. The person using the viewer decides whether a folder is trusted. An agent should
+never change trust, move to a new folder or change launch settings to get around a refusal.
+
+An explicit pin or normal terminal project uses the existing workspace configuration. Set
+`CADFORAI_ALLOW_SCRIPTS=0` to disable Python design scripts even in trusted or pinned projects. Set
+`CADFORAI_ALLOW_PLUGINS=0` to disable file plugins as well. Restart the client’s MCP server after changing
+its launch environment. Installed Python packages and explicitly configured plugin paths are separate sources
+of executable code. Only install extensions you have reviewed.

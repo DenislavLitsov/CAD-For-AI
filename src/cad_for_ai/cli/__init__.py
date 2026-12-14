@@ -34,7 +34,11 @@ def prepare(args: argparse.Namespace) -> Path:
 
     root = workspace_root(getattr(args, "ws", None))
     active().manifest()  # read or build the manifest first: file plugins stay out of it
-    load_plugins(workspace=root, extra_paths=list(getattr(args, "plugin", None) or ()))
+    load_plugins(
+        workspace=root,
+        extra_paths=list(getattr(args, "plugin", None) or ()),
+        restricted=False if getattr(args, "ws", None) else None,
+    )
     return root
 
 

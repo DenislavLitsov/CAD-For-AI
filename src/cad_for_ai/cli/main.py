@@ -142,6 +142,25 @@ def _run(args: list[str]) -> int:
     parser = ArgumentParser(prog=f"cadforai {module.NAME}", description=getattr(module, "HELP", None))
     module.add_arguments(parser)
     ns = _parse(parser, args[1:])
+    if module.NAME == "serve":
+        import atexit
+        from pathlib import Path
+
+        from cad_for_ai.core import link
+
+        previous = os.environ.get("CADFORAI_VIA")
+        os.environ["CADFORAI_VIA"] = ns.mode
+        try:
+            link.session_start(ns.transport if ns.mode == "mcp" else "jsonl", pin=Path(ns.ws) if ns.ws else None)
+            atexit.register(link.session_stop)
+            return int(module.run(ns) or 0)
+        finally:
+            link.session_stop()
+            atexit.unregister(link.session_stop)
+            if previous is None:
+                os.environ.pop("CADFORAI_VIA", None)
+            else:
+                os.environ["CADFORAI_VIA"] = previous
     return int(module.run(ns) or 0)
 
 

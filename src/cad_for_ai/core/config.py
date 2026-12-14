@@ -362,11 +362,13 @@ def overlay(layer: Mapping[str, Any]) -> Iterator[None]:
         _OVERLAY.reset(token)
 
 
-def load_settings(workspace: Path | None = None, *, session: Mapping[str, Any] | None = None) -> Settings:
+def load_settings(
+    workspace: Path | None = None, *, session: Mapping[str, Any] | None = None, restricted: bool | None = None
+) -> Settings:
     """Merge the layers package < user <config dir>/config.json < <workspace>/cadforai.json < CADFORAI_* < session
     defaults; validated against config-1 (E_SCHEMA_INVALID listing every problem). Without `workspace` the
     workspace is discovered (core.workspace)."""
-    from cad_for_ai.core import paths
+    from cad_for_ai.core import link, paths
 
     if workspace is None:
         from cad_for_ai.core.workspace import current_or_find
@@ -374,6 +376,8 @@ def load_settings(workspace: Path | None = None, *, session: Mapping[str, Any] |
         root = current_or_find().root
     else:
         root = Path(workspace)
+    if restricted is None:
+        restricted = link.restriction(root)
     user_path = paths.config_dir() / "config.json"
     ws_path = root / "cadforai.json"
     env = {k: os.environ[k] for k in ENV_VARS if k in os.environ}
@@ -391,6 +395,8 @@ def load_settings(workspace: Path | None = None, *, session: Mapping[str, Any] |
         tuple(sorted(env.items())),
         session_key,
         overlay_key,
+        restricted,
+        link.trust_mtime(),
     )
     with _MEMO_LOCK:
         found = _MEMO.get(key)
@@ -403,6 +409,9 @@ def load_settings(workspace: Path | None = None, *, session: Mapping[str, Any] |
         _merge(doc, user, "user", sources)
     local = _read_file(ws_path, "workspace cadforai.json")
     if local is not None:
+        if restricted:
+            local = {k: v for k, v in local.items() if k not in ("tools", "plugins", "providers")}
+            local["settings"] = {k: v for k, v in local.get("settings", {}).items() if k != "allow_roots"}
         _merge(doc, local, "workspace", sources)
     env_settings, max_workers, plugin_path = _env_layer(env)
     _merge(doc, {"settings": env_settings}, "env", sources)
@@ -414,6 +423,8 @@ def load_settings(workspace: Path | None = None, *, session: Mapping[str, Any] |
         _merge(doc, layer, "overlay", sources)
     if session:
         _merge(doc, {"defaults": dict(session)}, "session", sources)
+    if restricted:
+        _merge(doc, {"settings": {"allow_scripts": False, "allow_plugins": False}}, "restricted", sources)
     settings = _settings_from(doc, sources, max_workers, plugin_path or ())
     with _MEMO_LOCK:
         if len(_MEMO) > 64:

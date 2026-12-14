@@ -1,11 +1,9 @@
 """The agent session of a warm server (MCP, section 6; jsonl, section 5.4): workspace, defaults, exposed ops, calls,
 jobs and the client's identity.
 
-One `AgentSession` serves one server process. Its workspace comes from one function, `decide_workspace` (today: the
-workspace cad_session chose, else --ws, else CADFORAI_WORKSPACE and discovery, with the per-user default replacing a
-root, home or system folder, section 4.11); `start()` makes it the session layer of core.execute, loads plugins by
-the transport's policy (section 7.1) and warms the registry. The client's MCP initialize clientInfo (name, version)
-is kept in `client` once a request has carried it.
+One `AgentSession` serves one server process. Each request resolves one project and policy for all its checks,
+execution, and response. Only explicit choices are written to the session layer, so an unpinned server can follow
+the viewer between requests. The client's MCP initialize clientInfo is kept once a request has carried it.
 
 Calls run in this process, in threads of a CallRunner, inside `core.workspace.confined()` (file refs stay in the
 workspace and settings.allow_roots) and `runner.task_hooks(on_progress, cancel)`: the op's ctx.progress reaches the
@@ -19,17 +17,19 @@ workspace (meta.workspace in an envelope, a leading "workspace:" line in text).
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import dataclasses
 import json
 import os
 import secrets
 import threading
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
+from functools import wraps
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Concatenate, ParamSpec, TypeVar
 
 if TYPE_CHECKING:
     from cad_for_ai.core.errors import CadError
@@ -88,6 +88,42 @@ class ClientInfo:
     version: str | None
 
 
+@dataclass(frozen=True)
+class _Folder:
+    ws: Workspace
+    mode: str
+    restricted: bool
+
+
+_P = ParamSpec("_P")
+_T = TypeVar("_T")
+
+
+def _request(fn: Callable[Concatenate[AgentSession, _P], _T]) -> Callable[Concatenate[AgentSession, _P], _T]:
+    """Bind all preflight checks to a single workspace, including nested start_run -> start_call."""
+
+    @wraps(fn)
+    def wrapped(self: AgentSession, /, *args: _P.args, **kwargs: _P.kwargs) -> _T:
+        with self._scope():
+            return fn(self, *args, **kwargs)
+
+    return wrapped
+
+
+def _text_request(fn: Callable[Concatenate[AgentSession, _P], str]) -> Callable[Concatenate[AgentSession, _P], str]:
+    @wraps(fn)
+    def wrapped(self: AgentSession, /, *args: _P.args, **kwargs: _P.kwargs) -> str:
+        from cad_for_ai.core.errors import CadError
+
+        try:
+            with self._scope():
+                return fn(self, *args, **kwargs)
+        except CadError as err:
+            return self.error_text(f"cad_{fn.__name__}", err)
+
+    return wrapped
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # calls and jobs
 
@@ -106,6 +142,7 @@ class CallRecord:
         self.job: str | None = None
         self.render = render  # (result, workspace note) -> text
         self.inline_images: bool = False  # view.render inline=true: the PNG files go back as images
+        self.folder: _Folder | None = None
         self._lock = threading.Lock()
         self._listeners: list[Callable[[], None]] = []
 
@@ -269,6 +306,16 @@ class AgentSession:
     ) -> None:
         self.explicit: Path | None = Path(workspace) if workspace is not None else None
         self.chosen: Path | None = None
+        self.following = False
+        self._folder: contextvars.ContextVar[_Folder | None] = contextvars.ContextVar("session_folder", default=None)
+        self._latest: _Folder | None = None
+        self._pin: Path | None = None
+        self._trust_stamp = 0.0
+        self._file_plugins: bool | None = None
+        self._sync_lock = threading.RLock()
+        self._announced_root: Path | None = None
+        self._last_change: tuple[Path, Path] | None = None
+        self._viewer_seen: tuple[int, int] | None = None
         self._home: Workspace | None = None  # the workspace before any cad_session choice (start())
         self.transport = transport
         self._allow_scripts = allow_scripts
@@ -280,12 +327,76 @@ class AgentSession:
         self.announced = False
         self.jobs = JobTable()
         self.runner = CallRunner(max_threads)
-        self._announce_lock = threading.Lock()
+        self._announce_lock = threading.RLock()
 
     # -- workspace and policy ------------------------------------------------------------------------------------
+    def _resolve(self) -> _Folder:
+        from cad_for_ai.core import link
+        from cad_for_ai.core.workspace import discover
+
+        if self.chosen is not None or self.explicit is not None:
+            ws = decide_workspace(self.explicit, self.chosen)
+            mode = "chosen" if self.chosen is not None else "pinned"
+        else:
+            found = discover(following=self.following)
+            ws, mode = found.workspace, found.mode
+        error = link.check_call(ws.root, mode, pin=self._pin)
+        if error is not None:
+            raise error
+        return _Folder(ws, mode, link.restricted(ws.root, mode))
+
     def workspace(self) -> Workspace:
-        """The session's workspace (decide_workspace)."""
-        return decide_workspace(self.explicit, self.chosen)
+        """Return the request's snapshot even if another window takes ownership mid-call."""
+        return (self._folder.get() or self._resolve()).ws
+
+    @contextlib.contextmanager
+    def _scope(self, *, startup: bool = False) -> Iterator[_Folder]:
+        from cad_for_ai.core import link
+        from cad_for_ai.core.workspace import confined, using
+
+        current = self._folder.get()
+        if current is not None:
+            yield current
+            return
+        folder = self._resolve()
+        token = self._folder.set(folder)
+        try:
+            with using(folder.ws), link.policy(folder.restricted), confined(self.confine):
+                self._sync_folder(folder)
+                if not startup:
+                    link.session_touch(folder.ws.root, folder.mode)
+                yield folder
+        finally:
+            self._folder.reset(token)
+
+    def _session_layer(self, root: Path) -> None:
+        from cad_for_ai.core.execute import set_session
+
+        set_session(root if self.explicit is not None or self.chosen is not None else None, self.defaults)
+
+    def _sync_folder(self, folder: _Folder) -> None:
+        from cad_for_ai.core import link
+        from cad_for_ai.core.registry import active
+        from cad_for_ai.plugins.loader import forget_file, load_plugins, workspace_files
+
+        with self._sync_lock:
+            stamp = link.trust_mtime()
+            old = self._latest
+            ws = folder.ws
+            scripts = self.scripts_allowed(ws)
+            plugins = self.plugins_allowed(ws)
+            if old != folder or self._trust_stamp != stamp or plugins != self._file_plugins:
+                if old is not None:
+                    files = workspace_files(old.ws.root)
+                    for path in files:
+                        forget_file(path)
+                    if files:
+                        active().reload()
+                active().manifest()
+                load_plugins(workspace=ws.root, allow_files=plugins, restricted=folder.restricted)
+                self._latest, self._trust_stamp = folder, stamp
+                self._file_plugins = plugins
+            link.session_update(scripts=scripts, plugins=plugins, following=folder.mode in ("follow", "sticky"))
 
     def home(self) -> Workspace:
         """The workspace the server started in, before any cad_session choice: over HTTP, cad_session may move only
@@ -298,40 +409,33 @@ class AgentSession:
         """True for the streamable-http transport (scripts and workspace plugins off unless allowed)."""
         return self.transport in HTTP_TRANSPORTS
 
-    def _setting(self, name: str) -> bool:
+    def _setting(self, name: str, ws: Workspace | None = None) -> bool:
         try:
             from cad_for_ai.core.config import load_settings
 
-            return bool(getattr(load_settings(self.workspace().root), name))
+            return bool(getattr(load_settings((ws or self.workspace()).root), name))
         except Exception:  # noqa: BLE001 - an unreadable config is reported by the calls themselves
-            return True
+            return False
 
-    def scripts_allowed(self) -> bool:
+    def scripts_allowed(self, ws: Workspace | None = None) -> bool:
         """model.script may run: HTTP only with --allow-scripts; stdio and jsonl unless settings.allow_scripts is
         false."""
-        if self._allow_scripts is not None:
-            return bool(self._allow_scripts)
-        return False if self.http() else self._setting("allow_scripts")
+        allowed = self._allow_scripts if self._allow_scripts is not None else not self.http()
+        return allowed and self._setting("allow_scripts", ws)
 
-    def plugins_allowed(self) -> bool:
+    def plugins_allowed(self, ws: Workspace | None = None) -> bool:
         """Workspace plugin files load: HTTP only with --allow-plugins; else unless settings.allow_plugins is false."""
-        if self._allow_plugins is not None:
-            return bool(self._allow_plugins)
-        return False if self.http() else self._setting("allow_plugins")
+        allowed = self._allow_plugins if self._allow_plugins is not None else not self.http()
+        return allowed and self._setting("allow_plugins", ws)
 
     def start(self) -> None:
         """Make the workspace the session layer, load plugins by policy and warm the registry (manifest first, so
         workspace plugin files stay out of the per-user manifest)."""
-        from cad_for_ai.core.execute import set_session
-        from cad_for_ai.core.registry import active
-        from cad_for_ai.plugins.loader import load_plugins
-
-        if self.chosen is None:
-            self.home()
-        root = self.workspace().root
-        set_session(root, self.defaults)
-        active().manifest()
-        load_plugins(workspace=root, allow_files=self.plugins_allowed())
+        with self._scope(startup=True) as folder:
+            if self._home is None:
+                self._home = folder.ws
+                self._pin = folder.ws.root if folder.mode == "pinned" else None
+            self._session_layer(folder.ws.root)
 
     def close(self) -> None:
         """Cancel running calls and stop the call threads and the worker pool, if one was started."""
@@ -344,25 +448,54 @@ class AgentSession:
     def note_client(self, name: str | None, version: str | None) -> None:
         """Keep the client's initialize clientInfo (the first one seen)."""
         if self.client is None and (name or version):
-            self.client = ClientInfo(name, version)
+            from cad_for_ai.core import link
 
-    def workspace_note(self) -> str:
+            self.client = ClientInfo(name, version)
+            link.note_client(name, version)
+
+    def workspace_note(self, ws: Workspace | None = None) -> str:
         """The workspace as the first response states it: its path, marked when it is the per-user default."""
-        ws = self.workspace()
+        ws = ws or self.workspace()
         return ws.root.as_posix() + (" (per-user default workspace)" if ws.is_default else "")
 
-    def announce(self) -> str | None:
-        """The workspace note for the first response of the session, then None."""
+    def announce(self, folder: _Folder | None = None) -> str | None:
+        """Repeat the workspace note after every project change."""
+        from cad_for_ai.core import link
+
+        current = folder or self._folder.get() or self._latest
+        if current is None:
+            return None
+        ws = current.ws
         with self._announce_lock:
-            if self.announced:
+            old = self._announced_root
+            changed = old is not None and old != ws.root and not link.same_folder(old, ws.root)
+            self._announced_root = ws.root
+            if self.announced and not changed:
                 return None
+            if changed and old is not None:
+                self._last_change = (old, ws.root)
+                self._viewer_seen = None
             self.announced = True
-        return self.workspace_note()
+        return self.workspace_note(ws)
+
+    @property
+    def announced_root(self) -> Path | None:
+        return self._announced_root
+
+    def _viewer_hint(self, folder: _Folder | None) -> str | None:
+        from cad_for_ai.core import link
+
+        if folder is None:
+            return None
+        with self._announce_lock:
+            hint, self._viewer_seen = link.viewer_hint(folder.ws.root, self._viewer_seen)
+            return hint
 
     def with_note(self, text: str) -> str:
         """Prefix a text answer with "workspace: ..." when it is the session's first response."""
         note = self.announce()
-        return f"workspace: {note}\n{text}" if note else text
+        hint = self._viewer_hint(self._folder.get() or self._latest)
+        return (f"workspace: {note}\n" if note else "") + (hint + "\n" if hint else "") + text
 
     # -- errors --------------------------------------------------------------------------------------------------
     def error_text(self, label: str, err: CadError) -> str:
@@ -373,6 +506,7 @@ class AgentSession:
         return self.render(env)
 
     # -- find and describe ---------------------------------------------------------------------------------------
+    @_text_request
     def find(self, query: str = "", namespace: str = "", include_planned: bool = False, limit: int = 15) -> str:
         """Empty query and namespace: the namespace map (with include_planned, also the names of the reserved ops of
         shipped namespaces). Otherwise one signature line per op, best first; planned ops (include_planned) name
@@ -406,6 +540,7 @@ class AgentSession:
             lines.append(line)
         return self.with_note("\n".join(lines))
 
+    @_text_request
     def describe(self, op: str, schema: bool = False) -> str:
         """The describe block of an op (section 5.1)."""
         from cad_for_ai.core.errors import CadError
@@ -434,18 +569,21 @@ class AgentSession:
             )
         if isinstance(fields, str):
             fields = [f.strip() for f in fields.split(",") if f.strip()]
+        folder = self._folder.get() or self._resolve()
         return CallOptions(
             detail=detail,  # type: ignore[arg-type]
             fields=tuple(fields or ()),
             since=since or None,
-            workspace=self.workspace().root,
+            workspace=folder.ws.root,
+            workspace_mode=folder.mode,
+            restricted=folder.restricted,
         )
 
     def _check_scripts(self, names: Sequence[str]) -> None:
         from cad_for_ai.core.errors import CadError
         from cad_for_ai.core.registry import active
 
-        if self.scripts_allowed():
+        if self.scripts_allowed(self.workspace()):
             return
         for name in names:
             try:
@@ -453,13 +591,19 @@ class AgentSession:
             except CadError:
                 continue  # unknown ops are reported by execute
             if resolved in SCRIPT_OPS:
+                fix = "restart the server with --allow-scripts, or use the stdio transport"
+                if os.environ.get("CADFORAI_ALLOW_SCRIPTS", "").strip().lower() in ("0", "false", "off", "no"):
+                    fix = "ask the user to allow Python scripts for this AI app in the CAD_For_AI viewer (Connect your AI), then restart this app's MCP server"
+                elif (folder := self._folder.get()) and folder.restricted:
+                    fix = "ask the user to review and trust this folder in the CAD_For_AI viewer"
                 raise CadError(
                     "E_SCRIPTS_DISABLED",
                     f"{resolved} is off for this server ({self.transport})",
-                    "restart the server with --allow-scripts, or use the stdio transport",
+                    fix,
                     param="op",
                 )
 
+    @_request
     def start_call(
         self,
         op: str,
@@ -487,13 +631,15 @@ class AgentSession:
         pairs = split_multicall(names, values) if multi else [(names[0], values)]
         self._check_plugins(pairs)
         label = ",".join(names)
+        folder = self._folder.get()
 
         def render(result: Any, note: str | None) -> str:
             envs = result if isinstance(result, list) else [result]
-            texts = [self.render(env, note if i == 0 else None) for i, env in enumerate(envs)]
+            texts = [self.render(env, note if i == 0 else None, folder=folder) for i, env in enumerate(envs)]
             return "[" + ",".join(texts) + "]" if multi else texts[0]
 
         record = CallRecord(label, render)
+        record.folder = folder
         record.inline_images = not multi and bool(values.get("inline")) and _resolves_to(names[0], "view.render")
 
         def work(rec: CallRecord) -> Any:
@@ -505,6 +651,7 @@ class AgentSession:
 
         return self.runner.start(record, work)
 
+    @_request
     def start_run(
         self,
         pipeline: str | Mapping[str, Any] | None = None,
@@ -527,7 +674,7 @@ class AgentSession:
             pipeline = json.dumps(doc)
         else:
             doc = steps if steps is not None else self._pipeline_doc(pipeline or "")
-        if not self.scripts_allowed():
+        if not self.scripts_allowed(self.workspace()):
             self._check_scripts(_pipeline_ops(doc))
         params: dict[str, Any] = {}
         if pipeline is not None:
@@ -566,7 +713,7 @@ class AgentSession:
         itself (section 6: call arguments cannot add plugin paths), and for workspace pipeline files unless
         workspace plugins may load (plugins_allowed). A nested pipeline given by a $ reference or an expression
         cannot be read beforehand: refused unless plugins may load. E_SCRIPTS_DISABLED, param pipeline."""
-        allowed = self.plugins_allowed()
+        allowed = self.plugins_allowed(self.workspace())
         todo: list[tuple[Any, Any, bool, int]] = []
         for name, params in pairs:
             if _resolves_to(name.split("@")[0], *PIPELINE_OPS):
@@ -652,26 +799,46 @@ class AgentSession:
         with link.via(channel), wsmod.confined(self.confine), task_hooks(on_progress=hook, cancel=record.cancel_event):
             return execute(name, dict(params), opts)
 
-    def render(self, env: Envelope, note: str | None = None) -> str:
+    def render(self, env: Envelope, note: str | None = None, *, folder: _Folder | None = None) -> str:
         """The envelope as the CLI would print it with the call's options; `note` (or the first response's
         announcement) becomes meta.workspace."""
-        from cad_for_ai.core.render import render
+        from cad_for_ai.core.render import render_dict
+        from cad_for_ai.core.workspace import folder_warnings
 
-        note = note if note is not None else self.announce()
+        folder = folder or self._folder.get() or self._latest
         full: dict[str, Any] = dict(env.full or json.loads(env.to_json("full")))
-        if note:
-            meta = dict(full.get("meta") or {})
-            meta["workspace"] = note
-            full["meta"] = meta
+        with self._announce_lock:
+            note = note if note is not None else self.announce(folder)
+            hint = self._viewer_hint(folder)
+            notices = []
+            if self._last_change:
+                old, new = self._last_change
+                notices.append(
+                    {
+                        "code": "W_FOLDER_CHANGED",
+                        "msg": f"the CAD tools moved from {old.as_posix()} to {new.as_posix()} because the user opened another folder in the CAD_For_AI viewer. Re-check model names, refs and note ids.",
+                    }
+                )
+                self._last_change = None
+            if folder and folder.mode in ("follow", "sticky"):
+                notices.extend(folder_warnings(folder.ws.root, folder.mode, folder.restricted))
+            if notices:
+                full["warn"] = [*notices, *(full.get("warn") or [])]
         opts = env.render_options or {}
         since = opts.get("since")
-        return render(
+        rendered = render_dict(
             full,
             detail=opts.get("detail", "normal"),
             budget_tokens=opts.get("budget_tokens"),
             fields=tuple(opts.get("fields") or ()),
             since=since if isinstance(since, Mapping) else None,
         )
+        # These labels describe this response, even for an error, a field projection or a cached result.
+        if note:
+            rendered.setdefault("meta", {})["workspace"] = note
+        if hint:
+            rendered.setdefault("meta", {})["viewer"] = hint
+        return dumps(rendered)
 
     def result_text(self, record: CallRecord) -> str:
         """The answer of a finished call: its envelope(s), or an E_INTERNAL envelope when the thread failed."""
@@ -680,7 +847,7 @@ class AgentSession:
             from cad_for_ai.core.errors import wrap
 
             return self.error_text(record.label, wrap(exc, op=record.label))
-        return record.render(record.future.result(), self.announce())
+        return record.render(record.future.result(), None)
 
     def job_handle(self, record: CallRecord) -> str:
         """{"job": "j:...", "op", "state", "progress", "note"}: the call goes on as a server job."""
@@ -688,7 +855,7 @@ class AgentSession:
         out = record.status()
         out.pop("elapsed_s", None)
         out["hint"] = "cad_job(job, 'wait')"
-        note = self.announce()
+        note = self.announce(record.folder)
         if note:
             out["workspace"] = note
         return dumps(out)
@@ -700,7 +867,7 @@ class AgentSession:
         env = record.future.result()
         if not getattr(env, "ok", False):
             return []
-        root = self.workspace().root
+        root = (record.folder.ws if record.folder else self.workspace()).root
         out = []
         for rel in (env.files or {}).values():
             path = root / rel
@@ -709,6 +876,7 @@ class AgentSession:
         return out
 
     # -- jobs ----------------------------------------------------------------------------------------------------
+    @_text_request
     def job(self, job: str = "", action: str = "status", timeout_s: float = 30.0) -> str:
         """status | wait | result | cancel | list of server jobs and of the workspace's runner jobs."""
         from cad_for_ai.core.errors import CadError
@@ -778,6 +946,7 @@ class AgentSession:
         return {"cols": ["job", "op", "state", "progress", "kind"], "rows": rows}
 
     # -- show and session ----------------------------------------------------------------------------------------
+    @_text_request
     def show(self, ref: str, path: str = "", page: int = 0) -> str:
         """api.show (r:ID, j:ID, a model, ws) as compact JSON; server jobs show their status."""
         from cad_for_ai.api import show
@@ -800,12 +969,15 @@ class AgentSession:
         """The directory cad_session(workspace=text) moves to (relative to the current workspace), created when
         missing. Over HTTP it must lie inside the start workspace or its settings.allow_roots (E_PATH_OUTSIDE);
         a file, or a directory that cannot be created, is E_PARAM_RANGE."""
+        from cad_for_ai.core import link
         from cad_for_ai.core.errors import CadError
 
         target = Path(text).expanduser()
         if not target.is_absolute():
             target = self.workspace().root / target
         target = Path(os.path.abspath(target))
+        if error := link.check_call(target, "chosen", pin=self._pin):
+            raise error  # before mkdir or any change to the session
         if self.http():
             try:
                 self.home().path_in(target)
@@ -843,55 +1015,54 @@ class AgentSession:
         """cad_session: set the workspace and default params, expose ops; returns (answer, newly exposed ops). The
         answer always states the workspace path. A new workspace is created when missing; one that cannot be (or,
         over HTTP, one outside the start workspace and its allow_roots) is refused and the previous one kept."""
+        from cad_for_ai.core import link
         from cad_for_ai.core.errors import CadError
-        from cad_for_ai.core.execute import set_session
         from cad_for_ai.core.registry import active
 
         added: list[str] = []
+        previous = self.chosen, self.following
         try:
+            if defaults is not None and not isinstance(defaults, Mapping):
+                raise CadError("E_PARAM_TYPE", "defaults must be an object", 'pass {"name": value}', param="defaults")
             if workspace is not None and str(workspace).strip():
                 target = self._workspace_target(str(workspace))
-                previous = self.chosen
-                self.chosen = target
-                try:
-                    self.start()
-                except Exception:
-                    self.chosen = previous
-                    with contextlib.suppress(Exception):
-                        self.start()
-                    raise
-            if defaults is not None:
-                if not isinstance(defaults, Mapping):
-                    raise CadError(
-                        "E_PARAM_TYPE", "defaults must be an object", 'pass {"name": value}', param="defaults"
-                    )
-                for key, value in defaults.items():
+                self.following = link.is_ai_folder(target)
+                self.chosen = None if self.following else target
+            elif self.chosen is not None and link.check_call(self.chosen, "chosen", pin=self._pin):
+                self.chosen, self.following = None, True
+            with self._scope() as folder:
+                ws = folder.ws
+                for name in expose or ():
+                    spec = active().get(str(name))
+                    if spec.stability == "planned":
+                        raise CadError(
+                            "E_NOT_IMPLEMENTED", f"{spec.name} is planned", "expose an implemented op", param="expose"
+                        )
+                    if spec.name not in self.exposed and spec.name not in added:
+                        added.append(spec.name)
+                for key, value in (defaults or {}).items():
                     if value is None:
                         self.defaults.pop(str(key), None)
                     else:
                         self.defaults[str(key)] = value
-            set_session(self.workspace().root, self.defaults)
-            for name in expose or ():
-                spec = active().get(str(name))
-                if spec.stability == "planned":
-                    raise CadError(
-                        "E_NOT_IMPLEMENTED", f"{spec.name} is planned", "expose an implemented op", param="expose"
-                    )
-                if spec.name not in self.exposed:
-                    self.exposed.append(spec.name)
-                    added.append(spec.name)
+                self.exposed.extend(added)
+                self._session_layer(ws.root)
+                scripts, plugins = self.scripts_allowed(ws), self.plugins_allowed(ws)
         except CadError as err:
-            return self.error_text("cad_session", err), added
-        ws = self.workspace()
+            if (self.chosen, self.following) != previous:
+                self.chosen, self.following = previous
+                with contextlib.suppress(CadError):
+                    self.start()
+            return self.error_text("cad_session", err), []
         out: dict[str, Any] = {"workspace": ws.root.as_posix(), "default": ws.is_default}
         out["defaults"] = dict(self.defaults)
         out["exposed"] = list(self.exposed)
         out["transport"] = self.transport
-        out["scripts"] = self.scripts_allowed()
-        out["plugins"] = self.plugins_allowed()
+        out["scripts"] = scripts
+        out["plugins"] = plugins
         if self.client is not None:
             out["client"] = {"name": self.client.name, "version": self.client.version}
-        self.announced = True
+        self.announce(folder)
         return dumps(out), added
 
 

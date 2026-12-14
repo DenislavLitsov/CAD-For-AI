@@ -192,14 +192,14 @@ def error_full(label: str, op: str, params: Mapping[str, Any], err: CadError) ->
     }
 
 
-def _remember(env: Envelope) -> None:
+def _remember(env: Envelope, root: str | None) -> None:
     """Make a worker's result visible to this process's since= and cad.show (core.execute keeps recent results)."""
     from cad_for_ai.core import execute
 
     remember = getattr(execute, "_remember", None)
-    if callable(remember) and env.ok and env.full:
+    if callable(remember) and env.ok and env.full and root:
         with contextlib.suppress(Exception):
-            remember(env.full, env.result)
+            remember(env.full, env.result, Path(root))
 
 
 def _stdout_target() -> Any:
@@ -508,7 +508,7 @@ class Pool:
             task.done = True
             self._by_future.pop(id(task.future), None)
             self._cond.notify_all()
-        _remember(env)
+        _remember(env, task.context.get("root"))
         if not task.running and not task.future.set_running_or_notify_cancel():
             return  # the caller cancelled the future itself
         with contextlib.suppress(InvalidStateError):

@@ -195,6 +195,7 @@ def task_context(opts: CallOptions | None = None) -> dict[str, Any]:
     from cad_for_ai.core.workspace import reads_confined
 
     workspace, defaults = execute.session_state()
+    ws, resolved = execute.resolve_call(opts or execute.CallOptions())
     layers: Sequence[Any] = ()
     pipeline = getattr(execute, "_PIPELINE", None)  # the pipeline-defaults context variable of design.run
     if pipeline is not None:
@@ -203,7 +204,7 @@ def task_context(opts: CallOptions | None = None) -> dict[str, Any]:
     try:
         from cad_for_ai.plugins.loader import loaded_files
 
-        plugins = [p.as_posix() for p in loaded_files()]
+        plugins = [p.as_posix() for p in loaded_files(include_workspace=not resolved.restricted)]
     except ImportError:
         plugins = []
     return {
@@ -214,6 +215,8 @@ def task_context(opts: CallOptions | None = None) -> dict[str, Any]:
         },
         "pipeline": [to_json_value(dict(layer), "pipeline") for layer in layers],
         "plugins": plugins,
+        "root": ws.root.as_posix(),
+        "restricted": bool(resolved.restricted),
         "confined": bool(reads_confined()),
         "call": link.call_id.get(),
     }
@@ -230,6 +233,7 @@ def apply_context(context: Mapping[str, Any]) -> Iterator[None]:
     old_session = execute.session_state()
     with contextlib.ExitStack() as stack:
         stack.callback(link.call_id.reset, link.call_id.set(context.get("call")))
+        stack.enter_context(link.policy(bool(context.get("restricted"))))
         if context.get("confined"):
             stack.enter_context(confined())
         cwd = context.get("cwd")
@@ -244,6 +248,15 @@ def apply_context(context: Mapping[str, Any]) -> Iterator[None]:
         for layer in context.get("pipeline") or ():
             stack.enter_context(execute.pipeline_defaults(dict(layer)))
         plugins = [Path(p) for p in context.get("plugins") or ()]
+        if context.get("restricted"):
+            from cad_for_ai.core.registry import active
+            from cad_for_ai.plugins.loader import forget_file, loaded_files
+
+            old = set(loaded_files()) - set(plugins)
+            for path in old:
+                forget_file(path)
+            if old:
+                active().reload()
         if plugins:
             from cad_for_ai.plugins.loader import load_file
 
@@ -369,7 +382,12 @@ class _Worker:
             if cpus:
                 pin_current_process(cpus)
             remaining = None if timeout is None else max(0.001, timeout - (time.monotonic() - t0))
-            opts = options_from_dict(opts_data, timeout_s=remaining, parallel=False, job=False)
+            opts = options_from_dict(
+                {**opts_data, "workspace": context.get("root") or opts_data.get("workspace")},
+                timeout_s=remaining,
+                parallel=False,
+                job=False,
+            )
             last = [0.0, None]
 
             def progress(frac: float, note: str = "") -> None:

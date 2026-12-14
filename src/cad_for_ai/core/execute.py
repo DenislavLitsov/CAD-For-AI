@@ -108,6 +108,9 @@ class CallOptions:
     # impl-agent/C2). Never serialised; a pool task gets them as Pool.submit's on_progress and Pool.cancel.
     progress_hook: Callable[[float, str], None] | None = field(default=None, compare=False, repr=False)
     cancel_event: threading.Event | None = field(default=None, compare=False, repr=False)
+    # Internal snapshot. The public CLI and agent APIs never accept a restriction override.
+    restricted: bool | None = None
+    workspace_mode: str | None = None
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -178,6 +181,22 @@ def _call_workspace(opts: CallOptions) -> Workspace:
     return Workspace.find(explicit=Path(explicit)) if explicit is not None else Workspace.find()
 
 
+def resolve_call(opts: CallOptions) -> tuple[Workspace, CallOptions]:
+    """Capture a workspace and its policy before reading any project settings or queueing work."""
+    from cad_for_ai.core import workspace
+
+    session_root, _ = session_state()
+    if opts.workspace is not None or session_root is not None or workspace.current() is not None:
+        ws = _call_workspace(opts)
+        mode = opts.workspace_mode or ("chosen" if opts.workspace is None and session_root is not None else "pinned")
+    else:
+        found = workspace.discover()
+        ws, mode = found.workspace, found.mode
+    restricted = opts.restricted if opts.restricted is not None else link.restricted(ws.root, mode)
+    restricted = restricted or link.restriction()
+    return ws, dataclasses.replace(opts, workspace=ws.root, restricted=restricted, workspace_mode=mode)
+
+
 def _settings(opts: CallOptions, ws: Workspace | None = None) -> Settings:
     """The effective settings of a call: config.load_settings for its workspace with the session defaults."""
     from cad_for_ai.core import config
@@ -191,21 +210,22 @@ def _settings(opts: CallOptions, ws: Workspace | None = None) -> Settings:
 # in-process memory of recent results
 
 
-_RESULTS: OrderedDict[str, dict[str, Any]] = OrderedDict()
-_RESULT_OBJECTS: OrderedDict[str, Any] = OrderedDict()
+_RESULTS: OrderedDict[tuple[Path, str], dict[str, Any]] = OrderedDict()
+_RESULT_OBJECTS: OrderedDict[tuple[Path, str], Any] = OrderedDict()
 _RESULT_OBJECTS_KEPT = 32  # Result objects (with produced models) of the latest runs, for r:ID.models.<role>
 _RESULTS_LOCK = threading.RLock()
 
 
-def _remember(full: dict[str, Any], result: Any = None) -> None:
+def _remember(full: dict[str, Any], result: Any, root: Path) -> None:
+    key = root, full["id"]
     with _RESULTS_LOCK:
-        _RESULTS[full["id"]] = full
-        _RESULTS.move_to_end(full["id"])
+        _RESULTS[key] = full
+        _RESULTS.move_to_end(key)
         while len(_RESULTS) > _RESULTS_KEPT:
             _RESULTS.popitem(last=False)
         if result is not None:
-            _RESULT_OBJECTS[full["id"]] = result
-            _RESULT_OBJECTS.move_to_end(full["id"])
+            _RESULT_OBJECTS[key] = result
+            _RESULT_OBJECTS.move_to_end(key)
             while len(_RESULT_OBJECTS) > _RESULT_OBJECTS_KEPT:
                 _RESULT_OBJECTS.popitem(last=False)
 
@@ -213,8 +233,11 @@ def _remember(full: dict[str, Any], result: Any = None) -> None:
 def result_model(rid: str, path: str | None) -> Any:
     """The produced model of an earlier in-process result: "r:ID" + path "models.<role>" (default role "out");
     None when this process does not hold it (the workspace resolves stored results)."""
+    from cad_for_ai.core.workspace import current
+
+    ws = current() or _call_workspace(CallOptions())
     with _RESULTS_LOCK:
-        result = _RESULT_OBJECTS.get(rid)
+        result = _RESULT_OBJECTS.get((ws.root, rid))
     if result is None:
         return None
     role = "out"
@@ -230,11 +253,11 @@ def result_model(rid: str, path: str | None) -> Any:
 def _load_result(rid: str, opts: CallOptions) -> dict[str, Any]:
     """The stored full envelope of an earlier result (since=, cad.show): this process's recent results, else
     results/<fs id>.json of the call's workspace (E_REF_NOT_FOUND)."""
+    ws = _call_workspace(opts)
     with _RESULTS_LOCK:
-        found = _RESULTS.get(rid)
+        found = _RESULTS.get((ws.root, rid))
     if found is not None:
         return found
-    ws = _call_workspace(opts)
     try:
         return dict(ws.result(rid))
     except CadError as err:
@@ -1488,6 +1511,8 @@ def _keyed(
     if filled:
         # An op can distinguish a configured fallback from an identical explicit choice via ctx.defaulted.
         key_params["__defaulted"] = sorted(filled)
+    if settings.sources.get("settings.allow_scripts") == "restricted":
+        key_params["__restricted"] = True  # never reuse plugin or tool outputs across a trust boundary
     if opts.crosscheck and not nested:
         key_params["__crosscheck"] = True  # the second kernel's verdict is part of the result
     key = cache_key(
@@ -2087,11 +2112,14 @@ def execute(name: str, params: Mapping[str, Any], opts: CallOptions = CallOption
     ws = None
     token = None
     env = None
+    stack = contextlib.ExitStack()
     start = time.perf_counter()
     try:
         _check_options(opts)
-        ws = _call_workspace(opts)
+        ws, opts = resolve_call(opts)
+        stack.enter_context(link.policy(bool(opts.restricted)))
         if not RUNNER_PROCESS and link.call_id.get() is None:
+            link.session_touch(ws.root, opts.workspace_mode or "pinned")
             token = link.call_id.set(f"{os.getpid()}-{next(_CALLS)}")
             _start_event(ws, name, params)
         if opts.job and not _in_runner_task():
@@ -2111,7 +2139,7 @@ def execute(name: str, params: Mapping[str, Any], opts: CallOptions = CallOption
             with workspace.using(run.ctx.workspace):
                 full = _full(run, opts)
                 _store(run, full)
-        _remember(full, run.result)
+        _remember(full, run.result, ws.root)
         # 10 render (Envelope.__str__ / to_json render at the requested detail within the budget)
         shown = _shown(opts, run.ctx.settings)
         env = _envelope_from_full(full, run.result, shown, since_full, workspace=run.ctx.workspace)
@@ -2125,8 +2153,16 @@ def execute(name: str, params: Mapping[str, Any], opts: CallOptions = CallOption
             err.log = _write_log(_error_id(str(name), params, err.code), "".join(traceback.format_exception(exc)), opts)
         env = _error_envelope(name, params, err, _shown(opts), spec or getattr(exc, "_cadforai_spec", None))
     finally:
+        stack.close()
         if token is not None and ws is not None:
             try:
+                from cad_for_ai.core.workspace import folder_warnings
+
+                if env is not None and (opts.restricted or opts.workspace_mode == "sticky"):
+                    warnings = folder_warnings(ws.root, opts.workspace_mode or "pinned", bool(opts.restricted))
+                    if warnings:
+                        env.warn = [*warnings, *env.warn]
+                        env.full = {**env.full, "warn": env.warn}
                 ws.append_event(
                     {
                         "ev": "end",
