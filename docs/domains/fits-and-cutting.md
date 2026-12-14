@@ -1,0 +1,117 @@
+# Fits, tolerance stacks, sheet metal and laser cutting
+
+Use `fit.iso286` to size a mating pair, `fit.check` to inspect two diameters and `fit.stackup` to combine dimensions.
+Use `check.sheet` before flattening and `check.laser` on the resulting blank. All lengths default to millimeters.
+
+## Choose a fit and inspect the CAD model
+
+```sh
+cadforai fit.suggest nominal_mm=25 purpose=sliding
+cadforai fit.iso286 nominal_mm=25 hole=H7 shaft=g6
+cadforai fit.check nominal_mm=10 hole=fixture:tube:id_mm=10::tube.inner shaft=fixture:cylinder:r_mm=4.996::cylinder.wall fit=H7/g6
+```
+
+The first command returns candidate designations in `data.rows.rows`. Use the names in `data.rows.cols`.
+The second reports a **25.000–25.021 mm hole**, a **24.980–24.993 mm shaft** and a diametral gap of
+**0.007–0.041 mm**. A negative signed clearance means interference. A range crossing zero means either
+outcome is possible. The third command checks a separate 10 mm example with a measured gap of 0.008 mm.
+
+| Request | Inputs or output |
+| --- | --- |
+| Candidate fits | `purpose` is `running`, `sliding`, `locational_clearance`, `locational_transition`, `press` or `shrink`. Inspect the actual interval at your size. |
+| ISO size limits | Use uppercase holes and lowercase shafts. Supply a positive basic diameter through 500 mm. A size exactly on a band boundary belongs to the lower band. |
+| Precision | `hole_dev_um` and `shaft_dev_um` give [lower, upper] deviations in micrometers. Use those pairs when the displayed millimeter values round away a fraction of a micrometer. |
+| Measured fit (beta) | Give an inside cylindrical face and an outside cylindrical face. Check both `hole_ok` and `shaft_ok`. A positive gap alone does not establish a fit. |
+| Missing drawing size | `fit.check` rounds the hole to the nearest positive whole millimeter and reports `W_ESTIMATE`. Pass `nominal_mm` from the drawing to avoid that assumption. |
+
+The mesh result uses a cylinder through the tessellated vertices. Prefer a B-rep for close tolerances.
+This checks diameters only. It leaves alignment, form, surface texture, loads and temperature to separate checks.
+
+Numbers come from [ISO 286-1:2010 and its corrigendum](https://www.iso.org/standard/45975.html)
+and ISO 286-2:2010. The table includes special size bands and the corrected ef deviation.
+For sizes above 3 mm the delta rule adjusts K, M and N through grade 8, and P through ZC through grade 7.
+The M6 exception above 250 through 315 mm has an upper deviation of −9 µm.
+See the [independent deviation chart](https://mechsheet.com/tolerance/fundamental-deviations/)
+and [preferred fit pairs](https://amesweb.info/fits-tolerances/preferred-tolerances-table.aspx).
+Use the applicable edition of the standard and the drawing to resolve production requirements.
+
+## Calculate a stack
+
+```python
+from cad_for_ai import call
+
+chain = [
+    {"name": "bore", "nominal_mm": 25, "plus_mm": "21 um"},
+    {"name": "pin", "nominal_mm": 24.993, "minus_mm": "13 um", "dir": -1},
+]
+for method in ("worst", "rss", "mc"):
+    result = call("fit.stackup", chain=chain, method=method, seed=0).unwrap()
+    print(method, result.data["min_mm"], result.data["max_mm"], result.data["contributions"])
+```
+
+The worst-case gap is 0.007–0.041 mm. The statistical methods assume independent variables centered at
+the midpoint of each tolerance zone. Give both deviations as positive magnitudes. Missing deviations are
+zero. Use `dir=-1` to subtract a dimension. `nominal_mm` in the result is the signed sum of the drawing
+dimensions, which can differ from the expected process mean.
+
+- `worst` adds interval half-widths. Its contribution percentages represent shares of the total width.
+- `rss` takes the root of the sum of variances. It returns the mean plus or minus `sigma` standard deviations.
+  By default a normal link's tolerance half-width is three standard deviations. With `dist="uniform"` the
+  standard deviation is the half-width divided by the square root of three.
+- `mc` draws 100,000 samples by default. The lower and upper results are the 0.135th and 99.865th percentiles,
+  also available as `p00135_mm` and `p99865_mm`. The draw count is 1,000 to 2,000,000. Reuse a nonnegative seed
+  to reproduce the sample. Normal draws are unbounded. Both statistical methods report variance shares.
+
+For a revision with dimension intents, pass `model` and `intents=["id1", "id2"]` instead of `chain`.
+A single curved target supplies diameter by default. Two targets supply minimum distance. The operation
+remeasures the current geometry and reads the tolerances and directions from those intents.
+
+## Check printer allowances
+
+```sh
+cadforai fit.print_clearance printer=printer:fdm_generic_0.4 joint=pip_radial
+cadforai describe print.fit_gauge
+```
+
+The first returns a **0.35 mm one-sided radial gap**. The printer profile supplies separate `sliding`,
+`running`, `press`, `snap`, `pip_radial`, `pip_face` and `pip_bridge` values. Record both `clearance_mm`
+and `source`. Check the actual printer and material with a fit gauge before committing to the allowance.
+
+## Inspect a bent sheet and the flat pattern
+
+```sh
+cadforai check.sheet model=fixture:part_sheet_l sheet=sheet:steel_2mm
+cadforai sheet.unfold model=fixture:part_sheet_l --save blank
+cadforai check.laser target=blank
+cadforai check.rules model=blank pack=laser.basic
+```
+
+The example bracket has one 2 mm inside bend radius and a shortest straight leg of 16 mm. The unfolded
+blank has one closed cut outline with length 113.425 mm. The bend line is excluded. The default 2D
+profile illustrates the geometry and timing workflow. For production replace it with a profile calibrated
+to the stock, thickness and machine.
+
+**Sheet inspection (beta).** Use a reference shell from `sheet.base`, `sheet.flange` or `sheet.from_solid`.
+A plain solid gives `E_KERNEL_MISMATCH` with a conversion suggestion. Generic rules use thickness *t*,
+an inside radius of at least *t*, straight reach of 4*t*, hole diameter of *t*, opening to free edge of
+2*t* and opening to bend tangent of 2.5*t* plus the actual inside radius. Supply a sheet profile for
+shop-specific limits. Straight reach uses projected outer vertices. Holes use inner wires on the planar
+face and the diameter check applies to round openings. Relief checks probe whether material continues
+past a fold end. They do not measure notch shape or verify tooling access.
+
+**2D cut inspection (beta).** `check.cut2d` is an alias for `check.laser`. Pass a sketch, flat drawing
+or solid. The operation picks the first nonempty layer among CUT, SECTION and VISIBLE. A solid defaults
+to the mid-plane of its thinnest bounding dimension, preferring Z for ties. Specify e.g. `plane=plane:z=1`
+to fix the section. A slice cannot prove a part has constant thickness.
+
+Look at `verdict`, `checks` and `findings`. Open paths, repeated segments, crossings and narrow gaps
+need attention. Repeated segments include reversed copies. Curves are sampled for path matching and
+gap estimates. `min_feature_mm` measures whole outline widths. `min_web_mm` includes contour spacing
+and sampled narrow necks detected by shrinking a concave outline. These tests can miss local details
+and partial overlaps. A metric of `null` means there was no matching measurement.
+
+The generic `cut2d:co2_60w_generic` profile assumes a 0.2 mm kerf. Alternative planning profiles use
+`cut2d:co2_60w_acrylic_3mm`, `cut2d:co2_60w_plywood_3mm`, `cut2d:co2_60w_mdf_3mm` or
+`cut2d:co2_60w_cardboard_2mm`. `est_time_s` is cut length divided by profile speed plus one pierce
+time per joined path. It excludes repositioning, acceleration and setup. Missing timing inputs give
+`null`. These example estimates are for planning. No cutting instructions are generated.

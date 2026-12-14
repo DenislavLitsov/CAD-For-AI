@@ -1,0 +1,14 @@
+{
+  "rules":"sheet.basic",
+  "version":"1.0.0",
+  "description":"Generic sheet checks relative to stock thickness.",
+  "source":"Dimension ratios shared by the bundled generic sheet profiles.",
+  "checks":[
+    {"id":"radius","op":"check.sheet","assert":"min_bend_radius_mm == None or round(min_bend_radius_mm,6) >= thickness_mm","sev":"fail","why":"inside radius at least stock thickness"},
+    {"id":"flange","op":"check.sheet","assert":"min_flange_mm == None or min_flange_mm >= 4 * thickness_mm","sev":"fail","why":"straight leg at least four thicknesses"},
+    {"id":"edge","op":"check.sheet","assert":"min_hole_to_edge_mm == None or min_hole_to_edge_mm >= 2 * thickness_mm","sev":"fail","why":"leave two thicknesses at the outer edge"},
+    {"id":"hole_to_bend","op":"check.sheet","assert":"min_hole_to_bend_mm == None or min_hole_to_bend_mm >= 2.5 * thickness_mm + min_bend_radius_mm","sev":"fail","why":"leave space beyond the bend tangent"},
+    {"id":"diameter","op":"check.sheet","assert":"min_hole_d_mm == None or min_hole_d_mm >= thickness_mm","sev":"fail","why":"hole at least as wide as stock thickness"},
+    {"id":"relief","op":"check.sheet","assert":"missing_reliefs == 0","sev":"fail","why":"relieve embedded folds"}
+  ]
+}
