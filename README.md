@@ -75,11 +75,10 @@ uv venv --python 3.14
 uv pip install -e ".[dev]"
 cadforai ops
 cadforai std.hole_spec size=M6 kind=tap
-cadforai asm.sweep asm=fixture:asm_hinge joint=hinge "range_deg=[0,90]"
+cadforai asm.bom asm=fixture:asm_hinge
 ```
 
-The hinge starts in contact. The sweep can report `incomplete` when it cannot rule out a collision between samples.
-See the [sliding carriage example](docs/domains/assemblies-and-calculators.md) for a positive clearance.
+See the [sliding carriage example](docs/domains/assemblies-and-calculators.md) to check clearance through motion.
 
 ## License
 

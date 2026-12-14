@@ -80,6 +80,9 @@ could hide a violation. This includes persistent contact between sliding faces. 
 the suspect pair separately. The reported `at_pose` keeps the full joint readings for replay. If several
 poses have zero gap, the sweep selects the one with the largest measured overlap.
 
+Try `cadforai asm.sweep asm=fixture:asm_hinge joint=hinge "range_deg=[0,90]"` to see an example of persistent
+contact. The CLI returns exit code 1 with an `incomplete` verdict even though the operation ran successfully.
+
 Pass `also=[{"op": "measure.bbox"}]` to record an additional result for each sampled pose. The sweep
 chooses the model and pose for the check. Adaptive sampling can add poses between the initial steps.
 
