@@ -1,0 +1,91 @@
+"""Use the installed command and its MCP stdio server to move and inspect one assembly per workspace."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import subprocess
+import sysconfig
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+pytestmark = pytest.mark.integration
+CLI = Path(sysconfig.get_path("scripts")) / ("cadforai.exe" if os.name == "nt" else "cadforai")
+
+
+async def _exercise(call: Callable[..., Awaitable[dict]]) -> None:
+    """Two 10 mm cubes start 12 mm apart centre to centre. Move one along x and check the gap and overlap."""
+    created = await call(
+        "asm.create",
+        parts={"base": "fixture:cube", "block": "fixture:cube"},
+        placements={"block": [[1, 0, 0, 12], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]},
+        joints=[{"name": "slide", "kind": "prismatic", "parent": "base", "child": "block", "axis": "+x"}],
+        materials={"base": "material:pla", "block": "material:petg"},
+    )
+    assert created["data"]["dof"] == 1
+    assembly = created["models"]["out"]
+    bill = await call("asm.bom", asm=assembly)
+    assert bill["data"]["total_mass_g"] == pytest.approx(2.51)
+    moved = await call("asm.pose", asm=assembly, pose={"slide": "3mm"})
+    ref = moved["models"]["out"]
+    measured = await call("measure.distance", a=f"{ref}::base/all", b=f"{ref}::block/all")
+    clearance = await call("asm.interference", asm=ref)
+    assert measured["data"]["distance_mm"] == clearance["data"]["min_gap_mm"] == 5
+    clash = await call("asm.interference", asm=assembly, pose={"slide": -4})
+    assert clash["data"]["max_overlap_mm3"] == 200
+    motion = await call("asm.sweep", asm=assembly, joint="slide", range_mm=[-1, 3], pairs=[["base", "block"]])
+    assert motion["data"]["min_gap_mm"] == 1
+    assert motion["data"]["at_pose"] == {"slide": -1}
+    hole = await call("std.hole_spec", size="M6", kind="tap")
+    assert hole["data"]["tap_drill_mm"] == 5
+
+
+def test_assembly_cli(ws: Any) -> None:
+    """Each call starts a new process and reopens models saved by earlier calls."""
+
+    async def call(op: str, **params: Any) -> dict:
+        run = await asyncio.to_thread(
+            subprocess.run,
+            [str(CLI), op, "--json", "-"],
+            cwd=ws.root,
+            input=json.dumps(params),
+            capture_output=True,
+            encoding="utf-8",
+            timeout=120,
+            check=False,
+        )
+        assert run.returncode == 0, (op, run.stdout, run.stderr)
+        env = json.loads(run.stdout)
+        assert env["ok"], env
+        return env
+
+    asyncio.run(_exercise(call))
+
+
+@pytest.mark.mcp
+def test_assembly_mcp_stdio(ws: Any) -> None:
+    """Use cad_call through a single live MCP server for all steps."""
+    pytest.importorskip("mcp")
+    import anyio
+    from mcp import ClientSession
+    from mcp.client.stdio import StdioServerParameters, stdio_client
+
+    server = StdioServerParameters(command=str(CLI), args=["serve", "mcp"], env=dict(os.environ), cwd=str(ws.root))
+
+    async def main() -> None:
+        async with stdio_client(server) as streams, ClientSession(*streams) as client:
+            await client.initialize()
+
+            async def call(op: str, **params: Any) -> dict:
+                reply = await client.call_tool("cad_call", {"op": op, "params": params, "wait_s": 120})
+                env = json.loads(reply.content[0].text)
+                assert env["ok"], env
+                return env
+
+            await _exercise(call)
+
+    anyio.run(main)
