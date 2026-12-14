@@ -120,9 +120,9 @@ def _volume_area(model: Any) -> tuple[float, float]:
     from OCP.GProp import GProp_GProps
 
     vol = GProp_GProps()
-    BRepGProp.VolumeProperties_s(model.solid(), vol)
+    BRepGProp.VolumeProperties_s(model.solid(), vol, 1e-8)
     area = GProp_GProps()
-    BRepGProp.SurfaceProperties_s(model.solid(), area)
+    BRepGProp.SurfaceProperties_s(model.solid(), area, 1e-8)
     return float(vol.Mass()), float(area.Mass())
 
 

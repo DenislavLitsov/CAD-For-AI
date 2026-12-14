@@ -254,7 +254,7 @@ def brep_stats(model: Model) -> dict[str, Any]:
     volume = None
     if solids:
         props = GProp_GProps()
-        BRepGProp.VolumeProperties_s(shape, props)
+        BRepGProp.VolumeProperties_s(shape, props, 1e-8)
         volume = float(props.Mass())
     valid = bool(BRepCheck_Analyzer(shape).IsValid())
     return {

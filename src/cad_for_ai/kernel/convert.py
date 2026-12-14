@@ -314,7 +314,7 @@ def deviation_report(exact: BrepModel, mesh: MeshModel, samples: int = 2000) -> 
     from OCP.GProp import GProp_GProps
 
     props = GProp_GProps()
-    BRepGProp.VolumeProperties_s(exact.solid(), props)
+    BRepGProp.VolumeProperties_s(exact.solid(), props, 1e-8)
     v_exact = float(props.Mass())
     v_mesh = float(mesh.manifold.volume())
     m64 = mesh.manifold.to_mesh64()

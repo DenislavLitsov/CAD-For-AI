@@ -221,7 +221,10 @@ def brep_props(shape: Any) -> VolumeProps:
     from OCP.GProp import GProp_GProps
 
     props = GProp_GProps()
-    BRepGProp.VolumeProperties_s(shape, props)
+    # Fixed quadrature can overestimate the volume of a trimmed spline by several percent.
+    # Use a tighter relative tolerance for inertia than volume alone needs. On a
+    # cylinder 1e-8 can split a repeated principal moment by almost 8e-8.
+    BRepGProp.VolumeProperties_s(shape, props, 1e-12)
     volume = float(props.Mass())
     if volume == 0.0:
         return VolumeProps(0.0, np.zeros(3), np.zeros((3, 3)))
@@ -238,7 +241,7 @@ def brep_area(shapes: Iterable[Any]) -> float:
     total = 0.0
     for s in shapes:
         props = GProp_GProps()
-        BRepGProp.SurfaceProperties_s(s, props)
+        BRepGProp.SurfaceProperties_s(s, props, 1e-8)
         total += float(props.Mass())
     return total
 
