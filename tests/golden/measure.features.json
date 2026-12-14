@@ -1,0 +1,131 @@
+{
+ "cadforai": 1,
+ "op": "measure.features",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:plate_holes"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.features@1.0.0",
+    "summary": "4 holes, 0 fillets, 0 chamfers, 0 pockets, 0 bosses, 0 ribs, 0 slots",
+    "data": {
+     "holes": {
+      "cols": [
+       "ref",
+       "d_mm",
+       "depth_mm",
+       "through",
+       "cbore",
+       "csk",
+       "thread_match"
+      ],
+      "rows": [
+       [
+        "hole.wall[0]",
+        5,
+        5,
+        true,
+        null,
+        null,
+        "M6"
+       ],
+       [
+        "hole.wall[1]",
+        5,
+        5,
+        true,
+        null,
+        null,
+        "M6"
+       ],
+       [
+        "hole.wall[2]",
+        5,
+        5,
+        true,
+        null,
+        null,
+        "M6"
+       ],
+       [
+        "hole.wall[3]",
+        5,
+        5,
+        true,
+        null,
+        null,
+        "M6"
+       ]
+      ]
+     },
+     "fillets": {
+      "cols": [
+       "ref",
+       "r_mm",
+       "convex"
+      ],
+      "rows": []
+     },
+     "chamfers": {
+      "cols": [
+       "ref",
+       "angle_deg",
+       "width_mm"
+      ],
+      "rows": []
+     },
+     "pockets": {
+      "cols": [
+       "refs",
+       "depth_mm",
+       "min_width_mm"
+      ],
+      "rows": []
+     },
+     "bosses": {
+      "cols": [
+       "ref",
+       "d_mm",
+       "h_mm"
+      ],
+      "rows": []
+     },
+     "ribs": {
+      "cols": [
+       "ref",
+       "thickness_mm",
+       "height_mm",
+       "length_mm"
+      ],
+      "rows": []
+     },
+     "slots": {
+      "cols": [
+       "ref",
+       "width_mm",
+       "length_mm"
+      ],
+      "rows": []
+     },
+     "counts": {
+      "holes": 4,
+      "fillets": 0,
+      "chamfers": 0,
+      "pockets": 0,
+      "bosses": 0,
+      "ribs": 0,
+      "slots": 0
+     }
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_mm": 0.002,
+     "abs_deg": 2
+    }
+   }
+  }
+ ]
+}

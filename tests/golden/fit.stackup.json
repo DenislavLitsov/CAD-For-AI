@@ -1,0 +1,91 @@
+{
+ "cadforai": 1,
+ "op": "fit.stackup",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "chain": [
+     {
+      "nominal_mm": 10,
+      "plus_mm": 0.1,
+      "minus_mm": 0.1
+     },
+     {
+      "nominal_mm": 20,
+      "plus_mm": 0.2,
+      "minus_mm": 0.2
+     }
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "fit.stackup@1.0.0",
+    "summary": "rss stack 30 mm, 29.77639 to 30.22361 mm",
+    "data": {
+     "nominal_mm": 30,
+     "min_mm": 29.776,
+     "max_mm": 30.224,
+     "range_mm": 0.447,
+     "std_mm": 0.075,
+     "contributions": {
+      "cols": [
+       "name",
+       "pct"
+      ],
+      "rows": [
+       [
+        "1",
+        20
+       ],
+       [
+        "2",
+        80
+       ]
+      ]
+     }
+    },
+    "method": "analytic"
+   }
+  },
+  {
+   "params": {
+    "chain": [
+     {
+      "nominal_mm": 10,
+      "plus_mm": 0.1,
+      "minus_mm": 0.1
+     }
+    ],
+    "method": "mc"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "fit.stackup@1.0.0",
+    "summary": "mc stack 10 mm, 9.899016 to 10.10013 mm",
+    "data": {
+     "nominal_mm": 10,
+     "min_mm": 9.899,
+     "max_mm": 10.1,
+     "range_mm": 0.201,
+     "std_mm": 0.033,
+     "contributions": {
+      "cols": [
+       "name",
+       "pct"
+      ],
+      "rows": [
+       [
+        "1",
+        100
+       ]
+      ]
+     },
+     "p00135_mm": 9.899,
+     "p99865_mm": 10.1
+    },
+    "method": "sampled"
+   }
+  }
+ ]
+}

@@ -1,0 +1,73 @@
+{
+ "cadforai": 1,
+ "op": "check.laser",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "target": "fixture:box:x_mm=50,y_mm=50,z_mm=3"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "check.laser@1.0.0",
+    "summary": "200 mm cut, 1 pierces, 0 open, 0 duplicates, 0 issues",
+    "verdict": "pass",
+    "data": {
+     "open_contours": 0,
+     "duplicate_segments": 0,
+     "intersections": 0,
+     "min_feature_mm": 50,
+     "min_web_mm": null,
+     "min_hole_d_mm": null,
+     "kerf_mm": 0.2,
+     "cut_length_mm": 200,
+     "pierces": 1,
+     "est_time_s": 20.3
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "laser.open_contours",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "laser.duplicate_segments",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "laser.intersections",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "laser.min_feature_mm",
+       "pass",
+       50,
+       0.5,
+       49.5
+      ]
+     ]
+    },
+    "method": "estimate",
+    "accuracy": {
+     "abs_mm": 0.002
+    }
+   }
+  }
+ ]
+}

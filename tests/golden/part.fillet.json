@@ -1,0 +1,32 @@
+{
+ "cadforai": 1,
+ "op": "part.fillet",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box:kernel=brep",
+    "edges": "all",
+    "radius_mm": 1
+   },
+   "envelope": {
+    "ok": true,
+    "op": "part.fillet@1.0.0",
+    "summary": "volume_mm3 5949.83, edges_filleted 12, max_radius_mm 4.992",
+    "data": {
+     "volume_mm3": 5949.83,
+     "edges_filleted": 12,
+     "max_radius_mm": 4.992
+    },
+    "models": {
+     "out": "box@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06,
+     "abs_mm": 0.01
+    }
+   }
+  }
+ ]
+}

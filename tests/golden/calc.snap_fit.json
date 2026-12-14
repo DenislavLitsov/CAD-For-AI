@@ -1,0 +1,55 @@
+{
+ "cadforai": 1,
+ "op": "calc.snap_fit",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "length_mm": 10,
+    "thickness_mm": 1,
+    "width_mm": 5,
+    "strain_limit_pct": 2,
+    "e_mpa": 2000
+   },
+   "envelope": {
+    "ok": true,
+    "op": "calc.snap_fit@1.0.0",
+    "summary": "PASS calc.strain_pct 2 pct, calc.mating_possible True",
+    "verdict": "pass",
+    "data": {
+     "allowed_deflection_mm": 1.34,
+     "strain_pct": 2,
+     "deflection_force_n": 3.33,
+     "mating_force_n": 3.54,
+     "separation_force_n": null
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "calc.strain_pct",
+       "pass",
+       2,
+       2,
+       0
+      ],
+      [
+       "calc.mating_possible",
+       "pass",
+       true,
+       true,
+       null
+      ]
+     ]
+    },
+    "method": "estimate"
+   }
+  }
+ ]
+}

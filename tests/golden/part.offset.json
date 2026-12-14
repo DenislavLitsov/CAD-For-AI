@@ -1,0 +1,28 @@
+{
+ "cadforai": 1,
+ "op": "part.offset",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box:kernel=brep",
+    "distance_mm": -1
+   },
+   "envelope": {
+    "ok": true,
+    "op": "part.offset@1.0.0",
+    "summary": "volume_mm3 4032",
+    "data": {
+     "volume_mm3": 4032
+    },
+    "models": {
+     "out": "box@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,29 @@
+{
+ "cadforai": 1,
+ "op": "mesh.revolve",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "profile": "fixture:mesh_profile:x_mm=10,y_mm=5,u0_mm=10,plane=xz",
+    "segments": 100
+   },
+   "envelope": {
+    "ok": true,
+    "op": "mesh.revolve@1.0.0",
+    "summary": "volume_mm3 4709.29, tris 800",
+    "data": {
+     "volume_mm3": 4709.29,
+     "tris": 800
+    },
+    "models": {
+     "out": "revolve1@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_mm": 0.019868792685368
+    }
+   }
+  }
+ ]
+}

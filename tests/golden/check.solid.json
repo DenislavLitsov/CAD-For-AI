@@ -1,0 +1,197 @@
+{
+ "cadforai": 1,
+ "op": "check.solid",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "check.solid@1.0.0",
+    "summary": "PASS bodies 1; valid",
+    "verdict": "pass",
+    "data": {
+     "valid": true,
+     "watertight": true,
+     "manifold": true,
+     "bodies": 1,
+     "open_edges": 0,
+     "nonmanifold_edges": 0,
+     "duplicate_tris": 0,
+     "degenerate_tris": 0,
+     "slivers": 0,
+     "self_intersections": 0
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "solid.valid",
+       "pass",
+       true,
+       true,
+       null
+      ],
+      [
+       "solid.bodies",
+       "pass",
+       1,
+       1,
+       0
+      ],
+      [
+       "solid.open_edges",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "solid.nonmanifold_edges",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "solid.duplicate_tris",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "solid.self_intersections",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "solid.slivers",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "solid.degenerate_tris",
+       "pass",
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09,
+     "abs_mm": 0.01
+    }
+   }
+  },
+  {
+   "params": {
+    "model": "fixture:two_boxes"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "check.solid@1.0.0",
+    "summary": "PASS bodies 2; valid",
+    "verdict": "pass",
+    "data": {
+     "valid": true,
+     "watertight": true,
+     "manifold": true,
+     "bodies": 2,
+     "open_edges": 0,
+     "nonmanifold_edges": 0,
+     "duplicate_tris": 0,
+     "degenerate_tris": 0,
+     "slivers": 0,
+     "self_intersections": 0
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "solid.valid",
+       "pass",
+       true,
+       true,
+       null
+      ],
+      [
+       "solid.bodies",
+       "pass",
+       2,
+       1,
+       1
+      ],
+      [
+       "solid.open_edges",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "solid.nonmanifold_edges",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "solid.duplicate_tris",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "solid.self_intersections",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "solid.slivers",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "solid.degenerate_tris",
+       "pass",
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09,
+     "abs_mm": 0.01
+    }
+   }
+  }
+ ]
+}

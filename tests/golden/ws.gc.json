@@ -1,0 +1,24 @@
+{
+ "cadforai": 1,
+ "op": "ws.gc",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "keep_versions": 5
+   },
+   "envelope": {
+    "ok": true,
+    "op": "ws.gc@1.0.0",
+    "summary": "freed 0.000 MB: 0 objects, 0 versions, 0 cache entries",
+    "data": {
+     "freed_mb": 0,
+     "objects_removed": 0,
+     "versions_removed": 0,
+     "cache_entries_evicted": 0
+    },
+    "method": "workspace"
+   }
+  }
+ ]
+}

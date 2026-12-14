@@ -1,0 +1,45 @@
+{
+ "cadforai": 1,
+ "op": "measure.thickness",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:tube",
+    "limit_mm": 2.5,
+    "samples": 4000
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.thickness@1.0.0",
+    "summary": "min wall 1.998 mm at tube.outer, median 1.998 mm; 1 spot below 2.5 mm (ray, 4000 samples)",
+    "data": {
+     "min_mm": 1.998,
+     "p05_mm": 1.998,
+     "median_mm": 1.998,
+     "max_mm": 20,
+     "thin_area_mm2": 2262.051,
+     "spots": {
+      "n": 1,
+      "top": [
+       {
+        "at": [
+         2.69,
+         9.63,
+         7.72
+        ],
+        "thickness_mm": 1.998,
+        "area_mm2": 2262.051,
+        "ref": "tube.outer"
+       }
+      ]
+     }
+    },
+    "method": "sampled",
+    "accuracy": {
+     "abs_mm": 0.001
+    }
+   }
+  }
+ ]
+}

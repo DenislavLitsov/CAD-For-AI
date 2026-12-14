@@ -1,0 +1,34 @@
+{
+ "cadforai": 1,
+ "op": "part.pattern",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:plate_holes:kernel=brep,n=1,d_mm=2",
+    "tool": "fixture:cylinder:kernel=brep,r_mm=2.5,h_mm=5",
+    "linear": {
+     "n": 2,
+     "step_mm": 7,
+     "dir": "+y"
+    }
+   },
+   "envelope": {
+    "ok": true,
+    "op": "part.pattern@1.0.0",
+    "summary": "copies 2, volume_mm3 1803.65",
+    "data": {
+     "copies": 2,
+     "volume_mm3": 1803.65
+    },
+    "models": {
+     "out": "plate_holes@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    }
+   }
+  }
+ ]
+}

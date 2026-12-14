@@ -1,0 +1,37 @@
+{
+ "cadforai": 1,
+ "op": "measure.stability",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box:x_mm=20,y_mm=20,z_mm=30"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.stability@1.0.0",
+    "summary": "stable: tips at 33.69 deg over (10, 0, 0) mm, CoM height 15 mm",
+    "data": {
+     "stable": true,
+     "tip_angle_deg": 33.69,
+     "tip_edge_mm": [
+      10,
+      0,
+      0
+     ],
+     "com_mm": [
+      0,
+      0,
+      15
+     ],
+     "com_height_mm": 15,
+     "support_area_mm2": 400
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  }
+ ]
+}

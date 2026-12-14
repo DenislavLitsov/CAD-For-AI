@@ -1,0 +1,48 @@
+{
+ "cadforai": 1,
+ "op": "print.zones",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:neck",
+    "source": "tags",
+    "tags": [
+     "neck.wall"
+    ],
+    "reach_mm": 2,
+    "grow_mm": 0
+   },
+   "envelope": {
+    "ok": true,
+    "op": "print.zones@1.0.0",
+    "summary": "1 zone: neck_wall 706.7 mm3",
+    "data": {
+     "zones": {
+      "cols": [
+       "name",
+       "role",
+       "direction_deg",
+       "volume_mm3"
+      ],
+      "rows": [
+       [
+        "neck_wall",
+        "solid",
+        null,
+        706.73
+       ]
+      ]
+     }
+    },
+    "models": {
+     "zone_neck_wall": "neck-zone_neck_wall@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_mm": 0.15
+    }
+   }
+  }
+ ]
+}

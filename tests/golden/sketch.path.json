@@ -1,0 +1,30 @@
+{
+ "cadforai": 1,
+ "op": "sketch.path",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "d": "M0 0 H60 V40 H0 Z"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "sketch.path@1.0.0",
+    "summary": "area_mm2 2400, perimeter_mm 200, loops 1",
+    "data": {
+     "area_mm2": 2400,
+     "perimeter_mm": 200,
+     "loops": 1,
+     "open_ends": 0
+    },
+    "models": {
+     "out": "path1@v1"
+    },
+    "method": "analytic",
+    "accuracy": {
+     "abs_mm": 1e-09
+    }
+   }
+  }
+ ]
+}

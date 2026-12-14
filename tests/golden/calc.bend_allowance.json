@@ -1,0 +1,29 @@
+{
+ "cadforai": 1,
+ "op": "calc.bend_allowance",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "thickness_mm": 1,
+    "radius_mm": 1,
+    "k_factor": 0.33,
+    "angle_deg": 90
+   },
+   "envelope": {
+    "ok": true,
+    "op": "calc.bend_allowance@1.0.0",
+    "summary": "allowance_mm 2.089, deduction_mm 1.911, outside_setback_mm 2",
+    "data": {
+     "allowance_mm": 2.089,
+     "deduction_mm": 1.911,
+     "outside_setback_mm": 2
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 1e-10
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,30 @@
+{
+ "cadforai": 1,
+ "op": "std.nut",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "kernel": "mesh"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.nut@1.0.0",
+    "summary": "ISO4032 M6 hex nut, 10 mm across flats, steel 2.38 g",
+    "data": {
+     "s_mm": 10,
+     "m_mm": 5.2,
+     "e_mm": 11.05,
+     "mass_g": 2.382
+    },
+    "models": {
+     "out": "nut1@v1"
+    },
+    "method": "tess",
+    "accuracy": {
+     "abs_mm": 0.01
+    }
+   }
+  }
+ ]
+}

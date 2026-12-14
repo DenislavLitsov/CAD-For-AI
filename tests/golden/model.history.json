@@ -1,0 +1,18 @@
+{
+ "cadforai": 1,
+ "op": "model.history",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "model.history@1.0.0",
+    "summary": "fixture:cube has no stored versions",
+    "data": {}
+   }
+  }
+ ]
+}

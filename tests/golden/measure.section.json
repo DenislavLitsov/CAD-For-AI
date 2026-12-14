@@ -1,0 +1,44 @@
+{
+ "cadforai": 1,
+ "op": "measure.section",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box:x_mm=20,y_mm=10,z_mm=30",
+    "plane": "plane:z=15"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.section@1.0.0",
+    "summary": "section 200 mm2 in 1 region, ixx 1666.67, iyy 6666.67 mm4",
+    "data": {
+     "area_mm2": 200,
+     "perimeter_mm": 60,
+     "regions": 1,
+     "holes": 0,
+     "centroid_mm": [
+      0,
+      0,
+      15
+     ],
+     "ixx_mm4": 1666.67,
+     "iyy_mm4": 6666.67,
+     "ixy_mm4": 0,
+     "i1_mm4": 1666.67,
+     "i2_mm4": 6666.67,
+     "j_mm4": 8333.33,
+     "min_width_mm": 10
+    },
+    "models": {
+     "section": "box-section@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09,
+     "abs_mm4": 8.333333333333334e-06
+    }
+   }
+  }
+ ]
+}

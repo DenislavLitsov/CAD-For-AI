@@ -1,0 +1,34 @@
+{
+ "cadforai": 1,
+ "op": "mesh.pattern",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube",
+    "linear": {
+     "n": 3,
+     "step_mm": 15,
+     "dir": "+x"
+    }
+   },
+   "envelope": {
+    "ok": true,
+    "op": "mesh.pattern@1.0.0",
+    "summary": "copies 3, volume_mm3 3000, bodies 3",
+    "data": {
+     "copies": 3,
+     "volume_mm3": 3000,
+     "bodies": 3
+    },
+    "models": {
+     "out": "cube@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  }
+ ]
+}

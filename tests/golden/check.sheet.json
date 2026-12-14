@@ -1,0 +1,64 @@
+{
+ "cadforai": 1,
+ "op": "check.sheet",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:part_sheet_l"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "check.sheet@1.0.0",
+    "summary": "2 mm sheet, bends 1, missing reliefs 0, failed limits 0",
+    "verdict": "pass",
+    "data": {
+     "thickness_mm": 2,
+     "bends": 1,
+     "min_bend_radius_mm": 2,
+     "min_flange_mm": 16,
+     "min_hole_to_bend_mm": null,
+     "min_hole_to_edge_mm": null,
+     "min_hole_d_mm": null,
+     "missing_reliefs": 0
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "sheet.missing_reliefs",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "sheet.min_bend_radius_mm",
+       "pass",
+       2,
+       2,
+       0
+      ],
+      [
+       "sheet.min_flange_mm",
+       "pass",
+       16,
+       8,
+       8
+      ]
+     ]
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "abs_mm": 1e-06
+    }
+   }
+  }
+ ]
+}

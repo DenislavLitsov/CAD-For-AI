@@ -1,0 +1,22 @@
+{
+ "cadforai": 1,
+ "op": "ws.info",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {},
+   "envelope": {
+    "ok": true,
+    "op": "ws.info@1.0.0",
+    "summary": "workspace: 0 models, 0 versions, 0 jobs running",
+    "data": {
+     "default": false,
+     "models": 0,
+     "versions": 0,
+     "jobs_running": 0
+    },
+    "method": "workspace"
+   }
+  }
+ ]
+}

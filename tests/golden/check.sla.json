@@ -1,0 +1,115 @@
+{
+ "cadforai": 1,
+ "op": "check.sla",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:hollow_sphere"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "check.sla@1.0.0",
+    "summary": "FAIL islands 0; trapped 2136 mm3; drain holes 0; wall 2 mm; peel 113.3 mm2",
+    "verdict": "fail",
+    "data": {
+     "islands": 0,
+     "cups": 0,
+     "trapped_volume_mm3": 2140,
+     "drain_holes": 0,
+     "min_wall_mm": 1.996,
+     "peel_area_max_mm2": 113.317
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "sla.islands",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "sla.trapped_volume_mm3",
+       "fail",
+       2140,
+       0,
+       -2140
+      ],
+      [
+       "sla.cups",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "sla.drain_holes",
+       "warn",
+       0,
+       2,
+       -2
+      ],
+      [
+       "sla.min_wall_mm",
+       "pass",
+       1.996,
+       0.5,
+       1.496
+      ]
+     ]
+    },
+    "findings": {
+     "n": 1,
+     "top": [
+      {
+       "code": "SLA_TRAPPED",
+       "sev": "fail",
+       "at": [
+        0,
+        0,
+        10
+       ],
+       "extent": [
+        0,
+        0,
+        10,
+        0,
+        0,
+        10
+       ],
+       "size": 2136.25,
+       "z_mm": [
+        10,
+        10
+       ],
+       "ref": "hollow_sphere.inner",
+       "hint": "trapped resin: add two drain holes or print it solid"
+      }
+     ]
+    },
+    "method": "voxel",
+    "accuracy": {
+     "voxel_mm": 0.25,
+     "abs_mm": 0.125,
+     "min_wall_mm": 0.001,
+     "abs_mm2": 0.01,
+     "trapped_volume_mm3": 151
+    },
+    "warn": [
+     {
+      "code": "W_CHECK_DEFAULT_PRINTER",
+      "msg": "the default printer printer:fdm_generic_0.4 is a fdm printer; check.sla used printer:sla_generic_msla"
+     }
+    ]
+   }
+  }
+ ]
+}

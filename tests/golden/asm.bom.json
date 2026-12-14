@@ -1,0 +1,52 @@
+{
+ "cadforai": 1,
+ "op": "asm.bom",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "asm": "fixture:asm_hinge"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "asm.bom@1.0.0",
+    "summary": "2 parts, total mass 27.968 g",
+    "data": {
+     "rows": {
+      "cols": [
+       "part",
+       "qty",
+       "kind",
+       "mass_g",
+       "material",
+       "spec"
+      ],
+      "rows": [
+       [
+        "base",
+        1,
+        "mesh",
+        19.84,
+        "material:pla",
+        null
+       ],
+       [
+        "lid",
+        1,
+        "mesh",
+        8.128,
+        "material:petg",
+        null
+       ]
+      ]
+     },
+     "total_mass_g": 27.968
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  }
+ ]
+}

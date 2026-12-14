@@ -1,0 +1,28 @@
+{
+ "cadforai": 1,
+ "op": "measure.capacity",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:tube",
+    "up": "+z"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.capacity@1.0.0",
+    "summary": "holds no liquid filled along up (no basin wider than about 0.999 mm)",
+    "data": {
+     "capacity_ml": 0,
+     "cavity_mm3": 0,
+     "fill_height_mm": 0,
+     "spill_at_mm": null
+    },
+    "method": "voxel",
+    "accuracy": {
+     "abs_mm": 0.5
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,58 @@
+{
+ "cadforai": 1,
+ "op": "part.primitive",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "shape": "box",
+    "size_mm": [
+     10,
+     20,
+     30
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "part.primitive@1.0.0",
+    "summary": "volume_mm3 6000, area_mm2 2200, faces 6",
+    "data": {
+     "volume_mm3": 6000,
+     "area_mm2": 2200,
+     "faces": 6
+    },
+    "models": {
+     "out": "primitive1@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    }
+   }
+  },
+  {
+   "params": {
+    "shape": "cylinder",
+    "r_mm": 5,
+    "h_mm": 20
+   },
+   "envelope": {
+    "ok": true,
+    "op": "part.primitive@1.0.0",
+    "summary": "volume_mm3 1570.8, area_mm2 785.398, faces 3",
+    "data": {
+     "volume_mm3": 1570.8,
+     "area_mm2": 785.398,
+     "faces": 3
+    },
+    "models": {
+     "out": "primitive1@v2"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    }
+   }
+  }
+ ]
+}

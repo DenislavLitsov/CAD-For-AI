@@ -1,0 +1,58 @@
+{
+ "cadforai": 1,
+ "op": "meta.units",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "value": "0.25 in"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "meta.units@1.0.0",
+    "summary": "0.25 in = 6.35 mm (length)",
+    "data": {
+     "value": 6.35,
+     "value_text": "6.35",
+     "unit": "mm",
+     "canonical_value": 6.35,
+     "canonical_unit": "mm",
+     "dimension": "length"
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 1e-12
+    }
+   }
+  },
+  {
+   "params": {
+    "value": "torque"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "meta.units@1.0.0",
+    "summary": "torque (internal nmm): N*mm Nmm N*m Nm lbf*in",
+    "data": {
+     "canonical_unit": "nmm",
+     "dimension": "torque",
+     "units": {
+      "cols": [
+       "dimension",
+       "unit",
+       "spellings"
+      ],
+      "rows": [
+       [
+        "torque",
+        "nmm",
+        "N*mm Nmm N*m Nm lbf*in"
+       ]
+      ]
+     }
+    },
+    "method": "units table"
+   }
+  }
+ ]
+}

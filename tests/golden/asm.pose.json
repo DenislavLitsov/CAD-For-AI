@@ -1,0 +1,65 @@
+{
+ "cadforai": 1,
+ "op": "asm.pose",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "asm": "fixture:asm_hinge",
+    "pose": {
+     "hinge": "90deg"
+    }
+   },
+   "envelope": {
+    "ok": true,
+    "op": "asm.pose@1.0.0",
+    "summary": "2 parts placed",
+    "data": {
+     "transforms": {
+      "cols": [
+       "part",
+       "translation_mm",
+       "rotation_deg"
+      ],
+      "rows": [
+       [
+        "base",
+        [
+         0,
+         0,
+         0
+        ],
+        [
+         0,
+         0,
+         0
+        ]
+       ],
+       [
+        "lid",
+        [
+         -20,
+         0,
+         30
+        ],
+        [
+         0,
+         -90,
+         0
+        ]
+       ]
+      ]
+     }
+    },
+    "models": {
+     "out": "pose1@v1"
+    },
+    "method": "analytic",
+    "accuracy": {
+     "abs_mm": 1e-09,
+     "abs_deg": 1e-09
+    }
+   }
+  }
+ ]
+}

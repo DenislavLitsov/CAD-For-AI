@@ -1,0 +1,32 @@
+{
+ "cadforai": 1,
+ "op": "model.intent",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:two_boxes",
+    "kind": "clearance",
+    "targets": [
+     "box_a.top",
+     "box_b.top"
+    ],
+    "params": {
+     "min_gap_mm": 0.3
+    }
+   },
+   "envelope": {
+    "ok": true,
+    "op": "model.intent@1.0.0",
+    "summary": "intent clearance_1 (clearance on box_a.top, box_b.top); 1 intents",
+    "data": {
+     "intent_id": "clearance_1",
+     "intents": 1
+    },
+    "models": {
+     "out": "two_boxes@v1"
+    }
+   }
+  }
+ ]
+}

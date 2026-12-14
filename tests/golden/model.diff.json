@@ -1,0 +1,76 @@
+{
+ "cadforai": 1,
+ "op": "model.diff",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "a": "fixture:box",
+    "b": "fixture:box:x_mm=12"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "model.diff@1.0.0",
+    "summary": "faces: 2 moved, 4 changed, 0 added, 0 removed, 0 unchanged; volume +1200.000 mm3; largest move 1.000 mm (box.side[+x])",
+    "data": {
+     "d_volume_mm3": 1200,
+     "d_area_mm2": 200,
+     "d_bbox_mm": [
+      2,
+      0,
+      0
+     ],
+     "faces_added": [],
+     "faces_removed": [],
+     "faces_moved": {
+      "cols": [
+       "ref",
+       "d_mm"
+      ],
+      "rows": [
+       [
+        "box.side[+x]",
+        1
+       ],
+       [
+        "box.side[-x]",
+        1
+       ]
+      ]
+     },
+     "faces_changed": {
+      "cols": [
+       "ref",
+       "d_area_mm2"
+      ],
+      "rows": [
+       [
+        "box.side[+y]",
+        60
+       ],
+       [
+        "box.side[-y]",
+        60
+       ],
+       [
+        "box.bottom",
+        40
+       ],
+       [
+        "box.top",
+        40
+       ]
+      ]
+     },
+     "unchanged": 0
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_mm": 3.8e-05,
+     "abs_mm3": 5.5e-05,
+     "abs_mm2": 1.5e-06
+    }
+   }
+  }
+ ]
+}

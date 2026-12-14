@@ -1,0 +1,32 @@
+{
+ "cadforai": 1,
+ "op": "part.split",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box:kernel=brep",
+    "plane": "plane:z=10"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "part.split@1.0.0",
+    "summary": "above 4000 mm3, below 2000 mm3",
+    "data": {
+     "volumes_mm3": {
+      "above": 4000,
+      "below": 2000
+     }
+    },
+    "models": {
+     "above": "box-above@v1",
+     "below": "box-below@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    }
+   }
+  }
+ ]
+}

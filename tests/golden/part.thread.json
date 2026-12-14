@@ -1,0 +1,31 @@
+{
+ "cadforai": 1,
+ "op": "part.thread",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:plate_holes:kernel=brep,n=1,d_mm=5",
+    "face": "hole.wall[0]",
+    "spec": "M6x1"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "part.thread@1.0.0",
+    "summary": "d_mm 6, pitch_mm 1, length_mm 5",
+    "data": {
+     "d_mm": 6,
+     "pitch_mm": 1,
+     "length_mm": 5
+    },
+    "models": {
+     "out": "plate_holes@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    }
+   }
+  }
+ ]
+}

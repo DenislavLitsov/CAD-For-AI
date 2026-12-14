@@ -1,0 +1,79 @@
+{
+ "cadforai": 1,
+ "op": "gcode.twin",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "toolpath": "fixture:gcode_joint:gap_mm=0.5",
+    "model": "fixture:two_boxes:gap_mm=0.5"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "gcode.twin@1.0.0",
+    "summary": "offset 0.000 mm, walls 0.000 mm, fill 1.008, no zones, gap 0.500 mm, no no_seam faces (no intents)",
+    "verdict": "pass",
+    "data": {
+     "registration_mm": 0,
+     "wall_residual_mm": 0,
+     "extruded_vs_model_min_ratio": 1.0081,
+     "zones": {
+      "cols": [
+       "zone",
+       "fill_min_ratio",
+       "along_min_ratio",
+       "bare_spot_max_mm",
+       "layers"
+      ],
+      "rows": []
+     },
+     "min_bead_gap_mm": 0.5,
+     "seams_on_tagged_faces": 0
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "gcode.wall_residual_mm",
+       "pass",
+       0,
+       0.05,
+       0.05
+      ],
+      [
+       "gcode.extruded_vs_model_min_ratio",
+       "pass",
+       1.0081,
+       0.95,
+       0.0581
+      ],
+      [
+       "gcode.min_bead_gap_mm",
+       "pass",
+       0.5,
+       0.25,
+       0.25
+      ]
+     ]
+    },
+    "method": "toolpath",
+    "accuracy": {
+     "abs_mm": 0.005,
+     "abs_ratio": 0.001
+    },
+    "warn": [
+     {
+      "code": "W_NO_INTENTS",
+      "msg": "the model has no solid_zone intents: no zones measured (pass zones= to name some)"
+     }
+    ]
+   }
+  }
+ ]
+}

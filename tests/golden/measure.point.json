@@ -1,0 +1,67 @@
+{
+ "cadforai": 1,
+ "op": "measure.point",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube",
+    "at_mm": [
+     0,
+     0,
+     20
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.point@1.0.0",
+    "summary": "outside, 10 mm from cube.top",
+    "data": {
+     "inside": false,
+     "distance_mm": 10,
+     "nearest_mm": [
+      0,
+      0,
+      10
+     ],
+     "ref": "cube.top"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09,
+     "abs_mm": 1e-09
+    }
+   }
+  },
+  {
+   "params": {
+    "model": "fixture:cube",
+    "at_mm": [
+     1,
+     2,
+     3
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.point@1.0.0",
+    "summary": "inside, 3 mm from cube.bottom",
+    "data": {
+     "inside": true,
+     "distance_mm": 3,
+     "nearest_mm": [
+      1,
+      2,
+      0
+     ],
+     "ref": "cube.bottom"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09,
+     "abs_mm": 1e-09
+    }
+   }
+  }
+ ]
+}

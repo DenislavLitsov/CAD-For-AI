@@ -1,0 +1,47 @@
+{
+ "cadforai": 1,
+ "op": "measure.area",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "target": "fixture:cube"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.area@1.0.0",
+    "summary": "area 600 mm2",
+    "data": {
+     "area_mm2": 600
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  },
+  {
+   "params": {
+    "target": "fixture:box",
+    "projected": [
+     0,
+     0,
+     1
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.area@1.0.0",
+    "summary": "area 2200 mm2, projected along +z 200 mm2",
+    "data": {
+     "area_mm2": 2200,
+     "projected_area_mm2": 200
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  }
+ ]
+}

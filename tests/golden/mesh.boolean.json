@@ -1,0 +1,31 @@
+{
+ "cadforai": 1,
+ "op": "mesh.boolean",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "a": "fixture:cube",
+    "b": "fixture:cylinder:r_mm=3,h_mm=20,segments=64",
+    "op": "cut"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "mesh.boolean@1.0.0",
+    "summary": "volume_mm3 717.71, bodies 1, slivers_removed 0",
+    "data": {
+     "volume_mm3": 717.71,
+     "bodies": 1,
+     "slivers_removed": 0
+    },
+    "models": {
+     "out": "boolean1@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,69 @@
+{
+ "cadforai": 1,
+ "op": "measure.volume",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.volume@1.0.0",
+    "summary": "volume 1000 mm3",
+    "data": {
+     "volume_mm3": 1000,
+     "bodies": {
+      "cols": [
+       "id",
+       "volume_mm3"
+      ],
+      "rows": [
+       [
+        0,
+        1000
+       ]
+      ]
+     }
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  },
+  {
+   "params": {
+    "model": "fixture:two_boxes"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.volume@1.0.0",
+    "summary": "volume 2000 mm3 in 2 bodies",
+    "data": {
+     "volume_mm3": 2000,
+     "bodies": {
+      "cols": [
+       "id",
+       "volume_mm3"
+      ],
+      "rows": [
+       [
+        0,
+        1000
+       ],
+       [
+        1,
+        1000
+       ]
+      ]
+     }
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  }
+ ]
+}

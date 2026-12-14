@@ -1,0 +1,62 @@
+{
+ "cadforai": 1,
+ "op": "print.pip_swivel",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "at_mm": [
+     0,
+     0,
+     0
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "print.pip_swivel@1.0.0",
+    "summary": "swivel pip_swivel1: neck r 2.50 mm, ring r 5.95 x 11.95 mm, gap 0.35 mm, stop +-30 deg",
+    "data": {
+     "neck_r_mm": 2.5,
+     "ring_gap_mm": 0.35,
+     "stop_deg": 30,
+     "ring_r_mm": 5.95,
+     "ring_h_mm": 11.95,
+     "joint": {
+      "name": "pip_swivel1",
+      "kind": "revolute",
+      "parent": "a",
+      "child": "b",
+      "origin_mm": [
+       0,
+       0,
+       0
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "range_deg": [
+       -30,
+       30
+      ],
+      "home_deg": 0
+     }
+    },
+    "models": {
+     "out": "pip_swivel1@v1",
+     "add_a": "pip_swivel1-add_a@v1",
+     "cut_a": "pip_swivel1-cut_a@v1",
+     "add_b": "pip_swivel1-add_b@v1",
+     "cut_b": "pip_swivel1-cut_b@v1",
+     "zone": "pip_swivel1-zone@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_mm": 1e-06,
+     "abs_deg": 0.01
+    }
+   }
+  }
+ ]
+}

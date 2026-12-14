@@ -1,0 +1,59 @@
+{
+ "cadforai": 1,
+ "op": "gcode.fill",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "toolpath": "fixture:gcode_box",
+    "model": "fixture:box:x_mm=20,y_mm=20,z_mm=2"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "gcode.fill@1.0.0",
+    "summary": "min ratio 1.013 over 9 judged layers (10 in all); 0 under 0.95",
+    "verdict": "pass",
+    "data": {
+     "layers_compared": 10,
+     "min_ratio": 1.0131,
+     "low_layers": {
+      "cols": [
+       "z_mm",
+       "extruded_mm3",
+       "expected_mm3",
+       "ratio",
+       "reason"
+      ],
+      "rows": []
+     }
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "gcode.min_ratio",
+       "pass",
+       1.0131,
+       0.95,
+       0.0631
+      ]
+     ]
+    },
+    "files": {
+     "per_layer": ".cadforai/out/r-<id>-per_layer.csv"
+    },
+    "method": "toolpath",
+    "accuracy": {
+     "rel": 0.0001,
+     "abs_ratio": 0.001
+    }
+   }
+  }
+ ]
+}

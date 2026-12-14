@@ -1,0 +1,47 @@
+{
+ "cadforai": 1,
+ "op": "draw.dims",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "target": "fixture:flat_square",
+    "style": "overall"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "draw.dims@1.0.0",
+    "summary": "2 dimension(s): 1 width, 1 height",
+    "data": {
+     "dims": [
+      {
+       "kind": "width",
+       "value_mm": 50,
+       "at_mm": [
+        25,
+        -5
+       ],
+       "ref": "CUT"
+      },
+      {
+       "kind": "height",
+       "value_mm": 50,
+       "at_mm": [
+        -5,
+        25
+       ],
+       "ref": "CUT"
+      }
+     ]
+    },
+    "models": {
+     "out": "dims1@v1"
+    },
+    "method": "analytic",
+    "accuracy": {
+     "abs_mm": 1e-06
+    }
+   }
+  }
+ ]
+}

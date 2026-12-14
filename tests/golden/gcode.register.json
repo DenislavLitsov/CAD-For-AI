@@ -1,0 +1,77 @@
+{
+ "cadforai": 1,
+ "op": "gcode.register",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "toolpath": "fixture:gcode_box:shift_x_mm=-2",
+    "model": "fixture:box:x_mm=20,y_mm=20,z_mm=2"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "gcode.register@1.0.0",
+    "summary": "offset (-2.000, 0.000) mm, turn 0.00 deg from the recorded placement; walls 0.000 mm",
+    "verdict": "pass",
+    "data": {
+     "offset_mm": [
+      -2,
+      0
+     ],
+     "rotation_deg": 0,
+     "residual_mm": 0,
+     "transform": [
+      [
+       1,
+       0,
+       0,
+       -108
+      ],
+      [
+       0,
+       1,
+       0,
+       -110
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ],
+     "reference": "plate_transform"
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "gcode.residual_mm",
+       "pass",
+       0,
+       0.05,
+       0.05
+      ]
+     ]
+    },
+    "method": "toolpath",
+    "accuracy": {
+     "abs_mm": 0.005,
+     "abs_deg": 0.01
+    }
+   }
+  }
+ ]
+}

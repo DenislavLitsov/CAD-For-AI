@@ -1,0 +1,99 @@
+{
+ "cadforai": 1,
+ "op": "gcode.compare",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "a": "fixture:gcode_box",
+    "b": "fixture:gcode_box"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "gcode.compare@1.0.0",
+    "summary": "no change",
+    "verdict": "pass",
+    "data": {
+     "time_a_s": 339.2,
+     "time_b_s": 339.2,
+     "time_delta_pct": 0,
+     "travel_delta_m": 0,
+     "filament_delta_g": 0,
+     "retractions_delta": 0,
+     "layers_compared": 10,
+     "solid_fill_short_layers": 0,
+     "seams_moved": 0,
+     "features": {
+      "cols": [
+       "feature",
+       "delta_mm3",
+       "delta_pct"
+      ],
+      "rows": [
+       [
+        "outer_wall",
+        0,
+        0
+       ],
+       [
+        "inner_wall",
+        0,
+        0
+       ],
+       [
+        "solid_infill",
+        0,
+        0
+       ],
+       [
+        "skirt",
+        0,
+        0
+       ]
+      ]
+     }
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "gcode.time_delta_pct",
+       "pass",
+       0,
+       3,
+       3
+      ],
+      [
+       "gcode.travel_delta_m",
+       "pass",
+       0,
+       5,
+       5
+      ],
+      [
+       "gcode.solid_fill_short_layers",
+       "pass",
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    "files": {
+     "per_layer": ".cadforai/out/r-<id>-per_layer.csv"
+    },
+    "method": "toolpath",
+    "accuracy": {
+     "rel": 1e-06,
+     "abs_mm": 1
+    }
+   }
+  }
+ ]
+}

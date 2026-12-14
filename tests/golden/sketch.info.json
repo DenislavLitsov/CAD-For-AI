@@ -1,0 +1,32 @@
+{
+ "cadforai": 1,
+ "op": "sketch.info",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "sketch": "fixture:sketch_plate"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "sketch.info@1.0.0",
+    "summary": "2 loop(s); area 2321.46 mm2; well, dof 0",
+    "data": {
+     "area_mm2": 2321.46,
+     "perimeter_mm": 231.416,
+     "loops": 2,
+     "holes": 1,
+     "open_ends": [],
+     "min_feature_mm": 9.998,
+     "self_intersections": 0,
+     "dof": 0,
+     "status": "well"
+    },
+    "method": "analytic",
+    "accuracy": {
+     "abs_mm": 0.002
+    }
+   }
+  }
+ ]
+}

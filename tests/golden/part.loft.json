@@ -1,0 +1,31 @@
+{
+ "cadforai": 1,
+ "op": "part.loft",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "profiles": [
+     "fixture:part_rect:w_mm=20,h_mm=20",
+     "fixture:part_rect:w_mm=10,h_mm=10,z_mm=10"
+    ],
+    "ruled": true
+   },
+   "envelope": {
+    "ok": true,
+    "op": "part.loft@1.0.0",
+    "summary": "volume_mm3 2333.33",
+    "data": {
+     "volume_mm3": 2333.33
+    },
+    "models": {
+     "out": "loft1@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    }
+   }
+  }
+ ]
+}

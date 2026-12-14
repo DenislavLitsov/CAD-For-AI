@@ -1,0 +1,161 @@
+{
+ "cadforai": 1,
+ "op": "check.rules",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube",
+    "pack": "fdm.basic"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "check.rules@1.0.0",
+    "summary": "PASS rules.islands 0, rules.on_bed 0, rules.fits_bed True",
+    "verdict": "pass",
+    "data": {
+     "rules": {
+      "cols": [
+       "id",
+       "status",
+       "value",
+       "limit"
+      ],
+      "rows": [
+       [
+        "islands",
+        "pass",
+        0,
+        0
+       ],
+       [
+        "on_bed",
+        "pass",
+        0,
+        0
+       ],
+       [
+        "fits_bed",
+        "pass",
+        true,
+        true
+       ],
+       [
+        "thin_1line",
+        "pass",
+        0,
+        0
+       ],
+       [
+        "z_gap",
+        "pass",
+        true,
+        true
+       ],
+       [
+        "overhang",
+        "pass",
+        0,
+        0
+       ],
+       [
+        "thin_2lines",
+        "pass",
+        0,
+        0
+       ],
+       [
+        "neck_fill",
+        "pass",
+        true,
+        true
+       ],
+       [
+        "bridge",
+        "pass",
+        true,
+        true
+       ]
+      ]
+     },
+     "failed": 0
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "rules.islands",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "rules.on_bed",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "rules.fits_bed",
+       "pass",
+       true,
+       true,
+       null
+      ],
+      [
+       "rules.thin_1line",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "rules.z_gap",
+       "pass",
+       true,
+       true,
+       null
+      ],
+      [
+       "rules.overhang",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "rules.thin_2lines",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "rules.neck_fill",
+       "pass",
+       true,
+       true,
+       null
+      ],
+      [
+       "rules.bridge",
+       "pass",
+       true,
+       true,
+       null
+      ]
+     ]
+    },
+    "method": "analytic"
+   }
+  }
+ ]
+}

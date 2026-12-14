@@ -1,0 +1,178 @@
+{
+ "cadforai": 1,
+ "op": "model.edges",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "model.edges@1.0.0",
+    "summary": "12 edges: 12 line",
+    "data": {
+     "edges": {
+      "cols": [
+       "ref",
+       "type",
+       "length_mm",
+       "r_mm",
+       "convex",
+       "dihedral_deg"
+      ],
+      "rows": [
+       [
+        "cube.bottom^cube.side[+x]",
+        "line",
+        10,
+        null,
+        true,
+        90
+       ],
+       [
+        "cube.bottom^cube.side[+y]",
+        "line",
+        10,
+        null,
+        true,
+        90
+       ],
+       [
+        "cube.bottom^cube.side[-x]",
+        "line",
+        10,
+        null,
+        true,
+        90
+       ],
+       [
+        "cube.bottom^cube.side[-y]",
+        "line",
+        10,
+        null,
+        true,
+        90
+       ],
+       [
+        "cube.side[+x]^cube.side[+y]",
+        "line",
+        10,
+        null,
+        true,
+        90
+       ],
+       [
+        "cube.side[+x]^cube.side[-y]",
+        "line",
+        10,
+        null,
+        true,
+        90
+       ],
+       [
+        "cube.side[+x]^cube.top",
+        "line",
+        10,
+        null,
+        true,
+        90
+       ],
+       [
+        "cube.side[+y]^cube.side[-x]",
+        "line",
+        10,
+        null,
+        true,
+        90
+       ],
+       [
+        "cube.side[+y]^cube.top",
+        "line",
+        10,
+        null,
+        true,
+        90
+       ],
+       [
+        "cube.side[-x]^cube.side[-y]",
+        "line",
+        10,
+        null,
+        true,
+        90
+       ],
+       [
+        "cube.side[-x]^cube.top",
+        "line",
+        10,
+        null,
+        true,
+        90
+       ],
+       [
+        "cube.side[-y]^cube.top",
+        "line",
+        10,
+        null,
+        true,
+        90
+       ]
+      ]
+     },
+     "n": 12
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  },
+  {
+   "params": {
+    "model": "fixture:cylinder",
+    "select": "edges(type=circle)"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "model.edges@1.0.0",
+    "summary": "2 edges: 2 circle",
+    "data": {
+     "edges": {
+      "cols": [
+       "ref",
+       "type",
+       "length_mm",
+       "r_mm",
+       "convex",
+       "dihedral_deg"
+      ],
+      "rows": [
+       [
+        "cylinder.bottom^cylinder.wall",
+        "circle",
+        31.397,
+        5,
+        true,
+        90
+       ],
+       [
+        "cylinder.top^cylinder.wall",
+        "circle",
+        31.397,
+        5,
+        true,
+        90
+       ]
+      ]
+     },
+     "n": 2
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  }
+ ]
+}

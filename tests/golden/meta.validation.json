@@ -1,0 +1,66 @@
+{
+ "cadforai": 1,
+ "op": "meta.validation",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "op": "meta.units"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "meta.validation@1.0.0",
+    "summary": "meta.units stable: 5 tests; examples 1/1 pass",
+    "verdict": "pass",
+    "data": {
+     "stability": "stable",
+     "validated_by": [
+      "tests/ops/meta/test_units.py::test_inch_to_mm",
+      "tests/ops/meta/test_units.py::test_named_target_units",
+      "tests/ops/meta/test_units.py::test_temperature_offsets",
+      "tests/ops/meta/test_units.py::test_spelling_of_two_dimensions",
+      "tests/ops/meta/test_units.py::test_listing"
+     ],
+     "rows": {
+      "cols": [
+       "test",
+       "expected",
+       "actual",
+       "tol",
+       "status"
+      ],
+      "rows": [
+       [
+        "example[0] canonical_value",
+        6.35,
+        6.35,
+        1e-09,
+        "pass"
+       ]
+      ]
+     },
+     "failed": 0
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "validation.failed",
+       "pass",
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    "method": "examples"
+   }
+  }
+ ]
+}

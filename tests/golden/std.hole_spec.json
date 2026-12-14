@@ -1,0 +1,101 @@
+{
+ "cadforai": 1,
+ "op": "std.hole_spec",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "size": "M8"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.hole_spec@1.0.0",
+    "summary": "M8 medium clearance 9 mm",
+    "data": {
+     "diameter_mm": 9
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 0
+    }
+   }
+  },
+  {
+   "params": {
+    "size": "M6",
+    "kind": "tap"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.hole_spec@1.0.0",
+    "summary": "M6 coarse tap drill 5 mm",
+    "data": {
+     "diameter_mm": 5,
+     "tap_drill_mm": 5
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 0
+    }
+   }
+  },
+  {
+   "params": {
+    "kind": "cbore"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.hole_spec@1.0.0",
+    "summary": "M6 medium clearance 6.6 mm, ISO4762 counterbore 11 mm x 6.4 mm deep",
+    "data": {
+     "diameter_mm": 6.6,
+     "cbore_d_mm": 11,
+     "cbore_depth_mm": 6.4
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 0
+    }
+   }
+  },
+  {
+   "params": {
+    "kind": "csk"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.hole_spec@1.0.0",
+    "summary": "M6 medium clearance 6.6 mm, ISO10642 countersink 13.7 mm at 90 deg",
+    "data": {
+     "diameter_mm": 6.6,
+     "csk_d_mm": 13.7,
+     "csk_angle_deg": 90
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 0
+    }
+   }
+  },
+  {
+   "params": {
+    "kind": "heatset",
+    "size": "M3"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.hole_spec@1.0.0",
+    "summary": "M3 CNC Kitchen standard insert, pocket 4 mm x 6.7 mm deep",
+    "data": {
+     "diameter_mm": 4,
+     "heatset_d_mm": 4,
+     "heatset_depth_mm": 6.7
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 0
+    }
+   }
+  }
+ ]
+}

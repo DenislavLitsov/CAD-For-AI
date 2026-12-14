@@ -1,0 +1,106 @@
+{
+ "cadforai": 1,
+ "op": "design.search",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "pipeline": "{\"cadforai\":1,\"name\":\"c\",\"vars\":{\"s\":10.0},\"steps\":{\"c\":{\"op\":\"mesh.primitive\",\"with\":{\"shape\":\"box\",\"size_mm\":\"=[vars.s]*3\"}}}}",
+    "var": "s",
+    "range": [
+     10.0,
+     30.0
+    ],
+    "constraint": "c.volume_mm3 >= 8000"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "design.search@1.0.0",
+    "summary": "s = 20 (smallest value that holds); 13 runs",
+    "data": {
+     "best": 20,
+     "value": 8000,
+     "evaluations": {
+      "cols": [
+       "s",
+       "objective",
+       "constraint_ok"
+      ],
+      "rows": [
+       [
+        10,
+        1000,
+        false
+       ],
+       [
+        30,
+        27000,
+        true
+       ],
+       [
+        20,
+        8000,
+        true
+       ],
+       [
+        15,
+        3375,
+        false
+       ],
+       [
+        17.5,
+        5359,
+        false
+       ],
+       [
+        18.75,
+        6592,
+        false
+       ],
+       [
+        19.38,
+        7273,
+        false
+       ],
+       [
+        19.69,
+        7631,
+        false
+       ],
+       [
+        19.84,
+        7814,
+        false
+       ],
+       [
+        19.92,
+        7907,
+        false
+       ],
+       [
+        19.96,
+        7953,
+        false
+       ],
+       [
+        19.98,
+        7977,
+        false
+       ],
+       [
+        19.99,
+        7988,
+        false
+       ]
+      ]
+     },
+     "converged": true
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "best": 0.01
+    }
+   }
+  }
+ ]
+}

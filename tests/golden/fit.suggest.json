@@ -1,0 +1,44 @@
+{
+ "cadforai": 1,
+ "op": "fit.suggest",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "nominal_mm": 25,
+    "purpose": "sliding"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "fit.suggest@1.0.0",
+    "summary": "sliding at 25 mm: H7/g6, G7/h6",
+    "data": {
+     "rows": {
+      "cols": [
+       "fit",
+       "clearance_min_mm",
+       "clearance_max_mm"
+      ],
+      "rows": [
+       [
+        "H7/g6",
+        0.007,
+        0.041
+       ],
+       [
+        "G7/h6",
+        0.007,
+        0.041
+       ]
+      ]
+     },
+     "count": 2
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 0
+    }
+   }
+  }
+ ]
+}

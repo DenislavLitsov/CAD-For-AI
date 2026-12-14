@@ -1,0 +1,91 @@
+{
+ "cadforai": 1,
+ "op": "measure.summary",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.summary@1.0.0",
+    "summary": "mesh, 10 x 10 x 10 mm, 1 body, V 1000 mm3, A 600 mm2",
+    "data": {
+     "kind": "mesh",
+     "units": "mm",
+     "bodies": 1,
+     "volume_mm3": 1000,
+     "area_mm2": 600,
+     "bbox_min_mm": [
+      -5,
+      -5,
+      0
+     ],
+     "bbox_max_mm": [
+      5,
+      5,
+      10
+     ],
+     "size_mm": [
+      10,
+      10,
+      10
+     ],
+     "genus": 0,
+     "watertight": true,
+     "valid": true,
+     "faces": 6,
+     "tris": 12,
+     "points": 8
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  },
+  {
+   "params": {
+    "model": "fixture:torus"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.summary@1.0.0",
+    "summary": "mesh, 50 x 50 x 10 mm, 1 body, V 9840.44 mm3, A 3944.147 mm2, genus 1",
+    "data": {
+     "kind": "mesh",
+     "units": "mm",
+     "bodies": 1,
+     "volume_mm3": 9840.44,
+     "area_mm2": 3944.147,
+     "bbox_min_mm": [
+      -25,
+      -25,
+      0
+     ],
+     "bbox_max_mm": [
+      25,
+      25,
+      10
+     ],
+     "size_mm": [
+      50,
+      50,
+      10
+     ],
+     "genus": 1,
+     "watertight": true,
+     "valid": true,
+     "faces": 1,
+     "tris": 11648,
+     "points": 5824
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  }
+ ]
+}

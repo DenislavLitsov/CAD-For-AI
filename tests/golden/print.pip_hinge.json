@@ -1,0 +1,77 @@
+{
+ "cadforai": 1,
+ "op": "print.pip_hinge",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "origin_mm": [
+     0,
+     0,
+     4
+    ],
+    "knuckles": [
+     {
+      "length_mm": 8,
+      "part": "a"
+     },
+     {
+      "length_mm": 8,
+      "part": "b"
+     },
+     {
+      "length_mm": 8,
+      "part": "a"
+     }
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "print.pip_hinge@1.0.0",
+    "summary": "hinge pip_hinge1: 3 knuckles r 3.80 mm, radial gap 0.35 mm, face gap 0.45 mm, free turn",
+    "data": {
+     "knuckles": 3,
+     "radial_gap_mm": 0.35,
+     "face_gap_mm": 0.45,
+     "range_min_deg": -180,
+     "range_max_deg": 180,
+     "knuckle_r_mm": 3.801,
+     "joint": {
+      "name": "pip_hinge1",
+      "kind": "revolute",
+      "parent": "a",
+      "child": "b",
+      "origin_mm": [
+       0,
+       0,
+       4
+      ],
+      "axis": [
+       1,
+       0,
+       0
+      ],
+      "range_deg": [
+       -180,
+       180
+      ],
+      "home_deg": 0
+     }
+    },
+    "models": {
+     "out": "pip_hinge1@v1",
+     "add_a": "pip_hinge1-add_a@v1",
+     "cut_a": "pip_hinge1-cut_a@v1",
+     "add_b": "pip_hinge1-add_b@v1",
+     "cut_b": "pip_hinge1-cut_b@v1",
+     "zone": "pip_hinge1-zone@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_mm": 1e-06,
+     "abs_deg": 0.01
+    }
+   }
+  }
+ ]
+}

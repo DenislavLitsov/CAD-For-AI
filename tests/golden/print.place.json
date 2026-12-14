@@ -1,0 +1,83 @@
+{
+ "cadforai": 1,
+ "op": "print.place",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box:x_mm=40,y_mm=20,z_mm=10",
+    "rotate_deg": 90
+   },
+   "envelope": {
+    "ok": true,
+    "op": "print.place@1.0.0",
+    "summary": "PASS fits the 220 x 220 x 250 bed at rotate 90 deg: x 100.0..120.0, y 90.0..130.0, z 0..10.0 mm",
+    "verdict": "pass",
+    "data": {
+     "fits_bed": true,
+     "plate_transform": [
+      [
+       0,
+       -1,
+       0,
+       110
+      ],
+      [
+       1,
+       0,
+       0,
+       110
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ],
+     "bbox_min_mm": [
+      100,
+      90,
+      0
+     ],
+     "bbox_max_mm": [
+      120,
+      130,
+      10
+     ]
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "fdm.fits_bed",
+       "pass",
+       true,
+       true,
+       null
+      ]
+     ]
+    },
+    "models": {
+     "out": "box@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_mm": 1e-06
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,32 @@
+{
+ "cadforai": 1,
+ "op": "mesh.split",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube",
+    "plane": "plane:z=5"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "mesh.split@1.0.0",
+    "summary": "volumes_mm3 (500, 500)",
+    "data": {
+     "volumes_mm3": [
+      500,
+      500
+     ]
+    },
+    "models": {
+     "above": "cube-above@v1",
+     "below": "cube-below@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  }
+ ]
+}

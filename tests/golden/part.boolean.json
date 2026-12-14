@@ -1,0 +1,30 @@
+{
+ "cadforai": 1,
+ "op": "part.boolean",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "a": "fixture:box:kernel=brep",
+    "b": "fixture:cylinder:kernel=brep,r_mm=2,h_mm=40",
+    "op": "cut"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "part.boolean@1.0.0",
+    "summary": "volume_mm3 5623.01, bodies 1",
+    "data": {
+     "volume_mm3": 5623.01,
+     "bodies": 1
+    },
+    "models": {
+     "out": "boolean1@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    }
+   }
+  }
+ ]
+}

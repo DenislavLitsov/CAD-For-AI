@@ -1,0 +1,44 @@
+{
+ "cadforai": 1,
+ "op": "measure.length",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "entity": "fixture:cube::cube.top"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.length@1.0.0",
+    "summary": "length 40 mm",
+    "data": {
+     "length_mm": 40,
+     "perimeter_mm": 40,
+     "outer_mm": 40,
+     "inner_mm": 0
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  },
+  {
+   "params": {
+    "entity": "fixture:cube::edges(all)"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.length@1.0.0",
+    "summary": "length 120 mm",
+    "data": {
+     "length_mm": 120
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  }
+ ]
+}

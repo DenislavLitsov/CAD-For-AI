@@ -1,0 +1,48 @@
+{
+ "cadforai": 1,
+ "op": "model.align",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box",
+    "face": "box.side[+x]"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "model.align@1.0.0",
+    "summary": "bbox_min_mm (-15, -10, 0), bbox_max_mm (15, 10, 10), rotation_deg (0, 90, 0)",
+    "data": {
+     "rotation_deg": [
+      0,
+      90,
+      0
+     ],
+     "translation_mm": [
+      -15,
+      0,
+      5
+     ],
+     "bbox_min_mm": [
+      -15,
+      -10,
+      0
+     ],
+     "bbox_max_mm": [
+      15,
+      10,
+      10
+     ]
+    },
+    "models": {
+     "out": "box@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_mm": 3.741657386773942e-08,
+     "abs_deg": 1e-09
+    }
+   }
+  }
+ ]
+}

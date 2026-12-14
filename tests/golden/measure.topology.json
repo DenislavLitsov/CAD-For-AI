@@ -1,0 +1,67 @@
+{
+ "cadforai": 1,
+ "op": "measure.topology",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:torus"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.topology@1.0.0",
+    "summary": "1 body, genus 1",
+    "data": {
+     "bodies": 1,
+     "shells": 1,
+     "faces": 1,
+     "edges": 17472,
+     "vertices": 5824,
+     "tris": 11648,
+     "euler": 0,
+     "genus": 1,
+     "voids": 0,
+     "open_edges": 0,
+     "nonmanifold_edges": 0,
+     "face_types": {
+      "other": 1
+     }
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_count": 0
+    }
+   }
+  },
+  {
+   "params": {
+    "model": "fixture:hollow_sphere"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.topology@1.0.0",
+    "summary": "1 body, genus 0, 1 void",
+    "data": {
+     "bodies": 1,
+     "shells": 2,
+     "faces": 2,
+     "edges": 15120,
+     "vertices": 5044,
+     "tris": 10080,
+     "euler": 4,
+     "genus": 0,
+     "voids": 1,
+     "open_edges": 0,
+     "nonmanifold_edges": 0,
+     "face_types": {
+      "sphere": 2
+     }
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_count": 0
+    }
+   }
+  }
+ ]
+}

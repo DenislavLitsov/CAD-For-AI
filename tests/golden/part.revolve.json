@@ -1,0 +1,30 @@
+{
+ "cadforai": 1,
+ "op": "part.revolve",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "profile": "fixture:part_ring_section",
+    "axis": "z",
+    "angle_deg": 360
+   },
+   "envelope": {
+    "ok": true,
+    "op": "part.revolve@1.0.0",
+    "summary": "volume_mm3 4712.39, faces 4",
+    "data": {
+     "volume_mm3": 4712.39,
+     "faces": 4
+    },
+    "models": {
+     "out": "revolve1@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    }
+   }
+  }
+ ]
+}

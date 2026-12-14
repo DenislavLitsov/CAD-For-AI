@@ -1,0 +1,33 @@
+{
+ "cadforai": 1,
+ "op": "view.render",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube",
+    "views": [
+     "iso",
+     "top"
+    ],
+    "size_px": 128
+   },
+   "envelope": {
+    "ok": true,
+    "op": "view.render@1.0.0",
+    "summary": "2 PNG views iso, top at 128 px",
+    "data": {
+     "views": [
+      "iso",
+      "top"
+     ]
+    },
+    "files": {
+     "iso": ".cadforai/out/r-<id>-iso.png",
+     "top": ".cadforai/out/r-<id>-top.png"
+    },
+    "method": "render"
+   }
+  }
+ ]
+}

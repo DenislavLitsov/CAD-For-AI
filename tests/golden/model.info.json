@@ -1,0 +1,31 @@
+{
+ "cadforai": 1,
+ "op": "model.info",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "model.info@1.0.0",
+    "summary": "cube: mesh, hash 004690d1, 6 names",
+    "data": {
+     "kind": "mesh",
+     "name": "cube",
+     "hash": "004690d1",
+     "units_source": "native",
+     "names": [
+      "cube.bottom",
+      "cube.side[+x]",
+      "cube.side[+y]",
+      "cube.side[-x]",
+      "cube.side[-y]",
+      "cube.top"
+     ]
+    }
+   }
+  }
+ ]
+}

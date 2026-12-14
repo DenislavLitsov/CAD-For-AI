@@ -1,0 +1,33 @@
+{
+ "cadforai": 1,
+ "op": "sdf.lattice",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube:size_mm=20",
+    "cell_mm": 10,
+    "wall_mm": 1,
+    "voxel_mm": 0.5
+   },
+   "envelope": {
+    "ok": true,
+    "op": "sdf.lattice@1.0.0",
+    "summary": "volume_mm3 3981.03, solid_ratio 0.3101, voxel_mm 0.5",
+    "data": {
+     "volume_mm3": 3981.03,
+     "solid_ratio": 0.3101,
+     "voxel_mm": 0.5
+    },
+    "models": {
+     "out": "cube@v1"
+    },
+    "method": "voxel",
+    "accuracy": {
+     "abs_mm": 0.25,
+     "voxel_mm": 0.5
+    }
+   }
+  }
+ ]
+}

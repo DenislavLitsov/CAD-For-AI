@@ -1,0 +1,17 @@
+{
+ "cadforai": 1,
+ "op": "meta.doctor",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {},
+   "envelope": {
+    "ok": true,
+    "op": "meta.doctor@1.0.0",
+    "summary": "python 3.14; extras 5/5; tools 0/3 ok (openscad missing, orca missing, prusa missing)",
+    "data": {},
+    "method": "environment"
+   }
+  }
+ ]
+}

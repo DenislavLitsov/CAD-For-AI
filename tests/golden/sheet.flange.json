@@ -1,0 +1,32 @@
+{
+ "cadforai": 1,
+ "op": "sheet.flange",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:part_sheet_l",
+    "edge": "fl.edge[tip]",
+    "length_mm": 10,
+    "angle_deg": 90,
+    "position": "material_outside"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "sheet.flange@1.0.0",
+    "summary": "bends 1, volume_mm3 1068.5",
+    "data": {
+     "bends": 1,
+     "volume_mm3": 1068.5
+    },
+    "models": {
+     "out": "part_sheet_l@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    }
+   }
+  }
+ ]
+}

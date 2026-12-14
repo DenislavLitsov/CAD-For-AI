@@ -1,0 +1,37 @@
+{
+ "cadforai": 1,
+ "op": "calc.section",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "shape": "rect",
+    "dims": {
+     "b_mm": 20,
+     "h_mm": 10
+    }
+   },
+   "envelope": {
+    "ok": true,
+    "op": "calc.section@1.0.0",
+    "summary": "area_mm2 200, ixx_mm4 1666.67, iyy_mm4 6666.67",
+    "data": {
+     "area_mm2": 200,
+     "ixx_mm4": 1666.67,
+     "iyy_mm4": 6666.67,
+     "j_mm4": 8333.33,
+     "zx_mm3": 333.33,
+     "zy_mm3": 666.67,
+     "centroid_mm": [
+      10,
+      5
+     ]
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 1e-10
+    }
+   }
+  }
+ ]
+}

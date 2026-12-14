@@ -1,0 +1,57 @@
+{
+ "cadforai": 1,
+ "op": "model.convert",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube",
+    "to": "mesh"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "model.convert@1.0.0",
+    "summary": "volume_delta_pct 0, max_dev_mm 0, tris 12",
+    "data": {
+     "volume_delta_pct": 0,
+     "max_dev_mm": 0,
+     "tris": 12,
+     "faces": 6
+    },
+    "models": {
+     "out": "cube@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  },
+  {
+   "params": {
+    "model": "fixture:sphere:kernel=brep",
+    "to": "mesh",
+    "tol_mm": 0.05
+   },
+   "envelope": {
+    "ok": true,
+    "op": "model.convert@1.0.0",
+    "summary": "volume_delta_pct -0.02, max_dev_mm 0.002, chord_tol_mm 0.05",
+    "data": {
+     "chord_tol_mm": 0.05,
+     "volume_delta_pct": -0.02,
+     "max_dev_mm": 0.002,
+     "tris": 66278,
+     "faces": 1
+    },
+    "models": {
+     "out": "sphere@v1"
+    },
+    "method": "tess",
+    "accuracy": {
+     "abs_mm": 0.05
+    }
+   }
+  }
+ ]
+}

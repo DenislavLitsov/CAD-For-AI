@@ -1,0 +1,28 @@
+{
+ "cadforai": 1,
+ "op": "model.tag",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube",
+    "name": "lid",
+    "select": "faces(normal=+z)"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "model.tag@1.0.0",
+    "summary": "tag lid: 1 face (cube.top)",
+    "data": {
+     "matched": 1,
+     "names": [
+      "cube.top"
+     ]
+    },
+    "models": {
+     "out": "cube@v1"
+    }
+   }
+  }
+ ]
+}

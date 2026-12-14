@@ -1,0 +1,24 @@
+{
+ "cadforai": 1,
+ "op": "calc.expr",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "expr": "1in + vars.gap",
+    "vars": {
+     "gap": 0.6
+    }
+   },
+   "envelope": {
+    "ok": true,
+    "op": "calc.expr@1.0.0",
+    "summary": "value 26",
+    "data": {
+     "value": 26
+    },
+    "method": "analytic"
+   }
+  }
+ ]
+}

@@ -1,0 +1,29 @@
+{
+ "cadforai": 1,
+ "op": "mesh.extrude",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "profile": "fixture:mesh_profile:x_mm=10,y_mm=10",
+    "height_mm": 10
+   },
+   "envelope": {
+    "ok": true,
+    "op": "mesh.extrude@1.0.0",
+    "summary": "volume_mm3 1000, tris 12",
+    "data": {
+     "volume_mm3": 1000,
+     "tris": 12
+    },
+    "models": {
+     "out": "extrude1@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_mm": 0.01
+    }
+   }
+  }
+ ]
+}

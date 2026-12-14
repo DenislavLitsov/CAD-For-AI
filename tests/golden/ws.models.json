@@ -1,0 +1,20 @@
+{
+ "cadforai": 1,
+ "op": "ws.models",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {},
+   "envelope": {
+    "ok": true,
+    "op": "ws.models@1.0.0",
+    "summary": "0 versions of 0 models",
+    "data": {
+     "names": 0,
+     "versions": 0
+    },
+    "method": "workspace"
+   }
+  }
+ ]
+}

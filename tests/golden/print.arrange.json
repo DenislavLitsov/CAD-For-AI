@@ -1,0 +1,57 @@
+{
+ "cadforai": 1,
+ "op": "print.arrange",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "models": [
+     "fixture:cube:size_mm=50",
+     "fixture:cube:size_mm=50"
+    ],
+    "gap_mm": 5
+   },
+   "envelope": {
+    "ok": true,
+    "op": "print.arrange@1.0.0",
+    "summary": "2 models on 1 plate, utilisation 0.1033",
+    "data": {
+     "plates": 1,
+     "placed": {
+      "cols": [
+       "model",
+       "plate",
+       "x_mm",
+       "y_mm",
+       "rotation_deg"
+      ],
+      "rows": [
+       [
+        "cube",
+        1,
+        82.5,
+        110,
+        0
+       ],
+       [
+        "cube_2",
+        1,
+        137.5,
+        110,
+        0
+       ]
+      ]
+     },
+     "utilisation_ratio": 0.1033
+    },
+    "models": {
+     "plate1": "arrange1-plate1@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_mm": 1e-06
+    }
+   }
+  }
+ ]
+}

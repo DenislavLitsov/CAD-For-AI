@@ -1,0 +1,29 @@
+{
+ "cadforai": 1,
+ "op": "model.script",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "source": "import manifold3d as m3d\nfrom cad_for_ai.script import intent\ndef build(s=10.0):\n    intent('max_mass', ['all'], max_g=5.0)\n    return m3d.Manifold.cube((s, s, s))\n"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "model.script@1.0.0",
+    "summary": "tags 0, intents 1, rebound 0",
+    "data": {
+     "parts": [
+      "script_e7bf0294"
+     ],
+     "tags": 0,
+     "intents": 1,
+     "rebound": 0
+    },
+    "models": {
+     "out": "script_e7bf0294@v1"
+    },
+    "method": "exact_mesh"
+   }
+  }
+ ]
+}

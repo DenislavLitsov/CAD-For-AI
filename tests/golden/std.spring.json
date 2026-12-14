@@ -1,0 +1,32 @@
+{
+ "cadforai": 1,
+ "op": "std.spring",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "wire_d_mm": 1,
+    "mean_d_mm": 10,
+    "active_coils": 10,
+    "free_length_mm": 20
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.spring@1.0.0",
+    "summary": "12 turns, 1.8 mm pitch, 20 mm free, 12 mm solid",
+    "data": {
+     "solid_length_mm": 12,
+     "pitch_mm": 1.8,
+     "total_coils": 12
+    },
+    "models": {
+     "out": "spring1@v1"
+    },
+    "method": "tess",
+    "accuracy": {
+     "abs_mm": 0.011
+    }
+   }
+  }
+ ]
+}

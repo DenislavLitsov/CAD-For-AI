@@ -1,0 +1,29 @@
+{
+ "cadforai": 1,
+ "op": "std.washer",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "kernel": "mesh"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.washer@1.0.0",
+    "summary": "ISO7089 M6 washer, 6.4 mm ID x 12 mm OD x 1.6 mm",
+    "data": {
+     "d1_mm": 6.4,
+     "d2_mm": 12,
+     "h_mm": 1.6
+    },
+    "models": {
+     "out": "washer1@v1"
+    },
+    "method": "tess",
+    "accuracy": {
+     "abs_mm": 0.01
+    }
+   }
+  }
+ ]
+}

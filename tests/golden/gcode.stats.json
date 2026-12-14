@@ -1,0 +1,68 @@
+{
+ "cadforai": 1,
+ "op": "gcode.stats",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "toolpath": "fixture:gcode_box:z_mm=0.4"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "gcode.stats@1.0.0",
+    "summary": "2 layers, 1m 11s, travel 0.23 m, 0 retractions, 0 z hops; mm3 solid_infill 137.2, outer_wall 12.7",
+    "data": {
+     "time_s": 71.4,
+     "travel_m": 0.226,
+     "retractions": 0,
+     "z_hops": 0,
+     "layers": 2,
+     "features": {
+      "cols": [
+       "feature",
+       "extruded_mm3",
+       "length_m",
+       "time_s"
+      ],
+      "rows": [
+       [
+        "solid_infill",
+        137.16,
+        1.685,
+        56.2
+       ],
+       [
+        "outer_wall",
+        12.73,
+        0.156,
+        5.2
+       ],
+       [
+        "inner_wall",
+        12.2,
+        0.15,
+        5
+       ],
+       [
+        "skirt",
+        8.47,
+        0.104,
+        3.5
+       ],
+       [
+        "travel",
+        0,
+        0.226,
+        1.5
+       ]
+      ]
+     }
+    },
+    "method": "toolpath",
+    "accuracy": {
+     "rel": 1e-06
+    }
+   }
+  }
+ ]
+}

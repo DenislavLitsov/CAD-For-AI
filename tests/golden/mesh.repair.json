@@ -1,0 +1,59 @@
+{
+ "cadforai": 1,
+ "op": "mesh.repair",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:mesh_open_cube"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "mesh.repair@1.0.0",
+    "summary": "holes_filled 1, duplicates_removed 0, watertight True",
+    "data": {
+     "holes_filled": 1,
+     "faces_removed": 0,
+     "duplicates_removed": 0,
+     "flipped": 0,
+     "volume_delta_pct": 0,
+     "watertight": true,
+     "voxel_remeshed": false
+    },
+    "models": {
+     "out": "mesh_open_cube@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  },
+  {
+   "params": {
+    "model": "fixture:mesh_open_cube:missing_tris=0,dup_tris=2"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "mesh.repair@1.0.0",
+    "summary": "holes_filled 0, duplicates_removed 2, watertight True",
+    "data": {
+     "holes_filled": 0,
+     "faces_removed": 0,
+     "duplicates_removed": 2,
+     "flipped": 0,
+     "volume_delta_pct": 0,
+     "watertight": true,
+     "voxel_remeshed": false
+    },
+    "models": {
+     "out": "mesh_open_cube@v2"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  }
+ ]
+}

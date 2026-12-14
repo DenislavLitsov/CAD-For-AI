@@ -1,0 +1,45 @@
+{
+ "cadforai": 1,
+ "op": "calc.bolt",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "size": "M6",
+    "torque_nmm": 10000
+   },
+   "envelope": {
+    "ok": true,
+    "op": "calc.bolt@1.0.0",
+    "summary": "PASS calc.utilisation_ratio 0.714 ratio",
+    "verdict": "pass",
+    "data": {
+     "stress_area_mm2": 20.123,
+     "preload_n": 8333.33,
+     "torque_nmm": 10000,
+     "proof_load_n": 11671.56,
+     "utilisation_ratio": 0.714
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "calc.utilisation_ratio",
+       "pass",
+       0.714,
+       1,
+       0.286
+      ]
+     ]
+    },
+    "method": "estimate"
+   }
+  }
+ ]
+}

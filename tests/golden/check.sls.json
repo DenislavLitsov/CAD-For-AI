@@ -1,0 +1,99 @@
+{
+ "cadforai": 1,
+ "op": "check.sls",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:two_boxes:gap_mm=0.3"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "check.sls@1.0.0",
+    "summary": "FAIL trapped 0 mm3; wall 10 mm; clearance 0.3 mm; thickest 10 mm",
+    "verdict": "fail",
+    "data": {
+     "trapped_powder_volume_mm3": 0,
+     "escape_holes": 0,
+     "min_wall_mm": 10,
+     "min_clearance_mm": 0.3,
+     "thick_section_max_mm": 10
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "sls.trapped_powder_volume_mm3",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "sls.min_clearance_mm",
+       "fail",
+       0.3,
+       0.5,
+       -0.2
+      ],
+      [
+       "sls.min_wall_mm",
+       "pass",
+       10,
+       0.8,
+       9.2
+      ]
+     ]
+    },
+    "findings": {
+     "n": 1,
+     "top": [
+      {
+       "code": "SLS_CLEARANCE",
+       "sev": "fail",
+       "at": [
+        0,
+        0,
+        5
+       ],
+       "extent": [
+        0,
+        0,
+        5,
+        0,
+        0,
+        5
+       ],
+       "size": 0.2,
+       "value": 0.3,
+       "limit": 0.5,
+       "unit": "mm",
+       "ref": "box_a.side[+x]",
+       "hint": "parts closer than 0.5 mm sinter together: widen the gap"
+      }
+     ]
+    },
+    "method": "voxel",
+    "accuracy": {
+     "voxel_mm": 0.207,
+     "abs_mm": 0.104,
+     "min_wall_mm": 0.001,
+     "min_clearance_mm": 1e-06,
+     "trapped_powder_volume_mm3": 0.00877
+    },
+    "warn": [
+     {
+      "code": "W_CHECK_DEFAULT_PRINTER",
+      "msg": "the default printer printer:fdm_generic_0.4 is a fdm printer; check.sls used printer:sls_generic_pa12"
+     }
+    ]
+   }
+  }
+ ]
+}

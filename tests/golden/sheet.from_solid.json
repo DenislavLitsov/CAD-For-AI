@@ -1,0 +1,35 @@
+{
+ "cadforai": 1,
+ "op": "sheet.from_solid",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:part_solid_l"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "sheet.from_solid@1.0.0",
+    "summary": "thickness_mm 2, bends 1, area_mm2 451.416 (estimate)",
+    "data": {
+     "thickness_mm": 2,
+     "bends": 1,
+     "area_mm2": 451.416
+    },
+    "models": {
+     "out": "part_solid_l@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    },
+    "warn": [
+     {
+      "code": "W_ESTIMATE",
+      "msg": "k_factor 0.5 assumed (no value or sheet profile): flat lengths depend on it; pass k_factor / bend_radius_mm or sheet=sheet:<id>"
+     }
+    ]
+   }
+  }
+ ]
+}

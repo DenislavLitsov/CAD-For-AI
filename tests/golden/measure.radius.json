@@ -1,0 +1,67 @@
+{
+ "cadforai": 1,
+ "op": "measure.radius",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "entity": "fixture:cylinder::cylinder.wall"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.radius@1.0.0",
+    "summary": "cyl r 5 mm (d 10 mm) cylinder.wall",
+    "data": {
+     "radius_mm": 5,
+     "diameter_mm": 10,
+     "center_mm": [
+      0,
+      0,
+      10
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "kind": "cyl",
+     "fit_rms_mm": 0
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_mm": 1e-09
+    }
+   }
+  },
+  {
+   "params": {
+    "entity": "fixture:plate_holes::hole.wall[1]"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.radius@1.0.0",
+    "summary": "cyl r 2.5 mm (d 5 mm) hole.wall[1]",
+    "data": {
+     "radius_mm": 2.5,
+     "diameter_mm": 5,
+     "center_mm": [
+      -10,
+      0,
+      2.5
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "kind": "cyl",
+     "fit_rms_mm": 0
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_mm": 1e-09
+    }
+   }
+  }
+ ]
+}

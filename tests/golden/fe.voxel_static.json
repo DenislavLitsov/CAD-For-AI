@@ -1,0 +1,112 @@
+{
+ "cadforai": 1,
+ "op": "fe.voxel_static",
+ "version": "1.1.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box:x_mm=100,y_mm=10,z_mm=10",
+    "material": "material:pla",
+    "voxel_mm": 2.5,
+    "fixtures": [
+     "box.side[-x]"
+    ],
+    "loads": [
+     {
+      "at": "box.side[+x]",
+      "force_n": [
+       0,
+       0,
+       -10
+      ]
+     }
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "fe.voxel_static@1.1.0",
+    "summary": "PASS SF 9.75 at box.top; max disp 1.139 mm (low resolution, estimate)",
+    "verdict": "pass",
+    "data": {
+     "safety_factor": 9.745,
+     "max_disp_mm": 1.139,
+     "max_von_mises_mpa": 5.64,
+     "stiffness_n_per_mm": 8.8,
+     "utilisation_ratio": 0.1026,
+     "max_interlayer_tension_mpa": 2.47,
+     "reaction_balance_ratio": 0,
+     "dofs": 3075,
+     "iterations": 0,
+     "converged": true
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "fe.safety_factor",
+       "pass",
+       9.7455,
+       1,
+       8.7455
+      ]
+     ]
+    },
+    "findings": {
+     "n": 1,
+     "top": [
+      {
+       "code": "FE_HOTSPOT",
+       "sev": "info",
+       "at": [
+        -45,
+        0,
+        10
+       ],
+       "extent": [
+        -45,
+        0,
+        0,
+        -45,
+        0,
+        10
+       ],
+       "count": 2,
+       "size": 0.1026,
+       "value": 5.64,
+       "limit": 55,
+       "unit": "mpa",
+       "ref": "box.top",
+       "hint": "von Mises 5.64 of 55 MPa; a support: depends on voxel_mm"
+      }
+     ]
+    },
+    "files": {
+     "field": ".cadforai/out/r-<id>-fe_field.npz"
+    },
+    "method": "voxel",
+    "accuracy": {
+     "rel": 0.03,
+     "voxel_mm": 2.5,
+     "stress_rel": 0.5,
+     "stress_sensitivity": 1.009
+    },
+    "warn": [
+     {
+      "code": "W_LOW_RESOLUTION",
+      "msg": "the peak at box.top sits at a support: singular, it grows as voxel_mm shrinks (stress_rel 0.5); compare variants at one voxel_mm"
+     },
+     {
+      "code": "W_ESTIMATE",
+      "msg": "voxel FE: compare variants; material spread 0.3; model z taken as the print direction (interlayer term)"
+     }
+    ]
+   }
+  }
+ ]
+}

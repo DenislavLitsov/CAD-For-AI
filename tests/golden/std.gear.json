@@ -1,0 +1,55 @@
+{
+ "cadforai": 1,
+ "op": "std.gear",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "module_mm": 2
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.gear@1.0.0",
+    "summary": "spur, 20 teeth, module 2 mm, pitch 6.28319 mm",
+    "data": {
+     "pitch_d_mm": 40,
+     "tip_d_mm": 44,
+     "root_d_mm": 35,
+     "base_d_mm": 37.588,
+     "tooth_thickness_mm": 3.142,
+     "pitch_mm": 6.283
+    },
+    "models": {
+     "out": "gear1@v1"
+    },
+    "method": "tess",
+    "accuracy": {
+     "abs_mm": 0.01
+    }
+   }
+  },
+  {
+   "params": {
+    "kind": "rack",
+    "teeth": 5
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.gear@1.0.0",
+    "summary": "rack, 5 teeth, module 1 mm, pitch 3.14159 mm",
+    "data": {
+     "tooth_thickness_mm": 1.571,
+     "pitch_mm": 3.142,
+     "length_mm": 15.708
+    },
+    "models": {
+     "out": "gear1@v2"
+    },
+    "method": "tess",
+    "accuracy": {
+     "abs_mm": 0.01
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,30 @@
+{
+ "cadforai": 1,
+ "op": "sketch.boolean",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "a": "fixture:sketch_rect",
+    "b": "fixture:sketch_circle:x_mm=20",
+    "op": "union"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "sketch.boolean@1.0.0",
+    "summary": "area_mm2 839.27, regions 1",
+    "data": {
+     "area_mm2": 839.27,
+     "regions": 1
+    },
+    "models": {
+     "out": "boolean1@v1"
+    },
+    "method": "analytic",
+    "accuracy": {
+     "abs_mm": 1e-09
+    }
+   }
+  }
+ ]
+}

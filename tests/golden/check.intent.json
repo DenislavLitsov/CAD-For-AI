@@ -1,0 +1,31 @@
+{
+ "cadforai": 1,
+ "op": "check.intent",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "check.intent@1.0.0",
+    "summary": "INCOMPLETE 0 intents (no intents)",
+    "verdict": "incomplete",
+    "data": {
+     "passed": 0,
+     "failed": 0,
+     "near": 0,
+     "unchecked": 0
+    },
+    "method": "analytic",
+    "warn": [
+     {
+      "code": "W_NO_INTENTS",
+      "msg": "the model has no intents (add them with model.intent)"
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,29 @@
+{
+ "cadforai": 1,
+ "op": "part.draft",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube:kernel=brep",
+    "faces": "faces(parallel=z)",
+    "angle_deg": 1
+   },
+   "envelope": {
+    "ok": true,
+    "op": "part.draft@1.0.0",
+    "summary": "volume_mm3 965.5",
+    "data": {
+     "volume_mm3": 965.5
+    },
+    "models": {
+     "out": "cube@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    }
+   }
+  }
+ ]
+}

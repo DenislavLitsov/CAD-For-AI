@@ -1,0 +1,30 @@
+{
+ "cadforai": 1,
+ "op": "part.shell",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box:kernel=brep",
+    "open_faces": "box.top",
+    "thickness_mm": 1
+   },
+   "envelope": {
+    "ok": true,
+    "op": "part.shell@1.0.0",
+    "summary": "volume_mm3 1824, min_wall_mm 1",
+    "data": {
+     "volume_mm3": 1824,
+     "min_wall_mm": 1
+    },
+    "models": {
+     "out": "box@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    }
+   }
+  }
+ ]
+}

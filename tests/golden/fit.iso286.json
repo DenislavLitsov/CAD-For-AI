@@ -1,0 +1,38 @@
+{
+ "cadforai": 1,
+ "op": "fit.iso286",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "nominal_mm": 25
+   },
+   "envelope": {
+    "ok": true,
+    "op": "fit.iso286@1.0.0",
+    "summary": "25 H7/g6 clearance, gap 0.007 to 0.041 mm",
+    "data": {
+     "hole_min_mm": 25,
+     "hole_max_mm": 25.021,
+     "shaft_min_mm": 24.98,
+     "shaft_max_mm": 24.993,
+     "clearance_min_mm": 0.007,
+     "clearance_max_mm": 0.041,
+     "kind": "clearance",
+     "hole_dev_um": [
+      0,
+      21
+     ],
+     "shaft_dev_um": [
+      -20,
+      -7
+     ]
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 0
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,32 @@
+{
+ "cadforai": 1,
+ "op": "calc.torsion",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "shape": "circle",
+    "dims": {
+     "d_mm": 10
+    },
+    "torque_nmm": 10000,
+    "g_mpa": 79300,
+    "length_mm": 100
+   },
+   "envelope": {
+    "ok": true,
+    "op": "calc.torsion@1.0.0",
+    "summary": "max_shear_mpa 50.93, twist_deg 0.74, j_mm4 981.75",
+    "data": {
+     "max_shear_mpa": 50.93,
+     "twist_deg": 0.74,
+     "j_mm4": 981.75
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  }
+ ]
+}

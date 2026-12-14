@@ -1,0 +1,28 @@
+{
+ "cadforai": 1,
+ "op": "check.regress",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {},
+   "envelope": {
+    "ok": true,
+    "op": "check.regress@1.0.0",
+    "summary": "no checks.cadforai.json: nothing to verify (report.regress writes cases)",
+    "data": {
+     "cases": {
+      "cols": [
+       "id",
+       "status",
+       "value",
+       "limit"
+      ],
+      "rows": []
+     },
+     "failed": 0
+    },
+    "method": "analytic"
+   }
+  }
+ ]
+}

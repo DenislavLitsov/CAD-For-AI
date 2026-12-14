@@ -1,0 +1,49 @@
+{
+ "cadforai": 1,
+ "op": "mesh.hull",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "points_mm": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      10,
+      0,
+      0
+     ],
+     [
+      0,
+      10,
+      0
+     ],
+     [
+      0,
+      0,
+      10
+     ]
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "mesh.hull@1.0.0",
+    "summary": "volume_mm3 166.67",
+    "data": {
+     "volume_mm3": 166.67
+    },
+    "models": {
+     "out": "hull1@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09,
+     "abs_mm": 1.7320508075688775e-08
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,178 @@
+{
+ "cadforai": 1,
+ "op": "std.lookup",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "table": "iso4762",
+    "key": "M4"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.lookup@1.0.0",
+    "summary": "iso4762 row M4",
+    "data": {
+     "row": {
+      "size": "M4",
+      "head_d_mm": 7,
+      "head_h_mm": 4,
+      "drive_s_mm": 3,
+      "socket_depth_mm": 2,
+      "thread_length_mm": 20,
+      "source": "ISO 4762:2004"
+     },
+     "source": "ISO 4762:2004"
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 0
+    }
+   }
+  },
+  {
+   "params": {
+    "table": "bolt_grades",
+    "key": "8.8"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.lookup@1.0.0",
+    "summary": "bolt_grades row 8.8",
+    "data": {
+     "row": {
+      "grade": "8.8",
+      "proof_mpa": 580,
+      "yield_mpa": 640,
+      "tensile_mpa": 800,
+      "source": "ISO 898-1:2013 Table 3"
+     },
+     "source": "ISO 898-1:2013 Table 3"
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 0
+    }
+   }
+  },
+  {
+   "params": {
+    "table": "iso7089"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.lookup@1.0.0",
+    "summary": "iso7089, 13 rows",
+    "data": {
+     "rows": {
+      "cols": [
+       "size",
+       "d1_mm",
+       "d2_mm",
+       "h_mm",
+       "source"
+      ],
+      "rows": [
+       [
+        "M2",
+        2.2,
+        5,
+        0.3,
+        "ISO 7089:2000"
+       ],
+       [
+        "M2.5",
+        2.7,
+        6,
+        0.5,
+        "ISO 7089:2000"
+       ],
+       [
+        "M3",
+        3.2,
+        7,
+        0.5,
+        "ISO 7089:2000"
+       ],
+       [
+        "M4",
+        4.3,
+        9,
+        0.8,
+        "ISO 7089:2000"
+       ],
+       [
+        "M5",
+        5.3,
+        10,
+        1,
+        "ISO 7089:2000"
+       ],
+       [
+        "M6",
+        6.4,
+        12,
+        1.6,
+        "ISO 7089:2000"
+       ],
+       [
+        "M8",
+        8.4,
+        16,
+        1.6,
+        "ISO 7089:2000"
+       ],
+       [
+        "M10",
+        10.5,
+        20,
+        2,
+        "ISO 7089:2000"
+       ],
+       [
+        "M12",
+        13,
+        24,
+        2.5,
+        "ISO 7089:2000"
+       ],
+       [
+        "M14",
+        15,
+        28,
+        2.5,
+        "ISO 7089:2000"
+       ],
+       [
+        "M16",
+        17,
+        30,
+        3,
+        "ISO 7089:2000"
+       ],
+       [
+        "M20",
+        21,
+        37,
+        3,
+        "ISO 7089:2000"
+       ],
+       [
+        "M24",
+        25,
+        44,
+        4,
+        "ISO 7089:2000"
+       ]
+      ]
+     },
+     "source": "ISO 7089:2000"
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 0
+    }
+   }
+  }
+ ]
+}

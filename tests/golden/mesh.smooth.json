@@ -1,0 +1,49 @@
+{
+ "cadforai": 1,
+ "op": "mesh.smooth",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:sphere",
+    "iterations": 5
+   },
+   "envelope": {
+    "ok": true,
+    "op": "mesh.smooth@1.0.0",
+    "summary": "PASS mesh.volume_change_pct 0.18 pct",
+    "verdict": "pass",
+    "data": {
+     "volume_delta_pct": 0.18,
+     "max_move_mm": 0.08,
+     "tris": 5040
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "mesh.volume_change_pct",
+       "pass",
+       0.18,
+       2,
+       1.82
+      ]
+     ]
+    },
+    "models": {
+     "out": "sphere@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,36 @@
+{
+ "cadforai": 1,
+ "op": "sheet.base",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "profile": "fixture:part_rect:w_mm=40,h_mm=20",
+    "thickness_mm": 2
+   },
+   "envelope": {
+    "ok": true,
+    "op": "sheet.base@1.0.0",
+    "summary": "area_mm2 800, volume_mm3 1600, thickness_mm 2 (estimate)",
+    "data": {
+     "area_mm2": 800,
+     "volume_mm3": 1600,
+     "thickness_mm": 2
+    },
+    "models": {
+     "out": "base1@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    },
+    "warn": [
+     {
+      "code": "W_ESTIMATE",
+      "msg": "bend radius 2 mm and k_factor 0.5 assumed (no value or sheet profile): flat lengths depend on it; pass k_factor / bend_radius_mm or sheet=sheet:<id>"
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,63 @@
+{
+ "cadforai": 1,
+ "op": "io.write",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box",
+    "path": "out/box.stl"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "io.write@1.0.0",
+    "summary": "wrote out/box.stl, stl 684 bytes, 12 tris",
+    "data": {
+     "path": "out/box.stl",
+     "format": "stl",
+     "bytes": 684,
+     "tris": 12,
+     "faces": 6,
+     "units": "mm",
+     "sidecar": "out/box.stl.cadforai.json"
+    },
+    "files": {
+     "out": "out/box.stl",
+     "sidecar": "out/box.stl.cadforai.json"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  },
+  {
+   "params": {
+    "model": "fixture:box",
+    "path": "out/box.3mf",
+    "units": "mm"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "io.write@1.0.0",
+    "summary": "wrote out/box.3mf, 3mf 1611 bytes, 12 tris",
+    "data": {
+     "path": "out/box.3mf",
+     "format": "3mf",
+     "bytes": 1611,
+     "tris": 12,
+     "faces": 6,
+     "entities": 1,
+     "units": "mm"
+    },
+    "files": {
+     "out": "out/box.3mf"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  }
+ ]
+}

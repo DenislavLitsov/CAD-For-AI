@@ -1,0 +1,62 @@
+{
+ "cadforai": 1,
+ "op": "gcode.gaps",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "toolpath": "fixture:gcode_joint:gap_mm=0.5",
+    "model": "fixture:two_boxes:gap_mm=0.5"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "gcode.gaps@1.0.0",
+    "summary": "min bead gap 0.500 mm between box_a and box_b at layer 0; 0 fused pair(s) of 1",
+    "verdict": "pass",
+    "data": {
+     "min_bead_gap_mm": 0.5,
+     "at_layer": 0,
+     "pairs": {
+      "cols": [
+       "a",
+       "b",
+       "min_gap_mm",
+       "layer"
+      ],
+      "rows": [
+       [
+        "box_a",
+        "box_b",
+        0.5,
+        0
+       ]
+      ]
+     },
+     "fused_pairs": 0
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "gcode.min_bead_gap_mm",
+       "pass",
+       0.5,
+       0.25,
+       0.25
+      ]
+     ]
+    },
+    "method": "toolpath",
+    "accuracy": {
+     "abs_mm": 0.001
+    }
+   }
+  }
+ ]
+}

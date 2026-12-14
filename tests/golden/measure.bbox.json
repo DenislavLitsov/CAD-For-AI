@@ -1,0 +1,97 @@
+{
+ "cadforai": 1,
+ "op": "measure.bbox",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.bbox@1.0.0",
+    "summary": "box 10 x 20 x 30 mm",
+    "data": {
+     "min_mm": [
+      -5,
+      -10,
+      0
+     ],
+     "max_mm": [
+      5,
+      10,
+      30
+     ],
+     "size_mm": [
+      10,
+      20,
+      30
+     ]
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  },
+  {
+   "params": {
+    "model": "fixture:box:x_mm=20,y_mm=10,z_mm=5",
+    "oriented": true
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.bbox@1.0.0",
+    "summary": "box 20 x 10 x 5 mm, oriented 20 x 10 x 5 mm",
+    "data": {
+     "min_mm": [
+      -10,
+      -5,
+      0
+     ],
+     "max_mm": [
+      10,
+      5,
+      5
+     ],
+     "size_mm": [
+      20,
+      10,
+      5
+     ],
+     "obb_center_mm": [
+      0,
+      0,
+      2.5
+     ],
+     "obb_axes": [
+      [
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       1
+      ]
+     ],
+     "obb_size_mm": [
+      20,
+      10,
+      5
+     ]
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  }
+ ]
+}

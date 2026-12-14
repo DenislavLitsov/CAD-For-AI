@@ -1,0 +1,32 @@
+{
+ "cadforai": 1,
+ "op": "std.bearing",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "kernel": "mesh"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.bearing@1.0.0",
+    "summary": "608 envelope 8 x 22 x 7 mm, catalogue 11 g",
+    "data": {
+     "d_mm": 8,
+     "outer_d_mm": 22,
+     "width_mm": 7,
+     "cr_n": 3320,
+     "c0r_n": 1380,
+     "mass_g": 11
+    },
+    "models": {
+     "out": "bearing1@v1"
+    },
+    "method": "tess",
+    "accuracy": {
+     "abs_mm": 0.01
+    }
+   }
+  }
+ ]
+}

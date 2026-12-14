@@ -1,0 +1,30 @@
+{
+ "cadforai": 1,
+ "op": "calc.column",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "length_mm": 1000,
+    "area_mm2": 314.159265,
+    "i_mm4": 7853.981634,
+    "material": "material:steel_generic"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "calc.column@1.0.0",
+    "summary": "critical_load_n 16278.3, slenderness 200, euler_load_n 16278.3",
+    "data": {
+     "euler_load_n": 16278.3,
+     "johnson_load_n": null,
+     "critical_load_n": 16278.3,
+     "slenderness": 200
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 1e-10
+    }
+   }
+  }
+ ]
+}

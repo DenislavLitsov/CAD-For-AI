@@ -1,0 +1,41 @@
+{
+ "cadforai": 1,
+ "op": "view.ascii",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box",
+    "view": "top",
+    "width": 40
+   },
+   "envelope": {
+    "ok": true,
+    "op": "view.ascii@1.0.0",
+    "summary": "top view 10 x 10 cells, 1 col = 1 mm, 1 row = 2 mm",
+    "data": {
+     "text": "top: x -5..5 mm, 1 col = 1 mm; y 10..-10 mm, 1 row = 2 mm;\nshade .:-=+*#%@ = z 0..30 mm (far..near)\n   +----------+\n 9 |@@@@@@@@@@|\n 7 |@@@@@@@@@@|\n 5 |@@@@@@@@@@|\n 3 |@@@@@@@@@@|\n 1 |@@@@@@@@@@|\n-1 |@@@@@@@@@@|\n-3 |@@@@@@@@@@|\n-5 |@@@@@@@@@@|\n-7 |@@@@@@@@@@|\n-9 |@@@@@@@@@@|\n   +----------+",
+     "col_mm": 1,
+     "row_mm": 2,
+     "depth_range_mm": [
+      0,
+      30
+     ],
+     "marks": {
+      "cols": [
+       "letter",
+       "at_mm",
+       "code",
+       "ref"
+      ],
+      "rows": []
+     }
+    },
+    "method": "raster",
+    "accuracy": {
+     "abs_mm": 1
+    }
+   }
+  }
+ ]
+}

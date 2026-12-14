@@ -1,0 +1,98 @@
+{
+ "cadforai": 1,
+ "op": "measure.distance",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "a": "fixture:two_boxes::box_a.side[+x]",
+    "b": "fixture:two_boxes::box_b.side[-x]"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.distance@1.0.0",
+    "summary": "distance 0.5 mm (box_a.side[+x] to box_b.side[-x])",
+    "data": {
+     "distance_mm": 0.5,
+     "point_a_mm": [
+      -0.25,
+      -5,
+      0
+     ],
+     "point_b_mm": [
+      0.25,
+      -5,
+      0
+     ],
+     "ref_a": "box_a.side[+x]",
+     "ref_b": "box_b.side[-x]"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_mm": 1e-09
+    }
+   }
+  },
+  {
+   "params": {
+    "a": "point(0,0,30)",
+    "b": "fixture:cube"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.distance@1.0.0",
+    "summary": "distance 20 mm (point(0,0,30) to cube.top)",
+    "data": {
+     "distance_mm": 20,
+     "point_a_mm": [
+      0,
+      0,
+      30
+     ],
+     "point_b_mm": [
+      0,
+      0,
+      10
+     ],
+     "ref_a": "point(0,0,30)",
+     "ref_b": "cube.top"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_mm": 1e-09
+    }
+   }
+  },
+  {
+   "params": {
+    "a": "fixture:cube",
+    "b": "point(0,0,30)",
+    "mode": "max"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.distance@1.0.0",
+    "summary": "max distance 30.822 mm (cube.side[-x] to point(0,0,30))",
+    "data": {
+     "distance_mm": 30.822,
+     "point_a_mm": [
+      -5,
+      -5,
+      0
+     ],
+     "point_b_mm": [
+      0,
+      0,
+      30
+     ],
+     "ref_a": "cube.side[-x]",
+     "ref_b": "point(0,0,30)"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_mm": 1e-09
+    }
+   }
+  }
+ ]
+}

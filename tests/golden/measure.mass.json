@@ -1,0 +1,159 @@
+{
+ "cadforai": 1,
+ "op": "measure.mass",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube",
+    "material": "material:pla"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.mass@1.0.0",
+    "summary": "mass 1.24 g (pla 1.24 g/cm3), volume 1000 mm3, CoM (0, 0, 5) mm",
+    "data": {
+     "mass_g": 1.24,
+     "volume_mm3": 1000,
+     "density_g_cm3": 1.24,
+     "com_mm": [
+      0,
+      0,
+      5
+     ],
+     "inertia_com_g_mm2": [
+      [
+       20.67,
+       0,
+       0
+      ],
+      [
+       0,
+       20.67,
+       0
+      ],
+      [
+       0,
+       0,
+       20.67
+      ]
+     ],
+     "principal_g_mm2": [
+      20.67,
+      20.67,
+      20.67
+     ],
+     "principal_axes": [
+      [
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       1
+      ]
+     ],
+     "gyration_mm": [
+      4.082,
+      4.082,
+      4.082
+     ],
+     "degenerate": [
+      [
+       0,
+       1
+      ],
+      [
+       0,
+       2
+      ],
+      [
+       1,
+       2
+      ]
+     ]
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  },
+  {
+   "params": {
+    "model": "fixture:box",
+    "density_g_cm3": 7.85
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.mass@1.0.0",
+    "summary": "mass 47.1 g (density 7.85 g/cm3), volume 6000 mm3, CoM (0, 0, 15) mm",
+    "data": {
+     "mass_g": 47.1,
+     "volume_mm3": 6000,
+     "density_g_cm3": 7.85,
+     "com_mm": [
+      0,
+      0,
+      15
+     ],
+     "inertia_com_g_mm2": [
+      [
+       5102.5,
+       0,
+       0
+      ],
+      [
+       0,
+       3925,
+       0
+      ],
+      [
+       0,
+       0,
+       1962.5
+      ]
+     ],
+     "principal_g_mm2": [
+      1962.5,
+      3925,
+      5102.5
+     ],
+     "principal_axes": [
+      [
+       0,
+       0,
+       1
+      ],
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "gyration_mm": [
+      6.455,
+      9.129,
+      10.408
+     ]
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  }
+ ]
+}

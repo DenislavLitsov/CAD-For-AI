@@ -1,0 +1,25 @@
+{
+ "cadforai": 1,
+ "op": "fit.print_clearance",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "joint": "pip_radial"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "fit.print_clearance@1.0.0",
+    "summary": "pip_radial clearance 0.35 mm from printer:fdm_generic_0.4",
+    "data": {
+     "clearance_mm": 0.35,
+     "source": "printer:fdm_generic_0.4 fit.pip_radial_mm"
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 0
+    }
+   }
+  }
+ ]
+}

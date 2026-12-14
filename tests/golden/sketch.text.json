@@ -1,0 +1,31 @@
+{
+ "cadforai": 1,
+ "op": "sketch.text",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "text": "I",
+    "size_mm": 10
+   },
+   "envelope": {
+    "ok": true,
+    "op": "sketch.text@1.0.0",
+    "summary": "width_mm 1, height_mm 7.8, area_mm2 7.585",
+    "data": {
+     "width_mm": 1,
+     "height_mm": 7.8,
+     "area_mm2": 7.585,
+     "loops": 1
+    },
+    "models": {
+     "out": "text1@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "abs_mm": 0.01
+    }
+   }
+  }
+ ]
+}

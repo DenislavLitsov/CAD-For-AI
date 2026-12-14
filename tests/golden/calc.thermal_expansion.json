@@ -1,0 +1,27 @@
+{
+ "cadforai": 1,
+ "op": "calc.thermal_expansion",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "length_mm": 100,
+    "delta_c": 50,
+    "alpha_per_c": 2.31e-05
+   },
+   "envelope": {
+    "ok": true,
+    "op": "calc.thermal_expansion@1.0.0",
+    "summary": "delta_mm 0.116, strain_ratio 0.0012",
+    "data": {
+     "delta_mm": 0.116,
+     "strain_ratio": 0.0012
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 1e-10
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,47 @@
+{
+ "cadforai": 1,
+ "op": "model.transform",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube",
+    "translate_mm": [
+     5,
+     0,
+     0
+    ],
+    "rotate_deg": [
+     0,
+     0,
+     90
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "model.transform@1.0.0",
+    "summary": "bbox_min_mm (0, -5, 0), bbox_max_mm (10, 5, 10)",
+    "data": {
+     "bbox_min_mm": [
+      0,
+      -5,
+      0
+     ],
+     "bbox_max_mm": [
+      10,
+      5,
+      10
+     ]
+    },
+    "models": {
+     "out": "cube@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_mm": 1.7320508075688775e-08,
+     "rel": 1e-09
+    }
+   }
+  }
+ ]
+}

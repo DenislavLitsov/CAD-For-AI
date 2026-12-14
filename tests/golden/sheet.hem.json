@@ -1,0 +1,32 @@
+{
+ "cadforai": 1,
+ "op": "sheet.hem",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:part_sheet_l",
+    "edge": "fl.edge[tip]",
+    "kind": "open",
+    "width_mm": 8,
+    "opening_mm": 2
+   },
+   "envelope": {
+    "ok": true,
+    "op": "sheet.hem@1.0.0",
+    "summary": "bends 1, volume_mm3 1159.91",
+    "data": {
+     "bends": 1,
+     "volume_mm3": 1159.91
+    },
+    "models": {
+     "out": "part_sheet_l@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    }
+   }
+  }
+ ]
+}

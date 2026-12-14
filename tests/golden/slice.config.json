@@ -1,0 +1,210 @@
+{
+ "cadforai": 1,
+ "op": "slice.config",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "slicer": "orca"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "slice.config@1.0.0",
+    "summary": "orca: 48 keys, 33 not from slicer:orca_base; flow 1; plate offset (0, 0) mm",
+    "data": {
+     "keys": 48,
+     "config_hash": "13499f397b8c6dfb",
+     "effective_flow_ratio": 1,
+     "plate_offset_mm": [
+      0,
+      0
+     ],
+     "sources": {
+      "cols": [
+       "key",
+       "value",
+       "source"
+      ],
+      "rows": [
+       [
+        "thumbnails",
+        "",
+        "adapter"
+       ],
+       [
+        "cool_plate_temp",
+        "60",
+        "material:pla"
+       ],
+       [
+        "cool_plate_temp_initial_layer",
+        "60",
+        "material:pla"
+       ],
+       [
+        "eng_plate_temp",
+        "60",
+        "material:pla"
+       ],
+       [
+        "eng_plate_temp_initial_layer",
+        "60",
+        "material:pla"
+       ],
+       [
+        "filament_density",
+        "1.24",
+        "material:pla"
+       ],
+       [
+        "filament_type",
+        "PLA",
+        "material:pla"
+       ],
+       [
+        "hot_plate_temp",
+        "60",
+        "material:pla"
+       ],
+       [
+        "hot_plate_temp_initial_layer",
+        "60",
+        "material:pla"
+       ],
+       [
+        "nozzle_temperature",
+        "210",
+        "material:pla"
+       ],
+       [
+        "nozzle_temperature_initial_layer",
+        "210",
+        "material:pla"
+       ],
+       [
+        "textured_plate_temp",
+        "60",
+        "material:pla"
+       ]
+      ]
+     },
+     "changed_from_vendor": 33
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 1e-12
+    },
+    "truncated": {
+     "data.sources": [
+      12,
+      48
+     ]
+    }
+   }
+  },
+  {
+   "params": {
+    "slicer": "orca",
+    "process": "slicer:orca_fine",
+    "overrides": {
+     "filament_flow_ratio": 0.95,
+     "print_flow_ratio": 0.98
+    }
+   },
+   "envelope": {
+    "ok": true,
+    "op": "slice.config@1.0.0",
+    "summary": "orca: 49 keys, 35 not from slicer:orca_base; flow 0.931; plate offset (0, 0) mm",
+    "data": {
+     "keys": 49,
+     "config_hash": "e745b0b1a63d67c8",
+     "effective_flow_ratio": 0.931,
+     "plate_offset_mm": [
+      0,
+      0
+     ],
+     "sources": {
+      "cols": [
+       "key",
+       "value",
+       "source"
+      ],
+      "rows": [
+       [
+        "filament_flow_ratio",
+        "0.95",
+        "overrides"
+       ],
+       [
+        "print_flow_ratio",
+        "0.98",
+        "overrides"
+       ],
+       [
+        "thumbnails",
+        "",
+        "adapter"
+       ],
+       [
+        "bottom_shell_layers",
+        "5",
+        "slicer:orca_fine"
+       ],
+       [
+        "layer_height",
+        "0.12",
+        "slicer:orca_fine"
+       ],
+       [
+        "top_shell_layers",
+        "6",
+        "slicer:orca_fine"
+       ],
+       [
+        "cool_plate_temp",
+        "60",
+        "material:pla"
+       ],
+       [
+        "cool_plate_temp_initial_layer",
+        "60",
+        "material:pla"
+       ],
+       [
+        "eng_plate_temp",
+        "60",
+        "material:pla"
+       ],
+       [
+        "eng_plate_temp_initial_layer",
+        "60",
+        "material:pla"
+       ],
+       [
+        "filament_density",
+        "1.24",
+        "material:pla"
+       ],
+       [
+        "filament_type",
+        "PLA",
+        "material:pla"
+       ]
+      ]
+     },
+     "changed_from_vendor": 35
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 1e-12
+    },
+    "truncated": {
+     "data.sources": [
+      12,
+      49
+     ]
+    }
+   }
+  }
+ ]
+}

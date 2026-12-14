@@ -1,0 +1,41 @@
+{
+ "cadforai": 1,
+ "op": "asm.interference",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "asm": "fixture:asm_hinge"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "asm.interference@1.0.0",
+    "summary": "1 pairs, min gap 0 mm, max overlap 0 mm3",
+    "data": {
+     "min_gap_mm": 0,
+     "max_overlap_mm3": 0,
+     "pairs": {
+      "cols": [
+       "a",
+       "b",
+       "min_gap_mm",
+       "overlap_mm3"
+      ],
+      "rows": [
+       [
+        "base",
+        "lid",
+        0,
+        0
+       ]
+      ]
+     }
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_mm": 1e-06
+    }
+   }
+  }
+ ]
+}

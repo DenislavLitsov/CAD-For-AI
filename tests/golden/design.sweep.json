@@ -1,0 +1,49 @@
+{
+ "cadforai": 1,
+ "op": "design.sweep",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "pipeline": "{\"cadforai\":1,\"name\":\"c\",\"vars\":{\"s\":10.0},\"steps\":{\"c\":{\"op\":\"mesh.primitive\",\"with\":{\"shape\":\"box\",\"size_mm\":\"=[vars.s]*3\"}}}}",
+    "grid": {
+     "s": [
+      10,
+      20
+     ]
+    },
+    "metrics": [
+     "c.volume_mm3"
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "design.sweep@1.0.0",
+    "summary": "2 runs of c: 2 without failures, 0 failing",
+    "data": {
+     "rows": {
+      "cols": [
+       "s",
+       "c.volume_mm3",
+       "verdict"
+      ],
+      "rows": [
+       [
+        10,
+        1000,
+        "pass"
+       ],
+       [
+        20,
+        8000,
+        "pass"
+       ]
+      ]
+     },
+     "evaluations": 2
+    },
+    "method": "exact_mesh"
+   }
+  }
+ ]
+}

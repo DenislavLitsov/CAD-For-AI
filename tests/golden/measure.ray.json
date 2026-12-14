@@ -1,0 +1,166 @@
+{
+ "cadforai": 1,
+ "op": "measure.ray",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube",
+    "origin_mm": [
+     0,
+     0,
+     20
+    ],
+    "dir": [
+     0,
+     0,
+     -1
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.ray@1.0.0",
+    "summary": "2 hits, first at 10 mm on cube.top",
+    "data": {
+     "hits": {
+      "cols": [
+       "distance_mm",
+       "at_mm",
+       "ref",
+       "normal"
+      ],
+      "rows": [
+       [
+        10,
+        [
+         0,
+         0,
+         10
+        ],
+        "cube.top",
+        [
+         0,
+         0,
+         1
+        ]
+       ],
+       [
+        20,
+        [
+         0,
+         0,
+         0
+        ],
+        "cube.bottom",
+        [
+         0,
+         0,
+         -1
+        ]
+       ]
+      ]
+     }
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09,
+     "abs_mm": 1e-09
+    }
+   }
+  },
+  {
+   "params": {
+    "model": "fixture:tube",
+    "origin_mm": [
+     -20,
+     0,
+     10
+    ],
+    "dir": [
+     1,
+     0,
+     0
+    ],
+    "max_mm": 50
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.ray@1.0.0",
+    "summary": "4 hits, first at 10 mm on tube.outer",
+    "data": {
+     "hits": {
+      "cols": [
+       "distance_mm",
+       "at_mm",
+       "ref",
+       "normal"
+      ],
+      "rows": [
+       [
+        10,
+        [
+         -10,
+         0,
+         10
+        ],
+        "tube.outer",
+        [
+         -0.999,
+         0.04362,
+         0
+        ]
+       ],
+       [
+        12,
+        [
+         -8,
+         0,
+         10
+        ],
+        "tube.inner",
+        [
+         0.999,
+         -0.04362,
+         0
+        ]
+       ],
+       [
+        28,
+        [
+         8,
+         0,
+         10
+        ],
+        "tube.inner",
+        [
+         -0.999,
+         -0.04362,
+         0
+        ]
+       ],
+       [
+        30,
+        [
+         10,
+         0,
+         10
+        ],
+        "tube.outer",
+        [
+         0.999,
+         -0.04362,
+         0
+        ]
+       ]
+      ]
+     }
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09,
+     "abs_mm": 1e-09
+    }
+   }
+  }
+ ]
+}

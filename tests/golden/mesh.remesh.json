@@ -1,0 +1,29 @@
+{
+ "cadforai": 1,
+ "op": "mesh.remesh",
+ "version": "0.9.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube",
+    "edge_mm": 2
+   },
+   "envelope": {
+    "ok": true,
+    "op": "mesh.remesh@0.9.0",
+    "summary": "tris 1440, max_edge_mm 1.873",
+    "data": {
+     "tris": 1440,
+     "max_edge_mm": 1.873
+    },
+    "models": {
+     "out": "cube@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,36 @@
+{
+ "cadforai": 1,
+ "op": "calc.beam",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "case": "cantilever_end",
+    "length_mm": 100,
+    "e_mpa": 2000,
+    "load_n": 10,
+    "section": {
+     "shape": "rect",
+     "b_mm": 10,
+     "h_mm": 10
+    }
+   },
+   "envelope": {
+    "ok": true,
+    "op": "calc.beam@1.0.0",
+    "summary": "max_deflection_mm 2, max_stress_mpa 6, max_moment_nmm 1000",
+    "data": {
+     "max_deflection_mm": 2,
+     "max_moment_nmm": 1000,
+     "max_stress_mpa": 6,
+     "max_shear_n": 10,
+     "end_slope_deg": 1.72
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 1e-10
+    }
+   }
+  }
+ ]
+}

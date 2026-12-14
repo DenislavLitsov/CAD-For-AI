@@ -1,0 +1,67 @@
+{
+ "cadforai": 1,
+ "op": "draw.views",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box",
+    "views": [
+     "front",
+     "top",
+     "right"
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "draw.views@1.0.0",
+    "summary": "3 view(s): front 10 x 30, top 10 x 20, right 20 x 30",
+    "data": {
+     "views": {
+      "cols": [
+       "view",
+       "width_mm",
+       "height_mm",
+       "visible_edges",
+       "hidden_edges",
+       "hidden_length_mm"
+      ],
+      "rows": [
+       [
+        "front",
+        10,
+        30,
+        4,
+        0,
+        0
+       ],
+       [
+        "top",
+        10,
+        20,
+        4,
+        0,
+        0
+       ],
+       [
+        "right",
+        20,
+        30,
+        4,
+        0,
+        0
+       ]
+      ]
+     }
+    },
+    "models": {
+     "out": "box-views@v1"
+    },
+    "method": "sampled",
+    "accuracy": {
+     "abs_mm": 0.5
+    }
+   }
+  }
+ ]
+}

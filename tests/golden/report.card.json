@@ -1,0 +1,79 @@
+{
+ "cadforai": 1,
+ "op": "report.card",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube",
+    "process": "fdm"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "report.card@1.0.0",
+    "summary": "INCOMPLETE 4 checks; missing: slice.run, model.intent (no intents)",
+    "verdict": "incomplete",
+    "data": {
+     "groups": {
+      "cols": [
+       "group",
+       "op",
+       "verdict",
+       "summary"
+      ],
+      "rows": [
+       [
+        "validity",
+        "check.solid",
+        "pass",
+        "PASS bodies 1; valid"
+       ],
+       [
+        "process",
+        "check.fdm",
+        "pass",
+        "PASS islands 0; overhang 0 mm2; thin 0/0 mm2 (1/2 lines)"
+       ],
+       [
+        "intent",
+        "check.intent",
+        "incomplete",
+        "INCOMPLETE 0 intents (no intents)"
+       ],
+       [
+        "walls",
+        "measure.thickness",
+        "pass",
+        "vs 0.8 mm: min wall 10.000 mm at cube.bottom, median 10.000 mm; 0 spots below 0.8 mm (ray, 20000..."
+       ]
+      ]
+     },
+     "incomplete": {
+      "cols": [
+       "missing",
+       "op"
+      ],
+      "rows": [
+       [
+        "toolpath (gcode)",
+        "slice.run"
+       ],
+       [
+        "design intents of the model",
+        "model.intent"
+       ]
+      ]
+     },
+     "checks_run": 4
+    },
+    "method": "sampled",
+    "warn": [
+     {
+      "code": "W_NO_INTENTS",
+      "msg": "intent: the model has no intents (add them with model.intent)"
+     }
+    ]
+   }
+  }
+ ]
+}

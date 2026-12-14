@@ -1,0 +1,33 @@
+{
+ "cadforai": 1,
+ "op": "mesh.decimate",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:sphere",
+    "tol_mm": 0.05
+   },
+   "envelope": {
+    "ok": true,
+    "op": "mesh.decimate@1.0.0",
+    "summary": "tris_before 5040, tris_after 2828, hausdorff_mm 0.03",
+    "data": {
+     "tris_before": 5040,
+     "tris_after": 2828,
+     "hausdorff_mm": 0.03
+    },
+    "models": {
+     "out": "sphere@v1"
+    },
+    "method": "sampled",
+    "accuracy": {
+     "abs_mm": 0.26
+    },
+    "more": [
+     "data.steps"
+    ]
+   }
+  }
+ ]
+}

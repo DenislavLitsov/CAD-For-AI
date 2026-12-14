@@ -1,0 +1,60 @@
+{
+ "cadforai": 1,
+ "op": "mesh.bodies",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:two_boxes",
+    "action": "list"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "mesh.bodies@1.0.0",
+    "summary": "count 2, kept 2, kept_ids (0, 1)",
+    "data": {
+     "bodies": [
+      {
+       "id": 0,
+       "volume_mm3": 1000,
+       "bbox_min_mm": [
+        -10.25,
+        -5,
+        0
+       ],
+       "bbox_max_mm": [
+        -0.25,
+        5,
+        10
+       ]
+      },
+      {
+       "id": 1,
+       "volume_mm3": 1000,
+       "bbox_min_mm": [
+        0.25,
+        -5,
+        0
+       ],
+       "bbox_max_mm": [
+        10.25,
+        5,
+        10
+       ]
+      }
+     ],
+     "count": 2,
+     "kept": 2,
+     "kept_ids": [
+      0,
+      1
+     ]
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,29 @@
+{
+ "cadforai": 1,
+ "op": "part.chamfer",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box:kernel=brep",
+    "edges": "box.side[+x]^box.side[+y]",
+    "distance_mm": 1
+   },
+   "envelope": {
+    "ok": true,
+    "op": "part.chamfer@1.0.0",
+    "summary": "volume_mm3 5985",
+    "data": {
+     "volume_mm3": 5985
+    },
+    "models": {
+     "out": "box@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    }
+   }
+  }
+ ]
+}

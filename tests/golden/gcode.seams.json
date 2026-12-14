@@ -1,0 +1,37 @@
+{
+ "cadforai": 1,
+ "op": "gcode.seams",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "toolpath": "fixture:gcode_box:seam=+x",
+    "model": "fixture:box:x_mm=20,y_mm=20,z_mm=2"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "gcode.seams@1.0.0",
+    "summary": "10 seams; most on box.side[+x] 10",
+    "data": {
+     "seams": {
+      "cols": [
+       "ref",
+       "count"
+      ],
+      "rows": [
+       [
+        "box.side[+x]",
+        10
+       ]
+      ]
+     },
+     "seams_on_tagged_faces": 0
+    },
+    "method": "toolpath",
+    "accuracy": {
+     "abs_mm": 0.005
+    }
+   }
+  }
+ ]
+}

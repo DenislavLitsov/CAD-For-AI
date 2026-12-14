@@ -1,0 +1,32 @@
+{
+ "cadforai": 1,
+ "op": "calc.spring",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "wire_d_mm": 1,
+    "mean_d_mm": 10,
+    "active_coils": 10,
+    "free_length_mm": 20,
+    "g_mpa": 79300
+   },
+   "envelope": {
+    "ok": true,
+    "op": "calc.spring@1.0.0",
+    "summary": "rate_n_per_mm 0.9912, stress_at_solid_mpa 231.18, solid_length_mm 12",
+    "data": {
+     "rate_n_per_mm": 0.9912,
+     "solid_length_mm": 12,
+     "index_ratio": 10,
+     "wahl_ratio": 1.1448,
+     "stress_at_solid_mpa": 231.18
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 1e-10
+    }
+   }
+  }
+ ]
+}

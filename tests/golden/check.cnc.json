@@ -1,0 +1,434 @@
+{
+ "cadforai": 1,
+ "op": "check.cnc",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:pocket_block"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "check.cnc@1.0.0",
+    "summary": "FAIL inaccessible 0 mm2; inner r 0 mm (min 1.5); pocket 5 x width; wall 10 mm",
+    "verdict": "fail",
+    "data": {
+     "inaccessible_area_mm2": 0,
+     "min_inner_radius_mm": 0,
+     "tool_r_mm": 1.5,
+     "max_depth_width_ratio": 5,
+     "thin_wall_min_mm": 10,
+     "deep_holes": 0,
+     "nonstandard_drills": 0
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "cnc.inaccessible_area_mm2",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "cnc.min_inner_radius_mm",
+       "fail",
+       0,
+       1.5,
+       -1.5
+      ],
+      [
+       "cnc.max_depth_width_ratio",
+       "warn",
+       5,
+       4,
+       -1
+      ],
+      [
+       "cnc.thin_wall_min_mm",
+       "pass",
+       10,
+       0.8,
+       9.2
+      ],
+      [
+       "cnc.deep_holes",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "cnc.nonstandard_drills",
+       "pass",
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    "findings": {
+     "n": 5,
+     "top": [
+      {
+       "code": "CNC_INNER_RADIUS",
+       "sev": "fail",
+       "at": [
+        -5,
+        5,
+        35
+       ],
+       "extent": [
+        -5,
+        5,
+        35,
+        -5,
+        5,
+        35
+       ],
+       "size": 0.483,
+       "value": 0,
+       "limit": 1.5,
+       "unit": "mm",
+       "z_mm": [
+        35,
+        35
+       ],
+       "ref": "pocket.side[+y]",
+       "hint": "corner r 0 mm sharper than r 1.5 (3 mm end mill): round it"
+      },
+      {
+       "code": "CNC_INNER_RADIUS",
+       "sev": "fail",
+       "at": [
+        -5,
+        -5,
+        35
+       ],
+       "extent": [
+        -5,
+        -5,
+        35,
+        -5,
+        -5,
+        35
+       ],
+       "size": 0.483,
+       "value": 0,
+       "limit": 1.5,
+       "unit": "mm",
+       "z_mm": [
+        35,
+        35
+       ],
+       "ref": "pocket.side[-y]",
+       "hint": "corner r 0 mm sharper than r 1.5 (3 mm end mill): round it"
+      },
+      {
+       "code": "CNC_INNER_RADIUS",
+       "sev": "fail",
+       "at": [
+        5,
+        -5,
+        35
+       ],
+       "extent": [
+        5,
+        -5,
+        35,
+        5,
+        -5,
+        35
+       ],
+       "size": 0.483,
+       "value": 0,
+       "limit": 1.5,
+       "unit": "mm",
+       "z_mm": [
+        35,
+        35
+       ],
+       "ref": "pocket.side[+x]",
+       "hint": "corner r 0 mm sharper than r 1.5 (3 mm end mill): round it"
+      },
+      {
+       "code": "CNC_INNER_RADIUS",
+       "sev": "fail",
+       "at": [
+        5,
+        5,
+        35
+       ],
+       "extent": [
+        5,
+        5,
+        35,
+        5,
+        5,
+        35
+       ],
+       "size": 0.483,
+       "value": 0,
+       "limit": 1.5,
+       "unit": "mm",
+       "z_mm": [
+        35,
+        35
+       ],
+       "ref": "pocket.side[+x]",
+       "hint": "corner r 0 mm sharper than r 1.5 (3 mm end mill): round it"
+      },
+      {
+       "code": "CNC_DEEP_POCKET",
+       "sev": "warn",
+       "at": [
+        0,
+        0,
+        10
+       ],
+       "extent": [
+        0,
+        0,
+        10,
+        0,
+        0,
+        10
+       ],
+       "size": 5,
+       "value": 5,
+       "limit": 4,
+       "unit": "ratio",
+       "z_mm": [
+        10,
+        10
+       ],
+       "ref": "pocket.bottom",
+       "hint": "pocket deeper than 4 x its width: widen it or make it shallower"
+      }
+     ]
+    },
+    "method": "voxel",
+    "accuracy": {
+     "abs_mm": 0.2,
+     "voxel_mm": 0.4,
+     "thin_wall_min_mm": 0.001,
+     "inaccessible_area_mm2": 1e-06,
+     "min_inner_radius_mm": 0.005,
+     "max_depth_width_ratio": 1e-06
+    }
+   }
+  },
+  {
+   "params": {
+    "model": "fixture:t_slot"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "check.cnc@1.0.0",
+    "summary": "FAIL inaccessible 1122 mm2; inner r 3 mm (min 1.5); wall 5 mm",
+    "verdict": "fail",
+    "data": {
+     "inaccessible_area_mm2": 1122,
+     "min_inner_radius_mm": 3,
+     "tool_r_mm": 1.5,
+     "max_depth_width_ratio": null,
+     "thin_wall_min_mm": 5,
+     "deep_holes": 0,
+     "nonstandard_drills": 0
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "cnc.inaccessible_area_mm2",
+       "fail",
+       1122,
+       0,
+       -1122
+      ],
+      [
+       "cnc.min_inner_radius_mm",
+       "pass",
+       3,
+       1.5,
+       1.5
+      ],
+      [
+       "cnc.thin_wall_min_mm",
+       "pass",
+       5,
+       0.8,
+       4.2
+      ],
+      [
+       "cnc.deep_holes",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "cnc.nonstandard_drills",
+       "pass",
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    "findings": {
+     "n": 6,
+     "top": [
+      {
+       "code": "CNC_INACCESSIBLE",
+       "sev": "fail",
+       "at": [
+        -19.14,
+        7,
+        13.48
+       ],
+       "extent": [
+        -19.78,
+        7,
+        9.23,
+        19.78,
+        7,
+        14.87
+       ],
+       "count": 401,
+       "size": 240,
+       "z_mm": [
+        9.226,
+        14.871
+       ],
+       "ref": "wide.side[+y]",
+       "hint": "no setup reaches it: add a setup from that side or remove the undercut"
+      },
+      {
+       "code": "CNC_INACCESSIBLE",
+       "sev": "fail",
+       "at": [
+        -15.27,
+        -7,
+        11.48
+       ],
+       "extent": [
+        -19.78,
+        -7,
+        9.03,
+        19.78,
+        -7,
+        14.87
+       ],
+       "count": 353,
+       "size": 240,
+       "z_mm": [
+        9.032,
+        14.871
+       ],
+       "ref": "wide.side[-y]",
+       "hint": "no setup reaches it: add a setup from that side or remove the undercut"
+      },
+      {
+       "code": "CNC_INACCESSIBLE",
+       "sev": "fail",
+       "at": [
+        -14.26,
+        4.49,
+        9
+       ],
+       "extent": [
+        -19.79,
+        3.05,
+        9,
+        19.79,
+        6.93,
+        9
+       ],
+       "count": 177,
+       "size": 161.212,
+       "z_mm": [
+        9,
+        9
+       ],
+       "ref": "wide.bottom",
+       "hint": "no setup reaches it: add a setup from that side or remove the undercut"
+      },
+      {
+       "code": "CNC_INACCESSIBLE",
+       "sev": "fail",
+       "at": [
+        14.26,
+        -4.49,
+        9
+       ],
+       "extent": [
+        -19.79,
+        -6.93,
+        9,
+        19.79,
+        -3.05,
+        9
+       ],
+       "count": 177,
+       "size": 161.212,
+       "z_mm": [
+        9,
+        9
+       ],
+       "ref": "wide.bottom",
+       "hint": "no setup reaches it: add a setup from that side or remove the undercut"
+      },
+      {
+       "code": "CNC_INACCESSIBLE",
+       "sev": "fail",
+       "at": [
+        -19.14,
+        4.46,
+        15
+       ],
+       "extent": [
+        -19.78,
+        3.34,
+        15,
+        19.78,
+        6.98,
+        15
+       ],
+       "count": 257,
+       "size": 160,
+       "z_mm": [
+        15,
+        15
+       ],
+       "ref": "wide.top",
+       "hint": "no setup reaches it: add a setup from that side or remove the undercut"
+      }
+     ]
+    },
+    "method": "voxel",
+    "accuracy": {
+     "abs_mm": 0.2,
+     "voxel_mm": 0.4,
+     "thin_wall_min_mm": 0.001,
+     "inaccessible_area_mm2": 17,
+     "min_inner_radius_mm": 0.015,
+     "max_depth_width_ratio": 1e-06
+    }
+   }
+  }
+ ]
+}

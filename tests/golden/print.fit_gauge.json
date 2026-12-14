@@ -1,0 +1,50 @@
+{
+ "cadforai": 1,
+ "op": "print.fit_gauge",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "fits_mm": [
+     0.2,
+     0.3
+    ],
+    "kind": "pin"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "print.fit_gauge@1.0.0",
+    "summary": "pin gauge, 2 samples 0.2, 0.3 mm; measured gaps equal their labels (< 1e-9 mm)",
+    "data": {
+     "fits": {
+      "cols": [
+       "fit_mm",
+       "gap_mm",
+       "x_mm"
+      ],
+      "rows": [
+       [
+        0.2,
+        0.2,
+        0
+       ],
+       [
+        0.3,
+        0.3,
+        11.6
+       ]
+      ]
+     },
+     "samples": 2
+    },
+    "models": {
+     "out": "fit_gauge1@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_mm": 1e-06
+    }
+   }
+  }
+ ]
+}

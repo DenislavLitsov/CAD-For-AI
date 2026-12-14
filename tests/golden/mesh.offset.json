@@ -1,0 +1,31 @@
+{
+ "cadforai": 1,
+ "op": "mesh.offset",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube",
+    "distance_mm": 1,
+    "voxel_mm": 0.25
+   },
+   "envelope": {
+    "ok": true,
+    "op": "mesh.offset@1.0.0",
+    "summary": "volume_mm3 1696.24, voxel_mm 0.25",
+    "data": {
+     "volume_mm3": 1696.24,
+     "voxel_mm": 0.25
+    },
+    "models": {
+     "out": "cube@v1"
+    },
+    "method": "voxel",
+    "accuracy": {
+     "abs_mm": 0.125,
+     "voxel_mm": 0.25
+    }
+   }
+  }
+ ]
+}

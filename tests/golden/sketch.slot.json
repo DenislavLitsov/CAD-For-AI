@@ -1,0 +1,29 @@
+{
+ "cadforai": 1,
+ "op": "sketch.slot",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "length_mm": 30,
+    "width_mm": 10
+   },
+   "envelope": {
+    "ok": true,
+    "op": "sketch.slot@1.0.0",
+    "summary": "area_mm2 278.54, perimeter_mm 71.416",
+    "data": {
+     "area_mm2": 278.54,
+     "perimeter_mm": 71.416
+    },
+    "models": {
+     "out": "slot1@v1"
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 1e-12
+    }
+   }
+  }
+ ]
+}

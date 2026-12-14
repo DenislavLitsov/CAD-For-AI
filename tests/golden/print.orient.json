@@ -1,0 +1,60 @@
+{
+ "cadforai": 1,
+ "op": "print.orient",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:chamfer_block:segments=32",
+    "top_k": 2
+   },
+   "envelope": {
+    "ok": true,
+    "op": "print.orient@1.0.0",
+    "summary": "best rotate_deg [180, 0, 0]: overhang 0.0 mm2, support 0.0 mm3, height 15.0 mm (10 orientations)",
+    "data": {
+     "rows": {
+      "cols": [
+       "rotation_deg",
+       "overhang_mm2",
+       "support_est_mm3",
+       "height_mm",
+       "bed_contact_mm2",
+       "islands"
+      ],
+      "rows": [
+       [
+        [
+         180,
+         0,
+         0
+        ],
+        0,
+        0,
+        15,
+        312.145,
+        0
+       ],
+       [
+        [
+         0,
+         0,
+         0
+        ],
+        0,
+        0,
+        15,
+        78.067,
+        0
+       ]
+      ]
+     }
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_mm": 0.2
+    }
+   }
+  }
+ ]
+}

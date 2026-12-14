@@ -1,0 +1,28 @@
+{
+ "cadforai": 1,
+ "op": "part.mirror",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box:kernel=brep",
+    "plane": "plane:x=10"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "part.mirror@1.0.0",
+    "summary": "volume_mm3 12000",
+    "data": {
+     "volume_mm3": 12000
+    },
+    "models": {
+     "out": "box@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    }
+   }
+  }
+ ]
+}

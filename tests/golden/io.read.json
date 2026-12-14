@@ -1,0 +1,169 @@
+{
+ "cadforai": 1,
+ "op": "io.read",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "content": "1 2 3",
+    "format": "xyz",
+    "units": "mm"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "io.read@1.0.0",
+    "summary": "pointcloud from inline xyz, size 0 x 0 x 0, 1 point",
+    "data": {
+     "kind": "pointcloud",
+     "format": "xyz",
+     "units_source": "param",
+     "scale_applied": 1,
+     "points": 1,
+     "bbox_min_mm": [
+      1,
+      2,
+      3
+     ],
+     "bbox_max_mm": [
+      1,
+      2,
+      3
+     ],
+     "names": 0,
+     "restored": "none"
+    },
+    "models": {
+     "out": "read1@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  },
+  {
+   "params": {
+    "content": "solid t\nfacet normal 0 0 -1\nouter loop\nvertex 0 0 0\nvertex 0 10 0\nvertex 10 0 0\nendloop\nendfacet\nfacet normal 0 -1 0\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 0 10\nendloop\nendfacet\nfacet normal -1 0 0\nouter loop\nvertex 0 0 0\nvertex 0 0 10\nvertex 0 10 0\nendloop\nendfacet\nfacet normal 1 1 1\nouter loop\nvertex 10 0 0\nvertex 0 10 0\nvertex 0 0 10\nendloop\nendfacet\nendsolid t\n",
+    "format": "stl",
+    "units": "mm"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "io.read@1.0.0",
+    "summary": "mesh from inline stl, volume 166.667 mm3, size 10 x 10 x 10, 4 tris, 4 faces",
+    "data": {
+     "kind": "mesh",
+     "format": "stl",
+     "units_source": "param",
+     "scale_applied": 1,
+     "bodies": 1,
+     "faces": 4,
+     "tris": 4,
+     "volume_mm3": 166.67,
+     "bbox_min_mm": [
+      0,
+      0,
+      0
+     ],
+     "bbox_max_mm": [
+      10,
+      10,
+      10
+     ],
+     "watertight": true,
+     "names": 4,
+     "restored": "none"
+    },
+    "models": {
+     "out": "read1@v2"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  },
+  {
+   "params": {
+    "content": "solid t\nfacet normal 0 0 -1\nouter loop\nvertex 0 0 0\nvertex 0 10 0\nvertex 10 0 0\nendloop\nendfacet\nfacet normal 0 -1 0\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 0 10\nendloop\nendfacet\nfacet normal -1 0 0\nouter loop\nvertex 0 0 0\nvertex 0 0 10\nvertex 0 10 0\nendloop\nendfacet\nendsolid t\n",
+    "format": "stl",
+    "units": "mm",
+    "heal": true
+   },
+   "envelope": {
+    "ok": true,
+    "op": "io.read@1.0.0",
+    "summary": "mesh from inline stl, volume 166.667 mm3, size 10 x 10 x 10, 4 tris, 4 faces; healed by mesh.repair (holes_filled 1)",
+    "data": {
+     "kind": "mesh",
+     "format": "stl",
+     "units_source": "param",
+     "scale_applied": 1,
+     "bodies": 1,
+     "faces": 4,
+     "tris": 4,
+     "volume_mm3": 166.67,
+     "bbox_min_mm": [
+      0,
+      0,
+      0
+     ],
+     "bbox_max_mm": [
+      10,
+      10,
+      10
+     ],
+     "watertight": true,
+     "names": 4,
+     "restored": "none",
+     "healed": true
+    },
+    "models": {
+     "out": "read1@v3"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  },
+  {
+   "params": {
+    "content": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10mm\" height=\"5mm\" viewBox=\"0 0 10 5\"><rect width=\"10\" height=\"5\"/></svg>",
+    "format": "svg"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "io.read@1.0.0",
+    "summary": "sketch from inline svg, area 50 mm2, size 10 x 5, 1 face",
+    "data": {
+     "kind": "sketch",
+     "format": "svg",
+     "units_source": "svg_viewbox",
+     "scale_applied": 1,
+     "faces": 1,
+     "area_mm2": 50,
+     "bbox_min_mm": [
+      0,
+      -5,
+      0
+     ],
+     "bbox_max_mm": [
+      10,
+      0,
+      0
+     ],
+     "names": 0,
+     "restored": "none"
+    },
+    "models": {
+     "out": "read1@v4"
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  }
+ ]
+}

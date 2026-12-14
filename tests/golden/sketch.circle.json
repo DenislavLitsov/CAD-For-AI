@@ -1,0 +1,28 @@
+{
+ "cadforai": 1,
+ "op": "sketch.circle",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "r_mm": 5
+   },
+   "envelope": {
+    "ok": true,
+    "op": "sketch.circle@1.0.0",
+    "summary": "area_mm2 78.54, perimeter_mm 31.416",
+    "data": {
+     "area_mm2": 78.54,
+     "perimeter_mm": 31.416
+    },
+    "models": {
+     "out": "circle1@v1"
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 1e-12
+    }
+   }
+  }
+ ]
+}

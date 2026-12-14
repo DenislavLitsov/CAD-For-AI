@@ -1,0 +1,49 @@
+{
+ "cadforai": 1,
+ "op": "part.heal",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box:kernel=brep"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "part.heal@1.0.0",
+    "summary": "PASS solid.valid True",
+    "verdict": "pass",
+    "data": {
+     "fixed_faces": 0,
+     "fixed_edges": 0,
+     "sewn": 0,
+     "valid": true
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "solid.valid",
+       "pass",
+       true,
+       true,
+       null
+      ]
+     ]
+    },
+    "models": {
+     "out": "box@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "abs_mm": 0.001
+    }
+   }
+  }
+ ]
+}

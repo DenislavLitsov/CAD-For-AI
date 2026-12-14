@@ -1,0 +1,42 @@
+{
+ "cadforai": 1,
+ "op": "sdf.sculpt",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "parts": [
+     {
+      "id": "ball",
+      "shape": "sphere",
+      "center_mm": [
+       0,
+       0,
+       10
+      ],
+      "r_mm": 10
+     }
+    ],
+    "voxel_mm": 0.5
+   },
+   "envelope": {
+    "ok": true,
+    "op": "sdf.sculpt@1.0.0",
+    "summary": "volume_mm3 4181.96, bodies 1, tris 2482",
+    "data": {
+     "volume_mm3": 4181.96,
+     "tris": 2482,
+     "bodies": 1
+    },
+    "models": {
+     "out": "sculpt1@v1"
+    },
+    "method": "voxel",
+    "accuracy": {
+     "abs_mm": 0.25,
+     "voxel_mm": 0.5
+    }
+   }
+  }
+ ]
+}

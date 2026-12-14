@@ -1,0 +1,30 @@
+{
+ "cadforai": 1,
+ "op": "gcode.voxelize",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "toolpath": "fixture:gcode_box:z_mm=0.4",
+    "voxel_mm": 0.1
+   },
+   "envelope": {
+    "ok": true,
+    "op": "gcode.voxelize@1.0.0",
+    "summary": "159592 voxels of 0.1 mm (159.6 mm3 of 162.1 extruded), filled 0.998; grid 201 x 201 x 4 in the model frame",
+    "data": {
+     "filled_ratio": 0.9975,
+     "voxels": 159592
+    },
+    "files": {
+     "voxels": ".cadforai/out/r-<id>-voxels.npz"
+    },
+    "method": "voxel",
+    "accuracy": {
+     "voxel_mm": 0.1,
+     "abs_mm": 0.05
+    }
+   }
+  }
+ ]
+}

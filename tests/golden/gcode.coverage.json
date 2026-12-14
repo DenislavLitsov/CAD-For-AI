@@ -1,0 +1,102 @@
+{
+ "cadforai": 1,
+ "op": "gcode.coverage",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "toolpath": "fixture:gcode_neck",
+    "model": "fixture:cylinder:r_mm=2.8,h_mm=10,segments=64",
+    "zones": [
+     "bodies()"
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "gcode.coverage@1.0.0",
+    "summary": "fill 0.519, along n/a, bare 3.86 mm",
+    "verdict": "fail",
+    "data": {
+     "fill_min_ratio": 0.519,
+     "along_min_ratio": null,
+     "zones": {
+      "cols": [
+       "zone",
+       "fill_min_ratio",
+       "along_min_ratio",
+       "bare_spot_max_mm",
+       "layers"
+      ],
+      "rows": [
+       [
+        "bodies()",
+        0.519,
+        null,
+        3.857,
+        50
+       ]
+      ]
+     }
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "gcode.fill_min_ratio",
+       "fail",
+       0.519,
+       0.9,
+       -0.381
+      ]
+     ]
+    },
+    "findings": {
+     "n": 2,
+     "top": [
+      {
+       "code": "GCODE_ZONE_FILL",
+       "sev": "fail",
+       "at": [
+        0,
+        0,
+        0.1
+       ],
+       "size": 0.5188,
+       "value": 0.5188,
+       "limit": 0.9,
+       "unit": "ratio",
+       "ref": "bodies()",
+       "hint": "zone bodies() prints 52% solid: give it solid infill (print.zones)"
+      },
+      {
+       "code": "GCODE_BARE_SPOT",
+       "sev": "warn",
+       "at": [
+        0,
+        0,
+        0.1
+       ],
+       "size": 3.857,
+       "value": 3.857,
+       "limit": 0.45,
+       "unit": "mm",
+       "ref": "bodies()",
+       "hint": "zone bodies() is hollow or sparse: the spot is its unfilled core, not a lost line"
+      }
+     ]
+    },
+    "method": "toolpath",
+    "accuracy": {
+     "abs_ratio": 0.014302942806719907,
+     "abs_mm": 0.04
+    }
+   }
+  }
+ ]
+}

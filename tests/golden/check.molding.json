@@ -1,0 +1,276 @@
+{
+ "cadforai": 1,
+ "op": "check.molding",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:side_hole_wall"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "check.molding@1.0.0",
+    "summary": "FAIL draft 975.7 mm2 under 1 deg; undercut 62.73 mm2; wall 5-5.03 mm",
+    "verdict": "fail",
+    "data": {
+     "area_below_draft_mm2": 975.729,
+     "undercut_area_mm2": 62.731,
+     "wall_min_mm": 5,
+     "wall_max_mm": 5.03,
+     "wall_ratio": 1.005,
+     "sharp_internal_corners": 0,
+     "thick_zones": 0
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "mold.area_below_draft_mm2",
+       "fail",
+       975.729,
+       0,
+       -975.729
+      ],
+      [
+       "mold.undercut_area_mm2",
+       "fail",
+       62.731,
+       0,
+       -62.731
+      ],
+      [
+       "mold.wall_min_mm",
+       "pass",
+       5,
+       1.2,
+       3.8
+      ],
+      [
+       "mold.wall_max_mm",
+       "warn",
+       5.03,
+       3.5,
+       -1.53
+      ],
+      [
+       "mold.wall_ratio",
+       "pass",
+       1.005,
+       2,
+       0.995
+      ],
+      [
+       "mold.thick_zones",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "mold.sharp_internal_corners",
+       "pass",
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    "findings": {
+     "n": 5,
+     "top": [
+      {
+       "code": "MOLD_DRAFT",
+       "sev": "fail",
+       "at": [
+        0,
+        2.5,
+        10
+       ],
+       "size": 387.793,
+       "value": 0,
+       "limit": 1,
+       "unit": "deg",
+       "ref": "wall.side[+y]",
+       "hint": "387.8 mm2 drafted under 1 deg (least 0): taper it along the pull"
+      },
+      {
+       "code": "MOLD_DRAFT",
+       "sev": "fail",
+       "at": [
+        0,
+        -2.5,
+        10
+       ],
+       "size": 387.793,
+       "value": 0,
+       "limit": 1,
+       "unit": "deg",
+       "ref": "wall.side[-y]",
+       "hint": "387.8 mm2 drafted under 1 deg (least 0): taper it along the pull"
+      },
+      {
+       "code": "MOLD_DRAFT",
+       "sev": "fail",
+       "at": [
+        10,
+        0,
+        10
+       ],
+       "size": 100.072,
+       "value": 0,
+       "limit": 1,
+       "unit": "deg",
+       "ref": "wall.side[+x]",
+       "hint": "100.1 mm2 drafted under 1 deg (least 0): taper it along the pull"
+      },
+      {
+       "code": "MOLD_DRAFT",
+       "sev": "fail",
+       "at": [
+        -10,
+        0,
+        10
+       ],
+       "size": 100.072,
+       "value": 0,
+       "limit": 1,
+       "unit": "deg",
+       "ref": "wall.side[-x]",
+       "hint": "100.1 mm2 drafted under 1 deg (least 0): taper it along the pull"
+      },
+      {
+       "code": "MOLD_UNDERCUT",
+       "sev": "fail",
+       "at": [
+        0.53,
+        1.53,
+        8.08
+       ],
+       "extent": [
+        -1.93,
+        -2.36,
+        8.07,
+        1.93,
+        2.36,
+        11.93
+       ],
+       "count": 72,
+       "size": 62.731,
+       "z_mm": [
+        8.07,
+        11.93
+       ],
+       "ref": "hole.wall",
+       "hint": "no mould half releases it: add a side action or open it along the pull"
+      }
+     ]
+    },
+    "method": "voxel",
+    "accuracy": {
+     "abs_mm": 0.12,
+     "voxel_mm": 0.24,
+     "wall_min_mm": 0.001,
+     "undercut_area_mm2": 1e-06,
+     "abs_deg": 1e-06,
+     "wall_ratio": 0.0242
+    }
+   }
+  },
+  {
+   "params": {
+    "model": "fixture:draft_box",
+    "min_draft_deg": 1.0
+   },
+   "envelope": {
+    "ok": true,
+    "op": "check.molding@1.0.0",
+    "summary": "WARN draft 0 mm2 under 1 deg; undercut 0 mm2; wall 10-10 mm",
+    "verdict": "warn",
+    "data": {
+     "area_below_draft_mm2": 0,
+     "undercut_area_mm2": 0,
+     "wall_min_mm": 10,
+     "wall_max_mm": 10,
+     "wall_ratio": 1,
+     "sharp_internal_corners": 0,
+     "thick_zones": 0
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "mold.area_below_draft_mm2",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "mold.undercut_area_mm2",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "mold.wall_min_mm",
+       "pass",
+       10,
+       1.2,
+       8.8
+      ],
+      [
+       "mold.wall_max_mm",
+       "warn",
+       10,
+       3.5,
+       -6.5
+      ],
+      [
+       "mold.wall_ratio",
+       "pass",
+       1,
+       2,
+       1
+      ],
+      [
+       "mold.thick_zones",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "mold.sharp_internal_corners",
+       "pass",
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    "method": "voxel",
+    "accuracy": {
+     "abs_mm": 0.125,
+     "voxel_mm": 0.25,
+     "wall_min_mm": 0.001,
+     "undercut_area_mm2": 1e-06,
+     "abs_deg": 0.5,
+     "wall_ratio": 0.0126
+    }
+   }
+  }
+ ]
+}

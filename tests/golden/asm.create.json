@@ -1,0 +1,45 @@
+{
+ "cadforai": 1,
+ "op": "asm.create",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "parts": {
+     "base": "fixture:cube",
+     "lid": "fixture:box"
+    },
+    "joints": [
+     {
+      "name": "hinge",
+      "kind": "revolute",
+      "parent": "base",
+      "child": "lid",
+      "axis": "+y",
+      "range_deg": [
+       0,
+       90
+      ]
+     }
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "asm.create@1.0.0",
+    "summary": "2 parts, 1 joints, 1 free",
+    "data": {
+     "parts": 2,
+     "joints": 1,
+     "dof": 1
+    },
+    "models": {
+     "out": "create1@v1"
+    },
+    "method": "analytic",
+    "accuracy": {
+     "abs_mm": 1e-09
+    }
+   }
+  }
+ ]
+}

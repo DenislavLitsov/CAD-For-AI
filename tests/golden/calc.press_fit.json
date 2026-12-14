@@ -1,0 +1,32 @@
+{
+ "cadforai": 1,
+ "op": "calc.press_fit",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "shaft_d_mm": 20,
+    "hub_od_mm": 40,
+    "interference_mm": 0.02,
+    "length_mm": 10,
+    "e_shaft_mpa": 210000,
+    "e_hub_mpa": 210000
+   },
+   "envelope": {
+    "ok": true,
+    "op": "calc.press_fit@1.0.0",
+    "summary": "pressure_mpa 78.75, holding_force_n 7422.01, hub_hoop_stress_mpa 131.25",
+    "data": {
+     "pressure_mpa": 78.75,
+     "hub_hoop_stress_mpa": 131.25,
+     "holding_force_n": 7422.01,
+     "holding_torque_nmm": 74220.13
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 1e-10
+    }
+   }
+  }
+ ]
+}

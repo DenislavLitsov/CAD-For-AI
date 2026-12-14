@@ -1,0 +1,28 @@
+{
+ "cadforai": 1,
+ "op": "part.sweep",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "profile": "fixture:part_circle:r_mm=1,cx_mm=-5,cy_mm=-10",
+    "path": "fixture:box:kernel=brep::box.side[-x]^box.side[-y]"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "part.sweep@1.0.0",
+    "summary": "volume_mm3 94.25",
+    "data": {
+     "volume_mm3": 94.25
+    },
+    "models": {
+     "out": "sweep1@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    }
+   }
+  }
+ ]
+}

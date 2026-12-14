@@ -1,0 +1,38 @@
+{
+ "cadforai": 1,
+ "op": "part.hole",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box:kernel=brep",
+    "face": "box.side[+x]",
+    "at_mm": [
+     [
+      0,
+      0
+     ]
+    ],
+    "diameter_mm": 5,
+    "depth_mm": 10
+   },
+   "envelope": {
+    "ok": true,
+    "op": "part.hole@1.0.0",
+    "summary": "holes 1, diameter_mm 5, volume_removed_mm3 196.35",
+    "data": {
+     "holes": 1,
+     "diameter_mm": 5,
+     "volume_removed_mm3": 196.35
+    },
+    "models": {
+     "out": "box@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    }
+   }
+  }
+ ]
+}

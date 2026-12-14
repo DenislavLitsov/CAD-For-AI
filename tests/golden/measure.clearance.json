@@ -1,0 +1,38 @@
+{
+ "cadforai": 1,
+ "op": "measure.clearance",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "a": "fixture:two_boxes::body(min=x)",
+    "b": "fixture:two_boxes::body(max=x)"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.clearance@1.0.0",
+    "summary": "min gap 0.500 mm between box_a.side[+x] and box_b.side[-x]",
+    "data": {
+     "min_gap_mm": 0.5,
+     "interference_mm3": 0,
+     "point_a_mm": [
+      -0.25,
+      -5,
+      0
+     ],
+     "point_b_mm": [
+      0.25,
+      -5,
+      0
+     ],
+     "ref_a": "box_a.side[+x]",
+     "ref_b": "box_b.side[-x]"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_mm": 1e-06
+    }
+   }
+  }
+ ]
+}

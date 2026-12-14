@@ -1,0 +1,107 @@
+{
+ "cadforai": 1,
+ "op": "measure.symmetry",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.symmetry@1.0.0",
+    "summary": "3 mirror planes, 3 axes (highest: 2-fold axis) through [0.0, 0.0, 15.0]",
+    "data": {
+     "planes": {
+      "cols": [
+       "normal",
+       "offset_mm",
+       "score_mm"
+      ],
+      "rows": [
+       [
+        [
+         1,
+         0,
+         0
+        ],
+        0,
+        0
+       ],
+       [
+        [
+         0,
+         1,
+         0
+        ],
+        0,
+        0
+       ],
+       [
+        [
+         0,
+         0,
+         1
+        ],
+        15,
+        0
+       ]
+      ]
+     },
+     "axes": {
+      "cols": [
+       "axis",
+       "point_mm",
+       "order"
+      ],
+      "rows": [
+       [
+        [
+         1,
+         0,
+         0
+        ],
+        [
+         0,
+         0,
+         15
+        ],
+        2
+       ],
+       [
+        [
+         0,
+         1,
+         0
+        ],
+        [
+         0,
+         0,
+         15
+        ],
+        2
+       ],
+       [
+        [
+         0,
+         0,
+         1
+        ],
+        [
+         0,
+         0,
+         15
+        ],
+        2
+       ]
+      ]
+     }
+    },
+    "method": "sampled",
+    "accuracy": {
+     "abs_mm": 0.01
+    }
+   }
+  }
+ ]
+}

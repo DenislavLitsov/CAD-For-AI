@@ -1,0 +1,57 @@
+{
+ "cadforai": 1,
+ "op": "fit.check",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "hole": "fixture:tube:id_mm=10::tube.inner",
+    "shaft": "fixture:cylinder:r_mm=4.996::cylinder.wall",
+    "nominal_mm": 10
+   },
+   "envelope": {
+    "ok": true,
+    "op": "fit.check@1.0.0",
+    "summary": "10 H7/g6 gap 0.008 mm, hole ok, shaft ok",
+    "verdict": "pass",
+    "data": {
+     "hole_d_mm": 10,
+     "shaft_d_mm": 9.992,
+     "nominal_mm": 10,
+     "hole_ok": true,
+     "shaft_ok": true,
+     "clearance_mm": 0.008
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "fit.hole_ok",
+       "pass",
+       true,
+       true,
+       null
+      ],
+      [
+       "fit.shaft_ok",
+       "pass",
+       true,
+       true,
+       null
+      ]
+     ]
+    },
+    "method": "estimate",
+    "accuracy": {
+     "abs_mm": 2e-09
+    }
+   }
+  }
+ ]
+}

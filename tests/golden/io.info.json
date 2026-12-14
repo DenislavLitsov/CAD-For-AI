@@ -1,0 +1,94 @@
+{
+ "cadforai": 1,
+ "op": "io.info",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "content": "1 2 3",
+    "format": "xyz"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "io.info@1.0.0",
+    "summary": "xyz 5 bytes, no units declared, 1 point",
+    "data": {
+     "format": "xyz",
+     "bytes": 5,
+     "points": 1
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 0
+    }
+   }
+  },
+  {
+   "params": {
+    "content": "solid t\nfacet normal 0 0 -1\nouter loop\nvertex 0 0 0\nvertex 0 10 0\nvertex 10 0 0\nendloop\nendfacet\nfacet normal 0 -1 0\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 0 10\nendloop\nendfacet\nfacet normal -1 0 0\nouter loop\nvertex 0 0 0\nvertex 0 0 10\nvertex 0 10 0\nendloop\nendfacet\nfacet normal 1 1 1\nouter loop\nvertex 10 0 0\nvertex 0 10 0\nvertex 0 0 10\nendloop\nendfacet\nendsolid t\n",
+    "format": "stl"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "io.info@1.0.0",
+    "summary": "stl 375 bytes, no units declared, 1 object, 4 tris",
+    "data": {
+     "format": "stl",
+     "bytes": 375,
+     "objects": 1,
+     "tris": 4,
+     "version": "ascii"
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 0
+    }
+   }
+  },
+  {
+   "params": {
+    "content": "v 0 0 0\nv 10 0 0\nv 0 10 0\nv 0 0 10\nf 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4\n",
+    "format": "obj"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "io.info@1.0.0",
+    "summary": "obj 67 bytes, no units declared, 1 object, 4 tris, 4 faces",
+    "data": {
+     "format": "obj",
+     "bytes": 67,
+     "objects": 1,
+     "tris": 4,
+     "faces": 4
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 0
+    }
+   }
+  },
+  {
+   "params": {
+    "content": "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1015\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n0\n20\n0\n30\n0\n11\n10\n21\n0\n31\n0\n0\nENDSEC\n0\nEOF\n",
+    "format": "dxf"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "io.info@1.0.0",
+    "summary": "dxf 143 bytes, units mm, 1 object, 1 entity",
+    "data": {
+     "format": "dxf",
+     "bytes": 143,
+     "units_declared": "mm",
+     "objects": 1,
+     "entities": 1,
+     "version": "AC1015"
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 0
+    }
+   }
+  }
+ ]
+}

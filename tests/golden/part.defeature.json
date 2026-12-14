@@ -1,0 +1,30 @@
+{
+ "cadforai": 1,
+ "op": "part.defeature",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:bracket",
+    "faces": "faces(of=round)"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "part.defeature@1.0.0",
+    "summary": "faces_removed 4, volume_mm3 18571.68, volume_change_mm3 27.47",
+    "data": {
+     "faces_removed": 4,
+     "volume_mm3": 18571.68,
+     "volume_change_mm3": 27.47
+    },
+    "models": {
+     "out": "bracket@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    }
+   }
+  }
+ ]
+}

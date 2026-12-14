@@ -1,0 +1,49 @@
+{
+ "cadforai": 1,
+ "op": "measure.angle",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "a": "fixture:chamfer_block::chamfer_block.chamfer",
+    "b": "fixture:chamfer_block::chamfer_block.bottom"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.angle@1.0.0",
+    "summary": "angle 45 deg (chamfer_block.chamfer to chamfer_block.bottom)",
+    "data": {
+     "angle_deg": 45,
+     "supplement_deg": 135,
+     "fit_rms_mm": 0
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_deg": 1e-09,
+     "abs_mm": 1e-09
+    }
+   }
+  },
+  {
+   "params": {
+    "a": "fixture:cube::cube.side[+x]",
+    "b": "+z"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.angle@1.0.0",
+    "summary": "angle 90 deg (cube.side[+x] to +z)",
+    "data": {
+     "angle_deg": 90,
+     "supplement_deg": 90,
+     "fit_rms_mm": 0
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_deg": 1e-09,
+     "abs_mm": 1e-09
+    }
+   }
+  }
+ ]
+}

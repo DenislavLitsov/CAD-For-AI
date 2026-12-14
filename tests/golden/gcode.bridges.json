@@ -1,0 +1,25 @@
+{
+ "cadforai": 1,
+ "op": "gcode.bridges",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "toolpath": "fixture:gcode_box:z_mm=0.6"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "gcode.bridges@1.0.0",
+    "summary": "no bead over air for 1 mm or more",
+    "data": {
+     "unsupported_beads": 0,
+     "max_unsupported_mm": 0
+    },
+    "method": "toolpath",
+    "accuracy": {
+     "abs_mm": 0.1
+    }
+   }
+  }
+ ]
+}

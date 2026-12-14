@@ -1,0 +1,30 @@
+{
+ "cadforai": 1,
+ "op": "calc.gear_pair",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "module_mm": 2,
+    "teeth_1": 20,
+    "teeth_2": 40,
+    "width_mm": 10,
+    "torque_nmm": 1000
+   },
+   "envelope": {
+    "ok": true,
+    "op": "calc.gear_pair@1.0.0",
+    "summary": "center_distance_mm 60, contact_ratio 1.6352, ratio 2",
+    "data": {
+     "center_distance_mm": 60,
+     "ratio": 2,
+     "contact_ratio": 1.6352,
+     "pitch_d1_mm": 40,
+     "pitch_d2_mm": 80,
+     "lewis_stress_mpa": 7.76
+    },
+    "method": "estimate"
+   }
+  }
+ ]
+}

@@ -1,0 +1,60 @@
+{
+ "cadforai": 1,
+ "op": "mesh.primitive",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "shape": "box",
+    "size_mm": [
+     10,
+     20,
+     30
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "mesh.primitive@1.0.0",
+    "summary": "volume_mm3 6000, area_mm2 2200, tris 12",
+    "data": {
+     "volume_mm3": 6000,
+     "area_mm2": 2200,
+     "tris": 12
+    },
+    "models": {
+     "out": "primitive1@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  },
+  {
+   "params": {
+    "shape": "cylinder",
+    "r_mm": 5,
+    "h_mm": 20,
+    "segments": 64
+   },
+   "envelope": {
+    "ok": true,
+    "op": "mesh.primitive@1.0.0",
+    "summary": "volume_mm3 1568.27, area_mm2 784.894, tris 256",
+    "data": {
+     "volume_mm3": 1568.27,
+     "area_mm2": 784.894,
+     "tris": 256
+    },
+    "models": {
+     "out": "primitive1@v2"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09,
+     "abs_mm": 0.006022718974137975
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,64 @@
+{
+ "cadforai": 1,
+ "op": "measure.deviation",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "a": "fixture:box",
+    "b": "fixture:box:x_mm=11",
+    "samples": 4000
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.deviation@1.0.0",
+    "summary": "hausdorff 0.500 mm, signed mean 0.271 mm, rms 0.366 mm, p95 0.500 mm (4000 samples)",
+    "data": {
+     "hausdorff_mm": 0.5,
+     "a_to_b_max_mm": 0.5,
+     "b_to_a_max_mm": 0.5,
+     "mean_mm": 0.271,
+     "rms_mm": 0.366,
+     "p95_mm": 0.5,
+     "overlap_ratio": 0.9091,
+     "worst": {
+      "n": 2,
+      "top": [
+       {
+        "at": [
+         -5.5,
+         -9.98,
+         8.39
+        ],
+        "deviation_mm": 0.5,
+        "ref": "box.side[-x]"
+       },
+       {
+        "at": [
+         5.5,
+         -9.97,
+         25.65
+        ],
+        "deviation_mm": 0.5,
+        "ref": "box.side[+x]"
+       }
+      ]
+     }
+    },
+    "files": {
+     "signed_map": ".cadforai/out/r-<id>-signed_map.npz"
+    },
+    "method": "sampled",
+    "accuracy": {
+     "abs_mm": 1e-06,
+     "a_to_b_max_mm": 1.1,
+     "b_to_a_max_mm": 1.1,
+     "hausdorff_mm": 1.1
+    },
+    "more": [
+     "data.transform"
+    ]
+   }
+  }
+ ]
+}
