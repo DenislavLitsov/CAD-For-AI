@@ -1,0 +1,99 @@
+"""Measure cylindrical faces and compare them against ISO size limits."""
+
+from __future__ import annotations
+
+from cad_for_ai.core.ctx import Ctx
+from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.op import Example, Metric, op
+from cad_for_ai.core.result import Check, Result
+from cad_for_ai.core.types import OneFace, PosLength
+from cad_for_ai.lib.fits.iso286 import band, limits
+
+
+def _measure(ctx: Ctx, selector: str, role: str) -> tuple[float, float, bool]:
+    from cad_for_ai.lib.measure import distance, topology
+
+    with distance.param_errors(role):
+        items = distance.items_of(ctx.entities(selector, one=True))
+    if len(items) != 1 or items[0].kind != "face" or len(items[0].ids) != 1:
+        raise CadError("E_PARAM_TYPE", f"{role} must be a single face", "select one cylindrical wall", param=role)
+    item = items[0]
+    topology.warn_units(ctx, item.model)
+    props = item.model.face_props(item.ids[0])
+    if props.type != "cyl" or props.radius_mm is None or props.convex != (role == "shaft"):
+        wall = "inside" if role == "hole" else "outside"
+        raise CadError(
+            "E_PARAM_TYPE", f"expected a cylindrical {role}", "select the " + wall + " cylinder wall", param=role
+        )
+    return 2 * props.radius_mm, max(1e-9, 2 * float(props.fit_rms_mm or 0)), item.model.kind == "mesh"
+
+
+@op(
+    "fit.check",
+    version="1.0.0",
+    returns={
+        "hole_d_mm": Metric("mm", "measured hole diameter"),
+        "shaft_d_mm": Metric("mm", "measured shaft diameter"),
+        "nominal_mm": Metric("mm", "basic size used for ISO limits"),
+        "hole_ok": Metric("bool", "hole within its limits", priority=0),
+        "shaft_ok": Metric("bool", "shaft within its limits", priority=0),
+        "clearance_mm": Metric("mm", "diametral gap, negative for interference", priority=0),
+    },
+    stability="beta",
+    errors=("E_PARAM_RANGE", "E_PARAM_TYPE", "W_ESTIMATE"),
+    keywords=("hole tolerance", "shaft size", "bore fit", "diameter tolerance", "ISO 286"),
+    validated_by=("tests/ops/fit/test_check.py::test_conforming",),
+    examples=[
+        Example(
+            {
+                "hole": "fixture:tube:id_mm=10::tube.inner",
+                "shaft": "fixture:cylinder:r_mm=4.996::cylinder.wall",
+                "nominal_mm": 10,
+            },
+            expect={"clearance_mm": (0.008, 1e-6)},
+        )
+    ],
+)
+def check(ctx: Ctx, hole: OneFace, shaft: OneFace, fit: str = "H7/g6", nominal_mm: PosLength | None = None) -> Result:
+    """Check two cylindrical diameters against an ISO 286 fit.
+
+    Args:
+        hole: inside wall selector.
+        shaft: outside wall selector.
+        fit: hole/shaft tolerance classes.
+        nominal_mm: drawing size. Defaults to hole rounded to the nearest whole mm above 0.
+
+    Notes:
+        Checks size only. Mesh diameters fit the vertices. Give the nominal explicitly for production checks.
+    """
+    if fit.count("/") != 1:
+        raise CadError("E_PARAM_RANGE", "expected a hole/shaft pair", "use fit=H7/g6", param="fit")
+    h, dh, mesh_h = _measure(ctx, hole, "hole")
+    s, ds, mesh_s = _measure(ctx, shaft, "shaft")
+    if nominal_mm is None:
+        nominal_mm = float(max(1, round(h)))
+        ctx.warn("W_ESTIMATE", f"Assuming nominal_mm={nominal_mm:g} from hole. Set nominal_mm from the drawing.")
+    try:
+        pair = limits(band(ctx, nominal_mm), nominal_mm, *fit.split("/"))
+    except CadError as err:
+        if err.param in ("hole", "shaft"):
+            raise CadError(err.code, err.msg, err.fix, param="fit") from err
+        raise
+    checks = []
+    data = {"hole_d_mm": h, "shaft_d_mm": s, "nominal_mm": nominal_mm, "clearance_mm": h - s}
+    for key, value, tol in (("hole", h, dh), ("shaft", s, ds)):
+        lo, hi = pair[key + "_min_mm"], pair[key + "_max_mm"]
+        ok = lo - 1e-9 <= value <= hi + 1e-9
+        data[key + "_ok"] = ok
+        checks.append(Check("fit." + key + "_ok", ok, True, "==", why=f"{lo:g} to {hi:g} mm"))
+        if tol > 1e-9 and min(abs(value - lo), abs(value - hi)) <= tol:
+            ctx.warn("W_ESTIMATE", f"{key} mesh fit error overlaps an ISO limit. Check the original B-rep.")
+    return Result(
+        data=data,
+        checks=checks,
+        method="estimate" if mesh_h or mesh_s else "exact_brep",
+        accuracy={"abs_mm": dh + ds},
+        summary=f"{nominal_mm:g} {fit.strip()} gap {h - s:.7g} mm, hole {'ok' if data['hole_ok'] else 'outside'}, shaft {'ok' if data['shaft_ok'] else 'outside'}"[
+            :160
+        ],
+    )
