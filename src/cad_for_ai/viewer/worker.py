@@ -55,6 +55,18 @@ def dispatch(request: dict[str, Any]) -> dict[str, Any]:
             model, warnings = _import(Path(request["file"]), Path(temp))
         else:
             model = ws.load_object(request["hash"])
+        if job == "compare":
+            from cad_for_ai import call
+
+            earlier = ws.load_object(request["earlier"])
+            result = call("model.diff", a=earlier, b=model, workspace=Path(temp), cache=False).unwrap()
+            return {
+                "earlier": request["earlier"],
+                "current": request["hash"],
+                "data": dict(result.data),
+                "method": result.method,
+                "accuracy": result.accuracy,
+            }
         if job == "pose":
             pose = args.get("pose", {})
             if model.kind != "asm" or not isinstance(pose, dict):

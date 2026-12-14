@@ -51,6 +51,7 @@ import {
   type Overlay,
 } from "./api/client";
 import { Stage, defaults } from "./viewport/scene";
+import { Comparison } from "./Comparison";
 import "../../prototype/css/tokens.css";
 import "./style.css";
 
@@ -827,6 +828,15 @@ function App() {
             {tab === "Details" && index && (
               <>
                 <h2>{title(target)}</h2>
+                {current && activeVersion && stage.current && ["mesh", "brep"].includes(index.kind) && (
+                  <Comparison
+                    key={modelRef}
+                    stage={stage.current}
+                    model={current.name}
+                    current={activeVersion}
+                    versions={versions}
+                  />
+                )}
                 <dl>
                   <dt>Geometry</dt>
                   <dd>{index.kind}</dd>

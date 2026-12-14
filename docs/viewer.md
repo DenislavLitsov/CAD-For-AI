@@ -72,6 +72,21 @@ The arrows and revision menu let you inspect an exact version. **Follow latest**
 most recent save. A selection on an older version keeps that explicit version. Reselect the face
 on the new geometry before applying an edit to it.
 
+### Compare two saved solids
+
+Open **Details** on a saved mesh or B-rep with at least two revisions. In **Compare with** choose
+the other version. The current model stays in its own coordinates. The orange overlay is the
+comparison version. Blue marks faces that moved or changed trim. Green marks additions. Switch
+between either version and the overlay to check a hidden change. Picking is enabled on the current
+geometry only. Use **Close comparison** to return to the ordinary view.
+
+The measured changes come from [model.diff](ops/model.diff.md) on the original models. Subtract
+the comparison version from the displayed version. For example, a 22 × 18 × 8 mm box reduced to
+4 mm high has a volume change of −1,584 mm³. To reproduce that direction with an agent, use
+`cadforai model.diff a=foot@v1 b=foot@v3` with the actual versions in your workspace. Check the
+reported tolerance and method. Comparing a mesh with a solid uses tessellation. Name matching
+and geometric fingerprints can be ambiguous after a topology change.
+
 ## Inspect geometry
 
 | Action | How to use it |

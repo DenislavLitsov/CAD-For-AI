@@ -181,6 +181,14 @@ def test_pinned_versions_and_malformed_requests(ws, tmp_path):
         assert {row["v"] for row in api.request("history?model=part")} == {1, 2}
         assert old["bbox_mm"] == [-5, -10, -15, 5, 10, 15]
         assert current["bbox_mm"] == [-5, -10, -20, 5, 10, 20]
+        diff = api.request("compare", {"model": "part", "v": 2, "against": 1})
+        assert (diff["earlier"], diff["current"]) == (old["hash"], current["hash"])
+        assert diff["data"]["d_bbox_mm"] == [0, 0, 10]
+        assert diff["data"]["d_volume_mm3"] == pytest.approx(2000)
+        assert len(diff["data"]["faces_moved"]["rows"]) == 2
+        assert len(diff["data"]["faces_changed"]["rows"]) == 4
+        assert diff["method"] == "exact_mesh"
+        api.request("compare", {"model": "part", "v": 2, "against": -1}, status=400)
         for bad in (b"{", [], {"model": "part", "v": True}, {"model": "part", "v": -1}):
             api.request("view", bad, status=400)
         api.request("view", {"model": "part", "v": 8}, status=422)

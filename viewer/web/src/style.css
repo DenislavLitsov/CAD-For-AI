@@ -1,6 +1,46 @@
 * {
   box-sizing: border-box;
 }
+.comparison {
+  margin: 4px;
+  font-size: 13px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.comparison label,
+.comparison .modes {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.comparison label {
+  white-space: nowrap;
+}
+.comparison select,
+.comparison .modes {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.comparison .modes {
+  margin-block: 10px;
+  padding: 3px;
+}
+.comparison .modes button {
+  flex: 1;
+}
+.comparison dl {
+  margin-block: 10px;
+}
+.comparison dd {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.comparison details {
+  margin-top: 10px;
+  cursor: pointer;
+}
 body {
   margin: 0;
   color: var(--text);

@@ -69,6 +69,8 @@ export class Stage {
   private selected?: string;
   private hovered?: string;
   private marker = new T.Group();
+  private ghost = new T.Group();
+  private comparison = new Map<string, number>();
   private exploded = 0;
   private focus = new T.Group();
   onPick: (hit?: Selection) => void = () => {};
@@ -79,7 +81,7 @@ export class Stage {
     this.renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true });
     this.renderer.localClippingEnabled = true;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.scene.add(this.marker, this.focus);
+    this.scene.add(this.marker, this.focus, this.ghost);
     const sky = new T.HemisphereLight(0xfaffff, 0xbcc4d5, 1.66);
     sky.position.copy(z);
     const sun = new T.DirectionalLight(0xffffff, 1.9);
@@ -229,7 +231,13 @@ export class Stage {
               polygonOffsetFactor: 1,
               polygonOffsetUnits: 1,
             });
-          o.material = [material(palette), material(0x9aabe8), material(0x6155ef)];
+          o.material = [
+            material(palette),
+            material(0x9aabe8),
+            material(0x6155ef),
+            material(0x62c49b),
+            material(0x65a4e7),
+          ];
           if (o.geometry.hasAttribute("color")) {
             o.material[0].color.set(0xffffff);
             o.material[0].vertexColors = true;
@@ -301,6 +309,66 @@ export class Stage {
           if (o instanceof T.LineSegments) o.visible = !piece.mesh || flags.edges;
         }
       });
+    this.ghost.traverse((o) => {
+      if (o instanceof T.Mesh || o instanceof T.LineSegments) {
+        o.material.clippingPlanes = flags.section ? [this.axisPlane] : [];
+        o.material.needsUpdate = true;
+      }
+    });
+    this.invalidate();
+  }
+  clearComparison() {
+    this.comparison.clear();
+    dispose(this.ghost);
+    this.ghost.clear();
+    this.focus.visible = true;
+    this.marker.visible = true;
+    this.ghost.visible = true;
+    this.recolor();
+  }
+  async compare(index: Index, glb: ArrayBuffer, added: string[], modified: string[], signal: AbortSignal) {
+    const asset = await new GLTFLoader().parseAsync(glb, "");
+    if (signal.aborted) {
+      dispose(asset.scene);
+      return;
+    }
+    this.clearComparison();
+    const root = asset.scene.children[0];
+    for (const obj of [...root.children]) {
+      obj.position.add(new V(...index.origin_mm));
+      obj.traverse((o) => {
+        if (o instanceof T.Mesh) {
+          o.material = new T.MeshBasicMaterial({
+            color: 0xe3783e,
+            transparent: true,
+            opacity: 0.23,
+            depthWrite: false,
+            side: T.DoubleSide,
+          });
+        } else if (o instanceof T.LineSegments) {
+          o.material = new T.LineBasicMaterial({
+            color: 0xce6825,
+            transparent: true,
+            opacity: 0.86,
+            depthWrite: false,
+          });
+        }
+      });
+      this.ghost.add(obj);
+    }
+    for (const name of added) this.comparison.set(name, 3);
+    for (const name of modified) this.comparison.set(name, 4);
+    this.recolor();
+    this.style(this.flags);
+    this.view("fit");
+  }
+  compareMode(mode: "both" | "before" | "after") {
+    this.focus.visible = mode !== "before";
+    this.marker.visible = this.focus.visible;
+    this.ghost.visible = mode !== "after";
+    this.ghost.traverse((o) => {
+      if (o instanceof T.Mesh) o.material.opacity = mode === "before" ? 0.85 : 0.23;
+    });
     this.invalidate();
   }
   private recolor() {
@@ -311,7 +379,8 @@ export class Stage {
       let offset = 0;
       const total = g.index?.count ?? g.attributes.position.count;
       for (const row of p.faces) {
-        const color = row.name === this.selected ? 2 : row.name === this.hovered ? 1 : 0;
+        const color =
+          row.name === this.selected ? 2 : row.name === this.hovered ? 1 : (this.comparison.get(row.name) ?? 0);
         if (!color) continue;
         if (row.start * 3 > offset) g.addGroup(offset, row.start * 3 - offset, 0);
         g.addGroup(row.start * 3, row.count * 3, color);
@@ -333,6 +402,7 @@ export class Stage {
     }
   }
   pick(e: PointerEvent): Selection | undefined {
+    if (!this.focus.visible) return;
     const r = this.canvas.getBoundingClientRect();
     this.pickRay.setFromCamera(
       new T.Vector2((2 * (e.clientX - r.left)) / r.width - 1, 1 - (2 * (e.clientY - r.top)) / r.height),
@@ -429,6 +499,7 @@ export class Stage {
     const box = new T.Box3();
     this.focus.updateMatrixWorld(true);
     for (const p of this.pieces) if (p.object.visible) box.expandByObject(p.object);
+    if (this.ghost.children.length) box.expandByObject(this.ghost);
     if (box.isEmpty()) return;
     const center = box.getCenter(new V()),
       v = new V();
@@ -449,6 +520,16 @@ export class Stage {
     }
     const distance = Math.max(0.01, half / tv + near);
     const points: number[][] = [];
+    if (this.ghost.children.length) {
+      this.ghost.traverse((o) => {
+        if (!(o instanceof T.Mesh)) return;
+        const pos = o.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).sub(center);
+          points.push([right.dot(v), up.dot(v), dir.dot(v)]);
+        }
+      });
+    }
     for (const piece of this.pieces) {
       if (!piece.object.visible) continue;
       piece.object.traverseVisible((o) => {

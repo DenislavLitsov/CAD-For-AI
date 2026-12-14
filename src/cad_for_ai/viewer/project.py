@@ -347,6 +347,11 @@ class Project:
 
     def inspect(self, kind: str, args: dict):
         _, target = self.target(args)
+        if kind == "compare":
+            if "file" in target:
+                raise ValueError("Compare two saved revisions of a solid.")
+            _, previous = self.target({"model": args["model"], "v": args["against"]})
+            return self.bulk.submit("compare", root=str(self.ws.root), earlier=previous["hash"], **target)
         return self.quick.submit(kind, root=str(self.ws.root), args=args, **target)
 
     def update(self, kind: str, args: dict):

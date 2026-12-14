@@ -112,6 +112,13 @@ test(
     assert.equal(await menu.inputValue(), "1");
     await button("Follow latest").click();
     await text("4 mm");
+    await page.getByLabel("Compare with").selectOption("1");
+    await text("v3 minus v1");
+    await text("-1,584 mm³");
+    await button("v1").click();
+    await button("v3").click();
+    await button("Overlay").click();
+    await button("Close comparison").click();
     await button("Section (S)").click();
     await page.getByLabel("Section axis").selectOption("x");
     await button("Flip").click();
