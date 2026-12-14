@@ -55,6 +55,21 @@ def dispatch(request: dict[str, Any]) -> dict[str, Any]:
             model, warnings = _import(Path(request["file"]), Path(temp))
         else:
             model = ws.load_object(request["hash"])
+        if job in ("import", "restore"):
+            from cad_for_ai.core.errors import CadError
+
+            name = request["name"]
+            if model.version_hash() != request["expected"] or not ws.root.is_dir():
+                raise CadError("E_VIEW_STALE_REV", "Model changed or moved.", "Reopen the project and check again.")
+            with ws.lock():
+                versions = ws.names().get(name, [])
+                if job == "import" and versions:
+                    raise CadError("E_VIEW_STALE_REV", "Model name already exists.", "Choose another name.")
+                if job == "restore" and (not versions or versions[-1]["v"] != request["latest"]):
+                    raise CadError("E_VIEW_STALE_REV", "A newer revision exists.", "Review the latest revision.")
+                parent = versions[-1]["hash"] if versions else None
+                saved = ws.save(model, name, op="viewer." + job, result=None, parent=parent)
+            return {"model": name, "v": saved.version, "hash": saved.hash, "warnings": warnings}
         if job in ("measure", "section"):
             from cad_for_ai.viewer.inspection import inspect_model
 

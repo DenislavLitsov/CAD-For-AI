@@ -165,6 +165,13 @@ test(
     await text("Unitless file. Confirm dimensions in millimeters.");
     assert.equal(await button("Pin note (P)").isDisabled(), true);
     await text("8 mm");
+    await button("Save to project").click();
+    assert.equal(await button("Save model").isDisabled(), true);
+    await page.getByLabel("New model name").fill("second_foot");
+    await button("Save model").click();
+    await text("Shared workspace");
+    await page.getByRole("heading", { name: "second_foot", exact: true }).waitFor();
+    assert.equal(run("measure.bbox", "model=second_foot@v1").ok, true);
     assert.deepEqual(errors, []);
     assert.deepEqual(external, []);
   },

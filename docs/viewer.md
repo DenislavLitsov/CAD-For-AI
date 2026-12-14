@@ -60,6 +60,13 @@ cadforai measure.bbox model=bracket
 cadforai view .
 ```
 
+In an existing writable project you can also open a file preview, inspect its dimensions, then
+choose **Save to project** in **Details**. Choose a new lowercase model name and select **Save model**.
+The new model uses the geometry and millimeter scale shown in the preview. The viewer checks the
+displayed geometry again before saving. For unitless data in other units, use `io.read` with
+explicit units instead. An existing model name is refused so an import cannot replace your work.
+Opening a standalone file outside a project keeps that window read-only.
+
 For a first run with no input file, create a named test part instead.
 
 ```sh
@@ -71,6 +78,11 @@ Select the saved model under **Models**. Each new save under the same name creat
 The arrows and revision menu let you inspect an exact version. **Follow latest** returns to the
 most recent save. A selection on an older version keeps that explicit version. Reselect the face
 on the new geometry before applying an edit to it.
+
+To return to older geometry, select an earlier version, choose **Restore as new revision** in
+**Details** and confirm **Restore revision**. The project keeps the intervening versions and
+notes. The viewer rejects the request if the latest revision changed during review. Restoring
+geometry that is already current reuses the latest version.
 
 ### Compare two saved solids
 
@@ -108,6 +120,25 @@ Switch panels with the header buttons on small screens. Escape clears the tool. 
 means it isn't available for this pick. Display triangles may be simplified. A point measurement,
 an animated movement and a picture of two parts do not establish clearance or manufacturability.
 Run `asm.interference` or `asm.sweep` and review the reported assumptions and samples.
+
+### Measure on the original model
+
+Select a named face on a mesh or B-rep. **Source geometry** shows its available direction, reference
+point and diameter. A cone diameter refers to the centroid's axial station and a torus diameter refers
+to the tube. A mesh fit may report a root-mean-square residual. Read the method and tolerance before
+using a fitted value for a design decision.
+
+Press **M** and click two named faces. The floating distance is between the clicked points on the
+display. The inspector reports the shortest distance between the source faces. Touching faces have
+a zero gap even when the clicks are far apart. **Show nearest points** marks the pair used for the
+minimum. **Show picked points** restores the original two clicks. An angle and its supplement appear
+only when both surfaces have a defined direction. The result uses the current assembly pose.
+
+Press **S**, choose an axis and adjust the plane. **Analyze** draws the contour and reports the plane's
+coordinate, area, perimeter, centroid, connected regions and holes. The analysis uses the actual model
+at rest or at the selected joint positions. For an assembly the numbers are a sum over all parts,
+including hidden parts. Overlapping material is counted for each part. An empty section has no centroid.
+The viewer leaves the saved versions unchanged.
 
 ## Human and agent review loop
 

@@ -233,6 +233,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(self.server.exchange(data.get("code")))
             if route == "view":
                 return self._json(project.view(data))
+            if route in ("import", "restore"):
+                return self._json(project.save(route, data))
             if route in ("pose", "props", "compare", "measure", "section"):
                 return self._json(project.inspect(route, data))
             if route == "notes":

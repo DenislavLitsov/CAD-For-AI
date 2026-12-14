@@ -7,6 +7,20 @@
   padding-bottom: 8px;
   border-bottom: 1px solid var(--border);
 }
+.save-version {
+  padding: 10px 6px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--border);
+}
+.save-version input {
+  display: block;
+  width: 100%;
+  margin: 7px 0;
+  background: var(--surface);
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
 .comparison label,
 .comparison .modes {
   display: flex;

@@ -200,6 +200,11 @@ def test_pinned_versions_and_malformed_requests(ws, tmp_path):
         api.request("measure", {**target, "refs": ["part@v1::box.top"]}, status=422)
         api.request("section", {**target, "axis": "x", "level_mm": False}, status=422)
         api.request("compare", {"model": "part", "v": 2, "against": -1}, status=400)
+        restore = {"name": "part", "v": 1, "expected": old["hash"], "latest": 2}
+        restored = api.request("restore", restore)
+        assert restored["v"] == 3 and restored["hash"] == old["hash"]
+        api.request("restore", restore, status=409)
+        assert api.export(model="part", v=2)["hash"] == current["hash"]
         for bad in (b"{", [], {"model": "part", "v": True}, {"model": "part", "v": -1}):
             api.request("view", bad, status=400)
         api.request("view", {"model": "part", "v": 8}, status=422)
@@ -231,6 +236,27 @@ def test_finding_location_stays_on_checked_version(ws, tmp_path):
         assert len(overhang["at"]) == 3
         overhang["at"].pop()
         assert not schema("overlay").is_valid(overlay)
+
+
+def test_import_requires_matching_preview_and_a_new_name(ws, tmp_path):
+    source = ws.root / "example.stl"
+    call("io.write", path=source.name, model="fixture:cube", sidecar=False).unwrap()
+    before = source.read_bytes()
+    with viewer(tmp_path, ws.root) as api:
+        body = {"file": source.name, "name": "saved", "expected": "0" * 64}
+        api.request("import", body, status=409)
+        opened = api.export(file=source.name)
+        body["expected"] = opened["hash"]
+        api.request("import", {**body, "name": "../x"}, status=400)
+        result = api.request("import", body)
+        assert result["v"] == 1 and result["hash"] == opened["hash"]
+        api.request("import", body, status=409)
+        assert api.export(model="saved", v=1)["hash"] == opened["hash"]
+        source.write_bytes(b"changed")
+        api.request("import", {**body, "name": "other"}, status=409)
+        source.write_bytes(before)
+    assert ws.resolve("saved@v1").hash == result["hash"]
+    assert list(ws.names()) == ["saved"]
 
 
 @pytest.mark.parametrize(

@@ -53,6 +53,7 @@ import {
 import { Stage, defaults } from "./viewport/scene";
 import { Comparison } from "./Comparison";
 import { FaceAnalysis, SectionAnalysis } from "./Inspection";
+import { SaveVersion } from "./SaveVersion";
 import "../../prototype/css/tokens.css";
 import "./style.css";
 
@@ -851,6 +852,21 @@ function App() {
             {tab === "Details" && index && (
               <>
                 <h2>{title(target)}</h2>
+                {snapshot?.folder.writable && source && (
+                  <SaveVersion
+                    key={sourceKey}
+                    source={source}
+                    hash={index.hash}
+                    title={title(target) || ""}
+                    latest={versions.at(-1)?.v}
+                    names={snapshot.models.map((m) => m.name)}
+                    saved={(name) => {
+                      void refresh()
+                        .then(() => choose({ model: name }))
+                        .catch((e) => setError(human(e)));
+                    }}
+                  />
+                )}
                 {flags.section && sectionStats && stage.current && source && (
                   <SectionAnalysis
                     stage={stage.current}

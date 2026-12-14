@@ -354,6 +354,27 @@ class Project:
             return self.bulk.submit("compare", root=str(self.ws.root), earlier=previous["hash"], **target)
         return self.quick.submit(kind, root=str(self.ws.root), args=args, **target)
 
+    def save(self, kind: str, args: dict):
+        if self.read_only or not self.available():
+            raise ViewerError(403, "E_VIEW_LOOK_ONLY", "Open a writable project first.")
+        name = args.get("name")
+        if not isinstance(name, str) or not _NAME.fullmatch(name):
+            raise ValueError("Choose a lowercase model name beginning with a letter, up to 64 characters.")
+        expected = args.get("expected")
+        if not isinstance(expected, str) or not _HASH.fullmatch(expected):
+            raise ValueError("A displayed geometry hash is required.")
+        if kind == "import":
+            key, target = self.target({"file": args.get("file")})
+            if self.cache.get(key, {}).get("hash") != expected:
+                raise ViewerError(409, "E_VIEW_STALE_REV", "The file changed. Reopen it before saving.")
+        else:
+            _, target = self.target({"model": name, "v": args.get("v")})
+            if type(args.get("latest")) is not int:
+                raise ValueError("Supply the latest revision you reviewed.")
+        return self.bulk.submit(
+            kind, root=str(self.root), name=name, expected=expected, latest=args.get("latest"), **target
+        )
+
     def update(self, kind: str, args: dict):
         if self.read_only or not self.available():
             raise ViewerError(
