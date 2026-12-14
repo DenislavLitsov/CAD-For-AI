@@ -8,6 +8,7 @@ test("asymmetric outlines have equal margins in both projections", () => {
   assert.deepEqual(projectedCenter(points, Infinity), [-1, 1.5]);
   for (const distance of [6, 12, 100, Infinity]) {
     const offset = projectedCenter(points, distance);
+    assert.deepEqual(projectedCenter(new Float64Array(points.flat()), distance), offset);
     for (const axis of [0, 1]) {
       const project = (p, shift) => (p[axis] - shift) / (1 - p[2] / distance);
       const before = points.map((p) => Math.abs(project(p, 0)));

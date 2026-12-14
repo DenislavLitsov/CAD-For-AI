@@ -68,6 +68,8 @@ export class Stage {
   private request = 0;
   private selected?: string;
   private hovered?: string;
+  private pendingHover?: PointerEvent;
+  private projected = new Float64Array(0);
   private marker = new T.Group();
   private sectionLoops = new T.Group();
   private ghost = new T.Group();
@@ -118,9 +120,12 @@ export class Stage {
     canvas.onpointercancel = () => {
       this.down = undefined;
     };
-    canvas.onpointerleave = () => this.hover();
+    canvas.onpointerleave = () => {
+      this.pendingHover = undefined;
+      this.hover();
+    };
     canvas.onpointermove = (e) => {
-      if (!e.buttons) this.hover(this.pick(e)?.ref);
+      if (!e.buttons) this.pendingHover = e;
       else if (this.down && Math.hypot(e.clientX - this.down[0], e.clientY - this.down[1]) > 4)
         this.down = undefined;
     };
@@ -132,7 +137,7 @@ export class Stage {
     canvas.ondblclick = () => this.view("fit");
     canvas.oncontextmenu = (e) => e.preventDefault();
     canvas.onkeydown = (e) => {
-      const key: Record<string, string> = { "0": "iso", "1": "front", "3": "right", "7": "top", f: "fit" };
+      const key: Record<string, string> = { "0": "iso", "1": "front", "3": "right", "7": "top" };
       if (key[e.key]) this.view(key[e.key]);
       if (e.key.startsWith("Arrow")) {
         const a = ((e.shiftKey ? 90 : e.altKey ? 5 : 15) * Math.PI) / 180;
@@ -159,6 +164,10 @@ export class Stage {
   animate = (t: number) => {
     const moving = this.ctl.update(Math.min(0.1, (t - this.last) / 1000));
     this.last = t;
+    if (this.pendingHover) {
+      if (!moving) this.hover(this.pick(this.pendingHover)?.ref);
+      this.pendingHover = undefined;
+    }
     if (moving || this.dirty) {
       this.renderer.render(this.scene, this.camera);
       this.drawCube();
@@ -498,7 +507,8 @@ export class Stage {
       ? CameraControls.ACTION.TOUCH_ZOOM_TRUCK
       : CameraControls.ACTION.TOUCH_DOLLY_TRUCK;
     void this.ctl.setLookAt(...eye.toArray(), ...at.toArray(), false);
-    if (toOrtho) void this.ctl.zoomTo(this.ortho.zoom, false);
+    // Both cameras share a controls instance. Perspective fits assume unit lens zoom.
+    void this.ctl.zoomTo(toOrtho ? this.ortho.zoom : 1, false);
     this.invalidate();
     return toOrtho;
   }
@@ -534,15 +544,11 @@ export class Stage {
       near = Math.max(near, dir.dot(v));
     }
     const distance = Math.max(0.01, half / tv + near);
-    const points: number[][] = [];
+    const sources: (T.Mesh | T.Points | T.LineSegments)[] = [];
     if (this.ghost.children.length) {
       this.ghost.traverse((o) => {
         if (!(o instanceof T.Mesh)) return;
-        const pos = o.geometry.attributes.position;
-        for (let i = 0; i < pos.count; i++) {
-          v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).sub(center);
-          points.push([right.dot(v), up.dot(v), dir.dot(v)]);
-        }
+        sources.push(o);
       });
     }
     for (const piece of this.pieces) {
@@ -553,12 +559,22 @@ export class Stage {
           (piece.mesh && o !== piece.mesh)
         )
           return;
-        const pos = o.geometry.attributes.position;
-        for (let i = 0; i < pos.count; i++) {
-          v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).sub(center);
-          points.push([right.dot(v), up.dot(v), dir.dot(v)]);
-        }
+        sources.push(o);
       });
+    }
+    const length = sources.reduce((sum, o) => sum + 3 * o.geometry.attributes.position.count, 0);
+    if (this.projected.length < length || this.projected.length > Math.max(4 * length, 300000))
+      this.projected = new Float64Array(length);
+    const points = this.projected.subarray(0, length);
+    let cursor = 0;
+    for (const o of sources) {
+      const pos = o.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).sub(center);
+        points[cursor++] = right.dot(v);
+        points[cursor++] = up.dot(v);
+        points[cursor++] = dir.dot(v);
+      }
     }
     const [x, y] = projectedCenter(points, this.camera === this.ortho ? Infinity : distance);
     center.addScaledVector(right, x).addScaledVector(up, y);

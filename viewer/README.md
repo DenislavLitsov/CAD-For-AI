@@ -73,3 +73,7 @@ Chromium on other systems. Install the latter with `npx playwright install chrom
 `viewer/web`. Set `CADFORAI_BROWSER` to an installed Playwright channel to override the default.
 It checks model updates, revision pinning, AI replies, section menus, compact layouts and a real STL
 import. The [desktop tests](desktop) require the desktop dependencies as well.
+
+The browser suite clicks each of the 26 cube directions on an imported STL in orthographic
+and perspective mode. It measures the rendered outline in each screenshot and repeats a side
+click after panning. A test failure includes the direction, margins and offset in pixels.

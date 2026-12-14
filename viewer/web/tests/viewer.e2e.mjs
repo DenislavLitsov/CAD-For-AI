@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { chromium } from "playwright";
+import { assertCentered } from "./centering.mjs";
 
 test(
   "inspect, annotate, follow revisions and import on large and compact displays",
@@ -70,7 +71,11 @@ test(
       headless: true,
       args: ["--enable-unsafe-swiftshader"],
     });
-    const page = await browser.newPage({ viewport: { width: 1280, height: 780 }, reducedMotion: "reduce" });
+    const page = await browser.newPage({
+      viewport: { width: 1280, height: 780 },
+      reducedMotion: "reduce",
+      colorScheme: "light",
+    });
     page.setDefaultTimeout(25000);
     const errors = [];
     page.on("pageerror", (err) => errors.push(err.message));
@@ -165,6 +170,7 @@ test(
     await text("Unitless file. Confirm dimensions in millimeters.");
     assert.equal(await button("Pin note (P)").isDisabled(), true);
     await text("8 mm");
+    await assertCentered(page, canvas, button);
     await button("Save to project").click();
     assert.equal(await button("Save model").isDisabled(), true);
     await page.getByLabel("New model name").fill("second_foot");
