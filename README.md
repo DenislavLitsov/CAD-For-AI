@@ -75,6 +75,12 @@ Run `cadforai connect list` for client IDs. Use `cadforai connect setup codex` t
 local configuration fragment or `cadforai connect status` to inspect recent server activity.
 These commands leave your client settings unchanged.
 
+The [connection guide](docs/connect.md) covers Claude Desktop, Claude Code, Codex, VS Code,
+Copilot CLI, Gemini CLI, Cursor-compatible clients and generic local stdio clients. Use the
+instructions for the specific host. For other applications, including a local model interface
+or a chat service, first check whether the client can start a local MCP process. A shell-capable
+agent can also use the CLI directly. There is no need to install an AI model with the CAD toolkit.
+
 The tools are built so that an AI uses them right the first time: clear names and units, errors that say what to
 change, and results as numbers with their accuracy. How well a design goes still depends on the AI you bring.
 
@@ -129,8 +135,31 @@ The toolkit is built to be extended by the AI that uses it, without touching the
   bolts, press fits, gear pairs, springs, bend allowances, thermal expansion and unit-aware expressions.
 - [Fits and cutting](docs/domains/fits-and-cutting.md) covers ISO 286 limits, toleranced stacks, print clearances,
   bend and hole constraints, and laser-cut contours and kerf.
+- [Review a model together](docs/viewer.md) using the browser or desktop. Inspect a STEP or STL,
+  measure the distance between two named faces, examine a section, compare revisions and give an
+  agent a versioned reference to the point or face you mean.
 
 See the [sliding carriage example](docs/domains/assemblies-and-calculators.md) to check clearance through motion.
+
+## Check a local build
+
+The project includes [executable examples](examples), [agent instructions](AGENTS.md) and
+[browser and desktop tests](viewer/README.md). To build the offline interface and check the Python
+packages locally, use Node.js 24 and a development environment with the documentation extras.
+
+```sh
+npm --prefix viewer/web ci
+npm --prefix viewer/web run build
+cadforai docs check
+python tools/build_site.py --check
+uv build
+python tools/check_distribution.py path/to/package.whl path/to/package.tar.gz
+```
+
+In the last command supply the two paths printed by `uv build`. The checker reads the archives
+without extracting them, verifies the documented topics and bundled browser assets, and rejects
+unexpected documentation files or local workspace data. Run packaging separately from timing and
+cross-process tests because a build updates the development version in the source checkout.
 
 ## License
 

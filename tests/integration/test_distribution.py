@@ -1,0 +1,66 @@
+"""Exercise package privacy and completeness checks without installing a package."""
+
+import io
+import json
+import runpy
+import tarfile
+import zipfile
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture
+def checker(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "tools"))
+    return runpy.run_path(str(ROOT / "tools/check_distribution.py"))
+
+
+@pytest.mark.parametrize(
+    "name", ["docs/design/note", "a/.cadforai/doc", "src/key.pem", "a/../b", "/tmp/file", "a\\doc"]
+)
+def test_private_and_invalid_members(checker, name):
+    with pytest.raises(ValueError) as error:
+        checker["member_name"](name, sdist=False)
+    assert name not in str(error.value)
+
+
+@pytest.mark.parametrize("wheel", [True, False])
+def test_documentation_and_static_inventory(tmp_path, checker, wheel):
+    destination = tmp_path / ("package.whl" if wheel else "package.tar.gz")
+    docs = "cad_for_ai/data/docs/" if wheel else "docs/"
+    static = ("cad_for_ai/" if wheel else "src/cad_for_ai/") + "viewer/static/"
+    topics = json.loads((ROOT / "docs/reference/topics.json").read_text("utf8"))
+    pages = {
+        docs + name: (ROOT / "docs" / name).read_bytes()
+        for name in (*topics.values(), "reference/catalog.json", "reference/topics.json")
+    }
+    pages[static + "index.html"] = b'<link href="/assets/style.css"><script src="/assets/app.js"></script>'
+    pages[static + "assets/style.css"] = b"html{}"
+    pages[static + "assets/app.js"] = b"export {}"
+
+    def write():
+        if wheel:
+            with zipfile.ZipFile(destination, "w") as archive:
+                for key, value in pages.items():
+                    archive.writestr(key, value)
+        else:
+            with tarfile.open(destination, "w:gz") as archive:
+                for key, value in pages.items():
+                    entry = tarfile.TarInfo("package/" + key)
+                    entry.size = len(value)
+                    archive.addfile(entry, io.BytesIO(value))
+
+    write()
+    assert checker["verify"](destination)["pages"] == len(topics)
+    pages[docs + "unlisted.md"] = b"Do not publish this."
+    write()
+    with pytest.raises(ValueError, match="public inventory"):
+        checker["verify"](destination)
+    del pages[docs + "unlisted.md"]
+    del pages[static + "assets/app.js"]
+    write()
+    with pytest.raises(ValueError, match="asset list"):
+        checker["verify"](destination)

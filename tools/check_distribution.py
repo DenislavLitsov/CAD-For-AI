@@ -1,0 +1,129 @@
+"""Verify the public documentation and offline web assets of a CAD_For_AI wheel or sdist, without extraction."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import stat
+import tarfile
+import zipfile
+from collections.abc import Iterator
+from pathlib import Path, PurePosixPath
+
+from build_site import CATALOG, ROOT, check_text, navigation, op_paths, page_paths, read_public, topic_map
+
+TOPICS = "reference/topics.json"
+MAX_PAGE = 8 * 1024**2
+
+
+def member_name(path: str, *, sdist: bool) -> str:
+    pieces = PurePosixPath(path).parts
+    if not pieces or ".." in pieces or "\\" in path or ":" in path or path.startswith("/"):
+        raise ValueError("Invalid archive member path")
+    if sdist:
+        if len(pieces) < 2:
+            raise ValueError("Unscoped source archive member")
+        pieces = pieces[1:]
+    if {s.casefold() for s in pieces} & {
+        ".git",
+        ".cadforai",
+        ".env",
+        ".venv",
+        "node_modules",
+        "__pycache__",
+        "impl_notes",
+    }:
+        raise ValueError("Local-only file in distribution")
+    name = "/".join(pieces)
+    if "docs/design/" in name.casefold() or name.casefold().endswith((".key", ".pem", ".pfx", ".pyc")):
+        raise ValueError("Private file in distribution")
+    return name
+
+
+def required(path: str) -> bool:
+    return path.startswith(
+        ("docs/", "cad_for_ai/data/docs/", "cad_for_ai/viewer/static/", "src/cad_for_ai/viewer/static/")
+    )
+
+
+def members(path: Path) -> Iterator[tuple[str, bytes]]:
+    if path.suffix == ".whl":
+        with zipfile.ZipFile(path) as wheel:
+            for info in wheel.infolist():
+                if info.is_dir():
+                    continue
+                if stat.S_ISLNK(info.external_attr >> 16):
+                    raise ValueError("Linked wheel member")
+                name = member_name(info.filename, sdist=False)
+                if required(name):
+                    if info.file_size > MAX_PAGE:
+                        raise ValueError("Oversized documentation or viewer asset")
+                    yield name, wheel.read(info)
+        return
+    if not path.name.endswith(".tar.gz"):
+        raise ValueError("Expected a .whl or .tar.gz archive")
+    with tarfile.open(path, "r:gz") as archive:
+        for item in archive:
+            if item.isdir():
+                continue
+            if not item.isfile():
+                raise ValueError("Non-file in source distribution")
+            name = member_name(item.name, sdist=True)
+            if required(name):
+                if item.size > MAX_PAGE:
+                    raise ValueError("Oversized documentation or viewer asset")
+                stream = archive.extractfile(item)
+                if stream is None:
+                    raise ValueError("Unreadable source distribution member")
+                with stream:
+                    yield name, stream.read()
+
+
+def verify(path: Path) -> dict:
+    wheel = path.suffix == ".whl"
+    docs = "cad_for_ai/data/docs/" if wheel else "docs/"
+    static = ("cad_for_ai/" if wheel else "src/cad_for_ai/") + "viewer/static/"
+    catalog = json.loads(read_public(ROOT, "docs/" + CATALOG))
+    public = [*page_paths(navigation()), *op_paths(catalog)]
+    expected = {docs + name for name in [*public, CATALOG, TOPICS]}
+    entries = {}
+    for name, content in members(path):
+        if name in entries:
+            raise ValueError("Duplicate archive entry")
+        entries[name] = content
+    if {key for key in entries if not key.startswith(static)} != expected:
+        raise ValueError("Archive documentation differs from the public inventory")
+    for name in expected:
+        body = entries[name].decode("utf8").replace("\r\n", "\n")
+        check_text(name, body)
+        if body != read_public(ROOT, "docs/" + name[len(docs) :]):
+            raise ValueError("Stale public documentation in archive")
+    if json.loads(entries[docs + TOPICS]) != topic_map(public):
+        raise ValueError("Topic map does not match the documentation")
+    html = entries.get(static + "index.html", b"").decode("utf8")
+    assets = set(re.findall(r'(?:src|href)="/(assets/[\w.-]+)"', html))
+    if not any(a.endswith(".js") for a in assets) or not any(a.endswith(".css") for a in assets):
+        raise ValueError("Build the viewer before creating a distribution")
+    if set(entries) - expected != {static + "index.html", *(static + a for a in assets)} or not all(
+        entries[static + a] for a in assets
+    ):
+        raise ValueError("Viewer asset list does not match its entry point")
+    return {"archive": path.name, "pages": len(public), "assets": len(assets) + 1, "ok": True}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archives", type=Path, nargs="+")
+    args = parser.parse_args()
+    for path in args.archives:
+        try:
+            print(json.dumps(verify(path)))
+        except (ValueError, OSError, tarfile.TarError, zipfile.BadZipFile) as exc:
+            print(json.dumps({"ok": False, "error": str(exc) if isinstance(exc, ValueError) else type(exc).__name__}))
+            return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
