@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "additionalProperties": {
+        "type": "object"
+      },
+      "type": "object"
+    },
+    {
+      "items": {
+        "type": "object"
+      },
+      "type": "array"
+    },
+    {
+      "properties": {
+        "rows": {
+          "additionalProperties": {
+            "type": "object"
+          },
+          "type": "object"
+        },
+        "source": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "rows"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "cols": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "rows": {
+          "items": {
+            "minItems": 1,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "source": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "cols",
+        "rows"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "Standard table"
+}

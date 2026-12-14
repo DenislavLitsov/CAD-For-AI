@@ -1,0 +1,168 @@
+# check.sla
+
+Resin print check: islands, suction cups, trapped resin, drain holes, walls, peel area.
+
+**Beta** · version 1.0.0
+
+Accepted model kinds include mesh, brep.
+Read the measurements and findings in the result.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `MeshIn` | required | the part as printed (a B-rep is tessellated at tess_tol_mm). |
+| `printer` | `ProfileRef` | `"printer:sla_generic_msla"` | resin printer profile: layer_mm, min_wall_mm, min_drain_hole_mm. |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `islands` | count | scalar | places where a layer starts in mid-air (needs a support) |
+| `cups` | count | scalar | cavities open downward (suction, trapped resin) |
+| `trapped_volume_mm3` | mm3 | scalar | resin in voids without a large enough drain |
+| `drain_holes` | count | scalar | holes of at least min_drain_hole_mm into cavities (sealed or narrow) |
+| `min_wall_mm` | mm | scalar | thinnest wall (exact rays across the walls) |
+| `peel_area_max_mm2` | mm2 | scalar | largest layer section (peel force) |
+
+## Interpretation
+
+Islands from exact layer sections; cups, trapped resin and holes from voxels (hole widths +- voxel);
+walls exact (rays). Beta: supports and peel forces are not simulated.
+
+[Diagnostics](../errors.md) include `W_CHECK_DEFAULT_PRINTER`, `SLA_ISLAND`, `SLA_CUP`, `SLA_TRAPPED`, `SLA_DRAIN_SMALL`, `SLA_THIN_WALL`.
+
+## Example 1
+
+Pass this object to the MCP tool `cad_call`. For `cadforai check.sla --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "check.sla",
+  "params": {
+    "model": "fixture:hollow_sphere"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 0.125,
+    "abs_mm2": 0.01,
+    "min_wall_mm": 0.001,
+    "trapped_volume_mm3": 151,
+    "voxel_mm": 0.25
+  },
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "sla.islands",
+        "pass",
+        0,
+        0,
+        0
+      ],
+      [
+        "sla.trapped_volume_mm3",
+        "fail",
+        2140,
+        0,
+        -2140
+      ],
+      [
+        "sla.cups",
+        "pass",
+        0,
+        0,
+        0
+      ],
+      [
+        "sla.drain_holes",
+        "warn",
+        0,
+        2,
+        -2
+      ],
+      [
+        "sla.min_wall_mm",
+        "pass",
+        1.996,
+        0.5,
+        1.496
+      ]
+    ]
+  },
+  "data": {
+    "cups": 0,
+    "drain_holes": 0,
+    "islands": 0,
+    "min_wall_mm": 1.996,
+    "peel_area_max_mm2": 113.317,
+    "trapped_volume_mm3": 2140
+  },
+  "findings": {
+    "n": 1,
+    "top": [
+      {
+        "at": [
+          0,
+          0,
+          10
+        ],
+        "code": "SLA_TRAPPED",
+        "extent": [
+          0,
+          0,
+          10,
+          0,
+          0,
+          10
+        ],
+        "hint": "trapped resin: add two drain holes or print it solid",
+        "ref": "hollow_sphere.inner",
+        "sev": "fail",
+        "size": 2136.25,
+        "z_mm": [
+          10,
+          10
+        ]
+      }
+    ]
+  },
+  "method": "voxel",
+  "ok": true,
+  "op": "check.sla@1.0.0",
+  "summary": "FAIL islands 0; trapped 2136 mm3; drain holes 0; wall 2 mm; peel 113.3 mm2",
+  "verdict": "fail",
+  "warn": [
+    {
+      "code": "W_CHECK_DEFAULT_PRINTER",
+      "msg": "the default printer printer:fdm_generic_0.4 is a fdm printer; check.sla used printer:sla_generic_msla"
+    }
+  ]
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `trapped_volume_mm3` | 2144.66 | 110.0 |
+
+## Verification
+
+- [`tests/ops/check/test_sla.py::test_hollow_sphere_traps_its_void`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sla.py)
+- [`tests/ops/check/test_sla.py::test_two_drain_holes_drain_it`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sla.py)
+- [`tests/ops/check/test_sla.py::test_upside_down_cup_is_a_cup`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sla.py)
+- [`tests/ops/check/test_sla.py::test_floating_sphere_is_an_island`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sla.py)
+- [`tests/ops/check/test_sla.py::test_peel_area_and_walls`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sla.py)
+
+[Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.sla --format json`

@@ -68,6 +68,11 @@ exclude = ["/docs/design", "**/.cadforai", "/site"]
 "docs/quickstart.md" = "cad_for_ai/data/docs/quickstart.md"
 "docs/domains" = "cad_for_ai/data/docs/domains"
 "docs/plugins" = "cad_for_ai/data/docs/plugins"
+"docs/capabilities.md" = "cad_for_ai/data/docs/capabilities.md"
+"docs/errors.md" = "cad_for_ai/data/docs/errors.md"
+"docs/validation.md" = "cad_for_ai/data/docs/validation.md"
+"docs/ops" = "cad_for_ai/data/docs/ops"
+"docs/reference" = "cad_for_ai/data/docs/reference"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

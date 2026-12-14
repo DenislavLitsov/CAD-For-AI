@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "injection moulding rules: material, walls, draft, thick zones, corner radii and shrinkage",
+  "properties": {
+    "id": {
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.\\-]*$",
+      "type": "string"
+    },
+    "inherits": {
+      "anyOf": [
+        {
+          "pattern": "^([a-z][a-z0-9_]*:)?[A-Za-z0-9_][A-Za-z0-9_.\\-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "kind": {
+      "enum": [
+        "molding"
+      ],
+      "type": "string"
+    },
+    "material": {
+      "pattern": "^[a-z][a-z0-9_]*:[A-Za-z0-9_][A-Za-z0-9_.\\-]*$",
+      "type": "string"
+    },
+    "max_thick_ratio": {
+      "type": "number",
+      "x-unit": "ratio"
+    },
+    "max_wall_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "max_wall_ratio": {
+      "type": "number",
+      "x-unit": "ratio"
+    },
+    "min_corner_r_ratio": {
+      "type": "number",
+      "x-unit": "ratio"
+    },
+    "min_draft_deg": {
+      "type": "number",
+      "x-unit": "deg"
+    },
+    "min_wall_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "nominal_wall_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "notes": {
+      "type": "string"
+    },
+    "shrink_pct": {
+      "type": "number",
+      "x-unit": "pct"
+    },
+    "source": {
+      "type": "string"
+    }
+  },
+  "title": "CAD_For_AI molding profile",
+  "type": "object"
+}

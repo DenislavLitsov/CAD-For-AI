@@ -1,0 +1,303 @@
+# CAD tools by task
+
+Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Beta operations have restricted validation or scope.
+
+**178 implemented operations** and [88 reserved interfaces](plugins/wanted.md).
+
+## io
+
+File exchange · 3 operations
+
+- [`io.info`](ops/io.info.md) (stable) — What a model file holds from its header and a quick scan: format, unit, counts.
+- [`io.read`](ops/io.read.md) (stable) — Read a model file or inline content (units, names, tags, intents restored).
+- [`io.write`](ops/io.write.md) (stable) — Write a model to a file (format from the extension); names, tags and intents persist.
+
+## model
+
+Model inspection, names, intent · 11 operations
+
+- [`model.align`](ops/model.align.md) (stable) — Turn a model so that one face lies on the bed (or on xy, yz or xz), facing outward.
+- [`model.convert`](ops/model.convert.md) (stable) — Tessellate a B-rep into a labelled mesh or rebuild a mesh as a B-rep, measuring the loss.
+- [`model.diff`](ops/model.diff.md) (stable) — What changed from model a to model b: volume, area, size; faces added, removed, moved.
+- [`model.edges`](ops/model.edges.md) (stable) — The named edges of a model: ref, type, length, radius, convexity and dihedral angle.
+- [`model.faces`](ops/model.faces.md) (stable) — The named faces of a model: ref, type, area, centroid, normal or axis, radius.
+- [`model.history`](ops/model.history.md) (stable) — The stored versions of a workspace model, oldest first: version, hash, kind, op, result.
+- [`model.info`](ops/model.info.md) (stable) — What a model is: kind, name, version, hash, provenance, lineage, tags, intents and names.
+- [`model.intent`](ops/model.intent.md) (stable) — Add a typed design intent (clearance, load, min_wall, ...) to a model.
+- [`model.script`](ops/model.script.md) (stable) — Run a design script (build123d, CadQuery, manifold3d) into named models with intents.
+- [`model.tag`](ops/model.tag.md) (stable) — Store a tag that names the entities a selector matches; later versions re-resolve it.
+- [`model.transform`](ops/model.transform.md) (stable) — Move, rotate, scale or mirror a model of any kind; names, tags and intents are kept.
+
+## sketch
+
+2D sketching and constraints · 13 operations
+
+- [`sketch.boolean`](ops/sketch.boolean.md) (stable) — Union, difference (a minus b) or intersection of two sketches' profiles on one plane.
+- [`sketch.circle`](ops/sketch.circle.md) (stable) — A circle; edge key c.
+- [`sketch.create`](ops/sketch.create.md) (stable) — Solve a constrained 2D sketch: entities, constraints, named dimensions.
+- [`sketch.fillet`](ops/sketch.fillet.md) (stable) — Round the corners of closed profiles with tangent arcs of one radius.
+- [`sketch.from_image`](ops/sketch.from_image.md) (stable) — Trace the dark shapes of a raster image into closed outlines (polylines).
+- [`sketch.from_section`](ops/sketch.from_section.md) (stable) — The section of a solid by a plane, as a sketch on that plane (true arcs from B-rep).
+- [`sketch.info`](ops/sketch.info.md) (stable) — Area, loops, open ends, crossings, narrowest feature and solve state of a sketch.
+- [`sketch.offset`](ops/sketch.offset.md) (stable) — Grow (distance_mm > 0) or shrink (< 0) the closed profiles of a sketch, keeping true arcs.
+- [`sketch.path`](ops/sketch.path.md) (stable) — A sketch from SVG path data in mm (M L H V C S Q T A Z, absolute and relative).
+- [`sketch.polygon`](ops/sketch.polygon.md) (stable) — A polygon (or an open polyline) through points; sides e0 .. e(n-1); either orientation.
+- [`sketch.rect`](ops/sketch.rect.md) (stable) — A rectangle (optionally with rounded corners); edge keys n e s w, corner arcs ne nw se sw.
+- [`sketch.slot`](ops/sketch.slot.md) (stable) — A slot (two half circles joined by straight sides); edge keys s0 a0 s1 a1.
+- [`sketch.text`](ops/sketch.text.md) (stable) — Text as closed outlines (centred on the origin) [brep].
+
+## part
+
+Exact parametric solids · 18 operations
+
+- [`part.boolean`](ops/part.boolean.md) (stable) — Union, cut or intersection of exact solids; every operand's face names carry over.
+- [`part.chamfer`](ops/part.chamfer.md) (stable) — Bevel edges of a B-rep by equal distances, two distances, or a distance and an angle.
+- [`part.defeature`](ops/part.defeature.md) (beta) — Remove feature faces (blends, chamfers, holes, bosses); the neighbours close the gap.
+- [`part.draft`](ops/part.draft.md) (stable) — Tilt faces by a draft angle about a neutral plane so the part releases along pull.
+- [`part.extrude`](ops/part.extrude.md) (stable) — Extrude a sketch's closed profiles along its normal into an exact solid.
+- [`part.fillet`](ops/part.fillet.md) (stable) — Round edges of a B-rep with a constant radius.
+- [`part.heal`](ops/part.heal.md) (stable) — Sew loose faces into closed solids and fix B-rep defects (ShapeFix) within a tolerance.
+- [`part.hole`](ops/part.hole.md) (stable) — Drill holes into a planar face at face-frame positions, by diameter or by screw size.
+- [`part.loft`](ops/part.loft.md) (stable) — Loft a solid through one closed profile per sketch, in the order given.
+- [`part.mirror`](ops/part.mirror.md) (stable) — Mirror a solid about a plane; with keep_original the image is united with it.
+- [`part.offset`](ops/part.offset.md) (stable) — Grow (positive) or shrink (negative) a solid by a constant distance normal to its faces.
+- [`part.pattern`](ops/part.pattern.md) (stable) — Cut (or add) copies of a tool body placed by a linear or polar pattern, in one boolean.
+- [`part.primitive`](ops/part.primitive.md) (stable) — An exact box, cylinder, sphere, cone or torus with named faces.
+- [`part.revolve`](ops/part.revolve.md) (stable) — Revolve the closed profiles of a sketch about an axis into an exact solid.
+- [`part.shell`](ops/part.shell.md) (stable) — Hollow a solid to walls of constant thickness, opening the given faces.
+- [`part.split`](ops/part.split.md) (stable) — Split a solid by a plane; above is the side the plane's normal points to.
+- [`part.sweep`](ops/part.sweep.md) (stable) — Sweep the closed profiles of a sketch along a path into an exact solid.
+- [`part.thread`](ops/part.thread.md) (beta) — Thread a hole wall or a round boss: cosmetic record, or modelled helical groove (beta).
+
+## sheet
+
+Sheet metal · 5 operations
+
+- [`sheet.base`](ops/sheet.base.md) (stable) — A flat sheet-metal part: the sketch's closed profiles as the reference face of a sheet.
+- [`sheet.flange`](ops/sheet.flange.md) (stable) — Bend a wall off free straight edges of a sheet-metal part.
+- [`sheet.from_solid`](ops/sheet.from_solid.md) (stable) — Recognise a constant-thickness solid as a sheet-metal part (reference shell + thickness).
+- [`sheet.hem`](ops/sheet.hem.md) (stable) — Hem free straight edges of a sheet part: flat, open, teardrop or rolled.
+- [`sheet.unfold`](ops/sheet.unfold.md) (stable) — Develop a sheet part into its flat blank: CUT outline, bend lines and the bend table.
+
+## draw
+
+2D drawings, DXF/SVG for laser/CNC · 4 operations
+
+- [`draw.dims`](ops/draw.dims.md) (stable) — Dimension a drawing: overall sizes per view, hole diameters, hole distances (layer DIM).
+- [`draw.kerf`](ops/draw.kerf.md) (stable) — Kerf-compensate a cut layer: outlines out, holes in by kerf_mm / 2, round corners.
+- [`draw.section`](ops/draw.section.md) (stable) — A section of a solid: the cut outline (layer SECTION) and 45 deg hatching (HATCH).
+- [`draw.views`](ops/draw.views.md) (stable) — Views of a solid with visible and hidden edges, laid out in first-angle projection.
+
+## mesh
+
+Meshes, surfaces, repair, assets · 15 operations
+
+- [`mesh.bodies`](ops/mesh.bodies.md) (stable) — List a mesh's bodies, split them into models, keep the largest or drop small ones.
+- [`mesh.boolean`](ops/mesh.boolean.md) (stable) — Union, cut or intersect meshes; the labels and names of every operand survive.
+- [`mesh.decimate`](ops/mesh.decimate.md) (stable) — Reduce triangles within a tolerance or to a target count; reports the Hausdorff distance.
+- [`mesh.extrude`](ops/mesh.extrude.md) (stable) — Extrude a closed sketch or flat profile along its plane normal into a labelled mesh.
+- [`mesh.hollow`](ops/mesh.hollow.md) (stable) — Hollow a closed mesh to a uniform wall; the outside stays exact, open faces open up.
+- [`mesh.hull`](ops/mesh.hull.md) (stable) — The convex hull of meshes and points; the result is one face <feature>.surface.
+- [`mesh.minkowski`](ops/mesh.minkowski.md) (beta) — The Minkowski sum of two meshes (every point of a plus every point of b).
+- [`mesh.offset`](ops/mesh.offset.md) (stable) — Grow (distance > 0) or shrink (distance < 0) a closed mesh; outward edges become rounds.
+- [`mesh.pattern`](ops/mesh.pattern.md) (stable) — Linear or polar copies of a mesh, united into one model.
+- [`mesh.primitive`](ops/mesh.primitive.md) (stable) — A labelled mesh box, cylinder, sphere, cone, torus or capsule.
+- [`mesh.remesh`](ops/mesh.remesh.md) (beta) — Split a mesh's edges until none is longer than edge_mm (shape, labels and channels kept).
+- [`mesh.repair`](ops/mesh.repair.md) (stable) — Repair a surface into a closed mesh: weld, drop duplicates, fill holes, orient.
+- [`mesh.revolve`](ops/mesh.revolve.md) (stable) — Revolve a closed sketch or flat profile about its v axis into a labelled mesh.
+- [`mesh.smooth`](ops/mesh.smooth.md) (stable) — Smooth a mesh with Taubin's filter or along its vertex normals; kept faces stay put.
+- [`mesh.split`](ops/mesh.split.md) (stable) — Cut a mesh by a plane into above and below, or by a cutter mesh into inside and outside.
+
+## sdf
+
+Implicit/organic · 2 operations
+
+- [`sdf.lattice`](ops/sdf.lattice.md) (stable) — Fill a closed mesh with a TPMS lattice (gyroid, Schwarz P, diamond) inside a solid skin.
+- [`sdf.sculpt`](ops/sdf.sculpt.md) (stable) — Sculpt an organic solid from signed-distance parts blended like clay, named per part.
+
+## gen
+
+Part generators · 3 operations
+
+- [`gen.bracket`](ops/gen.bracket.md) (beta) — L, T or corner bracket with screw holes and an inner fillet (exact B-rep).
+- [`gen.enclosure`](ops/gen.enclosure.md) (beta) — Box and lid around an inner space: screwed (corner posts), snapped (bead) or sliding lid.
+- [`gen.vessel`](ops/gen.vessel.md) (stable) — Open-top vessel from a wall centre radius r(theta, z); equally wide wall on every layer.
+
+## print
+
+FDM design and prep · 8 operations
+
+- [`print.arrange`](ops/print.arrange.md) (stable) — Pack models onto build plates (shelf packing, largest first); one assembly per plate.
+- [`print.fit_gauge`](ops/print.fit_gauge.md) (stable) — A fit gauge: one labelled print-in-place sample per clearance, smallest first.
+- [`print.orient`](ops/print.orient.md) (stable) — Rank print orientations: overhang, support volume, height, bed contact and islands.
+- [`print.pip_hinge`](ops/print.pip_hinge.md) (stable) — Print-in-place hinge: 45 deg pins, stop, zones.
+- [`print.pip_swivel`](ops/print.pip_swivel.md) (stable) — Print-in-place swivel: a headed pin of part b in a ring of part a; b turns about z.
+- [`print.place`](ops/print.place.md) (stable) — Place a model on the bed: turn about z, centre its footprint, lowest point to z = 0.
+- [`print.relieve_first_layer`](ops/print.relieve_first_layer.md) (stable) — Pull the lowest layers in (a stepped chamfer) so parts and holes do not fuse on the bed.
+- [`print.zones`](ops/print.zones.md) (stable) — Solid-print zones for the slicer: from solid_zone intents, tags or check.fdm sparse cores.
+
+## asm
+
+Assemblies and kinematics · 6 operations
+
+- [`asm.bom`](ops/asm.bom.md) (stable) — List each assembly part with its material, mass and specification.
+- [`asm.create`](ops/asm.create.md) (stable) — Assemble named parts with hinge, slide and fixed joints.
+- [`asm.interference`](ops/asm.interference.md) (stable) — Check interference between assembly parts at a pose.
+- [`asm.mate`](ops/asm.mate.md) (stable) — Align two part features once at home. Return a new assembly.
+- [`asm.pose`](ops/asm.pose.md) (stable) — Move assembly joints and report each part's placement.
+- [`asm.sweep`](ops/asm.sweep.md) (beta) — Find the smallest gap over a joint range or a path of assembly poses.
+
+## calc
+
+Analytic calculators · 13 operations
+
+- [`calc.beam`](ops/calc.beam.md) (stable) — Compute elastic beam bending, shear and slope with small deflections.
+- [`calc.bend_allowance`](ops/calc.bend_allowance.md) (stable) — Calculate bend allowance and outside deduction for one sheet-metal bend.
+- [`calc.bolt`](ops/calc.bolt.md) (beta) — Estimate metric bolt preload and axial proof utilisation with T = K F d.
+- [`calc.column`](ops/calc.column.md) (stable) — Estimate ideal concentric buckling load with the Johnson-Euler transition.
+- [`calc.expr`](ops/calc.expr.md) (stable) — Evaluate a bounded formula with unit literals, names and math functions.
+- [`calc.gear_pair`](ops/calc.gear_pair.md) (beta) — Estimate unshifted full-depth spur gear geometry and optional tooth stress.
+- [`calc.plate`](ops/calc.plate.md) (beta) — Estimate small deflections and bending stress under uniform plate pressure.
+- [`calc.press_fit`](ops/calc.press_fit.md) (stable) — Calculate elastic press-fit pressure and separate axial and torque limits.
+- [`calc.section`](ops/calc.section.md) (stable) — Get centroid, area and bending properties of a sharp-cornered section.
+- [`calc.snap_fit`](ops/calc.snap_fit.md) (beta) — Estimate snap-fit travel and sliding forces for a constant rectangular arm.
+- [`calc.spring`](ops/calc.spring.md) (stable) — Estimate linear rate and Wahl-corrected shear for a compression spring.
+- [`calc.thermal_expansion`](ops/calc.thermal_expansion.md) (stable) — Compute free linear expansion or contraction using a constant coefficient.
+- [`calc.torsion`](ops/calc.torsion.md) (stable) — Calculate torsional stress and twist for a uniform bar with free warping.
+
+## std
+
+Standard parts · 9 operations
+
+- [`std.bearing`](ops/std.bearing.md) (stable) — Build a deep-groove bearing envelope and look up its catalogue mass and load ratings.
+- [`std.gear`](ops/std.gear.md) (beta) — Extrude a spur gear or matching rack with ideal flanks and sharp roots.
+- [`std.hole_spec`](ops/std.hole_spec.md) (stable) — Look up a metric screw hole or insert pocket.
+- [`std.lookup`](ops/std.lookup.md) (stable) — Get sourced dimensions or properties without constructing a model.
+- [`std.nut`](ops/std.nut.md) (stable) — Make a sharp-corner hex nut with a cosmetic nominal bore on +Z.
+- [`std.screw`](ops/std.screw.md) (beta) — Make a metric screw with its tip at z=0 and head along +Z.
+- [`std.spring`](ops/std.spring.md) (beta) — Make a compression spring at free length along +Z. Use calc.spring for rate.
+- [`std.thread`](ops/std.thread.md) (beta) — Make a right-hand metric thread or bore cutter along +Z and return its basic diameters.
+- [`std.washer`](ops/std.washer.md) (stable) — Make a normal-series metric washer on +Z with its flat bottom at z=0.
+
+## fit
+
+Fits and tolerances · 5 operations
+
+- [`fit.check`](ops/fit.check.md) (beta) — Check two cylindrical diameters against an ISO 286 fit.
+- [`fit.iso286`](ops/fit.iso286.md) (stable) — Compute ISO 286 size limits and clearance. Negative clearance means interference.
+- [`fit.print_clearance`](ops/fit.print_clearance.md) (stable) — Read the printer's signed clearance for a joint. Calibrate with print.fit_gauge.
+- [`fit.stackup`](ops/fit.stackup.md) (stable) — Stack independent toleranced dimensions or measure dimension intents.
+- [`fit.suggest`](ops/fit.suggest.md) (stable) — List candidate ISO fits and signed gaps. Check loads and temperature separately.
+
+## measure
+
+Measurement · 23 operations
+
+- [`measure.angle`](ops/measure.angle.md) (stable) — Angle between faces, edges, axes, planes and directions (exact normals, never raw facets).
+- [`measure.area`](ops/measure.area.md) (stable) — Area of faces, bodies or closed sketch profiles, and of their shadow along a direction.
+- [`measure.bbox`](ops/measure.bbox.md) (stable) — Axis-aligned bounding box of any model, and an oriented box (best over hull directions).
+- [`measure.capacity`](ops/measure.capacity.md) (stable) — Liquid an open container holds when filled from above until it spills.
+- [`measure.clearance`](ops/measure.clearance.md) (stable) — Smallest gap and interference volume between two entities, parts or models.
+- [`measure.curvature`](ops/measure.curvature.md) (stable) — Principal, mean and Gaussian curvature of faces; the tightest convex and concave radii.
+- [`measure.deviation`](ops/measure.deviation.md) (stable) — Hausdorff and signed deviation of b from a: models, scans or 2D outlines.
+- [`measure.distance`](ops/measure.distance.md) (stable) — Minimum or maximum distance between entities, models, assembly parts or sketch entities.
+- [`measure.draft`](ops/measure.draft.md) (stable) — Draft angle of every face against a pull direction, with area buckets.
+- [`measure.features`](ops/measure.features.md) (stable) — Recognise holes, fillets, chamfers, pockets, bosses, ribs and slots with their sizes.
+- [`measure.length`](ops/measure.length.md) (stable) — Length of edges and curves; perimeter, outer and hole boundaries of faces and profiles.
+- [`measure.mass`](ops/measure.mass.md) (stable) — Mass, centre of mass, inertia tensor and principal axes from a material or a density.
+- [`measure.point`](ops/measure.point.md) (stable) — Whether a point is inside a solid, its distance to the surface and the nearest point.
+- [`measure.radius`](ops/measure.radius.md) (stable) — Radius, diameter, centre and axis of a round face, circular edge or sketch arc.
+- [`measure.ray`](ops/measure.ray.md) (stable) — Every surface a ray crosses within max_mm: distance, point, face and normal per hit.
+- [`measure.section`](ops/measure.section.md) (stable) — Planar section of a solid: area, perimeter, centroid, second moments, width, flat model.
+- [`measure.silhouette`](ops/measure.silhouette.md) (stable) — The outline of a solid seen from a standard view (size, area, loops) as a sketch.
+- [`measure.stability`](ops/measure.stability.md) (stable) — Whether a part or assembly stands on a flat floor, and the tilt that tips it over.
+- [`measure.summary`](ops/measure.summary.md) (stable) — The first look at any model: kind, units, size, volume, area, bodies, genus and validity.
+- [`measure.symmetry`](ops/measure.symmetry.md) (stable) — Mirror planes and rotation axes of a solid, scored by the distance to its mirror image.
+- [`measure.thickness`](ops/measure.thickness.md) (stable) — Local wall or gap thickness and the thinnest places.
+- [`measure.topology`](ops/measure.topology.md) (stable) — Topology counts of a solid or surface: bodies, shells, genus, voids, open edges, faces.
+- [`measure.volume`](ops/measure.volume.md) (stable) — Enclosed volume of a solid and of each body (exact on B-reps, polygon-exact on meshes).
+
+## check
+
+Manufacturing checks · 11 operations
+
+- [`check.cnc`](ops/check.cnc.md) (beta) — Can it be milled on 3 axes? Access per setup, inner radii, pockets, walls, holes.
+- [`check.fdm`](ops/check.fdm.md) (stable) — Will it print on FDM? Overhangs, islands, thin walls, necks, gaps, bed fit.
+- [`check.intent`](ops/check.intent.md) (stable) — Check every design intent of a model through the ops it compiles to.
+- [`check.laser`](ops/check.laser.md) (beta) — Check laser-cut contours, web spacing, kerf and estimated cutting time.
+- [`check.molding`](ops/check.molding.md) (beta) — Can it be injection moulded? Draft, undercuts, walls, thick zones, sharp corners.
+- [`check.regress`](ops/check.regress.md) (stable) — Re-run the regression cases of checks.cadforai.json; near the limit fails by default.
+- [`check.rules`](ops/check.rules.md) (stable) — Run a rule pack (data/rules/<pack>.json) against a model: one check per rule.
+- [`check.sheet`](ops/check.sheet.md) (beta) — Check sheet bends, straight legs, hole spacing and unrelieved fold ends.
+- [`check.sla`](ops/check.sla.md) (beta) — Resin print check: islands, suction cups, trapped resin, drain holes, walls, peel area.
+- [`check.sls`](ops/check.sls.md) (beta) — Powder-bed print check: trapped powder, escape holes, walls, clearance, thick sections.
+- [`check.solid`](ops/check.solid.md) (stable) — Is it a valid solid? Holes, non-manifold edges, duplicates, crossings and slivers.
+
+## slice
+
+Slicing · 3 operations
+
+- [`slice.config`](ops/slice.config.md) (stable) — Effective slicer settings: presets, profiles and overrides merged, each with its source.
+- [`slice.detect`](ops/slice.detect.md) (stable) — Find the slicers: executable path, version from a probe slice header, capabilities.
+- [`slice.run`](ops/slice.run.md) (beta) — Slice models on one plate with OrcaSlicer or PrusaSlicer; guard and compare the G-code.
+
+## gcode
+
+As-printed twin · 11 operations
+
+- [`gcode.bridges`](ops/gcode.bridges.md) (stable) — Stretches of bead laid over nothing (bridges and cantilevers), per layer.
+- [`gcode.compare`](ops/gcode.compare.md) (stable) — Compare two slices: time, travel, filament, solid fill per layer and seams.
+- [`gcode.coverage`](ops/gcode.coverage.md) (stable) — Per-zone fill, line direction along the load and bare spots of the printed beads.
+- [`gcode.fill`](ops/gcode.fill.md) (stable) — Per-layer extruded volume against the model's sections; low layers with reasons.
+- [`gcode.gaps`](ops/gcode.gaps.md) (stable) — Bead gaps between the model's parts per layer, at widths from the extruded volume.
+- [`gcode.read`](ops/gcode.read.md) (stable) — Read FDM G-code into a toolpath model: moves, volumes, widths, layers.
+- [`gcode.register`](ops/gcode.register.md) (stable) — Register a toolpath on its model: plate offset, turn and wall residual.
+- [`gcode.seams`](ops/gcode.seams.md) (stable) — Where the outer-wall loops start, counted per named face of the model.
+- [`gcode.stats`](ops/gcode.stats.md) (stable) — Time, travel, retractions, z hops, layers and per-feature volume of a toolpath.
+- [`gcode.twin`](ops/gcode.twin.md) (stable) — The as-printed twin: registration, per-layer fill, zone coverage, bead gaps and seams.
+- [`gcode.voxelize`](ops/gcode.voxelize.md) (stable) — Voxels of the printed beads: occupancy, bead direction and layer per voxel.
+
+## fe
+
+Finite elements · 1 operations
+
+- [`fe.voxel_static`](ops/fe.voxel_static.md) (beta) — Static stress, deflection and safety factor of a part on voxels (model or printed beads).
+
+## design
+
+Design exploration · 3 operations
+
+- [`design.run`](ops/design.run.md) (stable) — Run a pipeline of op steps (assertions, foreach, matrix, baseline).
+- [`design.search`](ops/design.search.md) (stable) — Search a pipeline var: constraint boundary, minimum or maximum.
+- [`design.sweep`](ops/design.sweep.md) (stable) — Run a pipeline at every grid point of its vars in parallel and tabulate metrics.
+
+## report
+
+Reports and regressions · 3 operations
+
+- [`report.card`](ops/report.card.md) (stable) — Run every applicable check of a model in parallel: one verdict, missing evidence named.
+- [`report.diff`](ops/report.diff.md) (stable) — Compare two stored results: changed metrics with deltas, verdict and check statuses.
+- [`report.regress`](ops/report.regress.md) (stable) — Turn a stored result and assertions into a regression case in a checks file.
+
+## view
+
+Views (numbers first) · 2 operations
+
+- [`view.ascii`](ops/view.ascii.md) (stable) — Picture a model as text: depth shades for solids, outlines for sketches and flats.
+- [`view.render`](ops/view.render.md) (stable) — Render PNG pictures of a model; prefer view.ascii, which costs fewer tokens.
+
+## meta
+
+Meta and workspace · 3 operations
+
+- [`meta.doctor`](ops/meta.doctor.md) (stable) — Report the environment: Python, kernels, extras, tools, CPUs, workspace and plugins.
+- [`meta.units`](ops/meta.units.md) (stable) — Read a quantity such as '0.25 in' in its internal unit, or in the unit `to`.
+- [`meta.validation`](ops/meta.validation.md) (stable) — Show how an op is validated: stability, tests, examples re-run against expectations.
+
+## ws
+
+Meta and workspace · 3 operations
+
+- [`ws.gc`](ops/ws.gc.md) (stable) — Free disk space: evict old cache entries, then remove objects no kept version uses.
+- [`ws.info`](ops/ws.info.md) (stable) — Describe the workspace: root, models, versions, stored results, cache size, running jobs.
+- [`ws.models`](ops/ws.models.md) (stable) — List the stored model versions, optionally of one name or model kind.

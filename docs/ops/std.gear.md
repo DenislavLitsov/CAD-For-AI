@@ -1,0 +1,108 @@
+# std.gear
+
+Extrude a spur gear or matching rack with ideal flanks and sharp roots.
+
+**Beta** · version 1.0.0
+
+Creates geometry from input parameters.
+Output model kind is `any`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `kind` | `spur\|rack` | `"spur"` | spur on Z or rack along X. |
+| `module_mm` | `float mm >0` | `1` | transverse module. |
+| `teeth` | `int` | `20` | tooth count. |
+| `width_mm` | `float mm >0` | `5` | face width along +Z. |
+| `pressure_deg` | `float deg` | `20` | reference pressure angle. |
+| `profile_shift` | `float` | `0` | displacement in modules. |
+| `backlash_mm` | `float mm >=0` | `0` | pitch thickness removed from this gear. |
+| `bore_mm` | `float mm >=0` | `0` | spur shaft hole diameter. |
+| `kernel` | `mesh\|brep` | `"mesh"` | triangle mesh or B-rep. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `pitch_d_mm` | mm | scalar | spur pitch diameter |
+| `tip_d_mm` | mm | scalar | spur outside diameter |
+| `root_d_mm` | mm | scalar | spur root diameter |
+| `base_d_mm` | mm | scalar | spur base circle |
+| `tooth_thickness_mm` | mm | scalar | thickness at reference pitch |
+| `pitch_mm` | mm | scalar | circular or linear pitch |
+| `length_mm` | mm | scalar | rack length |
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_TOO_LARGE`, `E_DEP_MISSING`, `E_GEOM_OP_FAILED`.
+
+## Example 1
+
+Pass this object to the MCP tool `cad_call`. For `cadforai std.gear --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "std.gear",
+  "params": {
+    "module_mm": 2
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 0.01
+  },
+  "data": {
+    "base_d_mm": 37.588,
+    "pitch_d_mm": 40,
+    "pitch_mm": 6.283,
+    "root_d_mm": 35,
+    "tip_d_mm": 44,
+    "tooth_thickness_mm": 3.142
+  },
+  "method": "tess",
+  "models": {
+    "out": "gear1@v1"
+  },
+  "ok": true,
+  "op": "std.gear@1.0.0",
+  "summary": "spur, 20 teeth, module 2 mm, pitch 6.28319 mm"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `pitch_d_mm` | 40 | 0 |
+| `tip_d_mm` | 44 | 0 |
+| `root_d_mm` | 35 | 0 |
+| `base_d_mm` | 37.5877 | 0.0001 |
+
+## Example 2
+
+Pass this object to the MCP tool `cad_call`. For `cadforai std.gear --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "std.gear",
+  "params": {
+    "kind": "rack",
+    "teeth": 5
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `length_mm` | 15.708 | 0.001 |
+
+## Verification
+
+- [`tests/ops/std/test_gear.py::test_spur`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_gear.py)
+- [`tests/ops/std/test_gear.py::test_rack`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_gear.py)
+
+[Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.gear --format json`

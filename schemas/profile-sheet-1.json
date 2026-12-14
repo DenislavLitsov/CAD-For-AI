@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "sheet stock and bending: thickness, inside bend radius, K-factor, material and design-rule minimums",
+  "properties": {
+    "bend_radius_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "gauge": {
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.\\-]*$",
+      "type": "string"
+    },
+    "inherits": {
+      "anyOf": [
+        {
+          "pattern": "^([a-z][a-z0-9_]*:)?[A-Za-z0-9_][A-Za-z0-9_.\\-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "k_factor": {
+      "type": "number"
+    },
+    "kind": {
+      "enum": [
+        "sheet"
+      ],
+      "type": "string"
+    },
+    "material": {
+      "pattern": "^[a-z][a-z0-9_]*:[A-Za-z0-9_][A-Za-z0-9_.\\-]*$",
+      "type": "string"
+    },
+    "min_flange_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "min_hole_d_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "min_hole_to_bend_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "min_hole_to_edge_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "notes": {
+      "type": "string"
+    },
+    "relief_depth_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "relief_width_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "source": {
+      "type": "string"
+    },
+    "surface": {
+      "enum": [
+        "inside",
+        "outside",
+        "mid",
+        "neutral"
+      ],
+      "type": "string"
+    },
+    "thickness_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    }
+  },
+  "required": [
+    "thickness_mm"
+  ],
+  "title": "CAD_For_AI sheet profile",
+  "type": "object"
+}

@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "baseline": {
+      "description": "last | none | <baseline name> | r:<run id>",
+      "type": "string"
+    },
+    "cadforai": {
+      "const": 1,
+      "description": "format version"
+    },
+    "defaults": {
+      "description": "timeout_s and retries set step options; other keys default op params",
+      "type": "object"
+    },
+    "description": {
+      "type": "string"
+    },
+    "matrix": {
+      "additionalProperties": {
+        "minItems": 1,
+        "type": "array"
+      },
+      "description": "var -> list: the whole pipeline runs once per combination (row-major order)",
+      "type": "object"
+    },
+    "name": {
+      "pattern": "^[a-z0-9_-]+$",
+      "type": "string"
+    },
+    "outputs": {
+      "description": "name -> $ref",
+      "type": "object"
+    },
+    "plugins": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "steps": {
+      "additionalProperties": {
+        "additionalProperties": false,
+        "description": "one step: an op call with params, assertions and options",
+        "properties": {
+          "assert": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ],
+            "description": "expressions over the step's result (bare names read data.<name>)"
+          },
+          "continue": {
+            "description": "default true: other branches run after a failure",
+            "type": "boolean"
+          },
+          "foreach": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "minItems": 1,
+                  "type": "array"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "var -> list (or a $vars ref): the step expands to id[0], id[1], ...",
+            "type": "object"
+          },
+          "needs": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ],
+            "description": "extra dependencies (step ids)"
+          },
+          "op": {
+            "description": "op name, optionally name@major",
+            "minLength": 1,
+            "type": "string"
+          },
+          "repeat": {
+            "description": "run N times uncached and compare outputs",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "retries": {
+            "description": "idempotent ops only",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "save": {
+            "description": "workspace name",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "type": "string"
+          },
+          "timeout_s": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "when": {
+            "description": "expression; false -> skipped; has_baseline is defined",
+            "type": "string"
+          },
+          "with": {
+            "description": "params; '$ref' strings and '=expr' strings are resolved",
+            "type": "object"
+          }
+        },
+        "required": [
+          "op"
+        ],
+        "type": "object"
+      },
+      "description": "step id -> step",
+      "type": "object"
+    },
+    "vars": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "cadforai",
+    "name",
+    "steps"
+  ],
+  "title": "CAD_For_AI pipeline, format 1",
+  "type": "object"
+}

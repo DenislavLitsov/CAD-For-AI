@@ -1,0 +1,302 @@
+# CAD_For_AI
+
+> Local CAD toolkit and MCP server for AI agents. Build parametric parts, inspect STEP or STL, check manufacturing limits and measure moving assemblies through Python, CLI or MCP.
+
+## Start here
+
+- [Agent guide](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/agent-guide.md) — tool selection, units, errors and verification
+- [Quickstart](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/quickstart.md) — build a part, export STL and measure the reopened file
+- [Repository instructions](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/AGENTS.md) — use and extend the package
+- [Agent skill](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/skills/cad-for-ai/SKILL.md) — optional project instructions
+- [Operation catalog](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/reference/catalog.json) — JSON names, status, keywords and interfaces
+- [Capabilities](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/capabilities.md) — domains and implemented operations
+- [Validation](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/validation.md) — recorded example checks
+- [Errors](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/errors.md) — codes, exit status and recovery
+
+## Domains
+
+- [Agent interfaces: MCP server, warm modes, ASCII views, meta and workspace ops](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/agent-interfaces.md)
+- [Assemblies](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/assemblies-and-calculators.md)
+- [Mechanical calculators for CAD agents](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/calculators.md)
+- [Core: contracts, kernels and runtime](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/core.md)
+- [Finite elements: voxel stress, deflection and printed strength](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/finite-elements.md)
+- [Fits, tolerance stacks, sheet metal and laser cutting](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/fits-and-cutting.md)
+- [G-code analysis: the as-printed twin](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/gcode-twin.md)
+- [File exchange: reading and writing model files](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/io.md)
+- [Manufacturing checks: 3D printing, CNC machining, injection molding](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/manufacturing-checks.md)
+- [Advanced measurement and model comparison](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/measurement-advanced.md)
+- [Measurement basics and model inspection](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/measurement-basics.md)
+- [Meshes, SDF sculpting and model transforms](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/meshes-and-sdf.md)
+- [Exact B-rep parts and sheet metal](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/parts-and-sheet-metal.md)
+- [Pipelines, design intent, report card, regressions, scripts](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/pipelines-and-intent.md)
+- [Plugin kit: contract tests, scaffolds, plugin index, reserved contracts, generic suites](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/plugins.md)
+- [Print-in-place joints, FDM preparation and part generators](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/print-in-place-and-generators.md)
+- [Sketches and 2D drawings](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/sketch-and-drawings.md)
+- [Slicing: OrcaSlicer and PrusaSlicer from the command line, guarded and compared](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/slicing.md)
+- [Standard parts and fits](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/standard-parts-and-fits.md)
+
+## Plugins
+
+- [Composite ops](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/plugins/composite-ops.md)
+- [Fixtures](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/plugins/fixtures.md)
+- [Interfaces (reserved contracts)](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/plugins/interfaces.md)
+- [Profile kinds](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/plugins/profile-kinds.md)
+- [Readers and writers](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/plugins/readers-writers.md)
+- [Rule packs](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/plugins/rule-packs.md)
+- [Tool adapters](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/plugins/tool-adapters.md)
+- [Units, intent kinds and model kinds](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/plugins/units-intents-kinds.md)
+- [Writing plugins](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/plugins/writing-plugins.md)
+
+## File exchange
+
+- [io.info](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/io.info.md) — stable. What a model file holds from its header and a quick scan: format, unit, counts.
+- [io.read](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/io.read.md) — stable. Read a model file or inline content (units, names, tags, intents restored).
+- [io.write](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/io.write.md) — stable. Write a model to a file (format from the extension); names, tags and intents persist.
+
+## Model inspection, names, intent
+
+- [model.align](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/model.align.md) — stable. Turn a model so that one face lies on the bed (or on xy, yz or xz), facing outward.
+- [model.convert](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/model.convert.md) — stable. Tessellate a B-rep into a labelled mesh or rebuild a mesh as a B-rep, measuring the loss.
+- [model.diff](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/model.diff.md) — stable. What changed from model a to model b: volume, area, size; faces added, removed, moved.
+- [model.edges](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/model.edges.md) — stable. The named edges of a model: ref, type, length, radius, convexity and dihedral angle.
+- [model.faces](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/model.faces.md) — stable. The named faces of a model: ref, type, area, centroid, normal or axis, radius.
+- [model.history](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/model.history.md) — stable. The stored versions of a workspace model, oldest first: version, hash, kind, op, result.
+- [model.info](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/model.info.md) — stable. What a model is: kind, name, version, hash, provenance, lineage, tags, intents and names.
+- [model.intent](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/model.intent.md) — stable. Add a typed design intent (clearance, load, min_wall, ...) to a model.
+- [model.script](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/model.script.md) — stable. Run a design script (build123d, CadQuery, manifold3d) into named models with intents.
+- [model.tag](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/model.tag.md) — stable. Store a tag that names the entities a selector matches; later versions re-resolve it.
+- [model.transform](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/model.transform.md) — stable. Move, rotate, scale or mirror a model of any kind; names, tags and intents are kept.
+
+## 2D sketching and constraints
+
+- [sketch.boolean](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sketch.boolean.md) — stable. Union, difference (a minus b) or intersection of two sketches' profiles on one plane.
+- [sketch.circle](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sketch.circle.md) — stable. A circle; edge key c.
+- [sketch.create](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sketch.create.md) — stable. Solve a constrained 2D sketch: entities, constraints, named dimensions.
+- [sketch.fillet](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sketch.fillet.md) — stable. Round the corners of closed profiles with tangent arcs of one radius.
+- [sketch.from_image](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sketch.from_image.md) — stable. Trace the dark shapes of a raster image into closed outlines (polylines).
+- [sketch.from_section](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sketch.from_section.md) — stable. The section of a solid by a plane, as a sketch on that plane (true arcs from B-rep).
+- [sketch.info](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sketch.info.md) — stable. Area, loops, open ends, crossings, narrowest feature and solve state of a sketch.
+- [sketch.offset](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sketch.offset.md) — stable. Grow (distance_mm > 0) or shrink (< 0) the closed profiles of a sketch, keeping true arcs.
+- [sketch.path](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sketch.path.md) — stable. A sketch from SVG path data in mm (M L H V C S Q T A Z, absolute and relative).
+- [sketch.polygon](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sketch.polygon.md) — stable. A polygon (or an open polyline) through points; sides e0 .. e(n-1); either orientation.
+- [sketch.rect](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sketch.rect.md) — stable. A rectangle (optionally with rounded corners); edge keys n e s w, corner arcs ne nw se sw.
+- [sketch.slot](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sketch.slot.md) — stable. A slot (two half circles joined by straight sides); edge keys s0 a0 s1 a1.
+- [sketch.text](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sketch.text.md) — stable. Text as closed outlines (centred on the origin) [brep].
+
+## Exact parametric solids
+
+- [part.boolean](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.boolean.md) — stable. Union, cut or intersection of exact solids; every operand's face names carry over.
+- [part.chamfer](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.chamfer.md) — stable. Bevel edges of a B-rep by equal distances, two distances, or a distance and an angle.
+- [part.defeature](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.defeature.md) — beta. Remove feature faces (blends, chamfers, holes, bosses); the neighbours close the gap.
+- [part.draft](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.draft.md) — stable. Tilt faces by a draft angle about a neutral plane so the part releases along pull.
+- [part.extrude](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.extrude.md) — stable. Extrude a sketch's closed profiles along its normal into an exact solid.
+- [part.fillet](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.fillet.md) — stable. Round edges of a B-rep with a constant radius.
+- [part.heal](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.heal.md) — stable. Sew loose faces into closed solids and fix B-rep defects (ShapeFix) within a tolerance.
+- [part.hole](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.hole.md) — stable. Drill holes into a planar face at face-frame positions, by diameter or by screw size.
+- [part.loft](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.loft.md) — stable. Loft a solid through one closed profile per sketch, in the order given.
+- [part.mirror](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.mirror.md) — stable. Mirror a solid about a plane; with keep_original the image is united with it.
+- [part.offset](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.offset.md) — stable. Grow (positive) or shrink (negative) a solid by a constant distance normal to its faces.
+- [part.pattern](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.pattern.md) — stable. Cut (or add) copies of a tool body placed by a linear or polar pattern, in one boolean.
+- [part.primitive](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.primitive.md) — stable. An exact box, cylinder, sphere, cone or torus with named faces.
+- [part.revolve](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.revolve.md) — stable. Revolve the closed profiles of a sketch about an axis into an exact solid.
+- [part.shell](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.shell.md) — stable. Hollow a solid to walls of constant thickness, opening the given faces.
+- [part.split](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.split.md) — stable. Split a solid by a plane; above is the side the plane's normal points to.
+- [part.sweep](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.sweep.md) — stable. Sweep the closed profiles of a sketch along a path into an exact solid.
+- [part.thread](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.thread.md) — beta. Thread a hole wall or a round boss: cosmetic record, or modelled helical groove (beta).
+
+## Sheet metal
+
+- [sheet.base](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sheet.base.md) — stable. A flat sheet-metal part: the sketch's closed profiles as the reference face of a sheet.
+- [sheet.flange](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sheet.flange.md) — stable. Bend a wall off free straight edges of a sheet-metal part.
+- [sheet.from_solid](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sheet.from_solid.md) — stable. Recognise a constant-thickness solid as a sheet-metal part (reference shell + thickness).
+- [sheet.hem](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sheet.hem.md) — stable. Hem free straight edges of a sheet part: flat, open, teardrop or rolled.
+- [sheet.unfold](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sheet.unfold.md) — stable. Develop a sheet part into its flat blank: CUT outline, bend lines and the bend table.
+
+## 2D drawings, DXF/SVG for laser/CNC
+
+- [draw.dims](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/draw.dims.md) — stable. Dimension a drawing: overall sizes per view, hole diameters, hole distances (layer DIM).
+- [draw.kerf](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/draw.kerf.md) — stable. Kerf-compensate a cut layer: outlines out, holes in by kerf_mm / 2, round corners.
+- [draw.section](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/draw.section.md) — stable. A section of a solid: the cut outline (layer SECTION) and 45 deg hatching (HATCH).
+- [draw.views](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/draw.views.md) — stable. Views of a solid with visible and hidden edges, laid out in first-angle projection.
+
+## Meshes, surfaces, repair, assets
+
+- [mesh.bodies](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.bodies.md) — stable. List a mesh's bodies, split them into models, keep the largest or drop small ones.
+- [mesh.boolean](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.boolean.md) — stable. Union, cut or intersect meshes; the labels and names of every operand survive.
+- [mesh.decimate](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.decimate.md) — stable. Reduce triangles within a tolerance or to a target count; reports the Hausdorff distance.
+- [mesh.extrude](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.extrude.md) — stable. Extrude a closed sketch or flat profile along its plane normal into a labelled mesh.
+- [mesh.hollow](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.hollow.md) — stable. Hollow a closed mesh to a uniform wall; the outside stays exact, open faces open up.
+- [mesh.hull](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.hull.md) — stable. The convex hull of meshes and points; the result is one face <feature>.surface.
+- [mesh.minkowski](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.minkowski.md) — beta. The Minkowski sum of two meshes (every point of a plus every point of b).
+- [mesh.offset](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.offset.md) — stable. Grow (distance > 0) or shrink (distance < 0) a closed mesh; outward edges become rounds.
+- [mesh.pattern](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.pattern.md) — stable. Linear or polar copies of a mesh, united into one model.
+- [mesh.primitive](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.primitive.md) — stable. A labelled mesh box, cylinder, sphere, cone, torus or capsule.
+- [mesh.remesh](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.remesh.md) — beta. Split a mesh's edges until none is longer than edge_mm (shape, labels and channels kept).
+- [mesh.repair](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.repair.md) — stable. Repair a surface into a closed mesh: weld, drop duplicates, fill holes, orient.
+- [mesh.revolve](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.revolve.md) — stable. Revolve a closed sketch or flat profile about its v axis into a labelled mesh.
+- [mesh.smooth](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.smooth.md) — stable. Smooth a mesh with Taubin's filter or along its vertex normals; kept faces stay put.
+- [mesh.split](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.split.md) — stable. Cut a mesh by a plane into above and below, or by a cutter mesh into inside and outside.
+
+## Implicit/organic
+
+- [sdf.lattice](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sdf.lattice.md) — stable. Fill a closed mesh with a TPMS lattice (gyroid, Schwarz P, diamond) inside a solid skin.
+- [sdf.sculpt](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sdf.sculpt.md) — stable. Sculpt an organic solid from signed-distance parts blended like clay, named per part.
+
+## Part generators
+
+- [gen.bracket](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gen.bracket.md) — beta. L, T or corner bracket with screw holes and an inner fillet (exact B-rep).
+- [gen.enclosure](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gen.enclosure.md) — beta. Box and lid around an inner space: screwed (corner posts), snapped (bead) or sliding lid.
+- [gen.vessel](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gen.vessel.md) — stable. Open-top vessel from a wall centre radius r(theta, z); equally wide wall on every layer.
+
+## FDM design and prep
+
+- [print.arrange](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.arrange.md) — stable. Pack models onto build plates (shelf packing, largest first); one assembly per plate.
+- [print.fit_gauge](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.fit_gauge.md) — stable. A fit gauge: one labelled print-in-place sample per clearance, smallest first.
+- [print.orient](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.orient.md) — stable. Rank print orientations: overhang, support volume, height, bed contact and islands.
+- [print.pip_hinge](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.pip_hinge.md) — stable. Print-in-place hinge: 45 deg pins, stop, zones.
+- [print.pip_swivel](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.pip_swivel.md) — stable. Print-in-place swivel: a headed pin of part b in a ring of part a; b turns about z.
+- [print.place](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.place.md) — stable. Place a model on the bed: turn about z, centre its footprint, lowest point to z = 0.
+- [print.relieve_first_layer](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.relieve_first_layer.md) — stable. Pull the lowest layers in (a stepped chamfer) so parts and holes do not fuse on the bed.
+- [print.zones](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.zones.md) — stable. Solid-print zones for the slicer: from solid_zone intents, tags or check.fdm sparse cores.
+
+## Assemblies and kinematics
+
+- [asm.bom](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.bom.md) — stable. List each assembly part with its material, mass and specification.
+- [asm.create](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.create.md) — stable. Assemble named parts with hinge, slide and fixed joints.
+- [asm.interference](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.interference.md) — stable. Check interference between assembly parts at a pose.
+- [asm.mate](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.mate.md) — stable. Align two part features once at home. Return a new assembly.
+- [asm.pose](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.pose.md) — stable. Move assembly joints and report each part's placement.
+- [asm.sweep](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.sweep.md) — beta. Find the smallest gap over a joint range or a path of assembly poses.
+
+## Analytic calculators
+
+- [calc.beam](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.beam.md) — stable. Compute elastic beam bending, shear and slope with small deflections.
+- [calc.bend_allowance](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.bend_allowance.md) — stable. Calculate bend allowance and outside deduction for one sheet-metal bend.
+- [calc.bolt](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.bolt.md) — beta. Estimate metric bolt preload and axial proof utilisation with T = K F d.
+- [calc.column](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.column.md) — stable. Estimate ideal concentric buckling load with the Johnson-Euler transition.
+- [calc.expr](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.expr.md) — stable. Evaluate a bounded formula with unit literals, names and math functions.
+- [calc.gear_pair](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.gear_pair.md) — beta. Estimate unshifted full-depth spur gear geometry and optional tooth stress.
+- [calc.plate](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.plate.md) — beta. Estimate small deflections and bending stress under uniform plate pressure.
+- [calc.press_fit](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.press_fit.md) — stable. Calculate elastic press-fit pressure and separate axial and torque limits.
+- [calc.section](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.section.md) — stable. Get centroid, area and bending properties of a sharp-cornered section.
+- [calc.snap_fit](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.snap_fit.md) — beta. Estimate snap-fit travel and sliding forces for a constant rectangular arm.
+- [calc.spring](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.spring.md) — stable. Estimate linear rate and Wahl-corrected shear for a compression spring.
+- [calc.thermal_expansion](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.thermal_expansion.md) — stable. Compute free linear expansion or contraction using a constant coefficient.
+- [calc.torsion](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.torsion.md) — stable. Calculate torsional stress and twist for a uniform bar with free warping.
+
+## Standard parts
+
+- [std.bearing](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.bearing.md) — stable. Build a deep-groove bearing envelope and look up its catalogue mass and load ratings.
+- [std.gear](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.gear.md) — beta. Extrude a spur gear or matching rack with ideal flanks and sharp roots.
+- [std.hole_spec](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.hole_spec.md) — stable. Look up a metric screw hole or insert pocket.
+- [std.lookup](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.lookup.md) — stable. Get sourced dimensions or properties without constructing a model.
+- [std.nut](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.nut.md) — stable. Make a sharp-corner hex nut with a cosmetic nominal bore on +Z.
+- [std.screw](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.screw.md) — beta. Make a metric screw with its tip at z=0 and head along +Z.
+- [std.spring](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.spring.md) — beta. Make a compression spring at free length along +Z. Use calc.spring for rate.
+- [std.thread](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.thread.md) — beta. Make a right-hand metric thread or bore cutter along +Z and return its basic diameters.
+- [std.washer](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.washer.md) — stable. Make a normal-series metric washer on +Z with its flat bottom at z=0.
+
+## Fits and tolerances
+
+- [fit.check](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fit.check.md) — beta. Check two cylindrical diameters against an ISO 286 fit.
+- [fit.iso286](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fit.iso286.md) — stable. Compute ISO 286 size limits and clearance. Negative clearance means interference.
+- [fit.print_clearance](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fit.print_clearance.md) — stable. Read the printer's signed clearance for a joint. Calibrate with print.fit_gauge.
+- [fit.stackup](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fit.stackup.md) — stable. Stack independent toleranced dimensions or measure dimension intents.
+- [fit.suggest](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fit.suggest.md) — stable. List candidate ISO fits and signed gaps. Check loads and temperature separately.
+
+## Measurement
+
+- [measure.angle](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.angle.md) — stable. Angle between faces, edges, axes, planes and directions (exact normals, never raw facets).
+- [measure.area](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.area.md) — stable. Area of faces, bodies or closed sketch profiles, and of their shadow along a direction.
+- [measure.bbox](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.bbox.md) — stable. Axis-aligned bounding box of any model, and an oriented box (best over hull directions).
+- [measure.capacity](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.capacity.md) — stable. Liquid an open container holds when filled from above until it spills.
+- [measure.clearance](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.clearance.md) — stable. Smallest gap and interference volume between two entities, parts or models.
+- [measure.curvature](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.curvature.md) — stable. Principal, mean and Gaussian curvature of faces; the tightest convex and concave radii.
+- [measure.deviation](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.deviation.md) — stable. Hausdorff and signed deviation of b from a: models, scans or 2D outlines.
+- [measure.distance](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.distance.md) — stable. Minimum or maximum distance between entities, models, assembly parts or sketch entities.
+- [measure.draft](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.draft.md) — stable. Draft angle of every face against a pull direction, with area buckets.
+- [measure.features](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.features.md) — stable. Recognise holes, fillets, chamfers, pockets, bosses, ribs and slots with their sizes.
+- [measure.length](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.length.md) — stable. Length of edges and curves; perimeter, outer and hole boundaries of faces and profiles.
+- [measure.mass](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.mass.md) — stable. Mass, centre of mass, inertia tensor and principal axes from a material or a density.
+- [measure.point](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.point.md) — stable. Whether a point is inside a solid, its distance to the surface and the nearest point.
+- [measure.radius](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.radius.md) — stable. Radius, diameter, centre and axis of a round face, circular edge or sketch arc.
+- [measure.ray](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.ray.md) — stable. Every surface a ray crosses within max_mm: distance, point, face and normal per hit.
+- [measure.section](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.section.md) — stable. Planar section of a solid: area, perimeter, centroid, second moments, width, flat model.
+- [measure.silhouette](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.silhouette.md) — stable. The outline of a solid seen from a standard view (size, area, loops) as a sketch.
+- [measure.stability](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.stability.md) — stable. Whether a part or assembly stands on a flat floor, and the tilt that tips it over.
+- [measure.summary](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.summary.md) — stable. The first look at any model: kind, units, size, volume, area, bodies, genus and validity.
+- [measure.symmetry](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.symmetry.md) — stable. Mirror planes and rotation axes of a solid, scored by the distance to its mirror image.
+- [measure.thickness](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.thickness.md) — stable. Local wall or gap thickness and the thinnest places.
+- [measure.topology](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.topology.md) — stable. Topology counts of a solid or surface: bodies, shells, genus, voids, open edges, faces.
+- [measure.volume](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.volume.md) — stable. Enclosed volume of a solid and of each body (exact on B-reps, polygon-exact on meshes).
+
+## Manufacturing checks
+
+- [check.cnc](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.cnc.md) — beta. Can it be milled on 3 axes? Access per setup, inner radii, pockets, walls, holes.
+- [check.fdm](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.fdm.md) — stable. Will it print on FDM? Overhangs, islands, thin walls, necks, gaps, bed fit.
+- [check.intent](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.intent.md) — stable. Check every design intent of a model through the ops it compiles to.
+- [check.laser](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.laser.md) — beta. Check laser-cut contours, web spacing, kerf and estimated cutting time.
+- [check.molding](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.molding.md) — beta. Can it be injection moulded? Draft, undercuts, walls, thick zones, sharp corners.
+- [check.regress](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.regress.md) — stable. Re-run the regression cases of checks.cadforai.json; near the limit fails by default.
+- [check.rules](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.rules.md) — stable. Run a rule pack (data/rules/<pack>.json) against a model: one check per rule.
+- [check.sheet](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.sheet.md) — beta. Check sheet bends, straight legs, hole spacing and unrelieved fold ends.
+- [check.sla](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.sla.md) — beta. Resin print check: islands, suction cups, trapped resin, drain holes, walls, peel area.
+- [check.sls](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.sls.md) — beta. Powder-bed print check: trapped powder, escape holes, walls, clearance, thick sections.
+- [check.solid](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.solid.md) — stable. Is it a valid solid? Holes, non-manifold edges, duplicates, crossings and slivers.
+
+## Slicing
+
+- [slice.config](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/slice.config.md) — stable. Effective slicer settings: presets, profiles and overrides merged, each with its source.
+- [slice.detect](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/slice.detect.md) — stable. Find the slicers: executable path, version from a probe slice header, capabilities.
+- [slice.run](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/slice.run.md) — beta. Slice models on one plate with OrcaSlicer or PrusaSlicer; guard and compare the G-code.
+
+## As-printed twin
+
+- [gcode.bridges](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.bridges.md) — stable. Stretches of bead laid over nothing (bridges and cantilevers), per layer.
+- [gcode.compare](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.compare.md) — stable. Compare two slices: time, travel, filament, solid fill per layer and seams.
+- [gcode.coverage](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.coverage.md) — stable. Per-zone fill, line direction along the load and bare spots of the printed beads.
+- [gcode.fill](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.fill.md) — stable. Per-layer extruded volume against the model's sections; low layers with reasons.
+- [gcode.gaps](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.gaps.md) — stable. Bead gaps between the model's parts per layer, at widths from the extruded volume.
+- [gcode.read](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.read.md) — stable. Read FDM G-code into a toolpath model: moves, volumes, widths, layers.
+- [gcode.register](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.register.md) — stable. Register a toolpath on its model: plate offset, turn and wall residual.
+- [gcode.seams](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.seams.md) — stable. Where the outer-wall loops start, counted per named face of the model.
+- [gcode.stats](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.stats.md) — stable. Time, travel, retractions, z hops, layers and per-feature volume of a toolpath.
+- [gcode.twin](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.twin.md) — stable. The as-printed twin: registration, per-layer fill, zone coverage, bead gaps and seams.
+- [gcode.voxelize](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.voxelize.md) — stable. Voxels of the printed beads: occupancy, bead direction and layer per voxel.
+
+## Finite elements
+
+- [fe.voxel_static](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fe.voxel_static.md) — beta. Static stress, deflection and safety factor of a part on voxels (model or printed beads).
+
+## Design exploration
+
+- [design.run](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/design.run.md) — stable. Run a pipeline of op steps (assertions, foreach, matrix, baseline).
+- [design.search](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/design.search.md) — stable. Search a pipeline var: constraint boundary, minimum or maximum.
+- [design.sweep](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/design.sweep.md) — stable. Run a pipeline at every grid point of its vars in parallel and tabulate metrics.
+
+## Reports and regressions
+
+- [report.card](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/report.card.md) — stable. Run every applicable check of a model in parallel: one verdict, missing evidence named.
+- [report.diff](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/report.diff.md) — stable. Compare two stored results: changed metrics with deltas, verdict and check statuses.
+- [report.regress](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/report.regress.md) — stable. Turn a stored result and assertions into a regression case in a checks file.
+
+## Views (numbers first)
+
+- [view.ascii](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/view.ascii.md) — stable. Picture a model as text: depth shades for solids, outlines for sketches and flats.
+- [view.render](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/view.render.md) — stable. Render PNG pictures of a model; prefer view.ascii, which costs fewer tokens.
+
+## Meta and workspace
+
+- [meta.doctor](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/meta.doctor.md) — stable. Report the environment: Python, kernels, extras, tools, CPUs, workspace and plugins.
+- [meta.units](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/meta.units.md) — stable. Read a quantity such as '0.25 in' in its internal unit, or in the unit `to`.
+- [meta.validation](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/meta.validation.md) — stable. Show how an op is validated: stability, tests, examples re-run against expectations.
+
+## Meta and workspace
+
+- [ws.gc](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/ws.gc.md) — stable. Free disk space: evict old cache entries, then remove objects no kept version uses.
+- [ws.info](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/ws.info.md) — stable. Describe the workspace: root, models, versions, stored results, cache size, running jobs.
+- [ws.models](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/ws.models.md) — stable. List the stored model versions, optionally of one name or model kind.
+
+## Extensions
+
+- [Reserved interfaces](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/plugins/wanted.md) — require a provider

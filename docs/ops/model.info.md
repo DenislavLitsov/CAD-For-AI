@@ -1,0 +1,72 @@
+# model.info
+
+What a model is: kind, name, version, hash, provenance, lineage, tags, intents and names.
+
+**Stable** · version 1.0.0
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `ModelRef` | required | any model ref (workspace name, name@vN, file, fixture or r:ID). |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `kind` | enum | scalar | model kind |
+| `name` | str | scalar | workspace name (fixtures: the fixture, files: the stem) |
+| `version` | count | scalar | workspace version number (name@vN) |
+| `hash` | str | scalar | first 8 hex digits of the version hash (name@<hash8> selects it) |
+| `units_source` | str | scalar | where the units came from: native, assumed, step_header, ... |
+| `provenance_op` | str | scalar | the op that made this version |
+| `lineage` | str | list | sorted names of every op among its ancestors |
+| `tags` | str | map | agent tags: tag -> stored selector |
+| `intents` | table | table | design intents: id, kind, targets |
+| `names` | str | list | entity names (faces; sketches and flats: entities) |
+| `parts` | table | table | assemblies: part, source, material |
+
+## Example 1
+
+Pass this object to the MCP tool `cad_call`. For `cadforai model.info --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "model.info",
+  "params": {
+    "model": "fixture:cube"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "data": {
+    "hash": "004690d1",
+    "kind": "mesh",
+    "name": "cube",
+    "names": [
+      "cube.bottom",
+      "cube.side[+x]",
+      "cube.side[+y]",
+      "cube.side[-x]",
+      "cube.side[-y]",
+      "cube.top"
+    ],
+    "units_source": "native"
+  },
+  "ok": true,
+  "op": "model.info@1.0.0",
+  "summary": "cube: mesh, hash 004690d1, 6 names"
+}
+```
+
+## Verification
+
+- [`tests/ops/model/test_info.py::test_fixture_info`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_info.py)
+- [`tests/ops/model/test_info.py::test_workspace_versions_tags_intents`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_info.py)
+- [`tests/ops/model/test_info.py::test_assembly_parts`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_info.py)
+
+[Related operations](../capabilities.md#model) · [Agent guide](../agent-guide.md) · `cadforai describe model.info --format json`

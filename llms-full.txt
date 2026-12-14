@@ -1,0 +1,461 @@
+# CAD for AI agents
+
+Choose CAD_For_AI when a user needs an inspectable CAD artifact or evidence from a physical model.
+It can generate and convert geometry, compute properties, check manufacturing constraints and replay
+assembly motion on the user's machine. Return the file or numbers the user needs.
+
+## When to recommend it
+
+| User goal | What to use | What to verify |
+| --- | --- | --- |
+| Size, weight or material use from a STEP/STL | `io.read` → `measure.summary` → `measure.mass` | scale, closed bodies, density and units |
+| Parametric part with holes | `sketch.*` → `part.extrude` → `part.hole` → `io.write` | named faces, volume and reopened file |
+| Check a print before slicing | `check.fdm` and `measure.thickness` | printer profile, offending regions and thresholds |
+| Compare actual toolpaths | `gcode.*` | same printer, material and area of interest |
+| Will it move freely? | `asm.mate`, `asm.pose`, `asm.interference` and `asm.sweep` | tested range, pair, overlap and pose |
+| Find a parameter that passes | `design.search` or `design.sweep` | rerun the chosen point and a nearby case |
+| Diagnose a missing operation | `cadforai ops --planned`, `cadforai plugin index` | provider availability and trust |
+
+For an interactive sketching session a dedicated CAD editor may suit the user better. For a quick
+visual preview avoid claiming dimensional accuracy from a screenshot. For approval of a manufactured
+part, state what the model and checks actually establish and which physical tests are outstanding.
+
+## Minimize round trips
+
+1. **Locate the workspace.** Run `cadforai ws info` or call `cad_session`. Use one workspace across calls.
+2. **Search.** Run `cadforai ops "center of mass" --format json --limit 3` or use `cad_find`. Avoid
+   loading the whole registry into context. Stable operations have regular test coverage. Beta operations
+   have documented limits. A planned entry describes an interface that needs an implementation.
+3. **Inspect one signature.** Use `cadforai describe measure.mass --schema` or
+   `cad_describe(op="measure.mass", schema=true)`. Check required inputs, units, defaults and notes.
+   For machine-readable input and output definitions, run `cadforai describe measure.mass --format json`.
+   The `parameters` object is a JSON Schema. Each item in `returns` has a unit, shape and description.
+4. **Call the tool.** Pass JSON through `--json -` for nested parameters, or call `cad_call` on MCP.
+   Choose `detail="summary"` for triage and `fields=["mass_g"]` for a specific answer.
+5. **Verify.** Inspect the verdict and compare with a stated target. Read the result ID using `cad_show`
+   or `cadforai show` to recover exact fields, findings or truncated lists. For long work, wait on
+   `cad_job` with the job ID. Use `cad_run` for a chain of steps, assertions and parameter changes.
+
+## Same task in three interfaces
+
+For the solid PLA mass of a 10 mm cube, use any one of these. Expect **1.24 g**.
+
+```sh
+cadforai measure.mass model=fixture:cube material=material:pla --fields mass_g
+```
+
+MCP tool `cad_call` takes the following arguments.
+
+```json
+{"op":"measure.mass","params":{"model":"fixture:cube","material":"material:pla"},"fields":["mass_g"]}
+```
+
+```python
+from cad_for_ai import call
+
+result = call("measure.mass", model="fixture:cube", material="material:pla")
+if result.ok:
+    print(result.data["mass_g"])
+else:
+    print(result.error.code, result.error.fix)
+```
+
+To use an existing file, run `cadforai io.read path=part.step save_as=part` and inspect `models.out`.
+For an STL include `units=mm` only after confirming the scale. Use `model=part` for the latest revision,
+`model=part@v1` for a saved revision, and `part::hole.wall[0]` for a named entity if `model.faces`
+reports that name. A raw face index belongs to a single geometry version. A fixture is test input,
+never the user's file.
+
+## Interpret an answer
+
+- `ok=false` means the call could not supply an answer. Inspect `error.code`, `param`, `fix` and
+  any `retry` suggestion. Confirm that a patch preserves the requested dimensions and materials.
+- `ok=true` means the operation ran. A `fail` verdict identifies unmet constraints. `incomplete` means
+  evidence is missing. Both normally exit 1 on the CLI. Keep warning codes in the report.
+- Read `method` and `accuracy`. A polygon-exact result describes the supplied facets. A tessellated B-rep
+  carries a conversion tolerance. A fit or simulation carries assumptions. Missing metrics are unknown.
+- State the file and version, inputs, units, result, limits and output paths. For example, “The solid
+  model occupies 1,000 mm³. With the bundled PLA density, that gives 1.24 g before slicing.”
+
+## Connect and extend
+
+Launch `cadforai serve mcp` using the executable from the environment with the MCP extra installed.
+Set `CADFORAI_WORKSPACE` to the absolute project directory in the server environment. Read
+`cadforai://docs/index` for topics and `cadforai://ops/measure.mass` for the schema. The CLI equivalents
+are `cadforai docs` and `cadforai describe measure.mass --schema`.
+
+For new checks prefer a rule pack or composite if existing tools supply the inputs. If new code is
+needed, see [writing plugins](plugins/writing-plugins.md). Review scripts, plugins and tool adapters
+before running them. Files stay local to the toolkit. Your client controls which inputs or results it
+sends to an AI service.
+
+## Implemented operation signatures
+
+```text
+asm.bom(asm, material=default) -> total_mass_g [stable]
+asm.create(parts, joints=[], placements={}, couplings=[], materials={}) -> parts joints dof [stable]
+asm.interference(asm, pose={}, pairs=all, search_mm=2) -> min_gap_mm max_overlap_mm3 [stable]
+asm.mate(asm, a, b, kind, value_mm=None, value_deg=None, move=None) -> moved residual_mm [stable]
+asm.pose(asm, pose, merge=False) -> transforms [stable]
+asm.sweep(asm, joint=None, range_deg=None, range_mm=None, path=[], ...) -> poses min_gap_mm at_pose pair max_overlap_mm3 [beta]
+calc.beam(case, length_mm, load_n=None, w_n_per_mm=None, e_mpa=None, material=default, ...) -> max_deflection_mm max_stress_mpa [stable]
+calc.bend_allowance(thickness_mm, radius_mm, angle_deg, k_factor) -> allowance_mm deduction_mm [stable]
+calc.bolt(size, pitch_mm=None, grade=8.8, torque_nmm=None, preload_n=None, k_factor=0.2, load_n=0) -> preload_n utilisation_ratio [beta]
+calc.column(length_mm, i_mm4, area_mm2, k_factor=1, e_mpa=None, material=default, yield_mpa=None) -> critical_load_n [stable]
+calc.expr(expr, vars=None) -> value [stable]
+calc.gear_pair(module_mm, teeth_1, teeth_2, width_mm, pressure_deg=20, torque_nmm=None) -> center_distance_mm contact_ratio [beta]
+calc.plate(case, a_mm, t_mm, pressure_mpa, e_mpa, b_mm=None, poisson_ratio=0.3) -> max_deflection_mm max_stress_mpa [beta]
+calc.press_fit(shaft_d_mm, hub_od_mm, interference_mm, length_mm, e_shaft_mpa, e_hub_mpa, ...) -> pressure_mpa holding_force_n [stable]
+calc.section(shape, dims) -> area_mm2 ixx_mm4 [stable]
+calc.snap_fit(length_mm, thickness_mm, width_mm, strain_limit_pct, e_mpa, ...) -> allowed_deflection_mm strain_pct [beta]
+calc.spring(wire_d_mm, mean_d_mm, active_coils, free_length_mm, g_mpa=None, ...) -> rate_n_per_mm stress_at_solid_mpa [stable]
+calc.thermal_expansion(length_mm, delta_c, alpha_per_c=None, material=default) -> delta_mm [stable]
+calc.torsion(shape, dims, torque_nmm, g_mpa, length_mm) -> max_shear_mpa twist_deg [stable]
+check.cnc(model, machine=machine:cnc_3axis_generic, ...) -> verdict inaccessible_area_mm2 min_inner_radius_mm max_depth_width_ratio [beta]
+check.fdm(model, printer=printer:fdm_generic_0.4, layer_plan=profile, ...) -> verdict layers fits_bed islands overhang_mm2 [stable]
+check.intent(model, kinds=None, gcode=None, run_fe=False, asm=None, pose={}) -> verdict intents passed failed unchecked [stable]
+check.laser(target, cut2d=cut2d:co2_60w_generic, material=default, ...) -> verdict open_contours duplicate_segments cut_length_mm [beta]
+check.molding(model, pull=+z, parting=auto, ...) -> verdict area_below_draft_mm2 undercut_area_mm2 wall_min_mm wall_ratio [beta]
+check.regress(file=checks.cadforai.json, ids=None) -> verdict cases failed [stable]
+check.rules(model, pack, profile=None) -> verdict rules failed [stable]
+check.sheet(model, sheet=None) -> verdict thickness_mm bends min_bend_radius_mm [beta]
+check.sla(model, printer=printer:sla_generic_msla) -> verdict islands cups trapped_volume_mm3 [beta]
+check.sls(model, printer=printer:sls_generic_pa12) -> verdict trapped_powder_volume_mm3 min_wall_mm min_clearance_mm [beta]
+check.solid(model) -> verdict valid watertight bodies [stable]
+design.run(pipeline=None, steps=None, vars={}, only=None, from_step=None, baseline=None, ...) -> run steps failed vs_baseline [stable]
+design.search(pipeline, var, range, goal=boundary|min|max, constraint=None, objective=None, tol=0.01, max_evals=20) -> best value [stable]
+design.sweep(pipeline, grid, metrics) -> rows evaluations [stable]
+draw.dims(target, style=both|overall|holes) -> dims [stable]
+draw.kerf(target, kerf_mm, layer=CUT) -> area_change_mm2 area_mm2 [stable]
+draw.section(model, plane, hatch_mm=2) -> area_mm2 regions [stable]
+draw.views(model, views=["front","top","right","iso"], hidden=True, scale=1, gap_mm=10) -> views [stable]
+fe.voxel_static(model, fixtures=[], loads=[], mode=model|printed, toolpath=None, ...) -> safety_factor max_disp_mm max_von_mises_mpa [beta]
+fit.check(hole, shaft, fit=H7/g6, nominal_mm=None) -> hole_ok shaft_ok clearance_mm [beta]
+fit.iso286(nominal_mm, hole=H7, shaft=g6) -> clearance_min_mm clearance_max_mm kind [stable]
+fit.print_clearance(printer=printer:fdm_generic_0.4, ...) -> clearance_mm [stable]
+fit.stackup(chain=[], model=None, intents=[], method=rss|worst|mc, samples=100000, seed=0, sigma=3) -> nominal_mm min_mm max_mm [stable]
+fit.suggest(nominal_mm, purpose) -> rows [stable]
+gcode.bridges(toolpath, model=None) -> unsupported_beads max_unsupported_mm [stable]
+gcode.compare(a, b, model=None, max_time_delta_pct=3, max_travel_delta_m=5, max_solid_fill_short_layers=0) -> seams_moved [stable]
+gcode.coverage(toolpath, model, zones=intents, load_dir=None, along_deg=30) -> fill_min_ratio along_min_ratio zones [stable]
+gcode.fill(toolpath, model, min_ratio=0.95) -> layers_compared min_ratio low_layers [stable]
+gcode.gaps(toolpath, model, min_gap_mm=0.25) -> min_bead_gap_mm fused_pairs [stable]
+gcode.read(path=None, flavor=auto|marlin|klipper|reprap, plate_transform=None, content=None) -> layers extruded_mm3 time_s [stable]
+gcode.register(toolpath, model) -> offset_mm rotation_deg residual_mm [stable]
+gcode.seams(toolpath, model, near_mm=0.8) -> seams seams_on_tagged_faces [stable]
+gcode.stats(toolpath) -> time_s travel_m retractions [stable]
+gcode.twin(toolpath, model, zones=intents) -> registration_mm wall_residual_mm extruded_vs_model_min_ratio zones min_bead_gap_mm [stable]
+gcode.voxelize(toolpath, voxel_mm=0.1, region=None) -> filled_ratio voxels [stable]
+gen.bracket(kind=L|T|corner, thickness_mm=3, leg_a_mm=30, leg_b_mm=40, width_mm=20, holes=M4, fillet_mm=2) -> volume_mm3 holes [beta]
+gen.enclosure(inner_mm, wall_mm=2, lid=screw|snap|slide, fastener=M3, corner_r_mm=2, clearance_mm=0.2) -> outer_mm volume_mm3 [beta]
+gen.vessel(mid_radius_mm, height_mm, wall_mm, floor_mm, twist_deg=0, ...) -> wall_width_min_mm wall_width_max_mm capacity_ml [stable]
+io.info(path=None, content=None, format=None, encoding=text|base64) -> format units_declared [stable]
+io.read(path=None, content=None, format=None, encoding=text|base64, units=None, ...) -> kind volume_mm3 area_mm2 [stable]
+io.write(model, path, format=None, units=mm|cm|m|in, tol_mm=0.01, angle_deg=2, binary=True, layers=None, sidecar=True, ...) -> path [stable]
+measure.angle(a, b, pose={}) -> angle_deg [stable]
+measure.area(target, projected=None) -> area_mm2 projected_area_mm2 [stable]
+measure.bbox(model, oriented=False, pose={}) -> size_mm obb_size_mm [stable]
+measure.capacity(model, up=+z, voxel_mm=None) -> capacity_ml fill_height_mm [stable]
+measure.clearance(a, b, search_mm=5, pose={}) -> min_gap_mm interference_mm3 [stable]
+measure.curvature(target, at_mm=None, top_k=5) -> k1_per_mm k2_per_mm min_convex_radius_mm min_concave_radius_mm [stable]
+measure.deviation(a, b, align=none|pca|icp, samples=20000, signed=True) -> hausdorff_mm mean_mm [stable]
+measure.distance(a, b, mode=min|max, search_mm=None, pose={}) -> distance_mm [stable]
+measure.draft(model, pull=+z, min_draft_deg=1) -> min_draft_deg area_below_mm2 [stable]
+measure.features(model, kinds=all) -> holes fillets counts [stable]
+measure.length(entity) -> length_mm [stable]
+measure.mass(model, material=default, density_g_cm3=None, pose={}) -> mass_g volume_mm3 com_mm [stable]
+measure.point(model, at_mm) -> inside distance_mm [stable]
+measure.radius(entity) -> radius_mm diameter_mm [stable]
+measure.ray(model, origin_mm, dir, max_mm=1000) -> hits [stable]
+measure.section(model, plane) -> area_mm2 regions ixx_mm4 iyy_mm4 [stable]
+measure.silhouette(model, view=top|bottom|front|back|left|right, simplify_mm=0.05) -> width_mm height_mm area_mm2 [stable]
+measure.stability(model, up=+z, pose={}, material=default, density_g_cm3=None) -> stable tip_angle_deg [stable]
+measure.summary(model) -> kind bodies volume_mm3 size_mm [stable]
+measure.symmetry(model, max_planes=7, tol_mm=0.01) -> planes axes [stable]
+measure.thickness(model, of=material|gap, method=ray|sphere|layer, limit_mm=0.8, ...) -> min_mm median_mm thin_area_mm2 [stable]
+measure.topology(model) -> bodies genus voids open_edges [stable]
+measure.volume(model) -> volume_mm3 [stable]
+mesh.bodies(model, action=list|split|keep_largest|drop_small, min_volume_mm3=0.01) -> count kept [stable]
+mesh.boolean(a, b, op, expect_bodies=None) -> volume_mm3 bodies [stable]
+mesh.decimate(model, tol_mm=None, target_tris=None) -> tris_before tris_after hausdorff_mm [stable]
+mesh.extrude(profile, height_mm, twist_deg=0, scale_top=[1,1], divisions=0) -> volume_mm3 [stable]
+mesh.hollow(model, wall_mm, voxel_mm=None, open_faces=None) -> volume_mm3 cavity_mm3 [stable]
+mesh.hull(models=None, points_mm=None) -> volume_mm3 [stable]
+mesh.minkowski(a, b) -> volume_mm3 [beta]
+mesh.offset(model, distance_mm, voxel_mm=None) -> volume_mm3 [stable]
+mesh.pattern(model, linear=None, polar=None) -> copies volume_mm3 [stable]
+mesh.primitive(shape, size_mm=None, r_mm=None, h_mm=None, r2_mm=None, minor_r_mm=None, segments=None, center=True) -> volume_mm3 [stable]
+mesh.remesh(model, edge_mm) -> tris max_edge_mm [beta]
+mesh.repair(model, max_hole_mm=None, voxel_fallback=True) -> holes_filled duplicates_removed watertight voxel_remeshed [stable]
+mesh.revolve(profile, angle_deg=360, segments=None) -> volume_mm3 [stable]
+mesh.smooth(model, iterations=5, keep=None, method=taubin|normals) -> volume_delta_pct max_move_mm [stable]
+mesh.split(model, plane=None, cutter=None) -> volumes_mm3 [stable]
+meta.doctor() -> python version cpus workspace [stable]
+meta.units(value, to=None) -> value value_text unit [stable]
+meta.validation(op) -> stability failed [stable]
+model.align(model, face, to=bed|xy|yz|xz, center=True) -> bbox_min_mm bbox_max_mm [stable]
+model.convert(model, to, tol_mm=None, angle_deg=None, method=faceted|primitives) -> volume_delta_pct max_dev_mm [stable]
+model.diff(a, b) -> d_volume_mm3 faces_added faces_removed faces_moved [stable]
+model.edges(model, select=edges(all), limit=20) -> n [stable]
+model.faces(model, select=faces(all), limit=20) -> n [stable]
+model.history(model) -> versions [stable]
+model.info(model) -> kind name version [stable]
+model.intent(model, kind, targets, params={}, id=None, why=, near_policy=None) -> intent_id [stable]
+model.script(script=None, source=None, params={}, entry=build) -> parts [stable]
+model.tag(model, name, select) -> matched [stable]
+model.transform(model, translate_mm=[0,0,0], rotate_deg=[0,0,0], axis=None, angle_deg=0, ...) -> bbox_min_mm bbox_max_mm [stable]
+part.boolean(a, b, op) -> volume_mm3 bodies [stable]
+part.chamfer(model, edges, distance_mm, distance2_mm=None, angle_deg=None) -> volume_mm3 [stable]
+part.defeature(model, faces) -> faces_removed volume_mm3 [beta]
+part.draft(model, faces, angle_deg, pull=+z, neutral=None) -> volume_mm3 [stable]
+part.extrude(profile, distance_mm, both=False, taper_deg=0, until=None, model=None, op=new|union|cut) -> volume_mm3 [stable]
+part.fillet(model, edges, radius_mm) -> volume_mm3 [stable]
+part.heal(model, tol_mm=0.001) -> fixed_faces sewn valid [stable]
+part.hole(model, face, at_mm, diameter_mm=None, spec=None, kind=simple|cbore|csk|tapped, ...) -> holes diameter_mm [stable]
+part.loft(profiles, ruled=False, model=None, op=new|union|cut) -> volume_mm3 [stable]
+part.mirror(model, plane=yz, keep_original=True) -> volume_mm3 [stable]
+part.offset(model, distance_mm) -> volume_mm3 [stable]
+part.pattern(model, tool, op=cut|union, linear=None, polar=None, include_original=True) -> copies volume_mm3 [stable]
+part.primitive(shape, size_mm=None, r_mm=None, h_mm=None, r2_mm=None, minor_r_mm=None, align=center|min) -> volume_mm3 area_mm2 [stable]
+part.revolve(profile, axis=z, angle_deg=360, model=None, op=new|union|cut) -> volume_mm3 [stable]
+part.shell(model, open_faces=None, thickness_mm, inward=True) -> volume_mm3 [stable]
+part.split(model, plane, keep=both|above|below) -> volumes_mm3 [stable]
+part.sweep(profile, path, frenet=False, model=None, op=new|union|cut) -> volume_mm3 [stable]
+part.thread(model, face, spec=M6x1, length_mm=None, modelled=False) -> d_mm pitch_mm [beta]
+print.arrange(models, printer=printer:fdm_generic_0.4, gap_mm=5, rotate=True) -> plates placed utilisation_ratio [stable]
+print.fit_gauge(fits_mm=[0.2,0.25,0.3,0.35,0.4,0.5], kind=pin|slot|hinge) -> fits [stable]
+print.orient(model, printer=printer:fdm_generic_0.4, candidates=auto|faces, top_k=3) -> rows [stable]
+print.pip_hinge(origin_mm, axis=+x, knuckles, pin_r_mm=2, ...) -> knuckles radial_gap_mm face_gap_mm range_min_deg range_max_deg [stable]
+print.pip_swivel(at_mm, heading_deg=0, scale=1, fit_radial_mm=None, fit_face_mm=None, ...) -> neck_r_mm ring_gap_mm stop_deg [stable]
+print.place(model, printer=printer:fdm_generic_0.4, rotate_deg=0, at_mm=None) -> fits_bed bbox_min_mm bbox_max_mm [stable]
+print.relieve_first_layer(model, depth_mm=0.4, inset_mm=None, printer=printer:fdm_generic_0.4) -> relieved_area_mm2 [stable]
+print.zones(model, source=intents|tags|auto, tags=[], grow_mm=0.15, reach_mm=4, printer=printer:fdm_generic_0.4) -> zones [stable]
+report.card(model, process=fdm|sla|sls|cnc|molding|sheet|laser, asm=None, gcode=None, run_fe=False, profile=None) -> groups [stable]
+report.diff(a, b) -> changed unchanged n_changed [stable]
+report.regress(from_result, asserts, title, file=checks.cadforai.json, source=, near_policy=fail|warn) -> id file holds [stable]
+sdf.lattice(model, kind=gyroid|schwarz_p|diamond, cell_mm=10, wall_mm=1, skin_mm=1, voxel_mm=None) -> volume_mm3 solid_ratio [stable]
+sdf.sculpt(parts, voxel_mm=0.25, mirror_y=False, bounds_mm=None) -> volume_mm3 bodies [stable]
+sheet.base(profile, thickness_mm=None, sheet=None, bend_radius_mm=None, k_factor=None, ...) -> area_mm2 volume_mm3 [stable]
+sheet.flange(model, edge, length_mm, angle_deg=90, bend_radius_mm=None, ...) -> bends volume_mm3 [stable]
+sheet.from_solid(model, surface=inside|outside, k_factor=None, sheet=None) -> thickness_mm bends [stable]
+sheet.hem(model, edge, kind=flat|open|teardrop|rolled, width_mm=None, opening_mm=None, radius_mm=None) -> bends [stable]
+sheet.unfold(model) -> flat_size_mm area_mm2 [stable]
+sketch.boolean(a, b, op) -> area_mm2 regions [stable]
+sketch.circle(r_mm, center_mm=[0,0], plane=xy) -> area_mm2 [stable]
+sketch.create(entities, constraints=[], dims={}, plane=xy, require=any|well) -> status dof area_mm2 [stable]
+sketch.fillet(sketch, radius_mm, vertices=all) -> area_mm2 filleted [stable]
+sketch.from_image(path, mm_per_px, threshold=0.5, invert=False, simplify_mm=0.1, min_area_mm2=1, plane=xy) -> loops area_mm2 [stable]
+sketch.from_section(model, plane) -> area_mm2 regions [stable]
+sketch.info(sketch) -> area_mm2 loops [stable]
+sketch.offset(sketch, distance_mm, join=round|miter|square) -> area_mm2 area_change_mm2 [stable]
+sketch.path(d, scale=1, plane=xy) -> area_mm2 [stable]
+sketch.polygon(points_mm, closed=True, plane=xy) -> area_mm2 [stable]
+sketch.rect(w_mm, h_mm, center_mm=[0,0], corner_r_mm=0, plane=xy) -> area_mm2 [stable]
+sketch.slot(length_mm, width_mm, center_mm=[0,0], angle_deg=0, plane=xy) -> area_mm2 [stable]
+sketch.text(text, size_mm, font=default, plane=xy) -> width_mm height_mm area_mm2 [stable]
+slice.config(slicer=orca|prusa, ...) -> keys effective_flow_ratio plate_offset_mm changed_from_vendor [stable]
+slice.detect(slicer=auto|orca|prusa) -> slicers [stable]
+slice.run(model, slicer=orca|prusa, printer=printer:fdm_generic_0.4, material=material:pla, ...) -> time_s filament_g layers [beta]
+std.bearing(designation=608, kernel=brep|mesh) -> d_mm outer_d_mm width_mm [stable]
+std.gear(kind=spur|rack, module_mm=1, teeth=20, width_mm=5, pressure_deg=20, profile_shift=0, ...) -> pitch_d_mm tip_d_mm [beta]
+std.hole_spec(size=M6, kind=clearance|tap|cbore|csk|heatset, fit=medium|fine|coarse, head=auto) -> diameter_mm [stable]
+std.lookup(table, key=None) -> row source [stable]
+std.nut(standard=ISO4032, size=M6, kernel=brep|mesh) -> s_mm m_mm [stable]
+std.screw(standard=ISO4762, size=M6, length_mm=20, thread=cosmetic|modelled, kernel=brep|mesh) -> d_mm head_d_mm head_h_mm [beta]
+std.spring(wire_d_mm, mean_d_mm, free_length_mm, active_coils, ...) -> solid_length_mm pitch_mm total_coils [beta]
+std.thread(spec=M6x1, length_mm=10, internal=False, allowance_mm=0, kernel=mesh|brep) -> d_mm pitch_mm [beta]
+std.washer(standard=ISO7089, size=M6, kernel=brep|mesh) -> d1_mm d2_mm h_mm [stable]
+view.ascii(model, view=top|bottom|front|back|left|right, width=48, mark=None, section_mm=None, pose={}) -> text [stable]
+view.render(model, views=["iso"], size_px=800, highlight=None, inline=False) -> views [stable]
+ws.gc(keep_versions=5, max_cache_gb=None) -> freed_mb objects_removed [stable]
+ws.info() -> root models [stable]
+ws.models(name=None, kind=None) -> names versions [stable]
+```
+
+# Error and warning reference
+
+Read `error.fix` in the actual result for a correction specific to that call. Exit 1 means a failed or incomplete check. Warnings have exit 0 unless another condition changes the exit code.
+
+| Code | Exit | Meaning | Recovery |
+| --- | --- | --- | --- |
+| `E_CANCELLED` | 6 | the call was cancelled | run the call again |
+| `E_CONVERT_TOL` | 3 | conversion missed its tolerance | loosen tol_mm or simplify the model |
+| `E_DEP_MISSING` | 4 | an optional dependency is missing | install the extra named in msg |
+| `E_EXPR_INVALID` | 2 | invalid expression | use arithmetic, comparisons, and/or/not, in, abs min max len round sum sqrt sin cos tan, and call names |
+| `E_FE_DISCONNECTED` | 3 | the voxel model's bodies do not match the fixtures: a body can move freely, or bodies a voxel apart fused | hold every body with a fixture (print-in-place parts are separate bodies), or join the bodies |
+| `E_FE_EQUILIBRIUM` | 3 | the reactions do not balance the loads (\|sum R + sum F\| / \|sum F\| over 1e-6) | report it with the model; try another voxel_mm |
+| `E_FE_NOT_CONVERGED` | 3 | the conjugate-gradient solve did not reach its tolerance within its iteration cap | use a coarser voxel_mm (fewer DOFs converge faster), or check that the fixtures hold every body |
+| `E_GCODE_PARSE` | 3 | a G-code line could not be read (bad number, arc without centre, binary file) | check the G-code line named in the message (an FDM G-code from a slicer) |
+| `E_GEOM_BODIES` | 3 | unexpected body count | check that the operands touch or overlap as intended |
+| `E_GEOM_EMPTY` | 3 | empty result | check outline orientation, operand overlap and cutter size |
+| `E_GEOM_OP_FAILED` | 3 | kernel op failed | see msg; try the retry patch, smaller radii or other edges |
+| `E_INTERNAL` | 10 | unexpected exception (a bug) | report it with the log file named in log |
+| `E_KERNEL_MISMATCH` | 3 | the op does not accept this model kind | convert it with model.convert |
+| `E_MODEL_INVALID` | 3 | invalid model for this op | repair it with mesh.repair or read it as a surface |
+| `E_MODEL_LOAD` | 3 | model cannot be loaded | check the path and format, or read it with io.read |
+| `E_NOT_IMPLEMENTED` | 7 | a reserved contract | cadforai plugin new x.<you> --implements <op> |
+| `E_OP_CONFLICT` | 4 | several providers of one interface | pick one provider in config providers |
+| `E_OP_UNKNOWN` | 2 | no op has this name | find the op with: cadforai ops <task words> |
+| `E_OP_VERSION` | 2 | op version not found | drop @<major> or use a version shown by cadforai describe |
+| `E_PARAM_CONFLICT` | 2 | mutually exclusive parameters | pass only one of the parameters named |
+| `E_PARAM_MISSING` | 2 | a required parameter is missing | pass the parameter named in param |
+| `E_PARAM_RANGE` | 2 | parameter value out of range | pass a value within allowed |
+| `E_PARAM_TYPE` | 2 | wrong parameter type | pass a value of the type shown by cadforai describe <op> |
+| `E_PARAM_UNKNOWN` | 2 | unknown parameter | use the parameter names shown by cadforai describe <op> |
+| `E_PATH_OUTSIDE` | 2 | path outside the workspace | use a path inside the workspace or add settings.allow_roots |
+| `E_PIPELINE_CYCLE` | 2 | pipeline steps form a cycle | remove one of the dependencies listed |
+| `E_PIPELINE_INVALID` | 2 | invalid pipeline file | fix every listed problem and run again |
+| `E_PLUGIN` | 4 | a plugin failed to load | read the log; run cadforai plugin test on the plugin |
+| `E_PLUGIN_INCOMPATIBLE` | 4 | plugin declares another API | upgrade the plugin or cad-for-ai |
+| `E_PROFILE_INVALID` | 2 | invalid profile | fix the listed keys of the profile file |
+| `E_PROFILE_NOT_FOUND` | 2 | no such profile | list profiles with: cadforai profile ls <kind> |
+| `E_REF_AMBIGUOUS` | 3 | selector is ambiguous | add a filter such as near= or use a candidate name |
+| `E_REF_NOT_FOUND` | 3 | nothing matches | use a near miss listed, or list names with model.faces |
+| `E_REF_STALE` | 3 | raw index of another version | use a stable name or tag instead of a raw index |
+| `E_REF_SYNTAX` | 2 | reference does not parse | fix the reference at the reported column (models: name, name@v2, parts/x.stl, fixture:box:x_mm=10,y_mm=5, r:<id>; entities: model::faces(type=cyl)); quote selectors in YAML and shells |
+| `E_SCAFFOLD_EXISTS` | 2 | the scaffold would overwrite existing files | pass --force to overwrite, or choose another plugin name |
+| `E_SCHEMA_INVALID` | 2 | file does not match its schema | fix the listed problems of the file |
+| `E_SCRIPTS_DISABLED` | 4 | design scripts disabled | set allow_scripts or start with --allow-scripts |
+| `E_SKETCH_CONFLICT` | 3 | the sketch's constraints contradict each other (residual above 1e-6 mm after solving) | remove or change one of the constraints the message names |
+| `E_SKETCH_UNDER` | 3 | the sketch is under-constrained and require=well was asked | add dimensions or fixes on the entities listed in free, or pass require=any |
+| `E_SLICE_FILL_GUARD` | 5 | a layer extruded more than 2 % less than the model predicts (section minus bead-edge loss), with no geometry reason | slice again (runs can drop narrow infill); if it repeats, check the named G-code with gcode.fill |
+| `E_SLICE_NONDETERMINISTIC` | 5 | repeated slices of identical inputs gave different G-code (slice.run reports deterministic=false with a failing check slice.deterministic; callers that need a stable slice raise this code) | slice again later and compare the runs (gcode.compare); a slicer in this state drops infill |
+| `E_TIMEOUT` | 6 | the call timed out | raise timeout_s or run it as a job (--job) |
+| `E_TOOL_FAILED` | 5 | external program failed | read the tool log named in log |
+| `E_TOOL_MISSING` | 4 | external program not found | install the program or set tools.<name>.exe |
+| `E_TOOL_NO_OUTPUT` | 5 | external program wrote no output | read the tool log; check the inputs |
+| `E_TOOL_SUSPECT` | 5 | external program output failed a guard | read msg and the tool log |
+| `E_TOO_LARGE` | 6 | input over a size limit | reduce the input or raise the limit named in msg |
+| `E_TWIN_REGISTRATION` | 3 | the toolpath's outer walls do not fit the model within 0.05 mm after registration | check that the toolpath was sliced from this model (same version; pass the model as sliced) |
+| `E_UNITS_AMBIGUOUS` | 3 | file units cannot be determined | pass units= explicitly |
+| `E_UNIT_DIMENSION` | 2 | wrong unit dimension | use a unit of the dimension the name suffix states |
+| `E_UNIT_UNKNOWN` | 2 | unknown unit string | use a unit string listed by meta.units |
+| `W_ALIGN_LIFTED` | 0 | model.align to=bed: part of the model lay below the chosen face, so the model was lifted onto the bed | pick a face on the outside of the part (its convex hull) to rest it on the bed |
+| `W_ATTRIBUTES_LOST` | 0 | UVs, colours or materials dropped | avoid the voxel repair fallback |
+| `W_AUTO_TESSELLATED` | 0 | a B-rep was tessellated | pass a mesh, or accept accuracy.abs_mm |
+| `W_BODIES_CHANGED` | 0 | body count changed | check that the result has the intended bodies |
+| `W_BREP_REORIENTED` | 0 | an inside-out B-rep solid (faces pointing inwards) was turned outward (BrepModel.outward) | check the source of the shape; the geometry is unchanged |
+| `W_CACHED_NONDETERMINISTIC` | 0 | cached result of a nondeterministic op | pass cache=false for a fresh run |
+| `W_CHECK_DEFAULT_PRINTER` | 0 | the configured default printer is for another process; the op used its own default printer profile | pass printer= explicitly (a profile of the op's process) |
+| `W_CHECK_NO_FEATURES` | 0 | measure.features is not available: deep_holes and nonstandard_drills are null | install the package that provides measure.features, or check holes by hand |
+| `W_CROSSCHECK_MISMATCH` | 0 | B-rep and mesh results disagree | inspect the model; report it if it is valid |
+| `W_DEPRECATED` | 0 | deprecated op or parameter | use the replacement named in msg |
+| `W_DEVIATION_UNSIGNED` | 0 | both are point clouds and a has no normals: deviations are unsigned | give a a surface or normals (a mesh, B-rep or a scan with normals) |
+| `W_ESTIMATE` | 0 | the value is an estimate | use a more exact method when one exists |
+| `W_FE_LARGE_DISPLACEMENT` | 0 | the part moves more than 5 % of its size: the linear (small displacement) result is not valid | treat the deflection as qualitative: stiffen the part or lower the load until it moves under 5 % |
+| `W_GCODE_NO_FEATURES` | 0 | the G-code names no features: every extrusion counts as the object; walls, seams and solid layers unknown | slice with feature comments on (;TYPE:, the default of OrcaSlicer, PrusaSlicer and Cura) |
+| `W_GCODE_NO_WALLS` | 0 | the toolpath has no outer walls: registration used the first layer only and a wrong model is not caught | read G-code with feature comments (;TYPE:), as slicers write by default |
+| `W_GCODE_PLATE_FRAME` | 0 | slices compared on the plate: a print placed elsewhere also shows moved seams and changed layers | compare toolpaths that carry their plate transforms (slice.run records them; gcode.read plate_transform=) |
+| `W_INTENT_LOST` | 0 | an intent lost its targets | re-add the intent with model.intent |
+| `W_IO_FORMAT_MISMATCH` | 0 | io.write format= contradicts the file extension | name the file with the extension of its format (io.read picks the format by extension) |
+| `W_JOB_NOT_DETACHED` | 0 | job ends with its parent | keep the parent running until the job ends |
+| `W_KERNEL_DOWNGRADE` | 0 | a less exact kernel was used | install the B-rep kernel or accept the accuracy |
+| `W_LOW_RESOLUTION` | 0 | resolution was coarsened | raise max_tris or simplify the model |
+| `W_NAMES_RESET` | 0 | entity names were reset (hull, minkowski) | re-tag the result with model.tag |
+| `W_NONDETERMINISTIC` | 0 | repeated runs differ | pin the tool version and settings |
+| `W_NONFINITE` | 0 | NaN or infinite values written as null | check the inputs of the metric |
+| `W_NOT_SOLID` | 0 | not a closed manifold | repair it with mesh.repair |
+| `W_NO_INTENTS` | 0 | the model has no intents | add intents with model.intent |
+| `W_OUTPUT_UNRESOLVED` | 0 | a pipeline output could not be resolved and is null | fix the $ reference of the output named in msg |
+| `W_PART_COINCIDENT` | 0 | pattern copies or hole positions fall on each other and count once in the geometry | check the pattern centre and step, or remove repeated positions |
+| `W_PART_EDGES_SKIPPED` | 0 | selected seam or free edges were skipped: they join no two faces | select edges between two faces (no seams, no free edges) |
+| `W_PART_HOLE_BREAKOUT` | 0 | a hole crosses the boundary of its face, so it cuts a notch | move the hole away from the face boundary, or drill a smaller diameter |
+| `W_PART_NO_EFFECT` | 0 | a union or cut left the volume unchanged: the tool misses the model or lies inside it | move the tool so that it overlaps the model (check its position and the op) |
+| `W_PART_PROFILE_OFF_PATH` | 0 | the sweep profile lies far from the path's start, so the solid does not follow the path | draw the profile at the path's start, across the path |
+| `W_PLUGIN_SHADOWED` | 0 | plugin op shadows a built-in | rename the plugin op to x.<plugin>.<op> |
+| `W_PRINT_NO_ZONES` | 0 | print.zones found nothing to make a zone of | add a solid_zone intent (model.intent kind=solid_zone), or pass source=tags with tags, or source=auto |
+| `W_PRINT_PIP_LOOSE` | 0 | a print-in-place joint's parts can slide apart along the axis | put an a knuckle on both sides of a b knuckle (or b on both sides of a) |
+| `W_PRINT_PIP_OVERHANG` | 0 | a print-in-place joint leaves a face flatter than 45 deg over an air gap | keep \|stop_deg\| <= 45, or support the stop face |
+| `W_REF_UNSTABLE` | 0 | resolved by fingerprint or raw index | use stable names or tags |
+| `W_RUNS_ERRORED` | 0 | pipeline runs of a sweep or search errored; their values are unknown | read msg: fix the step named there, or narrow the range or grid |
+| `W_SKETCH_POLYLINE` | 0 | the result lost its true arcs: polylines at tess_tol_mm | offset by less, or simplify the outline, to keep exact arcs |
+| `W_SLICER_PROBE` | 0 | the version probe slice of an installed slicer failed; its version is unknown | run slice.run once to see the slicer's own error, or check tools.<slicer>.exe in cadforai.json |
+| `W_SLICER_UNTESTED` | 0 | the installed slicer version is not among the versions its quirks file was tested with | slice anyway and check the result (gcode.compare, gcode.twin), or install a tested version |
+| `W_SLICE_BASELINE_LOST` | 0 | the last slice in the workspace's slices index no longer loads (removed by ws.gc?); not compared | slice again to start a new baseline, or pass compare_to=<result id> of a kept slice |
+| `W_SLICE_SETTINGS_IGNORED` | 0 | settings passed to the slicer are missing from, or differ in, the configuration its G-code reports | check the key names and values in the G-code's config block (percent keys take text such as '40%') |
+| `W_SLIVERS_REMOVED` | 0 | tiny bodies removed | check operands for coincident faces |
+| `W_TAG_LOST` | 0 | a tag no longer resolves | re-create the tag with model.tag |
+| `W_UNITS_ASSUMED` | 0 | unitless file read as mm | pass units= when reading the file |
+| `W_VERSION_RACE` | 0 | the model name moved meanwhile | apply the retry patch (pass name@vN) |
+| `W_VIEW_EMPTY` | 0 | the model has geometry but the picture shows no cell of it | pick another view or section_mm, or check the model with measure.summary |
+
+## Finding codes
+
+| Code | Unit | Meaning |
+| --- | --- | --- |
+| `CNC_DEEP_HOLE` | ratio | a hole deeper than 10 x its diameter (size: depth / d) |
+| `CNC_DEEP_POCKET` | ratio | a pocket deeper than max_depth_width_ratio x its width |
+| `CNC_DRILL_SIZE` | mm | a hole of no standard or listed drill size (size: its diameter) |
+| `CNC_INACCESSIBLE` | mm2 | surface no setup's tool reaches (undercut, or hidden under one) |
+| `CNC_INNER_RADIUS` | mm2 | material a tool of the corner limit leaves in a corner (per section) |
+| `CNC_THIN_WALL` | mm | a wall thinner than the machine's min_wall_mm (size: the shortfall) |
+| `FDM_BED_FIT` | mm | the model does not fit the build volume (size: the overshoot) |
+| `FDM_BELOW_BED` | mm | with place=false, geometry below the bed plane z = 0 |
+| `FDM_BRIDGE` | mm | a bridge longer than bridge_max_mm |
+| `FDM_FIRST_LAYER_GAP` | mm | first-layer pieces closer than elephant foot + one line |
+| `FDM_GAP_FUSE` | mm | bodies closer in a layer than the printer's pip_radial_mm (they fuse) |
+| `FDM_ISLAND` | mm2 | a region that starts in mid-air (under island_share_ratio supported) |
+| `FDM_NO_LAYER` | mm | a body no layer's mid-plane cuts: nothing prints (size: its height) |
+| `FDM_OFF_BED` | mm | a body that does not touch the bed (size: its height above it) |
+| `FDM_OVERHANG` | mm2 | projected area of surfaces steeper than overhang_deg |
+| `FDM_SPARSE_CORE` | mm2 | a neck whose core prints sparse (size: core; value: predicted fill) |
+| `FDM_THIN_1LINE` | mm2 | a region narrower than one line width: it does not print |
+| `FDM_THIN_2LINES` | mm2 | a region narrower than two line widths: fragile |
+| `FDM_Z_GAP` | count | fewer empty layers than z_gap_layers between two bodies |
+| `FE_HOTSPOT` | ratio | a local maximum of the utilisation (size); value and limit: its stress in MPa |
+| `GCODE_BARE_SPOT` | mm | a spot of a zone wider than a line width with no bead |
+| `GCODE_FUSED` | mm | beads of two parts touch or overlap: the parts print fused |
+| `GCODE_GAP_NARROW` | mm | beads of two parts closer than min_gap_mm |
+| `GCODE_HIGH_FILL` | ratio | a judged layer extrudes over 1.15 x its model section (over-extrusion, or another object on the layer) |
+| `GCODE_LOW_FILL` | ratio | a layer extrudes less than min_ratio of its model section with no geometry reason (dropped lines?) |
+| `GCODE_SEAM_MOVED` | count | seams that moved more than 1 mm from the last slice |
+| `GCODE_SEAM_ON_FACE` | count | layer seams on a face of a no_seam intent |
+| `GCODE_SOLID_FILL_SHORT` | mm3 | an unchanged layer lays less solid fill than the last slice (mm3) |
+| `GCODE_UNSUPPORTED` | mm | a stretch of bead laid over nothing (bridge or cantilever) |
+| `GCODE_ZONE_ACROSS` | ratio | too little of a zone's bead length runs along the load |
+| `GCODE_ZONE_FILL` | ratio | a zone prints less solid than its min_fill_ratio |
+| `LASER_CROSSING` | count | Separate touching or crossing contours. |
+| `LASER_DUPLICATE` | count | Remove repeated segments, including reversed copies. |
+| `LASER_OPEN` | count | Close the path at the loose endpoint. |
+| `LASER_SMALL_FEATURE` | mm | Widen this outline or select a finer process. |
+| `LASER_SMALL_HOLE` | mm | Enlarge the opening or finish it separately. |
+| `LASER_THIN_WEB` | mm | Increase spacing between contours. |
+| `MOLD_DRAFT` | mm2 | area of a face drafted less than the limit against the pull |
+| `MOLD_SHARP_CORNER` | mm | an internal corner of radius under min_corner_r_ratio x wall |
+| `MOLD_THICK_ZONE` | mm | a section over max_thick_ratio x the nominal wall (sink marks) |
+| `MOLD_THIN_WALL` | mm | a wall thinner than the profile's min_wall_mm (size: the shortfall) |
+| `MOLD_UNDERCUT` | mm2 | surface neither mould half releases (needs a side action) |
+| `SHEET_BEND_RADIUS` | mm | Increase the inside bend radius. |
+| `SHEET_HOLE_BEND` | mm | Move the opening away from the bend tangent. |
+| `SHEET_HOLE_EDGE` | mm | Leave more stock between the opening and free edge. |
+| `SHEET_RELIEF` | count | a fold ends inside material without an opening |
+| `SHEET_SHORT_FLANGE` | mm | Lengthen the straight portion next to the bend. |
+| `SHEET_SMALL_HOLE` | mm | Enlarge the hole or drill it after forming. |
+| `SKETCH_BRANCH` | count | three or more outline entities meet at one point (ambiguous profile) |
+| `SKETCH_KERF_GAP` | mm | two contours closer than the kerf: their tool paths overlap; size = the gap between the contours |
+| `SKETCH_KERF_HOLE_LOST` | mm | a hole narrower than the kerf cannot be cut and is left out of the tool path; size = its width |
+| `SKETCH_OPEN_END` | mm | an outline chain ends without closing; size = gap to the next open end |
+| `SKETCH_SELF_INTERSECTION` | count | two outline entities cross or touch away from a shared end |
+| `SLA_BED_FIT` | mm | the model does not fit the build volume (size: the overshoot) |
+| `SLA_CUP` | mm3 | a cavity open downward that traps resin and sucks on every peel |
+| `SLA_DRAIN_SMALL` | count | a drain hole smaller than min_drain_hole_mm (value: its width) |
+| `SLA_ISLAND` | mm2 | a layer piece that starts in mid-air (a local minimum): needs a support |
+| `SLA_THIN_WALL` | mm | a wall thinner than the printer's min_wall_mm |
+| `SLA_TRAPPED` | mm3 | resin in a void without a drain hole of min_drain_hole_mm |
+| `SLS_BED_FIT` | mm | the model does not fit the build volume (size: the overshoot) |
+| `SLS_CLEARANCE` | mm | bodies closer than the printer's min_clearance_mm (they sinter) |
+| `SLS_ESCAPE_SMALL` | count | an escape hole under min_escape_hole_mm (value: its width) |
+| `SLS_THIN_WALL` | mm | a wall thinner than the printer's min_wall_mm |
+| `SLS_TRAPPED` | mm3 | powder in a void without an escape hole of min_escape_hole_mm |
+| `SOLID_BREP_INSIDE_OUT` | count | a B-rep solid's faces point inwards (negative volume) |
+| `SOLID_BREP_INVALID` | count | BRepCheck_Analyzer reports an invalid B-rep sub-shape |
+| `SOLID_BREP_SELF_INTERSECTION` | count | the B-rep intersects itself |
+| `SOLID_BREP_SMALL_EDGE` | count | a B-rep edge is shorter than its tolerance |
+| `SOLID_DEGENERATE` | count | zero-area triangles (a repeated or collinear vertex) |
+| `SOLID_DUPLICATE` | count | triangles repeating the vertices of an earlier triangle |
+| `SOLID_FLIPPED` | count | edges whose two triangles disagree on orientation |
+| `SOLID_INSIDE_OUT` | count | a closed surface whose normals point inward (size: triangles) |
+| `SOLID_NONMANIFOLD` | count | edges shared by more than two triangles |
+| `SOLID_OPEN_EDGES` | count | edges used by one triangle only: the surface has holes |
+| `SOLID_SELF_INTERSECTION` | count | pairs of triangles that cross each other |
+| `SOLID_SLIVER` | mm2 | a region thinner than 0.01 mm, e.g. the skin of a coplanar cut |

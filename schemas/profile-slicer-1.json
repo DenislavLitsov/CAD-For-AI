@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "slicer preset: the slicer it is for and its native process settings",
+  "properties": {
+    "id": {
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.\\-]*$",
+      "type": "string"
+    },
+    "inherits": {
+      "anyOf": [
+        {
+          "pattern": "^([a-z][a-z0-9_]*:)?[A-Za-z0-9_][A-Za-z0-9_.\\-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "kind": {
+      "enum": [
+        "slicer"
+      ],
+      "type": "string"
+    },
+    "material": {
+      "pattern": "^[a-z][a-z0-9_]*:[A-Za-z0-9_][A-Za-z0-9_.\\-]*$",
+      "type": "string"
+    },
+    "notes": {
+      "type": "string"
+    },
+    "printer": {
+      "pattern": "^[a-z][a-z0-9_]*:[A-Za-z0-9_][A-Za-z0-9_.\\-]*$",
+      "type": "string"
+    },
+    "settings": {
+      "type": "object"
+    },
+    "slicer": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "slicer"
+  ],
+  "title": "CAD_For_AI slicer profile",
+  "type": "object"
+}

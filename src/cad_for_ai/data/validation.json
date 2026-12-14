@@ -1,0 +1,8250 @@
+{
+  "asm.bom": {
+    "checks": {
+      "total_mass_g": {
+        "absolute_tolerance": 1e-08,
+        "actual": 27.968,
+        "expected": 27.968
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "rows": {
+          "cols": [
+            "part",
+            "qty",
+            "kind",
+            "mass_g",
+            "material",
+            "spec"
+          ],
+          "rows": [
+            [
+              "base",
+              1,
+              "mesh",
+              19.84,
+              "material:pla",
+              null
+            ],
+            [
+              "lid",
+              1,
+              "mesh",
+              8.128,
+              "material:petg",
+              null
+            ]
+          ]
+        },
+        "total_mass_g": 27.968
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "asm.bom@1.0.0",
+      "summary": "2 parts, total mass 27.968 g"
+    },
+    "example_key": "6ed40c170c52ab5f37cf640d2f9024ddc5422bde6335d21594ce7e5a0ec67905"
+  },
+  "asm.create": {
+    "checks": {
+      "dof": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      },
+      "joints": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      },
+      "parts": {
+        "absolute_tolerance": 0,
+        "actual": 2,
+        "expected": 2
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-09
+      },
+      "data": {
+        "dof": 1,
+        "joints": 1,
+        "parts": 2
+      },
+      "method": "analytic",
+      "models": {
+        "out": "create1@v1"
+      },
+      "ok": true,
+      "op": "asm.create@1.0.0",
+      "summary": "2 parts, 1 joints, 1 free"
+    },
+    "example_key": "0913caeefca522f32b42a3ad5b45b4c581d5cbd5da4ed220e5f578ee105728b8"
+  },
+  "asm.interference": {
+    "checks": {
+      "max_overlap_mm3": {
+        "absolute_tolerance": 1e-08,
+        "actual": 0.0,
+        "expected": 0
+      },
+      "min_gap_mm": {
+        "absolute_tolerance": 1e-08,
+        "actual": 0.0,
+        "expected": 0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-06
+      },
+      "data": {
+        "max_overlap_mm3": 0,
+        "min_gap_mm": 0,
+        "pairs": {
+          "cols": [
+            "a",
+            "b",
+            "min_gap_mm",
+            "overlap_mm3"
+          ],
+          "rows": [
+            [
+              "base",
+              "lid",
+              0,
+              0
+            ]
+          ]
+        }
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "asm.interference@1.0.0",
+      "summary": "1 pairs, min gap 0 mm, max overlap 0 mm3"
+    },
+    "example_key": "b438f6667250b17ca0c881f735479a2e9d74da4cfc95bb9dd28c3e388c40b0fa"
+  },
+  "asm.mate": {
+    "checks": {
+      "remaining_dof": {
+        "absolute_tolerance": 0,
+        "actual": 3,
+        "expected": 3
+      },
+      "residual_mm": {
+        "absolute_tolerance": 1e-09,
+        "actual": 0.0,
+        "expected": 0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_deg": 1e-09,
+        "abs_mm": 1e-09
+      },
+      "data": {
+        "moved": "lid",
+        "remaining_dof": 3,
+        "residual_mm": 0
+      },
+      "method": "analytic",
+      "models": {
+        "out": "mate1@v1"
+      },
+      "ok": true,
+      "op": "asm.mate@1.0.0",
+      "summary": "lid placed by distance mate, 3 freedoms left"
+    },
+    "example_key": "d8f0de2bb0bb7843cbbc413e3e8922b2d211502ae25012f6215968855a29ea75"
+  },
+  "asm.pose": {
+    "checks": {
+      "transforms[1].rotation_deg[1]": {
+        "absolute_tolerance": 1e-08,
+        "actual": -90.0,
+        "expected": -90
+      },
+      "transforms[1].translation_mm[2]": {
+        "absolute_tolerance": 1e-08,
+        "actual": 30.0,
+        "expected": 30
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_deg": 1e-09,
+        "abs_mm": 1e-09
+      },
+      "data": {
+        "transforms": {
+          "cols": [
+            "part",
+            "translation_mm",
+            "rotation_deg"
+          ],
+          "rows": [
+            [
+              "base",
+              [
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                0
+              ]
+            ],
+            [
+              "lid",
+              [
+                -20,
+                0,
+                30
+              ],
+              [
+                0,
+                -90,
+                0
+              ]
+            ]
+          ]
+        }
+      },
+      "method": "analytic",
+      "models": {
+        "out": "pose1@v1"
+      },
+      "ok": true,
+      "op": "asm.pose@1.0.0",
+      "summary": "2 parts placed"
+    },
+    "example_key": "7c546bc155e2191d2ec039de714dc3c5430b5ef7447d41a4bf2a4451b3368e0f"
+  },
+  "asm.sweep": {
+    "checks": {
+      "first_contact_deg": {
+        "absolute_tolerance": 1e-06,
+        "actual": 0.0,
+        "expected": 0
+      },
+      "min_gap_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 0.0,
+        "expected": 0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_deg": 0.01,
+        "abs_mm": 0.001
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "asm.max_overlap_mm3",
+            "pass",
+            0,
+            0,
+            0
+          ]
+        ]
+      },
+      "data": {
+        "at_deg": 0,
+        "at_pose": {
+          "hinge": 0
+        },
+        "first_contact_deg": 0,
+        "interference_range_deg": null,
+        "max_overlap_mm3": 0,
+        "min_gap_mm": 0,
+        "pair": [
+          "base/all",
+          "lid/all"
+        ],
+        "poses": 720
+      },
+      "method": "sampled",
+      "ok": true,
+      "op": "asm.sweep@1.0.1",
+      "summary": "720 poses, min gap 0 mm, max overlap 0 mm3 (low resolution)",
+      "verdict": "incomplete",
+      "warn": [
+        {
+          "code": "W_LOW_RESOLUTION",
+          "msg": "cannot rule out a clearance violation between samples; narrow the range"
+        }
+      ]
+    },
+    "example_key": "7a2a250c64cde54059f045578c60297f8ef2dcb76c61002b74d18db2e12b9fe4"
+  },
+  "calc.beam": {
+    "checks": {
+      "max_deflection_mm": {
+        "absolute_tolerance": 1e-08,
+        "actual": 1.9999999999999998,
+        "expected": 2
+      },
+      "max_stress_mpa": {
+        "absolute_tolerance": 1e-08,
+        "actual": 5.999999999999999,
+        "expected": 6
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-10
+      },
+      "data": {
+        "end_slope_deg": 1.72,
+        "max_deflection_mm": 2,
+        "max_moment_nmm": 1000,
+        "max_shear_n": 10,
+        "max_stress_mpa": 6
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "calc.beam@1.0.0",
+      "summary": "max_deflection_mm 2, max_stress_mpa 6, max_moment_nmm 1000"
+    },
+    "example_key": "ec616777d7a6db084b015639e56de032b48e00893791119d4ddbd327d117e1db"
+  },
+  "calc.bend_allowance": {
+    "checks": {
+      "allowance_mm": {
+        "absolute_tolerance": 0.0001,
+        "actual": 2.0891591146372126,
+        "expected": 2.0892
+      },
+      "outside_setback_mm": {
+        "absolute_tolerance": 1e-08,
+        "actual": 1.9999999999999998,
+        "expected": 2
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-10
+      },
+      "data": {
+        "allowance_mm": 2.089,
+        "deduction_mm": 1.911,
+        "outside_setback_mm": 2
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "calc.bend_allowance@1.0.0",
+      "summary": "allowance_mm 2.089, deduction_mm 1.911, outside_setback_mm 2"
+    },
+    "example_key": "02cbbeb022a526cc8f3a4625097a4849d5a84a0fd5bc5559244e95a2f08e0713"
+  },
+  "calc.bolt": {
+    "checks": {
+      "preload_n": {
+        "absolute_tolerance": 0.01,
+        "actual": 8333.333333333332,
+        "expected": 8333.333
+      },
+      "stress_area_mm2": {
+        "absolute_tolerance": 0.01,
+        "actual": 20.123375990073452,
+        "expected": 20.12
+      }
+    },
+    "envelope": {
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "calc.utilisation_ratio",
+            "pass",
+            0.714,
+            1,
+            0.286
+          ]
+        ]
+      },
+      "data": {
+        "preload_n": 8333.33,
+        "proof_load_n": 11671.56,
+        "stress_area_mm2": 20.123,
+        "torque_nmm": 10000,
+        "utilisation_ratio": 0.714
+      },
+      "method": "estimate",
+      "ok": true,
+      "op": "calc.bolt@1.0.0",
+      "summary": "PASS calc.utilisation_ratio 0.714 ratio",
+      "verdict": "pass"
+    },
+    "example_key": "1b988ca389f42425b067b68a2a3f27755ad54f98be4bcfbcbe67b7f6ed19c043"
+  },
+  "calc.column": {
+    "checks": {
+      "euler_load_n": {
+        "absolute_tolerance": 1,
+        "actual": 16278.29525721029,
+        "expected": 16278.3
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-10
+      },
+      "data": {
+        "critical_load_n": 16278.3,
+        "euler_load_n": 16278.3,
+        "johnson_load_n": null,
+        "slenderness": 200
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "calc.column@1.0.0",
+      "summary": "critical_load_n 16278.3, slenderness 200, euler_load_n 16278.3"
+    },
+    "example_key": "6c0b10530eb3b5e6c56fe11b1285fdf5160600528898803a8b0b8822f6b9ff09"
+  },
+  "calc.expr": {
+    "checks": {
+      "value": {
+        "absolute_tolerance": 1e-08,
+        "actual": 26.0,
+        "expected": 26
+      }
+    },
+    "envelope": {
+      "data": {
+        "value": 26
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "calc.expr@1.0.0",
+      "summary": "value 26"
+    },
+    "example_key": "e31182c7355f7dea8d9e5dc24cc02901fddb4b3c4c5e21b0b0d8c74653236c08"
+  },
+  "calc.gear_pair": {
+    "checks": {
+      "center_distance_mm": {
+        "absolute_tolerance": 1e-08,
+        "actual": 60.0,
+        "expected": 60
+      },
+      "contact_ratio": {
+        "absolute_tolerance": 0.0001,
+        "actual": 1.6351859635714607,
+        "expected": 1.6352
+      }
+    },
+    "envelope": {
+      "data": {
+        "center_distance_mm": 60,
+        "contact_ratio": 1.6352,
+        "lewis_stress_mpa": 7.76,
+        "pitch_d1_mm": 40,
+        "pitch_d2_mm": 80,
+        "ratio": 2
+      },
+      "method": "estimate",
+      "ok": true,
+      "op": "calc.gear_pair@1.0.0",
+      "summary": "center_distance_mm 60, contact_ratio 1.6352, ratio 2"
+    },
+    "example_key": "4aaf4dc0e15d52655ff26eff35e271ff342cea935a99be6be9dd330147e78156"
+  },
+  "calc.plate": {
+    "checks": {
+      "max_deflection_mm": {
+        "absolute_tolerance": 0.0001,
+        "actual": 0.07928571428571429,
+        "expected": 0.0793
+      },
+      "max_stress_mpa": {
+        "absolute_tolerance": 0.001,
+        "actual": 7.185,
+        "expected": 7.185
+      }
+    },
+    "envelope": {
+      "data": {
+        "max_deflection_mm": 0.079,
+        "max_stress_mpa": 7.18
+      },
+      "method": "estimate",
+      "ok": true,
+      "op": "calc.plate@1.0.0",
+      "summary": "max_deflection_mm 0.079, max_stress_mpa 7.18"
+    },
+    "example_key": "1172dd5b20ed8f4d68310dcda9826024dada2d2c619bf14621768a07c2571915"
+  },
+  "calc.press_fit": {
+    "checks": {
+      "pressure_mpa": {
+        "absolute_tolerance": 1e-08,
+        "actual": 78.75,
+        "expected": 78.75
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-10
+      },
+      "data": {
+        "holding_force_n": 7422.01,
+        "holding_torque_nmm": 74220.13,
+        "hub_hoop_stress_mpa": 131.25,
+        "pressure_mpa": 78.75
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "calc.press_fit@1.0.0",
+      "summary": "pressure_mpa 78.75, holding_force_n 7422.01, hub_hoop_stress_mpa 131.25"
+    },
+    "example_key": "296748c67fe68afdee097a5330447e2a4d88222cbb57f320f4e7ea20f81b96de"
+  },
+  "calc.section": {
+    "checks": {
+      "area_mm2": {
+        "absolute_tolerance": 1e-08,
+        "actual": 200.0,
+        "expected": 200
+      },
+      "ixx_mm4": {
+        "absolute_tolerance": 1e-05,
+        "actual": 1666.6666666666667,
+        "expected": 1666.666667
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-10
+      },
+      "data": {
+        "area_mm2": 200,
+        "centroid_mm": [
+          10,
+          5
+        ],
+        "ixx_mm4": 1666.67,
+        "iyy_mm4": 6666.67,
+        "j_mm4": 8333.33,
+        "zx_mm3": 333.33,
+        "zy_mm3": 666.67
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "calc.section@1.0.0",
+      "summary": "area_mm2 200, ixx_mm4 1666.67, iyy_mm4 6666.67"
+    },
+    "example_key": "10c3b0d1346d1ecdb298c58a01c058f9bda0dcc77866b071164a8c37d908a5db"
+  },
+  "calc.snap_fit": {
+    "checks": {
+      "allowed_deflection_mm": {
+        "absolute_tolerance": 0.0001,
+        "actual": 1.34,
+        "expected": 1.34
+      },
+      "mating_force_n": {
+        "absolute_tolerance": 0.001,
+        "actual": 3.537153929266983,
+        "expected": 3.537
+      }
+    },
+    "envelope": {
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "calc.strain_pct",
+            "pass",
+            2,
+            2,
+            0
+          ],
+          [
+            "calc.mating_possible",
+            "pass",
+            true,
+            true,
+            null
+          ]
+        ]
+      },
+      "data": {
+        "allowed_deflection_mm": 1.34,
+        "deflection_force_n": 3.33,
+        "mating_force_n": 3.54,
+        "separation_force_n": null,
+        "strain_pct": 2
+      },
+      "method": "estimate",
+      "ok": true,
+      "op": "calc.snap_fit@1.0.0",
+      "summary": "PASS calc.strain_pct 2 pct, calc.mating_possible True",
+      "verdict": "pass"
+    },
+    "example_key": "1fb8ae61775f4c2f901c15a804c568a5881f19fada294ac8894ff436ec62be5f"
+  },
+  "calc.spring": {
+    "checks": {
+      "rate_n_per_mm": {
+        "absolute_tolerance": 1e-08,
+        "actual": 0.99125,
+        "expected": 0.99125
+      },
+      "stress_at_solid_mpa": {
+        "absolute_tolerance": 0.001,
+        "actual": 231.18282563997212,
+        "expected": 231.183
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-10
+      },
+      "data": {
+        "index_ratio": 10,
+        "rate_n_per_mm": 0.9912,
+        "solid_length_mm": 12,
+        "stress_at_solid_mpa": 231.18,
+        "wahl_ratio": 1.1448
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "calc.spring@1.0.0",
+      "summary": "rate_n_per_mm 0.9912, stress_at_solid_mpa 231.18, solid_length_mm 12"
+    },
+    "example_key": "d9ddd2bce24ea46c58882a6278fe93846a6750630dde1ff1ebd77bd058fa412c"
+  },
+  "calc.thermal_expansion": {
+    "checks": {
+      "delta_mm": {
+        "absolute_tolerance": 1e-08,
+        "actual": 0.1155,
+        "expected": 0.1155
+      },
+      "strain_ratio": {
+        "absolute_tolerance": 1e-08,
+        "actual": 0.001155,
+        "expected": 0.001155
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-10
+      },
+      "data": {
+        "delta_mm": 0.116,
+        "strain_ratio": 0.0012
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "calc.thermal_expansion@1.0.0",
+      "summary": "delta_mm 0.116, strain_ratio 0.0012"
+    },
+    "example_key": "a3d5fa12668463f884e684887a14a4d3a1d23f86e32c2d04afdaa3f1e0795233"
+  },
+  "calc.torsion": {
+    "checks": {
+      "max_shear_mpa": {
+        "absolute_tolerance": 0.01,
+        "actual": 50.929581789406505,
+        "expected": 50.93
+      },
+      "twist_deg": {
+        "absolute_tolerance": 0.001,
+        "actual": 0.7359521031271948,
+        "expected": 0.736
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "j_mm4": 981.75,
+        "max_shear_mpa": 50.93,
+        "twist_deg": 0.74
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "calc.torsion@1.0.0",
+      "summary": "max_shear_mpa 50.93, twist_deg 0.74, j_mm4 981.75"
+    },
+    "example_key": "df0fcfaae4d491c358655603db2eda97e95f81fc03aaf61320d52cddb9e810a2"
+  },
+  "check.cnc": {
+    "checks": {
+      "max_depth_width_ratio": {
+        "absolute_tolerance": 1e-06,
+        "actual": 5.0,
+        "expected": 5.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.2,
+        "inaccessible_area_mm2": 1e-06,
+        "max_depth_width_ratio": 1e-06,
+        "min_inner_radius_mm": 0.005,
+        "thin_wall_min_mm": 0.001,
+        "voxel_mm": 0.4
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "cnc.inaccessible_area_mm2",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "cnc.min_inner_radius_mm",
+            "fail",
+            0,
+            1.5,
+            -1.5
+          ],
+          [
+            "cnc.max_depth_width_ratio",
+            "warn",
+            5,
+            4,
+            -1
+          ],
+          [
+            "cnc.thin_wall_min_mm",
+            "pass",
+            10,
+            0.8,
+            9.2
+          ],
+          [
+            "cnc.deep_holes",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "cnc.nonstandard_drills",
+            "pass",
+            0,
+            0,
+            0
+          ]
+        ]
+      },
+      "data": {
+        "deep_holes": 0,
+        "inaccessible_area_mm2": 0,
+        "max_depth_width_ratio": 5,
+        "min_inner_radius_mm": 0,
+        "nonstandard_drills": 0,
+        "thin_wall_min_mm": 10,
+        "tool_r_mm": 1.5
+      },
+      "findings": {
+        "n": 5,
+        "top": [
+          {
+            "at": [
+              -5,
+              5,
+              35
+            ],
+            "code": "CNC_INNER_RADIUS",
+            "extent": [
+              -5,
+              5,
+              35,
+              -5,
+              5,
+              35
+            ],
+            "hint": "corner r 0 mm sharper than r 1.5 (3 mm end mill): round it",
+            "limit": 1.5,
+            "ref": "pocket.side[+y]",
+            "sev": "fail",
+            "size": 0.483,
+            "unit": "mm",
+            "value": 0,
+            "z_mm": [
+              35,
+              35
+            ]
+          },
+          {
+            "at": [
+              -5,
+              -5,
+              35
+            ],
+            "code": "CNC_INNER_RADIUS",
+            "extent": [
+              -5,
+              -5,
+              35,
+              -5,
+              -5,
+              35
+            ],
+            "hint": "corner r 0 mm sharper than r 1.5 (3 mm end mill): round it",
+            "limit": 1.5,
+            "ref": "pocket.side[-y]",
+            "sev": "fail",
+            "size": 0.483,
+            "unit": "mm",
+            "value": 0,
+            "z_mm": [
+              35,
+              35
+            ]
+          },
+          {
+            "at": [
+              5,
+              -5,
+              35
+            ],
+            "code": "CNC_INNER_RADIUS",
+            "extent": [
+              5,
+              -5,
+              35,
+              5,
+              -5,
+              35
+            ],
+            "hint": "corner r 0 mm sharper than r 1.5 (3 mm end mill): round it",
+            "limit": 1.5,
+            "ref": "pocket.side[+x]",
+            "sev": "fail",
+            "size": 0.483,
+            "unit": "mm",
+            "value": 0,
+            "z_mm": [
+              35,
+              35
+            ]
+          },
+          {
+            "at": [
+              5,
+              5,
+              35
+            ],
+            "code": "CNC_INNER_RADIUS",
+            "extent": [
+              5,
+              5,
+              35,
+              5,
+              5,
+              35
+            ],
+            "hint": "corner r 0 mm sharper than r 1.5 (3 mm end mill): round it",
+            "limit": 1.5,
+            "ref": "pocket.side[+x]",
+            "sev": "fail",
+            "size": 0.483,
+            "unit": "mm",
+            "value": 0,
+            "z_mm": [
+              35,
+              35
+            ]
+          },
+          {
+            "at": [
+              0,
+              0,
+              10
+            ],
+            "code": "CNC_DEEP_POCKET",
+            "extent": [
+              0,
+              0,
+              10,
+              0,
+              0,
+              10
+            ],
+            "hint": "pocket deeper than 4 x its width: widen it or make it shallower",
+            "limit": 4,
+            "ref": "pocket.bottom",
+            "sev": "warn",
+            "size": 5,
+            "unit": "ratio",
+            "value": 5,
+            "z_mm": [
+              10,
+              10
+            ]
+          }
+        ]
+      },
+      "method": "voxel",
+      "ok": true,
+      "op": "check.cnc@1.0.0",
+      "summary": "FAIL inaccessible 0 mm2; inner r 0 mm (min 1.5); pocket 5 x width; wall 10 mm",
+      "verdict": "fail"
+    },
+    "example_key": "665f249520e0875fe0ae7fd3b45a7b08bdc6ce910ef7e76f1b1e2e4464ee12a7"
+  },
+  "check.fdm": {
+    "checks": {
+      "islands": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_deg": 0.3,
+        "abs_mm": 0.001,
+        "abs_mm2": 0.01,
+        "abs_ratio": 0.005,
+        "bridge_max_span_mm": 0.05,
+        "fits_bed_rotated_deg": 1,
+        "overhang_mm2": 0.01
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "fdm.islands",
+            "fail",
+            1,
+            0,
+            -1
+          ],
+          [
+            "fdm.bodies_off_bed",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "fdm.fits_bed",
+            "pass",
+            true,
+            true,
+            null
+          ],
+          [
+            "fdm.thin_under_1line_mm2",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "fdm.overhang_mm2",
+            "warn",
+            390,
+            0,
+            -390
+          ],
+          [
+            "fdm.thin_under_2lines_mm2",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "fdm.predicted_fill_min_ratio",
+            "pass",
+            1,
+            0.9,
+            0.1
+          ]
+        ]
+      },
+      "data": {
+        "bodies": 1,
+        "bodies_off_bed": 0,
+        "bridge_max_span_mm": null,
+        "first_layer_contact_mm2": 10,
+        "first_layer_gap_min_mm": null,
+        "fits_bed": true,
+        "fits_bed_rotated_deg": 0,
+        "islands": 1,
+        "layers": 60,
+        "overhang_mm2": 390,
+        "predicted_fill_min_ratio": 1,
+        "sparse_core_area_mm2": 0,
+        "thin_under_1line_mm2": 0,
+        "thin_under_2lines_mm2": 0,
+        "xy_gap_min_mm": null,
+        "z_gap_min_layers": null
+      },
+      "findings": {
+        "n": 3,
+        "top": [
+          {
+            "at": [
+              -10.25,
+              0,
+              10.1
+            ],
+            "code": "FDM_ISLAND",
+            "extent": [
+              -10.25,
+              0,
+              10.1,
+              -10.25,
+              0,
+              10.1
+            ],
+            "hint": "starts in mid-air: add support or a 45 deg chamfer",
+            "ref": "bar.bottom",
+            "sev": "fail",
+            "size": 400,
+            "z_mm": [
+              10.1,
+              10.1
+            ]
+          },
+          {
+            "at": [
+              -10.25,
+              0,
+              10.1
+            ],
+            "code": "FDM_OVERHANG",
+            "extent": [
+              -10.25,
+              0,
+              10.1,
+              -10.25,
+              0,
+              10.1
+            ],
+            "hint": "steeper than 45 deg: chamfer it or add support",
+            "ref": "bar.bottom",
+            "sev": "warn",
+            "size": 195,
+            "z_mm": [
+              10.1,
+              10.1
+            ]
+          },
+          {
+            "at": [
+              10.25,
+              0,
+              10.1
+            ],
+            "code": "FDM_OVERHANG",
+            "extent": [
+              10.25,
+              0,
+              10.1,
+              10.25,
+              0,
+              10.1
+            ],
+            "hint": "steeper than 45 deg: chamfer it or add support",
+            "ref": "bar.bottom",
+            "sev": "warn",
+            "size": 195,
+            "z_mm": [
+              10.1,
+              10.1
+            ]
+          }
+        ]
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "check.fdm@1.0.0",
+      "summary": "FAIL islands 1; overhang 390 mm2; thin 0/0 mm2 (1/2 lines); neck fill 1",
+      "verdict": "fail"
+    },
+    "example_key": "02efa965cb8bf8e33bf42d3aaaea775016304d059b2233c8f079a731788afa41"
+  },
+  "check.intent": {
+    "checks": {},
+    "envelope": {
+      "data": {
+        "failed": 0,
+        "near": 0,
+        "passed": 0,
+        "unchecked": 0
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "check.intent@1.0.0",
+      "summary": "INCOMPLETE 0 intents (no intents)",
+      "verdict": "incomplete",
+      "warn": [
+        {
+          "code": "W_NO_INTENTS",
+          "msg": "the model has no intents (add them with model.intent)"
+        }
+      ]
+    },
+    "example_key": "11b497fd63e50d647a523a6f56a971367c35c30cede2d359290ebc1c3c4f5d5f"
+  },
+  "check.laser": {
+    "checks": {
+      "cut_length_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 200.0,
+        "expected": 200
+      },
+      "kerf_mm": {
+        "absolute_tolerance": 0,
+        "actual": 0.2,
+        "expected": 0.2
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.002
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "laser.open_contours",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "laser.duplicate_segments",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "laser.intersections",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "laser.min_feature_mm",
+            "pass",
+            50,
+            0.5,
+            49.5
+          ]
+        ]
+      },
+      "data": {
+        "cut_length_mm": 200,
+        "duplicate_segments": 0,
+        "est_time_s": 20.3,
+        "intersections": 0,
+        "kerf_mm": 0.2,
+        "min_feature_mm": 50,
+        "min_hole_d_mm": null,
+        "min_web_mm": null,
+        "open_contours": 0,
+        "pierces": 1
+      },
+      "method": "estimate",
+      "ok": true,
+      "op": "check.laser@1.0.0",
+      "summary": "200 mm cut, 1 pierces, 0 open, 0 duplicates, 0 issues",
+      "verdict": "pass"
+    },
+    "example_key": "bf4856db9df0930d3ab2b980dc39b0506600b5ed07726af93181b5292418b0cd"
+  },
+  "check.molding": {
+    "checks": {
+      "undercut_area_mm2": {
+        "absolute_tolerance": 0.001,
+        "actual": 62.73096981091879,
+        "expected": 62.731
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_deg": 1e-06,
+        "abs_mm": 0.12,
+        "undercut_area_mm2": 1e-06,
+        "voxel_mm": 0.24,
+        "wall_min_mm": 0.001,
+        "wall_ratio": 0.0242
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "mold.area_below_draft_mm2",
+            "fail",
+            975.729,
+            0,
+            -975.729
+          ],
+          [
+            "mold.undercut_area_mm2",
+            "fail",
+            62.731,
+            0,
+            -62.731
+          ],
+          [
+            "mold.wall_min_mm",
+            "pass",
+            5,
+            1.2,
+            3.8
+          ],
+          [
+            "mold.wall_max_mm",
+            "warn",
+            5.03,
+            3.5,
+            -1.53
+          ],
+          [
+            "mold.wall_ratio",
+            "pass",
+            1.005,
+            2,
+            0.995
+          ],
+          [
+            "mold.thick_zones",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "mold.sharp_internal_corners",
+            "pass",
+            0,
+            0,
+            0
+          ]
+        ]
+      },
+      "data": {
+        "area_below_draft_mm2": 975.729,
+        "sharp_internal_corners": 0,
+        "thick_zones": 0,
+        "undercut_area_mm2": 62.731,
+        "wall_max_mm": 5.03,
+        "wall_min_mm": 5,
+        "wall_ratio": 1.005
+      },
+      "findings": {
+        "n": 5,
+        "top": [
+          {
+            "at": [
+              0,
+              2.5,
+              10
+            ],
+            "code": "MOLD_DRAFT",
+            "hint": "387.8 mm2 drafted under 1 deg (least 0): taper it along the pull",
+            "limit": 1,
+            "ref": "wall.side[+y]",
+            "sev": "fail",
+            "size": 387.793,
+            "unit": "deg",
+            "value": 0
+          },
+          {
+            "at": [
+              0,
+              -2.5,
+              10
+            ],
+            "code": "MOLD_DRAFT",
+            "hint": "387.8 mm2 drafted under 1 deg (least 0): taper it along the pull",
+            "limit": 1,
+            "ref": "wall.side[-y]",
+            "sev": "fail",
+            "size": 387.793,
+            "unit": "deg",
+            "value": 0
+          },
+          {
+            "at": [
+              10,
+              0,
+              10
+            ],
+            "code": "MOLD_DRAFT",
+            "hint": "100.1 mm2 drafted under 1 deg (least 0): taper it along the pull",
+            "limit": 1,
+            "ref": "wall.side[+x]",
+            "sev": "fail",
+            "size": 100.072,
+            "unit": "deg",
+            "value": 0
+          },
+          {
+            "at": [
+              -10,
+              0,
+              10
+            ],
+            "code": "MOLD_DRAFT",
+            "hint": "100.1 mm2 drafted under 1 deg (least 0): taper it along the pull",
+            "limit": 1,
+            "ref": "wall.side[-x]",
+            "sev": "fail",
+            "size": 100.072,
+            "unit": "deg",
+            "value": 0
+          },
+          {
+            "at": [
+              0.53,
+              1.53,
+              8.08
+            ],
+            "code": "MOLD_UNDERCUT",
+            "count": 72,
+            "extent": [
+              -1.93,
+              -2.36,
+              8.07,
+              1.93,
+              2.36,
+              11.93
+            ],
+            "hint": "no mould half releases it: add a side action or open it along the pull",
+            "ref": "hole.wall",
+            "sev": "fail",
+            "size": 62.731,
+            "z_mm": [
+              8.07,
+              11.93
+            ]
+          }
+        ]
+      },
+      "method": "voxel",
+      "ok": true,
+      "op": "check.molding@1.0.0",
+      "summary": "FAIL draft 975.7 mm2 under 1 deg; undercut 62.73 mm2; wall 5-5.03 mm",
+      "verdict": "fail"
+    },
+    "example_key": "cebaafddbfb1962729f7c48969f13e556883051dc19781d789db4899fe3ae8aa"
+  },
+  "check.regress": {
+    "checks": {},
+    "envelope": {
+      "data": {
+        "cases": {
+          "cols": [
+            "id",
+            "status",
+            "value",
+            "limit"
+          ],
+          "rows": []
+        },
+        "failed": 0
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "check.regress@1.0.0",
+      "summary": "no checks.cadforai.json: nothing to verify (report.regress writes cases)"
+    },
+    "example_key": "27845f3655f159ba2ad64ea2fd92f7a433b1b7d6c2489ac88bb9f96def008f2a"
+  },
+  "check.rules": {
+    "checks": {
+      "failed": {
+        "absolute_tolerance": 0,
+        "actual": 0,
+        "expected": 0
+      }
+    },
+    "envelope": {
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "rules.islands",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "rules.on_bed",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "rules.fits_bed",
+            "pass",
+            true,
+            true,
+            null
+          ],
+          [
+            "rules.thin_1line",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "rules.z_gap",
+            "pass",
+            true,
+            true,
+            null
+          ],
+          [
+            "rules.overhang",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "rules.thin_2lines",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "rules.neck_fill",
+            "pass",
+            true,
+            true,
+            null
+          ],
+          [
+            "rules.bridge",
+            "pass",
+            true,
+            true,
+            null
+          ]
+        ]
+      },
+      "data": {
+        "failed": 0,
+        "rules": {
+          "cols": [
+            "id",
+            "status",
+            "value",
+            "limit"
+          ],
+          "rows": [
+            [
+              "islands",
+              "pass",
+              0,
+              0
+            ],
+            [
+              "on_bed",
+              "pass",
+              0,
+              0
+            ],
+            [
+              "fits_bed",
+              "pass",
+              true,
+              true
+            ],
+            [
+              "thin_1line",
+              "pass",
+              0,
+              0
+            ],
+            [
+              "z_gap",
+              "pass",
+              true,
+              true
+            ],
+            [
+              "overhang",
+              "pass",
+              0,
+              0
+            ],
+            [
+              "thin_2lines",
+              "pass",
+              0,
+              0
+            ],
+            [
+              "neck_fill",
+              "pass",
+              true,
+              true
+            ],
+            [
+              "bridge",
+              "pass",
+              true,
+              true
+            ]
+          ]
+        }
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "check.rules@1.0.0",
+      "summary": "PASS rules.islands 0, rules.on_bed 0, rules.fits_bed True",
+      "verdict": "pass"
+    },
+    "example_key": "aed2943f2f74f2591cacb10c2288419fb787fc4c98f6fe8cbe602f2785111548"
+  },
+  "check.sheet": {
+    "checks": {
+      "bends": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      },
+      "min_bend_radius_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 2.0,
+        "expected": 2
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-06
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "sheet.missing_reliefs",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "sheet.min_bend_radius_mm",
+            "pass",
+            2,
+            2,
+            0
+          ],
+          [
+            "sheet.min_flange_mm",
+            "pass",
+            16,
+            8,
+            8
+          ]
+        ]
+      },
+      "data": {
+        "bends": 1,
+        "min_bend_radius_mm": 2,
+        "min_flange_mm": 16,
+        "min_hole_d_mm": null,
+        "min_hole_to_bend_mm": null,
+        "min_hole_to_edge_mm": null,
+        "missing_reliefs": 0,
+        "thickness_mm": 2
+      },
+      "method": "exact_brep",
+      "ok": true,
+      "op": "check.sheet@1.0.0",
+      "summary": "2 mm sheet, bends 1, missing reliefs 0, failed limits 0",
+      "verdict": "pass"
+    },
+    "example_key": "2e0215ed4bd60e4c34d2e8850b67331a1783e609ff1ac4bb53dd3224322dc61f"
+  },
+  "check.sla": {
+    "checks": {
+      "trapped_volume_mm3": {
+        "absolute_tolerance": 110.0,
+        "actual": 2136.25,
+        "expected": 2144.66
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.125,
+        "abs_mm2": 0.01,
+        "min_wall_mm": 0.001,
+        "trapped_volume_mm3": 151,
+        "voxel_mm": 0.25
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "sla.islands",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "sla.trapped_volume_mm3",
+            "fail",
+            2140,
+            0,
+            -2140
+          ],
+          [
+            "sla.cups",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "sla.drain_holes",
+            "warn",
+            0,
+            2,
+            -2
+          ],
+          [
+            "sla.min_wall_mm",
+            "pass",
+            1.996,
+            0.5,
+            1.496
+          ]
+        ]
+      },
+      "data": {
+        "cups": 0,
+        "drain_holes": 0,
+        "islands": 0,
+        "min_wall_mm": 1.996,
+        "peel_area_max_mm2": 113.317,
+        "trapped_volume_mm3": 2140
+      },
+      "findings": {
+        "n": 1,
+        "top": [
+          {
+            "at": [
+              0,
+              0,
+              10
+            ],
+            "code": "SLA_TRAPPED",
+            "extent": [
+              0,
+              0,
+              10,
+              0,
+              0,
+              10
+            ],
+            "hint": "trapped resin: add two drain holes or print it solid",
+            "ref": "hollow_sphere.inner",
+            "sev": "fail",
+            "size": 2136.25,
+            "z_mm": [
+              10,
+              10
+            ]
+          }
+        ]
+      },
+      "method": "voxel",
+      "ok": true,
+      "op": "check.sla@1.0.0",
+      "summary": "FAIL islands 0; trapped 2136 mm3; drain holes 0; wall 2 mm; peel 113.3 mm2",
+      "verdict": "fail",
+      "warn": [
+        {
+          "code": "W_CHECK_DEFAULT_PRINTER",
+          "msg": "the default printer printer:fdm_generic_0.4 is a fdm printer; check.sla used printer:sla_generic_msla"
+        }
+      ]
+    },
+    "example_key": "062dad6d87839753b26b1605da42c6fdce00e2d45abb220f41ba295f669be6ab"
+  },
+  "check.sls": {
+    "checks": {
+      "min_clearance_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 0.3,
+        "expected": 0.3
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.104,
+        "min_clearance_mm": 1e-06,
+        "min_wall_mm": 0.001,
+        "trapped_powder_volume_mm3": 0.00877,
+        "voxel_mm": 0.207
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "sls.trapped_powder_volume_mm3",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "sls.min_clearance_mm",
+            "fail",
+            0.3,
+            0.5,
+            -0.2
+          ],
+          [
+            "sls.min_wall_mm",
+            "pass",
+            10,
+            0.8,
+            9.2
+          ]
+        ]
+      },
+      "data": {
+        "escape_holes": 0,
+        "min_clearance_mm": 0.3,
+        "min_wall_mm": 10,
+        "thick_section_max_mm": 10,
+        "trapped_powder_volume_mm3": 0
+      },
+      "findings": {
+        "n": 1,
+        "top": [
+          {
+            "at": [
+              0,
+              0,
+              5
+            ],
+            "code": "SLS_CLEARANCE",
+            "extent": [
+              0,
+              0,
+              5,
+              0,
+              0,
+              5
+            ],
+            "hint": "parts closer than 0.5 mm sinter together: widen the gap",
+            "limit": 0.5,
+            "ref": "box_a.side[+x]",
+            "sev": "fail",
+            "size": 0.2,
+            "unit": "mm",
+            "value": 0.3
+          }
+        ]
+      },
+      "method": "voxel",
+      "ok": true,
+      "op": "check.sls@1.0.0",
+      "summary": "FAIL trapped 0 mm3; wall 10 mm; clearance 0.3 mm; thickest 10 mm",
+      "verdict": "fail",
+      "warn": [
+        {
+          "code": "W_CHECK_DEFAULT_PRINTER",
+          "msg": "the default printer printer:fdm_generic_0.4 is a fdm printer; check.sls used printer:sls_generic_pa12"
+        }
+      ]
+    },
+    "example_key": "46258b89dfce5ca9934cbd477b175732ed8c21565d83d3981c8d804021a75e7c"
+  },
+  "check.solid": {
+    "checks": {
+      "bodies": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      },
+      "open_edges": {
+        "absolute_tolerance": 0,
+        "actual": 0,
+        "expected": 0
+      },
+      "slivers": {
+        "absolute_tolerance": 0,
+        "actual": 0,
+        "expected": 0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.01,
+        "rel": 1e-09
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "solid.valid",
+            "pass",
+            true,
+            true,
+            null
+          ],
+          [
+            "solid.bodies",
+            "pass",
+            1,
+            1,
+            0
+          ],
+          [
+            "solid.open_edges",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "solid.nonmanifold_edges",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "solid.duplicate_tris",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "solid.self_intersections",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "solid.slivers",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "solid.degenerate_tris",
+            "pass",
+            0,
+            0,
+            0
+          ]
+        ]
+      },
+      "data": {
+        "bodies": 1,
+        "degenerate_tris": 0,
+        "duplicate_tris": 0,
+        "manifold": true,
+        "nonmanifold_edges": 0,
+        "open_edges": 0,
+        "self_intersections": 0,
+        "slivers": 0,
+        "valid": true,
+        "watertight": true
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "check.solid@1.0.0",
+      "summary": "PASS bodies 1; valid",
+      "verdict": "pass"
+    },
+    "example_key": "fcd9272fd556e8483aed8ea4b335ec14ed3de8e10eb7d179c65290447454703a"
+  },
+  "design.run": {
+    "checks": {},
+    "envelope": {
+      "data": {
+        "steps": {
+          "cols": [
+            "step",
+            "status",
+            "summary",
+            "cached"
+          ],
+          "rows": [
+            [
+              "c",
+              "ok",
+              "volume_mm3 1000, area_mm2 600, tris 12",
+              false
+            ]
+          ]
+        }
+      },
+      "files": {
+        "run": ".cadforai/runs/r-<id>/run.json"
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "design.run@1.0.0",
+      "summary": "PASS 1 steps: 1 ok",
+      "verdict": "pass"
+    },
+    "example_key": "d5e55bb4d29f278dcb94da7f14683577aa1f00dc6969fa5e05fcd14b7cc9366e"
+  },
+  "design.search": {
+    "checks": {
+      "best": {
+        "absolute_tolerance": 0.01,
+        "actual": 20.0,
+        "expected": 20.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "best": 0.01
+      },
+      "data": {
+        "best": 20,
+        "converged": true,
+        "evaluations": {
+          "cols": [
+            "s",
+            "objective",
+            "constraint_ok"
+          ],
+          "rows": [
+            [
+              10,
+              1000,
+              false
+            ],
+            [
+              30,
+              27000,
+              true
+            ],
+            [
+              20,
+              8000,
+              true
+            ],
+            [
+              15,
+              3375,
+              false
+            ],
+            [
+              17.5,
+              5359,
+              false
+            ],
+            [
+              18.75,
+              6592,
+              false
+            ],
+            [
+              19.38,
+              7273,
+              false
+            ],
+            [
+              19.69,
+              7631,
+              false
+            ],
+            [
+              19.84,
+              7814,
+              false
+            ],
+            [
+              19.92,
+              7907,
+              false
+            ],
+            [
+              19.96,
+              7953,
+              false
+            ],
+            [
+              19.98,
+              7977,
+              false
+            ],
+            [
+              19.99,
+              7988,
+              false
+            ]
+          ]
+        },
+        "value": 8000
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "design.search@1.0.0",
+      "summary": "s = 20 (smallest value that holds); 13 runs"
+    },
+    "example_key": "f6f7081089ef665fd826983ddcf94926a792c182092c3e67c6ce747004c2511f"
+  },
+  "design.sweep": {
+    "checks": {
+      "evaluations": {
+        "absolute_tolerance": 0.0,
+        "actual": 2,
+        "expected": 2
+      }
+    },
+    "envelope": {
+      "data": {
+        "evaluations": 2,
+        "rows": {
+          "cols": [
+            "s",
+            "c.volume_mm3",
+            "verdict"
+          ],
+          "rows": [
+            [
+              10,
+              1000,
+              "pass"
+            ],
+            [
+              20,
+              8000,
+              "pass"
+            ]
+          ]
+        }
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "design.sweep@1.0.0",
+      "summary": "2 runs of c: 2 without failures, 0 failing"
+    },
+    "example_key": "7878640c456a964a9281230f68e09e23b14c1cbf7387248248ef39d5c6c0bf90"
+  },
+  "draw.dims": {
+    "checks": {
+      "dims[0].value_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 50.0,
+        "expected": 50.0
+      },
+      "dims[1].value_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 50.0,
+        "expected": 50.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-06
+      },
+      "data": {
+        "dims": [
+          {
+            "at_mm": [
+              25,
+              -5
+            ],
+            "kind": "width",
+            "ref": "CUT",
+            "value_mm": 50
+          },
+          {
+            "at_mm": [
+              -5,
+              25
+            ],
+            "kind": "height",
+            "ref": "CUT",
+            "value_mm": 50
+          }
+        ]
+      },
+      "method": "analytic",
+      "models": {
+        "out": "dims1@v1"
+      },
+      "ok": true,
+      "op": "draw.dims@1.0.0",
+      "summary": "2 dimension(s): 1 width, 1 height"
+    },
+    "example_key": "36ea564459425cba8a1109705547b1f172e244ecd7fb52294b9edb3ba6d1e1a3"
+  },
+  "draw.kerf": {
+    "checks": {
+      "area_change_mm2": {
+        "absolute_tolerance": 0.001,
+        "actual": 20.031415926536283,
+        "expected": 20.031
+      },
+      "area_mm2": {
+        "absolute_tolerance": 0.001,
+        "actual": 2520.0314159265363,
+        "expected": 2520.031
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-09
+      },
+      "data": {
+        "area_change_mm2": 20.031,
+        "area_mm2": 2520.031,
+        "contours_inner": 0,
+        "contours_outer": 1
+      },
+      "method": "analytic",
+      "models": {
+        "out": "kerf1@v1"
+      },
+      "ok": true,
+      "op": "draw.kerf@1.0.0",
+      "summary": "kerf 0.2 mm: 1 outer, 0 inner contour(s); area 2520.03 mm2 (+20.0314)"
+    },
+    "example_key": "c5d1933df346aabec5753366ee85041486cb5d8339508688f72ee9474d72a015"
+  },
+  "draw.section": {
+    "checks": {
+      "area_mm2": {
+        "absolute_tolerance": 1e-06,
+        "actual": 300.0,
+        "expected": 300.0
+      },
+      "regions": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "area_mm2": 300,
+        "regions": 1
+      },
+      "method": "exact_mesh",
+      "models": {
+        "out": "box-section@v1"
+      },
+      "ok": true,
+      "op": "draw.section@1.0.0",
+      "summary": "area_mm2 300, regions 1"
+    },
+    "example_key": "41b506a426309a6ee2670e98a9d423d8c461f340bd86de740323e7173cb58970"
+  },
+  "draw.views": {
+    "checks": {
+      "views[0].height_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 30.0,
+        "expected": 30.0
+      },
+      "views[0].width_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 10.0,
+        "expected": 10.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.5
+      },
+      "data": {
+        "views": {
+          "cols": [
+            "view",
+            "width_mm",
+            "height_mm",
+            "visible_edges",
+            "hidden_edges",
+            "hidden_length_mm"
+          ],
+          "rows": [
+            [
+              "front",
+              10,
+              30,
+              4,
+              0,
+              0
+            ],
+            [
+              "top",
+              10,
+              20,
+              4,
+              0,
+              0
+            ],
+            [
+              "right",
+              20,
+              30,
+              4,
+              0,
+              0
+            ]
+          ]
+        }
+      },
+      "method": "sampled",
+      "models": {
+        "out": "box-views@v1"
+      },
+      "ok": true,
+      "op": "draw.views@1.0.0",
+      "summary": "3 view(s): front 10 x 30, top 10 x 20, right 20 x 30"
+    },
+    "example_key": "3e7ad249f7d2a245b071c51284e0e731d58b4f015d0d47614d14149832c8c35d"
+  },
+  "fe.voxel_static": {
+    "checks": {
+      "max_disp_mm": {
+        "absolute_tolerance": 0.04,
+        "actual": 1.1389832967960836,
+        "expected": 1.143
+      },
+      "stiffness_n_per_mm": {
+        "absolute_tolerance": 0.3,
+        "actual": 8.804741239582892,
+        "expected": 8.75
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 0.03,
+        "stress_rel": 0.5,
+        "stress_sensitivity": 1.009,
+        "voxel_mm": 2.5
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "fe.safety_factor",
+            "pass",
+            9.7455,
+            1,
+            8.7455
+          ]
+        ]
+      },
+      "data": {
+        "converged": true,
+        "dofs": 3075,
+        "iterations": 0,
+        "max_disp_mm": 1.139,
+        "max_interlayer_tension_mpa": 2.47,
+        "max_von_mises_mpa": 5.64,
+        "reaction_balance_ratio": 0,
+        "safety_factor": 9.745,
+        "stiffness_n_per_mm": 8.8,
+        "utilisation_ratio": 0.1026
+      },
+      "files": {
+        "field": ".cadforai/out/r-<id>-fe_field.npz"
+      },
+      "findings": {
+        "n": 1,
+        "top": [
+          {
+            "at": [
+              -45,
+              0,
+              10
+            ],
+            "code": "FE_HOTSPOT",
+            "count": 2,
+            "extent": [
+              -45,
+              0,
+              0,
+              -45,
+              0,
+              10
+            ],
+            "hint": "von Mises 5.64 of 55 MPa; a support: depends on voxel_mm",
+            "limit": 55,
+            "ref": "box.top",
+            "sev": "info",
+            "size": 0.1026,
+            "unit": "mpa",
+            "value": 5.64
+          }
+        ]
+      },
+      "method": "voxel",
+      "ok": true,
+      "op": "fe.voxel_static@1.1.0",
+      "summary": "PASS SF 9.75 at box.top; max disp 1.139 mm (low resolution, estimate)",
+      "verdict": "pass",
+      "warn": [
+        {
+          "code": "W_LOW_RESOLUTION",
+          "msg": "the peak at box.top sits at a support: singular, it grows as voxel_mm shrinks (stress_rel 0.5); compare variants at one voxel_mm"
+        },
+        {
+          "code": "W_ESTIMATE",
+          "msg": "voxel FE: compare variants; material spread 0.3; model z taken as the print direction (interlayer term)"
+        }
+      ]
+    },
+    "example_key": "468d4631c74d75b5dee8a225655f5c16f87547c12009e40267496f68527ef223"
+  },
+  "fit.check": {
+    "checks": {
+      "clearance_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 0.007999999999999119,
+        "expected": 0.008
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 2e-09
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "fit.hole_ok",
+            "pass",
+            true,
+            true,
+            null
+          ],
+          [
+            "fit.shaft_ok",
+            "pass",
+            true,
+            true,
+            null
+          ]
+        ]
+      },
+      "data": {
+        "clearance_mm": 0.008,
+        "hole_d_mm": 10,
+        "hole_ok": true,
+        "nominal_mm": 10,
+        "shaft_d_mm": 9.992,
+        "shaft_ok": true
+      },
+      "method": "estimate",
+      "ok": true,
+      "op": "fit.check@1.0.0",
+      "summary": "10 H7/g6 gap 0.008 mm, hole ok, shaft ok",
+      "verdict": "pass"
+    },
+    "example_key": "39a3ed4e842bd135984ad55e78b5d673260492a2fc79414711382095db4d2442"
+  },
+  "fit.iso286": {
+    "checks": {
+      "clearance_max_mm": {
+        "absolute_tolerance": 1e-12,
+        "actual": 0.041,
+        "expected": 0.041
+      },
+      "clearance_min_mm": {
+        "absolute_tolerance": 1e-12,
+        "actual": 0.007,
+        "expected": 0.007
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 0
+      },
+      "data": {
+        "clearance_max_mm": 0.041,
+        "clearance_min_mm": 0.007,
+        "hole_dev_um": [
+          0,
+          21
+        ],
+        "hole_max_mm": 25.021,
+        "hole_min_mm": 25,
+        "kind": "clearance",
+        "shaft_dev_um": [
+          -20,
+          -7
+        ],
+        "shaft_max_mm": 24.993,
+        "shaft_min_mm": 24.98
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "fit.iso286@1.0.0",
+      "summary": "25 H7/g6 clearance, gap 0.007 to 0.041 mm"
+    },
+    "example_key": "3bd11b43e67f568105236cf0b1be10375724b1b14f281767c317a110992c3f21"
+  },
+  "fit.print_clearance": {
+    "checks": {
+      "clearance_mm": {
+        "absolute_tolerance": 1e-10,
+        "actual": 0.35,
+        "expected": 0.35
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 0
+      },
+      "data": {
+        "clearance_mm": 0.35,
+        "source": "printer:fdm_generic_0.4 fit.pip_radial_mm"
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "fit.print_clearance@1.0.0",
+      "summary": "pip_radial clearance 0.35 mm from printer:fdm_generic_0.4"
+    },
+    "example_key": "223ec2ed07fb3086bdcb1425ea03466cad723d6c57ab304f28638bb7f8c9806c"
+  },
+  "fit.stackup": {
+    "checks": {
+      "max_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 30.22360679774998,
+        "expected": 30.2236068
+      },
+      "nominal_mm": {
+        "absolute_tolerance": 0,
+        "actual": 30.0,
+        "expected": 30
+      }
+    },
+    "envelope": {
+      "data": {
+        "contributions": {
+          "cols": [
+            "name",
+            "pct"
+          ],
+          "rows": [
+            [
+              "1",
+              20
+            ],
+            [
+              "2",
+              80
+            ]
+          ]
+        },
+        "max_mm": 30.224,
+        "min_mm": 29.776,
+        "nominal_mm": 30,
+        "range_mm": 0.447,
+        "std_mm": 0.075
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "fit.stackup@1.0.0",
+      "summary": "rss stack 30 mm, 29.77639 to 30.22361 mm"
+    },
+    "example_key": "53a2fe49bb420e02d782d09b4f1e6ef70335a494801cdf5ad8f62705de27990e"
+  },
+  "fit.suggest": {
+    "checks": {
+      "count": {
+        "absolute_tolerance": 0,
+        "actual": 2,
+        "expected": 2
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 0
+      },
+      "data": {
+        "count": 2,
+        "rows": {
+          "cols": [
+            "fit",
+            "clearance_min_mm",
+            "clearance_max_mm"
+          ],
+          "rows": [
+            [
+              "H7/g6",
+              0.007,
+              0.041
+            ],
+            [
+              "G7/h6",
+              0.007,
+              0.041
+            ]
+          ]
+        }
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "fit.suggest@1.0.0",
+      "summary": "sliding at 25 mm: H7/g6, G7/h6"
+    },
+    "example_key": "7151d654966894ae584a5052e6ef86cf2e56ef56a0accc55fa9055b57c8105d4"
+  },
+  "gcode.bridges": {
+    "checks": {
+      "unsupported_beads": {
+        "absolute_tolerance": 0,
+        "actual": 0,
+        "expected": 0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.1
+      },
+      "data": {
+        "max_unsupported_mm": 0,
+        "unsupported_beads": 0
+      },
+      "method": "toolpath",
+      "ok": true,
+      "op": "gcode.bridges@1.0.0",
+      "summary": "no bead over air for 1 mm or more"
+    },
+    "example_key": "b55e9c6871030ab2e5ae4d547b9d9eaf3649143e2e73efb0fdcf4a0eba291cee"
+  },
+  "gcode.compare": {
+    "checks": {
+      "seams_moved": {
+        "absolute_tolerance": 0,
+        "actual": 0,
+        "expected": 0
+      },
+      "travel_delta_m": {
+        "absolute_tolerance": 1e-12,
+        "actual": 0.0,
+        "expected": 0.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1,
+        "rel": 1e-06
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "gcode.time_delta_pct",
+            "pass",
+            0,
+            3,
+            3
+          ],
+          [
+            "gcode.travel_delta_m",
+            "pass",
+            0,
+            5,
+            5
+          ],
+          [
+            "gcode.solid_fill_short_layers",
+            "pass",
+            0,
+            0,
+            0
+          ]
+        ]
+      },
+      "data": {
+        "features": {
+          "cols": [
+            "feature",
+            "delta_mm3",
+            "delta_pct"
+          ],
+          "rows": [
+            [
+              "outer_wall",
+              0,
+              0
+            ],
+            [
+              "inner_wall",
+              0,
+              0
+            ],
+            [
+              "solid_infill",
+              0,
+              0
+            ],
+            [
+              "skirt",
+              0,
+              0
+            ]
+          ]
+        },
+        "filament_delta_g": 0,
+        "layers_compared": 10,
+        "retractions_delta": 0,
+        "seams_moved": 0,
+        "solid_fill_short_layers": 0,
+        "time_a_s": 339.2,
+        "time_b_s": 339.2,
+        "time_delta_pct": 0,
+        "travel_delta_m": 0
+      },
+      "files": {
+        "per_layer": ".cadforai/out/r-<id>-per_layer.csv"
+      },
+      "method": "toolpath",
+      "ok": true,
+      "op": "gcode.compare@1.0.0",
+      "summary": "no change",
+      "verdict": "pass"
+    },
+    "example_key": "3303dba331e8b9cb713bda94babe94a9019268e3f3ad0d1df0139330183f7305"
+  },
+  "gcode.coverage": {
+    "checks": {
+      "fill_min_ratio": {
+        "absolute_tolerance": 0.01,
+        "actual": 0.5188317179470501,
+        "expected": 0.519
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.04,
+        "abs_ratio": 0.014302942806719907
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "gcode.fill_min_ratio",
+            "fail",
+            0.519,
+            0.9,
+            -0.381
+          ]
+        ]
+      },
+      "data": {
+        "along_min_ratio": null,
+        "fill_min_ratio": 0.519,
+        "zones": {
+          "cols": [
+            "zone",
+            "fill_min_ratio",
+            "along_min_ratio",
+            "bare_spot_max_mm",
+            "layers"
+          ],
+          "rows": [
+            [
+              "bodies()",
+              0.519,
+              null,
+              3.857,
+              50
+            ]
+          ]
+        }
+      },
+      "findings": {
+        "n": 2,
+        "top": [
+          {
+            "at": [
+              0,
+              0,
+              0.1
+            ],
+            "code": "GCODE_ZONE_FILL",
+            "hint": "zone bodies() prints 52% solid: give it solid infill (print.zones)",
+            "limit": 0.9,
+            "ref": "bodies()",
+            "sev": "fail",
+            "size": 0.5188,
+            "unit": "ratio",
+            "value": 0.5188
+          },
+          {
+            "at": [
+              0,
+              0,
+              0.1
+            ],
+            "code": "GCODE_BARE_SPOT",
+            "hint": "zone bodies() is hollow or sparse: the spot is its unfilled core, not a lost line",
+            "limit": 0.45,
+            "ref": "bodies()",
+            "sev": "warn",
+            "size": 3.857,
+            "unit": "mm",
+            "value": 3.857
+          }
+        ]
+      },
+      "method": "toolpath",
+      "ok": true,
+      "op": "gcode.coverage@1.0.0",
+      "summary": "fill 0.519, along n/a, bare 3.86 mm",
+      "verdict": "fail"
+    },
+    "example_key": "ea40e7c4cee239a91b23e37cfc5d66cf5ac33c17bc8ce9e28f1607a8b4bb5b31"
+  },
+  "gcode.fill": {
+    "checks": {
+      "layers_compared": {
+        "absolute_tolerance": 0,
+        "actual": 10,
+        "expected": 10
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_ratio": 0.001,
+        "rel": 0.0001
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "gcode.min_ratio",
+            "pass",
+            1.0131,
+            0.95,
+            0.0631
+          ]
+        ]
+      },
+      "data": {
+        "layers_compared": 10,
+        "low_layers": {
+          "cols": [
+            "z_mm",
+            "extruded_mm3",
+            "expected_mm3",
+            "ratio",
+            "reason"
+          ],
+          "rows": []
+        },
+        "min_ratio": 1.0131
+      },
+      "files": {
+        "per_layer": ".cadforai/out/r-<id>-per_layer.csv"
+      },
+      "method": "toolpath",
+      "ok": true,
+      "op": "gcode.fill@1.0.0",
+      "summary": "min ratio 1.013 over 9 judged layers (10 in all); 0 under 0.95",
+      "verdict": "pass"
+    },
+    "example_key": "5ff219782e99830fcdb8165be15bef3827316db6627203aa01c72e5891fdfafb"
+  },
+  "gcode.gaps": {
+    "checks": {
+      "fused_pairs": {
+        "absolute_tolerance": 0,
+        "actual": 0,
+        "expected": 0
+      },
+      "min_bead_gap_mm": {
+        "absolute_tolerance": 0.0001,
+        "actual": 0.4999999776172741,
+        "expected": 0.5
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.001
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "gcode.min_bead_gap_mm",
+            "pass",
+            0.5,
+            0.25,
+            0.25
+          ]
+        ]
+      },
+      "data": {
+        "at_layer": 0,
+        "fused_pairs": 0,
+        "min_bead_gap_mm": 0.5,
+        "pairs": {
+          "cols": [
+            "a",
+            "b",
+            "min_gap_mm",
+            "layer"
+          ],
+          "rows": [
+            [
+              "box_a",
+              "box_b",
+              0.5,
+              0
+            ]
+          ]
+        }
+      },
+      "method": "toolpath",
+      "ok": true,
+      "op": "gcode.gaps@1.0.0",
+      "summary": "min bead gap 0.500 mm between box_a and box_b at layer 0; 0 fused pair(s) of 1",
+      "verdict": "pass"
+    },
+    "example_key": "9a688febc58e6513daf5a950ef5448b68ab72dce3be4c0b314eb8ea4953f7093"
+  },
+  "gcode.read": {
+    "checks": {
+      "extruded_mm3": {
+        "absolute_tolerance": 1e-06,
+        "actual": 1.9242255003237483,
+        "expected": 1.924226
+      },
+      "layers": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.01,
+        "rel": 1e-06
+      },
+      "data": {
+        "bounds_max_mm": [
+          10.262,
+          10.262,
+          0.2
+        ],
+        "bounds_min_mm": [
+          -0.262,
+          -0.262,
+          0
+        ],
+        "extruded_mm3": 1.92,
+        "layers": 1,
+        "moves": 3,
+        "slicer": "",
+        "slicer_version": "",
+        "time_s": 1
+      },
+      "method": "toolpath",
+      "models": {
+        "out": "read1@v1"
+      },
+      "ok": true,
+      "op": "gcode.read@1.0.0",
+      "summary": "1 layer, 3 moves, 1.9 mm3, 0m 01s (unknown slicer); beads 10.52 x 10.52 x 0.20 mm"
+    },
+    "example_key": "fe24d2830f8bd1a4381a05846efe1b78aaddb938f259f7a001e1c6a6119e7285"
+  },
+  "gcode.register": {
+    "checks": {
+      "offset_mm[0]": {
+        "absolute_tolerance": 0.02,
+        "actual": -2.0,
+        "expected": -2.0
+      },
+      "rotation_deg": {
+        "absolute_tolerance": 0.01,
+        "actual": 4.497621041980389e-30,
+        "expected": 0.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_deg": 0.01,
+        "abs_mm": 0.005
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "gcode.residual_mm",
+            "pass",
+            0,
+            0.05,
+            0.05
+          ]
+        ]
+      },
+      "data": {
+        "offset_mm": [
+          -2,
+          0
+        ],
+        "reference": "plate_transform",
+        "residual_mm": 0,
+        "rotation_deg": 0,
+        "transform": [
+          [
+            1,
+            0,
+            0,
+            -108
+          ],
+          [
+            0,
+            1,
+            0,
+            -110
+          ],
+          [
+            0,
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            1
+          ]
+        ]
+      },
+      "method": "toolpath",
+      "ok": true,
+      "op": "gcode.register@1.0.0",
+      "summary": "offset (-2.000, 0.000) mm, turn 0.00 deg from the recorded placement; walls 0.000 mm",
+      "verdict": "pass"
+    },
+    "example_key": "61d641a9097d85fca9d5c63bb807dd2b3aea1316372546e98ecfdb0494e22af1"
+  },
+  "gcode.seams": {
+    "checks": {
+      "seams[0].count": {
+        "absolute_tolerance": 0,
+        "actual": 10,
+        "expected": 10
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.005
+      },
+      "data": {
+        "seams": {
+          "cols": [
+            "ref",
+            "count"
+          ],
+          "rows": [
+            [
+              "box.side[+x]",
+              10
+            ]
+          ]
+        },
+        "seams_on_tagged_faces": 0
+      },
+      "method": "toolpath",
+      "ok": true,
+      "op": "gcode.seams@1.0.0",
+      "summary": "10 seams; most on box.side[+x] 10"
+    },
+    "example_key": "25cdb15a08615942f7bbd663520f2ef63ba9ec28fa2ccddf1c45b970d79ada2b"
+  },
+  "gcode.stats": {
+    "checks": {
+      "layers": {
+        "absolute_tolerance": 0,
+        "actual": 2,
+        "expected": 2
+      },
+      "retractions": {
+        "absolute_tolerance": 0,
+        "actual": 0,
+        "expected": 0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "features": {
+          "cols": [
+            "feature",
+            "extruded_mm3",
+            "length_m",
+            "time_s"
+          ],
+          "rows": [
+            [
+              "solid_infill",
+              137.16,
+              1.685,
+              56.2
+            ],
+            [
+              "outer_wall",
+              12.73,
+              0.156,
+              5.2
+            ],
+            [
+              "inner_wall",
+              12.2,
+              0.15,
+              5
+            ],
+            [
+              "skirt",
+              8.47,
+              0.104,
+              3.5
+            ],
+            [
+              "travel",
+              0,
+              0.226,
+              1.5
+            ]
+          ]
+        },
+        "layers": 2,
+        "retractions": 0,
+        "time_s": 71.4,
+        "travel_m": 0.226,
+        "z_hops": 0
+      },
+      "method": "toolpath",
+      "ok": true,
+      "op": "gcode.stats@1.0.0",
+      "summary": "2 layers, 1m 11s, travel 0.23 m, 0 retractions, 0 z hops; mm3 solid_infill 137.2, outer_wall 12.7"
+    },
+    "example_key": "c2892d05979221474961218990481d37b5ae810817253898f7ea5f5fda4ea98f"
+  },
+  "gcode.twin": {
+    "checks": {
+      "min_bead_gap_mm": {
+        "absolute_tolerance": 0.0001,
+        "actual": 0.4999999776172741,
+        "expected": 0.5
+      },
+      "registration_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 0.0,
+        "expected": 0.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.005,
+        "abs_ratio": 0.001
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "gcode.wall_residual_mm",
+            "pass",
+            0,
+            0.05,
+            0.05
+          ],
+          [
+            "gcode.extruded_vs_model_min_ratio",
+            "pass",
+            1.0081,
+            0.95,
+            0.0581
+          ],
+          [
+            "gcode.min_bead_gap_mm",
+            "pass",
+            0.5,
+            0.25,
+            0.25
+          ]
+        ]
+      },
+      "data": {
+        "extruded_vs_model_min_ratio": 1.0081,
+        "min_bead_gap_mm": 0.5,
+        "registration_mm": 0,
+        "seams_on_tagged_faces": 0,
+        "wall_residual_mm": 0,
+        "zones": {
+          "cols": [
+            "zone",
+            "fill_min_ratio",
+            "along_min_ratio",
+            "bare_spot_max_mm",
+            "layers"
+          ],
+          "rows": []
+        }
+      },
+      "method": "toolpath",
+      "ok": true,
+      "op": "gcode.twin@1.0.0",
+      "summary": "offset 0.000 mm, walls 0.000 mm, fill 1.008, no zones, gap 0.500 mm, no no_seam faces (no intents)",
+      "verdict": "pass",
+      "warn": [
+        {
+          "code": "W_NO_INTENTS",
+          "msg": "the model has no solid_zone intents: no zones measured (pass zones= to name some)"
+        }
+      ]
+    },
+    "example_key": "45612f7ac60b681b18fab71e92e342efe0f0daefdc01cc4f997fab26aafd0590"
+  },
+  "gcode.voxelize": {
+    "checks": {
+      "voxels": {
+        "absolute_tolerance": 4000,
+        "actual": 159592,
+        "expected": 160000
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.05,
+        "voxel_mm": 0.1
+      },
+      "data": {
+        "filled_ratio": 0.9975,
+        "voxels": 159592
+      },
+      "files": {
+        "voxels": ".cadforai/out/r-<id>-voxels.npz"
+      },
+      "method": "voxel",
+      "ok": true,
+      "op": "gcode.voxelize@1.0.0",
+      "summary": "159592 voxels of 0.1 mm (159.6 mm3 of 162.1 extruded), filled 0.998; grid 201 x 201 x 4 in the model frame"
+    },
+    "example_key": "cfc96edf5446656b5fe047d2ba2e191a69c81e2b0023bc7838a703cfebfd08d9"
+  },
+  "gen.bracket": {
+    "checks": {
+      "holes": {
+        "absolute_tolerance": 0,
+        "actual": 0,
+        "expected": 0
+      },
+      "volume_mm3": {
+        "absolute_tolerance": 0.001,
+        "actual": 4020.0,
+        "expected": 4020.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "holes": 0,
+        "volume_mm3": 4020
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "bracket1@v1"
+      },
+      "ok": true,
+      "op": "gen.bracket@1.0.0",
+      "summary": "L bracket t3 legs 30/40 w20: 4020.0 mm3, 0 holes"
+    },
+    "example_key": "40cc8dfe1e718cab3dc1ba33e512b2bd41473b07e8c7a33cb35c47d9cb46bb92"
+  },
+  "gen.enclosure": {
+    "checks": {
+      "outer_mm[0]": {
+        "absolute_tolerance": 1e-09,
+        "actual": 54.0,
+        "expected": 54.0
+      },
+      "outer_mm[1]": {
+        "absolute_tolerance": 1e-09,
+        "actual": 34.0,
+        "expected": 34.0
+      },
+      "outer_mm[2]": {
+        "absolute_tolerance": 1e-09,
+        "actual": 24.0,
+        "expected": 24.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "lid_gap_mm": 0.2,
+        "outer_mm": [
+          54,
+          34,
+          24
+        ],
+        "volume_mm3": 15175.6
+      },
+      "method": "exact_brep",
+      "models": {
+        "base": "enclosure1-base@v1",
+        "lid": "enclosure1-lid@v1",
+        "out": "enclosure1@v1"
+      },
+      "ok": true,
+      "op": "gen.enclosure@1.0.0",
+      "summary": "snap enclosure, outer 54 x 34 x 24 mm, wall 2, 15.18 cm3"
+    },
+    "example_key": "a8d9e2896f92be4a18ecd150dd412e1132cd07135d173d6734ceca2a1288262d"
+  },
+  "gen.vessel": {
+    "checks": {
+      "capacity_ml": {
+        "absolute_tolerance": 0.01,
+        "actual": 49.2832053786203,
+        "expected": 49.286
+      },
+      "wall_width_max_mm": {
+        "absolute_tolerance": 0.005,
+        "actual": 1.6000000000000036,
+        "expected": 1.6
+      },
+      "wall_width_min_mm": {
+        "absolute_tolerance": 0.005,
+        "actual": 1.5999048080002316,
+        "expected": 1.6
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.0019,
+        "rel": 1e-09
+      },
+      "data": {
+        "capacity_ml": 49.28,
+        "volume_mm3": 10264.51,
+        "wall_width_max_mm": 1.6,
+        "wall_width_min_mm": 1.6
+      },
+      "method": "exact_mesh",
+      "models": {
+        "out": "vessel1@v1"
+      },
+      "ok": true,
+      "op": "gen.vessel@1.0.0",
+      "summary": "vessel 20 mm, wall 1.600..1.600 mm on 88 layers, capacity 49.28 ml, 10.26 cm3"
+    },
+    "example_key": "0a1a971b1d6d98f6ceff89863ce9704776e117ee148120ce5ee97ae0adf9d2a9"
+  },
+  "io.info": {
+    "checks": {
+      "points": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 0
+      },
+      "data": {
+        "bytes": 5,
+        "format": "xyz",
+        "points": 1
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "io.info@1.0.0",
+      "summary": "xyz 5 bytes, no units declared, 1 point"
+    },
+    "example_key": "bb408ec25bdf13b701c14555563fb565ceca8baf47fcf5ca9303724e3808ad91"
+  },
+  "io.read": {
+    "checks": {
+      "points": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "bbox_max_mm": [
+          1,
+          2,
+          3
+        ],
+        "bbox_min_mm": [
+          1,
+          2,
+          3
+        ],
+        "format": "xyz",
+        "kind": "pointcloud",
+        "names": 0,
+        "points": 1,
+        "restored": "none",
+        "scale_applied": 1,
+        "units_source": "param"
+      },
+      "method": "exact_mesh",
+      "models": {
+        "out": "read1@v1"
+      },
+      "ok": true,
+      "op": "io.read@1.0.0",
+      "summary": "pointcloud from inline xyz, size 0 x 0 x 0, 1 point"
+    },
+    "example_key": "9113fb782e9dbefa4c09a39af3381a45f61581a21e71a26b7f530753a467e32a"
+  },
+  "io.write": {
+    "checks": {
+      "tris": {
+        "absolute_tolerance": 0,
+        "actual": 12,
+        "expected": 12
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "bytes": 684,
+        "faces": 6,
+        "format": "stl",
+        "path": "out/box.stl",
+        "sidecar": "out/box.stl.cadforai.json",
+        "tris": 12,
+        "units": "mm"
+      },
+      "files": {
+        "out": "out/box.stl",
+        "sidecar": "out/box.stl.cadforai.json"
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "io.write@1.0.0",
+      "summary": "wrote out/box.stl, stl 684 bytes, 12 tris"
+    },
+    "example_key": "2b423cded52d20b38c926cdcf07dcaea19dad71fd11c56cae42135832369ee53"
+  },
+  "measure.angle": {
+    "checks": {
+      "angle_deg": {
+        "absolute_tolerance": 1e-06,
+        "actual": 45.0,
+        "expected": 45.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_deg": 1e-09,
+        "abs_mm": 1e-09
+      },
+      "data": {
+        "angle_deg": 45,
+        "fit_rms_mm": 0,
+        "supplement_deg": 135
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "measure.angle@1.0.0",
+      "summary": "angle 45 deg (chamfer_block.chamfer to chamfer_block.bottom)"
+    },
+    "example_key": "77ce6e5f3e03f6be1a7693f1f546a13144fdace47a552c1427ef7489e9e06ad0"
+  },
+  "measure.area": {
+    "checks": {
+      "area_mm2": {
+        "absolute_tolerance": 1e-06,
+        "actual": 600.0,
+        "expected": 600.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "area_mm2": 600
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "measure.area@1.0.0",
+      "summary": "area 600 mm2"
+    },
+    "example_key": "1c40e6126afaaadc35cb3ec61cac918f898d798ef0024cbb35bd57edc84ff2a8"
+  },
+  "measure.bbox": {
+    "checks": {
+      "max_mm[2]": {
+        "absolute_tolerance": 1e-09,
+        "actual": 30.0,
+        "expected": 30.0
+      },
+      "size_mm[2]": {
+        "absolute_tolerance": 1e-09,
+        "actual": 30.0,
+        "expected": 30.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "max_mm": [
+          5,
+          10,
+          30
+        ],
+        "min_mm": [
+          -5,
+          -10,
+          0
+        ],
+        "size_mm": [
+          10,
+          20,
+          30
+        ]
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "measure.bbox@1.0.0",
+      "summary": "box 10 x 20 x 30 mm"
+    },
+    "example_key": "e05301e81360903be8f7a478d3dad8edddc90d677c5860488cace32c47833b8e"
+  },
+  "measure.capacity": {
+    "checks": {
+      "capacity_ml": {
+        "absolute_tolerance": 1e-09,
+        "actual": 0.0,
+        "expected": 0.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.5
+      },
+      "data": {
+        "capacity_ml": 0,
+        "cavity_mm3": 0,
+        "fill_height_mm": 0,
+        "spill_at_mm": null
+      },
+      "method": "voxel",
+      "ok": true,
+      "op": "measure.capacity@1.0.0",
+      "summary": "holds no liquid filled along up (no basin wider than about 0.999 mm)"
+    },
+    "example_key": "42d25decc22e11db151737247fff23d06f9f7f4c8cf89507e83b1aec3577f943"
+  },
+  "measure.clearance": {
+    "checks": {
+      "interference_mm3": {
+        "absolute_tolerance": 1e-06,
+        "actual": 0.0,
+        "expected": 0.0
+      },
+      "min_gap_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 0.5,
+        "expected": 0.5
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-06
+      },
+      "data": {
+        "interference_mm3": 0,
+        "min_gap_mm": 0.5,
+        "point_a_mm": [
+          -0.25,
+          -5,
+          0
+        ],
+        "point_b_mm": [
+          0.25,
+          -5,
+          0
+        ],
+        "ref_a": "box_a.side[+x]",
+        "ref_b": "box_b.side[-x]"
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "measure.clearance@1.0.0",
+      "summary": "min gap 0.500 mm between box_a.side[+x] and box_b.side[-x]"
+    },
+    "example_key": "aa2dfa4c8d5fc94fac17a3f2d9bd48daa88153e881e19229e4f3dea5af483c33"
+  },
+  "measure.curvature": {
+    "checks": {
+      "gauss_per_mm2": {
+        "absolute_tolerance": 1e-06,
+        "actual": 0.010000000000000002,
+        "expected": 0.01
+      },
+      "k1_per_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 0.1,
+        "expected": 0.1
+      },
+      "k2_per_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 0.1,
+        "expected": 0.1
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "gauss_per_mm2": 0.01,
+        "k1_per_mm": 0.1,
+        "k2_per_mm": 0.1,
+        "mean_per_mm": 0.1,
+        "min_concave_radius_mm": null,
+        "min_convex_radius_mm": 10,
+        "spots": {
+          "n": 1,
+          "top": [
+            {
+              "at": [
+                -9.98,
+                0.07,
+                10.36
+              ],
+              "k1_per_mm": 0.1,
+              "k2_per_mm": 0.1,
+              "radius_mm": 10,
+              "ref": "sphere.surface"
+            }
+          ]
+        }
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "measure.curvature@1.0.0",
+      "summary": "k1 0.1, k2 0.1 1/mm (median); min convex r 10.000 mm, nothing concave"
+    },
+    "example_key": "88a50bb07491791f78b29d03e950940f70d2657aeff9859c616d30f7fa1608b6"
+  },
+  "measure.deviation": {
+    "checks": {
+      "b_to_a_max_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 0.5,
+        "expected": 0.5
+      },
+      "hausdorff_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 0.5,
+        "expected": 0.5
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "a_to_b_max_mm": 1.1,
+        "abs_mm": 1e-06,
+        "b_to_a_max_mm": 1.1,
+        "hausdorff_mm": 1.1
+      },
+      "data": {
+        "a_to_b_max_mm": 0.5,
+        "b_to_a_max_mm": 0.5,
+        "hausdorff_mm": 0.5,
+        "mean_mm": 0.271,
+        "overlap_ratio": 0.9091,
+        "p95_mm": 0.5,
+        "rms_mm": 0.366,
+        "worst": {
+          "n": 2,
+          "top": [
+            {
+              "at": [
+                -5.5,
+                -9.98,
+                8.39
+              ],
+              "deviation_mm": 0.5,
+              "ref": "box.side[-x]"
+            },
+            {
+              "at": [
+                5.5,
+                -9.97,
+                25.65
+              ],
+              "deviation_mm": 0.5,
+              "ref": "box.side[+x]"
+            }
+          ]
+        }
+      },
+      "files": {
+        "signed_map": ".cadforai/out/r-<id>-signed_map.npz"
+      },
+      "method": "sampled",
+      "more": [
+        "data.transform"
+      ],
+      "ok": true,
+      "op": "measure.deviation@1.0.0",
+      "summary": "hausdorff 0.500 mm, signed mean 0.271 mm, rms 0.366 mm, p95 0.500 mm (4000 samples)"
+    },
+    "example_key": "07781ae04d502ff5caa5fdbeedc2e70fd9f4a8b7f20df6de9b9d5563dd9a78ab"
+  },
+  "measure.distance": {
+    "checks": {
+      "distance_mm": {
+        "absolute_tolerance": 1e-09,
+        "actual": 0.5,
+        "expected": 0.5
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-09
+      },
+      "data": {
+        "distance_mm": 0.5,
+        "point_a_mm": [
+          -0.25,
+          -5,
+          0
+        ],
+        "point_b_mm": [
+          0.25,
+          -5,
+          0
+        ],
+        "ref_a": "box_a.side[+x]",
+        "ref_b": "box_b.side[-x]"
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "measure.distance@1.0.0",
+      "summary": "distance 0.5 mm (box_a.side[+x] to box_b.side[-x])"
+    },
+    "example_key": "92f7d733d4217d6e5a92164429d80d57ca6e91877a982950a999303f20a8a02c"
+  },
+  "measure.draft": {
+    "checks": {
+      "area_below_mm2": {
+        "absolute_tolerance": 1e-06,
+        "actual": 1800.0,
+        "expected": 1800.0
+      },
+      "min_draft_deg": {
+        "absolute_tolerance": 1e-06,
+        "actual": 0.0,
+        "expected": 0.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_deg": 1e-06,
+        "rel": 1e-09
+      },
+      "data": {
+        "area_below_mm2": 1800,
+        "buckets": {
+          "cols": [
+            "range_deg",
+            "area_mm2"
+          ],
+          "rows": [
+            [
+              [
+                -90,
+                -45
+              ],
+              200
+            ],
+            [
+              [
+                -45,
+                -10
+              ],
+              0
+            ],
+            [
+              [
+                -10,
+                -1
+              ],
+              0
+            ],
+            [
+              [
+                -1,
+                0
+              ],
+              0
+            ],
+            [
+              [
+                0,
+                1
+              ],
+              1800
+            ],
+            [
+              [
+                1,
+                10
+              ],
+              0
+            ],
+            [
+              [
+                10,
+                45
+              ],
+              0
+            ],
+            [
+              [
+                45,
+                90
+              ],
+              200
+            ]
+          ]
+        },
+        "faces": {
+          "cols": [
+            "ref",
+            "min_deg",
+            "max_deg",
+            "area_mm2"
+          ],
+          "rows": [
+            [
+              "box.side[+x]",
+              0,
+              0,
+              600
+            ],
+            [
+              "box.side[+y]",
+              0,
+              0,
+              300
+            ],
+            [
+              "box.side[-x]",
+              0,
+              0,
+              600
+            ],
+            [
+              "box.side[-y]",
+              0,
+              0,
+              300
+            ],
+            [
+              "box.bottom",
+              -90,
+              -90,
+              200
+            ],
+            [
+              "box.top",
+              90,
+              90,
+              200
+            ]
+          ]
+        },
+        "min_draft_deg": 0,
+        "negative_area_mm2": 200
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "measure.draft@1.0.0",
+      "summary": "min draft 0.000 deg at box.side[+x]; 1800.000 mm2 below 1 deg, 200.000 mm2 negative"
+    },
+    "example_key": "a313a027379c4c8df5136c49744a8b4a4bb1fdc8b1b496580301b1ee04d4fb25"
+  },
+  "measure.features": {
+    "checks": {
+      "counts.holes": {
+        "absolute_tolerance": 0,
+        "actual": 4,
+        "expected": 4
+      },
+      "holes[0].d_mm": {
+        "absolute_tolerance": 1e-09,
+        "actual": 5.0,
+        "expected": 5.0
+      },
+      "holes[0].depth_mm": {
+        "absolute_tolerance": 1e-09,
+        "actual": 5.0,
+        "expected": 5.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_deg": 2,
+        "abs_mm": 0.002
+      },
+      "data": {
+        "bosses": {
+          "cols": [
+            "ref",
+            "d_mm",
+            "h_mm"
+          ],
+          "rows": []
+        },
+        "chamfers": {
+          "cols": [
+            "ref",
+            "angle_deg",
+            "width_mm"
+          ],
+          "rows": []
+        },
+        "counts": {
+          "bosses": 0,
+          "chamfers": 0,
+          "fillets": 0,
+          "holes": 4,
+          "pockets": 0,
+          "ribs": 0,
+          "slots": 0
+        },
+        "fillets": {
+          "cols": [
+            "ref",
+            "r_mm",
+            "convex"
+          ],
+          "rows": []
+        },
+        "holes": {
+          "cols": [
+            "ref",
+            "d_mm",
+            "depth_mm",
+            "through",
+            "cbore",
+            "csk",
+            "thread_match"
+          ],
+          "rows": [
+            [
+              "hole.wall[0]",
+              5,
+              5,
+              true,
+              null,
+              null,
+              "M6"
+            ],
+            [
+              "hole.wall[1]",
+              5,
+              5,
+              true,
+              null,
+              null,
+              "M6"
+            ],
+            [
+              "hole.wall[2]",
+              5,
+              5,
+              true,
+              null,
+              null,
+              "M6"
+            ],
+            [
+              "hole.wall[3]",
+              5,
+              5,
+              true,
+              null,
+              null,
+              "M6"
+            ]
+          ]
+        },
+        "pockets": {
+          "cols": [
+            "refs",
+            "depth_mm",
+            "min_width_mm"
+          ],
+          "rows": []
+        },
+        "ribs": {
+          "cols": [
+            "ref",
+            "thickness_mm",
+            "height_mm",
+            "length_mm"
+          ],
+          "rows": []
+        },
+        "slots": {
+          "cols": [
+            "ref",
+            "width_mm",
+            "length_mm"
+          ],
+          "rows": []
+        }
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "measure.features@1.0.0",
+      "summary": "4 holes, 0 fillets, 0 chamfers, 0 pockets, 0 bosses, 0 ribs, 0 slots"
+    },
+    "example_key": "3128e70fc93b0065cc113cb533790773b16c502886249acf2f4b4e03e9e9d752"
+  },
+  "measure.length": {
+    "checks": {
+      "length_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 40.0,
+        "expected": 40.0
+      },
+      "perimeter_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 40.0,
+        "expected": 40.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "inner_mm": 0,
+        "length_mm": 40,
+        "outer_mm": 40,
+        "perimeter_mm": 40
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "measure.length@1.0.0",
+      "summary": "length 40 mm"
+    },
+    "example_key": "2368d1b6f60023643876bd374d7ea5dd1bf87a9d6fedd0517643dfc2bc6260ae"
+  },
+  "measure.mass": {
+    "checks": {
+      "mass_g": {
+        "absolute_tolerance": 1e-06,
+        "actual": 1.24,
+        "expected": 1.24
+      },
+      "volume_mm3": {
+        "absolute_tolerance": 1e-06,
+        "actual": 1000.0,
+        "expected": 1000.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "com_mm": [
+          0,
+          0,
+          5
+        ],
+        "degenerate": [
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            2
+          ],
+          [
+            1,
+            2
+          ]
+        ],
+        "density_g_cm3": 1.24,
+        "gyration_mm": [
+          4.082,
+          4.082,
+          4.082
+        ],
+        "inertia_com_g_mm2": [
+          [
+            20.67,
+            0,
+            0
+          ],
+          [
+            0,
+            20.67,
+            0
+          ],
+          [
+            0,
+            0,
+            20.67
+          ]
+        ],
+        "mass_g": 1.24,
+        "principal_axes": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            1
+          ]
+        ],
+        "principal_g_mm2": [
+          20.67,
+          20.67,
+          20.67
+        ],
+        "volume_mm3": 1000
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "measure.mass@1.0.0",
+      "summary": "mass 1.24 g (pla 1.24 g/cm3), volume 1000 mm3, CoM (0, 0, 5) mm"
+    },
+    "example_key": "c33b56ddcae46b3906470c5d25acd1c8685d72ce85a1b617b1f368649b3829f1"
+  },
+  "measure.point": {
+    "checks": {
+      "distance_mm": {
+        "absolute_tolerance": 1e-09,
+        "actual": 10.0,
+        "expected": 10.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-09,
+        "rel": 1e-09
+      },
+      "data": {
+        "distance_mm": 10,
+        "inside": false,
+        "nearest_mm": [
+          0,
+          0,
+          10
+        ],
+        "ref": "cube.top"
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "measure.point@1.0.0",
+      "summary": "outside, 10 mm from cube.top"
+    },
+    "example_key": "d2f7dfe5d8633f98573b3698d0e8ff0b1c2e6e7bb6508d56299fcba3a497949f"
+  },
+  "measure.radius": {
+    "checks": {
+      "radius_mm": {
+        "absolute_tolerance": 1e-09,
+        "actual": 5.0,
+        "expected": 5.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-09
+      },
+      "data": {
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "center_mm": [
+          0,
+          0,
+          10
+        ],
+        "diameter_mm": 10,
+        "fit_rms_mm": 0,
+        "kind": "cyl",
+        "radius_mm": 5
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "measure.radius@1.0.0",
+      "summary": "cyl r 5 mm (d 10 mm) cylinder.wall"
+    },
+    "example_key": "462f6edc634c41af6168f13d01427c7e2c1aa26acf27b52b6b3f4f04e26ea491"
+  },
+  "measure.ray": {
+    "checks": {
+      "hits[0].distance_mm": {
+        "absolute_tolerance": 1e-09,
+        "actual": 10.0,
+        "expected": 10.0
+      },
+      "hits[1].distance_mm": {
+        "absolute_tolerance": 1e-09,
+        "actual": 20.0,
+        "expected": 20.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-09,
+        "rel": 1e-09
+      },
+      "data": {
+        "hits": {
+          "cols": [
+            "distance_mm",
+            "at_mm",
+            "ref",
+            "normal"
+          ],
+          "rows": [
+            [
+              10,
+              [
+                0,
+                0,
+                10
+              ],
+              "cube.top",
+              [
+                0,
+                0,
+                1
+              ]
+            ],
+            [
+              20,
+              [
+                0,
+                0,
+                0
+              ],
+              "cube.bottom",
+              [
+                0,
+                0,
+                -1
+              ]
+            ]
+          ]
+        }
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "measure.ray@1.0.0",
+      "summary": "2 hits, first at 10 mm on cube.top"
+    },
+    "example_key": "48c306e568fda9bf2325343c8188f58d8e0c3efe767df60c2d59cfe7285eafc4"
+  },
+  "measure.section": {
+    "checks": {
+      "area_mm2": {
+        "absolute_tolerance": 1e-06,
+        "actual": 200.0,
+        "expected": 200.0
+      },
+      "ixx_mm4": {
+        "absolute_tolerance": 1e-05,
+        "actual": 1666.6666666666667,
+        "expected": 1666.666667
+      },
+      "iyy_mm4": {
+        "absolute_tolerance": 1e-05,
+        "actual": 6666.666666666667,
+        "expected": 6666.666667
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm4": 8.333333333333334e-06,
+        "rel": 1e-09
+      },
+      "data": {
+        "area_mm2": 200,
+        "centroid_mm": [
+          0,
+          0,
+          15
+        ],
+        "holes": 0,
+        "i1_mm4": 1666.67,
+        "i2_mm4": 6666.67,
+        "ixx_mm4": 1666.67,
+        "ixy_mm4": 0,
+        "iyy_mm4": 6666.67,
+        "j_mm4": 8333.33,
+        "min_width_mm": 10,
+        "perimeter_mm": 60,
+        "regions": 1
+      },
+      "method": "exact_mesh",
+      "models": {
+        "section": "box-section@v1"
+      },
+      "ok": true,
+      "op": "measure.section@1.0.0",
+      "summary": "section 200 mm2 in 1 region, ixx 1666.67, iyy 6666.67 mm4"
+    },
+    "example_key": "42c1f02b2840f85ebdc39e51adfd391d2e4977738410a1267545cffb1dfefce1"
+  },
+  "measure.silhouette": {
+    "checks": {
+      "area_mm2": {
+        "absolute_tolerance": 1e-09,
+        "actual": 200.0,
+        "expected": 200.0
+      },
+      "height_mm": {
+        "absolute_tolerance": 1e-09,
+        "actual": 20.0,
+        "expected": 20.0
+      },
+      "width_mm": {
+        "absolute_tolerance": 1e-09,
+        "actual": 10.0,
+        "expected": 10.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 2e-08
+      },
+      "data": {
+        "area_mm2": 200,
+        "height_mm": 20,
+        "loops": 1,
+        "width_mm": 10
+      },
+      "method": "exact_mesh",
+      "models": {
+        "out": "box-silhouette@v1"
+      },
+      "ok": true,
+      "op": "measure.silhouette@1.0.0",
+      "summary": "top: 10.000 x 20.000 mm, area 200.000 mm2, 1 loop"
+    },
+    "example_key": "6928cba577932addc542d2b7961a34dbb6b1f3df0a5441d66e5a08798301e453"
+  },
+  "measure.stability": {
+    "checks": {
+      "stable": {
+        "absolute_tolerance": 0,
+        "actual": true,
+        "expected": true
+      },
+      "tip_angle_deg": {
+        "absolute_tolerance": 1e-05,
+        "actual": 33.690067525979785,
+        "expected": 33.690068
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "com_height_mm": 15,
+        "com_mm": [
+          0,
+          0,
+          15
+        ],
+        "stable": true,
+        "support_area_mm2": 400,
+        "tip_angle_deg": 33.69,
+        "tip_edge_mm": [
+          10,
+          0,
+          0
+        ]
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "measure.stability@1.0.0",
+      "summary": "stable: tips at 33.69 deg over (10, 0, 0) mm, CoM height 15 mm"
+    },
+    "example_key": "5957173ceec0cbcdc89247632a6aa3daacefebe272c3c3548bf016e1cfde415e"
+  },
+  "measure.summary": {
+    "checks": {
+      "area_mm2": {
+        "absolute_tolerance": 1e-06,
+        "actual": 600.0,
+        "expected": 600.0
+      },
+      "bodies": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      },
+      "genus": {
+        "absolute_tolerance": 0,
+        "actual": 0,
+        "expected": 0
+      },
+      "volume_mm3": {
+        "absolute_tolerance": 1e-06,
+        "actual": 1000.0,
+        "expected": 1000.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "area_mm2": 600,
+        "bbox_max_mm": [
+          5,
+          5,
+          10
+        ],
+        "bbox_min_mm": [
+          -5,
+          -5,
+          0
+        ],
+        "bodies": 1,
+        "faces": 6,
+        "genus": 0,
+        "kind": "mesh",
+        "points": 8,
+        "size_mm": [
+          10,
+          10,
+          10
+        ],
+        "tris": 12,
+        "units": "mm",
+        "valid": true,
+        "volume_mm3": 1000,
+        "watertight": true
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "measure.summary@1.0.0",
+      "summary": "mesh, 10 x 10 x 10 mm, 1 body, V 1000 mm3, A 600 mm2"
+    },
+    "example_key": "75d371cb9368a645d92581c6b0a2b9ecc2a75d2cd94cacd5aca23914b2352060"
+  },
+  "measure.symmetry": {
+    "checks": {},
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.01
+      },
+      "data": {
+        "axes": {
+          "cols": [
+            "axis",
+            "point_mm",
+            "order"
+          ],
+          "rows": [
+            [
+              [
+                1,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                15
+              ],
+              2
+            ],
+            [
+              [
+                0,
+                1,
+                0
+              ],
+              [
+                0,
+                0,
+                15
+              ],
+              2
+            ],
+            [
+              [
+                0,
+                0,
+                1
+              ],
+              [
+                0,
+                0,
+                15
+              ],
+              2
+            ]
+          ]
+        },
+        "planes": {
+          "cols": [
+            "normal",
+            "offset_mm",
+            "score_mm"
+          ],
+          "rows": [
+            [
+              [
+                1,
+                0,
+                0
+              ],
+              0,
+              0
+            ],
+            [
+              [
+                0,
+                1,
+                0
+              ],
+              0,
+              0
+            ],
+            [
+              [
+                0,
+                0,
+                1
+              ],
+              15,
+              0
+            ]
+          ]
+        }
+      },
+      "method": "sampled",
+      "ok": true,
+      "op": "measure.symmetry@1.0.0",
+      "summary": "3 mirror planes, 3 axes (highest: 2-fold axis) through [0.0, 0.0, 15.0]"
+    },
+    "example_key": "1a6d29e8a6a6b316de65b7592d7f7bbb22c26466da0879b44dc1e2f3308b34a5"
+  },
+  "measure.thickness": {
+    "checks": {
+      "min_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 1.9980964431637125,
+        "expected": 1.998096443
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.001
+      },
+      "data": {
+        "max_mm": 20,
+        "median_mm": 1.998,
+        "min_mm": 1.998,
+        "p05_mm": 1.998,
+        "spots": {
+          "n": 1,
+          "top": [
+            {
+              "area_mm2": 2262.051,
+              "at": [
+                2.69,
+                9.63,
+                7.72
+              ],
+              "ref": "tube.outer",
+              "thickness_mm": 1.998
+            }
+          ]
+        },
+        "thin_area_mm2": 2262.051
+      },
+      "method": "sampled",
+      "ok": true,
+      "op": "measure.thickness@1.0.0",
+      "summary": "min wall 1.998 mm at tube.outer, median 1.998 mm; 1 spot below 2.5 mm (ray, 4000 samples)"
+    },
+    "example_key": "6a16bf611e14a062cb96dd65c56b00ed59b683e81cb9eb3ee1f53ba49d38ff63"
+  },
+  "measure.topology": {
+    "checks": {
+      "bodies": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      },
+      "genus": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_count": 0
+      },
+      "data": {
+        "bodies": 1,
+        "edges": 17472,
+        "euler": 0,
+        "face_types": {
+          "other": 1
+        },
+        "faces": 1,
+        "genus": 1,
+        "nonmanifold_edges": 0,
+        "open_edges": 0,
+        "shells": 1,
+        "tris": 11648,
+        "vertices": 5824,
+        "voids": 0
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "measure.topology@1.0.0",
+      "summary": "1 body, genus 1"
+    },
+    "example_key": "e154893dc5e13fb6c01c1274129d15b8661ffc05e3f76d851f20131d9b582237"
+  },
+  "measure.volume": {
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 1e-06,
+        "actual": 1000.0,
+        "expected": 1000.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "bodies": {
+          "cols": [
+            "id",
+            "volume_mm3"
+          ],
+          "rows": [
+            [
+              0,
+              1000
+            ]
+          ]
+        },
+        "volume_mm3": 1000
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "measure.volume@1.0.0",
+      "summary": "volume 1000 mm3"
+    },
+    "example_key": "01410137da8d9ea5025ac6cbbe3c4a9a779991a995c6f2a8489d9012a56815d0"
+  },
+  "mesh.bodies": {
+    "checks": {
+      "count": {
+        "absolute_tolerance": 0,
+        "actual": 2,
+        "expected": 2
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "bodies": [
+          {
+            "bbox_max_mm": [
+              -0.25,
+              5,
+              10
+            ],
+            "bbox_min_mm": [
+              -10.25,
+              -5,
+              0
+            ],
+            "id": 0,
+            "volume_mm3": 1000
+          },
+          {
+            "bbox_max_mm": [
+              10.25,
+              5,
+              10
+            ],
+            "bbox_min_mm": [
+              0.25,
+              -5,
+              0
+            ],
+            "id": 1,
+            "volume_mm3": 1000
+          }
+        ],
+        "count": 2,
+        "kept": 2,
+        "kept_ids": [
+          0,
+          1
+        ]
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "mesh.bodies@1.0.0",
+      "summary": "count 2, kept 2, kept_ids (0, 1)"
+    },
+    "example_key": "8731b8c2fc916d6a512982b3afb106bcf3c47c13536f178196cfdc9ed035ce6a"
+  },
+  "mesh.boolean": {
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 1e-06,
+        "actual": 717.7106358508654,
+        "expected": 717.7106358508654
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "bodies": 1,
+        "slivers_removed": 0,
+        "volume_mm3": 717.71
+      },
+      "method": "exact_mesh",
+      "models": {
+        "out": "boolean1@v1"
+      },
+      "ok": true,
+      "op": "mesh.boolean@1.0.0",
+      "summary": "volume_mm3 717.71, bodies 1, slivers_removed 0"
+    },
+    "example_key": "a9cb8bedb034b43378e482420f388fb48e00a16d05fc51070aad32ef3b8064d9"
+  },
+  "mesh.decimate": {
+    "checks": {
+      "tris_before": {
+        "absolute_tolerance": 0,
+        "actual": 5040,
+        "expected": 5040
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.26
+      },
+      "data": {
+        "hausdorff_mm": 0.03,
+        "tris_after": 2826,
+        "tris_before": 5040
+      },
+      "method": "sampled",
+      "models": {
+        "out": "sphere@v1"
+      },
+      "more": [
+        "data.steps"
+      ],
+      "ok": true,
+      "op": "mesh.decimate@1.0.0",
+      "summary": "tris_before 5040, tris_after 2826, hausdorff_mm 0.03"
+    },
+    "example_key": "7d0e4be35db1570e60f6a25021afd5d944374dfdab1ff7e70559341d115f73fb"
+  },
+  "mesh.extrude": {
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 1e-06,
+        "actual": 1000.0,
+        "expected": 1000.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.01
+      },
+      "data": {
+        "tris": 12,
+        "volume_mm3": 1000
+      },
+      "method": "exact_mesh",
+      "models": {
+        "out": "extrude1@v1"
+      },
+      "ok": true,
+      "op": "mesh.extrude@1.0.0",
+      "summary": "volume_mm3 1000, tris 12"
+    },
+    "example_key": "06ba7ba780cf5bdd135d81a86b0fdcdb445b0e7508593167502de18ffdcc0b91"
+  },
+  "mesh.hollow": {
+    "checks": {},
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.25,
+        "voxel_mm": 0.5
+      },
+      "data": {
+        "cavity_mm3": 2129.72,
+        "volume_mm3": 2045.8,
+        "voxel_mm": 0.5
+      },
+      "method": "voxel",
+      "models": {
+        "out": "sphere@v1"
+      },
+      "ok": true,
+      "op": "mesh.hollow@1.0.0",
+      "summary": "volume_mm3 2045.8, cavity_mm3 2129.72, voxel_mm 0.5"
+    },
+    "example_key": "fbb5fbe1492c65bf0020189ac306a78f2a2259b91832b4f1ec48ac2f2b3de8a7"
+  },
+  "mesh.hull": {
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 1e-06,
+        "actual": 166.66666666666666,
+        "expected": 166.66666666666666
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1.7320508075688775e-08,
+        "rel": 1e-09
+      },
+      "data": {
+        "volume_mm3": 166.67
+      },
+      "method": "exact_mesh",
+      "models": {
+        "out": "hull1@v1"
+      },
+      "ok": true,
+      "op": "mesh.hull@1.0.0",
+      "summary": "volume_mm3 166.67"
+    },
+    "example_key": "0443f404b751b7fb0bb7bf3a40cefc740a930b3f89fb5f827452fdb42c1f8877"
+  },
+  "mesh.minkowski": {
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 1e-06,
+        "actual": 1728.0,
+        "expected": 1728.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "volume_mm3": 1728
+      },
+      "method": "exact_mesh",
+      "models": {
+        "out": "minkowski1@v1"
+      },
+      "ok": true,
+      "op": "mesh.minkowski@1.0.0",
+      "summary": "volume_mm3 1728",
+      "warn": [
+        {
+          "code": "W_NAMES_RESET",
+          "msg": "minkowski1: minkowski drops entity names; the result is minkowski1.surface"
+        }
+      ]
+    },
+    "example_key": "8f4fe4196b06a25e38c45cc591e69e222bba088edb54e0a1fc5f46d234755cf6"
+  },
+  "mesh.offset": {
+    "checks": {},
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.125,
+        "voxel_mm": 0.25
+      },
+      "data": {
+        "volume_mm3": 1696.24,
+        "voxel_mm": 0.25
+      },
+      "method": "voxel",
+      "models": {
+        "out": "cube@v1"
+      },
+      "ok": true,
+      "op": "mesh.offset@1.0.0",
+      "summary": "volume_mm3 1696.24, voxel_mm 0.25"
+    },
+    "example_key": "5bc4417cd4aee970934b2fbdf4fef13cb66a65e069ea83f10ab7bb55c05a8475"
+  },
+  "mesh.pattern": {
+    "checks": {
+      "copies": {
+        "absolute_tolerance": 0,
+        "actual": 3,
+        "expected": 3
+      },
+      "volume_mm3": {
+        "absolute_tolerance": 1e-06,
+        "actual": 3000.0,
+        "expected": 3000.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "bodies": 3,
+        "copies": 3,
+        "volume_mm3": 3000
+      },
+      "method": "exact_mesh",
+      "models": {
+        "out": "cube@v1"
+      },
+      "ok": true,
+      "op": "mesh.pattern@1.0.0",
+      "summary": "copies 3, volume_mm3 3000, bodies 3"
+    },
+    "example_key": "9de264598592a0f5a38bc6d253bf638ed7a4817bf618919bf7e092911ad1ecdb"
+  },
+  "mesh.primitive": {
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 1e-06,
+        "actual": 6000.0,
+        "expected": 6000.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "area_mm2": 2200,
+        "tris": 12,
+        "volume_mm3": 6000
+      },
+      "method": "exact_mesh",
+      "models": {
+        "out": "primitive1@v1"
+      },
+      "ok": true,
+      "op": "mesh.primitive@1.0.0",
+      "summary": "volume_mm3 6000, area_mm2 2200, tris 12"
+    },
+    "example_key": "a664b95dea263eba460d8f993858fa9346b6fc50265af0bd44b09c83dc871c34"
+  },
+  "mesh.remesh": {
+    "checks": {},
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "max_edge_mm": 1.873,
+        "tris": 1440
+      },
+      "method": "exact_mesh",
+      "models": {
+        "out": "cube@v1"
+      },
+      "ok": true,
+      "op": "mesh.remesh@0.9.0",
+      "summary": "tris 1440, max_edge_mm 1.873"
+    },
+    "example_key": "4b462f531ea0e5790088d116851924de86f255f8e0f97490135f16190b8a1dda"
+  },
+  "mesh.repair": {
+    "checks": {
+      "duplicates_removed": {
+        "absolute_tolerance": 0,
+        "actual": 0,
+        "expected": 0
+      },
+      "holes_filled": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "duplicates_removed": 0,
+        "faces_removed": 0,
+        "flipped": 0,
+        "holes_filled": 1,
+        "volume_delta_pct": 0,
+        "voxel_remeshed": false,
+        "watertight": true
+      },
+      "method": "exact_mesh",
+      "models": {
+        "out": "mesh_open_cube@v1"
+      },
+      "ok": true,
+      "op": "mesh.repair@1.0.0",
+      "summary": "holes_filled 1, duplicates_removed 0, watertight True"
+    },
+    "example_key": "1e43bca1ae5be1beca0a00002a9ceec915f770e5f625f8725052ecc1274d246e"
+  },
+  "mesh.revolve": {
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 1e-06,
+        "actual": 4709.288964698503,
+        "expected": 4709.288964698503
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.019868792685368
+      },
+      "data": {
+        "tris": 800,
+        "volume_mm3": 4709.29
+      },
+      "method": "exact_mesh",
+      "models": {
+        "out": "revolve1@v1"
+      },
+      "ok": true,
+      "op": "mesh.revolve@1.0.0",
+      "summary": "volume_mm3 4709.29, tris 800"
+    },
+    "example_key": "66772f57edffe63231e0fe0757299684c03bd8be7bbbb2831b42a73470cbd501"
+  },
+  "mesh.smooth": {
+    "checks": {},
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "mesh.volume_change_pct",
+            "pass",
+            0.18,
+            2,
+            1.82
+          ]
+        ]
+      },
+      "data": {
+        "max_move_mm": 0.08,
+        "tris": 5040,
+        "volume_delta_pct": 0.18
+      },
+      "method": "exact_mesh",
+      "models": {
+        "out": "sphere@v1"
+      },
+      "ok": true,
+      "op": "mesh.smooth@1.0.0",
+      "summary": "PASS mesh.volume_change_pct 0.18 pct",
+      "verdict": "pass"
+    },
+    "example_key": "cb6576c971d59a22225596e44b82356e5c6256027c6092ba644ba1c45c242fac"
+  },
+  "mesh.split": {
+    "checks": {
+      "volumes_mm3[0]": {
+        "absolute_tolerance": 1e-06,
+        "actual": 499.99999999999994,
+        "expected": 500.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "volumes_mm3": [
+          500,
+          500
+        ]
+      },
+      "method": "exact_mesh",
+      "models": {
+        "above": "cube-above@v1",
+        "below": "cube-below@v1"
+      },
+      "ok": true,
+      "op": "mesh.split@1.0.0",
+      "summary": "volumes_mm3 (500, 500)"
+    },
+    "example_key": "99ea455f3ef514dfc2a31fb4fc230e8d762df047c9fd0bccf640fac96a226ad5"
+  },
+  "meta.doctor": {
+    "checks": {},
+    "envelope": {
+      "data": {},
+      "method": "environment",
+      "ok": true,
+      "op": "meta.doctor@1.0.0"
+    },
+    "example_key": "68aa2d678f3deb5bf655859b2ded6318461dfb3f91cec0acd9c7d3dc69d82890"
+  },
+  "meta.units": {
+    "checks": {
+      "canonical_value": {
+        "absolute_tolerance": 1e-09,
+        "actual": 6.35,
+        "expected": 6.35
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-12
+      },
+      "data": {
+        "canonical_unit": "mm",
+        "canonical_value": 6.35,
+        "dimension": "length",
+        "unit": "mm",
+        "value": 6.35,
+        "value_text": "6.35"
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "meta.units@1.0.0",
+      "summary": "0.25 in = 6.35 mm (length)"
+    },
+    "example_key": "6da233443f835b9ff39c3421679c3edcefcced4ca27d2a3c393d25dae4c8218a"
+  },
+  "meta.validation": {
+    "checks": {
+      "failed": {
+        "absolute_tolerance": 0.0,
+        "actual": 0,
+        "expected": 0.0
+      }
+    },
+    "envelope": {
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "validation.failed",
+            "pass",
+            0,
+            0,
+            0
+          ]
+        ]
+      },
+      "data": {
+        "failed": 0,
+        "rows": {
+          "cols": [
+            "test",
+            "expected",
+            "actual",
+            "tol",
+            "status"
+          ],
+          "rows": [
+            [
+              "example[0] canonical_value",
+              6.35,
+              6.35,
+              1e-09,
+              "pass"
+            ]
+          ]
+        },
+        "stability": "stable",
+        "validated_by": [
+          "tests/ops/meta/test_units.py::test_inch_to_mm",
+          "tests/ops/meta/test_units.py::test_named_target_units",
+          "tests/ops/meta/test_units.py::test_temperature_offsets",
+          "tests/ops/meta/test_units.py::test_spelling_of_two_dimensions",
+          "tests/ops/meta/test_units.py::test_listing"
+        ]
+      },
+      "method": "examples",
+      "ok": true,
+      "op": "meta.validation@1.0.0",
+      "summary": "meta.units stable: 5 tests; examples 1/1 pass",
+      "verdict": "pass"
+    },
+    "example_key": "2fbe67689fd30fa75af37539c779d37dad28f691ee30eaeb3608a98225bdf673"
+  },
+  "model.align": {
+    "checks": {
+      "bbox_max_mm[2]": {
+        "absolute_tolerance": 1e-09,
+        "actual": 10.0,
+        "expected": 10.0
+      },
+      "bbox_min_mm[2]": {
+        "absolute_tolerance": 1e-09,
+        "actual": 0.0,
+        "expected": 0.0
+      },
+      "rotation_deg[1]": {
+        "absolute_tolerance": 1e-09,
+        "actual": 90.0,
+        "expected": 90.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_deg": 1e-09,
+        "abs_mm": 3.741657386773942e-08
+      },
+      "data": {
+        "bbox_max_mm": [
+          15,
+          10,
+          10
+        ],
+        "bbox_min_mm": [
+          -15,
+          -10,
+          0
+        ],
+        "rotation_deg": [
+          0,
+          90,
+          0
+        ],
+        "translation_mm": [
+          -15,
+          0,
+          5
+        ]
+      },
+      "method": "exact_mesh",
+      "models": {
+        "out": "box@v1"
+      },
+      "ok": true,
+      "op": "model.align@1.0.0",
+      "summary": "bbox_min_mm (-15, -10, 0), bbox_max_mm (15, 10, 10), rotation_deg (0, 90, 0)"
+    },
+    "example_key": "05e5acd2c294db659c1494e3bbfa33247e112ac0e4048126b669cabf5dffc924"
+  },
+  "model.convert": {
+    "checks": {
+      "faces": {
+        "absolute_tolerance": 0,
+        "actual": 6,
+        "expected": 6
+      },
+      "volume_delta_pct": {
+        "absolute_tolerance": 1e-09,
+        "actual": 0.0,
+        "expected": 0.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "faces": 6,
+        "max_dev_mm": 0,
+        "tris": 12,
+        "volume_delta_pct": 0
+      },
+      "method": "exact_mesh",
+      "models": {
+        "out": "cube@v1"
+      },
+      "ok": true,
+      "op": "model.convert@1.0.0",
+      "summary": "volume_delta_pct 0, max_dev_mm 0, tris 12"
+    },
+    "example_key": "eda7fc997ef07605180e33aec1eb5362d4008cc578f1877f27ea1b44a87dd9f8"
+  },
+  "model.diff": {
+    "checks": {
+      "d_volume_mm3": {
+        "absolute_tolerance": 1e-06,
+        "actual": 1200.0,
+        "expected": 1200.0
+      },
+      "unchanged": {
+        "absolute_tolerance": 0,
+        "actual": 0,
+        "expected": 0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 3.8e-05,
+        "abs_mm2": 1.5e-06,
+        "abs_mm3": 5.5e-05
+      },
+      "data": {
+        "d_area_mm2": 200,
+        "d_bbox_mm": [
+          2,
+          0,
+          0
+        ],
+        "d_volume_mm3": 1200,
+        "faces_added": [],
+        "faces_changed": {
+          "cols": [
+            "ref",
+            "d_area_mm2"
+          ],
+          "rows": [
+            [
+              "box.side[+y]",
+              60
+            ],
+            [
+              "box.side[-y]",
+              60
+            ],
+            [
+              "box.bottom",
+              40
+            ],
+            [
+              "box.top",
+              40
+            ]
+          ]
+        },
+        "faces_moved": {
+          "cols": [
+            "ref",
+            "d_mm"
+          ],
+          "rows": [
+            [
+              "box.side[+x]",
+              1
+            ],
+            [
+              "box.side[-x]",
+              1
+            ]
+          ]
+        },
+        "faces_removed": [],
+        "unchanged": 0
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "model.diff@1.0.0",
+      "summary": "faces: 2 moved, 4 changed, 0 added, 0 removed, 0 unchanged; volume +1200.000 mm3; largest move 1.000 mm (box.side[+x])"
+    },
+    "example_key": "1514dd1e0694409d0dbad2c1f6f7e2bab04f7001735e481e2d93a4c5945652a0"
+  },
+  "model.edges": {
+    "checks": {
+      "n": {
+        "absolute_tolerance": 0,
+        "actual": 12,
+        "expected": 12
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "edges": {
+          "cols": [
+            "ref",
+            "type",
+            "length_mm",
+            "r_mm",
+            "convex",
+            "dihedral_deg"
+          ],
+          "rows": [
+            [
+              "cube.bottom^cube.side[+x]",
+              "line",
+              10,
+              null,
+              true,
+              90
+            ],
+            [
+              "cube.bottom^cube.side[+y]",
+              "line",
+              10,
+              null,
+              true,
+              90
+            ],
+            [
+              "cube.bottom^cube.side[-x]",
+              "line",
+              10,
+              null,
+              true,
+              90
+            ],
+            [
+              "cube.bottom^cube.side[-y]",
+              "line",
+              10,
+              null,
+              true,
+              90
+            ],
+            [
+              "cube.side[+x]^cube.side[+y]",
+              "line",
+              10,
+              null,
+              true,
+              90
+            ],
+            [
+              "cube.side[+x]^cube.side[-y]",
+              "line",
+              10,
+              null,
+              true,
+              90
+            ],
+            [
+              "cube.side[+x]^cube.top",
+              "line",
+              10,
+              null,
+              true,
+              90
+            ],
+            [
+              "cube.side[+y]^cube.side[-x]",
+              "line",
+              10,
+              null,
+              true,
+              90
+            ],
+            [
+              "cube.side[+y]^cube.top",
+              "line",
+              10,
+              null,
+              true,
+              90
+            ],
+            [
+              "cube.side[-x]^cube.side[-y]",
+              "line",
+              10,
+              null,
+              true,
+              90
+            ],
+            [
+              "cube.side[-x]^cube.top",
+              "line",
+              10,
+              null,
+              true,
+              90
+            ],
+            [
+              "cube.side[-y]^cube.top",
+              "line",
+              10,
+              null,
+              true,
+              90
+            ]
+          ]
+        },
+        "n": 12
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "model.edges@1.0.0",
+      "summary": "12 edges: 12 line"
+    },
+    "example_key": "7e375ee6d928038f47c722a2d8be0c3131a061f46b80518a6a9c0b6cb46f7e63"
+  },
+  "model.faces": {
+    "checks": {
+      "n": {
+        "absolute_tolerance": 0,
+        "actual": 6,
+        "expected": 6
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "faces": {
+          "cols": [
+            "ref",
+            "type",
+            "area_mm2",
+            "centroid_mm",
+            "dir",
+            "r_mm"
+          ],
+          "rows": [
+            [
+              "cube.top",
+              "plane",
+              100,
+              [
+                0,
+                0,
+                10
+              ],
+              [
+                0,
+                0,
+                1
+              ],
+              null
+            ],
+            [
+              "cube.bottom",
+              "plane",
+              100,
+              [
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                -1
+              ],
+              null
+            ],
+            [
+              "cube.side[+x]",
+              "plane",
+              100,
+              [
+                5,
+                0,
+                5
+              ],
+              [
+                1,
+                0,
+                0
+              ],
+              null
+            ],
+            [
+              "cube.side[-x]",
+              "plane",
+              100,
+              [
+                -5,
+                0,
+                5
+              ],
+              [
+                -1,
+                0,
+                0
+              ],
+              null
+            ],
+            [
+              "cube.side[+y]",
+              "plane",
+              100,
+              [
+                0,
+                5,
+                5
+              ],
+              [
+                0,
+                1,
+                0
+              ],
+              null
+            ],
+            [
+              "cube.side[-y]",
+              "plane",
+              100,
+              [
+                0,
+                -5,
+                5
+              ],
+              [
+                0,
+                -1,
+                0
+              ],
+              null
+            ]
+          ]
+        },
+        "n": 6
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "model.faces@1.0.0",
+      "summary": "6 faces: 6 plane"
+    },
+    "example_key": "39ade5f3e066b07f3a6b15e9aff7486363176bf11751b145dc720e2b11c7b168"
+  },
+  "model.history": {
+    "checks": {},
+    "envelope": {
+      "data": {},
+      "ok": true,
+      "op": "model.history@1.0.0",
+      "summary": "fixture:cube has no stored versions"
+    },
+    "example_key": "faf67bd45b4202e109fe0521bb6a0785ae75de1320c6dffd63652dab6020d0f9"
+  },
+  "model.info": {
+    "checks": {},
+    "envelope": {
+      "data": {
+        "hash": "004690d1",
+        "kind": "mesh",
+        "name": "cube",
+        "names": [
+          "cube.bottom",
+          "cube.side[+x]",
+          "cube.side[+y]",
+          "cube.side[-x]",
+          "cube.side[-y]",
+          "cube.top"
+        ],
+        "units_source": "native"
+      },
+      "ok": true,
+      "op": "model.info@1.0.0",
+      "summary": "cube: mesh, hash 004690d1, 6 names"
+    },
+    "example_key": "de468d62d123d172f5dc458bd2e06d145ee7b581a55091bc025ef9d46fe0cf61"
+  },
+  "model.intent": {
+    "checks": {
+      "intents": {
+        "absolute_tolerance": 0.0,
+        "actual": 1,
+        "expected": 1
+      }
+    },
+    "envelope": {
+      "data": {
+        "intent_id": "clearance_1",
+        "intents": 1
+      },
+      "models": {
+        "out": "two_boxes@v1"
+      },
+      "ok": true,
+      "op": "model.intent@1.0.0",
+      "summary": "intent clearance_1 (clearance on box_a.top, box_b.top); 1 intents"
+    },
+    "example_key": "fe95846c604f07350284594a33b9a117fd73118db259faf39e7e6b65ca9cac0e"
+  },
+  "model.script": {
+    "checks": {
+      "intents": {
+        "absolute_tolerance": 0.0,
+        "actual": 1,
+        "expected": 1
+      }
+    },
+    "envelope": {
+      "data": {
+        "intents": 1,
+        "parts": [
+          "script_e7bf0294"
+        ],
+        "rebound": 0,
+        "tags": 0
+      },
+      "method": "exact_mesh",
+      "models": {
+        "out": "script_e7bf0294@v1"
+      },
+      "ok": true,
+      "op": "model.script@1.0.0",
+      "summary": "tags 0, intents 1, rebound 0"
+    },
+    "example_key": "8f7c55cdc714bce9f2171c279fcbe55bcae8394837da2477ae6437dd60ab0f8b"
+  },
+  "model.tag": {
+    "checks": {
+      "matched": {
+        "absolute_tolerance": 0.0,
+        "actual": 1,
+        "expected": 1
+      }
+    },
+    "envelope": {
+      "data": {
+        "matched": 1,
+        "names": [
+          "cube.top"
+        ]
+      },
+      "models": {
+        "out": "cube@v1"
+      },
+      "ok": true,
+      "op": "model.tag@1.0.0",
+      "summary": "tag lid: 1 face (cube.top)"
+    },
+    "example_key": "b254c2484b8f7f4bf507b8044f53e68e13b0cc1f57898a64842ae4de901a6e7d"
+  },
+  "model.transform": {
+    "checks": {
+      "bbox_max_mm[0]": {
+        "absolute_tolerance": 1e-09,
+        "actual": 10.0,
+        "expected": 10.0
+      },
+      "bbox_min_mm[0]": {
+        "absolute_tolerance": 1e-09,
+        "actual": 0.0,
+        "expected": 0.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1.7320508075688775e-08,
+        "rel": 1e-09
+      },
+      "data": {
+        "bbox_max_mm": [
+          10,
+          5,
+          10
+        ],
+        "bbox_min_mm": [
+          0,
+          -5,
+          0
+        ]
+      },
+      "method": "exact_mesh",
+      "models": {
+        "out": "cube@v1"
+      },
+      "ok": true,
+      "op": "model.transform@1.0.0",
+      "summary": "bbox_min_mm (0, -5, 0), bbox_max_mm (10, 5, 10)"
+    },
+    "example_key": "e404376615c7a18451f09cbde6d539b2de03aa22db6c0a09222b34c3c5cd9ac0"
+  },
+  "part.boolean": {
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 0.001,
+        "actual": 5623.008881569224,
+        "expected": 5623.008881
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "bodies": 1,
+        "volume_mm3": 5623.01
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "boolean1@v1"
+      },
+      "ok": true,
+      "op": "part.boolean@1.0.0",
+      "summary": "volume_mm3 5623.01, bodies 1"
+    },
+    "example_key": "be51f0ae6efa2562d02305e9497af8e9e47f2bd18bfeb3896b9a70237031210e"
+  },
+  "part.chamfer": {
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 0.001,
+        "actual": 5985.0,
+        "expected": 5985.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "volume_mm3": 5985
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "box@v1"
+      },
+      "ok": true,
+      "op": "part.chamfer@1.0.0",
+      "summary": "volume_mm3 5985"
+    },
+    "example_key": "8b092b9b1643dfc103d002cbf346253518ae167c33acdaf46073df8f14750c7c"
+  },
+  "part.defeature": {
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 0.001,
+        "actual": 18571.68146928204,
+        "expected": 18571.681469
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "faces_removed": 4,
+        "volume_change_mm3": 27.47,
+        "volume_mm3": 18571.68
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "bracket@v1"
+      },
+      "ok": true,
+      "op": "part.defeature@1.0.0",
+      "summary": "faces_removed 4, volume_mm3 18571.68, volume_change_mm3 27.47"
+    },
+    "example_key": "6d14eede9f51d314f7f25dbc38a4d56f32bcc4acfff4c76da404456c93a68154"
+  },
+  "part.draft": {
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 0.001,
+        "actual": 965.4961091990956,
+        "expected": 965.4961
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "volume_mm3": 965.5
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "cube@v1"
+      },
+      "ok": true,
+      "op": "part.draft@1.0.0",
+      "summary": "volume_mm3 965.5"
+    },
+    "example_key": "fcb7a956b9395ed47744ea2b163f6f5ff8ee486a47e71d8253f6a3d81172f1db"
+  },
+  "part.extrude": {
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 0.0001,
+        "actual": 19199.999999999996,
+        "expected": 19200.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "faces": 6,
+        "volume_mm3": 19200
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "extrude1@v1"
+      },
+      "ok": true,
+      "op": "part.extrude@1.0.0",
+      "summary": "volume_mm3 19200, faces 6"
+    },
+    "example_key": "b7de13747e3e5ca1b8c7a0f26a1d5ff8e45173d71b58657a28c2bcc07d32258b"
+  },
+  "part.fillet": {
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 0.001,
+        "actual": 5949.834793545817,
+        "expected": 5949.834793
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.01,
+        "rel": 1e-06
+      },
+      "data": {
+        "edges_filleted": 12,
+        "max_radius_mm": 4.992,
+        "volume_mm3": 5949.83
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "box@v1"
+      },
+      "ok": true,
+      "op": "part.fillet@1.0.0",
+      "summary": "volume_mm3 5949.83, edges_filleted 12, max_radius_mm 4.992"
+    },
+    "example_key": "2f3f0165d0a38bf573e4c992eac6012c932b492c645235b6b9f90626296ad8ba"
+  },
+  "part.heal": {
+    "checks": {
+      "sewn": {
+        "absolute_tolerance": 0.0,
+        "actual": 0,
+        "expected": 0.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.001
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "solid.valid",
+            "pass",
+            true,
+            true,
+            null
+          ]
+        ]
+      },
+      "data": {
+        "fixed_edges": 0,
+        "fixed_faces": 0,
+        "sewn": 0,
+        "valid": true
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "box@v1"
+      },
+      "ok": true,
+      "op": "part.heal@1.0.0",
+      "summary": "PASS solid.valid True",
+      "verdict": "pass"
+    },
+    "example_key": "307788ebbacd3c484d016888308190d7b10c6c42105d0b919217a52d4872b99c"
+  },
+  "part.hole": {
+    "checks": {
+      "volume_removed_mm3": {
+        "absolute_tolerance": 0.001,
+        "actual": 196.3495408493627,
+        "expected": 196.349541
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "diameter_mm": 5,
+        "holes": 1,
+        "volume_removed_mm3": 196.35
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "box@v1"
+      },
+      "ok": true,
+      "op": "part.hole@1.0.0",
+      "summary": "holes 1, diameter_mm 5, volume_removed_mm3 196.35"
+    },
+    "example_key": "fbf599d842ba3f421e13cf41df43d67fb07e679f5678f4fcb0583e3f82b234bc"
+  },
+  "part.loft": {
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 0.001,
+        "actual": 2333.3333333333335,
+        "expected": 2333.333333
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "volume_mm3": 2333.33
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "loft1@v1"
+      },
+      "ok": true,
+      "op": "part.loft@1.0.0",
+      "summary": "volume_mm3 2333.33"
+    },
+    "example_key": "1f16823752101da7c9fcd85e78d9206e002dec64f9ee644ce647b47376f6cd71"
+  },
+  "part.mirror": {
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 0.001,
+        "actual": 11999.999999999998,
+        "expected": 12000.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "volume_mm3": 12000
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "box@v1"
+      },
+      "ok": true,
+      "op": "part.mirror@1.0.0",
+      "summary": "volume_mm3 12000"
+    },
+    "example_key": "e74b18d41fcd92c403e3e2b3a2608b02d58e4d3e1caa6aae0d3cf3d5fb528925"
+  },
+  "part.offset": {
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 0.001,
+        "actual": 4032.0,
+        "expected": 4032.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "volume_mm3": 4032
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "box@v1"
+      },
+      "ok": true,
+      "op": "part.offset@1.0.0",
+      "summary": "volume_mm3 4032"
+    },
+    "example_key": "2ef58c7775b1cb3b6348d1237813431375b3e9fcf0e3cf812111961e83575156"
+  },
+  "part.pattern": {
+    "checks": {
+      "copies": {
+        "absolute_tolerance": 0.0,
+        "actual": 2,
+        "expected": 2.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "copies": 2,
+        "volume_mm3": 1803.65
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "plate_holes@v1"
+      },
+      "ok": true,
+      "op": "part.pattern@1.0.0",
+      "summary": "copies 2, volume_mm3 1803.65"
+    },
+    "example_key": "65b12f73bb3591623733dba7e1f473a9216103a51e5121fa12eb7b1a334bb79e"
+  },
+  "part.primitive": {
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 1e-06,
+        "actual": 5999.999999999999,
+        "expected": 6000.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "area_mm2": 2200,
+        "faces": 6,
+        "volume_mm3": 6000
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "primitive1@v1"
+      },
+      "ok": true,
+      "op": "part.primitive@1.0.0",
+      "summary": "volume_mm3 6000, area_mm2 2200, faces 6"
+    },
+    "example_key": "d6ada854b4f9e98592d5bcd5763f04a92332ec26fece873827bb2035ca196f2b"
+  },
+  "part.revolve": {
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 0.0001,
+        "actual": 4712.3889803846905,
+        "expected": 4712.38898
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "faces": 4,
+        "volume_mm3": 4712.39
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "revolve1@v1"
+      },
+      "ok": true,
+      "op": "part.revolve@1.0.0",
+      "summary": "volume_mm3 4712.39, faces 4"
+    },
+    "example_key": "564f17109151eca333295687a75d015567bbc3e90088589b695d9fff43a07713"
+  },
+  "part.shell": {
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 0.001,
+        "actual": 1823.999999999999,
+        "expected": 1824.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "min_wall_mm": 1,
+        "volume_mm3": 1824
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "box@v1"
+      },
+      "ok": true,
+      "op": "part.shell@1.0.0",
+      "summary": "volume_mm3 1824, min_wall_mm 1"
+    },
+    "example_key": "611fb101605bbf092b859473605adc7581f401714f205abca1419dd500371c2c"
+  },
+  "part.split": {
+    "checks": {
+      "volumes_mm3.above": {
+        "absolute_tolerance": 0.001,
+        "actual": 3999.999999999999,
+        "expected": 4000.0
+      },
+      "volumes_mm3.below": {
+        "absolute_tolerance": 0.001,
+        "actual": 1999.9999999999995,
+        "expected": 2000.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "volumes_mm3": {
+          "above": 4000,
+          "below": 2000
+        }
+      },
+      "method": "exact_brep",
+      "models": {
+        "above": "box-above@v1",
+        "below": "box-below@v1"
+      },
+      "ok": true,
+      "op": "part.split@1.0.0",
+      "summary": "above 4000 mm3, below 2000 mm3"
+    },
+    "example_key": "2a19e73134db4725b63d3d17061ba116894857dc07caa504f18bb5f95e2281c4"
+  },
+  "part.sweep": {
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 0.001,
+        "actual": 94.24777960769381,
+        "expected": 94.24778
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "volume_mm3": 94.25
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "sweep1@v1"
+      },
+      "ok": true,
+      "op": "part.sweep@1.0.0",
+      "summary": "volume_mm3 94.25"
+    },
+    "example_key": "093678324395632beeaf11731dff8158d153fe0ba287ad8087ab927849996d48"
+  },
+  "part.thread": {
+    "checks": {
+      "d_mm": {
+        "absolute_tolerance": 0,
+        "actual": 6.0,
+        "expected": 6
+      },
+      "pitch_mm": {
+        "absolute_tolerance": 0,
+        "actual": 1.0,
+        "expected": 1
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "d_mm": 6,
+        "length_mm": 5,
+        "pitch_mm": 1
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "plate_holes@v1"
+      },
+      "ok": true,
+      "op": "part.thread@1.0.0",
+      "summary": "d_mm 6, pitch_mm 1, length_mm 5"
+    },
+    "example_key": "8700b092f1b022623c0cf8a1e6fdef3ba9b1f123b8b1693a9b25bf3158fcfeeb"
+  },
+  "print.arrange": {
+    "checks": {
+      "placed[0].x_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 82.5,
+        "expected": 82.5
+      },
+      "placed[1].x_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 137.5,
+        "expected": 137.5
+      },
+      "plates": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-06
+      },
+      "data": {
+        "placed": {
+          "cols": [
+            "model",
+            "plate",
+            "x_mm",
+            "y_mm",
+            "rotation_deg"
+          ],
+          "rows": [
+            [
+              "cube",
+              1,
+              82.5,
+              110,
+              0
+            ],
+            [
+              "cube_2",
+              1,
+              137.5,
+              110,
+              0
+            ]
+          ]
+        },
+        "plates": 1,
+        "utilisation_ratio": 0.1033
+      },
+      "method": "exact_mesh",
+      "models": {
+        "plate1": "arrange1-plate1@v1"
+      },
+      "ok": true,
+      "op": "print.arrange@1.0.0",
+      "summary": "2 models on 1 plate, utilisation 0.1033"
+    },
+    "example_key": "b770c8ea9ad44cfafc22000bac1acbd58f0e29770919f0a8ca5e036d51fa4367"
+  },
+  "print.fit_gauge": {
+    "checks": {
+      "fits[0].gap_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 0.1999999999999998,
+        "expected": 0.2
+      },
+      "fits[1].gap_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 0.2999999999999982,
+        "expected": 0.3
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-06
+      },
+      "data": {
+        "fits": {
+          "cols": [
+            "fit_mm",
+            "gap_mm",
+            "x_mm"
+          ],
+          "rows": [
+            [
+              0.2,
+              0.2,
+              0
+            ],
+            [
+              0.3,
+              0.3,
+              11.6
+            ]
+          ]
+        },
+        "samples": 2
+      },
+      "method": "exact_mesh",
+      "models": {
+        "out": "fit_gauge1@v1"
+      },
+      "ok": true,
+      "op": "print.fit_gauge@1.0.0",
+      "summary": "pin gauge, 2 samples 0.2, 0.3 mm; measured gaps equal their labels (< 1e-9 mm)"
+    },
+    "example_key": "6c3200dd1e981e8262f84ffb03c54c92bb8186fb4bc47eb2fe0f38194e28251f"
+  },
+  "print.orient": {
+    "checks": {
+      "rows[0].overhang_mm2": {
+        "absolute_tolerance": 1e-06,
+        "actual": 0.0,
+        "expected": 0.0
+      },
+      "rows[0].support_est_mm3": {
+        "absolute_tolerance": 1e-06,
+        "actual": 0.0,
+        "expected": 0.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.2
+      },
+      "data": {
+        "rows": {
+          "cols": [
+            "rotation_deg",
+            "overhang_mm2",
+            "support_est_mm3",
+            "height_mm",
+            "bed_contact_mm2",
+            "islands"
+          ],
+          "rows": [
+            [
+              [
+                180,
+                0,
+                0
+              ],
+              0,
+              0,
+              15,
+              312.145,
+              0
+            ],
+            [
+              [
+                0,
+                0,
+                0
+              ],
+              0,
+              0,
+              15,
+              78.067,
+              0
+            ]
+          ]
+        }
+      },
+      "method": "exact_mesh",
+      "ok": true,
+      "op": "print.orient@1.0.0",
+      "summary": "best rotate_deg [180, 0, 0]: overhang 0.0 mm2, support 0.0 mm3, height 15.0 mm (10 orientations)"
+    },
+    "example_key": "1df81c41090c426afbde90bb03c36e76adb854b4f9281defd468a31aa406e851"
+  },
+  "print.pip_hinge": {
+    "checks": {
+      "face_gap_mm": {
+        "absolute_tolerance": 1e-09,
+        "actual": 0.45,
+        "expected": 0.45
+      },
+      "radial_gap_mm": {
+        "absolute_tolerance": 1e-09,
+        "actual": 0.35,
+        "expected": 0.35
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_deg": 0.01,
+        "abs_mm": 1e-06
+      },
+      "data": {
+        "face_gap_mm": 0.45,
+        "joint": {
+          "axis": [
+            1,
+            0,
+            0
+          ],
+          "child": "b",
+          "home_deg": 0,
+          "kind": "revolute",
+          "name": "pip_hinge1",
+          "origin_mm": [
+            0,
+            0,
+            4
+          ],
+          "parent": "a",
+          "range_deg": [
+            -180,
+            180
+          ]
+        },
+        "knuckle_r_mm": 3.801,
+        "knuckles": 3,
+        "radial_gap_mm": 0.35,
+        "range_max_deg": 180,
+        "range_min_deg": -180
+      },
+      "method": "exact_mesh",
+      "models": {
+        "add_a": "pip_hinge1-add_a@v1",
+        "add_b": "pip_hinge1-add_b@v1",
+        "cut_a": "pip_hinge1-cut_a@v1",
+        "cut_b": "pip_hinge1-cut_b@v1",
+        "out": "pip_hinge1@v1",
+        "zone": "pip_hinge1-zone@v1"
+      },
+      "ok": true,
+      "op": "print.pip_hinge@1.0.0",
+      "summary": "hinge pip_hinge1: 3 knuckles r 3.80 mm, radial gap 0.35 mm, face gap 0.45 mm, free turn"
+    },
+    "example_key": "2e110be6caae2b6642eec76a16f3c533da8a68e6b5fc6c334bd6302b1bf5cd09"
+  },
+  "print.pip_swivel": {
+    "checks": {
+      "neck_r_mm": {
+        "absolute_tolerance": 1e-09,
+        "actual": 2.5,
+        "expected": 2.5
+      },
+      "ring_gap_mm": {
+        "absolute_tolerance": 1e-09,
+        "actual": 0.35,
+        "expected": 0.35
+      },
+      "stop_deg": {
+        "absolute_tolerance": 1e-09,
+        "actual": 30.0,
+        "expected": 30.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_deg": 0.01,
+        "abs_mm": 1e-06
+      },
+      "data": {
+        "joint": {
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "child": "b",
+          "home_deg": 0,
+          "kind": "revolute",
+          "name": "pip_swivel1",
+          "origin_mm": [
+            0,
+            0,
+            0
+          ],
+          "parent": "a",
+          "range_deg": [
+            -30,
+            30
+          ]
+        },
+        "neck_r_mm": 2.5,
+        "ring_gap_mm": 0.35,
+        "ring_h_mm": 11.95,
+        "ring_r_mm": 5.95,
+        "stop_deg": 30
+      },
+      "method": "exact_mesh",
+      "models": {
+        "add_a": "pip_swivel1-add_a@v1",
+        "add_b": "pip_swivel1-add_b@v1",
+        "cut_a": "pip_swivel1-cut_a@v1",
+        "cut_b": "pip_swivel1-cut_b@v1",
+        "out": "pip_swivel1@v1",
+        "zone": "pip_swivel1-zone@v1"
+      },
+      "ok": true,
+      "op": "print.pip_swivel@1.0.0",
+      "summary": "swivel pip_swivel1: neck r 2.50 mm, ring r 5.95 x 11.95 mm, gap 0.35 mm, stop +-30 deg"
+    },
+    "example_key": "8325caa40c5cf6c85ec4d37d7b5bffff6c0c46bcf172d95e5960f627bc736c01"
+  },
+  "print.place": {
+    "checks": {
+      "bbox_max_mm[1]": {
+        "absolute_tolerance": 1e-06,
+        "actual": 130.0,
+        "expected": 130.0
+      },
+      "bbox_min_mm[0]": {
+        "absolute_tolerance": 1e-06,
+        "actual": 100.0,
+        "expected": 100.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-06
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "fdm.fits_bed",
+            "pass",
+            true,
+            true,
+            null
+          ]
+        ]
+      },
+      "data": {
+        "bbox_max_mm": [
+          120,
+          130,
+          10
+        ],
+        "bbox_min_mm": [
+          100,
+          90,
+          0
+        ],
+        "fits_bed": true,
+        "plate_transform": [
+          [
+            0,
+            -1,
+            0,
+            110
+          ],
+          [
+            1,
+            0,
+            0,
+            110
+          ],
+          [
+            0,
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            1
+          ]
+        ]
+      },
+      "method": "exact_mesh",
+      "models": {
+        "out": "box@v1"
+      },
+      "ok": true,
+      "op": "print.place@1.0.0",
+      "summary": "PASS fits the 220 x 220 x 250 bed at rotate 90 deg: x 100.0..120.0, y 90.0..130.0, z 0..10.0 mm",
+      "verdict": "pass"
+    },
+    "example_key": "f7328bf5da168a0c0eea39e908d00b0b7f0a051c2f1b335ab18c821160e7cc00"
+  },
+  "print.relieve_first_layer": {
+    "checks": {
+      "layers": {
+        "absolute_tolerance": 0,
+        "actual": 2,
+        "expected": 2
+      },
+      "relieved_area_mm2": {
+        "absolute_tolerance": 1e-06,
+        "actual": 31.36000000000007,
+        "expected": 31.36
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-06
+      },
+      "data": {
+        "layers": 2,
+        "relieved_area_mm2": 31.36,
+        "volume_mm3": 7990.56
+      },
+      "method": "exact_mesh",
+      "models": {
+        "out": "cube@v1"
+      },
+      "ok": true,
+      "op": "print.relieve_first_layer@1.0.0",
+      "summary": "relieved 2 layers; the first is 31.360 mm2 smaller (inset 0.4 mm)"
+    },
+    "example_key": "1a2f554de543a785924da4556ca2b3c0179187e514e975017beeda5e3099bffa"
+  },
+  "print.zones": {
+    "checks": {
+      "zones[0].volume_mm3": {
+        "absolute_tolerance": 0.01,
+        "actual": 706.7272590230612,
+        "expected": 706.727
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.15
+      },
+      "data": {
+        "zones": {
+          "cols": [
+            "name",
+            "role",
+            "direction_deg",
+            "volume_mm3"
+          ],
+          "rows": [
+            [
+              "neck_wall",
+              "solid",
+              null,
+              706.73
+            ]
+          ]
+        }
+      },
+      "method": "exact_mesh",
+      "models": {
+        "zone_neck_wall": "neck-zone_neck_wall@v1"
+      },
+      "ok": true,
+      "op": "print.zones@1.0.0",
+      "summary": "1 zone: neck_wall 706.7 mm3"
+    },
+    "example_key": "f14edf5e09746921e90090c94857b7c1cc7ba298abbfd66ddc1fa2f5bdd07d46"
+  },
+  "report.card": {
+    "checks": {},
+    "envelope": {
+      "data": {
+        "checks_run": 4,
+        "groups": {
+          "cols": [
+            "group",
+            "op",
+            "verdict",
+            "summary"
+          ],
+          "rows": [
+            [
+              "validity",
+              "check.solid",
+              "pass",
+              "PASS bodies 1; valid"
+            ],
+            [
+              "process",
+              "check.fdm",
+              "pass",
+              "PASS islands 0; overhang 0 mm2; thin 0/0 mm2 (1/2 lines)"
+            ],
+            [
+              "intent",
+              "check.intent",
+              "incomplete",
+              "INCOMPLETE 0 intents (no intents)"
+            ],
+            [
+              "walls",
+              "measure.thickness",
+              "pass",
+              "vs 0.8 mm: min wall 10.000 mm at cube.bottom, median 10.000 mm; 0 spots below 0.8 mm (ray, 20000..."
+            ]
+          ]
+        },
+        "incomplete": {
+          "cols": [
+            "missing",
+            "op"
+          ],
+          "rows": [
+            [
+              "toolpath (gcode)",
+              "slice.run"
+            ],
+            [
+              "design intents of the model",
+              "model.intent"
+            ]
+          ]
+        }
+      },
+      "method": "sampled",
+      "ok": true,
+      "op": "report.card@1.0.0",
+      "summary": "INCOMPLETE 4 checks; missing: slice.run, model.intent (no intents)",
+      "verdict": "incomplete",
+      "warn": [
+        {
+          "code": "W_NO_INTENTS",
+          "msg": "intent: the model has no intents (add them with model.intent)"
+        }
+      ]
+    },
+    "example_key": "b56df719124403a49ae248b7417c2400a86c6d0e7a5a88464947357a560c1ba0"
+  },
+  "report.diff": {
+    "checks": {},
+    "envelope": {
+      "data": {
+        "changed": {
+          "cols": [
+            "path",
+            "a",
+            "b",
+            "delta",
+            "delta_pct"
+          ],
+          "rows": [
+            [
+              "data.volume_mm3",
+              1000,
+              6000,
+              5000,
+              500
+            ],
+            [
+              "data.area_mm2",
+              600,
+              2200,
+              1600,
+              266.67
+            ],
+            [
+              "data.bbox_max_mm[2]",
+              10,
+              30,
+              20,
+              200
+            ],
+            [
+              "data.size_mm[2]",
+              10,
+              30,
+              20,
+              200
+            ],
+            [
+              "data.bbox_max_mm[1]",
+              5,
+              10,
+              5,
+              100
+            ],
+            [
+              "data.bbox_min_mm[1]",
+              -5,
+              -10,
+              -5,
+              -100
+            ],
+            [
+              "data.size_mm[1]",
+              10,
+              20,
+              10,
+              100
+            ]
+          ]
+        },
+        "n_changed": 7,
+        "unchanged": 14
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "report.diff@1.0.0",
+      "summary": "7 changed, 14 unchanged; largest data.volume_mm3 1000.0 -> 6000.0"
+    },
+    "example_key": "cf1d1f8b4bec361e3d98584dd9447fbe478574b78df64482641865f233eab08b",
+    "setup": "Replace a and b with result IDs from measure.summary on fixture:cube and fixture:box in the same workspace."
+  },
+  "report.regress": {
+    "checks": {},
+    "envelope": {
+      "data": {
+        "cases": 1,
+        "file": "checks.cadforai.json",
+        "holds": false,
+        "id": "R-0001"
+      },
+      "files": {
+        "checks": "checks.cadforai.json"
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "report.regress@1.0.0",
+      "summary": "case R-0001 (asm.interference) added to checks.cadforai.json; does not hold on the source result yet"
+    },
+    "example_key": "687bf575fe3a597c60d8361ae48477f67c6154e801a79f5d35545852da22911a",
+    "setup": "Replace from_result with the result ID from asm.interference on fixture:asm_hinge with the hinge at 0 degrees. The closed lid touches the base, so the gap assertion fails."
+  },
+  "sdf.lattice": {
+    "checks": {},
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.25,
+        "voxel_mm": 0.5
+      },
+      "data": {
+        "solid_ratio": 0.3101,
+        "volume_mm3": 3981.03,
+        "voxel_mm": 0.5
+      },
+      "method": "voxel",
+      "models": {
+        "out": "cube@v1"
+      },
+      "ok": true,
+      "op": "sdf.lattice@1.0.0",
+      "summary": "volume_mm3 3981.03, solid_ratio 0.3101, voxel_mm 0.5"
+    },
+    "example_key": "31e811c11ec8d7d791f8c2820ce63af7c5123138968637f24aa7cc4d658c04f1"
+  },
+  "sdf.sculpt": {
+    "checks": {
+      "bodies": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.25,
+        "voxel_mm": 0.5
+      },
+      "data": {
+        "bodies": 1,
+        "tris": 2482,
+        "volume_mm3": 4181.96
+      },
+      "method": "voxel",
+      "models": {
+        "out": "sculpt1@v1"
+      },
+      "ok": true,
+      "op": "sdf.sculpt@1.0.0",
+      "summary": "volume_mm3 4181.96, bodies 1, tris 2482"
+    },
+    "example_key": "696b1e05abb2146768072599e259775af49f82ee1db6875b0a796ae8b3db98af"
+  },
+  "sheet.base": {
+    "checks": {
+      "area_mm2": {
+        "absolute_tolerance": 0.0001,
+        "actual": 800.0,
+        "expected": 800.0
+      },
+      "volume_mm3": {
+        "absolute_tolerance": 0.001,
+        "actual": 1599.9999999999995,
+        "expected": 1600.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "area_mm2": 800,
+        "thickness_mm": 2,
+        "volume_mm3": 1600
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "base1@v1"
+      },
+      "ok": true,
+      "op": "sheet.base@1.0.0",
+      "summary": "area_mm2 800, volume_mm3 1600, thickness_mm 2 (estimate)",
+      "warn": [
+        {
+          "code": "W_ESTIMATE",
+          "msg": "bend radius 2 mm and k_factor 0.5 assumed (no value or sheet profile): flat lengths depend on it; pass k_factor / bend_radius_mm or sheet=sheet:<id>"
+        }
+      ]
+    },
+    "example_key": "13f70c5a5168f8e022702e5661621468845f0a8efe89d73353faf8382f38161c"
+  },
+  "sheet.flange": {
+    "checks": {
+      "bends": {
+        "absolute_tolerance": 0.0,
+        "actual": 1,
+        "expected": 1.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "bends": 1,
+        "volume_mm3": 1068.5
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "part_sheet_l@v1"
+      },
+      "ok": true,
+      "op": "sheet.flange@1.0.0",
+      "summary": "bends 1, volume_mm3 1068.5"
+    },
+    "example_key": "c62c6045c6fb2b20b8d1cfdf18797caf2dbc81b57e63ac8f0a96181dc7f2eb56"
+  },
+  "sheet.from_solid": {
+    "checks": {
+      "bends": {
+        "absolute_tolerance": 0.0,
+        "actual": 1,
+        "expected": 1.0
+      },
+      "thickness_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 2.0,
+        "expected": 2.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "area_mm2": 451.416,
+        "bends": 1,
+        "thickness_mm": 2
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "part_solid_l@v1"
+      },
+      "ok": true,
+      "op": "sheet.from_solid@1.0.0",
+      "summary": "thickness_mm 2, bends 1, area_mm2 451.416 (estimate)",
+      "warn": [
+        {
+          "code": "W_ESTIMATE",
+          "msg": "k_factor 0.5 assumed (no value or sheet profile): flat lengths depend on it; pass k_factor / bend_radius_mm or sheet=sheet:<id>"
+        }
+      ]
+    },
+    "example_key": "edebc6237e9118918c6d87da1f7bd24a979062cb412e89174f3388a893f06dea"
+  },
+  "sheet.hem": {
+    "checks": {
+      "bends": {
+        "absolute_tolerance": 0.0,
+        "actual": 1,
+        "expected": 1.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "bends": 1,
+        "volume_mm3": 1159.91
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "part_sheet_l@v1"
+      },
+      "ok": true,
+      "op": "sheet.hem@1.0.0",
+      "summary": "bends 1, volume_mm3 1159.91"
+    },
+    "example_key": "dce41817d9263e888e9b5bccba2182cbdac5405f8e20cbe1b82c05898381bb44"
+  },
+  "sheet.unfold": {
+    "checks": {
+      "area_mm2": {
+        "absolute_tolerance": 0.001,
+        "actual": 467.12388980384685,
+        "expected": 467.12389
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-06,
+        "rel": 1e-06
+      },
+      "data": {
+        "area_mm2": 467.124,
+        "bends": {
+          "cols": [
+            "ref",
+            "angle_deg",
+            "radius_mm",
+            "allowance_mm",
+            "deduction_mm",
+            "up"
+          ],
+          "rows": [
+            [
+              "fl.bend[base.edge[e]]",
+              90,
+              2,
+              4.712,
+              3.288,
+              true
+            ]
+          ]
+        },
+        "flat_size_mm": [
+          10,
+          46.712
+        ]
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "part_sheet_l-unfold@v1"
+      },
+      "ok": true,
+      "op": "sheet.unfold@1.0.0",
+      "summary": "flat_size_mm (10, 46.712), area_mm2 467.124"
+    },
+    "example_key": "c999d03c66439aa8c4eecc3429adea3fe372d61b71198faba2e5ba00413babfb"
+  },
+  "sketch.boolean": {
+    "checks": {
+      "area_mm2": {
+        "absolute_tolerance": 0.001,
+        "actual": 839.2699081698725,
+        "expected": 839.27
+      },
+      "regions": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-09
+      },
+      "data": {
+        "area_mm2": 839.27,
+        "regions": 1
+      },
+      "method": "analytic",
+      "models": {
+        "out": "boolean1@v1"
+      },
+      "ok": true,
+      "op": "sketch.boolean@1.0.0",
+      "summary": "area_mm2 839.27, regions 1"
+    },
+    "example_key": "2fa12c654150393cc58a88ead5e19a171ad802bfad91c9f736ea01a0e90142a0"
+  },
+  "sketch.circle": {
+    "checks": {
+      "area_mm2": {
+        "absolute_tolerance": 0.0001,
+        "actual": 78.53981633974483,
+        "expected": 78.5398
+      },
+      "perimeter_mm": {
+        "absolute_tolerance": 0.0001,
+        "actual": 31.41592653589793,
+        "expected": 31.4159
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-12
+      },
+      "data": {
+        "area_mm2": 78.54,
+        "perimeter_mm": 31.416
+      },
+      "method": "analytic",
+      "models": {
+        "out": "circle1@v1"
+      },
+      "ok": true,
+      "op": "sketch.circle@1.0.0",
+      "summary": "area_mm2 78.54, perimeter_mm 31.416"
+    },
+    "example_key": "cd74ac3aab99a45d179ddb37c4e7753000b79b43e823986ab5be62957000c169"
+  },
+  "sketch.create": {
+    "checks": {
+      "area_mm2": {
+        "absolute_tolerance": 0.0001,
+        "actual": 78.53981633974483,
+        "expected": 78.5398
+      },
+      "dof": {
+        "absolute_tolerance": 0,
+        "actual": 0,
+        "expected": 0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-06
+      },
+      "data": {
+        "area_mm2": 78.54,
+        "dof": 0,
+        "free": [],
+        "holes": 0,
+        "perimeter_mm": 31.416,
+        "profiles": 1,
+        "redundant": [],
+        "residual_mm": 0,
+        "status": "well"
+      },
+      "method": "analytic",
+      "models": {
+        "out": "create1@v1"
+      },
+      "ok": true,
+      "op": "sketch.create@1.0.0",
+      "summary": "well-constrained: dof 0; 1 profile(s), area 78.5398 mm2"
+    },
+    "example_key": "5b6d211804f104727b304939b4d90598defeec17f9cea44b9e4bd5d52dac7b35"
+  },
+  "sketch.fillet": {
+    "checks": {
+      "area_mm2": {
+        "absolute_tolerance": 0.001,
+        "actual": 796.5663706143591,
+        "expected": 796.566
+      },
+      "filleted": {
+        "absolute_tolerance": 0,
+        "actual": 4,
+        "expected": 4
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-09
+      },
+      "data": {
+        "area_mm2": 796.566,
+        "filleted": 4
+      },
+      "method": "analytic",
+      "models": {
+        "out": "fillet1@v1"
+      },
+      "ok": true,
+      "op": "sketch.fillet@1.0.0",
+      "summary": "area_mm2 796.566, filleted 4"
+    },
+    "example_key": "8b2517eda5896df734f48fa4903b52e8a85baa3eb8142c8ee2f279931cc79275"
+  },
+  "sketch.from_image": {
+    "checks": {},
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.25
+      },
+      "data": {
+        "area_mm2": 4999.875,
+        "height_mm": 50,
+        "holes": 0,
+        "loops": 1,
+        "width_mm": 100
+      },
+      "method": "sampled",
+      "models": {
+        "out": "from_image1@v1"
+      },
+      "ok": true,
+      "op": "sketch.from_image@1.0.0",
+      "summary": "1 loop(s), 0 hole(s), area 4999.88 mm2, 100 x 50 mm"
+    },
+    "example_key": "15caf7b1245adceabbdd1a6c9aac572eca5f705ae9a743dfbe44020e931c5b4c",
+    "setup": "Use a 220 by 120 pixel white drawing.png with a black 200 by 100 pixel rectangle centered in it."
+  },
+  "sketch.from_section": {
+    "checks": {
+      "area_mm2": {
+        "absolute_tolerance": 1e-06,
+        "actual": 200.0,
+        "expected": 200.0
+      },
+      "regions": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "area_mm2": 200,
+        "holes": 0,
+        "regions": 1
+      },
+      "method": "exact_mesh",
+      "models": {
+        "out": "box-sketch@v1"
+      },
+      "ok": true,
+      "op": "sketch.from_section@1.0.0",
+      "summary": "area_mm2 200, regions 1, holes 0"
+    },
+    "example_key": "2cfd088db9f8ddc4ac01cba7d7b7977e1f9092f5f951327fc518f5ed0c1c3c5d"
+  },
+  "sketch.info": {
+    "checks": {
+      "area_mm2": {
+        "absolute_tolerance": 0.001,
+        "actual": 2321.460183660255,
+        "expected": 2321.46
+      },
+      "loops": {
+        "absolute_tolerance": 0,
+        "actual": 2,
+        "expected": 2
+      },
+      "min_feature_mm": {
+        "absolute_tolerance": 0.01,
+        "actual": 9.998023297700652,
+        "expected": 10.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.002
+      },
+      "data": {
+        "area_mm2": 2321.46,
+        "dof": 0,
+        "holes": 1,
+        "loops": 2,
+        "min_feature_mm": 9.998,
+        "open_ends": [],
+        "perimeter_mm": 231.416,
+        "self_intersections": 0,
+        "status": "well"
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "sketch.info@1.0.0",
+      "summary": "2 loop(s); area 2321.46 mm2; well, dof 0"
+    },
+    "example_key": "b80de7c05568d4c5911e6c7145ede9aeba94e800ee0b5d5965e0056fe6c98d7a"
+  },
+  "sketch.offset": {
+    "checks": {
+      "area_change_mm2": {
+        "absolute_tolerance": 0.001,
+        "actual": 252.56637061435913,
+        "expected": 252.566
+      },
+      "area_mm2": {
+        "absolute_tolerance": 0.001,
+        "actual": 1052.5663706143591,
+        "expected": 1052.566
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-09
+      },
+      "data": {
+        "area_change_mm2": 252.566,
+        "area_mm2": 1052.566
+      },
+      "method": "analytic",
+      "models": {
+        "out": "offset1@v1"
+      },
+      "ok": true,
+      "op": "sketch.offset@1.0.0",
+      "summary": "area_mm2 1052.566, area_change_mm2 252.566"
+    },
+    "example_key": "92e321c0c9b4804135774981c8108d7800b3c568787fe6cded706c99b0c192bd"
+  },
+  "sketch.path": {
+    "checks": {
+      "area_mm2": {
+        "absolute_tolerance": 1e-06,
+        "actual": 2400.0,
+        "expected": 2400.0
+      },
+      "loops": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-09
+      },
+      "data": {
+        "area_mm2": 2400,
+        "loops": 1,
+        "open_ends": 0,
+        "perimeter_mm": 200
+      },
+      "method": "analytic",
+      "models": {
+        "out": "path1@v1"
+      },
+      "ok": true,
+      "op": "sketch.path@1.0.0",
+      "summary": "area_mm2 2400, perimeter_mm 200, loops 1"
+    },
+    "example_key": "22ae43dc60d6ce007ebe4acf9bb175066dc0eb82c70412bc9d4e4cc90b8c01cc"
+  },
+  "sketch.polygon": {
+    "checks": {
+      "area_mm2": {
+        "absolute_tolerance": 1e-06,
+        "actual": 2400.0,
+        "expected": 2400.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-12
+      },
+      "data": {
+        "area_mm2": 2400,
+        "perimeter_mm": 200,
+        "self_intersections": 0
+      },
+      "method": "analytic",
+      "models": {
+        "out": "polygon1@v1"
+      },
+      "ok": true,
+      "op": "sketch.polygon@1.0.0",
+      "summary": "area_mm2 2400, perimeter_mm 200, self_intersections 0"
+    },
+    "example_key": "ed54871e90c7403562906dd5fbc324d2129b04b0a044b339e6ad6c423850d928"
+  },
+  "sketch.rect": {
+    "checks": {
+      "area_mm2": {
+        "absolute_tolerance": 1e-06,
+        "actual": 800.0,
+        "expected": 800.0
+      },
+      "perimeter_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 120.0,
+        "expected": 120.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-12
+      },
+      "data": {
+        "area_mm2": 800,
+        "perimeter_mm": 120
+      },
+      "method": "analytic",
+      "models": {
+        "out": "rect1@v1"
+      },
+      "ok": true,
+      "op": "sketch.rect@1.0.0",
+      "summary": "area_mm2 800, perimeter_mm 120"
+    },
+    "example_key": "214256f7965a19dade4054c81646c5dc38c93b7d3fca26e4306508868385ca16"
+  },
+  "sketch.slot": {
+    "checks": {
+      "area_mm2": {
+        "absolute_tolerance": 0.001,
+        "actual": 278.53981633974485,
+        "expected": 278.54
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-12
+      },
+      "data": {
+        "area_mm2": 278.54,
+        "perimeter_mm": 71.416
+      },
+      "method": "analytic",
+      "models": {
+        "out": "slot1@v1"
+      },
+      "ok": true,
+      "op": "sketch.slot@1.0.0",
+      "summary": "area_mm2 278.54, perimeter_mm 71.416"
+    },
+    "example_key": "758e80e397aac7c896cac83b9638736f09cdf4e0a30ad8e963ed74bee3778c31"
+  },
+  "sketch.text": {
+    "checks": {
+      "area_mm2": {
+        "absolute_tolerance": 0.001,
+        "actual": 7.585398163397448,
+        "expected": 7.5854
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.01
+      },
+      "data": {
+        "area_mm2": 7.585,
+        "height_mm": 7.8,
+        "loops": 1,
+        "width_mm": 1
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "text1@v1"
+      },
+      "ok": true,
+      "op": "sketch.text@1.0.0",
+      "summary": "width_mm 1, height_mm 7.8, area_mm2 7.585"
+    },
+    "example_key": "ba320fed5ed4251f8e42759441717a25c3a3e1f5e5ef67529d7a51c5d2f4aa8b"
+  },
+  "slice.config": {
+    "checks": {
+      "effective_flow_ratio": {
+        "absolute_tolerance": 1e-09,
+        "actual": 1.0,
+        "expected": 1.0
+      },
+      "plate_offset_mm": {
+        "absolute_tolerance": 1e-09,
+        "actual": [
+          0.0,
+          0.0
+        ],
+        "expected": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-12
+      },
+      "data": {
+        "changed_from_vendor": 33,
+        "config_hash": "13499f397b8c6dfb",
+        "effective_flow_ratio": 1,
+        "keys": 48,
+        "plate_offset_mm": [
+          0,
+          0
+        ],
+        "sources": {
+          "cols": [
+            "key",
+            "value",
+            "source"
+          ],
+          "rows": [
+            [
+              "thumbnails",
+              "",
+              "adapter"
+            ],
+            [
+              "cool_plate_temp",
+              "60",
+              "material:pla"
+            ],
+            [
+              "cool_plate_temp_initial_layer",
+              "60",
+              "material:pla"
+            ],
+            [
+              "eng_plate_temp",
+              "60",
+              "material:pla"
+            ],
+            [
+              "eng_plate_temp_initial_layer",
+              "60",
+              "material:pla"
+            ],
+            [
+              "filament_density",
+              "1.24",
+              "material:pla"
+            ],
+            [
+              "filament_type",
+              "PLA",
+              "material:pla"
+            ],
+            [
+              "hot_plate_temp",
+              "60",
+              "material:pla"
+            ],
+            [
+              "hot_plate_temp_initial_layer",
+              "60",
+              "material:pla"
+            ],
+            [
+              "nozzle_temperature",
+              "210",
+              "material:pla"
+            ],
+            [
+              "nozzle_temperature_initial_layer",
+              "210",
+              "material:pla"
+            ],
+            [
+              "textured_plate_temp",
+              "60",
+              "material:pla"
+            ]
+          ]
+        }
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "slice.config@1.0.0",
+      "summary": "orca: 48 keys, 33 not from slicer:orca_base; flow 1; plate offset (0, 0) mm",
+      "truncated": {
+        "data.sources": [
+          12,
+          48
+        ]
+      }
+    },
+    "example_key": "3d6e0760eac2e29105eb6d9e7fce0f17377efdfc58e20bc926ffbbbcb1f8c2c1"
+  },
+  "slice.detect": {
+    "checks": {},
+    "envelope": {
+      "accuracy": {
+        "rel": 0
+      },
+      "data": {},
+      "method": "probe",
+      "ok": true,
+      "op": "slice.detect@1.0.0"
+    },
+    "example_key": "a7625e5fcd458e073a53e8ade6832d2f0299a9e08ae5d3c57d5cbde4065aec40"
+  },
+  "slice.run": {
+    "checks": {},
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.1,
+        "rel": 1e-06
+      },
+      "data": {
+        "compared_to": null,
+        "config_hash": "7a3a95eefecaf560",
+        "deterministic": null,
+        "effective_flow_ratio": 1,
+        "filament_g": 9.936,
+        "filament_mm3": 8012.51,
+        "fill_guard_low_layers": 0,
+        "layers": 100,
+        "objects": {
+          "cols": [
+            "name",
+            "x_mm",
+            "y_mm",
+            "rotation_deg",
+            "volume_mm3"
+          ],
+          "rows": [
+            [
+              "fixture:cube:size_mm=20",
+              110,
+              110,
+              0,
+              8000
+            ]
+          ]
+        },
+        "placement_offset_mm": [
+          0,
+          0
+        ],
+        "rotation_deg": 0,
+        "slicer_version": "2.4.2",
+        "time_s": 4532
+      },
+      "files": {
+        "gcode": ".cadforai/out/r-<id>-plate.gcode",
+        "log": ".cadforai/logs/r-<id>.txt",
+        "project_3mf": ".cadforai/out/r-<id>-project.3mf"
+      },
+      "method": "slicer",
+      "models": {
+        "toolpath": "cube-toolpath@v1"
+      },
+      "ok": true,
+      "op": "slice.run@1.0.0",
+      "summary": "100 layers, 1h 15m, 9.94 g (orca 2.4.2)"
+    },
+    "example_key": "622c6b53f0c2f01adfb4b0102c6406dcc57a9f15538066327b26d20a33f4f083"
+  },
+  "std.bearing": {
+    "checks": {
+      "d_mm": {
+        "absolute_tolerance": 0,
+        "actual": 8.0,
+        "expected": 8
+      },
+      "outer_d_mm": {
+        "absolute_tolerance": 0,
+        "actual": 22.0,
+        "expected": 22
+      },
+      "width_mm": {
+        "absolute_tolerance": 0,
+        "actual": 7.0,
+        "expected": 7
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.01
+      },
+      "data": {
+        "c0r_n": 1380,
+        "cr_n": 3320,
+        "d_mm": 8,
+        "mass_g": 11,
+        "outer_d_mm": 22,
+        "width_mm": 7
+      },
+      "method": "tess",
+      "models": {
+        "out": "bearing1@v1"
+      },
+      "ok": true,
+      "op": "std.bearing@1.0.0",
+      "summary": "608 envelope 8 x 22 x 7 mm, catalogue 11 g"
+    },
+    "example_key": "bef36ae567a243d2b0703d8d256cfdbe1982896d3b7e44c496f7d3bd0bd4baee"
+  },
+  "std.gear": {
+    "checks": {
+      "base_d_mm": {
+        "absolute_tolerance": 0.0001,
+        "actual": 37.58770483143634,
+        "expected": 37.5877
+      },
+      "pitch_d_mm": {
+        "absolute_tolerance": 0,
+        "actual": 40.0,
+        "expected": 40
+      },
+      "root_d_mm": {
+        "absolute_tolerance": 0,
+        "actual": 35.0,
+        "expected": 35
+      },
+      "tip_d_mm": {
+        "absolute_tolerance": 0,
+        "actual": 44.0,
+        "expected": 44
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.01
+      },
+      "data": {
+        "base_d_mm": 37.588,
+        "pitch_d_mm": 40,
+        "pitch_mm": 6.283,
+        "root_d_mm": 35,
+        "tip_d_mm": 44,
+        "tooth_thickness_mm": 3.142
+      },
+      "method": "tess",
+      "models": {
+        "out": "gear1@v1"
+      },
+      "ok": true,
+      "op": "std.gear@1.0.0",
+      "summary": "spur, 20 teeth, module 2 mm, pitch 6.28319 mm"
+    },
+    "example_key": "8bb1ab186806a72b544df732ea2fc41b4f1fb9669e42876002f00ded0c5f8081"
+  },
+  "std.hole_spec": {
+    "checks": {
+      "diameter_mm": {
+        "absolute_tolerance": 0,
+        "actual": 9.0,
+        "expected": 9
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 0
+      },
+      "data": {
+        "diameter_mm": 9
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "std.hole_spec@1.0.0",
+      "summary": "M8 medium clearance 9 mm"
+    },
+    "example_key": "4a16d049be870fff239f47aa4f4ded8f1c004346d3ac57478125a4859b819bc5"
+  },
+  "std.lookup": {
+    "checks": {
+      "row.head_d_mm": {
+        "absolute_tolerance": 0,
+        "actual": 7,
+        "expected": 7
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 0
+      },
+      "data": {
+        "row": {
+          "drive_s_mm": 3,
+          "head_d_mm": 7,
+          "head_h_mm": 4,
+          "size": "M4",
+          "socket_depth_mm": 2,
+          "source": "ISO 4762:2004",
+          "thread_length_mm": 20
+        },
+        "source": "ISO 4762:2004"
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "std.lookup@1.0.0",
+      "summary": "iso4762 row M4"
+    },
+    "example_key": "21b68df5e524e3de3618a446d1eb5480341d016fa4858a75490c24b5f424e870"
+  },
+  "std.nut": {
+    "checks": {
+      "e_mm": {
+        "absolute_tolerance": 0,
+        "actual": 11.05,
+        "expected": 11.05
+      },
+      "m_mm": {
+        "absolute_tolerance": 0,
+        "actual": 5.2,
+        "expected": 5.2
+      },
+      "s_mm": {
+        "absolute_tolerance": 0,
+        "actual": 10.0,
+        "expected": 10
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.01
+      },
+      "data": {
+        "e_mm": 11.05,
+        "m_mm": 5.2,
+        "mass_g": 2.382,
+        "s_mm": 10
+      },
+      "method": "tess",
+      "models": {
+        "out": "nut1@v1"
+      },
+      "ok": true,
+      "op": "std.nut@1.0.0",
+      "summary": "ISO4032 M6 hex nut, 10 mm across flats, steel 2.38 g"
+    },
+    "example_key": "80142fbee87acba8cf95dadb923f71032bd57091504c5667d3a81b9868c9f73f"
+  },
+  "std.screw": {
+    "checks": {
+      "drive_s_mm": {
+        "absolute_tolerance": 0,
+        "actual": 3.0,
+        "expected": 3
+      },
+      "head_d_mm": {
+        "absolute_tolerance": 0,
+        "actual": 7.0,
+        "expected": 7
+      },
+      "head_h_mm": {
+        "absolute_tolerance": 0,
+        "actual": 4.0,
+        "expected": 4
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.01
+      },
+      "data": {
+        "d_mm": 4,
+        "drive_s_mm": 3,
+        "head_d_mm": 7,
+        "head_h_mm": 4,
+        "mass_g": 3.054,
+        "pitch_mm": 0.7,
+        "stress_area_mm2": 8.779
+      },
+      "method": "tess",
+      "models": {
+        "out": "screw1@v1"
+      },
+      "ok": true,
+      "op": "std.screw@1.0.0",
+      "summary": "ISO4762 M4 x 20 mm, cosmetic thread 20 mm, steel 3.05 g"
+    },
+    "example_key": "f50cce30dfb8fe29c07db7c39719470c0892e211a433cf934e522aee062376b5"
+  },
+  "std.spring": {
+    "checks": {
+      "pitch_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 1.8,
+        "expected": 1.8
+      },
+      "solid_length_mm": {
+        "absolute_tolerance": 0,
+        "actual": 12.0,
+        "expected": 12
+      },
+      "total_coils": {
+        "absolute_tolerance": 0,
+        "actual": 12.0,
+        "expected": 12
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.011
+      },
+      "data": {
+        "pitch_mm": 1.8,
+        "solid_length_mm": 12,
+        "total_coils": 12
+      },
+      "method": "tess",
+      "models": {
+        "out": "spring1@v1"
+      },
+      "ok": true,
+      "op": "std.spring@1.0.0",
+      "summary": "12 turns, 1.8 mm pitch, 20 mm free, 12 mm solid"
+    },
+    "example_key": "61872fb34cc1a49c4e763861b5e3312b6be0c5e6f69083e19a9a71c68b7ff974"
+  },
+  "std.thread": {
+    "checks": {
+      "d1_mm": {
+        "absolute_tolerance": 0.0005,
+        "actual": 4.917468245269452,
+        "expected": 4.917
+      },
+      "d2_mm": {
+        "absolute_tolerance": 0.0005,
+        "actual": 5.350480947161671,
+        "expected": 5.35
+      },
+      "d3_mm": {
+        "absolute_tolerance": 0.0005,
+        "actual": 4.773130677972045,
+        "expected": 4.773
+      },
+      "d_mm": {
+        "absolute_tolerance": 0,
+        "actual": 6.0,
+        "expected": 6
+      },
+      "pitch_mm": {
+        "absolute_tolerance": 0,
+        "actual": 1.0,
+        "expected": 1
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.028669674792920177
+      },
+      "data": {
+        "d1_mm": 4.917,
+        "d2_mm": 5.35,
+        "d3_mm": 4.773,
+        "d_mm": 6,
+        "pitch_mm": 1
+      },
+      "method": "tess",
+      "models": {
+        "out": "thread1@v1"
+      },
+      "ok": true,
+      "op": "std.thread@1.0.0",
+      "summary": "M6x1 thread, 2 mm long, radial offset 0 mm"
+    },
+    "example_key": "e06b9499ea043140ed27bd1c9b1fe41006da29c2bd006a3b7162a0a0f38974fc"
+  },
+  "std.washer": {
+    "checks": {
+      "d1_mm": {
+        "absolute_tolerance": 0,
+        "actual": 6.4,
+        "expected": 6.4
+      },
+      "d2_mm": {
+        "absolute_tolerance": 0,
+        "actual": 12.0,
+        "expected": 12
+      },
+      "h_mm": {
+        "absolute_tolerance": 0,
+        "actual": 1.6,
+        "expected": 1.6
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.01
+      },
+      "data": {
+        "d1_mm": 6.4,
+        "d2_mm": 12,
+        "h_mm": 1.6
+      },
+      "method": "tess",
+      "models": {
+        "out": "washer1@v1"
+      },
+      "ok": true,
+      "op": "std.washer@1.0.0",
+      "summary": "ISO7089 M6 washer, 6.4 mm ID x 12 mm OD x 1.6 mm"
+    },
+    "example_key": "0256c2cc8ee3834cac0927867f3dd77d32c690588620ab2db9328efb1ab4bd33"
+  },
+  "view.ascii": {
+    "checks": {
+      "col_mm": {
+        "absolute_tolerance": 1e-09,
+        "actual": 1.0,
+        "expected": 1.0
+      },
+      "row_mm": {
+        "absolute_tolerance": 1e-09,
+        "actual": 2.0,
+        "expected": 2.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1
+      },
+      "data": {
+        "col_mm": 1,
+        "depth_range_mm": [
+          0,
+          30
+        ],
+        "marks": {
+          "cols": [
+            "letter",
+            "at_mm",
+            "code",
+            "ref"
+          ],
+          "rows": []
+        },
+        "row_mm": 2,
+        "text": "top: x -5..5 mm, 1 col = 1 mm; y 10..-10 mm, 1 row = 2 mm;\nshade .:-=+*#%@ = z 0..30 mm (far..near)\n   +----------+\n 9 |@@@@@@@@@@|\n 7 |@@@@@@@@@@|\n 5 |@@@@@@@@@@|\n 3 |@@@@@@@@@@|\n 1 |@@@@@@@@@@|\n-1 |@@@@@@@@@@|\n-3 |@@@@@@@@@@|\n-5 |@@@@@@@@@@|\n-7 |@@@@@@@@@@|\n-9 |@@@@@@@@@@|\n   +----------+"
+      },
+      "method": "raster",
+      "ok": true,
+      "op": "view.ascii@1.0.0",
+      "summary": "top view 10 x 10 cells, 1 col = 1 mm, 1 row = 2 mm"
+    },
+    "example_key": "01f4f8cbe8a336a2e6fdf63d9495c5ef636fb702f396cfc3f5b0faf10cee6506"
+  },
+  "view.render": {
+    "checks": {},
+    "envelope": {
+      "data": {
+        "views": [
+          "iso",
+          "top"
+        ]
+      },
+      "files": {
+        "iso": ".cadforai/out/r-<id>-iso.png",
+        "top": ".cadforai/out/r-<id>-top.png"
+      },
+      "method": "render",
+      "ok": true,
+      "op": "view.render@1.0.0",
+      "summary": "2 PNG views iso, top at 128 px"
+    },
+    "example_key": "0aebf498229e10a69b359fe5b67795d156ee064b951a24b6f9977faba7a34c8c"
+  },
+  "ws.gc": {
+    "checks": {},
+    "envelope": {
+      "data": {
+        "cache_entries_evicted": 0,
+        "freed_mb": 0,
+        "objects_removed": 0,
+        "versions_removed": 0
+      },
+      "method": "workspace",
+      "ok": true,
+      "op": "ws.gc@1.0.0",
+      "summary": "freed 0.000 MB: 0 objects, 0 versions, 0 cache entries"
+    },
+    "example_key": "b2b07bd97f175f2da038c53dcecb4835349040132643d2098ef81322dfd66542"
+  },
+  "ws.info": {
+    "checks": {},
+    "envelope": {
+      "data": {
+        "default": false,
+        "jobs_running": 0,
+        "models": 0,
+        "versions": 0
+      },
+      "method": "workspace",
+      "ok": true,
+      "op": "ws.info@1.0.0",
+      "summary": "workspace: 0 models, 0 versions, 0 jobs running"
+    },
+    "example_key": "deec04849945fdecf880dc5c69c40aca94de8dc8e15ee957c19511a14c22d42a"
+  },
+  "ws.models": {
+    "checks": {},
+    "envelope": {
+      "data": {
+        "names": 0,
+        "versions": 0
+      },
+      "method": "workspace",
+      "ok": true,
+      "op": "ws.models@1.0.0",
+      "summary": "0 versions of 0 models"
+    },
+    "example_key": "cfe6bb90f4a6921147b7895979441c3d0d24010d1139ed2e2e28b69072522bf1"
+  }
+}

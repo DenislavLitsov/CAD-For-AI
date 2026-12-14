@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "2D cutting (laser, plasma, waterjet, router): kerf, minimum features and webs, pierce time and speed",
+  "properties": {
+    "bed_mm": {
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array",
+      "x-unit": "mm"
+    },
+    "id": {
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.\\-]*$",
+      "type": "string"
+    },
+    "inherits": {
+      "anyOf": [
+        {
+          "pattern": "^([a-z][a-z0-9_]*:)?[A-Za-z0-9_][A-Za-z0-9_.\\-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "kerf_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "kind": {
+      "enum": [
+        "cut2d"
+      ],
+      "type": "string"
+    },
+    "material": {
+      "pattern": "^[a-z][a-z0-9_]*:[A-Za-z0-9_][A-Za-z0-9_.\\-]*$",
+      "type": "string"
+    },
+    "max_thickness_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "min_feature_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "min_hole_d_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "min_web_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "notes": {
+      "type": "string"
+    },
+    "pierce_s": {
+      "type": "number",
+      "x-unit": "s"
+    },
+    "power_w": {
+      "type": "number",
+      "x-unit": "w"
+    },
+    "process": {
+      "enum": [
+        "laser",
+        "plasma",
+        "waterjet",
+        "router"
+      ],
+      "type": "string"
+    },
+    "rate_money_per_h": {
+      "type": "number",
+      "x-unit": "money_per_h"
+    },
+    "source": {
+      "type": "string"
+    },
+    "speed_mm_s": {
+      "type": "number",
+      "x-unit": "mm_s"
+    },
+    "thickness_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    }
+  },
+  "required": [
+    "kerf_mm"
+  ],
+  "title": "CAD_For_AI cut2d profile",
+  "type": "object"
+}

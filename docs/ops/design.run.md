@@ -1,0 +1,115 @@
+# design.run
+
+Run a pipeline of op steps (assertions, foreach, matrix, baseline).
+
+**Stable** · version 1.0.0
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `pipeline` | `str \| dict \| None` | `null` | a workspace file, or the pipeline. |
+| `steps` | `dict \| None` | `null` | inline steps instead. |
+| `vars` | `dict` | `{}` | var overrides (--set k=v). |
+| `only` | `list[str] \| None` | `null` | these steps and their inputs. |
+| `from_step` | `str \| None` | `null` | this step and what follows. |
+| `baseline` | `str \| None` | `null` | last, none, a name or r:<id>. |
+| `dry_run` | `bool` | `false` | plan only (cache status). |
+| `workers` | `int \| None` | `null` | steps at once. |
+| `save_baseline` | `str \| None` | `null` | store the run as this baseline. |
+
+Choose at most one of `pipeline`, `steps`.
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `run` | ref | scalar | run id: .cadforai/runs/<fs id>/run.json |
+| `steps` | table | table | per step: step status summary cached |
+| `failed` | table | list | failures: step with assert lhs rhs (lhs_<unit> rhs_<unit> for unit metrics), error msg fix, or verdict |
+| `vs_baseline` | table | table | largest changes vs the baseline run: path a b delta_pct |
+| `baseline` | ref | scalar | the baseline run compared with |
+| `outputs` | ref | map | the pipeline outputs, references resolved |
+
+## Interpretation
+
+Failed assertions fail their step; op errors skip the dependents.
+
+[Diagnostics](../errors.md) include `E_PIPELINE_INVALID`, `E_PIPELINE_CYCLE`, `E_PARAM_RANGE`, `W_OUTPUT_UNRESOLVED`.
+
+## Example 1
+
+one step making a 10 mm box (V = 1000 mm3)
+
+Pass this object to the MCP tool `cad_call`. For `cadforai design.run --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "design.run",
+  "params": {
+    "steps": {
+      "c": {
+        "op": "mesh.primitive",
+        "with": {
+          "shape": "box",
+          "size_mm": [
+            10,
+            10,
+            10
+          ]
+        }
+      }
+    }
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "data": {
+    "steps": {
+      "cols": [
+        "step",
+        "status",
+        "summary",
+        "cached"
+      ],
+      "rows": [
+        [
+          "c",
+          "ok",
+          "volume_mm3 1000, area_mm2 600, tris 12",
+          false
+        ]
+      ]
+    }
+  },
+  "files": {
+    "run": ".cadforai/runs/r-<id>/run.json"
+  },
+  "method": "exact_mesh",
+  "ok": true,
+  "op": "design.run@1.0.0",
+  "summary": "PASS 1 steps: 1 ok",
+  "verdict": "pass"
+}
+```
+
+## Verification
+
+- [`tests/ops/design/test_run.py::test_var_typo`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/design/test_run.py)
+- [`tests/ops/design/test_run.py::test_step_warnings`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/design/test_run.py)
+- [`tests/ops/design/test_run.py::test_candidates`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/design/test_run.py)
+- [`tests/ops/design/test_run.py::test_outputs_and_null_verdict`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/design/test_run.py)
+- [`tests/ops/design/test_run.py::test_dag_from_refs_needs_and_expression_names`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/design/test_run.py)
+- [`tests/ops/design/test_run.py::test_three_seeded_errors_one_envelope`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/design/test_run.py)
+- [`tests/ops/design/test_run.py::test_failed_step_skips_only_dependents`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/design/test_run.py)
+- [`tests/ops/design/test_run.py::test_foreach_list_in_index_order`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/design/test_run.py)
+- [`tests/ops/design/test_run.py::test_matrix_33_steps_and_saves`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/design/test_run.py)
+- [`tests/ops/design/test_run.py::test_baseline_last_compares_second_with_first`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/design/test_run.py)
+- [`tests/ops/design/test_run.py::test_second_identical_run_all_cache_hits`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/design/test_run.py)
+- [`tests/ops/design/test_run.py::test_unit_literal_assertion_and_dry_run`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/design/test_run.py)
+
+[Related operations](../capabilities.md#design) · [Agent guide](../agent-guide.md) · `cadforai describe design.run --format json`

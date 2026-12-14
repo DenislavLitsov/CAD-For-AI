@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "CNC machine: process, axes, travel, spindle, default tools and machining rule limits",
+  "properties": {
+    "axes": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "feed_mm_s": {
+      "type": "number",
+      "x-unit": "mm_s"
+    },
+    "id": {
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.\\-]*$",
+      "type": "string"
+    },
+    "inherits": {
+      "anyOf": [
+        {
+          "pattern": "^([a-z][a-z0-9_]*:)?[A-Za-z0-9_][A-Za-z0-9_.\\-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "kind": {
+      "enum": [
+        "machine"
+      ],
+      "type": "string"
+    },
+    "max_depth_width_ratio": {
+      "type": "number",
+      "x-unit": "ratio"
+    },
+    "max_spindle_rpm": {
+      "type": "number",
+      "x-unit": "rpm"
+    },
+    "min_inner_radius_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "min_wall_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "notes": {
+      "type": "string"
+    },
+    "process": {
+      "enum": [
+        "mill",
+        "router",
+        "lathe"
+      ],
+      "type": "string"
+    },
+    "rate_money_per_h": {
+      "type": "number",
+      "x-unit": "money_per_h"
+    },
+    "source": {
+      "type": "string"
+    },
+    "spindle_w": {
+      "type": "number",
+      "x-unit": "w"
+    },
+    "tools": {
+      "type": "array"
+    },
+    "travel_mm": {
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 3,
+      "minItems": 3,
+      "type": "array",
+      "x-unit": "mm"
+    }
+  },
+  "title": "CAD_For_AI machine profile",
+  "type": "object"
+}

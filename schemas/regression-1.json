@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "cadforai": {
+      "const": 1
+    },
+    "cases": {
+      "items": {
+        "properties": {
+          "assert": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "near_policy": {
+            "description": "default fail",
+            "enum": [
+              "warn",
+              "fail"
+            ]
+          },
+          "op": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "with": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "op",
+          "assert"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "description": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "cadforai",
+    "cases"
+  ],
+  "title": "CAD_For_AI regression cases, format 1",
+  "type": "object"
+}

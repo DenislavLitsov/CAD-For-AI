@@ -1,0 +1,151 @@
+# check.sls
+
+Powder-bed print check: trapped powder, escape holes, walls, clearance, thick sections.
+
+**Beta** · version 1.0.0
+
+Accepted model kinds include mesh, brep.
+Read the measurements and findings in the result.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `MeshIn` | required | the part or parts as printed (a B-rep is tessellated at tess_tol_mm). |
+| `printer` | `ProfileRef` | `"printer:sls_generic_pa12"` | powder-bed printer profile: min_wall_mm, min_escape_hole_mm, min_clearance_mm. |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `trapped_powder_volume_mm3` | mm3 | scalar | powder in voids without a large enough escape hole |
+| `escape_holes` | count | scalar | holes of at least min_escape_hole_mm into cavities (sealed or narrow) |
+| `min_wall_mm` | mm | scalar | thinnest wall (exact rays across the walls) |
+| `min_clearance_mm` | mm | scalar | smallest gap between bodies within 10 mm (null: one body) |
+| `thick_section_max_mm` | mm | scalar | largest inscribed sphere diameter |
+
+## Interpretation
+
+Trapped powder: voids whose every way out is narrower than min_escape_hole_mm (voxels, +- voxel);
+walls exact (rays), thick sections from inscribed spheres; clearance exact (min_gap). Beta: warping and
+depowdering effort are not estimated.
+
+[Diagnostics](../errors.md) include `W_CHECK_DEFAULT_PRINTER`, `SLS_TRAPPED`, `SLS_ESCAPE_SMALL`, `SLS_THIN_WALL`, `SLS_CLEARANCE`.
+
+## Example 1
+
+Pass this object to the MCP tool `cad_call`. For `cadforai check.sls --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "check.sls",
+  "params": {
+    "model": "fixture:two_boxes:gap_mm=0.3"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 0.104,
+    "min_clearance_mm": 1e-06,
+    "min_wall_mm": 0.001,
+    "trapped_powder_volume_mm3": 0.00877,
+    "voxel_mm": 0.207
+  },
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "sls.trapped_powder_volume_mm3",
+        "pass",
+        0,
+        0,
+        0
+      ],
+      [
+        "sls.min_clearance_mm",
+        "fail",
+        0.3,
+        0.5,
+        -0.2
+      ],
+      [
+        "sls.min_wall_mm",
+        "pass",
+        10,
+        0.8,
+        9.2
+      ]
+    ]
+  },
+  "data": {
+    "escape_holes": 0,
+    "min_clearance_mm": 0.3,
+    "min_wall_mm": 10,
+    "thick_section_max_mm": 10,
+    "trapped_powder_volume_mm3": 0
+  },
+  "findings": {
+    "n": 1,
+    "top": [
+      {
+        "at": [
+          0,
+          0,
+          5
+        ],
+        "code": "SLS_CLEARANCE",
+        "extent": [
+          0,
+          0,
+          5,
+          0,
+          0,
+          5
+        ],
+        "hint": "parts closer than 0.5 mm sinter together: widen the gap",
+        "limit": 0.5,
+        "ref": "box_a.side[+x]",
+        "sev": "fail",
+        "size": 0.2,
+        "unit": "mm",
+        "value": 0.3
+      }
+    ]
+  },
+  "method": "voxel",
+  "ok": true,
+  "op": "check.sls@1.0.0",
+  "summary": "FAIL trapped 0 mm3; wall 10 mm; clearance 0.3 mm; thickest 10 mm",
+  "verdict": "fail",
+  "warn": [
+    {
+      "code": "W_CHECK_DEFAULT_PRINTER",
+      "msg": "the default printer printer:fdm_generic_0.4 is a fdm printer; check.sls used printer:sls_generic_pa12"
+    }
+  ]
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `min_clearance_mm` | 0.3 | 1e-06 |
+
+## Verification
+
+- [`tests/ops/check/test_sls.py::test_hollow_sphere_traps_powder`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sls.py)
+- [`tests/ops/check/test_sls.py::test_escape_holes_release_it`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sls.py)
+- [`tests/ops/check/test_sls.py::test_parts_too_close_fail_the_clearance`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sls.py)
+- [`tests/ops/check/test_sls.py::test_walls_and_thick_sections`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sls.py)
+
+[Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.sls --format json`

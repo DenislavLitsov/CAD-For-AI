@@ -1,0 +1,59 @@
+# ws.info
+
+Describe the workspace: root, models, versions, stored results, cache size, running jobs.
+
+**Stable** · version 1.0.0
+
+## Inputs
+
+No parameters required.
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `root` | path | scalar | the workspace root |
+| `default` | bool | scalar | the per-user default workspace (the server started in a home or system folder) |
+| `models` | count | scalar | model names |
+| `versions` | count | scalar | stored model versions |
+| `results` | count | scalar | stored results |
+| `cache_mb` | mb | scalar | size of .cadforai/ |
+| `jobs_running` | count | scalar | jobs queued or running |
+
+## Interpretation
+
+A server started in a root, home or system folder works in the per-user default workspace.
+
+## Example 1
+
+Pass this object to the MCP tool `cad_call`. For `cadforai ws.info --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "ws.info",
+  "params": {}
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "data": {
+    "default": false,
+    "jobs_running": 0,
+    "models": 0,
+    "versions": 0
+  },
+  "method": "workspace",
+  "ok": true,
+  "op": "ws.info@1.0.0",
+  "summary": "workspace: 0 models, 0 versions, 0 jobs running"
+}
+```
+
+## Verification
+
+- [`tests/ops/ws/test_info.py::test_info_counts_models_and_versions`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/ws/test_info.py)
+
+[Related operations](../capabilities.md#ws) · [Agent guide](../agent-guide.md) · `cadforai describe ws.info --format json`

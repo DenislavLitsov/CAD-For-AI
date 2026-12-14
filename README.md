@@ -11,6 +11,10 @@ you can pass to the next operation.
 [MCP setup](docs/domains/agent-interfaces.md) · [Agent skill](skills/cad-for-ai/SKILL.md) ·
 [Domain guides](docs/domains) · [Plugins](docs/plugins)
 
+**For agents and tool builders** · [llms.txt](llms.txt) · [Capabilities](docs/capabilities.md) ·
+[Machine-readable catalog](docs/reference/catalog.json) · [Example validation](docs/validation.md) ·
+[Error recovery](docs/errors.md) · [File schemas](schemas)
+
 ## Is CAD_For_AI right for this task?
 
 | What the user needs | How an agent can help |
@@ -97,6 +101,10 @@ The toolkit is built to be extended by the AI that uses it, without touching the
   motion sweeps (beta) and bills of materials.
 - [Metric holes and threads](docs/domains/standard-parts-and-fits.md) include drill dimensions and thread geometry
   (beta).
+- [Mechanical calculators](docs/domains/calculators.md) cover sections, beams, columns, torsion, plates, snap fits,
+  bolts, press fits, gear pairs, springs, bend allowances, thermal expansion and unit-aware expressions.
+- [Fits and cutting](docs/domains/fits-and-cutting.md) covers ISO 286 limits, toleranced stacks, print clearances,
+  bend and hole constraints, and laser-cut contours and kerf.
 
 See the [sliding carriage example](docs/domains/assemblies-and-calculators.md) to check clearance through motion.
 

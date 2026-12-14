@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "cutting tool: type, diameter, flutes and reach",
+  "properties": {
+    "corner_r_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "d_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "flute_length_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "flutes": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "id": {
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.\\-]*$",
+      "type": "string"
+    },
+    "inherits": {
+      "anyOf": [
+        {
+          "pattern": "^([a-z][a-z0-9_]*:)?[A-Za-z0-9_][A-Za-z0-9_.\\-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "kind": {
+      "enum": [
+        "tool"
+      ],
+      "type": "string"
+    },
+    "length_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "material": {
+      "type": "string"
+    },
+    "notes": {
+      "type": "string"
+    },
+    "shank_d_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "source": {
+      "type": "string"
+    },
+    "tip_angle_deg": {
+      "type": "number",
+      "x-unit": "deg"
+    },
+    "type": {
+      "enum": [
+        "endmill",
+        "ballmill",
+        "bullnose",
+        "drill",
+        "chamfer",
+        "vbit",
+        "engraver",
+        "tap"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "d_mm"
+  ],
+  "title": "CAD_For_AI tool profile",
+  "type": "object"
+}

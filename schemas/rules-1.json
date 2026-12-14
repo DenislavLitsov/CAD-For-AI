@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "checks": {
+      "items": {
+        "properties": {
+          "assert": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ]
+          },
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "op": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "sev": {
+            "enum": [
+              "fail",
+              "warn"
+            ]
+          },
+          "why": {
+            "type": "string"
+          },
+          "with": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "op",
+          "assert"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "description": {
+      "type": "string"
+    },
+    "rules": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "source": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "rules",
+    "checks"
+  ],
+  "title": "CAD_For_AI rule pack, format 1",
+  "type": "object"
+}

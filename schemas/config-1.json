@@ -1,0 +1,187 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "cadforai": {
+      "enum": [
+        1
+      ],
+      "type": "integer"
+    },
+    "defaults": {
+      "description": "default values of op parameters with these names",
+      "type": "object"
+    },
+    "plugins": {
+      "additionalProperties": false,
+      "properties": {
+        "dirs": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "providers": {
+      "additionalProperties": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "settings": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_plugins": {
+          "type": "boolean"
+        },
+        "allow_roots": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "allow_scripts": {
+          "type": "boolean"
+        },
+        "budget_tokens": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "cache_gb": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "cpus_per_worker": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "currency": {
+          "pattern": "^[A-Z]{3}$",
+          "type": "string"
+        },
+        "daemon": {
+          "enum": [
+            "auto",
+            "on",
+            "off"
+          ],
+          "type": "string"
+        },
+        "detail": {
+          "enum": [
+            "summary",
+            "normal",
+            "full"
+          ],
+          "type": "string"
+        },
+        "max_inline_mb": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "max_tris": {
+          "minimum": 12,
+          "type": "integer"
+        },
+        "mem_budget_mb": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "enum": [
+                "auto"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "tess_angle_deg": {
+          "exclusiveMinimum": 0,
+          "maximum": 90,
+          "type": "number"
+        },
+        "tess_tol_mm": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "timeouts_s": {
+          "additionalProperties": false,
+          "properties": {
+            "fast": {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            "heavy": {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            "instant": {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            "slow": {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            }
+          },
+          "type": "object"
+        },
+        "unitless_files": {
+          "enum": [
+            "mm",
+            "cm",
+            "m",
+            "in",
+            "ft"
+          ],
+          "type": "string"
+        },
+        "workers": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "enum": [
+                "auto"
+              ],
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "tools": {
+      "additionalProperties": {
+        "properties": {
+          "args": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "exe": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "type": "object"
+    }
+  },
+  "title": "CAD_For_AI configuration (cadforai.json, user config.json)",
+  "type": "object"
+}

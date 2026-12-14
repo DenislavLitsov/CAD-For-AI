@@ -1,0 +1,101 @@
+# gen.enclosure
+
+Box and lid around an inner space: screwed (corner posts), snapped (bead) or sliding lid.
+
+**Beta** · version 1.0.0
+
+Requires `brep`.
+
+Creates geometry from input parameters.
+Output model kind is `brep`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `inner_mm` | `tuple[float, float, float] mm` | required | inner space x, y, z. |
+| `wall_mm` | `float mm >0` | `2.0` | wall, floor and lid thickness. |
+| `lid` | `screw\|snap\|slide` | `"screw"` | screw (tapped posts), snap (beads in grooves) or slide. |
+| `fastener` | `str` | `"M3"` | screw size (std.hole_spec; screw only). |
+| `corner_r_mm` | `float mm >=0` | `2.0` | outer vertical edge radius, at most wall_mm (0: sharp). |
+| `clearance_mm` | `float mm >=0` | `0.2` | gap between lid lip (or plate) and base. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `outer_mm` | mm | vec3 | outer size of the closed box |
+| `volume_mm3` | mm3 | scalar | material volume of base and lid |
+| `lid_gap_mm` | mm | scalar | designed gap between the lid's lip (or plate) and the base |
+
+## Interpretation
+
+models.base, models.lid (printed outer face down) and models.out (assembly; intents <feature>_clearance
+and _min_wall). Outer = inner + 2 wall (slide: z + wall/2 + clearance). Steps save as <feature>_tmp_*.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`.
+
+## Example 1
+
+inner 50 x 30 x 20 with 2 mm walls: outer 54 x 34 x 24, the lid snapped on
+
+Pass this object to the MCP tool `cad_call`. For `cadforai gen.enclosure --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "gen.enclosure",
+  "params": {
+    "inner_mm": [
+      50,
+      30,
+      20
+    ],
+    "lid": "snap"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "rel": 1e-06
+  },
+  "data": {
+    "lid_gap_mm": 0.2,
+    "outer_mm": [
+      54,
+      34,
+      24
+    ],
+    "volume_mm3": 15175.6
+  },
+  "method": "exact_brep",
+  "models": {
+    "base": "enclosure1-base@v1",
+    "lid": "enclosure1-lid@v1",
+    "out": "enclosure1@v1"
+  },
+  "ok": true,
+  "op": "gen.enclosure@1.0.0",
+  "summary": "snap enclosure, outer 54 x 34 x 24 mm, wall 2, 15.18 cm3"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `outer_mm[0]` | 54.0 | 1e-09 |
+| `outer_mm[1]` | 34.0 | 1e-09 |
+| `outer_mm[2]` | 24.0 | 1e-09 |
+
+## Verification
+
+- [`tests/ops/gen/test_enclosure.py::test_screw_enclosure_calls`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_enclosure.py)
+- [`tests/ops/gen/test_enclosure.py::test_snap_and_slide_calls`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_enclosure.py)
+- [`tests/ops/gen/test_enclosure.py::test_plans_and_errors`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_enclosure.py)
+- [`tests/ops/gen/test_enclosure.py::test_intermediates_save_as_tmp`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_enclosure.py)
+
+[Related operations](../capabilities.md#gen) · [Agent guide](../agent-guide.md) · `cadforai describe gen.enclosure --format json`

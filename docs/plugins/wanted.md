@@ -1,0 +1,92 @@
+# Extension interfaces
+
+These interfaces have examples and acceptance conditions. A provider must implement them before use. See [writing plugins](writing-plugins.md).
+
+- [`arch.opening`](../ops/arch.opening.md) — Cut a door or window opening through a wall.
+- [`arch.scale_for_print`](../ops/arch.scale_for_print.md) — Scale a building model for printing and thicken walls that end up too thin.
+- [`arch.slab`](../ops/arch.slab.md) — A floor or roof slab from its plan outline.
+- [`arch.stair`](../ops/arch.stair.md) — A straight stair flight with equal risers no higher than a maximum.
+- [`arch.wall`](../ops/arch.wall.md) — A wall along a centre-line polyline, mitred at the corners.
+- [`asm.add_joint`](../ops/asm.add_joint.md) — Attach a free child with a cylindrical, ball or planar joint (planned).
+- [`asm.cam_follower`](../ops/asm.cam_follower.md) — Sample lift and pressure angle over one revolution of a cam (planned).
+- [`asm.solve`](../ops/asm.solve.md) — Solve the joint angles of a closed linkage (planned).
+- [`asm.velocity`](../ops/asm.velocity.md) — Find a point's instantaneous velocity for one moving joint at home (planned).
+- [`asset.lod`](../ops/asset.lod.md) — Levels of detail of a surface: one decimated copy per triangle ratio, with its deviation.
+- [`asset.materials`](../ops/asset.materials.md) — Assign named materials to label groups (faces) of a surface.
+- [`asset.texture_bake`](../ops/asset.texture_bake.md) — Bake the colours of a source model into a texture on the target's UVs.
+- [`asset.uv_unwrap`](../ops/asset.uv_unwrap.md) — Unwrap a surface into UV islands with bounded stretch.
+- [`calc.bearing_life`](../ops/calc.bearing_life.md) — Estimate the basic L10 rating life of a rolling bearing (planned).
+- [`calc.fatigue`](../ops/calc.fatigue.md) — Estimate a fatigue safety factor from alternating and mean stresses (planned).
+- [`calc.pin`](../ops/calc.pin.md) — Estimate shear and bearing stress on a loaded pin (planned).
+- [`calc.weld`](../ops/calc.weld.md) — Calculate the throat and mean shear stress of a straight weld (planned).
+- [`cam.contour`](../ops/cam.contour.md) — Contour toolpath along the outline of a part, offset by the tool radius.
+- [`cam.drill`](../ops/cam.drill.md) — Drilling cycles for holes, one per hole; through holes drilled past the exit by the tip.
+- [`cam.face`](../ops/cam.face.md) — Facing toolpath over the top face of a part: parallel passes at a stepover.
+- [`cam.pocket`](../ops/cam.pocket.md) — Pocket toolpath clearing the region of one face down to a depth.
+- [`cam.post`](../ops/cam.post.md) — Post-process a CNC toolpath into G-code for a controller.
+- [`cam.read`](../ops/cam.read.md) — Read CNC G-code into a toolpath with lengths and machining time.
+- [`check.casting`](../ops/check.casting.md) — Metal casting check: hot spots (sections that solidify last), the thinnest wall, draft.
+- [`check.cnc5`](../ops/check.cnc5.md) — 5-axis milling access: surface no tool direction within tilt_max_deg reaches.
+- [`check.dmls`](../ops/check.dmls.md) — Metal powder-bed (DMLS/SLM) check: overhangs, unsupported down-skin, thin walls.
+- [`check.mjf`](../ops/check.mjf.md) — Multi Jet Fusion print check: trapped powder, the thinnest wall and escape holes.
+- [`check.thermoform`](../ops/check.thermoform.md) — Vacuum-forming check: areal draw ratio against the blank and the thinnest formed wall.
+- [`check.turning`](../ops/check.turning.md) — Lathe check: is it a solid of revolution about the axis, its stock diameter, undercuts.
+- [`check.weld`](../ops/check.weld.md) — Weld preparation check: root gaps of the listed welds and torch access.
+- [`cost.cnc`](../ops/cost.cnc.md) — Cost of a CNC job: setup plus machining time.
+- [`cost.fdm`](../ops/cost.fdm.md) — Cost of an FDM print: filament by mass plus printer time.
+- [`cost.sheet`](../ops/cost.sheet.md) — Cost of a sheet part: blank material by mass plus cut length.
+- [`design.optimize`](../ops/design.optimize.md) — Minimise an objective over several pipeline vars subject to constraints.
+- [`draw.auto_dims`](../ops/draw.auto_dims.md) — Dimension a drawing from the model's defining features (sizes, holes, positions).
+- [`draw.gdt`](../ops/draw.gdt.md) — Add geometric tolerance frames (ISO 1101) for named model faces to a drawing.
+- [`draw.pdf`](../ops/draw.pdf.md) — Write a drawing as a vector PDF.
+- [`draw.sheet`](../ops/draw.sheet.md) — Place a drawing on an ISO 216 sheet with a frame and a title block.
+- [`ecad.board_outline`](../ops/ecad.board_outline.md) — Board outline and holes of a KiCad or IDF board file as a sketch.
+- [`fe.buckling`](../ops/fe.buckling.md) — Linear buckling load factors of a fixed, loaded solid (planned).
+- [`fe.modal`](../ops/fe.modal.md) — Natural frequencies and mode shapes of a fixed solid (planned).
+- [`fe.positions`](../ops/fe.positions.md) — Static FE of an assembly part at each pose of a joint (planned).
+- [`fe.tet_static`](../ops/fe.tet_static.md) — Static stress and deflection on a tetrahedral mesh of the exact solid (planned).
+- [`fe.thermal`](../ops/fe.thermal.md) — Steady heat conduction with fixed face temperatures and heat fluxes (planned).
+- [`fit.gdt_stack`](../ops/fit.gdt_stack.md) — Combine dimensional and geometric tolerances in a linear stack (planned).
+- [`flatten.surface`](../ops/flatten.surface.md) — Flatten faces into a 2D pattern with the strain it needs.
+- [`frame.member`](../ops/frame.member.md) — A structural member swept along a path, with its mass and end cut angles.
+- [`gcode.thermal_history`](../ops/gcode.thermal_history.md) — Layer times and reheating of a printed toolpath (planned).
+- [`gen.cable_clip`](../ops/gen.cable_clip.md) — A snap-in clip that holds a round cable (planned).
+- [`gen.grid_bin`](../ops/gen.grid_bin.md) — A storage bin sized in grid units for a modular base plate (planned).
+- [`gen.hinge_box`](../ops/gen.hinge_box.md) — A print-in-place box whose lid turns on a print.pip_hinge (planned).
+- [`gen.knob`](../ops/gen.knob.md) — A knob for a round shaft, plain, knurled or fluted (planned).
+- [`io.ifc`](../ops/io.ifc.md) — Read an IFC building model: one assembly part per element, placed per storey.
+- [`io.usd`](../ops/io.usd.md) — Read a USD stage (usda, usdc, usdz): a surface, or an assembly of its prims.
+- [`measure.gdt`](../ops/measure.gdt.md) — Evaluate a GD&T feature control frame (flatness, parallelism, position) on a solid.
+- [`mesh.boolean_exact`](../ops/mesh.boolean_exact.md) — Union, cut or intersect meshes in exact rational arithmetic (planned).
+- [`mesh.retopology`](../ops/mesh.retopology.md) — Rebuild a mesh with even, feature-aligned triangles or quads of about edge_mm (planned).
+- [`mold.split`](../ops/mold.split.md) — Split a mould block into core and cavity around a part along the pull direction.
+- [`nest.rect`](../ops/nest.rect.md) — Nest parts by their bounding rectangles on sheets (guillotine or shelf packing).
+- [`nest.true_shape`](../ops/nest.true_shape.md) — Nest parts by their true outlines on sheets, trying several rotations.
+- [`opt.parameters`](../ops/opt.parameters.md) — Minimise an objective of a pipeline over its variables.
+- [`opt.topology`](../ops/opt.topology.md) — Topology optimisation of a design space under loads at a target volume ratio.
+- [`part.move_face`](../ops/part.move_face.md) — Move a planar face along its normal and let the neighbours follow (direct edit, planned).
+- [`part.surface_fill`](../ops/part.surface_fill.md) — Fill a closed boundary of edges with a smooth surface patch (planned).
+- [`part.thicken`](../ops/part.thicken.md) — Thicken a face or open shell into a solid of constant thickness (planned).
+- [`part.variable_fillet`](../ops/part.variable_fillet.md) — Round an edge with a radius that varies along it (planned).
+- [`print.split_for_bed`](../ops/print.split_for_bed.md) — Cut a model too large for the bed into pieces that fit, with glue joints (planned).
+- [`print.support_blocker`](../ops/print.support_blocker.md) — A slicer modifier zone where no support may be generated (planned).
+- [`route.pipe`](../ops/route.pipe.md) — A pipe along a polyline with circular bends at the corners.
+- [`scan.register`](../ops/scan.register.md) — Register a point cloud to a model with a rigid transform (initial alignment, then ICP).
+- [`sdf.from_mesh_blend`](../ops/sdf.from_mesh_blend.md) — Turn a closed mesh into a signed distance field and round its edges by blend_mm (planned).
+- [`sheet.form_tool`](../ops/sheet.form_tool.md) — Press a forming tool (dimple, louver, emboss) into a sheet face at positions (planned).
+- [`sheet.jog`](../ops/sheet.jog.md) — Offset a strip of a sheet by two opposite bends (a Z step) along a line (planned).
+- [`sheet.miter`](../ops/sheet.miter.md) — Cut the corner of a flange at an angle so neighbouring flanges meet (planned).
+- [`sketch.spline_fit`](../ops/sketch.spline_fit.md) — Fit a smooth spline through measured or digitised points, within a tolerance.
+- [`std.extrusion`](../ops/std.extrusion.md) — Extrude a standard profile and report section properties (planned).
+- [`std.gear_bevel`](../ops/std.gear_bevel.md) — Make one bevel gear for a specified shaft angle and mating gear (planned).
+- [`std.gear_helical`](../ops/std.gear_helical.md) — Make a helical gear from its normal module and helix angle (planned).
+- [`std.key`](../ops/std.key.md) — Select and model a parallel key for a shaft (planned).
+- [`std.oring_groove`](../ops/std.oring_groove.md) — Size an O-ring groove or calculate squeeze at a specified depth (planned).
+- [`std.pin`](../ops/std.pin.md) — Make a standard cylindrical locating pin (planned).
+- [`std.pulley`](../ops/std.pulley.md) — Make a synchronous belt pulley with a round bore (planned).
+- [`std.retaining_ring`](../ops/std.retaining_ring.md) — Make a retaining ring and return the shaft groove dimensions (planned).
+- [`std.sprocket`](../ops/std.sprocket.md) — Make a roller-chain sprocket from a chain designation (planned).
+- [`std.trapezoidal`](../ops/std.trapezoidal.md) — Make a metric trapezoidal external thread (planned).
+- [`std.unc`](../ops/std.unc.md) — Make a Unified National Coarse thread and report the dimensions in mm (planned).
+- [`std.worm`](../ops/std.worm.md) — Calculate the lead and reduction ratio of a worm and wheel (planned).
+- [`view.heatmap`](../ops/view.heatmap.md) — Picture per-point values over a model as text shades (thickness, deviation).

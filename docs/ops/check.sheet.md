@@ -1,0 +1,114 @@
+# check.sheet
+
+Check sheet bends, straight legs, hole spacing and unrelieved fold ends.
+
+**Beta** · version 1.0.0
+
+Requires `brep`.
+
+Accepted model kinds include brep.
+Read the measurements and findings in the result.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `BrepIn` | required | reference sheet from sheet.base, sheet.flange or sheet.from_solid. |
+| `sheet` | `ProfileRef \| None` | `null` | sheet profile with shop limits. Defaults use model thickness and measured radii. |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `thickness_mm` | mm | scalar | sheet thickness |
+| `bends` | count | scalar | cylindrical bend faces |
+| `min_bend_radius_mm` | mm | scalar | smallest inside radius |
+| `min_flange_mm` | mm | scalar | shortest straight leg from a bend tangent |
+| `min_hole_to_bend_mm` | mm | scalar | opening to bend tangent |
+| `min_hole_to_edge_mm` | mm | scalar | opening to outer free edge |
+| `min_hole_d_mm` | mm | scalar | smallest circular hole |
+| `missing_reliefs` | count | scalar | fold ends in material without relief |
+
+[Diagnostics](../errors.md) include `E_KERNEL_MISMATCH`, `E_PROFILE_INVALID`, `E_GEOM_OP_FAILED`, `SHEET_BEND_RADIUS`, `SHEET_SHORT_FLANGE`, `SHEET_HOLE_BEND`, `SHEET_HOLE_EDGE`, `SHEET_SMALL_HOLE`, `SHEET_RELIEF`.
+
+## Example 1
+
+Pass this object to the MCP tool `cad_call`. For `cadforai check.sheet --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "check.sheet",
+  "params": {
+    "model": "fixture:part_sheet_l"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 1e-06
+  },
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "sheet.missing_reliefs",
+        "pass",
+        0,
+        0,
+        0
+      ],
+      [
+        "sheet.min_bend_radius_mm",
+        "pass",
+        2,
+        2,
+        0
+      ],
+      [
+        "sheet.min_flange_mm",
+        "pass",
+        16,
+        8,
+        8
+      ]
+    ]
+  },
+  "data": {
+    "bends": 1,
+    "min_bend_radius_mm": 2,
+    "min_flange_mm": 16,
+    "min_hole_d_mm": null,
+    "min_hole_to_bend_mm": null,
+    "min_hole_to_edge_mm": null,
+    "missing_reliefs": 0,
+    "thickness_mm": 2
+  },
+  "method": "exact_brep",
+  "ok": true,
+  "op": "check.sheet@1.0.0",
+  "summary": "2 mm sheet, bends 1, missing reliefs 0, failed limits 0",
+  "verdict": "pass"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `bends` | 1 | 0 |
+| `min_bend_radius_mm` | 2 | 1e-06 |
+
+## Verification
+
+- [`tests/ops/check/test_sheet.py::test_bracket`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sheet.py)
+- [`tests/ops/check/test_sheet.py::test_hole_to_bend`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sheet.py)
+
+[Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.sheet --format json`

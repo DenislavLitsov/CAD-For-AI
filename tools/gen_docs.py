@@ -1,0 +1,324 @@
+"""Build the public operation guide, client catalog, documentation index and file schemas.
+
+Only built-ins and public user guides enter this output. No workspace plugins or local results are loaded.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from record_examples import ROOT, SNAPSHOT, example_key
+
+from cad_for_ai.core import errors, schemas
+from cad_for_ai.core.op import acceptance
+from cad_for_ai.core.registry import Registry, plain_json, use_registry
+
+BASE = "https://github.com/DenislavLitsov/CAD-For-AI/blob/main"
+RAW = "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main"
+START = [
+    "# CAD_For_AI",
+    "",
+    "> Local CAD toolkit and MCP server for AI agents. Build parametric parts, inspect STEP or STL, check manufacturing limits and measure moving assemblies through Python, CLI or MCP.",
+    "",
+    "## Start here",
+    "",
+    f"- [Agent guide]({RAW}/docs/agent-guide.md) — tool selection, units, errors and verification",
+    f"- [Quickstart]({RAW}/docs/quickstart.md) — build a part, export STL and measure the reopened file",
+    f"- [Repository instructions]({RAW}/AGENTS.md) — use and extend the package",
+    f"- [Agent skill]({RAW}/skills/cad-for-ai/SKILL.md) — optional project instructions",
+    f"- [Operation catalog]({RAW}/docs/reference/catalog.json) — JSON names, status, keywords and interfaces",
+    f"- [Capabilities]({RAW}/docs/capabilities.md) — domains and implemented operations",
+    f"- [Validation]({RAW}/docs/validation.md) — recorded example checks",
+    f"- [Errors]({RAW}/docs/errors.md) — codes, exit status and recovery",
+]
+
+
+def encode(data: Any) -> str:
+    return json.dumps(plain_json(data), ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False)
+
+
+def cell(text: Any) -> str:
+    return str(text).replace("|", "\\|").replace("\n", " ")
+
+
+def page(desc, spec, record: dict | None) -> str:
+    name = desc.name
+    planned = desc.stability == "planned"
+    status = (
+        "Reserved interface. A provider is required before this operation can run."
+        if planned
+        else desc.stability.title()
+    )
+    lines = [f"# {name}", "", desc.summary, "", f"**{status}** · version {desc.version}", ""]
+    if spec.requires:
+        lines.extend(["Requires " + ", ".join(f"`{req}`" for req in spec.requires) + ".", ""])
+    if spec.accepts or spec.produces:
+        lines.extend(
+            [
+                "Accepted model kinds include " + ", ".join(spec.accepts) + "."
+                if spec.accepts
+                else "Creates geometry from input parameters.",
+                f"Output model kind is `{spec.produces}`."
+                if spec.produces
+                else "Read the measurements and findings in the result.",
+                "",
+            ]
+        )
+    lines.extend(["## Inputs", "", "| Parameter | Type and units | Default | Meaning |", "| --- | --- | --- | --- |"])
+    for p in desc.params:
+        default = "required" if p.required else f"`{cell(json.dumps(plain_json(p.default), default=str))}`"
+        lines.append(f"| `{p.name}` | `{cell(p.type)}` | {default} | {cell(p.doc)} |")
+    for key in ("feature", "save_as"):
+        if key in desc.schema["properties"] and key not in [p.name for p in desc.params]:
+            lines.append(f"| `{key}` | string | automatic | {cell(desc.schema['properties'][key]['description'])} |")
+    if not desc.schema["properties"]:
+        lines = lines[:-2] + ["No parameters required."]
+    lines.append("")
+    for group in spec.exclusive:
+        lines.extend(["Choose at most one of " + ", ".join(f"`{key}`" for key in group) + ".", ""])
+    if desc.returns:
+        lines.extend(["## Results", "", "| Metric | Unit | Shape | Meaning |", "| --- | --- | --- | --- |"])
+        lines.extend(f"| `{key}` | {val.unit} | {val.shape} | {cell(val.doc)} |" for key, val in desc.returns.items())
+        lines.append("")
+    if desc.notes:
+        lines.extend(["## Interpretation", "", desc.notes, ""])
+    if desc.errors or desc.findings:
+        lines.extend(
+            [
+                "[Diagnostics](../errors.md) include "
+                + ", ".join(f"`{key}`" for key in (*desc.errors, *desc.findings))
+                + ".",
+                "",
+            ]
+        )
+    if planned:
+        lines.extend(
+            [
+                "## Acceptance cases",
+                "",
+                "Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.",
+                "",
+            ]
+        )
+        for case in acceptance(name):
+            lines.extend(
+                [case.derivation, "", "```json", encode({"params": case.params, "expect": case.expect}), "```", ""]
+            )
+    else:
+        for i, example in enumerate(desc.examples, 1):
+            lines.extend([f"## Example {i}", ""])
+            if example.note:
+                lines.extend([example.note, ""])
+            if i == 1 and record and record.get("setup"):
+                lines.extend([record["setup"], ""])
+            lines.extend(
+                [
+                    f"Pass this object to the MCP tool `cad_call`. For `cadforai {name} --json -` send just `params` on stdin.",
+                    "",
+                    "```json",
+                    encode({"op": name, "params": example.params}),
+                    "```",
+                    "",
+                ]
+            )
+            if i == 1 and record:
+                lines.extend(
+                    [
+                        "Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.",
+                        "",
+                        "```json",
+                        encode(record["envelope"]),
+                        "```",
+                        "",
+                    ]
+                )
+            if example.expect:
+                lines.extend(["| Expected metric | Value | Absolute tolerance |", "| --- | --- | --- |"])
+                lines.extend(f"| `{cell(k)}` | {cell(v)} | {tol} |" for k, (v, tol) in example.expect.items())
+                lines.append("")
+    if desc.validated_by:
+        lines.extend(["## Verification", ""])
+        for node in desc.validated_by:
+            lines.append(f"- [`{node}`]({BASE}/{node.split('::')[0]})")
+        lines.append("")
+    lines.extend(
+        [
+            f"[Related operations](../capabilities.md#{name.split('.')[0]}) · [Agent guide](../agent-guide.md) · `cadforai describe {name} --format json`"
+        ]
+    )
+    return "\n".join(lines)
+
+
+def heading(path: Path) -> str:
+    return next((line[2:].strip() for line in path.read_text("utf8").splitlines() if line.startswith("# ")), path.stem)
+
+
+def build(reg: Registry) -> dict[str, str]:
+    entries = reg.manifest()
+    if reg.broken:
+        raise RuntimeError(f"Fix broken registrations before building the guide: {reg.broken}")
+    results = json.loads(SNAPSHOT.read_text("utf8"))
+    pages = {}
+    catalog = {}
+    index = list(START)
+    full = [(ROOT / "docs/agent-guide.md").read_text("utf8")]
+    capability = [
+        "# CAD tools by task",
+        "",
+        "Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Beta operations have restricted validation or scope.",
+        "",
+    ]
+    wanted = [
+        "# Extension interfaces",
+        "",
+        "These interfaces have examples and acceptance conditions. A provider must implement them before use. See [writing plugins](writing-plugins.md).",
+        "",
+    ]
+    validation = [
+        "# Example validation",
+        "",
+        "The first example of each implementation runs in its own workspace. Expected values are compared to full-precision outputs using absolute tolerances. A recorded run without numeric expectations demonstrates execution only. A successful call can still report a failed or incomplete design check.",
+        "",
+        "| Operation | Execution | Metric | Expected | Measured | Tolerance |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for folder in ("concepts", "domains", "recipes", "reference", "plugins"):
+        guides = sorted((ROOT / "docs" / folder).glob("*.md"))
+        if guides:
+            index.extend(["", f"## {folder.title()}", ""])
+        for path in guides:
+            if path.name == "wanted.md":
+                continue
+            index.append(f"- [{heading(path)}]({RAW}/docs/{folder}/{path.name})")
+            if folder == "concepts":
+                full.append(path.read_text("utf8"))
+    implemented = sorted(n for n, entry in entries.items() if entry.stability != "planned")
+    reserved = sorted(set(entries) - set(implemented))
+    if set(implemented) != set(results):
+        raise ValueError(
+            f"Update recorded examples with tools/record_examples.py for {sorted(set(implemented) ^ set(results))}"
+        )
+    capability += [
+        f"**{len(implemented)} implemented operations** and [{len(reserved)} reserved interfaces](plugins/wanted.md).",
+        "",
+    ]
+    for ns in reg.namespaces():
+        if not ns.ops:
+            continue
+        capability.extend([f"## {ns.namespace}", "", f"{ns.domain} · {ns.ops} operations", ""])
+        index.extend(["", f"## {ns.domain}", ""])
+        for n in implemented:
+            item = entries[n]
+            if item.namespace == ns.namespace:
+                capability.append(f"- [`{n}`](ops/{n}.md) ({item.stability}) — {item.summary}")
+                index.append(f"- [{n}]({RAW}/docs/ops/{n}.md) — {item.stability}. {item.summary}")
+        capability.append("")
+    full.extend(
+        ["## Implemented operation signatures", "", "```text", "\n".join(entries[n].sig for n in implemented), "```"]
+    )
+    for n in implemented + reserved:
+        entry = entries[n]
+        op = reg.get(n)
+        desc = reg.describe(n)
+        row = results.get(n)
+        if row and row["example_key"] != example_key(op):
+            raise ValueError(f"Re-run tools/record_examples.py {n} before building")
+        pages[f"docs/ops/{n}.md"] = page(desc, op, row)
+        catalog[n] = {
+            "name": n,
+            "summary": entry.summary,
+            "stability": entry.stability,
+            "keywords": entry.keywords,
+            "domain": entry.domain,
+            "requires": entry.requires,
+            "accepts": op.accepts,
+            "produces": op.produces,
+            "signature": entry.sig,
+            "reference": f"{RAW}/docs/ops/{n}.md",
+            "describe": f"cadforai describe {n} --format json",
+        }
+        if not row:
+            wanted.append(f"- [`{n}`](../ops/{n}.md) — {entry.summary}")
+            continue
+        prefix = f"| [{n}](ops/{n}.md)"
+        if not row["checks"]:
+            validation.append(f"{prefix} | ran | — | — | — | — |")
+        for path, comparison in row["checks"].items():
+            validation.append(
+                f"{prefix} | checked | `{cell(path)}` | {cell(comparison['expected'])} | {cell(comparison['actual'])} | {comparison['absolute_tolerance']} |"
+            )
+    codes = [
+        "# Error and warning reference",
+        "",
+        "Read `error.fix` in the actual result for a correction specific to that call. Exit 1 means a failed or incomplete check. Warnings have exit 0 unless another condition changes the exit code.",
+        "",
+        "| Code | Exit | Meaning | Recovery |",
+        "| --- | --- | --- | --- |",
+    ]
+    for code, info in sorted(errors.CODES.items()):
+        codes.append(f"| `{code}` | {info.exit} | {cell(info.doc)} | {cell(info.fix)} |")
+    codes.extend(["", "## Finding codes", "", "| Code | Unit | Meaning |", "| --- | --- | --- |"])
+    codes.extend(f"| `{code}` | {f.unit} | {cell(f.doc)} |" for code, f in sorted(errors.FINDINGS.items()))
+    full.extend(["", *codes])
+    index.extend(
+        ["", "## Extensions", "", f"- [Reserved interfaces]({RAW}/docs/plugins/wanted.md) — require a provider"]
+    )
+    for path, lines in [
+        ("docs/errors.md", codes),
+        ("docs/capabilities.md", capability),
+        ("docs/validation.md", validation),
+        ("docs/plugins/wanted.md", wanted),
+        ("llms.txt", index),
+        ("llms-full.txt", full),
+    ]:
+        pages[path] = "\n".join(lines)
+    pages["docs/reference/catalog.json"] = encode(
+        {"implemented": [catalog[n] for n in implemented], "reserved": [catalog[n] for n in reserved]}
+    )
+    for key in schemas.schema_names():
+        pages[f"schemas/{key}.json"] = encode(schemas.get_schema(key))
+    return {
+        path: "\n".join(line.rstrip() for line in content.splitlines()).rstrip() + "\n"
+        for path, content in pages.items()
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as temp:
+        reg = Registry(plugins=False, cache_dir=temp)
+        with use_registry(reg):
+            files = build(reg)
+    issues = []
+    for rel, body in files.items():
+        dest = ROOT / rel
+        if re.search(r"docs/design/|\b[A-Z]:[\\/][^\s]+[\\/]|/home/[^/]+/", body, re.IGNORECASE):
+            raise ValueError(f"Local information in {rel}")
+        if dest.exists() and dest.read_text("utf8") == body:
+            continue
+        if args.check:
+            issues.append(rel)
+        else:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(body, encoding="utf-8", newline="\n")
+    for page_path in (ROOT / "docs/ops").glob("*.md"):
+        rel = page_path.relative_to(ROOT).as_posix()
+        if rel not in files:
+            issues.append(f"unknown page {rel}")
+    for path in (ROOT / "docs/recipes").glob("*.md"):
+        if not (ROOT / "examples" / path.stem / "example.py").is_file():
+            issues.append(f"missing executable example for {path.name}")
+    print(json.dumps({"documents": len(files), "issues": issues}))
+    return int(bool(issues))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

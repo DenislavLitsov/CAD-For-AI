@@ -1,0 +1,266 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "3D printer: process fdm|sla|sls|mjf|dmls, build volume, layers, lines, walls, infill, rules, fits",
+  "properties": {
+    "bed_mm": {
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 3,
+      "minItems": 3,
+      "type": "array",
+      "x-unit": "mm"
+    },
+    "bottom_layers": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "bridge_max_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "elephant_foot_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "filament_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "first_layer_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "fit": {
+      "properties": {
+        "pip_bridge_mm": {
+          "type": "number",
+          "x-unit": "mm"
+        },
+        "pip_face_mm": {
+          "type": "number",
+          "x-unit": "mm"
+        },
+        "pip_radial_mm": {
+          "type": "number",
+          "x-unit": "mm"
+        },
+        "press_mm": {
+          "type": "number",
+          "x-unit": "mm"
+        },
+        "running_mm": {
+          "type": "number",
+          "x-unit": "mm"
+        },
+        "sliding_mm": {
+          "type": "number",
+          "x-unit": "mm"
+        },
+        "snap_mm": {
+          "type": "number",
+          "x-unit": "mm"
+        }
+      },
+      "type": "object"
+    },
+    "id": {
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.\\-]*$",
+      "type": "string"
+    },
+    "infill": {
+      "properties": {
+        "density_ratio": {
+          "type": "number",
+          "x-unit": "ratio"
+        },
+        "pattern": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "inherits": {
+      "anyOf": [
+        {
+          "pattern": "^([a-z][a-z0-9_]*:)?[A-Za-z0-9_][A-Za-z0-9_.\\-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "kind": {
+      "enum": [
+        "printer"
+      ],
+      "type": "string"
+    },
+    "layer_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "line_width_mm": {
+      "properties": {
+        "inner": {
+          "type": "number",
+          "x-unit": "mm"
+        },
+        "outer": {
+          "type": "number",
+          "x-unit": "mm"
+        },
+        "solid": {
+          "type": "number",
+          "x-unit": "mm"
+        }
+      },
+      "type": "object"
+    },
+    "min_clearance_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "min_drain_hole_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "min_escape_hole_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "min_hole_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "min_wall_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "notes": {
+      "type": "string"
+    },
+    "nozzle_mm": {
+      "type": "number",
+      "x-unit": "mm"
+    },
+    "overhang_deg": {
+      "type": "number",
+      "x-unit": "deg"
+    },
+    "pixel_um": {
+      "type": "number",
+      "x-unit": "um"
+    },
+    "process": {
+      "enum": [
+        "fdm",
+        "sla",
+        "sls",
+        "mjf",
+        "dmls"
+      ],
+      "type": "string"
+    },
+    "source": {
+      "type": "string"
+    },
+    "top_layers": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "walls": {
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "title": "CAD_For_AI printer profile",
+  "type": "object",
+  "x-process-keys": {
+    "default": "fdm",
+    "key": "process",
+    "keys": {
+      "dmls": [
+        "bed_mm",
+        "layer_mm",
+        "min_wall_mm",
+        "min_escape_hole_mm",
+        "overhang_deg",
+        "fit.sliding_mm",
+        "fit.running_mm",
+        "fit.press_mm",
+        "fit.snap_mm",
+        "fit.pip_radial_mm",
+        "fit.pip_face_mm",
+        "fit.pip_bridge_mm"
+      ],
+      "fdm": [
+        "bed_mm",
+        "nozzle_mm",
+        "filament_mm",
+        "layer_mm",
+        "first_layer_mm",
+        "line_width_mm.outer",
+        "line_width_mm.inner",
+        "line_width_mm.solid",
+        "walls",
+        "top_layers",
+        "bottom_layers",
+        "infill.density_ratio",
+        "infill.pattern",
+        "overhang_deg",
+        "min_wall_mm",
+        "fit.sliding_mm",
+        "fit.running_mm",
+        "fit.press_mm",
+        "fit.snap_mm",
+        "fit.pip_radial_mm",
+        "fit.pip_face_mm",
+        "fit.pip_bridge_mm"
+      ],
+      "mjf": [
+        "bed_mm",
+        "layer_mm",
+        "min_wall_mm",
+        "min_escape_hole_mm",
+        "min_clearance_mm",
+        "fit.sliding_mm",
+        "fit.running_mm",
+        "fit.press_mm",
+        "fit.snap_mm",
+        "fit.pip_radial_mm",
+        "fit.pip_face_mm",
+        "fit.pip_bridge_mm"
+      ],
+      "sla": [
+        "bed_mm",
+        "layer_mm",
+        "min_wall_mm",
+        "min_drain_hole_mm",
+        "fit.sliding_mm",
+        "fit.running_mm",
+        "fit.press_mm",
+        "fit.snap_mm",
+        "fit.pip_radial_mm",
+        "fit.pip_face_mm",
+        "fit.pip_bridge_mm"
+      ],
+      "sls": [
+        "bed_mm",
+        "layer_mm",
+        "min_wall_mm",
+        "min_escape_hole_mm",
+        "min_clearance_mm",
+        "fit.sliding_mm",
+        "fit.running_mm",
+        "fit.press_mm",
+        "fit.snap_mm",
+        "fit.pip_radial_mm",
+        "fit.pip_face_mm",
+        "fit.pip_bridge_mm"
+      ]
+    }
+  }
+}

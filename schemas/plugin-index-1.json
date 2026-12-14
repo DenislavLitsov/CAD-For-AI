@@ -1,0 +1,88 @@
+{
+  "$id": "https://cad-for-ai.dev/schemas/plugin-index-1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "cadforai": {
+      "enum": [
+        1
+      ],
+      "type": "integer"
+    },
+    "plugins": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "core": {
+            "type": "string"
+          },
+          "domains": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "implements": {
+            "items": {
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,2}$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "kit": {
+            "enum": [
+              "pass",
+              "fail",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
+          "namespace": {
+            "pattern": "^x\\.[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
+          "ops": {
+            "items": {
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,2}$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pypi": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+            "type": "string"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "pypi",
+          "namespace",
+          "ops"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "source": {
+      "type": "string"
+    },
+    "updated": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "cadforai",
+    "plugins"
+  ],
+  "title": "CAD_For_AI plugin index",
+  "type": "object"
+}

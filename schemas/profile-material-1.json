@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "material: density, elastic constants, strengths, thermal data, FDM factors and the spread of the values",
+  "properties": {
+    "alpha_per_c": {
+      "type": "number",
+      "x-unit": "per_c"
+    },
+    "conductivity_w_per_m_k": {
+      "type": "number",
+      "x-unit": "w_per_m_k"
+    },
+    "density_g_cm3": {
+      "type": "number",
+      "x-unit": "g_cm3"
+    },
+    "e_mpa": {
+      "type": "number",
+      "x-unit": "mpa"
+    },
+    "elongation_pct": {
+      "type": "number",
+      "x-unit": "pct"
+    },
+    "fdm": {
+      "properties": {
+        "bed_degc": {
+          "type": "number",
+          "x-unit": "degc"
+        },
+        "bond_strength_ratio": {
+          "type": "number",
+          "x-unit": "ratio"
+        },
+        "e_across_ratio": {
+          "type": "number",
+          "x-unit": "ratio"
+        },
+        "e_z_ratio": {
+          "type": "number",
+          "x-unit": "ratio"
+        },
+        "nozzle_degc": {
+          "type": "number",
+          "x-unit": "degc"
+        }
+      },
+      "type": "object"
+    },
+    "g_mpa": {
+      "type": "number",
+      "x-unit": "mpa"
+    },
+    "id": {
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.\\-]*$",
+      "type": "string"
+    },
+    "inherits": {
+      "anyOf": [
+        {
+          "pattern": "^([a-z][a-z0-9_]*:)?[A-Za-z0-9_][A-Za-z0-9_.\\-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "kind": {
+      "enum": [
+        "material"
+      ],
+      "type": "string"
+    },
+    "max_service_degc": {
+      "type": "number",
+      "x-unit": "degc"
+    },
+    "notes": {
+      "type": "string"
+    },
+    "poisson_ratio": {
+      "type": "number",
+      "x-unit": "ratio"
+    },
+    "shrink_pct": {
+      "type": "number",
+      "x-unit": "pct"
+    },
+    "source": {
+      "type": "string"
+    },
+    "uncertainty_ratio": {
+      "type": "number",
+      "x-unit": "ratio"
+    },
+    "uts_mpa": {
+      "type": "number",
+      "x-unit": "mpa"
+    },
+    "yield_mpa": {
+      "type": "number",
+      "x-unit": "mpa"
+    }
+  },
+  "required": [
+    "density_g_cm3"
+  ],
+  "title": "CAD_For_AI material profile",
+  "type": "object"
+}
