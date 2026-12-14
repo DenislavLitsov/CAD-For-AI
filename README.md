@@ -10,12 +10,24 @@ viewer, for the humans who watch their AI work, is planned.
 - Docs for AI readers: [docs/domains](docs/domains) (what each part of the toolkit does) and
   [docs/plugins](docs/plugins) (how to extend it).
 
+## Bring your own AI
+
+CAD_For_AI has no AI inside. It is a toolbox that any AI can use: connect it to the AI app you already have
+(Claude Desktop or Claude Code, ChatGPT and Codex, GitHub Copilot in VS Code, Grok Build (formerly Cursor), Gemini
+CLI, or a local model in LM Studio) through MCP, or call it from the command line or from Python. Your AI does the
+thinking; the tools do the exact geometry and return numbers your AI can check. Your files stay on your computer, and
+you need no account or subscription from us.
+
+The tools are built so that an AI uses them right the first time: clear names and units, errors that say what to
+change, and results as numbers with their accuracy. How well a design goes still depends on the AI you bring.
+
 ## What exists today
 
 - The core: one registry of ops, served to Python, the `cadforai` command line, pipelines and an MCP server.
-- Built and tested: sketches, meshes, basic measurements, pipelines, plugins and the agent/MCP layer.
-- In progress: file exchange, B-rep parts, manufacturing checks, advanced measurements, slicing, G-code, printing,
-  mechanisms, standard parts and FE.
+- Built and tested: file exchange (STL, 3MF, STEP, DXF, SVG and more), 2D sketches, exact B-rep parts and sheet
+  metal, meshes, measurements, manufacturing checks (3D printing, CNC, moulding), slicer adapters, G-code analysis,
+  strength analysis (FE), print-in-place joints and print preparation, pipelines, plugins and the agent/MCP layer.
+- Not built yet: mechanisms and assemblies, standard parts and fits, and the live 3D viewer.
 
 ## Try it from a clone
 
