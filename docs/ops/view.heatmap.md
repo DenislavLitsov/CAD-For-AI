@@ -56,4 +56,4 @@ measure.thickness method=sphere (largest inscribed sphere through each point) of
 }
 ```
 
-[Related operations](../capabilities.md#view) · [Agent guide](../agent-guide.md) · `cadforai describe view.heatmap --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe view.heatmap --format json`

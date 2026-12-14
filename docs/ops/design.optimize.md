@@ -53,4 +53,4 @@ square section mass ~ h^2; F L^3 / (3 E h^4/12) = 2 with L100, E2000, F10 -> h^4
 }
 ```
 
-[Related operations](../capabilities.md#design) · [Agent guide](../agent-guide.md) · `cadforai describe design.optimize --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe design.optimize --format json`

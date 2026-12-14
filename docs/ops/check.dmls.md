@@ -48,4 +48,4 @@ a 45 deg chamfer under a 45 deg rule: exact layer offsets, as check.fdm, give ov
 }
 ```
 
-[Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.dmls --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe check.dmls --format json`

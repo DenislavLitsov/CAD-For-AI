@@ -63,4 +63,4 @@ Each case gives input parameters and expected values with relative tolerances. A
 }
 ```
 
-[Related operations](../capabilities.md#cost) · [Agent guide](../agent-guide.md) · `cadforai describe cost.fdm --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe cost.fdm --format json`

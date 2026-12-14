@@ -53,4 +53,4 @@ a 2 h job at 60 per h plus 10 setup: 2 x 60 + 10 = 130
 }
 ```
 
-[Related operations](../capabilities.md#cost) · [Agent guide](../agent-guide.md) · `cadforai describe cost.cnc --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe cost.cnc --format json`

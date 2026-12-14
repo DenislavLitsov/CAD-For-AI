@@ -62,4 +62,4 @@ outer = inner + 2 wall; the hinge's clearance intent is print.pip_hinge's guaran
 }
 ```
 
-[Related operations](../capabilities.md#gen) · [Agent guide](../agent-guide.md) · `cadforai describe gen.hinge_box --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe gen.hinge_box --format json`

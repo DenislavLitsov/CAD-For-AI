@@ -46,4 +46,4 @@ ball bearing life = (10000/2000)^3 million revolutions, divided by 60 x 1000 rev
 }
 ```
 
-[Related operations](../capabilities.md#calc) · [Agent guide](../agent-guide.md) · `cadforai describe calc.bearing_life --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe calc.bearing_life --format json`

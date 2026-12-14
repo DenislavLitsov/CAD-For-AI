@@ -48,4 +48,4 @@ a T-slot fails 3-axis access from -z (320 mm2); with 90 deg tilts side access re
 }
 ```
 
-[Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.cnc5 --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe check.cnc5 --format json`

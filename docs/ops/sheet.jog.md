@@ -54,4 +54,4 @@ a jog bends material that is already there, so the developed length of the blank
 }
 ```
 
-[Related operations](../capabilities.md#sheet) · [Agent guide](../agent-guide.md) · `cadforai describe sheet.jog --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe sheet.jog --format json`

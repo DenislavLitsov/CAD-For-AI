@@ -49,4 +49,4 @@ DIN 471 row for a nominal shaft diameter of 10 mm
 }
 ```
 
-[Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.retaining_ring --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe std.retaining_ring --format json`

@@ -58,4 +58,4 @@ a 20 x 20 x 5 pocket cut with a d6 tool leaves r3 corners: (400 - 4 x 9 (1 - pi/
 }
 ```
 
-[Related operations](../capabilities.md#cam) · [Agent guide](../agent-guide.md) · `cadforai describe cam.pocket --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe cam.pocket --format json`

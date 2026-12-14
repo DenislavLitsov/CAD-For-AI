@@ -56,4 +56,4 @@ Each case gives input parameters and expected values with relative tolerances. A
 }
 ```
 
-[Related operations](../capabilities.md#mesh) · [Agent guide](../agent-guide.md) · `cadforai describe mesh.retopology --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe mesh.retopology --format json`

@@ -57,4 +57,4 @@ footprint = n x grid - clearance: 2 x 42 - 0.5 = 83.5 and 1 x 42 - 0.5 = 41.5
 }
 ```
 
-[Related operations](../capabilities.md#gen) · [Agent guide](../agent-guide.md) · `cadforai describe gen.grid_bin --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe gen.grid_bin --format json`

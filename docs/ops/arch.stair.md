@@ -57,4 +57,4 @@ ceil(2800 / 180) = 16 risers of 2800 / 16 = 175 mm
 }
 ```
 
-[Related operations](../capabilities.md#arch) · [Agent guide](../agent-guide.md) · `cadforai describe arch.stair --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe arch.stair --format json`

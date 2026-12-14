@@ -75,4 +75,4 @@ an L route 100 + 100 with one 90 deg bend of r20: 200 - 2 x 20 + pi x 20 / 2
 }
 ```
 
-[Related operations](../capabilities.md#route) · [Agent guide](../agent-guide.md) · `cadforai describe route.pipe --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe route.pipe --format json`

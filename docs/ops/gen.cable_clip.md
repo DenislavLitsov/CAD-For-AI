@@ -50,4 +50,4 @@ inner diameter = cable d + 2 clearance = 6 + 2 x 0.2 = 6.400
 }
 ```
 
-[Related operations](../capabilities.md#gen) · [Agent guide](../agent-guide.md) · `cadforai describe gen.cable_clip --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe gen.cable_clip --format json`

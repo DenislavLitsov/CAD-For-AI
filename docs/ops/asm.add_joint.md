@@ -56,4 +56,4 @@ a ball joint fixes the common point and leaves three independent rotations
 }
 ```
 
-[Related operations](../capabilities.md#asm) · [Agent guide](../agent-guide.md) · `cadforai describe asm.add_joint --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe asm.add_joint --format json`

@@ -46,4 +46,4 @@ a 20 x 30 planar face thickened by 2: 20 x 30 x 2 = 1200
 }
 ```
 
-[Related operations](../capabilities.md#part) · [Agent guide](../agent-guide.md) · `cadforai describe part.thicken --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe part.thicken --format json`

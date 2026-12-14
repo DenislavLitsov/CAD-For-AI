@@ -44,4 +44,4 @@ Goodman with proportional loading gives 1/n = 100/200 + 100/400 = 3/4
 }
 ```
 
-[Related operations](../capabilities.md#calc) · [Agent guide](../agent-guide.md) · `cadforai describe calc.fatigue --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe calc.fatigue --format json`

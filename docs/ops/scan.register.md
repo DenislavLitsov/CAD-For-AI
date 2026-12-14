@@ -45,4 +45,4 @@ the cloud is the box surface moved rigidly by (1, 2, 3) mm and 5 deg about z: ex
 }
 ```
 
-[Related operations](../capabilities.md#scan) · [Agent guide](../agent-guide.md) · `cadforai describe scan.register --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe scan.register --format json`

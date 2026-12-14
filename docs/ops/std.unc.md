@@ -49,4 +49,4 @@ one inch = 25.4 mm, diameter = 25.4 / 4 and pitch = 25.4 / 20
 }
 ```
 
-[Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.unc --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe std.unc --format json`

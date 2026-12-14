@@ -58,4 +58,4 @@ a T-joint with a 1.5 mm root gap: measured gap 1.500 > the 1.0 mm rule (verdict 
 }
 ```
 
-[Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.weld --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe check.weld --format json`

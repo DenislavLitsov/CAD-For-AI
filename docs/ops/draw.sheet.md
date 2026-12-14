@@ -50,4 +50,4 @@ ISO 216: A3 is 420 x 297 mm, landscape, whatever the drawing
 }
 ```
 
-[Related operations](../capabilities.md#draw) · [Agent guide](../agent-guide.md) · `cadforai describe draw.sheet --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe draw.sheet --format json`

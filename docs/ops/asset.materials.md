@@ -54,4 +54,4 @@ one material on the label group cube.top: a cube face is 2 triangles
 }
 ```
 
-[Related operations](../capabilities.md#asset) · [Agent guide](../agent-guide.md) · `cadforai describe asset.materials --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe asset.materials --format json`

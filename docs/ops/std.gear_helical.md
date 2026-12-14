@@ -50,4 +50,4 @@ normal module times tooth count divided by cos(beta) = 40 / cos(20 deg) mm
 }
 ```
 
-[Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.gear_helical --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe std.gear_helical --format json`

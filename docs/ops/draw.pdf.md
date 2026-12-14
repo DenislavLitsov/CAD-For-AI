@@ -50,4 +50,4 @@ an A4 drawing is 1 page of 210 x 297 mm: a MediaBox of 595.28 x 841.89 pt at 72/
 }
 ```
 
-[Related operations](../capabilities.md#draw) · [Agent guide](../agent-guide.md) · `cadforai describe draw.pdf --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe draw.pdf --format json`

@@ -53,4 +53,4 @@ volume conserved: 400 x 40 x 10; 400 mm over a 220 (or 250) mm bed -> ceil(400 /
 }
 ```
 
-[Related operations](../capabilities.md#print) · [Agent guide](../agent-guide.md) · `cadforai describe print.split_for_bed --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe print.split_for_bed --format json`

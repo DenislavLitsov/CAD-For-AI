@@ -4,14 +4,27 @@
 
 ## Start here
 
+- [Documentation overview](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/index.md) — task map and local documentation build
 - [Agent guide](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/agent-guide.md) — tool selection, units, errors and verification
 - [Quickstart](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/quickstart.md) — build a part, export STL and measure the reopened file
+- [Interactive viewer](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/viewer.md) — view geometry and work with an agent
+- [Connect an AI client](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/connect.md) — generate MCP settings and verify local activity
 - [Repository instructions](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/AGENTS.md) — use and extend the package
 - [Agent skill](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/skills/cad-for-ai/SKILL.md) — optional project instructions
 - [Operation catalog](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/reference/catalog.json) — JSON names, status, keywords and interfaces
+- [Offline topics](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/reference/topics.json) — CLI and MCP topic names mapped to Markdown files
 - [Capabilities](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/capabilities.md) — domains and implemented operations
 - [Validation](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/validation.md) — recorded example checks
+- [Agent benchmark](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/benchmark.md) — measured responses and reproducible workflows
 - [Errors](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/errors.md) — codes, exit status and recovery
+
+## Concepts
+
+- [Select a model, part or feature by name](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/concepts/model-references.md)
+- [Turn measurements into repeatable requirements](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/concepts/pipelines-and-intents.md)
+- [Read a CAD result and decide what to do next](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/concepts/results-and-verdicts.md)
+- [Choose units and interpret accuracy](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/concepts/units-and-accuracy.md)
+- [Pin a revision and repeat a calculation](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/concepts/workspace-and-cache.md)
 
 ## Domains
 
@@ -35,6 +48,7 @@
 - [Slicing: OrcaSlicer and PrusaSlicer from the command line, guarded and compared](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/slicing.md)
 - [Standard parts and fits](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/standard-parts-and-fits.md)
 - [Use a viewer selection or answer a pin](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/viewer-bridge.md)
+- [Follow a viewer project from a CAD agent](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/viewer-follow.md)
 - [Follow local workspace changes](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/workspace-events.md)
 
 ## Recipes
@@ -61,6 +75,10 @@
 - [Check whether a load path prints solid and compare stiffness](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/recipes/solid_neck.md)
 - [Calculate tolerance stack-up from named dimension intents](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/recipes/stackup.md)
 - [Select metric screws, washers, nuts, bearings and gears](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/recipes/std_parts.md)
+
+## Reference
+
+- [Troubleshoot unexpected CAD results](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/reference/pitfalls.md)
 
 ## Plugins
 

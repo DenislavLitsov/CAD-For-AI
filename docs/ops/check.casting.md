@@ -53,4 +53,4 @@ largest inscribed sphere: one at the 20 mm cube's centre, r 10; the plate's wall
 }
 ```
 
-[Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.casting --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe check.casting --format json`

@@ -56,4 +56,4 @@ a 50 mm wide face at a 5 mm stepover takes 50 / 5 = 10 passes; a d6 tool covers 
 }
 ```
 
-[Related operations](../capabilities.md#cam) · [Agent guide](../agent-guide.md) · `cadforai describe cam.face --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe cam.face --format json`

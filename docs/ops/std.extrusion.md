@@ -50,4 +50,4 @@ solid square of side 20 mm, A = 20^2 and Ixx = 20^4 / 12
 }
 ```
 
-[Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.extrusion --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe std.extrusion --format json`

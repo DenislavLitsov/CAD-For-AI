@@ -63,4 +63,4 @@ a straight wall: 1000 x 200 x 2500 = 5.0e8 mm3
 }
 ```
 
-[Related operations](../capabilities.md#arch) · [Agent guide](../agent-guide.md) · `cadforai describe arch.wall --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe arch.wall --format json`

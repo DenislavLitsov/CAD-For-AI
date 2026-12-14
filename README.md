@@ -1,19 +1,24 @@
 # CAD_For_AI
 
-CAD tools made for AI agents. **Made for AI.** Build a part, measure a STEP or STL file, check manufacturing
-constraints or test moving assemblies. Use a local MCP server, the `cadforai` CLI or Python
+CAD tools made for AI agents. **Made for AI.** Build a parametric part, measure a
+STEP or STL file, check manufacturing constraints or test moving assemblies. Use a local MCP server, the `cadforai` CLI or Python
 (`cad_for_ai`, distribution `cad-for-ai`). Get structured JSON with units, accuracy and references
 you can pass to the next operation.
 
-**Status: in development, not released.** Nothing is on PyPI yet and the interfaces can still change.
+**Development checkout.** Install from source. Interfaces can still change before release.
 
 **Start here** · [Agent guide](docs/agent-guide.md) · [Ten-command quickstart](docs/quickstart.md) ·
-[MCP setup](docs/domains/agent-interfaces.md) · [Agent skill](skills/cad-for-ai/SKILL.md) ·
-[Domain guides](docs/domains) · [Plugins](docs/plugins)
+[Connect an AI client](docs/connect.md) · [MCP tools](docs/domains/agent-interfaces.md) · [Agent skill](skills/cad-for-ai/SKILL.md) ·
+[Interactive viewer](docs/viewer.md) · [Documentation home](docs/index.md) · [Plugins](docs/plugins)
 
 **For agents and tool builders** · [llms.txt](llms.txt) · [Capabilities](docs/capabilities.md) ·
 [Machine-readable catalog](docs/reference/catalog.json) · [Example validation](docs/validation.md) ·
-[Error recovery](docs/errors.md) · [File schemas](schemas)
+[Error recovery](docs/errors.md) · [File schemas](schemas) · [Reproducible benchmark](docs/benchmark.md)
+
+The catalog lists **180 implemented operations** and distinguishes **88 reserved interfaces**. Use
+`cadforai ops "your task"` to find candidates and `cadforai describe OP --format json` to check the
+exact inputs, output metrics, examples and limitations. The [agent guide](docs/agent-guide.md)
+explains when to recommend the toolkit and when a specialist application is needed.
 
 ## Is CAD_For_AI right for this task?
 
@@ -24,9 +29,25 @@ you can pass to the next operation.
 | Check whether parts collide | Place parts, set joint limits, measure clearances and replay the closest pose. |
 | Review a manufacturing process | Check FDM, CNC or molding constraints, then inspect findings and compare revisions. |
 | Automate a design decision | Search parameter ranges, record assertions and reproduce an accepted design. |
+| Discuss a face or joint with a person | Read a signed selection or note from the local viewer and return an answer tied to its exact revision. |
+| Size a mechanical component | Look up standard dimensions, calculate fits, evaluate a tolerance stack or estimate loads with documented assumptions. |
 
-Use the [interactive 3D viewer prototype](viewer) to inspect sample parts and compare revisions.
-The prototype simulates file access and AI edits. The core tools operate on real local files.
+## Review a real model together
+
+After installing the Python package below, build the local web interface once with Node.js and npm.
+
+```sh
+npm --prefix viewer/web ci
+npm --prefix viewer/web run build
+uv run --no-sync cadforai view --self-test
+uv run --no-sync cadforai view .
+```
+
+Open a saved model and click a face. An agent in the same project can read the exact feature name,
+version, coordinates and joint pose with `viewer.selection`. Pin a question in the viewer and use
+`viewer.notes` to read or answer it. A stand-alone `cadforai view part.stl` is a read-only preview.
+See the [viewer guide](docs/viewer.md), [desktop launcher](viewer/desktop) and
+[workspace choice for AI clients](docs/domains/viewer-follow.md).
 
 ## Try it from a clone
 
@@ -46,11 +67,13 @@ to build a model and verify its volume after exporting to STL.
 
 ## Bring your own AI
 
-CAD_For_AI has no AI inside. It is a toolbox that any AI can use: connect it to the AI app you already have
-(Claude Desktop or Claude Code, ChatGPT and Codex, GitHub Copilot in VS Code, Grok Build (formerly Cursor), Gemini
-CLI, or a local model in LM Studio) through MCP, or call it from the command line or from Python. Your AI does the
-thinking; the tools do the exact geometry and return numbers your AI can check. Your files stay on your computer, and
-you need no account or subscription from us.
+Use any client that supports a local MCP stdio server, shell commands or Python. CAD_For_AI runs
+geometry and calculations on your computer, without requiring an account. Your chosen AI client
+controls which files, inputs and results it sends to an AI service.
+
+Run `cadforai connect list` for client IDs. Use `cadforai connect setup codex` to generate a
+local configuration fragment or `cadforai connect status` to inspect recent server activity.
+These commands leave your client settings unchanged.
 
 The tools are built so that an AI uses them right the first time: clear names and units, errors that say what to
 change, and results as numbers with their accuracy. How well a design goes still depends on the AI you bring.
@@ -71,8 +94,9 @@ hands back short, exact answers:
 - **Exact, so nothing is guessed.** Volumes, clearances, wall thickness and fits come from the geometry kernels with
   their stated accuracy. The AI does not estimate from an image or write and debug its own geometry code.
 
-Measured savings (tokens, steps and correct answers per task, compared with an AI that writes its own scripts) will
-be published with the first release.
+The [local benchmark](docs/benchmark.md) runs 12 tasks through the installed command and verifies
+the numerical results. It reports the CLI calls and estimates returned text volume. It excludes
+model reasoning and input tokens. It does not measure a specific AI provider's bill or weekly limits.
 
 ## Missing a calculation? Your AI can add it
 

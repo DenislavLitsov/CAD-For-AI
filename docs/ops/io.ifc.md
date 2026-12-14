@@ -52,4 +52,4 @@ an IFC4 file with one IfcWall (extruded 1000 x 200 mm rectangle, depth 2500 mm):
 }
 ```
 
-[Related operations](../capabilities.md#io) · [Agent guide](../agent-guide.md) · `cadforai describe io.ifc --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe io.ifc --format json`

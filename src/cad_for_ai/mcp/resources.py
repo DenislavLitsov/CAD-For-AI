@@ -14,7 +14,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-__all__ = ["DOC_DIRS", "doc_topics", "read_doc", "read_error", "read_op", "read_out", "read_result"]
+__all__ = ["DOC_DIRS", "doc_topics", "read_doc", "read_error", "read_op", "read_out", "read_result", "search_docs"]
 
 DOC_DIRS = ("", "concepts", "domains", "recipes", "reference", "plugins", "ops")
 _TOPIC_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,80}$")
@@ -34,20 +34,36 @@ def _doc_roots() -> list[Path]:
     pkg = Path(__file__).resolve().parent.parent
     roots = [pkg / "data" / "docs"]
     repo_docs = pkg.parent.parent / "docs"
-    if repo_docs.is_dir():
+    if pkg.parent.name == "src" and (pkg.parent.parent / "pyproject.toml").is_file():
         roots.append(repo_docs)
-    return [r for r in roots if r.is_dir()]
+    return [r for r in roots if r.is_dir() and r.resolve() == r]
+
+
+def _doc_index() -> dict[str, Path]:
+    """Map shipped topics to their public locations, never scanning the checkout."""
+    for root in _doc_roots():
+        manifest = root / "reference/topics.json"
+        if not manifest.is_file() or manifest.resolve() != manifest:
+            continue
+        topics = {}
+        for name, relative in json.loads(manifest.read_text("utf-8")).items():
+            folder, _, filename = relative.rpartition("/")
+            stem = "index" if name == "overview" else name
+            if _TOPIC_RE.fullmatch(name) and folder in DOC_DIRS and filename == f"{stem}.md":
+                topics[name] = root / folder / filename
+        return topics
+    return {}
+
+
+def _read_topic(path: Path) -> str | None:
+    if not path.is_file() or path.resolve() != path:
+        return None
+    return path.read_text("utf-8")
 
 
 def doc_topics() -> list[str]:
     """Every topic name: file stems in the doc folders ("agent-interfaces", "quickstart", ...), sorted."""
-    names: set[str] = {"index"}
-    for root in _doc_roots():
-        for sub in DOC_DIRS:
-            folder = root / sub if sub else root
-            if folder.is_dir():
-                names |= {p.stem for p in folder.glob("*.md")}
-    return sorted(names)
+    return sorted({"index", *_doc_index()})
 
 
 def read_doc(topic: str) -> str:
@@ -56,12 +72,9 @@ def read_doc(topic: str) -> str:
     topic = topic.removesuffix(".md")
     if topic == "index":
         return "Docs topics (read cadforai://docs/<topic>):\n" + "\n".join(t for t in doc_topics() if t != "index")
-    if _TOPIC_RE.match(topic):
-        for root in _doc_roots():
-            for sub in DOC_DIRS:
-                path = (root / sub if sub else root) / f"{topic}.md"
-                if path.is_file():
-                    return path.read_text(encoding="utf-8")
+    path = _doc_index().get(topic)
+    if path and (content := _read_topic(path)) is not None:
+        return content
     topics = doc_topics()
     return _error(
         f"docs {topic}",
@@ -70,6 +83,43 @@ def read_doc(topic: str) -> str:
         "read cadforai://docs/index for the topics",
         did_you_mean=difflib.get_close_matches(topic, topics, n=3, cutoff=0.5),
     )
+
+
+def search_docs(query: str, limit: int = 8) -> list[dict[str, str]]:
+    """Match all task words, ranking topic names and headings before incidental mentions."""
+
+    def words(value: str) -> set[str]:
+        return set(re.findall(r"[^\W_]+", value.casefold()))
+
+    terms = words(query)
+    if not terms:
+        return []
+    matches = []
+    for name, path in _doc_index().items():
+        text = _read_topic(path)
+        if not text or not terms <= words(name + " " + text):
+            continue
+        heading = re.search(r"^# (.+)$", text, re.MULTILINE)
+        title = heading.group(1).strip() if heading else name
+        # A first paragraph after the heading describes what to expect, even when the matched
+        # words occur only in a code example or a table far below it.
+        intro = text[heading.end() :] if heading else text
+        summary = " ".join(intro.strip().split("\n\n", 1)[0].split())
+        reserved = path.parent.name == "ops" and "**Reserved interface." in text
+        if len(summary) > 200:
+            summary = summary[:200].rsplit(" ", 1)[0] + "…"
+        score = (
+            name == query.strip().casefold(),
+            not reserved,
+            len(terms & words(name)),
+            len(terms & words(title)),
+            len(terms & words(summary)),
+        )
+        category = {"ops": "operation", "recipes": "recipe"}.get(path.parent.name, "guide")
+        kind = "reserved" if reserved else category
+        matches.append((score, {"topic": name, "kind": kind, "title": title, "summary": summary}))
+    matches.sort(key=lambda hit: hit[0], reverse=True)
+    return [row for _, row in matches[:limit]]
 
 
 def read_op(name: str) -> str:

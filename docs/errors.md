@@ -56,8 +56,21 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `E_UNITS_AMBIGUOUS` | 3 | file units cannot be determined | pass units= explicitly |
 | `E_UNIT_DIMENSION` | 2 | wrong unit dimension | use a unit of the dimension the name suffix states |
 | `E_UNIT_UNKNOWN` | 2 | unknown unit string | use a unit string listed by meta.units |
+| `E_VIEW_AI_BUSY` | 3 | a following AI is working elsewhere | confirm the new folder in the viewer |
+| `E_VIEW_CLOSED` | 3 | viewer process closed | reopen the project |
+| `E_VIEW_CONFIRM` | 2 | viewer action needs confirmation | confirm in an interactive terminal |
+| `E_VIEW_EXPORT` | 3 | display export failed | check the model with measure.summary |
+| `E_VIEW_HOST` | 2 | invalid viewer host | open the original loopback link |
+| `E_VIEW_INPUT` | 2 | invalid viewer request | check the model and revision |
+| `E_VIEW_LOOK_ONLY` | 3 | read-only viewer | open a writable project |
+| `E_VIEW_METHOD` | 2 | unsupported viewer request | check the HTTP method |
+| `E_VIEW_ORIGIN` | 2 | cross-origin viewer request refused | use the local viewer |
+| `E_VIEW_SESSION` | 2 | viewer link expired or invalid | obtain a fresh local link |
 | `E_VIEW_STALE_REV` | 3 | the viewer document changed concurrently | reload and retry the edit |
+| `E_VIEW_UI` | 4 | missing viewer UI | build the local viewer assets |
 | `E_VIEW_UNVERIFIED` | 3 | unverified annotation | ask the user to confirm the note in the viewer |
+| `E_VIEW_WORKER` | 3 | geometry worker stopped or timed out | retry with a smaller model |
+| `E_WS_GONE` | 2 | the workspace moved or was deleted | ask the user to open the project again in the CAD_For_AI viewer |
 | `W_ALIGN_LIFTED` | 0 | model.align to=bed: part of the model lay below the chosen face, so the model was lifted onto the bed | pick a face on the outside of the part (its convex hull) to rest it on the bed |
 | `W_ATTRIBUTES_LOST` | 0 | UVs, colours or materials dropped | avoid the voxel repair fallback |
 | `W_AUTO_TESSELLATED` | 0 | a B-rep was tessellated | pass a mesh, or accept accuracy.abs_mm |
@@ -71,6 +84,8 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `W_DEVIATION_UNSIGNED` | 0 | both are point clouds and a has no normals: deviations are unsigned | give a a surface or normals (a mesh, B-rep or a scan with normals) |
 | `W_ESTIMATE` | 0 | the value is an estimate | use a more exact method when one exists |
 | `W_FE_LARGE_DISPLACEMENT` | 0 | the part moves more than 5 % of its size: the linear (small displacement) result is not valid | treat the deflection as qualitative: stiffen the part or lower the load until it moves under 5 % |
+| `W_FOLDER_CHANGED` | 0 | the user changed the viewer project | re-check model names, refs and note ids in this workspace |
+| `W_FOLDER_RESTRICTED` | 0 | an untrusted folder's plugins or settings were ignored | ask the user to press Trust this folder in the CAD_For_AI viewer |
 | `W_GCODE_NO_FEATURES` | 0 | the G-code names no features: every extrusion counts as the object; walls, seams and solid layers unknown | slice with feature comments on (;TYPE:, the default of OrcaSlicer, PrusaSlicer and Cura) |
 | `W_GCODE_NO_WALLS` | 0 | the toolpath has no outer walls: registration used the first layer only and a wrong model is not caught | read G-code with feature comments (;TYPE:), as slicers write by default |
 | `W_GCODE_PLATE_FRAME` | 0 | slices compared on the plate: a print placed elsewhere also shows moved seams and changed layers | compare toolpaths that carry their plate transforms (slice.run records them; gcode.read plate_transform=) |
@@ -106,6 +121,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `W_TAG_LOST` | 0 | a tag no longer resolves | re-create the tag with model.tag |
 | `W_UNITS_ASSUMED` | 0 | unitless file read as mm | pass units= when reading the file |
 | `W_VERSION_RACE` | 0 | the model name moved meanwhile | apply the retry patch (pass name@vN) |
+| `W_VIEWER_CLOSED` | 0 | the viewer closed and the last project is in use | ask the user to open the viewer to watch |
 | `W_VIEWER_ELSEWHERE` | 0 | the viewer shows another workspace | check the current folder with the user |
 | `W_VIEW_EMPTY` | 0 | the model has geometry but the picture shows no cell of it | pick another view or section_mm, or check the model with measure.summary |
 

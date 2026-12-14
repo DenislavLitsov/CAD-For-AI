@@ -51,4 +51,4 @@ hollow sphere 10/8 without escape holes traps its cavity, 4/3 pi 8^3 = 2144.661 
 }
 ```
 
-[Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.mjf --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe check.mjf --format json`

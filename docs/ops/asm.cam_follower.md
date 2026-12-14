@@ -50,4 +50,4 @@ flat follower at +x, eccentricity 5 mm, lift = 5 (1 - cos theta) reaches 10 mm a
 }
 ```
 
-[Related operations](../capabilities.md#asm) · [Agent guide](../agent-guide.md) · `cadforai describe asm.cam_follower --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe asm.cam_follower --format json`

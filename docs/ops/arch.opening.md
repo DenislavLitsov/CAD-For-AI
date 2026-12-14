@@ -54,4 +54,4 @@ a 900 x 2100 door through a 200 thick wall: 900 x 2100 x 200 = 3.78e8 mm3
 }
 ```
 
-[Related operations](../capabilities.md#arch) · [Agent guide](../agent-guide.md) · `cadforai describe arch.opening --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe arch.opening --format json`

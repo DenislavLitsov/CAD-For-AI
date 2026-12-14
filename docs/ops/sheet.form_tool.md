@@ -57,4 +57,4 @@ a 10 x 10 emboss 1 deep on 1 mm sheet keeps the metal volume (forming conserves 
 }
 ```
 
-[Related operations](../capabilities.md#sheet) · [Agent guide](../agent-guide.md) · `cadforai describe sheet.form_tool --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe sheet.form_tool --format json`

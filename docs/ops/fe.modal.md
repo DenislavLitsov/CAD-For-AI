@@ -48,4 +48,4 @@ Each case gives input parameters and expected values with relative tolerances. A
 }
 ```
 
-[Related operations](../capabilities.md#fe) · [Agent guide](../agent-guide.md) · `cadforai describe fe.modal --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe fe.modal --format json`

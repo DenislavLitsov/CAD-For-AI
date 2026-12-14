@@ -55,4 +55,4 @@ the axisymmetric profile of d20 x 30 + d10 x 20 about z: turnable, max_d = 20
 }
 ```
 
-[Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.turning --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe check.turning --format json`

@@ -51,4 +51,4 @@ a 100 x 80 board with 4 M3 holes of d3.2: 8000 - 4 pi 1.6^2
 }
 ```
 
-[Related operations](../capabilities.md#ecad) · [Agent guide](../agent-guide.md) · `cadforai describe ecad.board_outline --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe ecad.board_outline --format json`

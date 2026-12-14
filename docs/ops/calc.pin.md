@@ -43,4 +43,4 @@ single shear, 4 F / (pi d^2) = 400 / (25 pi) MPa
 }
 ```
 
-[Related operations](../capabilities.md#calc) · [Agent guide](../agent-guide.md) · `cadforai describe calc.pin --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe calc.pin --format json`

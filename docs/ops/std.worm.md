@@ -52,4 +52,4 @@ one start gives lead 2 pi mm, angle atan(2/20) and reduction 30/1
 }
 ```
 
-[Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.worm --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe std.worm --format json`

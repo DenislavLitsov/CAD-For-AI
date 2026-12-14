@@ -43,4 +43,4 @@ ISO 606 08B pitch 12.7 mm is a chord of the pitch circle, d = 12.7 / sin(180 deg
 }
 ```
 
-[Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.sprocket --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe std.sprocket --format json`

@@ -1,0 +1,97 @@
+# CAD_For_AI
+
+Build and inspect CAD models locally from **Python, the command line or an MCP client**.
+Use this project when you need a 3D file, a measurement you can reproduce, or a check you
+can run again after a dimension changes. One operation name and one set of parameters work
+across all three interfaces.
+
+**[Build your first STL](quickstart.md)** · **[Open the viewer](viewer.md)** · **[Connect an AI agent](connect.md)**
+
+**[Find an operation](capabilities.md)** · **[Download the JSON catalog](reference/catalog.json)**
+
+## Start with a question
+
+| Question | Worked example | What to bring back |
+| --- | --- | --- |
+| What does this STEP part weigh? | [Inspect a solid](recipes/inspect_step.md) | Dimensions, closed bodies, volume, density and mass |
+| How can I make a part from a drawing? | [Trace a sketch](recipes/sketch_from_image.md) and [make a bracket](recipes/bracket_cnc.md) | Scale, closed profile and reopened geometry |
+| Which bearing, bolt or thread fits? | [Select standard parts](recipes/std_parts.md) and [check a joint](recipes/bolt_fit.md) | Nominal size, limits and load assumptions |
+| Will the tolerances add up? | [Evaluate a stack](recipes/stackup.md) | Minimum and maximum gap, distribution assumptions and main contributors |
+| Will a mechanism bind? | [Move a hinge](recipes/pip_hinge.md) or [a gear train](recipes/gearbox_motion.md) | Joint range, minimum separation and replay pose |
+| Can this shape be fabricated? | [Unfold sheet metal](recipes/sheet_bracket_dxf.md), [check a cut](recipes/laser_box.md), [review a mold](recipes/molding_review.md) | Rule profile, offending geometry, dimensions and export files |
+| What will the printer actually do? | [Prepare an enclosure](recipes/enclosure_print.md), [compare slices](recipes/compare_slices.md) or [inspect the printed core](recipes/solid_neck.md) | Slicer settings, toolpaths and evidence at the region of interest |
+| What changed in this revision? | [Compare a scan](recipes/scan_deviation.md) and [save a repeatable test](recipes/regression_case.md) | Input versions, alignment, changes and thresholds |
+| Can an agent act on a selected face? | [Read a viewer selection](domains/viewer-bridge.md) | A versioned model reference and the actual selection |
+| Can I automate a project-specific check? | [Search a parameter range](recipes/design_search.md) or [write a plugin](recipes/plugin_belt.md) | Reproducible inputs, passing and failing examples |
+
+## Try a measurement
+
+With the [checkout installed](quickstart.md), run this command in an empty project directory.
+The built-in box is 10 × 20 × 30 mm. Its volume is 6,000 mm³. At a supplied density of
+2.7 g/cm³ it weighs **16.2 g** as a solid.
+
+```sh
+cadforai measure.mass model=fixture:box:x_mm=10,y_mm=20,z_mm=30 density_g_cm3=2.7 --fields mass_g,volume_mm3
+```
+
+An MCP client can pass this JSON object to `cad_call`.
+
+```json
+{
+  "op": "measure.mass",
+  "params": {"model": "fixture:box:x_mm=10,y_mm=20,z_mm=30", "density_g_cm3": 2.7},
+  "fields": ["mass_g", "volume_mm3"]
+}
+```
+
+Use [measure.mass](ops/measure.mass.md) for all parameters, return units and tested examples.
+An infill pattern changes how much plastic a print uses. For that question, inspect the
+[toolpath](domains/gcode-twin.md).
+
+## Know what the answer establishes
+
+- [Read the result](concepts/results-and-verdicts.md) to distinguish execution errors,
+  failed checks and missing evidence.
+- [Select a feature by name](concepts/model-references.md) and
+  [pin a revision](concepts/workspace-and-cache.md) to make the answer reproducible.
+- [Choose units and an accuracy model](concepts/units-and-accuracy.md) before comparing a value with a limit.
+- [Combine steps and requirements](concepts/pipelines-and-intents.md) to rerun a decision.
+- [Troubleshoot unexpected measurements](reference/pitfalls.md) or look up a
+  [diagnostic code](errors.md).
+- [Review measured examples](validation.md) and [reproduce the agent benchmark](benchmark.md).
+  The catalog marks reserved interfaces separately. Use `cadforai ops --all --format json`
+  to check availability on the machine that will run the task.
+
+## Read the documentation locally
+
+With an installed package, use the same offline guides from the CLI or as MCP resources.
+Run `cadforai docs` for the topic list. The [JSON topic map](reference/topics.json)
+links each topic to its Markdown path. Use the exact topic name to read a complete page.
+
+```sh
+cadforai docs overview
+cadforai docs --search wall thickness --format json --limit 3
+cadforai docs measure.thickness
+cadforai docs viewer
+cadforai docs benchmark
+```
+
+In an MCP client, read `cadforai://docs/index`, then `cadforai://docs/overview`
+or a single page such as `cadforai://docs/units-and-accuracy`. Search matches all
+the requested words, with exact topic names first. A result marked `reserved`
+describes an interface that needs a provider.
+
+The [agent guide](agent-guide.md) covers discovery, JSON results and safe retries.
+Get the source and examples from the [GitHub repository](https://github.com/DenislavLitsov/CAD-For-AI).
+For local search in a browser, build the documentation from the repository root with the
+development environment active. Use an empty destination directory.
+
+```sh
+uv pip install -e ".[docs]"
+python tools/build_site.py --output site
+python -m http.server 8000 --bind 127.0.0.1 --directory site
+```
+
+Open `http://127.0.0.1:8000/`. Stop the local server with Ctrl+C. To validate a build
+without saving it, run `python tools/build_site.py --check`. Each HTML page links to a Markdown
+copy. The site root also contains `llms.txt` and `llms-full.txt` for clients that read plain text.

@@ -49,4 +49,4 @@ a constant-colour source baked on unit UVs: one colour, coverage in [0.9, 1.0]
 }
 ```
 
-[Related operations](../capabilities.md#asset) · [Agent guide](../agent-guide.md) · `cadforai describe asset.texture_bake --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe asset.texture_bake --format json`

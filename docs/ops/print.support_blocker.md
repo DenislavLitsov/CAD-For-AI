@@ -53,4 +53,4 @@ a blocker box around the whole 10 mm cube: one modifier zone of 10^3 = 1000 mm3
 }
 ```
 
-[Related operations](../capabilities.md#print) · [Agent guide](../agent-guide.md) · `cadforai describe print.support_blocker --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe print.support_blocker --format json`

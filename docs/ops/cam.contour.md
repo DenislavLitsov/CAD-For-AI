@@ -51,4 +51,4 @@ outside a 50 x 30 rectangle the centre path of a d6 tool is 2 (50 + 30) + 2 pi 3
 }
 ```
 
-[Related operations](../capabilities.md#cam) · [Agent guide](../agent-guide.md) · `cadforai describe cam.contour --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe cam.contour --format json`

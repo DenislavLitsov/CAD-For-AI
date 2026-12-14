@@ -62,4 +62,4 @@ G1 X10 Y0 F600 then G1 X10 Y10 from the origin: 20 mm at 600 mm/min = 10 mm/s ta
 }
 ```
 
-[Related operations](../capabilities.md#cam) · [Agent guide](../agent-guide.md) · `cadforai describe cam.read --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe cam.read --format json`

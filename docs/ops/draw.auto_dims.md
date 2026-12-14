@@ -65,4 +65,4 @@ the bracket's 60 x 40 plate with a d10 hole 15 from the centre: those sizes come
 }
 ```
 
-[Related operations](../capabilities.md#draw) · [Agent guide](../agent-guide.md) · `cadforai describe draw.auto_dims --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe draw.auto_dims --format json`

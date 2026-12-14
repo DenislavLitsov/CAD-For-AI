@@ -50,4 +50,4 @@ rational arithmetic: cube 10 minus the same cube shifted 5 in x leaves 10 x 10 x
 }
 ```
 
-[Related operations](../capabilities.md#mesh) · [Agent guide](../agent-guide.md) · `cadforai describe mesh.boolean_exact --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe mesh.boolean_exact --format json`

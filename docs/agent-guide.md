@@ -79,6 +79,12 @@ never the user's file.
 
 ## Connect and extend
 
+If a human points at a model or asks about a note, start with the
+[interactive viewer](viewer.md) and [selection and note examples](domains/viewer-bridge.md).
+Check the selected version, signature, pose and age before changing geometry. Follow the
+[workspace guide](domains/viewer-follow.md) to stay in the intended project. Use
+[the assembly recipe](recipes/gearbox_motion.md) for an executable workflow and the [benchmark](benchmark.md) for reproducible task costs.
+
 Launch `cadforai serve mcp` using the executable from the environment with the MCP extra installed.
 Set `CADFORAI_WORKSPACE` to the absolute project directory in the server environment. Read
 `cadforai://docs/index` for topics and `cadforai://ops/measure.mass` for the schema. The CLI equivalents

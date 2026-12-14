@@ -52,4 +52,4 @@ at right angles the pitch cone angle is atan(20/40), diameter = 2 x 20 mm
 }
 ```
 
-[Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.gear_bevel --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe std.gear_bevel --format json`

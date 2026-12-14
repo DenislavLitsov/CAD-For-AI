@@ -47,4 +47,4 @@ plate.end of the 60 x 40 x 8 plate moved by +2 along its normal: 60 x 40 x 10 = 
 }
 ```
 
-[Related operations](../capabilities.md#part) · [Agent guide](../agent-guide.md) · `cadforai describe part.move_face --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe part.move_face --format json`

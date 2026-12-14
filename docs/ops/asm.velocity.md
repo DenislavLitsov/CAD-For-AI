@@ -56,4 +56,4 @@ radius 170 - 120 = 50 mm, omega = pi/3 rad/s, v = omega cross r along +y
 }
 ```
 
-[Related operations](../capabilities.md#asm) · [Agent guide](../agent-guide.md) · `cadforai describe asm.velocity --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe asm.velocity --format json`

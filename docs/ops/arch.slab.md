@@ -69,4 +69,4 @@ a 10 x 8 m slab 200 thick: 10000 x 8000 x 200 = 1.6e10 mm3
 }
 ```
 
-[Related operations](../capabilities.md#arch) · [Agent guide](../agent-guide.md) · `cadforai describe arch.slab --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe arch.slab --format json`

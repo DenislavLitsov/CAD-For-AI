@@ -48,4 +48,4 @@ a USD Cube of size 1 with metersPerUnit 0.01: 1 unit = 10 mm, V = 10^3
 }
 ```
 
-[Related operations](../capabilities.md#io) · [Agent guide](../agent-guide.md) · `cadforai describe io.usd --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe io.usd --format json`

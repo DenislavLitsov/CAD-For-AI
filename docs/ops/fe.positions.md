@@ -76,4 +76,4 @@ the beam's root face held at each pose (the part solved alone): square section, 
 }
 ```
 
-[Related operations](../capabilities.md#fe) · [Agent guide](../agent-guide.md) · `cadforai describe fe.positions --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe fe.positions --format json`

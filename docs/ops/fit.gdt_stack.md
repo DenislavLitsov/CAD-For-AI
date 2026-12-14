@@ -64,4 +64,4 @@ worst case at nominal 20 mm, each side adds 0.1 + 0.1 + 0.2 / 2 = 0.3 mm
 }
 ```
 
-[Related operations](../capabilities.md#fit) · [Agent guide](../agent-guide.md) · `cadforai describe fit.gdt_stack --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe fit.gdt_stack --format json`

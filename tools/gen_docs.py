@@ -7,12 +7,12 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 import tempfile
 from pathlib import Path
 from typing import Any
 
+from build_site import check_text, navigation, page_paths, read_public, topic_map
 from record_examples import ROOT, SNAPSHOT, example_key
 
 from cad_for_ai.core import errors, schemas
@@ -28,13 +28,18 @@ START = [
     "",
     "## Start here",
     "",
+    f"- [Documentation overview]({RAW}/docs/index.md) — task map and local documentation build",
     f"- [Agent guide]({RAW}/docs/agent-guide.md) — tool selection, units, errors and verification",
     f"- [Quickstart]({RAW}/docs/quickstart.md) — build a part, export STL and measure the reopened file",
+    f"- [Interactive viewer]({RAW}/docs/viewer.md) — view geometry and work with an agent",
+    f"- [Connect an AI client]({RAW}/docs/connect.md) — generate MCP settings and verify local activity",
     f"- [Repository instructions]({RAW}/AGENTS.md) — use and extend the package",
     f"- [Agent skill]({RAW}/skills/cad-for-ai/SKILL.md) — optional project instructions",
     f"- [Operation catalog]({RAW}/docs/reference/catalog.json) — JSON names, status, keywords and interfaces",
+    f"- [Offline topics]({RAW}/docs/reference/topics.json) — CLI and MCP topic names mapped to Markdown files",
     f"- [Capabilities]({RAW}/docs/capabilities.md) — domains and implemented operations",
     f"- [Validation]({RAW}/docs/validation.md) — recorded example checks",
+    f"- [Agent benchmark]({RAW}/docs/benchmark.md) — measured responses and reproducible workflows",
     f"- [Errors]({RAW}/docs/errors.md) — codes, exit status and recovery",
 ]
 
@@ -147,16 +152,13 @@ def page(desc, spec, record: dict | None) -> str:
         for node in desc.validated_by:
             lines.append(f"- [`{node}`]({BASE}/{node.split('::')[0]})")
         lines.append("")
+    related = "../plugins/wanted.md" if planned else f"../capabilities.md#{name.split('.')[0]}"
     lines.extend(
         [
-            f"[Related operations](../capabilities.md#{name.split('.')[0]}) · [Agent guide](../agent-guide.md) · `cadforai describe {name} --format json`"
+            f"[Related operations]({related}) · [Agent guide](../agent-guide.md) · `cadforai describe {name} --format json`"
         ]
     )
     return "\n".join(lines)
-
-
-def heading(path: Path) -> str:
-    return next((line[2:].strip() for line in path.read_text("utf8").splitlines() if line.startswith("# ")), path.stem)
 
 
 def build(reg: Registry) -> dict[str, str]:
@@ -167,7 +169,8 @@ def build(reg: Registry) -> dict[str, str]:
     pages = {}
     catalog = {}
     index = list(START)
-    full = [(ROOT / "docs/agent-guide.md").read_text("utf8")]
+    public = set(page_paths(navigation()))
+    full = [read_public(ROOT, "docs/agent-guide.md")]
     capability = [
         "# CAD tools by task",
         "",
@@ -189,15 +192,15 @@ def build(reg: Registry) -> dict[str, str]:
         "| --- | --- | --- | --- | --- | --- |",
     ]
     for folder in ("concepts", "domains", "recipes", "reference", "plugins"):
-        guides = sorted((ROOT / "docs" / folder).glob("*.md"))
+        guides = sorted(name for name in public if name.startswith(folder + "/") and name != "plugins/wanted.md")
         if guides:
             index.extend(["", f"## {folder.title()}", ""])
-        for path in guides:
-            if path.name == "wanted.md":
-                continue
-            index.append(f"- [{heading(path)}]({RAW}/docs/{folder}/{path.name})")
+        for name in guides:
+            body = read_public(ROOT, f"docs/{name}")
+            heading = next((line[2:].strip() for line in body.splitlines() if line.startswith("# ")), Path(name).stem)
+            index.append(f"- [{heading}]({RAW}/docs/{name})")
             if folder == "concepts":
-                full.append(path.read_text("utf8"))
+                full.append(body)
     implemented = sorted(n for n, entry in entries.items() if entry.stability != "planned")
     reserved = sorted(set(entries) - set(implemented))
     if set(implemented) != set(results):
@@ -281,6 +284,7 @@ def build(reg: Registry) -> dict[str, str]:
     pages["docs/reference/catalog.json"] = encode(
         {"implemented": [catalog[n] for n in implemented], "reserved": [catalog[n] for n in reserved]}
     )
+    pages["docs/reference/topics.json"] = encode(topic_map([*public, *(f"ops/{n}.md" for n in entries)]))
     for key in schemas.schema_names():
         pages[f"schemas/{key}.json"] = encode(schemas.get_schema(key))
     return {
@@ -300,8 +304,7 @@ def main():
     issues = []
     for rel, body in files.items():
         dest = ROOT / rel
-        if re.search(r"docs/design/|\b[A-Z]:[\\/][^\s]+[\\/]|/home/[^/]+/", body, re.IGNORECASE):
-            raise ValueError(f"Local information in {rel}")
+        check_text(rel, body)
         if dest.exists() and dest.read_text("utf8") == body:
             continue
         if args.check:

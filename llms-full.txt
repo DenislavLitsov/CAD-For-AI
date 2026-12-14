@@ -79,6 +79,12 @@ never the user's file.
 
 ## Connect and extend
 
+If a human points at a model or asks about a note, start with the
+[interactive viewer](viewer.md) and [selection and note examples](domains/viewer-bridge.md).
+Check the selected version, signature, pose and age before changing geometry. Follow the
+[workspace guide](domains/viewer-follow.md) to stay in the intended project. Use
+[the assembly recipe](recipes/gearbox_motion.md) for an executable workflow and the [benchmark](benchmark.md) for reproducible task costs.
+
 Launch `cadforai serve mcp` using the executable from the environment with the MCP extra installed.
 Set `CADFORAI_WORKSPACE` to the absolute project directory in the server environment. Read
 `cadforai://docs/index` for topics and `cadforai://ops/measure.mass` for the schema. The CLI equivalents
@@ -88,6 +94,354 @@ For new checks prefer a rule pack or composite if existing tools supply the inpu
 needed, see [writing plugins](plugins/writing-plugins.md). Review scripts, plugins and tool adapters
 before running them. Files stay local to the toolkit. Your client controls which inputs or results it
 sends to an AI service.
+
+# Select a model, part or feature by name
+
+A model reference identifies a geometry revision. An entity selector identifies part of
+that geometry. A result ID identifies one execution. Keeping them separate makes it
+possible to show the human exactly what was measured.
+
+| Form | Meaning | Where to use it |
+| --- | --- | --- |
+| `fixture:cylinder` | Built-in sample geometry | Test an operation without project files |
+| `housing.step` | File resolved in the current workspace | A read-only measurement or the input to `io.read` |
+| `pin` | Most recent saved version under a name | Interactive work on the latest revision |
+| `pin@v1` | An explicit version of that model | A repeatable check or comparison |
+| `pin@v1::journal` | Named entity or tag on that version | A radius, area or distance measurement |
+| `hinge::arm/pivot.wall` | Qualified entity on one assembly part | A question about placed geometry |
+| `point(0,0,0)` | A geometric construction | A distance from a model-independent origin |
+| `r:ID` | One stored response | `cadforai show` or MCP `cad_show` |
+| `$block` | A pipeline step's main output model | Inside [design.run](../ops/design.run.md) |
+
+Use the exact names returned by the operation. For example, `models.section` is a flat
+cross section. A call that creates several parts can return several named roles.
+A file under `files` is a deliverable such as a drawing or an STL.
+
+## Find a wall and remember its purpose
+
+In a fresh workspace, list the cylindrical faces of a sample pin and measure the wall.
+
+```sh
+cadforai model.faces model=fixture:cylinder "select=faces(type=cyl)"
+cadforai measure.radius entity=fixture:cylinder::cylinder.wall
+```
+
+The table has one row. Map cells to `cols` by position. The reference is `cylinder.wall`
+and the radius is 5 mm. Store the engineering name `journal` on a new model.
+
+```sh
+cadforai model.tag model=fixture:cylinder select=cylinder.wall name=journal save_as=pin
+cadforai measure.radius entity=pin@v1::journal
+cadforai model.history model=pin
+```
+
+The second measurement should still give a 5 mm radius and a 10 mm diameter.
+If a model named `pin` already existed, use the actual version in `models.out`.
+The selector in [model.tag](../ops/model.tag.md) is relative to the supplied model.
+The `entity` parameter in [measure.radius](../ops/measure.radius.md) needs the model prefix.
+
+## Recover when selection fails
+
+1. Check the [workspace and revision](workspace-and-cache.md). A raw reference with
+   a hash suffix identifies geometry on one revision. A stale reference requires reselection.
+2. Run [model.faces](../ops/model.faces.md) or [model.edges](../ops/model.edges.md) on that revision.
+   Check the returned type, coordinates and dimensions. Increase `limit` if the list is incomplete.
+3. When several entities match, choose by the user's geometric requirement. A round
+   outside boss and a bore of the same radius can have very different purposes.
+4. If the person is looking at the part, use [viewer.selection](../ops/viewer.selection.md)
+   to identify the selected feature. Preserve the assembly pose and version.
+5. Check `W_TAG_LOST` after a boolean or split. Resolve the intended feature before
+   reusing a test built for the previous geometry.
+
+See [measurement basics](../domains/measurement-basics.md) for operation signatures
+and [the viewer guide](../domains/viewer-bridge.md) for shared selections and notes.
+
+# Turn measurements into repeatable requirements
+
+Use a **pipeline** to build a model and test a condition every time the parameters
+change. Attach an **intent** when the requirement belongs to a model or one of its
+features. Keep a **regression case** to reproduce a particular failure after a repair.
+
+## Check a mass budget
+
+Save the following as `block.cadforai.json` in an empty workspace. The block
+has a 10 × 20 mm footprint, variable height and assumed density of 2.7 g/cm³.
+Its mass budget is 17 g.
+
+```json
+{
+  "cadforai": 1,
+  "name": "block-mass",
+  "vars": {"height_mm": 30},
+  "steps": {
+    "block": {
+      "op": "mesh.primitive",
+      "with": {"shape": "box", "size_mm": [10, 20, "=vars.height_mm"]}
+    },
+    "mass": {
+      "op": "measure.mass",
+      "with": {"model": "$block", "density_g_cm3": 2.7},
+      "assert": ["mass_g <= 17g"]
+    }
+  },
+  "outputs": {"mass_g": "$mass.data.mass_g"}
+}
+```
+
+Run these commands from that workspace. The last call deliberately fails the budget.
+
+```sh
+cadforai run block.cadforai.json --dry-run
+cadforai run block.cadforai.json
+cadforai run block.cadforai.json --set height_mm=32
+```
+
+| Run | Evidence | Expected outcome |
+| --- | --- | --- |
+| Dry run | Two planned steps | Inspect dependencies before running geometry |
+| 30 mm | `data.outputs.mass_g` is 16.2 | Pass by 0.8 g |
+| 32 mm | `data.outputs.mass_g` is 17.28 | Fail by 0.28 g, CLI status 1 |
+
+The reference `$block` passes the output model from one step to the next.
+`$mass.data.mass_g` reads one metric from the second step. In a failed check,
+`data.failed` identifies the assertion and both values. An execution error
+skips dependent steps. Read [design.run](../ops/design.run.md) for all parameters.
+Via MCP, supply the same object as `pipeline` to `cad_run`.
+
+## Keep a requirement with the geometry
+
+The next example gives a pin a 10 ± 0.1 mm diameter requirement. Save the Python
+code in a file and run it inside a project folder with CAD_For_AI installed.
+
+```python
+from pathlib import Path
+from cad_for_ai import call, session
+
+session(Path.cwd())
+record = call(
+    "model.intent",
+    model="fixture:cylinder",
+    kind="dimension",
+    targets=["cylinder.wall"],
+    params={"nominal_mm": 10, "plus_mm": 0.1, "minus_mm": 0.1},
+    save_as="inspect",
+)
+assert record.ok, record
+pin = record.models["out"]
+result = call("check.intent", model=pin).unwrap()
+print(result.verdict, result.data["intents"])
+assert result.verdict == "pass" and result.data["passed"] == 1
+```
+
+Use the saved reference in `record.models["out"]`. The check resolves the named
+targets against that revision. In Python `record.model()` retrieves an in-memory
+object for direct geometry work.
+
+The intent describes a diameter from one round wall. The two tolerance values are
+positive magnitudes. Use the drawing's nominal dimension when testing conformance.
+Omitting the nominal lets the operation record the current measurement when it
+can resolve it. That is useful when preserving a known shape across revisions.
+
+Check the updated model again after a geometry change. A missing toolpath, assembly
+or load case can leave a requirement [incomplete](results-and-verdicts.md).
+Keep the input evidence with the output.
+
+## Choose a follow-up
+
+- For several alternatives, [evaluate a sweep](../ops/design.sweep.md) or
+  [find the smallest passing value](../recipes/design_search.md).
+- To test many requirements on one part, use [check.intent](../ops/check.intent.md)
+  or [report.card](../ops/report.card.md). Read missing groups explicitly.
+- To retain a known failure as a test, [save a regression case](../recipes/regression_case.md)
+  and run `cadforai verify` in the same project.
+- For available requirement kinds, see [pipelines and intent](../domains/pipelines-and-intent.md).
+
+# Read a CAD result and decide what to do next
+
+Every call returns an envelope. The command line prints it as JSON. In Python the envelope
+exposes attributes such as `ok`. Over MCP a client receives the compact result from `cad_call`.
+Keep the envelope until you know whether execution succeeded and the requirement was met.
+
+## Four questions to answer in order
+
+1. **Did the call finish?** A `j:` identifier denotes a job. Wait for its result with
+   `cad_job`. Repeating the original call may submit duplicate work.
+2. **Did it execute?** On `ok=false`, inspect `error.code`, `error.msg`, `error.param`
+   and `error.fix`. A suggested `retry` can change the model, settings or method.
+   Verify the change is acceptable before trying it.
+3. **What was established?** Look for `verdict`. A measurement without constraints
+   can succeed with no verdict. In a check, inspect the failing or missing evidence.
+4. **How reliable is it?** Read `method`, `accuracy`, `warn` and the model revision.
+   Where relevant, report defaults such as material, printer and mesh tolerance.
+
+| Verdict | Action |
+| --- | --- |
+| `pass` | Report which requirement was checked and with what evidence. |
+| `warn` | Read the near-limit values and warnings. Explain why the result may change with resolution or assumptions. |
+| `fail` | Show the unmet limit, actual value, location or entity, and a way to verify a revision. |
+| `incomplete` | List the missing inputs or checks. Obtain that evidence before recommending acceptance. |
+
+CLI status 1 covers a failed or incomplete check. Preserve standard output even on nonzero
+exit. See [diagnostic codes](../errors.md) for execution errors and other exit statuses.
+
+## Two useful negative controls
+
+Run these separately. Both commands deliberately return status 1.
+
+```sh
+cadforai fit.check hole=fixture:tube:id_mm=10::tube.inner shaft=fixture:cylinder::cylinder.wall nominal_mm=10
+cadforai check.intent model=fixture:cube
+```
+
+The first command completes with `ok=true`, `verdict="fail"` and `shaft_ok=false`.
+The 10 mm hole and 10 mm shaft leave no diametral gap. The default H7/g6 fit at this
+size needs at least 0.005 mm. A 9.992 mm shaft gives 0.008 mm of clearance and passes
+the size check. You can try it by changing the shaft selector to
+`fixture:cylinder:r_mm=4.996::cylinder.wall`.
+
+The second result has `verdict="incomplete"` and `W_NO_INTENTS`. Zero failed checks
+cannot establish that the cube meets a requirement when no requirement was attached.
+See [how to add an intent](pipelines-and-intents.md).
+
+## Retrieve just the evidence you need
+
+- Use `--detail summary` for triage or `--fields mass_g,volume_mm3` for selected
+  data. A field projection can omit the verdict or accuracy, so first inspect a
+  normal result for a decision.
+- Copy the actual `id` into `cadforai show r:ID data.mass_g` or the MCP tool
+  `cad_show`. This recovers the stored value without rerunning geometry.
+- For a table, match each row with its `cols`. Use the complete result before
+  concluding a particular row or finding is absent.
+- `models` holds geometry references for new calls. `files` holds paths for the
+  user. Preserve sidecar files when exporting data with names and intents.
+- In Python, `call(...).unwrap()` gives the full-precision result of a successful
+  call. A completed check can still fail, so test its `verdict` explicitly.
+
+See the [agent guide](../agent-guide.md) for an end-to-end loop and
+[agent interfaces](../domains/agent-interfaces.md) for job, session and transport options.
+
+# Choose units and interpret accuracy
+
+Begin with [measure.summary](../ops/measure.summary.md). Check `kind`, `units`, `size_mm`,
+`bodies` and the validity fields that apply to the model. Compare a dimension with something
+the person knows, such as a 10 mm bore or a 100 mm plate. An apparently reasonable file can
+be consistently wrong by a scale factor.
+
+## Read the field names
+
+| Field | What the number describes |
+| --- | --- |
+| `size_mm` | Three lengths along the coordinate axes |
+| `area_mm2` | Surface area in square millimetres |
+| `volume_mm3` | Enclosed volume in cubic millimetres |
+| `density_g_cm3` | Mass per cubic centimetre of solid material |
+| `mass_g` | Mass in grams |
+| `hole_dev_um` | Pair of deviations in micrometres |
+| `angle_deg` | Angle in degrees |
+
+The description of each operation gives the units of its numeric inputs. A plain number
+uses the declared unit. Parameters accepting converted lengths can also take a string such as
+`"0.25 in"`. Quote the full `"key=value with spaces"` argument in the shell.
+An STL may carry no usable length unit. When the source is known to be millimetres,
+use `cadforai io.read path=part.stl units=mm save_as=part`. Keep `W_UNITS_ASSUMED`
+visible to the person until the scale is established.
+
+Scaling a length by 25.4 scales area by 645.16 and volume by 16,387.064.
+At a fixed density, the mass estimate changes by the same factor as volume.
+Correct the interpretation at import and rerun downstream operations.
+
+## Distinguish exact geometry, facets and estimates
+
+- **B-rep.** Analytic surfaces and curves can preserve a true circle. Exact-kernel
+  results still have numerical tolerances. Inspect `accuracy` and the operation notes.
+- **Mesh.** Polygon-exact volume describes the triangles provided. A cylinder
+  approximated with flat sides encloses less volume than its circumscribed analytic
+  cylinder. A radius fitted through its vertices can still recover the original radius.
+- **Tessellation.** `W_AUTO_TESSELLATED` indicates a conversion. Record the source revision
+  and tolerance. Reduce the chord tolerance or use a direct B-rep operation when a small
+  difference controls the decision.
+- **Sampling and voxels.** A minimum from a sample set may miss an isolated feature.
+  Repeat with finer settings or inspect a cross section at the reported position.
+  Keep resolution and sampling settings with the result.
+
+The geometry's manufacturing tolerance, measurement accuracy and process variation
+are different quantities. A near-threshold result needs another check if a plausible
+change within the stated uncertainty would reverse the decision.
+
+## Example with two scales in one result
+
+```sh
+cadforai fit.iso286 nominal_mm=10 hole=H7 shaft=g6
+```
+
+For this fit the operation returns hole deviations of 0 to 15 µm and shaft deviations
+of −14 to −5 µm. The smallest permitted diametral gap is 10.000 − 9.995 = 0.005 mm.
+The largest is 10.015 − 9.986 = 0.029 mm. Divide by two for the nominal radial gap
+of concentric cylinders. Surface condition, shape errors, temperature and assembly
+misalignment require separate evidence.
+
+Use [fit.iso286](../ops/fit.iso286.md) for size limits,
+[fit.check](../ops/fit.check.md) for two measured faces, and
+[fit.stackup](../ops/fit.stackup.md) for a chain of dimensions.
+The [fits guide](../domains/fits-and-cutting.md) explains the supported classes and assumptions.
+
+# Pin a revision and repeat a calculation
+
+A workspace is the local directory where CAD_For_AI records model names, results, jobs,
+artifacts and settings. Give the CLI, Python client, viewer and agent the same workspace
+when they need to share a part. Use separate workspaces for unrelated projects.
+
+## Confirm the project before writing
+
+Run `cadforai ws info` in the intended folder. A command-line `--ws DIR` takes
+precedence over `CADFORAI_WORKSPACE`. Otherwise discovery looks for a project marker
+such as `.cadforai` or `cadforai.json`. Home and system directory safeguards can select
+a per-user location. In an MCP client, confirm the active workspace with `cad_session`.
+
+In Python, `session(Path.cwd())` selects the current directory. For isolated tests,
+pass a temporary directory as `workspace=` on every `call` that belongs to the test.
+Keep paths relative to it. Do not mix project data with source code or shared fixtures.
+
+## Make two versions of a blank
+
+Run in an empty workspace. The first call creates `blank@v1`. Changing the height and
+saving to the same name creates `blank@v2`.
+
+```sh
+cadforai mesh.primitive shape=box "size_mm=[10,20,30]" save_as=blank
+cadforai mesh.primitive shape=box "size_mm=[10,20,32]" save_as=blank
+cadforai model.history model=blank
+cadforai model.diff a=blank@v1 b=blank@v2
+```
+
+The difference in bounding dimensions is `[0,0,2]` mm. The volume changes by
+10 × 20 × 2 = 400 mm³ and the area by 120 mm². The box is centred, so both end
+faces move by 1 mm. Reversing the inputs reverses the signed differences.
+
+`blank` alone resolves to the current version. Use the exact reference from
+`models.out` in a measurement request and keep it in the report. A history record also
+points to the result that saved the model. Saving identical content to the current
+name can reuse a version number. Count history rows when you need revisions.
+
+## Interpret repeated calls
+
+A cache hit can return the same result ID and `meta.cached`. The runtime can save
+a returned model under a name again on a cache hit. A previous run's ID alone
+therefore says little about what a bare name means now.
+
+For reproducible comparisons, keep the input reference, operation version, units,
+profile, tool version and settings. A geometry edit, a changed source file or a
+different option may invalidate the comparison. Use `--no-cache` to request a fresh
+calculation when checking repeated measurements or external tool behaviour.
+
+To repeat a computation outside the workspace, keep the source geometry, scripts,
+settings and any exported metadata together. A local `r:` identifier has meaning
+in the workspace where its stored response exists. To share geometry, export it
+with [io.write](../ops/io.write.md) and [verify it after import](../quickstart.md).
+
+For live updates, use the [workspace event stream](../domains/workspace-events.md).
+Always read the saved revision before acting on an event. A later change may have
+arrived while an agent was examining the first one.
 
 ## Implemented operation signatures
 
@@ -332,8 +686,21 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `E_UNITS_AMBIGUOUS` | 3 | file units cannot be determined | pass units= explicitly |
 | `E_UNIT_DIMENSION` | 2 | wrong unit dimension | use a unit of the dimension the name suffix states |
 | `E_UNIT_UNKNOWN` | 2 | unknown unit string | use a unit string listed by meta.units |
+| `E_VIEW_AI_BUSY` | 3 | a following AI is working elsewhere | confirm the new folder in the viewer |
+| `E_VIEW_CLOSED` | 3 | viewer process closed | reopen the project |
+| `E_VIEW_CONFIRM` | 2 | viewer action needs confirmation | confirm in an interactive terminal |
+| `E_VIEW_EXPORT` | 3 | display export failed | check the model with measure.summary |
+| `E_VIEW_HOST` | 2 | invalid viewer host | open the original loopback link |
+| `E_VIEW_INPUT` | 2 | invalid viewer request | check the model and revision |
+| `E_VIEW_LOOK_ONLY` | 3 | read-only viewer | open a writable project |
+| `E_VIEW_METHOD` | 2 | unsupported viewer request | check the HTTP method |
+| `E_VIEW_ORIGIN` | 2 | cross-origin viewer request refused | use the local viewer |
+| `E_VIEW_SESSION` | 2 | viewer link expired or invalid | obtain a fresh local link |
 | `E_VIEW_STALE_REV` | 3 | the viewer document changed concurrently | reload and retry the edit |
+| `E_VIEW_UI` | 4 | missing viewer UI | build the local viewer assets |
 | `E_VIEW_UNVERIFIED` | 3 | unverified annotation | ask the user to confirm the note in the viewer |
+| `E_VIEW_WORKER` | 3 | geometry worker stopped or timed out | retry with a smaller model |
+| `E_WS_GONE` | 2 | the workspace moved or was deleted | ask the user to open the project again in the CAD_For_AI viewer |
 | `W_ALIGN_LIFTED` | 0 | model.align to=bed: part of the model lay below the chosen face, so the model was lifted onto the bed | pick a face on the outside of the part (its convex hull) to rest it on the bed |
 | `W_ATTRIBUTES_LOST` | 0 | UVs, colours or materials dropped | avoid the voxel repair fallback |
 | `W_AUTO_TESSELLATED` | 0 | a B-rep was tessellated | pass a mesh, or accept accuracy.abs_mm |
@@ -347,6 +714,8 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `W_DEVIATION_UNSIGNED` | 0 | both are point clouds and a has no normals: deviations are unsigned | give a a surface or normals (a mesh, B-rep or a scan with normals) |
 | `W_ESTIMATE` | 0 | the value is an estimate | use a more exact method when one exists |
 | `W_FE_LARGE_DISPLACEMENT` | 0 | the part moves more than 5 % of its size: the linear (small displacement) result is not valid | treat the deflection as qualitative: stiffen the part or lower the load until it moves under 5 % |
+| `W_FOLDER_CHANGED` | 0 | the user changed the viewer project | re-check model names, refs and note ids in this workspace |
+| `W_FOLDER_RESTRICTED` | 0 | an untrusted folder's plugins or settings were ignored | ask the user to press Trust this folder in the CAD_For_AI viewer |
 | `W_GCODE_NO_FEATURES` | 0 | the G-code names no features: every extrusion counts as the object; walls, seams and solid layers unknown | slice with feature comments on (;TYPE:, the default of OrcaSlicer, PrusaSlicer and Cura) |
 | `W_GCODE_NO_WALLS` | 0 | the toolpath has no outer walls: registration used the first layer only and a wrong model is not caught | read G-code with feature comments (;TYPE:), as slicers write by default |
 | `W_GCODE_PLATE_FRAME` | 0 | slices compared on the plate: a print placed elsewhere also shows moved seams and changed layers | compare toolpaths that carry their plate transforms (slice.run records them; gcode.read plate_transform=) |
@@ -382,6 +751,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `W_TAG_LOST` | 0 | a tag no longer resolves | re-create the tag with model.tag |
 | `W_UNITS_ASSUMED` | 0 | unitless file read as mm | pass units= when reading the file |
 | `W_VERSION_RACE` | 0 | the model name moved meanwhile | apply the retry patch (pass name@vN) |
+| `W_VIEWER_CLOSED` | 0 | the viewer closed and the last project is in use | ask the user to open the viewer to watch |
 | `W_VIEWER_ELSEWHERE` | 0 | the viewer shows another workspace | check the current folder with the user |
 | `W_VIEW_EMPTY` | 0 | the model has geometry but the picture shows no cell of it | pick another view or section_mm, or check the model with measure.summary |
 

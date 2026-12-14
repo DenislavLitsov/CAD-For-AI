@@ -66,4 +66,4 @@ Each case gives input parameters and expected values with relative tolerances. A
 }
 ```
 
-[Related operations](../capabilities.md#frame) · [Agent guide](../agent-guide.md) · `cadforai describe frame.member --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe frame.member --format json`

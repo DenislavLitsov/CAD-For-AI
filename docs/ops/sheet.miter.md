@@ -47,4 +47,4 @@ the 20 x 30 wall (24 outside - r 2 - t 2) mitered 45 deg at one end loses 20 x 2
 }
 ```
 
-[Related operations](../capabilities.md#sheet) · [Agent guide](../agent-guide.md) · `cadforai describe sheet.miter --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe sheet.miter --format json`

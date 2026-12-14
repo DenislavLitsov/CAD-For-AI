@@ -53,4 +53,4 @@ minimise (x - 3)^2 over [0, 10]: the analytic minimum is x = 3 (+- 0.01)
 }
 ```
 
-[Related operations](../capabilities.md#opt) · [Agent guide](../agent-guide.md) · `cadforai describe opt.parameters --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe opt.parameters --format json`

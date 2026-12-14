@@ -75,4 +75,4 @@ a nominally flat ring with a 0.05 mm rise: the torus R 20, r 0.025 resting on z 
 }
 ```
 
-[Related operations](../capabilities.md#measure) · [Agent guide](../agent-guide.md) · `cadforai describe measure.gdt --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe measure.gdt --format json`

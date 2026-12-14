@@ -44,4 +44,4 @@ a planar 10 x 10 square boundary fills with its plane: 10 x 10 = 100
 }
 ```
 
-[Related operations](../capabilities.md#part) · [Agent guide](../agent-guide.md) · `cadforai describe part.surface_fill --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe part.surface_fill --format json`

@@ -54,4 +54,4 @@ ISO 2904, basic pitch diameter d2 = d - P / 2 = 8 - 2 / 2 mm
 }
 ```
 
-[Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.trapezoidal --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe std.trapezoidal --format json`

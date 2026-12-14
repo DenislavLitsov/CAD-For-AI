@@ -47,4 +47,4 @@ equal legs give throat a = 5 / sqrt(2) mm and shear stress 10000 / (100 a) MPa
 }
 ```
 
-[Related operations](../capabilities.md#calc) · [Agent guide](../agent-guide.md) · `cadforai describe calc.weld --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe calc.weld --format json`

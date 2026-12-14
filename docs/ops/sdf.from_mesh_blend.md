@@ -49,4 +49,4 @@ no blend reproduces the input within the voxel bound: 10^3 = 1000 +- 1 % at voxe
 }
 ```
 
-[Related operations](../capabilities.md#sdf) · [Agent guide](../agent-guide.md) · `cadforai describe sdf.from_mesh_blend --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe sdf.from_mesh_blend --format json`

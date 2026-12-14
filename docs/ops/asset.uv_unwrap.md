@@ -52,4 +52,4 @@ every face of a cube is planar: one undistorted island per face, 6 islands, stre
 }
 ```
 
-[Related operations](../capabilities.md#asset) · [Agent guide](../agent-guide.md) · `cadforai describe asset.uv_unwrap --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe asset.uv_unwrap --format json`

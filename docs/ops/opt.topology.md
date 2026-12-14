@@ -65,4 +65,4 @@ a cantilever block optimised at volume ratio 0.4 meets the volume constraint: 0.
 }
 ```
 
-[Related operations](../capabilities.md#opt) · [Agent guide](../agent-guide.md) · `cadforai describe opt.topology --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe opt.topology --format json`

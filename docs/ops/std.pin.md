@@ -45,4 +45,4 @@ cylinder volume pi x 4^2 x 20 / 4 mm3 with 2 percent allowance for end chamfers
 }
 ```
 
-[Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.pin --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe std.pin --format json`

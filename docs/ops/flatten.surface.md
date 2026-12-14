@@ -52,4 +52,4 @@ a cylinder wall r10 h20 is developable: a 2 pi 10 x 20 rectangle, strain 0
 }
 ```
 
-[Related operations](../capabilities.md#flatten) · [Agent guide](../agent-guide.md) · `cadforai describe flatten.surface --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe flatten.surface --format json`

@@ -50,4 +50,4 @@ radii [2, 2] on the 30 mm edge of the 10 x 20 x 30 box removes r^2 (1 - pi/4) L 
 }
 ```
 
-[Related operations](../capabilities.md#part) · [Agent guide](../agent-guide.md) · `cadforai describe part.variable_fillet --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe part.variable_fillet --format json`

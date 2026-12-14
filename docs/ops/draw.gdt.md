@@ -55,4 +55,4 @@ one flatness frame of 0.05 mm on the bracket's plate.end is placed once and echo
 }
 ```
 
-[Related operations](../capabilities.md#draw) · [Agent guide](../agent-guide.md) · `cadforai describe draw.gdt --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe draw.gdt --format json`

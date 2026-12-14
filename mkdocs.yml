@@ -1,0 +1,41 @@
+# Run python tools/build_site.py. Both directories are replaced with isolated
+# temporary directories after the public page list has been validated.
+docs_dir: .site-inputs
+site_dir: site
+site_name: CAD_For_AI
+site_description: Build, measure and verify local CAD models with Python, the command line and MCP.
+strict: true
+use_directory_urls: false
+not_in_nav: |
+  /ops/*.md
+validation:
+  links:
+    not_found: warn
+    anchors: warn
+    unrecognized_links: warn
+theme:
+  name: material
+  font: false
+  palette:
+    primary: teal
+    accent: indigo
+  features:
+    - navigation.tabs
+    - navigation.top
+    - navigation.path
+    - navigation.tracking
+    - toc.follow
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+plugins:
+  - search:
+      lang: en
+      separator: '[\s._-]+'
+markdown_extensions:
+  - tables
+  - fenced_code
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - toc:
+      permalink: true

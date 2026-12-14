@@ -49,4 +49,4 @@ the impression of core and cavity is the part: 20 x 20 x 10 = 4000 mm3
 }
 ```
 
-[Related operations](../capabilities.md#mold) · [Agent guide](../agent-guide.md) · `cadforai describe mold.split --format json`
+[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe mold.split --format json`
