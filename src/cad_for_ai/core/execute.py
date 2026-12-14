@@ -1513,6 +1513,8 @@ def _keyed(
         key_params["__defaulted"] = sorted(filled)
     if settings.sources.get("settings.allow_scripts") == "restricted":
         key_params["__restricted"] = True  # never reuse plugin or tool outputs across a trust boundary
+    if not settings.allow_scripts and "E_SCRIPTS_DISABLED" in spec.errors:
+        key_params["__scripts_disabled"] = True
     if opts.crosscheck and not nested:
         key_params["__crosscheck"] = True  # the second kernel's verdict is part of the result
     key = cache_key(

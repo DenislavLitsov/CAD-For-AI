@@ -16,7 +16,14 @@ from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Result, apply_status, check_tol, derive_verdict
 from cad_for_ai.core.types import Angle, MeshIn, Point2, ProfileRef, Range, ResultRef, Time
 from cad_for_ai.lib.slicers import orca, prusa  # noqa: F401 - registers the slicer adapters (tools)
-from cad_for_ai.lib.slicers.base import compare_summary, place, require_fdm, settings_differences, slice_key
+from cad_for_ai.lib.slicers.base import (
+    adapter_for,
+    compare_summary,
+    place,
+    require_fdm,
+    settings_differences,
+    slice_key,
+)
 from cad_for_ai.lib.slicers.effective import config_hash
 from cad_for_ai.lib.slicers.quirks import (
     ALL_JUDGED,
@@ -73,6 +80,7 @@ _TOOL_ERRORS = ("E_TOOL_FAILED", "E_TOOL_NO_OUTPUT", "E_TOOL_SUSPECT")
     deterministic=False,
     stability="beta",
     errors=(
+        "E_SCRIPTS_DISABLED",
         "E_TOOL_MISSING",
         "E_TOOL_FAILED",
         "E_TOOL_NO_OUTPUT",
@@ -158,14 +166,18 @@ def run(
         slicer_timeout_s: limit per slicer run.
         compare_to: last, none or a result id.
     """
+    printer_p, material_p = ctx.profile(printer), ctx.profile(material)
+    require_fdm(printer, printer_p, material, material_p)
+    process_p = ctx.profile(process) if process else None
+    base_job = SliceJob(
+        models=(), printer=printer_p, material=material_p, process=process_p, overrides=dict(overrides or {})
+    )
+    adapter_for(slicer).check_programs(base_job, ctx.settings)
     adapter = ctx.tool(slicer)
     adapter.configure(ctx.settings)
     exe = adapter.find(ctx.settings)
     if exe is None:  # ctx.tool checked it; a race with an uninstall lands here
         raise CadError("E_TOOL_MISSING", f"slice.run: {slicer} was not found", f"install {slicer}")
-    printer_p, material_p = ctx.profile(printer), ctx.profile(material)
-    require_fdm(printer, printer_p, material, material_p)
-    process_p = ctx.profile(process) if process else None
     refs = list(model) if isinstance(model, (list, tuple)) else [model]
     if not refs:
         raise CadError("E_PARAM_RANGE", "slice.run needs at least one model", "pass model=<ref>", param="model")
@@ -178,9 +190,6 @@ def run(
         )
     target = _compare_target(ctx, compare_to)
     meshes = [ctx.load(r, "mesh") for r in refs]
-    base_job = SliceJob(
-        models=(), printer=printer_p, material=material_p, process=process_p, overrides=dict(overrides or {})
-    )
     cfg = adapter.config(base_job)
     (bx0, by0), (bx1, by1) = adapter.bed_area(cfg)
     centre = ((bx0 + bx1) / 2.0, (by0 + by1) / 2.0)

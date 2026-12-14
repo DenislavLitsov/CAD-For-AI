@@ -30,7 +30,7 @@ Effective slicer settings: presets, profiles and overrides merged, each with its
 Later layers win: vendor preset, printer, material, rest of the chain (each preset its own keys),
 overrides, adapter (no thumbnails). Flow = filament x process x last M221. Runs no slicer.
 
-[Diagnostics](../errors.md) include `E_PROFILE_INVALID`, `E_PROFILE_NOT_FOUND`, `E_PARAM_TYPE`, `E_PARAM_RANGE`.
+[Diagnostics](../errors.md) include `E_PROFILE_INVALID`, `E_PROFILE_NOT_FOUND`, `E_PARAM_TYPE`, `E_PARAM_RANGE`, `E_SCRIPTS_DISABLED`.
 
 ## Example 1
 

@@ -14,17 +14,18 @@ from __future__ import annotations
 import re
 import sys
 import threading
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Literal, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, TypeVar
 
 from cad_for_ai.core.tools import ToolAdapter
 
 if TYPE_CHECKING:
     import numpy as np
 
+    from cad_for_ai.core.config import Settings
     from cad_for_ai.core.op import Kind, OpSpec
     from cad_for_ai.core.profiles import Profile
     from cad_for_ai.kernel.mesh import MeshModel
@@ -305,6 +306,32 @@ class SlicerAdapter(ToolAdapter):
     parts, version tag) and returns the argument list; collect(run, job) returns a SliceOutput."""
 
     private_datadir = True
+    program_keys: ClassVar[tuple[str, ...]] = ("post_process",)
+
+    def program_sources(self, job: SliceJob) -> Iterator[tuple[str, Mapping[str, Any]]]:
+        """All sources of native settings. Adapters using implicit presets also yield those presets."""
+        yield "overrides", job.overrides
+        for zone in job.zones:
+            yield "zones", zone.settings
+        for profile in (job.process, job.printer, job.material):
+            if profile is not None:
+                yield "process", profile.data
+
+    def check_programs(self, job: SliceJob, settings: Settings) -> None:
+        """Reject program-launching settings before writing any slicer input or invoking a probe."""
+        from cad_for_ai.core import link
+        from cad_for_ai.core.errors import CadError
+
+        if settings.allow_scripts and not link.restriction():
+            return
+        for param, values in self.program_sources(job):
+            if name := link.program_key(values, self.program_keys):
+                raise CadError(
+                    "E_SCRIPTS_DISABLED",
+                    f"{self.name} setting {name!r} can launch a program and scripts are disabled",
+                    f"remove {name!r} from {param} or choose a preset without program steps",
+                    param=param,
+                )
 
     def effective(self, job: SliceJob) -> Mapping[str, tuple[Any, str]]:
         """The effective slicer settings: key -> (value, source)."""

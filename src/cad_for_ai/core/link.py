@@ -524,6 +524,17 @@ def restriction(root: Path | None = None) -> bool:
     return followed(root) and restricted(root, "follow")
 
 
+def program_key(settings: Mapping[str, Any], keys: tuple[str, ...]) -> str | None:
+    """Look inside native preset sections without including command values in diagnostics."""
+    for key, value in settings.items():
+        name = str(key).strip().lower()
+        if name in keys:
+            return name
+        if isinstance(value, Mapping) and (nested := program_key(value, keys)):
+            return nested
+    return None
+
+
 def restricted_content(root: Path) -> list[str]:
     data = _read(root / "cadforai.json", 1024 * 1024)
     items = [f"cadforai.json: {k}" for k in ("tools", "plugins", "providers") if k in data]
@@ -536,6 +547,11 @@ def restricted_content(root: Path) -> list[str]:
         for path in (root / "cadforai_plugins").glob("*.py"):
             if not path.name.startswith(("_", "test_")) and path.name != "conftest.py":
                 items.append(f"cadforai_plugins/{path.name}")
+        folder = root / "cadforai_profiles"
+        for kind in ("slicer", "printer", "material"):
+            for path in (folder / kind).glob("*.json"):
+                if program_key(_read(path, 1024 * 1024), ("post_process",)):
+                    items.append(path.relative_to(root).as_posix())
     return items
 
 

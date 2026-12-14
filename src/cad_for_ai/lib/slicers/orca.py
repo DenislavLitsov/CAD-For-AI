@@ -95,6 +95,7 @@ class OrcaAdapter(SlicerBase):
     """OrcaSlicer command line (tested with 2.4.2)."""
 
     name = "orca"
+    program_keys = ("post_process",)
     data_file = "quirks/orca-2.4.json"
     executables = ("orca-slicer", "OrcaSlicer", "orca_slicer")
     install_paths = (

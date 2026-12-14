@@ -31,7 +31,7 @@ from cad_for_ai.lib.slicers.effective import config_hash, sources_table
     },
     cost="instant",
     stability="stable",
-    errors=("E_PROFILE_INVALID", "E_PROFILE_NOT_FOUND", "E_PARAM_TYPE", "E_PARAM_RANGE"),
+    errors=("E_PROFILE_INVALID", "E_PROFILE_NOT_FOUND", "E_PARAM_TYPE", "E_PARAM_RANGE", "E_SCRIPTS_DISABLED"),
     keywords=(
         "slicer settings",
         "effective config",
@@ -101,6 +101,7 @@ def config(
         process=ctx.profile(process) if process else None,
         overrides=dict(overrides or {}),
     )
+    adapter.check_programs(job, ctx.settings)
     cfg = adapter.config(job)
     flow = adapter.flow(cfg)
     offset = adapter.plate_offset(cfg)

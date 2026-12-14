@@ -44,7 +44,7 @@ Output model kind is `toolpath`.
 | `fill_guard_low_layers` | count | scalar | low layers with a geometry reason |
 | `compared_to` | ref | scalar | result id compared with (null: none) |
 
-[Diagnostics](../errors.md) include `E_TOOL_MISSING`, `E_TOOL_FAILED`, `E_TOOL_NO_OUTPUT`, `E_TOOL_SUSPECT`, `E_SLICE_FILL_GUARD`, `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_PROFILE_INVALID`, `E_PROFILE_NOT_FOUND`, `E_REF_NOT_FOUND`, `E_SCHEMA_INVALID`, `E_TIMEOUT`.
+[Diagnostics](../errors.md) include `E_SCRIPTS_DISABLED`, `E_TOOL_MISSING`, `E_TOOL_FAILED`, `E_TOOL_NO_OUTPUT`, `E_TOOL_SUSPECT`, `E_SLICE_FILL_GUARD`, `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_PROFILE_INVALID`, `E_PROFILE_NOT_FOUND`, `E_REF_NOT_FOUND`, `E_SCHEMA_INVALID`, `E_TIMEOUT`.
 
 ## Example 1
 

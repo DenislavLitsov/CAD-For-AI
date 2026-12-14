@@ -24,7 +24,7 @@ import math
 import os
 import re
 import threading
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -328,6 +328,13 @@ class SlicerBase(SlicerAdapter):
                     param="process",
                 )
         return chain
+
+    def program_sources(self, job: SliceJob) -> Iterator[tuple[str, Mapping[str, Any]]]:
+        yield from super().program_sources(job)
+        if job.process is None:
+            # The default vendor preset can itself be shadowed in the workspace.
+            for profile in self.chain(None):
+                yield "process", profile.data
 
     def layers(self, job: SliceJob) -> list[eff.Layer]:
         """Every configuration layer of a job, in order (see lib/slicers/effective.py). A loaded preset is already

@@ -381,7 +381,10 @@ def run_tool(
     Returns the first run's collect() result and ToolRun (with digests and deterministic when repeat >= 2). The
     workdir is the call's tmpdir: copy outputs you keep (ctx.out_path) before the op returns."""
     from cad_for_ai.core.errors import CadError
+    from cad_for_ai.core.extensions import SlicerAdapter
 
+    if isinstance(adapter, SlicerAdapter):
+        adapter.check_programs(getattr(job, "job", job), ctx.settings)
     exe = adapter.find(ctx.settings)
     if exe is None:
         raise CadError(

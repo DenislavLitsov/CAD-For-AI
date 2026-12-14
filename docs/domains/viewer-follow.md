@@ -122,3 +122,27 @@ An explicit pin or normal terminal project uses the existing workspace configura
 `CADFORAI_ALLOW_PLUGINS=0` to disable file plugins as well. Restart the client’s MCP server after changing
 its launch environment. Installed Python packages and explicitly configured plugin paths are separate sources
 of executable code. Only install extensions you have reviewed.
+
+### Slicer settings
+
+When scripts are off or a project is restricted, `slice.config` and `slice.run` reject program steps such as
+`post_process`. This check covers overrides, native settings in inherited or default presets, and zone
+settings before a slicer starts. On `E_SCRIPTS_DISABLED`, read `error.param` and remove the named key from
+the indicated input or select a reviewed preset without that step. Keep the script policy in place.
+
+Use the following MCP request with `cad_call` to inspect native settings without launching a slicer.
+
+```json
+{"op":"slice.config","params":{"slicer":"orca","overrides":{"layer_height":0.2}}}
+```
+
+Inspect `data.sources` for the effective value and its origin. Extension authors can declare additional
+program-launching native names on their `SlicerAdapter.program_keys` and yield implicit presets through
+`program_sources(job)`. Use the shared `run_tool` entry point to apply the policy before building arguments.
+
+### Linux desktop clients
+
+In a Flatpak environment the server uses the host's XDG paths for config, cache, data and state. Each
+`HOST_XDG_*_HOME` entry must be an absolute path. If an entry is missing, the usual directory under the
+user's home is used for that entry. The client still needs filesystem access to the project and host
+directories to share state. Check the effective workspace and configuration before assuming a connection.

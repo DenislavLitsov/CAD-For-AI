@@ -17,6 +17,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
+from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.extensions import SliceOutput, register_slicer
 from cad_for_ai.core.tools import ToolRun
 from cad_for_ai.lib.slicers import exitcodes
@@ -39,7 +40,12 @@ def ini_text(cfg: EffectiveConfig) -> str:
     new lines in G-code written as \\n."""
     rows = []
     for key, value in sorted(cfg.flat().items()):
+        if any(c in key for c in "\r\n\x00="):
+            raise CadError(
+                "E_PARAM_RANGE", "invalid PrusaSlicer setting name", "use one native key per entry", param="overrides"
+            )
         text = ",".join(value) if isinstance(value, list) else str(value)
+        text = text.replace("\r\n", "\n").replace("\r", "\n")
         rows.append(f"{key} = {text.replace(chr(10), chr(92) + 'n')}")
     return "\n".join(rows) + "\n"
 
@@ -49,6 +55,7 @@ class PrusaAdapter(SlicerBase):
     """PrusaSlicer console build (basic adapter)."""
 
     name = "prusa"
+    program_keys = ("post_process",)
     data_file = "quirks/prusa-2.json"
     executables = ("prusa-slicer-console", "prusa-slicer", "PrusaSlicer")
     install_paths = (
