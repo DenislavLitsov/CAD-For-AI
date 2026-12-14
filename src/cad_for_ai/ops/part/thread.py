@@ -17,7 +17,7 @@ _TAG_PREFIX = "thread_"
 MARGIN = 0.1  # the groove body reaches this fraction of the pitch past the hole wall or boss surface
 SELF_CHECK_REL = 0.02  # a modelled thread must remove the screw-motion volume within this
 # where a modelled groove ends, in pitches past the face's end, tried in order until the cut is clean
-OPEN_END = (0.25, 0.1, -0.1, -0.2)  # run out into the air beyond an open end, else stop short
+OPEN_END = (0.25, 0.1, 0.375, 0.5, 0.15, -0.1, -0.2)  # try full-depth cuts before stopping short
 CLOSED_END = (-0.1, -0.05, -0.2)  # stop short of a shoulder or a hole floor
 
 
