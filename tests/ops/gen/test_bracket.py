@@ -62,7 +62,7 @@ def test_l_bracket_calls_and_volume(ws: Any) -> None:
     the inner face x 3; both at y 10); volume = 4020 + the fillet's (1 - pi/4) 4 x 20 - 2 x 50 (stub values). The
     nested steps save as brk_tmp_* only."""
     res, ex, fi, ho, spec = _run(feature="brk")
-    assert spec == [{"size": "M4", "kind": "clearance", "fit": "medium"}]
+    assert spec == [{"size": "M4", "kind": "clearance", "fit": "medium", "head": "auto"}]
     (e,) = ex
     assert e["distance_mm"] == 20.0 and sum(p.area_mm2 for p in e["profile"].profiles()) == approx(201.0)
     assert sorted(e["profile"].edge_keys().values()) == sorted(

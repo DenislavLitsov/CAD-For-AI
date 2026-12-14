@@ -1,0 +1,13 @@
+{
+  "source": "CNC Kitchen standard metric inserts, blind depth = insert length + 1 mm",
+  "url": "https://loftsmith.com/guides/heat-set-insert-hole-size",
+  "cols": ["size", "heatset_d_mm", "heatset_depth_mm", "source"],
+  "rows": [
+    ["M2", 3.2, 4, "CNC Kitchen standard metric inserts, blind depth = insert length + 1 mm"],
+    ["M2.5", 4, 5, "CNC Kitchen standard metric inserts, blind depth = insert length + 1 mm"],
+    ["M3", 4, 6.7, "CNC Kitchen standard metric inserts, blind depth = insert length + 1 mm"],
+    ["M4", 5.6, 9.1, "CNC Kitchen standard metric inserts, blind depth = insert length + 1 mm"],
+    ["M5", 6.4, 10.5, "CNC Kitchen standard metric inserts, blind depth = insert length + 1 mm"],
+    ["M6", 8, 13.7, "CNC Kitchen standard metric inserts, blind depth = insert length + 1 mm"]
+  ]
+}

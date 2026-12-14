@@ -1,0 +1,17 @@
+{
+  "source": "DIN 974-1:2008-02 row 1 for ISO 4762, no washer",
+  "url": "https://calibr.pro/tables/counterbore-size-chart/",
+  "cols": ["size", "cbore_d_mm", "cbore_depth_mm", "source"],
+  "rows": [
+    ["M3", 6.5, 3.4, "DIN 974-1:2008-02 row 1 for ISO 4762, no washer"],
+    ["M4", 8, 4.4, "DIN 974-1:2008-02 row 1 for ISO 4762, no washer"],
+    ["M5", 10, 5.4, "DIN 974-1:2008-02 row 1 for ISO 4762, no washer"],
+    ["M6", 11, 6.4, "DIN 974-1:2008-02 row 1 for ISO 4762, no washer"],
+    ["M8", 15, 8.6, "DIN 974-1:2008-02 row 1 for ISO 4762, no washer"],
+    ["M10", 18, 10.6, "DIN 974-1:2008-02 row 1 for ISO 4762, no washer"],
+    ["M12", 20, 12.6, "DIN 974-1:2008-02 row 1 for ISO 4762, no washer"],
+    ["M16", 26, 16.6, "DIN 974-1:2008-02 row 1 for ISO 4762, no washer"],
+    ["M20", 33, 20.6, "DIN 974-1:2008-02 row 1 for ISO 4762, no washer"],
+    ["M24", 40, 24.8, "DIN 974-1:2008-02 row 1 for ISO 4762, no washer"]
+  ]
+}

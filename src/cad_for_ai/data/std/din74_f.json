@@ -1,0 +1,19 @@
+{
+  "source": "DIN 74:2020-01 Form F for ISO 10642",
+  "url": "https://www.wuerth.de/web/de/awkg/kompetenz/din_iso_normteile/din-7991-iso-10642-senkkopfschrauben-innensechskant.php",
+  "cols": ["size", "csk_d_mm", "csk_angle_deg", "source"],
+  "rows": [
+    ["M2", 4.9, 90, "DIN 74:2020-01 Form F for ISO 10642"],
+    ["M2.5", 6.1, 90, "DIN 74:2020-01 Form F for ISO 10642"],
+    ["M3", 7, 90, "DIN 74:2020-01 Form F for ISO 10642"],
+    ["M4", 9.2, 90, "DIN 74:2020-01 Form F for ISO 10642"],
+    ["M5", 11.5, 90, "DIN 74:2020-01 Form F for ISO 10642"],
+    ["M6", 13.7, 90, "DIN 74:2020-01 Form F for ISO 10642"],
+    ["M8", 18.3, 90, "DIN 74:2020-01 Form F for ISO 10642"],
+    ["M10", 22.7, 90, "DIN 74:2020-01 Form F for ISO 10642"],
+    ["M12", 27.2, 90, "DIN 74:2020-01 Form F for ISO 10642"],
+    ["M14", 31.2, 90, "DIN 74:2020-01 Form F for ISO 10642"],
+    ["M16", 34, 90, "DIN 74:2020-01 Form F for ISO 10642"],
+    ["M20", 40.7, 90, "DIN 74:2020-01 Form F for ISO 10642"]
+  ]
+}

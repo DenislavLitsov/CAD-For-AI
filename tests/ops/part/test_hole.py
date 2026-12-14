@@ -88,7 +88,7 @@ def test_spec_takes_the_diameter_from_std_hole_spec() -> None:
     assert res.data["diameter_mm"] == pytest.approx(6.6)
     wall = res.models["out"].face_props(res.models["out"].names.ids("m6.wall[0]")[0])
     assert wall.radius_mm == pytest.approx(3.3, rel=1e-12)
-    assert calls[0] == {"size": "M6", "kind": "clearance", "fit": "medium"}
+    assert calls[0] == {"size": "M6", "kind": "clearance", "fit": "medium", "head": "auto"}
     assert calls[1]["kind"] == "tap" and tapped.data["diameter_mm"] == pytest.approx(5.0)
     with pytest.raises(CadError) as err:
         call("part.hole", model=PLATE, face="plate.end", at_mm=[[0, 0]], spec="M6", diameter_mm=6)
