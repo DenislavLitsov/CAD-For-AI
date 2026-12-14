@@ -18,7 +18,9 @@ import re
 import sys
 import traceback
 from collections.abc import Mapping
+from importlib.machinery import ModuleSpec, PathFinder, SourceFileLoader
 from pathlib import Path
+from types import CodeType
 from typing import Any
 
 __all__ = ["main"]
@@ -32,10 +34,39 @@ class _ScriptError(Exception):
         self.record = {"code": code, "msg": msg, "fix": fix, **{k: v for k, v in extra.items() if v is not None}}
 
 
+class _DesignSourceLoader(SourceFileLoader):
+    """Compile the source that the CAD cache tracks, even after a same-size edit in the same second."""
+
+    def get_code(self, fullname: str) -> CodeType:
+        filename = self.get_filename(fullname)
+        return self.source_to_code(self.get_data(filename), filename)
+
+
+def _use_design_sources(root: Path, folder: Path) -> None:
+    """Keep normal import resolution in this one-shot worker, bypassing bytecode only for design sources."""
+
+    class DesignPathFinder(PathFinder):
+        @classmethod
+        def find_spec(cls, fullname: str, path: Any = None, target: Any = None) -> ModuleSpec | None:
+            spec = super().find_spec(fullname, path, target)
+            if spec is not None and isinstance(spec.loader, SourceFileLoader):
+                # Match the import root, not every file under root (which can include the project's .venv).
+                source = Path(spec.loader.path)
+                directory = source.parent.parent if spec.submodule_search_locations is not None else source.parent
+                package = fullname.split(".")[:-1]
+                if any(directory == base.joinpath(*package) for base in (root, folder)):
+                    spec.loader = _DesignSourceLoader(fullname, str(source))
+            return spec
+
+    sys.meta_path[sys.meta_path.index(PathFinder)] = DesignPathFinder
+
+
 def _load_module(path: Path) -> Any:
     spec = importlib.util.spec_from_file_location("cadforai_design_script", path)
     if spec is None or spec.loader is None:
         raise _ScriptError("E_MODEL_LOAD", f"cannot load {path.name} as a Python module", "pass a .py file")
+    if isinstance(spec.loader, SourceFileLoader):
+        spec.loader = _DesignSourceLoader(spec.name, str(path))
     module = importlib.util.module_from_spec(spec)
     sys.modules["cadforai_design_script"] = module
     spec.loader.exec_module(module)
@@ -290,6 +321,7 @@ def _run(job: Mapping[str, Any]) -> dict[str, Any]:
     for entry in (str(root), str(script.parent)):
         if entry not in sys.path:
             sys.path.insert(0, entry)
+    _use_design_sources(root, script.parent)
     module = _load_module(script)
     entry_name = str(job.get("entry") or "build")
     fn = getattr(module, entry_name, None)

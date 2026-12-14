@@ -222,6 +222,45 @@ def test_imported_workspace_module_is_a_cache_dependency(ws: Any) -> None:
     assert ws.load(edited["models"]["out"]).volume_mm3() == pytest.approx(1728.0)
 
 
+def test_stale_bytecode_cannot_override_the_script_or_its_imports(ws: Any) -> None:
+    """Same-size edits with identical timestamps must run the new source, even inside a package."""
+    import os
+    import py_compile
+
+    root = Path(ws.root)
+    folder = root / "designs"
+    folder.mkdir()
+    package = root / "dimensions"
+    package.mkdir()
+    script = """import manifold3d as m3d
+import width
+
+def build():
+    from dimensions import height
+    return m3d.Manifold.cube((11, width.Y, height.Z))
+"""
+    stale = {}
+    for path, current, old in (
+        (folder / "part.py", script, script.replace("11", "21")),
+        (folder / "width.py", "Y = 12\n", "Y = 22\n"),
+        (package / "__init__.py", "BASE = 10\n", "BASE = 20\n"),
+        (package / "height.py", "from . import BASE\nZ = BASE + 3\n", "from . import BASE\nZ = BASE + 4\n"),
+    ):
+        # Seed timestamp bytecode explicitly so the test also works with bytecode writes disabled.
+        path.write_text(old, encoding="utf-8")
+        stat = path.stat()
+        pyc = Path(
+            py_compile.compile(str(path), doraise=True, invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP)
+        )
+        stale[pyc] = pyc.read_bytes()
+        path.write_text(current, encoding="utf-8")
+        os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    result = call("model.script", script="designs/part.py")
+    _, hi = _model(ws, result.models["out"]).bbox()
+    assert hi == pytest.approx((11, 12, 13))
+    assert all(pyc.read_bytes() == original for pyc, original in stale.items())
+
+
 def test_default_names(ws: Any) -> None:
     """Without save_as a script's outputs are named after its file stem (inline source: script_<sha8>), not the
     feature id script1 that every script would share; a dashed save_as keeps its dash (core sanitize_name), parts
