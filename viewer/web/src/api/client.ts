@@ -1,6 +1,6 @@
 export type Vec = [number, number, number];
 export type Pose = Record<string, number>;
-export type Source = { model: string; v: number } | { file: string };
+export type Source = { model: string; v: number } | { file: string; expected?: string };
 export type Version = { v: number; hash: string; kind: string; op: string; time: number };
 export type Saved = { name: string; kind: string; versions: Version[] };
 export type Selection = {
@@ -33,7 +33,7 @@ export type Snapshot = {
   folder: { root: string; name: string; writable: boolean; file?: string };
   ai: { active: boolean; sessions: Client[]; busy: Client[] };
   models: Saved[];
-  files: { path: string; bytes: number }[];
+  files: { path: string; bytes: number; generation: string }[];
   results: Job[];
   selection: { rev: number; active: boolean; items: Selection[] };
   notes: { rev: number; notes: Note[] };

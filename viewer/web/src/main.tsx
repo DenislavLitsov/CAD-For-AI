@@ -145,7 +145,11 @@ function App() {
   const v = target && "model" in target ? (target.v ?? current?.versions.at(-1)?.v) : undefined;
   const source: Source | undefined =
     target && "file" in target ? { file: target.file } : current && v ? { model: current.name, v } : undefined;
-  const sourceKey = JSON.stringify(source);
+  const generation =
+    source && "file" in source ? snapshot?.files.find((row) => row.path === source.file)?.generation : undefined;
+  const [reload, setReload] = useState(0);
+  const sourceKey = JSON.stringify([source, generation, reload]);
+  const inspected = source && "file" in source ? { ...source, expected: index?.hash } : source;
   const modelRef = current?.name + "@v" + v;
   const linked = !!(snapshot?.folder.writable && current && index && source && "model" in source);
   const activeVersion = current?.versions.find((row) => row.v === v);
@@ -165,6 +169,7 @@ function App() {
     setSnapshot(state);
   };
   function choose(next: Target) {
+    if ("file" in next && target && "file" in target && next.file === target.file) setReload((n) => n + 1);
     setError("");
     setTarget(next);
     setTab("Details");
@@ -304,6 +309,7 @@ function App() {
   }, [play, joints]);
   const clear = () => {
     if (selection) publish();
+    setMeasuredFaces([]);
     setPoints([]);
     stage.current?.mark([]);
     setSelection(undefined);
@@ -457,6 +463,7 @@ function App() {
     displayNote(note);
   }
   function displayNote(note: Note) {
+    clear();
     setTab("Notes");
     setSelection(undefined);
     setPoints([]);
@@ -870,10 +877,10 @@ function App() {
                     }}
                   />
                 )}
-                {flags.section && sectionStats && stage.current && source && (
+                {flags.section && sectionStats && stage.current && inspected && (
                   <SectionAnalysis
                     stage={stage.current}
-                    source={source}
+                    source={inspected}
                     pose={pose}
                     playing={!!play}
                     flags={flags}
@@ -885,10 +892,10 @@ function App() {
                   points.length > 0 &&
                   measuredFaces.every(Boolean) &&
                   stage.current &&
-                  source && (
+                  inspected && (
                     <FaceAnalysis
                       stage={stage.current}
-                      source={source}
+                      source={inspected}
                       pose={pose}
                       playing={!!play}
                       refs={measuredFaces}
@@ -933,6 +940,7 @@ function App() {
                         name="Reset pose"
                         icon={<RotateCcw />}
                         click={() => {
+                          clear();
                           setPlay(undefined);
                           setPose({});
                           setExplode(0);
@@ -954,7 +962,10 @@ function App() {
                                 <Button
                                   name={play === j.name ? "Pause motion" : "Play " + j.name}
                                   icon={play === j.name ? <Pause /> : <Play />}
-                                  click={() => setPlay(play === j.name ? undefined : j.name)}
+                                  click={() => {
+                                    clear();
+                                    setPlay(play === j.name ? undefined : j.name);
+                                  }}
                                 />
                                 <input
                                   type="range"
@@ -964,6 +975,7 @@ function App() {
                                   step="any"
                                   value={pose[j.name] ?? j.home}
                                   onChange={(e) => {
+                                    clear();
                                     setPlay(undefined);
                                     setPose({ ...pose, [j.name]: +e.target.value });
                                   }}
@@ -975,7 +987,11 @@ function App() {
                                 type="number"
                                 step="any"
                                 value={pose[j.name] ?? j.home}
-                                onChange={(e) => setPose({ ...pose, [j.name]: +e.target.value })}
+                                onChange={(e) => {
+                                  clear();
+                                  setPlay(undefined);
+                                  setPose({ ...pose, [j.name]: +e.target.value });
+                                }}
                               />
                             )}
                           </>
@@ -1005,10 +1021,10 @@ function App() {
                       )}
                     </dl>
                     <p>Picked at {fmtPoint(selection.at_mm)} mm</p>
-                    {selection.kind === "face" && selection.ref && stage.current && source && (
+                    {selection.kind === "face" && selection.ref && stage.current && inspected && (
                       <FaceAnalysis
                         stage={stage.current}
-                        source={source}
+                        source={inspected}
                         pose={pose}
                         playing={!!play}
                         refs={[selection.ref]}
@@ -1174,6 +1190,7 @@ function App() {
                       <button
                         className="primary"
                         onClick={() => {
+                          clear();
                           setPose(overlay.pose);
                           setPlay(undefined);
                           setTab("Details");
@@ -1193,6 +1210,7 @@ function App() {
                         className="row"
                         onClick={() => {
                           setPlay(undefined);
+                          clear();
                           setPose(overlay.pose || {});
                           setExplode(0);
                           stage.current?.select(f.ref);

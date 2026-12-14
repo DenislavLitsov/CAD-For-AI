@@ -96,6 +96,12 @@ def dispatch(request: dict[str, Any]) -> dict[str, Any]:
             job = "export"
         elif "file" in request:
             model, warnings = _import(Path(request["file"]), Path(temp))
+            if job in ("measure", "section", "props") and model.version_hash() != args.get("expected"):
+                from cad_for_ai.core.errors import CadError
+
+                # The file can change after the HTTP thread checks its metadata
+                # but before this worker reads the geometry.
+                raise CadError("E_VIEW_STALE_REV", "The file changed.", "Reload the model before inspecting it.")
         else:
             model = ws.load_object(request["hash"])
         if job in ("import", "restore"):

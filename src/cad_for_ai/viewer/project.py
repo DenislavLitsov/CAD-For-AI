@@ -33,7 +33,7 @@ def _present(path: Path) -> bool:
 def _stamp(path: Path) -> tuple:
     try:
         s = path.stat()
-        return s.st_ino, s.st_size, s.st_mtime_ns
+        return s.st_ino, s.st_size, s.st_mtime_ns, s.st_dev, s.st_ctime_ns
     except OSError:
         return ()
 
@@ -67,7 +67,22 @@ def _events(path: Path, offset: int = 0) -> tuple[int, list[dict]]:
                 records.append(item)
 
 
-def file_list(root: Path) -> list[dict]:
+def _file_row(root: Path, path: Path) -> dict | None:
+    if path.suffix.lower() not in FORMATS or not _present(path):
+        return None
+    stamp = _stamp(path)
+    if not stamp:
+        return None
+    # Watch for replacements without rehashing every large CAD file on each poll.
+    # The worker separately verifies the imported geometry against the displayed hash.
+    generation = hashlib.sha256(repr(stamp).encode("ascii")).hexdigest()[:24]
+    return {"path": path.relative_to(root).as_posix(), "bytes": stamp[1], "generation": generation}
+
+
+def file_list(root: Path, only: Path | None = None) -> list[dict]:
+    if only is not None:
+        row = _file_row(root, only)
+        return [row] if row else []
     files = []
     for parent, folders, names in os.walk(root):
         path = Path(parent)
@@ -80,10 +95,10 @@ def file_list(root: Path) -> list[dict]:
             and (path / s).resolve() == (path / s)
         )
         for name in sorted(names):
-            p = path / name
-            if p.suffix.lower() not in FORMATS or not _present(p):
+            row = _file_row(root, path / name)
+            if not row:
                 continue
-            files.append({"path": p.relative_to(root).as_posix(), "bytes": p.stat().st_size})
+            files.append(row)
             if len(files) >= 1000:
                 return files
     return files
@@ -116,10 +131,8 @@ class Project:
         self.seq = 0
         self.events: deque[tuple[int, dict]] = deque(maxlen=_MAX_EVENTS)
         self.results: deque[dict] = deque(maxlen=150)
-        self.files = [] if self.file else file_list(root)
+        self.files = file_list(root, self.file)
         self.uploads: dict[str, Path] = {}
-        if self.file:
-            self.files = [{"path": self.file.name, "bytes": self.file.stat().st_size}]
         self.blobs: dict[str, Path] = {}
         self.cache: dict[tuple, dict] = {}
         self.condition = threading.Condition()
@@ -226,16 +239,18 @@ class Project:
         while not self.stopped.is_set():
             now = time.monotonic()
             try:
-                if not self.file and now >= files_at:
+                if now >= files_at:
                     files_at = now + 1
                     if not self.available():
-                        presence.remove(self.inst)
+                        if not self.file:
+                            presence.remove(self.inst)
                         return
-                    status = self.ai_state()
-                    if status != previous:
-                        previous = status
-                        self.post({"ev": "sessions"})
-                    files = file_list(self.root)
+                    if not self.file:
+                        status = self.ai_state()
+                        if status != previous:
+                            previous = status
+                            self.post({"ev": "sessions"})
+                    files = file_list(self.root, self.file)
                     if files != self.files:
                         self.files = files
                         self.post({"ev": "files"})
@@ -346,7 +361,13 @@ class Project:
             return result
 
     def inspect(self, kind: str, args: dict):
-        _, target = self.target(args)
+        key, target = self.target(args)
+        if "file" in target and kind in ("measure", "section", "props"):
+            expected = args.get("expected")
+            if not isinstance(expected, str) or not _HASH.fullmatch(expected):
+                raise ValueError("A displayed geometry hash is required.")
+            if self.cache.get(key, {}).get("hash") != expected:
+                raise ViewerError(409, "E_VIEW_STALE_REV", "The file changed. Reload the model before inspecting it.")
         if kind == "compare":
             if "file" in target:
                 raise ValueError("Compare two saved revisions of a solid.")
