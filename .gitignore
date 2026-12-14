@@ -38,3 +38,9 @@ Thumbs.db
 
 # Internal design and the agents' working notes: kept locally, never published
 docs/design/
+
+# Local viewer builds and package dependencies
+viewer/**/node_modules/
+viewer/web/.vite/
+viewer/desktop/out/
+src/cad_for_ai/viewer/static/

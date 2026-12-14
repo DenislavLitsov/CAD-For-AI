@@ -1,0 +1,135 @@
+// Launch the real shell with isolated Chromium and CAD state. Requires a built viewer/web.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const { createServer } = require("node:http");
+const { mkdtempSync, mkdirSync, rmSync, existsSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join, resolve } = require("node:path");
+const { _electron } = require("playwright");
+const { command, environment } = require("../out/main/engine");
+
+test(
+  "desktop signs in, renders a solid, shares a pin and closes its loopback engine",
+  { timeout: 150000 },
+  async (t) => {
+    const executablePath = require("electron");
+    const home = mkdtempSync(join(tmpdir(), "cad-desktop-"));
+    const project = join(home, "Test project & design");
+    const storage = join(home, "browser");
+    mkdirSync(project);
+    const env = {
+      ...environment(),
+      HOME: home,
+      USERPROFILE: home,
+      APPDATA: join(home, "roaming"),
+      LOCALAPPDATA: join(home, "local"),
+      XDG_CACHE_HOME: join(home, "cache"),
+      XDG_CONFIG_HOME: join(home, "config"),
+      XDG_DATA_HOME: join(home, "data"),
+      XDG_STATE_HOME: join(home, "state"),
+      CADFORAI_COMMAND: command(),
+    };
+    const call = (...args) =>
+      JSON.parse(
+        execFileSync(env.CADFORAI_COMMAND, args, {
+          cwd: project,
+          encoding: "utf8",
+          windowsHide: true,
+          timeout: 60000,
+          env: { ...env, CADFORAI_WORKSPACE: project },
+        }),
+      );
+    let app;
+    t.after(async () => {
+      if (app) await app.close();
+      rmSync(home, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
+    });
+
+    assert.equal(call("mesh.primitive", "shape=box", "size_mm=[10,20,30]", "feature=box", "--save", "sample").ok, true);
+    app = await _electron.launch({
+      executablePath,
+      args: ["--user-data-dir=" + storage, resolve(__dirname, ".."), project],
+      env,
+      cwd: home,
+      chromiumSandbox: true,
+      timeout: 30000,
+    });
+    const page = await app.firstWindow();
+    page.setDefaultTimeout(20000);
+    await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\/$/, { timeout: 30000 });
+    const address = page.url();
+    const canvas = page.getByLabel("3D model");
+    await canvas.waitFor().catch(async (error) => {
+      t.diagnostic(await page.locator("body").innerText());
+      throw error;
+    });
+    await page.getByText("Watching", { exact: true }).waitFor();
+    const prefs = await app.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows()[0];
+      const { sandbox, nodeIntegration, contextIsolation } = win.webContents.getLastWebPreferences();
+      return { sandbox, nodeIntegration, contextIsolation };
+    });
+    assert.deepEqual(prefs, { sandbox: true, nodeIntegration: false, contextIsolation: true });
+    assert.equal(await page.evaluate(() => typeof window.require), "undefined");
+    assert.equal(await page.evaluate(() => window.open("/") === null), true);
+    assert.equal(
+      await page.evaluate(async () => {
+        const req = await fetch("/api/v1/hello", {
+          headers: { "X-CadForAI-Session": sessionStorage["viewer-session"] },
+        });
+        return (await req.json()).app;
+      }),
+      "desktop",
+    );
+    await canvas.click();
+    await page.getByRole("button", { name: "Add a note" }).click();
+    await page.getByLabel("Note text").fill("Confirm this face");
+    await page.getByRole("button", { name: "Save note" }).click();
+    await page.getByRole("button", { name: "Mark done" }).waitFor();
+    const notes = call("viewer.notes");
+    assert.equal(notes.data.open_count, 1);
+    assert.equal(notes.data.notes.rows[0][5], "Confirm this face");
+    await page.getByRole("button", { name: "Mark done" }).click();
+    await page.getByRole("button", { name: "Reopen" }).waitFor();
+    assert.equal(call("viewer.notes").data.open_count, 0);
+    assert.equal(app.windows().length, 1);
+    assert.ok(existsSync(storage));
+
+    // The Electron session also protects requests outside the renderer's HTML policy.
+    let visits = 0;
+    const foreign = createServer((_request, reply) => {
+      visits++;
+      reply.end("not the CAD engine");
+    });
+    await new Promise((resolve) => foreign.listen(0, "127.0.0.1", resolve));
+    try {
+      const denied = await app.evaluate(async ({ BrowserWindow }, otherPort) => {
+        const { session } = BrowserWindow.getAllWindows()[0].webContents;
+        try {
+          await session.fetch("http://127.0.0.1:" + otherPort + "/");
+          return false;
+        } catch {
+          return true;
+        }
+      }, foreign.address().port);
+      assert.ok(denied);
+      assert.equal(visits, 0);
+    } finally {
+      foreign.close();
+    }
+
+    // Invoke the native File menu's retry action and check that its fresh login restores the model.
+    await app.evaluate(({ BrowserWindow, Menu }) => {
+      BrowserWindow.getAllWindows()[0].focus();
+      Menu.getApplicationMenu().getMenuItemById("retry").click();
+    });
+    await page.waitForURL((url) => url.protocol === "http:" && url.href !== address && !url.search);
+    await canvas.waitFor();
+    const reconnected = page.url();
+    await assert.rejects(fetch(address, { signal: AbortSignal.timeout(3000) }), TypeError);
+    await app.close();
+    app = undefined;
+    await assert.rejects(fetch(reconnected, { signal: AbortSignal.timeout(3000) }), TypeError);
+  },
+);
