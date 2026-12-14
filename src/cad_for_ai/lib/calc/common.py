@@ -1,0 +1,49 @@
+"""Bounds and profile lookup shared by the engineering calculators."""
+
+from __future__ import annotations
+
+import math
+
+from cad_for_ai.core.ctx import Ctx
+from cad_for_ai.core.errors import CadError
+
+
+def require(condition: bool, param: str, constraint: str) -> None:
+    if not condition:
+        raise CadError("E_PARAM_RANGE", f"{param} must be {constraint}", f"use {param} {constraint}", param=param)
+
+
+def positive(name: str, value: float | None) -> float:
+    if value is None:
+        raise CadError("E_PARAM_MISSING", f"missing {name}", f"pass {name}", param=name)
+    require(0 < value < math.inf, name, "> 0 and finite")
+    return value
+
+
+def material_value(ctx: Ctx, material: str | None, key: str, explicit: float | None = None) -> float:
+    """Explicit parameters win. For isotropic materials G = E/(2(1 + nu))."""
+    if explicit is not None:
+        return explicit
+    if material is None:
+        raise CadError("E_PARAM_MISSING", f"missing {key} or material", f"pass {key} or material", param=key)
+    if not material.startswith("material:"):
+        raise CadError(
+            "E_PROFILE_INVALID",
+            f"{material!r} is not a material",
+            "use a material profile or pass " + key,
+            param="material",
+        )
+    profile = ctx.profile(material)
+    value = profile.get(key)
+    if value is None and key == "g_mpa":
+        e, nu = profile.get("e_mpa"), profile.get("poisson_ratio")
+        if isinstance(e, (int, float)) and isinstance(nu, (int, float)) and -1 < nu < 0.5:
+            value = e / (2 * (1 + nu))
+    if type(value) not in (int, float) or not math.isfinite(value) or (key.endswith("_mpa") and value <= 0):
+        raise CadError(
+            "E_PROFILE_INVALID",
+            f"{material} lacks a usable {key}",
+            f"pass {key} directly or use another material",
+            param="material",
+        )
+    return value
