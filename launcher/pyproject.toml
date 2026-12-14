@@ -1,0 +1,25 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "cadforai-launcher"
+version = "0.1.0"
+description = "Stable command for a locally installed CAD_For_AI engine"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+cadforai = "cadforai_launcher:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cadforai_launcher"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "README.md", "pyproject.toml"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"

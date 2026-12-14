@@ -1,0 +1,68 @@
+"""Stable command line for a side-by-side installation of the CAD engine."""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+
+MISSING = "The CAD engine is not set up: open the CAD_For_AI app."
+BLOCKED = "Smart App Control is on. It blocks parts of the CAD engine, so the engine cannot start on this PC."
+INVALID = "The CAD engine configuration is invalid. Open the CAD_For_AI app and repair the installation."
+MAX_RECORD_BYTES = 64 * 1024
+
+
+def engine_argv(prefix: Path) -> list[str]:
+    """Resolve the installation from the launcher's own venv, independent of the client's environment."""
+    record = prefix.parent.parent / "engine" / "current.json"
+    if record.is_symlink():
+        raise ValueError(INVALID)
+    with record.open("rb") as stream:
+        raw = stream.read(MAX_RECORD_BYTES + 1)
+    if len(raw) > MAX_RECORD_BYTES:
+        raise ValueError(INVALID)
+    config = json.loads(raw.decode("utf-8-sig"))
+    if not isinstance(config, dict) or type(config.get("cadforai")) is not int or config["cadforai"] != 1:
+        raise ValueError(INVALID)
+    argv = config.get("argv")
+    if not isinstance(argv, list) or not argv or not all(isinstance(s, str) and "\0" not in s for s in argv):
+        raise ValueError(INVALID)
+    command = Path(argv[0])
+    if not command.is_absolute() or command.suffix.lower() in (".bat", ".cmd"):
+        raise ValueError(INVALID)
+    if not command.is_file():
+        raise FileNotFoundError(MISSING)
+    # Console wrappers may strip ".exe" from sys.argv[0]. Compare the actual
+    # entry point path, which also catches a link back to this launcher.
+    own = prefix / ("Scripts/cadforai.exe" if os.name == "nt" else "bin/cadforai")
+    if own.is_file() and command.samefile(own):
+        raise ValueError(INVALID)
+    return argv
+
+
+def _run(argv: list[str]) -> int:
+    if os.name == "nt":
+        from .windows import run
+
+        return run(argv)
+    os.execv(argv[0], argv)
+
+
+def main() -> int:
+    """Forward arguments, stdin, stdout, stderr, environment, cwd and exit status unchanged."""
+    try:
+        return _run([*engine_argv(Path(sys.prefix)), *sys.argv[1:]])
+    except FileNotFoundError:
+        message = MISSING
+    except (ValueError, RecursionError):
+        message = INVALID
+    except OSError as exc:
+        # Windows ERROR_INVALID_IMAGE_HASH and application control policy blocking the executable.
+        message = (
+            BLOCKED
+            if getattr(exc, "winerror", None) in (577, 4551)
+            else ("The CAD engine could not start. Check the installation and application permissions.")
+        )
+    print(message, file=sys.stderr)
+    return 3
