@@ -244,6 +244,48 @@ def test_record_writes_sees_files_opened_for_writing(tmp_path: Path) -> None:
     assert {"b.txt", "c.txt", "d"} <= names and "a.txt" not in names
 
 
+def test_record_writes_suppresses_only_implicit_bytecode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A first import leaves no bytecode. Explicit writes, even to the same cache paths, are still audited."""
+    import importlib.util
+    import sys
+
+    monkeypatch.setattr(sys, "dont_write_bytecode", False)
+    monkeypatch.setattr(sys, "pycache_prefix", None)
+    source = tmp_path / "cold_import.py"
+    source.write_text("answer = 42\n", encoding="utf-8")
+    spec = importlib.util.spec_from_file_location("cold_import", source)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    cache = Path(importlib.util.cache_from_source(str(source)))
+    with contract.record_writes() as seen:
+        spec.loader.exec_module(module)
+        assert module.answer == 42
+        assert not cache.exists() and not seen
+        cache.parent.mkdir()
+        temporary = cache.with_suffix(".pyc.1234")
+        temporary.write_bytes(b"explicit")
+        temporary.replace(cache)
+    assert {str(temporary), str(cache)} <= set(seen)
+    assert not sys.dont_write_bytecode
+
+
+@pytest.mark.parametrize("initial", [False, True])
+def test_record_writes_restores_bytecode_after_last_monitor(initial: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Overlapping monitors may finish in either order, even during exception unwinding."""
+    import sys
+    from contextlib import ExitStack
+
+    monkeypatch.setattr(sys, "dont_write_bytecode", initial)
+    with pytest.raises(RuntimeError, match="failed call"), ExitStack() as first:
+        first.enter_context(contract.record_writes())
+        assert sys.dont_write_bytecode
+        with contract.record_writes():
+            first.close()
+            assert sys.dont_write_bytecode
+            raise RuntimeError("failed call")
+    assert sys.dont_write_bytecode is initial
+
+
 THREADS = """
 @op("x.{stem}.op", version="0.1.0", cost="{cost}", returns={{"v_mm": Metric("mm", "a length"),
     "cpus": Metric("count", "len(ctx.cpus)")}}, examples=[{{"params": {{}}}}])

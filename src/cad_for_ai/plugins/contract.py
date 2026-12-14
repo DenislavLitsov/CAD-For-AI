@@ -1525,6 +1525,7 @@ def capture_fd1() -> Iterator[list[bytes]]:
 _AUDIT_LOCK = threading.Lock()
 _AUDIT_SINKS: list[list[str]] = []
 _AUDIT_INSTALLED: list[bool] = []
+_AUDIT_BYTECODE_STATE: list[bool] = []
 _WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
 _PATH_EVENTS = {
     "os.remove": 0,
@@ -1568,13 +1569,19 @@ def _audit_hook(event: str, args: tuple[Any, ...]) -> None:
 @contextlib.contextmanager
 def record_writes() -> Iterator[list[str]]:
     """Record the absolute paths of every file opened for writing, created, renamed onto, removed or connected to
-    (sqlite) by any thread while the block runs (a sys.addaudithook observer, installed once)."""
+    (sqlite) by any thread while the block runs (a sys.addaudithook observer, installed once).
+
+    Suppress the interpreter's own cache writes on lazy imports, including attempts in read-only library
+    directories. Explicit writes to those same paths must still be observed."""
+    sink: list[str] = []
     with _AUDIT_LOCK:
         if not _AUDIT_INSTALLED:
             sys.addaudithook(_audit_hook)
             _AUDIT_INSTALLED.append(True)
-    sink: list[str] = []
-    with _AUDIT_LOCK:
+        # This flag is process-wide. The first monitor saves it and the last to leave restores it.
+        if not _AUDIT_SINKS:
+            _AUDIT_BYTECODE_STATE.append(sys.dont_write_bytecode)
+            sys.dont_write_bytecode = True
         _AUDIT_SINKS.append(sink)
     try:
         yield sink
@@ -1584,6 +1591,8 @@ def record_writes() -> Iterator[list[str]]:
                 if _AUDIT_SINKS[i] is sink:
                     del _AUDIT_SINKS[i]
                     break
+            if not _AUDIT_SINKS:
+                sys.dont_write_bytecode = _AUDIT_BYTECODE_STATE.pop()
 
 
 def _allowed_roots(workspace: Path | None) -> list[str]:
