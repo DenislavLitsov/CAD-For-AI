@@ -2,17 +2,31 @@
   "name": "cad-for-ai-desktop",
   "productName": "CAD for AI",
   "private": true,
+  "description": "Local CAD workspace viewer for people and AI agents",
+  "author": "CAD_For_AI contributors",
+  "license": "Apache-2.0",
   "version": "0.1.0",
   "main": "out/main/main.js",
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "start": "npm run build && electron .",
     "test": "npm run build && node --test tests/*.test.cjs",
-    "test:e2e": "npm run build && node --test tests/*.e2e.cjs"
+    "test:e2e": "npm run build && node --test tests/*.e2e.cjs",
+    "dist:local": "npm run build && node scripts/package.cjs",
+    "test:package": "node --test tests/*.package.cjs"
   },
   "devDependencies": {
+    "@electron/asar": "4.3.4",
+    "@electron/fuses": "2.1.3",
     "electron": "45.7.0",
+    "electron-builder": "26.18.1",
     "playwright": "1.66.0",
     "typescript": "6.0.3"
+  },
+  "overrides": {
+    "@electron/asar": "$@electron/asar",
+    "tar": "8.1.8",
+    "minimatch@>=7": "11.0.13",
+    "glob": "14.0.9"
   }
 }

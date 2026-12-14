@@ -51,9 +51,9 @@ export function launchURL(line: string): URL {
   throw Error("Invalid CAD engine startup record");
 }
 
-export function start(target: string, cwd: string) {
+export function start(target: string, cwd: string, executable: string) {
   const child = spawn(
-    command(),
+    executable,
     ["view", "--port", "0", "--no-open", "--json", "--lifeline", "--app", "desktop", "--", target],
     {
       shell: false,

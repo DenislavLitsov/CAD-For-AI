@@ -19,7 +19,7 @@ function statusPage(source: string): Response {
   const message =
     source === starting
       ? "<h1>Starting the CAD engine…</h1><progress aria-label='Starting'></progress>"
-      : "<h1>Could not open this project</h1><p>Check that the project exists and the CAD engine and viewer assets are installed.</p><p>Choose File → Retry to reconnect, or open a different project.</p>";
+      : "<h1>Could not open this project</h1><p>Check the project path and the viewer installation. If the engine moved or changed, choose File → Choose Engine.</p><p>Choose File → Retry to reconnect, or open a different project.</p>";
   const html =
     "<!doctype html><html lang='en'><meta charset='utf-8'><title>CAD for AI</title>" +
     "<meta http-equiv='Content-Security-Policy' content=\"default-src 'none';style-src 'unsafe-inline';base-uri 'none';form-action 'none'\">" +

@@ -1,0 +1,4 @@
+# Only the authored app icon belongs in Git. Ignore local packaging output.
+!build/
+build/*
+!build/icon.svg

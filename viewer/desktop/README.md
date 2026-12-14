@@ -4,6 +4,7 @@ Use the desktop window to inspect geometry, select faces and leave notes for a l
 The window starts the same engine and uses the same built web interface as `cadforai view`.
 It can open a folder of versioned CAD models or a single read-only file. Each project gets its own
 loopback server and browser session. Opening the same project again focuses its existing window.
+For a local archive, start with the [offline pairing and troubleshooting guide](SETUP.md).
 
 ## Launch from a source checkout
 
@@ -49,6 +50,47 @@ engine and two built-in status pages. The shell disables Python scripts and plug
 the child environment. This source build expects you to install Python and keep dependencies
 updated. It includes no installer or automatic configuration of other applications.
 
+## Build a local archive
+
+On the machine that will run the app, complete the source setup above, then run the following
+commands from the repository root.
+
+```sh
+npm --prefix viewer/desktop run dist:local
+npm --prefix viewer/desktop run test:package
+```
+
+The [electron-builder configuration](https://www.electron.build/v26/docs/configuration/) in
+[`scripts/package.cjs`](scripts/package.cjs) uses the current operating system and CPU architecture.
+Node.js 24 and npm 11 are the tested toolchain. A first build needs internet access to obtain
+the pinned Electron runtime and packaging tools. The resulting app can pair with a locally
+installed CAD engine offline.
+
+| Host | Output under `viewer/desktop/out/package` | Executable after extraction |
+|---|---|---|
+| Windows | `CAD_For_AI-<version>-win-<arch>.zip` | `CAD for AI.exe` |
+| Linux | `CAD_For_AI-<version>-linux-<arch>.tar.gz` | `cad-for-ai` |
+| macOS | `CAD_For_AI-<version>-mac-<arch>.zip` | `CAD for AI.app` |
+
+Build on x64 or arm64. These are unsigned development archives. Windows x64 has been exercised
+locally. Linux and macOS require host validation. An unsigned build may be blocked by the OS,
+especially on Apple silicon. No code signing, publishing or automatic update step runs.
+
+Each archive has a sibling `.sha256` file. Packaging checks the included application file list
+and reads back [Electron fuses](https://www.electronjs.org/docs/latest/tutorial/fuses) to verify
+that Node CLI inspection, environment options, RunAsNode and extra file URL privileges are
+disabled. The embedded application archive is the only allowed entry point. Windows and macOS
+also request embedded archive integrity validation. The package check rereads this configuration
+and the checksum, extracts the archive with the OS-supplied `tar`, runs the extracted executable
+against the installed engine in an isolated profile and confirms that an altered pairing is refused.
+
+The archive contains the compiled desktop shell, its runtime, the project icon, the setup guide
+and license notices. The web assets travel with your Python installation. The app does not search
+for an engine in projects. After testing a user-selected executable with a small tetrahedron, it
+saves its absolute path and SHA-256 digest in the application's own `engine.json`. An explicit
+`CADFORAI_COMMAND` overrides that selection. Only development runs fall back to the checkout's
+`.venv`.
+
 ## Verify the shell
 
 ```sh
@@ -61,5 +103,7 @@ Unit tests check URL and startup validation and engine isolation. The
 Electron with isolated app data, builds a sample solid through the CLI, clicks a face, creates
 and completes a note, and checks the result via the CLI. It also checks that a second local
 origin is blocked, reconnects through the native menu and confirms the local service shuts down.
+The test substitutes the file picker and confirmation dialog to exercise pairing without a
+person at the keyboard. The engine check, configuration write and reconnect run normally.
 It requires a graphical desktop with a working Chromium sandbox, WebGL 2, the built web assets
 and a working engine.

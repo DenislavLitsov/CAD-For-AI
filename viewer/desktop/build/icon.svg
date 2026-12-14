@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128">
+  <title>CAD for AI</title>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#16213c"/>
+  <g stroke="#eff4ff" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M64 17 106 40 64 63 22 40Z" fill="#7486ff"/>
+    <path d="M22 40V86L64 110 106 86V40M64 63V110" fill="none"/>
+  </g>
+  <path d="M32 59 51 69M32 71 43 77" stroke="#91a2ff" stroke-width="5.5" stroke-linecap="round"/>
+</svg>

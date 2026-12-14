@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
 const { createServer } = require("node:http");
-const { mkdtempSync, mkdirSync, rmSync, existsSync } = require("node:fs");
+const { mkdtempSync, mkdirSync, rmSync, existsSync, readFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join, resolve } = require("node:path");
 const { _electron } = require("playwright");
@@ -126,8 +126,26 @@ test(
     });
     await page.waitForURL((url) => url.protocol === "http:" && url.href !== address && !url.search);
     await canvas.waitFor();
-    const reconnected = page.url();
+    const retried = page.url();
     await assert.rejects(fetch(address, { signal: AbortSignal.timeout(3000) }), TypeError);
+    // Stub only the native file chooser and consent dialog. Run the real self-test and pairing write.
+    await app.evaluate(({ BrowserWindow, Menu, dialog }) => {
+      const file = process.env.CADFORAI_COMMAND;
+      delete process.env.CADFORAI_COMMAND;
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
+      dialog.showMessageBox = async (options) => {
+        if (options.buttons?.[1] !== "Test and pair" || !options.detail.startsWith(file)) throw Error(options.message);
+        return { response: 1 };
+      };
+      BrowserWindow.getAllWindows()[0].focus();
+      Menu.getApplicationMenu().getMenuItemById("choose-engine").click();
+    });
+    await page.waitForURL((url) => url.protocol === "http:" && url.href !== retried && !url.search, { timeout: 75000 });
+    await canvas.waitFor();
+    const paired = JSON.parse(readFileSync(join(storage, "engine.json"), "utf8"));
+    assert.equal(paired.executable, env.CADFORAI_COMMAND);
+    assert.match(paired.sha256, /^[a-f0-9]{64}$/);
+    const reconnected = page.url();
     await app.close();
     app = undefined;
     await assert.rejects(fetch(reconnected, { signal: AbortSignal.timeout(3000) }), TypeError);

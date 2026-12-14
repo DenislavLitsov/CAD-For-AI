@@ -5,6 +5,7 @@ import { isAbsolute, resolve } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { start } from "./engine";
 import { failed, guardSession, guardWindow, starting } from "./security";
+import { checkEngine, expectedName, pair, selected } from "./setup";
 
 app.enableSandbox();
 protocol.registerSchemesAsPrivileged([{ scheme: "cadforai", privileges: { standard: true, secure: true } }]);
@@ -12,6 +13,55 @@ protocol.registerSchemesAsPrivileged([{ scheme: "cadforai", privileges: { standa
 const projects = new Map<string, { window: BrowserWindow; retry: () => void }>();
 const pending = new Set<Promise<void>>();
 const extensions = ["stl", "step", "stp", "brep", "iges", "igs", "3mf", "ply", "off", "dxf", "xyz", "pts"];
+const current = () => selected(app.getPath("userData"), !app.isPackaged);
+let pairing = false;
+
+async function chooseEngine(): Promise<boolean> {
+  if (pairing) return false;
+  if (process.env.CADFORAI_COMMAND !== undefined) {
+    await dialog.showMessageBox({
+      message: "An engine path was supplied through CADFORAI_COMMAND",
+      detail: "Check that path or remove the environment variable and restart the app to choose another engine.",
+    });
+    return false;
+  }
+  pairing = true;
+  try {
+    const selection = await dialog.showOpenDialog({
+      title: "Choose your installed " + expectedName,
+      properties: ["openFile"],
+      filters: process.platform === "win32" ? [{ name: "CAD engine", extensions: ["exe"] }] : undefined,
+    });
+    if (selection.canceled) return false;
+    const file = selection.filePaths[0];
+    const consent = await dialog.showMessageBox({
+      type: "question",
+      buttons: ["Cancel", "Test and pair"],
+      defaultId: 0,
+      cancelId: 0,
+      message: "Run this installed engine?",
+      detail:
+        file +
+        "\n\nOnly choose an executable you trust. This test opens a temporary model offline. On success, the app remembers this path and reconnects open projects.",
+    });
+    if (consent.response !== 1) return false;
+    await pair(app.getPath("userData"), file);
+    for (const project of projects.values()) project.retry();
+    return true;
+  } catch {
+    await dialog.showMessageBox({
+      type: "error",
+      message: "Could not pair with this installation",
+      detail:
+        "Choose " +
+        expectedName +
+        " from a trusted installation with the built viewer and STL support. Check local loopback access and file permissions. Your previous choice was kept.",
+    });
+    return false;
+  } finally {
+    pairing = false;
+  }
+}
 
 function open(target: string) {
   if (!isAbsolute(target)) return;
@@ -62,7 +112,7 @@ function open(target: string) {
     while (active()) {
       await win.loadURL(starting);
       if (!active()) return;
-      const child = start(key, app.getPath("userData"));
+      const child = start(key, app.getPath("userData"), current());
       engine = child;
       pending.add(child.closed);
       void child.closed.then(() => pending.delete(child.closed));
@@ -129,6 +179,7 @@ function menu() {
       submenu: [
         { label: "Open Folder…", accelerator: "CmdOrCtrl+Shift+O", click: () => void choose(true) },
         { label: "Open Model…", accelerator: "CmdOrCtrl+O", click: () => void choose(false) },
+        { id: "choose-engine", label: "Choose Engine…", click: () => void chooseEngine() },
         {
           id: "retry",
           label: "Retry",
@@ -158,7 +209,16 @@ function menu() {
 const paths = process.argv.slice(1).filter((word) => !word.startsWith("-"));
 const arg = paths[process.defaultApp ? 1 : 0];
 const target = arg ? resolve(arg) : null;
-if (!app.requestSingleInstanceLock({ target })) {
+if (process.argv.includes("--check-engine")) {
+  void app.whenReady().then(async () => {
+    try {
+      await checkEngine(current());
+      app.exit(0);
+    } catch {
+      app.exit(3);
+    }
+  });
+} else if (!app.requestSingleInstanceLock({ target })) {
   app.quit();
 } else {
   let openFile: string | null = null;
@@ -178,8 +238,16 @@ if (!app.requestSingleInstanceLock({ target })) {
     event.preventDefault();
     void Promise.allSettled(pending).then(() => app.quit());
   });
-  void app.whenReady().then(() => {
+  void app.whenReady().then(async () => {
     menu();
+    try {
+      current();
+    } catch {
+      if (!(await chooseEngine())) {
+        app.quit();
+        return;
+      }
+    }
     const path = openFile ?? target;
     if (path) open(path);
     else void choose(true);
