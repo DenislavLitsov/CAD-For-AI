@@ -7,11 +7,8 @@ file:<path>#<sha8>, digest = the file's sha256); ops defined in test functions (
 
 from __future__ import annotations
 
-import hashlib
-import importlib.util
 import json
 import os
-import sys
 import textwrap
 from collections.abc import Iterator
 from pathlib import Path
@@ -20,13 +17,14 @@ import pytest
 
 from cad_for_ai import call
 from cad_for_ai.core.ctx import Ctx
-from cad_for_ai.core.op import Metric, loading_origin, op
+from cad_for_ai.core.op import Metric, op
 from cad_for_ai.core.registry import Registry, use_registry
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.workspace import Workspace
+from cad_for_ai.plugins import loader
 from cad_for_ai.testing import stub_op
 
-_LOADED: list[str] = []
+_LOADED: set[Path] = set()
 
 
 @pytest.fixture
@@ -34,23 +32,15 @@ def reg(tmp_path: Path) -> Iterator[Registry]:
     registry = Registry(packages=(), plugins=False, cache_dir=tmp_path / "cache")
     with use_registry(registry):
         yield registry
-    for name in _LOADED:
-        sys.modules.pop(name, None)
+    for path in _LOADED:
+        loader.forget_file(path)
     _LOADED.clear()
 
 
 def _load(path: Path) -> None:
-    """Import a plugin file the way the plugin loader does: module cadforai_ws_plugins.<stem>, origin
-    file:<path>#<sha8>."""
-    sha = hashlib.sha256(path.read_bytes()).hexdigest()[:8]
-    name = f"cadforai_ws_plugins.{path.stem}"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    _LOADED.append(name)
-    with loading_origin(f"file:{path.as_posix()}#{sha}"):
-        spec.loader.exec_module(module)
+    _LOADED.add(path)
+    record = loader.load_file(path)
+    assert record.status == "ok", record
 
 
 def _plugin(folder: Path, stem: str, source: str) -> Path:
@@ -252,7 +242,10 @@ def test_editing_a_nested_op_turns_the_callers_hit_into_a_miss(reg: Registry, ws
     deps = ws.result(first.id)["deps"]
     assert set(deps) == {"op:x.fakecache.leaf@1.0.0"}
     assert call("x.fakecache.parent", value_mm=3).meta["cached"] is True
-    leaf.write_text(leaf.read_text(encoding="utf-8").replace("FACTOR = 2", "FACTOR = 3"), encoding="utf-8")
+    # Force an equal-size change within the same bytecode-cache timestamp.
+    before = leaf.stat()
+    leaf.write_bytes(leaf.read_bytes().replace(b"FACTOR = 2", b"FACTOR = 3"))
+    os.utime(leaf, ns=(before.st_atime_ns, before.st_mtime_ns))
     _load(leaf)
     edited = call("x.fakecache.parent", value_mm=3)
     assert edited.meta.get("cached") is False

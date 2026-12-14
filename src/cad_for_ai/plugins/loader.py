@@ -264,8 +264,10 @@ def _load_py(path: Path) -> PluginRecord:
         previous = sys.modules.get(module_name)
         sys.modules[module_name] = module
         try:
-            with loading_origin(origin):
-                spec.loader.exec_module(module)
+            with loading_origin(origin, digest=digest):
+                # Execute the exact bytes that identified this version. Timestamp bytecode
+                # caches cannot distinguish equal-size edits made in the same second.
+                exec(compile(data, str(path), "exec", dont_inherit=True), module.__dict__)  # noqa: S102 - approved file plugin
             ops = _register(module_name)
         except (Exception, SystemExit) as exc:  # noqa: BLE001 - a broken plugin (even one calling sys.exit) is E_PLUGIN
             if previous is not None:

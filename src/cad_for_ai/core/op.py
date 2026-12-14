@@ -190,17 +190,17 @@ class OpSpec:
 # ---------------------------------------------------------------------------------------------------------------
 # origins, module records and acceptance cases
 
-_ORIGIN: contextvars.ContextVar[str | None] = contextvars.ContextVar("cadforai_origin", default=None)
+_ORIGIN: contextvars.ContextVar[tuple[str, str | None] | None] = contextvars.ContextVar("cadforai_origin", default=None)
 _LOCK = threading.RLock()
 _BY_MODULE: dict[str, dict[str, OpSpec]] = {}
 _ACCEPTANCE: dict[str, tuple[Case, ...]] = {}
 
 
 @contextlib.contextmanager
-def loading_origin(origin: str) -> Iterator[None]:
+def loading_origin(origin: str, *, digest: str | None = None) -> Iterator[None]:
     """Ops registered inside this block get `origin` ("dist:<name>==<ver>", "file:<path>#<sha8>"); the registry and
     the plugin loader wrap plugin imports in it."""
-    token = _ORIGIN.set(origin)
+    token = _ORIGIN.set((origin, digest))
     try:
         yield
     finally:
@@ -227,7 +227,7 @@ def _record(spec: OpSpec) -> None:
 def _origin_for(module: str) -> str:
     origin = _ORIGIN.get()
     if origin:
-        return origin
+        return origin[0]
     if module == "cad_for_ai" or module.startswith("cad_for_ai."):
         return "builtin"
     # Ops defined in scripts, notebooks and test packages; plugin loaders set "dist:..." / "file:..." explicitly.
@@ -701,6 +701,11 @@ def build_spec(
         raise OpSpecError(name, problems)
     schema = build_schema(analysis.params, inject_feature=produces is not None)
     origin_ = origin or _origin_for(mod)
+    # A file loader can pin the digest of the bytes it actually executed, even
+    # when the next edit preserves the timestamp and file length.
+    loading = _ORIGIN.get()
+    if loading and origin_ == loading[0] and digest is None:
+        digest = loading[1]
     spec = OpSpec(
         name=name,
         version=version,
