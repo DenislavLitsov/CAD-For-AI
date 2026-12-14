@@ -1,0 +1,75 @@
+---
+package: WP-measure-b
+tier: P0
+---
+# Advanced measurement and model comparison
+
+Wall thickness, clearance, curvature, draft, deviation from a model or scan, symmetry, features, capacity,
+silhouettes and the difference between two versions, each with its method and accuracy.
+
+## Ops
+
+```
+measure.thickness(model, of=material|gap, method=ray|sphere|layer, limit_mm=0.8, region=None, voxel_mm=None,
+    samples=20000, top_k=5) -> min_mm p05_mm median_mm max_mm thin_area_mm2 spots{n, top[at thickness_mm area_mm2 ref]}
+measure.clearance(a, b, search_mm=5, pose={}) -> min_gap_mm interference_mm3 point_a_mm point_b_mm ref_a ref_b
+measure.curvature(target, at_mm=None, top_k=5) -> k1_per_mm k2_per_mm mean_per_mm gauss_per_mm2
+    min_convex_radius_mm min_concave_radius_mm spots
+measure.draft(model, pull="+z", min_draft_deg=1) -> min_draft_deg area_below_mm2 negative_area_mm2
+    buckets(range_deg area_mm2) faces(ref min_deg max_deg area_mm2)
+measure.deviation(a, b, align=none|pca|icp, samples=20000, signed=true) -> hausdorff_mm a_to_b_max_mm
+    b_to_a_max_mm mean_mm rms_mm p95_mm overlap_ratio worst transform; files.signed_map (npz)
+measure.symmetry(model, max_planes=7, tol_mm=0.01) -> planes(normal offset_mm score_mm) axes(axis point_mm order)
+measure.features(model, kinds=all) -> holes(ref d_mm depth_mm through cbore csk thread_match) fillets(ref r_mm
+    convex) chamfers(ref angle_deg width_mm) pockets(refs depth_mm min_width_mm) bosses(ref d_mm h_mm)
+    ribs(ref thickness_mm height_mm length_mm) slots(ref width_mm length_mm) counts
+measure.capacity(model, up="+z", voxel_mm=None) -> capacity_ml cavity_mm3 fill_height_mm spill_at_mm
+measure.silhouette(model, view=top|bottom|front|back|left|right, simplify_mm=0.05) -> width_mm height_mm area_mm2
+    loops; models.out (sketch)
+model.diff(a, b) -> d_volume_mm3 d_area_mm2 d_bbox_mm faces_added faces_removed faces_moved(ref d_mm)
+    faces_changed(ref d_area_mm2) unchanged
+measure.gdt(model, frame) -> value_mm ok                                   reserved (E_NOT_IMPLEMENTED)
+```
+
+```
+cadforai measure.thickness model=fixture:tube:kernel=brep limit_mm=2.5        # min 2.000 (chord 0.01)
+cadforai measure.deviation a=part b=scan align=icp                         # scan = a point cloud
+cadforai measure.features model=bracket kinds=holes,fillets
+cadforai measure.clearance a="rig::arm/all" b="rig::target/all" pose='{"hinge": "90deg"}'   # bash
+@'
+{"a": "rig::arm/all", "b": "rig::target/all", "pose": {"hinge": "90deg"}}
+'@ | cadforai measure.clearance --json -                                   # PowerShell
+```
+
+## Algorithms
+
+- Thickness: `ray` along the inward normal from area-weighted samples; `sphere` the largest inscribed ball; `layer`
+  the largest disk in exact sections every `voxel_mm`. A ball stopped by an adjacent face (an edge, or a curve's
+  next facet) takes the ray value. `of=gap`: the empty space in the bounding box.
+- Clearance: two B-reps exactly (`BRepExtrema`, common volume), else meshes (closest pairs, crossings,
+  intersection). Solids are volumes: a part, face or point inside another is 0 away.
+- Curvature: closed forms on B-rep planes, cylinders, cones, spheres, tori; other faces `BRepLProp_SLProps`
+  samples; mesh primitive fits exact, others discrete (`W_ESTIMATE`). Positive is convex, k1 >= k2.
+- Draft: asin(n . pull); face ranges include critical points and edges (a curved face crossing the horizontal
+  reads 0); areas are integrated on triangles.
+- Deviation: exact distances; maxima also at vertices and edges; + where b lies outside a; a cloud is read at its
+  points; `icp` refines `pca`; sketches and flats compare 2D outlines (`overlap_ratio`).
+- Symmetry: planes along principal axes (or hull normals) through the centroid; order n when turns by k 2 pi / n
+  pass (n <= 360; 0 = any angle).
+- Features: a face graph with edge convexity. Holes with counterbores, countersinks, rounded rims and
+  `thread_match` (ISO 261 coarse M1.6-M36 tap drill); fillets; chamfers are narrow planar bevels, `width_mm` the
+  setback (`part.chamfer`'s `distance_mm`); pockets have concave or filleted walls and open outward.
+- Capacity: a conservative voxel scan finds basins; spill heights are bisected on the exact solid (sub-voxel
+  leaks count); exact volume; several basins fill to the first spill level.
+- Silhouette: `Manifold.project` along the view; saved as `<model>-silhouette`.
+- Diff: faces pair by name, then fingerprint; moved = the surface moved, changed = other trim or size.
+
+## Accuracy and limits
+
+- `method`: `exact_brep`, `exact_mesh`, `tess` (`abs_mm` = chord), `sampled`, `voxel`, `estimate`. Mesh fixtures
+  are polygons: the 72-gon tube wall reads 2 cos(pi / 72) = 1.998096.
+- Per-metric accuracy for sampled values: deviation maxima, curvature medians (`abs_per_mm`), draft areas
+  (`rel`). Minima are over the samples: raise `samples` for small features.
+- Clearance beyond `search_mm` reads `search_mm` (`W_ESTIMATE`). Capacity 0 by `voxel`: no basin over ~2 voxels.
+- Features miss split holes, variable blends and chamfers on round edges; bosses, ribs, slots and meshes are beta.
+- `measure.gdt` is reserved: a plugin implements it (`implements="measure.gdt"`).

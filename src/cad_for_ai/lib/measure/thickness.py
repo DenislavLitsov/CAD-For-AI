@@ -11,6 +11,12 @@
   disk of the section (material) or of the bounding rectangle minus the section (gap) that touches the boundary,
   i.e. the per-layer morphological opening evaluated at the boundary: the in-plane wall width.
 
+A sphere or disk measures a wall only when its limiting contact lies roughly opposite the sample (at least
+MIN_OBJECT_ANGLE_DEG around from it). One stopped by an adjacent face instead (near a convex edge, or by the next
+facet of a tessellated curve, which pinches the ball of every sample off the facet's midline) measures the edge,
+not the wall: such a sample takes its ray value (the full ray thickness along its normal; for layers the in-plane
+ray), so every sample has a value, round walls keep their samples and blocky solids are measured at all.
+
 Gap samples whose ray leaves the bounding box, or whose sphere or disk reaches the bounding box before meeting the
 model again, have no opposite wall and are not gaps (dropped from the statistics).
 """
@@ -23,7 +29,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from cad_for_ai.lib.measure.deviation import SegmentIndex, SurfaceIndex, weighted_quantile
+from cad_for_ai.lib.measure.deviation import BrepTopo, SegmentIndex, SurfaceIndex, weighted_quantile
 
 if TYPE_CHECKING:
     import manifold3d
@@ -33,7 +39,10 @@ if TYPE_CHECKING:
 __all__ = [
     "Spot",
     "ThicknessStats",
+    "body_mask",
     "cluster_cells",
+    "components",
+    "layer_samples",
     "layer_thickness",
     "ray_thickness",
     "shrinking_balls",
@@ -102,7 +111,8 @@ def _box_distance(c: np.ndarray, lo: np.ndarray, hi: np.ndarray) -> np.ndarray:
 
 # A ball touching the sample p and limited by a contact q counts as a wall only when q lies roughly opposite p: the
 # angle p-centre-q (the medial "object angle") is at least this. Balls limited by a face that meets p's face at a
-# convex edge (90 deg) or by the next facet of a tessellated curve (a few deg) mark edges, not walls.
+# convex edge (90 deg) or by the next facet of a tessellated curve (a few deg) mark edges, not walls (their samples
+# take the ray value, see the module notes).
 MIN_OBJECT_ANGLE_DEG = 120.0
 
 
@@ -117,15 +127,18 @@ def shrinking_balls(
     floor_mm: float = 1e-9,
     max_iter: int = 60,
     min_angle_deg: float = MIN_OBJECT_ANGLE_DEG,
+    bounded: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
     """(diameter, object angle in deg) of the largest ball tangent at each sample (2D or 3D), nan where undefined.
 
-    The ball tangent at p (centre p + r m) shrinks to the ball through p and the nearest boundary point q,
+    The ball tangent at p (centre p + r m) shrinks to the ball through p and a boundary point q inside it,
     r = |p - q|^2 / (2 m.(q - p)), until no boundary point lies closer to its centre than r - t, t = min(tol_mm,
-    r / 100) but at least floor_mm, so small balls converge to a true tangency (Ma et al.
-    2012). start_radius bounds r from above (half the ray width, whose far end is the first contact); non-finite
-    values start at `cap` without a contact. The diameter is nan when the limiting contact makes an object angle
-    below min_angle_deg (an edge, not a wall). `query(centres)` returns (distance, closest point, index)."""
+    r / 100) but at least floor_mm, so small balls converge to a true tangency (Ma et al. 2012; any q inside the
+    ball keeps r at least the largest empty radius, so the nearest one is not needed). start_radius bounds r from
+    above (half the ray width, whose far end is the first contact); non-finite values start at `cap` without a
+    contact. The diameter is nan when the limiting contact makes an object angle below min_angle_deg (an edge, not
+    a wall). `query(centres)` returns (distance, closest point, index); with bounded=True it is called as
+    `query(centres, radii)` and may return any boundary point closer than the radius (inf when there is none)."""
     p = np.asarray(points, dtype=np.float64)
     m = np.asarray(inward, dtype=np.float64)
     r0 = np.asarray(start_radius, dtype=np.float64)
@@ -140,8 +153,8 @@ def shrinking_balls(
         if not len(active):
             break
         c = p[active] + m[active] * r[active, None]
-        d, q, _ = query(c)
         t_act = np.maximum(np.minimum(tol, 0.01 * r[active]), floor)
+        d, q, _ = query(c, r[active] - t_act) if bounded else query(c)
         done = d >= r[active] - t_act
         diameter[active[done]] = 2.0 * r[active[done]]
         nxt = active[~done]
@@ -182,11 +195,13 @@ def sphere_thickness(
     of: str = "material",
     tol_mm: float = 1e-3,
     box: tuple[np.ndarray, np.ndarray] | None = None,
+    fallback: np.ndarray | None = None,
     max_iter: int = 60,
 ) -> np.ndarray:
     """Per-sample diameter of the largest sphere inscribed in the material (of="material", growing along -normal)
-    or in the empty space (of="gap", along +normal) that touches the sample; nan for edges (see shrinking_balls)
-    and, for gaps, for spheres that reach outside `box` before meeting the model again (no opposite wall)."""
+    or in the empty space (of="gap", along +normal) that touches the sample. Edge samples (the sphere is stopped by
+    an adjacent face, see shrinking_balls) take `fallback` (the ray thickness; nan without one); gap spheres that
+    reach outside `box` before meeting the model again have no opposite wall (nan)."""
     p = np.asarray(points, dtype=np.float64)
     m = np.asarray(normals, dtype=np.float64) * (-1.0 if of == "material" else 1.0)
     r0 = np.asarray(start_radius, dtype=np.float64)
@@ -197,13 +212,20 @@ def sphere_thickness(
         lo = hi = None
         cap = float(np.nanmax(r0[np.isfinite(r0)])) if np.isfinite(r0).any() else 1.0
     floor = max(1e-9, 1e-8 * cap)
+
+    def within(centres: np.ndarray, radius: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        return index.query(centres, upper=np.maximum(radius, 0.0), early=radius)
+
     out, _ = shrinking_balls(
-        index.query, p, m, np.minimum(r0, cap), cap=cap, tol_mm=tol_mm, floor_mm=floor, max_iter=max_iter
+        within, p, m, np.minimum(r0, cap), cap=cap, tol_mm=tol_mm, floor_mm=floor, max_iter=max_iter, bounded=True
     )
+    edge = ~np.isfinite(out)
     if of == "gap" and lo is not None and hi is not None:
         radius = 0.5 * out
         centre = p + m * radius[:, None]
         out = np.where(_box_distance(centre, lo, hi) >= radius - tol_mm, out, np.nan)
+    if fallback is not None:
+        out = np.where(edge, np.asarray(fallback, dtype=np.float64), out)
     return out
 
 
@@ -305,19 +327,94 @@ def _disk_widths(
     hi: np.ndarray,
     max_iter: int = 40,
 ) -> np.ndarray:
-    """In-plane disk diameters (see shrinking_balls); gap disks reaching outside the rectangle are open (nan)."""
+    """In-plane disk diameters (see shrinking_balls); edge samples take the in-plane ray width (2 x start); gap disks
+    reaching outside the rectangle are open (nan)."""
     m = -outward if of == "material" else outward
     cap = 0.5 * float(np.linalg.norm(hi - lo))
     floor = max(1e-9, 1e-8 * cap)
     out, _ = shrinking_balls(
         index.query, pts, m, np.minimum(start, cap), cap=cap, tol_mm=tol_mm, floor_mm=floor, max_iter=max_iter
     )
+    edge = ~np.isfinite(out)
     if of == "gap":
         radius = 0.5 * out
         centre = pts + m * radius[:, None]
         inside = np.minimum((centre - lo).min(axis=1), (hi - centre).min(axis=1)) >= radius - tol_mm
         out = np.where(inside, out, np.nan)
-    return out
+    return np.where(edge, np.where(np.isfinite(start), 2.0 * start, np.nan), out)
+
+
+def layer_samples(
+    mesh: Any,
+    of: str,
+    layer_mm: float,
+    n: int,
+    mask: np.ndarray | None,
+    *,
+    progress: Any = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """(values, weights, points, labels) of the layer method on a mesh: sections every layer_mm (at mid-layer
+    heights) with boundary samples about area / n / layer apart; labels from the nearest triangle; `mask` (bool
+    per triangle) keeps the samples whose nearest triangle lies in the region."""
+    verts, tris, labels = mesh.arrays()
+    lo, hi = mesh.bbox()
+    height = hi[2] - lo[2]
+    count = max(1, math.ceil(height / layer_mm - 1e-9))
+    step = height / count
+    z_levels = lo[2] + (np.arange(count) + 0.5) * step
+    spacing = max(mesh.area_mm2() / max(n, 1) / step, 1e-3)
+    if progress is not None:
+        progress(0.2, f"{count} layers")
+    got = layer_thickness(mesh.manifold, z_levels, step, spacing, of=of)
+    if len(got.values) == 0:
+        z3 = np.zeros((0, 3))
+        return np.zeros(0), np.zeros(0), z3, np.zeros(0, dtype=np.uint32)
+    index = SurfaceIndex(verts, tris, labels)
+    _, _, src = index.query(got.points)
+    sample_labels = index.labels_of(src)
+    keep = np.ones(len(got.values), dtype=bool)
+    if mask is not None:
+        keep = mask[np.maximum(src, 0)] & (src >= 0)
+    return got.values[keep], got.weight[keep], got.points[keep], sample_labels[keep]
+
+
+# --- regions ---------------------------------------------------------------------------------------------------------
+
+
+def body_mask(mesh: Any, brep: Any, ids: tuple[int, ...], labels: np.ndarray) -> np.ndarray:
+    """Triangles of the selected bodies: B-rep solids map to their faces' labels (face id + 1); mesh bodies by
+    connectivity, each connected component matched to the kernel's body order by its bounding box."""
+    if brep is not None:
+        wanted = {i + 1 for i in BrepTopo(brep).solid_faces(ids)}
+        return np.isin(labels.astype(np.int64), sorted(wanted))
+    verts, tris, _ = mesh.arrays()
+    comp = components(tris, len(verts))
+    bodies = mesh.body_manifolds()
+    lo_c = np.full((comp.max() + 1, 3), np.inf)
+    t = np.asarray(tris, dtype=np.int64)
+    for k in range(3):
+        np.minimum.at(lo_c, comp, verts[t[:, k]])
+    keep = np.zeros(len(t), dtype=bool)
+    for i in ids:
+        if not 0 <= i < len(bodies):
+            continue
+        b = bodies[i].bounding_box()
+        d = np.linalg.norm(lo_c - np.asarray(b[:3]), axis=1)
+        keep |= comp == int(np.argmin(d))
+    return keep
+
+
+def components(tris: np.ndarray, n_verts: int) -> np.ndarray:
+    """Connected component of every triangle (shared vertices)."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    t = np.asarray(tris, dtype=np.int64)
+    rows = np.concatenate([t[:, 0], t[:, 1], t[:, 2]])
+    cols = np.concatenate([t[:, 1], t[:, 2], t[:, 0]])
+    g = coo_matrix((np.ones(len(rows)), (rows, cols)), shape=(n_verts, n_verts))
+    _, lab = connected_components(g, directed=False)
+    return lab[t[:, 0]]
 
 
 # --- statistics and spots --------------------------------------------------------------------------------------------

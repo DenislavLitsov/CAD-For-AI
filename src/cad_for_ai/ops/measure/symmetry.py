@@ -12,6 +12,7 @@ from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import PosLength, Range, SolidIn
 from cad_for_ai.lib.measure import symmetry as ls
+from cad_for_ai.lib.measure.deviation import sig2_up
 
 _TESTS = "tests/ops/measure/test_symmetry.py::"
 
@@ -34,6 +35,8 @@ _TESTS = "tests/ops/measure/test_symmetry.py::"
         _TESTS + "test_l_bracket_has_one_plane",
         _TESTS + "test_brep_cylinder_is_continuous",
         _TESTS + "test_tolerance_controls_acceptance",
+        _TESTS + "test_principal_planes_come_first",
+        _TESTS + "test_fine_polygon_orders",
     ),
     examples=[
         Example(
@@ -58,7 +61,7 @@ def symmetry(
     Notes:
         Planes pass through the volume centroid with normals along principal axes of inertia (or, for equal
         moments, hull-face normals and their bisectors). score_mm is the largest distance from mirrored samples and
-        vertices to the surface. Rotation order n: the turn by 2 pi / n is within tol_mm (n <= 64); 0 = any angle.
+        vertices to the surface. Rotation order n: turns by k 2 pi / n (k = 1, 2, 4, ...) within tol_mm (n <= 360).
     """
     loaded = ctx.load(model)
     if loaded.kind == "brep":
@@ -97,7 +100,9 @@ def symmetry(
     top = max((r[2] for r in axis_rows), default=0)
     any_angle = any(r[2] == 0 for r in axis_rows)
     order_txt = "any-angle axis" if any_angle else (f"{top}-fold axis" if top else "no axis")
-    c = np.round(sym.centroid, 3) + 0.0
-    summary = f"{len(plane_rows)} mirror planes, {len(axis_rows)} axes (highest: {order_txt}) through {list(c)}"
-    accuracy = {"abs_mm": max(tol, 1e-6)}
+    c = [float(x) + 0.0 for x in np.round(sym.centroid, 3)]
+    planes_txt = f"{len(plane_rows)} mirror plane{'s' if len(plane_rows) != 1 else ''}"
+    axes_txt = f"{len(axis_rows)} ax{'es' if len(axis_rows) != 1 else 'is'}"
+    summary = f"{planes_txt}, {axes_txt} (highest: {order_txt}) through {c}"
+    accuracy = {"abs_mm": sig2_up(max(tol, 1e-6))}
     return Result(data=data, summary=summary[:160], method="sampled", accuracy=accuracy)

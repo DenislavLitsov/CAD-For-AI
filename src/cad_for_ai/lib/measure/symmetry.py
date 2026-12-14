@@ -6,8 +6,10 @@ degenerate eigenspace (equal moments: prisms, cubes, spheres) the hull-face norm
 bisectors, and the intersections of planes already found. A candidate's score is the Hausdorff distance between
 the surface and its image, read as the largest distance from a transformed test point (area-weighted samples and
 the mesh vertices) to the surface (the image of a surface under an isometry is at the same Hausdorff distance both
-ways). A rotation axis has order n when the turn by 2 pi / n scores within tolerance (the largest such n up to 64);
-order 0 means any angle (a turn by 1 rad, irrational in turns, passes too).
+ways). A rotation axis has order n when the turns by k 2 pi / n score within tolerance for k = 1, 2, 4, 8, ... up
+to n / 2 and for n / 3 and n / 2, the largest such n up to MAX_ORDER: a turn slightly off the true step slips
+along a finely faceted surface within the tolerance once, but its drift grows with k, so doubling k exposes it;
+order 0 means any angle (turns by 1 rad, irrational in turns, and 0.1 rad pass too).
 """
 
 from __future__ import annotations
@@ -22,8 +24,8 @@ from cad_for_ai.lib.measure.deviation import SurfaceIndex, surface_samples, tri_
 
 __all__ = ["Symmetry", "find_symmetry", "inertia_frame", "reflection", "rotation", "rows"]
 
-MAX_ORDER = 64
-MAX_AXES = 12  # rotation-axis candidates tested at most (in priority order)
+MAX_ORDER = 360  # orders searched (a 1 deg step); a gear's tooth count is an order
+MAX_AXES = 16  # rotation-axis candidates tested at most, in priority order (a cube has 13 axes)
 
 
 def inertia_frame(verts: np.ndarray, tris: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -103,11 +105,15 @@ class Symmetry:
 
 
 class _Scorer:
-    def __init__(self, index: SurfaceIndex, points: np.ndarray, threshold: float) -> None:
+    def __init__(self, index: SurfaceIndex, vertices: np.ndarray, samples: np.ndarray, threshold: float) -> None:
         self.index = index
-        self.points = points
-        # staged subsets: most wrong candidates fail on a few points
-        self.stages = [points[:: max(1, len(points) // 32)], points[:: max(1, len(points) // 256)], points]
+        self.points = np.concatenate([vertices, samples])
+        # staged subsets, vertices and samples alike: most wrong candidates fail on a few points, and a vertex (a
+        # corner) shows a wrong turn first where samples merely slip along their facets
+        self.stages = [
+            np.concatenate([vertices[:: max(1, len(vertices) // k)], samples[:: max(1, len(samples) // k)]])
+            for k in (8, 32, 256)
+        ] + [self.points]
         self.threshold = threshold
 
     def score(self, m4: np.ndarray) -> float:
@@ -121,6 +127,21 @@ class _Scorer:
             if worst > self.threshold:
                 return worst
         return worst
+
+    def passing(self, transforms: list[np.ndarray]) -> np.ndarray:
+        """Which transforms score within the threshold, stage by stage, each stage one batched query of the
+        transforms still passing."""
+        alive = np.arange(len(transforms))
+        for pts in self.stages:
+            if not len(alive):
+                break
+            moved = np.concatenate([pts @ transforms[i][:3, :3].T + transforms[i][:3, 3] for i in alive])
+            d, _, _ = self.index.query(moved, upper=self.threshold * 4.0 + 1e-9)
+            worst = d.reshape(len(alive), len(pts)).max(axis=1) if len(pts) else np.zeros(len(alive))
+            alive = alive[worst <= self.threshold]
+        ok = np.zeros(len(transforms), dtype=bool)
+        ok[alive] = True
+        return ok
 
 
 def _hull_normals(verts: np.ndarray, limit: int = 40) -> list[np.ndarray]:
@@ -172,20 +193,19 @@ def find_symmetry(
     cen, vals, vecs = inertia_frame(v, t)
     smp = surface_samples(v, t, None, samples)
     step = max(1, len(v) // 4000)
-    test = np.concatenate([smp.points, v[::step]])
     index = SurfaceIndex(v, t)
-    scorer = _Scorer(index, test, float(tol_mm))
+    scorer = _Scorer(index, v[::step], smp.points, float(tol_mm))
     spaces = _subspaces(vals, vecs, degenerate_rel)
     hull = _hull_normals(v)
-    cands: list[np.ndarray] = []
+    # every principal direction first (so the principal planes are never crowded out by the many planes of a
+    # degenerate eigenspace), then hull normals inside degenerate eigenspaces (by area) and their bisectors
+    cands: list[np.ndarray] = [basis[:, k] for basis in spaces for k in range(basis.shape[1])]
     for basis in spaces:
         if basis.shape[1] == 1:
-            cands.append(basis[:, 0])
             continue
         proj = [basis @ (basis.T @ n) for n in hull]
         proj = [p for p in proj if np.linalg.norm(p) > 0.5]  # normals (nearly) inside the eigenspace
         inside = _dedupe([p / np.linalg.norm(p) for p in proj])[:24]
-        cands.extend(basis[:, k] for k in range(basis.shape[1]))
         cands.extend(inside)
         for i in range(len(inside)):
             for j in range(i + 1, len(inside)):
@@ -223,13 +243,26 @@ def _is_eigen(k: np.ndarray, vals: np.ndarray, vecs: np.ndarray) -> bool:
     return float(np.linalg.norm(resid)) <= 1e-3 * max(float(np.max(np.abs(vals))), 1e-300)
 
 
+def _powers(n: int) -> list[int]:
+    """The multiples k of a candidate step that are checked: 2, 4, 8, ... up to n / 2, and n / 3 and n / 2."""
+    ks = {k for k in (n // 3, n // 2) if k >= 2}
+    k = 2
+    while k <= n // 2:
+        ks.add(k)
+        k *= 2
+    return sorted(ks)
+
+
 def _order(scorer: _Scorer, cen: np.ndarray, axis: np.ndarray, tol: float) -> int:
-    """The rotation order about the axis: 0 for any angle, else the largest n <= MAX_ORDER whose turn 2 pi / n
-    passes (1 when none)."""
+    """The rotation order about the axis: 0 for any angle, else the largest n <= MAX_ORDER whose turn 2 pi / n and
+    its multiples k (_powers) all pass (1 when none). The first turns of all candidates are scored together."""
     if scorer.score(rotation(cen, axis, 1.0)) <= tol and scorer.score(rotation(cen, axis, 0.1)) <= tol:
         return 0
-    for n in range(MAX_ORDER, 1, -1):
-        if scorer.score(rotation(cen, axis, 2.0 * math.pi / n)) <= tol:
+    orders = list(range(MAX_ORDER, 1, -1))
+    first = scorer.passing([rotation(cen, axis, 2.0 * math.pi / n) for n in orders])
+    for n in (n for n, ok in zip(orders, first) if ok):
+        turns = [rotation(cen, axis, k * 2.0 * math.pi / n) for k in _powers(n)]
+        if not turns or scorer.passing(turns).all():
             return n
     return 1
 

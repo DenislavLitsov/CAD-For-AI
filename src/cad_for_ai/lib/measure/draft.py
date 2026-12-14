@@ -5,27 +5,42 @@ facing the pull, 0 on walls parallel to it, -90 on faces facing away. Faces are 
 analysis: positive (draft >= the required minimum), negative (<= -minimum) and below (|draft| < minimum, the faces
 that need draft).
 
-Normals come from exact geometry, never raw facet normals (section 2.5 rule 3): B-rep planes their plane normal,
-other B-rep faces BRepLProp_SLProps normals at UV samples inside the face (area element weights); mesh label groups
-that fit a plane, cylinder, cone or sphere (MeshModel.face_props) the primitive's normal at each triangle centroid,
-other groups their facet normals.
+Every face is read on triangles that cover it (a B-rep's tessellation, whose labels are face ids + 1, or a mesh's
+label groups) with the exact normal of its surface anywhere on them, never raw facet normals: B-rep planes,
+cylinders, cones, spheres and tori in closed form, other B-rep faces by OCCT projection; mesh label groups by the
+kernel's primitive fit (plane, cylinder, cone, sphere), others by their facet normals (method tess). Normals point
+outward (oriented by the facets). Per face, with f = n . pull:
+- the draft range: f at every triangle corner, at the closed-form critical points of f on the surface that lie on
+  the face (cylinder and cone rulings facing along or against the pull; sphere and torus points whose normal is
+  +-pull) and, on B-rep faces, along each boundary edge (sampled on the exact curve, extremes refined by golden
+  section). A face whose values take both signs reaches draft 0 exactly (a face is connected).
+- areas: f is interpolated linearly on each triangle from its exact corner values; a triangle whose values come near
+  a threshold is first cut into sub-triangles whose normals turn by at most SUB_DEG, then the area where f lies
+  between two thresholds is integrated in closed form per triangle; a face's triangle areas are scaled to its exact
+  area (B-rep: BRepGProp).
 """
 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 
-from cad_for_ai.lib.measure.deviation import tri_geometry
+from cad_for_ai.lib.measure.deviation import _project_analytic, _segment_triangle_hits, tri_geometry
 
-if TYPE_CHECKING:
-    from cad_for_ai.kernel.brep import BrepModel
-    from cad_for_ai.kernel.mesh import MeshModel
-
-__all__ = ["DraftSamples", "as_direction", "brep_normals", "bucket_edges", "draft_deg", "mesh_normals"]
+__all__ = [
+    "DraftFaces",
+    "Surface",
+    "as_direction",
+    "brep_draft",
+    "bucket_edges",
+    "draft_deg",
+    "fraction_below",
+    "mesh_draft",
+]
 
 _TOKENS = {
     "+x": (1.0, 0.0, 0.0),
@@ -35,6 +50,9 @@ _TOKENS = {
     "+z": (0.0, 0.0, 1.0),
     "-z": (0.0, 0.0, -1.0),
 }
+SUB_DEG = 0.5  # sub-triangles near a threshold turn their normals by at most this much
+MAX_LEVEL = 48  # at most this many cuts per triangle side
+SNAP = 1e-11  # f values this close to a threshold (or 0) are taken as equal to it
 
 
 def as_direction(value: Any) -> np.ndarray | None:
@@ -48,17 +66,6 @@ def as_direction(value: Any) -> np.ndarray | None:
     if v.shape != (3,) or not np.isfinite(v).all() or float(np.linalg.norm(v)) == 0.0:
         return None
     return v / np.linalg.norm(v)
-
-
-@dataclass(frozen=True)
-class DraftSamples:
-    """Outward unit normals with the area they stand for, their face (B-rep face id or mesh label), and whether
-    every face was exact (B-rep, or a fitted primitive)."""
-
-    normals: np.ndarray
-    weight: np.ndarray
-    faces: np.ndarray
-    exact: bool
 
 
 def draft_deg(normals: np.ndarray, pull: np.ndarray) -> np.ndarray:
@@ -77,110 +84,473 @@ def bucket_edges(min_draft_deg: float) -> list[float]:
     return sorted(edges)
 
 
-def _uv_normal(face: Any, props: Any, classifier: Any, u: float, v: float) -> tuple[float, ...] | None:
-    from OCP.gp import gp_Pnt2d
-    from OCP.TopAbs import TopAbs_IN
+def fraction_below(fv: np.ndarray, t: float, *, strict: bool = True) -> np.ndarray:
+    """Per triangle, the fraction of its area where the linear function with corner values fv (k, 3) is below t
+    (strict) or at most t: (t - f0)^2 / ((f2 - f0)(f1 - f0)) up to the middle value, 1 - (f2 - t)^2 / ((f2 - f0)
+    (f2 - f1)) above it (f0 <= f1 <= f2). The two differ only on triangles where f is t everywhere."""
+    f = np.sort(np.asarray(fv, dtype=np.float64).reshape(-1, 3), axis=1)
+    f0, f1, f2 = f[:, 0], f[:, 1], f[:, 2]
+    out = np.where(f2 < t, 1.0, 0.0)
+    flat = (f0 == f2) & (f0 == t)
+    out = np.where(flat, 0.0 if strict else 1.0, out)
+    out = np.where((f2 == t) & (f0 < f2), 1.0, out)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        low = (t - f0) ** 2 / ((f2 - f0) * (f1 - f0))
+        high = 1.0 - (f2 - t) ** 2 / ((f2 - f0) * (f2 - f1))
+    out = np.where((f0 < t) & (t <= f1) & (f1 > f0), low, out)
+    out = np.where((f1 < t) & (t < f2), high, out)
+    return np.clip(np.nan_to_num(out, nan=0.0), 0.0, 1.0)
 
-    try:
-        if classifier(face, gp_Pnt2d(u, v), 1e-9).State() != TopAbs_IN:
+
+# --- face surfaces ---------------------------------------------------------------------------------------------------
+
+
+@dataclass
+class Surface:
+    """A face's exact surface for normals: kind (plane cyl cone sphere torus) and the parameters of
+    deviation._project_analytic (o, n | d, r | r0, a | R, r), with the sign that makes its normals outward."""
+
+    kind: str
+    prm: dict[str, Any]
+    sign: float = 1.0
+
+    def raw(self, pts: np.ndarray) -> np.ndarray:
+        got = _project_analytic(self.kind, self.prm, np.asarray(pts, dtype=np.float64).reshape(-1, 3))
+        if got is None:
+            raise ValueError(f"no closed form for {self.kind}")
+        return got[1]
+
+    def normals(self, pts: np.ndarray) -> np.ndarray:
+        return self.sign * self.raw(pts)
+
+    def orient(self, corners: np.ndarray, facet: np.ndarray) -> None:
+        """Set the sign so the normals agree with the (outward) facet normals at the triangle centroids."""
+        raw = self.raw(corners.mean(axis=1))
+        self.sign = -1.0 if float(np.einsum("ij,ij->i", raw, facet).sum()) < 0 else 1.0
+
+
+def mesh_surface(model: Any, label: int, corners: np.ndarray) -> Surface | None:
+    """The primitive a mesh label group fits (kernel face_props), as a Surface; None when it fits none."""
+    fp = model.face_props(label)
+    if fp.type == "plane" and fp.normal is not None:
+        return Surface("plane", {"o": np.asarray(fp.centroid_mm, dtype=np.float64), "n": np.asarray(fp.normal)})
+    if fp.type in ("cyl", "cone", "sphere") and fp.axis_point_mm is not None:
+        o = np.asarray(fp.axis_point_mm, dtype=np.float64)
+        if fp.type == "sphere" and fp.radius_mm:
+            return Surface("sphere", {"o": o, "r": float(fp.radius_mm)})
+        if fp.axis is None:
             return None
-        props.SetParameters(u, v)
-        if not props.IsNormalDefined():
-            return None
-        n, su, sv = props.Normal(), props.D1U(), props.D1V()
-        return (n.X(), n.Y(), n.Z(), su.Crossed(sv).Magnitude())
-    except Exception:  # noqa: BLE001  OCP failures have no common base class
-        return None
+        d = np.asarray(fp.axis, dtype=np.float64)
+        d = d / np.linalg.norm(d)
+        if fp.type == "cyl" and fp.radius_mm:
+            return Surface("cyl", {"o": o, "d": d, "r": float(fp.radius_mm)})
+        if fp.type == "cone":
+            # the meridian rho = r0 + h tan(a) fitted to the corners (a < 0 where the cone narrows along d)
+            pts = corners.reshape(-1, 3) - o
+            h = pts @ d
+            rho = np.linalg.norm(pts - np.outer(h, d), axis=1)
+            if float(np.ptp(h)) <= 0:
+                return None
+            slope, r0 = np.polyfit(h, rho, 1)
+            return Surface("cone", {"o": o, "d": d, "r0": float(r0), "a": math.atan(float(slope))})
+    return None
 
 
-def brep_normals(model: BrepModel, per_face: int = 400) -> DraftSamples:
-    """Exact outward normals of every face: planes one normal with the face area; other faces a UV grid of about
-    per_face samples inside the face, weighted by |Su x Sv| du dv and scaled to the face area."""
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-    from OCP.BRepClass import BRepClass_FaceClassifier
-    from OCP.BRepLProp import BRepLProp_SLProps
-    from OCP.BRepTools import BRepTools
-    from OCP.TopAbs import TopAbs_REVERSED
+def brep_surface(face: Any) -> Surface | None:
+    """The analytic surface of a B-rep face (with its location), or None for other surfaces."""
+    from cad_for_ai.lib.measure.deviation import _surface_params
 
-    faces = model.faces()
-    normals, weights, ids = [], [], []
-    n = max(2, math.ceil(math.sqrt(per_face)))
-    for fid, face in enumerate(faces):
-        fp = model.face_props(fid)
-        if fp.type == "plane" and fp.normal is not None:
-            normals.append(fp.normal)
-            weights.append(fp.area_mm2)
-            ids.append(fid)
-            continue
-        ad = BRepAdaptor_Surface(face, True)
-        u0, u1, v0, v1 = BRepTools.UVBounds_s(face)
-        du, dv = (u1 - u0) / n, (v1 - v0) / n
-        flip = -1.0 if face.Orientation() == TopAbs_REVERSED else 1.0
-        props = BRepLProp_SLProps(ad, 1, 1e-9)
-        got_n, got_w = [], []
-        for i in range(n):
-            for j in range(n):
-                got = _uv_normal(face, props, BRepClass_FaceClassifier, u0 + (i + 0.5) * du, v0 + (j + 0.5) * dv)
-                if got is None:
-                    continue
-                got_n.append((got[0] * flip, got[1] * flip, got[2] * flip))
-                got_w.append(abs(got[3]) * du * dv)
-        if not got_n:
-            continue
-        w = np.asarray(got_w)
-        w = w * (fp.area_mm2 / w.sum()) if w.sum() > 0 else np.full(len(w), fp.area_mm2 / len(w))
-        normals.extend(got_n)
-        weights.extend(w.tolist())
-        ids.extend([fid] * len(got_n))
-    return DraftSamples(
-        np.asarray(normals, dtype=np.float64).reshape(-1, 3),
-        np.asarray(weights, dtype=np.float64),
-        np.asarray(ids, dtype=np.int64),
-        True,
+    kind, prm = _surface_params(face)
+    # OCCT's cone: rho = RefRadius + h tan(SemiAngle) along its axis, the meridian _project_analytic reads
+    return None if kind == "other" else Surface(kind, prm)
+
+
+# --- per-face draft --------------------------------------------------------------------------------------------------
+
+
+@dataclass
+class FaceDraft:
+    """One face: the range of f = n . pull, its (sub)triangles' corner values and areas (scaled to the exact face
+    area), whether its normals are exact, and how much the triangle areas had to be scaled."""
+
+    id: int
+    lo: float
+    hi: float
+    area: float
+    tri_f: np.ndarray
+    tri_area: np.ndarray
+    exact: bool
+    sampled_deg: float = 0.0  # > 0: the range is sampled to within this many degrees
+    area_rel: float = 0.0  # |exact / tessellated area - 1|: how far the triangles' area distribution may be off
+
+
+@dataclass
+class DraftFaces:
+    """Every face's draft, and what the op reports from them."""
+
+    faces: list[FaceDraft] = field(default_factory=list)
+
+    @property
+    def exact(self) -> bool:
+        return all(f.exact for f in self.faces)
+
+    def tri_f(self) -> np.ndarray:
+        return np.concatenate([f.tri_f for f in self.faces]) if self.faces else np.zeros((0, 3))
+
+    def tri_area(self) -> np.ndarray:
+        return np.concatenate([f.tri_area for f in self.faces]) if self.faces else np.zeros(0)
+
+
+def _snap(values: np.ndarray, targets: Sequence[float]) -> np.ndarray:
+    out = np.asarray(values, dtype=np.float64).copy()
+    for t in targets:
+        out[np.abs(out - t) < SNAP] = t
+    return out
+
+
+def _turn_deg(normals: np.ndarray) -> np.ndarray:
+    """The largest angle between the three corner normals of each triangle (k, 3, 3)."""
+    a, b, c = normals[:, 0], normals[:, 1], normals[:, 2]
+    dots = np.stack([np.einsum("ij,ij->i", a, b), np.einsum("ij,ij->i", b, c), np.einsum("ij,ij->i", c, a)], axis=1)
+    return np.degrees(np.arccos(np.clip(dots.min(axis=1), -1.0, 1.0)))
+
+
+def _subdivision(level: int) -> tuple[np.ndarray, np.ndarray]:
+    """(barycentric (s, t) of the nodes, node triples of the level^2 sub-triangles) of a triangle cut `level` times
+    along each side."""
+    nodes = [(i, j) for i in range(level + 1) for j in range(level + 1 - i)]
+    index = {ij: k for k, ij in enumerate(nodes)}
+    tris = []
+    for i in range(level):
+        for j in range(level - i):
+            tris.append((index[(i, j)], index[(i + 1, j)], index[(i, j + 1)]))
+            if i + j < level - 1:
+                tris.append((index[(i + 1, j)], index[(i + 1, j + 1)], index[(i, j + 1)]))
+    st = np.asarray(nodes, dtype=np.float64) / level
+    return st, np.asarray(tris, dtype=np.int64)
+
+
+def _near_threshold(fv: np.ndarray, mid: np.ndarray, thresholds: np.ndarray) -> np.ndarray:
+    """Triangles whose values (corners fv (k, 3), edge midpoints and centroid mid (k, 4)) come within their own
+    curvature margin of a threshold."""
+    allv = np.concatenate([fv, mid], axis=1)
+    lin = np.stack(
+        [
+            0.5 * (fv[:, 0] + fv[:, 1]),
+            0.5 * (fv[:, 1] + fv[:, 2]),
+            0.5 * (fv[:, 2] + fv[:, 0]),
+            fv.mean(axis=1),
+        ],
+        axis=1,
+    )
+    margin = np.abs(mid - lin).max(axis=1) + SNAP
+    lo, hi = allv.min(axis=1) - margin, allv.max(axis=1) + margin
+    near = np.zeros(len(fv), dtype=bool)
+    for t in thresholds:
+        near |= (lo < t) & (t < hi)
+    return near
+
+
+def _analytic_face(
+    fid: int,
+    corners: np.ndarray,
+    surf: Surface,
+    pull: np.ndarray,
+    thresholds: np.ndarray,
+    area: float | None,
+) -> FaceDraft:
+    """A face with a closed-form surface: exact corner values, sub-triangles near thresholds, critical points. With
+    the exact face area given (a B-rep), each triangle stands for the surface patch over it: its area times the mean
+    of 1 / (n . facet normal) at its edge midpoints (the patch-to-facet area ratio, exact to second order), then all
+    are scaled to the face area; a mesh's triangles are its surface."""
+    facet, facet_area, _ = tri_geometry(corners.reshape(-1, 3), np.arange(len(corners) * 3).reshape(-1, 3))
+    surf.orient(corners, facet)
+    nv = surf.normals(corners.reshape(-1, 3)).reshape(-1, 3, 3)
+    fv = _snap(nv @ pull, thresholds)
+    mids = np.stack(
+        [
+            0.5 * (corners[:, 0] + corners[:, 1]),
+            0.5 * (corners[:, 1] + corners[:, 2]),
+            0.5 * (corners[:, 2] + corners[:, 0]),
+            corners.mean(axis=1),
+        ],
+        axis=1,
+    )
+    nm = surf.normals(mids.reshape(-1, 3)).reshape(-1, 4, 3)
+    fm = _snap(nm @ pull, thresholds)
+    if area:
+        cos = np.clip(np.einsum("ikj,ij->ik", nm[:, :3], facet), 0.1, 1.0)
+        facet_area = facet_area * (1.0 / cos).mean(axis=1)
+    lo, hi = float(min(fv.min(), fm.min())), float(max(fv.max(), fm.max()))
+    near = _near_threshold(fv, fm, thresholds) if surf.kind != "plane" else np.zeros(len(fv), dtype=bool)
+    keep_f, keep_a = [fv[~near]], [facet_area[~near]]
+    if near.any():
+        level = np.clip(np.ceil(_turn_deg(nv[near]) / SUB_DEG), 2, MAX_LEVEL).astype(np.int64)
+        idx = np.flatnonzero(near)
+        for lv in np.unique(level):
+            sel = idx[level == lv]
+            st, sub = _subdivision(int(lv))
+            a, b, c = corners[sel, 0], corners[sel, 1], corners[sel, 2]
+            nodes = (
+                a[:, None, :] + st[None, :, 0, None] * (b - a)[:, None, :] + st[None, :, 1, None] * (c - a)[:, None, :]
+            )
+            fn = _snap(surf.normals(nodes.reshape(-1, 3)) @ pull, thresholds).reshape(len(sel), -1)
+            lo, hi = min(lo, float(fn.min())), max(hi, float(fn.max()))
+            keep_f.append(fn[:, sub].reshape(-1, 3))
+            keep_a.append(np.repeat(facet_area[sel] / float(lv * lv), len(sub)))
+    crit = _critical_values(surf, pull, corners)
+    if crit:
+        lo, hi = min(lo, min(crit)), max(hi, max(crit))
+    tri_f, tri_a = np.concatenate(keep_f), np.concatenate(keep_a)
+    tess = float(facet_area.sum())
+    scale = area / tess if area and tess > 0 else 1.0
+    # the area ratio varies inside a triangle by about as much as the face's scaling corrects on average: twice that
+    # bounds how far area is misplaced between thresholds
+    return FaceDraft(fid, lo, hi, area or tess, tri_f, tri_a * scale, True, 0.0, 2.0 * abs(scale - 1.0))
+
+
+FACET_DEG = 0.5  # declared accuracy of faces read by their facet normals (a mesh group that fits no primitive)
+
+
+def _facet_face(
+    fid: int, corners: np.ndarray, pull: np.ndarray, thresholds: np.ndarray, area: float | None
+) -> FaceDraft:
+    """A face read by its facet normals (constant per triangle)."""
+    facet, facet_area, _ = tri_geometry(corners.reshape(-1, 3), np.arange(len(corners) * 3).reshape(-1, 3))
+    f = _snap(facet @ pull, thresholds)
+    tess = float(facet_area.sum())
+    scale = area / tess if area and tess > 0 else 1.0
+    tri_f = np.repeat(f[:, None], 3, axis=1)
+    return FaceDraft(
+        fid, float(f.min()), float(f.max()), area or tess, tri_f, facet_area * scale, False, FACET_DEG, 0.0
     )
 
 
-def mesh_normals(model: MeshModel) -> DraftSamples:
-    """Per-triangle outward normals from each label group's primitive fit (facet normals where none fits)."""
-    verts, tris, labels = model.arrays()
-    t = np.asarray(tris, dtype=np.int64)
-    facet, areas, cents = tri_geometry(verts, t)
-    out = facet.copy()
-    exact = True
-    for label, idx in sorted(model.label_groups().items()):
-        fp = model.face_props(label)
-        sign = 1.0 if fp.convex is None or fp.convex else -1.0
-        if fp.type == "plane" and fp.normal is not None:
-            out[idx] = np.asarray(fp.normal, dtype=np.float64)
-        elif fp.type in ("cyl", "cone") and fp.axis is not None and fp.axis_point_mm is not None:
-            axis = np.asarray(fp.axis, dtype=np.float64)
-            rel = cents[idx] - np.asarray(fp.axis_point_mm, dtype=np.float64)
-            radial = rel - np.outer(rel @ axis, axis)
-            radial /= np.maximum(np.linalg.norm(radial, axis=1), 1e-300)[:, None]
-            if fp.type == "cyl":
-                out[idx] = sign * radial
-            else:
-                half = math.radians(float(fp.half_angle_deg or 0.0))
-                # the radius grows along +s axis: the outward (convex) normal tilts against that direction
-                grow = _growth_sign(verts[np.unique(t[idx])], fp.axis_point_mm, axis)
-                out[idx] = sign * (math.cos(half) * radial - grow * math.sin(half) * axis[None, :])
-        elif fp.type == "sphere" and fp.axis_point_mm is not None:
-            rel = cents[idx] - np.asarray(fp.axis_point_mm, dtype=np.float64)
-            out[idx] = sign * rel / np.maximum(np.linalg.norm(rel, axis=1), 1e-300)[:, None]
+# --- critical points -------------------------------------------------------------------------------------------------
+
+
+def _frame(d: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    helper = np.array([1.0, 0.0, 0.0]) if abs(d[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
+    e1 = np.cross(d, helper)
+    e1 /= np.linalg.norm(e1)
+    return e1, np.cross(d, e1)
+
+
+def _spans_angle(corners: np.ndarray, o: np.ndarray, d: np.ndarray, direction: np.ndarray) -> bool:
+    """Whether some triangle covers the half-plane from the axis (o, d) through `direction` (its corner angles
+    around the axis straddle that of `direction`, within half a turn)."""
+    e1, e2 = _frame(d)
+    rel = corners.reshape(-1, 3) - o
+    ang = np.arctan2(rel @ e2, rel @ e1).reshape(-1, 3)
+    phi = math.atan2(float(direction @ e2), float(direction @ e1))
+    wrapped = np.mod(ang - phi + math.pi, 2.0 * math.pi) - math.pi
+    lo, hi = wrapped.min(axis=1), wrapped.max(axis=1)
+    return bool(np.any((lo <= 1e-12) & (hi >= -1e-12) & (hi - lo < math.pi)))
+
+
+def _ray_hits(corners: np.ndarray, start: np.ndarray, end: np.ndarray) -> bool:
+    """Whether the segment start-end pierces one of the triangles."""
+    k = len(corners)
+    hit, _ = _segment_triangle_hits(
+        np.repeat(start[None, :], k, axis=0),
+        np.repeat(end[None, :], k, axis=0),
+        corners[:, 0],
+        corners[:, 1],
+        corners[:, 2],
+    )
+    return bool(hit.any())
+
+
+def _critical_values(surf: Surface, pull: np.ndarray, corners: np.ndarray) -> list[float]:
+    """Values of f at the interior critical points of n . pull that lie on the face (closed form per surface)."""
+    p = pull / np.linalg.norm(pull)
+    prm = surf.prm
+    out: list[float] = []
+    if surf.kind in ("cyl", "cone"):
+        d = prm["d"] / np.linalg.norm(prm["d"])
+        perp = p - float(p @ d) * d
+        if float(np.linalg.norm(perp)) < 1e-12:
+            return out
+        r = perp / np.linalg.norm(perp)
+        for direction in (r, -r):
+            if _spans_angle(corners, prm["o"], d, direction):
+                out.append(float(surf.normals((prm["o"] + direction)[None, :])[0] @ p))
+    elif surf.kind == "sphere":
+        span = 2.0 * float(prm["r"])
+        for s in (1.0, -1.0):
+            if _ray_hits(corners, prm["o"], prm["o"] + s * span * p):
+                out.append(s * surf.sign)
+    elif surf.kind == "torus":
+        d = prm["d"] / np.linalg.norm(prm["d"])
+        perp = p - float(p @ d) * d
+        big, small = float(prm["R"]), float(prm["r"])
+        if float(np.linalg.norm(perp)) < 1e-12:
+            rel = corners.reshape(-1, 3).mean(axis=0) - prm["o"]
+            radial = rel - float(rel @ d) * d
+            nr = float(np.linalg.norm(radial))
+            dirs = [] if nr <= 0 else [(radial / nr, s * d) for s in (1.0, -1.0)]
         else:
-            exact = False
-        # keep each fitted normal on the facet's side (outward)
-        flip = np.einsum("ij,ij->i", out[idx], facet[idx]) < 0
-        out[idx[flip]] *= -1.0
-    return DraftSamples(out, areas, labels.astype(np.int64), exact)
+            r = perp / np.linalg.norm(perp)
+            dirs = [(r, p), (-r, p), (-r, -p), (r, -p)]
+        for radial, n in dirs:
+            centre = prm["o"] + big * radial
+            if _ray_hits(corners, centre, centre + 2.0 * small * n):
+                out.append(float(surf.normals((centre + small * n)[None, :])[0] @ p))
+    return out
 
 
-def _growth_sign(points: np.ndarray, axis_point: Any, axis: np.ndarray) -> float:
-    """+1 when the distance from the axis grows along +axis over the points, else -1."""
-    rel = points - np.asarray(axis_point, dtype=np.float64)
-    h = rel @ axis
-    rho = np.linalg.norm(rel - np.outer(h, axis), axis=1)
-    if len(h) < 2 or float(np.ptp(h)) == 0.0:
-        return 1.0
-    slope = float(np.polyfit(h, rho, 1)[0])
-    return 1.0 if slope >= 0 else -1.0
+# --- boundary extremes (B-rep) ---------------------------------------------------------------------------------------
+
+
+def _edge_extremes(edges: Sequence[Any], f_at: Callable[[np.ndarray], np.ndarray], samples: int = 33) -> list[float]:
+    """min and max of f along each edge curve: sampled, then refined by golden section between the neighbours of the
+    best sample (degenerate edges skipped)."""
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.TopoDS import TopoDS
+
+    out: list[float] = []
+    for shape in edges:
+        edge = TopoDS.Edge(shape)
+        if BRep_Tool.Degenerated_s(edge):
+            continue
+        ad = BRepAdaptor_Curve(edge)
+        t0, t1 = float(ad.FirstParameter()), float(ad.LastParameter())
+        if not (math.isfinite(t0) and math.isfinite(t1)) or t1 <= t0:
+            continue
+
+        def value(ts: np.ndarray, ad: Any = ad) -> np.ndarray:
+            pts = np.array([[q.X(), q.Y(), q.Z()] for q in (ad.Value(float(t)) for t in ts)])
+            return f_at(pts)
+
+        ts = np.linspace(t0, t1, samples)
+        fs = value(ts)
+        out += [float(fs.min()), float(fs.max())]
+        for sign in (1.0, -1.0):
+            k = int(np.argmax(sign * fs))
+            a, b = ts[max(k - 1, 0)], ts[min(k + 1, samples - 1)]
+            out.append(sign * _golden_max(lambda t, s=sign: s * float(value(np.array([t]))[0]), a, b))
+    return out
+
+
+def _golden_max(fn: Callable[[float], float], a: float, b: float, steps: int = 40) -> float:
+    """The largest value of a unimodal function on [a, b] by golden-section search (also its ends)."""
+    g = (math.sqrt(5.0) - 1.0) / 2.0
+    c, d = b - g * (b - a), a + g * (b - a)
+    fc, fd = fn(c), fn(d)
+    best = max(fn(a), fn(b), fc, fd)
+    for _ in range(steps):
+        if fc > fd:
+            b, d, fd = d, c, fc
+            c = b - g * (b - a)
+            fc = fn(c)
+        else:
+            a, c, fc = c, d, fd
+            d = a + g * (b - a)
+            fd = fn(d)
+        best = max(best, fc, fd)
+    return best
+
+
+# --- models ----------------------------------------------------------------------------------------------------------
+
+
+def _thresholds(min_draft_deg: float) -> np.ndarray:
+    return np.array(sorted({math.sin(math.radians(e)) for e in bucket_edges(min_draft_deg)}))
+
+
+def mesh_draft(model: Any, pull: np.ndarray, min_draft_deg: float) -> DraftFaces:
+    """Draft of a mesh: every label group with its fitted primitive's normals (facet normals when none fits)."""
+    verts, tris, _ = model.arrays()
+    t = np.asarray(tris, dtype=np.int64)
+    corners_all = np.asarray(verts, dtype=np.float64)[t]
+    thresholds = _thresholds(min_draft_deg)
+    out = DraftFaces()
+    for label, idx in sorted(model.label_groups().items()):
+        corners = corners_all[np.asarray(idx, dtype=np.int64)]
+        surf = mesh_surface(model, int(label), corners)
+        if surf is None:
+            out.faces.append(_facet_face(int(label), corners, pull, thresholds, None))
+        else:
+            out.faces.append(_analytic_face(int(label), corners, surf, pull, thresholds, None))
+    return out
+
+
+def brep_draft(model: Any, mesh: Any, pull: np.ndarray, min_draft_deg: float) -> DraftFaces:
+    """Draft of a B-rep read on its tessellation `mesh` (labels = face id + 1): analytic faces exact (closed-form
+    normals, critical points, refined boundary extremes), other faces by OCCT normals at the triangle corners and
+    along their edges (sampled); triangle areas scaled to each face's exact area."""
+    from OCP.TopAbs import TopAbs_EDGE
+
+    from cad_for_ai.lib.measure.deviation import _project_generic, shape_list
+
+    verts, tris, labels = mesh.arrays()
+    t = np.asarray(tris, dtype=np.int64)
+    corners_all = np.asarray(verts, dtype=np.float64)[t]
+    lab = np.asarray(labels, dtype=np.int64)
+    order = np.argsort(lab, kind="stable")
+    cuts = np.searchsorted(lab[order], np.arange(len(model.faces()) + 2))
+    thresholds = _thresholds(min_draft_deg)
+    faces = model.faces() if model.sheet is None else []
+    out = DraftFaces()
+    for fid in range(len(model.faces())):
+        corners = corners_all[order[cuts[fid + 1] : cuts[fid + 2]]]
+        if not len(corners):
+            continue
+        area = float(model.face_props(fid).area_mm2)
+        surf = brep_surface(faces[fid]) if faces else None
+        if not faces:
+            out.faces.append(_facet_face(fid, corners, pull, thresholds, area))
+            continue
+        edges = shape_list(faces[fid], TopAbs_EDGE)
+        if surf is not None:
+            face = _analytic_face(fid, corners, surf, pull, thresholds, area)
+            if surf.kind != "plane":
+                ext = _edge_extremes(edges, lambda pts, s=surf: s.normals(pts) @ pull)
+                if ext:
+                    face.lo, face.hi = min(face.lo, min(ext)), max(face.hi, max(ext))
+            out.faces.append(face)
+            continue
+        out.faces.append(_generic_face(fid, faces[fid], corners, edges, pull, thresholds, area, _project_generic))
+    return out
+
+
+def _generic_face(
+    fid: int,
+    face: Any,
+    corners: np.ndarray,
+    edges: Sequence[Any],
+    pull: np.ndarray,
+    thresholds: np.ndarray,
+    area: float,
+    project: Any,
+) -> FaceDraft:
+    """A face without a closed form (B-spline, offset, ...): OCCT normals at the triangle corners and along the
+    edges, oriented by the facets; the range is sampled (sampled_deg: half the widest turn between the corner
+    normals of a triangle)."""
+    facet, facet_area, _ = tri_geometry(corners.reshape(-1, 3), np.arange(len(corners) * 3).reshape(-1, 3))
+    flat = corners.reshape(-1, 3)
+    _, nrm = project(face, flat)
+    ref = np.repeat(facet, 3, axis=0)
+    bad = ~np.all(np.isfinite(nrm), axis=1)
+    nrm[bad] = ref[bad]
+    nrm = np.where((np.einsum("ij,ij->i", nrm, ref) < 0)[:, None], -nrm, nrm)
+    nv = nrm.reshape(-1, 3, 3)
+    fv = _snap(nv @ pull, thresholds)
+    lo, hi = float(fv.min()), float(fv.max())
+    mean = facet.mean(axis=0)
+
+    def f_at(pts: np.ndarray) -> np.ndarray:
+        _, n = project(face, pts)
+        ok = np.all(np.isfinite(n), axis=1)
+        n = np.where(ok[:, None], n, mean)
+        n = np.where((n @ mean < 0)[:, None], -n, n)
+        return n @ pull
+
+    ext = _edge_extremes(edges, f_at, samples=17)
+    if ext:
+        lo, hi = min(lo, min(ext)), max(hi, max(ext))
+    tess = float(facet_area.sum())
+    scale = area / tess if tess > 0 else 1.0
+    turn = float(_turn_deg(nv).max()) if len(nv) else 0.0
+    return FaceDraft(fid, lo, hi, area, fv, facet_area * scale, False, max(turn / 2.0, 1e-6), 2.0 * abs(scale - 1.0))

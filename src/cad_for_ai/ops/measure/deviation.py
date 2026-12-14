@@ -20,7 +20,9 @@ register_error(
     "W_DEVIATION_UNSIGNED",
     exit=0,
     fix="give a a surface or normals (a mesh, B-rep or a scan with normals)",
-    doc="a is a point cloud without normals: deviations are unsigned",
+    doc="both are point clouds and a has no normals: deviations are unsigned",
+    critical=True,
+    marker="unsigned",
 )
 
 _TESTS = "tests/ops/measure/test_deviation.py::"
@@ -31,9 +33,11 @@ _2D = ("sketch", "flat")
     "measure.deviation",
     version="1.0.0",
     returns={
-        "hausdorff_mm": Metric("mm", "largest distance either way: max(a_to_b_max_mm, b_to_a_max_mm)", priority=0),
-        "a_to_b_max_mm": Metric("mm", "largest distance from a's surface (or outline) to b"),
-        "b_to_a_max_mm": Metric("mm", "largest distance from b's surface, points or outline to a"),
+        "hausdorff_mm": Metric(
+            "mm", "largest distance either way; a cloud against a surface: from the cloud's points", priority=0
+        ),
+        "a_to_b_max_mm": Metric("mm", "largest distance from a (samples and vertices, points or outline) to b"),
+        "b_to_a_max_mm": Metric("mm", "largest distance from b (samples and vertices, points or outline) to a"),
         "mean_mm": Metric(
             "mm", "area-weighted mean deviation of b from a (signed: + where b lies outside a)", priority=0
         ),
@@ -49,13 +53,16 @@ _2D = ("sketch", "flat")
     errors=("E_KERNEL_MISMATCH", "E_GEOM_EMPTY", "E_PARAM_RANGE"),
     keywords=("hausdorff", "scan", "compare", "difference", "tolerance", "inspection", "point cloud", "icp", "align"),
     validated_by=(
+        _TESTS + "test_signed_map_file",
+        _TESTS + "test_spheres_r10_r105",
         _TESTS + "test_concentric_spheres_signed",
         _TESTS + "test_sphere_vs_its_tessellation_within_sagitta",
-        _TESTS + "test_spheres_r10_r105",
         _TESTS + "test_scan_cloud_on_larger_sphere",
+        _TESTS + "test_scan_cloud_on_larger_sphere_brep",
         _TESTS + "test_concentric_squares_2d",
         _TESTS + "test_icp_recovers_a_shift",
-        _TESTS + "test_signed_map_file",
+        _TESTS + "test_spike_vertex_counts_in_the_maxima",
+        _TESTS + "test_bspline_spheres_project_exactly",
     ),
     examples=[
         Example(
@@ -73,19 +80,18 @@ def deviation(
     samples: Annotated[int, Range(ge=10, le=2_000_000)] = 20000,
     signed: bool = True,
 ) -> Result:
-    """Hausdorff and signed deviation between two models, a scan and a model, or two outlines.
+    """Hausdorff and signed deviation of b from a: models, scans or 2D outlines.
 
     Args:
-        a: the reference: a solid, surface, point cloud, or a sketch or flat (2D outline).
-        b: the compared geometry (a scan may be a point cloud), of the same dimension as a.
-        align: none, pca (centroids and principal axes) or icp (pca, then iterative closest points); moves b.
-        samples: area-weighted samples per surface (point clouds use all their points).
-        signed: sign deviations: + where b lies outside a (along a's outward normal), - inside.
+        a: the reference: solid, surface, point cloud, sketch or flat.
+        b: the compared geometry (a scan may be a cloud).
+        align: none, pca (principal axes) or icp (pca, then closest points): moves b.
+        samples: area-weighted samples per surface (clouds use their points).
+        signed: + where b lies outside a (along a's normal), - inside.
 
     Notes:
-        Distances are exact from each sample to the other's surface (nearest triangle; B-rep faces projected
-        exactly). mean, rms and p95 summarise b against a. Two sketches or flats compare outlines in 2D (shapely):
-        overlap_ratio = area(a and b) / area(a or b). files.signed_map (npz) holds b's sample points and deviations.
+        Maxima also read vertices; each declares its own accuracy. A cloud is read at its points.
+        2D: overlap_ratio = area(a and b) / area(a or b).
     """
     ma, mb = ctx.load(a), ctx.load(b)
     if (ma.kind in _2D) != (mb.kind in _2D):
@@ -104,30 +110,46 @@ def deviation(
     except ValueError as exc:
         raise CadError("E_GEOM_EMPTY", f"measure.deviation: {exc}", "pass models with surfaces or points") from exc
     if signed and not got.signed:
-        ctx.warn("W_DEVIATION_UNSIGNED", "a is a point cloud without normals: deviations are unsigned")
-    dev, w = got.b_dev, got.b_weight
+        ctx.warn("W_DEVIATION_UNSIGNED", "both are point clouds and a has no normals: deviations are unsigned")
+    dev, w = got.dev, got.weight
     absd = np.abs(dev)
-    a_to_b, b_to_a = float(np.abs(got.a_dev).max()), float(absd.max())
+    a_to_b, b_to_a = got.a_to_b_max, got.b_to_a_max
     p95 = ld.weighted_quantile(absd, w, 0.95)
+    # a cloud against a surface: the cloud's points are the data; the other way only measures their spacing
+    side = (
+        "b"
+        if gb.kind == "cloud" and ga.kind == "surface"
+        else ("a" if ga.kind == "cloud" and gb.kind == "surface" else "")
+    )
+    hausdorff = b_to_a if side == "b" else (a_to_b if side == "a" else max(a_to_b, b_to_a))
     data: dict[str, Any] = {
-        "hausdorff_mm": max(a_to_b, b_to_a),
+        "hausdorff_mm": hausdorff,
         "a_to_b_max_mm": a_to_b,
         "b_to_a_max_mm": b_to_a,
         "mean_mm": float(np.average(dev, weights=w)),
         "rms_mm": float(math.sqrt(np.average(dev * dev, weights=w))),
         "p95_mm": p95,
         "overlap_ratio": _overlap_3d(ga, gb, got.transform),
-        "worst": _worst(got.b_points, dev, got.b_ref_labels, ga, p95),
+        "worst": _worst(got.points, dev, got.ref_labels, ga, p95),
         "transform": [[float(x) for x in row] for row in got.transform],
     }
-    files = _signed_map(ctx, got.b_points, dev)
+    files = _signed_map(ctx, got.points, dev)
     sign_word = "signed " if got.signed else ""
+    head = f"hausdorff {hausdorff:.3f} mm" + (" from the cloud" if side else "")
     summary = (
-        f"hausdorff {data['hausdorff_mm']:.3f} mm, {sign_word}mean {data['mean_mm']:.3f} mm, "
-        f"rms {data['rms_mm']:.3f} mm, p95 {data['p95_mm']:.3f} mm ({len(dev)} samples)"
+        f"{head}, {sign_word}mean {data['mean_mm']:.3f} mm, "
+        f"rms {data['rms_mm']:.3f} mm, p95 {data['p95_mm']:.3f} mm ({len(dev)} {'points' if side else 'samples'})"
     )
-    tess = max(ga.tess_tol_mm if ga.brep is None else 0.0, gb.tess_tol_mm if gb.brep is None else 0.0)
-    return Result(data=data, files=files, summary=summary[:160], method="sampled", accuracy={"abs_mm": max(tess, 1e-6)})
+    chord = max(ga.tess_tol_mm if ga.brep is not None else 0.0, gb.tess_tol_mm if gb.brep is not None else 0.0)
+    exact = 1e-6 if got.inexact == 0 else max(chord, 1e-6)  # B-rep samples left on the tessellation: chord
+    max_a, max_b = exact + got.a_cover, exact + got.b_cover
+    accuracy = {
+        "abs_mm": ld.sig2_up(exact),
+        "a_to_b_max_mm": ld.sig2_up(max_a),
+        "b_to_a_max_mm": ld.sig2_up(max_b),
+        "hausdorff_mm": ld.sig2_up(max_b if side == "b" else (max_a if side == "a" else max(max_a, max_b))),
+    }
+    return Result(data=data, files=files, summary=summary[:160], method="sampled", accuracy=accuracy)
 
 
 def _geom(ctx: Ctx, model: Any) -> ld.Geom:
@@ -232,7 +254,13 @@ def _region(model: Any) -> Any:
 
 def _outlines(ctx: Ctx, ma: Any, mb: Any, samples: int, align: str) -> Result:
     if align != "none":
-        raise CadError("E_PARAM_RANGE", "align applies to 3D geometry only", "drop align for outlines", param="align")
+        raise CadError(
+            "E_PARAM_RANGE",
+            "align applies to 3D geometry only",
+            "drop align for outlines",
+            param="align",
+            retry={"align": "none"},
+        )
     ra, rb = _region(ma), _region(mb)
     if ra.is_empty or rb.is_empty:
         raise CadError("E_GEOM_EMPTY", "an outline has no closed profile", "close the outlines", param="b")
