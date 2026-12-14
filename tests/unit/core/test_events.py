@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import statistics
 import subprocess
 import sys
@@ -31,6 +32,29 @@ def _events(ws: Workspace) -> list[dict]:
 
 def _cube(size: int) -> Any:
     return fixture_model("cube", size_mm=size)[0]
+
+
+def test_existing_workspace_gets_local_ignore_without_overwriting_custom_rules(ws: Workspace) -> None:
+    ws.state.mkdir()
+    (ws.state / "workspace.json").write_text("{}", encoding="ascii")
+    ignore = ws.state / ".gitignore"
+    ws.ensure()
+    assert ignore.read_bytes() == b"*\n"
+    ignore.write_bytes(b"*\n!custom.json\n")
+    ws.ensure()
+    assert ignore.read_bytes() == b"*\n!custom.json\n"
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="Git unavailable")
+def test_local_runtime_stays_out_of_git(ws: Workspace) -> None:
+    subprocess.run(["git", "init", "-q"], cwd=ws.root, check=True)
+    result = call("calc.expr", expr="100mm / 2")
+    assert result.ok and ws.result_path(result.id).is_file()
+    assert (ws.state / ".gitignore").read_bytes() == b"*\n"
+    status = subprocess.run(
+        ["git", "status", "--porcelain", "--untracked-files=all"], cwd=ws.root, check=True, capture_output=True
+    )
+    assert b".cadforai/" not in status.stdout
 
 
 def test_actor_and_ascii_snapshot(ws: Workspace, monkeypatch: pytest.MonkeyPatch) -> None:

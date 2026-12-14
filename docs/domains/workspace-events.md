@@ -1,0 +1,74 @@
+# Follow local workspace changes
+
+A CAD tool can change a model while a viewer or another agent has it open. To follow those changes without
+polling every model, read the local `.cadforai/events.jsonl` stream. Each complete line contains one ASCII
+JSON object. This stream is a notification channel. The version list and saved results are authoritative.
+
+The following example makes a small part, reads its dimensions, repeats the call from cache and checks that
+the result still refers to the same part version. Run it in an installed Python environment. It uses a fresh
+temporary workspace.
+
+```python
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from cad_for_ai import call
+from cad_for_ai.core.workspace import Workspace
+
+with TemporaryDirectory() as folder:
+    ws = Workspace(Path(folder))
+    part = call("mesh.primitive", shape="box", size_mm=[10, 20, 30], save_as="block", workspace=folder)
+    assert part.ok
+    first = call("measure.bbox", model="block", workspace=folder)
+    repeat = call("measure.bbox", model="block", workspace=folder)
+    assert first.ok and repeat.ok
+    assert repeat.meta["cached"] and first.id == repeat.id
+    record = ws.result(first.id)
+    assert record["params"]["model"] == "block"
+    assert record["inputs"]["model"] == part.models["out"]
+    lines = (ws.state / "events.jsonl").read_text(encoding="ascii").splitlines()
+    events = [json.loads(line) for line in lines]
+    assert events[-1]["ev"] == "end" and events[-1]["cached"]
+```
+
+## Read changes in order
+
+Each event has a Unix timestamp `t` in seconds and a `by` object with `via`, `client` and `pid`.
+The channel can be `python`, `cli`, `mcp`, `jsonl`, `worker`, `job` or `viewer`. A launcher can set
+`CADFORAI_CLIENT` to identify its application. These labels help with attribution and provide no authentication.
+
+| Event | Information | Suggested response |
+| --- | --- | --- |
+| `start` | `call`, `op`, first model reference or null | Mark a call in progress |
+| `model` | `name`, `v`, `hash`, `kind`, `op`, `parent_v`, `race`, `result` | Reload the exact new version or show that a newer one exists |
+| `result` | `id`, `op`, `ok`, `verdict`, model `inputs`, `findings` count and `call` | Associate the result with those versions |
+| `end` | `call`, `op`, `ok`, `ms`, `result`, `cached`, `error` and `job` | Close the progress indicator, check for errors or track the job separately |
+| `gc` | `dropped` pairs of model names and version numbers | Invalidate items that no longer exist |
+
+Match `start` and `end` by `call`. A nested calculation can produce several results under one call. A
+cache hit can reuse an existing result without another `result` line. The `end` of a job submission confirms
+launch only. Use `cadforai job wait` with the returned job ID to wait for the calculation itself. If a
+`model` event has `race=true`, inspect its `parent_v` and the latest version before making further changes.
+
+## Recover after a gap
+
+- Read complete newline-terminated records and retain an unfinished final line until the next read.
+  Close the file between reads to allow rotation on Windows.
+- On invalid JSON, a `lost` count, `cut=true`, replacement or truncation, refresh from the workspace.
+  `cadforai ws models` lists the versions. `Workspace.result(id)` reads a saved result.
+- An append can be dropped under lock contention or write failure. The writer normally reports that count on
+  its next successful append. Logs rotate at 8 MiB and retain one previous file, `events.1.jsonl`. A reader
+  that reconnects after an outage should begin with a fresh snapshot.
+
+## Keep project contents private
+
+The result event contains only schema-declared model references. For example, assembly input `parts.lid` can
+identify `panel@v3`. An entity such as `panel@v3::top` contributes only the model and version. Inline scripts,
+pipeline bodies and arbitrary strings stay out of these notifications. Model names, file paths and client
+identifiers can still reveal project information.
+
+The full saved record is local and can contain sensitive inputs. Its `params` field has coerced parameters.
+Its `inputs` field also pins resolved references, including nested parts and qualified face names. Treat an
+older result without `inputs` as potentially stale. Public CLI and MCP response fields remain unchanged.
+Keep the entire `.cadforai/` directory private.

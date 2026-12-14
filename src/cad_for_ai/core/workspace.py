@@ -535,11 +535,16 @@ class Workspace:
 
     # -- creation and locking ----------------------------------------------------------------------------------
     def ensure(self) -> Path:
-        """Create .cadforai/ and workspace.json on first write; returns the state directory."""
+        """Create local state, including a Git exclusion for generated results and inline inputs."""
         meta = self.state / "workspace.json"
-        if meta.is_file():
+        ignore = self.state / ".gitignore"
+        if meta.is_file() and ignore.is_file():
             return self.state
         with self.lock():
+            if not ignore.exists():
+                # Upgrade old workspaces without replacing their own rules, even across a concurrent init.
+                with contextlib.suppress(FileExistsError), ignore.open("xb") as stream:
+                    stream.write(b"*\n")
             if not meta.is_file():
                 from cad_for_ai.core.registry import _package_version
 
