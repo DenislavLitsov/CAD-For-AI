@@ -108,6 +108,9 @@ def compute(op: str, *, workspace: Path | None = None) -> dict[str, Any] | None:
                 f"{op}: example {i} fails ({code} {msg}); fix it before comparing or writing golden files"
             )
         rendered = record.rendered("normal")
+        if op == "meta.doctor":
+            # The entire summary is a rendering of volatile interpreter, extra and tool versions.
+            rendered.pop("summary", None)
         entries.append({"params": _jsonable(dict(ex.params)), "envelope": normalize_envelope(rendered, volatile)})
     return {"cadforai": FORMAT, "op": spec.name, "version": spec.version, "examples": entries}
 
