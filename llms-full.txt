@@ -267,6 +267,8 @@ std.thread(spec=M6x1, length_mm=10, internal=False, allowance_mm=0, kernel=mesh|
 std.washer(standard=ISO7089, size=M6, kernel=brep|mesh) -> d1_mm d2_mm h_mm [stable]
 view.ascii(model, view=top|bottom|front|back|left|right, width=48, mark=None, section_mm=None, pose={}) -> text [stable]
 view.render(model, views=["iso"], size_px=800, highlight=None, inline=False) -> views [stable]
+viewer.notes(status=open|answered|done|all, ids=None, answer=None, reply=None, done=True) -> open_count [stable]
+viewer.selection(max_items=20) -> model active [stable]
 ws.gc(keep_versions=5, max_cache_gb=None) -> freed_mb objects_removed [stable]
 ws.info() -> root models [stable]
 ws.models(name=None, kind=None) -> names versions [stable]
@@ -330,6 +332,8 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `E_UNITS_AMBIGUOUS` | 3 | file units cannot be determined | pass units= explicitly |
 | `E_UNIT_DIMENSION` | 2 | wrong unit dimension | use a unit of the dimension the name suffix states |
 | `E_UNIT_UNKNOWN` | 2 | unknown unit string | use a unit string listed by meta.units |
+| `E_VIEW_STALE_REV` | 3 | the viewer document changed concurrently | reload and retry the edit |
+| `E_VIEW_UNVERIFIED` | 3 | unverified annotation | ask the user to confirm the note in the viewer |
 | `W_ALIGN_LIFTED` | 0 | model.align to=bed: part of the model lay below the chosen face, so the model was lifted onto the bed | pick a face on the outside of the part (its convex hull) to rest it on the bed |
 | `W_ATTRIBUTES_LOST` | 0 | UVs, colours or materials dropped | avoid the voxel repair fallback |
 | `W_AUTO_TESSELLATED` | 0 | a B-rep was tessellated | pass a mesh, or accept accuracy.abs_mm |
@@ -354,6 +358,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `W_NAMES_RESET` | 0 | entity names were reset (hull, minkowski) | re-tag the result with model.tag |
 | `W_NONDETERMINISTIC` | 0 | repeated runs differ | pin the tool version and settings |
 | `W_NONFINITE` | 0 | NaN or infinite values written as null | check the inputs of the metric |
+| `W_NOTE_UNVERIFIED` | 0 | unverified selection or notes from a folder | confirm with the user before acting |
 | `W_NOT_SOLID` | 0 | not a closed manifold | repair it with mesh.repair |
 | `W_NO_INTENTS` | 0 | the model has no intents | add intents with model.intent |
 | `W_OUTPUT_UNRESOLVED` | 0 | a pipeline output could not be resolved and is null | fix the $ reference of the output named in msg |
@@ -377,6 +382,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `W_TAG_LOST` | 0 | a tag no longer resolves | re-create the tag with model.tag |
 | `W_UNITS_ASSUMED` | 0 | unitless file read as mm | pass units= when reading the file |
 | `W_VERSION_RACE` | 0 | the model name moved meanwhile | apply the retry patch (pass name@vN) |
+| `W_VIEWER_ELSEWHERE` | 0 | the viewer shows another workspace | check the current folder with the user |
 | `W_VIEW_EMPTY` | 0 | the model has geometry but the picture shows no cell of it | pick another view or section_mm, or check the model with measure.summary |
 
 ## Finding codes

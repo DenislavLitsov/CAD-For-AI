@@ -2,7 +2,7 @@
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Beta operations have restricted validation or scope.
 
-**178 implemented operations** and [88 reserved interfaces](plugins/wanted.md).
+**180 implemented operations** and [88 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -301,3 +301,10 @@ Meta and workspace · 3 operations
 - [`ws.gc`](ops/ws.gc.md) (stable) — Free disk space: evict old cache entries, then remove objects no kept version uses.
 - [`ws.info`](ops/ws.info.md) (stable) — Describe the workspace: root, models, versions, stored results, cache size, running jobs.
 - [`ws.models`](ops/ws.models.md) (stable) — List the stored model versions, optionally of one name or model kind.
+
+## viewer
+
+Meta and workspace · 2 operations
+
+- [`viewer.notes`](ops/viewer.notes.md) (stable) — Read or answer notes in the CAD_For_AI viewer for this workspace.
+- [`viewer.selection`](ops/viewer.selection.md) (stable) — Read what the user selected in the CAD_For_AI viewer at the saved pose.

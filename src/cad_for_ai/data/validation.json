@@ -8201,6 +8201,46 @@
     },
     "example_key": "0aebf498229e10a69b359fe5b67795d156ee064b951a24b6f9977faba7a34c8c"
   },
+  "viewer.notes": {
+    "checks": {},
+    "envelope": {
+      "data": {
+        "open_count": 0
+      },
+      "ok": true,
+      "op": "viewer.notes@1.0.0",
+      "summary": "0 open notes in the CAD_For_AI viewer"
+    },
+    "example_key": "cb66281c4984691027672e79e9cacc99bdaebc70201f95437f7efe598693dd84"
+  },
+  "viewer.selection": {
+    "checks": {},
+    "envelope": {
+      "data": {
+        "active": false,
+        "items": {
+          "cols": [
+            "kind",
+            "ref",
+            "type",
+            "r_mm",
+            "area_mm2",
+            "at_mm"
+          ],
+          "rows": []
+        },
+        "latest": false,
+        "model": null,
+        "pose": {},
+        "verified": false,
+        "via": null
+      },
+      "ok": true,
+      "op": "viewer.selection@1.0.0",
+      "summary": "Nothing is selected in the CAD_For_AI viewer for this folder"
+    },
+    "example_key": "df9888ef042d07597346e8f1faa3ac96d74f5cf2d3c0cd86f693fb7cdb6f6fd2"
+  },
   "ws.gc": {
     "checks": {},
     "envelope": {

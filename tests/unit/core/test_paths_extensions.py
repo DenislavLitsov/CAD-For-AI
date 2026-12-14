@@ -166,7 +166,7 @@ def test_register_slicer_records_a_tool() -> None:
 def test_taxonomy_table() -> None:
     namespaces = [row.namespace for row in taxonomy.TAXONOMY]
     shipped = "io model sketch part sheet draw mesh sdf gen print asm calc std fit measure check slice gcode fe design"
-    shipped += " report view meta ws"
+    shipped += " report view meta ws viewer"
     planned = "cam nest arch asset scan frame route mold flatten opt cost ecad"
     assert namespaces == shipped.split() + planned.split()
     assert {taxonomy.BY_NAMESPACE[ns].status for ns in planned.split()} == {"planned"}

@@ -17,6 +17,7 @@ INSTRUCTIONS = (
     "'bracket@v3' or a path. Entities: 'bracket::hole.wall[0]', 'bracket::faces(type=cyl,r=5)', 'box::lid/pin.wall'. "
     "Read summary and verdict first; drill down with cad_show(id, path). Errors carry fix and retry: apply them. "
     "since=<id> returns only changes. Long work returns a job: cad_job(id, 'wait')."
+    " 'This'/'selected' = viewer.selection; pins: viewer.notes."
 )
 
 TOOLS: Mapping[str, str] = MappingProxyType(

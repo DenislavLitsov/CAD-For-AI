@@ -1,0 +1,55 @@
+# viewer.notes
+
+Read or answer notes in the CAD_For_AI viewer for this workspace.
+
+**Stable** · version 1.0.0
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `status` | `open\|answered\|done\|all` | `"open"` | list filter. |
+| `ids` | `list[str] \| None` | `null` | return these pins in full, regardless of status. |
+| `answer` | `list[str] \| None` | `null` | IDs to answer in one edit. |
+| `reply` | `str \| None` | `null` | required text when answering. |
+| `done` | `bool` | `true` | close answered pins, false to leave answered. |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `open_count` | count | scalar | open notes in this folder |
+| `notes` | table | table | id, no, reference, point, pose, text, cut, status, reply, age, by |
+
+[Diagnostics](../errors.md) include `E_PARAM_MISSING`, `E_PARAM_CONFLICT`, `E_PARAM_TYPE`, `E_REF_NOT_FOUND`, `E_VIEW_UNVERIFIED`, `E_SCHEMA_INVALID`, `E_PATH_OUTSIDE`.
+
+## Example 1
+
+Pass this object to the MCP tool `cad_call`. For `cadforai viewer.notes --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "viewer.notes",
+  "params": {}
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "data": {
+    "open_count": 0
+  },
+  "ok": true,
+  "op": "viewer.notes@1.0.0",
+  "summary": "0 open notes in the CAD_For_AI viewer"
+}
+```
+
+## Verification
+
+- [`tests/ops/viewer/test_notes.py::test_read_and_answer`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/viewer/test_notes.py)
+- [`tests/ops/viewer/test_notes.py::test_unsigned_note`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/viewer/test_notes.py)
+
+[Related operations](../capabilities.md#viewer) · [Agent guide](../agent-guide.md) · `cadforai describe viewer.notes --format json`

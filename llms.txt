@@ -34,6 +34,33 @@
 - [Sketches and 2D drawings](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/sketch-and-drawings.md)
 - [Slicing: OrcaSlicer and PrusaSlicer from the command line, guarded and compared](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/slicing.md)
 - [Standard parts and fits](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/standard-parts-and-fits.md)
+- [Use a viewer selection or answer a pin](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/viewer-bridge.md)
+- [Follow local workspace changes](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/workspace-events.md)
+
+## Recipes
+
+- [Repair and simplify a mesh for glTF export](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/recipes/asset_gltf.md)
+- [Estimate bolt preload and ISO size limits for a bearing housing](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/recipes/bolt_fit.md)
+- [Create a parametric bracket, export STEP and draw three orthographic views](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/recipes/bracket_cnc.md)
+- [Check CNC tool access, pocket depth and internal corner radius](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/recipes/cnc_pocket.md)
+- [Compare two slices for travel, print time, seams and solid fill](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/recipes/compare_slices.md)
+- [Find the thinnest passing wall with a sweep and a search](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/recipes/design_search.md)
+- [Build, check and slice a parametric electronics enclosure](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/recipes/enclosure_print.md)
+- [Sculpt an owl with a turning head from signed distance fields](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/recipes/figurine_sdf.md)
+- [Check a coupled gear pair for interference through motion](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/recipes/gearbox_motion.md)
+- [Inspect a STEP or STL for dimensions, mass, holes and thin walls](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/recipes/inspect_step.md)
+- [Lay out a laser-cut box and compensate the kerf](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/recipes/laser_box.md)
+- [Review injection molding draft, side holes and walls in a STEP file](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/recipes/molding_review.md)
+- [Check a print-in-place hinge over 110 degrees of motion](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/recipes/pip_hinge.md)
+- [Add a belt calculator, implement a reserved operation and test a rule pack](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/recipes/plugin_belt.md)
+- [Turn a wall-thickness finding into a permanent regression check](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/recipes/regression_case.md)
+- [Check SLA drain holes, resin traps and SLS powder escape](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/recipes/resin_prep.md)
+- [Compare an XYZ point cloud with a CAD model](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/recipes/scan_deviation.md)
+- [Unfold a sheet-metal bracket to a DXF flat pattern](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/recipes/sheet_bracket_dxf.md)
+- [Trace a bitmap drawing into a sketch and extrude an STL](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/recipes/sketch_from_image.md)
+- [Check whether a load path prints solid and compare stiffness](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/recipes/solid_neck.md)
+- [Calculate tolerance stack-up from named dimension intents](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/recipes/stackup.md)
+- [Select metric screws, washers, nuts, bearings and gears](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/recipes/std_parts.md)
 
 ## Plugins
 
@@ -296,6 +323,11 @@
 - [ws.gc](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/ws.gc.md) — stable. Free disk space: evict old cache entries, then remove objects no kept version uses.
 - [ws.info](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/ws.info.md) — stable. Describe the workspace: root, models, versions, stored results, cache size, running jobs.
 - [ws.models](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/ws.models.md) — stable. List the stored model versions, optionally of one name or model kind.
+
+## Meta and workspace
+
+- [viewer.notes](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/viewer.notes.md) — stable. Read or answer notes in the CAD_For_AI viewer for this workspace.
+- [viewer.selection](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/viewer.selection.md) — stable. Read what the user selected in the CAD_For_AI viewer at the saved pose.
 
 ## Extensions
 

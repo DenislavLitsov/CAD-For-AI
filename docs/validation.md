@@ -286,6 +286,8 @@ The first example of each implementation runs in its own workspace. Expected val
 | [view.ascii](ops/view.ascii.md) | checked | `col_mm` | 1.0 | 1.0 | 1e-09 |
 | [view.ascii](ops/view.ascii.md) | checked | `row_mm` | 2.0 | 2.0 | 1e-09 |
 | [view.render](ops/view.render.md) | ran | — | — | — | — |
+| [viewer.notes](ops/viewer.notes.md) | ran | — | — | — | — |
+| [viewer.selection](ops/viewer.selection.md) | ran | — | — | — | — |
 | [ws.gc](ops/ws.gc.md) | ran | — | — | — | — |
 | [ws.info](ops/ws.info.md) | ran | — | — | — | — |
 | [ws.models](ops/ws.models.md) | ran | — | — | — | — |

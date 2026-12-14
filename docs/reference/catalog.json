@@ -3947,6 +3947,53 @@
     },
     {
       "accepts": [],
+      "describe": "cadforai describe viewer.notes --format json",
+      "domain": "Meta and workspace",
+      "keywords": [
+        "pin",
+        "note",
+        "notes",
+        "comment",
+        "annotations",
+        "viewer",
+        "reply",
+        "answer notes",
+        "notes in the CAD_For_AI viewer",
+        "notes in the CAD-For-AI viewer"
+      ],
+      "name": "viewer.notes",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/viewer.notes.md",
+      "requires": [],
+      "signature": "viewer.notes(status=open|answered|done|all, ids=None, answer=None, reply=None, done=True) -> open_count [stable]",
+      "stability": "stable",
+      "summary": "Read or answer notes in the CAD_For_AI viewer for this workspace."
+    },
+    {
+      "accepts": [],
+      "describe": "cadforai describe viewer.selection --format json",
+      "domain": "Meta and workspace",
+      "keywords": [
+        "selection",
+        "selected",
+        "clicked",
+        "picked",
+        "pointed",
+        "highlighted",
+        "this face",
+        "selected in the CAD_For_AI viewer",
+        "selected in the CAD-For-AI viewer"
+      ],
+      "name": "viewer.selection",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/viewer.selection.md",
+      "requires": [],
+      "signature": "viewer.selection(max_items=20) -> model active [stable]",
+      "stability": "stable",
+      "summary": "Read what the user selected in the CAD_For_AI viewer at the saved pose."
+    },
+    {
+      "accepts": [],
       "describe": "cadforai describe ws.gc --format json",
       "domain": "Meta and workspace",
       "keywords": [
