@@ -1,0 +1,89 @@
+---
+package: WP-mech
+tier: P1
+---
+# Assemblies
+
+Use `asm.create` to connect mesh or B-rep solids. Check one position with `asm.interference` or search a motion
+with `asm.sweep`. Replay the closest position with `asm.pose` and use `asm.bom` for the parts list and mass.
+
+## Check a sliding carriage
+
+Two 10 mm cubes start 15 mm apart from centre to centre. The carriage moves 4 mm towards the stop, so the gap
+falls from 5 mm to 1 mm. This example checks a required clearance of 0.8 mm and repeats the measurement at
+the closest pose.
+
+```python
+from math import isclose
+
+from cad_for_ai import call
+
+home = [[1, 0, 0, 15], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
+slide = {
+    "name": "travel",
+    "kind": "prismatic",
+    "parent": "stop",
+    "child": "carriage",
+    "axis": "-x",
+    "range_mm": [0, 4],
+}
+assembly = call(
+    "asm.create",
+    parts={"stop": "fixture:cube", "carriage": "fixture:cube"},
+    placements={"carriage": home},
+    joints=[slide],
+)
+rig = assembly.unwrap().models["out"]
+
+run = call("asm.sweep", asm=rig, joint="travel", min_gap_mm=0.8).unwrap()
+pose = run.data["at_pose"]
+gap = call("asm.interference", asm=rig, pose=pose).unwrap().data["min_gap_mm"]
+assert isclose(gap, run.data["min_gap_mm"], abs_tol=run.accuracy["abs_mm"])
+assert isclose(gap, 1.0, abs_tol=1e-6)
+placed = call("asm.pose", asm=rig, pose=pose).unwrap()
+bill = call("asm.bom", asm=rig, material="material:pla").unwrap()
+print(pose, gap, placed.data["transforms"], bill.data["total_mass_g"])
+```
+
+The closest pose is `{"travel": 4.0}`. The carriage translation is now `[11, 0, 0]` mm. The bill counts both
+instances, even though they use the same cube. With the bundled PLA profile their total mass is 2.48 g.
+
+## Define the mechanism
+
+- Give each instance its own name. The assembly pins its model version. Reference an entire instance with
+  `rig::carriage/all` if the assembly is saved as `rig`. Use `materials={"carriage": "material:pla"}` in
+  `asm.create` to override the bill's fallback material for that instance.
+- Supply rigid 4×4 home placements in assembly coordinates. Unspecified parts start at the identity.
+  Joint `origin_mm` and `axis` use the assembly frame at home and move with the parent.
+- Use `fixed` for a rigid connection, `revolute` with `range_deg` and `home_deg` for a hinge, or `prismatic`
+  with `range_mm` and `home_mm` for a slide. A pose gives absolute readings. Omitted joints start at home.
+- For gears, `couplings=[{"driver":"input","driven":"output","ratio":-2}]` turns a 30° input into a −60°
+  output. The general rule is `driven = ratio * driver + offset`. Supply only free joints in a pose.
+  `asm.create` reports their count as `dof`.
+- `asm.pose` returns a movable assembly with the chosen pose as its new home. Use `merge=True` to get a mesh
+  union instead. This tessellates B-rep parts.
+
+## Interpret clearance and contact
+
+`asm.interference` checks all pairs by default. A zero gap can mean touching or overlapping. Look for positive
+`max_overlap_mm3` and read the `pairs` table to identify the parts. B-reps are tessellated for these checks.
+
+`asm.sweep` (beta) skips rigid pairs by default. Pass the same explicit `pairs=[["stop", "carriage"]]` to both
+operations when replaying a selected pair in a larger assembly. The sweep's `pair` contains part references
+with the `/all` suffix, while `pairs` takes instance names. The minimum gap and peak overlap can occur at
+different poses.
+
+Use a joint's range or pass a sequence such as `path=[{"travel": 0}, {"travel": 4}, {"travel": 1}]` instead
+of `joint`. Keyframe intervals have equal duration. For a hinge sweep, `first_contact_deg` gives the first
+detected contact. Extrema are sampled. A sweep can return `incomplete` when the travel between samples
+could hide a violation. This includes persistent contact between sliding faces. Narrow the range and check
+the suspect pair separately. The reported `at_pose` keeps the full joint readings for replay. If several
+poses have zero gap, the sweep selects the one with the largest measured overlap.
+
+Pass `also=[{"op": "measure.bbox"}]` to record an additional result for each sampled pose. The sweep
+chooses the model and pose for the check. Adaptive sampling can add poses between the initial steps.
+
+## Limits
+
+The joint graph must be acyclic. Motion is kinematic and does not simulate gravity, forces or collision
+response.

@@ -1,7 +1,7 @@
 # CAD_For_AI
 
 CAD tools made for AI agents. Exact B-rep and mesh modelling, 2D sketches, measurements, manufacturing
-checks, standard parts, slicing, G-code analysis and FE. Every tool returns compact JSON numbers, so an agent works
+checks, assemblies, metric holes and threads, slicing, G-code analysis and FE. Every tool returns compact JSON numbers, so an agent works
 with numbers instead of pictures. 3D printing is one domain among many.
 
 **Status: in development, not released.** Nothing is on PyPI yet and the interfaces can still change. A live 3D
@@ -9,7 +9,6 @@ viewer, for the humans who watch their AI work, is planned.
 
 - Docs for AI readers: [docs/domains](docs/domains) (what each part of the toolkit does) and
   [docs/plugins](docs/plugins) (how to extend it).
-- [Development roadmap and local checks](docs/roadmap.md)
 
 ## Bring your own AI
 
@@ -50,7 +49,7 @@ The toolkit is built to be extended by the AI that uses it, without touching the
   ready to use at once, from the command line and through MCP, described from its type hints.
 - **The same checks as the built-in tools.** `cadforai plugin test` runs the contract kit that every built-in
   operation passes: units, answer format, accuracy and test cases.
-- **The wish list is already written.** 67 planned operations (CAM, nesting, more FE, more generators and others)
+- **The wish list is already written.** 88 planned operations (CAM, nesting, more FE, more generators and others)
   are declared with their signature and a test case with the expected answer. Calling one returns the exact command
   that starts it, and `--implements` fills in its signature and test.
 - **Often no code at all.** Rule packs, composite operations (a pipeline saved as a new operation), profiles and
@@ -64,7 +63,10 @@ The toolkit is built to be extended by the AI that uses it, without touching the
 - Built and tested: file exchange (STL, 3MF, STEP, DXF, SVG and more), 2D sketches, exact B-rep parts and sheet
   metal, meshes, measurements, manufacturing checks (3D printing, CNC, moulding), slicer adapters, G-code analysis,
   strength analysis (FE), print-in-place joints and print preparation, pipelines, plugins and the agent/MCP layer.
-- Not built yet: mechanisms and assemblies, standard parts and fits, and the live 3D viewer.
+- [Assemblies](docs/domains/assemblies-and-calculators.md) support joints, couplings, poses, interference checks,
+  motion sweeps (beta) and bills of materials.
+- [Metric holes and threads](docs/domains/standard-parts-and-fits.md) include drill dimensions and thread geometry
+  (beta).
 
 ## Try it from a clone
 
@@ -72,7 +74,12 @@ The toolkit is built to be extended by the AI that uses it, without touching the
 uv venv --python 3.14
 uv pip install -e ".[dev]"
 cadforai ops
+cadforai std.hole_spec size=M6 kind=tap
+cadforai asm.sweep asm=fixture:asm_hinge joint=hinge "range_deg=[0,90]"
 ```
+
+The hinge starts in contact. The sweep can report `incomplete` when it cannot rule out a collision between samples.
+See the [sliding carriage example](docs/domains/assemblies-and-calculators.md) for a positive clearance.
 
 ## License
 
