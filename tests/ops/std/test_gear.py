@@ -1,0 +1,86 @@
+"""Geometry checks on the actual involute flank and linear rack."""
+
+import math
+
+import numpy as np
+import pytest
+
+from cad_for_ai.core.errors import CadError
+from cad_for_ai.lib.std.gears import Gear
+from cad_for_ai.testing import call
+
+
+def test_spur() -> None:
+    result = call("std.gear", module_mm=2)
+    assert result.data == pytest.approx(
+        {
+            "pitch_d_mm": 40,
+            "tip_d_mm": 44,
+            "root_d_mm": 35,
+            "base_d_mm": 37.5877,
+            "tooth_thickness_mm": math.pi,
+            "pitch_mm": 2 * math.pi,
+        },
+        abs=0.0001,
+    )
+    model = result.models["out"]
+    verts, _, _ = model.arrays()
+    r = np.linalg.norm(verts[:, :2], axis=1)
+    base = 20 * math.cos(math.radians(20))
+    assert min(r) == pytest.approx(17.5, abs=1e-6)
+    assert max(r) == pytest.approx(22, abs=1e-6)
+    # Intersect the actual model's vertices with the upper flank of tooth zero. Express angular
+    # displacement relative to the reference circle as a distance along each vertex's own radius.
+    ang = np.arctan2(verts[:, 1], verts[:, 0])
+    mask = (r > base) & (r < 21.99) & (ang > 0) & (ang < math.pi / 20)
+    assert mask.sum() > 100
+    a = np.arccos(base / r[mask])
+    ref = math.radians(20)
+    theta = math.pi / 40 + math.tan(ref) - ref - (np.tan(a) - a)
+    assert np.max(np.abs(theta - ang[mask]) * r[mask]) < 1e-6
+
+
+@pytest.mark.brep
+def test_cubic_flank_and_bore() -> None:
+    import build123d as bd
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+
+    g = Gear.make(2, 20, 20, 0, 0, 6, False)
+    edge = g.brep_flank(0, -1)
+    curve = BRepAdaptor_Curve(edge.wrapped)
+    lo, hi = g.range()
+    for u in np.linspace(0, 1, 200):
+        t = lo + (hi - lo) * u
+        p = curve.Value(u * curve.LastParameter())
+        assert math.dist((p.X(), p.Y()), g.flank(t, 0, -1)) < 1e-6
+    m = call("std.gear", teeth=36, kernel="brep", bore_mm=8, backlash_mm=0.05, profile_shift=0.1).models["out"]
+    solid = bd.Solid(m.shape)
+    assert solid.is_valid and not solid.is_inside((0, 0, 2)) and solid.is_inside((6, 0, 2))
+
+
+@pytest.mark.parametrize("kernel", ["mesh", pytest.param("brep", marks=pytest.mark.brep)])
+def test_rack(kernel: str) -> None:
+    r = call("std.gear", kind="rack", module_mm=2, teeth=10, profile_shift=0.2, backlash_mm=0.05, kernel=kernel)
+    m = r.models["out"]
+    assert r.data["length_mm"] == pytest.approx(20 * math.pi)
+    assert r.data["tooth_thickness_mm"] == pytest.approx(math.pi + 0.8 * math.tan(math.pi / 9) - 0.05)
+    assert "pitch_d_mm" not in r.data
+    assert np.asarray(m.bbox()) == pytest.approx(np.array([[0, -4.1, 0], [20 * math.pi, 2.4, 5]]), abs=1e-5)
+
+
+@pytest.mark.parametrize(
+    "p",
+    [
+        {"teeth": 2},
+        {"pressure_deg": 90},
+        {"profile_shift": -1},
+        {"backlash_mm": 2},
+        {"bore_mm": 18},
+        {"kind": "rack", "bore_mm": 1},
+        {"teeth": 1000000},
+    ],
+)
+def test_bad_profile(p) -> None:
+    with pytest.raises(CadError) as err:
+        call("std.gear", **p)
+    assert err.value.code in ("E_PARAM_RANGE", "E_PARAM_CONFLICT", "E_TOO_LARGE")
