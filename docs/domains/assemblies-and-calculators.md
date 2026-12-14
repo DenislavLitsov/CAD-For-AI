@@ -7,6 +7,35 @@ tier: P1
 Use `asm.create` to connect mesh or B-rep solids. Check one position with `asm.interference` or search a motion
 with `asm.sweep`. Replay the closest position with `asm.pose` and use `asm.bom` for the parts list and mass.
 
+## Align two parts
+
+Use `asm.mate` to change the home placement of one part. This example lifts the lid by 2 mm. It verifies
+the gap independently on the returned assembly.
+
+```python
+from cad_for_ai import call
+
+mate = call(
+    "asm.mate",
+    asm="fixture:asm_hinge",
+    a="base/base.top",
+    b="lid/lid.bottom",
+    kind="distance",
+    value_mm=2,
+).unwrap()
+assert mate.data["moved"] == "lid"
+assert call("asm.interference", asm=mate.models["out"]).unwrap().data["min_gap_mm"] == 2
+```
+
+By default the second part moves. Set `move="base"` to move the first one. Select one feature per part
+using `part/feature` or `assembly::part/feature`. Choose `coincident` for opposing planes or matching vertices,
+`concentric` for shafts and holes, `parallel` to align directions, or `angle` with `value_deg` to set the
+angle between normals or axes. A positive `value_mm` offsets a plane along the stationary face's outward
+normal. Axial sliding and rotation about a common axis stay free for concentric parts.
+
+A mate sets one placement. It adds no joint and does not solve a chain of constraints. `remaining_dof`
+counts freedoms left by this mate alone. Check actual contact with `asm.interference` after placement.
+
 ## Check a sliding carriage
 
 Two 10 mm cubes start 15 mm apart from centre to centre. The carriage moves 4 mm towards the stop, so the gap

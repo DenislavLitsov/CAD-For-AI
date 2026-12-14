@@ -1018,7 +1018,10 @@ def _typed_params(spec: OpSpec) -> tuple[list[ParamInfo] | None, bool]:
     if target is None:
         return None, False
     params = list(analyze(target).params)
-    return params, any(p.name == "model" for p in params)
+    # An assembly also supplies the implicit model for part-qualified entity selectors.
+    return params, any(
+        p.name == "model" or (p.name == "asm" and p.node.ref and p.node.ref.kinds == ("asm",)) for p in params
+    )
 
 
 def coerce(

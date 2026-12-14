@@ -28,6 +28,17 @@ async def _exercise(call: Callable[..., Awaitable[dict]]) -> None:
     )
     assert created["data"]["dof"] == 1
     assembly = created["models"]["out"]
+    aligned = await call(
+        "asm.mate",
+        asm=assembly,
+        a="base/cube.side[+x]",
+        b=f"{assembly}::block/cube.side[-x]",
+        kind="distance",
+        value_mm="1.5mm",
+    )
+    assert aligned["data"]["moved"] == "block"
+    new_gap = await call("asm.interference", asm=aligned["models"]["out"])
+    assert new_gap["data"]["min_gap_mm"] == 1.5
     bill = await call("asm.bom", asm=assembly)
     assert bill["data"]["total_mass_g"] == pytest.approx(2.51)
     moved = await call("asm.pose", asm=assembly, pose={"slide": "3mm"})
