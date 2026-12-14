@@ -55,6 +55,10 @@ def dispatch(request: dict[str, Any]) -> dict[str, Any]:
             model, warnings = _import(Path(request["file"]), Path(temp))
         else:
             model = ws.load_object(request["hash"])
+        if job in ("measure", "section"):
+            from cad_for_ai.viewer.inspection import inspect_model
+
+            return inspect_model(model, job, args, Path(temp))
         if job == "compare":
             from cad_for_ai import call
 

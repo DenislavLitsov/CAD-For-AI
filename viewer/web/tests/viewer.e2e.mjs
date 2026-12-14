@@ -122,6 +122,9 @@ test(
     await button("Section (S)").click();
     await page.getByLabel("Section axis").selectOption("x");
     await button("Flip").click();
+    await button("Analyze").click();
+    await text("72 mm²");
+    await text("44 mm");
     for (const [width, height] of [
       [1280, 780],
       [660, 628],
@@ -133,6 +136,7 @@ test(
         menu,
         button("Fit model"),
         button("Flip"),
+        button("Analyze"),
         page.getByLabel("Section axis"),
         button("Measure (M)"),
         button("Grid (G)"),

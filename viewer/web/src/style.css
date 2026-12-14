@@ -525,16 +525,37 @@ option {
   background: var(--surface-2);
 }
 .cut {
+  max-width: calc(100% - 12px);
   bottom: 74px;
   padding: 6px 8px;
   gap: 7px;
 }
 .cut input {
+  min-width: 36px;
   width: clamp(70px, 13vw, 208px);
 }
 .cut button {
   font-size: 13px;
   padding: 6px;
+}
+.analysis {
+  padding: 0 4px 10px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.analysis h3 {
+  margin-top: 12px;
+}
+.analysis dl {
+  margin-block: 10px;
+}
+.analysis dd {
+  min-width: 0;
+}
+.analysis button[aria-pressed="true"],
+.cut button[aria-pressed="true"] {
+  color: var(--accent-text);
+  background: var(--accent-soft);
 }
 .reading {
   font-size: 13px;

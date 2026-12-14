@@ -69,6 +69,7 @@ export class Stage {
   private selected?: string;
   private hovered?: string;
   private marker = new T.Group();
+  private sectionLoops = new T.Group();
   private ghost = new T.Group();
   private comparison = new Map<string, number>();
   private exploded = 0;
@@ -81,7 +82,7 @@ export class Stage {
     this.renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true });
     this.renderer.localClippingEnabled = true;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.scene.add(this.marker, this.focus, this.ghost);
+    this.scene.add(this.marker, this.focus, this.ghost, this.sectionLoops);
     const sky = new T.HemisphereLight(0xfaffff, 0xbcc4d5, 1.66);
     sky.position.copy(z);
     const sun = new T.DirectionalLight(0xffffff, 1.9);
@@ -323,6 +324,7 @@ export class Stage {
     this.ghost.clear();
     this.focus.visible = true;
     this.marker.visible = true;
+    this.sectionLoops.visible = true;
     this.ghost.visible = true;
     this.recolor();
   }
@@ -364,6 +366,7 @@ export class Stage {
   }
   compareMode(mode: "both" | "before" | "after") {
     this.focus.visible = mode !== "before";
+    this.sectionLoops.visible = this.focus.visible;
     this.marker.visible = this.focus.visible;
     this.ghost.visible = mode !== "after";
     this.ghost.traverse((o) => {
@@ -430,6 +433,18 @@ export class Stage {
         };
       return { kind: "point", ref: "", at_mm: hit.point.toArray(), normal };
     }
+  }
+  contours(loops: Vec[][]) {
+    dispose(this.sectionLoops);
+    this.sectionLoops.clear();
+    for (const points of loops) {
+      if (points.length < 2) continue;
+      const shape = new T.BufferGeometry().setFromPoints(points.map((p) => new V(...p)));
+      const outline = new T.LineLoop(shape, new T.LineBasicMaterial({ color: 0xe75a1e, depthTest: false }));
+      outline.renderOrder = 8;
+      this.sectionLoops.add(outline);
+    }
+    this.invalidate();
   }
   mark(points: Vec[]) {
     dispose(this.marker);

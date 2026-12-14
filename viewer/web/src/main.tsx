@@ -52,6 +52,7 @@ import {
 } from "./api/client";
 import { Stage, defaults } from "./viewport/scene";
 import { Comparison } from "./Comparison";
+import { FaceAnalysis, SectionAnalysis } from "./Inspection";
 import "../../prototype/css/tokens.css";
 import "./style.css";
 
@@ -114,6 +115,8 @@ function App() {
   const [ortho, setOrtho] = useState(false);
   const [tool, setTool] = useState<Tool>("select");
   const [points, setPoints] = useState<Vec[]>([]);
+  const [measuredFaces, setMeasuredFaces] = useState<string[]>([]);
+  const [sectionStats, setSectionStats] = useState(false);
   const [draft, setDraft] = useState("");
   const [pose, setPose] = useState<Pose>({});
   const [play, setPlay] = useState<string>();
@@ -337,6 +340,7 @@ function App() {
     }
     if (tool === "measure") {
       const next = points.length === 1 ? [points[0], hit.at_mm] : [hit.at_mm];
+      setMeasuredFaces(points.length === 1 ? [measuredFaces[0], hit.ref] : [hit.ref]);
       setPoints(next);
       stage.current?.mark(next);
       setTab("Details");
@@ -352,7 +356,10 @@ function App() {
   useEffect(() => {
     if (stage.current) stage.current.onPick = pick;
   });
-  const toggle = (k: "edges" | "grid" | "section" | "xray") => setFlags((f) => ({ ...f, [k]: !f[k] }));
+  const toggle = (k: "edges" | "grid" | "section" | "xray") => {
+    if (k === "section") setSectionStats(false);
+    setFlags((f) => ({ ...f, [k]: !f[k] }));
+  };
   const project = () => setOrtho(stage.current?.projection() ?? false);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -750,6 +757,22 @@ function App() {
                     onChange={(e) => setFlags({ ...flags, level: +e.target.value })}
                   />
                   <button onClick={() => setFlags({ ...flags, flip: !flags.flip })}>Flip</button>
+                  {index && ["mesh", "brep", "asm"].includes(index.kind) && (
+                    <button
+                      aria-pressed={sectionStats}
+                      className={sectionStats ? "active" : ""}
+                      onClick={() => {
+                        setSectionStats(!sectionStats);
+                        setRight(true);
+                        setTab("Details");
+                        setPlay(undefined);
+                        setExplode(0);
+                        inspector.current?.scrollTo(0, 0);
+                      }}
+                    >
+                      Analyze
+                    </button>
+                  )}
                   <Button name="Close section" icon={<X />} click={() => toggle("section")} />
                 </div>
               )}
@@ -828,6 +851,31 @@ function App() {
             {tab === "Details" && index && (
               <>
                 <h2>{title(target)}</h2>
+                {flags.section && sectionStats && stage.current && source && (
+                  <SectionAnalysis
+                    stage={stage.current}
+                    source={source}
+                    pose={pose}
+                    playing={!!play}
+                    flags={flags}
+                    bounds={index.bbox_mm}
+                    exploded={!!explode}
+                  />
+                )}
+                {tool === "measure" &&
+                  points.length > 0 &&
+                  measuredFaces.every(Boolean) &&
+                  stage.current &&
+                  source && (
+                    <FaceAnalysis
+                      stage={stage.current}
+                      source={source}
+                      pose={pose}
+                      playing={!!play}
+                      refs={measuredFaces}
+                      points={points}
+                    />
+                  )}
                 {current && activeVersion && stage.current && ["mesh", "brep"].includes(index.kind) && (
                   <Comparison
                     key={modelRef}
@@ -938,6 +986,16 @@ function App() {
                       )}
                     </dl>
                     <p>Picked at {fmtPoint(selection.at_mm)} mm</p>
+                    {selection.kind === "face" && selection.ref && stage.current && source && (
+                      <FaceAnalysis
+                        stage={stage.current}
+                        source={source}
+                        pose={pose}
+                        playing={!!play}
+                        refs={[selection.ref]}
+                        points={points}
+                      />
+                    )}
                     {selectedRef && (
                       <button className="subtle" onClick={() => copy(selectedRef)}>
                         <Copy />
@@ -968,7 +1026,10 @@ function App() {
                         {i ? "B" : "A"} · {fmtPoint(p)} mm
                       </p>
                     ))}
-                    <p>Measured on the display mesh. Use measure.distance for a kernel measurement.</p>
+                    <p>
+                      Point distance uses the display mesh. Face distance uses the nearest points on the source
+                      geometry.
+                    </p>
                   </>
                 )}
               </>

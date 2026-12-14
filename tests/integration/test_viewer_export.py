@@ -188,6 +188,17 @@ def test_pinned_versions_and_malformed_requests(ws, tmp_path):
         assert len(diff["data"]["faces_moved"]["rows"]) == 2
         assert len(diff["data"]["faces_changed"]["rows"]) == 4
         assert diff["method"] == "exact_mesh"
+        target = {"model": "part", "v": 2}
+        section = api.request("section", {**target, "axis": "z", "level_mm": 4.0})
+        assert section["area_mm2"] == pytest.approx(200)
+        assert section["perimeter_mm"] == pytest.approx(60)
+        assert section["centroid_mm"] == pytest.approx([0, 0, 4])
+        assert len(section["loops_mm"]) == 1
+        measurement = api.request("measure", {**target, "refs": ["box.top", "box.bottom"]})
+        assert measurement["distance_mm"] == pytest.approx(40)
+        assert measurement["items"][0]["area_mm2"] == pytest.approx(200)
+        api.request("measure", {**target, "refs": ["part@v1::box.top"]}, status=422)
+        api.request("section", {**target, "axis": "x", "level_mm": False}, status=422)
         api.request("compare", {"model": "part", "v": 2, "against": -1}, status=400)
         for bad in (b"{", [], {"model": "part", "v": True}, {"model": "part", "v": -1}):
             api.request("view", bad, status=400)
