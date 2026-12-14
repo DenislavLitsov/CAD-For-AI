@@ -1,0 +1,14 @@
+{
+  "cadforai": 1,
+  "cases": [
+    {
+      "id": "R-slice-0004",
+      "title": "vendor_plate_offset: a printable area that starts at x = -2 (-2x0, 218x0, 218x220, -2x220, as in the recorded vendor machine preset tests/data/slicers/vendor_offset_machine.json) reports plate_offset_mm (-2, 0) from slice.config",
+      "op": "slice.config",
+      "with": {"slicer": "orca", "overrides": {"printable_area": ["-2x0", "218x0", "218x220", "-2x220"]}},
+      "assert": ["ok == True", "plate_offset_mm[0] == -2", "plate_offset_mm[1] == 0"],
+      "near_policy": "fail",
+      "source": "appendix A: OrcaSlicer CLI quirks (hidden plate offset). A case cannot load a preset file, so it passes the area as an override; the recorded preset itself, loaded as the root of the inherits chain (where a vendor preset sits: the printer profile keeps its origin) and above orca_base, is tested by tests/ops/slice/test_config.py::test_vendor_plate_offset. slice.run measures any remaining shift by registration (placement_offset_mm)."
+    }
+  ]
+}

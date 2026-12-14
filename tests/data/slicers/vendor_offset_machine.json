@@ -1,0 +1,18 @@
+{
+ "type": "machine",
+ "name": "Generic offset printer 0.4 nozzle",
+ "inherits": "fdm_machine_common",
+ "from": "system",
+ "instantiation": "true",
+ "printable_area": [
+  "-2x0",
+  "218x0",
+  "218x220",
+  "-2x220"
+ ],
+ "printable_height": "250",
+ "nozzle_diameter": [
+  "0.4"
+ ],
+ "gcode_flavor": "marlin2"
+}

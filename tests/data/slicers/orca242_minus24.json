@@ -1,0 +1,8 @@
+{
+ "slicer": "OrcaSlicer",
+ "version": "2.4.2",
+ "returncode": 4294967272,
+ "stdout": "Slic3r::CLI::run found error, exit\n",
+ "log": "Version Check: File Version 2.5.0.0 not supported by current cli version 2.4.2\n",
+ "outputs": []
+}

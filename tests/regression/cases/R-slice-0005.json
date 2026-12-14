@@ -1,0 +1,17 @@
+{
+  "cadforai": 1,
+  "cases": [
+    {
+      "id": "R-slice-0005",
+      "title": "flow_stacking: flow multipliers multiply: filament_flow_ratio 0.95 x print_flow_ratio 0.98 x a firmware M221 S90 in the start G-code = 0.95 x 0.98 x 0.90 = 0.8379 in effective_flow_ratio",
+      "op": "slice.config",
+      "with": {
+        "slicer": "orca",
+        "overrides": {"filament_flow_ratio": 0.95, "print_flow_ratio": 0.98, "machine_start_gcode": "G28\nM221 S90 ; firmware flow\n"}
+      },
+      "assert": ["ok == True", "within(effective_flow_ratio, 0.8379, 1e-9)"],
+      "near_policy": "fail",
+      "source": "appendix A: OrcaSlicer CLI quirks (flow stacking). M221 sets the percentage outright, so only the last M221 of the start G-code counts (tests/ops/slice/test_config.py::test_last_m221_wins)."
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "kind": "slicer",
+  "id": "orca_fine",
+  "inherits": "orca_base",
+  "source": "generic fine-detail FDM process (0.12 mm layers over a 0.2 mm first layer; public slicer default profile class)",
+  "slicer": "orca",
+  "version": "2.4",
+  "settings": {
+    "process": {
+      "layer_height": 0.12,
+      "initial_layer_print_height": 0.2,
+      "top_shell_layers": 6,
+      "bottom_shell_layers": 5
+    }
+  }
+}

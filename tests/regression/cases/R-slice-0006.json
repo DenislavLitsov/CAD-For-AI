@@ -1,0 +1,18 @@
+{
+  "cadforai": 1,
+  "cases": [
+    {
+      "id": "R-slice-0006",
+      "title": "auto_rotate: the recorded 3MF holds a 40 x 10 x 6 mm bar turned 30 deg: footprint 40 cos 30 + 10 sin 30 = 39.64 by 40 sin 30 + 10 cos 30 = 28.66 mm (a 90 deg auto-rotation would swap them)",
+      "op": "io.read",
+      "with": {"path": "tests/data/slicers/orca_bar30.3mf"},
+      "assert": [
+        "ok == True",
+        "within(bbox_max_mm[0] - bbox_min_mm[0], 39.641016, 1e-5)",
+        "within(bbox_max_mm[1] - bbox_min_mm[1], 28.660254, 1e-5)"
+      ],
+      "near_policy": "fail",
+      "source": "appendix A: OrcaSlicer CLI quirks (90 deg rotation). argv always carries --orient 0 --arrange 0 (tests/unit/slicers/test_orca.py::test_argv_is_a_list_with_isolated_datadir); slicing this 3MF keeps its rotation and the toolpath inside the placed footprint: replayed by tests/unit/slicers/test_regressions.py and sliced live by tests/unit/slicers/test_live.py::test_live_rotation_kept (marker slicer)."
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "kind": "slicer",
+  "id": "orca_base",
+  "inherits": null,
+  "source": "generic Marlin-flavoured FDM base for OrcaSlicer 2.4 (public slicer default profile class): relative extrusion reset each layer, no skirt or brim so the toolpath matches the model, aligned seams, straight moves (no arcs); not a vendor's or a person's preset",
+  "slicer": "orca",
+  "version": "2.4",
+  "settings": {
+    "machine": {
+      "printer_technology": "FFF",
+      "gcode_flavor": "marlin2",
+      "use_relative_e_distances": 1,
+      "layer_change_gcode": "G92 E0",
+      "machine_start_gcode": "M190 S[bed_temperature_initial_layer_single] ; wait for the bed\nM109 S[nozzle_temperature_initial_layer] ; wait for the nozzle\nG28 ; home all axes\nG92 E0\nG1 Z5 F3000 ; lift\n",
+      "machine_end_gcode": "M104 S0 ; nozzle off\nM140 S0 ; bed off\nG91\nG1 Z5 F3000 ; lift\nG90\nM84 ; motors off\n",
+      "retraction_length": [0.8],
+      "retraction_speed": [40],
+      "z_hop": [0.2]
+    },
+    "process": {
+      "skirt_loops": 0,
+      "brim_type": "no_brim",
+      "seam_position": "aligned",
+      "enable_arc_fitting": 0,
+      "enable_support": 0
+    },
+    "filament": {
+      "filament_flow_ratio": [1]
+    }
+  }
+}

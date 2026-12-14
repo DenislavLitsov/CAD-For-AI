@@ -1,0 +1,30 @@
+{
+  "kind": "slicer",
+  "id": "prusa_base",
+  "inherits": null,
+  "source": "generic Marlin-flavoured FDM base for PrusaSlicer 2.x (public slicer default profile class): no skirt or brim, aligned seams; not a vendor's or a person's preset",
+  "slicer": "prusa",
+  "version": "2",
+  "settings": {
+    "printer": {
+      "printer_technology": "FFF",
+      "gcode_flavor": "marlin2",
+      "use_relative_e_distances": 1,
+      "layer_gcode": "G92 E0",
+      "start_gcode": "M190 S[first_layer_bed_temperature] ; wait for the bed\nM109 S[first_layer_temperature] ; wait for the nozzle\nG28 ; home all axes\nG92 E0\nG1 Z5 F3000 ; lift\n",
+      "end_gcode": "M104 S0 ; nozzle off\nM140 S0 ; bed off\nG91\nG1 Z5 F3000 ; lift\nG90\nM84 ; motors off\n",
+      "retract_length": 0.8,
+      "retract_speed": 40,
+      "retract_lift": 0.2
+    },
+    "print": {
+      "skirts": 0,
+      "brim_width": 0,
+      "seam_position": "aligned",
+      "support_material": 0
+    },
+    "filament": {
+      "extrusion_multiplier": 1
+    }
+  }
+}

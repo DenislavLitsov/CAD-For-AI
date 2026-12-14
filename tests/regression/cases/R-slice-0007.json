@@ -1,0 +1,14 @@
+{
+  "cadforai": 1,
+  "cases": [
+    {
+      "id": "R-slice-0007",
+      "title": "no_thumbnails_headless: thumbnails are never requested: an override asking for 300x300 PNGs is replaced by the empty value the adapter forces (no OpenGL headless); argv never asks for a 3MF export (whose cover image is rendered)",
+      "op": "slice.config",
+      "with": {"slicer": "orca", "overrides": {"thumbnails": "300x300/PNG"}},
+      "assert": ["ok == True", "['thumbnails', '', 'adapter'] in sources.rows"],
+      "near_policy": "fail",
+      "source": "appendix A: OrcaSlicer CLI quirks (no thumbnails headless). argv and the project 3MF are checked by tests/unit/slicers/test_orca.py and test_project3mf.py."
+    }
+  ]
+}

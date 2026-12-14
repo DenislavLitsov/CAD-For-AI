@@ -1,0 +1,35 @@
+{
+  "tool": "prusa",
+  "slicer": "PrusaSlicer",
+  "versions": ">=2.6,<3",
+  "tested": [],
+  "source": "PrusaSlicer 2.x command-line reference (prusa-slicer-console --help-fff: --export-gcode, --load, --output, --dont-arrange, --datadir); the console build prints to stdout and returns 1 on any error",
+  "exit_codes": {
+    "0": {"ok": true, "msg": "success"},
+    "1": {
+      "code": "E_TOOL_FAILED",
+      "msg": "PrusaSlicer reported an error (invalid configuration, an object outside the bed, or a failed export)",
+      "fix": "read the PrusaSlicer log named in log: its error line names the setting or the object"
+    }
+  },
+  "quirks": [
+    {
+      "id": "gui_vs_console",
+      "what": "prusa-slicer.exe is the GUI build and prints nothing on Windows; prusa-slicer-console.exe is the command line",
+      "guard": "the adapter looks for prusa-slicer-console first and reads the version from the header of a cached probe slice",
+      "case": "R-slice-0001"
+    },
+    {
+      "id": "no_thumbnails_headless",
+      "what": "thumbnail rendering needs OpenGL, which a headless run lacks",
+      "guard": "thumbnails is forced empty in the ini and the project 3MF holds no image",
+      "case": "R-slice-0007"
+    },
+    {
+      "id": "auto_arrange",
+      "what": "objects are arranged on the bed unless --dont-arrange is given",
+      "guard": "argv always carries --dont-arrange; parts are placed by slice.run",
+      "case": "R-slice-0006"
+    }
+  ]
+}

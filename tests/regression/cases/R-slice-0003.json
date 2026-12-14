@@ -1,0 +1,24 @@
+{
+  "cadforai": 1,
+  "cases": [
+    {
+      "id": "R-slice-0003",
+      "title": "narrow_solid_dropout: the recorded comb slice with the internal solid infill of layers 15 and 16 (z 3.0 and 3.2 mm) dropped is caught by the comparison with the last slice: gcode.compare of the good slice (a) and the dropout (b) finds layers short of solid infill and fails",
+      "op": "design.run",
+      "with": {
+        "steps": {
+          "good": {"op": "gcode.read", "with": {"path": "tests/data/slicers/orca242_comb.gcode"}},
+          "bad": {"op": "gcode.read", "with": {"path": "tests/data/slicers/orca242_comb_dropout.gcode"}},
+          "cmp": {
+            "op": "gcode.compare",
+            "with": {"a": "$good.models.out", "b": "$bad.models.out"},
+            "assert": ["solid_fill_short_layers >= 2", "verdict == 'fail'"]
+          }
+        }
+      },
+      "assert": ["ok == True", "verdict == 'fail'"],
+      "near_policy": "fail",
+      "source": "appendix A: dropped narrow solid infill, caught by the slice-to-slice comparison (the 2 layers whose internal solid infill was removed). The fill-guard half (E_SLICE_FILL_GUARD) is replayed by tests/unit/slicers/test_regressions.py with the per-layer fill of the recorded files and run with the real gcode.fill by tests/integration/test_slice_dropout.py."
+    }
+  ]
+}

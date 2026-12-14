@@ -1,0 +1,14 @@
+{
+  "cadforai": 1,
+  "cases": [
+    {
+      "id": "R-slice-0002",
+      "title": "3mf_version_tag: the recorded project 3MF without <metadata name=\"OrcaSlicer\"> names Application BambuStudio-02.05.00.00, which OrcaSlicer 2.4.2 reads as file version 2.5.0.0 and refuses with exit -24 / 4294967272 (orca242_minus24.json); that code decodes to E_TOOL_FAILED with fix 'let slice.run write the 3MF'",
+      "op": "io.info",
+      "with": {"path": "tests/data/slicers/orca_no_version_tag.3mf"},
+      "assert": ["ok == True", "format == '3mf'", "version == 'BambuStudio-02.05.00.00'", "tris == 12"],
+      "near_policy": "fail",
+      "source": "appendix A: OrcaSlicer CLI quirks (exit -24). The decoding is replayed from the recorded exit code and log by tests/unit/slicers/test_exitcodes.py and test_regressions.py. The fix (slice.run's own project 3MF carries the version tag and Metadata/project_settings.config, without which OrcaSlicer 2.4.2 crashes: orca242_noproj.json) is replayed by test_regressions.py and sliced live by tests/unit/slicers/test_live.py (marker slicer)."
+    }
+  ]
+}

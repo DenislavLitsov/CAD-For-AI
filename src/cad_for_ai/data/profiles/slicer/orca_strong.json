@@ -1,0 +1,17 @@
+{
+  "kind": "slicer",
+  "id": "orca_strong",
+  "inherits": "orca_base",
+  "source": "generic functional-part FDM process (4 walls, 6 top and bottom layers, 40 % gyroid infill; public slicer default profile class)",
+  "slicer": "orca",
+  "version": "2.4",
+  "settings": {
+    "process": {
+      "wall_loops": 4,
+      "top_shell_layers": 6,
+      "bottom_shell_layers": 6,
+      "sparse_infill_density": "40%",
+      "sparse_infill_pattern": "gyroid"
+    }
+  }
+}
