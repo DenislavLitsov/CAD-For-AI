@@ -63,6 +63,7 @@ export class Stage {
   private observer: ResizeObserver;
   private drawCube = () => {};
   private frame = 0;
+  private disposed = false;
   private dirty = true;
   private last = performance.now();
   private request = 0;
@@ -78,6 +79,7 @@ export class Stage {
   private exploded = 0;
   private focus = new T.Group();
   onPick: (hit?: Selection) => void = () => {};
+  shortcuts = true;
   onHover: (name?: string) => void = () => {};
   constructor(canvas: HTMLCanvasElement, host: HTMLElement) {
     this.canvas = canvas;
@@ -140,7 +142,7 @@ export class Stage {
     canvas.oncontextmenu = (e) => e.preventDefault();
     canvas.onkeydown = (e) => {
       const key: Record<string, string> = { "0": "iso", "1": "front", "3": "right", "7": "top" };
-      if (key[e.key]) this.view(key[e.key]);
+      if (this.shortcuts && !e.ctrlKey && !e.altKey && !e.metaKey && Object.hasOwn(key, e.key)) this.view(key[e.key]);
       if (e.key.startsWith("Arrow")) {
         this.manualOrbit();
         const a = ((e.shiftKey ? 90 : e.altKey ? 5 : 15) * Math.PI) / 180;
@@ -504,6 +506,75 @@ export class Stage {
       fov_deg: 30,
     };
   }
+  // The WebGL buffer is cleared after presentation. Render and copy it in the same task.
+  // Never capture the surrounding page, resize the live stage or move the camera.
+  private snapshot(width = this.canvas.width, height = this.canvas.height): HTMLCanvasElement | undefined {
+    const source = this.canvas;
+    if (this.disposed || !source.width || !source.height || !this.pieces.length) return;
+    let visible = false;
+    const check = (node: T.Object3D) => {
+      if (node instanceof T.Mesh || node instanceof T.Line || node instanceof T.Points) {
+        const geometry = node.geometry;
+        if (geometry.drawRange.count && (geometry.index?.count ?? geometry.attributes.position?.count))
+          visible = true;
+      }
+    };
+    this.focus.traverseVisible(check);
+    if (!visible) this.ghost.traverseVisible(check);
+    if (!visible) return;
+    const gl = this.renderer.getContext();
+    if (!gl || gl.isContextLost() || !gl.drawingBufferWidth || !gl.drawingBufferHeight) return;
+    const output = document.createElement("canvas");
+    output.width = width;
+    output.height = height;
+    const ctx = output.getContext("2d", { alpha: false });
+    if (!ctx) return;
+
+    // Match .stage's 170-degree gradient underneath the transparent drawing buffer.
+    const theme = getComputedStyle(this.wrap);
+    const angle = (170 * Math.PI) / 180;
+    const x = Math.sin(angle),
+      y = -Math.cos(angle);
+    const span = Math.abs(x * width) + Math.abs(y * height);
+    const background = ctx.createLinearGradient(
+      (width - span * x) / 2,
+      (height - span * y) / 2,
+      (width + span * x) / 2,
+      (height + span * y) / 2,
+    );
+    background.addColorStop(0, theme.getPropertyValue("--canvas-top").trim() || "#f3f5f8");
+    background.addColorStop(1, theme.getPropertyValue("--canvas-bottom").trim() || "#e3e7ea");
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, width, height);
+    const scale = Math.min(width / source.width, height / source.height);
+    const w = source.width * scale,
+      h = source.height * scale;
+    ctx.imageSmoothingQuality = "high";
+    this.renderer.render(this.scene, this.camera);
+    if (gl.isContextLost()) return;
+    ctx.drawImage(source, (width - w) / 2, (height - h) / 2, w, h);
+    return output;
+  }
+  async png(): Promise<Blob | undefined> {
+    try {
+      const image = this.snapshot();
+      if (!image) return;
+      return await new Promise<Blob | undefined>((resolve) =>
+        image.toBlob((blob) => resolve(blob?.type === "image/png" && blob.size ? blob : undefined), "image/png"),
+      );
+    } catch {
+      // A context loss or browser canvas limit must not break interaction.
+      return;
+    }
+  }
+  thumbnail(): string | undefined {
+    try {
+      const url = this.snapshot(320, 200)?.toDataURL("image/png");
+      return url?.startsWith("data:image/png;base64,") ? url : undefined;
+    } catch {
+      return;
+    }
+  }
   projection() {
     const at = this.ctl.getTarget(new V()),
       eye = this.camera.position.clone(),
@@ -604,6 +675,7 @@ export class Stage {
     this.invalidate();
   }
   dispose() {
+    this.disposed = true;
     this.request++;
     cancelAnimationFrame(this.frame);
     this.observer.disconnect();

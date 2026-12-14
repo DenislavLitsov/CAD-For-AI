@@ -12,6 +12,7 @@ import {
   Eye,
   EyeOff,
   FileBox,
+  FolderKanban,
   FolderOpen,
   Grid3X3,
   House,
@@ -41,6 +42,7 @@ import {
   records,
   upload,
   type Selection,
+  type Prefs,
   type Snapshot,
   type Source,
   type Index,
@@ -55,12 +57,15 @@ import { Comparison } from "./Comparison";
 import { FaceAnalysis, SectionAnalysis } from "./Inspection";
 import { SaveVersion } from "./SaveVersion";
 import { ConnectClient } from "./ConnectClient";
+import { Projects } from "./Projects";
+import { ExportImage } from "./ExportImage";
 import "../../prototype/css/tokens.css";
 import "./style.css";
 
 type Target = { model: string; v?: number } | { file: string; name: string };
 type Tool = "select" | "measure" | "pin";
 type Panel = "Details" | "Notes" | "Checks";
+const systemTheme = matchMedia("(prefers-color-scheme: dark)");
 const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 4 });
 const label = (s: string) => s.replaceAll("_", " ");
 const fmtPoint = (xyz: Vec) => xyz.map(fmt).join(", ");
@@ -107,10 +112,18 @@ function App() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("Connecting to local engine");
   const [online, setOnline] = useState(false);
+  const [disconnected, setDisconnected] = useState(false);
   const [left, setLeft] = useState(innerWidth > 1100);
   const [right, setRight] = useState(innerWidth > 830);
   const [tab, setTab] = useState<Panel>("Details");
-  const [dark, setDark] = useState(matchMedia("(prefers-color-scheme: dark)").matches);
+  const [projects, setProjects] = useState(false);
+  const [prefs, setPrefs] = useState<Prefs>({
+    theme: "system",
+    shortcuts: true,
+  });
+  const [systemDark, setSystemDark] = useState(systemTheme.matches);
+  const dark = prefs.theme === "system" ? systemDark : prefs.theme === "dark";
+  const shortcut = (name: string, key: string) => (prefs.shortcuts ? name + " (" + key + ")" : name);
   const [selection, setSelection] = useState<Selection>();
   const [hover, setHover] = useState("");
   const [flags, setFlags] = useState(defaults);
@@ -202,14 +215,26 @@ function App() {
       .then((initial) => {
         if (cancel.signal.aborted) return;
         setSnapshot(initial);
+        void api<Prefs>("prefs", undefined, cancel.signal)
+          .then(setPrefs)
+          .catch(() => {});
         revision.current = initial.selection.rev;
         setBusy("");
         const model = initial.models.slice().sort((a, b) => b.versions.at(-1)!.time - a.versions.at(-1)!.time)[0];
         if (model) setTarget({ model: model.name });
         else if (initial.files.length === 1)
-          setTarget({ file: initial.files[0].path, name: initial.files[0].path });
+          setTarget({
+            file: initial.files[0].path,
+            name: initial.files[0].path,
+          });
         else if (initial.files.length) setLeft(true);
-        void watch(initial, cancel.signal, refresh, setOnline);
+        void watch(initial, cancel.signal, refresh, setOnline).catch((e) => {
+          if (cancel.signal.aborted) return;
+          clearInterval(heartbeat);
+          setPlay(undefined);
+          setDisconnected(true);
+          setError(human(e));
+        });
       })
       .catch((e) => {
         setError(human(e));
@@ -222,8 +247,26 @@ function App() {
     };
   }, []);
   useEffect(() => {
+    const changed = () => setSystemDark(systemTheme.matches);
+    systemTheme.addEventListener("change", changed);
+    return () => systemTheme.removeEventListener("change", changed);
+  }, []);
+  useEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
   }, [dark]);
+  useEffect(() => {
+    if (stage.current) stage.current.shortcuts = prefs.shortcuts;
+  }, [prefs.shortcuts]);
+  // Never save a thumbnail of a temporary upload or an isolated file preview.
+  const canPreview = !!(snapshot?.projectsEnabled && (current || generation));
+  useEffect(() => {
+    if (!index || !canPreview) return;
+    const timer = setTimeout(() => {
+      const image = stage.current?.thumbnail();
+      if (image) void api("thumbnail", { image }).catch(() => {});
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [index, canPreview]);
   useEffect(() => {
     if (snapshot && !busy && !target && snapshot.models.length) choose({ model: snapshot.models[0].name });
   }, [snapshot, target, busy]);
@@ -325,13 +368,21 @@ function App() {
       setExplode(0);
     }
   };
-  const identity = () => ({ ...source, hash: index?.hash, pose, camera: stage.current?.cameraState() });
+  const identity = () => ({
+    ...source,
+    hash: index?.hash,
+    pose,
+    camera: stage.current?.cameraState(),
+  });
   const publish = (hit?: Selection) => {
     if (!linked) return;
     const payload = hit ? { ...identity(), items: [{ ...hit, ref: hit.ref || null }] } : { active: false };
     writes.current = writes.current
       .then(async () => {
-        const reply = await api<{ rev: number }>("selection", { ...payload, base_rev: revision.current });
+        const reply = await api<{ rev: number }>("selection", {
+          ...payload,
+          base_rev: revision.current,
+        });
         revision.current = reply.rev;
       })
       .catch(async (e) => {
@@ -381,6 +432,7 @@ function App() {
         return;
       }
       if (
+        !prefs.shortcuts ||
         e.ctrlKey ||
         e.altKey ||
         e.metaKey ||
@@ -417,7 +469,7 @@ function App() {
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
-  }, [index, linked, selection]);
+  }, [index, linked, selection, prefs.shortcuts]);
   async function sample() {
     setError("");
     setBusy("Building the sample gearbox");
@@ -554,15 +606,30 @@ function App() {
           }}
           active={left}
         />
-        <span className="folder" title={snapshot?.folder.root}>
-          {snapshot?.folder.name || "Local workspace"}
-        </span>
+        {snapshot?.projectsEnabled ? (
+          <Button
+            name="Projects"
+            icon={<FolderKanban />}
+            click={() => {
+              setPlay(undefined);
+              setProjects(true);
+            }}
+          >
+            <span className="folder" title={snapshot.folder.root}>
+              {snapshot.folder.name}
+            </span>
+          </Button>
+        ) : (
+          <span className="folder" title={snapshot?.folder.root}>
+            {snapshot?.folder.name || "Local workspace"}
+          </span>
+        )}
         <span className="current">{title(target)}</span>
         {current && <span className="tag">v{v}</span>}
         <span className="grow" />
         <span className={"connection" + (online ? " online" : "")}>
           <i />
-          {online ? "Watching" : "Connecting"}
+          {online ? "Watching" : disconnected ? "Disconnected" : "Connecting"}
         </span>
         <input
           hidden
@@ -580,7 +647,11 @@ function App() {
         <Button
           name={dark ? "Light theme" : "Dark theme"}
           icon={dark ? <Sun /> : <Moon />}
-          click={() => setDark(!dark)}
+          click={() => {
+            const theme = dark ? "light" : "dark";
+            setPrefs({ ...prefs, theme });
+            if (snapshot?.projectsEnabled) void api("prefs", { theme }).catch((e) => setError(human(e)));
+          }}
         />
         <Button
           name="Inspector"
@@ -592,6 +663,17 @@ function App() {
           }}
         />
       </header>
+      {projects && snapshot?.projectsEnabled && (
+        <Projects
+          close={() => setProjects(false)}
+          openFile={() => {
+            setProjects(false);
+            file.current?.click();
+          }}
+          current={snapshot.folder.root}
+          changed={setPrefs}
+        />
+      )}
       <div className="work">
         {left && (
           <aside className="browser">
@@ -729,28 +811,43 @@ function App() {
                   click={() => activate("select")}
                 />
                 <Button
-                  name="Measure (M)"
+                  name={shortcut("Measure", "M")}
                   icon={<Ruler />}
                   active={tool === "measure"}
                   click={() => activate(tool === "measure" ? "select" : "measure")}
                 />
                 <Button
-                  name="Section (S)"
+                  name={shortcut("Section", "S")}
                   icon={<Scissors />}
                   active={flags.section}
                   click={() => toggle("section")}
                 />
                 <Button
-                  name="Pin note (P)"
+                  name={shortcut("Pin note", "P")}
                   disabled={!linked}
                   icon={<PenLine />}
                   active={tool === "pin"}
                   click={() => activate(tool === "pin" ? "select" : "pin")}
                 />
                 <span className="separator" />
-                <Button name="X-ray (X)" icon={<ScanLine />} active={flags.xray} click={() => toggle("xray")} />
-                <Button name="Edges (E)" icon={<Layers />} active={flags.edges} click={() => toggle("edges")} />
-                <Button name="Grid (G)" icon={<Grid3X3 />} active={flags.grid} click={() => toggle("grid")} />
+                <Button
+                  name={shortcut("X-ray", "X")}
+                  icon={<ScanLine />}
+                  active={flags.xray}
+                  click={() => toggle("xray")}
+                />
+                <Button
+                  name={shortcut("Edges", "E")}
+                  icon={<Layers />}
+                  active={flags.edges}
+                  click={() => toggle("edges")}
+                />
+                <Button
+                  name={shortcut("Grid", "G")}
+                  icon={<Grid3X3 />}
+                  active={flags.grid}
+                  click={() => toggle("grid")}
+                />
                 <Button
                   name="Checks"
                   icon={<CircleAlert />}
@@ -765,7 +862,12 @@ function App() {
                   <select
                     aria-label="Section axis"
                     value={flags.axis}
-                    onChange={(e) => setFlags({ ...flags, axis: e.target.value as "x" | "y" | "z" })}
+                    onChange={(e) =>
+                      setFlags({
+                        ...flags,
+                        axis: e.target.value as "x" | "y" | "z",
+                      })
+                    }
                   >
                     <option value="x">X</option>
                     <option value="y">Y</option>
@@ -807,7 +909,12 @@ function App() {
                     name="Previous revision"
                     disabled={versionPos <= 0}
                     icon={<ChevronLeft />}
-                    click={() => choose({ model: current.name, v: versions[versionPos - 1].v })}
+                    click={() =>
+                      choose({
+                        model: current.name,
+                        v: versions[versionPos - 1].v,
+                      })
+                    }
                   />
                   <select
                     aria-label="Model revision"
@@ -824,7 +931,12 @@ function App() {
                     name="Next revision"
                     disabled={versionPos >= versions.length - 1}
                     icon={<ChevronRight />}
-                    click={() => choose({ model: current.name, v: versions[versionPos + 1].v })}
+                    click={() =>
+                      choose({
+                        model: current.name,
+                        v: versions[versionPos + 1].v,
+                      })
+                    }
                   />
                   {target && "model" in target && target.v && (
                     <button onClick={() => choose({ model: current.name })}>Follow latest</button>
@@ -996,7 +1108,10 @@ function App() {
                                   onChange={(e) => {
                                     clear();
                                     setPlay(undefined);
-                                    setPose({ ...pose, [j.name]: +e.target.value });
+                                    setPose({
+                                      ...pose,
+                                      [j.name]: +e.target.value,
+                                    });
                                   }}
                                 />
                               </div>
@@ -1009,7 +1124,10 @@ function App() {
                                 onChange={(e) => {
                                   clear();
                                   setPlay(undefined);
-                                  setPose({ ...pose, [j.name]: +e.target.value });
+                                  setPose({
+                                    ...pose,
+                                    [j.name]: +e.target.value,
+                                  });
                                 }}
                               />
                             )}
@@ -1086,6 +1204,7 @@ function App() {
                     </p>
                   </>
                 )}
+                {stage.current && <ExportImage stage={stage.current} key={sourceKey} />}
               </>
             )}
             {tab === "Details" && !index && (

@@ -3,89 +3,96 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { PNG } from "pngjs";
 import { chromium } from "playwright";
 import { assertCentered } from "./centering.mjs";
+
+async function openViewer(t) {
+  const root = mkdtempSync(join(tmpdir(), "cad-web-"));
+  const cwd = join(root, "Test hinge");
+  mkdirSync(cwd);
+  const win = process.platform === "win32";
+  const cli =
+    process.env.CADFORAI_COMMAND || resolve("../../.venv", win ? "Scripts/cadforai.exe" : "bin/cadforai");
+  const env = {
+    ...process.env,
+    HOME: root,
+    USERPROFILE: root,
+    APPDATA: join(root, "roaming"),
+    LOCALAPPDATA: join(root, "local"),
+    XDG_CACHE_HOME: join(root, "cache"),
+    XDG_STATE_HOME: join(root, "state"),
+    XDG_CONFIG_HOME: join(root, "config"),
+    XDG_DATA_HOME: join(root, "data"),
+    CADFORAI_WORKSPACE: cwd,
+    CADFORAI_ALLOW_PLUGINS: "0",
+    CADFORAI_ALLOW_SCRIPTS: "0",
+    CADFORAI_DAEMON: "off",
+  };
+  const opts = { env, cwd, windowsHide: true };
+  const run = (...args) => JSON.parse(execFileSync(cli, args, { ...opts, timeout: 60000, encoding: "utf8" }));
+  const save = (h) =>
+    assert.equal(
+      run("mesh.primitive", "shape=box", "size_mm=[22,18," + h + "]", "feature=foot", "save_as=foot").ok,
+      true,
+    );
+  let browser, server;
+  t.after(async () => {
+    await browser?.close();
+    if (server?.exitCode === null) {
+      const ended = once(server, "exit");
+      server.stdin.end();
+      const timer = setTimeout(() => server.kill(), 15000);
+      const [code] = await ended;
+      clearTimeout(timer);
+      assert.equal(code, 0);
+    }
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  });
+  server = spawn(cli, ["view", cwd, "--no-open", "--json", "--lifeline"], opts);
+  const lines = createInterface({ input: server.stdout });
+  const first = await Promise.race([
+    once(lines, "line"),
+    once(server, "exit").then(() => {
+      throw Error("Engine exited during startup");
+    }),
+  ]);
+  const { url } = JSON.parse(first[0]);
+  browser = await chromium.launch({
+    channel: process.env.CADFORAI_BROWSER || (win ? "msedge" : undefined),
+    headless: true,
+    args: ["--enable-unsafe-swiftshader"],
+  });
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 780 },
+    reducedMotion: "reduce",
+    colorScheme: "light",
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(25000);
+  const errors = [];
+  page.on("pageerror", (err) => errors.push(err.message));
+  const external = [];
+  page.on("request", (r) => {
+    if (/^https?:/.test(r.url()) && new URL(r.url()).origin !== new URL(url).origin)
+      external.push(new URL(r.url()).origin);
+  });
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const canvas = page.getByLabel("3D model");
+  const text = (value) => page.getByText(value, { exact: true }).waitFor();
+  await page.goto(url);
+  return { root, cwd, page, button, canvas, text, save, run, errors, external };
+}
 
 test(
   "inspect, annotate, follow revisions and import on large and compact displays",
   { timeout: 180000 },
   async (t) => {
-    const root = mkdtempSync(join(tmpdir(), "cad-web-"));
-    const cwd = join(root, "Test hinge");
-    mkdirSync(cwd);
-    const win = process.platform === "win32";
-    const cli =
-      process.env.CADFORAI_COMMAND || resolve("../../.venv", win ? "Scripts/cadforai.exe" : "bin/cadforai");
-    const env = {
-      ...process.env,
-      HOME: root,
-      USERPROFILE: root,
-      APPDATA: join(root, "roaming"),
-      LOCALAPPDATA: join(root, "local"),
-      XDG_CACHE_HOME: join(root, "cache"),
-      XDG_STATE_HOME: join(root, "state"),
-      XDG_CONFIG_HOME: join(root, "config"),
-      XDG_DATA_HOME: join(root, "data"),
-      CADFORAI_WORKSPACE: cwd,
-      CADFORAI_ALLOW_PLUGINS: "0",
-      CADFORAI_ALLOW_SCRIPTS: "0",
-      CADFORAI_DAEMON: "off",
-    };
-    const opts = { env, cwd, windowsHide: true };
-    const run = (...args) => JSON.parse(execFileSync(cli, args, { ...opts, timeout: 60000, encoding: "utf8" }));
-    const save = (h) =>
-      assert.equal(
-        run("mesh.primitive", "shape=box", "size_mm=[22,18," + h + "]", "feature=foot", "save_as=foot").ok,
-        true,
-      );
-    let browser, server;
-    t.after(async () => {
-      await browser?.close();
-      if (server?.exitCode === null) {
-        const ended = once(server, "exit");
-        server.stdin.end();
-        const timer = setTimeout(() => server.kill(), 15000);
-        const [code] = await ended;
-        clearTimeout(timer);
-        assert.equal(code, 0);
-      }
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-    });
-    server = spawn(cli, ["view", cwd, "--no-open", "--json", "--lifeline"], opts);
-    const lines = createInterface({ input: server.stdout });
-    const first = await Promise.race([
-      once(lines, "line"),
-      once(server, "exit").then(() => {
-        throw Error("Engine exited during startup");
-      }),
-    ]);
-    const { url } = JSON.parse(first[0]);
-    browser = await chromium.launch({
-      channel: process.env.CADFORAI_BROWSER || (win ? "msedge" : undefined),
-      headless: true,
-      args: ["--enable-unsafe-swiftshader"],
-    });
-    const page = await browser.newPage({
-      viewport: { width: 1280, height: 780 },
-      reducedMotion: "reduce",
-      colorScheme: "light",
-    });
-    page.setDefaultTimeout(25000);
-    const errors = [];
-    page.on("pageerror", (err) => errors.push(err.message));
-    const external = [];
-    page.on("request", (r) => {
-      if (/^https?:/.test(r.url()) && new URL(r.url()).origin !== new URL(url).origin)
-        external.push(new URL(r.url()).origin);
-    });
-    const button = (name) => page.getByRole("button", { name, exact: true });
-    const canvas = page.getByLabel("3D model");
-    const text = (value) => page.getByText(value, { exact: true }).waitFor();
-    await page.goto(url);
+    const { cwd, page, button, canvas, text, save, run, errors, external } = await openViewer(t);
     await button("Create sample models here").click();
     await canvas.waitFor();
     await text("Watching");
@@ -209,6 +216,145 @@ test(
     await button("Section (S)").click();
     await button("Analyze").click();
     await text("72 mm²");
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+  },
+);
+
+test(
+  "manage browser projects, thumbnails and display preferences across real workspace changes",
+  { timeout: 150000 },
+  async (t) => {
+    const { root, cwd, page, button, text, save, run, errors, external } = await openViewer(t);
+    const projects = button("Projects");
+    const dialog = page.getByRole("dialog", { name: "Projects" });
+    const theme = page.getByLabel("Theme", { exact: true });
+    const keys = page.getByRole("checkbox", { name: "Single-key shortcuts" });
+    const current = async (name) => {
+      await page.locator("header .folder").filter({ hasText: name }).waitFor();
+      await text("Watching");
+      assert.equal(new URL(page.url()).search, "");
+    };
+    const exposed = async (control) => {
+      await control.scrollIntoViewIfNeeded();
+      assert.ok(
+        await control.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return (
+            r.left >= 0 &&
+            r.top >= 0 &&
+            r.right <= innerWidth &&
+            r.bottom <= innerHeight &&
+            el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+          );
+        }),
+        "Inaccessible control: " + control,
+      );
+    };
+    await current("Test hinge");
+    const previous = await page.context().newPage();
+    await previous.goto(run("view", cwd, "--url", "--json").url);
+    await previous.getByText("Watching", { exact: true }).waitFor();
+    const thumb = page.waitForResponse((r) => r.url().endsWith("/api/v1/thumbnail"));
+    save(12);
+    await text("12 mm");
+    assert.equal((await thumb).status(), 200);
+    const downloading = page.waitForEvent("download");
+    await button("Save PNG").click();
+    const download = await downloading;
+    assert.equal(download.suggestedFilename(), "cad-view.png");
+    const image = PNG.sync.read(readFileSync(await download.path()));
+    assert.ok(image.width > 200 && image.height > 200);
+    await projects.click();
+    const preview = button("Open Test hinge").locator("img");
+    await preview.waitFor();
+    await preview.evaluate((el) => el.decode());
+    assert.deepEqual(await preview.evaluate((el) => [el.naturalWidth, el.naturalHeight]), [320, 200]);
+    await button("Pin Test hinge").click();
+    await button("Unpin Test hinge").waitFor();
+    await theme.selectOption("dark");
+    await page.locator("html[data-theme=dark]").waitFor();
+    await keys.uncheck();
+    await page.locator(".projects-prefs input:not(:checked):enabled").waitFor();
+    for (const [width, height] of [
+      [1280, 780],
+      [660, 500],
+      [390, 680],
+      [320, 568],
+    ]) {
+      await page.setViewportSize({ width, height });
+      assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+      if (process.env.CADFORAI_SCREENSHOTS)
+        await page.screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, "projects-" + width + ".png") });
+      for (const control of [
+        button("Close projects"),
+        button("New project"),
+        button("Open folder"),
+        button("Open file"),
+        button("Try the sample project"),
+        button("Unpin Test hinge"),
+        theme,
+        keys,
+      ])
+        await exposed(control);
+    }
+    await button("New project").click();
+    await page.getByLabel("Project name").fill("Desk hinge");
+    await exposed(button("Create project"));
+    await button("Create project").click();
+    await page.setViewportSize({ width: 1280, height: 780 });
+    await current("Desk hinge");
+    await previous.getByRole("alert").filter({ hasText: "This tab is disconnected" }).waitFor();
+    assert.equal(await previous.locator("header .folder").innerText(), "Test hinge");
+    await previous.close();
+    await text("Inspect a model");
+    await page.locator("html[data-theme=dark]").waitFor();
+    const desk = join(root, "CAD_For_AI", "Desk hinge");
+    assert.deepEqual(JSON.parse(readFileSync(join(desk, "cadforai.json"), "utf8")), { cadforai: 1 });
+    await projects.click();
+    assert.equal(await keys.isChecked(), false);
+    assert.equal(await theme.inputValue(), "dark");
+    await button("New project").click();
+    await page.getByLabel("Project name").fill("Desk hinge");
+    await button("Create project").click();
+    await dialog.getByRole("alert").filter({ hasText: "already exists" }).waitFor();
+    await button("Open Test hinge").click();
+    await current("Test hinge");
+    await text("12 mm");
+    await page.keyboard.press("s");
+    assert.equal(await button("Section").getAttribute("aria-pressed"), "false");
+    await projects.click();
+    await keys.check();
+    await theme.selectOption("light");
+    await page.locator("html[data-theme=light]").waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await page.keyboard.press("s");
+    await button("Close section").click();
+    await projects.click();
+    await button("Open folder").click();
+    await page.getByLabel("Folder path").fill(desk);
+    await button("Open project").click();
+    await current("Desk hinge");
+    await projects.click();
+    await button("Try the sample project").click();
+    await current("Gearbox");
+    await button("Play hinge").click();
+    await button("Pause motion").click();
+    await projects.click();
+    await button("Remove Desk hinge from recents").click();
+    await button("Open Desk hinge").waitFor({ state: "hidden" });
+    await button("Clear recents").click();
+    await button("Clear list").click();
+    await text("Projects you open will appear here.");
+    assert.equal(run("io.write", "model=foot", "path=foot.stl", "sidecar=false").ok, true);
+    const chooser = page.waitForEvent("filechooser");
+    await button("Open file").click();
+    await (await chooser).setFiles(join(cwd, "foot.stl"));
+    await text("12 mm");
+    await text("Read-only preview");
+    await projects.click();
+    await text("Projects you open will appear here.");
     assert.deepEqual(errors, []);
     assert.deepEqual(external, []);
   },

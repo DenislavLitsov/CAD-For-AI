@@ -1,7 +1,14 @@
 export type Vec = [number, number, number];
 export type Pose = Record<string, number>;
+export type Prefs = { theme: "system" | "light" | "dark"; shortcuts: boolean };
 export type Source = { model: string; v: number } | { file: string; expected?: string };
-export type Version = { v: number; hash: string; kind: string; op: string; time: number };
+export type Version = {
+  v: number;
+  hash: string;
+  kind: string;
+  op: string;
+  time: number;
+};
 export type Saved = { name: string; kind: string; versions: Version[] };
 export type Selection = {
   kind: string;
@@ -25,9 +32,21 @@ export type Note = {
   at_mm: Vec;
   pose: Pose;
 };
-export type Job = { id: string; op: string; inputs: Record<string, string>; verdict?: string; findings: number };
-export type Client = { name: string; here: boolean; following: boolean; folder: string };
+export type Job = {
+  id: string;
+  op: string;
+  inputs: Record<string, string>;
+  verdict?: string;
+  findings: number;
+};
+export type Client = {
+  name: string;
+  here: boolean;
+  following: boolean;
+  folder: string;
+};
 export type Snapshot = {
+  projectsEnabled: boolean;
   inst: string;
   seq: number;
   folder: { root: string; name: string; writable: boolean; file?: string };
@@ -49,7 +68,12 @@ export type Index = {
   edges: Table;
   parts: Table;
   joints: Table;
-  tess: { tris: number; preview: boolean; coarsened: boolean; decimated: boolean };
+  tess: {
+    tris: number;
+    preview: boolean;
+    coarsened: boolean;
+    decimated: boolean;
+  };
   warn: string[];
   unsupported: boolean;
 };
@@ -93,6 +117,7 @@ export function records<T>(table: Table): T[] {
 
 const prefix = "/api/v1/";
 let key = sessionStorage.getItem("viewer-session") || "";
+class SessionEnded extends Error {}
 
 async function call(path: string, init: RequestInit = {}) {
   if (!path.startsWith(prefix) || path.includes("..") || path.includes("\\")) throw Error("Invalid viewer path.");
@@ -108,6 +133,11 @@ async function call(path: string, init: RequestInit = {}) {
   if (!response.ok) {
     const failure = await response.json().catch(() => ({}));
     const err = failure.error;
+    if (response.status === 401 && path !== prefix + "session")
+      throw new SessionEnded(
+        "This tab is disconnected. The project changed or the session expired. Open a fresh viewer link.",
+      );
+    if (response.status === 410 && err?.code === "E_WS_GONE") throw new SessionEnded(err.msg);
     throw Error(
       err ? [err.msg, err.fix].filter(Boolean).join(" ") : "Viewer request failed (" + response.status + ").",
     );
@@ -118,7 +148,7 @@ async function call(path: string, init: RequestInit = {}) {
 export async function api<T>(route: string, data?: unknown, signal?: AbortSignal): Promise<T> {
   const hasBody = data !== undefined;
   const response = await call(prefix + route, {
-    method: hasBody ? (route === "selection" ? "PUT" : "POST") : "GET",
+    method: hasBody ? (["selection", "prefs", "thumbnail"].includes(route) ? "PUT" : "POST") : "GET",
     signal,
     headers: hasBody ? { "Content-Type": "application/json" } : {},
     body: hasBody ? JSON.stringify(data) : undefined,
@@ -136,6 +166,16 @@ export async function connect() {
   return api<Snapshot>("state");
 }
 
+export async function switchProject(
+  data: { new: string } | { recent: string } | { path: string } | { newSample: true },
+): Promise<void> {
+  const { secret } = await api<{ secret: string }>("project", data);
+  // Only the new document may use this secret. Pending callbacks on this page
+  // keep their revoked credentials and cannot write into another workspace.
+  sessionStorage.setItem("viewer-session", secret);
+  location.reload();
+}
+
 export async function diagnostics() {
   return (await call(prefix + "diagnostics")).text();
 }
@@ -149,7 +189,12 @@ export async function upload(file: File): Promise<{ file: string; name: string }
 }
 
 export async function loadView(src: Source, signal: AbortSignal) {
-  const paths = await api<{ index: string; glb: string; hash: string; q: string }>("view", src, signal);
+  const paths = await api<{
+    index: string;
+    glb: string;
+    hash: string;
+    q: string;
+  }>("view", src, signal);
   const [index, glb]: [Index, ArrayBuffer] = await Promise.all([
     call(paths.index, { signal }).then((r) => r.json()),
     call(paths.glb, { signal }).then((r) => r.arrayBuffer()),
@@ -170,7 +215,10 @@ export async function watch(
   let cursor = initial.inst + ":" + initial.seq;
   while (!signal.aborted) {
     try {
-      const events = await call(prefix + "events", { signal, headers: { "Last-Event-ID": cursor } });
+      const events = await call(prefix + "events", {
+        signal,
+        headers: { "Last-Event-ID": cursor },
+      });
       const reader = events.body!.pipeThrough(new TextDecoderStream()).getReader();
       setOnline(true);
       await refresh();
@@ -188,9 +236,10 @@ export async function watch(
         }
         if (changed) await refresh();
       }
-    } catch {
+    } catch (e) {
       if (signal.aborted) return;
       setOnline(false);
+      if (e instanceof SessionEnded) throw e;
     }
     if (!signal.aborted) await new Promise((resolve) => setTimeout(resolve, 1500));
   }

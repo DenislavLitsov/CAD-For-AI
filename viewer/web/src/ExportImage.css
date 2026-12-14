@@ -1,0 +1,27 @@
+.export-image {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px;
+}
+
+.export-image button {
+  flex: 1 1 auto;
+  min-height: 34px;
+  padding-inline: 7px;
+  gap: 5px;
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.export-image p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--pass-text);
+}
+.export-image p:empty {
+  position: absolute;
+}
+.export-image p.warning {
+  color: var(--warn-text);
+}
