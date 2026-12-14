@@ -1,7 +1,7 @@
 # Composite ops
 
 A pipeline file with an `op:` header registers as an op, so a proven workflow becomes one call with its own
-signature, metrics and cache entry. The pipeline package's op loader reads `*.cadforai.json|yaml` files from plugin
+signature and metrics. The pipeline package's op loader reads `*.cadforai.json|yaml` files from plugin
 directories (the workspace `cadforai_plugins/`, a distribution's data directories).
 
 ```json
@@ -19,8 +19,12 @@ directories (the workspace `cadforai_plugins/`, a distribution's data directorie
   "doc"}`; names follow the unit-suffix rule (`limit_mm` with `"unit": "mm"`).
 - `steps` are ordinary pipeline steps (`op with assert needs foreach`); `$inputs.<name>` reads a parameter and
   `$<step>.data.<metric>` a step's metric.
-- `returns`: metric -> `{"from", "unit", "doc"}`; failed steps or assertions set the verdict.
-- Steps run in parallel where the graph allows and are cached one by one.
+- Each metric in `returns` needs a `from` reference starting with `$`. For a `foreach` step, `$vol.data.volume_mm3`
+  collects all values in order and `$vol[0].data.volume_mm3` selects the first.
+- Check the verdict even when `ok` is true. A step error or failed assertion sets `verdict` to `fail`.
+  A reference to a missing metric or a step with no result gives `null` and a `W_OUTPUT_UNRESOLVED` warning
+  naming the return. Other resolved metrics stay available in `data`.
+- Independent steps can run in parallel. Each step uses its own cache policy.
 - Every problem of the file is reported at once in E_PIPELINE_INVALID.
 
 Scaffold: `cadforai plugin new x.<plugin>.<op> --kind composite`; `cadforai plugin test <file>` runs the kit on it

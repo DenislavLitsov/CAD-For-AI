@@ -343,6 +343,96 @@ def test_composite_registers_in_a_fresh_process(ws: Any) -> None:
     assert line["data"]["matched"] == 1
 
 
+def test_composite_failed_and_skipped_returns_are_null(ws: Any) -> None:
+    """Keep the declared data keys even when every return depends on a failed step."""
+    from cad_for_ai.core.registry import Registry, use_registry
+    from cad_for_ai.pipeline.composite import load_composite
+
+    def boom(**params: Any) -> Any:
+        raise CadError("E_GEOM_OP_FAILED", "the cut failed", "use a smaller cutter")
+
+    path = Path(ws.root) / "failed.cadforai.json"
+    composite = {
+        "cadforai": 1,
+        "op": {"name": "x.pipetest.failed", "version": "0.1.0"},
+        "steps": {
+            "cut": {"op": "x.pipetest.boom"},
+            "measure": {"op": "x.pipetest.read", "needs": ["cut"]},
+        },
+        "returns": {"width_mm": {"from": "$cut.data.width_mm"}, "gap_mm": {"from": "$measure.data.gap_mm"}},
+    }
+    path.write_text(json.dumps(composite), encoding="utf-8")
+    with (
+        use_registry(Registry(packages=(), plugins=False)) as reg,
+        stub_op("x.pipetest.boom", fn=boom),
+        stub_op("x.pipetest.read", returns={"gap_mm": 1}) as reads,
+    ):
+        reg.register(load_composite(path))
+        env = envelope("x.pipetest.failed")
+    assert not reads
+    assert env["ok"] and env["verdict"] == "fail" and "E_GEOM_OP_FAILED" in env["summary"]
+    assert env["data"] == {"width_mm": None, "gap_mm": None}
+    warnings = [w["msg"] for w in env["warn"] if w["code"] == "W_OUTPUT_UNRESOLVED"]
+    assert len(warnings) == 2
+    assert any("width_mm" in msg and "$cut" in msg for msg in warnings)
+    assert any("gap_mm" in msg and "$measure" in msg for msg in warnings)
+
+
+def test_composite_keeps_resolved_returns(ws: Any) -> None:
+    """An absent metric only nulls that return. Inputs, indexed values and lists use pipeline resolution."""
+    from cad_for_ai.core.registry import Registry, use_registry
+    from cad_for_ai.pipeline.composite import load_composite
+
+    path = Path(ws.root) / "partial.cadforai.json"
+    composite = {
+        "cadforai": 1,
+        "op": {"name": "x.pipetest.partial", "version": "0.1.0"},
+        "inputs": {"offset_mm": {"type": "float", "unit": "mm"}},
+        "steps": {
+            "length": {
+                "op": "x.pipetest.read",
+                "foreach": {"edge_mm": [1, 3]},
+                "with": {"edge_mm": "=item.edge_mm"},
+            },
+        },
+        "outputs": {"internal": "$length[0]"},
+        "returns": {
+            "offset_mm": {"from": "$inputs.offset_mm"},
+            "lengths_mm": {"from": "$length.data.value_mm"},
+            "last_mm": {"from": "$length[1].data.value_mm"},
+            "absent_mm": {"from": "$length[0].data.absent_mm"},
+        },
+    }
+    path.write_text(json.dumps(composite), encoding="utf-8")
+    with (
+        use_registry(Registry(packages=(), plugins=False)) as reg,
+        stub_op("x.pipetest.read", fn=lambda **p: {"value_mm": p["edge_mm"]}),
+    ):
+        reg.register(load_composite(path))
+        env = envelope("x.pipetest.partial", offset_mm=2)
+    assert env["ok"], env
+    assert env["data"] == {"offset_mm": 2, "lengths_mm": [1, 3], "last_mm": 3, "absent_mm": None}
+    (warning,) = env["warn"]
+    assert warning["code"] == "W_OUTPUT_UNRESOLVED" and "absent_mm" in warning["msg"]
+
+
+def test_composite_return_requires_a_reference(ws: Any) -> None:
+    """A missing dollar sign must not turn a misspelled return reference into a literal metric."""
+    from cad_for_ai.pipeline.composite import load_composite
+
+    path = Path(ws.root) / "typo.cadforai.json"
+    composite = {
+        "cadforai": 1,
+        "op": {"name": "x.pipetest.typo", "version": "0.1.0"},
+        "steps": {"read": {"op": "x.pipetest.read"}},
+        "returns": {"width_mm": {"from": "read.data.width_mm"}},
+    }
+    path.write_text(json.dumps(composite), encoding="utf-8")
+    with stub_op("x.pipetest.read", returns={"width_mm": 1}), pytest.raises(CadError) as info:
+        load_composite(path)
+    assert info.value.code == "E_PIPELINE_INVALID" and "returns.width_mm.from" in info.value.msg
+
+
 def test_cached_save_step_moves_its_name(ws: Any) -> None:
     """save: names the step's out model of this run (5.2): runs with selectors +z, -z, then +z again (all of the
     third run's steps cached) leave the name cubey on the +z model, the one the third run's outputs name."""

@@ -76,20 +76,27 @@ def _docstring(header: Mapping[str, Any], inputs: Mapping[str, Mapping[str, Any]
 
 def spec_from_document(raw: Mapping[str, Any], path: Path, data: bytes) -> OpSpec:
     """The OpSpec of a parsed composite document (validated as composite-1 and as a pipeline)."""
-    from cad_for_ai.pipeline.validate import build_pipeline
+    from cad_for_ai.pipeline.validate import build_pipeline, raise_problems
 
     source = f"composite:{path.name}"
     pipeline = build_pipeline(raw, source=source, composite=True)
     header = pipeline.op or {}
     name = str(header.get("name", ""))
     returns: dict[str, Metric] = {}
+    problems = []
     for key, spec in pipeline.returns.items():
+        # Use the same resolver as design.run, including foreach, matrix and unavailable step results.
+        # A return must reference evidence, even though ordinary pipeline outputs also accept literals.
+        if not spec["from"].startswith("$"):
+            problems.append(f"returns.{key}.from: expected a $ reference")
+        pipeline.outputs[key] = spec["from"]
         unit = str(spec.get("unit") or "")
         if not unit:
             from cad_for_ai.core.units import suffix_of
 
             unit = suffix_of(key) or "factor"
         returns[key] = Metric(unit, str(spec.get("doc") or f"from {spec.get('from')}"))
+    raise_problems(problems, source)
     digest = hashlib.sha256(data).hexdigest()
 
     def body(ctx: Any, kwargs: Mapping[str, Any]) -> Any:
@@ -101,6 +108,7 @@ def spec_from_document(raw: Mapping[str, Any], path: Path, data: bytes) -> OpSpe
         name,
         version=str(header.get("version", "0.1.0")),
         returns=returns,
+        errors=("W_OUTPUT_UNRESOLVED",),
         cost="heavy",
         cacheable=False,
         runs_in="main",
@@ -114,31 +122,11 @@ def spec_from_document(raw: Mapping[str, Any], path: Path, data: bytes) -> OpSpe
 
 def _run(ctx: Any, pipeline: Any, kwargs: Mapping[str, Any]) -> Any:
     from cad_for_ai.core.result import Result
-    from cad_for_ai.pipeline import refs
-    from cad_for_ai.pipeline.execute import run_pipeline
+    from cad_for_ai.lib.intent.compile import least_exact
+    from cad_for_ai.pipeline.execute import critical_warnings, run_pipeline
 
     outcome = run_pipeline(ctx, pipeline, inputs=kwargs, record=False)
-    states = {s.node.id: s for s in outcome.states}
-    data: dict[str, Any] = {}
-    for key, spec in pipeline.returns.items():
-        text = spec.get("from")
-        if not isinstance(text, str):
-            continue
-        try:
-            ref = refs.parse_dollar(text)
-        except CadError:
-            continue
-        if ref.root == "inputs":
-            data[key] = refs.get_path(dict(kwargs), ref.path, text)
-            continue
-        st = states.get(ref.root)
-        if st is None or st.env is None:
-            continue
-        value = st.primary if not ref.path else refs.get_path(st.env, ref.path, text)
-        data[key] = value
-    from cad_for_ai.lib.intent.compile import least_exact
-    from cad_for_ai.pipeline.execute import critical_warnings
-
+    data = {key: outcome.outputs[key] for key in pipeline.returns}
     for w in [*outcome.warnings, *critical_warnings(outcome.states)]:
         ctx.warn(str(w.get("code")), str(w.get("msg")))
     verdict = outcome.verdict if outcome.verdict in ("fail", "incomplete", "warn") else None
