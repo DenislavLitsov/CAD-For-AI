@@ -9,6 +9,7 @@ viewer, for the humans who watch their AI work, is planned.
 
 - Docs for AI readers: [docs/domains](docs/domains) (what each part of the toolkit does) and
   [docs/plugins](docs/plugins) (how to extend it).
+- [Development roadmap and local checks](docs/roadmap.md)
 
 ## Bring your own AI
 
