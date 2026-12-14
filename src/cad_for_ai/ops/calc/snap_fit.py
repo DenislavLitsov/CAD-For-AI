@@ -1,0 +1,99 @@
+"""Rectangular cantilever snap under a prescribed tip displacement."""
+
+from __future__ import annotations
+
+import math
+
+from cad_for_ai.core.op import Example, Metric, op
+from cad_for_ai.core.result import Check, Result
+from cad_for_ai.core.types import Angle, Length, Percent, PosLength, Ratio, Stress
+from cad_for_ai.lib.calc.common import positive, require
+
+
+def _ramp_force(load: float, angle: float, friction: float) -> float | None:
+    """Axial force along a sliding ramp. A nonpositive denominator means self-locking."""
+    a = math.radians(angle)
+    denom = math.cos(a) - friction * math.sin(a)
+    if angle == 90 or denom <= 1e-12:
+        return None
+    return load * (math.sin(a) + friction * math.cos(a)) / denom
+
+
+@op(
+    "calc.snap_fit",
+    version="1.0.0",
+    cost="instant",
+    stability="beta",
+    returns={
+        "allowed_deflection_mm": Metric("mm", "tip travel at strain limit", priority=0),
+        "strain_pct": Metric("pct", "root strain", priority=0),
+        "deflection_force_n": Metric("n", "tip load"),
+        "mating_force_n": Metric("n", "insertion force, null if locked"),
+        "separation_force_n": Metric("n", "release force, null if locked"),
+    },
+    keywords=("snap joint", "plastic latch", "cantilever hook", "insertion force", "retaining clip"),
+    errors=("E_PARAM_RANGE",),
+    validated_by=("tests/ops/calc/test_mechanical.py::test_snap_fit",),
+    examples=[
+        Example(
+            {"length_mm": 10, "thickness_mm": 1, "width_mm": 5, "strain_limit_pct": 2, "e_mpa": 2000},
+            expect={"allowed_deflection_mm": (1.34, 0.0001), "mating_force_n": (3.537, 0.001)},
+        )
+    ],
+)
+def snap_fit(
+    length_mm: PosLength,
+    thickness_mm: PosLength,
+    width_mm: PosLength,
+    strain_limit_pct: Percent,
+    e_mpa: Stress,
+    deflection_mm: Length | None = None,
+    angle_deg: Angle = 30,
+    friction_ratio: Ratio = 0.3,
+    return_angle_deg: Angle = 90,
+) -> Result:
+    """Estimate snap-fit travel and sliding forces for a constant rectangular arm.
+
+    Args:
+        length_mm: flexible arm length.
+        thickness_mm: bending thickness.
+        width_mm: arm width.
+        strain_limit_pct: allowable strain in percent.
+        e_mpa: secant modulus.
+        deflection_mm: required travel, defaults to limit.
+        angle_deg: entry ramp.
+        friction_ratio: sliding friction coefficient.
+        return_angle_deg: release ramp.
+    """
+    require(0 < strain_limit_pct <= 100, "strain_limit_pct", "> 0 and <= 100")
+    require(friction_ratio >= 0, "friction_ratio", ">= 0")
+    require(0 <= angle_deg <= 90, "angle_deg", "between 0 and 90 degrees")
+    require(0 <= return_angle_deg <= 90, "return_angle_deg", "between 0 and 90 degrees")
+    require(deflection_mm is None or deflection_mm >= 0, "deflection_mm", ">= 0")
+    positive("e_mpa", e_mpa)
+    limit = 0.67 * strain_limit_pct / 100 * length_mm**2 / thickness_mm
+    y = limit if deflection_mm is None else deflection_mm
+    strain = strain_limit_pct * (y / limit)
+    force = width_mm * thickness_mm**2 * e_mpa * strain / (600 * length_mm)
+    mating = _ramp_force(force, angle_deg, friction_ratio)
+    separation = _ramp_force(force, return_angle_deg, friction_ratio)
+    return Result(
+        data={
+            "allowed_deflection_mm": limit,
+            "strain_pct": strain,
+            "deflection_force_n": force,
+            "mating_force_n": mating,
+            "separation_force_n": separation,
+        },
+        method="estimate",
+        checks=[
+            Check("calc.strain_pct", strain, strain_limit_pct, unit="pct"),
+            Check(
+                "calc.mating_possible",
+                mating is not None,
+                True,
+                "==",
+                why="Self-locking entry ramp" if mating is None else None,
+            ),
+        ],
+    )

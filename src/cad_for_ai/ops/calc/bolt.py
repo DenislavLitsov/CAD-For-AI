@@ -1,0 +1,149 @@
+"""Approximate proof load and torque-preload relation for a single metric fastener."""
+
+from __future__ import annotations
+
+import math
+import re
+
+from cad_for_ai.core.ctx import Ctx
+from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.op import Example, Metric, op
+from cad_for_ai.core.result import Check, Result
+from cad_for_ai.core.types import Force, PosLength, Torque
+from cad_for_ai.lib.calc.common import positive, require
+
+
+def _row(ctx: Ctx, table: str, key: str, param: str) -> dict:
+    try:
+        row = ctx.table(table, key)
+    except CadError as err:
+        if err.code != "E_REF_NOT_FOUND" or err.allowed is None:
+            raise
+        raise CadError(
+            "E_PARAM_RANGE",
+            f"unknown {param} {key!r}",
+            f"use a {param} in {table}",
+            param=param,
+            allowed=err.allowed,
+            did_you_mean=err.did_you_mean,
+        ) from err
+    if not isinstance(row, dict):
+        raise CadError("E_SCHEMA_INVALID", f"bad {table} record for {key}", "check the table override")
+    return row
+
+
+def _number(row: dict, key: str, source: str) -> float:
+    v = row.get(key)
+    if type(v) not in (int, float) or not 0 < v < math.inf:
+        raise CadError("E_SCHEMA_INVALID", f"{source} requires a positive {key}", "check the table override")
+    return v
+
+
+@op(
+    "calc.bolt",
+    version="1.0.0",
+    cost="instant",
+    stability="beta",
+    returns={
+        "stress_area_mm2": Metric("mm2", "nominal tensile area"),
+        "preload_n": Metric("n", "initial tension", priority=0),
+        "torque_nmm": Metric("nmm", "tightening torque"),
+        "proof_load_n": Metric("n", "tensile proof load"),
+        "utilisation_ratio": Metric("ratio", "preload plus axial load / proof", priority=0),
+    },
+    keywords=("metric screw", "nut factor", "bolt preload", "bolt tensile proof load", "tightening torque", "fastener"),
+    errors=("E_PARAM_MISSING", "E_PARAM_RANGE", "E_PARAM_CONFLICT", "E_SCHEMA_INVALID"),
+    exclusive=[("preload_n", "torque_nmm")],
+    validated_by=(
+        "tests/ops/calc/test_mechanical.py::test_bolt",
+        "tests/ops/calc/test_mechanical.py::test_bolt_table_override",
+    ),
+    examples=[
+        Example(
+            {"size": "M6", "torque_nmm": 10000},
+            expect={"preload_n": (8333.333, 0.01), "stress_area_mm2": (20.12, 0.01)},
+        )
+    ],
+)
+def bolt(
+    ctx: Ctx,
+    size: str,
+    pitch_mm: PosLength | None = None,
+    grade: str = "8.8",
+    torque_nmm: Torque | None = None,
+    preload_n: Force | None = None,
+    k_factor: float = 0.2,
+    load_n: Force = 0,
+) -> Result:
+    """Estimate metric bolt preload and axial proof utilisation with T = K F d.
+
+    Args:
+        size: metric thread, e.g. M6 or M6x1.
+        pitch_mm: optional pitch, defaults to coarse.
+        grade: property class in bolt_grades.
+        torque_nmm: applied torque.
+        preload_n: target preload instead of torque.
+        k_factor: nut factor for these surfaces.
+        load_n: additional axial tension assigned to the bolt.
+    """
+    positive("k_factor", k_factor)
+    require(load_n >= 0, "load_n", ">= 0")
+    if torque_nmm is None and preload_n is None:
+        raise CadError(
+            "E_PARAM_MISSING", "missing torque_nmm or preload_n", "give a torque or target preload", param="torque_nmm"
+        )
+    size = size.strip().upper()
+    split = re.fullmatch(r"(M\d+(?:\.\d+)?)\s*[X×]\s*(\d+(?:\.\d+)?)", size)
+    if split:
+        if pitch_mm is not None:
+            raise CadError("E_PARAM_CONFLICT", "size already includes pitch", "omit pitch_mm", param="pitch_mm")
+        size = split.group(1)
+        pitch_mm = float(split.group(2))
+    thread = _row(ctx, "iso261", size, "size")
+    d = _number(thread, "d_mm", "iso261")
+    coarse = _number(thread, "pitch_mm", "iso261")
+    pitch = coarse if pitch_mm is None else pitch_mm
+    if pitch != coarse:
+        fine = thread.get("fine_mm", [])
+        if not isinstance(fine, list) or any(type(v) not in (float, int) or not 0 < v < math.inf for v in fine):
+            raise CadError("E_SCHEMA_INVALID", "invalid iso261 fine_mm", "use a list of fine pitches")
+        if pitch not in fine:
+            raise CadError(
+                "E_PARAM_RANGE",
+                f"{size} does not list pitch {pitch:g} mm",
+                "use a listed pitch",
+                param="pitch_mm",
+                allowed=[coarse, *fine],
+            )
+    if pitch >= d:
+        raise CadError("E_SCHEMA_INVALID", f"{size} pitch must be smaller than its diameter", "check iso261")
+    grade = grade.strip()
+    if grade == "8.8" and d > 16:
+        grade = "8.8>16"
+    if grade == "8.8>16" and d <= 16:
+        raise CadError("E_PARAM_RANGE", "8.8>16 is for larger bolts", "use 8.8", param="grade", retry={"grade": "8.8"})
+    if grade == "9.8" and d > 16:
+        raise CadError("E_PARAM_RANGE", "9.8 is limited to 16 mm", "use a supported grade", param="grade")
+    proof = _number(_row(ctx, "bolt_grades", grade, "grade"), "proof_mpa", "bolt_grades")
+    # Tensile diameter is the mean of ISO basic pitch and root diameters.
+    area = math.pi * (d - 13 * math.sqrt(3) / 24 * pitch) ** 2 / 4
+    capacity = area * proof
+    if torque_nmm is not None:
+        require(torque_nmm >= 0, "torque_nmm", ">= 0")
+        preload = torque_nmm / (k_factor * d)
+    else:
+        require(preload_n is not None and preload_n >= 0, "preload_n", ">= 0")
+        preload = preload_n
+        torque_nmm = k_factor * d * preload
+    usage = (preload + load_n) / capacity
+    return Result(
+        data={
+            "stress_area_mm2": area,
+            "preload_n": preload,
+            "torque_nmm": torque_nmm,
+            "proof_load_n": capacity,
+            "utilisation_ratio": usage,
+        },
+        checks=[Check("calc.utilisation_ratio", usage, 1, unit="ratio")],
+        method="estimate",
+    )
