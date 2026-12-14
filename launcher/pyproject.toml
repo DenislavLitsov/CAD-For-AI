@@ -13,6 +13,7 @@ dependencies = []
 
 [project.scripts]
 cadforai = "cadforai_launcher:main"
+cadforai-engine = "cadforai_launcher.manager:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/cadforai_launcher"]

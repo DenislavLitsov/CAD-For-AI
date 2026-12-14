@@ -1,0 +1,196 @@
+"""Build tiny wheels in private temporary folders, without importing or building the CAD project."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import importlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+from unittest.mock import patch
+from zipfile import ZipFile
+
+SRC = Path(__file__).resolve().parents[1] / "src"
+sys.path.insert(0, str(SRC))
+manager = importlib.import_module("cadforai_launcher.manager")
+launcher = importlib.import_module("cadforai_launcher")
+sys.path.pop(0)
+
+
+def wheel(folder: Path, version: str, *, name="cad_for_ai", requires="", valid=True) -> Path:
+    base = f"{name}-{version}"
+    metadata = f"{base}.dist-info"
+    files = {
+        f"{metadata}/METADATA": f"Metadata-Version: 2.1\nName: {name.replace('_', '-')}\nVersion: {version}\n{requires}\n",
+        f"{metadata}/WHEEL": "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
+        f"{name}/__init__.py": f"VERSION = {version!r}\n",
+    }
+    if name == "cad_for_ai":
+        files[f"{metadata}/entry_points.txt"] = "[console_scripts]\ncadforai = cad_for_ai:main\n"
+        files[f"{name}/__init__.py"] += f"""
+import json, os, sys
+def main():
+    if sys.argv[1:] == ["view", "--self-test"]:
+        assert not os.environ.get("CADFORAI_USER_TEST_SETTING")
+        assert os.environ["CADFORAI_ALLOW_PLUGINS"] == "0"
+        assert os.environ["CADFORAI_ALLOW_SCRIPTS"] == "0"
+        assert os.path.samefile(os.environ["HOME"], os.getcwd())
+        assert sys.prefix != sys.base_prefix
+        print(json.dumps({{"ok": {valid!r}, "engine": VERSION}}))
+        return 0
+    print(VERSION)
+"""
+    target = folder / f"{base}-py3-none-any.whl"
+    with ZipFile(target, "w") as archive:
+        rows = []
+        for path, content in files.items():
+            body = content.encode()
+            digest = base64.urlsafe_b64encode(hashlib.sha256(body).digest()).rstrip(b"=").decode()
+            archive.writestr(path, body)
+            rows.append(f"{path},sha256={digest},{len(body)}")
+        rows.append(f"{metadata}/RECORD,,")
+        archive.writestr(f"{metadata}/RECORD", "\n".join(rows) + "\n")
+    return target
+
+
+class ManagerTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.work = Path(tmp.name).resolve()
+        self.root = self.work / "Desktop test"
+        self.engine = self.root / "engine"
+        self.pointer = self.engine / "current.json"
+        self.wheels = self.work / "Offline wheels"
+        self.wheels.mkdir()
+
+    def cli(self, action, *options, status=0):
+        with redirect_stdout(StringIO()) as stdout:
+            code = manager.main([action, "--desktop-root", str(self.root), *options])
+        self.assertEqual(code, status, stdout.getvalue())
+        reply = json.loads(stdout.getvalue())
+        self.assertEqual(reply["ok"], code == 0)
+        return reply
+
+    def install(self, version, *options, status=0):
+        return self.cli("install", "--version", version, "--wheelhouse", str(self.wheels), *options, status=status)
+
+    def test_dry_run_and_status_are_read_only(self):
+        wheel(self.wheels, "1.0.0")
+        with patch.object(manager.subprocess, "run", side_effect=AssertionError):
+            self.assertFalse(self.cli("status")["available"])
+            self.cli("check", status=3)
+            self.cli("rollback", "--dry-run", status=3)
+            plan = self.install("1.0.0", "--dry-run")
+            self.assertEqual(plan["version"], "1.0.0")
+            self.assertTrue(plan["dry_run"])
+            self.assertFalse(self.root.exists())
+
+    def test_invalid_inputs(self):
+        for version in ["..", "../outside", "1.0/..", "1.2.3.", "v0.1.0", "1.2:bad", "1.2\\dir", "1.2+"]:
+            with self.subTest(version=version):
+                self.install(version, "--dry-run", status=3)
+        self.install("1.0.0", "--dry-run", status=3)
+        for path in (Path("relative"), Path(self.work.anchor), self.work / ".." / "outside"):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                manager.inspect(path)
+        self.assertFalse(self.root.exists())
+
+    def test_external_dependencies_are_rejected(self):
+        wheel(self.wheels, "1.0.0")
+        wheel(self.wheels, "0.1", name="dependency", requires="Requires-Dist: other @ https://example.invalid/x.whl\n")
+        with patch.object(manager.subprocess, "run", side_effect=AssertionError):
+            error = self.install("1.0.0", status=3)
+        self.assertIn("Direct dependency URLs", error["error"])
+        self.assertFalse(self.pointer.exists())
+        self.assertFalse((self.engine / "1.0.0").exists())
+
+    def test_preserve_existing_and_locked_files(self):
+        marker = self.engine / "1.0" / "existing"
+        marker.parent.mkdir(parents=True)
+        marker.write_text("unchanged", encoding="utf-8")
+        self.install("1.0", status=3)
+        self.assertEqual(marker.read_text(encoding="utf-8"), "unchanged")
+        with manager._exclusive(self.engine):
+            self.install("1.1", status=3)
+        self.assertFalse(self.pointer.exists())
+
+    def test_invalid_pointers_never_execute(self):
+        self.engine.mkdir(parents=True)
+        for previous, argv in (("../outside", [str(manager._command(self.engine, "1.0"))]), ("1.1", [sys.executable])):
+            body = json.dumps({"cadforai": 1, "version": "1.0", "previous": previous, "argv": argv})
+            self.pointer.write_text(body, encoding="utf-8")
+            with patch.object(manager.subprocess, "run", side_effect=AssertionError):
+                self.cli("rollback", status=3)
+                self.cli("check", status=3)
+            self.assertEqual(self.pointer.read_text(encoding="utf-8"), body)
+
+    def test_failed_probe_and_atomic_publication(self):
+        wheel(self.wheels, "1.0.0")
+        with patch.object(manager, "_prepare"), patch.object(manager, "_probe", side_effect=ValueError("self-test")):
+            self.install("1.0.0", status=3)
+        self.assertFalse(self.pointer.exists())
+        self.assertFalse((self.engine / "1.0.0").exists())
+        with (
+            patch.object(manager, "_prepare"),
+            patch.object(manager, "_probe"),
+            patch.object(manager.os, "replace", side_effect=PermissionError),
+        ):
+            self.install("1.0.0", status=3)
+        self.assertEqual(list(self.engine.iterdir()), [])
+
+    def test_self_test_must_acknowledge_the_exact_version(self):
+        executable = self.work / "stub"
+        executable.touch()
+        for reply in (b"{}", b'{"ok":true}', b'{"ok":true,"engine":"1.0"}', b'{"ok":false,"engine":"2.0"}'):
+            with (
+                self.subTest(reply=reply),
+                patch.object(manager, "_execute", return_value=reply),
+                self.assertRaises(ValueError),
+            ):
+                manager._probe(self.work, executable, "2.0")
+
+    def test_concurrent_selection_change_preserves_the_newer_record(self):
+        self.engine.mkdir(parents=True)
+        current = json.dumps({"cadforai": 1, "version": "2.0", "argv": [str(manager._command(self.engine, "2.0"))]})
+        self.pointer.write_text(current, encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "changed"):
+            manager._activate(self.engine, "1.0", {})
+        self.assertEqual(self.pointer.read_text(encoding="utf-8"), current)
+        self.assertEqual(list(self.engine.iterdir()), [self.pointer])
+
+    def test_install_check_rollback_and_failure(self):
+        wheel(self.wheels, "1.0.0", requires="Provides-Extra: mcp\nRequires-Dist: local-helper==1.0; extra == 'mcp'\n")
+        wheel(self.wheels, "1.0", name="local_helper")
+        wheel(self.wheels, "1.1.0.dev1+test")
+        wheel(self.wheels, "1.2.0", valid=False)
+        with patch.dict(
+            os.environ, {"CADFORAI_USER_TEST_SETTING": "must not leak", "PIP_TARGET": str(self.work / "outside")}
+        ):
+            self.install("1.0.0", "--with-mcp")
+        self.assertFalse((self.work / "outside").exists())
+        self.assertTrue(any((self.engine / "1.0.0").rglob("local_helper/__init__.py")))
+        self.assertEqual(self.cli("check")["version"], "1.0.0")
+        self.cli("rollback", status=3)
+        self.install("1.1.0.dev1+test")
+        self.assertEqual(self.cli("status")["previous"], "1.0.0")
+        argv = launcher.engine_argv(self.root / "launcher" / "venv")
+        output = subprocess.check_output([*argv, "--version"], text=True, timeout=30)
+        self.assertEqual(output.strip(), "1.1.0.dev1+test")
+        current = self.pointer.read_bytes()
+        self.cli("rollback", "--dry-run")
+        self.assertEqual(self.pointer.read_bytes(), current)
+        self.install("1.2.0", status=3)
+        self.assertFalse((self.engine / "1.2.0").exists())
+        self.assertEqual(self.pointer.read_bytes(), current)
+        self.cli("rollback")
+        state = self.cli("check")
+        self.assertEqual((state["version"], state["previous"]), ("1.0.0", "1.1.0.dev1+test"))
+        self.assertTrue(state["previous_available"])

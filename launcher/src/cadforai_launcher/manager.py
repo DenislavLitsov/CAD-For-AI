@@ -1,0 +1,361 @@
+"""Opt-in management of isolated CAD engines from trusted local wheels."""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+from email.parser import BytesParser
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+from . import MAX_RECORD_BYTES
+
+_VERSION = re.compile(
+    r"[0-9]+(?:\.[0-9]+){1,3}(?:(?:a|b|rc)[0-9]+)?(?:\.post[0-9]+)?(?:\.dev[0-9]+)?(?:\+[0-9a-z]+(?:\.[0-9a-z]+)*)?"
+)
+BIN = "Scripts" if os.name == "nt" else "bin"
+EXE = ".exe" if os.name == "nt" else ""
+
+
+def _version(value: Any) -> str:
+    if not isinstance(value, str) or len(value) > 96 or not _VERSION.fullmatch(value):
+        raise ValueError("Expected a numeric CAD version such as 0.1.1 or 0.2.0.dev1")
+    return value
+
+
+def _local(path: Path) -> Path:
+    """Reject relative, network, traversal and redirected destinations, including a dangling symlink."""
+    if (
+        not path.is_absolute()
+        or ".." in path.parts
+        or path.anchor == str(path)
+        or str(path).startswith(("\\\\", "//"))
+        or path.is_symlink()
+        or path.resolve() != path
+    ):
+        raise ValueError("Use an absolute local path without links or parent traversal")
+    return path
+
+
+def _command(engine: Path, version: str) -> Path:
+    return _local(engine / _version(version) / "venv" / BIN / ("cadforai" + EXE))
+
+
+def _read(engine: Path) -> dict[str, Any]:
+    path = _local(engine / "current.json")
+    if not path.exists():
+        return {}
+    if not path.is_file() or path.stat().st_size > MAX_RECORD_BYTES:
+        raise ValueError("Invalid engine record")
+    state = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(state, dict) or type(state.get("cadforai")) is not int or state["cadforai"] != 1:
+        raise ValueError("Unknown engine record schema")
+    current = _version(state.get("version"))
+    command = _command(engine, current)
+    if state.get("argv") not in ([str(command)], [command.as_posix()]):
+        raise ValueError("Engine command does not belong to the selected installation")
+    if state.get("previous") is not None and _version(state["previous"]) == current:
+        raise ValueError("Previous version equals the current version")
+    return state
+
+
+@contextlib.contextmanager
+def _exclusive(engine: Path):
+    engine.mkdir(parents=True, mode=0o700, exist_ok=True)
+    lock = _local(engine / ".install.lock")
+    try:
+        lock.touch(mode=0o600, exist_ok=False)
+    except FileExistsError as exc:
+        raise ValueError("Another engine installation or rollback holds the lock") from exc
+    try:
+        yield
+    finally:
+        lock.unlink(missing_ok=True)
+
+
+def _activate(engine: Path, version: str, original: dict) -> None:
+    record = {
+        "cadforai": 1,
+        "version": version,
+        "previous": original.get("version"),
+        "set_at": time.time(),
+        "argv": [str(_command(engine, version))],
+    }
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=engine, delete=False) as pending:
+        path = Path(pending.name)
+        try:
+            json.dump(record, pending, allow_nan=False)
+            pending.flush()
+            os.fsync(pending.fileno())
+        except BaseException:
+            pending.close()
+            path.unlink(missing_ok=True)
+            raise
+    try:
+        if _read(engine) != original:
+            raise ValueError("The engine selection changed during validation")
+        os.replace(path, engine / "current.json")
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def _metadata(wheel: Path) -> tuple[str, str]:
+    """The resolver must see only local wheel candidates, including transitive dependencies."""
+    with zipfile.ZipFile(wheel) as archive:
+        members = archive.infolist()
+        if any(
+            "\\" in f.filename
+            or PurePosixPath(f.filename).is_absolute()
+            or ".." in PurePosixPath(f.filename).parts
+            or ":" in f.filename
+            for f in members
+        ):
+            raise ValueError("Unsafe path in wheel")
+        meta = [f for f in members if f.filename.endswith(".dist-info/METADATA")]
+        if len(meta) != 1 or meta[0].file_size > 8 * 1024 * 1024:
+            raise ValueError("Invalid wheel metadata")
+        message = BytesParser().parsebytes(archive.read(meta[0]), headersonly=True)
+    if any("@" in str(dep) or "://" in str(dep) for dep in message.get_all("Requires-Dist", [])):
+        raise ValueError("Direct dependency URLs are not permitted in an offline wheelhouse")
+    return str(message.get("Name", "")).lower().replace("_", "-"), str(message.get("Version", ""))
+
+
+def _wheelhouse(folder: Path, version: str, stage: Path | None) -> Path:
+    if not _local(folder).is_dir():
+        raise ValueError("Supply a local directory containing the engine wheel and its dependencies")
+    if stage is not None:
+        stage.mkdir()
+    selected = None
+    for candidate in sorted(folder.glob("*.whl")):
+        if not _local(candidate).is_file():
+            raise ValueError("Expected regular wheel files")
+        # Work only on private copies. A folder index, source package or newly added file cannot
+        # introduce a dependency after verification. A dry run only reads the originals.
+        wheel = candidate if stage is None else Path(shutil.copyfile(candidate, stage / candidate.name))
+        name, found = _metadata(wheel)
+        if name == "cad-for-ai" and found == version:
+            if selected is not None:
+                raise ValueError("Multiple CAD wheels match this version")
+            if not wheel.name.startswith(f"cad_for_ai-{version}-"):
+                raise ValueError("CAD wheel filename and metadata disagree")
+            selected = wheel
+    if selected is None:
+        raise ValueError("No matching cad-for-ai wheel in the offline wheelhouse")
+    return selected
+
+
+def _environment(work: Path) -> dict[str, str]:
+    """Keep package installers, app configuration, caches and viewer diagnostics inside this operation."""
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k.upper()
+        in {
+            "SYSTEMROOT",
+            "WINDIR",
+            "COMSPEC",
+            "PATH",
+            "PATHEXT",
+            "SYSTEMDRIVE",
+            "LANG",
+            "LC_ALL",
+        }
+    }
+    for key in (
+        "HOME",
+        "USERPROFILE",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "XDG_DATA_HOME",
+        "XDG_STATE_HOME",
+        "XDG_CONFIG_HOME",
+        "XDG_CACHE_HOME",
+        "TMP",
+        "TEMP",
+        "TMPDIR",
+    ):
+        env[key] = str(work)
+    return {
+        **env,
+        "PIP_CONFIG_FILE": os.devnull,
+        "CADFORAI_DAEMON": "off",
+        "CADFORAI_ALLOW_PLUGINS": "0",
+        "CADFORAI_ALLOW_SCRIPTS": "0",
+        "CADFORAI_WORKSPACE": str(work),
+    }
+
+
+def _execute(work: Path, argv: list[str], stage: str, timeout: int) -> bytes:
+    try:
+        proc = subprocess.run(
+            argv,
+            cwd=work,
+            env=_environment(work),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError(f"{stage} timed out") from exc
+    if proc.returncode:
+        # Viewer output and pip diagnostics can contain local paths or server credentials.
+        raise ValueError(f"{stage} failed with status {proc.returncode}")
+    return proc.stdout
+
+
+def _prepare(work: Path, env: Path, wheel: Path, with_mcp: bool) -> None:
+    _execute(work, [sys.executable, "-I", "-m", "venv", "--copies", str(env)], "Creating the engine environment", 180)
+    python = _local(env / BIN / ("python" + EXE))
+    if not python.is_file() or not (env / "pyvenv.cfg").is_file():
+        raise ValueError("Missing versioned Python environment")
+    pip = [str(python), "-I", "-m", "pip", "--isolated", "--disable-pip-version-check", "--no-input", "--no-cache-dir"]
+    _execute(
+        work,
+        [
+            *pip,
+            "install",
+            "--require-virtualenv",
+            "--no-index",
+            "--only-binary=:all:",
+            "--find-links",
+            str(wheel.parent),
+            str(wheel) + ("[mcp]" if with_mcp else ""),
+        ],
+        "Offline installation (check wheel compatibility and local dependencies)",
+        1200,
+    )
+    _execute(work, [*pip, "check"], "Installed dependency check", 90)
+
+
+def _probe(work: Path, command: Path, version: str) -> None:
+    if not command.is_file():
+        raise ValueError("Selected CAD executable is missing")
+    output = _execute(work, [str(command), "view", "--self-test"], "Viewer self-test", 60)
+    result = json.loads(output)
+    if not isinstance(result, dict) or result.get("ok") is not True:
+        raise ValueError("Viewer self-test did not report success")
+    if result.get("engine") != version:
+        raise ValueError("Viewer self-test reported a different engine version")
+
+
+def inspect(root: Path, *, check: bool = False) -> dict:
+    engine = _local(_local(root) / "engine")
+    record = _read(engine)
+    current = record.get("version")
+    previous = record.get("previous")
+    if check:
+        if current is None:
+            raise ValueError("No engine is selected")
+        with tempfile.TemporaryDirectory(prefix="cad-test-") as work:
+            _probe(Path(work), _command(engine, current), current)
+    return {
+        "ok": True,
+        "action": "check" if check else "status",
+        "version": current,
+        "available": bool(current and _command(engine, current).is_file()),
+        "previous": previous,
+        "previous_available": bool(previous and _command(engine, previous).is_file()),
+    }
+
+
+def change(
+    root: Path,
+    *,
+    version: str | None = None,
+    wheelhouse: Path | None = None,
+    dry_run: bool = False,
+    with_mcp: bool = False,
+) -> dict:
+    """Install a new version, or roll back when no version or wheelhouse was specified."""
+    engine = _local(_local(root) / "engine")
+    installing = version is not None
+    if installing != (wheelhouse is not None) or (not installing and with_mcp):
+        raise ValueError("An installation requires a version and a wheelhouse")
+    if installing:
+        _version(version)
+    with contextlib.nullcontext() if dry_run else _exclusive(engine):
+        original = _read(engine)
+        if not installing:
+            version = original.get("previous")
+            if version is None:
+                raise ValueError("No previous engine version is recorded")
+        assert version is not None
+        command = _command(engine, version)
+        target = _local(engine / version)
+        if installing and target.exists():
+            raise ValueError("Version directory already exists. Choose a new version or use rollback.")
+        if not installing and not command.is_file():
+            raise ValueError("Previous CAD executable is missing")
+        summary = {
+            "ok": True,
+            "action": "install" if installing else "rollback",
+            "dry_run": dry_run,
+            "version": version,
+            "previous": original.get("version"),
+        }
+        if dry_run:
+            if wheelhouse is not None:
+                _wheelhouse(wheelhouse, version, None)
+            return summary
+        created = False
+        try:
+            with tempfile.TemporaryDirectory(prefix="cad-engine-") as temp:
+                work = Path(temp)
+                if wheelhouse is not None:
+                    wheel = _wheelhouse(wheelhouse, version, work / "wheels")
+                    target.mkdir(mode=0o700)
+                    created = True
+                    # Console scripts embed the absolute venv path. Build at its final location,
+                    # then only the small selection record needs to be replaced atomically.
+                    _prepare(work, target / "venv", wheel, with_mcp)
+                _probe(work, _command(engine, version), version)
+            _activate(engine, version, original)
+            return summary
+        except BaseException:
+            # Remove only a directory this attempt created. Never remove an active or existing environment.
+            if created and _local(target) == target and _read(engine).get("version") != version:
+                shutil.rmtree(target)
+            raise
+
+
+def main(args: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, prog="cadforai-engine")
+    commands = parser.add_subparsers(dest="action", required=True)
+    for action in ("install", "rollback", "status", "check"):
+        sub = commands.add_parser(action)
+        sub.add_argument(
+            "--desktop-root", "--root", type=Path, required=True, help="Absolute desktop installation root"
+        )
+        if action in ("install", "rollback"):
+            sub.add_argument("--dry-run", action="store_true", help="Inspect inputs without creating or changing files")
+        if action == "install":
+            sub.add_argument(
+                "--wheelhouse", type=Path, required=True, help="Absolute directory of trusted local wheels"
+            )
+            sub.add_argument("--version", required=True, help="Exact cad-for-ai wheel version")
+            sub.add_argument("--with-mcp", action="store_true", help="Also install the mcp extra from local wheels")
+    options = vars(parser.parse_args(args))
+    action = options.pop("action")
+    root = options.pop("desktop_root")
+    try:
+        result = inspect(root, check=action == "check") if action in ("status", "check") else change(root, **options)
+    except (ValueError, RecursionError, zipfile.BadZipFile, OSError) as exc:
+        error = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
+        print(json.dumps({"ok": False, "action": action, "error": error}))
+        return 3
+    print(json.dumps(result))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

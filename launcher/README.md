@@ -37,10 +37,106 @@ expansion. The current directory, environment, standard streams and engine exit
 status pass through. On POSIX the engine replaces the launcher process. On Windows
 the engine and its worker processes run in a job owned by the launcher.
 
-For an installation manager, verify the new engine first, then replace the record
+The offline manager verifies the new engine first, then replaces the record
 atomically. A missing engine or invalid record produces a short message on standard
 error and exit code 3. Reopen or repair the desktop setup if this occurs. A system
 policy may block an executable. Use a package permitted by the system administrator.
+
+## Install from an offline wheelhouse
+
+The optional `cadforai-engine` command ships alongside the launcher. Use it when
+you already have a trusted CAD wheel and all its dependency wheels locally.
+Installing Python packages runs code on your computer. Verify the source and
+checksums of the wheelhouse beforehand. The manager does not sign, download or
+authenticate releases.
+
+Use the Python version, OS and CPU architecture for which you prepared the
+wheels. The manager uses the same Python as its own interpreter to create
+each new virtual environment. That interpreter must provide `venv` and
+`ensurepip`. The launcher package has no third-party runtime dependencies.
+The CAD engine and its optional MCP integration have their own dependencies.
+
+### Prepare a private installation
+
+Choose a dedicated local directory that you control. The desktop root and
+wheelhouse must be absolute paths without symlinks, directory junctions or
+parent traversal. Keep the installation outside CAD project folders.
+For a new installation, first create the launcher's own virtual environment
+and install the launcher wheel. The following PowerShell example uses
+directories under the current folder.
+
+```powershell
+$desktop = Join-Path $PWD 'desktop'
+$wheels = Join-Path $PWD 'wheelhouse'
+python -I -m venv "$desktop/launcher/venv"
+& "$desktop/launcher/venv/Scripts/python.exe" -I -m pip install --no-index --find-links "$wheels" cadforai-launcher
+$manager = "$desktop/launcher/venv/Scripts/cadforai-engine.exe"
+```
+
+In Bash, the equivalent paths use `bin`.
+
+```sh
+desktop="$PWD/desktop"
+wheels="$PWD/wheelhouse"
+python3 -I -m venv "$desktop/launcher/venv"
+"$desktop/launcher/venv/bin/python" -I -m pip install --no-index --find-links "$wheels" cadforai-launcher
+manager="$desktop/launcher/venv/bin/cadforai-engine"
+```
+
+### Check, install and switch
+
+Replace `0.1.1` with the exact version in the local wheel's metadata.
+For PowerShell, prefix each command below with `&`. Omit `--with-mcp` if
+you only need the viewer and command line.
+
+```sh
+"$manager" status --desktop-root "$desktop"
+"$manager" install --desktop-root "$desktop" --wheelhouse "$wheels" --version 0.1.1 --with-mcp --dry-run
+"$manager" install --desktop-root "$desktop" --wheelhouse "$wheels" --version 0.1.1 --with-mcp
+"$manager" check --desktop-root "$desktop"
+```
+
+Each command prints JSON. A successful command exits 0. A rejected installation
+or failed check exits 3. Argument errors exit 2.
+
+| Action | What it verifies or changes |
+| --- | --- |
+| `status` | Reads the selected version, previous version and whether their command files exist. A fresh root has a null version. |
+| `install --dry-run` | Reads wheel metadata, validates names and paths, and shows the proposed versions. It creates no environment and does not resolve dependencies or execute an engine. |
+| `install` | Stages local wheels, creates a new environment under `engine/<version>/venv`, installs the selected wheel, checks dependencies and runs `cadforai view --self-test`. Only a passing engine reporting the requested version becomes active. |
+| `check` | Runs the selected engine's self-test in a disposable home and workspace without changing the selection. |
+| `rollback --dry-run` | Shows the pending switch and checks that the previous executable is available. |
+| `rollback` | Tests the previous version and switches back. The version you just left becomes the next rollback target. |
+
+Use one directory containing regular `.whl` files for all dependencies and
+one CAD wheel for the requested version. For reproducible deployments include
+only the tested release of each dependency. A mixed wheelhouse can lead different
+installers to choose different versions, including pre-releases.
+Direct dependency URLs are rejected,
+including URLs in other wheels in that directory. The manager uses
+[pip's offline installation options](https://pip.pypa.io/en/stable/cli/pip_install/)
+and disables package indexes. The viewer diagnostic can still start a local
+loopback server. A trusted wheelhouse is essential because these checks cannot
+constrain the behaviour of the installed software.
+
+### Recover from an update
+
+```sh
+"$manager" rollback --desktop-root "$desktop" --dry-run
+"$manager" rollback --desktop-root "$desktop"
+"$manager" status --desktop-root "$desktop"
+```
+
+Restart the client to pick up the selected version. Existing engine directories
+are preserved. The manager never replaces a version in place. If an install fails,
+check that the wheelhouse contains compatible wheels for the interpreter and
+the requested extras, then retry after correcting the inputs.
+
+Keep the previous version available while checking the new one. An abrupt
+shutdown may leave `engine/.install.lock` or a partially built directory.
+Before recovering manually, make sure no installation is running and confirm
+which version `engine/current.json` selects. Do not remove any version in use by
+an active session.
 
 ## Test and package
 
