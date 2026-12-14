@@ -111,12 +111,12 @@ def test_turned_part_is_aligned() -> None:
 
 def test_plate_assemblies_and_intents() -> None:
     """Each plate is an assembly of the placed parts (placements put the lowest point on z = 0); a part's intent is
-    lifted with a part-qualified target (part/target), so it still resolves and no trust-critical W_INTENT_LOST
-    remains (the runtime's unqualified copy is reported resolved)."""
+    lifted with a part-qualified target (part/target), so it still resolves without a loss warning."""
     cube = MeshModel.from_manifold(manifold3d.Manifold.cube((10.0, 10.0, 10.0)), feature="cube", roles_by_normal=True)
     tagged = cube.evolve(intents=(Intent("top_wall", "min_wall", ("cube.top",), {"min_mm": 1.0}),))
     env = envelope("print.arrange", models=[tagged, "fixture:cube"], detail="normal")
     assert env["ok"] and "intent lost" not in env["summary"]
+    assert not any(w["code"] == "W_INTENT_LOST" for w in env.get("warn", []))
     res = call("print.arrange", models=[tagged, "fixture:cube"])
     asm = res.models["plate1"]
     assert asm.kind == "asm" and sorted(asm.parts) == ["cube", "part1"]

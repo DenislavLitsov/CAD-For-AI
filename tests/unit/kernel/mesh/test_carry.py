@@ -130,6 +130,26 @@ def test_an_intent_with_tuple_params_unites_with_its_stored_copy(tmp_path: Path)
     assert [i.id for i in out.intents] == ["envelope_1"] and warned == []
 
 
+def test_assembly_lifts_records_per_instance_only() -> None:
+    """A repeated part gets independent targets. Parts on other plates do not leak into this one."""
+    from cad_for_ai.kernel.asm import AsmModel, PartRef
+
+    cube = box("box")
+    fp = fingerprint_tag(cube, cube.names.ids("box.bottom"))
+    part = cube.evolve(tags={"top": "box.top", "bottom": fp}, intents=(KEEP,))
+    elsewhere = pin().evolve(tags={"wall": "hole.wall"})
+    parts = {k: PartRef(part.version_hash(), k) for k in ("b", "a")}
+    asm = AsmModel(parts=parts).with_parts(dict.fromkeys(parts, part))
+    with guards.collect_warnings() as warned:
+        out = carry([part, elsewhere], asm, op="print.arrange")
+        repeated = carry([part, part], out, op="asm.create")
+    assert not warned
+    assert dict(out.tags) == {"top": "a/box.top", "top_2": "b/box.top", "bottom": "a/bottom", "bottom_2": "b/bottom"}
+    assert [i.targets for i in out.intents] == [("a/box.top",), ("b/box.top",)]
+    assert [i.id for i in out.intents] == [KEEP.id, KEEP.id + "_2"]
+    assert repeated.intents == out.intents and repeated.tags == out.tags
+
+
 def test_part_qualified_targets_are_resolved_inside_the_part() -> None:
     """Assembly targets are part-qualified ("lid/cylinder.top", 2.6). A lost face of a part, an unknown part and a
     qualifier on a model without parts do not resolve, so carry drops them with W_INTENT_LOST / W_TAG_LOST; a

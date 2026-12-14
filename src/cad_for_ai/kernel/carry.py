@@ -25,7 +25,7 @@ import dataclasses
 import json
 import math
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 from cad_for_ai.core.errors import CadError
@@ -323,6 +323,37 @@ def _target_rule(kind: str) -> str:
         return "1+"
 
 
+def _records(inputs: Sequence[Model], output: Model) -> Iterator[tuple[Mapping[str, str], Sequence[Intent]]]:
+    """Lift each component once per instance when building an assembly from parts.
+
+    An op can place the same input twice, tessellate it, or split the inputs across plates.
+    The output's part list determines which records belong on this particular assembly.
+    An edit of an existing assembly instead carries its own (already qualified) records.
+    """
+    if output.kind != "asm" or not inputs or any(m.kind == "asm" for m in inputs):
+        for model in inputs:
+            yield model.tags, model.intents
+        return
+
+    if not any(m.tags or m.intents for m in inputs):
+        return
+
+    from cad_for_ai.kernel.asm import AsmModel
+
+    assert isinstance(output, AsmModel)
+    sources = {m.version_hash(): m for m in inputs}
+    for name in sorted(output.parts):
+        part = sources.get(output.parts[name].hash) or output.part_model(name)
+
+        def qualify(target: str, part_name: str = name) -> str:
+            return target if "::" in target else f"{part_name}/{target}"
+
+        # A fingerprint lives in the part's face table. Refer to its local tag by name.
+        tags = {k: qualify(k if v.startswith(FP_PREFIX) else v) for k, v in part.tags.items()}
+        intents = [dataclasses.replace(i, targets=tuple(map(qualify, i.targets))) for i in part.intents]
+        yield tags, intents
+
+
 def carry(
     inputs: Sequence[Model],
     output: Model,
@@ -341,14 +372,14 @@ def carry(
     tags: dict[str, str] = dict(output.tags)
     intents: list[Intent] = list(output.intents)
     ids = {i.id for i in intents}
-    for model in inputs:
-        for tag, value in model.tags.items():
+    for source_tags, source_intents in _records(inputs, output):
+        for tag, value in source_tags.items():
             if any(v == value for k, v in tags.items() if _same_or_renamed(k, tag)):
                 continue
             if tag in tags:
                 tag = _unique_id(tag, tags)
             tags[tag] = value
-        for intent in model.intents:
+        for intent in source_intents:
             if any(i == dataclasses.replace(intent, id=i.id) for i in intents if _same_or_renamed(i.id, intent.id)):
                 continue
             if intent.id in ids:

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import dataclasses
 import re
 from typing import Any
 
@@ -109,16 +108,9 @@ def arrange(
         per_plate.setdefault(p.plate, {})[name] = (mesh, m4)
         rows.append([name, p.plate + 1, p.x, p.y, p.rotation_deg])
     out_models: dict[str, Any] = {}
-    lifted_any = False
     for k in range(plates):
         parts = per_plate[k]
-        asm, lifted = _plate_asm(parts)
-        lifted_any = lifted_any or lifted
-        out_models[f"plate{k + 1}"] = asm
-    if lifted_any:
-        note = "lifted to the plate assemblies with part-qualified targets"
-        ctx.resolve_warning("W_INTENT_LOST", note)
-        ctx.resolve_warning("W_TAG_LOST", note)
+        out_models[f"plate{k + 1}"] = _plate_asm(parts)
     util = sum(areas) / (plates * bx * by)
     return Result(
         data={"plates": plates, "placed": {"cols": list(COLS), "rows": rows}, "utilisation_ratio": util},
@@ -161,31 +153,12 @@ def _part_names(models: list[Any]) -> list[str]:
     return out
 
 
-def _plate_asm(parts: dict[str, tuple[Any, np.ndarray]]) -> tuple[AsmModel, bool]:
-    """An assembly of the parts placed on one plate, with the parts' intents and selector tags lifted
-    (part-qualified); True when anything was lifted."""
-    intents = []
-    tags: dict[str, str] = {}
-    taken: set[str] = set()
-    for name in sorted(parts):
-        mesh, _ = parts[name]
-        for intent in mesh.intents:
-            iid = intent.id if intent.id not in taken else f"{name}_{intent.id}"[:64]
-            taken.add(iid)
-            targets = tuple(t if "::" in t else f"{name}/{t}" for t in intent.targets)
-            intents.append(dataclasses.replace(intent, id=iid, targets=targets))
-        for tag, value in mesh.tags.items():
-            if str(value).startswith("fp:"):
-                continue
-            key = tag if tag not in tags else f"{name}_{tag}"
-            tags[key] = f"{name}/{value}"
-    asm = AsmModel(
+def _plate_asm(parts: dict[str, tuple[Any, np.ndarray]]) -> AsmModel:
+    """Place one plate's components. The runtime lifts their tags and intents."""
+    return AsmModel(
         parts={name: PartRef(mesh.version_hash(), name) for name, (mesh, _) in parts.items()},
         placements={name: m4 for name, (_, m4) in parts.items()},
-        intents=tuple(intents),
-        tags=tags,
     ).with_parts({name: mesh for name, (mesh, _) in parts.items()})
-    return asm, bool(intents or tags)
 
 
 def _too_large(
