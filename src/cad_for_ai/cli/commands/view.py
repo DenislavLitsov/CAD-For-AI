@@ -46,9 +46,9 @@ def run(args: argparse.Namespace) -> int:
         raise CadError("E_PARAM_RANGE", "invalid viewer port", "use 0 for automatic assignment", param="port")
     static = args.static or STATIC
     creating = args.new is not None or args.sample
-    if (args.path and creating) or (args.projects_dir and not creating):
+    if (args.path and creating) or (args.projects_dir and (args.url or args.trust or args.untrust or args.self_test)):
         raise CadError(
-            "E_PARAM_CONFLICT", "ambiguous project path", "use --projects-dir DIR with --new NAME or --sample"
+            "E_PARAM_CONFLICT", "ambiguous project path", "use --projects-dir DIR when opening or creating a project"
         )
     if args.url:
         from cad_for_ai.viewer.diagnostics import fresh_link
@@ -92,7 +92,7 @@ def run(args: argparse.Namespace) -> int:
             path = new_project(args.projects_dir or Path.home() / "CAD_For_AI", args.new)
         else:
             path = args.path or Workspace.find().root
-        server = Server(path, port=args.port, app=args.app, static=static)
+        server = Server(path, port=args.port, app=args.app, static=static, projects_dir=args.projects_dir)
     except (OSError, ValueError) as err:
         raise CadError("E_PARAM_RANGE", str(err), "pass a local project or a supported CAD model") from err
     with server:

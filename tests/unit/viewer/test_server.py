@@ -16,7 +16,7 @@ def service(ws, tmp_path):
     static = tmp_path / "site"
     static.mkdir()
     (static / "index.html").write_text("<h1>Viewer</h1>", encoding="utf-8")
-    with Server(ws.root, static=static) as server:
+    with Server(ws.root, static=static, projects_dir=tmp_path / "Projects") as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
@@ -69,6 +69,130 @@ def test_private_session(service):
     assert request(service, "GET", "/assets/../index.html")[0] == 404
     assert request(service, "GET", "/api/v1/blob/unknown.json", secret)[0] == 404
     assert request(service, "POST", "/api/v1/notes", secret, **{"Content-Length": "2000000"})[0] == 413
+
+
+def test_switch_separates_windows_streams_and_project_data(service):
+    from cad_for_ai.core import link
+
+    original = service.project
+    _, first = login(service)
+    _, other_tab = login(service)
+    unused = parse_qs(urlsplit(service.issue_url()).query)["t"][0]
+    stream = http.client.HTTPConnection(*service.server_address, timeout=5)
+    stream.request("GET", "/api/v1/events", headers={"X-CadForAI-Session": other_tab})
+    result = stream.getresponse()
+    assert result.status == 200 and result.readline().startswith(b"id:")
+    status, reply, _ = request(service, "POST", "/api/v1/project", first, {"new": "New plate"})
+    assert status == 200, reply
+    assert original.stopped.is_set() and not original.temp.exists()
+    result.read()  # The old event stream must end without receiving any new workspace events.
+    stream.close()
+    assert request(service, "POST", "/api/v1/session", payload={"code": unused})[0] == 401
+    for stale in (first, other_tab):
+        assert request(service, "GET", "/api/v1/state", stale)[0] == 401
+        assert request(service, "POST", "/api/v1/notes", stale, {"action": "add"})[0] == 401
+        assert request(service, "POST", "/api/v1/project", stale, {"new": "Stale"})[0] == 401
+    assert not (service.projects_dir / "Stale").exists()
+    secret = reply["secret"]
+    new = service.projects_dir / "New plate"
+    assert link.viewer_active().workspace == new
+    status, state, _ = request(service, "GET", "/api/v1/state", secret)
+    assert status == 200 and state["projectsEnabled"] and state["folder"]["root"] == new.as_posix()
+    assert state["inst"] != original.inst and state["models"] == [] and state["notes"]["notes"] == []
+    assert not (new / ".cadforai").exists()
+    rows = request(service, "GET", "/api/v1/recent", secret)[1]["items"]
+    assert [r["path"] for r in rows] == [new.as_posix(), original.root.as_posix()]
+    back = {"recent": rows[1]["id"]}
+    assert request(service, "POST", "/api/v1/project", secret, back)[0] == 200
+    assert link.viewer_active().workspace == original.root
+
+
+def test_project_switch_refuses_inflight_writes_and_broken_paths(service, tmp_path):
+    _, secret = login(service)
+    original = service.project
+    marker = tmp_path / "not_a_folder.stl"
+    marker.write_bytes(b"test")
+    for data in (
+        {"new": "../outside"},
+        {"new": False},
+        {"path": "relative"},
+        {"path": str(marker)},
+        {"recent": "../test"},
+        {"new": "No", "path": str(tmp_path)},
+        {"newSample": 1},
+    ):
+        assert request(service, "POST", "/api/v1/project", secret, data)[0] == 400
+    with service.request_project(secret, stream=False):
+        assert request(service, "POST", "/api/v1/project", secret, {"new": "Busy"})[0] == 409
+    assert not service.projects_dir.exists()
+    assert service.project is original and not original.stopped.is_set()
+    assert request(service, "GET", "/api/v1/state", secret)[0] == 200
+    original.root.rename(original.root.with_name("relocated"))
+    assert request(service, "GET", "/api/v1/state", secret)[0] == 410
+    assert request(service, "GET", "/api/v1/recent", secret)[1]["items"][0]["available"] is False
+    other = tmp_path / "Other"
+    other.mkdir()
+    assert request(service, "POST", "/api/v1/project", secret, {"path": str(other)})[0] == 200
+    assert service.project.root == other and not original.root.exists()
+
+
+def test_switch_preserves_busy_ai_choice(service, monkeypatch):
+    from cad_for_ai.core import link
+
+    original = service.project.root
+    session = {"workspace": str(original), "following": True, "last_call": time.time(), "client": "Test"}
+    monkeypatch.setattr(link, "sessions", lambda: [session])
+    _, secret = login(service)
+    status, reply, _ = request(service, "POST", "/api/v1/project", secret, {"new": "Second"})
+    assert status == 200
+    secret = reply["secret"]
+    assert link.last_ai() == original
+    assert not service.project.ai_state()["active"]
+    assert request(service, "POST", "/api/v1/ai-folder", secret, {"move": False})[0] == 409
+    assert request(service, "POST", "/api/v1/ai-folder", secret, {"move": True})[0] == 200
+    assert link.viewer_active().workspace == service.project.root
+
+
+def test_recent_and_prefs_are_local_authenticated_and_removable(service):
+    _, secret = login(service)
+    assert request(service, "GET", "/api/v1/recent")[0] == 401
+    assert request(service, "GET", "/api/v1/prefs")[0] == 401
+    update = {"theme": "dark", "shortcuts": False}
+    assert request(service, "PUT", "/api/v1/prefs", secret, update, Origin="https://example.org")[0] == 403
+    assert request(service, "PUT", "/api/v1/prefs", secret, {"allow_scripts": True})[0] == 400
+    assert request(service, "PUT", "/api/v1/prefs", secret, update)[1] == update
+    assert request(service, "GET", "/api/v1/prefs", secret)[1] == update
+    resp = request(service, "GET", "/api/v1/recent", secret)[1]
+    assert resp["prefs"] == update and resp["projectsDir"] == service.projects_dir.as_posix()
+    uid = resp["items"][0]["id"]
+    pinned = request(service, "POST", "/api/v1/recent", secret, {"id": uid, "pinned": True})
+    assert pinned[1]["items"][0]["pinned"]
+    assert request(service, "PUT", "/api/v1/thumbnail", secret, {"image": "bad"})[0] == 400
+    assert request(service, "POST", "/api/v1/recent", secret, {"remove": uid})[1]["items"] == []
+    assert service.project.root.exists() and service.project.available()
+
+
+@pytest.mark.parametrize("file_only", [True, False])
+def test_standalone_file_and_desktop_cannot_browse_history(ws, tmp_path, file_only):
+    from cad_for_ai.viewer import home
+
+    path = ws.root
+    if file_only:
+        path = tmp_path / "preview.stl"
+        path.write_bytes(b"test")
+    with Server(path, app="browser" if file_only else "desktop", projects_dir=tmp_path / "Projects") as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            _, secret = login(server)
+            assert request(server, "GET", "/api/v1/state", secret)[1]["projectsEnabled"] is False
+            assert request(server, "POST", "/api/v1/project", secret, {"new": "No"})[0] == 403
+            assert request(server, "GET", "/api/v1/recent", secret)[0] == 404
+            assert request(server, "PUT", "/api/v1/prefs", secret, {"theme": "dark"})[0] == 404
+            assert not server.projects_dir.exists() and not home.recent()
+        finally:
+            server.shutdown()
+            thread.join(3)
 
 
 def test_diagnostics_and_client_previews_are_local_and_read_only(service):

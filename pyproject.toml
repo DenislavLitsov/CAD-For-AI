@@ -24,6 +24,7 @@ classifiers = [
   "Topic :: Scientific/Engineering :: Artificial Intelligence", "Typing :: Typed"]
 dependencies = [
   "numpy>=1.26", "scipy>=1.11", "manifold3d>=4.0,<5", "trimesh>=4.4", "shapely>=2.0", "scikit-image>=0.22", "networkx>=3.2",
+  "pillow>=9.1",
   # Day-0 marker: the three CI platforms with OCP wheels for 3.11-3.14. tools/ocp_marker.py regenerates the platform
   # alternatives from the cadquery-ocp-novtk 8.0.x wheel tags at every release; the install smoke jobs verify it.
   "build123d>=0.14,<0.16; python_version >= '3.11' and python_version < '3.15' and ((sys_platform == 'win32' and platform_machine == 'AMD64') or (sys_platform == 'linux' and platform_machine == 'x86_64') or (sys_platform == 'darwin' and platform_machine == 'arm64'))",

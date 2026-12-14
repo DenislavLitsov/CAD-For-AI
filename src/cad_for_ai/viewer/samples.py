@@ -6,7 +6,7 @@ import math
 import re
 from pathlib import Path
 
-from cad_for_ai.core.workspace import Workspace, _unsuitable
+from cad_for_ai.core.workspace import CONFIG_FILE, Workspace, _unsuitable
 
 
 def new_project(parent: Path, name: str | None = None) -> Path:
@@ -30,10 +30,15 @@ def new_project(parent: Path, name: str | None = None) -> Path:
         path = parent / (title if i == 1 else f"{title} {i}")
         try:
             path.mkdir()
-            return path
         except FileExistsError as exc:
             if name is not None:
                 raise ValueError("A project with that name already exists. Choose a new name.") from exc
+            continue
+        # A new empty project nested under another workspace must be discoverable
+        # by a CLI or AI client before the first model is saved.
+        with (path / CONFIG_FILE).open("x", encoding="utf-8") as marker:
+            marker.write('{"cadforai": 1}\n')
+        return path
     raise ValueError("Choose a new project name.")
 
 

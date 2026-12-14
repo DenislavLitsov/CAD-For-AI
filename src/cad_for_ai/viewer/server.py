@@ -17,8 +17,10 @@ from urllib.parse import parse_qs, urlsplit
 
 from cad_for_ai import __version__
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.viewer import home
 from cad_for_ai.viewer.jobs import ViewerError
 from cad_for_ai.viewer.project import Project
+from cad_for_ai.viewer.samples import new_project
 from cad_for_ai.viewer.worker import MAX_FILE
 
 STATIC = Path(__file__).parent / "static"
@@ -34,8 +36,15 @@ class Server(ThreadingHTTPServer):
     allow_reuse_address = False
     request_queue_size = 64
 
-    def __init__(self, path: Path, *, port=0, static: Path = STATIC, app="browser"):
+    def __init__(self, path: Path, *, port=0, static: Path = STATIC, app="browser", projects_dir: Path | None = None):
         self.project = Project(path, app=app)
+        self.projects_dir = (projects_dir or Path.home() / "CAD_For_AI").expanduser().absolute()
+        # A standalone file never grants access to other workspaces. Desktop windows
+        # are pinned to their native launch path and use the application File menu.
+        self.projects_enabled = app == "browser" and self.project.file is None
+        self.lifecycle = threading.Lock()
+        self.inflight = 0
+        self.closed = False
         self.static = static.resolve()
         self.app = app
         self.auth_lock = threading.Lock()
@@ -48,13 +57,92 @@ class Server(ThreadingHTTPServer):
         except OSError:
             self.project.close()
             raise
+        self._start_project()
+
+    def _start_project(self):
         self.project.port = self.server_port
         if not self.project.read_only:
-            with contextlib.suppress(OSError):
+            with contextlib.suppress(OSError, ViewerError):
                 self.project.take_folder(opening=True)
+        if self.projects_enabled:
+            with contextlib.suppress(OSError, ValueError):
+                home.remember(self.project.root)
         self.project.publish()
         self.watcher = threading.Thread(target=self.project.watch, daemon=True)
         self.watcher.start()
+
+    @contextlib.contextmanager
+    def request_project(self, secret: str | None, *, stream: bool):
+        # Bind auth and the project in one critical section. Streaming requests keep
+        # the old event queue until it stops, but never block switching projects.
+        with self.lifecycle:
+            if self.closed:
+                raise ViewerError(503, "E_VIEW_CLOSED", "The viewer has closed.")
+            if secret is not None:
+                self.authenticate(secret)
+            current = self.project
+            if not stream:
+                self.inflight += 1
+        try:
+            yield current
+        finally:
+            if not stream:
+                with self.lifecycle:
+                    self.inflight -= 1
+
+    def _stop_project(self):
+        self.project.stopped.set()
+        with self.project.condition:
+            self.project.condition.notify_all()
+        self.watcher.join(timeout=3)
+        self.project.close()
+
+    def open_project(self, data: dict):
+        if not self.projects_enabled:
+            raise ViewerError(403, "E_VIEW_LOOK_ONLY", "Open a folder in a new viewer window.")
+        with self.lifecycle:
+            if self.closed or self.inflight != 1:
+                raise ViewerError(409, "E_VIEW_BUSY", "Wait for the current request to finish and try again.")
+            # Prepare first, leaving the current workspace and its links intact on error.
+            if set(data) == {"recent"} and isinstance(data["recent"], str):
+                path = home.resolve_recent(data["recent"])
+            elif set(data) == {"new"} and isinstance(data["new"], str):
+                path = new_project(self.projects_dir, data["new"])
+            elif set(data) == {"newSample"} and data["newSample"] is True:
+                path = new_project(self.projects_dir)
+            elif set(data) == {"path"} and isinstance(data["path"], str):
+                path = Path(data["path"])
+                if (
+                    not path.is_absolute()
+                    or path.drive.startswith("\\\\")
+                    or ".." in path.parts
+                    or path.resolve(strict=True) != path
+                    or not path.is_dir()
+                ):
+                    raise ValueError("Paste the absolute path of an existing local project folder.")
+            else:
+                raise ValueError("Choose one project to open or create.")
+            candidate = Project(path, app=self.app)
+            try:
+                if candidate.file:
+                    raise ValueError("Choose a project folder.")
+                if data.get("newSample"):
+                    candidate.save("sample", {})
+                self._stop_project()
+            except BaseException:
+                candidate.close()
+                raise
+            self.project = candidate
+            with self.auth_lock:
+                self.codes.clear()
+                self.sessions.clear()
+                secret = secrets.token_urlsafe(32)
+                self.sessions[secret] = self.last_seen = time.monotonic()
+            self._start_project()
+            return {"secret": secret}
+
+    def recent(self):
+        return {"items": home.recent(), "projectsDir": self.projects_dir.as_posix(), "prefs": home.prefs()}
 
     def server_bind(self):
         if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
@@ -77,11 +165,11 @@ class Server(ThreadingHTTPServer):
             self.slots.release()
 
     def server_close(self):
-        self.project.stopped.set()
-        super().server_close()
-        if hasattr(self, "watcher"):
-            self.watcher.join(timeout=3)
-            self.project.close()
+        with self.lifecycle:
+            self.closed = True
+            super().server_close()
+            if hasattr(self, "watcher"):
+                self._stop_project()
 
     def issue_url(self):
         code = secrets.token_urlsafe(32)
@@ -157,8 +245,7 @@ class Handler(BaseHTTPRequestHandler):
             )
             shutil.copyfileobj(stream, self.wfile)
 
-    def _events(self, query):
-        project = self.server.project
+    def _events(self, project, query):
         last = self.headers.get("Last-Event-ID") or query.get("after", "")
         inst, _, num = last.partition(":")
         cursor = int(num) if num.isdigit() and len(num) < 18 else -1
@@ -205,12 +292,15 @@ class Handler(BaseHTTPRequestHandler):
             raise ViewerError(403, "E_VIEW_ORIGIN", "Cross-site request refused.")
         route = path[len(PREFIX) :]
         query = {k: v[0] for k, v in parse_qs(url.query, max_num_fields=16).items()}
-        project = self.server.project
         if method != "GET" and self.headers.get("Origin") != "http://" + host:
             raise ViewerError(403, "E_VIEW_ORIGIN", "Only the local viewer can make this change.")
-        if route not in ("session", "code") or method != "POST":
-            self.server.authenticate(self.headers.get("X-CadForAI-Session", ""))
-        if route not in ("session", "alive", "bye") and not project.available():
+        bootstrap = route in ("session", "code") and method == "POST"
+        secret = None if bootstrap else self.headers.get("X-CadForAI-Session", "")
+        with self.server.request_project(secret, stream=route == "events" and method == "GET") as project:
+            return self._api(project, method, route, query)
+
+    def _api(self, project, method, route, query):
+        if route not in ("session", "alive", "bye", "recent", "prefs", "project") and not project.available():
             raise ViewerError(410, "E_WS_GONE", "Project moved or removed. Reopen it at the new location.")
         if self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length", [])) > 1:
             raise ViewerError(400, "E_VIEW_INPUT", "Supply one content length.")
@@ -235,8 +325,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(project.view(data))
             if route in ("import", "restore"):
                 return self._json(project.save(route, data))
-            if route == "project" and data.get("sample") is True and len(data) == 1:
-                return self._json(project.save("sample", data))
+            if route == "project":
+                if "sample" in data and (data["sample"] is not True or len(data) != 1):
+                    raise ViewerError(404, "E_REF_NOT_FOUND", "Unknown viewer route.")
+                if data.get("sample") is True:
+                    return self._json(project.save("sample", data))
+                return self._json(self.server.open_project(data))
             if route in ("pose", "motion", "props", "compare", "measure", "section"):
                 return self._json(project.inspect(route, data))
             if route.startswith("connect/") and data == {"action": "preview"}:
@@ -254,7 +348,26 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": True})
         if method == "PUT" and route == "selection":
             return self._json(project.update("selection", data))
+        if self.server.projects_enabled:
+            if route == "recent":
+                if method == "GET":
+                    return self._json(self.server.recent())
+                if method == "POST":
+                    if set(data) == {"remove"} and isinstance(data["remove"], str):
+                        home.forget(data["remove"])
+                    elif set(data) == {"id", "pinned"} and isinstance(data["id"], str) and type(data["pinned"]) is bool:
+                        home.pin(data["id"], data["pinned"])
+                    else:
+                        raise ValueError("Choose a recent project to pin or remove.")
+                    return self._json(self.server.recent())
+            if route == "thumbnail" and method == "PUT" and set(data) == {"image"} and isinstance(data["image"], str):
+                home.thumbnail(project.root, data["image"])
+                return self._json({"ok": True})
+            if route == "prefs" and method == "PUT":
+                return self._json(home.preferences(data))
         if method == "GET":
+            if route == "prefs":
+                return self._json(home.prefs())
             if route == "hello":
                 return self._json(
                     {
@@ -267,7 +380,7 @@ class Handler(BaseHTTPRequestHandler):
                     }
                 )
             if route == "state":
-                return self._json(project.snapshot())
+                return self._json({**project.snapshot(), "projectsEnabled": self.server.projects_enabled})
             if route == "connect":
                 from cad_for_ai.viewer import connect
 
@@ -299,7 +412,7 @@ class Handler(BaseHTTPRequestHandler):
                 with project.condition:
                     project.sse_clients += 1
                 try:
-                    return self._events(query)
+                    return self._events(project, query)
                 finally:
                     with project.condition:
                         project.sse_clients -= 1

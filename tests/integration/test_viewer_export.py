@@ -159,7 +159,8 @@ def test_new_project_and_sample_startup(ws, tmp_path):
         return json.loads(created.stdout)
 
     assert Path(start("--new", "Desk hook")["project"]) == parent / "Desk hook"
-    assert not list((parent / "Desk hook").iterdir())
+    assert [p.name for p in (parent / "Desk hook").iterdir()] == ["cadforai.json"]
+    assert json.loads((parent / "Desk hook" / "cadforai.json").read_bytes()) == {"cadforai": 1}
     assert start("--new", "Desk hook", expected=2)["error"]["code"] == "E_PARAM_RANGE"
     sample = start("--sample")
     assert Path(sample["project"]) == parent / "Gearbox"
