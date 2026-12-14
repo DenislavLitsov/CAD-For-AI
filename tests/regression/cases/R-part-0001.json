@@ -1,0 +1,67 @@
+{
+  "cadforai": 1,
+  "cases": [
+    {
+      "id": "R-part-0001-fillet-all-edges",
+      "title": "r1 fillets on all 12 edges of the 10 x 20 x 30 box leave 5949.8348 mm3 (the edge strips and corner patches)",
+      "op": "part.fillet",
+      "with": {
+        "model": "fixture:box:kernel=brep",
+        "edges": "all",
+        "radius_mm": 1
+      },
+      "assert": [
+        "within(volume_mm3, 5949.8348, 0.001)",
+        "edges_filleted == 12"
+      ],
+      "near_policy": "fail",
+      "source": "section 8.4 acceptance: abc - (4 - pi) r^2 (a + b + c - 6r) - 8 r^3 (1 - pi/6) = 6000 - 46.354 - 3.811"
+    },
+    {
+      "id": "R-part-0001-hole-frame",
+      "title": "a d5 x 10 blind hole at (0, 0) on side[+x] of the 10 x 20 x 30 box removes pi 2.5^2 x 10 = 196.350 mm3",
+      "op": "part.hole",
+      "with": {
+        "model": "fixture:box:kernel=brep",
+        "face": "box.side[+x]",
+        "at_mm": [[0, 0]],
+        "diameter_mm": 5,
+        "depth_mm": 10
+      },
+      "assert": [
+        "within(volume_removed_mm3, 196.3495, 0.001)",
+        "holes == 1"
+      ],
+      "near_policy": "fail",
+      "source": "section 8.4 acceptance (hole frames): the face frame puts (0, 0) on the face centroid, axis -x"
+    },
+    {
+      "id": "R-part-0001-defeature-blends",
+      "title": "removing the four blends of fixture:bracket restores the sharp plate: 60 x 40 x 8 - 25 pi x 8 = 18571.682 mm3",
+      "op": "part.defeature",
+      "with": {
+        "model": "fixture:bracket",
+        "faces": "faces(of=round)"
+      },
+      "assert": [
+        "within(volume_mm3, 18571.6815, 0.001)",
+        "faces_removed == 4"
+      ],
+      "near_policy": "fail",
+      "source": "section 8.4 acceptance (defeature): BRepAlgoAPI_Defeaturing regrows the sides over the blends"
+    },
+    {
+      "id": "R-part-0001-unfold-l",
+      "title": "an L bracket t2 r2 K0.5 with outside legs 20/30 and width 10 unfolds to 46.7124 x 10 = 467.124 mm2",
+      "op": "sheet.unfold",
+      "with": {
+        "model": "fixture:part_sheet_l"
+      },
+      "assert": [
+        "within(area_mm2, 467.1239, 0.001)"
+      ],
+      "near_policy": "fail",
+      "source": "section 8.4 acceptance: L = 50 - BD, BD = 2 (r + t) - pi/2 (r + K t) = 3.28761"
+    }
+  ]
+}
