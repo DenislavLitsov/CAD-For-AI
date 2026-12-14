@@ -6,6 +6,7 @@ tier: P1
 
 Use `asm.create` to connect mesh or B-rep solids. Check one position with `asm.interference` or search a motion
 with `asm.sweep`. Replay the closest position with `asm.pose` and use `asm.bom` for the parts list and mass.
+For load, deflection, gearing, fits and thermal calculations see the [13 mechanical calculators](calculators.md).
 
 ## Align two parts
 

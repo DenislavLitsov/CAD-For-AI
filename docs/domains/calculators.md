@@ -1,0 +1,236 @@
+# Mechanical calculators for CAD agents
+
+Use these 13 calculators to compare dimensions, choose a starting design or check a result independently.
+They operate on numbers and named material profiles. They do not require a saved model, a geometry kernel
+running in a separate application or an external solver. For existing geometry, measure its dimensions or use
+`measure.section` first. Use [assemblies](assemblies-and-calculators.md) to check clearance through motion.
+
+## Choose a calculation
+
+| Question | Tool | Read first |
+| --- | --- | --- |
+| What are the section properties about x and y? | `calc.section` | `ixx_mm4`, `iyy_mm4`, `centroid_mm` |
+| How far does a loaded beam bend? | `calc.beam` | `max_deflection_mm`, `max_stress_mpa` |
+| What compressive load causes ideal buckling? | `calc.column` | `critical_load_n`, `slenderness` |
+| How much does a shaft twist? | `calc.torsion` | `twist_deg`, `max_shear_mpa` |
+| How much will a thin cover bow under pressure? | `calc.plate` (beta) | `max_deflection_mm`, `max_stress_mpa` |
+| Will the clip meet its specified strain limit? | `calc.snap_fit` (beta) | `verdict`, `strain_pct`, `mating_force_n` |
+| What preload follows from a known tightening torque? | `calc.bolt` (beta) | `preload_n`, `utilisation_ratio` |
+| What pressure follows from a specified interference? | `calc.press_fit` | `pressure_mpa`, `hub_hoop_stress_mpa` |
+| What is the shaft spacing for a spur gear pair? | `calc.gear_pair` (beta) | `center_distance_mm`, `contact_ratio` |
+| What is the compression spring rate? | `calc.spring` | `rate_n_per_mm`, `solid_length_mm` |
+| How much material should I include in a bend? | `calc.bend_allowance` | `allowance_mm`, `deduction_mm` |
+| How much does this dimension grow as it heats? | `calc.thermal_expansion` | `delta_mm` |
+| How can I evaluate a formula or compare an answer with a limit? | `calc.expr` | `value` |
+
+For CLI use, start with `cadforai describe calc.beam`. For MCP, call `cad_call` with the operation name in
+`op` and the input object in `params`. This example returns a 2 mm tip displacement and a 6 MPa bending stress.
+
+```json
+{
+  "op": "calc.beam",
+  "params": {
+    "case": "cantilever_end",
+    "length_mm": "10 cm",
+    "load_n": 10,
+    "e_mpa": "2 GPa",
+    "section": {"shape": "rect", "dims": {"b_mm": 10, "h_mm": 10}}
+  }
+}
+```
+
+Check `ok` before using `data`. If a `verdict` exists, examine it separately. The bolt and snap calculators
+can run successfully and still flag a failure against a limit. Read `warn` for assumptions that merit review.
+Stated numerical accuracy applies to arithmetic within the model. Actual performance depends on material
+data, geometry, processing and boundary conditions. These results cannot certify a part for service.
+
+## Beam dimensions and units
+
+Use positive dimensions in millimetres or unit strings such as `"1 in"`. Loads use newtons, moduli and stresses
+use MPa, torques use N mm and line loads use N/mm. For each profile-aware tool either supply the relevant
+constant or set `material` to an explicit profile such as `"material:steel_generic"`. Otherwise the configured
+material may be used. Tell the human which properties, units and load cases you assumed.
+
+The example below varies only height. Halving it reduces the second moment eightfold. Use the full
+precision Python result inside a calculation. Displayed JSON fields may be rounded.
+
+```python
+from math import isclose
+
+from cad_for_ai import call
+
+for height, expected in [(10, 2), (5, 16)]:
+    dims = {"b_mm": 10, "h_mm": height}
+    section = call("calc.section", shape="rect", dims=dims).unwrap().data
+    beam = call(
+        "calc.beam",
+        case="cantilever_end",
+        length_mm=100,
+        load_n=10,
+        e_mpa=2000,
+        i_mm4=section["ixx_mm4"],
+        c_mm=height / 2,
+    ).unwrap()
+    assert isclose(beam.data["max_deflection_mm"], expected)
+    print(height, beam.data["max_stress_mpa"])
+```
+
+The 16 mm result warrants a large-deflection analysis. The calculator assumes a prismatic, linearly elastic
+Euler–Bernoulli beam. Its results are magnitudes. Use `load_n` for `cantilever_end`, `simple_center` and
+`fixed_center`. Use `w_n_per_mm` across the full span for `cantilever_udl`, `simple_udl` and `fixed_udl`.
+The two fixed cases clamp both ends. The cantilever end slope is taken at the free tip.
+
+### Cross sections
+
+| `shape` | Required `dims` keys |
+| --- | --- |
+| `rect` | `b_mm` (width), `h_mm` (height) |
+| `circle` | `d_mm` (diameter) |
+| `tube` | `od_mm` and either `id_mm` or `t_mm` |
+| `rect_tube` | `b_mm`, `h_mm`, `t_mm` |
+| `i`, `channel`, `angle` | `b_mm`, `h_mm` and either `t_mm` or both `tw_mm` (web), `tf_mm` (flange) |
+
+Dimensions are overall dimensions. `centroid_mm` is measured from the lower left of the bounding rectangle.
+The channel opens right. Angle legs extend right and up. Axes pass through the centroid with x horizontal.
+`zx_mm3` and `zy_mm3` use the farther extreme fiber. The beam's `section` option loads about x. For an
+unsymmetric angle, determine the principal axis and supply `i_mm4` and `c_mm` only for bending about that axis.
+
+## Compression, torsion and pressure
+
+```python
+from math import isclose
+
+from cad_for_ai import call
+
+bar = call("calc.section", shape="circle", dims={"d_mm": 20}).unwrap().data
+column = call(
+    "calc.column",
+    length_mm=1000,
+    i_mm4=bar["ixx_mm4"],
+    area_mm2=bar["area_mm2"],
+    material="material:steel_generic",
+).unwrap()
+assert isclose(column.data["critical_load_n"], 16278.3, abs_tol=0.1)
+shaft = call(
+    "calc.torsion",
+    shape="circle",
+    dims={"d_mm": 10},
+    torque_nmm="10 N*m",
+    g_mpa=79300,
+    length_mm=100,
+).unwrap()
+assert isclose(shaft.data["twist_deg"], 0.736, abs_tol=0.001)
+plate = call("calc.plate", case="ss_rect_uniform", a_mm=100, b_mm=100, t_mm=2, pressure_mpa=0.01, e_mpa=70000).unwrap()
+assert isclose(plate.data["max_deflection_mm"], 0.0793, abs_tol=0.00005)
+```
+
+- **Column.** Supply the least second moment for an ideal straight column under concentric compression.
+  Effective length is `k_factor * length_mm`. The default factor 1 assumes pinned ends.
+  [Johnson–Euler theory](https://engineeringlibrary.org/reference/simple-column-analysis-air-force-stress-manual)
+  switches to the Johnson parabola below the transition slenderness when yield stress is known.
+  `johnson_load_n` is null outside that range or without yield data.
+- **Torsion.** The sign of torque determines twist direction. For `circle` and `tube`, the torsion constant
+  equals the polar area moment. For `rect`, `calc.torsion.j_mm4` uses the
+  [Saint-Venant series](https://un.uobasrah.edu.iq/lectures/14513.pdf#page=26) for unrestricted warping.
+  `calc.section.j_mm4` always returns the polar moment, Ixx + Iyy.
+- **Plate.** For rectangles pass both sides, in either order. For circles set `a_mm` to the **radius** and
+  omit `b_mm`. Choose `ss_rect_uniform`, `fixed_rect_uniform`, `ss_circ_uniform` or `fixed_circ_uniform`.
+  [Roark rectangular coefficients](https://universitynanosat.org/downloads/resources/nanosatellite-program-expert-area-telecons/17%20UNP%20EAT%20Structural%20Design%20Analysis.pdf#page=85)
+  at Poisson ratio 0.3 are interpolated in long-to-short aspect ratio, with inverse aspect used towards the
+  strip limit. Deflection scales with flexural rigidity. The simply supported stress includes the Poisson
+  correction from the transverse curvature. Circular cases use the
+  [thin plate equations](https://solidmechanics.org/Text/Chapter10_7/Chapter10_7.php).
+  Avoid applying these estimates to thick plates or large displacements.
+
+## Joints, fits and torque
+
+```python
+from math import isclose
+
+from cad_for_ai import call
+
+snap = call("calc.snap_fit", length_mm=10, thickness_mm=1, width_mm=5, e_mpa=2000, strain_limit_pct=2).unwrap()
+assert isclose(snap.data["allowed_deflection_mm"], 1.34)
+assert snap.data["separation_force_n"] is None
+bolt = call("calc.bolt", size="M6", grade="8.8", torque_nmm="10 N*m", k_factor=0.2).unwrap()
+assert isclose(bolt.data["preload_n"], 8333.33, abs_tol=0.01)
+joint = call(
+    "calc.press_fit",
+    shaft_d_mm=20,
+    hub_od_mm=40,
+    interference_mm=0.02,
+    length_mm=10,
+    e_shaft_mpa=210000,
+    e_hub_mpa=210000,
+).unwrap()
+assert isclose(joint.data["pressure_mpa"], 78.75)
+```
+
+- **Snap fit.** `strain_limit_pct=2` means 2%. The default deflection consumes the full strain allowance.
+  Pass the actual `deflection_mm` to evaluate a design. The
+  [rectangular cantilever model](https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf#page=9)
+  uses a 0.67 deflection factor and secant modulus. A null sliding force means the ramp is self-locking in
+  this friction model. The default 90° release ramp locks. A locked entry or excessive strain fails a check.
+- **Bolt.** Pass exactly one of `torque_nmm` or `preload_n`. Supply the nut factor for the actual finish and
+  lubrication. The 0.2 default is illustrative. `load_n` is additional axial tension assigned to this bolt.
+  The proof check uses the sum of preload and this tension, the ISO metric tensile area and the selected
+  property class. Stainless grades use 0.2% proof stress. The calculation excludes fatigue, joint stiffness,
+  shear and torque scatter. See [standard parts](standard-parts-and-fits.md) for sizing and table data.
+- **Press fit.** Use **diametral** interference. `shaft_id_mm=0` means solid. The
+  [Lamé fit model](https://www.faculty.fairfield.edu/wdornfeld/ME311/MEEG3311MachineDesignNotes08.pdf#page=11)
+  assumes smooth, open-ended, elastic cylinders with uniform contact. Check stresses against actual yield
+  data. Holding force and torque are separate friction limits, each with the other load absent.
+
+## Gears and springs
+
+```python
+from math import isclose
+
+from cad_for_ai import call
+
+pair = call("calc.gear_pair", module_mm=2, teeth_1=20, teeth_2=40, width_mm=10, torque_nmm=1000).unwrap()
+assert pair.data["center_distance_mm"] == 60
+assert isclose(pair.data["contact_ratio"], 1.6352, abs_tol=0.0001)
+spring = call("calc.spring", wire_d_mm=1, mean_d_mm=10, active_coils=10, free_length_mm=20, g_mpa=79300).unwrap()
+assert isclose(spring.data["rate_n_per_mm"], 0.99125)
+```
+
+The external spur pair uses unshifted full-depth teeth. `ratio` is the driven tooth count divided by the driver
+tooth count. An external pair with gear one as the driver uses `-1 / ratio` for the
+[assembly coupling](assemblies-and-calculators.md). Contact ratio follows the
+[path of contact divided by base pitch](https://ntrs.nasa.gov/api/citations/19830011874/downloads/19830011874.pdf#page=9).
+For a torque applied to gear one, the larger nominal root stress comes from the smaller tooth count, using
+[20° Lewis factors](https://rbb.union.edu/courses/MER419/content/data/Lectures/MER419%20L20%20Spur%20Gear%20Fatigue.pdf#page=2)
+interpolated by tooth count up to 400, then by inverse count to the rack value. This estimate needs 12 or more
+teeth per gear and omits dynamic loading, fatigue and stress concentrations.
+
+For compression springs, enter the wire centerline diameter and active turns. The
+[end treatment](https://eis.hu.edu.jo/ACUploads/10526/CH%2010.pdf#page=3) determines the ideal solid height.
+Add 2 to the active turns for `closed_ground`, 3 for `closed` or 1 for `open`, then multiply by wire diameter.
+`stress_at_solid_mpa` is the Wahl-corrected shear at coil bind. Verify the stress and operating travel separately.
+If a material lacks a shear modulus, the calculator uses E / (2 (1 + ν)) for an isotropic material.
+
+## Bends, temperature and formulas
+
+```python
+from math import isclose
+
+from cad_for_ai import call
+
+fold = call("calc.bend_allowance", thickness_mm=1, radius_mm=1, k_factor=0.33, angle_deg=90).unwrap()
+assert isclose(fold.data["allowance_mm"], 2.0892, abs_tol=0.0001)
+thermal = call("calc.thermal_expansion", length_mm=100, delta_c=50, alpha_per_c=23.1e-6).unwrap()
+assert isclose(thermal.data["delta_mm"], 0.1155)
+fits = call("calc.expr", expr="vars.growth < 0.2mm", vars={"growth": thermal.data["delta_mm"]}).unwrap()
+assert fits.data["value"] is True
+```
+
+- A bend uses the inside radius, rotation **from flat** and a K-factor between 0 and 1. Add the allowance to
+  the two tangent lengths or subtract the deduction from the sum of outside leg dimensions. Use one method.
+- Thermal growth is signed, unrestrained and linear. `delta_c` is a temperature **change**, so `"90 F"`
+  represents a 50°C increase. Use a coefficient appropriate for the temperature range.
+- `calc.expr` runs the same bounded language as pipeline conditions. Use numbers, lists, arithmetic,
+  comparisons and functions such as `within`, `sqrt`, `sum`, `sin` and `radians`. Literals like `1in`,
+  `1.5kN` and `20MPa` convert to internal units. The evaluator does no dimensional analysis. Use explicit
+  conversions for angles in trigonometric functions. Variable values come from the supplied JSON object.
+  The language rejects arbitrary calls, comprehensions and private attributes with `E_EXPR_INVALID`.
