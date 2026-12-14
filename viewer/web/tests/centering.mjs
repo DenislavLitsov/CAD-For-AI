@@ -102,5 +102,17 @@ export async function assertCentered(page, canvas, button) {
     await page.mouse.up({ button: "right" });
     await cell(right).click();
     await check("repeat right after pan");
+    if (projection === "orthographic") {
+      await page.setViewportSize({ width: 1000, height: 700 });
+      await button("Close inspector").click();
+      await cell([1, -1, 0]).click();
+      await settled([1, -1, 0]);
+      await cell([0, -1, 0]).click();
+      await settled([0, -1, 0]);
+      await check("front before showing inspector");
+      await button("Inspector").click();
+      await check("front after showing inspector");
+      await page.setViewportSize({ width: 1280, height: 780 });
+    }
   }
 }

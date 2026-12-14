@@ -120,6 +120,7 @@ export class ViewCube {
     this.triad.setAttribute("aria-hidden", "true");
     this.el.appendChild(this.triad);
     bindCubePointer(this.el, (dx, dy) => {
+      engine.manualOrbit?.();
       engine.ctl.rotate(-dx * 0.012, -dy * 0.012, false);
       engine.invalidate();
     });

@@ -70,6 +70,7 @@ export class Stage {
   private hovered?: string;
   private pendingHover?: PointerEvent;
   private projected = new Float64Array(0);
+  private snapped?: Vec;
   private marker = new T.Group();
   private sectionLoops = new T.Group();
   private ghost = new T.Group();
@@ -105,6 +106,7 @@ export class Stage {
     this.ctl.mouseButtons.middle = CameraControls.ACTION.TRUCK;
     this.ctl.mouseButtons.right = CameraControls.ACTION.TRUCK;
     this.ctl.addEventListener("controlstart", () => this.hover());
+    this.ctl.addEventListener("control", () => this.manualOrbit());
     host.replaceChildren();
     new ViewCube(host, this, (dir: string | Vec) => {
       canvas.focus({ preventScroll: true });
@@ -140,6 +142,7 @@ export class Stage {
       const key: Record<string, string> = { "0": "iso", "1": "front", "3": "right", "7": "top" };
       if (key[e.key]) this.view(key[e.key]);
       if (e.key.startsWith("Arrow")) {
+        this.manualOrbit();
         const a = ((e.shiftKey ? 90 : e.altKey ? 5 : 15) * Math.PI) / 180;
         e.preventDefault();
         void this.ctl.rotate(
@@ -160,6 +163,9 @@ export class Stage {
   }
   invalidate() {
     this.dirty = true;
+  }
+  manualOrbit() {
+    this.snapped = undefined;
   }
   animate = (t: number) => {
     const moving = this.ctl.update(Math.min(0.1, (t - this.last) / 1000));
@@ -187,6 +193,7 @@ export class Stage {
     this.ortho.bottom = -50;
     this.perspective.updateProjectionMatrix();
     this.ortho.updateProjectionMatrix();
+    if (this.snapped && this.pieces.length) this.view(this.snapped, false);
     this.invalidate();
   }
   async load(index: Index, glb: ArrayBuffer, keepView = false) {
@@ -283,6 +290,16 @@ export class Stage {
     this.recolor();
     this.style(this.flags);
     if (!keepView) this.view("iso", false);
+    else if (this.snapped) this.view(this.snapped, false);
+    else {
+      // Keep a deliberate zoom unless the replacement geometry is completely off screen.
+      this.camera.updateMatrixWorld();
+      const projection = new T.Matrix4().multiplyMatrices(
+        this.camera.projectionMatrix,
+        this.camera.matrixWorldInverse,
+      );
+      if (!new T.Frustum().setFromProjectionMatrix(projection).intersectsBox(this.bounds)) this.view("fit", false);
+    }
   }
   place(pose: Pose, explode: number, hidden: Set<string>) {
     const { placed } = solvePose(this.home, this.joints, pose);
@@ -509,6 +526,7 @@ export class Stage {
     void this.ctl.setLookAt(...eye.toArray(), ...at.toArray(), false);
     // Both cameras share a controls instance. Perspective fits assume unit lens zoom.
     void this.ctl.zoomTo(toOrtho ? this.ortho.zoom : 1, false);
+    if (this.snapped) this.view(this.snapped, false);
     this.invalidate();
     return toOrtho;
   }
@@ -519,6 +537,7 @@ export class Stage {
         ? this.camera.position.clone().sub(this.ctl.getTarget(new V()))
         : new V(...(typeof name === "string" ? directions[name] : name));
     dir.normalize();
+    this.snapped = dir.toArray();
     const right = new V().crossVectors(z, dir).normalize(),
       up = new V().crossVectors(dir, right);
     const box = new T.Box3();
