@@ -146,6 +146,30 @@ def test_sharp_joint_within_the_join_tolerance_is_no_crossing() -> None:
     assert self_intersections([v2, w2]) == [approx((0.0, 0.0), abs=1e-12)]
 
 
+def test_closed_polyline_keeps_a_narrow_tip() -> None:
+    """The closing side passes within JOIN_MM of (0, 0) without touching it. The tip contributes d/2 mm2."""
+    d = 3.2689067878772855e-6
+    for sign in (-1, 1):
+        points = [[0, -1], [0, 0], [sign, 0], [-sign * d, 3]]
+        for ring in (points, points[::-1]):
+            ents = normalise_entities([{"type": "polyline", "pts": ring, "closed": True}])
+            summary = summarise(ents)
+            assert summary.area_mm2 == approx((3 + d) / 2, rel=1e-12)
+            assert summary.perimeter_mm == approx(2 + math.hypot(1 + d, 3) + math.hypot(d, 4), rel=1e-12)
+            assert summary.loops == 1 and summary.open_ends == 0
+            assert summary.graph.crossings == self_intersections(entity_prims(ents[0])) == []
+
+
+def test_closed_polyline_keeps_distinct_corners_of_a_short_side() -> None:
+    """Two vertices of an explicit ring separated by less than JOIN_MM are not a branch point."""
+    points = [[0, 0], [10, 0], [10, 1], [9.9999998, 1.0000003], [0, 1]]
+    ents = normalise_entities([{"type": "polyline", "pts": points, "closed": True}])
+    summary = summarise(ents)
+    assert summary.graph.branch_points == []
+    assert len(summary.regions[0].outer) == 5
+    assert summary.area_mm2 == approx(10 + 5 * 3e-7, rel=1e-12)
+
+
 def test_end_on_a_side_is_the_lines_only_meeting() -> None:
     """A closed polygon whose corner (0, 0) lies 6e-8 mm off another side (from (1, 0) to (-1, 1.19e-7): within
     JOIN_MM, so a touch) while its next side leaves that corner at slope 1/17 (computed crossing 1.0e-6 mm further

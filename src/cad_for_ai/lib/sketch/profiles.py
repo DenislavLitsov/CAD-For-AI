@@ -2,7 +2,8 @@
 exact areas, and the 2D region operations of the sketch and draw ops: offsets, fillets, booleans and hatching, plus
 the analysis behind sketch.info (open ends, branch points, self-intersections, narrowest wall or gap).
 
-Loops: entity end points closer than JOIN_MM are one vertex. Pieces are noded first: a piece lying on top of
+Loops: a single simple closed polyline already defines its vertices exactly. Otherwise entity end points closer
+than JOIN_MM are one vertex. Pieces are noded first: a piece lying on top of
 another is kept once (duplicated DXF entities), and pieces are split where they cross, touch or overlap (those
 points are reported as self-intersections). The half-edges leaving each vertex are sorted by tangent angle (then
 curvature), and each face of the planar graph is traced by turning to the next edge clockwise from the twin, which
@@ -362,9 +363,27 @@ def _split(p: Prim, cuts: Sequence[tuple[float, float]]) -> list[Prim]:
     return out
 
 
+def _simple_ring(prims: Sequence[Prim]) -> bool:
+    """A single entity whose ordered segments already form a simple closed polygon.
+
+    Snapping a corner to a nearby side of the same ring can turn a narrow tip into a doubled edge. Check the
+    topology before applying any join tolerance. Crossings, overlaps and assemblies of separate edges still need
+    the general noding and face walk.
+    """
+    if len(prims) < 3 or any(
+        p.kind != "line" or p.src != prims[0].src or p.a != prims[i - 1].b for i, p in enumerate(prims)
+    ):
+        return False
+    from shapely.geometry import Polygon
+
+    return bool(Polygon([p.a for p in prims]).is_valid)
+
+
 def node(prims: Sequence[Prim]) -> tuple[list[Prim], list[tuple[float, float]]]:
     """(the pieces split wherever they cross, touch or overlap one another, with repeats removed; the points where
     that happens, overlaps once at their middle). Pieces that meet only at shared ends are returned unchanged."""
+    if _simple_ring(prims):
+        return list(prims), []
     pieces, _masks, found = _node_masked(prims, None)
     return pieces, found
 
@@ -678,7 +697,10 @@ def _ray_crossings(point: tuple[float, float], pieces: Iterable[Prim]) -> int:
 
 def build_graph(prims: Sequence[Prim], tol: float = JOIN_MM) -> Graph:
     """The noded planar graph of the pieces with its faces, filled regions (even-odd) and the outline analysis."""
-    pieces, crossings = node(prims)
+    if _simple_ring(prims):
+        outer = list(prims) if loop_area(prims) > 0 else reverse_loop(prims)
+        return Graph(loops=[outer], open_ends=[], branch_points=[], dangling=[], regions=[Region(outer, [])])
+    pieces, _masks, crossings = _node_masked(prims, None)
     base = dedupe(prims)
     faces = _Faces(pieces, tol)
     ends: dict[int, int] = {}
