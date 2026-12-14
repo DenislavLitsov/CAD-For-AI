@@ -55,7 +55,7 @@ def size_row(ctx: Ctx, table: str, size: str, *, param: str = "size") -> dict[st
         raise CadError(
             "E_PARAM_RANGE",
             f"{table} has no row for {size!r}",
-            "use a supported metric size such as M6",
+            "choose a listed bearing designation, e.g. 608" if param == "designation" else "choose a listed size",
             param=param,
             allowed=exc.allowed,
             did_you_mean=exc.did_you_mean,

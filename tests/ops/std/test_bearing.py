@@ -29,3 +29,4 @@ def test_unknown_bearing() -> None:
     with pytest.raises(CadError) as err:
         call("std.bearing", designation="unknown", kernel="mesh")
     assert err.value.code == "E_PARAM_RANGE" and "608" in err.value.allowed
+    assert err.value.param == "designation" and "608" in err.value.fix
