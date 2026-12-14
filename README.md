@@ -21,6 +21,25 @@ you need no account or subscription from us.
 The tools are built so that an AI uses them right the first time: clear names and units, errors that say what to
 change, and results as numbers with their accuracy. How well a design goes still depends on the AI you bring.
 
+## Built to save tokens and time
+
+An AI pays for every token it reads and every step it takes. So the toolkit does the heavy work on your computer and
+hands back short, exact answers:
+
+- **Numbers, not pictures.** Every answer is a small JSON report: the verdict and a summary first, then metrics with
+  their units, and problems that point at named faces. A summary answer is at most about 60 tokens and a normal one
+  at most about 600, far less than a screenshot. Pictures come last, after a 250-token text view.
+- **Your computer runs the loops.** A parameter sweep (`design.sweep`), a search for the best or the limiting value
+  (`design.search`), a whole design pipeline (`design.run`) and a full manufacturing report (`report.card`) are each
+  one call. A new slice is compared with the last one automatically. The AI gets the answer, not a hundred steps.
+- **Fewer wasted turns.** Errors stay under about 120 tokens and say what to change, often with a ready-made retry.
+  Results are cached, so asking again is instant, and a warm server avoids start-up time.
+- **Exact, so nothing is guessed.** Volumes, clearances, wall thickness and fits come from the geometry kernels with
+  their stated accuracy. The AI does not estimate from an image or write and debug its own geometry code.
+
+Measured savings (tokens, steps and correct answers per task, compared with an AI that writes its own scripts) will
+be published with the first release.
+
 ## What exists today
 
 - The core: one registry of ops, served to Python, the `cadforai` command line, pipelines and an MCP server.
