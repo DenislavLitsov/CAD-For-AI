@@ -13,6 +13,8 @@
 - Added offline agent guidance and optional project instructions through `cadforai docs` and `cadforai init`.
 - Added the local `cadforai view` service, offline WebGL interface and desktop launcher for real CAD files.
   The viewer measures faces and sections on source geometry, compares revisions and replays assembly poses.
+- Added browser project creation and switching, local recent projects with thumbnails, theme and shortcut
+  preferences, and viewport PNG export. Switching invalidates old tabs and unused links on the same service.
 - Added `viewer.selection` and `viewer.notes` for signed local handoffs, including a version and pose.
 - Added project following for local AI clients, per-request execution restrictions and `cadforai connect`
   to generate settings without changing client applications.

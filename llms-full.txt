@@ -95,6 +95,14 @@ Check the selected version, signature, pose and age before changing geometry. Fo
 [workspace guide](domains/viewer-follow.md) to stay in the intended project. Use
 [the assembly recipe](recipes/gearbox_motion.md) for an executable workflow and the [benchmark](benchmark.md) for reproducible task costs.
 
+If a person switches projects, recheck the workspace before making a change. With MCP, call
+`cad_show` using `{"ref":"ws","path":"root"}`, compare the root with the folder in
+[Projects](viewer.md#choose-a-project-in-the-browser), then read the current selection and
+revision. Ask the person to resolve any mismatch. Names such as `plate@v1` are local to a project.
+Use **Details → Save PNG** for a visual handoff when requested. For a numerical handoff, attach the
+operation, inputs, reported units, method and model version. Keep private folders, recent project
+lists, thumbnails and access links out of prompts and public reports.
+
 Launch `cadforai serve mcp` using the executable from the environment with the MCP extra installed.
 Set `CADFORAI_WORKSPACE` to the absolute project directory in the server environment. Read
 `cadforai://docs/index` for topics and `cadforai://ops/measure.mass` for the schema. The CLI equivalents
@@ -464,6 +472,53 @@ Do not paste links into issue trackers, AI prompts or logs. Press Enter in an in
 terminal to obtain a new link. The launcher record contains `url`, `port`, `pid`, `protocol` and
 `engine`. In lifeline mode the service exits when its caller closes stdin.
 
+## Choose a project in the browser
+
+Start with `cadforai view .` inside an ordinary project. Select **Projects** in the header.
+On a narrow screen, look for the folder icon beside the project panel button. The current
+folder appears at the top of the dialog. Hover over a shortened path to read its full value.
+
+| What the person wants | Control | Effect on files |
+| --- | --- | --- |
+| Start a design | **New project**, type one folder name, **Create project** | Creates a fresh directory with a minimal `cadforai.json` marker. Existing names are refused. |
+| Review another design | **Open folder**, paste an absolute local path, **Open project** | Switches the current viewer to the existing folder. Use the actual directory path without redirects. |
+| Inspect a file from elsewhere | **Open file** | Opens a temporary preview in the current project. **Save to project** is a separate action. |
+| Explore a working assembly | **Try the sample project** | Creates a separate Gearbox project. An existing Gearbox is preserved and the new name gets a number. |
+| Return to an earlier project | Open its card in **Recent projects** | Verifies that the same directory still exists at the saved path before opening it. |
+
+New projects live under `~/CAD_For_AI` by default. Launch with
+`cadforai view . --projects-dir "CAD examples"` to choose another parent for projects
+created from the dialog. The marker contains `{"cadforai": 1}`. This lets an AI or terminal
+started inside an empty project find the correct root even inside another workspace.
+
+The browser stores up to 20 recently opened project folders locally for the current OS user.
+Pin a card to keep it near the top. The oldest unpinned entry is discarded first. A card may
+show a 320 × 200 image of a project model. Temporary uploads and standalone file previews are
+excluded. **Remove** forgets a card and its cached preview. **Clear recents** asks for confirmation
+and clears even pinned cards. Both actions leave model files, saved versions and notes intact.
+Reopening a folder adds it to the list again. If a folder moved or was replaced, use **Open folder**
+and check the new path before continuing.
+
+Choose **System**, **Light** or **Dark** under **Theme**. Turn off **Single-key shortcuts** to
+disable letter and number commands while keeping Escape and arrow navigation available.
+Preferences persist for this local user across projects. The desktop launcher opens projects
+in their own windows through its native File menu. A standalone `cadforai view part.stl` window
+stays isolated. Neither exposes the browser's recent-project list.
+
+### What a switch means to an AI
+
+One browser service has one active project. After a successful switch, the switching tab reloads
+with a new session. Other tabs on the same service disconnect. Unused startup links expire.
+Obtain a new link before opening another tab. To keep two projects live at once, run separate
+viewer processes. Save or copy unfinished note text before leaving a project.
+
+A following AI client can change folders on its next request. If it has been working recently
+elsewhere, check the AI panel and confirm any move deliberately. A client pinned to a workspace
+keeps that pin. The [workspace guide](domains/viewer-follow.md) explains the precedence rules.
+Before saving a change, call `cad_show` with `{"ref":"ws","path":"root"}` and compare the result
+to the folder the person chose. Read `viewer.selection` and `viewer.notes` again in that folder.
+Two distinct projects can both contain a model called `plate@v1`.
+
 ## Try a complete project
 
 Use `cadforai view --sample` to try the workflow without supplying a file. The command creates
@@ -555,11 +610,19 @@ and geometric fingerprints can be ambiguous after a topology change.
 | Parts | Click part names in the project panel to hide or show them. Explode separates instances for inspection without saving a new pose. |
 | Reports | Open **Checks** and select a result for the displayed revision. Use **Show this pose** when the result recorded a joint position. |
 | Notes | Press **P**, pick a face, enter the request and choose **Save note**. Reopen **Notes** to read an answer or mark a request done. |
+| Export an image | In **Details**, choose **Copy image** or **Save PNG**. The download is named `cad-view.png`. |
 
 Switch panels with the header buttons on small screens. Escape clears the tool. A missing property
 means it isn't available for this pick. Display triangles may be simplified. A point measurement,
 an animated movement and a picture of two parts do not establish clearance or manufacturability.
 Run `asm.interference` or `asm.sweep` and review the reported assumptions and samples.
+
+An exported PNG contains the rendered viewport at device resolution, including its camera,
+visibility, background and visible geometry. The viewer omits the surrounding HTML such as
+folder paths, sidebars, notes and the orientation cube. If clipboard access is unavailable,
+use **Save PNG**. Review the image before sharing. A visible part can itself be confidential.
+For an AI that needs dimensions, provide the workspace, version, pose and a measurement from
+the original geometry. A screenshot alone cannot establish scale or tolerance.
 
 ### Measure on the original model
 
@@ -655,6 +718,12 @@ the feature. A model in the workspace uses its saved name and version instead.
 | Request | Purpose |
 | --- | --- |
 | `GET hello`, `GET state` | Check protocol 1 and read model versions, session state, files, reports and selection revisions. |
+| `GET recent` | When `state.projectsEnabled` is true, read `projectsDir`, local `prefs` and `items`. Each item carries `id`, `name`, `path`, `available`, `pinned`, Unix `time` in seconds and a nullable PNG `thumbnail`. Keep these values private. |
+| `POST recent` | Pin with `{"id":"ID","pinned":true}`, unpin with `false`, remove with `{"remove":"ID"}`, or clear with `{"remove":"all"}`. Use a returned ID. |
+| `GET prefs`, `PUT prefs` | Read display preferences. When project controls are enabled, write one or both fields in `{"theme":"system","shortcuts":true}`. Theme also accepts `light` and `dark`. |
+| `PUT thumbnail` | For the active browser project, supply `image` as a PNG data URL, 320 × 200, at most 256 KiB of decoded PNG bytes. |
+| `POST project` | Use exactly one of `{"new":"Desk hook"}`, `{"path":"/absolute/local/folder"}`, `{"recent":"ID"}` or `{"newSample":true}`. A successful switch returns a replacement session `secret`. Discard prior state, links, event cursor and blob URLs. A busy response means the previous request must finish first. |
+| `POST project` with `{"sample":true}` | Create the sample **in the current empty project**. This returns a model reference and keeps the existing session. |
 | `GET history?model=foot` | Obtain the version list and parent links. A given geometry hash can appear more than once. |
 | `GET events` | Subscribe to local changes. Reconnect with the last event ID, then refresh state after a reset. |
 | `POST view` | Send a saved target with `model` and `v`, or a `file` returned by the service. Read the indicated GLB and index with the same session. Match the hash and quality before rendering. |

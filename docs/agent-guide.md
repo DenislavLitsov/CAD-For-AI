@@ -85,6 +85,14 @@ Check the selected version, signature, pose and age before changing geometry. Fo
 [workspace guide](domains/viewer-follow.md) to stay in the intended project. Use
 [the assembly recipe](recipes/gearbox_motion.md) for an executable workflow and the [benchmark](benchmark.md) for reproducible task costs.
 
+If a person switches projects, recheck the workspace before making a change. With MCP, call
+`cad_show` using `{"ref":"ws","path":"root"}`, compare the root with the folder in
+[Projects](viewer.md#choose-a-project-in-the-browser), then read the current selection and
+revision. Ask the person to resolve any mismatch. Names such as `plate@v1` are local to a project.
+Use **Details → Save PNG** for a visual handoff when requested. For a numerical handoff, attach the
+operation, inputs, reported units, method and model version. Keep private folders, recent project
+lists, thumbnails and access links out of prompts and public reports.
+
 Launch `cadforai serve mcp` using the executable from the environment with the MCP extra installed.
 Set `CADFORAI_WORKSPACE` to the absolute project directory in the server environment. Read
 `cadforai://docs/index` for topics and `cadforai://ops/measure.mass` for the schema. The CLI equivalents
