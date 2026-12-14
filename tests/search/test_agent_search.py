@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from cad_for_ai.core.registry import MANIFEST_VERSION, Registry, active
+from cad_for_ai.core.registry import MANIFEST_VERSION, Registry
 
 CLI = Path(sysconfig.get_path("scripts")) / ("cadforai.exe" if os.name == "nt" else "cadforai")
 
@@ -64,8 +64,10 @@ TASKS = (
 )
 
 
-def test_user_phrases_and_false_matches():
-    reg = active()
+def test_user_phrases_and_false_matches(tmp_path):
+    # Other suites register deliberately broken operations during collection.
+    # Compare the built-in catalog here and exercise plugin search separately below.
+    reg = Registry(plugins=False, cache_dir=tmp_path)
     misses = {}
     for query, expected in TASKS:
         found = [e.name for e in reg.find(query, limit=3)]
