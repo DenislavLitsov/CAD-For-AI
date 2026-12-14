@@ -78,6 +78,26 @@ def test_json_params_merge_and_option_names_move_to_options(tmp_path: Path, monk
         p.parse_args(["--detail", "huge"])
 
 
+@pytest.mark.parametrize("spelling", ["608", "008", "8.80", "1e3", "-0"])
+def test_numeric_identifiers_keep_spelling(reg: Registry, capfd: pytest.CaptureFixture[str], spelling: str) -> None:
+    code, out = _run(capfd, "x.clitest.echo", f"label={spelling}", "value_mm=3.25", "cache=false")
+    assert code == 0, out
+    assert json.loads(out)["data"] == {"label": spelling, "length_mm": 3.25}
+
+
+def test_typed_inputs_remain_typed(reg: Registry, capfd: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+    src = tmp_path / "input.json"
+    src.write_text('{"label": 608, "value_mm": 1.5}', encoding="utf-8")
+    for words in (["--json", str(src)], ["label=true"]):
+        code, out = _run(capfd, "x.clitest.echo", *words)
+        assert code == 2 and json.loads(out)["error"]["code"] == "E_PARAM_TYPE"
+    code, out = _run(capfd, "x.clitest.echo", "--json", str(src), "label=8.80")
+    assert code == 0 and json.loads(out)["data"] == {"label": "8.80", "length_mm": 1.5}
+    code, out = _run(capfd, "call", "x.clitest.echo,x.clitest.verdict", "x.clitest.echo.label=6200", "value=0")
+    first, second = json.loads(out)
+    assert code == 0 and first["data"]["label"] == "6200" and second["data"]["value"] == 0
+
+
 def test_commands_are_discovered_by_listing_modules() -> None:
     found = commands.load_all()
     assert set(CORE) <= set(found)

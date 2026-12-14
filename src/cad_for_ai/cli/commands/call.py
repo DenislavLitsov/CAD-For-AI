@@ -29,7 +29,7 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     from cad_for_ai.cli.args import add_call_flags
 
     p.add_argument("ops", metavar="OP[,OP2,...]", help="op name, or several separated by commas")
-    p.add_argument("params", metavar="k=v", nargs="*", help="parameters (JSON values when they parse)")
+    p.add_argument("params", metavar="k=v", nargs="*", help="parameters (JSON values, numeric identifiers stay text)")
     add_call_flags(p)
 
 
@@ -78,20 +78,57 @@ def _fix_unknown(env: Envelope, op: str) -> Envelope:
     return error_envelope(op, err) if err is not None else env
 
 
+def _call_pairs(
+    names: Sequence[str], params: dict[str, Any], words: Sequence[str], multi: bool
+) -> list[tuple[str, dict[str, Any]]]:
+    """Keep the original spelling of a numeric k=v when the receiving parameter accepts only text or null.
+
+    Split the source keys first. Two ops sharing a key can declare different types. Explicit JSON input,
+    boolean values, and parameters that accept numbers always retain their parsed types.
+    """
+    from cad_for_ai.core.errors import CadError
+    from cad_for_ai.core.execute import split_multicall
+    from cad_for_ai.core.registry import active
+
+    numeric = {}
+    for word in words:
+        key, _, raw = word.partition("=")
+        if type(params.get(key.strip())) in (int, float):
+            numeric[key.strip()] = raw.strip()
+    sources = {key: key for key in params}
+    pairs = split_multicall(names, sources) if multi else [(names[0], sources)]
+    result = []
+    for op, keys in pairs:
+        values = {key: params[source] for key, source in keys.items()}
+        if any(source in numeric for source in keys.values()):
+            try:
+                properties = active().get(op).params_schema.get("properties", {})
+            except CadError:
+                # Let normal execution report unknown ops and broken plugins.
+                properties = {}
+            for key, source in keys.items():
+                if source in numeric:
+                    schema = properties.get(key, {})
+                    types = [item.get("type") for item in schema.get("anyOf", [schema])]
+                    if "string" in types and all(t in ("string", "null") for t in types):
+                        values[key] = numeric[source]
+        result.append((op, values))
+    return result
+
+
 def run_ops(names: Sequence[str], words: Sequence[str], args: argparse.Namespace, *, multi: bool) -> int:
     """Run one op (one envelope) or a multi-call (an array of envelopes) and print the result line."""
     from cad_for_ai.cli import prepare
     from cad_for_ai.cli.args import call_options, call_params
     from cad_for_ai.cli.format import dumps_line, error_envelope, exit_code, format_envelope, write_line
     from cad_for_ai.core.errors import CadError
-    from cad_for_ai.core.execute import split_multicall
 
     label = ",".join(names) or "call"
     try:
         params = call_params(args, words)
         opts = call_options(args, params)
         prepare(args)
-        pairs = split_multicall(names, params) if multi else [(names[0], params)]
+        pairs = _call_pairs(names, params, words, multi)
     except CadError as err:
         env = error_envelope(label, err)
         write_line(format_envelope(env, fmt=getattr(args, "format", "json")))

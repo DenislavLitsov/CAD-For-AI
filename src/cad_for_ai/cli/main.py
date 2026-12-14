@@ -117,7 +117,9 @@ def _run(args: list[str]) -> int:
         from cad_for_ai.cli.commands import call
 
         parser = ArgumentParser(prog=f"cadforai {first}", description=f"run op {first}")
-        parser.add_argument("params", metavar="k=v", nargs="*", help="parameters (JSON values when they parse)")
+        parser.add_argument(
+            "params", metavar="k=v", nargs="*", help="parameters (JSON values, numeric identifiers stay text)"
+        )
         add_call_flags(parser)
         ns = _parse(parser, args[1:])
         return call.run_ops([first], list(ns.params or ()), ns, multi=False)

@@ -15,6 +15,21 @@ pytestmark = pytest.mark.integration
 CLI = Path(sysconfig.get_path("scripts")) / ("cadforai.exe" if os.name == "nt" else "cadforai")
 
 
+def test_unquoted_part_codes(ws: Any) -> None:
+    process = subprocess.run(
+        [str(CLI), "call", "std.bearing,std.lookup", "designation=608", "kernel=mesh", "table=bolt_grades", "key=8.8"],
+        cwd=ws.root,
+        capture_output=True,
+        encoding="utf-8",
+        timeout=120,
+        check=False,
+    )
+    assert process.returncode == 0, (process.stdout, process.stderr)
+    bearing, grade = json.loads(process.stdout)
+    assert bearing["data"]["d_mm"] == 8
+    assert grade["data"]["row"]["proof_mpa"] == 580
+
+
 def test_screw_to_stl(ws: Any) -> None:
     def call(op: str, **params: Any) -> dict:
         run = subprocess.run(
