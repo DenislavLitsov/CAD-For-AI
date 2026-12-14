@@ -1,0 +1,126 @@
+{
+  "id": "02_hinge_motion",
+  "title": "Minimum clearance over 0–110° and pose replay",
+  "steps": [
+    {
+      "id": "hinge",
+      "op": "print.pip_hinge",
+      "params": {
+        "feature": "hinge",
+        "origin_mm": [
+          0,
+          0,
+          4
+        ],
+        "knuckles": [
+          {
+            "part": "a",
+            "length_mm": 8
+          },
+          {
+            "part": "b",
+            "length_mm": 8
+          },
+          {
+            "part": "a",
+            "length_mm": 8
+          }
+        ]
+      },
+      "fields": [
+        "models.add_a",
+        "models.add_b",
+        "data.joint",
+        "data.radial_gap_mm"
+      ],
+      "expect": {
+        "data.radial_gap_mm": [
+          0.35,
+          0.001
+        ]
+      }
+    },
+    {
+      "id": "assembly",
+      "op": "asm.create",
+      "params": {
+        "parts": {
+          "a": {
+            "from": "hinge.models.add_a"
+          },
+          "b": {
+            "from": "hinge.models.add_b"
+          }
+        },
+        "joints": [
+          {
+            "from": "hinge.data.joint"
+          }
+        ]
+      },
+      "fields": [
+        "models.out",
+        "data.dof"
+      ],
+      "expect": {
+        "data.dof": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "id": "sweep",
+      "op": "asm.sweep",
+      "params": {
+        "asm": {
+          "from": "assembly.models.out"
+        },
+        "joint": "hinge",
+        "range_deg": [
+          0,
+          110
+        ],
+        "min_gap_mm": 0.3
+      },
+      "fields": [
+        "data.min_gap_mm",
+        "data.at_pose",
+        "verdict"
+      ],
+      "expect": {
+        "data.min_gap_mm": [
+          0.34847,
+          0.00051
+        ],
+        "verdict": "pass"
+      }
+    },
+    {
+      "id": "replay",
+      "op": "asm.interference",
+      "params": {
+        "asm": {
+          "from": "assembly.models.out"
+        },
+        "pose": {
+          "from": "sweep.data.at_pose"
+        }
+      },
+      "fields": [
+        "data.min_gap_mm",
+        "data.max_overlap_mm3"
+      ],
+      "expect": {
+        "data.min_gap_mm": [
+          0.34847,
+          0.00051
+        ],
+        "data.max_overlap_mm3": [
+          0,
+          0
+        ]
+      }
+    }
+  ]
+}

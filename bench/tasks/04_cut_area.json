@@ -1,0 +1,43 @@
+{
+  "id": "04_cut_area",
+  "title": "Kerf-compensated toolpath area",
+  "steps": [
+    {
+      "id": "stock",
+      "op": "check.laser",
+      "params": {
+        "target": "fixture:flat_square"
+      },
+      "fields": [
+        "data.kerf_mm",
+        "verdict"
+      ],
+      "expect": {
+        "data.kerf_mm": [
+          0.2,
+          0
+        ],
+        "verdict": "pass"
+      }
+    },
+    {
+      "id": "offset",
+      "op": "draw.kerf",
+      "params": {
+        "target": "fixture:flat_square",
+        "kerf_mm": {
+          "from": "stock.data.kerf_mm"
+        }
+      },
+      "fields": [
+        "data.area_mm2"
+      ],
+      "expect": {
+        "data.area_mm2": [
+          2520.0314,
+          0.001
+        ]
+      }
+    }
+  ]
+}

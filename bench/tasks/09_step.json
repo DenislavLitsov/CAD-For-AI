@@ -1,0 +1,59 @@
+{
+  "id": "09_step",
+  "title": "STEP round trip of a drilled bracket",
+  "brep": true,
+  "steps": [
+    {
+      "id": "export",
+      "op": "io.write",
+      "params": {
+        "model": "fixture:bracket",
+        "path": "bracket.step",
+        "sidecar": false
+      },
+      "fields": [
+        "data.format"
+      ],
+      "expect": {
+        "data.format": "step"
+      }
+    },
+    {
+      "id": "read",
+      "op": "io.read",
+      "params": {
+        "path": "bracket.step"
+      },
+      "fields": [
+        "data.kind",
+        "models.out"
+      ],
+      "expect": {
+        "data.kind": "brep"
+      }
+    },
+    {
+      "id": "inspect",
+      "op": "measure.summary",
+      "params": {
+        "model": {
+          "from": "read.models.out"
+        }
+      },
+      "fields": [
+        "data.volume_mm3",
+        "data.bodies"
+      ],
+      "expect": {
+        "data.bodies": [
+          1,
+          0
+        ],
+        "data.volume_mm3": [
+          18544.2124,
+          0.01
+        ]
+      }
+    }
+  ]
+}

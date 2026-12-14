@@ -1,0 +1,27 @@
+{
+  "id": "12_card",
+  "title": "Reject an FDM sign-off without evidence",
+  "steps": [
+    {
+      "id": "card",
+      "op": "report.card",
+      "params": {
+        "model": "fixture:cube",
+        "process": "fdm"
+      },
+      "fields": [
+        "data.checks_run",
+        "data.incomplete",
+        "verdict"
+      ],
+      "expect": {
+        "data.checks_run": [
+          4,
+          0
+        ],
+        "data.incomplete.rows.0.1": "slice.run",
+        "verdict": "incomplete"
+      }
+    }
+  ]
+}

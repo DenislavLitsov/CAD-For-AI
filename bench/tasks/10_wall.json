@@ -1,0 +1,62 @@
+{
+  "id": "10_wall",
+  "title": "Search for the thinnest passing wall",
+  "steps": [
+    {
+      "id": "search",
+      "op": "design.search",
+      "params": {
+        "pipeline": {
+          "cadforai": 1,
+          "name": "web",
+          "vars": {
+            "wall_mm": 1.0
+          },
+          "steps": {
+            "coupon": {
+              "op": "mesh.primitive",
+              "with": {
+                "shape": "box",
+                "size_mm": [
+                  20,
+                  8,
+                  "=vars.wall_mm"
+                ]
+              }
+            },
+            "wall": {
+              "op": "measure.thickness",
+              "with": {
+                "model": "$coupon",
+                "samples": 500
+              }
+            }
+          }
+        },
+        "var": "wall_mm",
+        "range": [
+          0.4,
+          1.2
+        ],
+        "constraint": "wall.min_mm >= 0.8mm",
+        "tol": 0.001
+      },
+      "fields": [
+        "data.best",
+        "data.value",
+        "data.converged"
+      ],
+      "expect": {
+        "data.best": [
+          0.8,
+          0.001
+        ],
+        "data.value": [
+          0.8,
+          0.001
+        ],
+        "data.converged": true
+      }
+    }
+  ]
+}

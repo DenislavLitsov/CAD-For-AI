@@ -1,0 +1,31 @@
+{
+  "id": "05_sliding_fit",
+  "title": "ISO 286 H7/g6 clearance at 25 mm",
+  "steps": [
+    {
+      "id": "limits",
+      "op": "fit.iso286",
+      "params": {
+        "nominal_mm": 25,
+        "hole": "H7",
+        "shaft": "g6"
+      },
+      "fields": [
+        "data.clearance_min_mm",
+        "data.clearance_max_mm",
+        "data.kind"
+      ],
+      "expect": {
+        "data.clearance_min_mm": [
+          0.007,
+          0.0001
+        ],
+        "data.clearance_max_mm": [
+          0.041,
+          0.0001
+        ],
+        "data.kind": "clearance"
+      }
+    }
+  ]
+}

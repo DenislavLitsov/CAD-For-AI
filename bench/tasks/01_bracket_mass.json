@@ -1,0 +1,29 @@
+{
+  "id": "01_bracket_mass",
+  "title": "Bracket mass in aluminum 6061",
+  "brep": true,
+  "steps": [
+    {
+      "id": "mass",
+      "op": "measure.mass",
+      "params": {
+        "model": "fixture:bracket",
+        "material": "material:al6061"
+      },
+      "fields": [
+        "data.mass_g",
+        "data.density_g_cm3"
+      ],
+      "expect": {
+        "data.mass_g": [
+          50.0694,
+          0.001
+        ],
+        "data.density_g_cm3": [
+          2.7,
+          0.001
+        ]
+      }
+    }
+  ]
+}

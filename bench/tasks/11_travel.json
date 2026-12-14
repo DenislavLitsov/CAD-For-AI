@@ -1,0 +1,34 @@
+{
+  "id": "11_travel",
+  "title": "Travel increase after removing infill",
+  "files": [
+    "orca242_comb.gcode",
+    "orca242_comb_dropout.gcode"
+  ],
+  "steps": [
+    {
+      "id": "comparison",
+      "op": "gcode.compare",
+      "params": {
+        "a": "orca242_comb.gcode",
+        "b": "orca242_comb_dropout.gcode"
+      },
+      "fields": [
+        "data.travel_delta_m",
+        "data.solid_fill_short_layers",
+        "verdict"
+      ],
+      "expect": {
+        "data.travel_delta_m": [
+          0.148032,
+          0.0005
+        ],
+        "data.solid_fill_short_layers": [
+          2,
+          0
+        ],
+        "verdict": "fail"
+      }
+    }
+  ]
+}

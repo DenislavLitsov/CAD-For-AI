@@ -1,0 +1,52 @@
+{
+  "id": "06_stackup",
+  "title": "Root sum of squares for three dimensions",
+  "steps": [
+    {
+      "id": "stack",
+      "op": "fit.stackup",
+      "params": {
+        "method": "rss",
+        "chain": [
+          {
+            "name": "part1",
+            "nominal_mm": 10,
+            "plus_mm": 0.1,
+            "minus_mm": 0.1
+          },
+          {
+            "name": "part2",
+            "nominal_mm": 20,
+            "plus_mm": 0.2,
+            "minus_mm": 0.2
+          },
+          {
+            "name": "part3",
+            "nominal_mm": 30,
+            "plus_mm": 0.1,
+            "minus_mm": 0.1
+          }
+        ]
+      },
+      "fields": [
+        "data.nominal_mm",
+        "data.min_mm",
+        "data.max_mm"
+      ],
+      "expect": {
+        "data.nominal_mm": [
+          60,
+          0
+        ],
+        "data.min_mm": [
+          59.755051,
+          0.00051
+        ],
+        "data.max_mm": [
+          60.244949,
+          0.00051
+        ]
+      }
+    }
+  ]
+}

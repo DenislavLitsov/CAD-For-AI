@@ -1,0 +1,25 @@
+{
+  "id": "08_molding",
+  "title": "Area of a transverse bore hidden from the mold pull",
+  "steps": [
+    {
+      "id": "mold",
+      "op": "check.molding",
+      "params": {
+        "model": "fixture:side_hole_wall",
+        "pull": "+z"
+      },
+      "fields": [
+        "data.undercut_area_mm2",
+        "verdict"
+      ],
+      "expect": {
+        "data.undercut_area_mm2": [
+          62.83185,
+          0.126
+        ],
+        "verdict": "fail"
+      }
+    }
+  ]
+}

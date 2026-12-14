@@ -1,0 +1,53 @@
+{
+  "id": "07_scan",
+  "title": "Signed offset of a scan over a 10 mm cube",
+  "steps": [
+    {
+      "id": "scan",
+      "op": "io.read",
+      "params": {
+        "format": "xyz",
+        "as_kind": "pointcloud",
+        "units": "mm",
+        "content": "-3 -3 10.5\n-3 0 10.5\n-3 3 10.5\n0 -3 10.5\n0 0 10.5\n0 3 10.5\n3 -3 10.5\n3 0 10.5\n3 3 10.5\n"
+      },
+      "fields": [
+        "models.out",
+        "data.points"
+      ],
+      "expect": {
+        "data.points": [
+          9,
+          0
+        ]
+      }
+    },
+    {
+      "id": "error",
+      "op": "measure.deviation",
+      "params": {
+        "a": "fixture:cube",
+        "b": {
+          "from": "scan.models.out"
+        },
+        "align": "none",
+        "signed": true,
+        "samples": 500
+      },
+      "fields": [
+        "data.mean_mm",
+        "data.b_to_a_max_mm"
+      ],
+      "expect": {
+        "data.mean_mm": [
+          0.5,
+          0.001
+        ],
+        "data.b_to_a_max_mm": [
+          0.5,
+          0.001
+        ]
+      }
+    }
+  ]
+}
