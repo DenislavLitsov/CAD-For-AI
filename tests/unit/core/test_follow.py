@@ -192,6 +192,20 @@ def test_session_heartbeat_guard_and_expiry(dirs, monkeypatch):
     assert not link.sessions()
 
 
+def test_same_size_same_timestamp_cannot_restore_an_old_heartbeat(dirs):
+    a, b = dirs
+    assert _active(a)
+    record = paths.state_dir() / "viewer" / "active.json"
+    initial = record.stat()
+    assert link.viewer_active().workspace == a
+    data = json.loads(record.read_bytes())
+    data["workspace"] = b.as_posix()
+    record.write_bytes(json.dumps(data, separators=(",", ":")).encode())
+    os.utime(record, ns=(initial.st_atime_ns, initial.st_mtime_ns))
+    assert initial.st_size == record.stat().st_size
+    assert link.viewer_active().workspace == b
+
+
 def test_hint_once_signed_active_counts_only(dirs):
     a, _ = dirs
     data = a / ".cadforai" / "viewer"

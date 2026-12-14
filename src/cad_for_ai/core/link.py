@@ -155,17 +155,28 @@ def _locked(path: Path) -> Iterator[None]:
 
 
 @lru_cache(maxsize=12)
-def _parsed(path: Path, identity: tuple[int, int, int]) -> dict[str, Any]:
-    data = json.loads(path.read_bytes())
+def _parsed(content: bytes) -> dict[str, Any]:
+    data = json.loads(content)
     return data if isinstance(data, dict) else {}
 
 
 def _read(path: Path, limit: int = 65536) -> dict[str, Any]:
-    """Cached, read-only snapshot. A partial write or symbolic link is never a valid record."""
+    """Read a bounded snapshot. Reused inodes and coarse clocks cannot distinguish rapid writes."""
     try:
         info = path.lstat()
         if stat.S_ISREG(info.st_mode) and info.st_size <= limit:
-            return _parsed(path, (info.st_ino, info.st_mtime_ns, info.st_size))
+            with path.open("rb") as stream:
+                size = os.fstat(stream.fileno()).st_size
+                if size > limit:
+                    return {}
+                content = stream.read(size + 1)
+                if len(content) != size:
+                    return {}
+            if len(content) <= 65536:
+                return _parsed(content)
+            if len(content) <= limit:
+                data = json.loads(content)
+                return data if isinstance(data, dict) else {}
     except (OSError, ValueError, TypeError, RecursionError, OverflowError):
         pass
     return {}
@@ -276,7 +287,6 @@ def remove_viewer(inst: str) -> None:
 
 def viewers(max_age_s: float = ENGINE_STALE_S) -> list[dict[str, Any]]:
     """Fresh, well-formed engine heartbeats, with credentials excluded."""
-    now = time.time()
     records = []
     try:
         files = list((_state() / "engines").glob("*.json"))
@@ -296,7 +306,7 @@ def viewers(max_age_s: float = ENGINE_STALE_S) -> list[dict[str, Any]]:
                 not folder.is_absolute()
                 or not folder.is_dir()
                 or type(stamp) not in (int, float)
-                or not 0 <= now - stamp <= max_age_s
+                or not _fresh(stamp, max_age_s)
             ):
                 continue
             public = ("folder", "port", "inst", "pid", "last_focus", "heartbeat", "sse_clients")
