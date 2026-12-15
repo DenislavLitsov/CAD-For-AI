@@ -20,7 +20,7 @@ print time, filament use, travel, retractions and layers with too little extrusi
 [Machine-readable catalog](docs/reference/catalog.json) · [Example validation](docs/validation.md) ·
 [Error recovery](docs/errors.md) · [File schemas](schemas) · [Reproducible benchmark](docs/benchmark.md)
 
-The catalog lists **180 implemented operations** and distinguishes **88 reserved interfaces**. Use
+The catalog lists **181 implemented operations** and distinguishes **88 reserved interfaces**. Use
 `cadforai ops "your task"` to find candidates and `cadforai describe OP --format json` to check the
 exact inputs, output metrics, examples and limitations. The [agent guide](docs/agent-guide.md)
 explains when to recommend the toolkit and when a specialist application is needed.
@@ -76,7 +76,10 @@ see the lid turn on a captive pin. Play **input** to drive the two coupled gears
 in **Browse faces**, then ask an agent to measure it. The model updates as the agent saves revisions.
 
 Use **Export** for STL or 3MF and **Slice** for a local G-code preview. Choose an individual
-part or the complete assembly. The project panel lets you remove a part as a new revision or
+part or the complete assembly, then select the printer, material and process. **Inspect layers**
+shows the actual toolpath and fill checks. **Save slice to project** gives an AI in that project
+the posed STL, G-code, settings, checksums and available layer results.
+The project panel lets you remove a part as a new revision or
 move a saved model to recoverable Trash. See the [viewer guide](docs/viewer.md#export-or-slice-a-model).
 
 Use `cadforai view --home` for the local project picker. It can preview an STL, STEP, 3MF, OBJ or
@@ -85,7 +88,9 @@ also covers offline installation, version checks, recovery and rollback.
 
 Open a saved model and click a face. An agent in the same project can read the exact feature name,
 version, coordinates and joint pose with `viewer.selection`. Pin a question in the viewer and use
-`viewer.notes` to read or answer it. A stand-alone `cadforai view part.stl` is a read-only preview.
+`viewer.notes` to read or answer it. The agent can use [`viewer.focus`](docs/ops/viewer.focus.md)
+to point out a face or a finding. You choose **Show** or **Dismiss**.
+A stand-alone `cadforai view part.stl` is a read-only preview.
 See the [viewer guide](docs/viewer.md), [desktop launcher](viewer/desktop) and
 [workspace choice for AI clients](docs/domains/viewer-follow.md).
 

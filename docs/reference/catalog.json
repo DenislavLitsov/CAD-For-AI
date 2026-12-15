@@ -495,6 +495,7 @@
         "molding",
         "draft",
         "undercut",
+        "mold pull direction",
         "side action",
         "wall thickness",
         "sink marks"
@@ -905,6 +906,7 @@
       "keywords": [
         "tolerance chain",
         "RSS",
+        "root sum of squares",
         "Monte Carlo",
         "stack-up",
         "worst case",
@@ -1637,7 +1639,10 @@
         "bom",
         "how heavy is this part",
         "weigh",
-        "grams of solid PLA"
+        "grams of solid PLA",
+        "aluminum 6061",
+        "aluminium",
+        "material density"
       ],
       "name": "measure.mass",
       "produces": null,
@@ -3158,7 +3163,9 @@
         "manufacturability",
         "review",
         "summary",
-        "verdict"
+        "verdict",
+        "sign-off",
+        "missing evidence"
       ],
       "name": "report.card",
       "produces": null,
@@ -3944,6 +3951,27 @@
       "signature": "view.render(model, views=[\"iso\"], size_px=800, highlight=None, inline=False) -> views [stable]",
       "stability": "stable",
       "summary": "Render PNG pictures of a model; prefer view.ascii, which costs fewer tokens."
+    },
+    {
+      "accepts": [],
+      "describe": "cadforai describe viewer.focus --format json",
+      "domain": "Meta and workspace",
+      "keywords": [
+        "viewer callout",
+        "focus",
+        "point out a face",
+        "highlight for user",
+        "show a finding",
+        "point back",
+        "show in viewer"
+      ],
+      "name": "viewer.focus",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/viewer.focus.md",
+      "requires": [],
+      "signature": "viewer.focus(target=, result=None, finding=None, text=, pose=None) -> model queued [stable]",
+      "stability": "stable",
+      "summary": "Point out a model, face or finding in the local viewer. The user chooses Show or Dismiss."
     },
     {
       "accepts": [],

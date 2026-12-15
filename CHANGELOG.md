@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Added keyboard access to all 26 cube directions, portable slicer paths and comparison of local
+  slice profiles. The viewer can recover from a failed graphics or geometry update.
+- Improved workspace recovery when another application locks a file, a save is interrupted or
+  metadata changes during a write. Model history is committed before garbage collection removes geometry.
+- Added reviewed upgrades for the stable launcher and reversible quarantine of older managed engines.
+- Added an offline comparison for the CLI and Python workflows. Agent search understands additional
+  engineering terms and common German, French and Ukrainian queries.
+- Fixed near-coincident sketch crossings and refined sampled contact checks for moving assemblies.
+- Added `viewer.focus` for agent callouts, retrieval indicators for picks and notes, recovery
+  for concurrent edits and an option to retry a failed model update with the preceding view intact.
+- Added printer, material and process controls, layer-by-layer toolpath inspection and optional
+  project saves with the posed STL, G-code, settings, checksums and available per-layer results.
+
 - Added **Export** for STL and 3MF, plus **Slice** for local OrcaSlicer and PrusaSlicer previews.
   The viewer works with an entire assembly or one posed part. The MCP guide demonstrates STL
   export, reimport, local slicing and independent checks of the generated G-code.

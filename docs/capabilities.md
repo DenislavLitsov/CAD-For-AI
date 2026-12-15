@@ -2,7 +2,7 @@
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Beta operations have restricted validation or scope.
 
-**180 implemented operations** and [88 reserved interfaces](plugins/wanted.md).
+**181 implemented operations** and [88 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -304,7 +304,8 @@ Meta and workspace · 3 operations
 
 ## viewer
 
-Meta and workspace · 2 operations
+Meta and workspace · 3 operations
 
+- [`viewer.focus`](ops/viewer.focus.md) (stable) — Point out a model, face or finding in the local viewer. The user chooses Show or Dismiss.
 - [`viewer.notes`](ops/viewer.notes.md) (stable) — Read or answer notes in the CAD_For_AI viewer for this workspace.
 - [`viewer.selection`](ops/viewer.selection.md) (stable) — Read what the user selected in the CAD_For_AI viewer at the saved pose.

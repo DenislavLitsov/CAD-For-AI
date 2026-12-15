@@ -27,6 +27,8 @@ project directory. With MCP, inspect `cad_session` first and keep file paths wit
   clearances or `asm.sweep` for travel. Replay `data.at_pose` with the same pair selection.
 - Many parameter combinations → use `design.sweep` or `design.search`. Repeated workflows can use `design.run`.
 - “This face” or a review pin → use `viewer.selection` or `viewer.notes` in the same project.
+- “Show me where” → use `viewer.focus` with a verified pinned target or result ID and finding letter.
+  The person chooses whether to show the callout. A queued callout does not prove they saw it.
   Check age, signature, active state, version and pose. A stale pick keeps its old reference.
   Verify the requested change before answering a note by ID. Use `done=false` for human review.
 

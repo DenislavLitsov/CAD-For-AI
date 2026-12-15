@@ -8,6 +8,7 @@
 - [Agent guide](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/agent-guide.md) — tool selection, units, errors and verification
 - [Quickstart](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/quickstart.md) — build a part, export STL and measure the reopened file
 - [3D printing over MCP](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/agent-guide.md#export-stl-slice-and-check-g-code-over-mcp) — export STL or 3MF, slice with OrcaSlicer or PrusaSlicer and check G-code against CAD
+- [Work with a person in the local viewer](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/viewer-follow.md) — read signed selections and notes, or point out a face or finding with viewer.focus
 - [Interactive viewer](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/viewer.md) — view geometry and work with an agent
 - [Connect an AI client](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/connect.md) — generate MCP settings and verify local activity
 - [Repository instructions](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/AGENTS.md) — use and extend the package
@@ -345,6 +346,7 @@
 
 ## Meta and workspace
 
+- [viewer.focus](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/viewer.focus.md) — stable. Point out a model, face or finding in the local viewer. The user chooses Show or Dismiss.
 - [viewer.notes](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/viewer.notes.md) — stable. Read or answer notes in the CAD_For_AI viewer for this workspace.
 - [viewer.selection](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/viewer.selection.md) — stable. Read what the user selected in the CAD_For_AI viewer at the saved pose.
 

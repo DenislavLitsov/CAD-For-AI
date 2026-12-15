@@ -28,6 +28,7 @@ OrcaSlicer or PrusaSlicer. Read the resulting `files.gcode` with `gcode.read` an
 retractions and layer coverage with `gcode.stats` and `gcode.fill`. The MCP calls and expected
 results are in `cadforai docs agent-guide`.
 
+Use `viewer.focus` to point out a pinned face or a saved finding. The human chooses **Show** or **Dismiss**.
 For a selected feature or review pin, use `viewer.selection` or `viewer.notes`. Confirm the
 workspace, revision, pose, age and verification status before acting. Recheck the geometry before
 replying. Use `cadforai docs viewer` and `cadforai docs connect` for setup and client behavior.

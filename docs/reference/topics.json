@@ -327,6 +327,7 @@
   "viewer": "viewer.md",
   "viewer-bridge": "domains/viewer-bridge.md",
   "viewer-follow": "domains/viewer-follow.md",
+  "viewer.focus": "ops/viewer.focus.md",
   "viewer.notes": "ops/viewer.notes.md",
   "viewer.selection": "ops/viewer.selection.md",
   "wanted": "plugins/wanted.md",
