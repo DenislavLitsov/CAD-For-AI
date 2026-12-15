@@ -5,8 +5,13 @@ from __future__ import annotations
 import math
 import re
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from cad_for_ai.core.workspace import CONFIG_FILE, Workspace, _unsuitable
+
+if TYPE_CHECKING:
+    from cad_for_ai.kernel.asm import AsmModel
+    from cad_for_ai.kernel.mesh import MeshModel
 
 
 def new_project(parent: Path, name: str | None = None) -> Path:
@@ -42,18 +47,54 @@ def new_project(parent: Path, name: str | None = None) -> Path:
     raise ValueError("Choose a new project name.")
 
 
-def create_sample(ws: Workspace, scratch: Path) -> dict:
-    """Build the demonstration in the isolated geometry worker, then save named versions."""
-    from importlib.util import find_spec
+def _hinged_plates(
+    base: MeshModel, lid: MeshModel, pivot: tuple[float, float, float], closed_z: float
+) -> dict[str, MeshModel]:
+    """Make integral hinge knuckles and a captive pin. Local barrel coordinates run along Y."""
+    from manifold3d import CrossSection, Manifold
+
+    from cad_for_ai.kernel.mesh import MeshModel
+
+    def barrel(width, radius=3.5):
+        return Manifold.cylinder(width, radius, quality=64, center=True).rotate((90, 0, 0))
+
+    # Each outer ear has a sloping foot embedded in the base. Its upper edge
+    # stays outside the 4 mm swing radius of the unmodified lid edge.
+    foot = CrossSection([(-3.5, -5.5), (0.5, -10), (5.5, -10), (5.5, -6), (3.5, -3.5), (3.5, 0), (-3.5, 0)])
+    ear = Manifold.extrude(foot, 11).rotate((90, 0, 0)).translate((0, 5.5, 0)) + barrel(11)
+    outer = [
+        MeshModel.from_manifold(ear.translate((0, y, 0)), feature=name, role="knuckle").translate(pivot)
+        for y, name in ((-15.5, "hinge_front"), (15.5, "hinge_rear"))
+    ]
+    base = base.boolean(outer, "union", feature="mount", expect_bodies=1)
+
+    # The moving knuckle fills the 20 mm slot with 0.4 mm end play per side.
+    # Its leaf merges into the lid so it follows the very same rigid transform.
+    lid_axis = (pivot[0], pivot[1], pivot[2] - closed_z)
+    leaf = Manifold.cube((6, 19.2, 2)).translate((0, -9.6, 0))
+    middle = MeshModel.from_manifold(barrel(19.2) + leaf, feature="hinge_middle", role="knuckle")
+    lid = lid.boolean(middle.translate(lid_axis), "union", feature="leaf", expect_bodies=1)
+
+    # Drill after the unions so the leaf and both feet never obstruct the pin.
+    bore = MeshModel.from_manifold(barrel(44, 1.8), feature="hinge_bore", role="wall")
+    base = base.boolean(bore.translate(pivot), "cut", feature="bore", expect_bodies=1)
+    lid = lid.boolean(bore.translate(lid_axis), "cut", feature="bore", expect_bodies=1)
+
+    # Revolve the shaft and its two chamfered retaining heads as one solid.
+    # The 3 mm pin has 0.3 mm radial clearance and each head clears its ear by 0.4 mm.
+    half = [(0, 22.8), (2.15, 22.8), (2.65, 22.3), (2.65, 21.4), (1.5, 21.4)]
+    profile = CrossSection([(r, -y) for r, y in half] + half[::-1])
+    pin = Manifold.revolve(profile, quality=64).rotate((90, 0, 0))
+    return {"base": base, "lid": lid, "hinge_pin": MeshModel.from_manifold(pin, feature="hinge_pin")}
+
+
+def _gearbox(scratch: Path) -> AsmModel:
+    """Build the sample with the mechanical pin and the revolute joint on the same axis."""
 
     import numpy as np
 
     from cad_for_ai import call
-    from cad_for_ai.kernel.asm import AsmModel, Coupling, Joint, PartRef
-    from cad_for_ai.testing import fixture_model
-
-    if ws.names():
-        raise ValueError("Choose an empty workspace for the example.")
+    from cad_for_ai.kernel.asm import Joint
 
     def geometry(op, **params):
         return call(op, workspace=scratch, cache=False, **params).unwrap().models["out"]
@@ -62,17 +103,19 @@ def create_sample(ws: Workspace, scratch: Path) -> dict:
         c, s = math.cos(phase), math.sin(phase)
         return np.array([[c, -s, 0, x], [s, c, 0, 0], [0, 0, 1, z], [0, 0, 0, 1]], dtype=float)
 
-    models = {
-        "base": geometry("mesh.primitive", shape="box", size_mm=[72, 48, 4], feature="base"),
-        "lid": geometry("mesh.primitive", shape="box", size_mm=[72, 48, 2], feature="lid"),
+    pivot = (-40.0, 0.0, 8.0)
+    closed_z = 9.0
+    base = geometry("mesh.primitive", shape="box", size_mm=[72, 48, 4], feature="base")
+    lid = geometry("mesh.primitive", shape="box", size_mm=[72, 48, 2], feature="lid")
+    models = _hinged_plates(base, lid, pivot, closed_z)
+    hinge = Joint("hinge", "revolute", "base", "lid", pivot, (0, -1, 0), (0, 110), home=65)
+    placement = {
+        "lid": hinge.motion(hinge.home) @ transform(z=closed_z),
+        "hinge_pin": transform(pivot[0], pivot[2]),
     }
+    joints = [hinge, Joint("pin_mount", "fixed", "base", "hinge_pin", pivot, hinge.axis)]
     # Pitch diameters are 18 and 36 mm. Separate centres by 27 mm and phase the
     # wheel by half a tooth. One full turn of the input produces half a reverse turn.
-    angle = math.radians(65)
-    c, s = math.cos(angle), math.sin(angle)
-    raised = np.array([[c, 0, -s, 0], [0, 1, 0, 0], [s, 0, c, 0], [0, 0, 0, 1]])
-    placement = {"lid": transform(-36, 8) @ raised @ transform(36, 1)}
-    joints = [Joint("hinge", "revolute", "base", "lid", (-36, 0, 8), (0, -1, 0), (0, 110), home=65)]
     for part, drive, teeth, x, phase in (("pinion", "input", 18, -18, 0), ("wheel", "output", 36, 9, math.pi / 36)):
         models[part] = geometry(
             "std.gear", module_mm=1, teeth=teeth, width_mm=4, bore_mm=5, backlash_mm=0.15, feature=part
@@ -80,12 +123,25 @@ def create_sample(ws: Workspace, scratch: Path) -> dict:
         low, _ = models[part].bbox()
         placement[part] = transform(x, 3 - float(low[2]), phase)
         joints.append(Joint(drive, "revolute", "base", part, (x, 0, 0), (0, 0, 1), (-180, 180)))
-    rig = AsmModel(
-        parts={key: PartRef(value.version_hash(), key, "material:pla") for key, value in models.items()},
-        placements=placement,
-        joints=tuple(joints),
-        couplings=(Coupling("input", "output", -0.5),),
-    ).with_parts(models)
+    return geometry(
+        "asm.create",
+        parts=models,
+        materials={name: "material:pla" for name in models},
+        placements={name: matrix.tolist() for name, matrix in placement.items()},
+        joints=[joint.to_dict() for joint in joints],
+        couplings=[{"driver": "input", "driven": "output", "ratio": -0.5}],
+    )
+
+
+def create_sample(ws: Workspace, scratch: Path) -> dict:
+    """Build the demonstration in the isolated geometry worker, then save named versions."""
+    from importlib.util import find_spec
+
+    from cad_for_ai.testing import fixture_model
+
+    if ws.names():
+        raise ValueError("Choose an empty workspace for the example.")
+    rig = _gearbox(scratch)
     first, _ = fixture_model("plate_holes", d_mm=5)
     second, _ = fixture_model("plate_holes", d_mm=6)
     bracket = fixture_model("bracket", kernel="brep")[0] if find_spec("build123d") else None

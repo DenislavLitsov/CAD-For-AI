@@ -165,7 +165,7 @@ def test_new_project_and_sample_startup(ws, tmp_path):
     sample = start("--sample")
     assert Path(sample["project"]) == parent / "Gearbox"
     measured = call("asm.pose", asm="gearbox@v1", pose={"input": 90}, workspace=parent / "Gearbox").unwrap()
-    assert len(measured.data["transforms"]["rows"]) == 4
+    assert len(measured.data["transforms"]["rows"]) == 5
     assert not ws.names()
 
 
@@ -174,11 +174,18 @@ def test_sample_has_saved_revisions_and_coupled_motion(ws, tmp_path):
         result = api.request("project", {"sample": True})
         assert result["model"] == "gearbox" and result["v"] == 1
         gearbox = api.export(model="gearbox", v=1)
-        assert len(gearbox["parts"]["rows"]) == 4
+        assert {row[0] for row in gearbox["parts"]["rows"]} == {"base", "lid", "hinge_pin", "pinion", "wheel"}
+        joints = {row[0]: row for row in gearbox["joints"]["rows"]}
+        assert joints["pin_mount"][1:4] == ["fixed", "base", "hinge_pin"]
+        assert joints["hinge"][1:4] == ["revolute", "base", "lid"]
+        assert joints["hinge"][4:6] == joints["pin_mount"][4:6]
         assert len(api.request("history?model=plate")) == 2
         pose = api.request("pose", {"model": "gearbox", "v": 1, "pose": {"input": 90, "hinge": 0}})
         assert pose["values"]["output"] == -45
         assert [row[3] for row in pose["placements"]["lid"][:3]] == pytest.approx([0, 0, 9])
+        opened = api.request("pose", {"model": "gearbox", "v": 1, "pose": {"hinge": 110}})
+        assert opened["placements"]["hinge_pin"] == pose["placements"]["hinge_pin"]
+        assert opened["placements"]["lid"] != pose["placements"]["lid"]
         assert api.request("pose?model=gearbox@v1")["values"]["hinge"] == 65
         api.request("project", {"sample": True}, status=422)
         api.request("project", {"sample": True, "path": "elsewhere"}, status=404)
