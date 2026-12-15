@@ -1,16 +1,17 @@
 {
  "cadforai": 1,
  "op": "viewer.notes",
- "version": "1.0.0",
+ "version": "1.1.0",
  "examples": [
   {
    "params": {},
    "envelope": {
     "ok": true,
-    "op": "viewer.notes@1.0.0",
+    "op": "viewer.notes@1.1.0",
     "summary": "0 open notes in the CAD_For_AI viewer",
     "data": {
-     "open_count": 0
+     "open_count": 0,
+     "rev": 0
     }
    }
   }

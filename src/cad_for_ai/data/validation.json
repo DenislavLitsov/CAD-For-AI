@@ -8623,13 +8623,14 @@
     "checks": {},
     "envelope": {
       "data": {
-        "open_count": 0
+        "open_count": 0,
+        "rev": 0
       },
       "ok": true,
-      "op": "viewer.notes@1.0.0",
+      "op": "viewer.notes@1.1.0",
       "summary": "0 open notes in the CAD_For_AI viewer"
     },
-    "example_key": "cb66281c4984691027672e79e9cacc99bdaebc70201f95437f7efe598693dd84"
+    "example_key": "521c3f90319bc2125d3c1b36c0bad25cff06fc0032b7cd800acb2964212c446e"
   },
   "viewer.selection": {
     "checks": {},

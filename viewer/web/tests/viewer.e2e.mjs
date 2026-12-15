@@ -569,6 +569,76 @@ test(
   },
 );
 
+test("follow-up messages preserve AI answers, drafts, history and the pinned version", { timeout: 115000 }, async (t) => {
+  const { page, button, text, save, run, errors, external } = await openViewer(t);
+  await text("Watching");
+  save(8);
+  await text("8 mm");
+  await page.getByLabel("3D model").click();
+  await button("Add a note").click();
+  await page.getByLabel("Note text").fill("Which version?");
+  await button("Save note").click();
+  await button("Reply").waitFor();
+  const first = run("viewer.notes").data;
+  const id = first.notes.rows[0][0];
+  const answer = (reply, rev) =>
+    run("viewer.notes", "answer=" + JSON.stringify([id]), "reply=" + reply, "base_rev=" + rev);
+  assert.ok(answer("I checked v1.", first.rev).ok);
+  await text("I checked v1.");
+  await button("Reply").click();
+  const draft = page.getByLabel("Follow-up message");
+  assert.ok(await draft.evaluate((el) => el === document.activeElement));
+  assert.ok(await button("Save follow-up").isDisabled());
+  await draft.fill("What is the height?");
+  assert.ok(answer("I also checked the top face.", first.rev + 1).ok);
+  await page.getByText(/note changed elsewhere/).waitFor();
+  assert.equal(await draft.inputValue(), "What is the height?");
+  assert.ok(await button("Save follow-up").isDisabled());
+  await button("Keep my draft and review").click();
+  await button("Save follow-up").click();
+  await draft.waitFor({ state: "hidden" });
+  await text("What is the height?");
+  const listed = run("viewer.notes").data;
+  assert.equal(listed.open_count, 1);
+  assert.equal(listed.notes.rows[0][5], "Which version?");
+  assert.deepEqual(listed.messages.rows[0].slice(4, 7), ["What is the height?", true, "open"]);
+  assert.ok(answer("The height is 8 mm.", listed.rev).ok);
+  await text("The height is 8 mm.");
+  const conversation = page.getByRole("group", { name: "Conversation on note 1" });
+  await conversation.getByText("2 earlier messages").click();
+  await conversation.getByText("I checked v1.", { exact: true }).waitFor();
+  await conversation.getByText("I also checked the top face.").waitFor();
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: width === 320 ? 540 : 780 });
+    await conversation.scrollIntoViewIfNeeded();
+    assert.ok(await conversation.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    if (process.env.CADFORAI_SCREENSHOTS)
+      await page.screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, "conversation-" + width + ".png") });
+    await button("Reply").click();
+    await draft.fill("Unsaved mobile draft");
+    const control = button("Save follow-up");
+    await control.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    assert.ok(
+      await control.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+      }),
+    );
+    await page.locator(".note-editor").getByRole("button", { name: "Cancel" }).click();
+    await draft.waitFor({ state: "hidden" });
+  }
+  await button("Delete").click();
+  await button("Confirm deletion").click();
+  await button("Undo deletion").click();
+  await text("The height is 8 mm.");
+  const restored = run("viewer.notes", "ids=" + JSON.stringify([id])).data;
+  assert.equal(restored.messages.rows.length, 4);
+  assert.deepEqual(restored.messages.rows.map((row) => row[2]), ["agent", "agent", "user", "agent"]);
+  assert.equal(restored.notes.rows[0][2], listed.notes.rows[0][2]);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(external, []);
+});
+
 test("undoing a note deletion recovers its signed identity and AI answer", { timeout: 95000 }, async (t) => {
   const { page, button, canvas, save, run, text, errors, external } = await openViewer(t);
   await text("Watching");

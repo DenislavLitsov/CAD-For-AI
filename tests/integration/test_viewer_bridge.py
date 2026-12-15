@@ -75,14 +75,39 @@ def test_engine_to_mcp_and_back(ws: Workspace) -> None:
                     assert row[1] == "block@v1::cube.top" and row[4] == 100
                     pins = await call("viewer.notes")
                     assert pins["notes"]["rows"][0][0] == nid
-                    edited = await call("viewer.notes", answer=[nid], reply=f"The area is {row[4]} mm2.", done=False)
+                    edited = await call(
+                        "viewer.notes",
+                        answer=[nid],
+                        reply=f"The area is {row[4]} mm2.",
+                        done=False,
+                        base_rev=pins["rev"],
+                    )
                     assert edited["open_count"] == 0
+                    saved = send("GET", "state")["notes"]["notes"][0]
+                    assert saved["verified"] and saved["status"] == "answered"
+                    assert saved["reply"] == "The area is 100 mm2."
+                    question = "Which version did you measure?"
+                    send(
+                        "POST",
+                        "notes",
+                        {"id": nid, "text": question, "action": "comment", "base_rev": edited["rev"]},
+                    )
+                    delayed = await client.call_tool(
+                        "cad_call",
+                        {"op": "viewer.notes", "params": {"answer": [nid], "reply": "Done", "base_rev": edited["rev"]}},
+                    )
+                    assert json.loads(delayed.content[0].text)["error"]["code"] == "E_VIEW_STALE_REV"
+                    fresh = await call("viewer.notes", ids=[nid])
+                    assert fresh["open_count"] == 1 and fresh["messages"]["rows"][1][4] == question
+                    closed = await call("viewer.notes", answer=[nid], base_rev=fresh["rev"], reply=row[1])
+                    assert closed["open_count"] == 0 and closed["rev"] == 4
 
             anyio.run(answer)
             after = send("GET", "state")
             saved = after["notes"]["notes"][0]
-            assert saved["id"] == nid and saved["verified"] and saved["status"] == "answered"
-            assert saved["reply"] == "The area is 100 mm2."
+            assert saved["id"] == nid and saved["verified"] and saved["status"] == "done"
+            assert saved["reply"] == "block@v1::cube.top"
+            assert [message["role"] for message in saved["thread"]] == ["agent", "user", "agent"]
             cursor = f"{initial['inst']}:{initial['seq']}"
             stream = HTTPConnection("127.0.0.1", http.server_port, timeout=10)
             try:

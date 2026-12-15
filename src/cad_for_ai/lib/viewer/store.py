@@ -111,11 +111,36 @@ def _public(entry: dict) -> dict:
     return item
 
 
+def _messages(note: dict) -> list[dict]:
+    """Preserve a legacy signed answer on the first follow-up. Its original time can be unknown."""
+    if "thread" in note:
+        return list(note["thread"])
+    if not note.get("reply"):
+        return []
+    return [
+        {
+            "role": "agent",
+            "by": note.get("replied_by") or "agent",
+            "text": note["reply"],
+            "t": None,
+            "status": None,
+        }
+    ]
+
+
 def _public_notes(ws: Workspace, record: dict) -> dict:
     # Keep signed records and their numbering intact for restoration. Filter
     # only the public view, including the response to an unrelated edit.
     archived = ws.trashed_names()
-    return {**record, "notes": [_public(n) for n in record["notes"] if n.get("model") not in archived]}
+    notes = []
+    for note in record["notes"]:
+        if note["model"] in archived:
+            continue
+        item = _public(note)
+        # A copied project may supply arbitrary JSON. Only display verified conversations.
+        item["thread"] = _messages(note) if item["verified"] else []
+        notes.append(item)
+    return {**record, "notes": notes}
 
 
 def read_selection(ws: Workspace) -> dict:
@@ -457,36 +482,54 @@ def update_notes(
             else:
                 _check_verified(note)
                 if action == "edit":
+                    note["thread"] = _messages(note)
                     note.update(
                         text=_text(payload.get("text"), "text"), status="open", reply=None, replied_by=None, t_done=None
                     )
+                elif action == "comment":
+                    if set(payload) != {"id", "text"}:
+                        raise _bad("comment", "supply only id and text for a follow-up")
+                    message = _text(payload.get("text"), "text")
+                    note["thread"] = [
+                        *_messages(note),
+                        {"role": "user", "by": "user", "text": message, "t": now, "status": "open"},
+                    ]
+                    note.update(status="open", t_done=None)
                 elif action == "done":
                     note.update(status="done", t_done=now)
                 elif action == "reopen":
                     note.update(status="open", t_done=None)
                 else:
-                    raise _bad("action", "choose add, edit, done, reopen, adopt or delete")
+                    raise _bad("action", "choose add, edit, comment, done, reopen, adopt or delete")
         note["t"] = now
         note["sig"] = link.sign(note)
         return _save_notes(ws, record)
 
 
-def answer_notes(ws: Workspace, ids: Sequence[str], reply: str, done: bool) -> dict:
+def answer_notes(ws: Workspace, ids: Sequence[str], reply: str, done: bool, *, base_rev: int | None = None) -> dict:
     """Answer existing signed notes in one atomic edit, with no side effects on unknown IDs."""
     text = _text(reply, "reply")
     ws.ensure()
     with ws.lock():
         record = _read(ws, "notes")
+        if base_rev is not None:
+            _check_revision("notes", record, base_rev)
         targets = [find_note(ws, record, nid) for nid in dict.fromkeys(ids)]
         for note in targets:
             _check_verified(note)
         now = round(time.time(), 3)
         by = link.actor()
+        actor = by["client"] or by["via"]
+        status = "done" if done else "answered"
         for note in targets:
+            note["thread"] = [
+                *_messages(note),
+                {"role": "agent", "by": actor, "text": text, "t": now, "status": status},
+            ]
             note.update(
                 reply=text,
-                replied_by=by["client"] or by["via"],
-                status="done" if done else "answered",
+                replied_by=actor,
+                status=status,
                 t_done=now if done else None,
             )
             note["sig"] = link.sign(note)

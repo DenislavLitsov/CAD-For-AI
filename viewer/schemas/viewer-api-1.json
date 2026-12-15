@@ -1003,6 +1003,57 @@
           }
         ]
       },
+      "NoteMessage": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "enum": [
+              "user",
+              "agent"
+            ]
+          },
+          "by": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "open",
+                  "answered",
+                  "done"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "t": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "role",
+          "by",
+          "text",
+          "status",
+          "t"
+        ],
+        "additionalProperties": false
+      },
       "Note": {
         "type": "object",
         "properties": {
@@ -1127,6 +1178,13 @@
                 "type": "null"
               }
             ]
+          },
+          "thread": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NoteMessage"
+            },
+            "minItems": 0
           },
           "verified": {
             "type": "boolean"
@@ -1311,7 +1369,10 @@
                 "minimum": 0
               },
               "action": {
-                "const": "edit"
+                "enum": [
+                  "edit",
+                  "comment"
+                ]
               },
               "id": {
                 "type": "string",

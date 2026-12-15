@@ -276,6 +276,7 @@ def test_display_selection_notes_and_pose_contract(local, ws):
     nid = record["notes"][0]["id"]
     for change in (
         {"action": "edit", "text": "Check top"},
+        {"action": "comment", "text": "Confirm the width too"},
         {"action": "done"},
         {"action": "reopen"},
         {"action": "delete"},
@@ -283,6 +284,7 @@ def test_display_selection_notes_and_pose_contract(local, ws):
         record = get("notes", {**change, "base_rev": record["rev"], "id": nid})
     revived = get("notes", {"action": "undo-delete", "base_rev": record["rev"], "token": record["undo"]["token"]})
     assert revived["notes"][0]["id"] == nid
+    assert revived["notes"][0]["thread"][0]["text"] == "Confirm the width too"
     bookmark = {
         **current,
         "action": "save",

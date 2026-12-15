@@ -4,7 +4,9 @@ import { records, type Face, type Selection, type Index, type Vec } from "./api/
 import "./Review.css";
 
 const selectionSuffix = "(selected in the CAD_For_AI viewer)";
-const notesSuffix = "(notes in the CAD_For_AI viewer)";
+const notesSuffix =
+  "(notes in the CAD_For_AI viewer). Read viewer.notes, then use ids to check the full conversation and pinned version. " +
+  "Use the latest rev as base_rev for replies. If the note changes, read it again before answering.";
 type CopyProps = { copy: (text: string) => void };
 const starters = [
   "Make a wall hook for one 4 mm screw: 40 mm tall, 20 mm wide, the hook 15 mm deep. Check that it prints without supports.",

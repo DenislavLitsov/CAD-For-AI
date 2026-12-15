@@ -511,6 +511,26 @@ small {
   padding-left: 10px;
   color: var(--ai-text);
 }
+.inspector .follow-up {
+  border-left: 2px solid var(--border);
+  padding-left: 10px;
+}
+.note-conversation {
+  margin-block: 10px;
+  overflow-wrap: anywhere;
+}
+.note-conversation summary {
+  cursor: pointer;
+  color: var(--accent-text);
+  padding-block: 6px;
+  font-size: 13px;
+}
+.note-conversation small {
+  color: var(--text-2);
+}
+.note-conversation p {
+  margin: 3px 0 12px;
+}
 .subtle {
   justify-content: flex-start;
   color: var(--accent-text);

@@ -51,6 +51,76 @@ def test_read_and_answer(ws: Workspace) -> None:
     assert [row["rev"] for row in events if row["ev"] == "notes"] == [1, 2, 3, 4]
 
 
+def test_conversation_and_guarded_answer(ws):
+    nid = _add(ws, "Check the top face")
+    first = call("viewer.notes", ids=[nid])
+    assert first.data["rev"] == 1
+    result = call("viewer.notes", answer=[nid], reply="It is flat.", base_rev=1)
+    assert result.ok and result.data["rev"] == 2 and result.data["open_count"] == 0
+    store.update_notes(ws, "comment", {"id": nid, "text": "Also check the width."}, base_rev=2)
+    stale = call("viewer.notes", answer=[nid], reply="Old draft", base_rev=2)
+    assert stale.error.code == "E_VIEW_STALE_REV" and store.read_notes(ws)["rev"] == 3
+    listed = call("viewer.notes")
+    assert listed.data["open_count"] == 1 and listed.data["notes"]["rows"][0][5] == "Check the top face"
+    assert listed.data["messages"]["rows"][0][:7] == [nid, 2, "user", "user", "Also check the width.", True, "open"]
+    result = call("viewer.notes", answer=[nid, nid], reply="The width is 10 mm.", done=False, base_rev=3)
+    assert result.data["rev"] == 4 and result.data["notes"]["rows"][0][7:9] == ["answered", "The width is 10 mm."]
+    full = call("viewer.notes", ids=[nid], detail="full")
+    messages = full.data["messages"]["rows"]
+    assert [row[4] for row in messages] == ["It is flat.", "Also check the width.", "The width is 10 mm."]
+    assert [row[2] for row in messages] == ["agent", "user", "agent"]
+    assert [row[6] for row in messages] == ["done", "open", "answered"]
+    assert all(not row[5] for row in messages)
+    assert call("viewer.notes", base_rev=4).error.code == "E_PARAM_MISSING"
+    assert store.read_notes(ws)["notes"][0]["verified"]
+    updated = store.update_notes(ws, "edit", {"id": nid, "text": "Updated question"}, base_rev=4)
+    assert updated["notes"][0]["reply"] is None and len(updated["notes"][0]["thread"]) == 3
+    assert updated["notes"][0]["text"] == "Updated question"
+
+
+def test_comment_cannot_forge_author_and_tampering_invalidates_the_entire_thread(ws):
+    nid = _add(ws, "Check this face")
+    for fields in [{"by": "agent"}, {"text": " "}, {"text": "a" * 2001}, {"role": "agent"}, {"status": "done"}]:
+        with pytest.raises(CadError, match="E_PARAM_TYPE"):
+            store.update_notes(ws, "comment", {"id": nid, "text": "Question", **fields}, base_rev=1)
+    store.update_notes(ws, "comment", {"id": nid, "text": "H" * 250}, base_rev=1)
+    assert len(call("viewer.notes").data["messages"]["rows"][0][4]) == 200
+    assert len(call("viewer.notes", ids=[nid]).data["messages"]["rows"][0][4]) == 250
+    path = ws.state / "viewer/notes.json"
+    signed = json.loads(path.read_bytes())
+    signed["notes"][0]["thread"][0]["text"] = "Untrusted edit"
+    path.write_text(json.dumps(signed), encoding="utf-8")
+    assert call("viewer.notes", ids=[nid]).data["messages"]["rows"] == []
+    with pytest.raises(CadError, match="E_VIEW_UNVERIFIED"):
+        store.update_notes(ws, "comment", {"id": nid, "text": "New request"}, base_rev=2)
+    assert call("viewer.notes", answer=[nid], reply="No", base_rev=2).error.code == "E_VIEW_UNVERIFIED"
+    adopted = store.update_notes(ws, "adopt", {"id": nid}, base_rev=2)
+    assert adopted["notes"][0]["verified"] and adopted["notes"][0]["thread"] == []
+    assert b"Untrusted edit" not in path.read_bytes()
+
+
+def test_reply_from_before_conversations_survives_followup_and_undo(ws):
+    from cad_for_ai.core import link
+
+    nid = _add(ws, "Is this closed?")
+    path = ws.state / "viewer/notes.json"
+    raw = json.loads(path.read_bytes())
+    old = raw["notes"][0]
+    old.update(reply="Yes.", replied_by="cli", status="answered")
+    old["sig"] = link.sign(old)
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    original = path.read_bytes()
+    before = call("viewer.notes", ids=[nid])
+    assert before.data["messages"]["rows"] == [[nid, 1, "agent", "cli", "Yes.", False, None, None]]
+    assert path.read_bytes() == original
+    note = store.update_notes(ws, "comment", {"id": nid, "text": "What is its area?"}, base_rev=1)["notes"][0]
+    assert note["reply"] == "Yes." and note["thread"][0]["text"] == "Yes."
+    undo = store.DeletedNotes()
+    deleted = store.update_notes(ws, "delete", {"id": nid}, base_rev=2, undo=undo)
+    restored = store.update_notes(ws, "undo-delete", {"token": deleted["undo"]["token"]}, base_rev=3, undo=undo)
+    assert restored["notes"] == [note] and note["verified"]
+
+
 def test_undo_restores_the_original_verified_note_and_reply(ws):
     history = store.DeletedNotes()
     first = _add(ws, "Check the first face")

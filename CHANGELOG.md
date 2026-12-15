@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `viewer.notes` results changed to include the notes revision and signed conversation messages.
+  Supply `base_rev` with an answer to catch intervening changes. The existing note columns
+  and latest answer remain available to earlier clients.
+
 - `gcode.fill` results changed to report how many layers were excluded, how many contributed
   to the minimum, missing layers and the reason counts. The CSV names each exclusion.
 - `gcode.twin` results changed along with `gcode.fill` to return an incomplete verdict when

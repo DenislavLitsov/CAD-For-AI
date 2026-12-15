@@ -241,6 +241,13 @@ def schemas():
             exact(**BASE, active=const(False)),
             obj("base_rev model items", **BASE, active=const(True), **CTX, items=array(ref("Pick"), 0, 200)),
         ),
+        "NoteMessage": exact(
+            role=choice("user", "agent"),
+            by=STR,
+            text=NOTE_TEXT,
+            status=maybe(choice("open", "answered", "done")),
+            t=maybe(FLOAT),
+        ),
         "Note": obj(
             "id no model v text status",
             id=NOTE_ID,
@@ -250,6 +257,7 @@ def schemas():
             text=NOTE_TEXT,
             status=STR,
             reply=maybe(STR),
+            thread=array(ref("NoteMessage")),
             verified=BOOL,
         ),
         "Notes": obj(
@@ -268,7 +276,7 @@ def schemas():
                 **LOCATION,
                 text=NOTE_TEXT,
             ),
-            exact(**BASE, action=const("edit"), id=NOTE_ID, text=NOTE_TEXT),
+            exact(**BASE, action=choice("edit", "comment"), id=NOTE_ID, text=NOTE_TEXT),
             exact(**BASE, action=choice("delete", "done", "reopen", "adopt"), id=NOTE_ID),
             exact(**BASE, action=const("undo-delete"), token=STR),
         ),

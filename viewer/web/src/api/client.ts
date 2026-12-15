@@ -34,6 +34,13 @@ export type Note = {
   ref: string;
   text: string;
   reply?: string;
+  thread?: {
+    role: "user" | "agent";
+    by: string;
+    text: string;
+    status: "open" | "answered" | "done" | null;
+    t: number | null;
+  }[];
   at_mm: Vec;
   pose: Pose;
 };

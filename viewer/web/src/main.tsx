@@ -135,6 +135,33 @@ function Button({
   );
 }
 
+function Conversation({ note }: { note: Note }) {
+  const messages = note.thread ?? [];
+  if (!note.verified) return null;
+  if (!messages.length) return note.reply ? <p className="reply">{note.reply}</p> : null;
+  const render = (message: (typeof messages)[number], i: number) => (
+    <div key={i} className={message.role === "user" ? "follow-up" : "reply"}>
+      <small>
+        {message.role === "user" ? "Your follow-up" : "Reply · " + message.by}
+        {message.status === "done" ? " · marked done" : ""}
+      </small>
+      <p>{message.text}</p>
+    </div>
+  );
+  const earlier = messages.length - 2;
+  return (
+    <div className="note-conversation" aria-label={"Conversation on note " + note.no} role="group">
+      {earlier > 0 && (
+        <details>
+          <summary>{earlier} earlier {earlier === 1 ? "message" : "messages"}</summary>
+          {messages.slice(0, earlier).map(render)}
+        </details>
+      )}
+      {messages.slice(-2).map(render)}
+    </div>
+  );
+}
+
 function App({ retryGraphics }: { retryGraphics: () => void }) {
   const activity = useActivity();
   const [filter, setFilter] = useState<PickFilter>("face");
@@ -195,7 +222,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
   const [copied, setCopied] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [moveAI, setMoveAI] = useState(false);
-  const [editNote, setEditNote] = useState<{ original: Note; revision: number }>();
+  const [editNote, setEditNote] = useState<{ original: Note; revision: number; mode: "edit" | "comment" }>();
   const [draftAt, setDraftAt] = useState<{
     model: string;
     v: number;
@@ -270,7 +297,8 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
       !editingNow.verified ||
       (editNote.revision !== snapshot?.notes.rev &&
         JSON.stringify(editingNow) !== JSON.stringify(editNote.original)));
-  const dirty = Boolean(draft.trim() || (editNote && editText !== editNote.original.text));
+  const commenting = editNote?.mode === "comment";
+  const dirty = Boolean(draft.trim() || (editNote && editText !== (commenting ? "" : editNote.original.text)));
   const draftAvailable =
     draftAt &&
     snapshot?.folder.writable &&
@@ -281,6 +309,8 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
   const archivedDraft = snapshot?.trash?.find((row) => row.name === archiveName);
   editing.current = draftAt
     ? { model: draftAt.model, v: draftAt.v }
+    : dirty && editNote
+      ? { model: editNote.original.model, v: editNote.original.v }
     : dirty && current && v
       ? { model: current.name, v }
       : null;
@@ -994,14 +1024,22 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
       }
     }
   }
+  function compose(note: Note, mode: "edit" | "comment") {
+    if (!snapshot || !beforeLeave()) return;
+    setConfirm(undefined);
+    setEditText(mode === "edit" ? note.text : "");
+    setEditNote({ original: note, revision: snapshot.notes.rev, mode });
+    inspector.current?.scrollTo(0, 0);
+  }
   async function changeNote(action: string, note?: Note) {
     if (savingNote || !snapshot?.folder.writable) return;
-    if (action === "edit" && (editConflict || !editNote || note?.id !== editNote.original.id)) return;
+    const writing = action === "edit" || action === "comment";
+    if (writing && (editConflict || editNote?.mode !== action || note?.id !== editNote.original.id)) return;
     if (action === "add" && (!draftAt || !draftAvailable)) return;
     setSavingNote(true);
     try {
       const fields = note
-        ? { id: note.id, text: action === "edit" ? editText.trim() : undefined }
+        ? { id: note.id, text: writing ? editText.trim() : undefined }
         : {
             model: draftAt!.model,
             v: draftAt!.v,
@@ -1031,7 +1069,10 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
         setTool("select");
       }
       setConfirm(undefined);
-      if (action === "edit") setEditNote(undefined);
+      if (writing) {
+        setEditNote(undefined);
+        setEditText("");
+      }
       await refresh();
     } catch (e) {
       setError(human(e));
@@ -2519,8 +2560,9 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
                 {editNote && (
                   <article className="note-editor">
                     <strong>
-                      Editing #{editNote.original.no} · {editNote.original.model}@v{editNote.original.v}
+                      {commenting ? "Replying to" : "Editing"} #{editNote.original.no} · {editNote.original.model}@v{editNote.original.v}
                     </strong>
+                    {commenting && !editConflict && <p>{editNote.original.text}</p>}
                     {editConflict && (
                       <div className="draft-warning">
                         <p role="alert">
@@ -2532,11 +2574,11 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
                           <>
                             <strong>Saved text</strong>
                             <p>{editingNow.text}</p>
-                            {editingNow.reply && <p className="reply">{editingNow.reply}</p>}
+                            <Conversation note={editingNow} />
                             {editingNow.verified && (
                               <button
                                 onClick={() =>
-                                  setEditNote({ original: editingNow, revision: snapshot!.notes.rev })
+                                  setEditNote({ ...editNote, original: editingNow, revision: snapshot!.notes.rev })
                                 }
                               >
                                 Keep my draft and review
@@ -2547,19 +2589,24 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
                       </div>
                     )}
                     <textarea
-                      aria-label="Edit note"
+                      autoFocus
+                      aria-label={commenting ? "Follow-up message" : "Edit note"}
                       maxLength={2000}
                       value={editText}
                       disabled={savingNote}
                       onChange={(e) => setEditText(e.target.value)}
                     />
-                    {editingNow?.reply && <p>Saving your edit reopens the note and clears the previous reply.</p>}
+                    {commenting ? (
+                      <p>Saving a follow-up reopens this note in your project for your AI.</p>
+                    ) : (
+                      !!(editingNow?.reply || editingNow?.thread?.length) && <p>Saving reopens the note and keeps the conversation.</p>
+                    )}
                     <button
                       className="primary"
                       disabled={savingNote || editConflict || !editText.trim() || !snapshot?.folder.writable}
-                      onClick={() => changeNote("edit", editingNow)}
+                      onClick={() => changeNote(editNote.mode, editingNow)}
                     >
-                      Save changes
+                      {commenting ? "Save follow-up" : "Save changes"}
                     </button>
                     <button onClick={() => copy(editText)}>Copy draft</button>
                     <button
@@ -2650,9 +2697,15 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
                       {read.noteLabels.has(n.id) && (
                         <small className="read-receipt">{read.noteLabels.get(n.id)}</small>
                       )}
-                      {n.reply && <p className="reply">{n.reply}</p>}
+                      <Conversation note={n} />
                       {n.verified ? (
                         <>
+                          <button
+                            disabled={savingNote || !!editNote || !snapshot?.folder.writable}
+                            onClick={() => compose(n, "comment")}
+                          >
+                            Reply
+                          </button>
                           <button
                             disabled={savingNote || !!editNote || !snapshot?.folder.writable}
                             onClick={() => changeNote(n.status === "done" ? "reopen" : "done", n)}
@@ -2661,13 +2714,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
                           </button>
                           <button
                             disabled={savingNote || !!editNote || !snapshot?.folder.writable}
-                            onClick={() => {
-                              if (!beforeLeave()) return;
-                              setConfirm(undefined);
-                              setEditText(n.text);
-                              setEditNote({ original: n, revision: snapshot!.notes.rev });
-                              inspector.current?.scrollTo(0, 0);
-                            }}
+                            onClick={() => compose(n, "edit")}
                           >
                             Edit
                           </button>

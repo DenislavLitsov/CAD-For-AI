@@ -449,13 +449,20 @@ findings use letters. Hide a part to hide its attached labels. Clicking a label 
 or finding. Use **Notes → Show pins on the model** to toggle the markers. Check the note list for
 items on other versions, positions outside the current view and entries awaiting verification.
 
+Choose **Reply** on a verified pin to ask a follow-up. **Save follow-up** keeps the original
+question, reopens the note and adds your message to the same signed conversation. An AI can
+read it when asked to review the project. Saving a note does not contact an AI service.
+The two most recent messages stay visible. Expand **earlier messages** for the rest.
+**Edit** replaces the question text and keeps earlier messages. Use **Reply** to preserve
+the exact wording of the original question. **Mark done** closes the pin without removing it.
+
 After confirming **Delete**, choose **Undo deletion** in Notes to restore the original signed
-note, including its number, revision, pose, reply and status. Undo is available in the deleting
+note, including its number, revision, pose, conversation and status. Undo is available in the deleting
 tab for up to five minutes while the same viewer worker stays open. It keeps up to 20 recent
 deletions in memory. Deleted content is absent from the project's note list and agent queries.
 If the model has moved to Trash, restore it first. An expired undo cannot recreate a note.
 
-When someone edits the same note in a second window, the viewer keeps your draft and shows
+When someone edits or replies to the same note in a second window, the viewer keeps your draft and shows
 the current saved text. Review the two versions before saving. Changes to other notes do not
 prevent saving your own. If the model goes to Trash mid-draft, restore the model or copy your
 draft before leaving. If a replacement fails to load, the last usable revision remains labeled
