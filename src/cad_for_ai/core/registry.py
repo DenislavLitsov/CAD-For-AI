@@ -606,6 +606,7 @@ class Registry:
         plugins), and only extensions of the package, the walked and plugin packages and the modules imported
         during the build are indexed (a lookup in another process imports the owner module by name)."""
         from cad_for_ai.core.extensions import extension_records
+        from cad_for_ai.core.op import _batch_import_memo
 
         before = set(sys.modules)
         self.plugin_records = []
@@ -620,7 +621,8 @@ class Registry:
             for spec in self._real_specs()
             if (spec.name, _major(spec.version)) in self._build_keys and not spec.origin.startswith(_PROCESS_ORIGINS)
         ]
-        entries = [self._entry_dict(spec) for spec in specs]
+        with _batch_import_memo():
+            entries = [self._entry_dict(spec) for spec in specs]
         names = {spec.name for spec in specs}
         owned = ["cad_for_ai", *self._owned_prefixes()]
         index: dict[str, dict[str, str]] = {}

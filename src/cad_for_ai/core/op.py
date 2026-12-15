@@ -295,6 +295,7 @@ def _lib_module_path(name: str) -> Path | None:
 _MEMO_VERSION = 3  # 2: FOLLOWED_PACKAGES (lib, pipeline, script); 3: modules named in string constants
 _PERSISTED: dict[str, Path] = {}  # last memo read, never the destination for a later write
 _PERSIST_LOCK = threading.Lock()
+_IMPORT_BATCH = threading.local()
 
 
 def _memo_text(key: tuple[str, int, int]) -> str:
@@ -342,27 +343,57 @@ def _split_memo(text: str) -> tuple[str, int, int]:
         return (text, -1, -1)
 
 
+def _write_imports(target: Path, additions: dict[str, list[str]]) -> None:
+    """Merge under _PERSIST_LOCK, checking freshness once per file at publication time."""
+    try:
+        entries = _memo_entries(target)
+        entries.update(additions)
+        kept = {}
+        for text, value in entries.items():
+            path, size, mtime = _split_memo(str(text))
+            if _stat_key(Path(path)) == (path, size, mtime):
+                kept[text] = value
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_name(f"{target.name}.{os.getpid()}.tmp")
+        tmp.write_text(json.dumps({"v": _MEMO_VERSION, "entries": kept}, sort_keys=True), encoding="utf-8")
+        os.replace(tmp, target)
+    except OSError:
+        return  # a read-only or busy cache directory only costs a parse in the next process
+
+
+@contextlib.contextmanager
+def _batch_import_memo() -> Iterator[None]:
+    """Defer only disk writes while a cold manifest computes all its lazy code digests.
+
+    Never hold the lock over plugin code or share a mutable batch with another thread.
+    In-memory imports and digest invalidation keep using the current source stat keys.
+    """
+    outer = getattr(_IMPORT_BATCH, "pending", None)
+    pending: dict[Path, dict[str, list[str]]] = {}
+    _IMPORT_BATCH.pending = pending
+    try:
+        yield
+    finally:
+        _IMPORT_BATCH.pending = outer
+        if pending:
+            with _PERSIST_LOCK:
+                # Discard deferred writes for any cache that is no longer active.
+                target = _memo_file()
+                if target is not None and target in pending:
+                    _write_imports(target, pending[target])
+
+
 def _persist_imports(key: tuple[str, int, int], names: tuple[str, ...]) -> None:
-    """Add one file's lib imports to <cache dir>/lib-imports.json (merged with what other processes wrote; entries
-    of files that changed or disappeared are dropped)."""
+    """Persist immediately outside a manifest build, including standalone plugin lookups."""
     with _PERSIST_LOCK:
         target = _memo_file()
         if target is None:
             return
-        try:
-            entries = _memo_entries(target)
-            entries[_memo_text(key)] = list(names)
-            kept = {}
-            for text, value in entries.items():
-                path, size, mtime = _split_memo(str(text))
-                if _stat_key(Path(path)) == (path, size, mtime):
-                    kept[text] = value
-            target.parent.mkdir(parents=True, exist_ok=True)
-            tmp = target.with_name(f"{target.name}.{os.getpid()}.tmp")
-            tmp.write_text(json.dumps({"v": _MEMO_VERSION, "entries": kept}, sort_keys=True), encoding="utf-8")
-            os.replace(tmp, target)
-        except OSError:
-            return  # a read-only or busy cache directory only costs a parse in the next process
+        pending = getattr(_IMPORT_BATCH, "pending", None)
+        if pending is None:
+            _write_imports(target, {_memo_text(key): list(names)})
+        else:
+            pending.setdefault(target, {})[_memo_text(key)] = list(names)
 
 
 def _lib_imports(path: Path) -> tuple[str, ...]:
