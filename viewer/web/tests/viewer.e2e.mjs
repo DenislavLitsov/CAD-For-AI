@@ -12,7 +12,7 @@ import { PNG } from "pngjs";
 import { chromium } from "playwright";
 import { assertCentered } from "./centering.mjs";
 
-async function openViewer(t) {
+async function openViewer(t, home = false, beforeLoad) {
   const root = mkdtempSync(join(tmpdir(), "cad-web-"));
   const cwd = join(root, "Test hinge");
   mkdirSync(cwd);
@@ -23,6 +23,8 @@ async function openViewer(t) {
     ...process.env,
     HOME: root,
     USERPROFILE: root,
+    CODEX_HOME: join(root, ".codex"),
+    COPILOT_HOME: join(root, ".copilot"),
     APPDATA: join(root, "roaming"),
     LOCALAPPDATA: join(root, "local"),
     XDG_CACHE_HOME: join(root, "cache"),
@@ -54,7 +56,7 @@ async function openViewer(t) {
     }
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   });
-  server = spawn(cli, ["view", cwd, "--no-open", "--json", "--lifeline"], opts);
+  server = spawn(cli, ["view", home ? "--home" : cwd, "--no-open", "--json", "--lifeline"], opts);
   const lines = createInterface({ input: server.stdout });
   const first = await Promise.race([
     once(lines, "line"),
@@ -85,9 +87,106 @@ async function openViewer(t) {
   const button = (name) => page.getByRole("button", { name, exact: true });
   const canvas = page.getByLabel("3D model");
   const text = (value) => page.getByText(value, { exact: true }).waitFor();
+  if (beforeLoad) await page.addInitScript(beforeLoad);
   await page.goto(url);
   return { root, cwd, page, button, canvas, text, save, run, errors, external, opts, cli };
 }
+
+test("a missing graphics context offers a retry without exposing or reusing the login code", async (t) => {
+  const { page, button, text, errors } = await openViewer(t, false, () => {
+    if (sessionStorage.getItem("test-graphics")) return;
+    sessionStorage.setItem("test-graphics", "1");
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
+      return kind.startsWith("webgl") ? null : original.call(this, kind, ...args);
+    };
+  });
+  await text("WebGL 2 is unavailable");
+  assert.equal(new URL(page.url()).search, "");
+  await button("Retry 3D view").click();
+  await text("Watching");
+  assert.deepEqual(errors, []);
+});
+
+test(
+  "a selected printing finding reaches the agent with its signed model revision and location",
+  { timeout: 100000 },
+  async (t) => {
+    const { page, text, run, errors, external } = await openViewer(t);
+    await text("Watching");
+    assert.ok(run("mesh.primitive", "shape=sphere", "r_mm=6", "segments=24", "save_as=ball").ok);
+    const report = run("check.fdm", "model=ball@v1");
+    assert.ok(report.ok);
+    await page.getByRole("toolbar").getByRole("button", { name: "Checks" }).click();
+    await page.getByRole("button", { name: /check\.fdm/ }).click();
+    const saved = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/v1/selection") &&
+        r.request().method() === "PUT" &&
+        r.request().postDataJSON().items?.[0]?.kind === "finding",
+    );
+    await page.getByRole("button", { name: "Finding A · FDM_OVERHANG", exact: true }).click();
+    assert.equal((await saved).status(), 200);
+    const pick = run("viewer.selection").data;
+    assert.ok(pick.active && pick.latest && pick.verified);
+    assert.equal(pick.model, "ball@v1");
+    const [row] = pick.items.rows;
+    assert.deepEqual(row.slice(0, 3), ["finding", report.id + "/A", "FDM_OVERHANG"]);
+    assert.equal(row[5].length, 3);
+    assert.ok(row[5].every(Number.isFinite));
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+  },
+);
+
+test("open a folder or copy an isolated CAD preview from the startup screen", { timeout: 100000 }, async (t) => {
+  const { page, cwd, run, save, button, text, errors, external } = await openViewer(t, true);
+  const dialog = page.getByRole("dialog", { name: "Projects" });
+  await dialog.waitFor();
+  await text("Open a design or start a project");
+  assert.equal(await dialog.getByRole("listitem").count(), 0);
+  save(12);
+  assert.equal(run("io.write", "model=foot", "path=foot.stl", "sidecar=false").ok, true);
+  const original = readFileSync(join(cwd, "foot.stl"));
+  await page.setViewportSize({ width: 390, height: 700 });
+  await button("Open folder").click();
+  await button("Browse").click();
+  await button("Test hinge").click();
+  const filter = page.getByLabel("Filter folders and models");
+  await filter.fill("nothing matches");
+  await text("No matches in this folder.");
+  assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await filter.fill("foot");
+  await button("Preview foot.stl").click();
+  await dialog.waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 1280, height: 780 });
+  await page.getByRole("toolbar").waitFor();
+  if (!(await button("Close inspector").isVisible())) await button("Inspector").click();
+  await text("Read-only preview");
+  if (process.env.CADFORAI_SCREENSHOTS)
+    await page.screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, "home-preview.png") });
+  await button("Copy into a new project").click();
+  await page.getByLabel("New project name").fill("Foot copy");
+  await button("Create and open").click();
+  await page.locator("header .folder").filter({ hasText: "Foot copy" }).waitFor();
+  await text("12 mm");
+  await text("Shared workspace");
+  assert.deepEqual(readFileSync(join(cwd, "foot.stl")), original);
+  await button("Projects").click();
+  await button("Open folder").click();
+  await button("Browse").click();
+  await button("Home folder").click();
+  await button("Test hinge").click();
+  await button("Preview foot.stl").waitFor();
+  const switching = page.waitForResponse((response) => response.url().endsWith("/api/v1/project"));
+  await button("Open this folder").click();
+  const response = await switching;
+  assert.ok(response.ok(), "Failed to open project, status " + response.status());
+  await page.locator("header .folder").filter({ hasText: "Test hinge" }).waitFor();
+  await text("12 mm");
+  assert.deepEqual(errors, []);
+  assert.deepEqual(external, []);
+});
 
 test(
   "live MCP saves update the gearbox unless the user pinned an older revision",
@@ -116,10 +215,23 @@ test(
           document.querySelector('input[aria-label="hinge"]')?.value === a,
         [String(version), String(angle)],
       );
+    const filter = page.getByLabel("Selection filter");
+    const spread = page.getByRole("slider", { name: "Explode" });
+    await filter.selectOption("part");
+    await button("Isolate hinge_pin").click();
+    await spread.press("ArrowRight");
     const saved = savePose(1, 30);
     if (saved === "missing-mcp") return t.skip("Install the MCP extra to exercise live saves");
     assert.equal(saved, "gearbox@v2");
     await observed(2, 30);
+    await button("Show all parts (4 hidden)").waitFor();
+    assert.equal(await filter.inputValue(), "part");
+    assert.equal(await spread.inputValue(), "0.01");
+    await button("Workspace activity").click();
+    const activity = page.getByRole("dialog", { name: "Workspace activity" });
+    await activity.getByText("Saved gearbox v2", { exact: true }).waitFor();
+    await activity.getByText("asm.pose", { exact: true }).waitFor();
+    await button("Close activity").click();
     await revision.selectOption("1");
     await observed(1, 65);
     assert.equal(savePose(2, 85), "gearbox@v3");
@@ -150,6 +262,19 @@ test("the sample lid swings about a visible stationary hinge pin", { timeout: 90
     return PNG.sync.read(data);
   };
   await shot("hinge-home");
+  await button("Minimum hinge").click();
+  assert.equal(await hinge.inputValue(), "0");
+  await button("Maximum hinge").click();
+  assert.equal(await hinge.inputValue(), "110");
+  const field = page.getByRole("spinbutton", { name: "hinge position" });
+  await field.fill("57.2");
+  await field.press("Enter");
+  assert.equal(await hinge.inputValue(), "57.2");
+  await hinge.press("Shift+ArrowLeft");
+  assert.equal(await hinge.inputValue(), "47.2");
+  await button("Isolate hinge_pin").click();
+  await button("Show all parts (4 hidden)").click();
+  await button("Reset pose").click();
   await button("Grid (G)").click();
   await button("Orthographic projection").click();
   await hinge.press("End");
@@ -191,6 +316,20 @@ test("the sample lid swings about a visible stationary hinge pin", { timeout: 90
   await button("Pause motion").click();
   await button("Reset pose").click();
   assert.equal(await hinge.inputValue(), "65");
+  const filter = page.getByLabel("Selection filter");
+  await filter.selectOption("part");
+  await filter.selectOption("face");
+  await page.getByText(/Browse faces \(/).click();
+  await page.getByLabel("Filter faces").fill("hinge_middle");
+  const picked = "lid/hinge_middle.knuckle";
+  await button("Select " + picked).click();
+  await page.getByText("gearbox@v1::" + picked, { exact: true }).waitFor();
+  await button("Focus on " + picked).click();
+  await page.getByText("Ask your AI", { exact: true }).click();
+  await page.getByLabel("Custom AI prompt").fill("Check this hinge.");
+  assert.ok(await button("Copy prompt").isEnabled());
+  if (process.env.CADFORAI_SCREENSHOTS)
+    await page.screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, "hinge-focus.png") });
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
 });
@@ -230,6 +369,16 @@ test(
     await canvas.click();
     await button("Add a note").click();
     await page.getByLabel("Note text").fill("Confirm the dimensions.");
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await button("gearbox asm · 1 version").click();
+    assert.equal(await page.getByLabel("Note text").inputValue(), "Confirm the dimensions.");
+    await button("Projects").click();
+    await button("New project").click();
+    await page.getByLabel("Project name").fill("Interrupted");
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await button("Create project").click();
+    await button("Close projects").click();
+    assert.equal(await page.getByLabel("Note text").inputValue(), "Confirm the dimensions.");
     await button("Save note").click();
     await button("Mark done").waitFor();
     const pick = run("viewer.selection").data;

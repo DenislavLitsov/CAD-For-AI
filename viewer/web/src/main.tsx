@@ -23,9 +23,7 @@ import {
   MousePointer2,
   PanelLeft,
   PanelRight,
-  Pause,
   PenLine,
-  Play,
   RotateCcw,
   Ruler,
   ScanLine,
@@ -52,12 +50,17 @@ import {
   type Note,
   type Overlay,
 } from "./api/client";
-import { Stage, defaults } from "./viewport/scene";
+import { Stage, defaults, type Pin } from "./viewport/scene";
 import { Comparison } from "./Comparison";
 import { FaceAnalysis, SectionAnalysis } from "./Inspection";
 import { SaveVersion } from "./SaveVersion";
 import { ConnectClient } from "./ConnectClient";
-import { Projects } from "./Projects";
+import { NewProjectCopy, Projects } from "./Projects";
+import { ActivityLog, useActivity } from "./Activity";
+import { AskAI, Faces, StarterPrompts, validPoint } from "./Review";
+import { Joints, range } from "./Joints";
+import { ReferenceLayers, useReferences } from "./References";
+import type { PickFilter } from "./viewport/features";
 import { ExportImage } from "./ExportImage";
 import "../../prototype/css/tokens.css";
 import "./style.css";
@@ -68,11 +71,14 @@ type Panel = "Details" | "Notes" | "Checks";
 const systemTheme = matchMedia("(prefers-color-scheme: dark)");
 const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 4 });
 const label = (s: string) => s.replaceAll("_", " ");
+function findingLetter(i: number): string {
+  return (i >= 26 ? findingLetter(Math.floor(i / 26) - 1) : "") + String.fromCharCode(65 + (i % 26));
+}
 const fmtPoint = (xyz: Vec) => xyz.map(fmt).join(", ");
 const title = (t: Target | null) => t && ("model" in t ? t.model : t.name);
 const human = (err: unknown) => (err instanceof Error ? err.message : String(err));
 const dist = (a: Vec, b: Vec) => Math.hypot(...a.map((v, i) => v - b[i]));
-const webAccept = ".stl,.step,.stp,.brep,.iges,.igs,.3mf,.ply,.off,.dxf,.xyz,.pts";
+const webAccept = ".stl,.step,.stp,.brep,.iges,.igs,.3mf,.ply,.off,.dxf,.xyz,.pts,.obj,.glb,.gltf";
 
 function Button({
   name,
@@ -106,13 +112,17 @@ function Button({
 }
 
 function App() {
+  const activity = useActivity();
+  const [filter, setFilter] = useState<PickFilter>("face");
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [target, setTarget] = useState<Target | null>(null);
   const [index, setIndex] = useState<Index>();
+  const [dimensions, setDimensions] = useState<{ bounds: number[]; approximate: boolean }>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("Connecting to local engine");
   const [online, setOnline] = useState(false);
   const [disconnected, setDisconnected] = useState(false);
+  const [graphicsUnavailable, setGraphicsUnavailable] = useState(false);
   const [left, setLeft] = useState(innerWidth > 1100);
   const [right, setRight] = useState(innerWidth > 830);
   const [tab, setTab] = useState<Panel>("Details");
@@ -138,22 +148,30 @@ function App() {
   const [explode, setExplode] = useState(0);
   const [hidden, setHidden] = useState(new Set<string>());
   const [overlay, setOverlay] = useState<Overlay>();
+  const [pickedFinding, setPickedFinding] = useState<string>();
+  const overlayRequest = useRef<AbortController | null>(null);
+  const [showPins, setShowPins] = useState(true);
   const [copied, setCopied] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [moveAI, setMoveAI] = useState(false);
   const [editNote, setEditNote] = useState<string>();
   const [editText, setEditText] = useState("");
   const [confirm, setConfirm] = useState<string>();
+  const editing = useRef<{ model: string; v: number } | null>(null);
   const pendingNote = useRef<Note | null>(null);
   const inspector = useRef<HTMLElement>(null);
   const stage = useRef<Stage | null>(null),
     canvas = useRef<HTMLCanvasElement>(null),
     cube = useRef<HTMLDivElement>(null),
     file = useRef<HTMLInputElement>(null);
-  const last = useRef<string>("");
+  const last = useRef<{ model: string; v: number } | undefined>(undefined);
+  const [previousDisplay, setPreviousDisplay] = useState<number>();
+  const [selectionReminder, setSelectionReminder] = useState("");
   const latestState = useRef(0);
   const revision = useRef(0);
   const writes = useRef(Promise.resolve());
+  const pointers = useRef(new Set<number>());
+  const pendingState = useRef(false);
   const current = snapshot?.models.find((m) => m.name === (target && "model" in target ? target.model : ""));
   const v = target && "model" in target ? (target.v ?? current?.versions.at(-1)?.v) : undefined;
   const source: Source | undefined =
@@ -164,11 +182,32 @@ function App() {
   const sourceKey = JSON.stringify([source, generation, reload]);
   const inspected = source && "file" in source ? { ...source, expected: index?.hash } : source;
   const modelRef = current?.name + "@v" + v;
+  const reference = useReferences(stage, modelRef);
   const linked = !!(snapshot?.folder.writable && current && index && source && "model" in source);
   const activeVersion = current?.versions.find((row) => row.v === v);
   const joints = useMemo(() => (index ? records<Joint>(index.joints) : []), [index]);
+  const span = index ? Math.hypot(...index.bbox_mm.slice(0, 3).map((lo, i) => index.bbox_mm[i + 3] - lo)) : 1;
   const parts = useMemo(() => (index ? records<{ name: string; hue: number }>(index.parts) : []), [index]);
   const notes = snapshot?.notes.notes || [];
+  const dirty = Boolean(draft.trim() || (editNote && editText !== notes.find((n) => n.id === editNote)?.text));
+  editing.current = dirty && current && v ? { model: current.name, v } : null;
+  const beforeLeave = () => {
+    if (!dirty) return true;
+    if (!window.confirm("Discard your unsaved note and continue?")) return false;
+    setDraft("");
+    setEditNote(undefined);
+    setEditText("");
+    return true;
+  };
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
   const results = [...(snapshot?.results || [])]
     .reverse()
     .filter(
@@ -178,10 +217,20 @@ function App() {
     const id = ++latestState.current;
     const state = await api<Snapshot>("state");
     if (id !== latestState.current) return;
+    if (state.problem) setError(state.problem);
+    if (pointers.current.size) {
+      pendingState.current = true;
+      return;
+    }
     revision.current = Math.max(revision.current, state.selection.rev);
+    const pin = editing.current;
+    if (pin && state.models.find((m) => m.name === pin.model)?.versions.at(-1)?.v !== pin.v)
+      setTarget((old) => (old && "model" in old && !old.v ? pin : old));
     setSnapshot(state);
   };
   function choose(next: Target) {
+    if (!beforeLeave()) return;
+    activity.dismiss();
     if ("file" in next && target && "file" in target && next.file === target.file) setReload((n) => n + 1);
     setError("");
     setTarget(next);
@@ -201,20 +250,32 @@ function App() {
   }, [tab, sourceKey]);
   useEffect(() => {
     const cancel = new AbortController();
+    // Redeem the one-time launch link even if this device cannot create a 3D context.
+    // A reload can then reuse the tab session after graphics have been enabled.
+    const startup = connect();
     try {
       const view = new Stage(canvas.current!, cube.current!);
       stage.current = view;
+      view.onBounds = (bounds, approximate) => setDimensions({ bounds, approximate });
       view.onHover = (name) => setHover(name ?? "");
     } catch {
-      setError("WebGL 2 is unavailable. Use a browser with hardware acceleration enabled.");
-      setBusy("");
-      return;
+      setGraphicsUnavailable(true);
+      void startup.catch((e) => setError(human(e))).finally(() => setBusy(""));
+      return () => cancel.abort();
     }
     const heartbeat = setInterval(() => api("alive", {}).catch(() => setOnline(false)), 240000);
-    connect()
+    startup
       .then((initial) => {
         if (cancel.signal.aborted) return;
         setSnapshot(initial);
+        if (initial.problem) setError(initial.problem);
+        const focus = () => void api("focus", {}).catch(() => {});
+        window.addEventListener("focus", focus, { signal: cancel.signal });
+        if (initial.home) {
+          setProjects(true);
+          setLeft(false);
+          setRight(false);
+        }
         void api<Prefs>("prefs", undefined, cancel.signal)
           .then(setPrefs)
           .catch(() => {});
@@ -228,7 +289,7 @@ function App() {
             name: initial.files[0].path,
           });
         else if (initial.files.length) setLeft(true);
-        void watch(initial, cancel.signal, refresh, setOnline).catch((e) => {
+        void watch(initial, cancel.signal, refresh, setOnline, activity.event).catch((e) => {
           if (cancel.signal.aborted) return;
           clearInterval(heartbeat);
           setPlay(undefined);
@@ -247,6 +308,29 @@ function App() {
     };
   }, []);
   useEffect(() => {
+    // Avoid swapping the mesh in the middle of a drag or a face click.
+    const down = (e: PointerEvent) => pointers.current.add(e.pointerId);
+    const up = (e?: PointerEvent) => {
+      if (e) pointers.current.delete(e.pointerId);
+      else pointers.current.clear();
+      if (!pointers.current.size && pendingState.current) {
+        pendingState.current = false;
+        void refresh().catch((e) => setError(human(e)));
+      }
+    };
+    const blur = () => up();
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", up, true);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", up, true);
+      window.removeEventListener("blur", blur);
+    };
+  }, []);
+  useEffect(() => {
     const changed = () => setSystemDark(systemTheme.matches);
     systemTheme.addEventListener("change", changed);
     return () => systemTheme.removeEventListener("change", changed);
@@ -258,7 +342,12 @@ function App() {
     if (stage.current) stage.current.shortcuts = prefs.shortcuts;
   }, [prefs.shortcuts]);
   // Never save a thumbnail of a temporary upload or an isolated file preview.
-  const canPreview = !!(snapshot?.projectsEnabled && (current || generation));
+  const canPreview = !!(
+    snapshot?.projectsEnabled &&
+    !snapshot.home &&
+    !snapshot.folder.file &&
+    (current || generation)
+  );
   useEffect(() => {
     if (!index || !canPreview) return;
     const timer = setTimeout(() => {
@@ -271,6 +360,9 @@ function App() {
     if (snapshot && !busy && !target && snapshot.models.length) choose({ model: snapshot.models[0].name });
   }, [snapshot, target, busy]);
   useEffect(() => {
+    overlayRequest.current?.abort();
+    setOverlay(undefined);
+    setPickedFinding(undefined);
     if (!source || !stage.current) {
       if (target) {
         setIndex(undefined);
@@ -282,15 +374,27 @@ function App() {
     const ctrl = new AbortController();
     const view = stage.current,
       name = title(target) ?? "";
-    setBusy("Preparing " + name);
-    setError("");
+    const previous = current && last.current?.model === current.name ? last.current : undefined;
+    const previousPose = previous ? pose : {};
+    setPreviousDisplay(previous?.v);
+    setBusy(previous ? `Showing v${previous.v} while preparing v${v}` : "Preparing " + name);
+    setDimensions(undefined);
+    setError(snapshot?.problem ?? "");
     setPlay(undefined);
     setPose({});
-    setHidden(new Set());
-    setExplode(0);
+    if (!previous) {
+      setFilter("face");
+      setHidden(new Set());
+      setExplode(0);
+    }
     setIndex(undefined);
+    setSelectionReminder(
+      previous && previous.v !== v && (selection || pickedFinding)
+        ? `Your pick belongs to v${previous.v}. Select it again to share a location on v${v}.`
+        : "",
+    );
     setSelection(undefined);
-    setOverlay(undefined);
+    setMeasuredFaces([]);
     setPoints([]);
     setHover("");
     setDraft("");
@@ -303,9 +407,39 @@ function App() {
         if (ctrl.signal.aborted) return;
         if (activeVersion && activeVersion.hash !== data.index.hash)
           throw Error("Workspace and display versions differ. Reload the model.");
-        await view.load(data.index, data.glb, last.current === name && !!current);
+        await view.load(data.index, data.glb, !!previous, async () => {
+          while (pointers.current.size && !ctrl.signal.aborted)
+            await new Promise<void>((ready) => requestAnimationFrame(() => ready()));
+          return !ctrl.signal.aborted;
+        });
         if (!ctrl.signal.aborted) {
-          last.current = name;
+          last.current = current && v ? { model: current.name, v } : undefined;
+          setPreviousDisplay(undefined);
+          if (previous) {
+            const names = new Set(records<{ name: string }>(data.index.parts).map((part) => part.name));
+            const kept = new Set([...hidden].filter((part) => names.has(part)));
+            setHidden(kept.size === names.size ? new Set() : kept);
+            if (!names.size) setExplode(0);
+            if (
+              (filter === "part" && !names.size) ||
+              (filter === "edge" && !data.index.edges.rows.length) ||
+              (filter === "vertex" && !data.index.vertices.rows.length)
+            )
+              setFilter("face");
+          }
+          const nextJoints = records<Joint>(data.index.joints);
+          if (
+            Object.entries(previousPose).every(([name, value]) =>
+              nextJoints.some(
+                (j) =>
+                  j.name === name &&
+                  !j.driver &&
+                  j.kind !== "fixed" &&
+                  (!j.range || (j.range[0] <= value && j.range[1] >= value)),
+              ),
+            )
+          )
+            setPose(previousPose);
           setIndex(data.index);
           setBusy("");
           const note = pendingNote.current;
@@ -316,11 +450,16 @@ function App() {
       .catch((e) => {
         if (!ctrl.signal.aborted) {
           setIndex(undefined);
-          setError(human(e));
+          // A failed refresh must never let a pick on the old geometry be signed for the new version.
+          setPreviousDisplay(undefined);
+          setError(previous ? `Could not display v${v}. ${human(e)}` : human(e));
           setBusy("");
         }
       });
-    return () => ctrl.abort();
+    return () => {
+      ctrl.abort();
+      overlayRequest.current?.abort();
+    };
   }, [sourceKey, activeVersion?.hash]);
   useEffect(() => {
     stage.current?.style(flags);
@@ -336,22 +475,33 @@ function App() {
   }, [index, pose, explode, hidden]);
   useEffect(() => {
     const j = joints.find((j) => j.name === play);
-    if (!j?.range) return;
-    const [lo, hi] = j.range;
+    if (!j || j.driver || j.kind === "fixed") return;
+    const [lo, hi] = range(j, span);
+    if (hi <= lo) return;
+    const speed = j.kind === "revolute" ? 45 : 20;
+    const length = hi - lo;
+    const at = Math.min(length, Math.max(0, (pose[j.name] ?? j.home) - lo));
     const start = performance.now();
     let frame = 0;
     const tick = (t: number) => {
+      const travelled = at + (Math.max(0, t - start) * speed) / 1000;
+      const offset =
+        !j.range && j.kind === "revolute"
+          ? travelled % length
+          : length - Math.abs((travelled % (2 * length)) - length);
       setPose((p) => ({
         ...p,
-        [j.name]: lo + (hi - lo) * (0.5 - 0.5 * Math.cos(((t - start) * Math.PI) / 2400)),
+        [j.name]: lo + offset,
       }));
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [play, joints]);
+  }, [play, joints, span]);
   const clear = () => {
-    if (selection) publish();
+    if (!beforeLeave()) return false;
+    if (selection || pickedFinding) publish();
+    setPickedFinding(undefined);
     setMeasuredFaces([]);
     setPoints([]);
     stage.current?.mark([]);
@@ -359,9 +509,10 @@ function App() {
     stage.current?.select();
     setDraft("");
     setTool("select");
+    return true;
   };
   const activate = (next: Tool) => {
-    clear();
+    if (!clear()) return;
     setTool(next);
     if (next === "measure") {
       setPlay(undefined);
@@ -374,9 +525,14 @@ function App() {
     pose,
     camera: stage.current?.cameraState(),
   });
-  const publish = (hit?: Selection) => {
+  const publish = (
+    hit?: Selection | { kind: "finding"; result: string; letter: string; code: string; ref?: string; at_mm?: Vec },
+    atPose = pose,
+  ) => {
     if (!linked) return;
-    const payload = hit ? { ...identity(), items: [{ ...hit, ref: hit.ref || null }] } : { active: false };
+    const payload = hit
+      ? { ...identity(), pose: atPose, items: [{ ...hit, ref: hit.ref || null }] }
+      : { active: false };
     writes.current = writes.current
       .then(async () => {
         const reply = await api<{ rev: number }>("selection", {
@@ -392,14 +548,17 @@ function App() {
   };
   const pick = (hit?: Selection) => {
     if (!index || busy) return;
+    setSelectionReminder("");
     setPlay(undefined);
     if (!hit) {
       clear();
       return;
     }
+    if (!beforeLeave()) return;
     if (tool === "measure") {
       const next = points.length === 1 ? [points[0], hit.at_mm] : [hit.at_mm];
-      setMeasuredFaces(points.length === 1 ? [measuredFaces[0], hit.ref] : [hit.ref]);
+      const face = hit.kind === "face" ? hit.ref : "";
+      setMeasuredFaces(points.length === 1 ? [measuredFaces[0], face] : [face]);
       setPoints(next);
       stage.current?.mark(next);
       setTab("Details");
@@ -407,13 +566,17 @@ function App() {
       return;
     }
     setSelection(hit);
+    setPickedFinding(undefined);
     stage.current?.select(hit.ref);
     setTab(tool === "pin" ? "Notes" : "Details");
     if (innerWidth > 830 || tool === "pin") setRight(true);
     publish(hit);
   };
   useEffect(() => {
-    if (stage.current) stage.current.onPick = pick;
+    if (stage.current) {
+      stage.current.onPick = pick;
+      stage.current.pickFilter = filter;
+    }
   });
   const toggle = (k: "edges" | "grid" | "section" | "xray") => {
     if (k === "section") setSectionStats(false);
@@ -469,7 +632,7 @@ function App() {
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
-  }, [index, linked, selection, prefs.shortcuts]);
+  }, [index, linked, selection, prefs.shortcuts, dirty]);
   async function sample() {
     setError("");
     setBusy("Building the sample gearbox");
@@ -484,11 +647,16 @@ function App() {
     }
   }
   async function localFile(input?: File) {
-    if (!input) return;
+    if (!input || !beforeLeave()) return;
+    activity.dismiss();
     setError("");
-    setBusy("Reading " + input.name);
+    setBusy("Reading " + input.name + " (" + fmt(input.size / 1048576) + " MB)");
     try {
-      choose(await upload(input));
+      const preview = await upload(input);
+      setTarget(preview);
+      setTab("Details");
+      if (snapshot?.home || innerWidth <= 1100) setLeft(false);
+      if (innerWidth > 830) setRight(true);
     } catch (e) {
       setError(human(e));
       setBusy("");
@@ -521,15 +689,20 @@ function App() {
   function showNote(note: Note) {
     if (!note.verified) return;
     if (note.model !== current?.name || v !== note.v) {
+      if (dirty && !beforeLeave()) return;
       pendingNote.current = note;
-      choose({ model: note.model, v: note.v });
+      setTarget({ model: note.model, v: note.v });
+      setTab("Notes");
+      setRight(true);
       return;
     }
     displayNote(note);
   }
   function displayNote(note: Note) {
-    clear();
+    if (!clear()) return;
     setTab("Notes");
+    setRight(true);
+    if (innerWidth <= 1100) setLeft(false);
     setSelection(undefined);
     setPoints([]);
     setTool("select");
@@ -538,9 +711,116 @@ function App() {
     setExplode(0);
     setHidden(new Set());
     stage.current?.select(note.ref);
-    stage.current?.mark(note.at_mm ? [note.at_mm] : []);
-    requestAnimationFrame(() => stage.current?.view("fit"));
+    stage.current?.mark(validPoint(note.at_mm) ? [note.at_mm] : [], [note.ref]);
+    requestAnimationFrame(() =>
+      validPoint(note.at_mm) ? stage.current?.flyTo(note.at_mm, note.ref) : stage.current?.view("fit"),
+    );
   }
+  async function loadReport(id: string) {
+    overlayRequest.current?.abort();
+    const ctrl = new AbortController();
+    overlayRequest.current = ctrl;
+    try {
+      const report = await api<Overlay>("overlay?result=" + encodeURIComponent(id), undefined, ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      if (report.result !== id || (report.model && report.model !== modelRef))
+        throw Error("This report belongs to a different revision.");
+      if (!Array.isArray(report.findings) || !Array.isArray(report.checks))
+        throw Error("This report is incomplete.");
+      if (pickedFinding) {
+        publish();
+        setPickedFinding(undefined);
+      }
+      setOverlay(report);
+    } catch (e) {
+      if (!ctrl.signal.aborted) setError(human(e));
+    }
+  }
+  function showFinding(i: number) {
+    const f = overlay?.findings[i];
+    if (!overlay || !f || !clear()) return;
+    setPlay(undefined);
+    setPose(overlay.pose || {});
+    setRight(true);
+    if (innerWidth <= 1100) setLeft(false);
+    setTab("Checks");
+    const ref = f.ref?.split("::").at(-1);
+    const letter = findingLetter(i);
+    setPickedFinding(letter);
+    publish(
+      {
+        kind: "finding",
+        letter,
+        code: f.code,
+        result: overlay.result,
+        ref,
+        at_mm: validPoint(f.at) ? f.at : undefined,
+      },
+      overlay.pose || {},
+    );
+    stage.current?.select(ref);
+    stage.current?.mark(validPoint(f.at) ? [f.at] : [], ref ? [ref] : []);
+    requestAnimationFrame(() => {
+      if (validPoint(f.at)) stage.current?.flyTo(f.at, ref);
+      else if (ref) stage.current?.focusFace(ref);
+    });
+  }
+  useEffect(() => {
+    const view = stage.current;
+    if (!view) return;
+    const rows: Pin[] = [];
+    const matches = (other?: Pose) =>
+      joints.every(
+        (j) =>
+          j.driver ||
+          j.kind === "fixed" ||
+          Math.abs((other?.[j.name] ?? j.home) - (pose[j.name] ?? j.home)) < 1e-6,
+      );
+    if (index && showPins && !play && current) {
+      for (const note of notes) {
+        if (
+          note.verified &&
+          note.status !== "done" &&
+          note.model === current.name &&
+          note.v === v &&
+          validPoint(note.at_mm) &&
+          matches(note.pose)
+        ) {
+          rows.push({
+            kind: "note",
+            id: "note:" + note.id,
+            label: String(note.no),
+            at_mm: note.at_mm,
+            ref: note.ref,
+            title: note.text.slice(0, 100),
+          });
+        }
+      }
+      if (overlay && matches(overlay.pose))
+        overlay.findings.forEach((f, i) => {
+          if (validPoint(f.at))
+            rows.push({
+              kind: "finding",
+              id: "finding:" + i,
+              label: findingLetter(i),
+              title: f.code,
+              severity: f.sev,
+              ref: f.ref?.split("::").at(-1),
+              at_mm: f.at,
+            });
+        });
+    }
+    view.pins(rows);
+  }, [index, showPins, play, current, v, notes, overlay, pose, joints]);
+  useEffect(() => {
+    if (stage.current)
+      stage.current.onPin = (pin) => {
+        if (pin.kind === "note") {
+          const note = notes.find((n) => "note:" + n.id === pin.id);
+          if (note) showNote(note);
+        } else showFinding(Number(pin.id.slice("finding:".length)));
+      };
+  });
   async function takeFolder() {
     if (snapshot?.ai.busy.length && !moveAI) {
       setMoveAI(true);
@@ -578,6 +858,34 @@ function App() {
   const versions = current?.versions ?? [];
   const versionPos = versions.findIndex((row) => row.v === v);
   const visible = !!index && !busy;
+  const update = activity.update;
+  useEffect(() => {
+    // A revision already shown in this tab should not be advertised again
+    // when the user subsequently previews another file.
+    if (update && !update.race && current?.name === update.model && v === update.v) activity.dismiss();
+  }, [update, current?.name, v]);
+  const latestElsewhere =
+    update &&
+    snapshot?.models.some((m) => m.name === update.model && m.versions.at(-1)?.v === update.v) &&
+    (current?.name !== update.model || v !== update.v || update.race);
+  const client = snapshot?.ai.sessions.find((s) => s.here)?.name;
+  const read =
+    activity.receipt && activity.receipt.record + " · " + new Date(activity.receipt.when).toLocaleTimeString();
+  if (graphicsUnavailable) {
+    return (
+      <section role="alert" className="graphics-unavailable">
+        <h1>WebGL 2 is unavailable</h1>
+        <p>
+          Enable hardware acceleration and try again. You can also start the viewer in another browser with WebGL 2
+          support.
+        </p>
+        {error && <p>{error}</p>}
+        <button disabled={!!busy} onClick={() => location.reload()}>
+          Retry 3D view
+        </button>
+      </section>
+    );
+  }
   return (
     <main
       onDragOver={(e) => {
@@ -672,6 +980,10 @@ function App() {
           }}
           current={snapshot.folder.root}
           changed={setPrefs}
+          beforeLeave={beforeLeave}
+          welcome={snapshot.home}
+          engine={snapshot.engine.version}
+          drop={(item) => void localFile(item)}
         />
       )}
       <div className="work">
@@ -698,8 +1010,18 @@ function App() {
                 </span>
               </button>
             ))}
-            {!snapshot?.models.length && (
-              <p>No saved models yet. Models your agent saves in this workspace will appear here.</p>
+            {!snapshot?.models.length && snapshot?.folder.writable ? (
+              <StarterPrompts copy={copy} />
+            ) : (
+              !snapshot?.models.length && (
+                <p>No saved models yet. Models your agent saves in this workspace will appear here.</p>
+              )
+            )}
+            {snapshot?.folder.syncHint && (
+              <p className="warning">This folder may be synced. Edit it on one device at a time.</p>
+            )}
+            {snapshot && visible && (
+              <ReferenceLayers reference={reference} models={snapshot.models} current={modelRef} />
             )}
             {parts.length > 0 && (
               <>
@@ -707,20 +1029,37 @@ function App() {
                   Parts <small>{parts.length}</small>
                 </h3>
                 {parts.map((p) => (
-                  <button
-                    key={p.name}
-                    className="row"
-                    onClick={() => {
-                      const s = new Set(hidden);
-                      if (s.has(p.name)) s.delete(p.name);
-                      else s.add(p.name);
-                      setHidden(s);
-                    }}
-                  >
-                    {hidden.has(p.name) ? <EyeOff /> : <Eye />}
-                    {p.name}
-                  </button>
+                  <div className="part-row" key={p.name}>
+                    <button
+                      aria-pressed={!hidden.has(p.name)}
+                      className="row"
+                      onClick={() => {
+                        const s = new Set(hidden);
+                        if (s.has(p.name)) s.delete(p.name);
+                        else s.add(p.name);
+                        setHidden(s);
+                      }}
+                    >
+                      {hidden.has(p.name) ? <EyeOff /> : <Eye />}
+                      {p.name}
+                    </button>
+                    <button
+                      title={"Isolate " + p.name}
+                      aria-label={"Isolate " + p.name}
+                      onClick={() => {
+                        setHidden(new Set(parts.filter((row) => row.name !== p.name).map((row) => row.name)));
+                      }}
+                    >
+                      Only
+                    </button>
+                  </div>
                 ))}
+                {hidden.size > 0 && (
+                  <button className="subtle" onClick={() => setHidden(new Set())}>
+                    <Eye />
+                    Show all parts ({hidden.size} hidden)
+                  </button>
+                )}
                 <label className="range">
                   Explode <output>{Math.round(explode * 100)}%</output>
                   <input
@@ -729,6 +1068,7 @@ function App() {
                     max="1"
                     step=".01"
                     value={explode}
+                    aria-label="Explode"
                     onChange={(e) => setExplode(+e.target.value)}
                   />
                 </label>
@@ -758,6 +1098,17 @@ function App() {
                   <p key={i}>
                     {s.name} ·{" "}
                     {s.here ? (s.following ? "Following here" : "Pinned here") : "Working in " + s.folder}
+                    {!s.here && (
+                      <button
+                        className="subtle"
+                        onClick={() =>
+                          copy("Work in the folder open in the CAD_For_AI viewer: " + snapshot.folder.root)
+                        }
+                      >
+                        <Copy />
+                        Copy folder prompt
+                      </button>
+                    )}
                   </p>
                 ))}
                 {snapshot.ai.active ? (
@@ -778,7 +1129,7 @@ function App() {
                 )}
               </>
             )}
-            {snapshot && (
+            {snapshot?.folder.root && (
               <button className="path" title="Copy workspace path" onClick={() => copy(snapshot.folder.root)}>
                 <Copy />
                 <span>{snapshot.folder.root}</span>
@@ -791,7 +1142,10 @@ function App() {
             aria-label="3D model"
             ref={canvas}
             tabIndex={0}
-            style={{ visibility: visible ? "visible" : "hidden" }}
+            style={{
+              visibility: visible || (busy && previousDisplay) ? "visible" : "hidden",
+              pointerEvents: visible ? "auto" : "none",
+            }}
           />
           <div className="orientation" hidden={!visible}>
             <div ref={cube} />
@@ -956,7 +1310,16 @@ function App() {
                   <Boxes />
                 </span>
                 <h1>Inspect a model</h1>
-                <p>Drop a STEP, STL or 3MF file here, or choose a saved model from the project.</p>
+                <p>
+                  {snapshot?.home
+                    ? "Drop a file to preview it locally or choose a project."
+                    : "Drop a STEP, STL or 3MF file here, or choose a saved model from the project."}
+                </p>
+                {snapshot?.home && (
+                  <button className="primary" onClick={() => setProjects(true)}>
+                    <FolderKanban /> Choose a project
+                  </button>
+                )}
                 <button className="primary" onClick={() => file.current?.click()}>
                   <Upload />
                   Open model
@@ -971,10 +1334,32 @@ function App() {
               </div>
             )
           )}
+          {latestElsewhere && update && !error && !busy && (
+            <div role="status" className="change-notice float">
+              <span>
+                {update.race ? "Concurrent edit" : update.v === 1 ? "New" : "Updated"} · {update.model} v{update.v}
+              </span>
+              <button
+                onClick={() => {
+                  choose({ model: update.model });
+                  activity.dismiss();
+                }}
+              >
+                Show
+              </button>
+              <Button icon={<X />} name="Dismiss update" click={activity.dismiss} />
+            </div>
+          )}
           {error && (
             <div className="alert float" role="alert">
               <CircleAlert />
               <span>{error}</span>
+              {(disconnected || snapshot?.problem) && snapshot?.projectsEnabled && (
+                <button onClick={() => setProjects(true)}>Open folder</button>
+              )}
+              {!disconnected && target && !busy && !index && (
+                <button onClick={() => setReload((old) => old + 1)}>Retry</button>
+              )}
               <Button name="Dismiss error" icon={<X />} click={() => setError("")} />
             </div>
           )}
@@ -993,6 +1378,9 @@ function App() {
             {tab === "Details" && index && (
               <>
                 <h2>{title(target)}</h2>
+                {snapshot?.canCopy && !snapshot.folder.writable && source && "file" in source && (
+                  <NewProjectCopy key={"copy:" + sourceKey} file={source.file} hash={index.hash} />
+                )}
                 {snapshot?.folder.writable && source && (
                   <SaveVersion
                     key={sourceKey}
@@ -1015,7 +1403,7 @@ function App() {
                     pose={pose}
                     playing={!!play}
                     flags={flags}
-                    bounds={index.bbox_mm}
+                    bounds={dimensions?.bounds ?? index.bbox_mm}
                     exploded={!!explode}
                   />
                 )}
@@ -1042,6 +1430,7 @@ function App() {
                     versions={versions}
                   />
                 )}
+                {dimensions?.approximate && <p>Posed dimensions · display mesh</p>}
                 <dl>
                   <dt>Geometry</dt>
                   <dd>{index.kind}</dd>
@@ -1050,7 +1439,14 @@ function App() {
                   {["X", "Y", "Z"].map((a, i) => (
                     <div className="pair" key={a}>
                       <dt>{a} size</dt>
-                      <dd>{fmt(index.bbox_mm[i + 3] - index.bbox_mm[i])} mm</dd>
+                      <dd>
+                        {fmt(
+                          dimensions
+                            ? dimensions.bounds[i + 3] - dimensions.bounds[i]
+                            : index.bbox_mm[i + 3] - index.bbox_mm[i],
+                        )}{" "}
+                        mm
+                      </dd>
                     </div>
                   ))}
                   <dt>Faces</dt>
@@ -1060,7 +1456,11 @@ function App() {
                 </dl>
                 {index.warn.map((w, i) => (
                   <p key={i} className="warning">
-                    {w === "W_UNITS_ASSUMED" ? "Unitless file. Confirm dimensions in millimeters." : w}
+                    {w === "W_UNITS_ASSUMED"
+                      ? "Unitless file. Confirm dimensions in millimeters."
+                      : w === "W_VIEW_MATERIALS_SKIPPED"
+                        ? "OBJ geometry only. External material libraries were skipped."
+                        : w}
                   </p>
                 ))}
                 {joints.length > 0 && (
@@ -1071,73 +1471,53 @@ function App() {
                         name="Reset pose"
                         icon={<RotateCcw />}
                         click={() => {
-                          clear();
+                          if (!clear()) return;
                           setPlay(undefined);
                           setPose({});
                           setExplode(0);
                         }}
                       />
                     </h3>
-                    {joints.map((j) => (
-                      <div key={j.name} className="joint">
-                        <strong>{label(j.name)}</strong>
-                        {j.driver || j.kind === "fixed" ? (
-                          <small>{j.driver ? "Driven by " + j.driver : "Fixed"}</small>
-                        ) : (
-                          <>
-                            <output>
-                              {fmt(pose[j.name] ?? j.home)} {j.unit}
-                            </output>
-                            {j.range ? (
-                              <div className="control">
-                                <Button
-                                  name={play === j.name ? "Pause motion" : "Play " + j.name}
-                                  icon={play === j.name ? <Pause /> : <Play />}
-                                  click={() => {
-                                    clear();
-                                    setPlay(play === j.name ? undefined : j.name);
-                                  }}
-                                />
-                                <input
-                                  type="range"
-                                  aria-label={j.name}
-                                  min={j.range[0]}
-                                  max={j.range[1]}
-                                  step="any"
-                                  value={pose[j.name] ?? j.home}
-                                  onChange={(e) => {
-                                    clear();
-                                    setPlay(undefined);
-                                    setPose({
-                                      ...pose,
-                                      [j.name]: +e.target.value,
-                                    });
-                                  }}
-                                />
-                              </div>
-                            ) : (
-                              <input
-                                aria-label={j.name}
-                                type="number"
-                                step="any"
-                                value={pose[j.name] ?? j.home}
-                                onChange={(e) => {
-                                  clear();
-                                  setPlay(undefined);
-                                  setPose({
-                                    ...pose,
-                                    [j.name]: +e.target.value,
-                                  });
-                                }}
-                              />
-                            )}
-                          </>
-                        )}
-                      </div>
-                    ))}
+                    <Joints
+                      joints={joints}
+                      pose={pose}
+                      span={span}
+                      play={play}
+                      start={(name) => {
+                        if (clear()) setPlay(name);
+                      }}
+                      move={(name, value) => {
+                        if (!clear()) return;
+                        setPlay(undefined);
+                        setPose({ ...pose, [name]: value });
+                      }}
+                    />
                   </>
                 )}
                 <h3>Selection</h3>
+                {selectionReminder && <p role="status">{selectionReminder}</p>}
+                <label className="pick-filter">
+                  Pick
+                  <select
+                    aria-label="Selection filter"
+                    value={filter}
+                    onChange={(e) => {
+                      if (clear()) setFilter(e.target.value as PickFilter);
+                    }}
+                  >
+                    <option value="auto">Smart</option>
+                    <option value="face">Faces</option>
+                    <option value="edge" disabled={!index.edges.rows.length}>
+                      Edges
+                    </option>
+                    <option value="vertex" disabled={!index.vertices.rows.length}>
+                      Vertices
+                    </option>
+                    <option value="part" disabled={!parts.length}>
+                      Parts
+                    </option>
+                  </select>
+                </label>
                 {selection ? (
                   <>
                     <code>{selectedRef || "Point"}</code>
@@ -1204,7 +1584,28 @@ function App() {
                     </p>
                   </>
                 )}
-                {stage.current && <ExportImage stage={stage.current} key={sourceKey} />}
+                <Faces
+                  key={"faces:" + sourceKey}
+                  index={index}
+                  active={selection?.ref}
+                  choose={(ref) => {
+                    if (!stage.current?.selectFace(ref)) setError("Show the part and try this face again.");
+                  }}
+                  focus={(ref) => {
+                    if (!stage.current?.focusFace(ref)) setError("This face is hidden or unavailable.");
+                  }}
+                />
+                {linked && (
+                  <AskAI
+                    key={"ask:" + sourceKey}
+                    model={modelRef}
+                    item={selection}
+                    copy={copy}
+                    client={client}
+                    read={read}
+                  />
+                )}
+                {stage.current && <ExportImage stage={stage.current} key={"export:" + sourceKey} />}
               </>
             )}
             {tab === "Details" && !index && (
@@ -1213,6 +1614,11 @@ function App() {
             {tab === "Notes" && (
               <>
                 <h3>Workspace notes</h3>
+                <label className="pin-toggle">
+                  <input type="checkbox" checked={showPins} onChange={(e) => setShowPins(e.target.checked)} />
+                  Show pins on the model
+                </label>
+                {notes.length > 0 && <AskAI notes copy={copy} client={client} read={read} />}
                 {selection && linked ? (
                   <form
                     onSubmit={(e) => {
@@ -1302,15 +1708,7 @@ function App() {
                   </p>
                 )}
                 {results.map((r, i) => (
-                  <button
-                    className="row"
-                    key={r.id + i}
-                    onClick={() =>
-                      api<Overlay>("overlay?result=" + encodeURIComponent(r.id))
-                        .then(setOverlay)
-                        .catch((e) => setError(human(e)))
-                    }
-                  >
+                  <button className="row" key={r.id + i} onClick={() => void loadReport(r.id)}>
                     <span>
                       {r.op.split("@")[0]}
                       <small>
@@ -1324,11 +1722,20 @@ function App() {
                   <article>
                     <b>{overlay.op}</b>
                     <p>{overlay.summary}</p>
+                    {overlay.pair && (
+                      <p>Closest parts · {overlay.pair.map((part) => part.replace(/\/all$/, "")).join(" / ")}</p>
+                    )}
+                    {overlay.min_gap_mm != null && <p>Minimum gap · {fmt(overlay.min_gap_mm)} mm</p>}
+                    {overlay.max_overlap_mm3 != null && (
+                      <p>Maximum overlap · {fmt(overlay.max_overlap_mm3)} mm³</p>
+                    )}
+                    {overlay.poses != null && <p>{overlay.poses.toLocaleString()} poses checked</p>}
+                    {overlay.first_contact_deg != null && <p>First contact · {fmt(overlay.first_contact_deg)}°</p>}
                     {overlay.pose && Object.keys(overlay.pose).length > 0 && (
                       <button
                         className="primary"
                         onClick={() => {
-                          clear();
+                          if (!clear()) return;
                           setPose(overlay.pose);
                           setPlay(undefined);
                           setTab("Details");
@@ -1346,16 +1753,10 @@ function App() {
                       <button
                         key={i}
                         className="row"
-                        onClick={() => {
-                          setPlay(undefined);
-                          clear();
-                          setPose(overlay.pose || {});
-                          setExplode(0);
-                          stage.current?.select(f.ref);
-                          stage.current?.mark(f.at ? [f.at] : []);
-                        }}
+                        aria-pressed={pickedFinding === findingLetter(i)}
+                        onClick={() => showFinding(i)}
                       >
-                        {f.code} {f.hint}
+                        {findingLetter(i)} · {f.code} {f.hint}
                       </button>
                     ))}
                   </article>
@@ -1368,6 +1769,7 @@ function App() {
       <footer>
         <span className="status">{copied ? "Copied" : tip}</span>
         <span className="grow" />
+        {snapshot && !snapshot.home && <ActivityLog snapshot={snapshot} history={activity.history} />}
         <span>{linked ? "Shared workspace" : "Read-only preview"}</span>
         <span>mm</span>
       </footer>

@@ -1,10 +1,30 @@
+/// <reference types="vite/client" />
 import * as T from "three";
 import CameraControls from "camera-controls";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { ViewCube } from "../../../prototype/js/viewcube.js";
-import { projectedCenter } from "../../../prototype/js/framing.js";
+import { centerSilhouette } from "./framing.ts";
+import { PlacementBounds } from "./bounds.ts";
 import { records, type Face, type Index, type Joint, type Pose, type Selection, type Vec } from "../api/client.ts";
 import { solvePose, triangleAt } from "./motion.ts";
+import { Picking, hitMesh, type SurfaceHit } from "./picking.ts";
+import PickingWorker from "./picking.worker.ts?worker";
+import { displayPoint, spreadParts, type Pin } from "./layout.ts";
+export type { Pin } from "./layout.ts";
+import {
+  detailPick,
+  faceDetails,
+  locateFace,
+  type Edge,
+  type Vertex,
+  type Piece,
+  type PickFilter,
+} from "./features.ts";
+import { SectionCaps } from "./sections.ts";
+import { DetailHighlights } from "./highlights.ts";
+import { Ground } from "./ground.ts";
+import { References, dispose } from "./references.ts";
+import { Labels } from "./overlays.ts";
 
 CameraControls.install({ THREE: T });
 const V = T.Vector3;
@@ -22,7 +42,6 @@ const colorList = [
   0x9ebed6, 0xe3aa6b, 0x88c4b8, 0xc0adcc, 0x85b8c5, 0xc3c98a, 0xd9908b, 0xafbdca, 0x8db8e6, 0xe1b694,
 ];
 
-type Piece = { name: string; object: T.Object3D; mesh?: T.Mesh; faces: Face[]; offset: T.Vector3 };
 export type Flags = {
   edges: boolean;
   grid: boolean;
@@ -55,14 +74,32 @@ export class Stage {
   joints: Joint[] = [];
   origin = new V();
   bounds = new T.Box3();
+  private homeBounds = new T.Box3();
+  private placements = new PlacementBounds();
+  private moved = false;
+  onBounds: (bounds: number[], approximate: boolean) => void = () => {};
   flags = { ...defaults };
-  grid?: T.GridHelper;
+  private ground = new Ground();
+  private theme: MutationObserver;
   axisPlane = new T.Plane();
   pickRay = new T.Raycaster();
+  pickFilter: PickFilter = "face";
+  private picking = new Picking(() => new PickingWorker());
+  private caps = new SectionCaps(this.axisPlane);
+  private highlights = new DetailHighlights();
+  private labels: Labels;
+  private parts = new Map<string, Piece>();
+  private marked: { points: Vec[]; refs: string[] } = { points: [], refs: [] };
+  private indexKind = "";
+  private faces = new Map<string, { piece: Piece; face: Face }>();
+  private nativeRatio = Math.min(window.devicePixelRatio, 2);
+  private restoreAt = 0;
+  private pressedAt = 0;
   private down?: number[];
   private observer: ResizeObserver;
   private drawCube = () => {};
   private frame = 0;
+  private lost = false;
   private disposed = false;
   private dirty = true;
   private last = performance.now();
@@ -70,24 +107,44 @@ export class Stage {
   private selected?: string;
   private hovered?: string;
   private pendingHover?: PointerEvent;
-  private projected = new Float64Array(0);
   private snapped?: Vec;
   private marker = new T.Group();
   private sectionLoops = new T.Group();
   private ghost = new T.Group();
+  private references = new References();
   private comparison = new Map<string, number>();
   private exploded = 0;
   private focus = new T.Group();
   onPick: (hit?: Selection) => void = () => {};
+  onPin: (pin: Pin) => void = () => {};
   shortcuts = true;
   onHover: (name?: string) => void = () => {};
   constructor(canvas: HTMLCanvasElement, host: HTMLElement) {
     this.canvas = canvas;
     this.wrap = canvas.parentElement!;
-    this.renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true });
+    // Let Three initialize the GPU first. A failed constructor must not leave
+    // overlays, mutation observers or event handlers on the fallback page.
+    this.renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, stencil: true });
     this.renderer.localClippingEnabled = true;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.scene.add(this.marker, this.focus, this.ghost, this.sectionLoops);
+    this.renderer.setPixelRatio(this.nativeRatio);
+    this.labels = new Labels(this.wrap);
+    this.labels.onPin = (pin) => this.onPin(pin);
+    this.ground.theme(getComputedStyle(this.wrap));
+    this.theme = new MutationObserver(() => {
+      this.ground.theme(getComputedStyle(this.wrap));
+      this.invalidate();
+    });
+    this.theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    this.scene.add(
+      this.marker,
+      this.focus,
+      this.ghost,
+      this.sectionLoops,
+      this.caps.group,
+      this.highlights.group,
+      this.ground.mesh,
+      this.references.group,
+    );
     const sky = new T.HemisphereLight(0xfaffff, 0xbcc4d5, 1.66);
     sky.position.copy(z);
     const sun = new T.DirectionalLight(0xffffff, 1.9);
@@ -100,7 +157,11 @@ export class Stage {
       c.position.set(70, -85, 56);
       c.lookAt(0, 0, 0);
     }
+    canvas.addEventListener("pointerdown", this.panMode, true);
     this.ctl = new CameraControls(this.camera, canvas);
+    // Three's restore handler runs first and recreates its WebGL caches.
+    canvas.addEventListener("webglcontextlost", this.contextLost);
+    canvas.addEventListener("webglcontextrestored", this.contextRestored);
     this.ctl.smoothTime = 0.12;
     this.ctl.draggingSmoothTime = 0.05;
     this.ctl.dollyToCursor = true;
@@ -118,8 +179,10 @@ export class Stage {
     this.observer.observe(this.wrap);
     this.resize();
     canvas.onpointerdown = (e) => {
+      if (this.lost) return;
       canvas.focus({ preventScroll: true });
-      this.down = e.button === 0 ? [e.clientX, e.clientY] : undefined;
+      this.pressedAt = e.timeStamp;
+      this.down = e.isPrimary && e.button === 0 && !e.shiftKey ? [e.clientX, e.clientY] : undefined;
     };
     canvas.onpointercancel = () => {
       this.down = undefined;
@@ -129,20 +192,33 @@ export class Stage {
       this.hover();
     };
     canvas.onpointermove = (e) => {
-      if (!e.buttons) this.pendingHover = e;
+      if (this.lost) return;
+      if (!e.buttons && e.pointerType !== "touch") this.pendingHover = e;
       else if (this.down && Math.hypot(e.clientX - this.down[0], e.clientY - this.down[1]) > 4)
         this.down = undefined;
     };
     canvas.onpointerup = (e) => {
-      if (this.down && Math.hypot(e.clientX - this.down[0], e.clientY - this.down[1]) <= 4)
+      if (
+        this.down &&
+        e.isPrimary &&
+        e.timeStamp - this.pressedAt < 500 &&
+        Math.hypot(e.clientX - this.down[0], e.clientY - this.down[1]) < 4
+      )
         this.onPick(this.pick(e));
       this.down = undefined;
     };
-    canvas.ondblclick = () => this.view("fit");
+    canvas.ondblclick = (event) => {
+      if (this.lost) return;
+      const hit = this.hit(event);
+      if (hit) this.flyTo(hit.surface.point.toArray());
+      else this.view("fit");
+    };
     canvas.oncontextmenu = (e) => e.preventDefault();
     canvas.onkeydown = (e) => {
+      if (this.lost) return;
       const key: Record<string, string> = { "0": "iso", "1": "front", "3": "right", "7": "top" };
-      if (this.shortcuts && !e.ctrlKey && !e.altKey && !e.metaKey && Object.hasOwn(key, e.key)) this.view(key[e.key]);
+      if (this.shortcuts && !e.ctrlKey && !e.altKey && !e.metaKey && Object.hasOwn(key, e.key))
+        this.view(key[e.key]);
       if (e.key.startsWith("Arrow")) {
         this.manualOrbit();
         const a = ((e.shiftKey ? 90 : e.altKey ? 5 : 15) * Math.PI) / 180;
@@ -156,6 +232,37 @@ export class Stage {
     };
     this.animate(this.last);
   }
+  private contextLost = (event: Event) => {
+    event.preventDefault();
+    if (this.lost || this.disposed) return;
+    this.lost = true;
+    cancelAnimationFrame(this.frame);
+    this.ctl.enabled = false;
+    this.down = undefined;
+    this.pendingHover = undefined;
+    this.hover();
+    this.canvas.setAttribute("aria-disabled", "true");
+    this.labels.context(true);
+  };
+  private contextRestored = () => {
+    if (!this.lost || this.disposed) return;
+    this.lost = false;
+    this.ctl.enabled = true;
+    this.canvas.removeAttribute("aria-disabled");
+    this.restoreAt = 0;
+    this.renderer.setPixelRatio(this.nativeRatio);
+    this.renderer.setSize(Math.max(1, this.wrap.clientWidth), Math.max(1, this.wrap.clientHeight), false);
+    // Positions, materials, BVHs, poses and clipping planes are all still on
+    // the CPU. Only the baked contact texture must be generated again.
+    this.ground.changed();
+    this.last = performance.now();
+    this.invalidate();
+    this.frame = requestAnimationFrame(this.animate);
+    this.labels.context(false);
+  };
+  private panMode = (event: PointerEvent) => {
+    this.ctl.mouseButtons.left = event.shiftKey ? CameraControls.ACTION.TRUCK : CameraControls.ACTION.ROTATE;
+  };
   on(event: string, callback: () => void) {
     if (event === "render") this.drawCube = callback;
   }
@@ -170,14 +277,45 @@ export class Stage {
     this.snapped = undefined;
   }
   animate = (t: number) => {
-    const moving = this.ctl.update(Math.min(0.1, (t - this.last) / 1000));
+    if (this.lost || this.disposed) return;
+    const elapsed = t - this.last;
+    const moving = this.ctl.update(Math.min(0.1, elapsed / 1000));
     this.last = t;
-    if (this.pendingHover) {
-      if (!moving) this.hover(this.pick(this.pendingHover)?.ref);
+    if (this.nativeRatio > 1) {
+      if (moving && elapsed > 16.7 && !this.restoreAt) this.renderer.setPixelRatio(1);
+      if (moving && this.renderer.getPixelRatio() === 1) this.restoreAt = t + 300;
+      if (this.restoreAt && t >= this.restoreAt) {
+        this.restoreAt = 0;
+        this.renderer.setPixelRatio(this.nativeRatio);
+        this.invalidate();
+      }
+    }
+    if (this.pendingHover && !this.picking.building) {
+      if (!moving) {
+        this.labels.pointer(this.pendingHover);
+        this.hover(this.pick(this.pendingHover)?.ref);
+      }
       this.pendingHover = undefined;
     }
-    if (moving || this.dirty) {
+    if (moving || this.dirty || this.ground.due(t)) {
+      this.camera.updateMatrixWorld();
+      this.ground.update(
+        this.renderer,
+        this.camera,
+        this.canvas.clientHeight,
+        !this.flags.section &&
+          !this.flags.xray &&
+          !this.exploded &&
+          this.focus.visible &&
+          !this.ghost.children.length,
+      );
       this.renderer.render(this.scene, this.camera);
+      this.labels.update(
+        this.camera,
+        this.focus.visible,
+        (pin) => displayPoint(this.parts, this.exploded, pin.at_mm, pin.ref),
+        this.flags.section ? this.axisPlane : undefined,
+      );
       this.drawCube();
       this.dirty = false;
     }
@@ -187,7 +325,7 @@ export class Stage {
     const w = Math.max(1, this.wrap.clientWidth),
       h = Math.max(1, this.wrap.clientHeight);
     const aspect = w / h;
-    this.renderer.setSize(w, h, false);
+    if (!this.lost) this.renderer.setSize(w, h, false);
     this.perspective.aspect = aspect;
     this.ortho.left = -50 * aspect;
     this.ortho.right = 50 * aspect;
@@ -198,21 +336,40 @@ export class Stage {
     if (this.snapped && this.pieces.length) this.view(this.snapped, false);
     this.invalidate();
   }
-  async load(index: Index, glb: ArrayBuffer, keepView = false) {
+  async load(index: Index, glb: ArrayBuffer, keepView = false, beforeInstall?: () => Promise<boolean>) {
     const sequence = ++this.request;
     const asset = await new GLTFLoader().parseAsync(glb, "");
-    if (this.request !== sequence) {
+    if ((beforeInstall && !(await beforeInstall())) || this.request !== sequence) {
       dispose(asset.scene);
       return;
     }
     const root = asset.scene.children[0];
+    this.indexKind = index.kind;
     const parts = records<{ name: string; node: number; hue: number }>(index.parts);
+    function byPart<R extends { name: string }>(rows: R[]) {
+      const byName = new Map<string, R[]>();
+      for (const row of rows) {
+        const key = parts.length ? row.name.split("/", 1)[0] : "";
+        const entries = byName.get(key);
+        if (entries) entries.push(row);
+        else byName.set(key, [row]);
+      }
+      return byName;
+    }
+    const edges = byPart(records<Edge>(index.edges));
+    const vertices = byPart(index.vertices ? records<Vertex>(index.vertices) : []);
     const ranges = records<Face>(index.faces);
     const all = new Map<number, Face[]>();
     for (const f of ranges) {
       if (!all.has(f.prim)) all.set(f.prim, []);
       all.get(f.prim)!.push(f);
     }
+    this.faces.clear();
+    this.parts.clear();
+    this.pins([]);
+    this.mark([]);
+    this.exploded = 0;
+    this.picking.reset();
     dispose(this.focus);
     this.focus.clear();
     this.home.clear();
@@ -222,7 +379,8 @@ export class Stage {
     const mins = new V().fromArray(index.bbox_mm),
       maxs = new V().fromArray(index.bbox_mm, 3);
     this.bounds.set(mins, maxs);
-    const center = this.bounds.getCenter(new V());
+    this.homeBounds.copy(this.bounds);
+    this.moved = false;
     const diag = this.bounds.getSize(new V()).length() || 1;
     this.perspective.near = Math.max(1e-5, diag / 10000);
     this.perspective.far = Math.max(1000, diag * 2000);
@@ -235,10 +393,25 @@ export class Stage {
       obj.position.add(this.origin);
       obj.updateMatrix();
       this.home.set(name, obj.matrix.clone());
-      const piece: Piece = { name, object: obj, faces: all.get(i) || [], offset: new V() };
+      const piece: Piece = {
+        name,
+        object: obj,
+        faces: all.get(i) || [],
+        offset: new V(),
+        homeInverse: obj.matrix.clone().invert(),
+        edges: edges.get(name) ?? [],
+        vertices: vertices.get(name) ?? [],
+      };
+      for (const face of piece.faces) this.faces.set(face.name, { piece, face });
       obj.traverse((o) => {
         if (o instanceof T.Mesh) {
-          o.geometry = o.geometry.clone();
+          // Groups are per instance. Keep the underlying immutable meshes shared.
+          const shared = o.geometry;
+          o.geometry = new T.BufferGeometry().setIndex(shared.index);
+          for (const [key, value] of Object.entries(shared.attributes))
+            o.geometry.setAttribute(key, value as T.BufferAttribute);
+          o.geometry.boundingBox = shared.boundingBox;
+          o.geometry.boundingSphere = shared.boundingSphere;
           const palette = part ? colorList[part.hue % colorList.length] : 0xb3c3cf;
           const material = (color: number) =>
             new T.MeshStandardMaterial({
@@ -263,32 +436,33 @@ export class Stage {
           }
           piece.mesh = o;
         } else if (o instanceof T.LineSegments) {
+          piece.lines = o;
           o.material = new T.LineBasicMaterial({ color: 0x384556, transparent: true, opacity: 0.85 });
         } else if (o instanceof T.Points) {
-          o.material = new T.PointsMaterial({ color: 0x505cca, size: 3, sizeAttenuation: false });
+          piece.dots = o;
+          const colored = o.geometry.hasAttribute("color");
+          o.material = new T.PointsMaterial({
+            color: colored ? 0xffffff : 0x505cca,
+            vertexColors: colored,
+            size: 3,
+            sizeAttenuation: false,
+          });
         }
       });
       this.focus.add(obj);
-      const mid = new T.Box3().setFromObject(obj).getCenter(new V());
-      piece.offset.copy(mid).sub(center);
-      if (piece.offset.lengthSq() < 1e-10) piece.offset.set(Math.cos(i * 2.4), Math.sin(i * 2.4), 0);
-      piece.offset.normalize().multiplyScalar(diag * 0.48);
+      if (name) this.parts.set(name, piece);
       this.pieces.push(piece);
     }
-    if (this.grid) {
-      this.scene.remove(this.grid);
-      dispose(this.grid);
-    }
-    const gridUnit = 10 ** Math.floor(Math.log10(diag / 10));
-    this.grid = new T.GridHelper(gridUnit * 200, 200, 0x9ba7b6, 0xb2bfcd);
-    this.grid.rotation.x = Math.PI / 2;
-    this.grid.position.set(center.x, center.y, mins.z - diag * 0.001);
-    this.grid.material.transparent = true;
-    this.grid.material.opacity = 0.42;
-    this.grid.material.depthWrite = false;
-    this.scene.add(this.grid);
+    this.focus.updateMatrixWorld(true);
     this.hovered = undefined;
+    this.labels.hover();
     this.selected = undefined;
+    const meshes = this.pieces.flatMap((piece) => (piece.mesh ? [piece.mesh] : []));
+    this.picking.reset(meshes);
+    this.highlights.reset(this.pieces);
+    this.caps.reset(["mesh", "brep", "asm"].includes(index.kind) ? meshes : [], diag);
+    this.ground.reset(this.bounds, meshes);
+    this.onBounds(this.posedBounds(), false);
     this.recolor();
     this.style(this.flags);
     if (!keepView) this.view("iso", false);
@@ -303,37 +477,65 @@ export class Stage {
       if (!new T.Frustum().setFromProjectionMatrix(projection).intersectsBox(this.bounds)) this.view("fit", false);
     }
   }
+  posedBounds() {
+    return [...this.bounds.min.toArray(), ...this.bounds.max.toArray()];
+  }
   place(pose: Pose, explode: number, hidden: Set<string>) {
-    const { placed } = solvePose(this.home, this.joints, pose);
+    const { placed, values } = solvePose(this.home, this.joints, pose);
+    const moved = this.joints.some(
+      (j) => !j.driver && j.kind !== "fixed" && Math.abs(values[j.name] - j.home) > 1e-9,
+    );
+    const posed =
+      moved || explode ? this.placements.evaluate(this.pieces, placed, (m) => this.picking.tree(m)) : undefined;
+    const bounds = moved && posed && !posed.isEmpty() ? posed : this.homeBounds;
+    if (!this.bounds.equals(bounds) || this.moved !== moved) {
+      this.moved = moved;
+      this.bounds.copy(bounds);
+      this.ground.fit(bounds);
+      this.sectionPlane();
+      this.onBounds(this.posedBounds(), moved);
+    }
     this.exploded = explode;
     for (const p of this.pieces) {
       placed.get(p.name)!.decompose(p.object.position, p.object.quaternion, p.object.scale);
-      p.object.position.addScaledVector(p.offset, explode);
       p.object.visible = !hidden.has(p.name);
     }
+    spreadParts(this.pieces, explode, posed ? this.placements : undefined);
     this.focus.updateMatrixWorld(true);
+    this.ground.changed();
+    this.caps.update(this.flags.section && !this.flags.xray);
+    this.highlights.update(this.flags.section ? this.axisPlane : undefined);
+    if (this.marked.points.length) this.mark(this.marked.points, this.marked.refs);
     this.invalidate();
+    return this.posedBounds();
   }
-  style(flags: Flags) {
-    this.flags = flags;
-    if (this.grid) this.grid.visible = flags.grid;
+  private sectionPlane() {
+    const flags = this.flags;
     if (!this.bounds.isEmpty()) {
       const point = this.bounds.min.clone().lerp(this.bounds.max, flags.level),
         axis = new V();
       axis[flags.axis] = flags.flip ? 1 : -1;
       this.axisPlane.setFromNormalAndCoplanarPoint(axis, point);
     }
+  }
+  style(flags: Flags) {
+    this.flags = flags;
+    this.ground.mesh.visible = flags.grid && !!this.pieces.length;
+    this.sectionPlane();
     for (const piece of this.pieces)
       piece.object.traverse((o) => {
         if (o instanceof T.Mesh || o instanceof T.LineSegments || o instanceof T.Points) {
           for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+            const changed =
+              !!m.clippingPlanes?.length !== flags.section ||
+              (o instanceof T.Mesh && m.transparent !== flags.xray);
             m.clippingPlanes = flags.section ? [this.axisPlane] : [];
             if (o instanceof T.Mesh) {
               m.transparent = flags.xray;
               m.opacity = flags.xray ? 0.32 : 1;
               m.depthWrite = !flags.xray;
             }
-            m.needsUpdate = true;
+            if (changed) m.needsUpdate = true;
           }
           if (o instanceof T.LineSegments) o.visible = !piece.mesh || flags.edges;
         }
@@ -344,6 +546,9 @@ export class Stage {
         o.material.needsUpdate = true;
       }
     });
+    this.caps.update(flags.section && !flags.xray);
+    this.references.clip(flags.section ? this.axisPlane : undefined);
+    this.highlights.update(flags.section ? this.axisPlane : undefined);
     this.invalidate();
   }
   clearComparison() {
@@ -354,7 +559,30 @@ export class Stage {
     this.marker.visible = true;
     this.sectionLoops.visible = true;
     this.ghost.visible = true;
+    this.caps.update(this.flags.section && !this.flags.xray);
     this.recolor();
+  }
+  async reference(id: string, index: Index, glb: ArrayBuffer, signal?: AbortSignal): Promise<void> {
+    if (this.disposed) return;
+    const installed = await this.references.load(
+      id,
+      index.origin_mm,
+      async () => (await new GLTFLoader().parseAsync(glb, "")).scene,
+      signal,
+    );
+    if (installed) this.view("fit");
+  }
+  showReference(id: string, visible: boolean) {
+    this.references.show(id, visible);
+    this.invalidate();
+  }
+  removeReference(id: string) {
+    this.references.remove(id);
+    this.invalidate();
+  }
+  clearReferences() {
+    this.references.clear();
+    this.invalidate();
   }
   async compare(index: Index, glb: ArrayBuffer, added: string[], modified: string[], signal: AbortSignal) {
     const asset = await new GLTFLoader().parseAsync(glb, "");
@@ -397,19 +625,35 @@ export class Stage {
     this.sectionLoops.visible = this.focus.visible;
     this.marker.visible = this.focus.visible;
     this.ghost.visible = mode !== "after";
+    this.caps.update(this.flags.section && !this.flags.xray);
+    this.highlights.update(this.flags.section ? this.axisPlane : undefined);
     this.ghost.traverse((o) => {
       if (o instanceof T.Mesh) o.material.opacity = mode === "before" ? 0.85 : 0.23;
     });
     this.invalidate();
   }
   private recolor() {
+    this.highlights.select(this.selected, this.hovered);
+    this.highlights.update(this.flags.section ? this.axisPlane : undefined);
     for (const p of this.pieces) {
       if (!p.mesh) continue;
       const g = p.mesh.geometry;
       g.clearGroups();
       let offset = 0;
       const total = g.index?.count ?? g.attributes.position.count;
-      for (const row of p.faces) {
+      if (p.name && (p.name === this.selected || p.name === this.hovered)) {
+        g.addGroup(0, total, p.name === this.selected ? 2 : 1);
+        continue;
+      }
+      // Hover and select only affect the corresponding indexed ranges. A
+      // comparison can span many faces and needs their original draw order.
+      const ranges = this.comparison.size
+        ? p.faces
+        : [...new Set([this.hovered, this.selected])]
+            .map((name) => (name ? this.faces.get(name) : undefined))
+            .flatMap((row) => (row?.piece === p ? [row.face] : []))
+            .sort((a, b) => a.start - b.start);
+      for (const row of ranges) {
         const color =
           row.name === this.selected ? 2 : row.name === this.hovered ? 1 : (this.comparison.get(row.name) ?? 0);
         if (!color) continue;
@@ -426,41 +670,122 @@ export class Stage {
     this.recolor();
   }
   hover(name?: string) {
+    this.labels.hover(name);
     if (this.hovered !== name) {
       this.hovered = name;
       this.onHover(name);
       this.recolor();
     }
   }
+  private hit(e: MouseEvent) {
+    if (!this.focus.visible) return;
+    const rect = this.canvas.getBoundingClientRect();
+    const screen = new T.Vector2(
+      (2 * (e.clientX - rect.left)) / rect.width - 1,
+      1 - (2 * (e.clientY - rect.top)) / rect.height,
+    );
+    this.camera.updateMatrixWorld();
+    this.pickRay.setFromCamera(screen, this.camera);
+    const clip = this.flags.section ? this.axisPlane : undefined;
+    let best: { piece: Piece; surface: SurfaceHit } | undefined;
+    for (const piece of this.pieces) {
+      if (!piece.object.visible || !piece.mesh) continue;
+      const surface = hitMesh(
+        piece.mesh,
+        this.pickRay.ray,
+        clip,
+        this.caps.group.visible,
+        this.picking.tree(piece.mesh),
+      );
+      if (surface && (!best || surface.distance < best.surface.distance)) best = { piece, surface };
+    }
+    return best;
+  }
   pick(e: PointerEvent): Selection | undefined {
     if (!this.focus.visible) return;
-    const r = this.canvas.getBoundingClientRect();
-    this.pickRay.setFromCamera(
-      new T.Vector2((2 * (e.clientX - r.left)) / r.width - 1, 1 - (2 * (e.clientY - r.top)) / r.height),
-      this.camera,
-    );
-    const picks = this.pieces.filter((p) => p.object.visible && p.mesh);
-    for (const hit of this.pickRay.intersectObjects(
-      picks.map((p) => p.mesh!),
-      false,
-    )) {
-      if (this.flags.section && this.axisPlane.distanceToPoint(hit.point) < 0) continue;
-      const p = picks.find((piece) => piece.mesh === hit.object)!;
-      const face = triangleAt(p.faces, hit.faceIndex ?? -1);
-      const normal = hit.face?.normal.clone().transformDirection(hit.object.matrixWorld).toArray();
-      hit.point.addScaledVector(p.offset, -this.exploded);
-      if (face)
-        return {
-          kind: "face",
-          ref: face.name,
-          type: face.type ?? undefined,
-          area_mm2: face.area_mm2,
-          radius_mm: face.radius_mm ?? undefined,
-          at_mm: hit.point.toArray(),
-          normal,
-        };
-      return { kind: "point", ref: "", at_mm: hit.point.toArray(), normal };
+    const best = this.hit(e);
+    const filter =
+      e.altKey && this.indexKind === "asm"
+        ? "part"
+        : this.pickFilter === "face" && ["sketch", "flat", "pointcloud"].includes(this.indexKind)
+          ? "auto"
+          : this.pickFilter;
+    if (filter === "auto" || filter === "edge" || filter === "vertex") {
+      const rect = this.canvas.getBoundingClientRect();
+      const screen = new T.Vector2(
+        (2 * (e.clientX - rect.left)) / rect.width - 1,
+        1 - (2 * (e.clientY - rect.top)) / rect.height,
+      );
+      const detail = detailPick(
+        filter,
+        this.pieces.filter((p) => p.object.visible),
+        this.camera,
+        this.pickRay,
+        screen,
+        rect.width,
+        rect.height,
+        this.flags.section ? this.axisPlane : undefined,
+        this.flags.xray ? Infinity : (best?.surface.distance ?? Infinity),
+        this.exploded,
+      );
+      if (detail || filter !== "auto") return detail;
     }
+    if (!best) return;
+    const {
+      piece,
+      surface: { index, point, normal },
+    } = best;
+    point.addScaledVector(piece.offset, -this.exploded);
+    if (filter === "part" && piece.name)
+      return { kind: "part", ref: piece.name, at_mm: point.toArray(), normal: normal.toArray() };
+    const face = triangleAt(piece.faces, index);
+    if (face) return faceDetails(face, point, normal);
+    return { kind: "point", ref: "", at_mm: point.toArray(), normal: normal.toArray() };
+  }
+
+  private faceLocation(ref: string) {
+    const row = this.faces.get(ref);
+    if (!row?.piece.mesh || !row.piece.object.visible || !this.focus.visible) return;
+    row.piece.mesh.updateWorldMatrix(true, false);
+    return locateFace(row.piece, row.face, this.exploded);
+  }
+
+  selectFace(ref: string): Selection | undefined {
+    const location = this.faceLocation(ref);
+    if (!location) return;
+    this.select(ref);
+    this.onPick(location.selection);
+    return location.selection;
+  }
+
+  // Center the point as a new orbit pivot. Keep the current scale and orientation.
+  flyTo(point: Vec, ref?: string | null) {
+    if (!point.every(Number.isFinite)) return;
+    const target = displayPoint(this.parts, this.exploded, point, ref);
+    if (!target) return;
+    this.manualOrbit();
+    void this.ctl.moveTo(...target.toArray(), !matchMedia("(prefers-reduced-motion: reduce)").matches);
+    this.invalidate();
+  }
+
+  focusFace(ref: string): boolean {
+    const face = this.faceLocation(ref);
+    if (!face) return false;
+    const center = face.bounds.getCenter(new V());
+    const dir = face.selection.type === "plane" ? face.normal : this.camera.getWorldDirection(new V()).negate();
+    if (Math.abs(dir.dot(z)) > 0.999999) dir.set(0, -0.0001, Math.sign(dir.z)).normalize();
+    const radius = Math.max(
+      face.bounds.getSize(new V()).length() / 2,
+      this.bounds.getSize(new V()).length() * 0.012,
+    );
+    const half = (radius * 1.35) / Math.min(1, this.perspective.aspect);
+    const eye = center.clone().addScaledVector(dir, half / Math.tan(Math.PI / 12) + radius);
+    this.manualOrbit();
+    const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    void this.ctl.setLookAt(...eye.toArray(), ...center.toArray(), smooth);
+    if (this.camera === this.ortho) void this.ctl.zoomTo(50 / Math.max(0.0001, half), smooth);
+    this.invalidate();
+    return true;
   }
   contours(loops: Vec[][]) {
     dispose(this.sectionLoops);
@@ -474,11 +799,21 @@ export class Stage {
     }
     this.invalidate();
   }
-  mark(points: Vec[]) {
+  pins(rows: Pin[]) {
+    this.labels.setPins(rows);
+    this.invalidate();
+  }
+  mark(points: Vec[], refs: string[] = []) {
+    this.marked = { points, refs };
+    const displayed = points.flatMap((point, i) => {
+      const position = displayPoint(this.parts, this.exploded, point, refs[i]);
+      return position ? [position.toArray()] : [];
+    });
+    this.labels.mark(points, displayed);
     dispose(this.marker);
     this.marker.clear();
     const r = this.bounds.getSize(new V()).length() * 0.009;
-    for (const p of points) {
+    for (const p of displayed) {
       const dot = new T.Mesh(
         new T.SphereGeometry(r || 0.1, 16, 12),
         new T.MeshBasicMaterial({ color: 0xf26924, depthTest: false }),
@@ -487,9 +822,9 @@ export class Stage {
       dot.renderOrder = 10;
       this.marker.add(dot);
     }
-    if (points.length === 2) {
+    if (displayed.length === 2) {
       const line = new T.Line(
-        new T.BufferGeometry().setFromPoints(points.map((p) => new V(...p))),
+        new T.BufferGeometry().setFromPoints(displayed.map((p) => new V(...p))),
         new T.LineBasicMaterial({ color: 0xd85418, depthTest: false }),
       );
       line.renderOrder = 9;
@@ -510,7 +845,7 @@ export class Stage {
   // Never capture the surrounding page, resize the live stage or move the camera.
   private snapshot(width = this.canvas.width, height = this.canvas.height): HTMLCanvasElement | undefined {
     const source = this.canvas;
-    if (this.disposed || !source.width || !source.height || !this.pieces.length) return;
+    if (this.disposed || this.lost || !source.width || !source.height || !this.pieces.length) return;
     let visible = false;
     const check = (node: T.Object3D) => {
       if (node instanceof T.Mesh || node instanceof T.Line || node instanceof T.Points) {
@@ -521,6 +856,7 @@ export class Stage {
     };
     this.focus.traverseVisible(check);
     if (!visible) this.ghost.traverseVisible(check);
+    if (!visible) this.references.group.traverseVisible(check);
     if (!visible) return;
     const gl = this.renderer.getContext();
     if (!gl || gl.isContextLost() || !gl.drawingBufferWidth || !gl.drawingBufferHeight) return;
@@ -607,19 +943,29 @@ export class Stage {
       name === "fit"
         ? this.camera.position.clone().sub(this.ctl.getTarget(new V()))
         : new V(...(typeof name === "string" ? directions[name] : name));
+    if (Math.hypot(dir.x, dir.y) < 1e-9) dir.set(0, -0.0001, Math.sign(dir.z) || 1);
     dir.normalize();
     this.snapped = dir.toArray();
     const right = new V().crossVectors(z, dir).normalize(),
       up = new V().crossVectors(dir, right);
     const box = new T.Box3();
     this.focus.updateMatrixWorld(true);
-    for (const p of this.pieces) if (p.object.visible) box.expandByObject(p.object);
-    if (this.ghost.children.length) box.expandByObject(this.ghost);
+    if (this.focus.visible) for (const p of this.pieces) if (p.object.visible) box.expandByObject(p.object);
+    if (this.ghost.visible && this.ghost.children.length) box.expandByObject(this.ghost);
+    for (const group of this.references.group.children) if (group.visible) box.expandByObject(group);
     if (box.isEmpty()) return;
+    // A reference can be much larger or far from the active model.
+    const far = Math.max(1000, this.bounds.getSize(new V()).length() * 2000, box.getSize(new V()).length() * 200);
+    if (far !== this.perspective.far) {
+      this.ortho.far = this.perspective.far = far;
+      this.ortho.near = -far;
+      this.perspective.updateProjectionMatrix();
+      this.ortho.updateProjectionMatrix();
+    }
     const center = box.getCenter(new V()),
       v = new V();
-    const w = this.wrap.clientWidth,
-      h = this.wrap.clientHeight;
+    const w = Math.max(1, this.wrap.clientWidth),
+      h = Math.max(1, this.wrap.clientHeight);
     const marginX = Math.max(0.35, Math.min(0.8, 1 - 236 / w)),
       marginY = Math.max(0.35, Math.min(0.8, 1 - 148 / h));
     const tv = Math.tan(Math.PI / 12),
@@ -635,14 +981,17 @@ export class Stage {
     }
     const distance = Math.max(0.01, half / tv + near);
     const sources: (T.Mesh | T.Points | T.LineSegments)[] = [];
-    if (this.ghost.children.length) {
+    this.references.group.traverseVisible((o) => {
+      if (o instanceof T.Mesh || o instanceof T.Points || o instanceof T.LineSegments) sources.push(o);
+    });
+    if (this.ghost.visible && this.ghost.children.length) {
       this.ghost.traverse((o) => {
         if (!(o instanceof T.Mesh)) return;
         sources.push(o);
       });
     }
     for (const piece of this.pieces) {
-      if (!piece.object.visible) continue;
+      if (!this.focus.visible || !piece.object.visible) continue;
       piece.object.traverseVisible((o) => {
         if (
           !(o instanceof T.Mesh || o instanceof T.Points || o instanceof T.LineSegments) ||
@@ -652,22 +1001,7 @@ export class Stage {
         sources.push(o);
       });
     }
-    const length = sources.reduce((sum, o) => sum + 3 * o.geometry.attributes.position.count, 0);
-    if (this.projected.length < length || this.projected.length > Math.max(4 * length, 300000))
-      this.projected = new Float64Array(length);
-    const points = this.projected.subarray(0, length);
-    let cursor = 0;
-    for (const o of sources) {
-      const pos = o.geometry.attributes.position;
-      for (let i = 0; i < pos.count; i++) {
-        v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).sub(center);
-        points[cursor++] = right.dot(v);
-        points[cursor++] = up.dot(v);
-        points[cursor++] = dir.dot(v);
-      }
-    }
-    const [x, y] = projectedCenter(points, this.camera === this.ortho ? Infinity : distance);
-    center.addScaledVector(right, x).addScaledVector(up, y);
+    centerSilhouette(sources, center, right, up, dir, this.camera === this.ortho ? Infinity : distance);
     const eye = center.clone().addScaledVector(dir, distance);
     const smooth = animate && !matchMedia("(prefers-reduced-motion: reduce)").matches;
     void this.ctl.setLookAt(...eye.toArray(), ...center.toArray(), smooth);
@@ -679,17 +1013,19 @@ export class Stage {
     this.request++;
     cancelAnimationFrame(this.frame);
     this.observer.disconnect();
+    this.theme.disconnect();
+    this.ground.dispose();
+    this.canvas.removeEventListener("webglcontextlost", this.contextLost);
+    this.canvas.removeEventListener("webglcontextrestored", this.contextRestored);
+    this.canvas.removeAttribute("aria-disabled");
+    this.canvas.removeEventListener("pointerdown", this.panMode, true);
+    this.picking.reset();
+    this.caps.dispose();
+    this.highlights.reset();
+    this.references.clear();
+    this.labels.dispose();
     this.ctl.dispose();
     dispose(this.scene);
     this.renderer.dispose();
   }
-}
-
-function dispose(root: T.Object3D) {
-  root.traverse((o) => {
-    if (o instanceof T.Mesh || o instanceof T.Line || o instanceof T.Points) {
-      o.geometry.dispose();
-      for (const material of Array.isArray(o.material) ? o.material : [o.material]) material.dispose();
-    }
-  });
 }

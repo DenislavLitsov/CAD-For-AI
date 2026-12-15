@@ -44,12 +44,39 @@ export type Client = {
   here: boolean;
   following: boolean;
   folder: string;
+  scripts?: boolean;
+  plugins?: boolean;
+  engine?: string;
+};
+export type WorkspaceEvent = {
+  ev: string;
+  call?: string;
+  op?: string;
+  by?: { client?: string; via?: string };
+  name?: string;
+  v?: number;
+  race?: boolean;
+  ok?: boolean;
+  error?: string;
+  ms?: number;
 };
 export type Snapshot = {
+  problem?: string | null;
+  home: boolean;
+  engine: { version: string; protocol: number };
   projectsEnabled: boolean;
+  canCopy: boolean;
   inst: string;
   seq: number;
-  folder: { root: string; name: string; writable: boolean; file?: string };
+  folder: {
+    root: string;
+    name: string;
+    writable: boolean;
+    file?: string;
+    trusted?: boolean;
+    restricted?: string[];
+    syncHint?: boolean;
+  };
   ai: { active: boolean; sessions: Client[]; busy: Client[] };
   models: Saved[];
   files: { path: string; bytes: number; generation: string }[];
@@ -66,6 +93,7 @@ export type Index = {
   origin_mm: Vec;
   faces: Table;
   edges: Table;
+  vertices: Table;
   parts: Table;
   joints: Table;
   tess: {
@@ -103,13 +131,19 @@ export type Joint = {
   offset: number | null;
 };
 export type Overlay = {
+  result: string;
+  pair?: [string, string];
+  min_gap_mm?: number;
+  max_overlap_mm3?: number;
+  poses?: number;
+  first_contact_deg?: number;
   op: string;
   summary: string;
   model: string;
   verdict?: string;
   pose: Pose;
   checks: { id: string; status: string; value: unknown; unit: string }[];
-  findings: { code: string; hint: string; ref?: string; at?: Vec }[];
+  findings: { code: string; hint: string; ref?: string; at?: Vec; sev?: string }[];
 };
 export function records<T>(table: Table): T[] {
   return table.rows.map((row) => Object.fromEntries(table.cols.map((key, i) => [key, row[i]])) as T);
@@ -167,7 +201,13 @@ export async function connect() {
 }
 
 export async function switchProject(
-  data: { new: string } | { recent: string } | { path: string } | { newSample: true },
+  data:
+    | { new: string }
+    | { recent: string }
+    | { path: string }
+    | { file: string }
+    | { newSample: true }
+    | { copy: string; new: string; expected: string },
 ): Promise<void> {
   const { secret } = await api<{ secret: string }>("project", data);
   // Only the new document may use this secret. Pending callbacks on this page
@@ -211,6 +251,7 @@ export async function watch(
   signal: AbortSignal,
   refresh: () => Promise<void>,
   setOnline: (on: boolean) => void,
+  onEvent?: (entry: WorkspaceEvent) => void,
 ) {
   let cursor = initial.inst + ":" + initial.seq;
   while (!signal.aborted) {
@@ -232,6 +273,11 @@ export async function watch(
         for (const msg of messages) {
           const id = msg.match(/^id: (.*)$/m);
           if (id) cursor = id[1];
+          const json = msg.match(/^data: (.*)$/m);
+          if (json && onEvent) {
+            const event = JSON.parse(json[1]);
+            if (event && typeof event.ev === "string") onEvent(event);
+          }
           if (/^event: (model|gc|result|selection|notes|reset|files|sessions)$/m.test(msg)) changed = true;
         }
         if (changed) await refresh();

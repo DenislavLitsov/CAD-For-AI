@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { api, switchProject, type Prefs } from "./api/client";
+import { FolderPicker } from "./FolderPicker";
 import "./Projects.css";
 
 type Recent = {
@@ -29,6 +30,10 @@ type Props = {
   close: () => void;
   openFile: () => void;
   current: string;
+  welcome?: boolean;
+  engine?: string;
+  drop: (file: File) => void;
+  beforeLeave: () => boolean;
   changed: (prefs: Prefs) => void;
 };
 
@@ -64,7 +69,7 @@ function Preview({ thumbnail }: Pick<Recent, "thumbnail">) {
   );
 }
 
-export function Projects({ close, openFile, current, changed }: Props) {
+export function Projects({ close, openFile, current, changed, welcome, engine, drop, beforeLeave }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [home, setHome] = useState<Home>();
@@ -72,6 +77,8 @@ export function Projects({ close, openFile, current, changed }: Props) {
   const [name, setName] = useState("");
   const [path, setPath] = useState("");
   const [clearing, setClearing] = useState(false);
+  const [browse, setBrowse] = useState(false);
+  const [over, setOver] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [retry, setRetry] = useState(0);
@@ -116,6 +123,7 @@ export function Projects({ close, openFile, current, changed }: Props) {
     }
   }
   function open(data: Parameters<typeof switchProject>[0]) {
+    if (!beforeLeave()) return;
     void run("Opening project…", () => switchProject(data));
   }
   function editRecent(data: { id: string; pinned: boolean } | { remove: string }) {
@@ -136,6 +144,7 @@ export function Projects({ close, openFile, current, changed }: Props) {
     });
   }
   function toggle(next: "new" | "folder") {
+    setBrowse(false);
     setMode(mode === next ? null : next);
     setClearing(false);
     if (home) setError("");
@@ -146,7 +155,25 @@ export function Projects({ close, openFile, current, changed }: Props) {
 
   return (
     <dialog
-      className="projects-dialog"
+      className={"projects-dialog" + (over ? " projects-drop" : "")}
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setOver(true);
+      }}
+      onDragLeave={(e) => {
+        e.stopPropagation();
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setOver(false);
+        if (!disabled && e.dataTransfer.files[0]) {
+          dismiss();
+          drop(e.dataTransfer.files[0]);
+        }
+      }}
       ref={dialog}
       aria-labelledby="projects-heading"
       onCancel={(event) => {
@@ -157,6 +184,7 @@ export function Projects({ close, openFile, current, changed }: Props) {
       <div className="projects-heading">
         <div>
           <h2 id="projects-heading">Projects</h2>
+          {welcome && <span className="home-caption">CAD For AI · Local engine {engine}</span>}
           {current && (
             <p>
               Current project <ProjectPath path={current} />
@@ -184,13 +212,17 @@ export function Projects({ close, openFile, current, changed }: Props) {
         </div>
       )}
       <div className="projects-content">
+        {welcome && (
+          <div className="home-welcome">
+            <h3>Open a design or start a project</h3>
+            <p>
+              Drop a CAD file here to inspect it. Your files stay local. Bring your own AI when you want help
+              designing.
+            </p>
+          </div>
+        )}
         <div className="projects-actions">
-          <button
-            className="primary"
-            aria-expanded={creating}
-            disabled={disabled}
-            onClick={() => toggle("new")}
-          >
+          <button className="primary" aria-expanded={creating} disabled={disabled} onClick={() => toggle("new")}>
             <FolderPlus aria-hidden /> New project
           </button>
           <button aria-expanded={mode === "folder"} disabled={disabled} onClick={() => toggle("folder")}>
@@ -234,6 +266,16 @@ export function Projects({ close, openFile, current, changed }: Props) {
               <button type="submit" className="primary" disabled={!entry || disabled}>
                 {creating ? "Create project" : "Open project"}
               </button>
+              {!creating && (
+                <button
+                  type="button"
+                  aria-expanded={browse}
+                  disabled={disabled}
+                  onClick={() => setBrowse(!browse)}
+                >
+                  <Folder /> {browse ? "Close browser" : "Browse"}
+                </button>
+              )}
             </div>
             <p id="project-location">
               {creating ? (
@@ -248,6 +290,14 @@ export function Projects({ close, openFile, current, changed }: Props) {
                 "Use the full path to a project folder on this computer."
               )}
             </p>
+            {browse && !creating && (
+              <FolderPicker
+                start={entry || current}
+                disabled={disabled}
+                select={(folder) => open({ path: folder })}
+                preview={(file) => open({ file })}
+              />
+            )}
           </form>
         )}
         <div role="status" className="projects-status">
@@ -373,5 +423,56 @@ export function Projects({ close, openFile, current, changed }: Props) {
         </div>
       )}
     </dialog>
+  );
+}
+
+export function NewProjectCopy({ file, hash }: { file: string; hash: string }) {
+  const [name, setName] = useState("");
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  if (!open)
+    return (
+      <button className="subtle" onClick={() => setOpen(true)}>
+        <FolderPlus />
+        Copy into a new project
+      </button>
+    );
+  return (
+    <form
+      className="save-version"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (busy || !name.trim()) return;
+        setBusy(true);
+        setError("");
+        void switchProject({ new: name.trim(), copy: file, expected: hash }).catch((e) => {
+          setError(e.message);
+          setBusy(false);
+        });
+      }}
+    >
+      <label>
+        New project name
+        <input
+          required
+          autoFocus
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          disabled={busy}
+          maxLength={80}
+        />
+      </label>
+      <p>
+        Save the displayed geometry as <b>part</b> in a new project. Your original stays unchanged.
+      </p>
+      {error && <p role="alert">{error}</p>}
+      <button className="primary" type="submit" disabled={!name.trim() || busy}>
+        {busy ? "Copying…" : "Create and open"}
+      </button>
+      <button type="button" disabled={busy} onClick={() => setOpen(false)}>
+        Cancel
+      </button>
+    </form>
   );
 }

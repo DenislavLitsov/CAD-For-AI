@@ -67,6 +67,7 @@ function useAnalysis<T>(route: string, params: object | null) {
 }
 
 type Base = { stage: Stage; source: Source; pose: Pose; playing: boolean };
+type Witness = "picked" | "nearest" | "centers";
 export function FaceAnalysis({
   stage,
   source,
@@ -75,13 +76,18 @@ export function FaceAnalysis({
   refs,
   points,
 }: { refs: string[]; points: Vec[] } & Base) {
-  const [nearest, setNearest] = useState(false);
+  const [witness, setWitness] = useState<Witness>("picked");
   const { result, error } = useAnalysis<Measurement>("measure", playing ? null : { ...source, pose, refs });
+  const a = result?.items[0]?.center_mm;
+  const b = result?.items[1]?.center_mm;
+  const delta = a && b ? b.map((coordinate, i) => coordinate - a[i]) : null;
   useEffect(() => {
     if (!points.length) return;
-    if (nearest && result?.point_a_mm && result?.point_b_mm) stage.mark([result.point_a_mm, result.point_b_mm]);
-    else stage.mark(points);
-  }, [nearest, result, stage, points]);
+    if (witness === "centers" && a && b) stage.mark([a, b], refs);
+    else if (witness === "nearest" && result?.point_a_mm && result?.point_b_mm)
+      stage.mark([result.point_a_mm, result.point_b_mm], refs);
+    else stage.mark(points, refs);
+  }, [witness, result, stage, points, refs, a, b]);
   if (playing) return <p>Pause motion to inspect faces.</p>;
   if (error) return <p className="warning">{error}</p>;
   if (!result) return <p role="status">Measuring source geometry…</p>;
@@ -93,6 +99,18 @@ export function FaceAnalysis({
           <dl>
             <dt>Face distance</dt>
             <dd>{fmt(result.distance_mm)} mm</dd>
+            {delta && (
+              <>
+                <dt>Center distance</dt>
+                <dd>{fmt(Math.hypot(...delta))} mm</dd>
+                {delta.map((d, i) => (
+                  <div className="pair" key={i}>
+                    <dt>Δ{"XYZ"[i]}</dt>
+                    <dd>{fmt(d)} mm</dd>
+                  </div>
+                ))}
+              </>
+            )}
             {result.angle_deg != null && (
               <>
                 <dt>Angle</dt>
@@ -106,9 +124,23 @@ export function FaceAnalysis({
               </>
             )}
           </dl>
-          <button className="subtle" aria-pressed={nearest} onClick={() => setNearest(!nearest)}>
-            {nearest ? "Show picked points" : "Show nearest points"}
+          <button
+            className="subtle"
+            aria-pressed={witness === "nearest"}
+            onClick={() => setWitness(witness === "nearest" ? "picked" : "nearest")}
+          >
+            {witness === "nearest" ? "Show picked points" : "Show nearest points"}
           </button>
+          {delta && (
+            <button
+              className="subtle"
+              aria-pressed={witness === "centers"}
+              onClick={() => setWitness(witness === "centers" ? "picked" : "centers")}
+            >
+              {witness === "centers" ? "Show picked points" : "Show centers"}
+            </button>
+          )}
+          {delta && <p>Δ runs from the first center to the second. Flat faces use area centroids.</p>}
         </>
       )}
       {result.items.map((f, i) => (
@@ -117,7 +149,7 @@ export function FaceAnalysis({
           <dl>
             {f.diameter_mm != null && (
               <>
-                <dt>{title(f.type)}</dt>
+                <dt>{f.radius_method === "fit" ? "Fitted " + title(f.type).toLowerCase() : title(f.type)}</dt>
                 <dd>{fmt(f.diameter_mm)} mm</dd>
               </>
             )}
@@ -140,6 +172,9 @@ export function FaceAnalysis({
             </p>
           )}
           {f.direction && <p>Direction · {vec(f.direction)}</p>}
+          <button className="subtle" onClick={() => stage.focusFace(f.ref)} aria-label={"Focus " + f.ref}>
+            Focus face
+          </button>
         </div>
       ))}
       <small>

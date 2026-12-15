@@ -38,12 +38,14 @@ export function Comparison({
   const [report, setReport] = useState<Diff>();
   const [problem, setProblem] = useState("");
   const [mode, setMode] = useState<Mode>("both");
+  const [blinking, setBlinking] = useState(false);
   const choices = versions.filter((v) => v.v !== current.v && ["mesh", "brep"].includes(v.kind));
   const previous = versions.find((row) => row.v === against);
   useEffect(() => {
     setReport(undefined);
     setProblem("");
     setMode("both");
+    setBlinking(false);
     if (!previous) return;
     const ctrl = new AbortController();
     const signal = ctrl.signal;
@@ -53,7 +55,11 @@ export function Comparison({
     ])
       .then(async ([asset, diff]) => {
         if (signal.aborted) return;
-        if (diff.earlier !== asset.index.hash || diff.earlier !== previous.hash || diff.current !== current.hash)
+        if (
+          diff.earlier !== asset.index.hash ||
+          diff.earlier !== previous.hash ||
+          diff.current !== current.hash
+        )
           throw Error("The requested revisions changed. Select them again.");
         const data = diff.data;
         const modified = [...data.faces_moved.rows, ...data.faces_changed.rows].map(([ref]) => ref);
@@ -68,6 +74,20 @@ export function Comparison({
       stage.clearComparison();
     };
   }, [stage, model, current.hash, against, previous?.hash]);
+  useEffect(() => {
+    if (!report || !blinking) return;
+    let before = true;
+    stage.compareMode("before");
+    setMode("before");
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      before = !before;
+      const next = before ? "before" : "after";
+      stage.compareMode(next);
+      setMode(next);
+    }, 900);
+    return () => clearInterval(timer);
+  }, [stage, blinking, report]);
   if (!choices.length) return null;
   const data = report?.data;
   const modes: { label: string; mode: Mode }[] = [
@@ -104,6 +124,7 @@ export function Comparison({
                 aria-pressed={mode === m.mode}
                 className={mode === m.mode ? "active" : ""}
                 onClick={() => {
+                  setBlinking(false);
                   stage.compareMode(m.mode);
                   setMode(m.mode);
                 }}
@@ -112,9 +133,12 @@ export function Comparison({
               </button>
             ))}
           </div>
+          <button className="subtle" aria-pressed={blinking} onClick={() => setBlinking(!blinking)}>
+            {blinking ? "Stop blinking" : "Blink revisions"}
+          </button>
           <p>
-            Orange shows v{against}. Blue faces changed and green faces were added in v{current.v}. Pick faces on v
-            {current.v}.
+            Orange shows v{against}. Blue faces changed and green faces were added in v{current.v}. Pick faces
+            on v{current.v}.
           </p>
           <strong>
             v{current.v} minus v{against}
@@ -148,9 +172,11 @@ export function Comparison({
                   className="row"
                   key={ref}
                   onClick={() => {
+                    setBlinking(false);
                     setMode("both");
                     stage.compareMode("both");
-                    stage.select(ref);
+                    stage.selectFace(ref);
+                    stage.focusFace(ref);
                   }}
                 >
                   {ref} · {mm.toFixed(4)} mm

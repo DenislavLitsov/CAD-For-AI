@@ -1,0 +1,97 @@
+.viewport-label {
+  position: absolute;
+  z-index: 1;
+  max-width: min(21rem, calc(100% - 1rem));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 0.75rem/1.35 var(--font-ui);
+  letter-spacing: 0.01em;
+  padding: 5px 9px;
+  pointer-events: none;
+  border-radius: 7px;
+  color: var(--text);
+  background: var(--glass);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+.viewport-distance {
+  transform: translateX(-50%);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  background: #88330d;
+  color: #fff;
+  border-color: #ffbc8f;
+}
+.viewport-recovery {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: max-content;
+  white-space: normal;
+  text-align: center;
+  font-size: 0.875rem;
+  padding: 10px 15px;
+}
+.viewport-pins {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.viewport-pin {
+  --badge-color: #413ac2;
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.viewport-pin.finding {
+  --badge-color: #944107;
+}
+.viewport-pin.danger {
+  --badge-color: #ab1e35;
+}
+.viewport-pin::before,
+.viewport-pin::after {
+  content: "";
+  position: absolute;
+  background: var(--badge-color);
+  box-shadow: 0 0 0 1px #ffffffce;
+}
+.viewport-pin::before {
+  top: -1px;
+  width: var(--length);
+  height: 2px;
+  transform-origin: 0 50%;
+  transform: rotate(var(--angle));
+}
+.viewport-pin::after {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  top: -3.5px;
+  left: -3.5px;
+}
+.viewport-pin button {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  top: -13px;
+  left: -13px;
+  border-radius: 50%;
+  padding: 0;
+  font: 700 12px/1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  background: var(--badge-color);
+  color: #fff;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 5px #0f172a55;
+  pointer-events: auto;
+}
+.viewport-pin.finding button {
+  border-radius: 7px;
+}
+.viewport-pin button:hover,
+.viewport-pin button:focus-visible {
+  outline: 2px solid var(--badge-color);
+  outline-offset: 1px;
+}
