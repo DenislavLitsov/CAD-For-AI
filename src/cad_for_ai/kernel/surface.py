@@ -11,7 +11,7 @@ or 3m rows (per triangle corner, corner k of triangle i at row 3 i + k); other k
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
@@ -67,7 +67,9 @@ class SurfaceModel(Model):
     verts: np.ndarray  # float64 (n, 3)
     tris: np.ndarray  # uint32 (m, 3)
     labels: np.ndarray | None = None  # uint32 (m,), 0 = unnamed (None: all 0)
-    attrs: Mapping[str, np.ndarray] = MappingProxyType({})  # optional "normal" (n|3m, 3), "uv" (n|3m, 2),
+    attrs: Mapping[str, np.ndarray] = field(
+        default_factory=lambda: MappingProxyType({})
+    )  # optional "normal" (n|3m, 3), "uv" (n|3m, 2),
     # "color" (n|3m, 4): per vertex (n rows) or per triangle corner (3m rows)
     materials: tuple[Material, ...] = ()  # material per label via NameTable.material
     nodes: tuple[Mapping[str, Any], ...] = ()  # scene nodes {"name", "matrix" 4x4, "tris": [start, end]}

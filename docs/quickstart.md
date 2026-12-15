@@ -55,3 +55,23 @@ Use `cadforai init --agents` to add a managed section to `AGENTS.md` and `CLAUDE
 Add `--skill` for a local `.claude/skills/cad-for-ai/SKILL.md`. These commands are optional.
 For a connected client see [MCP configuration](domains/agent-interfaces.md).
 For the next task see [how to choose a tool](agent-guide.md).
+
+## Check an installed wheel
+
+If you are testing a packaged installation, run the following command at the repository root
+with the Python executable from its own fresh virtual environment. Use the wheel built with
+the web assets. An editable checkout and an installed wheel use different file locations.
+
+```sh
+python -I tools/check_install.py
+```
+
+The check uses an isolated project and temporary client profile. It reads the bundled
+manual, checks the viewer, creates a 10 × 20 × 30 mm block and verifies 6,000 mm³ and
+7.44 g at the bundled PLA density. It reopens STL and 3MF, plus STEP when the B-rep
+kernel is installed. With the MCP extra it also starts a local stdio client, checks the
+tool list, retrieves an operation schema and measures the same saved block.
+
+Use `--version VERSION` for a specific package version. Add `--expect-mcp` or
+`--no-expect-mcp` to verify the dependency choice. The corresponding kernel checks are
+`--expect-brep` and `--no-expect-brep`. The output is JSON and contains no project path.

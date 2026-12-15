@@ -22,7 +22,7 @@ import json
 import math
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Literal
@@ -187,7 +187,9 @@ class AsmModel(Model):
 
     kind = "asm"
     parts: Mapping[str, PartRef]  # part name [a-z][a-z0-9_]* -> part
-    placements: Mapping[str, np.ndarray] = MappingProxyType({})  # part -> 4x4 at home pose (identity when absent)
+    placements: Mapping[str, np.ndarray] = field(
+        default_factory=lambda: MappingProxyType({})
+    )  # part -> 4x4 at home pose (identity when absent)
     joints: tuple[Joint, ...] = ()
     couplings: tuple[Coupling, ...] = ()  # the joint graph stays a tree; driven joints are substituted
 

@@ -507,10 +507,14 @@ class Model(abc.ABC):
 
     kind: ClassVar[str]
     names: NameTable = field(default_factory=NameTable)
-    tags: Mapping[str, str] = MappingProxyType({})  # tag -> stored selector, or "fp:" + fingerprint JSON
+    tags: Mapping[str, str] = field(
+        default_factory=lambda: MappingProxyType({})
+    )  # tag -> stored selector, or "fp:" + fingerprint JSON
     intents: tuple[Intent, ...] = ()
     provenance: Provenance | None = None
-    meta: Mapping[str, Any] = MappingProxyType({})  # units_source, source file, faceted, sdf program, sheet, ...
+    meta: Mapping[str, Any] = field(
+        default_factory=lambda: MappingProxyType({})
+    )  # units_source, source file, faceted, sdf program, sheet, ...
 
     def __post_init__(self) -> None:
         if self.names is None:
@@ -709,7 +713,9 @@ class Selection:
     names: tuple[str, ...]
     qual: str | None = None  # assembly part or flat layer
     frame: np.ndarray | None = None  # 4x4 part placement at the requested pose (assemblies)
-    geometry: Mapping[str, Any] = MappingProxyType({})  # point {"at_mm"}, axis {"point_mm","dir"}, plane {...}
+    geometry: Mapping[str, Any] = field(
+        default_factory=lambda: MappingProxyType({})
+    )  # point {"at_mm"}, axis {"point_mm","dir"}, plane {...}
 
     def _key(self) -> tuple[Any, ...]:
         frame = None if self.frame is None else canonical_json(self.frame)

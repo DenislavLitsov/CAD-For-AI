@@ -15,7 +15,7 @@ import re
 import sys
 import threading
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, TypeVar
@@ -272,7 +272,7 @@ class Zone:
     role: Literal["solid", "modifier"] = "solid"
     direction_deg: float | None = None
     walls: int | None = None
-    settings: Mapping[str, Any] = MappingProxyType({})
+    settings: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
     name: str = ""
 
 
@@ -286,7 +286,7 @@ class SliceJob:
     process: Profile | None = None
     zones: tuple[Zone, ...] = ()
     placements: tuple[tuple[float, float, float], ...] = ()  # (x_mm, y_mm, rot_deg) per model
-    overrides: Mapping[str, Any] = MappingProxyType({})
+    overrides: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
 
 
 @dataclass(frozen=True)

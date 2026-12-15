@@ -20,7 +20,7 @@ import json
 import os
 import threading
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Literal
@@ -76,22 +76,30 @@ class Settings:
     allow_roots: tuple[str, ...] = ()
     daemon: str = "auto"
     seed: int = 0
-    timeouts_s: Mapping[str, float] = MappingProxyType({"instant": 10.0, "fast": 60.0, "slow": 600.0, "heavy": 3600.0})
+    timeouts_s: Mapping[str, float] = field(
+        default_factory=lambda: MappingProxyType({"instant": 10.0, "fast": 60.0, "slow": 600.0, "heavy": 3600.0})
+    )
     max_workers: int | None = None  # CADFORAI_MAX_WORKERS: caps every worker plan
-    defaults: Mapping[str, Any] = MappingProxyType(
-        {"printer": "printer:fdm_generic_0.4", "material": "material:pla"}
+    defaults: Mapping[str, Any] = field(
+        default_factory=lambda: MappingProxyType({"printer": "printer:fdm_generic_0.4", "material": "material:pla"})
     )  # op parameter defaults ("defaults" section + session defaults)
-    tools: Mapping[str, Mapping[str, Any]] = MappingProxyType(
-        {
-            "orca": MappingProxyType({"exe": "auto"}),
-            "prusa": MappingProxyType({"exe": "auto"}),
-            "openscad": MappingProxyType({"exe": "auto"}),
-        }
+    tools: Mapping[str, Mapping[str, Any]] = field(
+        default_factory=lambda: MappingProxyType(
+            {
+                "orca": MappingProxyType({"exe": "auto"}),
+                "prusa": MappingProxyType({"exe": "auto"}),
+                "openscad": MappingProxyType({"exe": "auto"}),
+            }
+        )
     )
     plugin_dirs: tuple[str, ...] = ("cadforai_plugins",)  # "plugins": {"dirs": [...]}
     plugin_path: tuple[str, ...] = ()  # CADFORAI_PLUGIN_PATH (os.pathsep list) and --plugin
-    providers: Mapping[str, str] = MappingProxyType({})  # interface -> provider op, e.g. "fe.modal": "x.myfe.modal"
-    sources: Mapping[str, str] = MappingProxyType({})  # dotted key -> the Layer that set it (config show --why)
+    providers: Mapping[str, str] = field(
+        default_factory=lambda: MappingProxyType({})
+    )  # interface -> provider op, e.g. "fe.modal": "x.myfe.modal"
+    sources: Mapping[str, str] = field(
+        default_factory=lambda: MappingProxyType({})
+    )  # dotted key -> the Layer that set it (config show --why)
 
 
 # The keys of the "settings" block (the Settings fields up to timeouts_s).

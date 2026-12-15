@@ -18,7 +18,7 @@ import re
 import sys
 import threading
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Literal, TypeVar
@@ -126,7 +126,7 @@ class Example:
     """Runnable params and expected paths. Optional prior calls share an isolated example workspace."""
 
     params: Mapping[str, Any]
-    expect: Mapping[str, tuple[Any, float]] = MappingProxyType({})
+    expect: Mapping[str, tuple[Any, float]] = field(default_factory=lambda: MappingProxyType({}))
     note: str = ""
     setup: tuple[Mapping[str, Any], ...] = ()
 

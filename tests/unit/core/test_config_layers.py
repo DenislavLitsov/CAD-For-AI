@@ -24,6 +24,22 @@ from cad_for_ai.core.types import Length
 from cad_for_ai.core.workspace import Workspace
 
 
+def test_default_mappings_have_fresh_read_only_values():
+    """Python 3.11 rejects unhashable mappingproxy objects as dataclass defaults at import time."""
+    from cad_for_ai.core.op import Example
+
+    left, right = Settings(), Settings()
+    for key in ("tools", "defaults", "timeouts_s", "providers", "sources"):
+        a, b = getattr(left, key), getattr(right, key)
+        assert a == b and a is not b
+        with pytest.raises(TypeError):
+            a["private"] = "value"
+    assert left.tools["orca"] == {"exe": "auto"} and left.tools["orca"] is not right.tools["orca"]
+    with pytest.raises(TypeError):
+        left.tools["orca"]["exe"] = "unrelated"
+    assert Example({}).expect is not Example({}).expect
+
+
 @pytest.fixture
 def reg(tmp_path: Path) -> Iterator[Registry]:
     registry = Registry(packages=(), plugins=False, cache_dir=tmp_path / "cache")

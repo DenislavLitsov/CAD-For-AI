@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fixed startup on Python 3.11 by creating fresh read-only mappings for configuration,
+  operation examples, slicer jobs and model metadata. Added an isolated installed-wheel
+  check for the packaged viewer, documentation, geometry, file formats and MCP.
+
 - `viewer.notes` results changed to include the notes revision and signed conversation messages.
   Supply `base_rev` with an answer to catch intervening changes. The existing note columns
   and latest answer remain available to earlier clients.

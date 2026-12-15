@@ -22,7 +22,7 @@ import itertools
 import json
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -363,8 +363,10 @@ class SketchModel(Model):
     plane: tuple[Vec3, Vec3, Vec3] = ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0))  # origin_mm, x_dir, normal
     entities: list[Mapping[str, Any]]
     constraints: list[Mapping[str, Any]] = ()  # type: ignore[assignment]
-    dims: Mapping[str, float] = MappingProxyType({})  # named driving dimensions
-    solve: Mapping[str, Any] = MappingProxyType({})  # {"status", "dof", "residual_mm", "free", "redundant"}
+    dims: Mapping[str, float] = field(default_factory=lambda: MappingProxyType({}))  # named driving dimensions
+    solve: Mapping[str, Any] = field(
+        default_factory=lambda: MappingProxyType({})
+    )  # {"status", "dof", "residual_mm", "free", "redundant"}
 
     def __post_init__(self) -> None:
         super().__post_init__()
