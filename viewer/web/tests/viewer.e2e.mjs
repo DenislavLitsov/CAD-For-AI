@@ -12,8 +12,10 @@ import { PNG } from "pngjs";
 import { chromium } from "playwright";
 import { assertCentered } from "./centering.mjs";
 import { testKeyboardHelp } from "./shortcuts.mjs";
+import { testPrintPlate } from "./printPlate.mjs";
 
 testKeyboardHelp(openViewer);
+testPrintPlate(openViewer);
 
 async function openViewer(t, home = false, beforeLoad, display = {}) {
   const started = performance.now();
@@ -559,7 +561,7 @@ test("export STL and 3MF, slice locally and restore a deleted model", { timeout:
   await button("Done").click();
   for (const width of [320, 390, 660, 1024, 1280]) {
     await page.setViewportSize({ width, height: width === 320 ? 540 : 780 });
-    for (const action of ["Export", "Slice", "Inspector", "Open model"]) {
+    for (const action of ["Export", "Prepare print bed", "Slice", "Inspector", "Open model"]) {
       const box = await button(action).boundingBox();
       assert.ok(box && box.x >= 0 && box.x + box.width <= width, action + " header at " + width);
     }

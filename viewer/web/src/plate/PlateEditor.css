@@ -1,0 +1,538 @@
+dialog.plate-editor {
+  width: min(1220px, calc(100vw - 36px));
+  height: min(840px, calc(100dvh - 40px));
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  padding: 0;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 17px;
+  box-shadow: 0 20px 70px #080f2b40;
+}
+.plate-editor[open] {
+  display: flex;
+  flex-direction: column;
+}
+.plate-editor::backdrop {
+  background: #09172b57;
+  backdrop-filter: blur(4px);
+}
+.bed-heading,
+.bed-line,
+.bed-footer,
+.bed-actions,
+.bed-status,
+.bed-stage-toolbar,
+.bed-stage-toolbar > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bed-heading,
+.bed-footer {
+  padding: 10px 18px;
+  flex: none;
+}
+.bed-heading {
+  border-bottom: 1px solid var(--border);
+  gap: 4px;
+}
+.bed-heading h2 {
+  font-size: 16px;
+  letter-spacing: -0.25px;
+  line-height: 1.2;
+}
+.bed-heading > svg {
+  width: 20px;
+  flex: none;
+  margin-right: 6px;
+  color: var(--accent-text);
+}
+.bed-origin {
+  font-size: 12px;
+  color: var(--text-2);
+  font-weight: 500;
+  max-width: 40%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  margin-left: 10px;
+}
+.bed-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 342px;
+  min-height: 0;
+  flex: 1;
+}
+.bed-stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: linear-gradient(180deg, var(--canvas-top), var(--canvas-bottom));
+  overflow: hidden;
+}
+.bed-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.bed-stage canvas.picking-face {
+  cursor: crosshair;
+}
+.bed-stage-toolbar {
+  position: absolute;
+  inset: 14px 14px auto;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.bed-stage-toolbar > div {
+  pointer-events: auto;
+  background: var(--glass);
+  padding: 3px;
+  gap: 2px;
+  box-shadow: var(--shadow-sm);
+  border-radius: 11px;
+  border: 1px solid var(--border);
+}
+.bed-stage-toolbar button {
+  min-width: 32px;
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 32px;
+}
+.plate-editor button[aria-pressed="true"],
+.plate-editor .soft[aria-pressed="true"] {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+.bed-instruction {
+  position: absolute;
+  bottom: 15px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  text-align: center;
+  line-height: 1.35;
+  border: 1px solid var(--border);
+  background: var(--glass);
+  color: var(--text-2);
+  padding: 6px 12px;
+  border-radius: 10px;
+  box-shadow: var(--shadow-sm);
+  font-size: 12px;
+}
+.bed-instruction.active {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+.bed-fields {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-left: 1px solid var(--border);
+  font-size: 13px;
+  scroll-padding: 14px;
+}
+.bed-fields fieldset {
+  margin: 0;
+  border: none;
+  padding: 0;
+  min-width: 0;
+}
+.bed-fields section {
+  padding: 12px 16px 14px;
+  min-width: 0;
+}
+.bed-fields section + section {
+  border-top: 1px solid var(--border);
+}
+.bed-fields h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  letter-spacing: -0.1px;
+  font-size: 14px;
+}
+.bed-fields h3 small {
+  font-weight: 500;
+  color: var(--text-2);
+  letter-spacing: 0;
+  font-size: 12px;
+}
+.bed-line {
+  justify-content: space-between;
+  gap: 5px;
+}
+.bed-line + .bed-line,
+.bed-line + .bed-columns,
+.bed-columns + .bed-line,
+.bed-columns + .bed-columns {
+  margin-top: 7px;
+}
+.bed-select select,
+.bed-face select {
+  flex: 1;
+  min-width: 0;
+}
+.bed-select button {
+  padding-inline: 7px;
+}
+.bed-fields .bed-link,
+.bed-fields .soft {
+  font-size: 12px;
+  color: var(--accent-text);
+  font-weight: 600;
+  gap: 4px;
+}
+.bed-fields .bed-link svg,
+.bed-fields .soft svg {
+  width: 15px;
+  height: 15px;
+}
+.bed-fields .soft {
+  background: var(--accent-soft);
+  padding: 6px 9px;
+}
+.bed-fields .soft:enabled:hover,
+.bed-status .arrange:enabled:hover {
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface-2));
+}
+.bed-secondary,
+.bed-dimensions {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.bed-secondary {
+  margin-top: 6px;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+.bed-dimensions {
+  font: 12px/1.5 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  margin-top: 3px;
+}
+.plate-editor select,
+.plate-editor input:not([type="checkbox"]) {
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  padding: 7px 8px;
+  line-height: 1.3;
+  width: 100%;
+  max-width: 100%;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  min-width: 0;
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+.plate-editor select:hover,
+.plate-editor input:hover {
+  border-color: var(--border-strong);
+}
+.bed-columns {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.bed-columns label,
+.bed-add label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--text-2);
+  font-weight: 500;
+  min-width: 0;
+}
+.bed-columns .quarter {
+  font-size: 12px;
+  padding: 3px 4px;
+  color: var(--accent-text);
+  font-weight: 600;
+  width: 100%;
+  margin-top: 2px;
+}
+.bed-face {
+  gap: 9px;
+}
+.bed-fields .bed-check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  margin-block: 12px;
+}
+.bed-check input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+}
+.bed-status .arrange {
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--accent-text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-weight: 600;
+  min-height: 30px;
+  padding: 4px 8px;
+}
+.bed-status .arrange span {
+  color: inherit;
+}
+.bed-status.problem .arrange span {
+  min-width: 0;
+}
+@media (max-width: 540px) {
+  .bed-status .arrange span {
+    display: none;
+  }
+}
+.bed-fields .bed-conflicts h3,
+.bed-fields .bed-conflicts button,
+.bed-add [role="alert"] {
+  color: var(--fail-text);
+}
+.bed-fields .bed-conflicts button {
+  justify-content: flex-start;
+  text-align: left;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.bed-add {
+  padding: 10px;
+  background: var(--bg);
+  border-radius: 8px;
+  margin: 10px 0;
+  display: grid;
+  gap: 8px;
+}
+.bed-model {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 86px;
+  gap: 8px;
+}
+.bed-status {
+  flex: none;
+  padding: 8px 18px;
+  min-height: 41px;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--pass-text);
+  background: color-mix(in srgb, var(--pass) 6%, var(--surface-2));
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.bed-status b {
+  font-weight: 600;
+}
+.bed-status span {
+  color: var(--text-2);
+}
+.bed-status span:only-child {
+  color: var(--text-2);
+}
+.bed-status svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.bed-status.problem {
+  color: var(--fail-text);
+  background: color-mix(in srgb, var(--fail) 6%, var(--surface-2));
+}
+.bed-status.problem span {
+  color: inherit;
+  flex: 1;
+  max-height: 70px;
+  overflow: auto;
+  min-width: 100px;
+}
+.bed-footer {
+  gap: 16px;
+  justify-content: space-between;
+}
+.bed-footer label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+  max-width: 350px;
+  font-size: 13px;
+  color: var(--text-2);
+  font-weight: 500;
+}
+.bed-actions {
+  white-space: nowrap;
+  font-size: 13px;
+}
+.bed-actions button {
+  min-height: 36px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+}
+.bed-actions button.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: transparent;
+}
+.bed-actions button.primary:hover:enabled {
+  background: color-mix(in srgb, var(--accent) 89%, black);
+}
+@media (max-width: 900px) {
+  .bed-actions button:nth-child(2) span {
+    display: none;
+  }
+  .bed-work {
+    grid-template-columns: minmax(0, 1fr) 315px;
+  }
+  .bed-fields section {
+    padding-inline: 12px;
+  }
+  .bed-footer {
+    gap: 9px;
+  }
+  .bed-origin {
+    max-width: 26%;
+  }
+}
+@media (max-width: 730px) {
+  dialog.plate-editor {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+    border: 0;
+  }
+  .bed-heading {
+    padding: 7px 10px;
+  }
+  .bed-heading h2 {
+    font-size: 15px;
+  }
+  .bed-work {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(118px, 46%) minmax(0, 1fr);
+  }
+  .bed-fields {
+    border-top: 1px solid var(--border);
+    border-left: none;
+  }
+  .bed-fields section {
+    padding: 10px 14px;
+  }
+  .bed-stage-toolbar {
+    inset: 7px 8px auto;
+  }
+  .bed-stage-toolbar button {
+    min-height: 26px;
+    padding: 4px 7px;
+    font-size: 12px;
+  }
+  .bed-instruction {
+    bottom: 6px;
+    font-size: 11px;
+    padding: 4px 7px;
+  }
+  .bed-status {
+    padding: 6px 12px;
+    min-height: 33px;
+    font-size: 12px;
+    gap: 3px 8px;
+  }
+  .bed-footer {
+    padding: 9px 12px;
+    align-items: stretch;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .bed-footer label {
+    max-width: none;
+  }
+  .bed-footer input[type="text"],
+  .bed-footer label input:not([type="checkbox"]) {
+    height: 30px;
+  }
+  .bed-actions {
+    gap: 7px;
+    font-size: 12px;
+  }
+  .bed-actions button {
+    padding: 6px 8px;
+    min-height: 33px;
+  }
+  .bed-actions button:first-child,
+  .bed-actions button:last-child {
+    flex: 1;
+  }
+}
+@media (max-width: 500px) {
+  .bed-origin {
+    display: none;
+  }
+  .bed-heading button {
+    padding: 6px 8px;
+  }
+}
+@media (max-width: 380px) {
+  .bed-heading {
+    gap: 1px;
+  }
+  .bed-actions button:first-child svg {
+    display: none;
+  }
+  .bed-status b {
+    font-size: 11px;
+  }
+  .bed-status {
+    gap: 2px 6px;
+    font-size: 11px;
+  }
+  header button.tool {
+    padding-inline: 5px;
+  }
+}
+@media (max-height: 500px) and (min-width: 540px) {
+  .bed-work {
+    grid-template-columns: minmax(0, 1fr) 280px;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .bed-footer {
+    flex-direction: row;
+    align-items: center;
+  }
+  .bed-footer label {
+    min-width: 0;
+  }
+  .bed-footer {
+    padding-block: 5px;
+  }
+}
+@media (max-height: 420px) and (max-width: 539px) {
+  dialog.plate-editor {
+    overflow-y: auto;
+  }
+  .bed-work {
+    display: flex;
+    flex-direction: column;
+    overflow: visible;
+    flex: none;
+  }
+  .bed-stage {
+    height: 185px;
+    flex: none;
+  }
+  .bed-fields {
+    overflow: visible;
+  }
+}

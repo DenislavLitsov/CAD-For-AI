@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowUpFromLine, Check, Download, Printer, RotateCcw, Trash2, X } from "lucide-react";
-import { api, prepareOutput, type OutputReport, type Pose, type Source } from "./api/client";
+import { ArrowUpFromLine, Check, Download, LayoutGrid, Printer, RotateCcw, Trash2, X } from "lucide-react";
+import { api, prepareOutput, type Index, type OutputReport, type Pose, type Source } from "./api/client";
 import { SliceSettings, presetFor, type SliceProfile, type SliceProfiles } from "./SliceSettings";
 import { ToolpathReview } from "./ToolpathReview";
 import "./ModelActions.css";
@@ -16,6 +16,7 @@ export type OutputRequest = {
   pose: Pose;
   previewOnly: boolean;
   writable?: boolean;
+  plate?: Index["plate"];
 };
 
 export type ChangeRequest = {
@@ -187,7 +188,15 @@ function outputName(request: OutputRequest, part: string, suffix: string) {
   return "cad-" + stem + revision + piece + (suffix === "gcode" ? "-preview" : "") + "." + suffix;
 }
 
-export function OutputDialog({ request, close }: { request: OutputRequest; close: () => void }) {
+export function OutputDialog({
+  request,
+  close,
+  prepareBed,
+}: {
+  request: OutputRequest;
+  close: () => void;
+  prepareBed?: (part?: string) => void;
+}) {
   const slicing = request.action === "slice";
   const [part, setPart] = useState(request.selected ?? "");
   const [format, setFormat] = useState<"stl" | "3mf">("stl");
@@ -281,7 +290,9 @@ export function OutputDialog({ request, close }: { request: OutputRequest; close
                   reset();
                 }}
               >
-                <option value="">Entire assembly ({request.parts.length} parts)</option>
+                <option value="">
+                  Entire {request.plate ? "plate" : "assembly"} ({request.parts.length} parts)
+                </option>
                 {request.parts.map((id) => (
                   <option key={id} value={id}>
                     {id}
@@ -289,11 +300,29 @@ export function OutputDialog({ request, close }: { request: OutputRequest; close
                 ))}
               </select>
             </label>
-            <p>Uses the pose shown when you opened this dialog. The full assembly includes hidden parts.</p>
-            {slicing && !part && (
+            {request.plate ? (
+              <p>
+                {part && slicing
+                  ? "The selected part will be centred separately."
+                  : "Whole plate keeps all saved positions, including hidden parts."}{" "}
+                Build volume {request.plate.bed_mm.join(" × ")} mm.
+              </p>
+            ) : (
+              <p>Uses the pose shown when you opened this dialog. The full assembly includes hidden parts.</p>
+            )}
+            {slicing && !part && !request.plate && (
               <p className="warning">Parts stay assembled. Choose one part to slice it separately.</p>
             )}
           </>
+        )}
+        {slicing && prepareBed && !output && !busy && (
+          <button className="review-layers" onClick={() => prepareBed(part || undefined)}>
+            <LayoutGrid />
+            {request.plate ? "Edit placement" : "Arrange on print bed"}
+          </button>
+        )}
+        {slicing && !request.writable && !busy && !output && (
+          <small>Save this model to a writable project to arrange parts on a print bed.</small>
         )}
         {request.previewOnly && (
           <p>

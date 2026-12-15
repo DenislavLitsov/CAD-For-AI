@@ -58,7 +58,8 @@ to run an installed slicer. Read `files.gcode` with `gcode.read`, inspect `gcode
 the actual extrusion with model sections using [`gcode.fill`](docs/domains/gcode-twin.md).
 An agent can also inspect existing G-code without installing a slicer. Slicing is in beta.
 
-Use [`print.plate`](docs/domains/slicing.md#prepare-a-print-bed) to position several parts,
+Choose [**Prepare**](docs/viewer.md#prepare-a-print-bed) in the viewer or use
+[`print.plate`](docs/domains/slicing.md#prepare-a-print-bed) to position several parts,
 put a face down, check bed edges and spacing, then export or slice that exact layout.
 The assembly's mechanical pose stays unchanged.
 Review machine-specific settings and the toolpath before printing.

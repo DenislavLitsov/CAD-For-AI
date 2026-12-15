@@ -99,6 +99,7 @@ export type Snapshot = {
 };
 export type Table = { cols: string[]; rows: unknown[][] };
 export type Index = {
+  plate?: { version: 1; bed_mm: Vec; gap_mm: number; edge_mm: number };
   hash: string;
   q: string;
   kind: string;
@@ -242,6 +243,7 @@ export async function upload(file: File): Promise<{ file: string; name: string }
 }
 
 export type OutputReport = {
+  plate_parts?: number;
   slicer?: "orca" | "prusa";
   review?: string;
   profile?: Record<string, string | number | boolean>;

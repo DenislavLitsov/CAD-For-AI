@@ -18,6 +18,7 @@ import {
   Grid3X3,
   House,
   Layers,
+  LayoutGrid,
   Maximize,
   MessageSquare,
   Moon,
@@ -68,6 +69,8 @@ import { ExportImage } from "./ExportImage";
 import { FocusCallout, type FocusItem } from "./FocusCallout";
 import { KeyboardHelp } from "./KeyboardHelp";
 import { ChangeDialog, OutputDialog, RemoveButton, type ChangeRequest, type OutputRequest } from "./ModelActions";
+import { PlateEditor } from "./plate/PlateEditor";
+import type { StartPlate, SavedPlate, Destination, Checked } from "./plate/layout";
 import "../../prototype/css/tokens.css";
 import "./style.css";
 
@@ -124,6 +127,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
   const [target, setTarget] = useState<Target | null>(null);
   const [changeRequest, setChangeRequest] = useState<ChangeRequest>();
   const [outputRequest, setOutputRequest] = useState<OutputRequest>();
+  const [bedEditor, setBedEditor] = useState<StartPlate>();
   const [index, setIndex] = useState<Index>();
   const [dimensions, setDimensions] = useState<{ bounds: number[]; approximate: boolean }>();
   const [error, setError] = useState("");
@@ -1046,6 +1050,36 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
   const versionPos = versions.findIndex((row) => row.v === v);
   const visible = !!index && !busy;
   const printable = visible && !!source && ["mesh", "brep", "asm", "surface"].includes(index.kind);
+  const canPrepare = printable && linked && !!source && "model" in source;
+  function prepareBed(selected?: string) {
+    if (!canPrepare || !index || !source || !("model" in source) || !beforeLeave()) return;
+    setPlay(undefined);
+    setOutputRequest(undefined);
+    setBedEditor({ source: { ...source, expected: index.hash }, index, selected });
+  }
+  function savedBed(saved: SavedPlate, destination: Destination, layout: Checked) {
+    setBedEditor(undefined);
+    activity.dismiss();
+    const pinned = { model: saved.model, v: saved.v };
+    setTarget(pinned);
+    setTab("Details");
+    setError("");
+    if (innerWidth <= 1100) setLeft(false);
+    void refresh().catch((e) => setError(human(e)));
+    if (destination !== "show") {
+      setOutputRequest({
+        action: destination,
+        source: pinned,
+        title: saved.model,
+        expected: saved.hash,
+        parts: Object.keys(layout.items),
+        writable: true,
+        pose: {},
+        previewOnly: false,
+        plate: { version: 1, bed_mm: layout.bed_mm, edge_mm: layout.edge_mm, gap_mm: layout.gap_mm },
+      });
+    }
+  }
   function prepareFile(action: OutputRequest["action"]) {
     if (!index || !source || !target || !printable) return;
     setPlay(undefined);
@@ -1060,7 +1094,14 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
       title: title(target)!,
       pose,
       parts: names,
-      selected: picked && shown.includes(picked) ? picked : shown.length === 1 ? shown[0] : undefined,
+      selected: index.plate
+        ? undefined
+        : picked && shown.includes(picked)
+          ? picked
+          : shown.length === 1
+            ? shown[0]
+            : undefined,
+      plate: index.plate,
       previewOnly: !!explode || flags.section || reference.layers.length > 0,
     });
   }
@@ -1189,6 +1230,9 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
         <Button name="Export" icon={<Download />} disabled={!printable} click={() => prepareFile("export")}>
           <span className="optional">Export</span>
         </Button>
+        <Button name="Prepare print bed" icon={<LayoutGrid />} disabled={!canPrepare} click={() => prepareBed()}>
+          <span className="optional">{index?.plate ? "Edit bed" : "Prepare"}</span>
+        </Button>
         <Button name="Slice" icon={<Printer />} disabled={!printable} click={() => prepareFile("slice")}>
           <span className="optional">Slice</span>
         </Button>
@@ -1211,7 +1255,23 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
           }}
         />
       </header>
-      {outputRequest && <OutputDialog request={outputRequest} close={() => setOutputRequest(undefined)} />}
+      {bedEditor && snapshot && (
+        <PlateEditor
+          start={bedEditor}
+          models={snapshot.models}
+          readOnly={!snapshot.folder.writable}
+          dark={dark}
+          close={() => setBedEditor(undefined)}
+          saved={savedBed}
+        />
+      )}
+      {outputRequest && (
+        <OutputDialog
+          request={outputRequest}
+          close={() => setOutputRequest(undefined)}
+          prepareBed={canPrepare && index?.hash === outputRequest.expected ? prepareBed : undefined}
+        />
+      )}
       {changeRequest && (
         <ChangeDialog request={changeRequest} close={() => setChangeRequest(undefined)} changed={changed} />
       )}

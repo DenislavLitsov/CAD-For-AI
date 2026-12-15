@@ -162,6 +162,40 @@ to check the closed assembly. Use the revision shown in your viewer. An older fo
 has only a virtual pivot. **Projects → Try the sample project** creates a fresh five-part assembly
 without changing earlier projects.
 
+## Prepare a print bed
+
+Open a saved solid or assembly in a writable project. Choose **Prepare** beside **Export**
+or **Slice → Arrange on print bed**. For a standalone file, save a copy into a project first.
+The print bed uses the same checked layout as the [MCP plate workflow](domains/slicing.md#prepare-a-print-bed).
+
+1. Pick a part on the bed or choose it from **Parts on bed**. A mechanical assembly starts
+   with its components separated in their local orientations. The mechanical model, its
+   current pose and every prior revision remain intact.
+2. Drag the part or enter the X and Y coordinates of its footprint centre in millimeters.
+   The origin is at the lower left in **Top** view. **Centre** puts the selected part at the
+   bed centre. Drag the background in **3D** view to orbit. Zoom or fit just the selected part
+   if it is small. **Fit bed** restores the complete layout.
+3. Use **Lay on face** to click a flat outside face, or choose it from **Flat faces**.
+   You can also enter rotations about X, Y and Z in degrees or use the quarter-turn controls.
+   The lowest point on the part always drops to Z zero. Inspect adhesion and support needs
+   independently, especially if a part rests on an edge or a curved surface.
+4. Choose **Add part** to include another saved revision or an individual component. You can
+   duplicate an item, remove it from this layout or use Undo and Redo. A newly added item
+   starts at the centre until you move it or choose **Auto-arrange**.
+5. Check the build volume, part gap and edge margin. The dashed line marks the edge margin.
+   **Auto-arrange** moves all parts, with optional 90° turns. Projected overlaps, touching
+   outlines, insufficient gaps and out-of-bounds parts are shown in red. Resolve them before
+   saving. **Layout fits** covers geometry only. Check the machine, brims and supports too.
+6. Give the plate a unique name. Choose **Save plate**, **Save & export** or **Save & slice**.
+   The latter two save the plate first, then open a separate dialog for review. Cancelling that
+   dialog leaves the saved plate available. A plate can also be reopened with **Edit bed**.
+
+Saving an edit under the existing plate name records a new version if the geometry or rules
+changed. Use another name for a separate copy. If another window has updated the same plate,
+the editor keeps your draft and asks you to save a separate copy or reopen the latest version.
+A whole plate keeps its saved coordinates when sliced. Choosing just one component in **Slice**
+centres it separately. Ask an agent to use the exact saved plate reference, such as `tray@v2`.
+
 ## Export or slice a model
 
 These controls are in the top bar of both the local browser and desktop viewer. On a narrow
