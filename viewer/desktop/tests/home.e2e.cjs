@@ -216,6 +216,83 @@ test(
   },
 );
 
+test(
+  "browse for a portable PrusaSlicer, cancel each stage, slice a real model and forget the selection",
+  { timeout: 260000, skip: !process.env.CADFORAI_TEST_PRUSA },
+  async (t) => {
+    const { app, page, home } = await launch(t);
+    const picker = process.env.CADFORAI_TEST_PRUSA;
+    const preference = join(home, "browser", "slicer-prusa.json");
+    await app.evaluate(({ dialog, BrowserWindow }, source) => {
+      BrowserWindow.getAllWindows()[0].setSize(650, 530);
+      globalThis.calls = [];
+      globalThis.accept = 0;
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [source] });
+      dialog.showMessageBox = async (options) => {
+        globalThis.calls.push(options);
+        return { response: globalThis.accept > 0 && globalThis.accept-- ? 1 : 0 };
+      };
+    }, picker);
+    await page.getByText("Local slicers", { exact: true }).click();
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    const select = button("Choose PrusaSlicer…");
+    const ready = async () => {
+      await page.waitForFunction(() => !document.getElementById("manage").disabled, null, { timeout: 160000 });
+      assert.equal(await page.locator("#slicer-error").textContent(), "");
+    };
+    await select.click();
+    await ready();
+    assert.ok(!existsSync(preference));
+    await app.evaluate(() => {
+      globalThis.accept = 1;
+    });
+    await select.click();
+    await ready();
+    assert.ok(!existsSync(preference));
+    await app.evaluate(() => {
+      globalThis.accept = 2;
+    });
+    await select.click();
+    await ready();
+    const saved = JSON.parse(readFileSync(preference, "utf8"));
+    assert.equal(saved.file, picker);
+    assert.match(saved.version, /^\d+\.\d+/);
+    const calls = await app.evaluate(() => globalThis.calls);
+    assert.equal(calls.length, 5);
+    assert.ok(calls.every((request) => request.cancelId === 0 && request.defaultId === 0));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    if (process.env.CADFORAI_SCREENSHOTS)
+      await page.screenshot({
+        path: join(process.env.CADFORAI_SCREENSHOTS, "portable-slicer.png"),
+        fullPage: true,
+      });
+    const project = await open(app, button("Try sample gearbox"));
+    await project.getByRole("slider", { name: "hinge", exact: true }).waitFor({ timeout: 95000 });
+    await project
+      .getByRole("button", { name: /^plate\b/i })
+      .first()
+      .click();
+    await project.getByText("mesh", { exact: true }).first().waitFor();
+    await project.getByRole("button", { name: "Slice", exact: true }).click();
+    await project.getByLabel("Slicer", { exact: true }).selectOption("prusa");
+    await project.getByRole("button", { name: "Slice with PrusaSlicer", exact: true }).click();
+    await project.getByRole("button", { name: "Inspect layers", exact: true }).click({ timeout: 100000 });
+    await project.getByText("Layer review", { exact: true }).waitFor();
+    assert.ok(await project.getByText("PrusaSlicer " + saved.version, { exact: false }).count());
+    await project.close();
+    await button("Forget PrusaSlicer…").click();
+    await ready();
+    assert.ok(existsSync(preference));
+    await app.evaluate(() => {
+      globalThis.accept = 1;
+    });
+    await button("Forget PrusaSlicer…").click();
+    await ready();
+    assert.ok(!existsSync(preference));
+    assert.ok(existsSync(picker));
+  },
+);
+
 async function open(app, button) {
   const child = app.waitForEvent("window");
   await button.click();

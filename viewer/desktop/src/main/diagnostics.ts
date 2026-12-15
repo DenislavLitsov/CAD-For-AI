@@ -1,5 +1,17 @@
 /** These messages cross process boundaries. Never include a path, login link or exception text. */
 const fixes = {
+  E_SLICER_FILE: [
+    "This file is not a supported local slicer",
+    "Choose a regular application file on a local disk. On Windows choose orca-slicer.exe or prusa-slicer-console.exe.",
+  ],
+  E_SLICER_SETTINGS: [
+    "The selected program or setting changed",
+    "Refresh Local slicers and choose a trusted executable again. A launch environment override takes precedence.",
+  ],
+  E_SLICER_PROBE: [
+    "The slicer could not confirm a version",
+    "Check that the complete application is installed and use a current CAD engine. Existing choices have been kept.",
+  ],
   E_FOLDER_REVIEW: [
     "This folder could not be reviewed",
     "Open a writable project with a current engine. Wait for any changes to finish and review that same folder again.",

@@ -11,7 +11,9 @@ export function testKeyboardHelp(openViewer) {
     const press = (key) => page.keyboard.press(key);
     const snapshot = async (label) => {
       if (process.env.CADFORAI_SCREENSHOTS)
-        await page.screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, "shortcuts-" + label + ".png") });
+        await page.screenshot({
+          path: join(process.env.CADFORAI_SCREENSHOTS, "shortcuts-" + label + ".png"),
+        });
     };
     await text("Watching");
     await trigger.click();
@@ -57,7 +59,16 @@ export function testKeyboardHelp(openViewer) {
     const licenses = dialog.getByRole("region", { name: "Bundled viewer licenses" });
     await licenses.waitFor();
     const bundled = await licenses.innerText();
-    for (const name of ["camera-controls", "lucide-react", "react-dom", "react", "scheduler", "three"])
+    for (const name of [
+      "@fontsource-variable/inter",
+      "@fontsource-variable/geist-mono",
+      "camera-controls",
+      "lucide-react",
+      "react-dom",
+      "react",
+      "scheduler",
+      "three",
+    ])
       assert.ok(bundled.includes("## " + name + " - "), name);
     await licenses.focus();
     await licenses.press("End");

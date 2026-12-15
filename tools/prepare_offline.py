@@ -31,7 +31,7 @@ sys.path[:0] = [str(_TOOLS), str(_TOOLS.parent / "launcher" / "src")]
 try:
     from build_site import check_text
     from cadforai_launcher import manager, runtime
-    from check_distribution import member_name
+    from check_distribution import font_assets, member_name
 finally:
     del sys.path[:2]
 
@@ -197,6 +197,9 @@ def check_engine(engine: Path, launcher: Path) -> int:
         # Match check_distribution.py even when checking an older, self-contained release.
         # Vite emits worker URLs in the JavaScript entry, outside the asset links in index.html.
         for asset in tuple(assets):
+            if asset.endswith(".css"):
+                require(package.getinfo(static + asset).file_size <= 1024**2, "Oversized viewer stylesheet")
+                assets.update(font_assets(package.read(static + asset).decode("utf8")))
             if asset.endswith(".js"):
                 require(package.getinfo(static + asset).file_size <= 8 * 1024**2, "Oversized viewer script")
                 script = package.read(static + asset).decode("utf8")
@@ -207,6 +210,11 @@ def check_engine(engine: Path, launcher: Path) -> int:
             and all(0 < package.getinfo(static + a).file_size <= 8 * 1024**2 for a in assets),
             "Viewer asset list does not match its entry point",
         )
+        fonts = [static + a for a in assets if a.endswith(".woff2")]
+        require(sum(package.getinfo(key).file_size for key in fonts) <= 400_000, "Oversized viewer fonts")
+        for key in fonts:
+            with package.open(key) as font:
+                require(font.read(4) == b"wOF2", "Invalid viewer font")
     with zipfile.ZipFile(launcher) as package:
         entries = public_files(package)
         require(

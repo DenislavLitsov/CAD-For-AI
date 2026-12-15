@@ -371,8 +371,9 @@ export function OutputDialog({
             </label>
             {choices && !slicer && (
               <p className="warning">
-                Install OrcaSlicer or PrusaSlicer in its standard location, then reopen Slice. You can also export
-                an STL to open manually.
+                Choose a trusted installation in the desktop app under Projects and Recents → Local slicers,
+                then reopen the project. You can also install OrcaSlicer or PrusaSlicer in its standard location
+                or export an STL to open manually.
               </p>
             )}
             {mismatch && (

@@ -133,6 +133,7 @@ label {
   font-weight: 600;
 }
 #engine,
+#slicers,
 #connections,
 form {
   padding: 18px 22px;
@@ -144,6 +145,41 @@ form {
   margin: 0;
   padding: 0;
   border: none;
+}
+#local-slicers {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+#local-slicers:not([open]) > summary {
+  margin: 0;
+}
+#slicer-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr));
+  gap: 12px;
+}
+#slicer-list section {
+  min-width: 0;
+  border: 1px solid var(--edge);
+  padding: 14px;
+  border-radius: 12px;
+  margin: 12px 0 0;
+  overflow-wrap: anywhere;
+}
+#slicer-list bdi {
+  font-size: 13px;
+  user-select: text;
+}
+#slicer-list p {
+  margin-block: 6px;
+}
+#slicer-status:not(:empty),
+#slicer-error:not(:empty) {
+  margin-top: 12px;
+}
+#slicer-error {
+  color: var(--warning);
 }
 #clients:not([open]) > summary {
   margin: 0;

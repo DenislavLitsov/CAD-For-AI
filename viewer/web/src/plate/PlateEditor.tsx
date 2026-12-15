@@ -875,7 +875,7 @@ export function PlateEditor({ start, models, dark, readOnly, close, saved }: Pro
             onClick={() => void publish("export")}
           >
             <ArrowUpFromLine />
-            <span>Save &amp; export</span>
+            <span>Save and export</span>
           </button>
           <button disabled={!ready} className="primary" onClick={() => void publish("slice")}>
             <Printer />

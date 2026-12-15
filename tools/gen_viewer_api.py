@@ -816,11 +816,11 @@ def document():
         "post",
         "surface-map",
         "measureSurface",
-        "Obtain wall samples or overhang triangles",
+        "Obtain wall samples, draft angle ranges or overhang triangles",
         obj(
             "hash mode data method warnings",
             hash=HASH,
-            mode=choice("thickness", "overhang"),
+            mode=choice("thickness", "overhang", "draft"),
             data=MAP,
             options=MAP,
             method=maybe(STR),
@@ -835,6 +835,13 @@ def document():
                 mode=const("thickness"),
                 samples=choice(2000, 10000, 30000),
                 limit_mm={"type": "number", "exclusiveMinimum": 0, "maximum": 100000},
+            ),
+            source(
+                "mode pull min_draft_deg",
+                pin=True,
+                mode=const("draft"),
+                pull=choice("+x", "-x", "+y", "-y", "+z", "-z"),
+                min_draft_deg={"type": "number", "exclusiveMinimum": 0, "maximum": 90},
             ),
             source(
                 "mode overhang_deg nozzle_mm",

@@ -22,6 +22,7 @@ _MAX_REPLY = 40 * 1024**2
 _MAX_INSPECTIONS = 8
 _POLL = 0.2
 SLICER_ENV = {"orca": "CADFORAI_VIEWER_ORCA_EXE", "prusa": "CADFORAI_VIEWER_PRUSA_EXE"}
+SLICER_DIGEST = {name: key.removesuffix("_EXE") + "_SHA256" for name, key in SLICER_ENV.items()}
 
 
 def _disconnected(connection: socket.socket) -> bool:
@@ -108,7 +109,7 @@ class Worker:
     def _launch(self) -> subprocess.Popen:
         env = dict(os.environ)
         for k in list(env):
-            if k in SLICER_ENV.values():
+            if k in SLICER_ENV.values() or k in SLICER_DIGEST.values():
                 continue  # explicit viewer launch choices, validated again by the slicing worker
             if k.startswith("CADFORAI_") or k in ("PYTHONPATH", "PYTHONHOME"):
                 env.pop(k)

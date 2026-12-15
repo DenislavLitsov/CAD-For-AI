@@ -11,6 +11,7 @@ export function gridSpacing(mmPerPixel: number) {
 // A small depth pass from below records the actual bottom of every visible
 // part. It is independent of the camera, so an orbit never re-renders it.
 export class Ground {
+  revision = 0;
   private surface = new T.WebGLRenderTarget(256, 256);
   private depth = new T.MeshDepthMaterial({ side: T.DoubleSide });
   private fromBelow = new T.OrthographicCamera();
@@ -117,6 +118,7 @@ export class Ground {
   }
 
   changed() {
+    this.revision++;
     this.ready = false;
     this.refresh = this.copies.size ? performance.now() + 140 : 0;
   }
@@ -125,6 +127,16 @@ export class Ground {
   }
   get pending() {
     return this.mesh.visible && this.refresh > 0;
+  }
+
+  depthScene() {
+    for (const [source, clone] of this.copies) {
+      clone.visible = true;
+      for (let o: T.Object3D | null = source; o; o = o.parent) if (!o.visible) clone.visible = false;
+      clone.matrix.copy(source.matrixWorld);
+      clone.matrixWorldNeedsUpdate = true;
+    }
+    return this.sources;
   }
 
   update(renderer: T.WebGLRenderer, camera: T.Camera, height: number, shade: boolean) {
@@ -143,16 +155,10 @@ export class Ground {
     if (this.due(performance.now())) {
       this.refresh = 0;
       if (shade) {
-        for (const [source, clone] of this.copies) {
-          clone.visible = true;
-          for (let o: T.Object3D | null = source; o; o = o.parent) if (!o.visible) clone.visible = false;
-          clone.matrix.copy(source.matrixWorld);
-          clone.matrixWorldNeedsUpdate = true;
-        }
         const previous = renderer.getRenderTarget();
         renderer.setRenderTarget(this.surface);
         try {
-          renderer.render(this.sources, this.fromBelow);
+          renderer.render(this.depthScene(), this.fromBelow);
           this.ready = true;
         } finally {
           renderer.setRenderTarget(previous);

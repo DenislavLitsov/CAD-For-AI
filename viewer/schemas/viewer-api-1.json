@@ -5447,7 +5447,7 @@
     "/surface-map": {
       "post": {
         "operationId": "measureSurface",
-        "summary": "Obtain wall samples or overhang triangles",
+        "summary": "Obtain wall samples, draft angle ranges or overhang triangles",
         "responses": {
           "200": {
             "description": "Completed locally",
@@ -5463,7 +5463,8 @@
                     "mode": {
                       "enum": [
                         "thickness",
-                        "overhang"
+                        "overhang",
+                        "draft"
                       ]
                     },
                     "data": {
@@ -5609,6 +5610,92 @@
                           "mode",
                           "samples",
                           "limit_mm",
+                          "expected"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "model": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                          },
+                          "v": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "expected": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{64}$"
+                          },
+                          "mode": {
+                            "const": "draft"
+                          },
+                          "pull": {
+                            "enum": [
+                              "+x",
+                              "-x",
+                              "+y",
+                              "-y",
+                              "+z",
+                              "-z"
+                            ]
+                          },
+                          "min_draft_deg": {
+                            "type": "number",
+                            "exclusiveMinimum": 0,
+                            "maximum": 90
+                          }
+                        },
+                        "required": [
+                          "model",
+                          "v",
+                          "mode",
+                          "pull",
+                          "min_draft_deg",
+                          "expected"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string"
+                          },
+                          "expected": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{64}$"
+                          },
+                          "mode": {
+                            "const": "draft"
+                          },
+                          "pull": {
+                            "enum": [
+                              "+x",
+                              "-x",
+                              "+y",
+                              "-y",
+                              "+z",
+                              "-z"
+                            ]
+                          },
+                          "min_draft_deg": {
+                            "type": "number",
+                            "exclusiveMinimum": 0,
+                            "maximum": 90
+                          }
+                        },
+                        "required": [
+                          "file",
+                          "mode",
+                          "pull",
+                          "min_draft_deg",
                           "expected"
                         ],
                         "additionalProperties": false

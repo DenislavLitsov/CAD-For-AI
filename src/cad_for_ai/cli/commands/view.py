@@ -35,6 +35,11 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     )
     one.add_argument("--stop-all", action="store_true", help="review stopping all disconnected browser viewers")
     one.add_argument("--self-test", action="store_true", help="test the UI, local API and isolated CAD export")
+    one.add_argument(
+        "--check-slicer",
+        choices=("orca", "prusa"),
+        help="test one local slicer selected by executable path and SHA-256 in the launch environment",
+    )
     one.add_argument("--trust", type=Path, help="confirm local execution for a reviewed project and descendants")
     one.add_argument("--untrust", type=Path, help="remove a project from the local trust list")
 
@@ -95,7 +100,7 @@ def run(args: argparse.Namespace) -> int:
     creating = args.new is not None or args.sample
     stopping = args.stop is not None or args.stop_idle or args.stop_all
     managed = args.list or stopping
-    separate = args.url or args.trust or args.untrust or args.self_test or args.recent
+    separate = args.url or args.trust or args.untrust or args.self_test or args.recent or args.check_slicer
     if args.idle_seconds is not None and args.idle_seconds < 1:
         raise CadError("E_PARAM_RANGE", "invalid idle duration", "use a positive number of seconds")
     if (
@@ -108,6 +113,13 @@ def run(args: argparse.Namespace) -> int:
         raise CadError("E_PARAM_CONFLICT", "incompatible viewer options", "check cadforai view --help")
     if managed:
         return _manage(args)
+    if args.check_slicer:
+        if args.path or args.projects_dir or args.static or args.port or args.lifeline or args.app != "browser":
+            raise CadError("E_PARAM_CONFLICT", "The slicer check runs in a temporary project.", "Omit viewer options.")
+        from cad_for_ai.viewer.slicing import probe_portable
+
+        write_line(dumps_line(probe_portable(args.check_slicer)))
+        return 0
     if (args.path and (creating or args.home or args.recent or args.open_recent is not None)) or (
         args.projects_dir and (args.url or args.trust or args.untrust or args.self_test)
     ):

@@ -61,6 +61,13 @@ def test_documentation_and_static_inventory(tmp_path, checker, wheel):
     write()
     verified = checker["verify"](destination)
     assert verified["pages"] == len(topics) and verified["assets"] == 4
+    pages[static + "assets/style.css"] = b"@font-face{src:url(/assets/font-normal.woff2)}"
+    write()
+    with pytest.raises(ValueError, match="asset list"):
+        checker["verify"](destination)
+    pages[static + "assets/font-normal.woff2"] = b"wOF2sample"
+    write()
+    assert checker["verify"](destination)["assets"] == 5
     schema = schemas + "viewer-api-1.json"
     saved = pages[schema]
     pages[schema] = b"{}"

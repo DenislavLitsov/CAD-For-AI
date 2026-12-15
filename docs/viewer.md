@@ -285,8 +285,10 @@ first. A standalone file can be exported or sliced without adding it to a projec
 4. Choose **Slice** to run an installed OrcaSlicer or PrusaSlicer locally. Select one component
    if the parts should be printed separately. Slicing an assembly keeps the parts in their
    relative positions. It does not spread them across the bed. The dialog lists applications
-   detected in standard installation locations. To use a portable installation, follow the
-   [local slicer setup guide](domains/slicing.md) before launching the viewer.
+   detected in standard installation locations. For a portable installation open **File →
+   Projects and Recents → Local slicers** in the desktop app. Test the selected executable,
+   confirm the reported version and reopen the project. See the [local slicer setup guide](domains/slicing.md#launch-the-viewer-with-a-portable-slicer)
+   for terminal and browser choices.
 5. Review the preview settings. The default uses PLA, a 0.4 mm nozzle, 0.2 mm layers, 15% infill
    and a 220 × 220 × 250 mm build volume. Choose a bundled or project printer, material and process.
    Review the layer height, infill, walls, shells, support and brim. Changing a setting clears the
@@ -435,6 +437,13 @@ extent. With the comparison focused, arrows orbit, plus and minus zoom and Home 
 chosen orientation. The comparison keeps its original revisions if an agent saves again.
 It never sends a selection. Return to the main viewport to select or annotate geometry.
 
+Choose **Swipe** to align the two revisions in one viewport. Drag the divider to reveal
+the earlier revision on the left and the later one on the right. Only the visible area
+changes as you drag. Zoom and orientation stay shared. Focus the divider and use arrow
+keys for 1% steps, Shift and an arrow or Page Up and Page Down for 10%, and Home or End
+to see one revision. Double-click to return to the center. Choose **Swipe** again to
+return to separate panes.
+
 Open **Details** on a saved mesh or B-rep with at least two revisions. In **Compare with** choose
 the other version. The current model stays in its own coordinates. The orange overlay is the
 comparison version. Blue marks faces that moved or changed trim. Green marks additions. Switch
@@ -491,6 +500,12 @@ only for that window.
 | Reports | Open **Checks** and select a result for the displayed revision. Use **Show this pose** when the result recorded a joint position. |
 | Notes | Press **P**, pick a face, enter the request and choose **Save note**. Reopen **Notes** to read an answer or mark a request done. |
 | Export an image | In **Details**, choose **Copy image** or **Save PNG**. The download is named `cad-view.png`. |
+
+For extra depth cues, choose **Details → Ambient occlusion**, or search for that name
+in the command palette. When the model stops moving, nearby visible surfaces darken
+recesses. The effect uses the current camera and can miss occluded surfaces. It pauses
+in X-ray, section, exploded, reference and comparison views and during surface analysis.
+This optional lighting does not change dimensions, exports or selection. It starts off.
 
 Switch panels with the header buttons on small screens. Escape clears the tool. A missing property
 means it isn't available for this pick. Display triangles may be simplified. A point measurement,
@@ -595,6 +610,32 @@ requires confirmation and leaves the saved geometry intact.
 
 Choose **Focus mode** or press **Z** to hide the side panels and toolbars. Use the same
 control, **Z** or Escape to bring them back. Focus mode preserves the camera and current pose.
+
+### Inspect draft angles
+
+Open a single saved solid or a local model. Choose **Details → Print maps** and change
+**Inspection** to **Draft angles**. Choose a pull direction along a positive or negative
+axis and enter a required angle greater than 0° and at most 90°. Choose **Calculate map**.
+The map uses the original version of the solid. A preview, a decimated display or a
+multi-part plate requires opening the individual part at full detail.
+
+| Color | Meaning across the whole face |
+| --- | --- |
+| Teal | The face meets the requirement toward the selected pull direction. |
+| Blue | The face meets the same absolute requirement in the opposite direction. |
+| Red | The absolute angle stays below the requirement. |
+| Amber | The signed angle range spans more than one category. |
+
+The inspector shows the smallest absolute angle and the measured surface areas in square
+millimeters. On curved faces the color describes a range. The area calculation integrates
+the portions within the angular limits. Opposite-facing faces can belong to the other half
+of a mold. Use a separate visibility or molding check to identify undercuts.
+
+Open **Inspect draft by face** and choose a face to center it. A face without a matching
+display range still contributes to the total. For a saved version **Copy check for AI**
+supplies the pinned model and the same [measure.draft](ops/measure.draft.md) parameters.
+For example, the 10 × 20 × 30 mm box in that operation's example has 1,800 mm² below a
+1° minimum for a +Z pull. Use the reported method and uncertainty for your own part.
 
 ### Measure on the original model
 

@@ -11,7 +11,8 @@ export type Pair = Revisions & { report: Diff };
 function modified(data: Diff["data"]) {
   return Array.from(new Set([...data.faces_changed.rows, ...data.faces_moved.rows].map(([name]) => name)));
 }
-const signed = (n: number) => n.toLocaleString("en-US", { signDisplay: "exceptZero", maximumFractionDigits: 4 });
+const signed = (n: number) =>
+  n.toLocaleString("en-US", { signDisplay: "exceptZero", maximumFractionDigits: 4 });
 
 export function LiveChanges({
   revisions,
@@ -38,7 +39,8 @@ export function LiveChanges({
       void api<Diff>("compare", { model, v: after.v, against: before.v }, ctrl.signal)
         .then((result) => {
           if (ctrl.signal.aborted) return;
-          if (result.current !== after.hash || result.earlier !== before.hash) throw Error("Stale comparison");
+          if (result.current !== after.hash || result.earlier !== before.hash)
+            throw Error("Stale comparison");
           stage.highlightChanges(result.data.faces_added, modified(result.data));
           setReport(result);
         })
@@ -95,6 +97,15 @@ export function SideBySide({ pair, mouse, close }: { pair: Pair; mouse: MousePre
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [highlight, setHighlight] = useState(true);
+  const [swipe, setSwipe] = useState(false);
+  const [divider, setDivider] = useState(50);
+  function slide(event: React.PointerEvent<HTMLDivElement>) {
+    const rect = event.currentTarget.parentElement!.getBoundingClientRect();
+    setDivider(Math.min(100, Math.max(0, Math.round((100 * (event.clientX - rect.left)) / rect.width))));
+  }
+  useEffect(() => {
+    if (ready) stage.current?.swipe(swipe ? divider : null);
+  }, [ready, swipe, divider]);
   const {
     model,
     before,
@@ -181,12 +192,66 @@ export function SideBySide({ pair, mouse, close }: { pair: Pair; mouse: MousePre
           />
           Highlight differences
         </label>
-        <small>Shared scale · Drag to orbit · Scroll to zoom</small>
+        <button aria-pressed={swipe} disabled={!ready} onClick={() => setSwipe(!swipe)}>
+          Swipe
+        </button>
+        <small>
+          {swipe
+            ? "Move the divider to reveal either revision"
+            : "Shared scale · Drag to orbit · Scroll to zoom"}
+        </small>
       </div>
-      <div className="split-content">
+      <div className={"split-content" + (swipe ? " split-swipe" : "")}>
         <canvas ref={canvas} tabIndex={0} aria-label="Linked revision views" role="img" />
         <span className="split-before">v{before.v}</span>
         <span className="split-after">v{after.v}</span>
+        {swipe && ready && (
+          <div
+            className="split-divider"
+            style={{ left: divider + "%" }}
+            role="slider"
+            tabIndex={0}
+            aria-label="Revision divider"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={divider}
+            aria-valuetext={divider + "% v" + before.v + " · " + (100 - divider) + "% v" + after.v}
+            onPointerDown={(e) => {
+              if (!e.isPrimary || e.button !== 0) return;
+              e.currentTarget.focus({ preventScroll: true });
+              e.currentTarget.setPointerCapture(e.pointerId);
+            }}
+            onPointerMove={(e) => {
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) slide(e);
+            }}
+            onDoubleClick={() => setDivider(50)}
+            onKeyDown={(e) => {
+              const step = e.shiftKey ? 10 : 1;
+              const values: Record<string, number> = {
+                ArrowLeft: divider - step,
+                ArrowDown: divider - step,
+                ArrowRight: divider + step,
+                ArrowUp: divider + step,
+                PageUp: divider + 10,
+                PageDown: divider - 10,
+                Home: 0,
+                End: 100,
+              };
+              if (!Object.hasOwn(values, e.key)) return;
+              e.preventDefault();
+              setDivider(Math.max(0, Math.min(100, values[e.key])));
+            }}
+          >
+            <span
+              aria-hidden
+              style={{
+                transform: divider < 8 ? "translateX(50%)" : divider > 92 ? "translateX(-50%)" : undefined,
+              }}
+            >
+              ↔
+            </span>
+          </div>
+        )}
         {!ready && (
           <div className="split-loading" role={error ? "alert" : "status"}>
             {error || "Loading both revisions…"}

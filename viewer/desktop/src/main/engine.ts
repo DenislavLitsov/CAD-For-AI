@@ -4,6 +4,7 @@ import { existsSync, statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { promisify } from "node:util";
 import { EngineError, engineFileError } from "./diagnostics";
+import { pairedSlicers } from "./slicers";
 
 /** Use a fixed executable. Neither the selected project nor PATH participates in discovery. */
 export function command(env = process.env): string {
@@ -25,7 +26,7 @@ export function environment(env = process.env): NodeJS.ProcessEnv {
   );
   // Only the viewer owner can opt into these local paths. The engine validates
   // both the file and the platform-specific executable name before use.
-  for (const key of ["CADFORAI_VIEWER_ORCA_EXE", "CADFORAI_VIEWER_PRUSA_EXE"]) {
+  for (const key of ["CADFORAI_VIEWER_ORCA_EXE", "CADFORAI_VIEWER_PRUSA_EXE", "CADFORAI_VIEWER_ORCA_SHA256","CADFORAI_VIEWER_PRUSA_SHA256"]) {
     if (env[key] !== undefined) clean[key] = env[key];
   }
   return {
@@ -138,7 +139,7 @@ export function start(target: Target, cwd: string, executable: string) {
       shell: false,
       windowsHide: true,
       cwd,
-      env: environment(),
+      env: pairedSlicers(cwd,environment()),
       stdio: ["pipe", "pipe", "ignore"],
     },
   );

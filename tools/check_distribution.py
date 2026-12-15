@@ -18,6 +18,18 @@ MAX_PAGE = 8 * 1024**2
 VIEWER_SCHEMAS = ("viewer-api-1.json", "viewer-index-1.json", "viewer-overlay-1.json")
 
 
+def font_assets(css: str) -> set[str]:
+    """Only local, flat WOFF2 assets are part of the installed viewer."""
+    fonts = set()
+    for raw in re.findall(r"url\(([^)]+)\)", css):
+        source = raw.strip().strip("\"'")
+        if ".woff" in source:
+            if not re.fullmatch(r"/assets/[\w.-]+\.woff2", source):
+                raise ValueError("Invalid local font path")
+            fonts.add(source[1:])
+    return fonts
+
+
 def member_name(path: str, *, sdist: bool) -> str:
     pieces = PurePosixPath(path).parts
     if not pieces or ".." in pieces or "\\" in path or ":" in path or path.startswith("/"):
@@ -120,6 +132,8 @@ def verify(path: Path) -> dict:
         raise ValueError("Build the viewer before creating a distribution")
     # Vite references separate module workers from the main JavaScript, not index.html.
     for asset in tuple(assets):
+        if asset.endswith(".css"):
+            assets.update(font_assets(entries.get(static + asset, b"").decode("utf8")))
         if asset.endswith(".js"):
             script = entries.get(static + asset, b"").decode("utf8")
             assets.update(re.findall(r"""["'`]/(assets/[\w.-]+\.worker-[\w-]+\.js)["'`]""", script))
@@ -128,6 +142,9 @@ def verify(path: Path) -> dict:
         entries[static + a] for a in assets
     ):
         raise ValueError("Viewer asset list does not match its entry point")
+    fonts = [entries[static + key] for key in assets if key.endswith(".woff2")]
+    if any(not body.startswith(b"wOF2") for body in fonts) or sum(map(len, fonts)) > 400_000:
+        raise ValueError("Invalid or oversized viewer fonts")
     return {"archive": path.name, "pages": len(public), "assets": len(assets) + 1, "ok": True}
 
 

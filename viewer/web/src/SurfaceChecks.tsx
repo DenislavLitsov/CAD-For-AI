@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChartNoAxesCombined, Check, ChevronDown, ChevronRight, Copy, Crosshair, X } from "lucide-react";
 import { api, type Source } from "./api/client";
 import type { Stage } from "./viewport/scene";
-import { layerAreas, type Mapped } from "./viewport/surfaceMap";
+import { draftBand, draftPalette, layerAreas, type Mapped, type DraftMap } from "./viewport/surfaceMap";
 import "./SurfaceChecks.css";
 
 type Props = {
@@ -10,6 +10,7 @@ type Props = {
   hash: string;
   stage: Stage;
   plate: boolean;
+  draftAllowed: boolean;
   blocked: boolean;
   section: boolean;
   requested?: { mode: Mapped["mode"] };
@@ -19,6 +20,14 @@ const number = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits:
 function agentInstruction(source: Source, plate: boolean, report: Mapped) {
   if ("file" in source) return "";
   const ref = source.model + "@v" + source.v;
+  if (report.mode === "draft")
+    return (
+      "Run measure.draft on " +
+      ref +
+      " with " +
+      JSON.stringify(report.options) +
+      ". Report the smallest absolute draft angle, area below the requirement and face ranges. Mention uncertainty, and distinguish opposite-facing surfaces from undercuts. Do not edit the model."
+    );
   const item = plate ? "the reopened plate mesh in its original build coordinates" : ref;
   const intro = plate
     ? "Export " +
@@ -43,11 +52,78 @@ function agentInstruction(source: Source, plate: boolean, report: Mapped) {
     " Use the returned CSV for the coordinates. Preserve the source model."
   );
 }
-export function SurfaceChecks({ source, hash, stage, plate, blocked, section, requested, closeRequest }: Props) {
+function DraftSummary({ report, stage }: { report: DraftMap; stage: Stage }) {
+  const data = report.data;
+  const limit = Number(report.options.min_draft_deg);
+  const labels = ["Facing pull", "Opposite pull", "Below " + number(limit) + "°", "Mixed range"];
+  const mapped = data.faces.filter(([name]) => stage.draftFace(name, report.hash));
+  const counts = [0, 0, 0, 0];
+  for (const [, low, high] of mapped) counts[draftBand(low, high, limit)]++;
+  return (
+    <>
+      <dl>
+        <dt>Minimum |draft|</dt>
+        <dd>{number(data.min_draft_deg)}°</dd>
+        <dt>Below limit</dt>
+        <dd>{number(data.area_below_mm2)} mm²</dd>
+        <dt>Opposite pull</dt>
+        <dd>{number(data.negative_area_mm2)} mm²</dd>
+      </dl>
+      <div className="map-scale" aria-label="Draft angle colours">
+        {labels.map((label, i) => (
+          <span key={label}>
+            <i style={{ background: "#" + draftPalette[i].toString(16).padStart(6, "0") }} />
+            {label} · {counts[i]} {counts[i] === 1 ? "face" : "faces"}
+          </span>
+        ))}
+      </div>
+      <small>
+        Each colour covers one face's full range. Opposite-facing surfaces can release from the other half of
+        a mold. An undercut needs a separate visibility check.
+      </small>
+      <small>
+        Method {report.method} · ±{number(report.accuracy.abs_deg)}° · relative area uncertainty{" "}
+        {number(report.accuracy.rel * 100)}%
+      </small>
+      {mapped.length < data.faces.length && (
+        <p role="status">
+          {data.faces.length - mapped.length} faces have no matching display range. Totals include them.
+        </p>
+      )}
+      {mapped.length > 0 && (
+        <details className="draft-faces">
+          <summary>Inspect draft by face ({mapped.length})</summary>
+          {mapped.map(([name, low, high]) => (
+            <button key={name} onClick={() => stage.focusFace(stage.draftFace(name, report.hash)!)}>
+              <Crosshair aria-hidden />
+              <span>
+                {name} · {number(low)}°{low !== high ? " to " + number(high) + "°" : ""}
+              </span>
+            </button>
+          ))}
+        </details>
+      )}
+    </>
+  );
+}
+
+export function SurfaceChecks({
+  source,
+  hash,
+  stage,
+  plate,
+  draftAllowed,
+  blocked,
+  section,
+  requested,
+  closeRequest,
+}: Props) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<Mapped["mode"]>("thickness");
   const [limit, setLimit] = useState(0.8);
   const [angle, setAngle] = useState(45);
+  const [draft, setDraft] = useState(1);
+  const [pull, setPull] = useState("+z");
   const [samples, setSamples] = useState(10000);
   const [nozzle, setNozzle] = useState(0.4);
   const [through, setThrough] = useState(false);
@@ -59,11 +135,16 @@ export function SurfaceChecks({ source, hash, stage, plate, blocked, section, re
   const [seconds, setSeconds] = useState(0);
   const ref = useRef<HTMLElement>(null);
   const ctrl = useRef<AbortController | null>(null);
-  const areas = useMemo(() => (report?.mode === "overhang" ? layerAreas(report.data.triangles) : []), [report]);
+  const areas = useMemo(
+    () => (report?.mode === "overhang" ? layerAreas(report.data.triangles) : []),
+    [report],
+  );
   const valid =
-    mode === "thickness"
-      ? Number.isFinite(limit) && limit > 0 && limit <= 100000
-      : Number.isFinite(angle) && angle >= 0 && angle <= 90;
+    mode === "draft"
+      ? draftAllowed && Number.isFinite(draft) && draft > 0 && draft <= 90
+      : mode === "thickness"
+        ? Number.isFinite(limit) && limit > 0 && limit <= 100000
+        : Number.isFinite(angle) && angle >= 0 && angle <= 90;
   function reset() {
     ctrl.current?.abort();
     ctrl.current = null;
@@ -112,7 +193,11 @@ export function SurfaceChecks({ source, hash, stage, plate, blocked, section, re
     setPending(true);
     try {
       const choices =
-        mode === "thickness" ? { limit_mm: limit, samples } : { overhang_deg: angle, nozzle_mm: nozzle };
+        mode === "draft"
+          ? { pull, min_draft_deg: draft }
+          : mode === "thickness"
+            ? { limit_mm: limit, samples }
+            : { overhang_deg: angle, nozzle_mm: nozzle };
       const result = await api<Mapped>(
         "surface-map",
         { ...source, expected: hash, mode, ...choices },
@@ -156,9 +241,46 @@ export function SurfaceChecks({ source, hash, stage, plate, blocked, section, re
             >
               <option value="thickness">Wall thickness</option>
               <option value="overhang">Layer overhangs</option>
+              {draftAllowed && <option value="draft">Draft angles</option>}
             </select>
           </label>
-          {mode === "thickness" ? (
+          {mode === "draft" ? (
+            <>
+              <label>
+                Pull direction
+                <select
+                  aria-label="Pull direction"
+                  value={pull}
+                  onChange={(e) => {
+                    reset();
+                    setPull(e.target.value);
+                  }}
+                >
+                  {["+x", "-x", "+y", "-y", "+z", "-z"].map((axis) => (
+                    <option key={axis} value={axis}>
+                      {axis.toUpperCase()}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Limit (°)
+                <input
+                  type="number"
+                  aria-label="Required draft in degrees"
+                  min="0.001"
+                  max="90"
+                  step="any"
+                  value={Number.isFinite(draft) ? draft : ""}
+                  onChange={(e) => {
+                    reset();
+                    setDraft(e.currentTarget.valueAsNumber);
+                  }}
+                />
+              </label>
+              <small>Zero draft is parallel to the pull. The limit applies to the absolute angle.</small>
+            </>
+          ) : mode === "thickness" ? (
             <>
               <label>
                 Limit (mm)
@@ -229,7 +351,13 @@ export function SurfaceChecks({ source, hash, stage, plate, blocked, section, re
             <p role="status">Show all parts and reset exploded spacing to check this plate.</p>
           ) : !valid ? (
             <p role="alert">
-              Enter a valid {mode === "thickness" ? "positive thickness" : "angle from 0 to 90°"}.
+              Enter a valid{" "}
+              {mode === "draft"
+                ? "angle above 0 and up to 90°"
+                : mode === "thickness"
+                  ? "positive thickness"
+                  : "angle from 0 to 90°"}
+              .
             </p>
           ) : pending ? (
             <div className="map-progress">
@@ -252,7 +380,9 @@ export function SurfaceChecks({ source, hash, stage, plate, blocked, section, re
           {problem && <p role="alert">{problem}</p>}
           {report && !blocked && (
             <>
-              {report.mode === "thickness" ? (
+              {report.mode === "draft" ? (
+                <DraftSummary report={report} stage={stage} />
+              ) : report.mode === "thickness" ? (
                 <>
                   <div className="map-scale" aria-label="Wall thickness colours">
                     <span>
@@ -283,7 +413,8 @@ export function SurfaceChecks({ source, hash, stage, plate, blocked, section, re
                     <dd>{number(report.data.thin_area_mm2)} mm²</dd>
                   </dl>
                   <small>
-                    Sampled inward rays · ±{number(report.accuracy.abs_mm)} mm. Unsampled regions may be thinner.
+                    Sampled inward rays · ±{number(report.accuracy.abs_mm)} mm. Unsampled regions may be
+                    thinner.
                   </small>
                   <button onClick={() => stage.flyTo(report.data.at_mm)}>
                     <Crosshair />
@@ -331,15 +462,21 @@ export function SurfaceChecks({ source, hash, stage, plate, blocked, section, re
                     </label>
                   )}
                   <small>
-                    Layer sections · ±{number(report.accuracy.overhang_mm2)} mm². The overall FDM verdict includes
-                    other checks.
+                    Layer sections · ±{number(report.accuracy.overhang_mm2)} mm². The overall FDM verdict
+                    includes other checks.
                   </small>
                 </>
               )}
-              <label className="map-check">
-                <input type="checkbox" checked={through} onChange={(e) => setThrough(e.currentTarget.checked)} />
-                Show through solid
-              </label>
+              {report.mode !== "draft" && (
+                <label className="map-check">
+                  <input
+                    type="checkbox"
+                    checked={through}
+                    onChange={(e) => setThrough(e.currentTarget.checked)}
+                  />
+                  Show through solid
+                </label>
+              )}
               {section && <small>The cut affects the display. Results still cover the whole model.</small>}
               {report.warnings.map((code) => (
                 <small className="warning" key={code}>

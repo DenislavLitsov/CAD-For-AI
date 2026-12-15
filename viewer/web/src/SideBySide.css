@@ -92,6 +92,58 @@ dialog.split-dialog {
 .split-content canvas:active {
   cursor: grabbing;
 }
+.split-swipe {
+  overflow: hidden;
+}
+.split-swipe:after {
+  display: none;
+}
+.split-swipe .split-after {
+  left: auto;
+  right: 14px;
+}
+.split-divider {
+  position: absolute;
+  inset-block: 0;
+  width: 36px;
+  transform: translateX(-50%);
+  cursor: ew-resize;
+  touch-action: none;
+  display: grid;
+  place-items: center;
+  outline: none;
+  user-select: none;
+}
+.split-divider::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto;
+  width: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--surface-2);
+}
+.split-divider span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--surface-2);
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: 700 19px/1 var(--font-ui);
+  box-shadow: var(--shadow-sm);
+}
+.split-divider:focus-visible span {
+  outline: 3px solid var(--text);
+  outline-offset: 1px;
+}
+.split-tools button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
 .split-before,
 .split-after,
 .split-loading {

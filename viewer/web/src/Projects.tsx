@@ -338,16 +338,18 @@ export function Projects({ close, openFile, current, changed, welcome, engine, d
                   const statusId = "project-status-" + item.id;
                   return (
                     <li key={item.id}>
-                      <button
-                        className="projects-card"
-                        aria-label={"Open " + item.name}
-                        aria-describedby={pathId + " " + statusId}
-                        aria-current={active ? "true" : undefined}
-                        title={item.path}
-                        disabled={disabled || !item.available}
-                        onClick={() => open({ recent: item.id })}
-                      >
-                        <Preview thumbnail={item.thumbnail} />
+                      <div className="projects-card">
+                        <button
+                          className="projects-open"
+                          aria-label={"Open " + item.name}
+                          aria-describedby={pathId + " " + statusId}
+                          aria-current={active ? "true" : undefined}
+                          title={item.path}
+                          disabled={disabled || !item.available}
+                          onClick={() => open({ recent: item.id })}
+                        >
+                          <Preview thumbnail={item.thumbnail} />
+                        </button>
                         <span className="projects-caption">
                           <strong>{item.name}</strong>
                           <ProjectPath path={item.path} id={pathId} />
@@ -362,7 +364,7 @@ export function Projects({ close, openFile, current, changed, welcome, engine, d
                             </span>
                           )}
                         </span>
-                      </button>
+                      </div>
                       <div className="projects-tools">
                         <button
                           aria-label={pin}

@@ -1,6 +1,32 @@
 * {
   box-sizing: border-box;
 }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  margin: 0;
+  padding: 0;
+}
+.row.chosen small {
+  color: var(--text-2);
+}
+.shade-control {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  padding: 6px 2px;
+  color: var(--text-2);
+}
+.shade-control input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+}
 .graphics-unavailable {
   max-width: 32rem;
   margin: 8vh auto;
@@ -360,6 +386,14 @@ aside h3,
 .panel-title {
   font-weight: 600;
   padding: 11px 0 10px 9px;
+}
+.browser .panel-title h2 {
+  margin: 0;
+  font: inherit;
+  letter-spacing: normal;
+}
+aside h2.sr-only {
+  margin: 0;
 }
 aside h3 {
   margin: 18px 4px 5px;
@@ -744,7 +778,7 @@ option {
   width: 360px;
   white-space: normal;
 }
-.empty h1 {
+.empty h2 {
   font-weight: 620;
   font-size: 25px;
   letter-spacing: -0.8px;

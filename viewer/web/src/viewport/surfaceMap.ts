@@ -36,7 +36,26 @@ export type SteepMap = Meta & {
     triangles: Triangle[];
   };
 };
-export type Mapped = WallMap | SteepMap;
+export type DraftMap = Meta & {
+  mode: "draft";
+  data: {
+    min_draft_deg: number;
+    area_below_mm2: number;
+    negative_area_mm2: number;
+    faces: [string, number, number, number][];
+  };
+};
+export type Mapped = WallMap | SteepMap | DraftMap;
+
+// Each color is a statement about the whole source face. A range crossing
+// a threshold stays mixed, even if a large fraction lies on one side.
+export function draftBand(low: number, high: number, limit: number) {
+  if (low >= limit) return 0;
+  if (high <= -limit) return 1;
+  if (low > -limit && high < limit) return 2;
+  return 3;
+}
+export const draftPalette = [0x149a89, 0x4583da, 0xe64642, 0xe09b23] as const;
 export const tint = { thin: 0xe83237, close: 0xfa9b1d, thick: 0x138578, steep: 0xe64125 };
 export function wallColor(mm: number, limit: number) {
   return mm < limit ? tint.thin : mm < limit * 1.25 ? tint.close : tint.thick;
@@ -66,7 +85,7 @@ export class SurfaceMap {
     dispose(this.group);
     this.group.clear();
   }
-  show(report: Mapped, through: boolean, layer: number) {
+  show(report: WallMap | SteepMap, through: boolean, layer: number) {
     if (report !== this.active) {
       this.clear();
       if (report.mode === "thickness") this.walls(report);

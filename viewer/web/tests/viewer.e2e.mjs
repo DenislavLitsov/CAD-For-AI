@@ -9,7 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
 import { PNG } from "pngjs";
-import { chromium } from "playwright";
+import { chromium, firefox, webkit } from "playwright";
 import { assertCentered } from "./centering.mjs";
 import { testKeyboardHelp } from "./shortcuts.mjs";
 import { testPrintPlate } from "./printPlate.mjs";
@@ -19,6 +19,7 @@ import { testLoading } from "./loading.mjs";
 import { testBackgroundJobs } from "./background.mjs";
 import { testPerformance } from "./performance.mjs";
 import { testInstances } from "./instances.mjs";
+import { testAccessibility } from "./accessibility.mjs";
 
 testKeyboardHelp(openViewer);
 testPrintPlate(openViewer);
@@ -28,8 +29,180 @@ testLoading(openViewer);
 testBackgroundJobs(openViewer);
 testPerformance(openViewer);
 testInstances(openViewer);
+testAccessibility(openViewer);
 
-async function openViewer(t, home = false, beforeLoad, display = {}) {
+test("ambient occlusion shades stationary recesses and preserves the geometry and selection", {timeout:140000}, async t=>{
+  const {page,button,canvas,errors,external,sample}=await openViewer(t,false,()=>{
+    window.draws=0;
+    for(const name of ["drawArrays","drawElements"]){
+      const proto=WebGL2RenderingContext.prototype;
+      const draw=proto[name];
+      proto[name]=function(...args){window.draws++;return draw.apply(this,args);};
+    }
+  });
+  const shader=[];
+  page.on("console",msg=>{if(msg.type()==="error"&&/WebGL|shader/i.test(msg.text()))shader.push(msg.text());});
+  await sample();
+  const checkbox=page.getByRole("checkbox",{name:"Ambient occlusion",exact:true});
+  const hinge=page.getByRole("slider",{name:"hinge",exact:true});
+  // Wait for the contact shadow and the idle shading delay plus a submitted frame.
+  const capture=async (name)=>{
+    await page.mouse.move(4,4);
+    await page.waitForTimeout(360);
+    const png=await canvas.screenshot({...(process.env.CADFORAI_SCREENSHOTS?{path:join(process.env.CADFORAI_SCREENSHOTS,"ambient-"+name+".png")}:{})});
+    return PNG.sync.read(png);
+  };
+  const darker=(a,b)=>{
+    assert.equal(a.width,b.width);assert.equal(a.height,b.height);
+    let dark=0,light=0;
+    for(let i=0;i<a.data.length;i+=4){
+      const delta=a.data[i]+a.data[i+1]+a.data[i+2]-b.data[i]-b.data[i+1]-b.data[i+2];
+      if(delta>12)dark++;
+      if(delta< -12)light++;
+    }
+    return {dark,light};
+  };
+  await checkbox.uncheck();
+  const before=await capture("before");
+  await checkbox.check();
+  const after=await capture("after");
+  assert.deepEqual(shader,[]);
+  const diff=darker(before,after);
+  t.diagnostic("Stationary lighting "+JSON.stringify(diff));
+  assert.ok(diff.dark>300 && diff.light<100);
+  const idle=await page.evaluate(()=>window.draws);
+  await page.waitForTimeout(270);
+  assert.equal(await page.evaluate(()=>window.draws),idle);
+  await hinge.press("End");
+  assert.equal(await hinge.inputValue(),"110");
+  await button("Orthographic projection").click();
+  const updated=await capture("ortho");
+  await checkbox.uncheck();
+  const plain=await capture("ortho-plain");
+  assert.ok(darker(plain,updated).dark>300);
+  await button("X-ray (X)").click();
+  const transparent=await capture("xray");
+  await checkbox.check();
+  const stillTransparent=await capture("xray-lit");
+  assert.ok(darker(transparent,stillTransparent).dark<100);
+  await button("X-ray (X)").click();
+  await button("Home view").click();
+  await button("Isolate base").click();
+  await button("Fit model").click();
+  await canvas.click();
+  await button("Add a note").waitFor();
+  assert.deepEqual(shader,[]);
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(external,[]);
+});
+
+test("draft inspection uses pinned CAD face ranges and the same values as measure.draft",{timeout:120000},async t=>{
+  const {page,button,canvas,save,run,text,errors,external}=await openViewer(t);
+  await text("Watching");
+  save(8);
+  await text("8 mm");
+  const block=page.locator(".surface-checks");
+  await button("Print maps").click();
+  await page.getByLabel("Print map type").selectOption("draft");
+  const pull=page.getByLabel("Pull direction");
+  const angle=page.getByLabel("Required draft in degrees");
+  await angle.fill("0");
+  assert.equal(await button("Calculate map").count(),0);
+  await angle.fill("1");
+  const snapshot=async(label)=>{
+    await page.mouse.move(1,1);
+    const png=PNG.sync.read(await canvas.screenshot());
+    if(process.env.CADFORAI_SCREENSHOTS)
+      await page.screenshot({path:join(process.env.CADFORAI_SCREENSHOTS,"draft-"+label+".png")});
+    return png;
+  };
+  const maps=[];
+  for(const [axis,area,opposite] of [["+z",640,396],["-z",640,396],["+x",1144,144]]){
+    await pull.selectOption(axis);
+    await button("Calculate map").click();
+    await block.getByText("Minimum |draft|",{exact:true}).waitFor();
+    const direct=run("measure.draft","model=foot@v1","pull="+axis,"min_draft_deg=1");
+    assert.equal(direct.ok,true);
+    assert.ok(Math.abs(direct.data.area_below_mm2-area)<1e-6);
+    assert.ok(Math.abs(direct.data.negative_area_mm2-opposite)<1e-6);
+    await block.getByText(area.toLocaleString("en-US")+" mm²",{exact:true}).waitFor();
+    await block.getByText(opposite+" mm²",{exact:true}).waitFor();
+    await block.getByText("Below 1° · 4 faces",{exact:true}).waitFor();
+    maps.push(await snapshot(axis[0]==="+"?"positive-"+axis[1]:"negative-"+axis[1]));
+  }
+  let changed=0;
+  for(let i=0;i<maps[0].data.length;i+=4)
+    if(Math.abs(maps[0].data[i+1]-maps[1].data[i+1])>20)changed++;
+  assert.ok(changed>500,"reversing pull must recolor the visible top");
+  await block.getByText(/Inspect draft by face/).click();
+  await block.getByRole("button",{name:/^foot\.top/}).click();
+  await page.setViewportSize({width:320,height:540});
+  await button("Clear map").scrollIntoViewIfNeeded();
+  assert.ok(await block.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await snapshot("compact");
+  await page.setViewportSize({width:1280,height:780});
+  save(12);
+  await text("12 mm");
+  assert.equal(await block.getByText("Minimum |draft|").count(),0);
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(external,[]);
+});
+
+if (process.env.CADFORAI_CROSS_BROWSER === "1") {
+  for (const browserType of [firefox, webkit]) {
+    test("cross-browser smoke in "+browserType.name(),{timeout:120000},async t=>{
+      const {page,button,canvas,save,errors,external,text}=await openViewer(t,false,undefined,{},browserType);
+      const label=browserType.name();
+      const shot=async(name)=>{
+        if(process.env.CADFORAI_SCREENSHOTS)
+          await page.screenshot({path:join(process.env.CADFORAI_SCREENSHOTS,label+"-"+name+".png")});
+      };
+      try{
+        await page.getByText(/^(Watching|WebGL 2 is unavailable)$/).or(page.getByRole("alert")).first().waitFor({timeout:12500});
+        if(await page.getByRole("alert").isVisible() && !await button("Retry 3D view").isVisible()) {
+          throw Error("Unexpected startup alert.");
+        }
+      }catch(e){
+        await shot("startup");
+        t.diagnostic("Startup issues "+JSON.stringify(errors.map(s=>s.replace(/https?:\S+/g,"[redacted]").slice(0,160))));
+        throw e;
+      }
+      if(await button("Retry 3D view").isVisible()){
+        await button("Retry 3D view").click();
+        await text("WebGL 2 is unavailable");
+        await shot("unavailable");
+        assert.deepEqual(external,[]);
+        t.skip("No WebGL 2 in this environment. Recovery screen exercised, 3D controls unverified.");
+        return;
+      }
+      save(8);
+      await text("8 mm");
+      await canvas.click();
+      await button("Add a note").click();
+      await page.getByLabel("Note text").fill("Cross-browser local test");
+      await button("Save note").click();
+      await page.getByText("Cross-browser local test",{exact:true}).first().waitFor();
+      await button("Details").click();
+      await button("Orthographic projection").click();
+      await button("Fit model").click();
+      await shot("model");
+      save(19);
+      await text("19 mm");
+      await page.setViewportSize({width:390,height:730});
+      await button("Export").click();
+      await button("Download STL").waitFor();
+      await shot("export");
+      await page.keyboard.press("Escape");
+      await button("Keyboard shortcuts").click();
+      await page.getByRole("dialog",{name:"Keyboard shortcuts"}).waitFor();
+      await button("Close keyboard shortcuts").click();
+      assert.deepEqual(errors,[]);
+      assert.deepEqual(external,[]);
+    });
+  }
+}
+
+async function openViewer(t, home = false, beforeLoad, display = {}, browserType=chromium) {
   const started = performance.now();
   const root = mkdtempSync(join(tmpdir(), "cad-web-"));
   const cwd = join(root, "Test hinge");
@@ -85,11 +258,11 @@ async function openViewer(t, home = false, beforeLoad, display = {}) {
   ]);
   const { url } = JSON.parse(first[0]);
   const startup = Math.round(performance.now() - started);
-  browser = await chromium.launch({
+  browser = await browserType.launch(browserType===chromium?{
     channel: process.env.CADFORAI_BROWSER || (win ? "msedge" : undefined),
     headless: true,
     args: ["--enable-unsafe-swiftshader"],
-  });
+  }:{headless:true});
   const context = await browser.newContext({
     viewport: { width: 1280, height: 780 },
     reducedMotion: "reduce",
@@ -116,11 +289,25 @@ async function openViewer(t, home = false, beforeLoad, display = {}) {
   page.on("requestfailed", (r) => requests.delete(r));
   page.on("pageerror", (err) => errors.push(err.message));
   const external = [];
+  const localOrigin = new URL(url).origin;
+  page.on("request", r=>{
+    const referrer = r.headers().referer;
+    if(referrer && referrer !== localOrigin + "/") errors.push("Unexpected referrer information");
+  });
+  if(browserType!==chromium)page.on("response",response=>{
+    if(response.status()>=400){
+      const request=response.request();
+      const origin=request.headers().origin;
+      t.diagnostic([response.status(), request.method(), new URL(response.url()).pathname,
+        !origin?"no origin":origin===new URL(url).origin?"local origin":"different origin"].join(" "));
+    }
+  });
   page.on("request", (r) => {
     if (/^https?:/.test(r.url()) && new URL(r.url()).origin !== new URL(url).origin)
       external.push(new URL(r.url()).origin);
   });
-  const button = (name) => page.getByRole("button", { name, exact: true });
+  const button = (name) =>
+    page.getByRole("button", name === "Projects" ? { name: /^Projects(?: · .+)?$/ } : { name, exact: true });
   const canvas = page.getByLabel("3D model");
   const text = (value) => page.getByText(value, { exact: true }).waitFor();
   if (beforeLoad) await page.addInitScript(beforeLoad);
@@ -733,6 +920,38 @@ test(
     assert.ok(changed > 500, "comparison highlighting is visible");
     assert.ok(boxes[0].w > 35 && boxes[0].h > 10 && Math.abs(boxes[0].w - boxes[1].w) < 4, JSON.stringify(boxes));
     assert.ok(Math.abs(boxes[1].h / boxes[0].h - 3) < 0.12, JSON.stringify(boxes));
+    const swipe = button("Swipe");
+    await swipe.click();
+    const divider = pair.getByRole("slider", { name: "Revision divider" });
+    await divider.press("Home");
+    const newest = await capture();
+    await divider.press("End");
+    const oldest = await capture();
+    await divider.press("Shift+ArrowLeft");
+    assert.equal(await divider.getAttribute("aria-valuenow"), "90");
+    const handle = await divider.boundingBox();
+    const rect = await display.boundingBox();
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + 22);
+    await page.mouse.down();
+    await page.mouse.move(rect.x + rect.width * 0.5, rect.y + 50, { steps: 6 });
+    await page.mouse.up();
+    assert.equal(await divider.getAttribute("aria-valuenow"), "50");
+    const combined = await capture();
+    // Both halves must match the corresponding full view at the same camera
+    // and scale. Exclude the revision badges and the draggable handle.
+    let distinct = 0, unexpected = 0;
+    for (let y=56;y<combined.height-5;y+=3){
+      for (let x=40;x<combined.width-40;x+=3){
+        if(Math.abs(x-combined.width/2)<25)continue;
+        const i=4*(y*combined.width+x);
+        const source=x<combined.width/2?oldest:newest;
+        if (Math.abs(oldest.data[i]-newest.data[i])>15)distinct++;
+        if (Math.abs(source.data[i]-combined.data[i])>3)unexpected++;
+      }
+    }
+    assert.ok(distinct>400 && unexpected<10, JSON.stringify({distinct,unexpected}));
+    await snap("swipe");
+    await swipe.click();
     await display.focus();
     await page.keyboard.press("ArrowRight");
     const rotated = await capture();
@@ -754,6 +973,14 @@ test(
         ),
       );
       await snap("split-" + width);
+      await swipe.click();
+      await divider.press("PageDown");
+      await divider.press("PageUp");
+      await divider.press("ArrowRight");
+      assert.equal(await divider.getAttribute("aria-valuenow"), "51");
+      await divider.press("ArrowLeft");
+      await snap("swipe-" + width);
+      await swipe.click();
     }
     await pair.getByText("v2 minus v1", { exact: true }).waitFor();
     await button("Close side by side").click();

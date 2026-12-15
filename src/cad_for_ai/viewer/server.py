@@ -347,6 +347,7 @@ class Handler(BaseHTTPRequestHandler):
             ".mjs": "text/javascript",
             ".js": "text/javascript",
             ".css": "text/css",
+            ".woff2": "font/woff2",
             ".glb": "model/gltf-binary",
         }.get(path.suffix)
         with path.open("rb") as stream:
@@ -361,6 +362,12 @@ class Handler(BaseHTTPRequestHandler):
         cursor = int(num) if num.isdigit() and len(num) < 18 else -1
         self.close_connection = True
         self._headers(200, "text/event-stream; charset=utf-8")
+        # A client already at the current cursor has no event to replay. Send
+        # a comment immediately so buffered fetch streams can report readiness
+        # without waiting for a model edit or the first 15-second heartbeat.
+        if inst == project.inst and cursor == project.seq:
+            self.wfile.write(b": connected\n\n")
+            self.wfile.flush()
         while not project.stopped.is_set():
             with project.condition:
                 if inst != project.inst or cursor > project.seq or cursor < project.seq - len(project.events):

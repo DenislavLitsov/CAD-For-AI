@@ -54,6 +54,13 @@ For a project you reviewed, **File → Review Folder Trust** can grant or remove
 the open project. Its private approval is bound to the current desktop process and project.
 The viewer page has no access to this menu action.
 
+To select a portable slicer, open **Local slicers** on the Projects page. The native picker
+offers a test with a 10 mm cube before you save a choice. Reopen project windows to load
+that selection. See the [slicer setup guide](../../docs/domains/slicing.md#choose-in-the-desktop-app).
+To exercise this route with a real local slicer, set `CADFORAI_TEST_PRUSA` to a trusted
+absolute PrusaSlicer console executable for the desktop end-to-end test process. The check
+uses an isolated application profile and a sample plate.
+
 1. Open a workspace containing saved models. Click a face, choose **Add a note**, type a request
    and choose **Save note**.
 2. Run `cadforai viewer.selection` and `cadforai viewer.notes` from that workspace in a separate

@@ -192,6 +192,28 @@ versions are installed. Choose a trusted installation outside the model folder. 
 source and version first. The viewer validates the path and executable name but cannot
 verify the publisher or the other files in the installation.
 
+### Choose in the desktop app
+
+1. Open **File → Projects and Recents → Local slicers**. Choose **OrcaSlicer** or
+   **PrusaSlicer** and select its executable using the native file chooser. On Windows,
+   choose `prusa-slicer-console.exe` for PrusaSlicer.
+2. Read the path and SHA-256. **Test slicer** runs that program with your account
+   permissions on a temporary 10 mm cube. The engine reads the version from the
+   generated G-code. No physical print is requested.
+3. Check the version and any warnings. **Use this slicer** saves the path and its
+   fingerprint in the app's local profile. Cancelling either review keeps the old
+   selection. Reopen the project window, choose **Slice** and review the result.
+4. If the file changes or moves, the desktop viewer disables this choice. Review the
+   updated installation again or choose **Forget** to resume standard detection.
+   Forgetting a selection keeps the slicer, profiles and generated files on disk.
+   A path set by the launching environment takes precedence over the saved selection.
+
+The desktop pairing applies to newly opened desktop project windows. A separate browser,
+CLI or MCP server keeps its own launch settings. Neither project content nor a browser
+request can choose a local executable.
+
+### Choose when launching from a terminal
+
 In a new PowerShell window, set either or both variables to the absolute paths on your
 machine and start the viewer from that window. These assignments last for this shell and
 its child processes. They leave system settings and slicer profiles unchanged.
@@ -201,6 +223,15 @@ $env:CADFORAI_VIEWER_ORCA_EXE = Join-Path $env:ProgramFiles 'OrcaSlicer\orca-sli
 $env:CADFORAI_VIEWER_PRUSA_EXE = Join-Path $HOME 'Apps\PrusaSlicer\prusa-slicer-console.exe'
 cadforai view --sample
 ```
+
+For an automated local test of an already reviewed installation, supply its independently
+verified SHA-256 as `CADFORAI_VIEWER_PRUSA_SHA256` or `CADFORAI_VIEWER_ORCA_SHA256` in
+lowercase hexadecimal, along with the matching executable variable. Run
+`cadforai view --check-slicer prusa --json` or `cadforai view --check-slicer orca --json`.
+The check requires both values and runs the existing `slice.detect` probe outside your
+project. Inspect `ok`, `version` and `warnings`. The output excludes the installation path.
+Check the source of a program before trusting its hash. A hash protects against changes
+after review and cannot identify its publisher.
 
 For the desktop app, fully quit it and launch the updated desktop executable from the same
 shell in place of `cadforai view --sample`. The desktop shell and engine must both support

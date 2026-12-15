@@ -34,9 +34,10 @@ import { SectionSet } from "./sections.ts";
 import { planes, type Extents, type Clip } from "./clipping.ts";
 import { DetailHighlights } from "./highlights.ts";
 import { Ground } from "./ground.ts";
+import { Ambient } from "./ambient.ts";
 import { References, dispose } from "./references.ts";
 import { Labels } from "./overlays.ts";
-import { SurfaceMap, type Mapped } from "./surfaceMap";
+import { SurfaceMap, draftBand, draftPalette, type Mapped, type DraftMap } from "./surfaceMap";
 
 CameraControls.install({ THREE: T });
 const V = T.Vector3;
@@ -93,6 +94,8 @@ export class Stage {
   onBounds: (bounds: number[], approximate: boolean) => void = () => {};
   flags = { ...defaults };
   private ground = new Ground();
+  private ambient = new Ambient(() => this.invalidate());
+  private shading = false;
   private theme: MutationObserver;
   axisPlane = new T.Plane();
   pickRay = new T.Raycaster();
@@ -134,6 +137,7 @@ export class Stage {
   private references = new References();
   private comparison = new Map<string, number>();
   private recentChanges = new Map<string, number>();
+  private draftColors = new Map<string, number>();
   private exploded = 0;
   private focus = new T.Group();
   onPick: (hit?: Selection) => void = () => {};
@@ -264,6 +268,7 @@ export class Stage {
     event.preventDefault();
     if (this.lost || this.disposed) return;
     this.lost = true;
+    this.ambient.reset();
     cancelAnimationFrame(this.frame);
     this.frame = 0;
     this.ctl.enabled = false;
@@ -312,6 +317,29 @@ export class Stage {
     this.dirty = true;
     this.queueFrame();
   }
+  shade(enabled: boolean) {
+    this.shading = enabled;
+    this.invalidate();
+  }
+  private drawModel() {
+    this.renderer.render(this.scene, this.camera);
+    this.ambient.draw(
+      this.renderer,
+      this.camera,
+      this.ground,
+      this.bounds,
+      this.shading &&
+        !this.flags.section &&
+        !this.flags.xray &&
+        !this.exploded &&
+        this.focus.visible &&
+        !this.ghost.children.length &&
+        !this.references.group.children.length &&
+        !this.analysis.group.children.length &&
+        !this.draftColors.size &&
+        this.pieces.some((piece) => !!piece.mesh),
+    );
+  }
   private queueFrame() {
     if (!this.frame && !this.lost && !this.disposed) this.frame = requestAnimationFrame(this.animate);
   }
@@ -354,7 +382,7 @@ export class Stage {
           this.focus.visible &&
           !this.ghost.children.length,
       );
-      this.renderer.render(this.scene, this.camera);
+      this.drawModel();
       this.labels.update(
         this.camera,
         this.focus.visible,
@@ -382,7 +410,12 @@ export class Stage {
     if (this.snapped && this.pieces.length) this.view(this.snapped, false);
     this.invalidate();
   }
-  async load(index: Index, glb: ArrayBuffer | T.Group, keepView = false, beforeInstall?: () => Promise<boolean>) {
+  async load(
+    index: Index,
+    glb: ArrayBuffer | T.Group,
+    keepView = false,
+    beforeInstall?: () => Promise<boolean>,
+  ) {
     const sequence = ++this.request;
     const template = glb instanceof ArrayBuffer ? (await new GLTFLoader().parseAsync(glb, "")).scene : glb;
     if ((beforeInstall && !(await beforeInstall())) || this.request !== sequence) {
@@ -416,6 +449,7 @@ export class Stage {
       all.get(f.prim)!.push(f);
     }
     this.faces.clear();
+    this.draftColors.clear();
     this.parts.clear();
     this.pins([]);
     this.mark([]);
@@ -480,6 +514,7 @@ export class Stage {
             material(0x6155ef),
             material(0x62c49b),
             material(0x65a4e7),
+            ...draftPalette.map(material),
           ];
           if (o.geometry.hasAttribute("color")) {
             o.material[0].color.set(0xffffff);
@@ -525,7 +560,8 @@ export class Stage {
         this.camera.projectionMatrix,
         this.camera.matrixWorldInverse,
       );
-      if (!new T.Frustum().setFromProjectionMatrix(projection).intersectsBox(this.bounds)) this.view("fit", false);
+      if (!new T.Frustum().setFromProjectionMatrix(projection).intersectsBox(this.bounds))
+        this.view("fit", false);
     }
   }
   posedBounds() {
@@ -537,7 +573,9 @@ export class Stage {
       (j) => !j.driver && j.kind !== "fixed" && Math.abs(values[j.name] - j.home) > 1e-9,
     );
     const posed =
-      moved || explode ? this.placements.evaluate(this.pieces, placed, (m) => this.picking.tree(m)) : undefined;
+      moved || explode
+        ? this.placements.evaluate(this.pieces, placed, (m) => this.picking.tree(m))
+        : undefined;
     const bounds = moved && posed && !posed.isEmpty() ? posed : this.homeBounds;
     if (!this.bounds.equals(bounds) || this.moved !== moved) {
       this.moved = moved;
@@ -775,7 +813,11 @@ export class Stage {
       }
       // Hover and select only affect the corresponding indexed ranges. A
       // comparison can span many faces and needs their original draw order.
-      const colors = this.ghost.children.length ? this.comparison : this.recentChanges;
+      const colors = this.draftColors.size
+        ? this.draftColors
+        : this.ghost.children.length
+          ? this.comparison
+          : this.recentChanges;
       const ranges = colors.size
         ? p.faces
         : [...new Set([this.hovered, this.selected])]
@@ -783,7 +825,8 @@ export class Stage {
             .flatMap((row) => (row?.piece === p ? [row.face] : []))
             .sort((a, b) => a.start - b.start);
       for (const row of ranges) {
-        const color = row.name === this.selected ? 2 : row.name === this.hovered ? 1 : (colors.get(row.name) ?? 0);
+        const color =
+          row.name === this.selected ? 2 : row.name === this.hovered ? 1 : (colors.get(row.name) ?? 0);
         if (!color) continue;
         if (row.start * 3 > offset) g.addGroup(offset, row.start * 3 - offset, 0);
         g.addGroup(row.start * 3, row.count * 3, color);
@@ -919,7 +962,8 @@ export class Stage {
 
   private frameFace(face: ReturnType<typeof locateFace>) {
     const center = face.bounds.getCenter(new V());
-    const dir = face.selection.type === "plane" ? face.normal : this.camera.getWorldDirection(new V()).negate();
+    const dir =
+      face.selection.type === "plane" ? face.normal : this.camera.getWorldDirection(new V()).negate();
     if (Math.abs(dir.dot(z)) > 0.999999) dir.set(0, -0.0001, Math.sign(dir.z)).normalize();
     const radius = Math.max(
       face.bounds.getSize(new V()).length() / 2,
@@ -945,10 +989,27 @@ export class Stage {
     }
     this.invalidate();
   }
+  draftFace(name: string, hash: string) {
+    if (this.faces.has(name)) return name;
+    const ref = name + "@" + hash.slice(0, 8);
+    return this.faces.has(ref) ? ref : undefined;
+  }
+  private colorDraft(report: DraftMap) {
+    for (const [name, low, high] of report.data.faces) {
+      const ref = this.draftFace(name, report.hash);
+      if (ref) this.draftColors.set(ref, 5 + draftBand(low, high, Number(report.options.min_draft_deg)));
+    }
+  }
   map(report?: Mapped, through = true, layer = 0) {
-    if (report) this.analysis.show(report, through, layer);
-    else this.analysis.clear();
-    this.invalidate();
+    const previous = this.draftColors.size;
+    this.draftColors.clear();
+    if (report && report.mode !== "draft") this.analysis.show(report, through, layer);
+    else {
+      this.analysis.clear();
+      if (report) this.colorDraft(report);
+    }
+    if (previous || this.draftColors.size) this.recolor();
+    else this.invalidate();
   }
   pins(rows: Pin[]) {
     this.labels.setPins(rows);
@@ -1058,7 +1119,7 @@ export class Stage {
     const w = source.width * scale,
       h = source.height * scale;
     ctx.imageSmoothingQuality = "high";
-    this.renderer.render(this.scene, this.camera);
+    this.drawModel();
     if (gl.isContextLost()) return;
     ctx.drawImage(source, (width - w) / 2, (height - h) / 2, w, h);
     return output;
@@ -1075,7 +1136,10 @@ export class Stage {
       const image = this.snapshot();
       if (!image) return;
       return await new Promise<Blob | undefined>((resolve) =>
-        image.toBlob((blob) => resolve(blob?.type === "image/png" && blob.size ? blob : undefined), "image/png"),
+        image.toBlob(
+          (blob) => resolve(blob?.type === "image/png" && blob.size ? blob : undefined),
+          "image/png",
+        ),
       );
     } catch {
       // A context loss or browser canvas limit must not break interaction.
@@ -1130,12 +1194,18 @@ export class Stage {
     const box = new T.Box3();
     this.focus.updateMatrixWorld(true);
     if (this.focus.visible)
-      for (const p of this.pieces) if (p.object.visible && (!only || p === only)) box.expandByObject(p.object);
+      for (const p of this.pieces)
+        if (p.object.visible && (!only || p === only)) box.expandByObject(p.object);
     if (!only && this.ghost.visible && this.ghost.children.length) box.expandByObject(this.ghost);
-    if (!only) for (const group of this.references.group.children) if (group.visible) box.expandByObject(group);
+    if (!only)
+      for (const group of this.references.group.children) if (group.visible) box.expandByObject(group);
     if (box.isEmpty()) return;
     // A reference can be much larger or far from the active model.
-    const far = Math.max(1000, this.bounds.getSize(new V()).length() * 2000, box.getSize(new V()).length() * 200);
+    const far = Math.max(
+      1000,
+      this.bounds.getSize(new V()).length() * 2000,
+      box.getSize(new V()).length() * 200,
+    );
     if (far !== this.perspective.far) {
       this.ortho.far = this.perspective.far = far;
       this.ortho.near = -far;
@@ -1196,6 +1266,7 @@ export class Stage {
     cancelAnimationFrame(this.frame);
     this.observer.disconnect();
     this.theme.disconnect();
+    this.ambient.dispose();
     this.ground.dispose();
     this.canvas.removeEventListener("webglcontextlost", this.contextLost);
     this.canvas.removeEventListener("webglcontextrestored", this.contextRestored);

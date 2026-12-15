@@ -48,6 +48,22 @@
   background: var(--accent-soft);
   color: var(--accent-text);
 }
+.map-panel .draft-faces summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.map-panel .draft-faces {
+  max-height: 220px;
+  overflow: auto;
+}
+.map-panel .draft-faces button {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  overflow-wrap: anywhere;
+  padding: 8px 0;
+}
 .map-panel small,
 .map-panel code {
   font-size: 12px;

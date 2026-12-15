@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -18,7 +20,7 @@ from cad_for_ai.core.resources import package_data_dir
 from cad_for_ai.core.workspace import PROFILES_DIR
 from cad_for_ai.lib.slicers.orca import OrcaAdapter
 from cad_for_ai.lib.slicers.prusa import PrusaAdapter
-from cad_for_ai.viewer.jobs import SLICER_ENV
+from cad_for_ai.viewer.jobs import SLICER_DIGEST, SLICER_ENV
 from cad_for_ai.viewer.print_profiles import native_settings, slice_profiles, validate_profile
 from cad_for_ai.viewer.worker import MAX_FILE
 
@@ -68,9 +70,23 @@ def _installed(slicer: str) -> Path | None:
     # A model folder can contain a similarly named program or a cadforai.json
     # specifying a wrapper. Never search the working directory, PATH or project.
     override = os.environ.get(SLICER_ENV[slicer])
-    if override is not None:
+    reviewed = os.environ.get(SLICER_DIGEST[slicer])
+    if override is not None or reviewed is not None:
         # Never silently run another installation when the chosen one is invalid.
-        return _portable(slicer, override)
+        path = _portable(slicer, override or "")
+        if path is not None and reviewed is not None:
+            if not re.fullmatch("[a-f0-9]{64}", reviewed):
+                return None
+            try:
+                digest = hashlib.sha256()
+                with path.open("rb") as stream:
+                    for block in iter(lambda: stream.read(1024**2), b""):
+                        digest.update(block)
+                if digest.hexdigest() != reviewed:
+                    return None
+            except OSError:
+                return None
+        return path
     for location in _SLICERS[slicer][1].install_paths:
         path = Path(os.path.expandvars(location))
         if path.is_absolute() and path.is_file() and (os.name == "nt" or os.access(path, os.X_OK)):
@@ -83,6 +99,44 @@ def available_slicers() -> list[dict[str, Any]]:
     return [
         {"id": key, "name": label, "available": _installed(key) is not None} for key, (label, _) in _SLICERS.items()
     ]
+
+
+def probe_portable(slicer: str) -> dict:
+    """Run the existing 10 mm cube probe for one reviewed local executable only."""
+    exe = _installed(slicer)
+    if exe is None or not os.environ.get(SLICER_ENV[slicer]) or not os.environ.get(SLICER_DIGEST[slicer]):
+        raise CadError("E_TOOL_MISSING", "No verified local slicer selected.", "Review the application in Projects.")
+    settings = {
+        "settings": {"allow_plugins": False, "allow_scripts": False},
+        "tools": {slicer: {"exe": str(exe), "args": []}},
+    }
+    with tempfile.TemporaryDirectory(prefix="cad-slicer-") as directory, in_process(), overlay(settings):
+        root = Path(directory)
+        for preset in (
+            "printer/fdm_generic_0.4.json",
+            "material/pla.json",
+            f"slicer/{_SLICERS[slicer][1].vendor_profile}.json",
+        ):
+            target = root / PROFILES_DIR / preset
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(package_data_dir() / "profiles" / preset, target)
+        reply = call("slice.detect", workspace=root, cache=False, slicer=slicer)
+        result = reply.unwrap()
+        (row,) = result.data["slicers"]["rows"]
+        warnings = [w["code"] for w in reply.warn]
+        if (
+            row[0] != slicer
+            or not row[1]
+            or Path(row[1]) != exe
+            or not isinstance(row[2], str)
+            or not re.fullmatch(r"[0-9][a-zA-Z0-9._+\-]{0,62}", row[2])
+            or "W_SLICER_PROBE" in warnings
+            or _installed(slicer) != exe
+        ):
+            raise CadError(
+                "E_TOOL_FAILED", "The slicer could not confirm a version.", "Check the selected installation."
+            )
+        return {"ok": True, "slicer": slicer, "version": row[2], "warnings": warnings}
 
 
 def _positive(value: Any) -> float | int | None:
@@ -112,11 +166,11 @@ def slice_stl(
         raise ValueError("Expected a new G-code destination.")
     exe = _installed(slicer)
     if exe is None:
-        if SLICER_ENV[slicer] in os.environ:
+        if SLICER_ENV[slicer] in os.environ or SLICER_DIGEST[slicer] in os.environ:
             raise CadError(
                 "E_TOOL_MISSING",
                 f"The selected local {_SLICERS[slicer][0]} executable is unavailable.",
-                f"Check or unset {SLICER_ENV[slicer]} and restart the viewer.",
+                f"Review Local slicers in Projects or check {SLICER_ENV[slicer]}, then reopen the viewer.",
             )
         raise CadError(
             "E_TOOL_MISSING",

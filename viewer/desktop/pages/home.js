@@ -81,6 +81,7 @@ async function refresh(request) {
   if (tick !== generation || !result.ok) return;
   state = result.value;
   byId("connections").hidden = !state.ready;
+  byId("slicers").hidden = !state.ready;
   byId("older").hidden = !state.canArchive;
   byId("release").textContent = state.release;
   byId("connection").textContent = state.connection;
@@ -158,7 +159,8 @@ async function run(action, value = "") {
     if (action !== "inspect-kit") await refresh();
     if (action === "repair" && response.ok) byId("notice").scrollIntoView({ block: "nearest" });
   } catch {
-    byId("warning").textContent = "The desktop service could not complete this action. Reopen Projects and try again.";
+    byId("warning").textContent =
+      "The desktop service could not complete this action. Reopen Projects and try again.";
   } finally {
     busy = false;
     progress.hidden = true;
@@ -167,6 +169,74 @@ async function run(action, value = "") {
 }
 
 byId("manage").onclick = () => panel(byId("engine").hidden);
+
+function slicerCard(item) {
+  const card = document.createElement("section");
+  const title = document.createElement("strong");
+  title.textContent = item.name + (item.version ? " " + item.version : "");
+  const info = document.createElement("p");
+  info.textContent = {
+    default: "Using standard installation locations.",
+    external: "The launch environment selects this slicer. Remove the override to change it here.",
+    invalid: "The saved selection is unreadable. Review it again before slicing.",
+    changed: "The selected program has changed or moved. Review it again before slicing.",
+    paired: item.tested ? "Verified local selection." : "This version is outside the tested range.",
+  }[item.state];
+  if (item.state === "changed" || item.state === "invalid") info.className = "missing";
+  card.append(title, info);
+  if (item.file) {
+    const path = document.createElement("bdi");
+    path.dir = "ltr";
+    path.textContent = item.file;
+    card.append(path);
+  }
+  if (item.state !== "external") {
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    const choose = document.createElement("button");
+    choose.textContent = "Choose " + item.name + "…";
+    choose.onclick = () => void slicers("choose-slicer", item.id);
+    actions.append(choose);
+    if (item.state !== "default") {
+      const forget = document.createElement("button");
+      forget.textContent = "Forget " + item.name + "…";
+      forget.onclick = () => void slicers("forget-slicer", item.id);
+      actions.append(forget);
+    }
+    card.append(actions);
+  }
+  return card;
+}
+
+async function slicers(action, id) {
+  if (busy || !state?.ready) return;
+  busy = true;
+  controls();
+  const alert = byId("slicer-error"),
+    status = byId("slicer-status");
+  alert.textContent = "";
+  status.textContent =
+    action === "choose-slicer" ? "Review the selected file. A local test can take up to two minutes." : "";
+  try {
+    if (action) {
+      const reply = await api.run(action, id);
+      status.textContent = reply.ok ? reply.value : "";
+      if (!reply.ok) alert.textContent = reply.message;
+    }
+    const result = await api.run("slicers");
+    if (result.ok) byId("slicer-list").replaceChildren(...result.value.map(slicerCard));
+    else alert.textContent = result.message;
+    if (action) (alert.textContent ? alert : status).scrollIntoView({ block: "nearest" });
+  } catch {
+    alert.textContent = "Cannot check the selected program. Check the CAD engine and retry.";
+  } finally {
+    busy = false;
+    controls();
+  }
+}
+byId("local-slicers").ontoggle = () => {
+  if (byId("local-slicers").open) void slicers();
+};
 
 let waiting;
 function renderClient(info) {
@@ -213,7 +283,8 @@ function renderClient(info) {
   byId("client-path").textContent = info.path;
   byId("client-add").hidden = !info.editable || !info.ready || info.entry === "managed" || info.scripts;
   byId("client-remove").hidden = !info.editable || info.entry === "missing";
-  byId("client-policy").hidden = !info.ready || !info.editable || info.method !== "file" || info.entry === "missing";
+  byId("client-policy").hidden =
+    !info.ready || !info.editable || info.method !== "file" || info.entry === "missing";
   byId("client-policy").querySelector('[data-client="ai-scripts"]').hidden = info.scripts;
   byId("client-policy").querySelector('[data-client="ai-add"]').hidden = !info.scripts;
   byId("client-bundle").hidden = !info.ready || client !== "claude-desktop";

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { Plane, Vector3, Mesh } from "three";
 import {
   SurfaceMap,
+  draftBand,
   wallColor,
   tint,
   layerAreas,
@@ -10,6 +11,16 @@ import {
   type Triangle,
   type WallMap,
 } from "../src/viewport/surfaceMap.ts";
+
+test("draft bands use signed face ranges, including mixed curved faces and strict thresholds", () => {
+  assert.equal(draftBand(1, 90, 1), 0);
+  assert.equal(draftBand(-90, -1, 1), 1);
+  assert.equal(draftBand(-0.2, 0.2, 1), 2);
+  assert.equal(draftBand(0, 0, 1), 2);
+  assert.equal(draftBand(-90, 90, 1), 3);
+  assert.equal(draftBand(0.5, 1, 1), 3);
+  assert.equal(draftBand(-1, 0, 1), 3);
+});
 
 test("colour cutoffs reflect the exact thickness limit and include a caution band", () => {
   assert.equal(wallColor(0.799, 0.8), tint.thin);

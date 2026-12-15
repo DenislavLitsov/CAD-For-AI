@@ -387,6 +387,28 @@ def test_stale_session_with_separate_body_packet_returns_auth_error(service):
     assert not (service.projects_dir / "Stale").exists()
 
 
+def test_current_event_stream_flushes_before_the_first_change(service):
+    """Some fetch clients expose response headers only after the first body bytes."""
+    _, secret = login(service)
+    with closing(http.client.HTTPConnection(*service.server_address, timeout=4)) as stream:
+        project = service.project
+        cursor = f"{project.inst}:{project.seq}"
+        stream.request("GET", "/api/v1/events", headers={"X-CadForAI-Session": secret, "Last-Event-ID": cursor})
+        response = stream.getresponse()
+        assert response.status == 200 and response.headers.get_content_type() == "text/event-stream"
+        line = response.readline()
+        if line.startswith(b"id:"):
+            # A real event may have arrived between taking the cursor and opening the socket.
+            assert int(line.split(b":")[-1]) > int(cursor.split(":")[-1])
+        else:
+            assert line == b": connected\n" and response.readline() == b"\n"
+            project.post({"ev": "sessions"})
+            while line := response.readline():
+                if line.startswith(b"id:"):
+                    break
+            assert line.startswith(b"id:") and response.readline().strip() == b"event: sessions"
+
+
 def test_switch_separates_windows_streams_and_project_data(service):
     from cad_for_ai.core import link
 

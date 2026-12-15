@@ -84,6 +84,7 @@ export class SplitScene {
   private width = 0;
   private height = 0;
   private stacked = false;
+  private divider: number | null = null;
   private direction: SplitAxis = "3D";
   constructor(
     private canvas: HTMLCanvasElement,
@@ -95,7 +96,8 @@ export class SplitScene {
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(1, -1, 1);
     this.controls = new OrbitControls(this.camera, canvas);
-    this.controls.mouseButtons.LEFT = mouse === "middle" ? null : mouse === "pan" ? T.MOUSE.PAN : T.MOUSE.ROTATE;
+    this.controls.mouseButtons.LEFT =
+      mouse === "middle" ? null : mouse === "pan" ? T.MOUSE.PAN : T.MOUSE.ROTATE;
     this.controls.mouseButtons.MIDDLE = mouse === "middle" ? T.MOUSE.ROTATE : T.MOUSE.PAN;
     this.controls.mouseButtons.RIGHT = mouse === "pan" ? T.MOUSE.ROTATE : T.MOUSE.PAN;
     this.controls.addEventListener("change", this.invalidate);
@@ -131,12 +133,18 @@ export class SplitScene {
     for (const side of this.sides) side.materials.forEach((m, i) => m.color.setHex(colors[active ? i : 0]));
     this.invalidate();
   }
+  swipe(percent: number | null) {
+    const changeLayout = (percent === null) !== (this.divider === null);
+    this.divider = percent;
+    if (changeLayout) this.resize();
+    else this.invalidate();
+  }
   private resize = () => {
     const w = Math.max(this.canvas.clientWidth, 1),
       h = Math.max(this.canvas.clientHeight, 1);
-    this.stacked = w < 650 && h > w * 0.72;
+    this.stacked = this.divider === null && w < 650 && h > w * 0.72;
     this.canvas.parentElement?.toggleAttribute("data-stacked", this.stacked);
-    this.width = Math.max(1, this.stacked ? w : Math.floor(w / 2));
+    this.width = Math.max(1, this.stacked || this.divider !== null ? w : Math.floor(w / 2));
     this.height = Math.max(1, this.stacked ? Math.floor(h / 2) : h);
     this.renderer.setSize(w, h, false);
     this.camera.left = -this.width / 2;
@@ -164,7 +172,8 @@ export class SplitScene {
       h = Math.max(h, Math.abs(delta.dot(up)));
     }
     const zoom =
-      0.8 * Math.min(this.width / Math.max(0.001, 2 * w), Math.max(1, this.height - 64) / Math.max(0.001, 2 * h));
+      0.8 *
+      Math.min(this.width / Math.max(0.001, 2 * w), Math.max(1, this.height - 64) / Math.max(0.001, 2 * h));
     this.camera.near = 0.001;
     this.camera.far = diag * 10;
     this.controls.minZoom = zoom / 20;
@@ -177,7 +186,8 @@ export class SplitScene {
     this.invalidate();
   }
   private key = (event: KeyboardEvent) => {
-    if (!["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft", "+", "=", "-", "Home"].includes(event.key)) return;
+    if (!["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft", "+", "=", "-", "Home"].includes(event.key))
+      return;
     event.preventDefault();
     if (event.key === "Home") {
       this.fit(this.direction);
@@ -207,6 +217,17 @@ export class SplitScene {
       this.dirty = 0;
       if (this.sides.length !== 2) return;
       for (const [i, side] of this.sides.entries()) {
+        if (this.divider !== null) {
+          // Both versions use the full camera. The scissor changes only which
+          // pixels each version can write, never its position or magnification.
+          const cut = Math.round((this.width * this.divider) / 100);
+          const width = i === 0 ? cut : this.width - cut;
+          if (!width) continue;
+          this.renderer.setViewport(0, 0, this.width, this.height);
+          this.renderer.setScissor(i === 0 ? 0 : cut, 0, width, this.height);
+          this.renderer.render(side.scene, this.camera);
+          continue;
+        }
         const x = this.stacked ? 0 : i * this.width,
           y = this.stacked ? (1 - i) * this.height : 0;
         this.renderer.setViewport(x, y, this.width, this.height);

@@ -84,6 +84,47 @@ import. The [desktop tests](desktop) require the desktop dependencies as well.
 The [Vite license output](https://vite.dev/config/build-options#build-license) collects the
 notices for bundled JavaScript dependencies during the build. The generated viewer links
 `assets/licenses.txt` and displays the file under **Third-party notices** in the keyboard guide.
+It also ships [Inter](https://fontsource.org/fonts/inter/use) and
+[Geist Mono](https://fontsource.org/fonts/geist-mono/use) as local variable fonts. The
+package checks walk font URLs in the built CSS and verify the referenced WOFF2 assets.
+
+### Accessibility, cross-browser and visual checks
+
+The normal browser suite includes light and dark [axe scans](https://playwright.dev/docs/accessibility-testing)
+on model, workspace, connection, inspection and print screens. A serious or critical violation
+fails the run. Review any remaining findings. A passing automated scan still needs keyboard
+and screen-reader testing with people.
+
+To exercise Firefox and WebKit in addition to the Chromium workflows, install the matching
+Playwright browsers from `viewer/web`. In a new PowerShell session in that directory, run
+the following commands. The tests open isolated local sessions and leave ordinary browsers
+and personal data alone.
+
+```powershell
+npx playwright install firefox webkit
+$env:CADFORAI_CROSS_BROWSER = '1'
+node --test --test-name-pattern="cross-browser smoke" tests/viewer.e2e.mjs
+```
+
+For visual regression checks, capture a **new** local reference set under
+`dist/visual/<name>`. Inspect the screenshots and accessibility snapshots before
+comparing another build. Use the same browser, graphics driver, scale and machine.
+The comparison allows 0.2% differing pixels with a 51-of-255 channel threshold.
+It also compares the normalized accessibility trees. References include synthetic
+project and UI state. Keep them private and outside version control.
+
+```powershell
+$env:CADFORAI_VISUAL_SET = 'review01'
+$env:CADFORAI_VISUAL = 'record'
+node --test --test-name-pattern="accessibility review" tests/viewer.e2e.mjs
+$env:CADFORAI_VISUAL = 'compare'
+node --test --test-name-pattern="accessibility review" tests/viewer.e2e.mjs
+Remove-Item Env:CADFORAI_VISUAL, Env:CADFORAI_VISUAL_SET
+```
+
+Set `CADFORAI_SCREENSHOTS` to an existing private directory for diagnostic images and
+changed accessibility trees. Recording refuses to overwrite an existing reference.
+If a difference is intentional, assign a new name and review that set separately.
 
 The browser suite measures launch to the first service response, sample click to the visible
 hinge control and CLI return to updated dimensions plus two browser frames. It exercises a

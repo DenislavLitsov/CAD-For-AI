@@ -87,6 +87,8 @@ import type { Command } from "./commandSearch";
 import { ChangeDialog, OutputDialog, RemoveButton, type ChangeRequest, type OutputRequest } from "./ModelActions";
 import { PlateEditor } from "./plate/PlateEditor";
 import type { StartPlate, SavedPlate, Destination, Checked } from "./plate/layout";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/geist-mono";
 import "../../prototype/css/tokens.css";
 import "./style.css";
 
@@ -202,6 +204,7 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
   const [selection, setSelection] = useState<Selection>();
   const [hover, setHover] = useState("");
   const [flags, setFlags] = useState(defaults);
+  const [shading, setShading] = useState(false);
   const [viewCapture, setViewCapture] = useState<Capture>();
   const [focusMode, setFocusMode] = useState(false);
   const [palette, setPalette] = useState(false);
@@ -368,7 +371,10 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
   useEffect(() => {
     const narrow = matchMedia("(max-width:1100px)");
     const hide = () => {
-      if (narrow.matches) setLeft(false);
+      // Collapsing the parent would discard a pending review in its native
+      // dialog or a portalled Running viewers dialog.
+      if (narrow.matches && !document.querySelector(".browser dialog[open], .viewer-sessions[open]"))
+        setLeft(false);
     };
     narrow.addEventListener("change", hide);
     return () => narrow.removeEventListener("change", hide);
@@ -734,6 +740,9 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
   useEffect(() => {
     stage.current?.style(flags);
   }, [flags]);
+  useEffect(() => {
+    stage.current?.shade(shading);
+  }, [shading]);
   useEffect(() => {
     if (!index) return;
     try {
@@ -1340,6 +1349,7 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
   const printable = visible && !!source && ["mesh", "brep", "asm", "surface"].includes(index.kind);
   const canPrepare = printable && linked && !!source && "model" in source;
   const canMap = !!index && (["mesh", "brep"].includes(index.kind) || !!index.plate);
+  const canDraft = canMap && !index.plate && !index.tess.preview && !index.tess.decimated;
   function showMap(mode: Mapped["mode"]) {
     setFocusMode(false);
     setPlay(undefined);
@@ -1357,6 +1367,8 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
       if (canMap) {
         add("Wall thickness map", () => showMap("thickness"), "Inspect", undefined, "thin walls samples");
         add("Layer overhang map", () => showMap("overhang"), "Inspect", undefined, "FDM printability supports");
+        if (canDraft)
+          add("Draft angle map", () => showMap("draft"), "Inspect", undefined, "pull angle mold mould ejection");
       }
       add("Section box", editBox, "Inspect", undefined, "clip six planes cut limits");
       if (selection) add("Fit selection", fitSelection, "View", ".", "centre focus zoom selected face part");
@@ -1409,6 +1421,14 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
           shortcut,
         );
       }
+      if (index && ["asm", "mesh", "brep", "surface"].includes(index.kind))
+        add(
+          (shading ? "Hide" : "Show") + " ambient occlusion",
+          () => setShading(!shading),
+          "Inspect",
+          undefined,
+          "shade recesses shadows lighting",
+        );
       if (linked)
         add(
           "Pin note",
@@ -1640,7 +1660,7 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
         />
         {snapshot?.projectsEnabled ? (
           <Button
-            name="Projects"
+            name={snapshot.folder.name ? "Projects · " + snapshot.folder.name : "Projects"}
             icon={<FolderKanban />}
             click={() => {
               setPlay(undefined);
@@ -1754,11 +1774,12 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
           drop={(item) => void localFile(item)}
         />
       )}
+      <h1 className="sr-only">{title(target) || "Local viewer"} · CAD for AI</h1>
       <div className="work">
         {left && (
-          <aside className="browser">
+          <aside className="browser" aria-label="Project contents">
             <div className="panel-title">
-              Project <Button name="Close project" icon={<X />} click={() => setLeft(false)} />
+              <h2>Project</h2> <Button name="Close project" icon={<X />} click={() => setLeft(false)} />
             </div>
             <h3>
               Models <small>{snapshot?.models.length || 0}</small>
@@ -2191,7 +2212,7 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
                 <span className="big-icon">
                   <Boxes />
                 </span>
-                <h1>Inspect a model</h1>
+                <h2>Inspect a model</h2>
                 <p>
                   {snapshot?.home
                     ? "Drop a file to preview it locally or choose a project."
@@ -2251,7 +2272,8 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
           )}
         </section>
         {right && (
-          <aside className="inspector" ref={inspector}>
+          <aside className="inspector" aria-label="Model inspector" ref={inspector}>
+            {tab !== "Details" && <h2 className="sr-only">Model {tab.toLowerCase()}</h2>}
             <nav>
               {(["Details", "Notes", "Checks"] as Panel[]).map((t) => (
                 <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
@@ -2350,8 +2372,15 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
                   <dt>Triangles</dt>
                   <dd>{fmt(index.tess.tris)}</dd>
                 </dl>
+                {["asm", "mesh", "brep", "surface"].includes(index.kind) && (
+                  <label className="shade-control" title="Shade nearby surfaces when the model is still">
+                    <input type="checkbox" checked={shading} onChange={(e) => setShading(e.target.checked)} />
+                    Ambient occlusion
+                  </label>
+                )}
                 {canMap && source && stage.current && (
                   <SurfaceChecks
+                    draftAllowed={canDraft}
                     key={"maps:" + sourceKey + ":" + index.hash}
                     source={source}
                     hash={index.hash}

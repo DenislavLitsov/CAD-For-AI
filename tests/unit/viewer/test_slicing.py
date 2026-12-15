@@ -1,5 +1,6 @@
 """Code and settings for preview slicing come from the engine and the reviewed package defaults."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -17,8 +18,49 @@ from cad_for_ai.viewer.print_profiles import native_settings
 
 @pytest.fixture(autouse=True)
 def _standard_installations(monkeypatch):
-    for key in slicing.SLICER_ENV.values():
+    for key in (*slicing.SLICER_ENV.values(), *slicing.SLICER_DIGEST.values()):
         monkeypatch.delenv(key, raising=False)
+
+
+@pytest.mark.parametrize("slicer", ["orca", "prusa"])
+def test_reviewed_executable_must_still_match_when_probed_or_used(tmp_path, monkeypatch, slicer):
+    name = "orca-slicer" if slicer == "orca" else "prusa-slicer-console"
+    exe = tmp_path.resolve() / (name + (".exe" if os.name == "nt" else ""))
+    exe.write_bytes(b"fixture")
+    exe.chmod(0o700)
+    key = slicing.SLICER_ENV[slicer]
+    required = slicing.SLICER_DIGEST[slicer]
+    monkeypatch.setenv(key, str(exe))
+    with pytest.raises(CadError, match="verified local slicer"):
+        slicing.probe_portable(slicer)
+    for invalid in ("", "incorrect", "0" * 64):
+        monkeypatch.setenv(required, invalid)
+        assert slicing._installed(slicer) is None
+    expected = hashlib.sha256(exe.read_bytes()).hexdigest()
+    monkeypatch.setenv(required, expected)
+    assert slicing._installed(slicer) == exe
+
+    def fake(op, workspace, cache, **kw):
+        assert op == "slice.detect" and not cache and kw == {"slicer": slicer}
+        assert workspace != tmp_path and (workspace / PROFILES_DIR / "printer/fdm_generic_0.4.json").is_file()
+        return Envelope(
+            ok=True, op=op, id="r:abc", result=Result(data={"slicers": {"rows": [[slicer, str(exe), "2.4.2", []]]}})
+        )
+
+    monkeypatch.setattr(slicing, "call", fake)
+    assert slicing.probe_portable(slicer) == {"ok": True, "version": "2.4.2", "slicer": slicer, "warnings": []}
+
+    def changed(*args, **kwargs):
+        result = fake(*args, **kwargs)
+        exe.write_bytes(b"changed")
+        return result
+
+    monkeypatch.setattr(slicing, "call", changed)
+    with pytest.raises(CadError, match="confirm a version"):
+        slicing.probe_portable(slicer)
+    assert slicing._installed(slicer) is None
+    monkeypatch.delenv(key)
+    assert slicing._installed(slicer) is None
 
 
 def test_preview_profiles_are_closed_and_every_combination_works():

@@ -58,6 +58,9 @@ def self_test(static: Path) -> dict:
     page = (static / "index.html").read_text(encoding="utf-8")
     assets = re.findall(r'(?:src|href)="/(assets/[\w.-]+)"', page)
     for asset in tuple(assets):
+        if asset.endswith(".css"):
+            sheet = (static / asset).read_text(encoding="utf-8")
+            assets.extend(re.findall(r"""url\(["']?/(assets/[\w.-]+\.woff2)["']?\)""", sheet))
         if asset.endswith(".js"):
             script = (static / asset).read_text(encoding="utf-8")
             assets.extend(re.findall(r"""["'`]/(assets/[\w.-]+\.worker-[\w-]+\.js)["'`]""", script))

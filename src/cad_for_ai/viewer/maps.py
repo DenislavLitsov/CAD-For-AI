@@ -48,6 +48,19 @@ def inspect_map(model: Model, args: dict, work: Path) -> dict:
             raise ValueError("Choose a positive wall limit in mm and a listed sample density.")
         operation = "measure.thickness"
         options = {"limit_mm": limit, "samples": n, "sample_file": True, "method": "ray"}
+    elif mode == "draft":
+        pull = args.get("pull")
+        threshold = args.get("min_draft_deg")
+        if (
+            bed is not None
+            or keys != {"pull", "min_draft_deg"}
+            or pull not in ("+x", "-x", "+y", "-y", "+z", "-z")
+            or type(threshold) not in (int, float)
+            or not 0 < threshold <= 90
+        ):
+            raise ValueError("Choose a single solid, an axis and a draft requirement above 0 and up to 90 degrees.")
+        operation = "measure.draft"
+        options = {"pull": pull, "min_draft_deg": threshold}
     elif mode == "overhang":
         angle = args.get("overhang_deg")
         nozzle = args.get("nozzle_mm")
@@ -70,7 +83,7 @@ def inspect_map(model: Model, args: dict, work: Path) -> dict:
             (target / (pid + ".json")).write_text(json.dumps(preset), encoding="utf-8")
         options = {"printer": "printer:" + printer, "overhang_deg": angle, "overhang_file": True}
     else:
-        raise ValueError("Choose wall thickness or FDM overhangs.")
+        raise ValueError("Choose wall thickness, draft angles or FDM overhangs.")
 
     with use_registry(Registry(packages=("cad_for_ai.ops." + operation,), plugins=False, cache_dir=work)):
         answer = call(operation, model=model, cache=False, workspace=work, **options)
@@ -80,6 +93,18 @@ def inspect_map(model: Model, args: dict, work: Path) -> dict:
         data = {k: result.data[k] for k in ("min_mm", "median_mm", "max_mm", "thin_area_mm2")}
         data.update(sampled=len(samples), below=int((samples[:, 3] < limit).sum()), points=samples[:, :4].tolist())
         data["at_mm"] = samples[int(samples[:, 3].argmin()), :3].tolist()
+    elif mode == "draft":
+        rows = result.data["faces"]["rows"]
+        if not rows or result.data["min_draft_deg"] is None:
+            raise ValueError("No measurable faces were found on this model.")
+        if len(rows) > 4096:
+            raise CadError(
+                "E_TOO_LARGE",
+                "The draft map exceeds 4,096 faces.",
+                "Use measure.draft directly for the complete table.",
+            )
+        data = {key: result.data[key] for key in ("min_draft_deg", "area_below_mm2", "negative_area_mm2")}
+        data["faces"] = [list(row) for row in rows]
     else:
         triangles = result.raw["overhang"]
         if len(triangles) > 130000:

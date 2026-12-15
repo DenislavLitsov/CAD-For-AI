@@ -296,6 +296,10 @@ def test_display_selection_notes_and_pose_contract(local, ws):
     assert overlay["result"] == report.id and overlay["model"] == "sample@v1"
     mapped = get("surface-map", {**src, "expected": h.hash, "mode": "thickness", "limit_mm": 1.0, "samples": 2000})
     assert mapped["hash"] == h.hash and mapped["data"]["sampled"] > 0
+    draft = get("surface-map", {**src, "expected": h.hash, "mode": "draft", "pull": "-z", "min_draft_deg": 2})
+    assert draft["data"]["area_below_mm2"] == pytest.approx(400)
+    assert draft["data"]["negative_area_mm2"] == pytest.approx(100)
+    assert len(draft["data"]["faces"]) == 6
     selected = {"base_rev": 0, **current, "items": [{"kind": "face", "ref": "cube.top", "at_mm": [0, 0, 10]}]}
     assert get("selection", selected, method="put")["verified"]
     assert get("selection", selected, method="put", status=409)

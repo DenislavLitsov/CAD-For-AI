@@ -198,6 +198,10 @@ async function call(path: string, init: RequestInit = {}) {
     headers,
     mode: "same-origin",
     redirect: "error",
+    // A no-referrer policy can turn the Origin of a same-origin POST into
+    // "null". Keep the strict local origin check and never send a page path,
+    // query or launch code. External requests and redirects remain forbidden.
+    referrerPolicy: init.method && init.method !== "GET" ? "origin" : "no-referrer",
     cache: "no-store",
   });
   if (!response.ok) {

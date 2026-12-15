@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, writeSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
-import { start, projectArgs, projects as recentProjects, restartDelay, type Target } from "./engine";
+import { start, environment, projectArgs, projects as recentProjects, restartDelay, type Target } from "./engine";
+import { slicerAction, slicerDetails } from "./slicers";
 import { failed, guardSession, guardWindow, starting } from "./security";
 import { checkEngine, expectedName, guidance, pair, selected } from "./setup";
 import { diagnostic, EngineError } from "./diagnostics";
@@ -366,6 +367,11 @@ async function homeAction(action: string, value: string) {
   const data = app.getPath("userData");
   const managed = existsSync(managedPaths(data).receipt);
   const override = process.env.CADFORAI_COMMAND !== undefined;
+  if(action==="slicers") return slicerDetails(data,environment());
+  if(action==="choose-slicer"||action==="forget-slicer"){
+    if(installing||checking||pairing)throw new EngineError("E_SETUP_BUSY");
+    return slicerAction(data,environment(),current,value,action==="forget-slicer");
+  }
   if (connectionActions.has(action)) {
     if (installing || pairing || checking) throw new EngineError("E_SETUP_BUSY");
     return connectAction(action, value, data, current);
