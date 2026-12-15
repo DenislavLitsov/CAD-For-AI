@@ -105,24 +105,31 @@ def file_list(root: Path, only: Path | None = None) -> list[dict]:
 
 
 class Project:
-    def __init__(self, path: Path, *, app: str = "browser"):
+    def __init__(self, path: Path | None, *, app: str = "browser"):
+        self.home = path is None
+        if path is None:
+            self.scratch = tempfile.TemporaryDirectory(prefix="cadforai-home-")
+            path = Path(self.scratch.name)
         path = path.resolve(strict=True)
         self.file = None if path.is_dir() else path
         root = path if self.file is None else path.parent
         if self.file and (not _present(path) or path.suffix.lower() not in FORMATS):
             raise ValueError("Choose a local CAD project or a supported model file.")
-        if self.file is None and (
-            _unsuitable(root, implicit=True) or (root / ".cadforai").resolve() != root / ".cadforai"
+        if (
+            not self.home
+            and self.file is None
+            and (_unsuitable(root, implicit=True) or (root / ".cadforai").resolve() != root / ".cadforai")
         ):
             raise ValueError("Choose a project directory with its own local workspace.")
-        self.scratch = tempfile.TemporaryDirectory(prefix="cadforai-view-")
+        if not self.home:
+            self.scratch = tempfile.TemporaryDirectory(prefix="cadforai-view-")
         self.temp = Path(self.scratch.name)
         self.ws = Workspace(root if not self.file else self.temp)
         self.root = root
         self.app = app
         self.identity = _stamp(root)[:1]
         self.missing = False
-        self.read_only = bool(self.file) or not os.access(root, os.W_OK)
+        self.read_only = self.home or bool(self.file) or not os.access(root, os.W_OK)
         self.sse_clients = 0
         self.bulk = Worker(self.temp)
         self.quick = Worker(self.temp)
@@ -131,7 +138,7 @@ class Project:
         self.seq = 0
         self.events: deque[tuple[int, dict]] = deque(maxlen=_MAX_EVENTS)
         self.results: deque[dict] = deque(maxlen=150)
-        self.files = file_list(root, self.file)
+        self.files = [] if self.home else file_list(root, self.file)
         self.uploads: dict[str, Path] = {}
         self.blobs: dict[str, Path] = {}
         self.cache: dict[tuple, dict] = {}
@@ -157,7 +164,7 @@ class Project:
         return True
 
     def ai_state(self) -> dict:
-        if self.file or self.missing:
+        if self.home or self.file or self.missing:
             return {"active": False, "sessions": [], "busy": []}
         holder = link.viewer_active()
         clients = []
@@ -205,7 +212,7 @@ class Project:
             self.condition.notify_all()
         self.bulk.close()
         self.quick.close()
-        if not self.file:
+        if not self.file and not self.home:
             from cad_for_ai.lib.viewer import presence
 
             presence.remove(self.inst)
@@ -231,6 +238,8 @@ class Project:
     def watch(self):
         from cad_for_ai.lib.viewer import presence
 
+        if self.home:
+            return
         # Server initialization already published the first owner record. A simultaneous
         # second write can race a caller immediately requesting a second browser link.
         heartbeat = time.monotonic() + 10
@@ -275,7 +284,7 @@ class Project:
     def publish(self):
         from cad_for_ai.lib.viewer import presence
 
-        if not self.file and not self.missing:
+        if not self.home and not self.file and not self.missing:
             presence.publish(self.ws, inst=self.inst, port=self.port, sse_clients=self.sse_clients, mint=self.mint)
 
     def history(self, name: str) -> list:
@@ -297,11 +306,12 @@ class Project:
                 models.append({"name": name, "kind": versions[-1]["kind"], "versions": versions})
         return {
             "inst": self.inst,
+            "home": self.home,
             "seq": seq,
             "engine": {"version": __version__, "protocol": 1, "pid": os.getpid()},
             "folder": {
-                "root": self.root.as_posix(),
-                "name": self.root.name,
+                "root": "" if self.home else self.root.as_posix(),
+                "name": "Home" if self.home else self.root.name,
                 "writable": not self.read_only and not self.missing,
                 "file": self.file.name if self.file else None,
             },

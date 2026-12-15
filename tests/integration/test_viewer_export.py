@@ -59,7 +59,7 @@ class Viewer:
             response = conn.getresponse()
             raw = response.read()
             assert response.status == status, (route, response.status, raw[:400])
-            if status == 200 and path.endswith(".glb"):
+            if status == 200 and response.headers.get_content_type() == "model/gltf-binary":
                 return raw
             data = json.loads(raw)
             if status != 200:
@@ -161,6 +161,13 @@ def test_new_project_and_sample_startup(ws, tmp_path):
     assert Path(start("--new", "Desk hook")["project"]) == parent / "Desk hook"
     assert [p.name for p in (parent / "Desk hook").iterdir()] == ["cadforai.json"]
     assert json.loads((parent / "Desk hook" / "cadforai.json").read_bytes()) == {"cadforai": 1}
+    recent = start("--recent")
+    assert recent["projectsDir"] == parent.as_posix()
+    assert len(recent["items"]) == 1 and "thumbnail" not in recent["items"][0]
+    opening = start("--open-recent", recent["items"][0]["id"])
+    assert Path(opening["project"]) == parent / "Desk hook"
+    assert start("--home")["home"] is True
+    assert start("--open-recent", "invalid", expected=2)["error"]["code"] == "E_PARAM_RANGE"
     assert start("--new", "Desk hook", expected=2)["error"]["code"] == "E_PARAM_RANGE"
     sample = start("--sample")
     assert Path(sample["project"]) == parent / "Gearbox"
@@ -309,7 +316,12 @@ def test_import_requires_matching_preview_and_a_new_name(ws, tmp_path):
 
 @pytest.mark.parametrize(
     ("extension", "model", "kind"),
-    [("stl", "fixture:box", "mesh"), pytest.param("step", "fixture:box:kernel=brep", "brep", marks=pytest.mark.brep)],
+    [
+        ("stl", "fixture:box", "mesh"),
+        ("obj", "fixture:box", "mesh"),
+        ("glb", "fixture:box", "mesh"),
+        pytest.param("step", "fixture:box:kernel=brep", "brep", marks=pytest.mark.brep),
+    ],
 )
 def test_local_file_and_temporary_upload(ws, tmp_path, extension, model, kind):
     target = ws.root / ("part with space." + extension)
@@ -326,6 +338,22 @@ def test_local_file_and_temporary_upload(ws, tmp_path, extension, model, kind):
         assert token["name"] not in {f["path"] for f in api.request("state")["files"]}
         assert api.request("state")["models"] == []
     assert set(ws.root.iterdir()) == before and target.read_bytes() == binary
+
+
+def test_standalone_resources_are_not_loaded(tmp_path):
+    from cad_for_ai.viewer.worker import _standalone_copy
+
+    entry = tmp_path / "example.gltf"
+    for i, uri in enumerate(("../other.bin", "https://example.org/asset", "file:///unrelated", "C:/users/asset")):
+        entry.write_text(json.dumps({"asset": {"version": "2.0"}, "buffers": [{"uri": uri}]}))
+        with pytest.raises(ValueError, match="self-contained"):
+            _standalone_copy(entry, tmp_path / f"part-{i}.gltf")
+    entry.write_text(json.dumps({"buffers": [{"uri": "data:application/octet-stream;base64,AAAA"}]}))
+    assert not _standalone_copy(entry, tmp_path / "embedded.gltf")
+    obj = tmp_path / "example.obj"
+    obj.write_bytes(b" mtllib ../other.mtl\nv 0 0 0\n")
+    assert _standalone_copy(obj, tmp_path / "part.obj")
+    assert (tmp_path / "part.obj").read_bytes() == b"v 0 0 0\n"
 
 
 def test_standalone_view_is_read_only(ws, tmp_path):

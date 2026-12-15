@@ -134,7 +134,7 @@ def _preview(folder: Path, row: dict) -> str | None:
     return None
 
 
-def recent() -> list[dict]:
+def recent(*, thumbnails: bool = True) -> list[dict]:
     """Get pinned projects first, newest first within each group. Missing paths remain removable."""
     file = _history()
     if not file.exists():
@@ -149,7 +149,7 @@ def recent() -> list[dict]:
                 "available": _checked(row) is not None,
                 "pinned": row["pinned"],
                 "time": row["time"],
-                "thumbnail": _preview(folder, row),
+                **({"thumbnail": _preview(folder, row)} if thumbnails else {}),
             }
             for row in sorted(_load(file), key=lambda r: not r["pinned"])
         ]

@@ -10,7 +10,23 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-FORMATS = {".stl", ".step", ".stp", ".brep", ".iges", ".igs", ".3mf", ".ply", ".off", ".dxf", ".xyz", ".pts"}
+FORMATS = {
+    ".stl",
+    ".step",
+    ".stp",
+    ".brep",
+    ".iges",
+    ".igs",
+    ".3mf",
+    ".ply",
+    ".off",
+    ".dxf",
+    ".xyz",
+    ".pts",
+    ".obj",
+    ".glb",
+    ".gltf",
+}
 MAX_FILE = 512 * 1024 * 1024
 
 
@@ -57,6 +73,37 @@ def _kinematics(model, job: str, args: dict) -> dict:
     }
 
 
+def _standalone_copy(path: Path, target: Path) -> bool:
+    """Keep uploaded geometry self-contained. No sibling files or network resource requests."""
+    if target.suffix == ".obj":
+        # A local material library is a separate file the user did not select.
+        skipped = False
+        with path.open("rb") as src, target.open("xb") as dest:
+            for line in src:
+                if line.lstrip().lower().startswith(b"mtllib"):
+                    skipped = True
+                    continue
+                dest.write(line)
+        return skipped
+    shutil.copyfile(path, target)
+    if target.suffix in (".gltf", ".glb"):
+        from cad_for_ai.lib.formats.meshfmt import _gltf_json
+
+        doc = _gltf_json(target)
+        if not isinstance(doc, dict):
+            raise ValueError("Invalid glTF document.")
+        pending = [doc]
+        while pending:
+            node = pending.pop()
+            if isinstance(node, dict):
+                if "uri" in node and (not isinstance(node["uri"], str) or not node["uri"].startswith("data:")):
+                    raise ValueError("Choose a self-contained glTF or GLB with embedded buffers and images.")
+                pending.extend(node.values())
+            elif isinstance(node, list):
+                pending.extend(node)
+    return False
+
+
 def _import(path: Path, scratch: Path):
     from cad_for_ai import call
 
@@ -64,10 +111,13 @@ def _import(path: Path, scratch: Path):
         raise ValueError("Choose a supported local model smaller than 512 MiB.")
     # Import just this file under a generated name. The source folder may contain user scripts or presets.
     target = scratch / ("part" + path.suffix.lower())
-    shutil.copyfile(path, target)
+    skipped_materials = _standalone_copy(path, target)
     env = call("io.read", path=str(target), workspace=scratch, cache=False)
     env.unwrap()
-    return env.model(), [w["code"] for w in env.warn]
+    warnings = [w["code"] for w in env.warn]
+    if skipped_materials:
+        warnings.append("W_VIEW_MATERIALS_SKIPPED")
+    return env.model(), warnings
 
 
 def dispatch(request: dict[str, Any]) -> dict[str, Any]:

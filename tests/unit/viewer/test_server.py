@@ -4,7 +4,7 @@ import http.client
 import json
 import threading
 import time
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 import pytest
 
@@ -12,7 +12,9 @@ from cad_for_ai.viewer.server import Server
 
 
 @pytest.fixture
-def service(ws, tmp_path):
+def service(ws, tmp_path, monkeypatch):
+    for key in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "CODEX_HOME", "COPILOT_HOME", "XDG_CONFIG_HOME"):
+        monkeypatch.setenv(key, str(tmp_path / key))
     static = tmp_path / "site"
     static.mkdir()
     (static / "index.html").write_text("<h1>Viewer</h1>", encoding="utf-8")
@@ -69,6 +71,61 @@ def test_private_session(service):
     assert request(service, "GET", "/assets/../index.html")[0] == 404
     assert request(service, "GET", "/api/v1/blob/unknown.json", secret)[0] == 404
     assert request(service, "POST", "/api/v1/notes", secret, **{"Content-Length": "2000000"})[0] == 413
+
+
+def test_home_does_not_claim_an_ai_folder(tmp_path):
+    from cad_for_ai.core import link
+    from cad_for_ai.viewer import home
+
+    parent = tmp_path / "Projects"
+    with Server(None, projects_dir=parent) as service:
+        thread = threading.Thread(target=service.serve_forever, daemon=True)
+        thread.start()
+        try:
+            _, secret = login(service)
+            status, state, _ = request(service, "GET", "/api/v1/state", secret)
+            assert status == 200 and state["home"] and state["projectsEnabled"]
+            assert state["folder"]["root"] == "" and not state["folder"]["writable"]
+            assert not state["models"] and not state["files"]
+            assert not home.recent() and not link.viewer_active() and not link.last_ai()
+            assert not link.viewers() and not parent.exists()
+            assert request(service, "POST", "/api/v1/project", secret, {"sample": True})[0] == 403
+            status, reply, _ = request(service, "POST", "/api/v1/project", secret, {"new": "Mount"})
+            assert status == 200 and link.viewer_active().workspace == parent / "Mount"
+            state = request(service, "GET", "/api/v1/state", reply["secret"])[1]
+            assert not state["home"] and state["folder"]["name"] == "Mount"
+        finally:
+            service.shutdown()
+            thread.join(3)
+
+
+def test_local_picker_shows_only_directories_and_viewable_files(service, tmp_path):
+    folder = tmp_path / "Wheel & box"
+    folder.mkdir()
+    (folder / "Drawing").mkdir()
+    (folder / ".cadforai").mkdir()
+    (folder / ".private.stl").write_bytes(b"hidden")
+    (folder / "part.stl").write_bytes(b"model data")
+    (folder / "key.txt").write_bytes(b"do not list")
+    query = "/api/v1/fs?" + urlencode({"path": str(folder)})
+    _, secret = login(service)
+    assert request(service, "GET", query)[0] == 401
+    status, data, _ = request(service, "GET", query, secret)
+    assert status == 200 and data["path"] == folder.as_posix()
+    assert data["canOpen"] and data["folders"] == [{"path": (folder / "Drawing").as_posix(), "name": "Drawing"}]
+    assert data["files"] == [{"path": (folder / "part.stl").as_posix(), "name": "part.stl", "bytes": 10}]
+    for path in ("../", "not/absolute", str(folder / "Drawing" / ".."), str(folder / "key.txt")):
+        assert request(service, "GET", "/api/v1/fs?" + urlencode({"path": path}), secret)[0] == 400
+    for path in (folder / "key.txt", folder / "Drawing"):
+        assert request(service, "POST", "/api/v1/project", secret, {"file": str(path)})[0] == 400
+    status, reply, _ = request(service, "POST", "/api/v1/project", secret, {"file": str(folder / "part.stl")})
+    assert status == 200
+    state = request(service, "GET", "/api/v1/state", reply["secret"])[1]
+    assert state["folder"]["file"] == "part.stl" and not state["folder"]["writable"]
+    assert len(state["files"]) == 1
+    data = {"copy": "part.stl", "new": "Unreviewed", "expected": "0" * 64}
+    assert request(service, "POST", "/api/v1/project", reply["secret"], data)[0] == 409
+    assert not service.projects_dir.exists()
 
 
 def test_switch_separates_windows_streams_and_project_data(service):
@@ -188,8 +245,10 @@ def test_standalone_file_and_desktop_cannot_browse_history(ws, tmp_path, file_on
             assert request(server, "GET", "/api/v1/state", secret)[1]["projectsEnabled"] is False
             assert request(server, "POST", "/api/v1/project", secret, {"new": "No"})[0] == 403
             assert request(server, "GET", "/api/v1/recent", secret)[0] == 404
+            assert request(server, "GET", "/api/v1/fs", secret)[0] == 404
             assert request(server, "PUT", "/api/v1/prefs", secret, {"theme": "dark"})[0] == 404
-            assert not server.projects_dir.exists() and not home.recent()
+            assert not server.projects_dir.exists()
+            assert [item["path"] for item in home.recent()] == ([] if file_only else [ws.root.as_posix()])
         finally:
             server.shutdown()
             thread.join(3)
@@ -207,6 +266,29 @@ def test_diagnostics_and_client_previews_are_local_and_read_only(service):
     _, body, _ = request(service, "GET", "/api/v1/diagnostics", secret)
     assert b"protocol=1" in body
     assert secret.encode() not in body and service.project.root.as_posix().encode() not in body
+
+
+def test_browser_changes_require_a_reviewed_client_and_exact_payload(service, monkeypatch):
+    from cad_for_ai.viewer import connect
+
+    calls = []
+    revision = "f" * 64
+    monkeypatch.setattr(connect, "detect", lambda: [{"id": "codex", "installed": True}])
+    monkeypatch.setattr(connect, "preview", lambda name, action: {"client": name, "revision": revision})
+    monkeypatch.setattr(connect, "reviewed", lambda *args: calls.append(args) or {"changed": True})
+    _, secret = login(service)
+    state = request(service, "GET", "/api/v1/connect", secret)[1]
+    assert state["canManage"] and state["apps"][0]["installed"]
+    path = "/api/v1/connect/codex"
+    plan = request(service, "POST", path, secret, {"action": "plan", "change": "add"})
+    assert plan[1]["revision"] == revision
+    payload = {"action": "add", "revision": revision}
+    for unsupported in ({"path": "/tmp"}, {"allow_scripts": True}, {"action": "restore"}, {"command": "custom"}):
+        assert request(service, "POST", path, secret, {**payload, **unsupported})[0] == 404
+    assert request(service, "POST", path, secret, payload, Origin="https://example.org")[0] == 403
+    assert not calls
+    assert request(service, "POST", path, secret, payload)[1]["changed"]
+    assert calls == [("codex", "add", revision)]
 
 
 def test_fresh_link_requires_a_local_owner_record(service):

@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from cad_for_ai import __version__
 from cad_for_ai.core.errors import CadError
-from cad_for_ai.viewer import home
+from cad_for_ai.viewer import folders, home
 from cad_for_ai.viewer.jobs import ViewerError
 from cad_for_ai.viewer.project import Project
 from cad_for_ai.viewer.samples import new_project
@@ -36,13 +36,16 @@ class Server(ThreadingHTTPServer):
     allow_reuse_address = False
     request_queue_size = 64
 
-    def __init__(self, path: Path, *, port=0, static: Path = STATIC, app="browser", projects_dir: Path | None = None):
+    def __init__(
+        self, path: Path | None, *, port=0, static: Path = STATIC, app="browser", projects_dir: Path | None = None
+    ):
         self.project = Project(path, app=app)
         self.projects_dir = (projects_dir or Path.home() / "CAD_For_AI").expanduser().absolute()
         # A standalone file never grants access to other workspaces. Desktop windows
         # are pinned to their native launch path and use the application File menu.
         self.projects_enabled = app == "browser" and self.project.file is None
-        self.lifecycle = threading.Lock()
+        self.lifecycle = threading.Condition()
+        self.switching = False
         self.inflight = 0
         self.closed = False
         self.static = static.resolve()
@@ -64,7 +67,7 @@ class Server(ThreadingHTTPServer):
         if not self.project.read_only:
             with contextlib.suppress(OSError, ViewerError):
                 self.project.take_folder(opening=True)
-        if self.projects_enabled:
+        if not self.project.home and not self.project.file:
             with contextlib.suppress(OSError, ValueError):
                 home.remember(self.project.root)
         self.project.publish()
@@ -78,6 +81,8 @@ class Server(ThreadingHTTPServer):
         with self.lifecycle:
             if self.closed:
                 raise ViewerError(503, "E_VIEW_CLOSED", "The viewer has closed.")
+            if self.switching:
+                raise ViewerError(409, "E_VIEW_BUSY", "A different project is opening.")
             if secret is not None:
                 self.authenticate(secret)
             current = self.project
@@ -89,6 +94,7 @@ class Server(ThreadingHTTPServer):
             if not stream:
                 with self.lifecycle:
                     self.inflight -= 1
+                    self.lifecycle.notify_all()
 
     def _stop_project(self):
         self.project.stopped.set()
@@ -101,33 +107,45 @@ class Server(ThreadingHTTPServer):
         if not self.projects_enabled:
             raise ViewerError(403, "E_VIEW_LOOK_ONLY", "Open a folder in a new viewer window.")
         with self.lifecycle:
-            if self.closed or self.inflight != 1:
-                raise ViewerError(409, "E_VIEW_BUSY", "Wait for the current request to finish and try again.")
+            # A completed model load schedules a thumbnail write. Give it a chance
+            # to finish before rotating the session, while excluding new requests.
+            if self.switching:
+                raise ViewerError(409, "E_VIEW_BUSY", "A different project is opening.")
+            self.switching = True
+            try:
+                if not self.lifecycle.wait_for(lambda: self.inflight == 1, timeout=1) or self.closed:
+                    raise ViewerError(409, "E_VIEW_BUSY", "Wait for the current request to finish and try again.")
+            finally:
+                self.switching = False
             # Prepare first, leaving the current workspace and its links intact on error.
+            preview = None
             if set(data) == {"recent"} and isinstance(data["recent"], str):
                 path = home.resolve_recent(data["recent"])
+            elif set(data) == {"copy", "new", "expected"} and all(isinstance(v, str) for v in data.values()):
+                key, preview = self.project.target({"file": data["copy"]})
+                if self.project.cache.get(key, {}).get("hash") != data["expected"]:
+                    raise ViewerError(409, "E_VIEW_STALE_REV", "The preview changed. Reopen it before copying.")
+                path = new_project(self.projects_dir, data["new"])
             elif set(data) == {"new"} and isinstance(data["new"], str):
                 path = new_project(self.projects_dir, data["new"])
             elif set(data) == {"newSample"} and data["newSample"] is True:
                 path = new_project(self.projects_dir)
             elif set(data) == {"path"} and isinstance(data["path"], str):
-                path = Path(data["path"])
-                if (
-                    not path.is_absolute()
-                    or path.drive.startswith("\\\\")
-                    or ".." in path.parts
-                    or path.resolve(strict=True) != path
-                    or not path.is_dir()
-                ):
-                    raise ValueError("Paste the absolute path of an existing local project folder.")
+                path = folders.local_path(data["path"])
+            elif set(data) == {"file"} and isinstance(data["file"], str):
+                path = folders.local_path(data["file"], file=True)
             else:
                 raise ValueError("Choose one project to open or create.")
             candidate = Project(path, app=self.app)
             try:
-                if candidate.file:
+                if bool(candidate.file) != ("file" in data):
                     raise ValueError("Choose a project folder.")
                 if data.get("newSample"):
                     candidate.save("sample", {})
+                if preview:
+                    candidate.bulk.submit(
+                        "import", root=str(candidate.root), name="part", expected=data["expected"], **preview
+                    )
                 self._stop_project()
             except BaseException:
                 candidate.close()
@@ -300,7 +318,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._api(project, method, route, query)
 
     def _api(self, project, method, route, query):
-        if route not in ("session", "alive", "bye", "recent", "prefs", "project") and not project.available():
+        can_manage = self.server.projects_enabled and not project.home and project.file is None
+        if route not in ("session", "alive", "bye", "recent", "prefs", "project", "fs") and not project.available():
             raise ViewerError(410, "E_WS_GONE", "Project moved or removed. Reopen it at the new location.")
         if self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length", [])) > 1:
             raise ViewerError(400, "E_VIEW_INPUT", "Supply one content length.")
@@ -333,13 +352,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(self.server.open_project(data))
             if route in ("pose", "motion", "props", "compare", "measure", "section"):
                 return self._json(project.inspect(route, data))
-            if route.startswith("connect/") and data == {"action": "preview"}:
+            if route.startswith("connect/"):
                 from cad_for_ai.viewer import connect
 
                 name = route.split("/", 1)[1]
                 if name not in connect.CLIENTS:
                     raise ValueError("Unknown AI client.")
-                return self._json({"client": name, "settings": connect.setup(name)})
+                if data == {"action": "preview"}:
+                    return self._json({"client": name, "settings": connect.setup(name)})
+                if can_manage and set(data) == {"action", "change"} and data["action"] == "plan":
+                    if data["change"] not in ("add", "remove"):
+                        raise ValueError("Choose add or remove.")
+                    return self._json(connect.preview(name, data["change"]))
+                if can_manage and set(data) == {"action", "revision"} and data["action"] in ("add", "remove"):
+                    return self._json(connect.reviewed(name, data["action"], data["revision"]))
             if route == "notes":
                 return self._json(project.update("notes", data))
             if route == "ai-folder":
@@ -349,6 +375,8 @@ class Handler(BaseHTTPRequestHandler):
         if method == "PUT" and route == "selection":
             return self._json(project.update("selection", data))
         if self.server.projects_enabled:
+            if route == "fs" and method == "GET":
+                return self._json(folders.listing(query.get("path", ""), self.server.projects_dir))
             if route == "recent":
                 if method == "GET":
                     return self._json(self.server.recent())
@@ -360,7 +388,14 @@ class Handler(BaseHTTPRequestHandler):
                     else:
                         raise ValueError("Choose a recent project to pin or remove.")
                     return self._json(self.server.recent())
-            if route == "thumbnail" and method == "PUT" and set(data) == {"image"} and isinstance(data["image"], str):
+            if (
+                route == "thumbnail"
+                and method == "PUT"
+                and not project.file
+                and not project.home
+                and set(data) == {"image"}
+                and isinstance(data["image"], str)
+            ):
                 home.thumbnail(project.root, data["image"])
                 return self._json({"ok": True})
             if route == "prefs" and method == "PUT":
@@ -384,7 +419,14 @@ class Handler(BaseHTTPRequestHandler):
             if route == "connect":
                 from cad_for_ai.viewer import connect
 
-                return self._json({"targets": connect.clients(), **connect.status()})
+                return self._json(
+                    {
+                        "targets": connect.clients(),
+                        **connect.status(),
+                        "canManage": can_manage,
+                        "apps": connect.detect() if can_manage else [],
+                    }
+                )
             if route == "diagnostics":
                 import platform
                 import sys
