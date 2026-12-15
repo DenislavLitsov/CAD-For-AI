@@ -28,6 +28,22 @@ def _objects(ws: Workspace) -> set[str]:
     return {p.name[:64] for p in (ws.state / "objects").glob("*/*.meta.json")}
 
 
+def test_failed_history_commit_keeps_all_published_geometry(ws: Workspace, monkeypatch: pytest.MonkeyPatch) -> None:
+    handles = [ws.save(_cube(s), "block", op="t", result=None) for s in (10, 11)]
+
+    def reject(*args, **kwargs):
+        raise OSError("history is not writable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ws, "_commit_names", reject)
+        with pytest.raises(OSError, match="history is not writable"):
+            ws.gc(keep_versions=1, grace_s=0)
+    reopened = Workspace(ws.root)
+    for handle in handles:
+        assert reopened.load(str(handle)).version_hash() == handle.hash
+    assert reopened.gc(keep_versions=1, grace_s=0)["objects_removed"] == 1
+
+
 def test_keep_versions(ws: Workspace) -> None:
     handles = [ws.save(_cube(s), "block", op="t", result=None) for s in (10, 11, 12, 13)]
     assert len(_objects(ws)) == 4

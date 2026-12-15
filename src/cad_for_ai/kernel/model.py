@@ -30,7 +30,6 @@ import math
 import os
 import re
 import sys
-import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -450,26 +449,9 @@ def check_intent(intent: Intent) -> list[str]:
 def atomic_write_bytes(path: Path, data: bytes) -> Path:
     """Write `data` to `path` through a temp file and os.replace; a Windows PermissionError (another process has
     the file open) is retried with backoff (10 ms doubling up to 1 s, 8 tries)."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-    with open(tmp, "wb") as fh:
-        fh.write(data)
-    delay = 0.01
-    for attempt in range(8):
-        try:
-            os.replace(tmp, path)
-            return path
-        except PermissionError:
-            if attempt == 7:
-                try:
-                    os.unlink(tmp)
-                except OSError:
-                    pass
-                raise
-            time.sleep(delay)
-            delay = min(delay * 2.0, 1.0)
-    return path  # pragma: no cover
+    from cad_for_ai.core.workspace import atomic_write
+
+    return atomic_write(os.fspath(path), data)
 
 
 def _read_bytes(path: Path) -> bytes:

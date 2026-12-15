@@ -26,6 +26,7 @@ import json
 import math
 import os
 import re
+import secrets
 import stat
 import sys
 import threading
@@ -180,19 +181,33 @@ def _retry(fn: Callable[..., Any], *args: Any) -> Any:
     raise AssertionError("unreachable")  # pragma: no cover
 
 
-def atomic_write(path: str | os.PathLike[str], data: bytes) -> Path:
+def atomic_write(
+    path: str | os.PathLike[str], data: bytes, *, before_replace: Callable[[], None] | None = None
+) -> Path:
     """Write `data` to `path` through a temp file and os.replace; a PermissionError (Windows: another process has
     the file open) is retried with backoff, 10 ms doubling up to 1 s, 8 tries."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_name(f".{target.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-    with open(tmp, "wb") as fh:
-        fh.write(data)
+    tmp = target.with_name(f".{target.name}.cfa-{secrets.token_hex(8)}.tmp")
+
+    def publish() -> None:
+        if before_replace is not None:
+            before_replace()
+        _replace(tmp, target)
+
+    # Never truncate or remove an existing file in case of a collision. Include write, flush and close
+    # in the cleanup scope, since any of them can be the first report of a full disk.
+    created = False
     try:
-        _retry(_replace, tmp, target)
+        with open(tmp, "xb") as stream:
+            created = True
+            if stream.write(data) != len(data):
+                raise OSError("incomplete workspace write")
+        _retry(publish)
     except BaseException:
-        with contextlib.suppress(OSError):
-            os.unlink(tmp)
+        if created:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
         raise
     return target
 
@@ -251,9 +266,17 @@ def _dumps(data: Any, *, pretty: bool = False) -> bytes:
 def _stat_key(path: Path) -> tuple[int, int, int] | None:
     try:
         st = path.stat()
-    except OSError:
+    except FileNotFoundError:
         return None
     return (st.st_size, st.st_mtime_ns, st.st_ino)
+
+
+def _directory_id(path: Path) -> tuple[int, int] | None:
+    try:
+        st = path.stat()
+    except FileNotFoundError:
+        return None
+    return st.st_dev, st.st_ino
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -632,6 +655,10 @@ class Workspace:
         self.root = Path(os.path.abspath(os.path.expanduser(os.fspath(root))))
         self.is_default = bool(is_default)  # the per-user default replaced an unsuitable directory
         self.state = self.root / STATE_DIR
+        self._root_id = _directory_id(self.root)
+        self._state_id = _directory_id(self.state)
+        self._startup_checked = False
+        self._history_seen = (self.state / "names.json").is_file()
         self._lock = _os_lock(self.state / "workspace.lock")
         self._event_tail: tuple[int, int, int] | None = None
         self._memo_guard = threading.RLock()
@@ -718,13 +745,49 @@ class Workspace:
         return self.state / "jobs" / _fs(jid)
 
     # -- creation and locking ----------------------------------------------------------------------------------
+    def _check_location(self) -> None:
+        """A disconnected project must not be silently recreated as an empty workspace at the old path."""
+        if self._state_id is not None:
+            moved = _directory_id(self.state) != self._state_id
+        else:
+            moved = self._root_id is not None and _directory_id(self.root) != self._root_id
+        if moved:
+            raise CadError(
+                "E_WS_GONE",
+                f"The project folder at {self.root.as_posix()} disappeared or was replaced",
+                "Reconnect the project drive or reopen the project at its new location.",
+            )
+
+    def _metadata_stages(self) -> Iterator[Path]:
+        """Only files written under workspace.lock. Other .tmp files may be live or belong to the user."""
+        for directory, names in (
+            (self.state, r"(?:names|workspace|baselines)"),
+            (self.state / "index", r"imports"),
+        ):
+            if directory.is_symlink() or (hasattr(directory, "is_junction") and directory.is_junction()):
+                continue
+            for path in directory.glob(".*.json.cfa-*.tmp"):
+                if re.fullmatch(rf"\.{names}\.json\.cfa-[a-f0-9]{{16}}\.tmp", path.name):
+                    yield path
+
     def ensure(self) -> Path:
         """Create local state, including a Git exclusion for generated results and inline inputs."""
+        self._check_location()
         meta = self.state / "workspace.json"
         ignore = self.state / ".gitignore"
-        if meta.is_file() and ignore.is_file():
+        if meta.is_file() and ignore.is_file() and (self._startup_checked or not any(self._metadata_stages())):
+            if self._state_id is None:
+                self._state_id = _directory_id(self.state)
+            self._startup_checked = True
             return self.state
         with self.lock():
+            if not self._startup_checked:
+                # The OS releases workspace.lock when a process dies, including during an import or save.
+                for path in self._metadata_stages():
+                    with contextlib.suppress(OSError):
+                        if stat.S_ISREG(path.lstat().st_mode):
+                            path.unlink()
+                self._startup_checked = True
             if not ignore.exists():
                 # Upgrade old workspaces without replacing their own rules, even across a concurrent init.
                 with contextlib.suppress(FileExistsError), ignore.open("xb") as stream:
@@ -811,8 +874,12 @@ class Workspace:
     @contextlib.contextmanager
     def lock(self, timeout_s: float = LOCK_TIMEOUT_S) -> Iterator[None]:
         """Hold workspace.lock (reentrant within this process)."""
+        self._check_location()
         self._lock.acquire(timeout_s)
         try:
+            if self._state_id is None:
+                self._state_id = _directory_id(self.state)
+            self._check_location()
             yield
         finally:
             self._lock.release()
@@ -832,8 +899,15 @@ class Workspace:
     # -- names.json ----------------------------------------------------------------------------------------------
     def _names(self) -> dict[str, list[dict[str, Any]]]:
         path = self.state / "names.json"
-        key = _stat_key(path)
         with self._memo_guard:
+            key = _stat_key(path)
+            if key is None and self._history_seen:
+                self._check_location()
+                raise CadError(
+                    "E_MODEL_LOAD", "Model history disappeared from .cadforai/names.json", "Restore it from a backup."
+                )
+            if key is not None:
+                self._history_seen = True
             memo = self._names_memo
             if memo is not None and memo[0] == key:
                 return memo[1]
@@ -846,6 +920,31 @@ class Workspace:
                 ) from exc
             self._names_memo = (key, data)
             return data
+
+    def _edit_names(self) -> tuple[dict[str, list[dict[str, Any]]], tuple[int, int, int] | None]:
+        """The snapshot to edit and the file identity it came from. Caller holds workspace.lock."""
+        with self._memo_guard:
+            names = self._names()
+            assert self._names_memo is not None
+            return copy.deepcopy(names), self._names_memo[0]
+
+    def _commit_names(self, names: dict[str, list[dict[str, Any]]], expected: tuple[int, int, int] | None) -> None:
+        path = self.state / "names.json"
+
+        def verify() -> None:
+            # A sync client can replace the file without observing our advisory workspace lock.
+            self._check_location()
+            if _stat_key(path) != expected:
+                raise CadError(
+                    "E_MODEL_LOAD",
+                    "Model history changed outside the workspace while saving",
+                    "Wait for syncing to finish, check the project history and retry the save.",
+                )
+
+        atomic_write(path, _dumps(names, pretty=True), before_replace=verify)
+        with self._memo_guard:
+            self._history_seen = True
+            self._names_memo = None
 
     def names(self, *, include_trashed: bool = False) -> dict[str, list[dict[str, Any]]]:
         """A copy of the active name histories. Include Trash for recovery and storage management."""
@@ -878,7 +977,7 @@ class Workspace:
         """
         _check_name(name)
         with self.lock():
-            names = copy.deepcopy(self._names())
+            names, prior_key = self._edit_names()
             entries = names.get(name)
             if not entries or _trashed(entries) == trashed:
                 return False
@@ -889,9 +988,7 @@ class Workspace:
                 latest["trashed"] = True
             else:
                 latest.pop("trashed")
-            atomic_write(self.state / "names.json", _dumps(names, pretty=True))
-            with self._memo_guard:
-                self._names_memo = None
+            self._commit_names(names, prior_key)
             self.append_event({"ev": "trash", "name": name, "v": v, "trashed": trashed})
         return True
 
@@ -1186,6 +1283,14 @@ class Workspace:
                     sink.extend(given)
             else:
                 model = _read_stl_core(p, units, sink)
+        # A sync client may have swapped the file between computing the cache key and opening the reader.
+        # The digest cache makes this a stat call for an unchanged input.
+        if file_digest(p) != digest:
+            raise CadError(
+                "E_MODEL_LOAD",
+                f"{p.name} changed during import",
+                "Wait for the file to finish syncing and import it again.",
+            )
         h = self.store_object(model)
         index.put(
             key,
@@ -1233,7 +1338,7 @@ class Workspace:
         with self.lock():
             if not self.has_object(h):  # a concurrent gc removed an old, then unnamed, copy meanwhile
                 model.save(self.object_stem(h))
-            names = copy.deepcopy(self._names())
+            names, prior_key = self._edit_names()
             entries = names.setdefault(name, [])
             _check_not_trashed(name, entries)
             if entries and entries[-1].get("hash") == h:
@@ -1254,9 +1359,7 @@ class Workspace:
                     "time": round(time.time(), 3),
                 }
             )
-            atomic_write(self.state / "names.json", _dumps(names, pretty=True))
-            with self._memo_guard:
-                self._names_memo = None
+            self._commit_names(names, prior_key)
             latest = int(entries[-2]["v"]) if len(entries) > 1 else 0
             self._model_event(name, entries, race=race is not None)
         if race is not None:
@@ -1286,7 +1389,7 @@ class Workspace:
         if not version or current[-1].get("hash") == version[-1].get("hash"):
             return f"{name}@v{int(current[-1]['v'])}" if version else ref  # the usual hit: nothing to write
         with self.lock():
-            names = copy.deepcopy(self._names())
+            names, prior_key = self._edit_names()
             entries = names.get(name) or []
             _check_not_trashed(name, entries)
             found = [e for e in entries if int(e.get("v", -1)) == wanted]
@@ -1307,9 +1410,7 @@ class Workspace:
                     "time": round(time.time(), 3),
                 }
             )
-            atomic_write(self.state / "names.json", _dumps(names, pretty=True))
-            with self._memo_guard:
-                self._names_memo = None
+            self._commit_names(names, prior_key)
             self._model_event(name, entries)
         return f"{name}@v{v}"
 
@@ -1474,7 +1575,7 @@ class Workspace:
     def gc(self, keep_versions: int = 5, *, grace_s: float = GC_GRACE_S) -> dict[str, float]:
         """Remove unreferenced objects. Roots: the newest keep_versions of active names, all of Trash, every object a kept model
         references (assembly parts by hash), results named by baselines and indexes (their models and run steps).
-        Versions whose objects were removed leave names.json; objects younger than grace_s are kept."""
+        Retire old versions from names.json before reclaiming storage. Objects younger than grace_s are kept."""
         if not isinstance(keep_versions, int) or keep_versions < 1:
             raise CadError(
                 "E_PARAM_RANGE",
@@ -1487,7 +1588,7 @@ class Workspace:
         if not objects_dir.is_dir():
             return {"objects_removed": 0, "freed_mb": 0.0, "versions_removed": 0}
         with self.lock():
-            names = copy.deepcopy(self._names())
+            names, prior_key = self._edit_names()
             keep = {
                 str(e["hash"])
                 for entries in names.values()
@@ -1498,6 +1599,7 @@ class Workspace:
             now = time.time()
             removed = 0
             freed = 0
+            candidates = {}
             for meta in objects_dir.glob("*/*.meta.json"):
                 h = meta.name[:64]
                 if h in keep or not _HASH_RE.match(h):
@@ -1507,19 +1609,13 @@ class Workspace:
                         continue
                 except OSError:
                     continue
-                for f in meta.parent.glob(h + "*"):
-                    with contextlib.suppress(OSError):
-                        size = f.stat().st_size
-                        f.unlink()
-                        freed += size
-                removed += 1
-                with self._memo_guard:
-                    self._models.pop(h, None)
+                candidates[h] = meta
             dropped = []
             for name in list(names):
                 kept = []
                 for e in names[name]:
-                    if str(e["hash"]) in keep or self.has_object(str(e["hash"])):
+                    h = str(e["hash"])
+                    if h in keep or (h not in candidates and self.has_object(h)):
                         kept.append(e)
                     else:
                         dropped.append([name, e["v"]])
@@ -1529,10 +1625,23 @@ class Workspace:
                     del names[name]
             versions_removed = len(dropped)
             if dropped:
-                atomic_write(self.state / "names.json", _dumps(names, pretty=True))
-                with self._memo_guard:
-                    self._names_memo = None
+                self._commit_names(names, prior_key)
                 self.append_event({"ev": "gc", "dropped": dropped})
+            # A failed history write must leave every published version loadable. A crash
+            # after this point can leave unreferenced blobs for the next collection.
+            for h, meta in candidates.items():
+                with contextlib.suppress(OSError):
+                    size = meta.stat().st_size
+                    meta.unlink()
+                    removed += 1
+                    freed += size
+                    for f in meta.parent.glob(h + ".*"):
+                        with contextlib.suppress(OSError):
+                            size = f.stat().st_size
+                            f.unlink()
+                            freed += size
+                    with self._memo_guard:
+                        self._models.pop(h, None)
         return {"objects_removed": removed, "freed_mb": round(freed / 1e6, 6), "versions_removed": versions_removed}
 
     def _indexed_roots(self, names: Mapping[str, list[dict[str, Any]]]) -> set[str]:
