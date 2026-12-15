@@ -1,0 +1,94 @@
+.connect-dialog.connect-client {
+  width: min(540px, calc(100vw - 24px));
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.connect-client .panel-title {
+  z-index: 1;
+}
+.connect-client .dialog-content {
+  line-height: 1.5;
+}
+.connect-client h3 {
+  font-size: 15px;
+  margin-top: 18px;
+}
+.connect-client .app-check {
+  gap: 12px;
+}
+.connect-client button {
+  min-height: 36px;
+}
+.connect-review {
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.connect-client .connect-review p {
+  margin: 8px 0 0;
+  color: var(--text-2);
+}
+.connect-client .connect-review p[role="status"] {
+  color: var(--pass-text);
+}
+.connect-client code {
+  user-select: text;
+  color: var(--text);
+  font: 12px/1.6 var(--font-mono);
+}
+.connect-path {
+  display: block;
+  margin-top: 4px;
+}
+.connect-buttons,
+.connect-policy {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.connect-policy {
+  font-size: 13px;
+  color: var(--pass-text);
+}
+.connect-policy svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.connect-client .connect-remove {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.connect-client .connect-remove:hover {
+  color: var(--fail-text);
+}
+.connect-client .dialog-content pre {
+  padding: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  border-radius: var(--r-control);
+  max-height: 200px;
+  overflow: auto;
+}
+.connect-client .dialog-content textarea {
+  width: 100%;
+  margin-bottom: 8px;
+}
+@media (max-width: 470px) {
+  .connect-client .dialog-content,
+  .connect-client .panel-title {
+    padding: 12px;
+  }
+  .connect-client .connect-review {
+    padding: 10px;
+  }
+  .connect-client .connect-buttons button {
+    flex-grow: 1;
+  }
+  .connect-client .dialog-content select {
+    font-size: 16px;
+  }
+}
