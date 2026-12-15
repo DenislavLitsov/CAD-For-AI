@@ -373,10 +373,18 @@ def sample_motion(
                 continue
             lower = (x.gap + y.gap - travel) / 2
             if x.gap == 0 or y.gap == 0:
+                # Landing exactly on one edge of a short collision window is
+                # different from sliding along a surface. If the other end is
+                # clearly separated and travel permits penetration, keep
+                # subdividing. Restart the bounded contact probes here in case
+                # the midpoint lands exactly on the opposite edge.
+                if max(x.gap, y.gap) > RESOLUTION and lower < 0:
+                    necessary = True
+                    depth = 0
+                    break
                 probe |= depth < 3
             elif lower <= 0 or (lower < required and best > required + RESOLUTION):
                 necessary = True
-                break
             elif (refine and lower < best - RESOLUTION) or lower < required <= best:
                 probe = True
         if necessary or (probe and extra):
