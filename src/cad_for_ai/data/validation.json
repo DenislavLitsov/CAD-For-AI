@@ -5021,6 +5021,14 @@
         "rel": 1e-09
       },
       "data": {
+        "area_mm2": 864,
+        "bodies": 1,
+        "size_mm": [
+          12,
+          12,
+          12
+        ],
+        "tris": 12,
         "volume_mm3": 1728
       },
       "method": "exact_mesh",
@@ -5028,8 +5036,8 @@
         "out": "minkowski1@v1"
       },
       "ok": true,
-      "op": "mesh.minkowski@1.0.0",
-      "summary": "volume_mm3 1728",
+      "op": "mesh.minkowski@1.1.0",
+      "summary": "volume_mm3 1728, area_mm2 864, size_mm (12, 12, 12)",
       "warn": [
         {
           "code": "W_NAMES_RESET",
@@ -5037,7 +5045,7 @@
         }
       ]
     },
-    "example_key": "8f4fe4196b06a25e38c45cc591e69e222bba088edb54e0a1fc5f46d234755cf6"
+    "example_key": "99d15691ba559d6987e4262cbb4812b25c25f71a0d562e481bf12ec9a42acf70"
   },
   "mesh.offset": {
     "checks": {},
@@ -5120,24 +5128,43 @@
     "example_key": "a664b95dea263eba460d8f993858fa9346b6fc50265af0bd44b09c83dc871c34"
   },
   "mesh.remesh": {
-    "checks": {},
+    "checks": {
+      "max_edge_mm": {
+        "absolute_tolerance": 1e-08,
+        "actual": 1.767766952966369,
+        "expected": 1.767766953
+      },
+      "tris": {
+        "absolute_tolerance": 0,
+        "actual": 768,
+        "expected": 768
+      },
+      "volume_delta_mm3": {
+        "absolute_tolerance": 1e-08,
+        "actual": 0.0,
+        "expected": 0
+      }
+    },
     "envelope": {
       "accuracy": {
         "rel": 1e-09
       },
       "data": {
-        "max_edge_mm": 1.873,
-        "tris": 1440
+        "area_delta_mm2": 0,
+        "max_edge_mm": 1.768,
+        "tris": 768,
+        "tris_before": 12,
+        "volume_delta_mm3": 0
       },
       "method": "exact_mesh",
       "models": {
         "out": "cube@v1"
       },
       "ok": true,
-      "op": "mesh.remesh@0.9.0",
-      "summary": "tris 1440, max_edge_mm 1.873"
+      "op": "mesh.remesh@0.10.0",
+      "summary": "tris 768, max_edge_mm 1.768, tris_before 12"
     },
-    "example_key": "4b462f531ea0e5790088d116851924de86f255f8e0f97490135f16190b8a1dda"
+    "example_key": "3fb3e577cf70727a442f4ff2b44e2b973ebcac9d205da18580f32e44d54305c7"
   },
   "mesh.repair": {
     "checks": {

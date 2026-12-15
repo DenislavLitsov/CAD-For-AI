@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `mesh.minkowski` results changed to report size, area, triangle count and remaining bodies.
+  Disconnected inputs now use a union of component sums and report progress between pairs.
+
+- `mesh.remesh` results changed to use bounded planar subdivision. The operation checks
+  the triangle budget before each pass and reports volume and surface area changes.
+
 - `fe.voxel_static` results changed to report moments, force resultants, energy and actual
   grid size. Force balance now uses the sum of nodal force magnitudes so nearly opposing
   loads do not produce a false failure. A separate moment check can reject an unbalanced couple.

@@ -4017,6 +4017,51 @@ r_mm|radii_mm spacing_mm smooth`; box `center_mm size_mm rotate_deg round_mm`; c
 spike `base_mm tip_mm width_mm thickness_mm tip_r_mm flat`; halfspace `point_mm normal` (add it only with
 `bounds_mm`, the clip box). `mirror_y=true`: each part acts on both sides of y = 0 (give pairs once).
 
+## Control refinement and verify shape
+
+`mesh.remesh` subdivides the existing surface. Equal edge divisions work well for
+regular triangles. On long walls, the operation pairs the long sides and connects
+matching subdivision points. Remaining edges above the target are bisected on both
+incident faces. This preserves the planar source, including face labels and separate
+UV or colour values on opposite sides of a seam. A denser mesh from an STL still
+follows its original flat faces.
+
+```sh
+cadforai mesh.remesh model=fixture:cube edge_mm=2 --save refined
+cadforai measure.summary model=refined@v1
+```
+
+In a new workspace the cube goes from 12 to 768 triangles. The longest edge is
+about 1.768 mm and the volume stays 1,000 mm³. Compare `area_delta_mm2` and
+`volume_delta_mm3` with the source. These deltas are signed. Use a deviation check
+if local differences matter. The operation leaves short edges and existing
+sharp features in place. It does not smooth the object or guarantee equal angles.
+
+The triangle budget is checked before each subdivision. If the requested length
+would exceed it, `E_TOO_LARGE` suggests a conservative value for uniform subdivision.
+When the input already exceeds the budget, increasing the target length cannot
+remove triangles. Consider `mesh.decimate` on a separate revision and check deviation.
+
+## Combine disconnected or concave solids
+
+The Minkowski sum uses both models' actual coordinates. Translating one operand
+translates the result. Centre the second shape at the intended reference point.
+To test two separate 10 mm cubes with a 3 mm gap, send this to `cad_call`.
+
+```json
+{
+  "op": "mesh.minkowski",
+  "params": {"a": "fixture:two_boxes:gap_mm=3", "b": "fixture:cube:size_mm=1"}
+}
+```
+
+Both resulting bodies are 11 mm cubes, with 2,662 mm³ combined volume and a 2 mm
+gap. For smaller initial gaps the grown shapes can overlap, and only the union
+contributes to the reported volume. Inspect `bodies`, `size_mm`, `area_mm2` and
+`tris` before using the result. Select new faces after `W_NAMES_RESET`. The
+operation can report progress and check cancellation between component pairs.
+Wait for any returned job ID with `cad_job` before dereferencing `models.out`.
+
 ## Limits
 
 - More than `settings.max_tris` triangles (remesh, segments, divisions, pattern n) or 120 M voxels (sculpt 150 M) is
@@ -7499,7 +7544,9 @@ The first example of each implementation runs in its own workspace. Expected val
 | [mesh.pattern](ops/mesh.pattern.md) | checked | `copies` | 3 | 3 | 0 |
 | [mesh.pattern](ops/mesh.pattern.md) | checked | `volume_mm3` | 3000.0 | 3000.0 | 1e-06 |
 | [mesh.primitive](ops/mesh.primitive.md) | checked | `volume_mm3` | 6000.0 | 6000.0 | 1e-06 |
-| [mesh.remesh](ops/mesh.remesh.md) | ran | — | — | — | — |
+| [mesh.remesh](ops/mesh.remesh.md) | checked | `max_edge_mm` | 1.767766953 | 1.767766952966369 | 1e-08 |
+| [mesh.remesh](ops/mesh.remesh.md) | checked | `tris` | 768 | 768 | 0 |
+| [mesh.remesh](ops/mesh.remesh.md) | checked | `volume_delta_mm3` | 0 | 0.0 | 1e-08 |
 | [mesh.repair](ops/mesh.repair.md) | checked | `duplicates_removed` | 0 | 0 | 0 |
 | [mesh.repair](ops/mesh.repair.md) | checked | `holes_filled` | 1 | 1 | 0 |
 | [mesh.revolve](ops/mesh.revolve.md) | checked | `volume_mm3` | 4709.288964698503 | 4709.288964698503 | 1e-06 |
@@ -18832,7 +18879,7 @@ Source document [ops/mesh.minkowski.md](https://raw.githubusercontent.com/Denisl
 
 The Minkowski sum of two meshes (every point of a plus every point of b).
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 Accepted model kinds include mesh, brep.
 Output model kind is `mesh`.
@@ -18851,12 +18898,18 @@ Output model kind is `mesh`.
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
 | `volume_mm3` | mm3 | scalar | volume of the Minkowski sum |
+| `area_mm2` | mm2 | scalar | surface area of the result |
+| `size_mm` | mm | vec3 | bounding box extents of the result |
+| `bodies` | count | scalar | connected bodies after overlaps are united |
+| `tris` | count | scalar | output triangles |
 
 ## Interpretation
 
-Exact for the tessellations given; labels are dropped (<feature>.surface, W_NAMES_RESET). Non-convex input
-is summed piece by piece (a hull per triangle, then a union): a minute or more for a few hundred triangles,
-so the op runs as a heavy job; to grow or round by a ball, mesh.offset is far faster.
+Works on the supplied tessellations. Labels reset to <feature>.surface with W_NAMES_RESET.
+Disconnected solids are combined in pairs before union. Concave inputs can be slow. For a ball,
+mesh.offset is often faster.
+
+[Diagnostics](../errors.md) include `E_TOO_LARGE`, `E_GEOM_OP_FAILED`, `W_NAMES_RESET`.
 
 ## Example 1
 
@@ -18880,6 +18933,14 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "rel": 1e-09
   },
   "data": {
+    "area_mm2": 864,
+    "bodies": 1,
+    "size_mm": [
+      12,
+      12,
+      12
+    ],
+    "tris": 12,
     "volume_mm3": 1728
   },
   "method": "exact_mesh",
@@ -18887,8 +18948,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "minkowski1@v1"
   },
   "ok": true,
-  "op": "mesh.minkowski@1.0.0",
-  "summary": "volume_mm3 1728",
+  "op": "mesh.minkowski@1.1.0",
+  "summary": "volume_mm3 1728, area_mm2 864, size_mm (12, 12, 12)",
   "warn": [
     {
       "code": "W_NAMES_RESET",
@@ -18902,10 +18963,33 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | --- | --- | --- |
 | `volume_mm3` | 1728.0 | 1e-06 |
 
+## Example 2
+
+two separated 11 mm cubes
+
+Pass this object to the MCP tool `cad_call`. For `cadforai mesh.minkowski --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "mesh.minkowski",
+  "params": {
+    "a": "fixture:two_boxes:gap_mm=3",
+    "b": "fixture:cube:size_mm=1"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `bodies` | 2 | 0 |
+| `volume_mm3` | 2662.0 | 1e-06 |
+
 ## Verification
 
 - [`tests/ops/mesh/test_minkowski.py::test_box_plus_box_is_a_box`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_minkowski.py)
 - [`tests/ops/mesh/test_minkowski.py::test_cube_plus_sphere_is_the_rounded_cube`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_minkowski.py)
+- [`tests/ops/mesh/test_minkowski.py::test_concave_sum_preserves_the_missing_corner`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_minkowski.py)
+- [`tests/ops/mesh/test_minkowski.py::test_distributed_sum_unites_overlap`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_minkowski.py)
 
 [Related operations](../capabilities.md#mesh) · [Agent guide](../agent-guide.md) · `cadforai describe mesh.minkowski --format json`
 
@@ -19209,7 +19293,7 @@ Source document [ops/mesh.remesh.md](https://raw.githubusercontent.com/DenislavL
 
 Split a mesh's edges until none is longer than edge_mm (shape, labels and channels kept).
 
-**Beta** · version 0.9.0
+**Beta** · version 0.10.0
 
 Accepted model kinds include mesh, brep.
 Output model kind is `mesh`.
@@ -19229,13 +19313,15 @@ Output model kind is `mesh`.
 | --- | --- | --- | --- |
 | `tris` | count | scalar | triangles of the result |
 | `max_edge_mm` | mm | scalar | longest edge of the result |
+| `tris_before` | count | scalar | input triangle count |
+| `volume_delta_mm3` | mm3 | scalar | signed output minus input volume |
+| `area_delta_mm2` | mm2 | scalar | signed output minus input surface area |
 
 ## Interpretation
 
-Beta: edges are only split (Manifold.refine_to_length, repeated at a shrinking length until triangle
-diagonals fit too); short edges are not merged and triangle shapes are not equalised (no edge flips or
-relaxation), so this is a refinement, not an isotropic remesh. The geometry does not move. More than
-settings.max_tris triangles (estimated first) is E_TOO_LARGE with the smallest edge_mm that fits.
+Planar subdivision preserves the input shape. Regular faces use equal divisions. Mixed scales use
+edge bisection. Short edges stay in place without relaxation. The triangle limit is checked before
+each pass. E_TOO_LARGE suggests a conservative edge_mm when uniform subdivision can fit.
 
 [Diagnostics](../errors.md) include `E_GEOM_OP_FAILED`, `E_TOO_LARGE`.
 
@@ -19261,22 +19347,33 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "rel": 1e-09
   },
   "data": {
-    "max_edge_mm": 1.873,
-    "tris": 1440
+    "area_delta_mm2": 0,
+    "max_edge_mm": 1.768,
+    "tris": 768,
+    "tris_before": 12,
+    "volume_delta_mm3": 0
   },
   "method": "exact_mesh",
   "models": {
     "out": "cube@v1"
   },
   "ok": true,
-  "op": "mesh.remesh@0.9.0",
-  "summary": "tris 1440, max_edge_mm 1.873"
+  "op": "mesh.remesh@0.10.0",
+  "summary": "tris 768, max_edge_mm 1.768, tris_before 12"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `tris` | 768 | 0 |
+| `max_edge_mm` | 1.767766953 | 1e-08 |
+| `volume_delta_mm3` | 0 | 1e-08 |
 
 ## Verification
 
 - [`tests/ops/mesh/test_remesh.py::test_edges_within_length_and_shape_kept`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_remesh.py)
+- [`tests/ops/mesh/test_remesh.py::test_budget_is_checked_before_each_split`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_remesh.py)
+- [`tests/ops/mesh/test_remesh.py::test_adaptive_channel_seams`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_remesh.py)
 
 [Related operations](../capabilities.md#mesh) · [Agent guide](../agent-guide.md) · `cadforai describe mesh.remesh --format json`
 

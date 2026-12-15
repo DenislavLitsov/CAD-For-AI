@@ -644,9 +644,16 @@ class MeshModel(Model):
         """Manifold.simplify(tol_mm): labels and property channels kept."""
         return self._derived(guards.checked(self.manifold.simplify(float(tol_mm)), op="simplify", sliver_mm3=0.0))
 
-    def refine(self, n: int) -> MeshModel:
+    def refine(self, n: int, *, linear: bool = False) -> MeshModel:
         """Split every edge into n pieces (Manifold.refine): labels and property channels kept."""
-        return self._derived(self.manifold.refine(int(n)))
+        base = self.manifold
+        if linear:
+            mm = self._mesh64()
+            if len(mm.halfedge_tangent):
+                # Refining a smooth manifold normally moves the new vertices to
+                # a curved interpolant. Refining a supplied tessellation must not.
+                base = _build(mm.vert_properties, mm.tri_verts, _face_ids(mm), mm.merge_from_vert, mm.merge_to_vert)
+        return self._derived(base.refine(int(n)))
 
     def refine_to_length(self, edge_mm: float) -> MeshModel:
         """Refine until no edge is longer than edge_mm (Manifold.refine_to_length)."""
@@ -727,7 +734,42 @@ class MeshModel(Model):
         """Minkowski sum: labels are dropped by the kernel, so the result is named "<feature>.surface" and
         W_NAMES_RESET is warned."""
         _check_word(feature, "feature")
-        return self._reset(self.manifold.minkowski_sum(other.manifold), feature, "minkowski", ctx)
+        first, second = self.body_manifolds(), other.body_manifolds()
+        count = len(first) * len(second)
+        if count <= 1 or any(body.volume() <= 0 for body in (*first, *second)):
+            # Keep oriented voids in a single solid. Convexifying the shells
+            # separately would fill enclosed cavities.
+            result = self.manifold.minkowski_sum(other.manifold)
+        else:
+            # A sum distributes over a union. Each positive component can use
+            # its own convex path. Merge in a balanced tree so working sets
+            # have logarithmically many intermediate results.
+            levels: list[manifold3d.Manifold | None] = []
+            done = 0
+            for a in first:
+                for b in second:
+                    if ctx is not None:
+                        if done % max(1, count // 50) == 0:
+                            ctx.progress(done / count, f"body pairs {done}/{count}")
+                        else:
+                            ctx.check_cancel()
+                    part = a.minkowski_sum(b)
+                    level = 0
+                    while level < len(levels) and (earlier := levels[level]) is not None:
+                        part = earlier + part
+                        levels[level] = None
+                        level += 1
+                    # Force evaluation before retaining a combined result.
+                    part.num_tri()
+                    if level == len(levels):
+                        levels.append(part)
+                    else:
+                        levels[level] = part
+                    done += 1
+            result = manifold3d.Manifold.batch_boolean([p for p in levels if p is not None], manifold3d.OpType.Add)
+        if ctx is not None:
+            ctx.check_cancel()
+        return self._reset(result, feature, "minkowski", ctx)
 
     def _reset(self, m: manifold3d.Manifold, feature: str, what: str, ctx: Ctx | None) -> MeshModel:
         m = guards.checked(m, op=f"{feature}: {what}", ctx=ctx)

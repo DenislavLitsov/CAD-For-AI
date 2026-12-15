@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "mesh.remesh",
- "version": "0.9.0",
+ "version": "0.10.0",
  "examples": [
   {
    "params": {
@@ -10,11 +10,14 @@
    },
    "envelope": {
     "ok": true,
-    "op": "mesh.remesh@0.9.0",
-    "summary": "tris 1440, max_edge_mm 1.873",
+    "op": "mesh.remesh@0.10.0",
+    "summary": "tris 768, max_edge_mm 1.768, tris_before 12",
     "data": {
-     "tris": 1440,
-     "max_edge_mm": 1.873
+     "tris": 768,
+     "max_edge_mm": 1.768,
+     "tris_before": 12,
+     "volume_delta_mm3": 0,
+     "area_delta_mm2": 0
     },
     "models": {
      "out": "cube@v1"

@@ -74,6 +74,51 @@ r_mm|radii_mm spacing_mm smooth`; box `center_mm size_mm rotate_deg round_mm`; c
 spike `base_mm tip_mm width_mm thickness_mm tip_r_mm flat`; halfspace `point_mm normal` (add it only with
 `bounds_mm`, the clip box). `mirror_y=true`: each part acts on both sides of y = 0 (give pairs once).
 
+## Control refinement and verify shape
+
+`mesh.remesh` subdivides the existing surface. Equal edge divisions work well for
+regular triangles. On long walls, the operation pairs the long sides and connects
+matching subdivision points. Remaining edges above the target are bisected on both
+incident faces. This preserves the planar source, including face labels and separate
+UV or colour values on opposite sides of a seam. A denser mesh from an STL still
+follows its original flat faces.
+
+```sh
+cadforai mesh.remesh model=fixture:cube edge_mm=2 --save refined
+cadforai measure.summary model=refined@v1
+```
+
+In a new workspace the cube goes from 12 to 768 triangles. The longest edge is
+about 1.768 mm and the volume stays 1,000 mm³. Compare `area_delta_mm2` and
+`volume_delta_mm3` with the source. These deltas are signed. Use a deviation check
+if local differences matter. The operation leaves short edges and existing
+sharp features in place. It does not smooth the object or guarantee equal angles.
+
+The triangle budget is checked before each subdivision. If the requested length
+would exceed it, `E_TOO_LARGE` suggests a conservative value for uniform subdivision.
+When the input already exceeds the budget, increasing the target length cannot
+remove triangles. Consider `mesh.decimate` on a separate revision and check deviation.
+
+## Combine disconnected or concave solids
+
+The Minkowski sum uses both models' actual coordinates. Translating one operand
+translates the result. Centre the second shape at the intended reference point.
+To test two separate 10 mm cubes with a 3 mm gap, send this to `cad_call`.
+
+```json
+{
+  "op": "mesh.minkowski",
+  "params": {"a": "fixture:two_boxes:gap_mm=3", "b": "fixture:cube:size_mm=1"}
+}
+```
+
+Both resulting bodies are 11 mm cubes, with 2,662 mm³ combined volume and a 2 mm
+gap. For smaller initial gaps the grown shapes can overlap, and only the union
+contributes to the reported volume. Inspect `bodies`, `size_mm`, `area_mm2` and
+`tris` before using the result. Select new faces after `W_NAMES_RESET`. The
+operation can report progress and check cancellation between component pairs.
+Wait for any returned job ID with `cad_job` before dereferencing `models.out`.
+
 ## Limits
 
 - More than `settings.max_tris` triangles (remesh, segments, divisions, pattern n) or 120 M voxels (sculpt 150 M) is

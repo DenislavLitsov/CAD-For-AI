@@ -4,6 +4,11 @@ from __future__ import annotations
 
 import math
 
+import manifold3d as m3d
+import numpy as np
+import pytest
+
+from cad_for_ai.kernel.mesh import MeshModel
 from cad_for_ai.testing import approx, call, fixture_model
 
 
@@ -28,3 +33,70 @@ def test_cube_plus_sphere_is_the_rounded_cube() -> None:
     assert call("mesh.minkowski", a=cube, b=ball).data["volume_mm3"] == approx(expected, rel=1e-9)
     _, exact = fixture_model("cube")
     assert exact["volume_mm3"] == 1000.0
+
+
+def _shape(solid):
+    return MeshModel.from_manifold(solid, feature="input")
+
+
+def test_concave_sum_preserves_the_missing_corner():
+    # L = A union B with sides 10 x 4 and 4 x 10, both extruded 2 mm.
+    # L + unit cube has an 11 x 11 envelope minus a 6 x 6 corner.
+    angle = _shape(m3d.Manifold.cube((10, 4, 2)) + m3d.Manifold.cube((4, 10, 2)))
+    tool = _shape(m3d.Manifold.cube((1, 1, 1)))
+    offset = (12, -8, 3)
+    for a, b in [(angle, tool), (tool, angle)]:
+        result = call("mesh.minkowski", a=a.translate(offset), b=b)
+        out = result.models["out"]
+        assert result.data["bodies"] == 1 and result.data["volume_mm3"] == pytest.approx((11**2 - 6**2) * 3)
+        assert result.data["area_mm2"] == pytest.approx(2 * (11**2 - 6**2) + 44 * 3)
+        assert result.data["size_mm"] == pytest.approx([11, 11, 3])
+        assert len(out.names.names()) == 1
+        assert out.winding(np.array([[21, 1, 4], [13, 1, 4]])).tolist() == [0, 1]
+    # L+L has two arms of width 8 and an extra 14 by 14 central box.
+    result = call("mesh.minkowski", a=angle, b=angle)
+    assert result.data["volume_mm3"] == pytest.approx((20 * 8 * 2 - 8 * 8 + 6 * 6) * 4)
+
+
+@pytest.mark.parametrize(("spacing", "count", "volume"), [(10, 10, 2160), (5, 1, 1836)])
+def test_distributed_sum_unites_overlap(spacing, count, volume):
+    base = m3d.Manifold.cube((4, 4, 4), center=True)
+    inputs = _shape(
+        m3d.Manifold.batch_boolean([base.translate((i * spacing, 0, 0)) for i in range(10)], m3d.OpType.Add)
+    )
+    tool = _shape(m3d.Manifold.cube((2, 2, 2), center=True))
+    result = call("mesh.minkowski", a=inputs, b=tool)
+    assert result.data["bodies"] == count
+    assert result.data["volume_mm3"] == pytest.approx(volume)
+    assert result.data["size_mm"] == pytest.approx([9 * spacing + 6, 6, 6])
+    assert result.data["tris"] == result.models["out"].tris()
+
+
+def test_enclosed_void_remains_inside_a_component():
+    def cube(d):
+        return m3d.Manifold.cube((d, d, d), center=True)
+
+    hollow = cube(10) - cube(6)
+    # The cavity shrinks by 2 mm while the outside grows by 2 mm.
+    for count in (1, 2):
+        body = hollow if count == 1 else hollow + hollow.translate((20, 0, 0))
+        result = call("mesh.minkowski", a=_shape(body), b=_shape(cube(2)))
+        assert result.data["volume_mm3"] == pytest.approx(count * (12**3 - 4**3))
+        assert result.models["out"].winding(np.array([[0, 0, 0], [4, 0, 0]])).tolist() == [0, 1]
+
+
+def test_both_operands_have_multiple_bodies_and_cancellation():
+    base = m3d.Manifold.cube((1, 1, 1))
+    a = _shape(base + base.translate((5, 0, 0)))
+    b = _shape(base + base.translate((0, 5, 0)))
+    result = call("mesh.minkowski", a=a, b=b)
+    assert result.data["bodies"] == 4 and result.data["volume_mm3"] == pytest.approx(32)
+
+    class Stop:
+        def progress(self, frac, note):
+            assert 0 <= frac <= 1 and "body pairs" in note
+            if frac > 0:
+                raise InterruptedError
+
+    with pytest.raises(InterruptedError):
+        a.minkowski(b, feature="cancelled", ctx=Stop())

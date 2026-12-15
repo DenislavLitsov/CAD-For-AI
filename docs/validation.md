@@ -156,7 +156,9 @@ The first example of each implementation runs in its own workspace. Expected val
 | [mesh.pattern](ops/mesh.pattern.md) | checked | `copies` | 3 | 3 | 0 |
 | [mesh.pattern](ops/mesh.pattern.md) | checked | `volume_mm3` | 3000.0 | 3000.0 | 1e-06 |
 | [mesh.primitive](ops/mesh.primitive.md) | checked | `volume_mm3` | 6000.0 | 6000.0 | 1e-06 |
-| [mesh.remesh](ops/mesh.remesh.md) | ran | — | — | — | — |
+| [mesh.remesh](ops/mesh.remesh.md) | checked | `max_edge_mm` | 1.767766953 | 1.767766952966369 | 1e-08 |
+| [mesh.remesh](ops/mesh.remesh.md) | checked | `tris` | 768 | 768 | 0 |
+| [mesh.remesh](ops/mesh.remesh.md) | checked | `volume_delta_mm3` | 0 | 0.0 | 1e-08 |
 | [mesh.repair](ops/mesh.repair.md) | checked | `duplicates_removed` | 0 | 0 | 0 |
 | [mesh.repair](ops/mesh.repair.md) | checked | `holes_filled` | 1 | 1 | 0 |
 | [mesh.revolve](ops/mesh.revolve.md) | checked | `volume_mm3` | 4709.288964698503 | 4709.288964698503 | 1e-06 |

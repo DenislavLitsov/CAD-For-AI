@@ -2,7 +2,7 @@
 
 The Minkowski sum of two meshes (every point of a plus every point of b).
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 Accepted model kinds include mesh, brep.
 Output model kind is `mesh`.
@@ -21,12 +21,18 @@ Output model kind is `mesh`.
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
 | `volume_mm3` | mm3 | scalar | volume of the Minkowski sum |
+| `area_mm2` | mm2 | scalar | surface area of the result |
+| `size_mm` | mm | vec3 | bounding box extents of the result |
+| `bodies` | count | scalar | connected bodies after overlaps are united |
+| `tris` | count | scalar | output triangles |
 
 ## Interpretation
 
-Exact for the tessellations given; labels are dropped (<feature>.surface, W_NAMES_RESET). Non-convex input
-is summed piece by piece (a hull per triangle, then a union): a minute or more for a few hundred triangles,
-so the op runs as a heavy job; to grow or round by a ball, mesh.offset is far faster.
+Works on the supplied tessellations. Labels reset to <feature>.surface with W_NAMES_RESET.
+Disconnected solids are combined in pairs before union. Concave inputs can be slow. For a ball,
+mesh.offset is often faster.
+
+[Diagnostics](../errors.md) include `E_TOO_LARGE`, `E_GEOM_OP_FAILED`, `W_NAMES_RESET`.
 
 ## Example 1
 
@@ -50,6 +56,14 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "rel": 1e-09
   },
   "data": {
+    "area_mm2": 864,
+    "bodies": 1,
+    "size_mm": [
+      12,
+      12,
+      12
+    ],
+    "tris": 12,
     "volume_mm3": 1728
   },
   "method": "exact_mesh",
@@ -57,8 +71,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "minkowski1@v1"
   },
   "ok": true,
-  "op": "mesh.minkowski@1.0.0",
-  "summary": "volume_mm3 1728",
+  "op": "mesh.minkowski@1.1.0",
+  "summary": "volume_mm3 1728, area_mm2 864, size_mm (12, 12, 12)",
   "warn": [
     {
       "code": "W_NAMES_RESET",
@@ -72,9 +86,32 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | --- | --- | --- |
 | `volume_mm3` | 1728.0 | 1e-06 |
 
+## Example 2
+
+two separated 11 mm cubes
+
+Pass this object to the MCP tool `cad_call`. For `cadforai mesh.minkowski --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "mesh.minkowski",
+  "params": {
+    "a": "fixture:two_boxes:gap_mm=3",
+    "b": "fixture:cube:size_mm=1"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `bodies` | 2 | 0 |
+| `volume_mm3` | 2662.0 | 1e-06 |
+
 ## Verification
 
 - [`tests/ops/mesh/test_minkowski.py::test_box_plus_box_is_a_box`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_minkowski.py)
 - [`tests/ops/mesh/test_minkowski.py::test_cube_plus_sphere_is_the_rounded_cube`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_minkowski.py)
+- [`tests/ops/mesh/test_minkowski.py::test_concave_sum_preserves_the_missing_corner`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_minkowski.py)
+- [`tests/ops/mesh/test_minkowski.py::test_distributed_sum_unites_overlap`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_minkowski.py)
 
 [Related operations](../capabilities.md#mesh) · [Agent guide](../agent-guide.md) · `cadforai describe mesh.minkowski --format json`
