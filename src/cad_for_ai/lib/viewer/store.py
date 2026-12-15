@@ -14,7 +14,7 @@ from typing import Any
 
 from cad_for_ai.core import link
 from cad_for_ai.core.errors import CadError, register_error
-from cad_for_ai.core.workspace import Workspace, atomic_write, read_bytes
+from cad_for_ai.core.workspace import Workspace, atomic_write, read_record
 
 register_error(
     "E_VIEW_STALE_REV", exit=3, fix="reload and retry the edit", doc="the viewer document changed concurrently"
@@ -69,7 +69,7 @@ def _read(ws: Workspace, kind: str) -> dict[str, Any]:
         info = path.lstat()
         if not stat.S_ISREG(info.st_mode) or info.st_size > _MAX_DOCUMENT:
             raise ValueError("invalid file or size")
-        result = json.loads(read_bytes(path))
+        result = read_record(path)
         if (
             not isinstance(result, dict)
             or result.get("cadforai") != 1
@@ -86,6 +86,8 @@ def _read(ws: Workspace, kind: str) -> dict[str, Any]:
             ids = [item.get("id") for item in entries]
             if any(not isinstance(n, str) or not _NOTE.fullmatch(n) for n in ids) or len(set(ids)) != len(ids):
                 raise ValueError("invalid note ids")
+            if any(not isinstance(n.get("model"), str) for n in entries):
+                raise ValueError("invalid note model")
             if type(result.get("next_no")) is not int or result["next_no"] < 1:
                 raise ValueError("invalid note numbering")
         return result
@@ -108,8 +110,11 @@ def _public(entry: dict) -> dict:
     return item
 
 
-def _public_notes(record: dict) -> dict:
-    return {**record, "notes": [_public(n) for n in record["notes"]]}
+def _public_notes(ws: Workspace, record: dict) -> dict:
+    # Keep signed records and their numbering intact for restoration. Filter
+    # only the public view, including the response to an unrelated edit.
+    archived = ws.trashed_names()
+    return {**record, "notes": [_public(n) for n in record["notes"] if n.get("model") not in archived]}
 
 
 def read_selection(ws: Workspace) -> dict:
@@ -118,8 +123,8 @@ def read_selection(ws: Workspace) -> dict:
 
 
 def read_notes(ws: Workspace) -> dict:
-    """Every saved note and its verification flag, in display number order."""
-    return _public_notes(_read(ws, "notes"))
+    """Every visible note and its verification flag, in display number order."""
+    return _public_notes(ws, _read(ws, "notes"))
 
 
 def _write(ws: Workspace, kind: str, record: dict) -> None:
@@ -182,6 +187,8 @@ def _identity(ws: Workspace, payload: Mapping[str, Any]) -> dict:
     v = payload.get("v")
     if not isinstance(name, str) or not _NAME.fullmatch(name):
         raise _bad("model", "use the name of a saved workspace model")
+    if name in ws.trashed_names():
+        raise CadError("E_VIEW_STALE_REV", "The model is in Trash.", "Restore it before picking or adding notes.")
     if v is not None and (type(v) is not int or v < 1):
         raise _bad("v", "pass a positive version number")
     handle = ws.resolve(name if v is None else f"{name}@v{v}")
@@ -302,6 +309,8 @@ def reference(item: dict) -> str | None:
 def find_note(ws: Workspace, record: dict, nid: str) -> dict:
     for note in record["notes"]:
         if note["id"] == nid:
+            if note.get("model") in ws.trashed_names():
+                raise CadError("E_REF_NOT_FOUND", "This note belongs to a model in Trash.", "Restore the model first.")
             return note
     raise CadError(
         "E_REF_NOT_FOUND",
@@ -323,7 +332,7 @@ def _check_verified(note: dict) -> None:
 def _save_notes(ws: Workspace, record: dict) -> dict:
     record["rev"] += 1
     _write(ws, "notes", record)
-    return _public_notes(record)
+    return _public_notes(ws, record)
 
 
 def update_notes(ws: Workspace, action: str, payload: Mapping[str, Any], *, base_rev: int) -> dict:
@@ -336,7 +345,10 @@ def update_notes(ws: Workspace, action: str, payload: Mapping[str, Any], *, base
         now = round(time.time(), 3)
         if action == "add":
             if len(notes) >= MAX_NOTES:
-                done = [n for n in notes if n.get("status") == "done" and link.verify(n)]
+                archived = ws.trashed_names()
+                done = [
+                    n for n in notes if n.get("status") == "done" and n.get("model") not in archived and link.verify(n)
+                ]
                 if not done:
                     raise CadError("E_TOO_LARGE", "500 pins in this workspace", "close or remove a note first")
                 notes.remove(min(done, key=lambda n: n["t_done"]))

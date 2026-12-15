@@ -66,7 +66,10 @@ class Joint:
         norm = float(np.linalg.norm(axis))
         if not norm > 0:
             raise CadError("E_PARAM_RANGE", f"joint {self.name!r}: the axis has no length", "pass a direction")
-        object.__setattr__(self, "axis", _t3(axis / norm))
+        # A saved unit axis can have norm 1 ± a rounding error. Dividing by that
+        # norm a second time changes the component bits and the revision hash.
+        unit = axis if abs(norm - 1.0) <= 4 * math.ulp(1.0) else axis / norm
+        object.__setattr__(self, "axis", _t3(unit))
         object.__setattr__(self, "origin_mm", _t3(self.origin_mm))
         if self.range is not None:
             lo, hi = (float(v) for v in self.range)
@@ -146,7 +149,15 @@ class Coupling:
     @classmethod
     def from_dict(cls, d: Mapping[str, Any]) -> Coupling:
         """Inverse of to_dict."""
-        return cls(str(d["driver"]), str(d["driven"]), float(d["ratio"]), float(d.get("offset", 0.0)))
+        # Preserve numeric literals in old content-addressed assemblies. An
+        # integer and its float equivalent have different canonical JSON.
+        ratio, offset = d["ratio"], d.get("offset", 0.0)
+        return cls(
+            str(d["driver"]),
+            str(d["driven"]),
+            ratio if type(ratio) is int else float(ratio),
+            offset if type(offset) is int else float(offset),
+        )
 
 
 @dataclass(frozen=True)

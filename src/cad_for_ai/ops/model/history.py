@@ -43,13 +43,16 @@ def history(ctx: Ctx, model: ModelRef) -> Result:
     from cad_for_ai.core.refs import parse_model_ref
 
     name = None
+    pinned = False
     if isinstance(model, str):
         parsed = parse_model_ref(model)
         if parsed.kind == "name":
             name = parsed.value
+            pinned = parsed.version not in (None, "latest")
         elif parsed.kind == "result":
             try:
                 name = ctx.workspace.resolve(model).name
+                pinned = True
             except (NotImplementedError, CadError):
                 name = None
     entries: list[dict[str, Any]] = []
@@ -57,7 +60,8 @@ def history(ctx: Ctx, model: ModelRef) -> Result:
         ctx.load(model)  # a fixture or file has no stored versions, but an unknown one is E_REF_NOT_FOUND
     else:
         try:
-            entries = list(ctx.workspace.names().get(name) or [])
+            # Pinned refs still identify the same stored history in Trash.
+            entries = list(ctx.workspace.names(include_trashed=pinned).get(name) or [])
         except NotImplementedError:
             entries = []
         if not entries and parse_model_ref(str(model)).kind == "name":

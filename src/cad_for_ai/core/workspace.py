@@ -23,6 +23,7 @@ import copy
 import difflib
 import hashlib
 import json
+import math
 import os
 import re
 import stat
@@ -61,6 +62,7 @@ __all__ = [
     "fixture_ref",
     "read_bytes",
     "read_json",
+    "read_record",
     "reads_confined",
     "sanitize_name",
     "using",
@@ -121,6 +123,46 @@ def _check_name(name: str) -> None:
         )
 
 
+def _trashed(entries: list[dict[str, Any]]) -> bool:
+    return bool(entries and entries[-1].get("trashed") is True)
+
+
+def _check_not_trashed(name: str, entries: list[dict[str, Any]]) -> None:
+    if _trashed(entries):
+        raise CadError(
+            "E_PARAM_CONFLICT",
+            f"Model {name!r} is in Trash and its name is reserved.",
+            "Restore the model in the viewer or choose a different name.",
+            param="save_as",
+        )
+
+
+def _validate_names(data: Any) -> None:
+    """Reject ambiguous histories before resolving a ref, collecting objects or publishing a snapshot."""
+    if not isinstance(data, dict):
+        raise TypeError("invalid name map")
+    for name, entries in data.items():
+        if not _NAME_RE.fullmatch(name) or not isinstance(entries, list) or not entries:
+            raise ValueError("invalid model name or empty history")
+        previous = 0
+        for row in entries:
+            if (
+                not isinstance(row, dict)
+                or type(row.get("v")) is not int
+                or row["v"] <= previous
+                or not isinstance(row.get("hash"), str)
+                or not _HASH_RE.fullmatch(row["hash"])
+                or not isinstance(row.get("kind"), str)
+                or not isinstance(row.get("op"), (str, type(None)))
+                or not isinstance(row.get("parent"), (str, type(None)))
+                or not isinstance(row.get("result"), (str, type(None)))
+                or type(row.get("time", 0)) not in (int, float)
+                or ("trashed" in row and (row["trashed"] is not True or row is not entries[-1]))
+            ):
+                raise ValueError("invalid version record")
+            previous = row["v"]
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # file helpers: atomic writes and reads retried on PermissionError
 
@@ -171,6 +213,18 @@ def read_json(path: str | os.PathLike[str], default: Any = None) -> Any:
     except FileNotFoundError:
         return default
     return json.loads(data.decode("utf-8"))
+
+
+def _finite(value: str) -> float:
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError("nonfinite number in a workspace record")
+    return number
+
+
+def read_record(path: Path) -> Any:
+    """Read a record that must round-trip through the viewer's strict JSON wire format."""
+    return json.loads(read_bytes(path), parse_float=_finite, parse_constant=_finite)
 
 
 def _json_default(value: Any) -> Any:
@@ -783,21 +837,77 @@ class Workspace:
             memo = self._names_memo
             if memo is not None and memo[0] == key:
                 return memo[1]
-            data = read_json(path, {}) if key is not None else {}
-            if not isinstance(data, dict):
-                raise CadError("E_MODEL_LOAD", ".cadforai/names.json is not an object", "restore or delete it")
+            try:
+                data = read_record(path) if key is not None else {}
+                _validate_names(data)
+            except (ValueError, TypeError, RecursionError) as exc:
+                raise CadError(
+                    "E_MODEL_LOAD", "Invalid model history in .cadforai/names.json", "Restore it from a backup."
+                ) from exc
             self._names_memo = (key, data)
             return data
 
-    def names(self) -> dict[str, list[dict[str, Any]]]:
-        """A copy of names.json: name -> versions {"v", "hash", "kind", "op", "parent", "result", "time"}."""
-        return copy.deepcopy(self._names())
+    def names(self, *, include_trashed: bool = False) -> dict[str, list[dict[str, Any]]]:
+        """A copy of the active name histories. Include Trash for recovery and storage management."""
+        names = self._names()
+        if not include_trashed:
+            names = {name: entries for name, entries in names.items() if not _trashed(entries)}
+        return copy.deepcopy(names)
+
+    def trashed_names(self) -> set[str]:
+        """Names reserved by recoverable histories."""
+        return {name for name, entries in self._names().items() if _trashed(entries)}
+
+    @contextlib.contextmanager
+    def saving_names(self, targets: list[str]) -> Iterator[None]:
+        """Check all output names together before publishing any role in a multi-model result."""
+        if len(targets) < 2:
+            yield
+            return
+        with self.lock():
+            names = self._names()
+            for name in targets:
+                _check_not_trashed(name, names.get(name, []))
+            yield
+
+    def set_trashed(self, name: str, *, v: int, expected: str, trashed: bool) -> bool:
+        """Change only the visibility of the exact reviewed history. False indicates a stale request.
+
+        The marker shares the atomic names.json commit with the complete version history. Neither trashing
+        nor restoring a name renumbers versions, removes files, or changes pinned references.
+        """
+        _check_name(name)
+        with self.lock():
+            names = copy.deepcopy(self._names())
+            entries = names.get(name)
+            if not entries or _trashed(entries) == trashed:
+                return False
+            latest = entries[-1]
+            if latest["v"] != v or latest["hash"] != expected:
+                return False
+            if trashed:
+                latest["trashed"] = True
+            else:
+                latest.pop("trashed")
+            atomic_write(self.state / "names.json", _dumps(names, pretty=True))
+            with self._memo_guard:
+                self._names_memo = None
+            self.append_event({"ev": "trash", "name": name, "v": v, "trashed": trashed})
+        return True
+
+    def named_object_hashes(self) -> set[str]:
+        """All named objects, including archived versions and their component dependencies."""
+        versions = [entry for entries in self._names().values() for entry in entries]
+        assemblies = {str(entry["hash"]) for entry in versions if entry.get("kind") == "asm"}
+        return {str(entry["hash"]) for entry in versions} | self._closure(assemblies)
 
     def models(self, name: str | None = None, kind: str | None = None) -> list[dict[str, Any]]:
         """Rows {name, v, kind, hash, op, time} of every stored version (ws.models), optionally of one name or
         kind, sorted by name and version."""
         rows = []
         for n, entries in sorted(self._names().items()):
+            if _trashed(entries):
+                continue
             if name is not None and n != name:
                 continue
             for e in entries:
@@ -879,7 +989,7 @@ class Workspace:
             if found is not None:
                 return ModelHandle(name, None, found[0], found[1], self.object_stem(found[0]))
         if not entries:
-            known = sorted(self._names())
+            known = sorted(n for n, history in self._names().items() if not _trashed(history))
             close = difflib.get_close_matches(name, known, n=3, cutoff=0.6)
             raise CadError(
                 "E_REF_NOT_FOUND",
@@ -888,6 +998,12 @@ class Workspace:
                 did_you_mean=close,
             )
         if version is None or version == "latest":
+            if _trashed(entries):
+                raise CadError(
+                    "E_REF_NOT_FOUND",
+                    f"Model {name!r} is in Trash.",
+                    "Restore the model in the viewer or use a pinned version.",
+                )
             entry = entries[-1]
         elif version.startswith("v"):
             wanted = int(version[1:])
@@ -1119,6 +1235,7 @@ class Workspace:
                 model.save(self.object_stem(h))
             names = copy.deepcopy(self._names())
             entries = names.setdefault(name, [])
+            _check_not_trashed(name, entries)
             if entries and entries[-1].get("hash") == h:
                 e = entries[-1]
                 return ModelHandle(name, int(e["v"]), h, model.kind, self.object_stem(h))
@@ -1164,12 +1281,14 @@ class Workspace:
             return ref
         name, wanted = match.group(1), int(match.group(2))
         current = self._names().get(name) or []
+        _check_not_trashed(name, current)
         version = [e for e in current if int(e.get("v", -1)) == wanted]
         if not version or current[-1].get("hash") == version[-1].get("hash"):
             return f"{name}@v{int(current[-1]['v'])}" if version else ref  # the usual hit: nothing to write
         with self.lock():
             names = copy.deepcopy(self._names())
             entries = names.get(name) or []
+            _check_not_trashed(name, entries)
             found = [e for e in entries if int(e.get("v", -1)) == wanted]
             if not found or not self.has_object(str(found[-1].get("hash", ""))):
                 return ref
@@ -1333,7 +1452,7 @@ class Workspace:
     # -- reports and gc --------------------------------------------------------------------------------------------
     def info(self) -> dict[str, Any]:
         """ws.info: root, default, models, versions, results, cache_mb, jobs_running."""
-        names = self._names()
+        names = {name: entries for name, entries in self._names().items() if not _trashed(entries)}
         results = self.state / "results"
         jobs_running = 0
         jobs = self.state / "jobs"
@@ -1353,7 +1472,7 @@ class Workspace:
         }
 
     def gc(self, keep_versions: int = 5, *, grace_s: float = GC_GRACE_S) -> dict[str, float]:
-        """Remove unreferenced objects. Roots: the newest keep_versions of every name, every object a kept model
+        """Remove unreferenced objects. Roots: the newest keep_versions of active names, all of Trash, every object a kept model
         references (assembly parts by hash), results named by baselines and indexes (their models and run steps).
         Versions whose objects were removed leave names.json; objects younger than grace_s are kept."""
         if not isinstance(keep_versions, int) or keep_versions < 1:
@@ -1369,7 +1488,11 @@ class Workspace:
             return {"objects_removed": 0, "freed_mb": 0.0, "versions_removed": 0}
         with self.lock():
             names = copy.deepcopy(self._names())
-            keep = {str(e["hash"]) for entries in names.values() for e in entries[-keep_versions:]}
+            keep = {
+                str(e["hash"])
+                for entries in names.values()
+                for e in (entries if _trashed(entries) else entries[-keep_versions:])
+            }
             keep |= self._indexed_roots(names)
             keep = self._closure(keep)
             now = time.time()

@@ -139,14 +139,14 @@ def create_sample(ws: Workspace, scratch: Path) -> dict:
 
     from cad_for_ai.testing import fixture_model
 
-    if ws.names():
+    if ws.names(include_trashed=True):
         raise ValueError("Choose an empty workspace for the example.")
     rig = _gearbox(scratch)
     first, _ = fixture_model("plate_holes", d_mm=5)
     second, _ = fixture_model("plate_holes", d_mm=6)
     bracket = fixture_model("bracket", kernel="brep")[0] if find_spec("build123d") else None
     with ws.lock():
-        if ws.names():
+        if ws.names(include_trashed=True):
             raise ValueError("A model was saved while preparing this example. Start in an empty project.")
         if bracket is not None:
             ws.save(bracket, "bracket", op="viewer.sample", result=None)

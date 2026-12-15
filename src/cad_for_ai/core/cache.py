@@ -441,7 +441,7 @@ class Cache:
                 "SELECT key, size, outputs, last_used FROM entries ORDER BY last_used ASC, created ASC"
             ).fetchall()
             total = sum(int(r[1]) for r in rows)
-            named = {str(e.get("hash")) for entries in self.workspace.names().values() for e in entries}
+            named = self.workspace.named_object_hashes()
             parsed = [(key, int(size), _outputs(text), float(used)) for key, size, text, used in rows]
             uses: Counter[str] = Counter()
             for _, _, outputs, _ in parsed:

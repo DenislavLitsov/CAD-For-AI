@@ -824,11 +824,16 @@ def _renew_names(full: dict[str, Any], ws: Workspace, rid: str) -> dict[str, Any
     if not isinstance(models, Mapping) or not models:
         return full
     renewed = {}
-    for role, ref in models.items():
-        try:
-            renewed[role] = ws.renew_name(ref, result=rid) if isinstance(ref, str) else ref
-        except (CadError, OSError):  # a locked or unreadable names.json leaves the stored ref
-            renewed[role] = ref
+    targets = [ref.split("@v")[0] for ref in models.values() if isinstance(ref, str) and "@v" in ref]
+    with ws.saving_names(targets):
+        for role, ref in models.items():
+            try:
+                renewed[role] = ws.renew_name(ref, result=rid) if isinstance(ref, str) else ref
+            except (CadError, OSError) as exc:  # a locked or unreadable names.json leaves the stored ref
+                if isinstance(exc, CadError) and exc.code == "E_PARAM_CONFLICT":
+                    # A cached write cannot reuse a reserved name that a fresh save would reject.
+                    raise
+                renewed[role] = ref
     if renewed == dict(models):
         return full
     out = dict(full)
@@ -1848,18 +1853,28 @@ def _full(run: _Run, opts: CallOptions) -> dict[str, Any]:
     spec, result, ctx = run.spec, run.result, run.ctx
     models: dict[str, str] = {}
     before = len(ctx.warnings)
-    for role, model in result.models.items():
-        if isinstance(model, str):
-            models[role] = model
-        elif role in ctx.saved:
-            run.handles[role] = ctx.saved[role]
-            models[role] = str(ctx.saved[role])
-        elif ctx._workspace is None:
-            models[role] = _save_model(ctx, model, role, None)
-        else:
-            handle = _save_handle(ctx, model, role, None)
-            run.handles[role] = handle
-            models[role] = str(handle)
+    targets = (
+        [
+            _base_name(ctx, role, model)
+            for role, model in result.models.items()
+            if not isinstance(model, str) and role not in ctx.saved
+        ]
+        if len(result.models) > 1 and ctx._workspace is not None
+        else []
+    )
+    with ctx.workspace.saving_names(targets) if targets else contextlib.nullcontext():
+        for role, model in result.models.items():
+            if isinstance(model, str):
+                models[role] = model
+            elif role in ctx.saved:
+                run.handles[role] = ctx.saved[role]
+                models[role] = str(ctx.saved[role])
+            elif ctx._workspace is None:
+                models[role] = _save_model(ctx, model, role, None)
+            else:
+                handle = _save_handle(ctx, model, role, None)
+                run.handles[role] = handle
+                models[role] = str(handle)
     if len(ctx.warnings) > before:  # W_VERSION_RACE: its marker joins the summary
         result.summary = _summary(spec, result, result.verdict, ctx.warnings)
     produced = [m for m in result.models.values() if not isinstance(m, str)]
