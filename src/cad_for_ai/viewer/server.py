@@ -238,7 +238,7 @@ class Handler(BaseHTTPRequestHandler):
         # The bootstrap URL contains a single-use code.
         pass
 
-    def _headers(self, status: int, mime: str, length: int | None = None):
+    def _headers(self, status: int, mime: str, length: int | None = None, *, report: str | None = None):
         self.send_response(status)
         self.send_header("Content-Type", mime)
         self.send_header("Cache-Control", "no-store")
@@ -246,6 +246,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy", CSP)
+        if report is not None:
+            self.send_header("X-CadForAI-Report", report)
+            self.send_header("Content-Disposition", "attachment")
         if length is not None:
             self.send_header("Content-Length", str(length))
         if self.close_connection:
@@ -351,7 +354,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(self.server.exchange(data.get("code")))
             if route == "view":
                 return self._json(project.view(data, connection=self.connection))
-            if route in ("import", "restore"):
+            if route in ("export", "slice"):
+                with project.download(route, data, connection=self.connection) as (path, report):
+                    mime = {".stl": "model/stl", ".3mf": "model/3mf", ".gcode": "application/octet-stream"}[path.suffix]
+                    metadata = json.dumps(report, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
+                    if len(metadata) > 8192:
+                        raise ValueError("Output metadata exceeds the download limit.")
+                    with path.open("rb") as stream:
+                        self._headers(200, mime, path.stat().st_size, report=metadata)
+                        return shutil.copyfileobj(stream, self.wfile)
+            if route in ("import", "restore", "trash", "untrash", "remove-part"):
                 return self._json(project.save(route, data))
             if route == "project":
                 if "sample" in data and (data["sample"] is not True or len(data) != 1):
@@ -417,6 +429,10 @@ class Handler(BaseHTTPRequestHandler):
             if route == "prefs" and method == "PUT":
                 return self._json(home.preferences(data))
         if method == "GET":
+            if route == "slicers":
+                from cad_for_ai.viewer.slicing import available_slicers
+
+                return self._json({"slicers": available_slicers()})
             if route == "explain":
                 from cad_for_ai.mcp.resources import read_doc, read_error
 

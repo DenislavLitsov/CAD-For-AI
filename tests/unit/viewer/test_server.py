@@ -53,6 +53,18 @@ def login(service):
     return code, response[1]["secret"]
 
 
+def test_invalid_activity_does_not_hide_later_events(tmp_path):
+    from cad_for_ai.viewer.project import _events
+
+    log = tmp_path / "events.jsonl"
+    valid = {"ev": "trash", "name": "foot", "v": 2, "trashed": True}
+    log.write_text(
+        "[" * 1100 + "]" * 1100 + '\n{"ev":"result","time":1e999}\n' + json.dumps(valid) + "\n",
+        encoding="utf-8",
+    )
+    assert _events(log) == (log.stat().st_size, [valid])
+
+
 def test_private_session(service):
     status, html, headers = request(service, "GET", "/")
     assert status == 200 and b"Viewer" in html
@@ -71,6 +83,55 @@ def test_private_session(service):
     assert request(service, "GET", "/assets/../index.html")[0] == 404
     assert request(service, "GET", "/api/v1/blob/unknown.json", secret)[0] == 404
     assert request(service, "POST", "/api/v1/notes", secret, **{"Content-Length": "2000000"})[0] == 413
+
+
+def test_slicing_requires_a_private_session_and_fixed_server_side_paths(service, ws, tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from cad_for_ai.testing import fixture_model
+    from cad_for_ai.viewer.slicing import available_slicers
+
+    model, _ = fixture_model("cube", size_mm=10)
+    cube = ws.save(model, "cube", op="test", result=None)
+    payload = {"model": "cube", "v": 1, "expected": cube.hash, "slicer": "orca"}
+    route = "/api/v1/slice"
+    outputs = []
+
+    def fake(job, *, output, args, **_):
+        assert job == "slice" and args == {"slicer": "orca", "expected": cube.hash}
+        path = Path(output)
+        assert path.is_relative_to(service.project.temp) and path.suffix == ".gcode"
+        outputs.append(path)
+        path.write_bytes(b";preview\n")
+        return {"slicer": "orca", "layers": 50}
+
+    monkeypatch.setattr(service.project.print_worker, "submit", fake)
+    assert request(service, "GET", "/api/v1/slicers")[0] == 401
+    assert request(service, "POST", route, payload=payload)[0] == 401
+    _, secret = login(service)
+    status, data, _ = request(service, "GET", "/api/v1/slicers", secret)
+    assert status == 200 and data == {"slicers": available_slicers()}
+    assert all(set(row) == {"id", "name", "available"} for row in data["slicers"])
+    assert request(service, "POST", route, secret, payload, Origin="https://example.org")[0] == 403
+    assert request(service, "POST", route, secret, {**payload, "expected": "0" * 64})[0] == 409
+    assert request(service, "POST", route, secret, {k: v for k, v in payload.items() if k != "slicer"})[0] == 400
+    outside = tmp_path / "outside.gcode"
+    for extra in (
+        {"slicer": "../other"},
+        {"slicer": ["orca"]},
+        {"exe": "custom"},
+        {"args": ["--load", "custom"]},
+        {"output": str(outside)},
+        {"process": "slicer:custom"},
+        {"overrides": {"post_process": "custom"}},
+    ):
+        assert request(service, "POST", route, secret, {**payload, **extra})[0] == 400
+    assert not outputs and not outside.exists()
+    status, body, headers = request(service, "POST", route, secret, payload)
+    assert status == 200 and body == b";preview\n"
+    assert headers["Content-Disposition"] == "attachment"
+    assert json.loads(headers["X-CadForAI-Report"]) == {"slicer": "orca", "layers": 50}
+    assert len(outputs) == 1
 
 
 def test_home_does_not_claim_an_ai_folder(tmp_path):
@@ -130,7 +191,16 @@ def test_local_picker_shows_only_directories_and_viewable_files(service, tmp_pat
 
 @pytest.mark.parametrize(
     ("record", "content"),
-    [("viewer/notes.json", "{"), ("names.json", '{"damaged":[{}]}'), ("viewer/selection.json", "[]")],
+    [
+        ("viewer/notes.json", "{"),
+        ("names.json", '{"damaged":[{}]}'),
+        ("names.json", '{"damaged":[]}'),
+        ("names.json", '{"test":[{"v":1,"kind":"mesh","hash":"' + "a" * 64 + '","time":1e999}]}'),
+        ("names.json", '{"test":[{"v":1,"kind":"mesh","hash":"' + "a" * 64 + '","trashed":"false"}]}'),
+        ("names.json", json.dumps({"test": [{"v": 1, "kind": "mesh", "hash": "a" * 64}] * 2})),
+        ("viewer/selection.json", "[]"),
+        ("viewer/selection.json", '{"cadforai":1,"rev":2,"items":[],"extra":NaN}'),
+    ],
 )
 def test_damaged_records_preserve_current_project_and_allow_read_only_recovery(service, tmp_path, record, content):
     from cad_for_ai.core import link
@@ -430,3 +500,41 @@ def test_workspace_live_pick(service, ws):
     )
     assert status == 200 and note["notes"][0]["verified"], note
     assert request(service, "GET", "/api/v1/state", secret)[1]["selection"]["rev"] == 1
+
+
+def test_restore_trashed_assembly_then_remove_and_restore_a_part(service, ws):
+    from cad_for_ai.testing import fixture_model
+
+    _, secret = login(service)
+    model = fixture_model("asm_hinge")[0]
+    saved = ws.save(model, "rig", op="test", result=None)
+    target = {"name": "rig", "v": 1, "expected": saved.hash}
+    part = model.joints[0].child
+    edit = {**target, "part": part}
+    for action, payload in (("trash", target), ("untrash", target), ("remove-part", edit)):
+        assert request(service, "POST", "/api/v1/" + action, payload=payload)[0] == 401
+    assert request(service, "POST", "/api/v1/trash", secret, target)[0] == 200
+    state = request(service, "GET", "/api/v1/state", secret)[1]
+    assert not state["models"]
+    assert state["trash"] == [{"name": "rig", "v": 1, "kind": "asm", "hash": saved.hash}]
+    assert request(service, "POST", "/api/v1/trash", secret, target)[0] == 409
+    assert request(service, "POST", "/api/v1/remove-part", secret, edit)[0] == 409
+    assert request(service, "POST", "/api/v1/untrash", secret, target)[0] == 200
+    assert request(service, "POST", "/api/v1/untrash", secret, target)[0] == 409
+    status, removed, _ = request(service, "POST", "/api/v1/remove-part", secret, edit)
+    assert status == 200 and removed["v"] == 2 and removed["removedJoints"] == ["hinge"], removed
+    assert part not in ws.load("rig").parts and part in ws.load("rig@v1").parts
+    assert request(service, "POST", "/api/v1/remove-part", secret, edit)[0] == 409
+    assert request(service, "POST", "/api/v1/trash", secret, target)[0] == 409
+    status, restored, _ = request(service, "POST", "/api/v1/restore", secret, {**target, "latest": 2})
+    assert status == 200 and restored["v"] == 3 and restored["hash"] == saved.hash, restored
+    assert part in ws.load("rig").parts
+    state = request(service, "GET", "/api/v1/state", secret)[1]
+    assert not state["trash"] and len(state["models"][0]["versions"]) == 3
+
+
+def test_read_only_projects_cannot_change_trash_or_parts(service):
+    _, secret = login(service)
+    service.project.read_only = True
+    for action in ("trash", "untrash", "remove-part"):
+        assert request(service, "POST", "/api/v1/" + action, secret, {"name": "rig"})[0] == 403

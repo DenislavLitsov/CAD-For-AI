@@ -127,6 +127,10 @@ def dispatch(request: dict[str, Any]) -> dict[str, Any]:
     job = request["job"]
     ws = Workspace(request["root"])
     args = request.get("args", {})
+    if job in {"trash", "untrash", "remove-part"}:
+        from cad_for_ai.viewer.removal import change
+
+        return change(ws, job, args)
     if job in {"selection", "notes"}:
         from cad_for_ai.lib.viewer import store
 
@@ -159,6 +163,23 @@ def dispatch(request: dict[str, Any]) -> dict[str, Any]:
                 raise CadError("E_VIEW_STALE_REV", "The file changed.", "Reload the model before inspecting it.")
         else:
             model = ws.load_object(request["hash"])
+        if job in ("download", "slice"):
+            from cad_for_ai.viewer.printing import export_model as export_print
+
+            output = Path(request["output"])
+            scratch = Path(temp)
+            if job == "slice":
+                from cad_for_ai.viewer.slicing import slice_stl
+
+                slicer = args.pop("slicer")
+                stl = scratch / "print.stl"
+                mesh = export_print(model, {**args, "format": "stl"}, scratch, stl)
+                report = slice_stl(stl, output, slicer)
+                warnings.extend(mesh.get("warnings", []))
+            else:
+                report = export_print(model, args, scratch, output)
+            report["warnings"] = list(dict.fromkeys([*warnings, *report.get("warnings", [])]))
+            return report
         if job in ("import", "restore"):
             from cad_for_ai.core.errors import CadError
 

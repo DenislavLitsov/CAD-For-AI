@@ -69,7 +69,10 @@ def _events(path: Path, offset: int = 0) -> tuple[int, list[dict]]:
                 continue
             try:
                 item = json.loads(line)
-            except ValueError:
+                # Imported activity logs can contain overflowed JSON numbers or
+                # deeply nested documents that cannot be sent back to a browser.
+                json.dumps(item, allow_nan=False)
+            except (ValueError, RecursionError):
                 continue
             if isinstance(item, dict) and item.get("ev") in (
                 "model",
@@ -77,6 +80,7 @@ def _events(path: Path, offset: int = 0) -> tuple[int, list[dict]]:
                 "start",
                 "end",
                 "gc",
+                "trash",
                 "notes",
                 "selection",
             ):
@@ -152,6 +156,8 @@ class Project:
         self.bulk = Worker(self.temp)
         self.quick = Worker(self.temp)
         self.annotations = Worker(self.temp)
+        self.print_worker = Worker(self.temp, timeout=600)
+        self._transfers = threading.BoundedSemaphore(2)
         self.inst = secrets.token_hex(8)
         self.last_focus = time.time()
         self.running: dict[str, tuple[float, dict]] = {}
@@ -244,6 +250,7 @@ class Project:
         self.bulk.close()
         self.quick.close()
         self.annotations.close()
+        self.print_worker.close()
         if not self.file and not self.home:
             from cad_for_ai.lib.viewer import presence
 
@@ -371,24 +378,17 @@ class Project:
                 and type(row.get("findings", 0)) is int
             ]
         models = []
+        trash = []
         selection = {"rev": 0, "active": False, "items": []}
         notes = {"rev": 0, "notes": []}
         try:
-            for name, versions in sorted(self.ws.names().items()):
-                if not _NAME.fullmatch(name) or not versions:
-                    continue
-                if not isinstance(versions, list) or any(
-                    not isinstance(row, dict)
-                    or type(row.get("v")) is not int
-                    or row["v"] < 1
-                    or not isinstance(row.get("kind"), str)
-                    or not isinstance(row.get("hash"), str)
-                    or not _HASH.fullmatch(row["hash"])
-                    or not isinstance(row.get("op"), (str, type(None)))
-                    for row in versions
-                ):
-                    raise ValueError("Invalid version record")
-                models.append({"name": name, "kind": versions[-1]["kind"], "versions": versions})
+            # One validated history read keeps Models and Trash consistent across concurrent changes.
+            for name, versions in sorted(self.ws.names(include_trashed=True).items()):
+                latest = versions[-1]
+                if latest.get("trashed"):
+                    trash.append({"name": name, "kind": latest["kind"], "v": latest["v"], "hash": latest["hash"]})
+                else:
+                    models.append({"name": name, "kind": latest["kind"], "versions": versions})
             selected = store.read_selection(self.ws)
             annotations = store.read_notes(self.ws)
             for note in annotations["notes"]:
@@ -427,6 +427,7 @@ class Project:
                 "file": self.file.name if self.file else None,
             },
             "models": models,
+            "trash": trash,
             "ai": self.ai_state(),
             "results": results,
             "selection": selection,
@@ -594,6 +595,46 @@ class Project:
             )
         return self.quick.submit(kind, connection=connection, root=str(self.ws.root), args=args, **target)
 
+    @contextlib.contextmanager
+    def download(self, kind: str, args: dict, *, connection: socket.socket | None = None):
+        """Stream a single locally prepared file. Never accept a destination from the client."""
+        source = {"file"} if "file" in args else {"model", "v"}
+        option = "slicer" if kind == "slice" else "format"
+        required = source | {"expected", option}
+        if kind not in {"slice", "export"} or not required <= args.keys() <= required | {"part", "pose"}:
+            raise ValueError("Choose one displayed model and a supported output.")
+        expected = args["expected"]
+        if not isinstance(expected, str) or not _HASH.fullmatch(expected):
+            raise ValueError("A displayed geometry hash is required.")
+        if kind == "slice" and args["slicer"] not in ("orca", "prusa"):
+            raise ValueError("Choose OrcaSlicer or PrusaSlicer.")
+        suffix = "gcode" if kind == "slice" else args["format"]
+        if kind == "export" and suffix not in ("stl", "3mf"):
+            raise ValueError("Choose STL or 3MF.")
+        key, target = self.target(args)
+        identity = target.get("hash") or (self._cached(key) or {}).get("hash")
+        if identity != expected:
+            raise ViewerError(409, "E_VIEW_STALE_REV", "The model changed. Reload it before continuing.")
+        if not self._transfers.acquire(blocking=False):
+            raise ViewerError(503, "E_VIEW_BUSY", "Already preparing two files. Try again after a download finishes.")
+        try:
+            with tempfile.TemporaryDirectory(dir=self.temp) as directory:
+                path = Path(directory) / ("output." + suffix)
+                options = {k: v for k, v in args.items() if k not in source}
+                report = self.print_worker.submit(
+                    "slice" if kind == "slice" else "download",
+                    connection=connection,
+                    root=str(self.ws.root),
+                    output=str(path),
+                    args=options,
+                    **target,
+                )
+                if not _present(path) or not 0 < path.stat().st_size <= MAX_FILE:
+                    raise ViewerError(413, "E_TOO_LARGE", "Output is empty or larger than 512 MiB.")
+                yield path, report
+        finally:
+            self._transfers.release()
+
     def save(self, kind: str, args: dict):
         if self.read_only or not self.available():
             raise ViewerError(403, "E_VIEW_LOOK_ONLY", "Open a writable project first.")
@@ -605,6 +646,8 @@ class Project:
         expected = args.get("expected")
         if not isinstance(expected, str) or not _HASH.fullmatch(expected):
             raise ValueError("A displayed geometry hash is required.")
+        if kind in {"trash", "untrash", "remove-part"}:
+            return self.bulk.submit(kind, root=str(self.root), args=args)
         if kind == "import":
             key, target = self.target({"file": args.get("file")})
             if self.cache.get(key, {}).get("hash") != expected:

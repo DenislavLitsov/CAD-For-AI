@@ -131,7 +131,7 @@ class Worker:
     def submit(self, job: str, *, connection: socket.socket | None = None, **params: Any) -> dict:
         # Abandoning a tab must never interrupt a workspace write, even if a future route
         # starts passing sockets to the shared submission path for all jobs.
-        if job not in {"export", "measure", "section", "pose", "motion", "props", "compare"}:
+        if job not in {"export", "measure", "section", "pose", "motion", "props", "compare", "download", "slice"}:
             connection = None
         with self.queue.slot(connection):
             if self.closed:
