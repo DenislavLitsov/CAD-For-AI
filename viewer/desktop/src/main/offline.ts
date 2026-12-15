@@ -6,6 +6,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -15,7 +16,7 @@ import {
 } from "node:fs";
 import { copyFile } from "node:fs/promises";
 import { devNull } from "node:os";
-import { basename, isAbsolute, join, normalize } from "node:path";
+import { basename, isAbsolute, join, normalize, parse } from "node:path";
 import { promisify } from "node:util";
 import { environment } from "./engine";
 import { EngineError } from "./diagnostics";
@@ -234,31 +235,69 @@ async function run(command: string, args: string[], work: string, timeout = 1200
   return stdout;
 }
 
-async function bootstrap(data: string, install: Installation, kit: Kit, work: string, progress: Progress, swap: Swap) {
-  const { python, folder, upgradeFrom } = install;
-  const files = paths(data);
-  const wheel = kit.wheels.find((w) => w.file === kit.launcher)!;
-  // Validate all input bytes before ever running a package. The manager rechecks its private copies too.
+async function verifyWheels(destination: string, folder: string, kit: Kit, progress: Progress) {
   try {
     const total = kit.wheels.reduce((size, item) => size + item.size, 0);
-    const disk = statfsSync(files.root);
-    if (disk.bavail * disk.bsize < 2 * 1024 ** 3 + total) throw new EngineError("E_SETUP_DISK");
+    const disk = statfsSync(destination);
+    const required = 2 * 1024 ** 3 + total;
+    if (disk.bavail * disk.bsize < required) throw new EngineError("E_SETUP_DISK");
+    const wheels = readdirSync(folder).filter((file) => file.toLowerCase().endsWith(".whl"));
+    if (wheels.length !== kit.wheels.length) throw new EngineError("E_SETUP_MANIFEST");
     let checked = 0;
     for (const item of kit.wheels) {
       const file = join(folder, item.file);
-      if (local(file).size !== item.size || (await hash(file)) !== item.sha256) throw Error();
+      if (local(file).size !== item.size || (await hash(file)) !== item.sha256.toLowerCase()) throw Error();
       checked += item.size;
       progress("Verifying package · " + Math.floor((100 * checked) / total) + "%");
     }
+    return { total, required };
   } catch (error) {
     throw error instanceof EngineError ? error : new EngineError("E_SETUP_MANIFEST");
   }
-  if (present(files.launcher)) {
-    const record = await validateLauncher(data);
-    if (record.wheel === wheel.sha256) return record;
-    if (!upgradeFrom || upgradeFrom !== record.wheel) throw new EngineError("E_SETUP_LAUNCHER_REVIEW");
-    swap.original = record;
-  } else if (upgradeFrom) throw new EngineError("E_SETUP_LAUNCHER_REVIEW");
+}
+
+// Only suggest a location for the native file chooser. Nothing on PATH, in a
+// project or in the Windows Store aliases directory is run to find Python.
+export function pythonHint(python: string, env: NodeJS.ProcessEnv = process.env) {
+  if (!win || !/^3\.1[0-4]$/.test(python)) return;
+  const name = "Python" + python.replace(".", "");
+  const candidates = [
+    env.LOCALAPPDATA && join(env.LOCALAPPDATA, "Programs", "Python", name),
+    env.LOCALAPPDATA && join(env.LOCALAPPDATA, "Python", "pythoncore-" + python + "-64"),
+    env.ProgramFiles && join(env.ProgramFiles, name),
+    env.SystemRoot && join(parse(env.SystemRoot).root, name),
+  ];
+  for (const directory of candidates) {
+    if (!directory) continue;
+    const file = join(directory, "python.exe");
+    try {
+      if (local(file).size > 0) return file;
+    } catch {
+      // Missing installation, inaccessible location or redirected path.
+    }
+  }
+}
+
+export async function inspectKit(data: string, folder: string, checksum: string, progress: Progress = () => {}) {
+  const kit = readKit(folder, checksum);
+  const files = paths(data);
+  const managed = present(files.launcher);
+  const upgrade = Boolean(await launcherReview(data, kit));
+  const { total, required } = await verifyWheels(data, folder, kit, progress);
+  return {
+    version: kit.version,
+    arch: kit.arch,
+    platform: kit.platform,
+    python: kit.python,
+    wheels: kit.wheels.length,
+    total,
+    required,
+    launcher: upgrade ? "upgrade" : managed ? "reuse" : "new",
+    hint: !managed || upgrade ? pythonHint(kit.python) : undefined,
+  };
+}
+
+async function checkPython(python: string, kit: Kit, work: string, progress: Progress) {
   progress("Checking Python " + kit.python);
   if (
     !isAbsolute(python) ||
@@ -268,18 +307,53 @@ async function bootstrap(data: string, install: Installation, kit: Kit, work: st
   )
     throw new EngineError("E_SETUP_PLATFORM");
   try {
+    if (win) local(python);
     const output = await run(
       python,
-      ["-I", "-c", "import platform,sys;print('%s.%s'%sys.version_info[:2],platform.machine().lower())"],
+      [
+        "-I",
+        "-c",
+        "import platform,sys,sysconfig,venv,ensurepip;" +
+          "cpu=sysconfig.get_platform().removeprefix('win-') if sys.platform=='win32' else platform.machine();" +
+          "print('%s.%s'%sys.version_info[:2],cpu.lower(),int(bool(sysconfig.get_config_var('Py_GIL_DISABLED'))))",
+      ],
       work,
       15000,
     );
-    const [runtime, cpu] = output.trim().split(" ");
+    const [runtime, cpu, freeThreaded] = output.trim().split(" ");
     const arch = cpu === "x86_64" || cpu === "amd64" ? "x64" : cpu === "aarch64" ? "arm64" : cpu;
-    if (runtime !== kit.python || arch !== kit.arch) throw Error();
+    const abi = "cp" + kit.python.replace(".", "") + (freeThreaded === "1" ? "t" : "");
+    if (
+      runtime !== kit.python ||
+      !["0", "1"].includes(freeThreaded) ||
+      arch !== kit.arch ||
+      kit.wheels.some(({ file }) => {
+        const tag = file.split("-").at(-2);
+        return tag && /^cp\d+t?$/.test(tag) && tag !== abi;
+      })
+    )
+      throw Error();
   } catch {
     throw new EngineError("E_SETUP_PLATFORM");
   }
+}
+
+async function bootstrap(data: string, install: Installation, kit: Kit, work: string, progress: Progress, swap: Swap) {
+  const { python, folder, upgradeFrom } = install;
+  const files = paths(data);
+  const wheel = kit.wheels.find((w) => w.file === kit.launcher)!;
+  // Always recheck the package, even after a successful read-only inspection.
+  await verifyWheels(files.root, folder, kit, progress);
+  if (present(files.launcher)) {
+    const record = await validateLauncher(data);
+    if (record.wheel === wheel.sha256) {
+      await checkPython(files.python, kit, work, progress);
+      return record;
+    }
+    if (!upgradeFrom || upgradeFrom !== record.wheel) throw new EngineError("E_SETUP_LAUNCHER_REVIEW");
+    swap.original = record;
+  } else if (upgradeFrom) throw new EngineError("E_SETUP_LAUNCHER_REVIEW");
+  await checkPython(python, kit, work, progress);
 
   progress("Preparing the stable AI launcher…");
   const copy = join(work, wheel.file);

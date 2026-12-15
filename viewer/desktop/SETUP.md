@@ -44,12 +44,19 @@ links or redirected folders. Allow at least 2 GB plus the wheel folder size on t
 
 1. Open **File → Engine Setup and Recovery** and expand **Install or upgrade from an offline package**.
    Remove any `CADFORAI_COMMAND` override and restart first.
-2. Select **Choose wheel folder**. On the first installation, also choose a trusted local Python
-   interpreter matching the kit. It needs `venv` and `ensurepip`.
-3. Paste the 64 hexadecimal characters of the manifest checksum. Choose **Review installation**.
+2. Select **Choose wheel folder**. Paste the 64 hexadecimal characters of the manifest checksum
+   supplied separately by your provider. Choose **Check requirements**. This compares the manifest
+   and wheel hashes, operating system, CPU and available space without installing anything. Check
+   the engine version and Python requirement it shows. Editing the checksum clears this result.
+3. On the first installation, use **Choose Python** to select a trusted local interpreter matching
+   the kit. Windows can suggest a conventional install location. Check the path yourself. If no
+   matching interpreter is installed, use a trusted installation of Python with `venv` and
+   `ensurepip`, or pair an existing CAD engine using **Choose engine**.
+4. Choose **Review installation**.
    Inspect the version, path, interpreter and checksum. Cancel if any details differ from the
-   reviewed package. Choose **Install and test** to proceed. Leave Projects open until setup finishes.
-4. Open a project and use **File → Check Engine**. For AI clients, configure the stable launcher
+   reviewed package. Choose **Install and test** to proceed. Setup checks the wheel files again
+   and runs the interpreter check after approval. Leave Projects open until setup finishes.
+5. Open a project and use **File → Check Engine**. For AI clients, configure the stable launcher
    shown in Engine setup with the separate arguments `serve` and `mcp`. Restart each client and
    reopen existing project windows to use the new engine. No client settings change automatically.
 

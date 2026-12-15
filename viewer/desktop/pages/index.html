@@ -33,23 +33,33 @@
         <details>
           <summary>Install or upgrade from an offline package</summary>
           <p>
-            Use a trusted package for this computer. Verify the checksum with its provider. Installing Python packages
-            runs code with your permissions.
+            Ask your provider for the checksum through a separate trusted channel. Installing Python packages runs
+            code with your permissions.
           </p>
           <div class="file">
             <button data-action="choose-kit">Choose wheel folder…</button><bdi id="kit" dir="ltr"></bdi>
-          </div>
-          <div class="file" id="interpreter">
-            <button data-action="choose-python">Choose Python…</button><bdi id="python" dir="ltr"></bdi>
           </div>
           <label for="checksum">SHA-256 of cadforai-install.json</label>
           <input
             id="checksum"
             placeholder="64 hexadecimal characters"
-            maxlength="64"
+            maxlength="128"
             spellcheck="false"
             autocomplete="off"
           />
+          <div class="file">
+            <button id="inspect" data-action="inspect-kit">Check requirements</button>
+            <small>Verify the package and disk space without running Python.</small>
+          </div>
+          <div id="requirements" role="status" aria-atomic="true" hidden>
+            <strong id="verified"></strong>
+            <p id="space"></p>
+            <p id="runtime"></p>
+            <bdi id="suggestion" dir="ltr"></bdi>
+          </div>
+          <div class="file" id="interpreter">
+            <button data-action="choose-python">Choose Python…</button><bdi id="python" dir="ltr"></bdi>
+          </div>
           <button id="install" class="primary" data-action="install">Review installation…</button>
         </details>
         <progress hidden aria-label="Installing engine"></progress>

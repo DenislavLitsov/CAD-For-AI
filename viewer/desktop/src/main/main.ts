@@ -8,7 +8,7 @@ import { failed, guardSession, guardWindow, starting } from "./security";
 import { checkEngine, expectedName, guidance, pair, selected } from "./setup";
 import { diagnostic, EngineError } from "./diagnostics";
 import { registerHome, showHome, tell } from "./home";
-import { changeEngine, launcherReview, paths as managedPaths, readKit, type Installation } from "./offline";
+import { changeEngine, inspectKit, launcherReview, paths as managedPaths, readKit, type Installation } from "./offline";
 
 app.enableSandbox();
 protocol.registerSchemesAsPrivileged([{ scheme: "cadforai", privileges: { standard: true, secure: true } }]);
@@ -39,6 +39,7 @@ let installing = false;
 let afterSetup: string | null = null;
 let kit = "";
 let python = "";
+let suggestedPython: string | undefined;
 let lastIssue: unknown;
 
 function openDeferred() {
@@ -368,15 +369,25 @@ async function homeAction(action: string, value: string) {
     open(action === "create" ? { create: value } : action === "sample" ? { sample: true } : { recent: value });
     return "Opening project in a separate window…";
   }
+  if (action === "inspect-kit") {
+    suggestedPython = undefined;
+    const result = await inspectKit(data, kit, value, (text) => tell("progress", text));
+    suggestedPython = result.hint;
+    return result;
+  }
   if (action === "choose-kit" || action === "choose-python") {
     const folder = action === "choose-kit";
     const selection = await dialog.showOpenDialog({
       title: folder ? "Choose the folder containing cadforai-install.json" : "Choose a trusted Python interpreter",
       properties: folder ? ["openDirectory"] : ["openFile"],
+      defaultPath: folder ? undefined : suggestedPython,
     });
     if (!selection.canceled) {
-      if (folder) kit = selection.filePaths[0];
-      else python = selection.filePaths[0];
+      if (folder) {
+        kit = selection.filePaths[0];
+        suggestedPython = undefined;
+      } else python = selection.filePaths[0];
+      return "selected";
     }
     return "";
   }
@@ -391,6 +402,7 @@ async function homeAction(action: string, value: string) {
     const interpreter = await dialog.showOpenDialog({
       title: "Choose a trusted Python " + info!.python + " installation for the launcher upgrade",
       properties: ["openFile"],
+      defaultPath: suggestedPython,
     });
     if (interpreter.canceled) return "";
     install.python = interpreter.filePaths[0];

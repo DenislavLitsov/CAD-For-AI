@@ -6,6 +6,7 @@ const { tmpdir } = require("node:os");
 const { join, resolve, relative } = require("node:path");
 const { _electron } = require("playwright");
 const { command, environment } = require("../out/main/engine");
+const { fixture } = require("./kit.cjs");
 
 async function launch(t, broken = false) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "cad-projects-")));
@@ -138,4 +139,38 @@ test("recovery presents safe offline choices and requires a trusted digest", { t
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   assert.ok(!existsSync(join(home, "browser", "desktop")));
   assert.ok(await page.getByRole("button", { name: "Choose engine…" }).isEnabled());
+});
+
+test("inspect the offline kit before choosing Python and invalidate stale results", { timeout: 60000 }, async (t) => {
+  const { app, page, home } = await launch(t, true);
+  const { folder, write, engine } = fixture(t);
+  const digest = write();
+  await app.evaluate(({ BrowserWindow, dialog }, path) => {
+    BrowserWindow.getAllWindows()[0].setSize(650, 530);
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+  }, folder);
+  await page.getByText("Install or upgrade from an offline package").click();
+  await page.getByText("Choose wheel folder…").click();
+  const field = page.getByLabel(/SHA-256/);
+  const inspect = page.getByRole("button", { name: "Check requirements" });
+  const result = page.locator("#requirements");
+  await field.fill(digest + "a");
+  assert.ok(await inspect.isDisabled());
+  await field.fill(" " + digest.toUpperCase() + " ");
+  await inspect.click();
+  await result.waitFor();
+  assert.match(await result.innerText(), /Verified 2 wheels for engine 0\.2\.0/);
+  assert.match(await result.innerText(), /Python 3\.14/);
+  assert.ok(await page.getByRole("button", { name: "Review installation…" }).isDisabled());
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  if (process.env.CADFORAI_SCREENSHOTS)
+    await page.screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, "setup-check.png"), fullPage: true });
+  await field.fill(digest.slice(1));
+  assert.ok(await result.isHidden());
+  await field.fill(digest);
+  writeFileSync(join(folder, engine), "x".repeat(engine.length));
+  await inspect.click();
+  await page.getByText(/E_SETUP_MANIFEST/).waitFor();
+  assert.ok(await result.isHidden());
+  assert.ok(!existsSync(join(home, "browser", "desktop")));
 });

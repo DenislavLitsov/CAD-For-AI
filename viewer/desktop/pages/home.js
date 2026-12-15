@@ -24,16 +24,45 @@ function creation(visible) {
 }
 
 function controls() {
-  const valid = state?.kit && (state?.managed || state?.python) && /^[a-f0-9]{64}$/i.test(byId("checksum").value);
+  const valid = state?.kit && /^[a-f0-9]{64}$/i.test(byId("checksum").value.trim());
+  byId("checksum").disabled = busy;
   for (const button of document.querySelectorAll("button")) {
     button.disabled =
       busy ||
       (button.hasAttribute("data-engine") && !state?.ready) ||
-      (button.id === "install" && !valid) ||
+      (button.id === "inspect" && !valid) ||
+      (button.id === "install" && !(valid && (state?.managed || state?.python))) ||
       (["sample", "new"].includes(button.id) && !state?.create) ||
       (!!state?.override && ["choose-engine", "rollback", "install"].includes(button.dataset.action)) ||
       button.classList.contains("missing");
   }
+}
+
+function showRequirements(result) {
+  const mib = (bytes) => Math.ceil(bytes / 2 ** 20).toLocaleString() + " MiB";
+  const system = { win32: "Windows", darwin: "macOS", linux: "Linux" }[result.platform] || result.platform;
+  byId("verified").textContent = "Verified " + result.wheels + " wheels for engine " + result.version;
+  byId("space").textContent =
+    system +
+    " " +
+    result.arch +
+    " · " +
+    mib(result.total) +
+    " package · " +
+    mib(result.required) +
+    " required space available";
+  const required = "Python " + result.python + " " + result.arch;
+  byId("runtime").textContent =
+    result.launcher === "reuse"
+      ? "Setup will use the existing launcher. This package requires " + required + "."
+      : (result.launcher === "upgrade"
+          ? "Review the launcher change and choose " + required + " during installation."
+          : "Choose " + required + " with venv and ensurepip.") +
+        " Setup tests the interpreter after approval." +
+        (result.hint ? " Check this suggested path before using it." : "");
+  byId("suggestion").textContent = result.hint || "";
+  byId("requirements").hidden = false;
+  byId("requirements").scrollIntoView({ block: "nearest" });
 }
 
 async function refresh(request) {
@@ -81,7 +110,7 @@ async function refresh(request) {
         ? "This engine does not support recent projects. Choose Open folder or install a newer engine."
         : "Folders you open will appear here. Single files stay out of this list.";
   controls();
-  if (!state.ready || request === "engine") panel(true);
+  if ((!state.ready && byId("engine").hidden) || request === "engine") panel(true);
   if (request === "new") creation(true);
 }
 
@@ -92,18 +121,27 @@ async function run(action, value = "") {
   byId("warning").textContent = "";
   notice("");
   const progress = byId("engine").querySelector("progress");
+  if (action === "inspect-kit" || action === "install") byId("requirements").hidden = true;
   try {
     const response = await api.run(action, value);
-    if (!response.ok) byId("warning").textContent = response.message;
-    else {
-      notice(response.value || "");
-      if (action === "choose-kit") byId("checksum").value = "";
+    if (!response.ok) {
+      byId("warning").textContent = response.message;
+      byId("warning").scrollIntoView({ block: "nearest" });
+    } else {
+      if (action === "choose-kit" && response.value === "selected") {
+        byId("checksum").value = "";
+        byId("requirements").hidden = true;
+      }
+      if (action === "inspect-kit") {
+        notice("");
+        showRequirements(response.value);
+      } else if (response.value !== "selected") notice(response.value || "");
       if (action === "create") {
         creation(false);
         byId("name").value = "";
       }
     }
-    await refresh();
+    if (action !== "inspect-kit") await refresh();
   } catch {
     byId("warning").textContent = "The desktop service could not complete this action. Reopen Projects and try again.";
   } finally {
@@ -120,9 +158,13 @@ byId("new-project").onsubmit = (event) => {
   event.preventDefault();
   void run("create", byId("name").value);
 };
-byId("checksum").oninput = controls;
+byId("checksum").oninput = () => {
+  byId("requirements").hidden = true;
+  controls();
+};
 for (const button of document.querySelectorAll("[data-action]")) {
-  button.onclick = () => run(button.dataset.action, button.id === "install" ? byId("checksum").value : "");
+  button.onclick = () =>
+    run(button.dataset.action, ["inspect", "install"].includes(button.id) ? byId("checksum").value.trim() : "");
 }
 api.listen((kind, text) => {
   if (kind === "progress") {

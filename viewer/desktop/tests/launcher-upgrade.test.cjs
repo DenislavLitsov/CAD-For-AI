@@ -61,6 +61,7 @@ function fixture(t) {
     python: join(data, "python.exe"),
     upgradeFrom: old.wheel,
   };
+  write(options.python, "test interpreter");
   const commands = [];
   const state = { fail: "" };
   execute = (command, args, settings, done) => {
@@ -69,7 +70,7 @@ function fixture(t) {
       done(null, {
         stdout: typeof value === "string" ? value : JSON.stringify(value),
       });
-    if (args.includes("-c")) return result("3.14 " + process.arch);
+    if (args.includes("-c")) return result(state.runtime || "3.14 " + process.arch + " 0");
     if (args.includes("venv")) {
       write(files.python, "interpreter");
       return result("");
@@ -92,6 +93,24 @@ function fixture(t) {
   };
   return { data, files, options, commands, old, state, pointer };
 }
+
+test("incompatible Python version, architecture or extension ABI stops before replacing the launcher", async (t) => {
+  const { data, files, options, commands, state } = fixture(t);
+  const file = "test-1.0-cp314-cp314-win_amd64.whl";
+  write(join(options.folder, file), file);
+  const kit = readKit(options.folder, options.checksum);
+  kit.wheels.push({ file, sha256: sha(file), size: file.length });
+  const raw = JSON.stringify(kit);
+  write(join(options.folder, manifest), raw);
+  options.checksum = sha(raw);
+  for (const runtime of ["3.13 " + process.arch + " 0", "3.14 other 0", "3.14 " + process.arch + " 1"]) {
+    state.runtime = runtime;
+    await assert.rejects(changeEngine(data, options), { code: "E_SETUP_PLATFORM" });
+    assert.equal(read(files.command), "old");
+    assert.equal(read(join(data, "engine.json")), "previous pairing");
+  }
+  assert.deepEqual(commands, Array(3).fill(options.python));
+});
 
 test("changed wheel requires the exact reviewed prior digest, then preserves stable command and backup", async (t) => {
   const { data, files, options, commands, old } = fixture(t);

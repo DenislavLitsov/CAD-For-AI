@@ -24,6 +24,7 @@ const actions = new Set([
   "recent",
   "choose-kit",
   "choose-python",
+  "inspect-kit",
   "install",
   "rollback",
   "copy-diagnostics",

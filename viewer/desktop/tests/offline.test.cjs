@@ -1,45 +1,14 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { mkdtempSync, realpathSync, writeFileSync, readFileSync, existsSync, rmSync, mkdirSync } = require("node:fs");
-const { tmpdir } = require("node:os");
+const { writeFileSync, readFileSync, existsSync, mkdirSync } = require("node:fs");
 const { join, basename } = require("node:path");
-const { createHash } = require("node:crypto");
 const { layout, options } = require("../scripts/package.cjs");
 const { projectArgs, restartDelay } = require("../out/main/engine");
 const { isViewImage, downloadFormat } = require("../out/main/security");
 const { engineFileError } = require("../out/main/diagnostics");
-const { paths, readKit, manifest, changeEngine } = require("../out/main/offline");
+const { paths, readKit, inspectKit, pythonHint, changeEngine } = require("../out/main/offline");
 
-const sha = (text) => createHash("sha256").update(text).digest("hex");
-function fixture(t) {
-  const temp = realpathSync.native(mkdtempSync(join(tmpdir(), "cad-kit-")));
-  const folder = join(temp, "wheelhouse");
-  const data = join(temp, "profile");
-  t.after(() => rmSync(temp, { recursive: true, force: true }));
-  mkdirSync(data);
-  mkdirSync(folder);
-  const launcher = "cadforai_launcher-0.1.0-py3-none-any.whl";
-  const engine = "cad_for_ai-0.2.0-py3-none-any.whl";
-  const wheels = [engine, launcher].map((file) => {
-    writeFileSync(join(folder, file), file);
-    return { file, size: file.length, sha256: sha(file) };
-  });
-  const base = {
-    cadforai: 1,
-    version: "0.2.0",
-    python: "3.14",
-    platform: process.platform,
-    arch: process.arch,
-    launcher,
-    wheels,
-  };
-  function write(extra = {}) {
-    const raw = JSON.stringify({ ...base, ...extra });
-    writeFileSync(join(folder, manifest), raw);
-    return sha(raw);
-  }
-  return { folder, data, base, write, engine };
-}
+const { fixture, sha } = require("./kit.cjs");
 
 test("installer plans use native formats and never request an automatic installation", () => {
   for (const arch of ["x64", "arm64"]) {
@@ -146,6 +115,39 @@ test("offline setup checks a trusted manifest, host and one matching launcher an
     })),
   ])
     assert.throws(() => readKit(folder, write(extra)), invalid);
+});
+
+test("read-only requirements check measures disk needs and rejects additional or changed wheels", async (t) => {
+  const { folder, write, data, base, engine } = fixture(t);
+  const checksum = write();
+  const stages = [];
+  const info = await inspectKit(data, folder, checksum, (text) => stages.push(text));
+  assert.equal(info.wheels, 2);
+  assert.equal(info.version, base.version);
+  assert.equal(info.python, base.python);
+  assert.equal(info.launcher, "new");
+  assert.equal(info.total, engine.length + base.launcher.length);
+  assert.equal(info.required, info.total + 2 * 1024 ** 3);
+  assert.match(stages.at(-1), /100%$/);
+  assert.ok(!existsSync(paths(data).root));
+  writeFileSync(join(folder, engine), "x".repeat(engine.length));
+  await assert.rejects(inspectKit(data, folder, checksum), { code: "E_SETUP_MANIFEST" });
+  writeFileSync(join(folder, engine), engine);
+  writeFileSync(join(folder, "extra.whl"), "extra");
+  await assert.rejects(inspectKit(data, folder, checksum), { code: "E_SETUP_MANIFEST" });
+  assert.ok(!existsSync(paths(data).root));
+});
+
+test("Python file chooser only suggests matching conventional local installs", (t) => {
+  const { data } = fixture(t);
+  const folder = join(data, "Programs", "Python", "Python314");
+  mkdirSync(folder, { recursive: true });
+  const interpreter = join(folder, "python.exe");
+  writeFileSync(interpreter, "does not execute");
+  assert.equal(pythonHint("3.14", { PATH: folder }), undefined);
+  assert.equal(pythonHint("3.13", { LOCALAPPDATA: data }), undefined);
+  assert.equal(pythonHint("../", { LOCALAPPDATA: data }), undefined);
+  assert.equal(pythonHint("3.14", { LOCALAPPDATA: data }), process.platform === "win32" ? interpreter : undefined);
 });
 
 test("a modified package or failed recovery never changes the pairing or bootstraps Python", async (t) => {

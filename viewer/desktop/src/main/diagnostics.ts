@@ -6,7 +6,7 @@ const fixes = {
   ],
   E_SETUP_PLATFORM: [
     "This package needs a different Python or platform",
-    "Choose the matching Python interpreter and wheelhouse for this operating system and CPU.",
+    "Check the package requirements. Choose a matching local Python installation with venv and ensurepip and the same CPU and Python build as the wheels.",
   ],
   E_SETUP_DISK: [
     "There is too little space for this installation",

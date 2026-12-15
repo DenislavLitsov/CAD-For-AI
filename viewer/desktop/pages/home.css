@@ -151,8 +151,22 @@ details {
 }
 #checksum {
   width: 100%;
-  margin: 8px 0 15px;
+  box-sizing: border-box;
+  margin: 8px 0 0;
   font-family: monospace;
+}
+#requirements {
+  margin-block: 12px;
+  border-left: 3px solid var(--brand);
+  background: var(--hover);
+  padding: 10px 14px;
+  overflow-wrap: anywhere;
+}
+#requirements p {
+  margin-top: 4px;
+}
+#suggestion {
+  font-size: 13px;
 }
 #notice:not(:empty),
 #warning:not(:empty) {
