@@ -124,6 +124,79 @@ running pip. A missing, extra or altered wheel, a different platform or an incor
 stops installation. A dry run compares the manifest with the original directory. Keep the
 same reviewed launcher wheel for successive desktop upgrades.
 
+### Assemble a private Windows release
+
+The checkout's `tools/prepare_offline.py` combines an approved engine wheel, the stable
+launcher wheel and compatible dependencies with an existing Windows ZIP and NSIS installer.
+Run it on the target Windows architecture with the target Python minor version. A development
+environment with `packaging` is required. The tool reads archives without installing software,
+fetching packages or starting a desktop executable.
+
+Build the desktop once using `npm --prefix viewer/desktop run dist:local` and
+`npm --prefix viewer/desktop run dist:installer`. Run `test:package` and `test:installer`
+in the same package before assembly. Keep each artifact's adjacent `.sha256` file. Validate
+the new engine wheel with `python tools/check_distribution.py` and the wheel path. For upgrades,
+reuse the exact reviewed launcher wheel. A rebuilt wheel with the same version string can have
+different bytes.
+
+The following PowerShell example runs from the repository root. Replace the sample versions,
+paths and release name. Choose a destination that does not yet exist. Use an independently verified
+manifest digest for the dependency wheelhouse from the previous section.
+
+```powershell
+$python = '.\.venv\Scripts\python.exe'
+$inputs = 'D:\CAD-build\approved'
+$desktop = 'D:\CAD-build\viewer\desktop\out'
+$output = Join-Path $PWD 'dist\release-id\windows'
+$approved = Read-Host 'Trusted SHA-256 of the dependency folder manifest'
+$options = @(
+  'build',
+  '--engine', "$inputs\cad_for_ai-0.1.1-py3-none-any.whl",
+  '--launcher', "$inputs\cadforai_launcher-0.1.0-py3-none-any.whl",
+  '--wheelhouse', "$inputs\wheelhouse",
+  '--wheelhouse-sha256', $approved,
+  '--desktop', "$desktop\package\CAD_For_AI-0.1.0-win-x64.zip",
+  '--installer', "$desktop\installer\CAD_For_AI-0.1.0-win-x64.exe",
+  '--dest', $output
+)
+$report = & $python tools\prepare_offline.py @options | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or !$report.ok) { throw $report.error }
+& $python tools\prepare_offline.py check $output --sha256 $report.sha256
+if ($LASTEXITCODE -ne 0) { throw 'Private release check failed' }
+$report.manifest_sha256
+```
+
+Only the selected engine, launcher and transitive dependencies required by `cad-for-ai[mcp]`
+on this host enter the offline folder. The explicit engine and launcher inputs replace any old
+versions from the dependency folder. Review those two inputs separately. The optional
+`--wheelhouse-sha256` pins the dependencies to an existing trusted manifest. Without it, you
+must establish the provenance of the dependency wheels yourself. The tool checks compatible
+wheel tags, Python constraints, requirement markers, versions, local-only dependencies and
+embedded wheel file hashes. It checks the public documentation inventory, viewer assets,
+desktop package names and hashes, the portable binary architecture and the setup entry point.
+
+| Output | Purpose |
+|---|---|
+| `START-HERE.txt` | Plain-language setup steps, Python version and engine manifest digest |
+| `offline/` | Selected wheels and `cadforai-install.json` for the desktop's offline setup |
+| Windows ZIP, EXE and their `.sha256` files | Portable and per-user options for the same desktop version |
+| `release.json` | Platform, engine, launcher, desktop version, wheel and topic counts and manifest digest |
+| `SHA256SUMS.txt` | SHA-256 and relative name of each other release file |
+
+`build` and `check` emit one JSON object. A successful response includes `ok`, `sha256` for
+the complete checksum list and `manifest_sha256` for the desktop setup field. Preserve those
+two values independently of the files. A later `check` with the trusted `--sha256` detects
+changed, missing or additional files. A check without a trusted digest verifies consistency only.
+For a failed check, inspect `error` and the nonzero exit status. The checker leaves the supplied
+folder intact. Identical reviewed inputs produce identical file contents, without local paths or
+timestamps in the generated metadata.
+
+Keep the output under ignored `dist/`. The directory is already complete and needs no additional
+wrapper archive. For a live offline setup and rollback rehearsal, follow the
+[desktop package tests](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/viewer/desktop/README.md#verify-the-shell)
+using two trusted releases and a disposable profile. The packaging check alone does not run
+an installer, test a CAD kernel, authenticate the publisher or change an AI client.
+
 ### Check, install and switch
 
 Replace `0.1.1` with the exact version in the local wheel's metadata.
