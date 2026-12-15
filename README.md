@@ -93,6 +93,11 @@ Use `cadforai view --home` for the local project picker. It can preview an STL, 
 self-contained glTF file before creating a project. The [desktop setup guide](viewer/desktop/SETUP.md)
 also covers offline installation, version checks, recovery and rollback.
 
+Use `cadforai view --reuse .` to avoid starting a second viewer for the same project.
+Choose **Running viewers** in the project panel to see which sessions are still open.
+Agents can check `cadforai view --list --json` without requesting a login link.
+See [manage local viewers](docs/viewer.md#manage-local-viewers) for shutdown and idle limits.
+
 Open a saved model and click a face. An agent in the same project can read the exact feature name,
 version, coordinates and joint pose with `viewer.selection`. Pin a question in the viewer and use
 `viewer.notes` to read or answer it. The agent can use [`viewer.focus`](docs/ops/viewer.focus.md)

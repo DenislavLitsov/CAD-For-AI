@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import html
 import json
 import math
 import mimetypes
@@ -101,11 +102,14 @@ class Server(ThreadingHTTPServer):
         self.switching = False
         self.inflight = 0
         self.closed = False
+        self.stopping = threading.Event()
+        self.controller = None
         self.static = static.resolve()
         self.app = app
         self.auth_lock = threading.Lock()
         self.codes: dict[str, float] = {}
         self.sessions: dict[str, float] = {}
+        self.streams: dict[str, int] = {}
         self.slots = threading.BoundedSemaphore(64)
         self.last_seen = time.monotonic()
         try:
@@ -132,20 +136,28 @@ class Server(ThreadingHTTPServer):
         # Bind auth and the project in one critical section. Streaming requests keep
         # the old event queue until it stops, but never block switching projects.
         with self.lifecycle:
-            if self.closed:
+            if self.closed or self.stopping.is_set():
                 raise ViewerError(503, "E_VIEW_CLOSED", "The viewer has closed.")
             if self.switching:
                 raise ViewerError(409, "E_VIEW_BUSY", "A different project is opening.")
             if secret is not None:
                 self.authenticate(secret)
             current = self.project
-            if not stream:
+            if stream:
+                current.sse_clients += 1
+                self.streams[secret] = self.streams.get(secret, 0) + 1
+            else:
                 self.inflight += 1
         try:
             yield current
         finally:
-            if not stream:
-                with self.lifecycle:
+            with self.lifecycle:
+                if stream:
+                    current.sse_clients -= 1
+                    self.streams[secret] -= 1
+                    if not self.streams[secret]:
+                        del self.streams[secret]
+                else:
                     self.inflight -= 1
                     self.lifecycle.notify_all()
 
@@ -243,9 +255,22 @@ class Server(ThreadingHTTPServer):
     def server_close(self):
         with self.lifecycle:
             self.closed = True
+            if self.controller:
+                self.controller.close()
             super().server_close()
             if hasattr(self, "watcher"):
                 self._stop_project()
+
+    def redirect(self, url):
+        # A local redirect avoids putting credentials in a browser process command line.
+        path = self.project.temp / f"open-{secrets.token_hex(8)}.html"
+        path.write_text(
+            '<meta name="referrer" content="no-referrer"><meta http-equiv="refresh" content="0;url='
+            + html.escape(url, quote=True)
+            + '">',
+            encoding="utf-8",
+        )
+        return path.as_uri()
 
     def issue_url(self):
         code = secrets.token_urlsafe(32)
@@ -382,6 +407,14 @@ class Handler(BaseHTTPRequestHandler):
         query = {k: v[0] for k, v in parameters.items()}
         if method != "GET" and self.headers.get("Origin") != "http://" + host:
             raise ViewerError(403, "E_VIEW_ORIGIN", "Only the local viewer can make this change.")
+        if route == "control" and method == "POST" and self.server.controller:
+            # Private launcher channel. No session secret, cookies or viewer page may authorize it.
+            lengths = self.headers.get_all("Content-Length", [])
+            if self.headers.get("Transfer-Encoding") or len(lengths) != 1 or not 1 <= int(lengths[0]) <= 1024:
+                raise ViewerError(400, "E_VIEW_INPUT", "Invalid viewer control request.")
+            payload = _json_object(self.rfile.read(int(lengths[0])))
+            with self.server.lifecycle:
+                return self._json(self.server.controller.handle(payload))
         bootstrap = route in ("session", "code") and method == "POST"
         secret = None if bootstrap else self.headers.get("X-CadForAI-Session", "")
         with self.server.request_project(secret, stream=route == "events" and method == "GET") as project:
@@ -391,7 +424,10 @@ class Handler(BaseHTTPRequestHandler):
         # Native windows have their own folder picker. A writable project in
         # either client may review a supported user-level connection change.
         can_manage = self.server.app in ("browser", "desktop") and not project.read_only and project.available()
-        if route not in ("session", "alive", "bye", "recent", "prefs", "project", "fs") and not project.available():
+        if (
+            route not in ("session", "alive", "bye", "recent", "prefs", "project", "fs", "instances")
+            and not project.available()
+        ):
             raise ViewerError(410, "E_WS_GONE", "Project moved or removed. Reopen it at the new location.")
         if self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length", [])) > 1:
             raise ViewerError(400, "E_VIEW_INPUT", "Supply one content length.")
@@ -403,6 +439,16 @@ class Handler(BaseHTTPRequestHandler):
         if upload:
             return self._json(project.upload(query.get("name", ""), self.rfile, size))
         data = _json_object(self.rfile.read(size)) if size else {}
+        if route == "instances" and method in ("GET", "POST"):
+            controller = self.server.controller
+            if not controller or project.file or not (project.home or can_manage):
+                raise ViewerError(403, "E_VIEW_LOOK_ONLY", "Use Projects or a writable project.")
+            if method == "GET":
+                return self._json(controller.list_for_tab())
+            if data.get("ids") == [project.inst]:
+                with self.server.lifecycle:
+                    return self._json(controller.stop_here(data, self.headers["X-CadForAI-Session"]))
+            return self._json(controller.stop_others(data))
         if method == "POST":
             if route == "code":
                 mint = data.get("mint")
@@ -615,13 +661,7 @@ class Handler(BaseHTTPRequestHandler):
             if route == "overlay":
                 return self._json(project.overlay(query.get("result", "")))
             if route == "events":
-                with project.condition:
-                    project.sse_clients += 1
-                try:
-                    return self._events(project, query)
-                finally:
-                    with project.condition:
-                        project.sse_clients -= 1
+                return self._events(project, query)
             if route in ("props", "pose", "motion"):
                 name, _, version = query["model"].partition("@v")
                 payload = {

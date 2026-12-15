@@ -108,6 +108,11 @@ def test_replay_prepared_examples_through_stdio(ws):
                     return await tool("cad_job", job=result["job"], action="wait", timeout_s=90)
                 return result
 
+            found = await client.call_tool("cad_find", {"query": "asm.solve", "include_planned": True})
+            assert "[planned] (unavailable: no provider loaded" in found.content[0].text
+            contract = await tool("cad_describe", op="asm.solve", format="json", schema=True)
+            assert contract["stability"] == "planned" and not contract["available"]
+            assert "provider" in contract["reason"] and "parameters" in contract
             for name in ("model.info", "design.run", "report.diff", "report.regress"):
                 desc = await tool("cad_describe", op=name, examples=True, schema=True, format="json")
                 assert desc["name"] == name and desc["available"] and desc["stability"] == "stable"

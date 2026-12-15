@@ -34,6 +34,7 @@ type Props = {
   engine?: string;
   drop: (file: File) => void;
   beforeLeave: () => boolean;
+  sessions: React.ReactNode;
   changed: (prefs: Prefs) => void;
 };
 
@@ -69,7 +70,7 @@ function Preview({ thumbnail }: Pick<Recent, "thumbnail">) {
   );
 }
 
-export function Projects({ close, openFile, current, changed, welcome, engine, drop, beforeLeave }: Props) {
+export function Projects({ close, openFile, current, changed, welcome, engine, drop, beforeLeave, sessions }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [home, setHome] = useState<Home>();
@@ -191,6 +192,7 @@ export function Projects({ close, openFile, current, changed, welcome, engine, d
             </p>
           )}
         </div>
+        {!disabled && sessions}
         <button aria-label="Close projects" title="Close projects" onClick={dismiss} disabled={disabled}>
           <X aria-hidden />
         </button>

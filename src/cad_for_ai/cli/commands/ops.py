@@ -101,6 +101,7 @@ def run(args: argparse.Namespace) -> int:
             }
             if e.stability == "planned":
                 row["providers"] = providers[e.name]
+                row["provider"] = e.provider
             rows.append(row)
         write_line(dumps_line(rows))
         return 0
@@ -109,7 +110,7 @@ def run(args: argparse.Namespace) -> int:
         return 0
     lines = []
     for e in entries:
-        line = e.sig if e.available else f"{e.sig} (unavailable: {e.reason})"
+        line = e.search_line()
         if providers.get(e.name):
             line += " providers: " + "; ".join(providers[e.name][:2])
         lines.append(line)

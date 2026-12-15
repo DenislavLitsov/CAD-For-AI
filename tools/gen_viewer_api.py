@@ -479,6 +479,39 @@ def document():
         description="Event data is JSON matching Event. IDs are inst:seq. Start from the state snapshot. Last-Event-ID overrides after. A reset requires a fresh snapshot. Ignore keepalive comments.",
     )
     paths["/events"]["get"]["x-event-schema"] = ref("Event")
+    instance_id = {"type": "string", "pattern": "^[a-f0-9]{16}$"}
+    instance = exact(
+        id=instance_id,
+        app=choice("browser", "desktop"),
+        engine=STR,
+        kind=choice("home", "file", "project"),
+        name=STR,
+        clients=COUNT,
+        busy=BOOL,
+        ai_folder=BOOL,
+        idle_s=COUNT,
+        idle_limit_s=maybe(COUNT),
+    )
+    add(
+        "get",
+        "instances",
+        "listViewerInstances",
+        "List live local viewers from Projects or a writable project",
+        exact(viewers=array(instance), current=instance_id, idle_s=COUNT),
+    )
+    add(
+        "post",
+        "instances",
+        "stopViewerInstances",
+        "Request a graceful stop for the reviewed viewer IDs",
+        exact(
+            results=array(
+                exact(id=instance_id, status=choice("stopping", "changed", "connected", "busy", "recent", "desktop"))
+            )
+        ),
+        body=exact(ids={**array(instance_id, 1, 64), "uniqueItems": True}, idleOnly=BOOL),
+        description="Review the exact IDs before requesting a stop. The current browser viewer can only be stopped alone. Desktop windows, other connected tabs and operations in progress are protected.",
+    )
     for route, description in (
         ("alive", "Refresh the local session"),
         ("bye", "Acknowledge closing the tab"),

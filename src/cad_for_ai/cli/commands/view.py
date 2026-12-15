@@ -15,6 +15,9 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("--no-open", action="store_true", help="only print a link")
     p.add_argument("--json", action="store_true", help="emit one JSON startup record with a single-use viewer link")
     p.add_argument("--lifeline", action="store_true", help="exit when stdin closes")
+    p.add_argument("--reuse", action="store_true", help="reopen a matching browser viewer or start one")
+    p.add_argument("--idle-seconds", type=int, help="inactivity limit for a new viewer or --stop-idle")
+    p.add_argument("--yes", action="store_true", help="apply the requested stop after reviewing the list")
     p.add_argument("--app", choices=["desktop", "browser"], default="browser")
     p.add_argument("--static", type=Path, help="local developer build directory")
     one = p.add_mutually_exclusive_group()
@@ -25,23 +28,64 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     one.add_argument("--sample", action="store_true", help="create a working gearbox example in a fresh project")
     p.add_argument("--projects-dir", type=Path, help="parent for new projects, default ~/CAD_For_AI")
     one.add_argument("--url", action="store_true", help="get a fresh link from a running project viewer")
+    one.add_argument("--list", action="store_true", help="list live local viewers without login links")
+    one.add_argument("--stop", metavar="ID", help="review stopping the disconnected browser viewer with this ID")
+    one.add_argument(
+        "--stop-idle", action="store_true", help="review stopping disconnected viewers idle for 30 minutes"
+    )
+    one.add_argument("--stop-all", action="store_true", help="review stopping all disconnected browser viewers")
     one.add_argument("--self-test", action="store_true", help="test the UI, local API and isolated CAD export")
     one.add_argument("--trust", type=Path, help="confirm local execution for a reviewed project and descendants")
     one.add_argument("--untrust", type=Path, help="remove a project from the local trust list")
 
 
+def _manage(args: argparse.Namespace) -> int:
+    from cad_for_ai.cli.format import dumps_line, write_line
+    from cad_for_ai.core.errors import CadError
+    from cad_for_ai.viewer import instances
+
+    peers = instances.discover()
+    ids = {row["id"] for _, row in peers}
+    if args.stop is not None:
+        if args.stop not in ids:
+            raise CadError("E_REF_NOT_FOUND", "no viewer with that ID", "run cadforai view --list")
+        ids = {args.stop}
+    if args.list:
+        rows = [row for _, row in peers]
+    else:
+        idle = (args.idle_seconds or instances.DEFAULT_IDLE) if args.stop_idle else 0
+        rows = instances.stop(peers, ids, apply=args.yes, idle=idle)
+    if args.json:
+        write_line(dumps_line({"viewers": rows, "preview": not args.list and not args.yes}))
+    else:
+        if not rows:
+            write_line("No running viewers found.")
+        for row in rows:
+            marker = "  AI folder" if row["ai_folder"] else ""
+            status = row.get("status") or instances.protection(row, 0) or "ready"
+            label = "".join(c if c.isprintable() else "?" for c in row["path"] or row["name"])
+            write_line(
+                f"{row['id']}  {row['app']}  {label}  {row['engine']}  port {row['port']}  "
+                f"{row['clients']} connected  idle {row['idle_s']}s  {status}{marker}"
+            )
+        if any(row.get("status") == "would_stop" for row in rows):
+            write_line("Preview only. Add --yes to stop eligible viewers. Use --stop ID for one viewer.")
+    if args.yes and args.stop is not None and rows[0]["status"] != "stopping":
+        return 1
+    return 0
+
+
 def run(args: argparse.Namespace) -> int:
-    import html
     import os
     import sys
     import threading
-    import time
     import webbrowser
 
     from cad_for_ai import __version__
     from cad_for_ai.cli.format import dumps_line, write_line
     from cad_for_ai.core.errors import CadError
     from cad_for_ai.core.workspace import Workspace
+    from cad_for_ai.viewer.instances import DEFAULT_IDLE, Controller, launch_guard, reuse
     from cad_for_ai.viewer.jobs import ViewerError
     from cad_for_ai.viewer.server import STATIC, Server
 
@@ -49,6 +93,21 @@ def run(args: argparse.Namespace) -> int:
         raise CadError("E_PARAM_RANGE", "invalid viewer port", "use 0 for automatic assignment", param="port")
     static = args.static or STATIC
     creating = args.new is not None or args.sample
+    stopping = args.stop is not None or args.stop_idle or args.stop_all
+    managed = args.list or stopping
+    separate = args.url or args.trust or args.untrust or args.self_test or args.recent
+    if args.idle_seconds is not None and args.idle_seconds < 1:
+        raise CadError("E_PARAM_RANGE", "invalid idle duration", "use a positive number of seconds")
+    if (
+        (args.yes and not stopping)
+        or (managed and (args.path or args.port or args.projects_dir or args.static or args.no_open or args.lifeline))
+        or (args.reuse and (managed or separate or creating or args.static or args.lifeline or args.projects_dir))
+        or (args.idle_seconds is not None and (separate or args.lifeline or (managed and not args.stop_idle)))
+        or (args.app == "desktop" and (managed or args.reuse or args.idle_seconds is not None))
+    ):
+        raise CadError("E_PARAM_CONFLICT", "incompatible viewer options", "check cadforai view --help")
+    if managed:
+        return _manage(args)
     if (args.path and (creating or args.home or args.recent or args.open_recent is not None)) or (
         args.projects_dir and (args.url or args.trust or args.untrust or args.self_test)
     ):
@@ -125,7 +184,20 @@ def run(args: argparse.Namespace) -> int:
             marked = _ancestor(Path.cwd())
             pinned = os.environ.get("CADFORAI_WORKSPACE") or os.environ.get("CADFORAI_START_DIR")
             path = Workspace.find().root if marked or pinned or args.app != "browser" else None
-        server = Server(path, port=args.port, app=args.app, static=static, projects_dir=args.projects_dir)
+        idle = args.idle_seconds
+        if idle is None and not args.lifeline and args.app == "browser" and (args.reuse or not sys.stdin.isatty()):
+            idle = DEFAULT_IDLE
+        with launch_guard(args.reuse):
+            if args.reuse:
+                existing = reuse(path, args.port, open_browser=not (args.no_open or args.json))
+                if existing is not None:
+                    if existing["status"] == "attached":
+                        write_line(f"Viewer {existing['id']} already has an open tab.")
+                    else:
+                        write_line(dumps_line(existing) if args.json else existing["url"])
+                    return 0
+            server = Server(path, port=args.port, app=args.app, static=static, projects_dir=args.projects_dir)
+            server.controller = Controller(server, idle)
     except (OSError, ValueError) as err:
         raise CadError("E_PARAM_RANGE", str(err), "pass a local project or a supported CAD model") from err
     with server:
@@ -135,7 +207,7 @@ def run(args: argparse.Namespace) -> int:
             except ViewerError as err:
                 raise CadError(err.error["code"], err.error["msg"], err.error["fix"]) from err
         server.timeout = 0.4
-        stop = threading.Event()
+        stop = server.stopping
 
         def issue():
             link = server.issue_url()
@@ -147,6 +219,8 @@ def run(args: argparse.Namespace) -> int:
                             "port": server.server_port,
                             "pid": os.getpid(),
                             "protocol": 1,
+                            "id": server.project.inst,
+                            **({"reused": False} if args.reuse else {}),
                             "engine": __version__,
                             **({"project": path.as_posix()} if creating or args.open_recent is not None else {}),
                             **({"home": True} if path is None else {}),
@@ -166,21 +240,13 @@ def run(args: argparse.Namespace) -> int:
 
         url = issue()
         if not (args.no_open or args.json):
-            # A private temporary redirect avoids putting credentials in a browser process command line.
-            redirect = server.project.temp / "open.html"
-            redirect.write_text(
-                '<meta name="referrer" content="no-referrer"><meta http-equiv="refresh" content="0;url='
-                + html.escape(url, quote=True)
-                + '">',
-                encoding="utf-8",
-            )
-            webbrowser.open(redirect.as_uri())
+            webbrowser.open(server.redirect(url))
         if args.lifeline or sys.stdin.isatty():
             threading.Thread(target=watch, daemon=True).start()
         try:
             while not stop.is_set():
                 server.handle_request()
-                if not sys.stdin.isatty() and not args.lifeline and time.monotonic() - server.last_seen > 1800:
+                if server.controller.expire():
                     break
         except KeyboardInterrupt:
             pass

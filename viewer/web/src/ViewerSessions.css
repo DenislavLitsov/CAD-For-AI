@@ -1,0 +1,112 @@
+.projects-heading .viewers-launch {
+  margin-left: auto;
+}
+.viewer-sessions[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  line-height: 1.45;
+}
+.viewer-sessions .panel-title {
+  gap: 8px;
+  flex: none;
+  padding: 10px 16px;
+}
+.viewer-sessions .panel-title h2 {
+  font-size: 17px;
+}
+.viewer-sessions svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.viewer-sessions .session-body {
+  padding: 14px 16px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.viewer-sessions .session-body > p {
+  margin: 0 0 12px;
+}
+.viewer-sessions [role="alert"] {
+  color: var(--warn-text);
+}
+.viewer-sessions ul {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.viewer-sessions li {
+  scroll-margin-block: 12px;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.viewer-sessions li > div {
+  min-width: 0;
+  flex: 1 1 173px;
+}
+.viewer-sessions h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 14px;
+}
+.viewer-sessions li p,
+.viewer-sessions li small,
+.session-info {
+  margin: 5px 0 0;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.viewer-sessions li small {
+  display: block;
+  font-family: var(--font-mono);
+  user-select: text;
+}
+.session-info {
+  display: flex;
+  align-items: center;
+  gap: 5px 10px;
+  flex-wrap: wrap;
+}
+.session-info strong {
+  color: var(--accent-text);
+}
+.viewer-sessions .session-controls {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 12px;
+  justify-content: space-between;
+  border-top: 1px solid var(--border);
+}
+.viewer-sessions button {
+  scroll-margin-block: 12px;
+  min-height: 36px;
+  font-size: 13px;
+}
+.session-stopped {
+  color: var(--text);
+  background: var(--surface);
+  max-width: 32rem;
+  margin: 12vh auto;
+  padding: 20px;
+  border-radius: 14px;
+  line-height: 1.6;
+}
+.session-stopped h1 {
+  font-size: 20px;
+}

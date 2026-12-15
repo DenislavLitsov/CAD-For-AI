@@ -63,7 +63,7 @@ def test_contract_is_current_local_and_complete():
             for section in [operation.get("requestBody", {}), operation["responses"]["200"]]:
                 for item in section.get("content", {}).values():
                     validator.check_schema(item["schema"])
-    assert len(names) >= 57
+    assert len(names) >= 59
 
     def refs(value):
         if isinstance(value, dict):
@@ -175,6 +175,34 @@ def local(ws, tmp_path, monkeypatch):
         finally:
             server.shutdown()
             thread.join(5)
+
+
+def test_instance_listing_and_stop_respect_the_reviewed_connection(local):
+    from cad_for_ai.viewer.instances import Controller
+
+    server = local.server
+    server.controller = Controller(server, None)
+    assert local.request("instances", status=401) == "E_VIEW_SESSION"
+    local.login()
+    listing = local.request("instances")
+    current = listing["current"]
+    assert current == server.project.inst
+    assert len(listing["viewers"]) == 1
+    assert {"port", "pid", "key", "secret", "path"}.isdisjoint(listing["viewers"][0])
+    assert not listing["viewers"][0]["busy"]
+    payload = {"ids": [current], "idleOnly": False}
+    for data in ({"ids": []}, {"ids": [current] * 2, "idleOnly": False}, dict(payload, idleOnly=True)):
+        assert local.request("instances", data, status=400) == "E_VIEW_INPUT"
+    old = "a" * 16
+    assert local.request("instances", dict(payload, ids=[old]))["results"] == [{"id": old, "status": "changed"}]
+    with server.request_project(local.secret, stream=False):
+        assert local.request("instances", payload, status=409) == "E_VIEW_BUSY"
+    with server.request_project(local.secret, stream=True):
+        local.login()
+        assert local.request("instances", payload, status=409) == "E_VIEW_BUSY"
+        assert not server.stopping.is_set()
+    assert local.request("instances", payload)["results"] == [{"id": current, "status": "stopping"}]
+    assert server.stopping.is_set()
 
 
 def test_session_schema_state_events_and_faults(local):

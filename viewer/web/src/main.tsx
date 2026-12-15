@@ -71,6 +71,7 @@ import { LiveChanges, SideBySide, type Pair, type Revisions } from "./SideBySide
 import { FaceAnalysis, SectionAnalysis } from "./Inspection";
 import { SaveVersion } from "./SaveVersion";
 import { ConnectClient } from "./ConnectClient";
+import { ViewerSessions } from "./ViewerSessions";
 import { NewProjectCopy, Projects } from "./Projects";
 import { ActivityLog, useActivity } from "./Activity";
 import { AskAI, Faces, StarterPrompts, validPoint } from "./Review";
@@ -162,7 +163,7 @@ function Conversation({ note }: { note: Note }) {
   );
 }
 
-function App({ retryGraphics }: { retryGraphics: () => void }) {
+function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: () => void }) {
   const activity = useActivity();
   const [filter, setFilter] = useState<PickFilter>("face");
   const [snapshot, setSnapshot] = useState<Snapshot>();
@@ -1745,6 +1746,9 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
           current={snapshot.folder.root}
           changed={setPrefs}
           beforeLeave={beforeLeave}
+          sessions={snapshot.home || snapshot.folder.writable ? (
+            <ViewerSessions stopped={stopped} protectDraft={dirty || savingNote} iconOnly />
+          ) : null}
           welcome={snapshot.home}
           engine={snapshot.engine.version}
           drop={(item) => void localFile(item)}
@@ -1916,6 +1920,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
               <>
                 <h3>AI workspace</h3>
                 <ConnectClient />
+                {snapshot.folder.writable && <ViewerSessions stopped={stopped} protectDraft={dirty || savingNote} />}
                 {!snapshot.folder.writable && (
                   <p>Settings preview only. Open a writable project to connect an AI.</p>
                 )}
@@ -2860,7 +2865,14 @@ function ViewerRoot() {
   // The desktop shell blocks page navigation. Remount to get fresh canvases
   // without navigating, reusing a launch code or weakening that restriction.
   const [attempt, setAttempt] = useState(0);
-  return <App key={attempt} retryGraphics={() => setAttempt((n) => n + 1)} />;
+  const [stopped, setStopped] = useState(false);
+  if (stopped) return (
+    <section className="session-stopped" role="status">
+      <h1>Viewer stopped</h1>
+      <p>Your saved projects are unchanged. You can close this tab.</p>
+    </section>
+  );
+  return <App key={attempt} retryGraphics={() => setAttempt((n) => n + 1)} stopped={() => setStopped(true)} />;
 }
 
 createRoot(document.getElementById("root")!).render(<ViewerRoot />);

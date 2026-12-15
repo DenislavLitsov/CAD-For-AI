@@ -61,7 +61,9 @@ export function testCommands(openViewer) {
           ),
         );
         if (process.env.CADFORAI_SCREENSHOTS && [320, 1280].includes(width))
-          await page.screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, "palette-" + width + ".png") });
+          await page.screenshot({
+            path: join(process.env.CADFORAI_SCREENSHOTS, "palette-" + width + ".png"),
+          });
       }
       await input.press("Escape");
       await palette.waitFor({ state: "hidden" });
@@ -94,13 +96,29 @@ export function testCommands(openViewer) {
       await page.evaluate(
         () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
       );
-      return page.locator(".orientation .vc-face").evaluateAll((els) =>
+      // Panning can change an exactly axial coefficient by ~1e-16. Compare the
+      // named faces and their numeric projections, including every translation.
+      const faces = await page.locator(".orientation .vc-face").evaluateAll((els) =>
         els
           .filter((el) => getComputedStyle(el).visibility === "visible")
-          .map((el) => getComputedStyle(el).transform)
-          .join("|"),
+          .map((el) => {
+            const matrix = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+            return [el.textContent, ...matrix.toFloat64Array()];
+          }),
       );
+      assert.ok(faces.length > 0);
+      return faces;
     };
+    function sameRotation(actual, expected) {
+      return (
+        actual.length === expected.length &&
+        actual.every(
+          (face, i) =>
+            face[0] === expected[i][0] &&
+            face.slice(1).every((n, j) => Math.abs(n - expected[i][j + 1]) < 1e-8),
+        )
+      );
+    }
     async function drag(b) {
       const box = await canvas.boundingBox();
       await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.47);
@@ -115,19 +133,21 @@ export function testCommands(openViewer) {
     assert.equal(await menu.inputValue(), "pan");
     await button("Close keyboard shortcuts").click();
     const original = await rotation();
-    assert.ok(original);
     await drag("left");
-    assert.equal(await rotation(), original);
+    assert.ok(sameRotation(await rotation(), original), "left drag should pan without rotating");
     await drag("right");
-    assert.notEqual(await rotation(), original);
+    assert.ok(!sameRotation(await rotation(), original), "right drag should rotate");
     await setMouse("middle");
     await button("Home view").click();
     const same = await rotation();
-    assert.equal(same, original);
+    assert.ok(sameRotation(same, original), "Home should restore the original view");
     await drag("left");
-    assert.equal(await rotation(), same);
+    assert.ok(
+      sameRotation(await rotation(), same),
+      "left drag should preserve the middle-button preset orientation",
+    );
     await drag("middle");
-    assert.notEqual(await rotation(), same);
+    assert.ok(!sameRotation(await rotation(), same), "middle drag should rotate");
     await setMouse("orbit");
     await button("Home view").click();
     await canvas.click();

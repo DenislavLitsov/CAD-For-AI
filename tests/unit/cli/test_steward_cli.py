@@ -65,10 +65,12 @@ def test_ops_planned_lists_providers(
     code, out = _run(capfd, "ops", "--planned")
     assert code == 0
     line = next(row for row in out.splitlines() if row.startswith("measure.plannedfake("))
-    assert line.endswith("[planned] providers: pip install cadforai-planner (kit pass, core 0.1)")
+    assert "[planned] (unavailable: no provider loaded" in line
+    assert line.endswith("providers: pip install cadforai-planner (kit pass, core 0.1)")
     code, out = _run(capfd, "ops", "--planned", "--format", "json")
     rows = {row["name"]: row for row in json.loads(out)}
     assert rows["measure.plannedfake"]["providers"] == ["pip install cadforai-planner (kit pass, core 0.1)"]
+    assert not rows["measure.plannedfake"]["available"] and rows["measure.plannedfake"]["provider"] is None
 
 
 def test_describe_schema_prints_json(reg: Registry, cli_ws: Path, capfd: pytest.CaptureFixture[str]) -> None:

@@ -35,6 +35,50 @@ def test_machine_client(ws):
     assert result["data"]["mass_g"] == pytest.approx(expected, abs=tol)
 
 
+def test_catalog_separates_declared_interfaces_from_callable_operations(ws):
+    rows = _run(ws, "ops", "--all", "--planned", "--format", "json")
+    planned = [row for row in rows if row["stability"] == "planned" and not row["provider"]]
+    assert planned
+    assert all(not row["available"] and "provider" in row["reason"] for row in planned)
+    doc = _run(ws, "describe", planned[0]["name"], "--format", "json")
+    assert doc["available"] is False and doc["reason"] == planned[0]["reason"]
+    assert doc["requires"] == []
+    assert _run(ws, "describe", "measure.mass", "--format", "json")["available"] is True
+
+
+def test_provider_choice_follows_the_plugin_policy_between_cli_processes(ws, monkeypatch):
+    folder = ws.root / "cadforai_plugins"
+    folder.mkdir()
+    (folder / "closure.py").write_text(
+        '''from cad_for_ai.core.op import Metric, op
+from cad_for_ai.core.types import AsmIn
+
+
+@op("x.closure.solve", version="1.0.0", implements="asm.solve", accepts=("asm",), returns={
+    "residual_mm": Metric("mm", "residual"),
+    "dof": Metric("count", "degrees of freedom"),
+    "angles": Metric("table", "joint angles", shape="table"),
+})
+def solve(asm: AsmIn, constraints: list[dict]) -> dict:
+    """Provide an isolated discovery fixture.
+
+    Args:
+        asm: test mechanism.
+        constraints: test constraints.
+    """
+    raise AssertionError("discovery must never execute this fixture")
+''',
+        encoding="utf-8",
+    )
+    for enabled in (False, True, False):
+        monkeypatch.setenv("CADFORAI_ALLOW_PLUGINS", "1" if enabled else "0")
+        (row,) = _run(ws, "ops", "asm.solve", "--planned", "--format", "json")
+        assert row["available"] is enabled
+        assert row["provider"] == ("x.closure.solve" if enabled else None)
+        desc = _run(ws, "describe", "asm.solve", "--format", "json")
+        assert desc["available"] is enabled and desc["name"] == (row["provider"] or "asm.solve")
+
+
 def test_catalog_is_complete_and_verified():
     from cad_for_ai.core.registry import Registry
     from cad_for_ai.mcp.resources import read_doc
@@ -46,6 +90,7 @@ def test_catalog_is_complete_and_verified():
     wanted = {o["name"] for o in catalog["reserved"]}
     assert live == set(results) == {name for name, entry in manifest.items() if entry.stability != "planned"}
     assert wanted == set(manifest) - live
+    assert all(not manifest[name].available and manifest[name].provider is None for name in wanted)
     for name in sorted(manifest):
         guide = read_doc(name)
         assert guide == (ROOT / f"docs/ops/{name}.md").read_text("utf8")

@@ -630,6 +630,87 @@ def test_local_activity_descriptions_and_session_expiry(service, monkeypatch):
     assert service.project.root.is_dir()
 
 
+def test_instance_reviews_do_not_refresh_idle_time_or_stop_busy_work(service):
+    from cad_for_ai.viewer import instances
+
+    _, secret = login(service)
+    control = service.controller = instances.Controller(service, 30)
+    service.last_seen -= 120
+    before = service.last_seen
+    peers = instances.discover()
+    assert len(peers) == 1
+    peer, row = peers[0]
+    assert service.last_seen == before
+    assert instances.stop(peers, {row["id"]}, apply=True, idle=1800)[0]["status"] == "recent"
+    assert not service.stopping.is_set()
+    with service.request_project(secret, stream=False):
+        assert instances.stop(peers, {row["id"]}, apply=True)[0]["status"] == "busy"
+        service.last_seen -= 60
+        assert not control.expire()
+    with service.request_project(secret, stream=True):
+        assert peer.request("stop", expected=row["id"])["status"] == "connected"
+        existing = instances.reuse(service.project.root, 0, open_browser=True)
+        assert existing["status"] == "attached" and "url" not in existing
+        service.last_seen -= 60
+        assert not control.expire()
+    assert not service.stopping.is_set()
+    service.project.post({"ev": "start", "call": "pending"})
+    assert not control.expire()
+    service.project.post({"ev": "end", "call": "pending"})
+    assert control.expire() and service.stopping.is_set()
+
+
+def test_instance_directory_and_local_control_channel(service, monkeypatch):
+    import os
+
+    from cad_for_ai.viewer import instances
+
+    control = service.controller = instances.Controller(service, None)
+    _, secret = login(service)
+    assert not control.expire()
+    path = control.file
+    assert set(json.loads(path.read_bytes())) == {"key", "port"}
+    assert str(service.project.root).encode() not in path.read_bytes()
+    stamp = time.time() - 600
+    os.utime(path, (stamp, stamp))
+    assert instances.discover() == []
+    control.renew_at = 0
+    control.renew()
+    assert len(instances.discover()) == 1
+    with monkeypatch.context() as m:
+        m.setattr(instances, "owner_only", lambda _: False)
+        assert instances.discover() == []
+    fake = {"action": "stop", "nonce": "0" * 32, "time": int(time.time()), "expected": service.project.inst, "idle": 0}
+    bad = {**fake, "mac": instances._mac(b"wrong", fake)}
+    assert request(service, "POST", "/api/v1/control", secret, bad)[0] == 401
+    info = {**fake, "action": "status"}
+    signed = {**info, "mac": instances._mac(control.key, info)}
+    assert request(service, "POST", "/api/v1/control", payload=signed)[0] == 200
+    assert request(service, "POST", "/api/v1/control", payload=signed)[0] == 409
+    assert not service.stopping.is_set()
+    path.write_text('{"port":99999,"key":0}', encoding="utf-8")
+    assert not instances.discover()
+
+
+def test_isolated_preview_cannot_browse_or_stop_other_sessions(tmp_path):
+    from cad_for_ai.viewer import instances
+
+    path = tmp_path / "read only.stl"
+    path.touch()
+    with Server(path) as server:
+        server.controller = instances.Controller(server, None)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            _, secret = login(server)
+            assert request(server, "GET", "/api/v1/instances", secret)[0] == 403
+            data = {"ids": ["a" * 16], "idleOnly": False}
+            assert request(server, "POST", "/api/v1/instances", secret, data)[0] == 403
+        finally:
+            server.shutdown()
+            thread.join(3)
+
+
 def test_fresh_link_requires_a_local_owner_record(service):
     from cad_for_ai.core import link
     from cad_for_ai.core.errors import CadError

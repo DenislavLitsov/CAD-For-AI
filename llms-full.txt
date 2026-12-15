@@ -110,7 +110,21 @@ the tool's text content. The equivalent CLI command is `cadforai describe design
 {"op":"design.run","schema":true,"examples":true,"format":"json"}
 ```
 
-Read `available`, `reason`, `requires` and `stability` before using the operation. Read
+Check `available` first. If false, read `reason` and `requires` before choosing a different operation.
+A search with `include_planned=true` or `ops --planned` also returns reserved interfaces.
+For example, `asm.solve` with no provider loaded has `stability="planned"` and `available=false`.
+Use `asm.pose` to position an existing joint if that satisfies the request. Solving an
+arbitrary closed linkage requires a provider.
+
+In the CLI's JSON search output, `provider` names the selected local implementation of a
+reserved interface. The plural `providers` lists installation hints. A hint alone does not
+establish that a provider is present. If multiple implementations conflict, inspect
+`E_OP_CONFLICT` and the project's provider selection. When a provider is selected, describe
+returns the provider's actual `name`, `stability`, `implements`, requirements and availability.
+Recheck in the intended project after any plugin or configuration change. Never install a
+suggested plugin automatically.
+
+Read
 `parameters` for the JSON Schema, `returns` for metric units and shapes and `examples` for
 calls with expected values. Omit `schema` or `examples` to reduce the response when you need
 only the output fields or the first example. The first reply can also carry `meta.workspace`.
@@ -872,7 +886,55 @@ Use an ordinary project directory. Avoid a filesystem root or a home directory. 
 spaces needs quotes. A startup link expires in ten minutes or on first use. Treat it as a credential.
 Do not paste links into issue trackers, AI prompts or logs. Press Enter in an interactive viewer
 terminal to obtain a new link. The launcher record contains `url`, `port`, `pid`, `protocol` and
-`engine`. In lifeline mode the service exits when its caller closes stdin.
+`engine` and the current project instance `id`. In lifeline mode the service exits when
+its caller closes stdin.
+
+## Manage local viewers
+
+The browser tab and the local viewer service have separate lifetimes. One service can
+serve several tabs. The desktop app owns a separate service per window and closes it
+when the window closes. To check before starting another copy, open **Projects → Running
+viewers** or choose **Running viewers** in a writable project's side panel. Standalone
+file previews do not give access to other viewers.
+
+Each row shows the name, viewer type, current engine version, ID and connection count.
+**AI folder** identifies the current project available to following agents. An AI pinned
+to its own workspace keeps that workspace. Choose **Refresh** after closing a tab. A
+connection may remain visible until the event stream notices the tab has gone away.
+
+Choose **Stop** and review the selection before **Confirm stop**. A running operation,
+another attached tab or an unsaved review note can prevent a stop. **Stop idle** selects
+up to 64 disconnected browser viewers inactive for at least 30 minutes. The app checks
+the same IDs again when you confirm. It leaves newly opened projects alone. Save anything
+you want to keep first. Stopping a viewer discards temporary previews. Saved models,
+notes, client settings and separate AI processes remain intact.
+
+| Command | Behavior |
+| --- | --- |
+| `cadforai view --list --json` | Read live viewers without creating one or renewing their timers. Output contains local paths and no login links. Keep it private. |
+| `cadforai view --reuse .` | Reuse the browser service for the current project. If a tab is already connected, report it without opening another. If no service matches, start one. |
+| `cadforai view --reuse --home` | Match a viewer still at Projects. A viewer that switched to a model no longer matches Home. |
+| `cadforai view --reuse . --json` | Request a fresh one-use link even for an attached tab. Check `reused`. A new service stays in the foreground. |
+| `cadforai view --stop ID` | Preview a stop for one current ID from the list. A project change invalidates that ID. |
+| `cadforai view --stop-idle` | Preview disconnected browser services idle for at least 1,800 seconds. Set `--idle-seconds N` to change this threshold. |
+| `cadforai view --stop-all` | Review all local viewers. Connected, busy and desktop sessions are protected. |
+
+Add `--yes` to a stop command to apply it. A new invocation evaluates the current list.
+Use individual IDs to restrict a change to previously reviewed sessions. A `stopping` response
+means the engine accepted shutdown. Check `--list` again after the workers finish. A viewer
+created by an older release may require Ctrl+C in its original terminal.
+
+Use an explicit project path. For a standalone file, give the path to that file.
+If several viewers match, supply `--port N` from the list. The reuse option does not
+change the existing service's timeout or switch a project's AI ownership. A running service
+can have an older engine version than the CLI. Check the version before reusing it.
+
+Ordinary interactive terminal launches keep running until stopped. A new browser viewer
+started with `--reuse` or from noninteractive input expires after 30 minutes of inactivity.
+Set a positive `--idle-seconds N` when starting a viewer to choose a different limit.
+Open event streams and work in progress defer expiry. For a child process that should exit
+with its parent, use `--lifeline` and keep its standard input open. This requires a dedicated
+process, so it cannot be combined with reuse or an idle limit.
 
 ## Choose a project in the browser
 
@@ -1544,6 +1606,7 @@ the feature. A model in the workspace uses its saved name and version instead.
 | Request | Purpose |
 | --- | --- |
 | `GET hello`, `GET state` | Check protocol 1 and read model versions, session state, files, reports and selection revisions. |
+| `GET instances`, `POST instances` | In Projects or a writable project, list the local viewers. After review, submit only the approved `ids` and `idleOnly` boolean. Closing this browser viewer requires its ID alone and `idleOnly=false`. Check each returned status. |
 | `POST focus` | Record window focus without changing which project a following client uses. |
 | `POST surface-map` | Include the displayed source and `expected` hash. Set `mode="thickness"` with `limit_mm` and `samples` or `mode="overhang"` with `overhang_deg` and `nozzle_mm`. The response contains the same hash, method, accuracy, options, warnings and measured points or layer triangles. |
 | `GET views`, `GET views?id=ID` | List signed bookmarks and their availability or resolve one active view. The list includes `rev` for concurrent edits. |

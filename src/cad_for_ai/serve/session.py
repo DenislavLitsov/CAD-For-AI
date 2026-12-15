@@ -530,7 +530,7 @@ class AgentSession:
             return self.with_note("no op matches; cad_find('') lists the namespaces")
         lines = []
         for e in entries:
-            line = e.sig if e.available else f"{e.sig} (unavailable: {e.reason})"
+            line = e.search_line()
             if e.stability == "planned":
                 providers = known_providers(e.name)
                 if providers:
@@ -553,9 +553,6 @@ class AgentSession:
                 doc = description.as_dict(schema=bool(schema))
                 if not examples:
                     doc["examples"] = doc["examples"][:1]
-                entry = registry.manifest().get(description.name)
-                if entry is not None:
-                    doc.update(available=entry.available, reason=entry.reason, requires=list(entry.requires))
                 if note := self.announce():
                     doc.setdefault("meta", {})["workspace"] = note
                 if hint := self._viewer_hint(self._folder.get() or self._latest):

@@ -18,6 +18,7 @@ import { testCommands } from "./commands.mjs";
 import { testLoading } from "./loading.mjs";
 import { testBackgroundJobs } from "./background.mjs";
 import { testPerformance } from "./performance.mjs";
+import { testInstances } from "./instances.mjs";
 
 testKeyboardHelp(openViewer);
 testPrintPlate(openViewer);
@@ -26,6 +27,7 @@ testCommands(openViewer);
 testLoading(openViewer);
 testBackgroundJobs(openViewer);
 testPerformance(openViewer);
+testInstances(openViewer);
 
 async function openViewer(t, home = false, beforeLoad, display = {}) {
   const started = performance.now();

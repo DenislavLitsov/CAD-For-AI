@@ -2645,6 +2645,202 @@
         }
       }
     },
+    "/instances": {
+      "get": {
+        "operationId": "listViewerInstances",
+        "summary": "List live local viewers from Projects or a writable project",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "viewers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{16}$"
+                          },
+                          "app": {
+                            "enum": [
+                              "browser",
+                              "desktop"
+                            ]
+                          },
+                          "engine": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "enum": [
+                              "home",
+                              "file",
+                              "project"
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "clients": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "busy": {
+                            "type": "boolean"
+                          },
+                          "ai_folder": {
+                            "type": "boolean"
+                          },
+                          "idle_s": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "idle_limit_s": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "app",
+                          "engine",
+                          "kind",
+                          "name",
+                          "clients",
+                          "busy",
+                          "ai_folder",
+                          "idle_s",
+                          "idle_limit_s"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "minItems": 0
+                    },
+                    "current": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{16}$"
+                    },
+                    "idle_s": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "viewers",
+                    "current",
+                    "idle_s"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      },
+      "post": {
+        "operationId": "stopViewerInstances",
+        "summary": "Request a graceful stop for the reviewed viewer IDs",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{16}$"
+                          },
+                          "status": {
+                            "enum": [
+                              "stopping",
+                              "changed",
+                              "connected",
+                              "busy",
+                              "recent",
+                              "desktop"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "status"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "minItems": 0
+                    }
+                  },
+                  "required": [
+                    "results"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "description": "Review the exact IDs before requesting a stop. The current browser viewer can only be stopped alone. Desktop windows, other connected tabs and operations in progress are protected.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{16}$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 64,
+                    "uniqueItems": true
+                  },
+                  "idleOnly": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "ids",
+                  "idleOnly"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
     "/alive": {
       "post": {
         "operationId": "alive",

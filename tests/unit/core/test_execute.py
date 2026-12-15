@@ -115,6 +115,11 @@ def _interface() -> None:
 
 def test_reserved_contract_gives_e_not_implemented(reg: Registry) -> None:
     _interface()
+    row = reg.find("fe.fakemodal", planned=True)[0]
+    assert not row.available and row.provider is None and "provider" in row.reason
+    description = reg.describe(row.name)
+    assert not description.as_dict()["available"] and description.reason == row.reason
+    assert "unavailable" in description.text()
     env = call("fe.fakemodal", model="fixture:box")
     assert env.error.code == "E_NOT_IMPLEMENTED"
     assert env.error.fix.startswith("cadforai plugin new x.<you> --implements fe.fakemodal")
@@ -135,14 +140,25 @@ def test_interface_resolves_to_its_provider_or_conflicts(reg: Registry) -> None:
             return {"freqs_hz": [float(n)]}
 
     provider("x.prova.modal")
+    first = reg.manifest()["fe.fakemodal"]
+    assert first.available and first.provider == "x.prova.modal" and first.reason is None
+    assert "(provider: x.prova.modal)" in first.search_line()
+    assert reg.describe(first.name).as_dict()["implements"] == first.name
     env = call("fe.fakemodal", model="m", n=2)
     assert env.ok
     assert env.op == "x.prova.modal@0.1.0"
     provider("x.provb.modal")
+    conflict = reg.find("fe.fakemodal", planned=True)[0]
+    assert not conflict.available and "E_OP_CONFLICT" in conflict.reason and conflict.provider is None
     env = call("fe.fakemodal", model="m")
     assert env.error.code == "E_OP_CONFLICT"
     reg.providers["fe.fakemodal"] = "x.provb.modal"
+    chosen = reg.manifest()["fe.fakemodal"]
+    assert chosen.available and chosen.provider == "x.provb.modal" and first.provider == "x.prova.modal"
     assert call("fe.fakemodal", model="m").op == "x.provb.modal@0.1.0"
+    reg.providers["fe.fakemodal"] = "x.unrelated.fake"
+    assert not reg.manifest()["fe.fakemodal"].available
+    assert "x.unrelated.fake" in reg.manifest()["fe.fakemodal"].reason
 
 
 def test_interface_resolves_to_its_single_available_provider(reg: Registry) -> None:
@@ -168,9 +184,18 @@ def test_interface_resolves_to_its_single_available_provider(reg: Registry) -> N
             return {"freqs_hz": [float(n)]}
 
     provider("x.brokenfe.modal", requires=("tool:notinstalledfake",))
+    broken = reg.manifest()["fe.fakemodal"]
+    assert not broken.available and broken.provider == "x.brokenfe.modal"
+    assert broken.requires == ("tool:notinstalledfake",)
+    assert "notinstalledfake" in broken.reason
+    assert reg.describe(broken.name).reason == broken.reason
     env = call("fe.fakemodal", model="m")
     assert env.error.code == "E_TOOL_MISSING"  # the only provider cannot run
     provider("x.okfe.modal")
+    assert reg.manifest()["fe.fakemodal"].provider == "x.okfe.modal"
+    reg.providers["fe.fakemodal"] = broken.provider
+    assert reg.manifest()["fe.fakemodal"] == broken
+    reg.providers.clear()
     env = call("fe.fakemodal", model="m", n=2)
     assert env.ok, env.error
     assert env.op == "x.okfe.modal@0.1.0"

@@ -73,7 +73,7 @@ ExtensionKind = Literal[
     "schema",
 ]
 
-MANIFEST_VERSION = 3  # include declared diagnostic codes in the warm search index
+MANIFEST_VERSION = 4  # reserved signatures require a provider before they can be called
 ENTRY_POINT_GROUP = "cad_for_ai.plugins"
 # Origins never written to the shared manifest: testing.stub_op specs and file plugins (they exist in one process).
 _PROCESS_ORIGINS = ("stub", "file:")
@@ -100,6 +100,15 @@ class ManifestEntry:
     code_digest: str
     aliases: tuple[str, ...] = ()
     errors: tuple[str, ...] = ()
+    provider: str | None = None  # resolved at lookup time, never persisted across workspaces
+
+    def search_line(self) -> str:
+        line = self.sig
+        if self.provider:
+            line += f" (provider: {self.provider})"
+        if not self.available:
+            line += f" (unavailable: {self.reason})"
+        return line
 
 
 @dataclass(frozen=True)
@@ -143,6 +152,10 @@ class Description:
     validated_by: tuple[str, ...]
     notes: str  # the docstring's "Notes:" section (accuracy and limits)
     schema: Mapping[str, Any]  # params_schema
+    available: bool = True
+    reason: str | None = None
+    requires: tuple[str, ...] = ()
+    implements: str | None = None
 
     def as_dict(self, *, schema: bool = True, examples: bool = True) -> dict[str, Any]:
         """Return a structured description without requiring a client to scrape the human text."""
@@ -150,6 +163,9 @@ class Description:
             "name": self.name,
             "version": self.version,
             "stability": self.stability,
+            "available": self.available,
+            "reason": self.reason,
+            "requires": list(self.requires),
             "summary": self.summary,
             "signature": self.sig,
             "returns": {key: vars(metric) for key, metric in self.returns.items()},
@@ -158,6 +174,8 @@ class Description:
             "notes": self.notes,
             "validated_by": self.validated_by,
         }
+        if self.implements:
+            doc["implements"] = self.implements
         if schema:
             doc["parameters"] = self.schema
         if examples:
@@ -173,6 +191,10 @@ class Description:
         its own row only); example lines quote values for POSIX shells and PowerShell (_cli_word); the validated line
         names the first test and how many more there are; --schema appends the parameters' JSON Schema."""
         lines = [f"{self.name}@{self.version} {self.stability} - {self.summary}"]
+        if self.implements:
+            lines.append(f"implements  {self.implements}")
+        if not self.available:
+            lines.append(f"unavailable  {self.reason}")
         if self.params:
             w_name = max(len(p.name) for p in self.params)
             w_type = min(DESCRIBE_TYPE_WIDTH, max(len(p.type) for p in self.params))
@@ -500,7 +522,32 @@ class Registry:
         extension registration made during those imports (with the registering module), write the cache.
         key = sha256(package version, sys.version_info[:2], sys.prefix, sorted (path, size, mtime_ns) of
         ops/**/*.py and lib/**/*.py, plugin origins + hashes)."""
-        return self._entries()
+        entries = self._entries()
+        # A local choice or file plugin can change while the shared manifest remains warm.
+        # Never import a provider just to search its interface, or let a conflict hide other ops.
+        providers: dict[str, dict[str, ManifestEntry]] = {}
+        for key, entry in entries.items():
+            if entry.implements and entry.stability != "planned" and key == entry.name:
+                providers.setdefault(entry.implements, {})[key] = entry
+        if not providers:
+            return entries
+        resolved = entries.copy()
+        for key, entry in entries.items():
+            if entry.stability != "planned" or entry.name not in providers:
+                continue
+            try:
+                selected = self._select_provider(entry.name, providers[entry.name])
+            except CadError as err:
+                resolved[key] = dataclasses.replace(entry, available=False, reason=f"{err.code}: {err.msg}")
+            else:
+                resolved[key] = dataclasses.replace(
+                    entry,
+                    available=selected.available,
+                    reason=selected.reason,
+                    provider=selected.name,
+                    requires=selected.requires,
+                )
+        return resolved
 
     def _data(self) -> dict[str, Any]:
         with self._lock:
@@ -738,14 +785,19 @@ class Registry:
                 record["error"] = f"E_PLUGIN: {type(exc).__name__}: {exc}"
             self.plugin_records.append(record)
 
-    def _entry_dict(self, spec: OpSpec) -> dict[str, Any]:
-        from cad_for_ai.core.schema import sig_line
-
-        reason = None
+    def _unavailable_reason(self, spec: OpSpec) -> str | None:
+        if spec.stability == "planned":
+            return "no provider loaded for this interface"
         for req in spec.requires:
             reason = requirement_missing(req, registry=self)
             if reason:
-                break
+                return reason
+        return None
+
+    def _entry_dict(self, spec: OpSpec) -> dict[str, Any]:
+        from cad_for_ai.core.schema import sig_line
+
+        reason = self._unavailable_reason(spec)
         return {
             "name": spec.name,
             "version": spec.version,
@@ -984,23 +1036,28 @@ class Registry:
         (providers with a missing requirement do not count; E_OP_CONFLICT when several are available). When none is
         available, the first provider is returned and execute step 2 reports its missing requirement."""
         name = interface_spec.name
-        available: dict[str, bool] = {}
-        for entry in self._entries().values():
-            if entry.implements == name:
-                available[entry.name] = available.get(entry.name, False) or bool(entry.available)
-        if not available:
+        implementations = {
+            key: entry
+            for key, entry in self._entries().items()
+            if entry.implements == name and entry.stability != "planned" and key == entry.name
+        }
+        if not implementations:
             return None
-        candidates = sorted(available)
-        usable = [c for c in candidates if available[c]]
+        return self.get(self._select_provider(name, implementations).name)
+
+    def _select_provider(self, name: str, implementations: dict[str, ManifestEntry]) -> ManifestEntry:
+        """Resolve the same default major version for both discovery and execution."""
+        candidates = sorted(implementations)
+        usable = [c for c in candidates if implementations[c].available]
         chosen = self.providers.get(name) or _config_provider(name)
         if chosen is not None:
-            if chosen not in available:
+            if chosen not in implementations:
                 raise CadError(
                     "E_OP_CONFLICT",
                     f"config providers names {chosen} for {name}, which does not implement it",
                     f"use one of: {', '.join(usable or candidates)}",
                 )
-            return self.get(chosen)
+            return implementations[chosen]
         if len(usable) > 1:
             raise CadError(
                 "E_OP_CONFLICT",
@@ -1008,7 +1065,7 @@ class Registry:
                 f'pick one in config: "providers": {{"{name}": "{usable[0]}"}}',
                 candidates=[{"provider": c} for c in usable],
             )
-        return self.get(usable[0] if usable else candidates[0])
+        return implementations[usable[0] if usable else candidates[0]]
 
     def find(
         self, query: str = "", namespace: str = "", *, planned: bool = False, limit: int = 15
@@ -1020,7 +1077,8 @@ class Registry:
         """
         from cad_for_ai.core import search
 
-        entries = [e for key, e in self._entries().items() if "@" not in key]
+        source = self.manifest() if planned else self._entries()
+        entries = [e for key, e in source.items() if "@" not in key]
         cands = [
             e
             for e in entries
@@ -1100,6 +1158,7 @@ class Registry:
         for p in params or ():
             docs.append(ParamDoc(p.name, describe_type(p.node), p.default, p.required, p.node.unit, p.doc))
         notes = parse_docstring(spec.doc).notes
+        reason = self._unavailable_reason(spec)
         return Description(
             name=spec.name,
             version=spec.version,
@@ -1114,6 +1173,10 @@ class Registry:
             validated_by=spec.validated_by,
             notes=notes,
             schema=spec.params_schema,
+            available=reason is None,
+            reason=reason,
+            requires=tuple(spec.requires),
+            implements=spec.implements,
         )
 
     def reload(self) -> None:

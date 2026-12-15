@@ -100,7 +100,21 @@ the tool's text content. The equivalent CLI command is `cadforai describe design
 {"op":"design.run","schema":true,"examples":true,"format":"json"}
 ```
 
-Read `available`, `reason`, `requires` and `stability` before using the operation. Read
+Check `available` first. If false, read `reason` and `requires` before choosing a different operation.
+A search with `include_planned=true` or `ops --planned` also returns reserved interfaces.
+For example, `asm.solve` with no provider loaded has `stability="planned"` and `available=false`.
+Use `asm.pose` to position an existing joint if that satisfies the request. Solving an
+arbitrary closed linkage requires a provider.
+
+In the CLI's JSON search output, `provider` names the selected local implementation of a
+reserved interface. The plural `providers` lists installation hints. A hint alone does not
+establish that a provider is present. If multiple implementations conflict, inspect
+`E_OP_CONFLICT` and the project's provider selection. When a provider is selected, describe
+returns the provider's actual `name`, `stability`, `implements`, requirements and availability.
+Recheck in the intended project after any plugin or configuration change. Never install a
+suggested plugin automatically.
+
+Read
 `parameters` for the JSON Schema, `returns` for metric units and shapes and `examples` for
 calls with expected values. Omit `schema` or `examples` to reduce the response when you need
 only the output fields or the first example. The first reply can also carry `meta.workspace`.
