@@ -212,7 +212,9 @@ def assert_geometry(name: str, *, workspace: Path | None = None) -> None:
         return
     _skip_if_unavailable(spec)
     records = [
-        contract.run_example(spec, ex.params, workspace=workspace, label=f"example {i}", setup=ex.setup)
+        contract.run_example(
+            spec, ex.params, workspace=workspace, label=f"example {i}", setup=ex.setup, result_from=ex.result_from
+        )
         for i, ex in enumerate(spec.examples, 1)
         if not contract._manual(ex)
     ]

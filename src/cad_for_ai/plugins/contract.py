@@ -1728,6 +1728,7 @@ def run_example(
     label: str = "example",
     timeout_s: float | None = None,
     setup: Sequence[Mapping[str, Any]] = (),
+    result_from: Mapping[str, int] | None = None,
 ) -> RunRecord:
     """Run op `spec` once in-process (cache off) under the kit's monitors and return the RunRecord. The call's
     ctx.cpus is fixed by `call_cpus` (recorded in RunRecord.cpus); a provider's case input files that the params
@@ -1738,11 +1739,11 @@ def run_example(
     from cad_for_ai.core.result import Envelope
 
     record = RunRecord(op=spec.name, label=label, params=dict(params))
-    if setup:
+    if setup or result_from:
         # The cost class and output metrics describe the target call alone.
         try:
-            with prepared_workspace(setup) as root:
-                return run_example(spec, params, workspace=root, label=label, timeout_s=timeout_s)
+            with prepared_workspace(setup, params, result_from) as (root, resolved):
+                return run_example(spec, resolved, workspace=root, label=label, timeout_s=timeout_s)
         except CadError as err:
             record.env = Envelope(ok=False, op=spec.name, id="", error=ErrorInfo.from_error(err))
             if err.code in _SKIP_CODES:
@@ -1858,7 +1859,9 @@ def check_run(spec: OpSpec, *, workspace: Path | None = None, records: list[RunR
         label = f"example {i}"
         if _manual(ex):
             continue
-        first = run_example(spec, ex.params, workspace=workspace, label=label, setup=ex.setup)
+        first = run_example(
+            spec, ex.params, workspace=workspace, label=label, setup=ex.setup, result_from=ex.result_from
+        )
         if records is not None:
             records.append(first)
         if first.skipped:
@@ -1914,7 +1917,9 @@ def check_run(spec: OpSpec, *, workspace: Path | None = None, records: list[RunR
                     Problem("run", "expect", target, f"{label}: {path} = {actual!r}, expected {value!r} +- {tol!r}")
                 )
         if spec.deterministic:
-            second = run_example(spec, ex.params, workspace=workspace, label=label, setup=ex.setup)
+            second = run_example(
+                spec, ex.params, workspace=workspace, label=label, setup=ex.setup, result_from=ex.result_from
+            )
             if second.skipped:
                 continue
             if second.env is None or not second.env.ok:

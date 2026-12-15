@@ -58,7 +58,13 @@ def _load(ctx: Ctx, ref: str, param: str) -> dict[str, Any]:
     examples=[
         Example(
             {"a": "r:1a2b3c4d", "b": "r:5e6f7a8b"},
-            note="manual: needs two stored results of the workspace (the ids of two earlier envelopes)",
+            expect={"n_changed": (7, 0)},
+            note="Use the two setup result IDs. Volume changes from 1,000 to 6,000 mm3.",
+            setup=(
+                {"op": "measure.summary", "params": {"model": "fixture:cube"}},
+                {"op": "measure.summary", "params": {"model": "fixture:box"}},
+            ),
+            result_from={"a": 1, "b": 2},
         )
     ],
 )

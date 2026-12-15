@@ -108,24 +108,35 @@ def test_replay_prepared_examples_through_stdio(ws):
                     return await tool("cad_job", job=result["job"], action="wait", timeout_s=90)
                 return result
 
-            for name in ("model.info", "design.run"):
+            for name in ("model.info", "design.run", "report.diff", "report.regress"):
                 desc = await tool("cad_describe", op=name, examples=True, schema=True, format="json")
                 assert desc["name"] == name and desc["available"] and desc["stability"] == "stable"
                 prepared = next(ex for ex in desc["examples"] if ex.get("setup"))
+                steps = []
                 for step in prepared["setup"]:
                     setup = await tool("cad_call", **step)
                     assert setup["ok"] and setup.get("verdict") in (None, "pass")
-                result = await tool("cad_call", op=name, params=prepared["params"], detail="full")
+                    steps.append(setup)
+                params = dict(prepared["params"])
+                for param, number in prepared.get("result_from", {}).items():
+                    params[param] = steps[number - 1]["id"]
+                result = await tool("cad_call", op=name, params=params, detail="full")
                 assert result["ok"]
                 data = result["data"]
                 if name == "model.info":
                     assert setup["models"]["out"] == prepared["params"]["model"]
                     assert data["tags"]["other"] == "box_b.top" and data["version"] == 1
-                else:
+                elif name == "design.run":
                     assert result["verdict"] == "fail"
                     assert data["baseline"] == setup["data"]["run"]
                     assert data["failed"][0]["lhs_mm3"] == data["outputs"]["volume_mm3"] == 12**3
                     assert data["vs_baseline"]["rows"][0][3] == pytest.approx(72.8)
+                elif name == "report.diff":
+                    assert data["n_changed"] == 7
+                    assert data["changed"]["rows"][0][:3] == ["data.volume_mm3", 1000, 6000]
+                else:
+                    assert data["cases"] == 1 and data["holds"] is False
+                    assert (ws.root / data["file"]).is_file()
                 verified = await tool("cad_call", op="meta.validation", params={"op": name})
                 assert verified["ok"] and verified["verdict"] == "pass"
 

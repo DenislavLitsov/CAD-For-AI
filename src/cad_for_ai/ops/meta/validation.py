@@ -98,10 +98,10 @@ def _example_rows(ctx: Ctx, name: str, index: int, ex: Example) -> list[list[Any
             from cad_for_ai.core.examples import prepared_workspace
             from cad_for_ai.core.execute import CallOptions, execute
 
-            with prepared_workspace(ex.setup) as root:
+            with prepared_workspace(ex.setup, ex.params, ex.result_from) as (root, params):
                 ctx.check_cancel()
                 opts = CallOptions(workspace=root, cache=False, restricted=True)
-                result = execute(name, dict(ex.params), opts).unwrap()
+                result = execute(name, params, opts).unwrap()
         else:
             result = ctx.call(name, **dict(ex.params))
     except CadError as err:

@@ -107,7 +107,11 @@ only the output fields or the first example. The first reply can also carry `met
 
 An example with `setup` needs earlier results. To reproduce it manually, use a fresh temporary
 workspace and pass each setup object to `cad_call` in order. Check that each prerequisite completed.
-Then call the described operation with `{"op": name, "params": example.params}`. Compare each
+Copy `example.params`. When `example.result_from` is present, replace the indicated fields
+with actual result IDs. Numbers count setup calls starting at one. For example,
+`{"a":1,"b":2}` means assign the first call's `id` to `a` and the second call's `id` to
+`b`. Wait for any background job to finish and use the final result ID.
+Then call the described operation with the resolved parameters. Compare each
 `data` path against the corresponding `expect` pair of value and absolute tolerance. Index a
 table by row and column name. For example, `vs_baseline[0].delta_pct` selects the first
 row's percentage change. Do not copy setup calls into an existing user project.

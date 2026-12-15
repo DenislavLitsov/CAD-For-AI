@@ -161,7 +161,9 @@ class Description:
         if schema:
             doc["parameters"] = self.schema
         if examples:
-            doc["examples"] = [{k: v for k, v in vars(ex).items() if k != "setup" or v} for ex in self.examples]
+            doc["examples"] = [
+                {k: v for k, v in vars(ex).items() if k not in ("setup", "result_from") or v} for ex in self.examples
+            ]
         return plain_json(doc)
 
     def text(self, *, schema: bool = False, examples: bool = False) -> str:
@@ -201,6 +203,8 @@ class Description:
             for step in ex.setup:
                 args = " ".join(_cli_word(k, v) for k, v in step["params"].items())
                 lines.append(f"setup    cadforai {step['op']} {args}".rstrip())
+            for key, number in ex.result_from.items():
+                lines.append(f"         Replace {key} with the result id from setup call {number}.")
             args = " ".join(_cli_word(k, v) for k, v in ex.params.items())
             line = f"example  cadforai {self.name} {args}".rstrip()
             if ex.expect:

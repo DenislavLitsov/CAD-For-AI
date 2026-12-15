@@ -32,9 +32,23 @@ check.regress (cadforai verify) re-runs the file; holds: the assertions hold on 
 
 ## Example 1
 
-manual: needs a stored result of the workspace (the id of an earlier envelope)
+Use a fresh project. The closed lid touches the base, so the recorded clearance assertion fails.
 
-Replace from_result with the result ID from asm.interference on fixture:asm_hinge with the hinge at 0 degrees. The closed lid touches the base, so the gap assertion fails.
+Start in a fresh temporary workspace. Run each setup call below with `cad_call` in order. Check `ok` and wait for any job to finish before continuing.
+
+```json
+{
+  "op": "asm.interference",
+  "params": {
+    "asm": "fixture:asm_hinge",
+    "pose": {
+      "hinge": 0
+    }
+  }
+}
+```
+
+Replace the example value for `from_result` with the `id` returned by setup call 1.
 
 Pass this object to the MCP tool `cad_call`. For `cadforai report.regress --json -` send just `params` on stdin.
 
@@ -70,6 +84,11 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "summary": "case R-0001 (asm.interference) added to checks.cadforai.json; does not hold on the source result yet"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `cases` | 1 | 0 |
+| `holds` | False | 0 |
 
 ## Verification
 

@@ -226,6 +226,16 @@ def test_nothing_to_rerun_gives_no_verdict() -> None:
     assert "no example carries expectations" in env["summary"]
 
 
+def test_result_dependent_examples_leave_project_cases_untouched(ws) -> None:
+    checks = ws.root / "checks.cadforai.json"
+    checks.write_bytes(b"existing project data")
+    for op_name in ("report.diff", "report.regress"):
+        checked = call("meta.validation", op=op_name)
+        assert checked.verdict == "pass" and checked.data["failed"] == 0
+        assert checked.data["rows"]["rows"]
+        assert checks.read_bytes() == b"existing project data"
+
+
 def test_unknown_op() -> None:
     """An unknown op name is E_OP_UNKNOWN with did_you_mean."""
     with pytest.raises(CadError) as info:

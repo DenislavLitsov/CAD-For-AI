@@ -136,6 +136,10 @@ def page(desc, spec, record: dict | None) -> str:
                 )
                 for step in example.setup:
                     lines.extend(["```json", encode(step), "```", ""])
+                for key, number in example.result_from.items():
+                    lines.extend(
+                        [f"Replace the example value for `{key}` with the `id` returned by setup call {number}.", ""]
+                    )
             lines.extend(
                 [
                     f"Pass this object to the MCP tool `cad_call`. For `cadforai {name} --json -` send just `params` on stdin.",

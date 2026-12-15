@@ -117,7 +117,11 @@ only the output fields or the first example. The first reply can also carry `met
 
 An example with `setup` needs earlier results. To reproduce it manually, use a fresh temporary
 workspace and pass each setup object to `cad_call` in order. Check that each prerequisite completed.
-Then call the described operation with `{"op": name, "params": example.params}`. Compare each
+Copy `example.params`. When `example.result_from` is present, replace the indicated fields
+with actual result IDs. Numbers count setup calls starting at one. For example,
+`{"a":1,"b":2}` means assign the first call's `id` to `a` and the second call's `id` to
+`b`. Wait for any background job to finish and use the final result ID.
+Then call the described operation with the resolved parameters. Compare each
 `data` path against the corresponding `expect` pair of value and absolute tolerance. Index a
 table by row and column name. For example, `vs_baseline[0].delta_pct` selects the first
 row's percentage change. Do not copy setup calls into an existing user project.
@@ -6480,6 +6484,29 @@ the result. Setup calls appear in structured descriptions and in `describe --exa
 Review plugin code and use fixtures or inline values. A temporary workspace isolates project
 state and provides no operating system sandbox for plugin code.
 
+Use `result_from` for operations that take a stored result ID. Map each `ResultRef`
+parameter to the one-based setup step that produced it. The example values remain
+readable placeholders in documentation. The runner replaces them with real IDs
+for this run only. Ordinary operation parameters never undergo substitution.
+
+```python
+from cad_for_ai.core.op import Example
+
+comparison = Example(
+    {"a": "r:1a2b3c4d", "b": "r:5e6f7a8b"},
+    setup=(
+        {"op": "measure.summary", "params": {"model": "fixture:cube"}},
+        {"op": "measure.summary", "params": {"model": "fixture:box"}},
+    ),
+    result_from={"a": 1, "b": 2},
+    expect={"n_changed": (7, 0)},
+)
+```
+
+See [report.diff](../ops/report.diff.md) for the returned values and
+[report.regress](../ops/report.regress.md) for a regression check that writes a case
+in a temporary workspace.
+
 ## Publishing
 
 Name distributions `cadforai-<plugin>` with the GitHub topic `cadforai-plugin`, then add an entry to
@@ -8031,8 +8058,9 @@ The first example of each implementation runs in its own workspace. Expected val
 | [print.relieve_first_layer](ops/print.relieve_first_layer.md) | checked | `relieved_area_mm2` | 31.36 | 31.36000000000007 | 1e-06 |
 | [print.zones](ops/print.zones.md) | checked | `zones[0].volume_mm3` | 706.727 | 706.7272590230612 | 0.01 |
 | [report.card](ops/report.card.md) | ran | — | — | — | — |
-| [report.diff](ops/report.diff.md) | ran | — | — | — | — |
-| [report.regress](ops/report.regress.md) | ran | — | — | — | — |
+| [report.diff](ops/report.diff.md) | checked | `n_changed` | 7 | 7 | 0 |
+| [report.regress](ops/report.regress.md) | checked | `cases` | 1 | 1 | 0 |
+| [report.regress](ops/report.regress.md) | checked | `holds` | False | False | 0 |
 | [sdf.lattice](ops/sdf.lattice.md) | ran | — | — | — | — |
 | [sdf.sculpt](ops/sdf.sculpt.md) | checked | `bodies` | 1 | 1 | 0 |
 | [sheet.base](ops/sheet.base.md) | checked | `area_mm2` | 800.0 | 800.0 | 0.0001 |
@@ -25109,9 +25137,31 @@ of a repeated first cell), the verdict and each check's status and value are com
 
 ## Example 1
 
-manual: needs two stored results of the workspace (the ids of two earlier envelopes)
+Use the two setup result IDs. Volume changes from 1,000 to 6,000 mm3.
 
-Replace a and b with result IDs from measure.summary on fixture:cube and fixture:box in the same workspace.
+Start in a fresh temporary workspace. Run each setup call below with `cad_call` in order. Check `ok` and wait for any job to finish before continuing.
+
+```json
+{
+  "op": "measure.summary",
+  "params": {
+    "model": "fixture:cube"
+  }
+}
+```
+
+```json
+{
+  "op": "measure.summary",
+  "params": {
+    "model": "fixture:box"
+  }
+}
+```
+
+Replace the example value for `a` with the `id` returned by setup call 1.
+
+Replace the example value for `b` with the `id` returned by setup call 2.
 
 Pass this object to the MCP tool `cad_call`. For `cadforai report.diff --json -` send just `params` on stdin.
 
@@ -25200,6 +25250,10 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 }
 ```
 
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `n_changed` | 7 | 0 |
+
 ## Verification
 
 - [`tests/ops/report/test_diff.py::test_numeric_and_status_changes`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/report/test_diff.py)
@@ -25247,9 +25301,23 @@ check.regress (cadforai verify) re-runs the file; holds: the assertions hold on 
 
 ## Example 1
 
-manual: needs a stored result of the workspace (the id of an earlier envelope)
+Use a fresh project. The closed lid touches the base, so the recorded clearance assertion fails.
 
-Replace from_result with the result ID from asm.interference on fixture:asm_hinge with the hinge at 0 degrees. The closed lid touches the base, so the gap assertion fails.
+Start in a fresh temporary workspace. Run each setup call below with `cad_call` in order. Check `ok` and wait for any job to finish before continuing.
+
+```json
+{
+  "op": "asm.interference",
+  "params": {
+    "asm": "fixture:asm_hinge",
+    "pose": {
+      "hinge": 0
+    }
+  }
+}
+```
+
+Replace the example value for `from_result` with the `id` returned by setup call 1.
 
 Pass this object to the MCP tool `cad_call`. For `cadforai report.regress --json -` send just `params` on stdin.
 
@@ -25285,6 +25353,11 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "summary": "case R-0001 (asm.interference) added to checks.cadforai.json; does not hold on the source result yet"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `cases` | 1 | 0 |
+| `holds` | False | 0 |
 
 ## Verification
 

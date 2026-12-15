@@ -226,8 +226,9 @@ The first example of each implementation runs in its own workspace. Expected val
 | [print.relieve_first_layer](ops/print.relieve_first_layer.md) | checked | `relieved_area_mm2` | 31.36 | 31.36000000000007 | 1e-06 |
 | [print.zones](ops/print.zones.md) | checked | `zones[0].volume_mm3` | 706.727 | 706.7272590230612 | 0.01 |
 | [report.card](ops/report.card.md) | ran | — | — | — | — |
-| [report.diff](ops/report.diff.md) | ran | — | — | — | — |
-| [report.regress](ops/report.regress.md) | ran | — | — | — | — |
+| [report.diff](ops/report.diff.md) | checked | `n_changed` | 7 | 7 | 0 |
+| [report.regress](ops/report.regress.md) | checked | `cases` | 1 | 1 | 0 |
+| [report.regress](ops/report.regress.md) | checked | `holds` | False | False | 0 |
 | [sdf.lattice](ops/sdf.lattice.md) | ran | — | — | — | — |
 | [sdf.sculpt](ops/sdf.sculpt.md) | checked | `bodies` | 1 | 1 | 0 |
 | [sheet.base](ops/sheet.base.md) | checked | `area_mm2` | 800.0 | 800.0 | 0.0001 |

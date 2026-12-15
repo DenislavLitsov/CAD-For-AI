@@ -123,12 +123,16 @@ class Metric:
 
 @dataclass(frozen=True)
 class Example:
-    """Runnable params and expected paths. Optional prior calls share an isolated example workspace."""
+    """Runnable params and expected paths. Setup calls share an isolated example workspace.
+
+    result_from maps a ResultRef parameter to the one-based setup call supplying its result ID.
+    """
 
     params: Mapping[str, Any]
     expect: Mapping[str, tuple[Any, float]] = field(default_factory=lambda: MappingProxyType({}))
     note: str = ""
     setup: tuple[Mapping[str, Any], ...] = ()
+    result_from: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))
 
 
 @dataclass(frozen=True)
@@ -604,9 +608,12 @@ def _normalise_examples(examples: Sequence[Example | Mapping[str, Any]], problem
             out.append(ex)
         elif isinstance(ex, Mapping):
             keys = set(ex)
-            if "params" in keys and keys <= {"params", "expect", "note", "setup"}:
+            if "params" in keys and keys <= {"params", "expect", "note", "setup", "result_from"}:
                 if not isinstance(ex.get("setup", ()), (list, tuple)):
                     problems.append(f"example {i + 1} setup must be an ordered list of calls")
+                    continue
+                if not isinstance(ex.get("result_from", {}), Mapping):
+                    problems.append(f"example {i + 1} result_from must map parameters to setup calls")
                     continue
                 out.append(
                     Example(
@@ -614,6 +621,7 @@ def _normalise_examples(examples: Sequence[Example | Mapping[str, Any]], problem
                         expect=MappingProxyType(dict(ex.get("expect", {}))),
                         note=str(ex.get("note", "")),
                         setup=tuple(ex.get("setup", ())),
+                        result_from=MappingProxyType(dict(ex.get("result_from", {}))),
                     )
                 )
             else:
@@ -754,6 +762,23 @@ def build_spec(
     if problems:
         raise OpSpecError(name, problems)
     schema = build_schema(analysis.params, inject_feature=produces is not None)
+    for i, example in enumerate(examples_, 1):
+        if not isinstance(example.result_from, Mapping):
+            problems.append(f"example {i} result_from must map parameters to setup calls")
+            continue
+        for key, number in example.result_from.items():
+            ref = schema["properties"].get(key, {}).get("x-ref", {})
+            if (
+                key not in example.params
+                or "result" not in ref.get("kinds", ())
+                or type(number) is not int
+                or not 1 <= number <= len(example.setup)
+            ):
+                problems.append(
+                    f"example {i} result_from needs a ResultRef parameter and a one-based setup call number"
+                )
+    if problems:
+        raise OpSpecError(name, problems)
     origin_ = origin or _origin_for(mod)
     # A file loader can pin the digest of the bytes it actually executed, even
     # when the next edit preserves the timestamp and file length.

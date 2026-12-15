@@ -34,7 +34,10 @@ from cad_for_ai.pipeline import schema as _schema  # noqa: F401 - registers regr
     examples=[
         Example(
             {"from_result": "r:1a2b3c4d", "asserts": ["min_gap_mm >= 0.35mm"], "title": "lid clearance"},
-            note="manual: needs a stored result of the workspace (the id of an earlier envelope)",
+            expect={"cases": (1, 0), "holds": (False, 0)},
+            note="Use a fresh project. The closed lid touches the base, so the recorded clearance assertion fails.",
+            setup=({"op": "asm.interference", "params": {"asm": "fixture:asm_hinge", "pose": {"hinge": 0}}},),
+            result_from={"from_result": 1},
         )
     ],
 )

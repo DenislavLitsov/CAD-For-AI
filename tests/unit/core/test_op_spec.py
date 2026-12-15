@@ -12,7 +12,7 @@ import pytest
 
 from cad_for_ai.core.op import Case, Metric, OpSpecError, acceptance, interface, op
 from cad_for_ai.core.registry import Registry, use_registry
-from cad_for_ai.core.types import Length, PosLength, SolidIn
+from cad_for_ai.core.types import Length, PosLength, ResultRef, SolidIn
 
 RETURNS = {"min_mm": Metric("mm", "thinnest wall", priority=0), "spots": Metric("count", "thin places")}
 
@@ -26,6 +26,29 @@ def reg(tmp_path: Path) -> Iterator[Registry]:
 
 def _problems(excinfo: pytest.ExceptionInfo[OpSpecError]) -> str:
     return " | ".join(excinfo.value.problems)
+
+
+@pytest.mark.parametrize(
+    "mapping",
+    [1, ["source"], {"source": 0}, {"source": True}, {"source": 2}, {"label": 1}, {"nonexistent": 1}],
+)
+def test_result_bindings_need_existing_result_parameters_and_real_steps(reg: Registry, mapping: object) -> None:
+    example = {
+        "params": {"source": "r:1a2b3c4d", "label": "example"},
+        "setup": [{"op": "measure.summary", "params": {"model": "fixture:cube"}}],
+        "result_from": mapping,
+    }
+    with pytest.raises(OpSpecError, match="result_from"):
+
+        @op("measure.bound", version="1.0.0", returns=RETURNS, examples=[example])
+        def invalid(source: ResultRef, label: str) -> dict:
+            """Read the selected result.
+
+            Args:
+                source: stored result.
+                label: text to show.
+            """
+            return {}
 
 
 @pytest.mark.parametrize(

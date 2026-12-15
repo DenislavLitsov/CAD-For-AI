@@ -29,9 +29,31 @@ of a repeated first cell), the verdict and each check's status and value are com
 
 ## Example 1
 
-manual: needs two stored results of the workspace (the ids of two earlier envelopes)
+Use the two setup result IDs. Volume changes from 1,000 to 6,000 mm3.
 
-Replace a and b with result IDs from measure.summary on fixture:cube and fixture:box in the same workspace.
+Start in a fresh temporary workspace. Run each setup call below with `cad_call` in order. Check `ok` and wait for any job to finish before continuing.
+
+```json
+{
+  "op": "measure.summary",
+  "params": {
+    "model": "fixture:cube"
+  }
+}
+```
+
+```json
+{
+  "op": "measure.summary",
+  "params": {
+    "model": "fixture:box"
+  }
+}
+```
+
+Replace the example value for `a` with the `id` returned by setup call 1.
+
+Replace the example value for `b` with the `id` returned by setup call 2.
 
 Pass this object to the MCP tool `cad_call`. For `cadforai report.diff --json -` send just `params` on stdin.
 
@@ -119,6 +141,10 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "summary": "7 changed, 14 unchanged; largest data.volume_mm3 1000.0 -> 6000.0"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `n_changed` | 7 | 0 |
 
 ## Verification
 

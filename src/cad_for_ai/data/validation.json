@@ -7271,7 +7271,13 @@
     "example_key": "b56df719124403a49ae248b7417c2400a86c6d0e7a5a88464947357a560c1ba0"
   },
   "report.diff": {
-    "checks": {},
+    "checks": {
+      "n_changed": {
+        "absolute_tolerance": 0,
+        "actual": 7,
+        "expected": 7
+      }
+    },
     "envelope": {
       "data": {
         "changed": {
@@ -7342,11 +7348,21 @@
       "op": "report.diff@1.0.0",
       "summary": "7 changed, 14 unchanged; largest data.volume_mm3 1000.0 -> 6000.0"
     },
-    "example_key": "cf1d1f8b4bec361e3d98584dd9447fbe478574b78df64482641865f233eab08b",
-    "setup": "Replace a and b with result IDs from measure.summary on fixture:cube and fixture:box in the same workspace."
+    "example_key": "6dda1381ec3f295f2a42b259d5cfeb0981f2ffe01b37af70d491bc7ce0f73d1d"
   },
   "report.regress": {
-    "checks": {},
+    "checks": {
+      "cases": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      },
+      "holds": {
+        "absolute_tolerance": 0,
+        "actual": false,
+        "expected": false
+      }
+    },
     "envelope": {
       "data": {
         "cases": 1,
@@ -7362,8 +7378,7 @@
       "op": "report.regress@1.0.0",
       "summary": "case R-0001 (asm.interference) added to checks.cadforai.json; does not hold on the source result yet"
     },
-    "example_key": "687bf575fe3a597c60d8361ae48477f67c6154e801a79f5d35545852da22911a",
-    "setup": "Replace from_result with the result ID from asm.interference on fixture:asm_hinge with the hinge at 0 degrees. The closed lid touches the base, so the gap assertion fails."
+    "example_key": "61835af005fc2ae365dee5cebc2d554efcc1c693838c91b49f4beb5c1eaed3c6"
   },
   "sdf.lattice": {
     "checks": {},

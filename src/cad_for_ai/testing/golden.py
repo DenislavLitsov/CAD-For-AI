@@ -97,7 +97,9 @@ def compute(op: str, *, workspace: Path | None = None) -> dict[str, Any] | None:
     volatile = _volatile(spec)
     entries = []
     for i, ex in enumerate(examples, 1):
-        record = run_example(spec, ex.params, workspace=workspace, label=f"example {i}", setup=ex.setup)
+        record = run_example(
+            spec, ex.params, workspace=workspace, label=f"example {i}", setup=ex.setup, result_from=ex.result_from
+        )
         if record.skipped:
             raise GoldenSkip(record.skipped)
         env = record.env
@@ -114,6 +116,8 @@ def compute(op: str, *, workspace: Path | None = None) -> dict[str, Any] | None:
         entry = {"params": _jsonable(dict(ex.params)), "envelope": normalize_envelope(rendered, volatile)}
         if ex.setup:
             entry["setup"] = _jsonable(ex.setup)
+        if ex.result_from:
+            entry["result_from"] = dict(ex.result_from)
         entries.append(entry)
     return {"cadforai": FORMAT, "op": spec.name, "version": spec.version, "examples": entries}
 

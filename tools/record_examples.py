@@ -22,13 +22,13 @@ def example_key(spec: Any) -> str:
     content = [spec.name, spec.version, plain_json(sample.params), plain_json(sample.expect)]
     if sample.setup:
         content.append(plain_json(sample.setup))
+    if sample.result_from:
+        content.append(plain_json(sample.result_from))
     return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
 
 
 def prepare(name: str, params: dict, workspace: Path) -> str:
-    """Supply prerequisite files and real result IDs for the manual examples."""
-    from cad_for_ai import call
-
+    """Supply the local file for the raster tracing example."""
     if name == "sketch.from_image":
         from PIL import Image
 
@@ -36,17 +36,6 @@ def prepare(name: str, params: dict, workspace: Path) -> str:
         image.paste(0, (10, 10, 210, 110))
         image.save(workspace / params["path"])
         return "Use a 220 by 120 pixel white drawing.png with a black 200 by 100 pixel rectangle centered in it."
-    if name == "report.diff":
-        for key, model in (("a", "fixture:cube"), ("b", "fixture:box")):
-            result = call("measure.summary", model=model, workspace=workspace)
-            result.unwrap()
-            params[key] = result.id
-        return "Replace a and b with result IDs from measure.summary on fixture:cube and fixture:box in the same workspace."
-    if name == "report.regress":
-        result = call("asm.interference", asm="fixture:asm_hinge", pose={"hinge": 0}, workspace=workspace)
-        result.unwrap()
-        params["from_result"] = result.id
-        return "Replace from_result with the result ID from asm.interference on fixture:asm_hinge with the hinge at 0 degrees. The closed lid touches the base, so the gap assertion fails."
     return ""
 
 
@@ -57,7 +46,7 @@ def record(spec: Any, workspace: Path) -> dict:
     workspace.mkdir()
     params = dict(sample.params)
     setup = prepare(spec.name, params, workspace)
-    run = run_example(spec, params, workspace=workspace, setup=sample.setup)
+    run = run_example(spec, params, workspace=workspace, setup=sample.setup, result_from=sample.result_from)
     if run.skipped:
         raise RuntimeError(run.skipped)
     if not run.env or not run.env.ok:

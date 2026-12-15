@@ -29,7 +29,10 @@ def test_first_example_writes_nothing_to_fd1(name: str, ws: Any) -> None:
     missing = contract._missing_requirement(spec)
     if missing:
         pytest.skip(f"{name} needs {missing}")
-    record = contract.run_example(spec, examples[0].params, workspace=Path(ws.root), setup=examples[0].setup)
+    example = examples[0]
+    record = contract.run_example(
+        spec, example.params, workspace=Path(ws.root), setup=example.setup, result_from=example.result_from
+    )
     assert record.stdout == b""
 
 

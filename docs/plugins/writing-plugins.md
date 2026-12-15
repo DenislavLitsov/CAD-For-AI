@@ -125,6 +125,29 @@ the result. Setup calls appear in structured descriptions and in `describe --exa
 Review plugin code and use fixtures or inline values. A temporary workspace isolates project
 state and provides no operating system sandbox for plugin code.
 
+Use `result_from` for operations that take a stored result ID. Map each `ResultRef`
+parameter to the one-based setup step that produced it. The example values remain
+readable placeholders in documentation. The runner replaces them with real IDs
+for this run only. Ordinary operation parameters never undergo substitution.
+
+```python
+from cad_for_ai.core.op import Example
+
+comparison = Example(
+    {"a": "r:1a2b3c4d", "b": "r:5e6f7a8b"},
+    setup=(
+        {"op": "measure.summary", "params": {"model": "fixture:cube"}},
+        {"op": "measure.summary", "params": {"model": "fixture:box"}},
+    ),
+    result_from={"a": 1, "b": 2},
+    expect={"n_changed": (7, 0)},
+)
+```
+
+See [report.diff](../ops/report.diff.md) for the returned values and
+[report.regress](../ops/report.regress.md) for a regression check that writes a case
+in a temporary workspace.
+
 ## Publishing
 
 Name distributions `cadforai-<plugin>` with the GitHub topic `cadforai-plugin`, then add an entry to

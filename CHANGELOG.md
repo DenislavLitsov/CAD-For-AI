@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `report.diff` and `report.regress` example results changed to use freshly measured
+  setup results. Structured descriptions expose a one-based `result_from` mapping.
+
 - The default B-rep dependency selection includes Linux ARM64 and Intel macOS on Python
   3.11 through 3.14, matching the available OCP wheels.
 

@@ -12,13 +12,19 @@ from cad_for_ai.core.errors import CadError
 
 
 @contextmanager
-def prepared_workspace(setup: Sequence[Mapping[str, Any]]) -> Iterator[Path]:
-    """Run registered setup calls once per replay. Never reuse names or baselines from another example."""
+def prepared_workspace(
+    setup: Sequence[Mapping[str, Any]], params: Mapping[str, Any], result_from: Mapping[str, int] | None = None
+) -> Iterator[tuple[Path, dict[str, Any]]]:
+    """Run setup in order. Bind actual result IDs to a fresh copy of the documented parameters."""
     from cad_for_ai.core.execute import CallOptions, execute, in_process
 
     with tempfile.TemporaryDirectory(prefix="cad-example-") as directory, in_process():
         root = Path(directory)
+        resolved = dict(params)
         options = CallOptions(workspace=root, cache=False, restricted=True)
+        for key, number in (result_from or {}).items():
+            if key not in resolved or type(number) is not int or not 1 <= number <= len(setup):
+                raise CadError("E_PARAM_RANGE", "invalid example result_from", "use a one-based setup call number")
         for i, step in enumerate(setup, 1):
             name = step["op"]
             env = execute(name, dict(step["params"]), options)
@@ -35,4 +41,11 @@ def prepared_workspace(setup: Sequence[Mapping[str, Any]]) -> Iterator[Path]:
                     f"example setup {i} ({name}) returned {env.verdict}",
                     "check that the setup completed before testing its result",
                 )
-        yield root
+            for key, number in (result_from or {}).items():
+                if number == i:
+                    if not env.id or not env.id.startswith("r:"):
+                        raise CadError(
+                            "E_PARAM_CONFLICT", f"setup call {i} has no stored result", "choose a call with a result id"
+                        )
+                    resolved[key] = env.id
+        yield root, resolved
