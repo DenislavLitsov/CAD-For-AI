@@ -261,19 +261,22 @@ export async function prepareOutput(options: PrintOptions, signal: AbortSignal) 
   return { blob, report };
 }
 
-export async function loadView(src: Source, signal: AbortSignal) {
+export async function loadView(src: Source, signal: AbortSignal, progressive = false) {
   const paths = await api<{
     index: string;
     glb: string;
     hash: string;
     q: string;
-  }>("view", src, signal);
+    preview?: boolean;
+  }>("view", progressive ? { ...src, progressive: true } : src, signal);
   const [index, glb]: [Index, ArrayBuffer] = await Promise.all([
     call(paths.index, { signal }).then((r) => r.json()),
     call(paths.glb, { signal }).then((r) => r.arrayBuffer()),
   ]);
   if (index.hash !== paths.hash || index.q !== paths.q)
     throw Error("The display index belongs to a different revision.");
+  if (!!index.tess.preview !== !!paths.preview || (index.tess.preview && !progressive))
+    throw Error("The requested display quality is unavailable.");
   if (index.unsupported)
     throw Error("This model kind has no 3D display yet. Inspect its result with cadforai show.");
   return { index, glb };

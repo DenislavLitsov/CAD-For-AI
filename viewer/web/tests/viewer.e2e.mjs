@@ -223,6 +223,62 @@ test(
   },
 );
 
+test(
+  "a large assembly permits orbit during preview and enables picks only on the detailed model",
+  { timeout: 110000 },
+  async (t) => {
+    const { page, button, text, canvas, run, errors, external } = await openViewer(t);
+    await text("Watching");
+    let release;
+    const refinement = new Promise((resolve) => {
+      release = resolve;
+    });
+    t.after(() => release());
+    await page.route("**/api/v1/view", async (route) => {
+      const data = route.request().postDataJSON();
+      if (data.model === "array" && !data.progressive) await refinement;
+      await route.continue();
+    });
+    const parts = {},
+      placements = {};
+    for (let i = 0; i < 24; i++) {
+      const key = "piece" + i;
+      parts[key] = "fixture:cube";
+      placements[key] = [
+        [1, 0, 0, 14 * (i % 6)],
+        [0, 1, 0, 14 * Math.floor(i / 6)],
+        [0, 0, 1, 0],
+        [0, 0, 0, 1],
+      ];
+    }
+    assert.ok(
+      run(
+        "asm.create",
+        "parts=" + JSON.stringify(parts),
+        "placements=" + JSON.stringify(placements),
+        "save_as=array",
+      ).ok,
+    );
+    await text("Preview · Loading detail…");
+    await canvas.waitFor();
+    assert.ok(await button("Export").isDisabled());
+    assert.equal(await page.getByRole("toolbar").count(), 0);
+    const box = await canvas.boundingBox();
+    const x = box.x + box.width / 2,
+      y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 55, y - 25, { steps: 10 });
+    release();
+    await page.mouse.up();
+    await page.getByRole("toolbar").waitFor();
+    assert.ok(await button("Export").isEnabled());
+    await button("Isolate piece23").waitFor();
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+  },
+);
+
 test("a missing graphics context offers a retry without exposing or reusing the login code", async (t) => {
   const { page, button, text, errors } = await openViewer(t, false, () => {
     const original = HTMLCanvasElement.prototype.getContext;

@@ -661,6 +661,11 @@ option {
   padding: 10px 18px;
   font-size: 14px;
 }
+.loading.refining {
+  top: auto;
+  bottom: 20px;
+  pointer-events: none;
+}
 .alert {
   top: 70px;
   max-width: calc(100% - 24px);

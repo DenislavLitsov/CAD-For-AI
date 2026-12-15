@@ -172,6 +172,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
     file = useRef<HTMLInputElement>(null);
   const last = useRef<{ model: string; v: number } | undefined>(undefined);
   const [previousDisplay, setPreviousDisplay] = useState<number>();
+  const [refining, setRefining] = useState(false);
   const [selectionReminder, setSelectionReminder] = useState("");
   const latestState = useRef(0);
   const revision = useRef(0);
@@ -382,6 +383,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
   }, [snapshot, target, dirty]);
   useEffect(() => {
     overlayRequest.current?.abort();
+    setRefining(false);
     setOverlay(undefined);
     setPickedFinding(undefined);
     if (!source || !stage.current) {
@@ -428,17 +430,32 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
     view.mark([]);
     view.hover();
     view.select();
-    loadView(source, ctrl.signal)
+    const ready = async () => {
+      while (pointers.current.size && !ctrl.signal.aborted)
+        await new Promise<void>((resume) => requestAnimationFrame(() => resume()));
+      return !ctrl.signal.aborted;
+    };
+    loadView(source, ctrl.signal, !previous)
       .then(async (data) => {
         if (ctrl.signal.aborted) return;
         if (activeVersion && activeVersion.hash !== data.index.hash)
           throw Error("Workspace and display versions differ. Reload the model.");
-        await view.load(data.index, data.glb, !!previous, async () => {
-          while (pointers.current.size && !ctrl.signal.aborted)
-            await new Promise<void>((ready) => requestAnimationFrame(() => ready()));
-          return !ctrl.signal.aborted;
-        });
+        const preview = data.index.tess.preview;
+        if (preview) {
+          // Allow camera movement on the coarse mesh, but keep the inspector,
+          // picks and downloads unavailable until the matching display arrives.
+          const hash = data.index.hash;
+          await view.load(data.index, data.glb, false, ready);
+          if (ctrl.signal.aborted) return;
+          setRefining(true);
+          setBusy("Preview · Loading detail");
+          data = await loadView(source, ctrl.signal);
+          if (ctrl.signal.aborted) return;
+          if (data.index.hash !== hash) throw Error("The model changed during preview. Reload it to continue.");
+        }
+        await view.load(data.index, data.glb, !!previous || preview, ready);
         if (!ctrl.signal.aborted) {
+          setRefining(false);
           last.current = current && v ? { model: current.name, v } : undefined;
           setPreviousDisplay(undefined);
           if (previous) {
@@ -477,6 +494,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
         if (!ctrl.signal.aborted) {
           setIndex(undefined);
           // A failed refresh must never let a pick on the old geometry be signed for the new version.
+          setRefining(false);
           setPreviousDisplay(undefined);
           setError(previous ? `Could not display v${v}. ${human(e)}` : human(e));
           setBusy("");
@@ -1277,8 +1295,8 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
             ref={canvas}
             tabIndex={0}
             style={{
-              visibility: visible || (busy && previousDisplay) ? "visible" : "hidden",
-              pointerEvents: visible ? "auto" : "none",
+              visibility: visible || refining || (busy && previousDisplay) ? "visible" : "hidden",
+              pointerEvents: visible || refining ? "auto" : "none",
             }}
           />
           <div className="orientation" hidden={!visible}>
@@ -1434,7 +1452,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
             </>
           )}
           {busy ? (
-            <div className="loading float" role="status">
+            <div className={"loading float" + (refining ? " refining" : "")} role="status">
               {busy}…
             </div>
           ) : (

@@ -36,6 +36,19 @@ def scene(ws, monkeypatch):
         yield model
 
 
+def test_preview_only_reuses_the_same_unchanged_source_once():
+    from cad_for_ai.viewer.worker import _PreviewSource
+
+    cache = _PreviewSource()
+    source = object()
+    cache.put("file1", source, ["warning"])
+    assert cache.take("file2") is None
+    assert cache.take("file1") is None
+    cache.put("file1", source, ["warning"])
+    assert cache.take("file1") == (source, ["warning"])
+    assert cache.take("file1") is None
+
+
 def test_annotation_worker_is_independent_of_inspections(scene, monkeypatch):
     calls = []
 

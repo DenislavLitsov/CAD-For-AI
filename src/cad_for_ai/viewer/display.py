@@ -236,7 +236,7 @@ def _triangles(glb: _GLB, geo: _Geometry, model: Any, source: Any, origin: np.nd
     full = None
     if reduced:
         display, keep = _cluster(verts, tris, labels, limit)
-        if source.kind != "brep":
+        if source.kind != "brep" and not tess["preview"]:
             full = _full_moments(verts, tris, labels)
         tris = display
         labels = labels[keep]
@@ -284,7 +284,7 @@ def _triangles(glb: _GLB, geo: _Geometry, model: Any, source: Any, origin: np.nd
 
     # Resolve B-rep ids through the kernel's +1 tessellation labels. Large scenes
     # still get centroids and areas, without an expensive fit per triangle group.
-    props_ok = len(start) <= 2000 and not surface and (not reduced or source.kind == "brep")
+    props_ok = not tess["preview"] and len(start) <= 2000 and not surface and (not reduced or source.kind == "brep")
     if full is not None:
         totals, moments = full
     else:
@@ -359,7 +359,8 @@ def _geometry(glb: _GLB, model: Any, origin: np.ndarray, limit: int, tess: dict,
         primitives.append(_triangles(glb, geo, solid, model, origin, limit, tess))
     elif model.kind == "pointcloud":
         primitives.append(glb.primitive(0, model.points - origin, colors=model.colors))
-    paths = _paths(model, tol, geo)
+    # Picking and measurements stay disabled until the final geometry arrives.
+    paths = {} if tess["preview"] and model.kind in ("mesh", "brep", "surface") else _paths(model, tol, geo)
     offset = 0
     lines = []
     for name, p in sorted(paths.items()):

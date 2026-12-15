@@ -390,6 +390,25 @@ def assembly():
     ).unwrap()
 
 
+def test_large_assembly_progressive_view_refines_and_reuses_the_final_display(ws, tmp_path):
+    call("asm.create", parts={f"block{i}": "fixture:cube" for i in range(24)}, save_as="array").unwrap()
+    target = {"model": "array", "v": 1}
+    with viewer(tmp_path, ws.root) as api:
+        api.request("view", {**target, "progressive": "yes"}, status=400)
+        first = api.request("view", {**target, "progressive": True})
+        assert first["preview"] and first["tris"] == 24 * 12
+        index = api.request(first["index"])
+        schema("index").validate(index)
+        assert index["tess"]["preview"] and index["hash"] == first["hash"]
+        assert api.request("view", {**target, "progressive": True}) == first
+        final = api.export(**target)
+        assert final["hash"] == first["hash"] and final["q"] != first["q"]
+        assert not final["tess"]["preview"]
+        again = api.request("view", {**target, "progressive": True})
+        assert again["q"] == final["q"] and not again["preview"]
+        assert api.request(first["index"]) == index
+
+
 def test_pose_overlay_and_annotations(ws, tmp_path):
     assembly()
     model = "assembly@v1"

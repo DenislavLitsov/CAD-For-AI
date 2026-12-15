@@ -8,6 +8,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +30,50 @@ FORMATS = {
     ".gltf",
 }
 MAX_FILE = 512 * 1024 * 1024
+
+
+class _PreviewSource:
+    """Reuse one parsed source for its refinement, then release it even if the tab closes."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.timer: threading.Timer | None = None
+        self.entry: tuple[str, Any, list] | None = None
+
+    def put(self, key: str, model, warnings: list) -> None:
+        with self.lock:
+            if self.timer:
+                self.timer.cancel()
+            self.entry = (key, model, warnings)
+            self.timer = threading.Timer(30, self._expire)
+            self.timer.daemon = True
+            self.timer.start()
+
+    def _expire(self):
+        with self.lock:
+            if threading.current_thread() is self.timer:
+                self.entry = self.timer = None
+
+    def take(self, key: str | None):
+        with self.lock:
+            previous = self.entry
+            if self.timer:
+                self.timer.cancel()
+            self.entry = self.timer = None
+        return previous[1:] if previous and previous[0] == key else None
+
+
+_preview = _PreviewSource()
+
+
+def _large_display(model) -> bool:
+    if model.kind == "asm":
+        return len(model.parts) >= 24
+    if model.kind == "brep":
+        return len(model.faces()) >= 128
+    if model.kind == "mesh":
+        return model.tris() > 750_000
+    return model.kind == "surface" and len(model.tris) > 750_000
 
 
 def _kinematics(model, job: str, args: dict) -> dict:
@@ -125,6 +170,8 @@ def dispatch(request: dict[str, Any]) -> dict[str, Any]:
     from cad_for_ai.core.workspace import Workspace, atomic_write
 
     job = request["job"]
+    source_key = request.get("source_key") if job == "export" else None
+    cached = _preview.take(source_key)
     ws = Workspace(request["root"])
     args = request.get("args", {})
     if job in {"trash", "untrash", "remove-part"}:
@@ -153,6 +200,8 @@ def dispatch(request: dict[str, Any]) -> dict[str, Any]:
                 fixture_model("bracket", kernel="brep") if find_spec("build123d") else fixture_model("plate_holes")
             )
             job = "export"
+        elif cached is not None:
+            model, warnings = cached
         elif "file" in request:
             model, warnings = _import(Path(request["file"]), Path(temp))
             if job in ("measure", "section", "props") and model.version_hash() != args.get("expected"):
@@ -238,14 +287,25 @@ def dispatch(request: dict[str, Any]) -> dict[str, Any]:
             return {"items": rows}
         if job != "export":
             raise ValueError("Unknown geometry job.")
+        from cad_for_ai.core.errors import CadError
         from cad_for_ai.viewer.display import export_model
 
-        glb, index = export_model(model, quality=request["q"])
+        quality = request["q"]
+        preview = bool(source_key and request.get("progressive") and _large_display(model))
+        if preview:
+            try:
+                fast = hashlib.sha256(f"{quality}/preview/120000".encode()).hexdigest()[:8]
+                glb, index = export_model(model, quality=fast, max_tris=120_000, preview=True)
+            except CadError:
+                # Some labelled geometry cannot fit the reduced triangle budget.
+                preview = False
+        if not preview:
+            glb, index = export_model(model, quality=quality)
         if warnings:
             index["warn"] = [*index.get("warn", []), *warnings]
             # Identical surfaces can arrive with different units or material warnings.
             # They must not overwrite one another's immutable display index.
-            identity = json.dumps([request["q"], index["warn"]]).encode()
+            identity = json.dumps([index["q"], index["warn"]]).encode()
             index["q"] = hashlib.sha256(identity).hexdigest()[:8]
         stem = Path(request["output"])
         atomic_write(stem.with_suffix(".glb"), glb)
@@ -253,7 +313,10 @@ def dispatch(request: dict[str, Any]) -> dict[str, Any]:
             stem.with_suffix(".json"),
             json.dumps(index, ensure_ascii=True, allow_nan=False, separators=(",", ":")).encode(),
         )
+        if preview:
+            _preview.put(source_key, model, warnings)
         return {
+            "preview": preview,
             "tris": index.get("tess", {}).get("tris", 0),
             "kind": model.kind,
             "hash": index["hash"],

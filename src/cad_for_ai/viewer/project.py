@@ -514,13 +514,20 @@ class Project:
                 self.blobs.pop(stem + ext).unlink(missing_ok=True)
 
     def view(self, args: dict, *, connection: socket.socket | None = None) -> dict:
+        progressive = args.get("progressive", False)
+        if type(progressive) is not bool:
+            raise ValueError("progressive must be a boolean.")
+
+        def find_display(key: tuple):
+            return self._cached(key) or (self._cached((*key, "preview")) if progressive else None)
+
         key, target = self.target(args)
-        if cached := self._cached(key):
+        if cached := find_display(key):
             return cached
         with self.export_queue.slot(connection):
             # A different request can finish the same export or replace a file while we wait.
             key, target = self.target(args)
-            if cached := self._cached(key):
+            if cached := find_display(key):
                 return cached
             quality = hashlib.sha256(f"1/{__version__}/2000000".encode()).hexdigest()[:8]
             output = self.temp / secrets.token_hex(16)
@@ -536,6 +543,8 @@ class Project:
                         root=str(self.ws.root),
                         output=str(pending),
                         q=quality,
+                        progressive=progressive,
+                        source_key=hashlib.sha256(json.dumps(key).encode()).hexdigest(),
                         **target,
                     )
                     for path in paths:
@@ -553,8 +562,10 @@ class Project:
                     **out,
                     "glb": prefix + ".glb",
                     "index": prefix + ".json",
-                    "preview": False,
+                    "preview": out.get("preview", False),
                 }
+                if result["preview"]:
+                    key = (*key, "preview")
                 size = sum(path.stat().st_size for path in paths)
                 with self._display_lock:
                     if existing := self._displays.get(stem):
