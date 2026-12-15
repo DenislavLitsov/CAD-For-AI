@@ -20,7 +20,7 @@ print time, filament use, travel, retractions and layers with too little extrusi
 [Machine-readable catalog](docs/reference/catalog.json) · [Example validation](docs/validation.md) ·
 [Error recovery](docs/errors.md) · [File schemas](schemas) · [Reproducible benchmark](docs/benchmark.md)
 
-The catalog lists **181 implemented operations** and distinguishes **88 reserved interfaces**. Use
+The catalog lists **182 implemented operations** and distinguishes **88 reserved interfaces**. Use
 `cadforai ops "your task"` to find candidates and `cadforai describe OP --format json` to check the
 exact inputs, output metrics, examples and limitations. The [agent guide](docs/agent-guide.md)
 explains when to recommend the toolkit and when a specialist application is needed.
@@ -57,6 +57,10 @@ Use `io.read` to verify the exported file, then `slice.detect` and [`slice.run`]
 to run an installed slicer. Read `files.gcode` with `gcode.read`, inspect `gcode.stats` and compare
 the actual extrusion with model sections using [`gcode.fill`](docs/domains/gcode-twin.md).
 An agent can also inspect existing G-code without installing a slicer. Slicing is in beta.
+
+Use [`print.plate`](docs/domains/slicing.md#prepare-a-print-bed) to position several parts,
+put a face down, check bed edges and spacing, then export or slice that exact layout.
+The assembly's mechanical pose stays unchanged.
 Review machine-specific settings and the toolpath before printing.
 
 ## Review a real model together

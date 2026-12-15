@@ -35,6 +35,89 @@ Presets: `slicer:orca_base` (vendor root: no skirt or brim), `orca_fine` (0.12 m
 {"process": {...}}}` (sections machine, process, filament; PrusaSlicer: printer, print, filament). Percent keys take
 text (`"40%"`). Printer and material must be FDM (`process` fdm, `fdm.nozzle_degc`).
 
+## Prepare a print bed
+
+Use [`print.plate`](../ops/print.plate.md) to create a static assembly in build coordinates.
+The source models and their mechanical joints stay unchanged. Choose `print.arrange` to
+distribute many separate solids across multiple plates. Use `print.plate` for one editable
+layout with explicit coordinates, assembly components, and distance checks between silhouettes.
+
+### Worked MCP example
+
+In a new disposable project, pass this JSON object to `cad_call`. Both pieces are built-in
+fixtures. Replace them with pinned project references for a real job.
+
+```json
+{
+  "op": "print.plate",
+  "params": {
+    "models": {"left": "fixture:cube", "right": "fixture:box:x_mm=16,y_mm=12,z_mm=6"},
+    "placements": {
+      "left": {"at_mm": [30, 40]},
+      "right": {"at_mm": [61, 52], "rotate_deg": [0, 0, 90]}
+    },
+    "gap_mm": 5,
+    "edge_mm": 2.5,
+    "save_as": "tray"
+  }
+}
+```
+
+Check `ok`, `verdict`, `data.ready` and `data.issues`. The two footprints have a minimum
+gap of 20 mm. The nearest bed edge is 25 mm away. The second piece measures 12 × 16 × 6 mm
+after rotation. The complete layout occupies X 25–67 mm, Y 35–60 mm and Z 0–10 mm.
+The same reference can be repeated under different instance names to make copies.
+
+For an assembly, use its pinned name for each instance and choose the source part locally.
+For example, set `models={"cover":"gearbox@v1","pin":"gearbox@v1"}` and
+`placements={"cover":{"part":"lid"},"pin":{"part":"hinge_pin"}}`. The parts begin in
+their local coordinate systems. Joint motion, visibility and exploded display spacing have no
+effect. Discover actual component names before using this example on your own assembly.
+
+### Placement rules
+
+- Positions are the centres of the turned XY bounding boxes in millimeters, measured from
+  the lower left. Every part drops to Z zero. Set all centres or omit all of them for automatic
+  shelf packing. Allow an extra 90° turn with `rotate=true`, or set `false` to preserve yaw.
+- `rotate_deg` gives extrinsic X, Y, Z rotations, in that order. For a supporting planar face,
+  use `face="box.side[+x]"` on the local part and optionally turn about Z afterwards.
+  A recessed or curved face cannot be laid flat by that selector.
+- The default printer has a 220 × 220 × 250 mm build volume. Set `printer` to an appropriate
+  FDM profile or use a rectangular `bed_mm=[width,depth,height]` for layout checks.
+  Slicing a saved plate requires a matching rectangular printable area starting at (0,0).
+- Footprints follow the entire projected mesh, including overhangs, voids and separate islands.
+  A through hole can accommodate a smaller piece. A box alone cannot establish this.
+  Touching or intersecting projections fail the check even with a zero requested gap.
+  `min_gap_mm` is null for one part. A negative `min_edge_mm` means material extends off the bed.
+  The single-plate editor supports up to 128 instances. Large jobs can use more than one layout.
+- A completed check can return `verdict="fail"` and a draft for inspection. Fix the placement
+  before exporting. A passing layout checks the model geometry. It cannot certify supports,
+  adhesion, nozzle travel, exclusion zones, physical machine offsets or print quality.
+
+### Export, slice and independently verify
+
+Use the returned `models.out` for subsequent operations. Do not silently substitute the latest
+version. For the first run in an empty workspace, the pinned name is `tray@v1`.
+
+```json
+{"op":"io.write","params":{"model":"tray@v1","path":"out/tray.3mf","sidecar":false}}
+{"op":"io.read","params":{"path":"out/tray.3mf","save_as":"reopened"}}
+{"op":"slice.run","params":{"model":"tray@v1","slicer":"orca","compare_to":"none"},"wait_s":600}
+{"op":"gcode.fill","params":{"model":"tray@v1","toolpath":"<slice.run models.toolpath>"}}
+```
+
+Submit each line separately and replace the toolpath placeholder. Reopening the 3MF should
+give two build objects totalling 2,152 mm³. STL keeps both bodies but has no unit field.
+Use millimeters on reopening. A neutral export preserves geometry and placement. Keep the
+original project to edit clearance rules and version history.
+
+For a saved plate, omit `rotate_deg`, `at_mm` and zones in `slice.run`. It rechecks
+placements, bed size and any configured brim before slicing. It sends already rotated parts
+to the slicer, so the additional slicer rotation is zero. Read `print.plate`'s `placed` table
+for the design rotations. Check `gcode.read` bounds against the stated layout and use
+`gcode.stats` and `gcode.fill` to report the actual coverage. A test with 0.2 mm layers
+gave 50 layers in both OrcaSlicer and PrusaSlicer, with seven layers compared in each.
+
 ## Choose a profile in the local viewer
 
 Open **Slice**, choose the whole model or a single assembly part, then select an installed

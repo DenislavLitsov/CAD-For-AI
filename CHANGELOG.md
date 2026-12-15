@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added `print.plate` for editable build plates. `slice.run` and `gcode.fill` now accept
+  a checked plate and retain its placement. Mechanical assemblies still require explicit
+  part selection or conversion before use as a print layout.
+
 - Results changed for `gcode.fill`. The summary distinguishes all compared layers from the
   subset used for the minimum ratio. The numerical results and thresholds are unchanged.
 

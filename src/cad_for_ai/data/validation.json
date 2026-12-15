@@ -6746,6 +6746,123 @@
     },
     "example_key": "f7328bf5da168a0c0eea39e908d00b0b7f0a051c2f1b335ab18c821160e7cc00"
   },
+  "print.plate": {
+    "checks": {
+      "min_edge_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 15.0,
+        "expected": 15.0
+      },
+      "min_gap_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 5.0,
+        "expected": 5.0
+      },
+      "ready": {
+        "absolute_tolerance": 0,
+        "actual": true,
+        "expected": true
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-06
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "print.plate_ready",
+            "pass",
+            true,
+            true,
+            null
+          ]
+        ]
+      },
+      "data": {
+        "bed_mm": [
+          220,
+          220,
+          250
+        ],
+        "edge_mm": 2.5,
+        "gap_mm": 5,
+        "issues": {
+          "cols": [
+            "kind",
+            "parts",
+            "shortfall_mm",
+            "overlap_mm2",
+            "message"
+          ],
+          "rows": []
+        },
+        "min_edge_mm": 15,
+        "min_gap_mm": 5,
+        "placed": {
+          "cols": [
+            "name",
+            "at_mm",
+            "rotate_deg",
+            "size_mm"
+          ],
+          "rows": [
+            [
+              "left",
+              [
+                20,
+                20
+              ],
+              [
+                0,
+                0,
+                0
+              ],
+              [
+                10,
+                10,
+                10
+              ]
+            ],
+            [
+              "right",
+              [
+                35,
+                20
+              ],
+              [
+                0,
+                0,
+                0
+              ],
+              [
+                10,
+                10,
+                10
+              ]
+            ]
+          ]
+        },
+        "ready": true
+      },
+      "method": "exact_mesh",
+      "models": {
+        "out": "plate1@v1"
+      },
+      "ok": true,
+      "op": "print.plate@1.0.0",
+      "summary": "2 parts on one plate, spacing and volume pass",
+      "verdict": "pass"
+    },
+    "example_key": "04c9c1a05868a2ba7289513d97539665bebabe4531c0644e072fe8e06a313c8c"
+  },
   "print.relieve_first_layer": {
     "checks": {
       "layers": {

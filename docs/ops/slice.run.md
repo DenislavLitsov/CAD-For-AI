@@ -4,14 +4,14 @@ Slice models on one plate with OrcaSlicer or PrusaSlicer; guard and compare the 
 
 **Beta** · version 1.0.0
 
-Accepted model kinds include mesh, brep.
+Accepted model kinds include mesh, brep, asm.
 Output model kind is `toolpath`.
 
 ## Inputs
 
 | Parameter | Type and units | Default | Meaning |
 | --- | --- | --- | --- |
-| `model` | `MeshIn \| list[MeshIn]` | required | model, or a list (print.arrange). |
+| `model` | `MeshIn \| AsmIn \| list[MeshIn]` | required | solid, list to arrange, or a saved print.plate with fixed positions. |
 | `slicer` | `orca\|prusa` | `"orca"` | the slicer. |
 | `printer` | `ProfileRef` | `"printer:fdm_generic_0.4"` | FDM printer. |
 | `material` | `ProfileRef` | `"material:pla"` | filament. |

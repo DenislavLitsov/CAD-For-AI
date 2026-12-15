@@ -1,0 +1,126 @@
+{
+ "cadforai": 1,
+ "op": "print.plate",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "models": {
+     "left": "fixture:cube",
+     "right": "fixture:cube"
+    },
+    "placements": {
+     "left": {
+      "at_mm": [
+       20,
+       20
+      ]
+     },
+     "right": {
+      "at_mm": [
+       35,
+       20
+      ]
+     }
+    }
+   },
+   "envelope": {
+    "ok": true,
+    "op": "print.plate@1.0.0",
+    "summary": "2 parts on one plate, spacing and volume pass",
+    "verdict": "pass",
+    "data": {
+     "ready": true,
+     "bed_mm": [
+      220,
+      220,
+      250
+     ],
+     "gap_mm": 5,
+     "edge_mm": 2.5,
+     "min_gap_mm": 5,
+     "min_edge_mm": 15,
+     "placed": {
+      "cols": [
+       "name",
+       "at_mm",
+       "rotate_deg",
+       "size_mm"
+      ],
+      "rows": [
+       [
+        "left",
+        [
+         20,
+         20
+        ],
+        [
+         0,
+         0,
+         0
+        ],
+        [
+         10,
+         10,
+         10
+        ]
+       ],
+       [
+        "right",
+        [
+         35,
+         20
+        ],
+        [
+         0,
+         0,
+         0
+        ],
+        [
+         10,
+         10,
+         10
+        ]
+       ]
+      ]
+     },
+     "issues": {
+      "cols": [
+       "kind",
+       "parts",
+       "shortfall_mm",
+       "overlap_mm2",
+       "message"
+      ],
+      "rows": []
+     }
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "print.plate_ready",
+       "pass",
+       true,
+       true,
+       null
+      ]
+     ]
+    },
+    "models": {
+     "out": "plate1@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_mm": 1e-06
+    }
+   }
+  }
+ ]
+}

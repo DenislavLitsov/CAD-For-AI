@@ -8,7 +8,7 @@ from typing import Any
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Result
-from cad_for_ai.core.types import MeshIn, Ratio, ToolpathIn
+from cad_for_ai.core.types import AsmIn, MeshIn, Ratio, ToolpathIn
 from cad_for_ai.lib.gcode.fill import FillLayer, features_known, fill_findings, fill_layers
 from cad_for_ai.lib.gcode.register import check_residual, load_mesh, load_toolpath, register, warn_registration
 
@@ -28,7 +28,7 @@ _ABS_RATIO = 0.001
             "table", "judged layers under min_ratio: z_mm extruded_mm3 expected_mm3 ratio reason", "table", 0
         ),
     },
-    accepts=("toolpath", "mesh", "brep"),
+    accepts=("toolpath", "mesh", "brep", "asm"),
     cost="slow",
     stability="stable",
     errors=("E_TWIN_REGISTRATION", "E_KERNEL_MISMATCH", "E_GEOM_EMPTY", "E_PARAM_RANGE"),
@@ -59,12 +59,12 @@ _ABS_RATIO = 0.001
         )
     ],
 )
-def fill(ctx: Ctx, toolpath: ToolpathIn, model: MeshIn, min_ratio: Ratio = 0.95) -> Result:
+def fill(ctx: Ctx, toolpath: ToolpathIn, model: MeshIn | AsmIn, min_ratio: Ratio = 0.95) -> Result:
     """Per-layer extruded volume against the model's sections; low layers with reasons.
 
     Args:
         toolpath: the printed toolpath (gcode.read, slice.run or a .gcode path).
-        model: the model it was sliced from.
+        model: the original solid or saved print.plate.
         min_ratio: least extruded / (section area x layer height) of a judged layer.
 
     Notes:
@@ -72,7 +72,13 @@ def fill(ctx: Ctx, toolpath: ToolpathIn, model: MeshIn, min_ratio: Ratio = 0.95)
         Reasons: first_layer, shell, narrow (under two line widths). files.per_layer: every layer.
     """
     tp = load_toolpath(ctx, toolpath)
-    mesh = load_mesh(ctx, model)
+    source = ctx.load(model)
+    if source.kind == "asm":
+        from cad_for_ai.kernel.plate import inspect_plate
+
+        mesh = inspect_plate(source).combined()
+    else:
+        mesh = load_mesh(ctx, source)
     reg = register(tp, mesh)
     check_residual(reg)
     warn_registration(ctx, reg)

@@ -11,6 +11,7 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Size, weight or material use from a STEP/STL | `io.read` → `measure.summary` → `measure.mass` | scale, closed bodies, density and units |
 | Parametric part with holes | `sketch.*` → `part.extrude` → `part.hole` → `io.write` | named faces, volume and reopened file |
 | Check a print before slicing | `check.fdm` and `measure.thickness` | printer profile, offending regions and thresholds |
+| Place parts on a print bed | [`print.plate`](domains/slicing.md#prepare-a-print-bed) → `slice.run` → `gcode.fill` | pinned plate, dimensions, minimum projected gap, edge margin and any conflicts |
 | Export an STL or 3MF for printing | `io.write` → `io.read` | units, extents, closed bodies, reopened volume and path |
 | Slice with OrcaSlicer or PrusaSlicer | `slice.detect` → `slice.config` → `slice.run` | installed version, effective settings, warnings, layers, time and filament |
 | Read a selected face or review pin | `viewer.selection` or `viewer.notes` | verified revision, pose, reference, age and any reply |

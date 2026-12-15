@@ -97,6 +97,29 @@ def test_argv_and_project(fake: Any, ws: Any, tmp_path: Path) -> None:
     assert dict(res.models)["toolpath"] == "cube-toolpath@v1"  # dict() gives the stored refs
 
 
+def test_plate_rechecks_before_slicing(fake: Any, tmp_path: Path) -> None:
+    record = tmp_path / "rec"
+    fake(record=str(record))
+    models = {"left": "fixture:cube", "right": "fixture:cube"}
+    for x, options, code in [
+        (35, {"rotate_deg": 90}, "E_PARAM_CONFLICT"),
+        (35, {"at_mm": [70, 80]}, "E_PARAM_CONFLICT"),
+        (35, {"zones": "auto"}, "E_PARAM_CONFLICT"),
+        (35, {"overrides": {"brim_type": "outer_only", "brim_width": 3}}, "E_PARAM_RANGE"),
+        (30, {}, "E_PARAM_RANGE"),
+        (29, {}, "E_PARAM_RANGE"),
+    ]:
+        plate = call(
+            "print.plate", models=models, placements={"left": {"at_mm": [20, 20]}, "right": {"at_mm": [x, 20]}}
+        )
+        result = envelope("slice.run", model=plate.models["out"], **options)
+        assert not result["ok"] and result["error"]["code"] == code, result
+    assembly = call("asm.create", parts=models)
+    refused = envelope("slice.run", model=assembly.models["out"])
+    assert refused["error"]["code"] == "E_KERNEL_MISMATCH"
+    assert not (record / "argv1.json").exists()
+
+
 def test_recorded_output_collected(fake: Any, ws: Any) -> None:
     """The recorded OrcaSlicer slice of the 10 mm cube, collected without a slicer: time 361 s from its header,
     filament 0.53 cm3 = 530 mm3 (gcode.read gives no volume here) and 530 x 1.24 / 1000 = 0.6572 g (pla); the

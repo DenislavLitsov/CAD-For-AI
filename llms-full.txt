@@ -21,6 +21,7 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Size, weight or material use from a STEP/STL | `io.read` → `measure.summary` → `measure.mass` | scale, closed bodies, density and units |
 | Parametric part with holes | `sketch.*` → `part.extrude` → `part.hole` → `io.write` | named faces, volume and reopened file |
 | Check a print before slicing | `check.fdm` and `measure.thickness` | printer profile, offending regions and thresholds |
+| Place parts on a print bed | [`print.plate`](domains/slicing.md#prepare-a-print-bed) → `slice.run` → `gcode.fill` | pinned plate, dimensions, minimum projected gap, edge margin and any conflicts |
 | Export an STL or 3MF for printing | `io.write` → `io.read` | units, extents, closed bodies, reopened volume and path |
 | Slice with OrcaSlicer or PrusaSlicer | `slice.detect` → `slice.config` → `slice.run` | installed version, effective settings, warnings, layers, time and filament |
 | Read a selected face or review pin | `viewer.selection` or `viewer.notes` | verified revision, pose, reference, age and any reply |
@@ -1276,7 +1277,7 @@ Source document [capabilities.md](https://raw.githubusercontent.com/DenislavLits
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Beta operations have restricted validation or scope.
 
-**181 implemented operations** and [88 reserved interfaces](plugins/wanted.md).
+**182 implemented operations** and [88 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -1399,7 +1400,7 @@ Part generators · 3 operations
 
 ## print
 
-FDM design and prep · 8 operations
+FDM design and prep · 9 operations
 
 - [`print.arrange`](ops/print.arrange.md) (stable) — Pack models onto build plates (shelf packing, largest first); one assembly per plate.
 - [`print.fit_gauge`](ops/print.fit_gauge.md) (stable) — A fit gauge: one labelled print-in-place sample per clearance, smallest first.
@@ -1407,6 +1408,7 @@ FDM design and prep · 8 operations
 - [`print.pip_hinge`](ops/print.pip_hinge.md) (stable) — Print-in-place hinge: 45 deg pins, stop, zones.
 - [`print.pip_swivel`](ops/print.pip_swivel.md) (stable) — Print-in-place swivel: a headed pin of part b in a ring of part a; b turns about z.
 - [`print.place`](ops/print.place.md) (stable) — Place a model on the bed: turn about z, centre its footprint, lowest point to z = 0.
+- [`print.plate`](ops/print.plate.md) (stable) — Prepare an editable print bed and check spacing, overlap, edge margin and build height.
 - [`print.relieve_first_layer`](ops/print.relieve_first_layer.md) (stable) — Pull the lowest layers in (a stepped chamfer) so parts and holes do not fuse on the bed.
 - [`print.zones`](ops/print.zones.md) (stable) — Solid-print zones for the slicer: from solid_zone intents, tags or check.fdm sparse cores.
 
@@ -1722,6 +1724,7 @@ print.orient(model, printer=printer:fdm_generic_0.4, candidates=auto|faces, top_
 print.pip_hinge(origin_mm, axis=+x, knuckles, pin_r_mm=2, ...) -> knuckles radial_gap_mm face_gap_mm range_min_deg range_max_deg [stable]
 print.pip_swivel(at_mm, heading_deg=0, scale=1, fit_radial_mm=None, fit_face_mm=None, ...) -> neck_r_mm ring_gap_mm stop_deg [stable]
 print.place(model, printer=printer:fdm_generic_0.4, rotate_deg=0, at_mm=None) -> fits_bed bbox_min_mm bbox_max_mm [stable]
+print.plate(models, placements=None, printer=printer:fdm_generic_0.4, ...) -> ready min_gap_mm min_edge_mm placed issues [stable]
 print.relieve_first_layer(model, depth_mm=0.4, inset_mm=None, printer=printer:fdm_generic_0.4) -> relieved_area_mm2 [stable]
 print.zones(model, source=intents|tags|auto, tags=[], grow_mm=0.15, reach_mm=4, printer=printer:fdm_generic_0.4) -> zones [stable]
 report.card(model, process=fdm|sla|sls|cnc|molding|sheet|laser, asm=None, gcode=None, run_fe=False, profile=None) -> groups [stable]
@@ -4019,6 +4022,89 @@ Presets: `slicer:orca_base` (vendor root: no skirt or brim), `orca_fine` (0.12 m
 `prusa_base`. Add `cadforai_profiles/slicer/<id>.json`: `{"slicer": "orca", "inherits": "orca_base", "settings":
 {"process": {...}}}` (sections machine, process, filament; PrusaSlicer: printer, print, filament). Percent keys take
 text (`"40%"`). Printer and material must be FDM (`process` fdm, `fdm.nozzle_degc`).
+
+## Prepare a print bed
+
+Use [`print.plate`](../ops/print.plate.md) to create a static assembly in build coordinates.
+The source models and their mechanical joints stay unchanged. Choose `print.arrange` to
+distribute many separate solids across multiple plates. Use `print.plate` for one editable
+layout with explicit coordinates, assembly components, and distance checks between silhouettes.
+
+### Worked MCP example
+
+In a new disposable project, pass this JSON object to `cad_call`. Both pieces are built-in
+fixtures. Replace them with pinned project references for a real job.
+
+```json
+{
+  "op": "print.plate",
+  "params": {
+    "models": {"left": "fixture:cube", "right": "fixture:box:x_mm=16,y_mm=12,z_mm=6"},
+    "placements": {
+      "left": {"at_mm": [30, 40]},
+      "right": {"at_mm": [61, 52], "rotate_deg": [0, 0, 90]}
+    },
+    "gap_mm": 5,
+    "edge_mm": 2.5,
+    "save_as": "tray"
+  }
+}
+```
+
+Check `ok`, `verdict`, `data.ready` and `data.issues`. The two footprints have a minimum
+gap of 20 mm. The nearest bed edge is 25 mm away. The second piece measures 12 × 16 × 6 mm
+after rotation. The complete layout occupies X 25–67 mm, Y 35–60 mm and Z 0–10 mm.
+The same reference can be repeated under different instance names to make copies.
+
+For an assembly, use its pinned name for each instance and choose the source part locally.
+For example, set `models={"cover":"gearbox@v1","pin":"gearbox@v1"}` and
+`placements={"cover":{"part":"lid"},"pin":{"part":"hinge_pin"}}`. The parts begin in
+their local coordinate systems. Joint motion, visibility and exploded display spacing have no
+effect. Discover actual component names before using this example on your own assembly.
+
+### Placement rules
+
+- Positions are the centres of the turned XY bounding boxes in millimeters, measured from
+  the lower left. Every part drops to Z zero. Set all centres or omit all of them for automatic
+  shelf packing. Allow an extra 90° turn with `rotate=true`, or set `false` to preserve yaw.
+- `rotate_deg` gives extrinsic X, Y, Z rotations, in that order. For a supporting planar face,
+  use `face="box.side[+x]"` on the local part and optionally turn about Z afterwards.
+  A recessed or curved face cannot be laid flat by that selector.
+- The default printer has a 220 × 220 × 250 mm build volume. Set `printer` to an appropriate
+  FDM profile or use a rectangular `bed_mm=[width,depth,height]` for layout checks.
+  Slicing a saved plate requires a matching rectangular printable area starting at (0,0).
+- Footprints follow the entire projected mesh, including overhangs, voids and separate islands.
+  A through hole can accommodate a smaller piece. A box alone cannot establish this.
+  Touching or intersecting projections fail the check even with a zero requested gap.
+  `min_gap_mm` is null for one part. A negative `min_edge_mm` means material extends off the bed.
+  The single-plate editor supports up to 128 instances. Large jobs can use more than one layout.
+- A completed check can return `verdict="fail"` and a draft for inspection. Fix the placement
+  before exporting. A passing layout checks the model geometry. It cannot certify supports,
+  adhesion, nozzle travel, exclusion zones, physical machine offsets or print quality.
+
+### Export, slice and independently verify
+
+Use the returned `models.out` for subsequent operations. Do not silently substitute the latest
+version. For the first run in an empty workspace, the pinned name is `tray@v1`.
+
+```json
+{"op":"io.write","params":{"model":"tray@v1","path":"out/tray.3mf","sidecar":false}}
+{"op":"io.read","params":{"path":"out/tray.3mf","save_as":"reopened"}}
+{"op":"slice.run","params":{"model":"tray@v1","slicer":"orca","compare_to":"none"},"wait_s":600}
+{"op":"gcode.fill","params":{"model":"tray@v1","toolpath":"<slice.run models.toolpath>"}}
+```
+
+Submit each line separately and replace the toolpath placeholder. Reopening the 3MF should
+give two build objects totalling 2,152 mm³. STL keeps both bodies but has no unit field.
+Use millimeters on reopening. A neutral export preserves geometry and placement. Keep the
+original project to edit clearance rules and version history.
+
+For a saved plate, omit `rotate_deg`, `at_mm` and zones in `slice.run`. It rechecks
+placements, bed size and any configured brim before slicing. It sends already rotated parts
+to the slicer, so the additional slicer rotation is zero. Read `print.plate`'s `placed` table
+for the design rotations. Check `gcode.read` bounds against the stated layout and use
+`gcode.stats` and `gcode.fill` to report the actual coverage. A test with 0.2 mm layers
+gave 50 layers in both OrcaSlicer and PrusaSlicer, with seven layers compared in each.
 
 ## Choose a profile in the local viewer
 
@@ -6895,6 +6981,9 @@ The first example of each implementation runs in its own workspace. Expected val
 | [print.pip_swivel](ops/print.pip_swivel.md) | checked | `stop_deg` | 30.0 | 30.0 | 1e-09 |
 | [print.place](ops/print.place.md) | checked | `bbox_max_mm[1]` | 130.0 | 130.0 | 1e-06 |
 | [print.place](ops/print.place.md) | checked | `bbox_min_mm[0]` | 100.0 | 100.0 | 1e-06 |
+| [print.plate](ops/print.plate.md) | checked | `min_edge_mm` | 15.0 | 15.0 | 1e-06 |
+| [print.plate](ops/print.plate.md) | checked | `min_gap_mm` | 5.0 | 5.0 | 1e-06 |
+| [print.plate](ops/print.plate.md) | checked | `ready` | True | True | 0 |
 | [print.relieve_first_layer](ops/print.relieve_first_layer.md) | checked | `layers` | 2 | 2 | 0 |
 | [print.relieve_first_layer](ops/print.relieve_first_layer.md) | checked | `relieved_area_mm2` | 31.36 | 31.36000000000007 | 1e-06 |
 | [print.zones](ops/print.zones.md) | checked | `zones[0].volume_mm3` | 706.727 | 706.7272590230612 | 0.01 |
@@ -12622,7 +12711,7 @@ Per-layer extruded volume against the model's sections; low layers with reasons.
 
 **Stable** · version 1.0.0
 
-Accepted model kinds include toolpath, mesh, brep.
+Accepted model kinds include toolpath, mesh, brep, asm.
 Read the measurements and findings in the result.
 
 ## Inputs
@@ -12630,7 +12719,7 @@ Read the measurements and findings in the result.
 | Parameter | Type and units | Default | Meaning |
 | --- | --- | --- | --- |
 | `toolpath` | `ToolpathIn` | required | the printed toolpath (gcode.read, slice.run or a .gcode path). |
-| `model` | `MeshIn` | required | the model it was sliced from. |
+| `model` | `MeshIn \| AsmIn` | required | the original solid or saved print.plate. |
 | `min_ratio` | `float ratio` | `0.95` | least extruded / (section area x layer height) of a judged layer. |
 
 ## Results
@@ -22647,6 +22736,202 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ---
 
+Source document [ops/print.plate.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.plate.md)
+
+# print.plate
+
+Prepare an editable print bed and check spacing, overlap, edge margin and build height.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include mesh, brep, asm, surface.
+Output model kind is `asm`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `models` | `dict[str, ModelRef]` | required | instance name to solid or assembly reference. Repeat a reference for copies. |
+| `placements` | `dict[str, dict] \| None` | `null` | per instance, part for assemblies, face down, rotate_deg [x,y,z], at_mm [x,y]. |
+| `printer` | `ProfileRef` | `"printer:fdm_generic_0.4"` | printer profile for the build volume. |
+| `bed_mm` | `list[float >0] \| None` | `null` | optional rectangular [width,depth,height] instead of the printer profile. |
+| `gap_mm` | `float mm >=0` | `5` | minimum XY footprint clearance. Touching is always flagged. |
+| `edge_mm` | `float mm >=0` | `2.5` | minimum distance to each bed edge. |
+| `rotate` | `bool` | `true` | allow an extra quarter turn when arranging automatically. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `ready` | bool | scalar | parts on bed, within build volume and clear of each other |
+| `bed_mm` | mm | vec3 | rectangular width, depth and build height |
+| `gap_mm` | mm | scalar | requested space between projected footprints |
+| `edge_mm` | mm | scalar | requested edge margin |
+| `min_gap_mm` | mm | scalar | smallest projected gap, null for a single part |
+| `min_edge_mm` | mm | scalar | closest bed edge, negative if outside |
+| `placed` | table | table | instance, centre, XYZ rotation and size in mm |
+| `issues` | table | table | overlaps, contacts and shortfalls with instance names |
+
+## Interpretation
+
+Omit every at_mm for shelf packing. Otherwise set every footprint centre from the lower left.
+Assembly parts use their local frames. A planar face can face down, then turn about Z.
+Inspect ready before slicing models.out. Checks concern geometry, excluding supports and travel.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_REF_NOT_FOUND`, `E_KERNEL_MISMATCH`, `E_GEOM_OP_FAILED`.
+
+## Example 1
+
+Two 10 mm cubes on one editable plate. Their projected footprints are 5 mm apart.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai print.plate --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "print.plate",
+  "params": {
+    "models": {
+      "left": "fixture:cube",
+      "right": "fixture:cube"
+    },
+    "placements": {
+      "left": {
+        "at_mm": [
+          20,
+          20
+        ]
+      },
+      "right": {
+        "at_mm": [
+          35,
+          20
+        ]
+      }
+    }
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 1e-06
+  },
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "print.plate_ready",
+        "pass",
+        true,
+        true,
+        null
+      ]
+    ]
+  },
+  "data": {
+    "bed_mm": [
+      220,
+      220,
+      250
+    ],
+    "edge_mm": 2.5,
+    "gap_mm": 5,
+    "issues": {
+      "cols": [
+        "kind",
+        "parts",
+        "shortfall_mm",
+        "overlap_mm2",
+        "message"
+      ],
+      "rows": []
+    },
+    "min_edge_mm": 15,
+    "min_gap_mm": 5,
+    "placed": {
+      "cols": [
+        "name",
+        "at_mm",
+        "rotate_deg",
+        "size_mm"
+      ],
+      "rows": [
+        [
+          "left",
+          [
+            20,
+            20
+          ],
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            10,
+            10,
+            10
+          ]
+        ],
+        [
+          "right",
+          [
+            35,
+            20
+          ],
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            10,
+            10,
+            10
+          ]
+        ]
+      ]
+    },
+    "ready": true
+  },
+  "method": "exact_mesh",
+  "models": {
+    "out": "plate1@v1"
+  },
+  "ok": true,
+  "op": "print.plate@1.0.0",
+  "summary": "2 parts on one plate, spacing and volume pass",
+  "verdict": "pass"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `ready` | True | 0 |
+| `min_gap_mm` | 5.0 | 1e-06 |
+| `min_edge_mm` | 15.0 | 1e-06 |
+
+## Verification
+
+- [`tests/ops/print/test_plate.py::test_manual_plate`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_plate.py)
+- [`tests/ops/print/test_plate.py::test_auto_turn_and_face_down`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_plate.py)
+- [`tests/ops/print/test_plate.py::test_actual_footprints`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_plate.py)
+
+[Related operations](../capabilities.md#print) · [Agent guide](../agent-guide.md) · `cadforai describe print.plate --format json`
+
+---
+
 Source document [ops/print.relieve_first_layer.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.relieve_first_layer.md)
 
 # print.relieve_first_layer
@@ -25322,14 +25607,14 @@ Slice models on one plate with OrcaSlicer or PrusaSlicer; guard and compare the 
 
 **Beta** · version 1.0.0
 
-Accepted model kinds include mesh, brep.
+Accepted model kinds include mesh, brep, asm.
 Output model kind is `toolpath`.
 
 ## Inputs
 
 | Parameter | Type and units | Default | Meaning |
 | --- | --- | --- | --- |
-| `model` | `MeshIn \| list[MeshIn]` | required | model, or a list (print.arrange). |
+| `model` | `MeshIn \| AsmIn \| list[MeshIn]` | required | solid, list to arrange, or a saved print.plate with fixed positions. |
 | `slicer` | `orca\|prusa` | `"orca"` | the slicer. |
 | `printer` | `ProfileRef` | `"printer:fdm_generic_0.4"` | FDM printer. |
 | `material` | `ProfileRef` | `"material:pla"` | filament. |

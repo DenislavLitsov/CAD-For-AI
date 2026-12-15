@@ -21,6 +21,7 @@ account. A remote AI client can still send the context it reads to its provider.
 | Reply to a review note | `viewer.notes`, then the measurement or check the note requires | note ID, verified result and version reviewed |
 | Show the human a face or finding | `viewer.focus` with a pinned target or result and letter | queued status, revision and expiry |
 | Prepare a print | `io.write`, `io.read`, `slice.detect`, `slice.config`, `slice.run`, `gcode.stats`, `gcode.fill` | STL scale, effective profile, G-code, compared layers, exclusions and warnings |
+| Arrange a print bed | `print.plate`, `io.write`, `slice.run`, `gcode.fill` | pinned plate, orientation, bed size, edge margin, minimum gap, issues and layer coverage |
 
 Search with `cadforai ops "task words" --format json --limit 3`, then `cadforai describe OP --schema`.
 Check `available`, `reason` and `stability`. Planned interfaces require a provider. Run `cadforai docs agent-guide`

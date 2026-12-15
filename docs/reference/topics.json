@@ -243,6 +243,7 @@
   "print.pip_hinge": "ops/print.pip_hinge.md",
   "print.pip_swivel": "ops/print.pip_swivel.md",
   "print.place": "ops/print.place.md",
+  "print.plate": "ops/print.plate.md",
   "print.relieve_first_layer": "ops/print.relieve_first_layer.md",
   "print.split_for_bed": "ops/print.split_for_bed.md",
   "print.support_blocker": "ops/print.support_blocker.md",

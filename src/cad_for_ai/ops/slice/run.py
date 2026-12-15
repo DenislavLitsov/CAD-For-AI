@@ -14,7 +14,7 @@ from cad_for_ai.core.errors import CadError, register_error
 from cad_for_ai.core.extensions import SliceJob, Zone
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Result, apply_status, check_tol, derive_verdict
-from cad_for_ai.core.types import Angle, MeshIn, Point2, ProfileRef, Range, ResultRef, Time
+from cad_for_ai.core.types import Angle, AsmIn, MeshIn, Point2, ProfileRef, Range, ResultRef, Time
 from cad_for_ai.lib.slicers import orca, prusa  # noqa: F401 - registers the slicer adapters (tools)
 from cad_for_ai.lib.slicers.base import (
     adapter_for,
@@ -24,7 +24,7 @@ from cad_for_ai.lib.slicers.base import (
     settings_differences,
     slice_key,
 )
-from cad_for_ai.lib.slicers.effective import config_hash
+from cad_for_ai.lib.slicers.effective import config_hash, parse_points
 from cad_for_ai.lib.slicers.quirks import (
     ALL_JUDGED,
     BOUNDS_MARGIN_MM,
@@ -58,7 +58,7 @@ _TOOL_ERRORS = ("E_TOOL_FAILED", "E_TOOL_NO_OUTPUT", "E_TOOL_SUSPECT")
 @op(
     "slice.run",
     version="1.0.0",
-    accepts=("mesh", "brep"),
+    accepts=("mesh", "brep", "asm"),
     produces="toolpath",
     returns={
         "time_s": Metric("s", "the slicer's estimated print time", priority=0),
@@ -137,7 +137,7 @@ _TOOL_ERRORS = ("E_TOOL_FAILED", "E_TOOL_NO_OUTPUT", "E_TOOL_SUSPECT")
 )
 def run(
     ctx: Ctx,
-    model: MeshIn | list[MeshIn],
+    model: MeshIn | AsmIn | list[MeshIn],
     slicer: Literal["orca", "prusa"] = "orca",
     printer: ProfileRef = "printer:fdm_generic_0.4",
     material: ProfileRef = "material:pla",
@@ -153,7 +153,7 @@ def run(
     """Slice models on one plate with OrcaSlicer or PrusaSlicer; guard and compare the G-code.
 
     Args:
-        model: model, or a list (print.arrange).
+        model: solid, list to arrange, or a saved print.plate with fixed positions.
         slicer: the slicer.
         printer: FDM printer.
         material: filament.
@@ -189,19 +189,50 @@ def run(
             param="at_mm" if at_mm is not None else "rotate_deg",
         )
     target = _compare_target(ctx, compare_to)
-    meshes = [ctx.load(r, "mesh") for r in refs]
     cfg = adapter.config(base_job)
     (bx0, by0), (bx1, by1) = adapter.bed_area(cfg)
     centre = ((bx0 + bx1) / 2.0, (by0 + by1) / 2.0)
-    if len(refs) == 1:
-        spots = [((at_mm[0], at_mm[1]) if at_mm is not None else centre, float(rotate_deg))]
+    sources = [ctx.load(r) for r in refs]
+    saved_layout = any(item.kind == "asm" for item in sources)
+    if saved_layout:
+        from cad_for_ai.kernel.plate import inspect_plate
+
+        if len(refs) != 1 or at_mm is not None or rotate_deg or zones != "none":
+            raise CadError(
+                "E_PARAM_CONFLICT",
+                "A saved plate already defines the print geometry.",
+                "Pass one print.plate model without zones, at_mm or rotate_deg.",
+                param="model",
+            )
+        # A non-rectangular, shifted or excluded build area needs its own placement rules.
+        points = {tuple(p) for p in parse_points(cfg.get(adapter.bed_key, []))}
+        if points != {(0, 0), (bx1, 0), (bx1, by1), (0, by1)} or cfg.get("bed_exclude_area"):
+            raise CadError(
+                "E_PROFILE_INVALID",
+                "Print plates need a rectangular bed starting at (0,0).",
+                "Choose a rectangular profile without excluded zones.",
+                param="printer",
+            )
+        height = float(cfg.get("printable_height") or cfg.get("max_print_height") or 0)
+        brim = 0 if cfg.get("brim_type") == "no_brim" else float(cfg.get("brim_width") or 0)
+        layout = inspect_plate(sources[0], bed_mm=[bx1, by1, height], brim_mm=brim)
+        layout.require_ready()
+        placed = list(layout.placed.values())
+        object_refs = list(layout.placed)
+        spots = [(tuple(row["at_mm"]), 0.0) for row in layout.positions.values()]
+        matrices = []
     else:
-        spots = _arranged(ctx, refs, printer, printer_p, centre)
-    placed, matrices = [], []
-    for mesh, (xy, rot) in zip(meshes, spots):
-        p, m = place(mesh, xy, rot)
-        placed.append(p)
-        matrices.append(m)
+        object_refs = refs
+        meshes = [ctx.load(src, "mesh") for src in sources]
+        if len(refs) == 1:
+            spots = [((at_mm[0], at_mm[1]) if at_mm is not None else centre, float(rotate_deg))]
+        else:
+            spots = _arranged(ctx, refs, printer, printer_p, centre)
+        placed, matrices = [], []
+        for mesh, (xy, rot) in zip(meshes, spots):
+            p, m = place(mesh, xy, rot)
+            placed.append(p)
+            matrices.append(m)
     _check_fits(placed, (bx0, by0, bx1, by1), cfg, at_mm, centre, float(rotate_deg))
     zone_list = _zones(ctx, refs, zones, printer, matrices, [s[1] for s in spots])
     try:
@@ -247,7 +278,7 @@ def run(
     combined = placed[0] if len(placed) == 1 else placed[0].boolean(placed[1:], "union", feature="plate")
     # The toolpath carries the model -> plate transform of a single model, so the gcode ops get the model in its
     # own frame; a plate of several models has no single transform and they get the placed union.
-    for_gcode = refs[0] if len(refs) == 1 else combined
+    for_gcode = refs[0] if len(refs) == 1 and not saved_layout else combined
     layer = adapter.layer_settings(cfg, printer_p)
     geom = layer_geometry(
         combined,
@@ -312,7 +343,7 @@ def run(
     time_s = float(stats.get("time_s") or read.data.get("time_s") or 0.0)
     objects = [
         [_name(r, i), float(xy[0]), float(xy[1]), float(rot), float(mesh.volume_mm3())]
-        for i, (r, (xy, rot), mesh) in enumerate(zip(refs, spots, placed))
+        for i, (r, (xy, rot), mesh) in enumerate(zip(object_refs, spots, placed))
     ]
     result_data = {
         "time_s": time_s,

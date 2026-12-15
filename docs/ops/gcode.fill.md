@@ -4,7 +4,7 @@ Per-layer extruded volume against the model's sections; low layers with reasons.
 
 **Stable** · version 1.0.0
 
-Accepted model kinds include toolpath, mesh, brep.
+Accepted model kinds include toolpath, mesh, brep, asm.
 Read the measurements and findings in the result.
 
 ## Inputs
@@ -12,7 +12,7 @@ Read the measurements and findings in the result.
 | Parameter | Type and units | Default | Meaning |
 | --- | --- | --- | --- |
 | `toolpath` | `ToolpathIn` | required | the printed toolpath (gcode.read, slice.run or a .gcode path). |
-| `model` | `MeshIn` | required | the model it was sliced from. |
+| `model` | `MeshIn \| AsmIn` | required | the original solid or saved print.plate. |
 | `min_ratio` | `float ratio` | `0.95` | least extruded / (section area x layer height) of a judged layer. |
 
 ## Results

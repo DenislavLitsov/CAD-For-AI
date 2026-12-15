@@ -215,6 +215,9 @@ The first example of each implementation runs in its own workspace. Expected val
 | [print.pip_swivel](ops/print.pip_swivel.md) | checked | `stop_deg` | 30.0 | 30.0 | 1e-09 |
 | [print.place](ops/print.place.md) | checked | `bbox_max_mm[1]` | 130.0 | 130.0 | 1e-06 |
 | [print.place](ops/print.place.md) | checked | `bbox_min_mm[0]` | 100.0 | 100.0 | 1e-06 |
+| [print.plate](ops/print.plate.md) | checked | `min_edge_mm` | 15.0 | 15.0 | 1e-06 |
+| [print.plate](ops/print.plate.md) | checked | `min_gap_mm` | 5.0 | 5.0 | 1e-06 |
+| [print.plate](ops/print.plate.md) | checked | `ready` | True | True | 0 |
 | [print.relieve_first_layer](ops/print.relieve_first_layer.md) | checked | `layers` | 2 | 2 | 0 |
 | [print.relieve_first_layer](ops/print.relieve_first_layer.md) | checked | `relieved_area_mm2` | 31.36 | 31.36000000000007 | 1e-06 |
 | [print.zones](ops/print.zones.md) | checked | `zones[0].volume_mm3` | 706.727 | 706.7272590230612 | 0.01 |

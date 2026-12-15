@@ -2,7 +2,7 @@
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Beta operations have restricted validation or scope.
 
-**181 implemented operations** and [88 reserved interfaces](plugins/wanted.md).
+**182 implemented operations** and [88 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -125,7 +125,7 @@ Part generators · 3 operations
 
 ## print
 
-FDM design and prep · 8 operations
+FDM design and prep · 9 operations
 
 - [`print.arrange`](ops/print.arrange.md) (stable) — Pack models onto build plates (shelf packing, largest first); one assembly per plate.
 - [`print.fit_gauge`](ops/print.fit_gauge.md) (stable) — A fit gauge: one labelled print-in-place sample per clearance, smallest first.
@@ -133,6 +133,7 @@ FDM design and prep · 8 operations
 - [`print.pip_hinge`](ops/print.pip_hinge.md) (stable) — Print-in-place hinge: 45 deg pins, stop, zones.
 - [`print.pip_swivel`](ops/print.pip_swivel.md) (stable) — Print-in-place swivel: a headed pin of part b in a ring of part a; b turns about z.
 - [`print.place`](ops/print.place.md) (stable) — Place a model on the bed: turn about z, centre its footprint, lowest point to z = 0.
+- [`print.plate`](ops/print.plate.md) (stable) — Prepare an editable print bed and check spacing, overlap, edge margin and build height.
 - [`print.relieve_first_layer`](ops/print.relieve_first_layer.md) (stable) — Pull the lowest layers in (a stepped chamfer) so parts and holes do not fuse on the bed.
 - [`print.zones`](ops/print.zones.md) (stable) — Solid-print zones for the slicer: from solid_zone intents, tags or check.fdm sparse cores.
 

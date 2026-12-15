@@ -1020,7 +1020,8 @@
       "accepts": [
         "toolpath",
         "mesh",
-        "brep"
+        "brep",
+        "asm"
       ],
       "describe": "cadforai describe gcode.fill --format json",
       "domain": "As-printed twin",
@@ -3113,6 +3114,33 @@
     {
       "accepts": [
         "mesh",
+        "brep",
+        "asm",
+        "surface"
+      ],
+      "describe": "cadforai describe print.plate --format json",
+      "domain": "FDM design and prep",
+      "keywords": [
+        "prepare print bed",
+        "build plate",
+        "place multiple parts",
+        "arrange assembly parts",
+        "lay face flat",
+        "check plate spacing",
+        "print layout",
+        "print preview"
+      ],
+      "name": "print.plate",
+      "produces": "asm",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.plate.md",
+      "requires": [],
+      "signature": "print.plate(models, placements=None, printer=printer:fdm_generic_0.4, ...) -> ready min_gap_mm min_edge_mm placed issues [stable]",
+      "stability": "stable",
+      "summary": "Prepare an editable print bed and check spacing, overlap, edge margin and build height."
+    },
+    {
+      "accepts": [
+        "mesh",
         "brep"
       ],
       "describe": "cadforai describe print.relieve_first_layer --format json",
@@ -3697,7 +3725,8 @@
     {
       "accepts": [
         "mesh",
-        "brep"
+        "brep",
+        "asm"
       ],
       "describe": "cadforai describe slice.run --format json",
       "domain": "Slicing",

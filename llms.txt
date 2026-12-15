@@ -203,6 +203,7 @@
 - [print.pip_hinge](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.pip_hinge.md) — stable. Print-in-place hinge: 45 deg pins, stop, zones.
 - [print.pip_swivel](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.pip_swivel.md) — stable. Print-in-place swivel: a headed pin of part b in a ring of part a; b turns about z.
 - [print.place](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.place.md) — stable. Place a model on the bed: turn about z, centre its footprint, lowest point to z = 0.
+- [print.plate](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.plate.md) — stable. Prepare an editable print bed and check spacing, overlap, edge margin and build height.
 - [print.relieve_first_layer](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.relieve_first_layer.md) — stable. Pull the lowest layers in (a stepped chamfer) so parts and holes do not fuse on the bed.
 - [print.zones](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.zones.md) — stable. Solid-print zones for the slicer: from solid_zone intents, tags or check.fdm sparse cores.
 
