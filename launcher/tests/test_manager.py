@@ -203,6 +203,142 @@ class ManagerTests(unittest.TestCase):
                 self.install(version)
         return self.cli("cleanup", "--dry-run")["candidates"][0]["approve_sha256"]
 
+    def repair_kit(self, version="3.0"):
+        folder = self.work / ("Repair wheels " + version)
+        folder.mkdir()
+        wheel(folder, version)
+        wheel(folder, "0.1.2", name="cadforai_launcher")
+        digest = manager.create_lock(folder, version)["sha256"]
+        return ["--version", version, "--wheelhouse", str(folder), "--lock-sha256", digest]
+
+    def test_repair_rebuilds_missing_command_preserving_rollback_and_backup(self):
+        self._installed()
+        command = manager._command(self.engine, "3.0")
+        command.unlink()
+        args = self.repair_kit()
+        original = json.loads(self.pointer.read_bytes())
+        with (
+            patch.object(manager, "_probe", side_effect=AssertionError),
+            patch.object(manager, "_prepare", side_effect=AssertionError),
+        ):
+            review = self.cli("repair", *args, "--dry-run", "--with-mcp")
+            self.assertTrue(review["changed"])
+            self.assertEqual(review["previous"], "2.0")
+            self.assertFalse((self.engine / launcher.REPAIR_MARKER).exists())
+            self.assertFalse(command.exists())
+            self.cli("repair", *args, "--approve", review["approve_sha256"], status=3)
+
+        def prepare(work, env, wheel, with_mcp):
+            self.assertTrue(with_mcp)
+            self.assertEqual(env, self.engine / "3.0" / "venv")
+            self.assertTrue(self.cli("status")["repair_pending"])
+            self.assertFalse(self.cli("status")["available"])
+            command.parent.mkdir(parents=True)
+            command.write_bytes(b"new")
+
+        with patch.object(manager, "_prepare", side_effect=prepare), patch.object(manager, "_probe") as probe:
+            applied = self.cli("repair", *args, "--with-mcp", "--approve", review["approve_sha256"])
+            self.assertEqual(probe.call_args.args[1:], (command, "3.0"))
+            self.assertEqual(command.read_bytes(), b"new")
+            self.assertEqual((self.engine / applied["backup"] / "original/venv/pyvenv.cfg").read_bytes(), b"test")
+            updated = json.loads(self.pointer.read_bytes())
+            for key in ("version", "previous", "previous_sha256", "argv"):
+                self.assertEqual(updated[key], original[key])
+            self.assertNotEqual(updated["sha256"], original["sha256"])
+            self.assertFalse(self.cli("repair", *args, "--dry-run")["changed"])
+            self.assertEqual(self.cli("rollback")["version"], "2.0")
+            self.assertEqual(self.cli("rollback")["version"], "3.0")
+
+    def test_repair_rejects_another_version_stale_approval_projects_and_unowned_directories(self):
+        self._installed()
+        args = self.repair_kit()
+        pointer = self.pointer.read_bytes()
+        folder = self.engine / "3.0"
+        with patch.object(manager, "_prepare", side_effect=AssertionError):
+            self.cli("repair", *self.repair_kit("2.0"), "--dry-run", status=3)
+            self.cli("repair", *args[:-1], "0" * 64, "--dry-run", status=3)
+            review = self.cli("repair", *args, "--dry-run")
+            command = manager._command(self.engine, "3.0")
+            command.write_bytes(b"changed")
+            self.cli("repair", *args, "--approve", review["approve_sha256"], status=3)
+            project = folder / "venv/.cadforai"
+            project.mkdir()
+            self.cli("repair", *args, "--dry-run", status=3)
+            project.rmdir()
+            touched = folder / "unrelated"
+            touched.write_bytes(b"mine")
+            self.cli("repair", *args, "--dry-run", status=3)
+            touched.unlink()
+            receipt = folder / ".cadforai-managed.json"
+            receipt.write_bytes((self.engine / "2.0/.cadforai-managed.json").read_bytes())
+            self.cli("repair", *args, "--dry-run", status=3)
+            receipt.unlink()
+            self.cli("repair", *args, "--dry-run", status=3)
+            self.assertEqual(self.pointer.read_bytes(), pointer)
+            self.assertEqual(command.read_bytes(), b"changed")
+            self.assertFalse(list(self.engine.glob(".repair*")))
+
+    def test_failed_repair_preserves_selection_and_both_environments(self):
+        self._installed()
+        args = self.repair_kit()
+        before = self.pointer.read_bytes()
+        command = manager._command(self.engine, "3.0")
+        command.write_bytes(b"broken")
+        token = self.cli("repair", *args, "--dry-run")["approve_sha256"]
+
+        def prepare(*_):
+            command.parent.mkdir(parents=True)
+            command.write_bytes(b"failed replacement")
+
+        with (
+            patch.object(manager, "_prepare", side_effect=prepare),
+            patch.object(manager, "_probe", side_effect=ValueError("self test failed")),
+        ):
+            self.cli("repair", *args, "--approve", token, status=3)
+        self.assertEqual(self.pointer.read_bytes(), before)
+        self.assertEqual(command.read_bytes(), b"broken")
+        (backup,) = self.engine.glob(".repair-backup-*")
+        self.assertEqual(
+            (backup / "failed" / command.relative_to(self.engine / "3.0")).read_bytes(), b"failed replacement"
+        )
+        self.assertFalse((self.engine / launcher.REPAIR_MARKER).exists())
+
+    def test_interrupted_repair_keeps_recovery_record_and_blocks_changes(self):
+        self._installed()
+        args = self.repair_kit()
+        token = self.cli("repair", *args, "--dry-run")["approve_sha256"]
+        rename = Path.rename
+
+        def locked(path, dest):
+            if path.name == "original":
+                raise PermissionError("locked")
+            return rename(path, dest)
+
+        with patch.object(manager, "_prepare", side_effect=OSError()), patch.object(Path, "rename", locked):
+            self.cli("repair", *args, "--approve", token, status=3)
+        marker = json.loads((self.engine / launcher.REPAIR_MARKER).read_bytes())
+        self.assertEqual(marker["selection"], json.loads(self.pointer.read_bytes()))
+        self.assertTrue((self.engine / marker["backup"] / "original/venv/pyvenv.cfg").is_file())
+        self.assertTrue(self.cli("status")["repair_pending"])
+        self.assertFalse(self.cli("status")["available"])
+        with patch.object(manager, "_probe", side_effect=AssertionError):
+            self.cli("rollback", status=3)
+            self.cli("check", status=3)
+            self.cli("repair", *args, "--dry-run", status=3)
+
+    @unittest.skipUnless(os.name == "nt", "requires a Windows venv without lib64 symlinks")
+    def test_real_offline_repair_saves_the_installed_copy(self):
+        args = self.repair_kit("1.0")
+        self.cli("install", *args)
+        command = manager._command(self.engine, "1.0")
+        command.write_bytes(b"damaged executable")
+        review = self.cli("repair", *args, "--dry-run")
+        applied = self.cli("repair", *args, "--approve", review["approve_sha256"])
+        self.assertIsNone(applied["previous"])
+        self.assertTrue(self.cli("check")["available"])
+        backup = self.engine / applied["backup"] / "original"
+        self.assertEqual((backup / command.relative_to(self.engine / "1.0")).read_bytes(), b"damaged executable")
+
     def test_cleanup_review_one_version_and_restore(self):
         token = self._installed()
         project = self.root / "project" / ".cadforai" / "names.json"

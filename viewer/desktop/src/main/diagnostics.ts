@@ -33,6 +33,18 @@ const fixes = {
     "The previous engine could not be restored",
     "Rollback needs an intact previous version that passes its viewer check. Install a reviewed newer kit or choose an existing engine.",
   ],
+  E_SETUP_REPAIR: [
+    "The selected engine could not be repaired",
+    "Use the same version and launcher as the managed installation. Repair requires launcher 0.1.2 or newer and the original ownership receipt. Close all CAD processes and check the package again.",
+  ],
+  E_SETUP_REPAIR_OPEN: [
+    "A project window is still open",
+    "Close all project windows and AI clients using this engine before repair. Leave Projects open.",
+  ],
+  E_SETUP_REPAIR_RECOVERY: [
+    "An interrupted engine repair needs attention",
+    "Stop all CAD processes. Preserve engine/.repair.json and all repair backups. Follow the recovery instructions in the desktop setup guide.",
+  ],
   E_ENGINE_RESTART: [
     "The local engine repeatedly closed",
     "Choose Retry to reconnect, or open Projects to check or restore the engine.",

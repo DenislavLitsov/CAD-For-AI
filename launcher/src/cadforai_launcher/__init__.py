@@ -13,6 +13,7 @@ BLOCKED = "Smart App Control is on. It blocks parts of the CAD engine, so the en
 INVALID = "The CAD engine configuration is invalid. Open the CAD_For_AI app and repair the installation."
 MAX_RECORD_BYTES = 64 * 1024
 VIEWER_PROTOCOL = 1
+REPAIR_MARKER = ".repair.json"
 
 
 def compatible(record: dict) -> bool:
@@ -32,6 +33,8 @@ def file_hash(path: Path) -> str:
 def engine_argv(prefix: Path) -> list[str]:
     """Resolve the installation from the launcher's own venv, independent of the client's environment."""
     record = prefix.parent.parent / "engine" / "current.json"
+    if os.path.lexists(record.parent / REPAIR_MARKER):
+        raise ValueError(INVALID)
     if record.is_symlink():
         raise ValueError(INVALID)
     with record.open("rb") as stream:

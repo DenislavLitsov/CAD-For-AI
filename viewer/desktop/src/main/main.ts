@@ -8,7 +8,15 @@ import { failed, guardSession, guardWindow, starting } from "./security";
 import { checkEngine, expectedName, guidance, pair, selected } from "./setup";
 import { diagnostic, EngineError } from "./diagnostics";
 import { registerHome, showHome, tell } from "./home";
-import { changeEngine, inspectKit, launcherReview, paths as managedPaths, readKit, type Installation } from "./offline";
+import {
+  changeEngine,
+  inspectKit,
+  launcherReview,
+  paths as managedPaths,
+  readKit,
+  repairEngine,
+  type Installation,
+} from "./offline";
 
 app.enableSandbox();
 protocol.registerSchemesAsPrivileged([{ scheme: "cadforai", privileges: { standard: true, secure: true } }]);
@@ -36,6 +44,7 @@ const current = () => selected(app.getPath("userData"), !app.isPackaged);
 let pairing = false;
 let checking = false;
 let installing = false;
+let repairing = false;
 let afterSetup: string | null = null;
 let kit = "";
 let python = "";
@@ -157,6 +166,11 @@ function identity(path: string) {
 
 function open(target: Target) {
   if (typeof target === "string" && !isAbsolute(target)) return;
+  if (repairing) {
+    if (typeof target === "string") afterSetup = target;
+    tell("progress", "Wait for engine repair to finish before opening a project.");
+    return;
+  }
   projectArgs(target);
   let key = typeof target === "string" ? identity(target) : randomUUID();
   const existing = projects.get(key);
@@ -283,10 +297,10 @@ async function choose(folder: boolean) {
   if (!result.canceled) open(result.filePaths[0]);
 }
 
-function rollbackVersion(data: string) {
+function recordedVersion(data: string, field: "version" | "previous" = "previous") {
   try {
     const record = JSON.parse(readFileSync(resolve(managedPaths(data).root, "engine", "current.json"), "utf8"));
-    if (typeof record.previous === "string" && /^[0-9][0-9a-z+.]{1,95}$/.test(record.previous)) return record.previous;
+    if (typeof record[field] === "string" && /^[0-9][0-9a-z+.]{1,95}$/.test(record[field])) return record[field];
   } catch {
     /* No earlier engine has been installed. */
   }
@@ -320,7 +334,7 @@ async function homeAction(action: string, value: string) {
       managed,
       override,
       retry: projects.size > 0,
-      rollback: managed ? rollbackVersion(data) : "",
+      rollback: managed ? recordedVersion(data) : "",
       items: [] as Awaited<ReturnType<typeof recentProjects>>["items"],
       projectsDir: "",
     };
@@ -373,7 +387,67 @@ async function homeAction(action: string, value: string) {
     suggestedPython = undefined;
     const result = await inspectKit(data, kit, value, (text) => tell("progress", text));
     suggestedPython = result.hint;
-    return result;
+    let sameVersion = false;
+    if (managed && !override && result.launcher === "reuse" && recordedVersion(data, "version") === result.version) {
+      try {
+        sameVersion = current() === managedPaths(data).command;
+      } catch {
+        // A missing pairing or modified launcher requires separate recovery.
+      }
+    }
+    return { ...result, sameVersion };
+  }
+  if (action === "repair") {
+    if (override) throw new EngineError("E_ENGINE_OVERRIDE");
+    if (!managed || current() !== managedPaths(data).command) throw new EngineError("E_SETUP_REPAIR");
+    if (installing || pairing || checking) throw new EngineError("E_SETUP_BUSY");
+    if (projects.size) throw new EngineError("E_SETUP_REPAIR_OPEN");
+    installing = repairing = true;
+    try {
+      const result = await repairEngine(
+        data,
+        kit,
+        value,
+        async (plan) => {
+          const answer = await dialog.showMessageBox({
+            type: "question",
+            message: "Repair engine " + plan.version + "?",
+            detail: [
+              plan.changed ? "The installation has changed since setup." : "The files match the original installation.",
+              "Keep a backup of " +
+                plan.files.toLocaleString() +
+                " files (" +
+                Math.ceil(plan.bytes / 2 ** 20).toLocaleString() +
+                " MiB).",
+              plan.previous ? "Keep rollback version " + plan.previous + "." : "There is no earlier rollback version.",
+              "",
+              "Reinstall from " + kit,
+              "SHA-256 " + value,
+              "",
+              "Close AI clients first. Repair runs trusted package code. It temporarily blocks new sessions and tests the replacement before activation.",
+            ].join("\n"),
+            buttons: ["Cancel", "Back up and repair"],
+            defaultId: 0,
+            cancelId: 0,
+          });
+          return answer.response === 1;
+        },
+        (text) => tell("progress", text),
+      );
+      if (!result) return "Repair cancelled. The installed engine is unchanged.";
+      lastIssue = undefined;
+      repairing = false;
+      openDeferred();
+      return (
+        "Engine " +
+        result.engine +
+        " repaired and tested. Original preserved under desktop/engine/" +
+        result.backup +
+        "/original."
+      );
+    } finally {
+      installing = repairing = false;
+    }
   }
   if (action === "choose-kit" || action === "choose-python") {
     const folder = action === "choose-kit";
@@ -396,7 +470,7 @@ async function homeAction(action: string, value: string) {
   const install: Installation | null = action === "install" ? { folder: kit, checksum: value, python } : null;
   const info = install ? readKit(kit, value) : null;
   const upgrade = info && (await launcherReview(data, info));
-  const version = info?.version || rollbackVersion(data);
+  const version = info?.version || recordedVersion(data);
   if (!version) throw new EngineError("E_SETUP_ROLLBACK");
   if (install && upgrade) {
     const interpreter = await dialog.showOpenDialog({

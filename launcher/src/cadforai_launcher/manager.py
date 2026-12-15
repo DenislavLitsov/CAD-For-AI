@@ -19,7 +19,7 @@ from email.parser import BytesParser
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from . import MAX_RECORD_BYTES, VIEWER_PROTOCOL, compatible, file_hash
+from . import MAX_RECORD_BYTES, REPAIR_MARKER, VIEWER_PROTOCOL, compatible, file_hash
 
 _VERSION = re.compile(
     r"[0-9]+(?:\.[0-9]+){1,3}(?:(?:a|b|rc)[0-9]+)?(?:\.post[0-9]+)?(?:\.dev[0-9]+)?(?:\+[0-9a-z]+(?:\.[0-9a-z]+)*)?"
@@ -82,6 +82,8 @@ def _exclusive(engine: Path):
     except FileExistsError as exc:
         raise ValueError("Another engine installation or rollback holds the lock") from exc
     try:
+        if os.path.lexists(engine / REPAIR_MARKER):
+            raise ValueError("An interrupted repair needs recovery before another engine change")
         yield
     finally:
         lock.unlink(missing_ok=True)
@@ -91,15 +93,16 @@ def _activate(engine: Path, version: str, original: dict) -> None:
     if _read(engine) != original:
         raise ValueError("The engine selection changed during validation")
     command = _command(engine, version)
+    repairing = original.get("version") == version
     record = {
         "cadforai": 1,
         "viewer_protocol": VIEWER_PROTOCOL,
         "version": version,
-        "previous": original.get("version"),
+        "previous": original.get("previous" if repairing else "version"),
         "set_at": time.time(),
         "argv": [str(command)],
         "sha256": file_hash(command),
-        "previous_sha256": original.get("sha256"),
+        "previous_sha256": original.get("previous_sha256" if repairing else "sha256"),
     }
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=engine, delete=False) as pending:
         path = Path(pending.name)
@@ -353,7 +356,10 @@ def inspect(root: Path, *, check: bool = False) -> dict:
         file = _command(engine, version)
         return file.is_file() and (record.get(key) is None or file_hash(file) == record[key])
 
+    recovering = os.path.lexists(engine / REPAIR_MARKER)
     if check:
+        if recovering:
+            raise ValueError("Finish the pending repair or recovery before checking the engine")
         if current is None:
             raise ValueError("No engine is selected")
         if not available(current, "sha256"):
@@ -366,7 +372,8 @@ def inspect(root: Path, *, check: bool = False) -> dict:
         "viewer_protocol": VIEWER_PROTOCOL if check else record.get("viewer_protocol"),
         "launcher_wheel_sha256": launcher,
         "version": current,
-        "available": available(current, "sha256"),
+        "available": not recovering and available(current, "sha256"),
+        "repair_pending": recovering,
         "previous": previous,
         "previous_available": available(previous, "previous_sha256"),
     }
@@ -454,7 +461,7 @@ def main(args: list[str] | None = None) -> int:
     prepare = commands.add_parser("lock", help="Record a complete trusted wheelhouse for offline desktop setup")
     prepare.add_argument("--wheelhouse", type=Path, required=True)
     prepare.add_argument("--version", required=True)
-    for action in ("install", "rollback", "status", "check", "cleanup"):
+    for action in ("install", "rollback", "status", "check", "cleanup", "repair"):
         sub = commands.add_parser(action)
         sub.add_argument(
             "--desktop-root", "--root", type=Path, required=True, help="Absolute desktop installation root"
@@ -469,13 +476,21 @@ def main(args: list[str] | None = None) -> int:
             choice = sub.add_mutually_exclusive_group(required=True)
             choice.add_argument("--dry-run", action="store_true", help="List eligible versions and review digests")
             choice.add_argument("--approve", help="Approve one reviewed move using its approve_sha256")
-        if action == "install":
+        if action == "repair":
+            choice = sub.add_mutually_exclusive_group(required=True)
+            choice.add_argument("--dry-run", action="store_true", help="Review the active installation and repair kit")
+            choice.add_argument("--approve", help="Approve the exact reviewed repair using its approve_sha256")
+        if action in ("install", "repair"):
             sub.add_argument(
                 "--wheelhouse", type=Path, required=True, help="Absolute directory of trusted local wheels"
             )
             sub.add_argument("--version", required=True, help="Exact cad-for-ai wheel version")
             sub.add_argument("--with-mcp", action="store_true", help="Also install the mcp extra from local wheels")
-            sub.add_argument("--lock-sha256", help="Require a verified cadforai-install.json and matching wheel set")
+            sub.add_argument(
+                "--lock-sha256",
+                required=action == "repair",
+                help="Require a verified cadforai-install.json and matching wheel set",
+            )
     options = vars(parser.parse_args(args))
     action = options.pop("action")
     try:
@@ -485,6 +500,10 @@ def main(args: list[str] | None = None) -> int:
             from .cleanup import cleanup
 
             result = cleanup(options.pop("desktop_root"), **options)
+        elif action == "repair":
+            from .repair import repair
+
+            result = repair(options.pop("desktop_root"), **options)
         else:
             root = options.pop("desktop_root")
             result = (

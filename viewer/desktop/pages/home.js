@@ -30,10 +30,10 @@ function controls() {
     button.disabled =
       busy ||
       (button.hasAttribute("data-engine") && !state?.ready) ||
-      (button.id === "inspect" && !valid) ||
+      (["inspect", "repair"].includes(button.id) && !valid) ||
       (button.id === "install" && !(valid && (state?.managed || state?.python))) ||
       (["sample", "new"].includes(button.id) && !state?.create) ||
-      (!!state?.override && ["choose-engine", "rollback", "install"].includes(button.dataset.action)) ||
+      (!!state?.override && ["choose-engine", "rollback", "install", "repair"].includes(button.dataset.action)) ||
       button.classList.contains("missing");
   }
 }
@@ -61,6 +61,7 @@ function showRequirements(result) {
         " Setup tests the interpreter after approval." +
         (result.hint ? " Check this suggested path before using it." : "");
   byId("suggestion").textContent = result.hint || "";
+  byId("repair-row").hidden = !result.sameVersion;
   byId("requirements").hidden = false;
   byId("requirements").scrollIntoView({ block: "nearest" });
 }
@@ -121,7 +122,8 @@ async function run(action, value = "") {
   byId("warning").textContent = "";
   notice("");
   const progress = byId("engine").querySelector("progress");
-  if (action === "inspect-kit" || action === "install") byId("requirements").hidden = true;
+  if (["inspect-kit", "install", "repair", "rollback", "choose-engine"].includes(action))
+    byId("requirements").hidden = true;
   try {
     const response = await api.run(action, value);
     if (!response.ok) {
@@ -142,6 +144,7 @@ async function run(action, value = "") {
       }
     }
     if (action !== "inspect-kit") await refresh();
+    if (action === "repair" && response.ok) byId("notice").scrollIntoView({ block: "nearest" });
   } catch {
     byId("warning").textContent = "The desktop service could not complete this action. Reopen Projects and try again.";
   } finally {
@@ -164,7 +167,10 @@ byId("checksum").oninput = () => {
 };
 for (const button of document.querySelectorAll("[data-action]")) {
   button.onclick = () =>
-    run(button.dataset.action, ["inspect", "install"].includes(button.id) ? byId("checksum").value.trim() : "");
+    run(
+      button.dataset.action,
+      ["inspect", "install", "repair"].includes(button.id) ? byId("checksum").value.trim() : "",
+    );
 }
 api.listen((kind, text) => {
   if (kind === "progress") {

@@ -90,6 +90,15 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(result.stderr.decode().strip(), launcher.MISSING)
         self.assertLess(elapsed, 1.0)
 
+    def test_interrupted_repair_blocks_dispatch(self):
+        self.engine("raise AssertionError()")
+        marker = self.record.parent / launcher.REPAIR_MARKER
+        marker.write_bytes(b"{}")
+        self.addCleanup(marker.unlink)
+        result = self.invoke("serve", "mcp")
+        self.assertEqual((result.returncode, result.stdout), (3, b""))
+        self.assertEqual(result.stderr.decode().strip(), launcher.INVALID)
+
     def test_corrupt_record_fails_without_executing_a_command(self):
         for raw in (
             b"{",

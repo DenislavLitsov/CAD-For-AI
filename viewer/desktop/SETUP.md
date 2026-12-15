@@ -87,6 +87,42 @@ If the app stopped during setup, confirm no installer is running. Keep `desktop/
 the version it selects and any previous version safe. A stale `.install.lock` or incomplete directory
 can block a retry. Have the installation owner review those files before attempting repair.
 
+## Repair the current engine
+
+Use repair if **Check engine** fails after files have changed or disappeared inside the
+managed installation. If the engine still works, checking it usually suffices. Installing the
+same version again through **Review installation** performs a check. Repair is a separate choice.
+
+1. Close project windows and any AI clients or servers using this installation. Keep Projects open.
+2. Select the kit for the **currently selected version** and paste the independently trusted
+   manifest checksum. Choose **Check requirements**. A matching managed version and launcher
+   make **Review repair** available. You need launcher 0.1.2 or newer and the installation receipt.
+3. Use **Review repair** to inspect the file count, backup size, package path, version,
+   checksum and rollback version. **Cancel** leaves the installation unchanged. Choose
+   **Back up and repair** to keep the damaged installation and rebuild its environment from
+   the verified local packages. The app tests the replacement before activating it.
+4. Choose **Check engine** and reopen your project. Restart AI clients. The application preserves
+   the previous rollback version, project data, client settings and stable command path.
+
+Repair handles the selected engine environment. If the stable launcher itself has changed,
+the ownership receipt is missing, or the environment contains links, a project or unexpected
+top-level files, keep the existing folders. Pair a separate trusted engine or ask the installation
+owner to inspect the files. A failed test normally returns the original installation to its
+previous location. Copies under `desktop/engine/.repair-backup-…` remain on disk for review.
+
+### Interrupted repair
+
+If `desktop/engine/.repair.json` remains, the launcher blocks new sessions. Close the app and
+stop all CAD processes before inspecting the folder. Preserve a copy of the complete engine
+directory, including its hidden files. The marker names the version, backup and original
+selection. Have the installation owner compare `current.json` and the saved selection.
+When the original selection is still current, move any incomplete replacement aside and
+return the corresponding backup's `original` folder to the exact version path. Never overwrite
+an existing directory. If the selection has changed or the backup is incomplete, keep both
+copies and obtain help from the installation owner before making changes.
+Move the marker and any stale setup or install lock aside only after the selection and
+directory are consistent and no install is active. The original engine may still need repair.
+
 ## Diagnose a problem
 
 - **Engine missing or changed.** Check the installation's `cadforai --version` in a terminal.

@@ -11,7 +11,7 @@ const setup = require("../out/main/setup");
 const actual = child.execFile;
 let execute;
 child.execFile = (...args) => execute(...args);
-const { changeEngine, paths, readKit, launcherReview, manifest } = require("../out/main/offline");
+const { changeEngine, paths, readKit, launcherReview, manifest, repairEngine } = require("../out/main/offline");
 child.execFile = actual;
 
 const sha = (s) => createHash("sha256").update(s).digest("hex");
@@ -71,6 +71,26 @@ function fixture(t) {
         stdout: typeof value === "string" ? value : JSON.stringify(value),
       });
     if (args.includes("-c")) return result(state.runtime || "3.14 " + process.arch + " 0");
+    if (args[0] === "repair") {
+      state.repairs.push(args);
+      if (state.fail === "interrupted") {
+        write(join(files.root, "engine", ".repair.json"), "{}");
+        return done(Error());
+      }
+      return result({
+        ok: true,
+        action: "repair",
+        dry_run: args.includes("--dry-run"),
+        version: "2.0",
+        previous: "1.0",
+        files: 12,
+        bytes: 3050,
+        changed: true,
+        approve_sha256: sha("approved"),
+        backup: ".repair-backup-example",
+        ...state.review,
+      });
+    }
     if (args.includes("venv")) {
       write(files.python, "interpreter");
       return result("");
@@ -93,6 +113,67 @@ function fixture(t) {
   };
   return { data, files, options, commands, old, state, pointer };
 }
+
+test("repair reviews the exact selected kit, handles cancellation and forwards only the approved digest", async (t) => {
+  const { data, files, options, commands, state } = fixture(t);
+  const { folder, checksum } = options;
+  await assert.rejects(repairEngine(data, folder, checksum, assert.fail), { code: "E_SETUP_REPAIR" });
+  assert.equal(commands.length, 0);
+  await changeEngine(data, options);
+  const before = read(join(data, "engine.json"));
+  state.repairs = [];
+  const cancel = async (plan) => {
+    assert.deepEqual(plan, { version: "2.0", previous: "1.0", files: 12, bytes: 3050, changed: true });
+    return false;
+  };
+  assert.equal(await repairEngine(data, folder, checksum, cancel), undefined);
+  assert.equal(state.repairs.length, 1);
+  assert.ok(state.repairs[0].includes("--dry-run"));
+  const repair = await repairEngine(data, folder, checksum, async () => true);
+  assert.deepEqual(repair, { engine: "2.0", backup: ".repair-backup-example" });
+  assert.deepEqual(state.repairs[2].slice(-2), ["--approve", sha("approved")]);
+  assert.deepEqual(state.repairs[2].slice(0, -2), state.repairs[1].slice(0, -1));
+  assert.equal(read(join(data, "engine.json")), before);
+  assert.ok(!fs.existsSync(join(files.root, ".setup.lock")));
+});
+
+test("repair refuses malformed reviews and a launcher that changed while the dialog was open", async (t) => {
+  const { data, files, options, state } = fixture(t);
+  await changeEngine(data, options);
+  const { folder, checksum } = options;
+  state.repairs = [];
+  for (const review of [
+    { version: "1.0" },
+    { previous: "../escape" },
+    { files: -1 },
+    { bytes: "0" },
+    { approve_sha256: "wrong" },
+    { dry_run: false },
+  ]) {
+    state.review = review;
+    await assert.rejects(repairEngine(data, folder, checksum, assert.fail), { code: "E_SETUP_REPAIR" });
+  }
+  state.review = {};
+  await assert.rejects(
+    repairEngine(data, folder, checksum, async () => {
+      write(files.manager, "replacement");
+      return true;
+    }),
+    { code: "E_SETUP_LAUNCHER" },
+  );
+  assert.ok(state.repairs.every((args) => args.includes("--dry-run")));
+});
+
+test("interrupted repair preserves the recovery record and supplies specific diagnostics", async (t) => {
+  const { data, files, options, state } = fixture(t);
+  await changeEngine(data, options);
+  state.repairs = [];
+  state.fail = "interrupted";
+  await assert.rejects(repairEngine(data, options.folder, options.checksum, assert.fail), {
+    code: "E_SETUP_REPAIR_RECOVERY",
+  });
+  assert.ok(fs.existsSync(join(files.root, "engine", ".repair.json")));
+});
 
 test("incompatible Python version, architecture or extension ABI stops before replacing the launcher", async (t) => {
   const { data, files, options, commands, state } = fixture(t);

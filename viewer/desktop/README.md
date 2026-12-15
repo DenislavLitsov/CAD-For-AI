@@ -38,7 +38,7 @@ reconnects to a fresh engine. If a running engine exits unexpectedly, the window
 three times in one minute. A renderer failure follows the same recovery path. After delays of
 0.5, 1 and 2 seconds, a fourth failure stops automatic restarts. Closing the window stops that
 project's engine. **File → Projects and Recents** returns to the picker. **File → Engine Setup
-and Recovery** opens checks, pairing, offline installation, rollback and redacted diagnostics.
+and Recovery** opens checks, pairing, offline installation, same-version repair, rollback and redacted diagnostics.
 
 **File → Check Engine** tests the active installation on a temporary model without changing
 the pairing. For an automated check, supply `--check-engine --json` to the desktop executable.
@@ -165,3 +165,4 @@ It does not run a system installer. Allow space for both versioned environments 
 | `CADFORAI_TEST_PYTHON` | Absolute trusted Python executable with `venv` and `ensurepip` |
 | `CADFORAI_TEST_KIT`, `CADFORAI_TEST_KIT_SHA256` | First local wheel folder and trusted manifest digest |
 | `CADFORAI_TEST_UPGRADE`, `CADFORAI_TEST_UPGRADE_SHA256` | Distinct engine version, second folder and digest. A different launcher wheel also exercises refusal without review, approval against the old digest, and backup retention. |
+| `CADFORAI_TEST_REPAIR` | Set to `1` for a Windows upgrade kit with launcher 0.1.2 or newer. In the temporary profile the test moves the installed engine command aside, cancels and then confirms repair through Electron. It checks the backup, pairing, restored engine and rollback. |

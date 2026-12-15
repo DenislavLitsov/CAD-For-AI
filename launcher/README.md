@@ -272,6 +272,40 @@ Before recovering manually, make sure no installation is running and confirm
 which version `engine/current.json` selects. Do not remove any version in use by
 an active session.
 
+### Repair the selected installation
+
+Launcher 0.1.2 adds reviewed repair for a managed engine with its original ownership receipt.
+Use it to replace a damaged environment with the **same version**, keeping the original copy
+and the existing rollback choice. Close running projects, clients and servers first.
+The [desktop guide](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/viewer/desktop/SETUP.md#repair-the-current-engine)
+covers the graphical workflow and interrupted repairs.
+
+Use a trusted local kit, the selected version from `status`, and the separately verified
+SHA-256 of `cadforai-install.json`. Include `--with-mcp` in both commands when the installation
+needs the MCP server. The first command checks the kit and reads the installation without
+running its engine or writing any files.
+
+```sh
+"$manager" repair --desktop-root "$desktop" --wheelhouse "$wheels" --version "$version" --with-mcp --lock-sha256 "$verified_digest" --dry-run
+```
+
+Inspect `version`, `previous`, `files`, `bytes` and `changed`. A changed snapshot can include
+ordinary cache updates. Once the installation owner approves this exact review, use its
+`approve_sha256` as `$approval`. Do not automatically approve a new review after a conflict.
+
+```sh
+"$manager" repair --desktop-root "$desktop" --wheelhouse "$wheels" --version "$version" --with-mcp --lock-sha256 "$verified_digest" --approve "$approval"
+"$manager" check --desktop-root "$desktop"
+```
+
+The manager rechecks the approved state, backs up the old folder, installs offline and verifies
+the replacement before updating the selection. The result names the backup relative to
+`desktop/engine`. A changed selection, a different kit or a changed installation invalidates
+approval. The operation rejects redirected locations, projects, shared files and unowned
+environments. Platforms whose virtual environments contain links may require a separate new
+installation. When `status` reports `repair_pending`, preserve the marker and backups and
+follow the interrupted repair instructions before starting other sessions.
+
 ### Review older installations
 
 Close the desktop app and stop any AI clients and background servers using older engines.

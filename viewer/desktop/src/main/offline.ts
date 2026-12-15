@@ -417,13 +417,10 @@ export type Installation = {
   python: string;
   upgradeFrom?: string;
 };
-export async function changeEngine(data: string, install: Installation | null, progress: Progress = () => {}) {
+async function withSetupLock<T>(data: string, operation: (work: string) => Promise<T>): Promise<T> {
   const files = paths(data);
-  const kit = install ? readKit(install.folder, install.checksum) : undefined;
-  mkdirSync(files.root, { recursive: true, mode: 0o700 });
   local(files.root, true);
   const work = mkdtempSync(join(files.root, ".setup-"));
-  const swap: Swap = {};
   const lock = join(files.root, ".setup.lock");
   let locked = false;
   try {
@@ -433,50 +430,7 @@ export async function changeEngine(data: string, install: Installation | null, p
     } catch {
       throw new EngineError("E_SETUP_BUSY");
     }
-    const receipt =
-      kit && install ? await bootstrap(data, install, kit, work, progress, swap) : await validateLauncher(data);
-    const root = ["--desktop-root", files.root];
-    let args = ["rollback", ...root];
-    if (kit && install) {
-      const state = JSON.parse(await run(files.manager, ["status", ...root], work));
-      if (state?.ok !== true || (swap.backup && state.launcher_wheel_sha256 !== receipt.wheel))
-        throw new EngineError("E_SETUP_LAUNCHER");
-      if (state.version === kit.version) args = ["check", ...root];
-      else if (state.previous !== kit.version)
-        args = [
-          "install",
-          ...root,
-          "--wheelhouse",
-          install.folder,
-          "--version",
-          kit.version,
-          "--with-mcp",
-          "--lock-sha256",
-          install.checksum,
-        ];
-    }
-    progress(args[0] === "install" ? "Installing and testing the CAD engine…" : "Checking the selected engine…");
-    const result = JSON.parse(await run(files.manager, args, work, 1800000));
-    if (
-      result?.ok !== true ||
-      typeof result.version !== "string" ||
-      !version.test(result.version) ||
-      (kit && kit.version !== result.version)
-    )
-      throw Error();
-    if (swap.backup) swap.committed = selection(join(files.root, "engine", "current.json"));
-    if (JSON.stringify(await validateLauncher(data)) !== JSON.stringify(receipt))
-      throw new EngineError("E_SETUP_LAUNCHER");
-    const engine = remember(data, files.command, result.version, receipt.command);
-    return {
-      ok: true,
-      engine,
-      action: result.action,
-      ...(swap.backup && { launcherBackup: basename(swap.backup) }),
-    };
-  } catch (error) {
-    if (swap.backup) await restoreLauncher(data, swap, kit!.version);
-    throw error instanceof EngineError ? error : new EngineError(install ? "E_SETUP_INSTALL" : "E_SETUP_ROLLBACK");
+    return await operation(work);
   } finally {
     if (locked) rmSync(lock, { force: true });
     rmSync(work, {
@@ -486,4 +440,137 @@ export async function changeEngine(data: string, install: Installation | null, p
       retryDelay: 200,
     });
   }
+}
+
+type RepairReview = {
+  version: string;
+  previous: string | null;
+  changed: boolean;
+  files: number;
+  bytes: number;
+};
+
+/** Call only the verified existing manager. It binds approval to the damaged tree, selection and kit together. */
+export async function repairEngine(
+  data: string,
+  folder: string,
+  checksum: string,
+  confirm: (plan: RepairReview) => Promise<boolean>,
+  progress: Progress = () => {},
+) {
+  const files = paths(data);
+  const kit = readKit(folder, checksum);
+  return withSetupLock(data, async (work) => {
+    try {
+      const receipt = await validateLauncher(data);
+      if (receipt.wheel !== kit.wheels.find((item) => item.file === kit.launcher)?.sha256)
+        throw new EngineError("E_SETUP_REPAIR");
+      await verifyWheels(files.root, folder, kit, progress);
+      const args = [
+        "repair",
+        "--desktop-root",
+        files.root,
+        "--version",
+        kit.version,
+        "--wheelhouse",
+        folder,
+        "--lock-sha256",
+        checksum,
+        "--with-mcp",
+      ];
+      progress("Checking the selected installation and its backup requirements…");
+      const plan = JSON.parse(await run(files.manager, [...args, "--dry-run"], work, 600000));
+      if (
+        plan?.ok !== true ||
+        plan.action !== "repair" ||
+        plan.dry_run !== true ||
+        plan.version !== kit.version ||
+        typeof plan.changed !== "boolean" ||
+        (plan.previous !== null && (typeof plan.previous !== "string" || !version.test(plan.previous))) ||
+        !Number.isSafeInteger(plan.bytes) ||
+        plan.bytes < 0 ||
+        !Number.isSafeInteger(plan.files) ||
+        plan.files < 0 ||
+        typeof plan.approve_sha256 !== "string" ||
+        !digest.test(plan.approve_sha256)
+      )
+        throw new EngineError("E_SETUP_REPAIR");
+      const { version: active, previous, changed, bytes, files: count } = plan;
+      if (!(await confirm({ version: active, previous, changed, files: count, bytes }))) return;
+      if (JSON.stringify(await validateLauncher(data)) !== JSON.stringify(receipt))
+        throw new EngineError("E_SETUP_LAUNCHER");
+      progress("Saving the original installation, rebuilding the engine and testing it…");
+      const result = JSON.parse(await run(files.manager, [...args, "--approve", plan.approve_sha256], work, 1800000));
+      if (
+        result?.ok !== true ||
+        result.action !== "repair" ||
+        result.dry_run !== false ||
+        result.version !== kit.version ||
+        result.previous !== previous ||
+        result.approve_sha256 !== plan.approve_sha256 ||
+        typeof result.backup !== "string" ||
+        !/^\.repair-backup-[a-zA-Z0-9_-]+$/.test(result.backup)
+      )
+        throw new EngineError("E_SETUP_REPAIR");
+      return { engine: kit.version, backup: result.backup as string };
+    } catch (error) {
+      if (present(join(files.root, "engine", ".repair.json"))) throw new EngineError("E_SETUP_REPAIR_RECOVERY");
+      throw error instanceof EngineError ? error : new EngineError("E_SETUP_REPAIR");
+    }
+  });
+}
+
+export async function changeEngine(data: string, install: Installation | null, progress: Progress = () => {}) {
+  const files = paths(data);
+  const kit = install ? readKit(install.folder, install.checksum) : undefined;
+  mkdirSync(files.root, { recursive: true, mode: 0o700 });
+  return withSetupLock(data, async (work) => {
+    const swap: Swap = {};
+    try {
+      const receipt =
+        kit && install ? await bootstrap(data, install, kit, work, progress, swap) : await validateLauncher(data);
+      const root = ["--desktop-root", files.root];
+      let args = ["rollback", ...root];
+      if (kit && install) {
+        const state = JSON.parse(await run(files.manager, ["status", ...root], work));
+        if (state?.ok !== true || (swap.backup && state.launcher_wheel_sha256 !== receipt.wheel))
+          throw new EngineError("E_SETUP_LAUNCHER");
+        if (state.version === kit.version) args = ["check", ...root];
+        else if (state.previous !== kit.version)
+          args = [
+            "install",
+            ...root,
+            "--wheelhouse",
+            install.folder,
+            "--version",
+            kit.version,
+            "--with-mcp",
+            "--lock-sha256",
+            install.checksum,
+          ];
+      }
+      progress(args[0] === "install" ? "Installing and testing the CAD engine…" : "Checking the selected engine…");
+      const result = JSON.parse(await run(files.manager, args, work, 1800000));
+      if (
+        result?.ok !== true ||
+        typeof result.version !== "string" ||
+        !version.test(result.version) ||
+        (kit && kit.version !== result.version)
+      )
+        throw Error();
+      if (swap.backup) swap.committed = selection(join(files.root, "engine", "current.json"));
+      if (JSON.stringify(await validateLauncher(data)) !== JSON.stringify(receipt))
+        throw new EngineError("E_SETUP_LAUNCHER");
+      const engine = remember(data, files.command, result.version, receipt.command);
+      return {
+        ok: true,
+        engine,
+        action: result.action,
+        ...(swap.backup && { launcherBackup: basename(swap.backup) }),
+      };
+    } catch (error) {
+      if (swap.backup) await restoreLauncher(data, swap, kit!.version);
+      throw error instanceof EngineError ? error : new EngineError(install ? "E_SETUP_INSTALL" : "E_SETUP_ROLLBACK");
+    }
+  });
 }
