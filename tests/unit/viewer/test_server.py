@@ -128,6 +128,32 @@ def test_local_picker_shows_only_directories_and_viewable_files(service, tmp_pat
     assert not service.projects_dir.exists()
 
 
+@pytest.mark.parametrize(
+    ("record", "content"),
+    [("viewer/notes.json", "{"), ("names.json", '{"damaged":[{}]}'), ("viewer/selection.json", "[]")],
+)
+def test_damaged_records_preserve_current_project_and_allow_read_only_recovery(service, tmp_path, record, content):
+    from cad_for_ai.core import link
+
+    original = service.project
+    _, secret = login(service)
+    damaged = tmp_path / "Unreadable"
+    path = damaged / ".cadforai" / record
+    path.parent.mkdir(parents=True)
+    path.write_text(content, encoding="utf-8")
+    (damaged / "spare.stl").write_bytes(b"preview")
+    status, _, _ = request(service, "POST", "/api/v1/project", secret, {"path": str(damaged)})
+    assert status == 422 and service.project is original
+    state = request(service, "GET", "/api/v1/state", secret)[1]
+    assert not state["problem"] and state["folder"]["writable"]
+    with Server(damaged, projects_dir=service.projects_dir) as recovery:
+        state = recovery.project.snapshot()
+        assert state["problem"] and not state["folder"]["writable"]
+        assert [f["path"] for f in state["files"]] == ["spare.stl"]
+        assert link.viewer_active().workspace == original.root
+    assert path.read_text(encoding="utf-8") == content
+
+
 def test_switch_separates_windows_streams_and_project_data(service):
     from cad_for_ai.core import link
 
@@ -243,6 +269,7 @@ def test_standalone_file_and_desktop_cannot_browse_history(ws, tmp_path, file_on
         try:
             _, secret = login(server)
             assert request(server, "GET", "/api/v1/state", secret)[1]["projectsEnabled"] is False
+            assert request(server, "GET", "/api/v1/connect", secret)[1]["canManage"] is not file_only
             assert request(server, "POST", "/api/v1/project", secret, {"new": "No"})[0] == 403
             assert request(server, "GET", "/api/v1/recent", secret)[0] == 404
             assert request(server, "GET", "/api/v1/fs", secret)[0] == 404

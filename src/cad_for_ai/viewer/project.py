@@ -8,22 +8,38 @@ import json
 import os
 import re
 import secrets
+import socket
 import tempfile
 import threading
 import time
-from collections import deque
+from collections import OrderedDict, deque
+from dataclasses import dataclass
 from pathlib import Path
 
 from cad_for_ai import __version__
 from cad_for_ai.core import link
+from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.workspace import Workspace, _unsuitable
-from cad_for_ai.viewer.jobs import ViewerError, Worker
+from cad_for_ai.viewer.jobs import ViewerError, Worker, WorkQueue
 from cad_for_ai.viewer.worker import FORMATS, MAX_FILE
 
 _NAME = re.compile(r"[a-z][a-z0-9_-]{0,63}")
 _HASH = re.compile(r"[0-9a-f]{64}")
 _RESULT = re.compile(r"r:[a-f0-9]{8,64}")
 _MAX_EVENTS = 10_000
+_MAX_DISPLAYS = 128
+_MAX_SOURCE_KEYS = 2048
+_MAX_DISPLAY_BYTES = 2 * 1024**3
+_MAX_UPLOAD_BYTES = 2 * 1024**3
+_FETCH_GRACE = 30
+
+
+@dataclass
+class _Display:
+    result: dict
+    size: int
+    protected_until: float
+    readers: int = 0
 
 
 def _present(path: Path) -> bool:
@@ -105,6 +121,8 @@ def file_list(root: Path, only: Path | None = None) -> list[dict]:
 
 
 class Project:
+    problem: str | None = None
+
     def __init__(self, path: Path | None, *, app: str = "browser"):
         self.home = path is None
         if path is None:
@@ -133,6 +151,7 @@ class Project:
         self.sse_clients = 0
         self.bulk = Worker(self.temp)
         self.quick = Worker(self.temp)
+        self.annotations = Worker(self.temp)
         self.inst = secrets.token_hex(8)
         self.last_focus = time.time()
         self.running: dict[str, tuple[float, dict]] = {}
@@ -142,10 +161,15 @@ class Project:
         self.results: deque[dict] = deque(maxlen=150)
         self.files = [] if self.home else file_list(root, self.file)
         self.uploads: dict[str, Path] = {}
+        self._upload_lock = threading.Lock()
+        self._upload_bytes = 0
+        self._uploading = 0
         self.blobs: dict[str, Path] = {}
-        self.cache: dict[tuple, dict] = {}
+        self.cache: OrderedDict[tuple, dict] = OrderedDict()
+        self._display_lock = threading.Lock()
+        self._displays: OrderedDict[str, _Display] = OrderedDict()
         self.condition = threading.Condition()
-        self.export_lock = threading.Lock()
+        self.export_queue = WorkQueue()
         self.stopped = threading.Event()
         self.log = self.ws.state / "events.jsonl"
         self.stamp = _stamp(self.log)
@@ -219,6 +243,7 @@ class Project:
             self.condition.notify_all()
         self.bulk.close()
         self.quick.close()
+        self.annotations.close()
         if not self.file and not self.home:
             from cad_for_ai.lib.viewer import presence
 
@@ -335,14 +360,57 @@ class Project:
 
         with self.condition:
             seq = self.seq
-            results = list(self.results)
+            results = [
+                row
+                for row in self.results
+                if isinstance(row.get("op"), str)
+                and isinstance(row.get("id"), str)
+                and _RESULT.fullmatch(row["id"])
+                and isinstance(row.get("inputs", {}), dict)
+                and isinstance(row.get("verdict"), (str, type(None)))
+                and type(row.get("findings", 0)) is int
+            ]
         models = []
-        for name, versions in sorted(self.ws.names().items()):
-            if _NAME.fullmatch(name) and versions:
+        selection = {"rev": 0, "active": False, "items": []}
+        notes = {"rev": 0, "notes": []}
+        try:
+            for name, versions in sorted(self.ws.names().items()):
+                if not _NAME.fullmatch(name) or not versions:
+                    continue
+                if not isinstance(versions, list) or any(
+                    not isinstance(row, dict)
+                    or type(row.get("v")) is not int
+                    or row["v"] < 1
+                    or not isinstance(row.get("kind"), str)
+                    or not isinstance(row.get("hash"), str)
+                    or not _HASH.fullmatch(row["hash"])
+                    or not isinstance(row.get("op"), (str, type(None)))
+                    for row in versions
+                ):
+                    raise ValueError("Invalid version record")
                 models.append({"name": name, "kind": versions[-1]["kind"], "versions": versions})
+            selected = store.read_selection(self.ws)
+            annotations = store.read_notes(self.ws)
+            for note in annotations["notes"]:
+                if any(not isinstance(note.get(key), str) for key in ("model", "status", "text")) or (
+                    type(note.get("v")) is not int
+                    or type(note.get("no")) is not int
+                    or not isinstance(note.get("reply"), (str, type(None)))
+                ):
+                    raise ValueError("Invalid note")
+            selection, notes = selected, annotations
+        except (CadError, ValueError, TypeError, OSError, RecursionError):
+            # Keep raw files available and preserve damaged records verbatim. A new
+            # window must be able to recover even if no state snapshot ever succeeded.
+            if not self.problem:
+                self.problem = "Some project records are unreadable. Open another folder or restore the affected records from a backup, then reopen this project."
+                self.read_only = True
+                with contextlib.suppress(OSError):
+                    link.clear_active(os.getpid(), self.inst)
         return {
             "inst": self.inst,
             "home": self.home,
+            "problem": self.problem,
             "seq": seq,
             "engine": {"version": __version__, "protocol": 1, "pid": os.getpid(), "app": self.app},
             "folder": {
@@ -361,8 +429,8 @@ class Project:
             "models": models,
             "ai": self.ai_state(),
             "results": results,
-            "selection": store.read_selection(self.ws),
-            "notes": store.read_notes(self.ws),
+            "selection": selection,
+            "notes": notes,
             "files": self.files,
         }
 
@@ -388,45 +456,143 @@ class Project:
             raise ValueError("Invalid model identity.")
         return (handle.hash,), {"hash": handle.hash}
 
-    def view(self, args: dict) -> dict:
-        with self.export_lock:
-            key, target = self.target(args)
-            if key in self.cache:
-                return self.cache[key]
-            quality = hashlib.sha256(f"1/{__version__}/2000000".encode()).hexdigest()[:8]
-            output = self.temp / secrets.token_hex(16)
-            out = self.bulk.submit("export", root=str(self.ws.root), output=str(output), q=quality, **target)
-            if not _HASH.fullmatch(out["hash"]):
-                raise ValueError("Invalid export identity.")
-            key_name = out["hash"] + "-" + quality
-            for ext in (".glb", ".json"):
-                self.blobs[key_name + ext] = output.with_suffix(ext)
-            prefix = "/api/v1/blob/" + key_name
-            result = {
-                "status": "ready",
-                "q": quality,
-                **out,
-                "glb": prefix + ".glb",
-                "index": prefix + ".json",
-                "preview": False,
-            }
-            self.cache[key] = result
+    def _cached(self, key: tuple) -> dict | None:
+        with self._display_lock:
+            result = self.cache.get(key)
+            if result:
+                self.cache.move_to_end(key)
+                stem = result["hash"] + "-" + result["q"]
+                self._displays.move_to_end(stem)
+                self._displays[stem].protected_until = time.monotonic() + _FETCH_GRACE
             return result
 
-    def inspect(self, kind: str, args: dict):
+    @contextlib.contextmanager
+    def blob(self, name: str):
+        """Pin the pair for the duration of a download, including slow readers on Windows."""
+        stem = name.rpartition(".")[0]
+        with self._display_lock:
+            path = self.blobs.get(name)
+            if path is None:
+                raise ViewerError(404, "E_REF_NOT_FOUND", "Display unavailable.", "Reopen the model.")
+            entry = self._displays[stem]
+            self._displays.move_to_end(stem)
+            entry.readers += 1
+        try:
+            yield path
+        finally:
+            with self._display_lock:
+                entry.readers -= 1
+                entry.protected_until = time.monotonic() + _FETCH_GRACE
+
+    def _reserve_display(self, size: int):
+        """Called under the display lock. The browser requests both files after POST /view returns."""
+        if size > _MAX_DISPLAY_BYTES:
+            raise ViewerError(413, "E_TOO_LARGE", "Display exceeds the cache size.", "Choose a smaller model.")
+        total = size + sum(entry.size for entry in self._displays.values())
+        count = len(self._displays) + 1
+        if total <= _MAX_DISPLAY_BYTES and count <= _MAX_DISPLAYS:
+            return
+        target = _MAX_DISPLAY_BYTES * 3 // 4 if total > _MAX_DISPLAY_BYTES else _MAX_DISPLAY_BYTES
+        now = time.monotonic()
+        victims = []
+        for stem, entry in self._displays.items():
+            if entry.readers or entry.protected_until > now:
+                continue
+            victims.append(stem)
+            total -= entry.size
+            count -= 1
+            if total <= max(target, size) and count <= _MAX_DISPLAYS:
+                break
+        if total > _MAX_DISPLAY_BYTES or count > _MAX_DISPLAYS:
+            raise ViewerError(503, "E_VIEW_BUSY", "Displays still in use.", "Retry after the current downloads.")
+        for stem in victims:
+            entry = self._displays.pop(stem)
+            for key in [k for k, result in self.cache.items() if result is entry.result]:
+                self.cache.pop(key)
+            for ext in (".glb", ".json"):
+                self.blobs.pop(stem + ext).unlink(missing_ok=True)
+
+    def view(self, args: dict, *, connection: socket.socket | None = None) -> dict:
+        key, target = self.target(args)
+        if cached := self._cached(key):
+            return cached
+        with self.export_queue.slot(connection):
+            # A different request can finish the same export or replace a file while we wait.
+            key, target = self.target(args)
+            if cached := self._cached(key):
+                return cached
+            quality = hashlib.sha256(f"1/{__version__}/2000000".encode()).hexdigest()[:8]
+            output = self.temp / secrets.token_hex(16)
+            paths = [output.with_suffix(ext) for ext in (".glb", ".json")]
+            try:
+                # The child may be stopped in the middle of an atomic write. Reclaim
+                # its staging files even if neither final filename was created.
+                with tempfile.TemporaryDirectory(dir=self.temp) as staging:
+                    pending = Path(staging) / "display"
+                    out = self.bulk.submit(
+                        "export",
+                        connection=connection,
+                        root=str(self.ws.root),
+                        output=str(pending),
+                        q=quality,
+                        **target,
+                    )
+                    for path in paths:
+                        pending.with_suffix(path.suffix).replace(path)
+                if not _HASH.fullmatch(out["hash"]) or ("hash" in target and out["hash"] != target["hash"]):
+                    raise ValueError("Invalid export identity.")
+                quality = out.get("q", quality)
+                if not re.fullmatch(r"[a-f0-9]{8}", quality):
+                    raise ValueError("Invalid display quality.")
+                stem = out["hash"] + "-" + quality
+                prefix = "/api/v1/blob/" + stem
+                result = {
+                    "status": "ready",
+                    "q": quality,
+                    **out,
+                    "glb": prefix + ".glb",
+                    "index": prefix + ".json",
+                    "preview": False,
+                }
+                size = sum(path.stat().st_size for path in paths)
+                with self._display_lock:
+                    if existing := self._displays.get(stem):
+                        # Byte-identical copies and repeated saves share a single immutable export.
+                        for path in paths:
+                            path.unlink()
+                        self._displays.move_to_end(stem)
+                        existing.protected_until = time.monotonic() + _FETCH_GRACE
+                        result = existing.result
+                    else:
+                        self._reserve_display(size)
+                        self._displays[stem] = _Display(result, size, time.monotonic() + _FETCH_GRACE)
+                        self.blobs.update({stem + path.suffix: path for path in paths})
+                    self.cache[key] = result
+                    if len(self.cache) > _MAX_SOURCE_KEYS:
+                        self.cache.popitem(last=False)
+                return result
+            except BaseException:
+                for path in paths:
+                    with contextlib.suppress(OSError):
+                        path.unlink(missing_ok=True)
+                raise
+
+    def inspect(self, kind: str, args: dict, *, connection: socket.socket | None = None):
         key, target = self.target(args)
         if "file" in target and kind in ("measure", "section", "props"):
             expected = args.get("expected")
             if not isinstance(expected, str) or not _HASH.fullmatch(expected):
                 raise ValueError("A displayed geometry hash is required.")
-            if self.cache.get(key, {}).get("hash") != expected:
+            if (self._cached(key) or {}).get("hash") != expected:
                 raise ViewerError(409, "E_VIEW_STALE_REV", "The file changed. Reload the model before inspecting it.")
         if kind == "compare":
             if "file" in target:
                 raise ValueError("Compare two saved revisions of a solid.")
             _, previous = self.target({"model": args["model"], "v": args["against"]})
-            return self.bulk.submit("compare", root=str(self.ws.root), earlier=previous["hash"], **target)
-        return self.quick.submit(kind, root=str(self.ws.root), args=args, **target)
+            return self.bulk.submit(
+                "compare", connection=connection, root=str(self.ws.root), earlier=previous["hash"], **target
+            )
+        return self.quick.submit(kind, connection=connection, root=str(self.ws.root), args=args, **target)
 
     def save(self, kind: str, args: dict):
         if self.read_only or not self.available():
@@ -461,24 +627,44 @@ class Project:
             )
         if type(args.get("base_rev")) is not int or kind == "notes" and not isinstance(args.get("action"), str):
             raise ValueError("Supply the current base_rev and a note action.")
-        return self.quick.submit(kind, root=str(self.ws.root), args=args)
+        return self.annotations.submit(kind, root=str(self.ws.root), args=args)
 
     def upload(self, filename: str, stream, length: int):
         ext = Path(filename).suffix.lower()
         if ext not in FORMATS or not 0 < length <= MAX_FILE:
             raise ValueError("Choose a supported CAD model up to 512 MiB.")
-        if len(self.uploads) >= 25:
-            raise ValueError("This window already has 25 temporary files. Reopen the viewer.")
+        # Reserve before reading. Two parallel drops must not both see the same free space.
+        with self._upload_lock:
+            if len(self.uploads) + self._uploading >= 25:
+                raise ValueError("This window already has 25 temporary files. Reopen the viewer.")
+            if self._upload_bytes + length > _MAX_UPLOAD_BYTES:
+                raise ViewerError(413, "E_TOO_LARGE", "Temporary uploads exceed 2 GiB.", "Reopen the viewer.")
+            self._uploading += 1
+            self._upload_bytes += length
         token = secrets.token_hex(12)
         dest = self.temp / (token + ext)
-        with dest.open("xb") as f:
-            while length:
-                data = stream.read(min(length, 1024 * 1024))
-                if not data:
-                    raise ValueError("Upload interrupted.")
-                f.write(data)
-                length -= len(data)
-        self.uploads[token] = dest
+        created = False
+        try:
+            with dest.open("xb") as f:
+                created = True
+                remaining = length
+                while remaining:
+                    data = stream.read(min(remaining, 1024 * 1024))
+                    if not data or len(data) > remaining:
+                        raise ValueError("Upload interrupted.")
+                    f.write(data)
+                    remaining -= len(data)
+        except BaseException:
+            if created:
+                with contextlib.suppress(OSError):
+                    dest.unlink()
+            with self._upload_lock:
+                self._uploading -= 1
+                self._upload_bytes -= length
+            raise
+        with self._upload_lock:
+            self._uploading -= 1
+            self.uploads[token] = dest
         return {"file": token, "name": Path(filename).name}
 
     def overlay(self, rid: str) -> dict:
@@ -489,6 +675,25 @@ class Project:
         model = inputs.get("model") or inputs.get("asm")
         data = full.get("data") or {}
         pose = data.get("at_pose", inputs.get("pose", {}))
+        measurements = {}
+        if str(full.get("op", "")).split("@")[0] in ("asm.sweep", "asm.interference"):
+            for key in ("min_gap_mm", "max_overlap_mm3", "poses", "first_contact_deg"):
+                if type(data.get(key)) in (int, float):
+                    measurements[key] = data[key]
+            pair = data.get("pair")
+            if isinstance(pair, list) and len(pair) == 2 and all(isinstance(part, str) for part in pair):
+                measurements["pair"] = pair
+            elif isinstance(data.get("pairs"), dict):
+                pairs = [
+                    p
+                    for p in data["pairs"].get("rows", [])
+                    if isinstance(p, list)
+                    and len(p) == 4
+                    and all(isinstance(part, str) for part in p[:2])
+                    and type(p[2]) in (int, float)
+                ]
+                if pairs:
+                    measurements["pair"] = [part + "/all" for part in min(pairs, key=lambda p: p[2])[:2]]
         pinned = re.fullmatch(r"([a-z][a-z0-9_-]{0,63})@v([0-9]+)", model) if isinstance(model, str) else None
         if pinned and isinstance(pose, dict) and any(isinstance(v, str) for v in pose.values()):
             target = {"model": pinned[1], "v": int(pinned[2]), "pose": pose}
@@ -504,4 +709,5 @@ class Project:
             "checks": full.get("checks", []),
             "findings": full.get("findings", []),
             "pose": pose,
+            **measurements,
         }

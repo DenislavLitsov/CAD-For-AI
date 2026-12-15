@@ -40,6 +40,8 @@ class Server(ThreadingHTTPServer):
         self, path: Path | None, *, port=0, static: Path = STATIC, app="browser", projects_dir: Path | None = None
     ):
         self.project = Project(path, app=app)
+        if not self.project.home and not self.project.file:
+            self.project.snapshot()
         self.projects_dir = (projects_dir or Path.home() / "CAD_For_AI").expanduser().absolute()
         # A standalone file never grants access to other workspaces. Desktop windows
         # are pinned to their native launch path and use the application File menu.
@@ -67,7 +69,7 @@ class Server(ThreadingHTTPServer):
         if not self.project.read_only:
             with contextlib.suppress(OSError, ViewerError):
                 self.project.take_folder(opening=True)
-        if not self.project.home and not self.project.file:
+        if not self.project.home and not self.project.file and not self.project.problem:
             with contextlib.suppress(OSError, ValueError):
                 home.remember(self.project.root)
         self.project.publish()
@@ -147,6 +149,8 @@ class Server(ThreadingHTTPServer):
                     candidate.bulk.submit(
                         "import", root=str(candidate.root), name="part", expected=data["expected"], **preview
                     )
+                if candidate.snapshot().get("problem"):
+                    raise ViewerError(422, "E_SCHEMA_INVALID", candidate.problem)
                 self._stop_project()
             except BaseException:
                 candidate.close()
@@ -321,7 +325,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._api(project, method, route, query)
 
     def _api(self, project, method, route, query):
-        can_manage = self.server.projects_enabled and not project.home and project.file is None
+        # Native windows have their own folder picker. A writable project in
+        # either client may review a supported user-level connection change.
+        can_manage = self.server.app in ("browser", "desktop") and not project.read_only and project.available()
         if route not in ("session", "alive", "bye", "recent", "prefs", "project", "fs") and not project.available():
             raise ViewerError(410, "E_WS_GONE", "Project moved or removed. Reopen it at the new location.")
         if self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length", [])) > 1:
@@ -344,7 +350,7 @@ class Handler(BaseHTTPRequestHandler):
             if route == "session":
                 return self._json(self.server.exchange(data.get("code")))
             if route == "view":
-                return self._json(project.view(data))
+                return self._json(project.view(data, connection=self.connection))
             if route in ("import", "restore"):
                 return self._json(project.save(route, data))
             if route == "project":
@@ -354,7 +360,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(project.save("sample", data))
                 return self._json(self.server.open_project(data))
             if route in ("pose", "motion", "props", "compare", "measure", "section"):
-                return self._json(project.inspect(route, data))
+                return self._json(project.inspect(route, data, connection=self.connection))
             if route.startswith("connect/"):
                 from cad_for_ai.viewer import connect
 
@@ -497,9 +503,10 @@ class Handler(BaseHTTPRequestHandler):
                     payload["refs"] = query["refs"].split(",")
                 if route == "motion":
                     payload.update({key: query[key] for key in ("joint", "from", "to")}, n=int(query["n"]))
-                return self._json(project.inspect(route, payload))
-            if route.startswith("blob/") and route[5:] in project.blobs:
-                return self._file(project.blobs[route[5:]])
+                return self._json(project.inspect(route, payload, connection=self.connection))
+            if route.startswith("blob/"):
+                with project.blob(route[5:]) as path:
+                    return self._file(path)
         raise ViewerError(404, "E_REF_NOT_FOUND", "Unknown viewer route.")
 
     def _handle(self):

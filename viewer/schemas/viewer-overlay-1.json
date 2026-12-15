@@ -11,6 +11,11 @@
     "model": {"type": ["string", "null"]},
     "verdict": {"enum": ["pass", "warn", "fail", "incomplete", null]},
     "summary": {"type": ["string", "null"]},
+    "pair": {"type":"array","minItems":2,"maxItems":2,"items":{"type":"string"}},
+    "min_gap_mm": {"type":"number","minimum":0},
+    "max_overlap_mm3": {"type":"number","minimum":0},
+    "poses": {"type":"integer","minimum":1},
+    "first_contact_deg": {"type":"number"},
     "checks": {"type": "array", "items": {"$ref": "#/$defs/check"}},
     "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}},
     "pose": {

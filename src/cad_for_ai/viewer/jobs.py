@@ -5,13 +5,30 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import select
+import socket
 import subprocess
 import sys
+import tempfile
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
 from cad_for_ai.runner.cpu import kill_tree
+
+_MAX_REPLY = 40 * 1024**2
+_MAX_INSPECTIONS = 8
+_POLL = 0.2
+
+
+def _disconnected(connection: socket.socket) -> bool:
+    """Peek only after the HTTP thread has consumed the request. Never consume a pipelined byte."""
+    try:
+        ready, _, _ = select.select([connection], [], [], 0)
+        return bool(ready) and not connection.recv(1, socket.MSG_PEEK)
+    except (OSError, ValueError):
+        return True
 
 
 class ViewerError(Exception):
@@ -21,11 +38,41 @@ class ViewerError(Exception):
         super().__init__(msg)
 
 
+class WorkQueue:
+    """Serialize jobs, limiting outstanding browser inspections and discarding abandoned work."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self._inspections = threading.BoundedSemaphore(_MAX_INSPECTIONS)
+
+    @contextlib.contextmanager
+    def slot(self, connection: socket.socket | None):
+        if connection is None:
+            with self.lock:
+                yield
+            return
+        if not self._inspections.acquire(blocking=False):
+            raise ViewerError(503, "E_VIEW_BUSY", "Too many pending inspections.", "Retry after the current analysis.")
+        try:
+            while not self.lock.acquire(timeout=_POLL):
+                if _disconnected(connection):
+                    raise ConnectionAbortedError
+            try:
+                if _disconnected(connection):
+                    raise ConnectionAbortedError
+                yield
+            finally:
+                self.lock.release()
+        finally:
+            self._inspections.release()
+
+
 class Worker:
     def __init__(self, directory: Path, timeout: float = 120):
         self.directory = directory
         self.timeout = timeout
-        self.lock = threading.Lock()
+        self.queue = WorkQueue()
+        self._scratch: tempfile.TemporaryDirectory | None = None
         self.process: subprocess.Popen | None = None
         self.closed = False
 
@@ -46,45 +93,84 @@ class Worker:
         command = [sys.executable]
         if sys.version_info >= (3, 11):
             command.append("-P")
-        return subprocess.Popen(
-            [*command, "-m", "cad_for_ai.viewer.worker"],
-            cwd=self.directory,
-            env=env,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            text=True,
-            encoding="utf-8",
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
+        # A terminated geometry worker cannot clean up its per-job temporary directories.
+        # Keep them separate from the published blobs, uploads and the other workers.
+        self._scratch = tempfile.TemporaryDirectory(dir=self.directory)
+        try:
+            return subprocess.Popen(
+                [*command, "-m", "cad_for_ai.viewer.worker"],
+                cwd=self._scratch.name,
+                env=env,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                encoding="utf-8",
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except OSError:
+            self._cleanup()
+            raise
 
-    def submit(self, job: str, **params: Any) -> dict:
-        with self.lock:
+    def _cleanup(self):
+        if self._scratch is not None:
+            with contextlib.suppress(OSError):
+                self._scratch.cleanup()
+            self._scratch = None
+
+    def _watch(self, p: subprocess.Popen, finished: threading.Event, connection: socket.socket | None):
+        deadline = time.monotonic() + self.timeout
+        while True:
+            remaining = deadline - time.monotonic()
+            if finished.wait(remaining if connection is None else min(remaining, _POLL)):
+                return
+            if time.monotonic() >= deadline or (connection is not None and _disconnected(connection)):
+                self._stop(p)
+                return
+
+    def submit(self, job: str, *, connection: socket.socket | None = None, **params: Any) -> dict:
+        # Abandoning a tab must never interrupt a workspace write, even if a future route
+        # starts passing sockets to the shared submission path for all jobs.
+        if job not in {"export", "measure", "section", "pose", "motion", "props", "compare"}:
+            connection = None
+        with self.queue.slot(connection):
             if self.closed:
                 raise ViewerError(503, "E_VIEW_CLOSED", "The viewer has closed.")
             if self.process and self.process.poll() is not None:
                 self._dispose(self.process)
+                self._cleanup()
                 self.process = None
             if self.process is None:
                 self.process = self._launch()
             p = self.process
-            timer = threading.Timer(self.timeout, self._stop, args=(p,))
-            timer.daemon = True
-            timer.start()
+            finished = threading.Event()
+            watcher = threading.Thread(target=self._watch, args=(p, finished, connection), daemon=True)
+            watcher.start()
             try:
-                assert p.stdin and p.stdout
-                p.stdin.write(json.dumps({"job": job, **params}, allow_nan=False) + "\n")
-                p.stdin.flush()
-                response = json.loads(p.stdout.readline())
-            except (OSError, ValueError) as err:
+                try:
+                    assert p.stdin and p.stdout
+                    p.stdin.write(json.dumps({"job": job, **params}, allow_nan=False) + "\n")
+                    p.stdin.flush()
+                    line = p.stdout.readline(_MAX_REPLY + 1)
+                finally:
+                    finished.set()
+                    # The next caller can reuse this process only once its watchdog has exited.
+                    watcher.join()
+                if len(line) > _MAX_REPLY:
+                    raise ViewerError(413, "E_TOO_LARGE", "Inspection result too large.", "Inspect a smaller region.")
+                response = json.loads(line)
+            except (OSError, ValueError, ViewerError) as err:
                 self._stop(p)
                 self._dispose(p)
+                self._cleanup()
                 self.process = None
+                if isinstance(err, ViewerError):
+                    raise
+                if connection is not None and _disconnected(connection):
+                    raise ConnectionAbortedError from err
                 raise ViewerError(
                     503, "E_VIEW_WORKER", "The geometry worker stopped or timed out.", "Try again with a smaller model."
                 ) from err
-            finally:
-                timer.cancel()
             if response["ok"]:
                 return response["out"]
             error = response["error"]
@@ -105,11 +191,11 @@ class Worker:
 
     def close(self):
         self.closed = True
-        if not self.lock.acquire(timeout=0.25):
+        if not self.queue.lock.acquire(timeout=0.25):
             p = self.process
             if p:
                 self._stop(p)
-            self.lock.acquire()
+            self.queue.lock.acquire()
         try:
             p = self.process
             if p:
@@ -118,6 +204,7 @@ class Worker:
                     p.wait(timeout=3)
                 except subprocess.TimeoutExpired:
                     self._stop(p)
+                self._cleanup()
                 self.process = None
         finally:
-            self.lock.release()
+            self.queue.lock.release()

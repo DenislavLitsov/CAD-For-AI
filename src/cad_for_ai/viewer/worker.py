@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -221,16 +222,27 @@ def dispatch(request: dict[str, Any]) -> dict[str, Any]:
         glb, index = export_model(model, quality=request["q"])
         if warnings:
             index["warn"] = [*index.get("warn", []), *warnings]
+            # Identical surfaces can arrive with different units or material warnings.
+            # They must not overwrite one another's immutable display index.
+            identity = json.dumps([request["q"], index["warn"]]).encode()
+            index["q"] = hashlib.sha256(identity).hexdigest()[:8]
         stem = Path(request["output"])
         atomic_write(stem.with_suffix(".glb"), glb)
         atomic_write(
             stem.with_suffix(".json"),
             json.dumps(index, ensure_ascii=True, allow_nan=False, separators=(",", ":")).encode(),
         )
-        return {"tris": index.get("tess", {}).get("tris", 0), "kind": model.kind, "hash": index["hash"]}
+        return {
+            "tris": index.get("tess", {}).get("tris", 0),
+            "kind": model.kind,
+            "hash": index["hash"],
+            "q": index["q"],
+        }
 
 
 def main():
+    from contextlib import nullcontext
+
     from cad_for_ai.core.stdio import protect_stdout
 
     out = protect_stdout()
@@ -244,7 +256,10 @@ def main():
         for line in sys.stdin:
             try:
                 request = json.loads(line)
-                with hold(timeout_s=60):
+                # Signing annotations validates references under the workspace lock. It must not
+                # wait for CPU-bound geometry to relinquish the only available compute slot.
+                annotation = request["job"] in {"selection", "notes"}
+                with nullcontext() if annotation else hold(timeout_s=60):
                     data = dispatch(request)
                 response = json.dumps({"ok": True, "out": data}, allow_nan=False, default=lambda v: v.tolist())
             except CadError as exc:

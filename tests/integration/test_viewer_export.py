@@ -404,6 +404,9 @@ def test_pose_overlay_and_annotations(ws, tmp_path):
         schema("overlay").validate(overlay)
         assert overlay["result"] == sweep.id and overlay["model"] == model
         assert overlay["op"] == sweep.op and overlay["verdict"] == "fail"
+        assert overlay["pair"] == ["base/all", "slide/all"]
+        assert overlay["min_gap_mm"] == pytest.approx(3)
+        assert overlay["max_overlap_mm3"] == 0 and overlay["poses"] >= 2
         assert overlay["checks"] == sweep.full["checks"]
         assert not schema("overlay").is_valid({**overlay, "pose": {"travel": True}})
         pose = overlay["pose"]
@@ -414,6 +417,7 @@ def test_pose_overlay_and_annotations(ws, tmp_path):
         normalized = api.request("overlay?result=" + unitful.id)
         schema("overlay").validate(normalized)
         assert normalized["model"] == model and normalized["pose"] == {"travel": 2}
+        assert normalized["pair"] == ["base/all", "slide/all"] and normalized["min_gap_mm"] == pytest.approx(4)
         engine = call("asm.pose", asm=model, pose=pose).unwrap().data["transforms"]["rows"]
         actual = api.request("pose", {**target, "pose": pose})
         for name, translation, rotation in engine:

@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
 const { createServer } = require("node:http");
-const { mkdtempSync, mkdirSync, rmSync, existsSync, readFileSync } = require("node:fs");
+const { mkdtempSync, mkdirSync, rmSync, existsSync, readFileSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join, resolve } = require("node:path");
 const { _electron } = require("playwright");
@@ -18,10 +18,16 @@ test(
     const project = join(home, "Test project & design");
     const storage = join(home, "browser");
     mkdirSync(project);
+    const client = join(home, ".cursor", "mcp.json");
+    const original = '{"mcpServers":{"other":{"command":"test"}}}\n';
+    mkdirSync(join(home, ".cursor"));
+    writeFileSync(client, original);
     const env = {
       ...environment(),
       HOME: home,
       USERPROFILE: home,
+      CODEX_HOME: join(home, ".codex"),
+      COPILOT_HOME: join(home, ".copilot"),
       APPDATA: join(home, "roaming"),
       LOCALAPPDATA: join(home, "local"),
       XDG_CACHE_HOME: join(home, "cache"),
@@ -96,6 +102,22 @@ test(
       }),
       "desktop",
     );
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    await button("Connect an AI").click();
+    await page.getByLabel("AI client", { exact: true }).selectOption("cursor");
+    await button("Review setup").click();
+    const target = page.locator("code.connect-path");
+    assert.equal(resolve(await target.innerText()), client);
+    assert.equal(readFileSync(client, "utf8"), original);
+    await button("Save connection").click();
+    await page.getByText(/Settings saved\./).waitFor();
+    assert.equal(JSON.parse(readFileSync(client, "utf8")).mcpServers["cad-for-ai"].env.CADFORAI_ALLOW_SCRIPTS, "0");
+    await button("Review removal").click();
+    assert.equal(resolve(await target.innerText()), client);
+    await button("Remove connection").click();
+    await page.getByText(/Connection removed\./).waitFor();
+    assert.equal(readFileSync(client, "utf8"), original);
+    await page.keyboard.press("Escape");
     await canvas.click();
     await page.getByRole("button", { name: "Add a note" }).click();
     await page.getByLabel("Note text").fill("Confirm this face");

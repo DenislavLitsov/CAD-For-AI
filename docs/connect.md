@@ -84,9 +84,9 @@ model information to its provider.
 
 ## Review and apply a change
 
-### In the browser viewer
+### In the browser or desktop viewer
 
-Open a project folder in the local browser viewer. Select **Project panel →
+Open a writable project folder in the local browser or desktop viewer. Select **Project panel →
 Connect an AI** and choose a detected client. Choose **Review setup** to
 see the managed target file and proposed server entry. Only **Save connection**
 writes this change. Choose **Cancel review** to leave the file alone.
@@ -95,7 +95,7 @@ If the file changes between review and save, preview it again.
 For an existing managed entry, choose **Review removal** and then **Remove
 connection**. A backup is made before either action. Script authorization,
 unrecognized server entries and backup restoration require separate terminal
-review. A standalone file preview or the desktop shell can still show the
+review. A standalone file preview or read-only project can still show the
 copyable settings. Some clients require their own installation command.
 
 ### In the terminal
