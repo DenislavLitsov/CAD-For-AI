@@ -372,6 +372,50 @@ def _claude_argv(action: str, server: dict) -> list[str]:
     ]
 
 
+def _claude_policy(result: subprocess.CompletedProcess[str], server: dict) -> str | None:
+    """Return the exact script policy for a recognized user entry, or None for a confirmed absence."""
+    if result.returncode:
+        absent = f"No MCP server found with name: {SERVER}"
+        if result.returncode == 1 and absent in (result.stdout.strip(), result.stderr.strip()):
+            return None
+        raise CadError(
+            "E_VIEW_INPUT", "Claude Code could not read the entry.", "Check claude mcp get cad-for-ai before retrying."
+        )
+    conflict = CadError(
+        "E_VIEW_CONFIRM", "Claude Code already has an unrecognized entry.", "Review the entry in Claude Code."
+    )
+    lines = result.stdout.strip().splitlines()
+    if not lines or lines[0].strip() != f"{SERVER}:":
+        raise conflict
+    fields: dict[str, str] = {}
+    settings: dict[str, str] = {}
+    for line in lines[1:]:
+        if not line.strip() or line.startswith("To remove this server"):
+            continue
+        if "Environment" in fields:
+            match = re.fullmatch(r"([A-Z_0-9]+)(?:=|: *)(.*)", line.strip())
+            if not match or match[1] in settings:
+                raise conflict
+            settings[match[1]] = match[2]
+        else:
+            key, sep, value = line.strip().partition(":")
+            if not sep or key not in {"Scope", "Status", "Type", "Command", "Args", "Environment"} or key in fields:
+                raise conflict
+            fields[key] = value.strip()
+    policy = settings.get("CADFORAI_ALLOW_SCRIPTS")
+    if (
+        not re.fullmatch(r"User config(?: \([^()]*\))?", fields.get("Scope", ""))
+        or fields.get("Type") != "stdio"
+        or fields.get("Command") != server["command"]
+        or fields.get("Args") != " ".join(server["args"])
+        or fields.get("Environment") != ""
+        or policy not in ("0", "1")
+        or settings != {**server["env"], "CADFORAI_ALLOW_SCRIPTS": policy}
+    ):
+        raise conflict
+    return policy
+
+
 def _claude(dest: Target, action: str, allow_scripts: bool) -> dict:
     """Claude Code owns its user settings. Never edit its file or forward any client output."""
     if not dest.path:
@@ -395,18 +439,10 @@ def _claude(dest: Target, action: str, allow_scripts: bool) -> dict:
             raise CadError("E_VIEW_INPUT", "Claude Code did not finish.", "Check the client installation.") from None
 
     server = _generated(dest.client, allow_scripts)
-    state = invoke("get", SERVER)
-    exists = state.returncode == 0
-    if exists and not (
-        "CADFORAI_CLIENT" in state.stdout and "claude-code" in state.stdout and server["command"] in state.stdout
-    ):
-        raise CadError(
-            "E_VIEW_CONFIRM", "Claude Code already has an unrecognized entry.", "Review the entry in Claude Code."
-        )
-    if exists == (action == "add"):
-        if exists and f"CADFORAI_ALLOW_SCRIPTS={server['env']['CADFORAI_ALLOW_SCRIPTS']}" not in state.stdout.replace(
-            ": ", "="
-        ):
+    policy = _claude_policy(invoke("get", SERVER), server)
+    desired = server["env"]["CADFORAI_ALLOW_SCRIPTS"] if action == "add" else None
+    if (policy is not None) == (action == "add"):
+        if policy != desired:
             raise CadError(
                 "E_VIEW_CONFIRM",
                 "The existing script policy differs or is unknown.",
@@ -414,7 +450,7 @@ def _claude(dest: Target, action: str, allow_scripts: bool) -> dict:
             )
         return {"changed": False}
     result = invoke(*_claude_argv(action, server))
-    if result.returncode or (invoke("get", SERVER).returncode == 0) != (action == "add"):
+    if result.returncode or _claude_policy(invoke("get", SERVER), server) != desired:
         raise CadError("E_VIEW_INPUT", "Claude Code could not confirm the change.", "Check claude mcp get cad-for-ai.")
     return {"changed": True}
 

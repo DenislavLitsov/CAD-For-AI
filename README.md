@@ -141,6 +141,8 @@ Copilot CLI, Gemini CLI, Cursor-compatible clients and generic local stdio clien
 instructions for the specific host. For other applications, including a local model interface
 or a chat service, first check whether the client can start a local MCP process. A shell-capable
 agent can also use the CLI directly. There is no need to install an AI model with the CAD toolkit.
+Check the [tested client versions and scope](docs/connect.md#tested-client-versions) for
+the difference between a verified configuration, a live MCP connection and a measured result.
 
 The tools are built so that an AI uses them right the first time: clear names and units, errors that say what to
 change, and results as numbers with their accuracy. How well a design goes still depends on the AI you bring.

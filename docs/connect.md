@@ -15,6 +15,35 @@ Generate settings on the machine that runs the client. The setup fragment
 includes the absolute launcher path on that computer. Keep local paths,
 client settings files and backups private.
 
+## Tested client versions
+
+These Windows checks used disposable profiles and local commands on 15 December 2026.
+Use the rightmost column to verify a connection in your project. The checks did not
+send a prompt to a paid model or depend on a particular model's ability to select tools.
+
+| Client | Evidence from the local run | How to confirm your connection |
+| --- | --- | --- |
+| Claude Code 2.1.87 | Added the user entry through the client. A separate `claude mcp get cad-for-ai` reported Connected. Adding again left it alone. Removal and a final lookup confirmed it was gone. | Run `claude mcp get cad-for-ai`, start a fresh session and request the cube check below. |
+| Codex CLI 0.178.0-alpha.5 | The CLI read the generated command, arguments and client identifier from an isolated profile. A repeated add and removal were verified. A separate connected Codex session retrieved the current `gcode.fill` description. | Run `codex mcp get cad-for-ai --json`. In a new session, request the cube check below. |
+| VS Code 1.150.0 | The editor's `--add-mcp` command stored the generated server entry in an isolated user profile. The shared Copilot entry was added and removed independently. This check covered settings only. | Use **MCP: List Servers**, start the local server and request the cube check. |
+| Python MCP SDK 2.3.0 | A local stdio client discovered all seven tools, read structured schemas and ran example workflows including geometry, file export, slicing and G-code checks. | Run the [MCP printing example](agent-guide.md#export-stl-slice-and-check-g-code-over-mcp) with your local slicer. |
+
+For Claude Desktop, Copilot CLI, Gemini CLI and Cursor-compatible editors, the repository
+checks generated settings and local configuration handling. Verify tool execution in your
+particular client. The [VS Code configuration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)
+explains the separate editor-managed and shared Copilot destinations. Avoid registering
+the same server twice in one client.
+
+Use this check before opening a private model.
+
+> Use CAD_For_AI through MCP. Discover the measurement tools, run `measure.summary` on
+> `fixture:cube` and return the operation, dimensions, volume and result ID. Stop if the
+> tool is unavailable.
+
+The fixture measures 10 × 10 × 10 mm and 1,000 mm³. To distinguish an actual call from
+a guessed number, check recent activity with `cadforai connect status` and use the
+returned ID in the same workspace with `cadforai show r:ID data.volume_mm3`.
+
 ## 1. Check the environment
 
 Follow the [installation guide](quickstart.md) in the repository checkout.
@@ -156,10 +185,16 @@ manual review. For a syntax error, use `setup CLIENT` to obtain the fragment
 without reading the existing file. Never paste the entire settings file
 into an AI chat to troubleshoot it.
 
-An unrecognized entry named `cad-for-ai` requires extra confirmation.
+For managed files, an unrecognized entry named `cad-for-ai` requires extra confirmation.
 Inspect it locally and verify that replacing it is intentional before passing
 `--yes`. A symbolic link to another regular file in the same folder also
 requires explicit confirmation. Redirection to a different directory is refused.
+
+Claude Code manages its own user settings. If the lookup fails, the scope is ambiguous
+or the command, arguments or environment differ from the generated entry, the helper
+stops. Inspect `claude mcp get cad-for-ai` locally. Keep any custom settings you need
+and resolve the difference through Claude Code before retrying. The helper also
+verifies the resulting entry or confirmed removal through a second lookup.
 
 To review a client-specific Python script permission, run
 `cadforai connect add cursor --allow-scripts --dry-run`. If you trust the client

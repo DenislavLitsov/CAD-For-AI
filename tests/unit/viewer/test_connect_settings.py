@@ -464,6 +464,33 @@ def test_extension_is_private_and_contains_a_local_launcher(home):
             assert echo.returncode == 37 and echo.stdout == blob
 
 
+def _claude_entry():
+    command, args = connect._launcher()
+    return f"""cad-for-ai:
+  Scope: User config (available in all your projects)
+  Status: ✓ Connected
+  Type: stdio
+  Command: {command}
+  Args: {" ".join(args)}
+  Environment:
+    CADFORAI_CLIENT=claude-code
+    CADFORAI_ALLOW_SCRIPTS=0
+    CADFORAI_ALLOW_PLUGINS=0
+    CADFORAI_START_DIR=env:CLAUDE_PROJECT_DIR
+
+To remove this server, run: claude mcp remove "cad-for-ai" -s user
+"""
+
+
+def _claude_response(found):
+    return subprocess.CompletedProcess(
+        [],
+        0 if found else 1,
+        _claude_entry() if found else "",
+        "" if found else "No MCP server found with name: cad-for-ai\n",
+    )
+
+
 def test_claude_code_uses_argv_and_verifies_changes(home, monkeypatch):
     executable = home / ".local/bin" / ("claude.exe" if os.name == "nt" else "claude")
     executable.touch(mode=0o700)
@@ -478,8 +505,7 @@ def test_claude_code_uses_argv_and_verifies_changes(home, monkeypatch):
         assert kwargs["cwd"] == home and not kwargs.get("shell")
         commands.append(argv[2:])
         if argv[2] == "get":
-            detail = f"CADFORAI_CLIENT: claude-code CADFORAI_ALLOW_SCRIPTS: 0 {connect._launcher()[0]}"
-            return subprocess.CompletedProcess(argv, 0 if added else 1, detail if added else "", "")
+            return _claude_response(added)
         added = argv[2] == "add"
         return subprocess.CompletedProcess(argv, 0, "private-value", "")
 
@@ -506,3 +532,55 @@ def test_claude_code_uses_argv_and_verifies_changes(home, monkeypatch):
     assert connect.apply("claude-code", "remove")["changed"]
     assert commands[-2] == ["remove", "cad-for-ai", "--scope", "user"]
     assert not (home / ".claude.json").exists()
+
+
+@pytest.mark.parametrize(
+    ("original", "replacement"),
+    [
+        ("Scope: User config", "Scope: Project config"),
+        ("Type: stdio", "Type: http"),
+        ("Command: ", "Command: different "),
+        ("serve mcp", "serve mcp --extra"),
+        ("CADFORAI_ALLOW_PLUGINS=0", "CADFORAI_ALLOW_PLUGINS=1"),
+        ("CADFORAI_CLIENT=claude-code", "CADFORAI_CLIENT=claude-code-other"),
+        ("CADFORAI_ALLOW_SCRIPTS=0", "CADFORAI_ALLOW_SCRIPTS=0\n    CADFORAI_ALLOW_SCRIPTS=1"),
+        ("Environment:", "Environment:\n    EXTRA=private-value"),
+    ],
+)
+def test_claude_code_preserves_other_configurations(home, monkeypatch, original, replacement):
+    reply = _claude_response(True)
+    reply.stdout = reply.stdout.replace(original, replacement)
+    dest = targets.Target("claude-code", "cli", home / "claude")
+    commands = []
+
+    def fake(argv, **kwargs):
+        commands.append(argv[2])
+        return reply
+
+    monkeypatch.setattr(subprocess, "run", fake)
+    for action in ("add", "remove"):
+        with pytest.raises(CadError) as fault:
+            connect._claude(dest, action, False)
+        assert fault.value.code == "E_VIEW_CONFIRM" and "private-value" not in str(fault.value)
+    assert commands == ["get", "get"]
+
+
+def test_claude_code_failed_lookup_is_not_absence_and_changed_readback_is_not_success(home, monkeypatch):
+    dest = targets.Target("claude-code", "cli", home / "claude")
+    failure = subprocess.CompletedProcess([], 1, "", "private-value")
+    commands = []
+    current = _claude_response(True)
+    different = _claude_response(True)
+    different.stdout = different.stdout.replace("CADFORAI_ALLOW_SCRIPTS=0", "CADFORAI_ALLOW_SCRIPTS=1")
+    responses = iter([failure, failure, _claude_response(False), current, different, current, current, failure])
+
+    def fake(argv, **kwargs):
+        commands.append(argv[2])
+        return next(responses)
+
+    monkeypatch.setattr(subprocess, "run", fake)
+    for action in ("add", "remove", "add", "remove"):
+        with pytest.raises(CadError) as fault:
+            connect._claude(dest, action, False)
+        assert fault.value.code == "E_VIEW_INPUT" and "private-value" not in str(fault.value)
+    assert commands == ["get", "get", "get", "add", "get", "get", "remove", "get"]
