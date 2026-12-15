@@ -63,6 +63,7 @@ __all__ = [
     "island_spots",
     "join_quality",
     "overhang_layers",
+    "overhang_triangles",
     "stack_sections",
     "steep_new_area",
 ]
@@ -140,6 +141,7 @@ class FdmReport:
     bodies: list[str] = field(default_factory=list)
     resolution_mm: float = 0.05
     overhang_bound_mm2: float = 0.0
+    overhang_sections: list[tuple[int, float, manifold3d.CrossSection]] = field(default_factory=list)
 
 
 def simplified(cs: manifold3d.CrossSection) -> manifold3d.CrossSection:
@@ -263,7 +265,7 @@ def steep_new_area(
 
 
 def overhang_layers(
-    layers: Layers, rules: FdmRules
+    layers: Layers, rules: FdmRules, *, capture: list[tuple[int, float, manifold3d.CrossSection]] | None = None
 ) -> tuple[list[float], list[list[Spot]], list[manifold3d.CrossSection], float]:
     """Per layer: the steep area, its spots, and the new area (layer k minus layer k-1, kept for islands and
     bridges); and the error bound of the summed steep area (module doc)."""
@@ -274,6 +276,7 @@ def overhang_layers(
     spots: list[list[Spot]] = [[] for _ in range(n)]
     news: list[manifold3d.CrossSection] = []
     regions: list[manifold3d.CrossSection] = []
+    refined_sections: dict[int, list[tuple[float, manifold3d.CrossSection]]] = {}
     partial = [False] * n
     for k in range(n):
         prev = layers.contact if k == 0 else layers.sections[k - 1]
@@ -294,12 +297,49 @@ def overhang_layers(
             neighbour = (k > 0 and steep_area[k - 1] > 0) or (k + 1 < n and steep_area[k + 1] > 0) or k == 0
             if not (partial[k] and neighbour):
                 continue
-            refined, refined_spots = _refine(layers, k, tan_limit)
+            samples = [] if capture is not None else None
+            refined, refined_spots = _refine(layers, k, tan_limit, capture=samples)
             if refined > steep_area[k]:
                 steep_area[k] = refined
                 spots[k] = refined_spots
+                if samples is not None:
+                    refined_sections[k] = samples
+    if capture is not None:
+        # A refined layer replaces its coarse estimate. Never count both sets.
+        for k, region in enumerate(regions):
+            for z, cs in refined_sections.get(k, [(float(layers.zs[k]), region)]):
+                if not cs.is_empty() and cs.area() > 0:
+                    capture.append((k + 1, z, cs))
     bound = _overhang_bound(layers, regions, news, tan_limit) if math.isfinite(tan_limit) else 0.0
     return steep_area, spots, news, bound
+
+
+def overhang_triangles(report: FdmReport) -> np.ndarray:
+    """Triangulate the exact overhang sections used for the reported projected area.
+
+    Each row holds a one-based layer, model-space Z and three XY points. Different
+    cross sections of one layer can contribute at different Z values after refinement.
+    """
+    rows = []
+    total = 0.0
+    for k, z, region in report.overhang_sections:
+        polys = [np.ascontiguousarray(p, dtype=float) for p in region.to_polygons() if len(p) >= 3]
+        if not polys:
+            continue
+        indices = np.asarray(manifold3d.triangulate(polys), dtype=int).reshape(-1, 3)
+        tri = np.vstack(polys)[indices]
+        ab, ac = tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
+        areas = np.abs(ab[:, 0] * ac[:, 1] - ab[:, 1] * ac[:, 0]) / 2
+        total += float(areas.sum())
+        valid = tri[areas > 0]
+        rows.append(np.column_stack((np.full(len(valid), k), np.full(len(valid), z), valid.reshape(-1, 6))))
+    if not math.isclose(total, float(report.metrics["overhang_mm2"]), abs_tol=1e-6, rel_tol=1e-6):
+        raise CadError(
+            "E_GEOM_OP_FAILED",
+            "The map could not reproduce the measured overhang area.",
+            "Run check.fdm without overhang_file and inspect the findings.",
+        )
+    return np.concatenate(rows) if rows else np.empty((0, 8))
 
 
 def _overhang_bound(
@@ -332,7 +372,9 @@ def _overhang_bound(
     return total
 
 
-def _refine(layers: Layers, k: int, tan_limit: float) -> tuple[float, list[Spot]]:
+def _refine(
+    layers: Layers, k: int, tan_limit: float, *, capture: list[tuple[float, manifold3d.CrossSection]] | None = None
+) -> tuple[float, list[Spot]]:
     """Re-slice layer k's interval at REFINE_STEPS sub-steps and sum the steep new area of every sub-step."""
     z0 = layers.bed_z + BED_CONTACT_MM if k == 0 else float(layers.zs[k - 1])
     z1 = float(layers.zs[k])
@@ -345,6 +387,8 @@ def _refine(layers: Layers, k: int, tan_limit: float) -> tuple[float, list[Spot]
         steep, area, _ = steep_new_area(prev, cur, dz, tan_limit)
         total += area
         out += _region_spots(steep, z0 + j * dz)
+        if capture is not None and area > 0:
+            capture.append((z0 + j * dz, steep))
         prev = cur
     return total, out
 
@@ -790,6 +834,7 @@ def analyse_fdm(
     place: bool = True,
     between: Sequence[set[int]] | None = None,
     tick: Callable[[float, str], None] | None = None,
+    capture_overhang: bool = False,
 ) -> FdmReport:
     """Run every layer check of check.fdm except sparse cores (sparse.py) on a closed mesh."""
     from cad_for_ai.lib.printcheck.sparse import sparse_cores
@@ -834,7 +879,9 @@ def analyse_fdm(
     rep.metrics["fits_bed_rotated_deg"] = rot
     rep.spots["bed"] = [] if fits else [Spot((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, float(lo[2]), over)]
 
-    steep, steep_spots, news, bound = overhang_layers(layers, rules)
+    steep, steep_spots, news, bound = overhang_layers(
+        layers, rules, capture=rep.overhang_sections if capture_overhang else None
+    )
     rep.metrics["overhang_mm2"] = float(sum(steep))
     rep.overhang_bound_mm2 = bound
     rep.spots["overhang"] = [s for layer in steep_spots for s in layer]

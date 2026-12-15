@@ -20,6 +20,7 @@ Read the measurements and findings in the result.
 | `bridge_max_mm` | `float mm >0 \| None` | `null` | longest bridge (default printer's). |
 | `island_share_ratio` | `float ratio >=0 <=1` | `0.03` | least supported share of a region. |
 | `place` | `bool` | `true` | drop it onto the bed (z = 0) first. |
+| `overhang_file` | `bool` | `false` | save projected overhang triangles by layer in files.overhang (CSV). |
 
 ## Results
 

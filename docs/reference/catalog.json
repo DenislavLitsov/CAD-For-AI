@@ -417,6 +417,7 @@
         "3d printing",
         "printability",
         "overhang",
+        "overhang map",
         "support",
         "islands",
         "thin walls",
@@ -1866,7 +1867,9 @@
         "slot",
         "minimum wall",
         "inscribed sphere",
-        "width"
+        "width",
+        "wall thickness map",
+        "sample points CSV"
       ],
       "name": "measure.thickness",
       "produces": null,

@@ -34,6 +34,7 @@ import { DetailHighlights } from "./highlights.ts";
 import { Ground } from "./ground.ts";
 import { References, dispose } from "./references.ts";
 import { Labels } from "./overlays.ts";
+import { SurfaceMap, type Mapped } from "./surfaceMap";
 
 CameraControls.install({ THREE: T });
 const V = T.Vector3;
@@ -118,6 +119,7 @@ export class Stage {
   private pendingHover?: PointerEvent;
   private snapped?: Vec;
   private marker = new T.Group();
+  private readonly analysis = new SurfaceMap();
   private sectionLoops = new T.Group();
   private ghost = new T.Group();
   private comparisonFaces = new Map<string, { piece: Piece; face: Face }>();
@@ -150,6 +152,7 @@ export class Stage {
     this.theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     this.scene.add(
       this.marker,
+      this.analysis.group,
       this.focus,
       this.ghost,
       this.sectionLoops,
@@ -543,6 +546,7 @@ export class Stage {
   }
   style(flags: Flags) {
     this.flags = flags;
+    this.analysis.section(flags.section ? this.axisPlane : undefined);
     this.ground.mesh.visible = flags.grid && !!this.pieces.length;
     this.sectionPlane();
     for (const piece of this.pieces)
@@ -584,6 +588,7 @@ export class Stage {
     this.ghost.clear();
     this.focus.visible = true;
     this.marker.visible = true;
+    this.analysis.group.visible = true;
     this.sectionLoops.visible = true;
     this.ghost.visible = true;
     this.caps.update(this.flags.section && !this.flags.xray);
@@ -682,6 +687,7 @@ export class Stage {
     this.focus.visible = mode !== "before";
     this.sectionLoops.visible = this.focus.visible;
     this.marker.visible = this.focus.visible;
+    this.analysis.group.visible = this.focus.visible;
     this.ghost.visible = mode !== "after";
     this.caps.update(this.flags.section && !this.flags.xray);
     this.highlights.update(this.flags.section ? this.axisPlane : undefined);
@@ -909,6 +915,11 @@ export class Stage {
       outline.renderOrder = 8;
       this.sectionLoops.add(outline);
     }
+    this.invalidate();
+  }
+  map(report?: Mapped, through = true, layer = 0) {
+    if (report) this.analysis.show(report, through, layer);
+    else this.analysis.clear();
     this.invalidate();
   }
   pins(rows: Pin[]) {

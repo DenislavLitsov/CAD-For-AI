@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added wall-thickness samples and overhang maps in Details, with matching optional CSV output
+  from `measure.thickness` and `check.fdm` for agents.
+
 - Added automatic change highlighting on live solid saves and a linked side-by-side comparison
   that preserves both revisions while work continues.
 

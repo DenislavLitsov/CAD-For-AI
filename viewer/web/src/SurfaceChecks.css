@@ -1,0 +1,102 @@
+.surface-checks {
+  margin: 8px 0;
+  scroll-margin-block: 50px 12px;
+}
+.map-trigger {
+  justify-content: flex-start;
+  width: 100%;
+  padding: 8px;
+  color: var(--accent-text);
+  font-weight: 550;
+  font-size: 13px;
+}
+.map-trigger svg:last-child {
+  margin-left: auto;
+}
+.map-panel {
+  background: var(--surface);
+  padding: 11px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  font-size: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.map-panel label,
+.map-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.map-panel label input:not([type="checkbox"]),
+.map-panel select {
+  width: 63%;
+  max-width: none;
+  min-width: 0;
+  background: var(--surface-2);
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  padding: 7px;
+}
+.map-panel label.map-check {
+  justify-content: flex-start;
+  cursor: pointer;
+}
+.map-panel .map-clear {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.map-panel small,
+.map-panel code {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.map-panel [role="alert"] {
+  overflow-wrap: anywhere;
+  user-select: text;
+  color: var(--fail-text);
+}
+.map-panel dl {
+  margin: 0;
+  gap: 4px;
+}
+.map-scale {
+  display: grid;
+  gap: 4px;
+}
+.map-scale span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.map-scale i {
+  background: #e83237;
+  border-radius: 50%;
+  width: 9px;
+  height: 9px;
+}
+.map-scale span:nth-child(2) i {
+  background: #fa9b1d;
+}
+.map-scale span:last-child:not(:first-child) i {
+  background: #138578;
+}
+.map-panel > button:not(.primary),
+.map-progress button {
+  color: var(--accent-text);
+}
+.map-panel > button {
+  padding: 7px 4px;
+  font-size: 12px;
+}
+.map-progress {
+  flex-wrap: wrap;
+}
+.map-progress button {
+  padding: 5px;
+}

@@ -21,6 +21,7 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Size, weight or material use from a STEP/STL | `io.read` → `measure.summary` → `measure.mass` | scale, closed bodies, density and units |
 | Parametric part with holes | `sketch.*` → `part.extrude` → `part.hole` → `io.write` | named faces, volume and reopened file |
 | Check a print before slicing | `check.fdm` and `measure.thickness` | printer profile, offending regions and thresholds |
+| Explain a coloured region in Print maps | `measure.thickness` with `sample_file=true` or `check.fdm` with `overhang_file=true` | source revision, settings, CSV coordinates, affected area and method accuracy |
 | Place parts on a print bed | [`print.plate`](domains/slicing.md#prepare-a-print-bed) → `slice.run` → `gcode.fill` | pinned plate, dimensions, minimum projected gap, edge margin and any conflicts |
 | Export an STL or 3MF for printing | `io.write` → `io.read` | units, extents, closed bodies, reopened volume and path |
 | Slice with OrcaSlicer or PrusaSlicer | `slice.detect` → `slice.config` → `slice.run` | installed version, effective settings, warnings, layers, time and filament |
@@ -1159,6 +1160,31 @@ use **Save PNG**. Review the image before sharing. A visible part can itself be 
 For an AI that needs dimensions, provide the workspace, version, pose and a measurement from
 the original geometry. A screenshot alone cannot establish scale or tolerance.
 
+### Inspect print maps
+
+In **Details → Print maps** choose **Wall thickness** or **Layer overhangs**, then **Calculate map**.
+You can also find either check in the command palette. Open a solid or a checked print plate.
+For a plate, show all parts and reset exploded spacing first. For a mechanical assembly, use
+**Prepare** to make an explicit layout. A section plane clips the illustration only.
+
+- **Wall thickness** samples inward rays on the original geometry. Enter the limit in mm and
+  choose 2,000, 10,000 or 30,000 samples. Red is below the limit, amber spans the next 25%
+  and teal marks thicker samples. Gaps between samples are unmeasured. Use **Centre thinnest
+  sample** to change the orbit pivot to the reported minimum. Appearance changes with zoom,
+  while the measured values remain fixed.
+- **Layer overhangs** uses the FDM layer check with a 0.4 or 0.6 mm nozzle and the corresponding
+  standard layer height. Set the angle from vertical. Red regions show the projected layer
+  additions beyond the allowed offset. Inspect all layers together or select one affected
+  layer. These layer numbers start at 1. The FDM verdict also considers issues beyond overhangs.
+- **Show through solid** reveals regions on the far side. Turn it off to use normal depth testing.
+  **Clear map** removes the overlay. **Cancel check** stops a pending request. Switching revisions
+  discards the old results so they cannot be applied to another model.
+
+For a saved model, **Copy check for AI** prepares instructions with the exact reference and
+settings. The agent can request [wall samples](domains/measurement-advanced.md#inspect-wall-samples)
+or [overhang triangles](domains/manufacturing-checks.md#map-the-overhangs) as a CSV. These files
+are opt-in. The viewer's analysis runs in temporary storage and does not change model history.
+
 ### Save and replay a view
 
 On a saved project model, choose the bookmark beneath the view cube or press **V**.
@@ -1311,6 +1337,7 @@ the feature. A model in the workspace uses its saved name and version instead.
 | --- | --- |
 | `GET hello`, `GET state` | Check protocol 1 and read model versions, session state, files, reports and selection revisions. |
 | `POST focus` | Record window focus without changing which project a following client uses. |
+| `POST surface-map` | Include the displayed source and `expected` hash. Set `mode="thickness"` with `limit_mm` and `samples` or `mode="overhang"` with `overhang_deg` and `nozzle_mm`. The response contains the same hash, method, accuracy, options, warnings and measured points or layer triangles. |
 | `GET views`, `GET views?id=ID` | List signed bookmarks and their availability or resolve one active view. The list includes `rev` for concurrent edits. |
 | `POST views` | Use `base_rev` and `action`. For `save` include `label`, `model`, `v`, `hash`, `camera`, `pose`, `flags`, `hidden` and `explode`. For `delete` include only the ID in addition to the revision and action. |
 | `POST printers` | Create a reviewed profile using `{"id":"bed_studio","bed_mm":[180,170,165],"nozzle_mm":0.6}` in a writable project. Use the returned `id` and `printer_hash` as `profile.printer` and `profile.printer_hash` in a slice. Stale profiles and name conflicts return 409. |
@@ -3336,7 +3363,7 @@ within 2 mm, each at the worst spot (on or inside the region) and named by its f
 check.solid(model) -> valid watertight manifold bodies open_edges nonmanifold_edges duplicate_tris degenerate_tris
     slivers self_intersections
 check.fdm(model, printer=printer:fdm_generic_0.4, layer_plan="profile", overhang_deg=45, z_gap_layers=2,
-    between=None, bridge_max_mm=None, island_share_ratio=0.03, place=true)
+    between=None, bridge_max_mm=None, island_share_ratio=0.03, place=true, overhang_file=false)
     -> layers bodies bodies_off_bed fits_bed fits_bed_rotated_deg islands overhang_mm2 thin_under_1line_mm2
        thin_under_2lines_mm2 sparse_core_area_mm2 predicted_fill_min_ratio bridge_max_span_mm z_gap_min_layers
        xy_gap_min_mm first_layer_contact_mm2 first_layer_gap_min_mm
@@ -3362,6 +3389,24 @@ cadforai check.cnc model=bracket setups='["-z", "+x"]' tools='["tool:endmill_3"]
 '@ | cadforai check.cnc --json -                                                          # PowerShell
 cadforai check.rules model=bracket pack=cnc.shop_basic          # also fdm.basic, molding.basic
 ```
+
+## Map the overhangs
+
+Set `overhang_file=true` to request `files.overhang`, a CSV of the exact projected regions
+used by the layer check. The columns are `layer,z_mm,ax_mm,ay_mm,bx_mm,by_mm,cx_mm,cy_mm`.
+Each row is one triangle at a model-space Z. Layers start at 1. A refined layer may have
+several Z values. Use the individual triangles rather than filling the bounding rectangle of
+an overhang. A header with no rows means the calculation found zero projected area.
+
+```json
+{"op":"check.fdm","params":{"model":"fixture:chamfer_block:angle_deg=40,segments=64","overhang_deg":45,"overhang_file":true}}
+```
+
+For this example the projected area is about 235 mm². For each triangle compute half the
+absolute 2D cross product of B minus A and C minus A. The sum across layers reconstructs
+`overhang_mm2`. Compare it with the projection of the two concentric 64-sided contours.
+The reported accuracy describes the layer approximation. A true support decision also depends
+on material, orientation, the machine and slicer strategy.
 
 ## Reading results
 
@@ -3419,7 +3464,7 @@ silhouettes and the difference between two versions, each with its method and ac
 
 ```
 measure.thickness(model, of=material|gap, method=ray|sphere|layer, limit_mm=0.8, region=None, voxel_mm=None,
-    samples=20000, top_k=5) -> min_mm p05_mm median_mm max_mm thin_area_mm2 spots{n, top[at thickness_mm area_mm2 ref]}
+    samples=20000, top_k=5, sample_file=false) -> min_mm p05_mm median_mm max_mm thin_area_mm2 spots{n, top[at thickness_mm area_mm2 ref]}
 measure.clearance(a, b, search_mm=5, pose={}) -> min_gap_mm interference_mm3 point_a_mm point_b_mm ref_a ref_b
 measure.curvature(target, at_mm=None, top_k=5) -> k1_per_mm k2_per_mm mean_per_mm gauss_per_mm2
     min_convex_radius_mm min_concave_radius_mm spots
@@ -3448,6 +3493,25 @@ cadforai measure.clearance a="rig::arm/all" b="rig::target/all" pose='{"hinge": 
 {"a": "rig::arm/all", "b": "rig::target/all", "pose": {"hinge": "90deg"}}
 '@ | cadforai measure.clearance --json -                                   # PowerShell
 ```
+
+## Inspect wall samples
+
+Request `sample_file=true` to save a CSV in `files.samples`. The usual response stays compact.
+Each row contains `x_mm,y_mm,z_mm,thickness_mm,area_mm2,label` in the input model's coordinate
+frame. The label is local to this mesh. Use named references from the result's spots for follow-ups.
+These are the finite measurements used for the minimum and area-weighted percentiles. A ray with
+no opposing hit does not add a zero. The sum of `area_mm2` for rows strictly below `limit_mm`
+reproduces `thin_area_mm2`. Treat the reported minimum as a sampled estimate.
+
+Pass the following to MCP `cad_call` for a repeatable example.
+
+```json
+{"op":"measure.thickness","params":{"model":"fixture:tube","limit_mm":2.5,"method":"ray","samples":2000,"sample_file":true}}
+```
+
+The minimum is about 1.9981 mm on the 72-sided tube. Read a few rows or compute aggregate
+statistics locally instead of putting the entire file into an agent conversation. The viewer's
+[Print maps](../viewer.md#inspect-print-maps) use the same inward-ray measurements.
 
 ## Algorithms
 
@@ -9305,6 +9369,7 @@ Read the measurements and findings in the result.
 | `bridge_max_mm` | `float mm >0 \| None` | `null` | longest bridge (default printer's). |
 | `island_share_ratio` | `float ratio >=0 <=1` | `0.03` | least supported share of a region. |
 | `place` | `bool` | `true` | drop it onto the bed (z = 0) first. |
+| `overhang_file` | `bool` | `false` | save projected overhang triangles by layer in files.overhang (CSV). |
 
 ## Results
 
@@ -17141,6 +17206,7 @@ Read the measurements and findings in the result.
 | `voxel_mm` | `float mm >0 \| None` | `null` | sphere step or layer spacing; default limit_mm / 4. |
 | `samples` | `int >=10 <=2e+06` | `20000` | surface samples. |
 | `top_k` | `int >=0 <=100` | `5` | thin spots listed. |
+| `sample_file` | `bool` | `false` | save finite samples with coordinates, thickness and area weights to files.samples (CSV). |
 
 ## Results
 

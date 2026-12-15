@@ -165,6 +165,7 @@ class Worker:
         if job not in {
             "export",
             "measure",
+            "surface-map",
             "section",
             "pose",
             "motion",

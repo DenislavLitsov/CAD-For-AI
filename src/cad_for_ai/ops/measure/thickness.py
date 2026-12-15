@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 from typing import Annotated, Any, Literal
 
 import numpy as np
@@ -32,7 +33,18 @@ _TESTS = "tests/ops/measure/test_thickness.py::"
     cost="slow",
     stability="stable",
     errors=("E_REF_NOT_FOUND", "E_PARAM_TYPE", "E_PARAM_RANGE", "E_GEOM_EMPTY", "E_KERNEL_MISMATCH"),
-    keywords=("wall", "thin", "thinnest", "gap", "slot", "minimum wall", "inscribed sphere", "width"),
+    keywords=(
+        "wall",
+        "thin",
+        "thinnest",
+        "gap",
+        "slot",
+        "minimum wall",
+        "inscribed sphere",
+        "width",
+        "wall thickness map",
+        "sample points CSV",
+    ),
     validated_by=(
         _TESTS + "test_shelled_box_ray_is_two",
         _TESTS + "test_tube_brep_ray_is_two_within_chord",
@@ -63,6 +75,7 @@ def thickness(
     voxel_mm: PosLength | None = None,
     samples: Annotated[int, Range(ge=10, le=2_000_000)] = 20000,
     top_k: Annotated[int, Range(ge=0, le=100)] = 5,
+    sample_file: bool = False,
 ) -> Result:
     """Local wall or gap thickness and the thinnest places.
 
@@ -75,6 +88,7 @@ def thickness(
         voxel_mm: sphere step or layer spacing; default limit_mm / 4.
         samples: surface samples.
         top_k: thin spots listed.
+        sample_file: save finite samples with coordinates, thickness and area weights to files.samples (CSV).
     """
     loaded = ctx.load(model)
     mesh, brep, chord = _as_mesh(ctx, loaded)
@@ -153,7 +167,19 @@ def thickness(
         accuracy = {"abs_mm": sig2_up(max(chord, voxel / 2.0)), "voxel_mm": voxel}
     elif method == "layer":
         accuracy["voxel_mm"] = voxel
-    return Result(data=data, summary=summary[:160], method="sampled", accuracy=accuracy)
+    files = {}
+    raw = {}
+    if sample_file:
+        # Use precisely the samples used by summarize, excluding rays with no opposing hit.
+        finite = np.isfinite(values)
+        rows = np.column_stack((points[finite], values[finite], weights[finite], sample_labels[finite]))
+        output = io.BytesIO()
+        np.savetxt(
+            output, rows, fmt="%.17g", delimiter=",", comments="", header="x_mm,y_mm,z_mm,thickness_mm,area_mm2,label"
+        )
+        files["samples"] = ctx.artifact("samples", output.getvalue(), ext="csv")
+        raw["samples"] = rows
+    return Result(data=data, summary=summary[:160], method="sampled", accuracy=accuracy, files=files, raw=raw)
 
 
 def _empty(of: str, method: str, restricted: bool) -> CadError:

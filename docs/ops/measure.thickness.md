@@ -19,6 +19,7 @@ Read the measurements and findings in the result.
 | `voxel_mm` | `float mm >0 \| None` | `null` | sphere step or layer spacing; default limit_mm / 4. |
 | `samples` | `int >=10 <=2e+06` | `20000` | surface samples. |
 | `top_k` | `int >=0 <=100` | `5` | thin spots listed. |
+| `sample_file` | `bool` | `false` | save finite samples with coordinates, thickness and area weights to files.samples (CSV). |
 
 ## Results
 

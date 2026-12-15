@@ -662,6 +662,78 @@ test(
   },
 );
 
+test(
+  "print maps display measured wall samples and actual overhang sections, and clear on revision changes",
+  { timeout: 155000 },
+  async (t) => {
+    const { page, button, canvas, save, run, text, external, errors } = await openViewer(t);
+    const inspect = page.locator(".surface-checks");
+    const redPixels = async () => {
+      await page.mouse.move(1, 1);
+      await page.evaluate(
+        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+      );
+      const png = PNG.sync.read(await canvas.screenshot());
+      let red = 0;
+      for (let i = 0; i < png.data.length; i += 4)
+        if (png.data[i] > 180 && png.data[i + 1] < 110 && png.data[i + 2] < 110) red++;
+      return red;
+    };
+    const shot = async (label) => {
+      if (process.env.CADFORAI_SCREENSHOTS)
+        await page.screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, "map-" + label + ".png") });
+    };
+    await text("Watching");
+    save(8);
+    await text("8 mm");
+    await button("Print maps").click();
+    await page.getByLabel("Wall limit in mm").fill("10");
+    await page.getByLabel("Wall samples").selectOption("2000");
+    const before = await redPixels();
+    await button("Calculate map").click();
+    await button("Clear map").waitFor();
+    assert.equal(await inspect.locator("dt").filter({ hasText: "Minimum" }).locator("+ dd").innerText(), "8 mm");
+    await inspect.getByText(/Sampled inward rays/).scrollIntoViewIfNeeded();
+    await shot("walls");
+    assert.ok((await redPixels()) > before + 100, "sampled points are rendered");
+    await button("Centre thinnest sample").click();
+    await button("Clear map").click();
+    assert.ok((await redPixels()) <= before + 4);
+    await button("Calculate map").click();
+    await button("Cancel check").click();
+    await button("Calculate map").waitFor();
+    assert.equal(await button("Clear map").count(), 0);
+    save(12);
+    await text("12 mm");
+    assert.equal(await button("Print maps").getAttribute("aria-expanded"), "false");
+    run("mesh.primitive", "shape=sphere", "r_mm=6", "segments=24", "save_as=sphere");
+    await button("sphere mesh · 1 version").click();
+    await button("Print maps").waitFor();
+    await page.keyboard.press("Control+k");
+    await page.getByLabel("Find a command").fill("overhang");
+    await page.keyboard.press("Enter");
+    assert.equal(await page.getByLabel("Print map type").inputValue(), "overhang");
+    await button("Calculate map").click();
+    const layers = page.getByLabel("Overhang layer", { exact: true });
+    await layers.waitFor();
+    const count = await layers.locator("option").count();
+    assert.ok(count > 2);
+    const total = await redPixels();
+    assert.ok(total > 100);
+    await shot("overhangs");
+    await layers.selectOption({ index: 1 });
+    assert.ok((await redPixels()) < total);
+    await page.getByRole("checkbox", { name: "Show through solid" }).uncheck();
+    await page.setViewportSize({ width: 320, height: 540 });
+    await layers.scrollIntoViewIfNeeded();
+    assert.ok(await inspect.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    await shot("mobile");
+    await button("Clear map").click();
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+  },
+);
+
 test("export STL and 3MF, slice locally and restore a deleted model", { timeout: 180000 }, async (t) => {
   const { root, page, button, text, save, errors, external } = await openViewer(t);
   const shot = async (label) => {

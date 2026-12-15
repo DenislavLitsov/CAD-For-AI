@@ -13,7 +13,7 @@ within 2 mm, each at the worst spot (on or inside the region) and named by its f
 check.solid(model) -> valid watertight manifold bodies open_edges nonmanifold_edges duplicate_tris degenerate_tris
     slivers self_intersections
 check.fdm(model, printer=printer:fdm_generic_0.4, layer_plan="profile", overhang_deg=45, z_gap_layers=2,
-    between=None, bridge_max_mm=None, island_share_ratio=0.03, place=true)
+    between=None, bridge_max_mm=None, island_share_ratio=0.03, place=true, overhang_file=false)
     -> layers bodies bodies_off_bed fits_bed fits_bed_rotated_deg islands overhang_mm2 thin_under_1line_mm2
        thin_under_2lines_mm2 sparse_core_area_mm2 predicted_fill_min_ratio bridge_max_span_mm z_gap_min_layers
        xy_gap_min_mm first_layer_contact_mm2 first_layer_gap_min_mm
@@ -39,6 +39,24 @@ cadforai check.cnc model=bracket setups='["-z", "+x"]' tools='["tool:endmill_3"]
 '@ | cadforai check.cnc --json -                                                          # PowerShell
 cadforai check.rules model=bracket pack=cnc.shop_basic          # also fdm.basic, molding.basic
 ```
+
+## Map the overhangs
+
+Set `overhang_file=true` to request `files.overhang`, a CSV of the exact projected regions
+used by the layer check. The columns are `layer,z_mm,ax_mm,ay_mm,bx_mm,by_mm,cx_mm,cy_mm`.
+Each row is one triangle at a model-space Z. Layers start at 1. A refined layer may have
+several Z values. Use the individual triangles rather than filling the bounding rectangle of
+an overhang. A header with no rows means the calculation found zero projected area.
+
+```json
+{"op":"check.fdm","params":{"model":"fixture:chamfer_block:angle_deg=40,segments=64","overhang_deg":45,"overhang_file":true}}
+```
+
+For this example the projected area is about 235 mm². For each triangle compute half the
+absolute 2D cross product of B minus A and C minus A. The sum across layers reconstructs
+`overhang_mm2`. Compare it with the projection of the two concentric 64-sided contours.
+The reported accuracy describes the layer approximation. A true support decision also depends
+on material, orientation, the machine and slicer strategy.
 
 ## Reading results
 

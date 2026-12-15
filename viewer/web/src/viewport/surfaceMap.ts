@@ -1,0 +1,144 @@
+import * as T from "three";
+import type { Vec } from "../api/client.ts";
+import { dispose } from "./references.ts";
+
+type Meta = {
+  hash: string;
+  method: string;
+  accuracy: Record<string, number>;
+  options: Record<string, number | string | boolean>;
+  warnings: string[];
+  verdict: string | null;
+};
+export type Triangle = [number, number, number, number, number, number, number, number];
+export type WallMap = Meta & {
+  mode: "thickness";
+  data: {
+    min_mm: number;
+    median_mm: number;
+    max_mm: number;
+    thin_area_mm2: number;
+    sampled: number;
+    below: number;
+    at_mm: Vec;
+    points: [number, number, number, number][];
+  };
+};
+export type SteepMap = Meta & {
+  mode: "overhang";
+  data: {
+    layers: number;
+    overhang_mm2: number;
+    islands: number;
+    bodies_off_bed: number;
+    bed_z_mm: number;
+    triangles: Triangle[];
+  };
+};
+export type Mapped = WallMap | SteepMap;
+export const tint = { thin: 0xe83237, close: 0xfa9b1d, thick: 0x138578, steep: 0xe64125 };
+export function wallColor(mm: number, limit: number) {
+  return mm < limit ? tint.thin : mm < limit * 1.25 ? tint.close : tint.thick;
+}
+export function layerAreas(triangles: Triangle[]) {
+  const rows = new Map<number, number>();
+  for (const [k, , ax, ay, bx, by, cx, cy] of triangles) {
+    const area = Math.abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) * 0.5;
+    rows.set(k, (rows.get(k) ?? 0) + area);
+  }
+  return [...rows].sort(([i], [j]) => i - j);
+}
+
+/** Unpickable, world-space evidence. Leave the CAD material and identity buffers alone. */
+export class SurfaceMap {
+  readonly group = new T.Group();
+  private readonly layerRanges = new Map<number, [number, number]>();
+  private material?: T.PointsMaterial | T.MeshBasicMaterial;
+  private geometry?: T.BufferGeometry;
+  private active?: Mapped;
+  private clip?: T.Plane;
+  clear() {
+    this.active = undefined;
+    this.material = undefined;
+    this.geometry = undefined;
+    this.layerRanges.clear();
+    dispose(this.group);
+    this.group.clear();
+  }
+  show(report: Mapped, through: boolean, layer: number) {
+    if (report !== this.active) {
+      this.clear();
+      if (report.mode === "thickness") this.walls(report);
+      else this.overhangs(report);
+      this.active = report;
+    }
+    if (!this.material || !this.geometry) return;
+    this.material.depthTest = !through;
+    const [start, count] = layer ? (this.layerRanges.get(layer) ?? [0, 0]) : [0, Infinity];
+    this.geometry.setDrawRange(start, count);
+    this.section(this.clip);
+  }
+  section(plane?: T.Plane) {
+    this.clip = plane;
+    if (!this.material) return;
+    const changed = !!this.material.clippingPlanes?.length !== !!plane;
+    this.material.clippingPlanes = plane ? [plane] : [];
+    if (changed) this.material.needsUpdate = true;
+  }
+  private walls(report: WallMap) {
+    const pts = report.data.points;
+    const xyz = new Float32Array(pts.length * 3);
+    const colors = new Float32Array(xyz.length);
+    const c = new T.Color();
+    const limit = Number(report.options.limit_mm);
+    pts.forEach(([x, y, z, mm], i) => {
+      xyz.set([x, y, z], i * 3);
+      c.setHex(wallColor(mm, limit)).toArray(colors, i * 3);
+    });
+    const geom = new T.BufferGeometry();
+    geom.setAttribute("position", new T.BufferAttribute(xyz, 3));
+    geom.setAttribute("color", new T.BufferAttribute(colors, 3));
+    const mat = new T.PointsMaterial({
+      vertexColors: true,
+      size: pts.length > 10000 ? 3.5 : 5,
+      sizeAttenuation: false,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const cloud = new T.Points(geom, mat);
+    cloud.renderOrder = 5;
+    this.geometry = geom;
+    this.material = mat;
+    this.group.add(cloud);
+  }
+  private overhangs(report: SteepMap) {
+    const rows = report.data.triangles;
+    if (!rows.length) return;
+    const xyz = new Float32Array(rows.length * 9);
+    // The engine emits triangles in layer order. Refined cuts retain their exact Z.
+    rows.forEach(([layer, z, ax, ay, bx, by, cx, cy], i) => {
+      xyz.set([ax, ay, z, bx, by, z, cx, cy, z], i * 9);
+      const range = this.layerRanges.get(layer);
+      if (range) range[1] += 3;
+      else this.layerRanges.set(layer, [i * 3, 3]);
+    });
+    const geom = new T.BufferGeometry();
+    geom.setAttribute("position", new T.BufferAttribute(xyz, 3));
+    const mat = new T.MeshBasicMaterial({
+      color: tint.steep,
+      transparent: true,
+      opacity: 0.86,
+      depthWrite: false,
+      side: T.DoubleSide,
+      toneMapped: false,
+      forceSinglePass: true,
+    });
+    const areas = new T.Mesh(geom, mat);
+    areas.renderOrder = 5;
+    this.geometry = geom;
+    this.material = mat;
+    this.group.add(areas);
+  }
+}

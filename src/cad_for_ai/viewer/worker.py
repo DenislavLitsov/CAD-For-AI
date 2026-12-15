@@ -226,7 +226,7 @@ def dispatch(request: dict[str, Any]) -> dict[str, Any]:
             model, warnings = cached
         elif "file" in request:
             model, warnings = _import(Path(request["file"]), Path(temp))
-            if job in ("measure", "section", "props") and model.version_hash() != args.get("expected"):
+            if job in ("measure", "section", "props", "surface-map") and model.version_hash() != args.get("expected"):
                 from cad_for_ai.core.errors import CadError
 
                 # The file can change after the HTTP thread checks its metadata
@@ -269,6 +269,10 @@ def dispatch(request: dict[str, Any]) -> dict[str, Any]:
                 parent = versions[-1]["hash"] if versions else None
                 saved = ws.save(model, name, op="viewer." + job, result=None, parent=parent)
             return {"model": name, "v": saved.version, "hash": saved.hash, "warnings": warnings}
+        if job == "surface-map":
+            from cad_for_ai.viewer.maps import inspect_map
+
+            return inspect_map(model, args, Path(temp))
         if job in ("measure", "section"):
             from cad_for_ai.viewer.inspection import inspect_model
 

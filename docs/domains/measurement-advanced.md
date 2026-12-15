@@ -11,7 +11,7 @@ silhouettes and the difference between two versions, each with its method and ac
 
 ```
 measure.thickness(model, of=material|gap, method=ray|sphere|layer, limit_mm=0.8, region=None, voxel_mm=None,
-    samples=20000, top_k=5) -> min_mm p05_mm median_mm max_mm thin_area_mm2 spots{n, top[at thickness_mm area_mm2 ref]}
+    samples=20000, top_k=5, sample_file=false) -> min_mm p05_mm median_mm max_mm thin_area_mm2 spots{n, top[at thickness_mm area_mm2 ref]}
 measure.clearance(a, b, search_mm=5, pose={}) -> min_gap_mm interference_mm3 point_a_mm point_b_mm ref_a ref_b
 measure.curvature(target, at_mm=None, top_k=5) -> k1_per_mm k2_per_mm mean_per_mm gauss_per_mm2
     min_convex_radius_mm min_concave_radius_mm spots
@@ -40,6 +40,25 @@ cadforai measure.clearance a="rig::arm/all" b="rig::target/all" pose='{"hinge": 
 {"a": "rig::arm/all", "b": "rig::target/all", "pose": {"hinge": "90deg"}}
 '@ | cadforai measure.clearance --json -                                   # PowerShell
 ```
+
+## Inspect wall samples
+
+Request `sample_file=true` to save a CSV in `files.samples`. The usual response stays compact.
+Each row contains `x_mm,y_mm,z_mm,thickness_mm,area_mm2,label` in the input model's coordinate
+frame. The label is local to this mesh. Use named references from the result's spots for follow-ups.
+These are the finite measurements used for the minimum and area-weighted percentiles. A ray with
+no opposing hit does not add a zero. The sum of `area_mm2` for rows strictly below `limit_mm`
+reproduces `thin_area_mm2`. Treat the reported minimum as a sampled estimate.
+
+Pass the following to MCP `cad_call` for a repeatable example.
+
+```json
+{"op":"measure.thickness","params":{"model":"fixture:tube","limit_mm":2.5,"method":"ray","samples":2000,"sample_file":true}}
+```
+
+The minimum is about 1.9981 mm on the 72-sided tube. Read a few rows or compute aggregate
+statistics locally instead of putting the entire file into an agent conversation. The viewer's
+[Print maps](../viewer.md#inspect-print-maps) use the same inward-ray measurements.
 
 ## Algorithms
 

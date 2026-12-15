@@ -3,6 +3,7 @@ cores in necks, bridges, z and xy gaps between bodies, the first layer and the b
 
 from __future__ import annotations
 
+import io
 import math
 from typing import Annotated, Any
 
@@ -82,6 +83,7 @@ _RETURNS = {
         "3d printing",
         "printability",
         "overhang",
+        "overhang map",
         "support",
         "islands",
         "thin walls",
@@ -120,6 +122,7 @@ def fdm(
     bridge_max_mm: PosLength | None = None,
     island_share_ratio: ShareRatio = 0.03,
     place: bool = True,
+    overhang_file: bool = False,
 ) -> Result:
     """Will it print on FDM? Overhangs, islands, thin walls, necks, gaps, bed fit.
 
@@ -133,6 +136,7 @@ def fdm(
         bridge_max_mm: longest bridge (default printer's).
         island_share_ratio: least supported share of a region.
         place: drop it onto the bed (z = 0) first.
+        overhang_file: save projected overhang triangles by layer in files.overhang (CSV).
     """
     source = ctx.load(model)
     mesh = ctx.load(source, "mesh")
@@ -151,7 +155,7 @@ def fdm(
     def tick(frac: float, note: str) -> None:
         ctx.progress(frac, note)
 
-    rep = lib.analyse_fdm(mesh, plan, rules, place=place, between=targets, tick=tick)
+    rep = lib.analyse_fdm(mesh, plan, rules, place=place, between=targets, tick=tick, capture_overhang=overhang_file)
     namer = LabelNamer(mesh)
     islands = cluster_spots(rep.spots["island"])
     data = dict(rep.metrics)
@@ -170,7 +174,33 @@ def fdm(
         "bridge_max_span_mm": round_up(rep.resolution_mm),
     }
     summary = summary_line(checks, findings, accuracy, _parts(data))
-    return Result(data=data, checks=checks, findings=findings, method=method, accuracy=accuracy, summary=summary)
+    files = {}
+    raw = {}
+    if overhang_file:
+        import numpy as np
+
+        triangles = lib.overhang_triangles(rep)
+        buf = io.BytesIO()
+        np.savetxt(
+            buf,
+            triangles,
+            fmt="%.17g",
+            delimiter=",",
+            comments="",
+            header="layer,z_mm,ax_mm,ay_mm,bx_mm,by_mm,cx_mm,cy_mm",
+        )
+        files["overhang"] = ctx.artifact("overhang", buf.getvalue(), ext="csv")
+        raw["overhang"] = triangles
+    return Result(
+        data=data,
+        checks=checks,
+        findings=findings,
+        method=method,
+        accuracy=accuracy,
+        summary=summary,
+        files=files,
+        raw=raw,
+    )
 
 
 def _parts(data: dict[str, Any]) -> list[str]:

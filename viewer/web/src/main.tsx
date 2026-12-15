@@ -62,6 +62,8 @@ import {
 } from "./api/client";
 import { Stage, defaults, type Pin } from "./viewport/scene";
 import { Comparison } from "./Comparison";
+import { SurfaceChecks } from "./SurfaceChecks";
+import type { Mapped } from "./viewport/surfaceMap";
 import { LiveChanges, SideBySide, type Pair, type Revisions } from "./SideBySide";
 import { FaceAnalysis, SectionAnalysis } from "./Inspection";
 import { SaveVersion } from "./SaveVersion";
@@ -214,6 +216,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
   const [previousDisplay, setPreviousDisplay] = useState<number>();
   const [recentChanges, setRecentChanges] = useState<Revisions>();
   const [comparePair, setComparePair] = useState<Pair>();
+  const [mapRequest, setMapRequest] = useState<{ mode: Mapped["mode"] }>();
   const [refining, setRefining] = useState(false);
   const [selectionReminder, setSelectionReminder] = useState("");
   const latestState = useRef(0);
@@ -1210,12 +1213,25 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
   const visible = !!index && !busy;
   const printable = visible && !!source && ["mesh", "brep", "asm", "surface"].includes(index.kind);
   const canPrepare = printable && linked && !!source && "model" in source;
+  const canMap = !!index && (["mesh", "brep"].includes(index.kind) || !!index.plate);
+  function showMap(mode: Mapped["mode"]) {
+    setFocusMode(false);
+    setPlay(undefined);
+    setTab("Details");
+    setRight(true);
+    if (innerWidth <= 830) setLeft(false);
+    setMapRequest({ mode });
+  }
   function commandList(): Command[] {
     const commands: Command[] = [];
     function add(label: string, run: () => void, group = "View", shortcut?: string, words?: string) {
       commands.push({ label, run, group, shortcut, words });
     }
     if (visible) {
+      if (canMap) {
+        add("Wall thickness map", () => showMap("thickness"), "Inspect", undefined, "thin walls samples");
+        add("Layer overhang map", () => showMap("overhang"), "Inspect", undefined, "FDM printability supports");
+      }
       if (selection) add("Fit selection", fitSelection, "View", ".", "centre focus zoom selected face part");
       add("Fit model", () => stage.current?.view("fit"), "View", "F", "centre frame zoom all");
       add("Home view", () => stage.current?.view("iso"), "View", "0", "isometric");
@@ -2172,6 +2188,19 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
                   <dt>Triangles</dt>
                   <dd>{fmt(index.tess.tris)}</dd>
                 </dl>
+                {canMap && source && stage.current && (
+                  <SurfaceChecks
+                    key={"maps:" + sourceKey + ":" + index.hash}
+                    source={source}
+                    hash={index.hash}
+                    stage={stage.current}
+                    plate={!!index.plate}
+                    blocked={!!index.plate && (!!explode || !!hidden.size)}
+                    section={flags.section}
+                    requested={mapRequest}
+                    closeRequest={() => setMapRequest(undefined)}
+                  />
+                )}
                 {index.warn.map((w, i) => (
                   <p key={i} className="warning">
                     {w === "W_UNITS_ASSUMED"

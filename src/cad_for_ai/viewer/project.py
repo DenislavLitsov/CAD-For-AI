@@ -602,7 +602,7 @@ class Project:
 
     def inspect(self, kind: str, args: dict, *, connection: socket.socket | None = None):
         key, target = self.target(args)
-        if "file" in target and kind in ("measure", "section", "props"):
+        if "file" in target and kind in ("measure", "section", "props", "surface-map"):
             expected = args.get("expected")
             if not isinstance(expected, str) or not _HASH.fullmatch(expected):
                 raise ValueError("A displayed geometry hash is required.")

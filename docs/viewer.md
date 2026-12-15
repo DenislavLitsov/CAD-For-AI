@@ -465,6 +465,31 @@ use **Save PNG**. Review the image before sharing. A visible part can itself be 
 For an AI that needs dimensions, provide the workspace, version, pose and a measurement from
 the original geometry. A screenshot alone cannot establish scale or tolerance.
 
+### Inspect print maps
+
+In **Details → Print maps** choose **Wall thickness** or **Layer overhangs**, then **Calculate map**.
+You can also find either check in the command palette. Open a solid or a checked print plate.
+For a plate, show all parts and reset exploded spacing first. For a mechanical assembly, use
+**Prepare** to make an explicit layout. A section plane clips the illustration only.
+
+- **Wall thickness** samples inward rays on the original geometry. Enter the limit in mm and
+  choose 2,000, 10,000 or 30,000 samples. Red is below the limit, amber spans the next 25%
+  and teal marks thicker samples. Gaps between samples are unmeasured. Use **Centre thinnest
+  sample** to change the orbit pivot to the reported minimum. Appearance changes with zoom,
+  while the measured values remain fixed.
+- **Layer overhangs** uses the FDM layer check with a 0.4 or 0.6 mm nozzle and the corresponding
+  standard layer height. Set the angle from vertical. Red regions show the projected layer
+  additions beyond the allowed offset. Inspect all layers together or select one affected
+  layer. These layer numbers start at 1. The FDM verdict also considers issues beyond overhangs.
+- **Show through solid** reveals regions on the far side. Turn it off to use normal depth testing.
+  **Clear map** removes the overlay. **Cancel check** stops a pending request. Switching revisions
+  discards the old results so they cannot be applied to another model.
+
+For a saved model, **Copy check for AI** prepares instructions with the exact reference and
+settings. The agent can request [wall samples](domains/measurement-advanced.md#inspect-wall-samples)
+or [overhang triangles](domains/manufacturing-checks.md#map-the-overhangs) as a CSV. These files
+are opt-in. The viewer's analysis runs in temporary storage and does not change model history.
+
 ### Save and replay a view
 
 On a saved project model, choose the bookmark beneath the view cube or press **V**.
@@ -617,6 +642,7 @@ the feature. A model in the workspace uses its saved name and version instead.
 | --- | --- |
 | `GET hello`, `GET state` | Check protocol 1 and read model versions, session state, files, reports and selection revisions. |
 | `POST focus` | Record window focus without changing which project a following client uses. |
+| `POST surface-map` | Include the displayed source and `expected` hash. Set `mode="thickness"` with `limit_mm` and `samples` or `mode="overhang"` with `overhang_deg` and `nozzle_mm`. The response contains the same hash, method, accuracy, options, warnings and measured points or layer triangles. |
 | `GET views`, `GET views?id=ID` | List signed bookmarks and their availability or resolve one active view. The list includes `rev` for concurrent edits. |
 | `POST views` | Use `base_rev` and `action`. For `save` include `label`, `model`, `v`, `hash`, `camera`, `pose`, `flags`, `hidden` and `explode`. For `delete` include only the ID in addition to the revision and action. |
 | `POST printers` | Create a reviewed profile using `{"id":"bed_studio","bed_mm":[180,170,165],"nozzle_mm":0.6}` in a writable project. Use the returned `id` and `printer_hash` as `profile.printer` and `profile.printer_hash` in a slice. Stale profiles and name conflicts return 409. |
