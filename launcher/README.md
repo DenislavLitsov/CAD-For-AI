@@ -200,6 +200,13 @@ an installer, test a CAD kernel, authenticate the publisher or change an AI clie
 ### Check, install and switch
 
 Replace `0.1.1` with the exact version in the local wheel's metadata.
+
+On Windows, launcher 0.1.3 supports long filenames nested inside engine dependencies.
+Keep the kit and the installation on a local drive. Supply ordinary absolute paths
+such as `C:\CAD\offline`. The manager validates the installation directory before
+using [extended-length paths](https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation)
+internally. The saved executable path stays unchanged and setup leaves system settings
+alone. The launcher and the kit themselves still need to be accessible to Windows.
 For PowerShell, prefix each command below with `&`. Omit `--with-mcp` if
 you only need the viewer and command line.
 

@@ -7,6 +7,7 @@ import hashlib
 import importlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -24,7 +25,7 @@ launcher = importlib.import_module("cadforai_launcher")
 sys.path.pop(0)
 
 
-def wheel(folder: Path, version: str, *, name="cad_for_ai", requires="", valid=True) -> Path:
+def wheel(folder: Path, version: str, *, name="cad_for_ai", requires="", valid=True, nested="") -> Path:
     base = f"{name}-{version}"
     metadata = f"{base}.dist-info"
     files = {
@@ -32,6 +33,8 @@ def wheel(folder: Path, version: str, *, name="cad_for_ai", requires="", valid=T
         f"{metadata}/WHEEL": "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
         f"{name}/__init__.py": f"VERSION = {version!r}\n",
     }
+    if nested:
+        files[nested] = "test: int\n"
     if name == "cad_for_ai":
         files[f"{metadata}/entry_points.txt"] = "[console_scripts]\ncadforai = cad_for_ai:main\n"
         files[f"{name}/__init__.py"] += f"""
@@ -203,10 +206,10 @@ class ManagerTests(unittest.TestCase):
                 self.install(version)
         return self.cli("cleanup", "--dry-run")["candidates"][0]["approve_sha256"]
 
-    def repair_kit(self, version="3.0"):
+    def repair_kit(self, version="3.0", *, nested=""):
         folder = self.work / ("Repair wheels " + version)
         folder.mkdir()
-        wheel(folder, version)
+        wheel(folder, version, nested=nested)
         wheel(folder, "0.1.2", name="cadforai_launcher")
         digest = manager.create_lock(folder, version)["sha256"]
         return ["--version", version, "--wheelhouse", str(folder), "--lock-sha256", digest]
@@ -328,16 +331,35 @@ class ManagerTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "nt", "requires a Windows venv without lib64 symlinks")
     def test_real_offline_repair_saves_the_installed_copy(self):
-        args = self.repair_kit("1.0")
+        self.root = self.work / "Шарнір Δ"
+        self.engine = self.root / "engine"
+        self.pointer = self.engine / "current.json"
+        nested = "cad_for_ai/" + "deep-package-folder/" * 9 + "type_stub.pyi"
+        args = self.repair_kit("1.0", nested=nested)
+        self.addCleanup(shutil.rmtree, manager._filesystem_path(self.root), ignore_errors=True)
         self.cli("install", *args)
+        relative = Path("1.0/venv/Lib/site-packages") / nested
+        self.assertGreater(len(str(self.engine / relative)), 260)
+        long_file = manager._filesystem_path(self.engine) / relative
+        self.assertTrue(long_file.is_file())
+        self.assertFalse(self.cli("repair", *args, "--dry-run")["changed"])
         command = manager._command(self.engine, "1.0")
         command.write_bytes(b"damaged executable")
         review = self.cli("repair", *args, "--dry-run")
         applied = self.cli("repair", *args, "--approve", review["approve_sha256"])
         self.assertIsNone(applied["previous"])
         self.assertTrue(self.cli("check")["available"])
+        self.assertTrue(long_file.is_file())
         backup = self.engine / applied["backup"] / "original"
         self.assertEqual((backup / command.relative_to(self.engine / "1.0")).read_bytes(), b"damaged executable")
+
+    def test_internal_long_paths_never_accept_external_prefixes(self):
+        for path in (Path("relative"), self.work / ".." / "outside", Path("//server/share/offline")):
+            with self.assertRaises(ValueError):
+                manager._filesystem_path(path)
+        if os.name == "nt":
+            with self.assertRaises(ValueError):
+                manager._filesystem_path(Path("\\\\?\\" + str(self.work)))
 
     def test_cleanup_review_one_version_and_restore(self):
         token = self._installed()

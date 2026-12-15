@@ -49,6 +49,20 @@ def _local(path: Path) -> Path:
     return path
 
 
+def _filesystem_path(directory: Path) -> Path:
+    """Use extended Windows paths inside an already validated local installation.
+
+    Only the package installer and file traversal need this form. Keep public command
+    names and activation records in the same canonical spelling as earlier versions.
+    """
+    local = _local(directory)
+    if os.name == "nt":
+        if not re.fullmatch(r"[a-zA-Z]:", local.drive):
+            raise ValueError("Expected a local drive for the managed installation")
+        return Path("\\\\?\\" + str(local))
+    return local
+
+
 def _command(engine: Path, version: str) -> Path:
     return _local(engine / _version(version) / "venv" / BIN / ("cadforai" + EXE))
 
@@ -292,13 +306,25 @@ def _prepare(work: Path, env: Path, wheel: Path, with_mcp: bool) -> None:
     python = _local(env / BIN / ("python" + EXE))
     if not python.is_file() or not (env / "pyvenv.cfg").is_file():
         raise ValueError("Missing versioned Python environment")
-    pip = [str(python), "-I", "-m", "pip", "--isolated", "--disable-pip-version-check", "--no-input", "--no-cache-dir"]
+    pip = [
+        str(python),
+        "-I",
+        "-X",
+        "utf8",
+        "-m",
+        "pip",
+        "--isolated",
+        "--disable-pip-version-check",
+        "--no-input",
+        "--no-cache-dir",
+    ]
     _execute(
         work,
         [
             *pip,
             "install",
             "--require-virtualenv",
+            *(["--prefix", str(_filesystem_path(env))] if os.name == "nt" else []),
             "--no-index",
             "--only-binary=:all:",
             "--find-links",
@@ -451,7 +477,7 @@ def change(
         except BaseException:
             # Remove only a directory this attempt created. Never remove an active or existing environment.
             if created and _local(target) == target and _read(engine).get("version") != version:
-                shutil.rmtree(target)
+                shutil.rmtree(_filesystem_path(target))
             raise
 
 

@@ -31,7 +31,8 @@ def _checked(path: Path) -> os.stat_result:
 
 def _snapshot(folder: Path) -> dict:
     """Bind the receipt to this directory and the complete venv, including empty directories."""
-    root = _checked(manager._local(folder))
+    folder = manager._filesystem_path(folder)
+    root = _checked(folder)
     digest = hashlib.sha256()
     size = files = 0
 
