@@ -45,8 +45,13 @@ distance (`axis: x|y`) angle radius diameter length on. Drawn coordinates are th
 - `dof` = unknowns - rank(J); `free` names moving entities or points. Contradictions raise `E_SKETCH_CONFLICT`
   naming the set (largest residuals first in `candidates`); `require=well` raises `E_SKETCH_UNDER`; `sketch.info`
   says `inconsistent` instead.
-- Profiles: ends within 1e-6 mm join; crossing outlines are filled even-odd (what `mesh.extrude` fills); repeated
-  entities count once; both give `SKETCH_SELF_INTERSECTION`. Three entities ending at one point give `SKETCH_BRANCH`.
+- `sketch.info` joins open ends within 1e-6 mm. When straight segments already form exact closed chains,
+  distinct crossings can lie closer than this distance. Crossings use the even-odd fill of `mesh.extrude`.
+  Each boundary crossing switches between material and empty space.
+- Crossings, touches and overlaps give `SKETCH_SELF_INTERSECTION`. Repeated segments count once in a sketch
+  and can cancel in a mesh extrusion. If an odd number of edges meet, the fill can be ambiguous. The sketch
+  then counts every bounded face of the affected component. Three entities ending at one point give
+  `SKETCH_BRANCH`. Trim overlaps and split crossing outlines into simple loops before `part.extrude`.
 - Edge keys (rect `n e s w ne nw se sw`, slot `s0 a0 s1 a1`, circle `c`) are kept by offsets, fillets and booleans,
   and name the sides of extrusions (`part.extrude`, `mesh.extrude`: `plate.side[n]`, a corner `plate.side[ne]`) and
   the faces of revolutions (`face[c]`); an entity without a key is named by its id (`side[e0]`).

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import math
 
+import pytest
 from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
@@ -105,6 +106,36 @@ def test_steiner_offset(w: float, h: float, k: float, d: float) -> None:
     assert sum(r.area() for r in out) == approx(a + p * d + math.pi * d * d, rel=1e-9)
 
 
+@pytest.mark.parametrize(
+    "gap",
+    [0.5 * JOIN_MM, math.nextafter(JOIN_MM, 0), JOIN_MM, math.nextafter(JOIN_MM, math.inf), 1.5 * JOIN_MM, 2 * JOIN_MM],
+)
+def test_nearly_retraced_edges_keep_distinct_crossings(gap: float) -> None:
+    """The sketch must retain the kernel's even-odd area on both sides of the endpoint tolerance,
+    including after reversal, breaking it into unordered lines, scaling and rigid motion."""
+    import numpy as np
+
+    from cad_for_ai.kernel import guards
+
+    pts = [[0, 0], [20, 0], [0, 20], [10, -5], [-10, 10], [15, gap]]
+    ref = guards.section([np.asarray(pts, dtype=float)], fill="even_odd").area()
+    lines = [{"type": "line", "p0": pts[i], "p1": pts[i - 1]} for i in (0, 2, 4, 1, 3, 5)]
+    for outline in (
+        [{"type": "polyline", "pts": pts, "closed": True}],
+        [{"type": "polyline", "pts": pts[::-1], "closed": True}],
+        lines,
+    ):
+        entities = normalise_entities(outline)
+        for scale, moved in (
+            (1, entities),
+            (0.2, transform_entities(entities, scale=0.2, angle_deg=17, offset=(20, -14))),
+            (10, transform_entities(entities, scale=10, angle_deg=-87, offset=(20, -14))),
+        ):
+            s = summarise(moved)
+            assert s.graph.even_odd and len(s.graph.crossings) == 5
+            assert s.area_mm2 == approx(ref * scale**2, rel=1e-10)
+
+
 def _overlapping_sides(pts: list[tuple[float, float]]) -> bool:
     """Two sides of the closed polygon on one line and overlapping (a doubled side: the even-odd fill cancels it,
     sketch profiles keep it once)."""
@@ -113,9 +144,9 @@ def _overlapping_sides(pts: list[tuple[float, float]]) -> bool:
         for c, d in sides[i + 1 :]:
             ux, uy = b[0] - a[0], b[1] - a[1]
             ln = math.hypot(ux, uy)
-            if all(abs((p[0] - a[0]) * uy - (p[1] - a[1]) * ux) / ln < 1e-6 for p in (c, d)):
+            if all(abs((p[0] - a[0]) * uy - (p[1] - a[1]) * ux) / ln <= JOIN_MM for p in (c, d)):
                 t = sorted(((p[0] - a[0]) * ux + (p[1] - a[1]) * uy) / ln for p in (c, d))
-                if min(ln, t[1]) - max(0.0, t[0]) > 1e-6:
+                if min(ln, t[1]) - max(0.0, t[0]) > JOIN_MM:
                     return True
     return False
 

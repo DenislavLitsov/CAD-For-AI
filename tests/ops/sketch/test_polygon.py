@@ -32,6 +32,17 @@ def test_bowtie() -> None:
     assert f.code == "SKETCH_SELF_INTERSECTION" and f.at == approx((5.0, 5.0, 0.0))
 
 
+def test_retraced_side_reports_ambiguous_fill() -> None:
+    """Exact retracing leaves a branch when duplicate segments count once. Expose that distinction
+    on creation and inspection so callers can resolve the geometry before extruding."""
+    pts = [[0, 0], [20, 0], [0, 20], [10, -5], [-10, 10], [15, 0]]
+    polygon = call("sketch.polygon", points_mm=pts)
+    for result in (polygon, call("sketch.info", sketch=polygon.models["out"])):
+        assert result.data["area_mm2"] == approx(178 + 1 / 3)
+        warnings = [f for f in result.findings if f.code == "SKETCH_SELF_INTERSECTION"]
+        assert warnings and all("Ambiguous fill" in f.hint for f in warnings)
+
+
 def test_open_polyline() -> None:
     """closed=false keeps an open chain: area 0, length 10 + 10 = 20; a repeated point is E_PARAM_RANGE."""
     res = call("sketch.polygon", points_mm=[[0, 0], [10, 0], [10, 10]], closed=False)

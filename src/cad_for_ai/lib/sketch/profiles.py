@@ -2,8 +2,8 @@
 exact areas, and the 2D region operations of the sketch and draw ops: offsets, fillets, booleans and hatching, plus
 the analysis behind sketch.info (open ends, branch points, self-intersections, narrowest wall or gap).
 
-Loops: a single simple closed polyline already defines its vertices exactly. Otherwise entity end points closer
-than JOIN_MM are one vertex. Pieces are noded first: a piece lying on top of
+Loops: when line segments already form exact closed chains, only roundoff is allowed when joining their
+crossings. Otherwise entity end points within JOIN_MM are one vertex. Pieces are noded first: a piece lying on top of
 another is kept once (duplicated DXF entities), and pieces are split where they cross, touch or overlap (those
 points are reported as self-intersections). The half-edges leaving each vertex are sorted by tangent angle (then
 curvature), and each face of the planar graph is traced by turning to the next edge clockwise from the twin, which
@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import itertools
 import math
+from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -156,6 +157,15 @@ class Graph:
     crossings: list[tuple[float, float]] = field(default_factory=list)
     even_odd: bool = True
 
+    @property
+    def crossing_hint(self) -> str:
+        if not self.even_odd:
+            return (
+                "Ambiguous fill. Branched faces are filled and repeated edges count once. "
+                "Trim overlaps or split branches before extruding."
+            )
+        return "Split crossings into simple loops before part.extrude. Repeated edges may change the extruded area."
+
 
 class _Vertices:
     def __init__(self, tol: float) -> None:
@@ -198,12 +208,12 @@ def dedupe(prims: Iterable[Prim]) -> list[Prim]:
 
 
 def _dedupe_masked(
-    prims: Sequence[Prim], masks: Sequence[int] | None, xor: bool = False
+    prims: Sequence[Prim], masks: Sequence[int] | None, xor: bool = False, *, tol: float = JOIN_MM
 ) -> tuple[list[Prim], list[int]]:
     """dedupe() that also merges the operand masks of the repeats: OR (a repeated profile piece counts once), or XOR
     for booleans, whose operands are region sets each bounded once (a piece of both operands gets both bits; the
     edge two regions of one operand share cancels, as it bounds neither)."""
-    verts = _Vertices(JOIN_MM)
+    verts = _Vertices(tol)
     groups: dict[tuple[Any, ...], list[int]] = {}
     out: list[Prim] = []
     out_masks: list[int] = []
@@ -252,12 +262,12 @@ def _cocircular(p: Prim, q: Prim) -> bool:
     return p.is_arc and q.is_arc and math.dist(p.c, q.c) <= JOIN_MM and abs(p.r - q.r) <= JOIN_MM
 
 
-def _collinear(p: Prim, q: Prim) -> bool:
+def _collinear(p: Prim, q: Prim, tol: float) -> bool:
     if p.kind != "line" or q.kind != "line":
         return False
     d = (p.b[0] - p.a[0], p.b[1] - p.a[1])
     ln = math.hypot(*d)
-    return all(abs((e[0] - p.a[0]) * d[1] - (e[1] - p.a[1]) * d[0]) / ln <= JOIN_MM for e in (q.a, q.b))
+    return all(abs((e[0] - p.a[0]) * d[1] - (e[1] - p.a[1]) * d[0]) / ln <= tol for e in (q.a, q.b))
 
 
 def _arc_span(p: Prim) -> tuple[float, float]:
@@ -268,11 +278,11 @@ def _arc_span(p: Prim) -> tuple[float, float]:
     return start, abs(p.sweep)
 
 
-def _overlap_mid(p: Prim, q: Prim) -> tuple[float, float] | None:
+def _overlap_mid(p: Prim, q: Prim, tol: float) -> tuple[float, float] | None:
     """The middle of the longest stretch where two collinear lines or two co-circular arcs overlap (None when they
     only touch)."""
     if p.kind == "line":
-        return _collinear_overlap(p, q, JOIN_MM)
+        return _collinear_overlap(p, q, tol)
     s1, w1 = _arc_span(p)
     s2, w2 = _arc_span(q)
     d = (s2 - s1) % TWO_PI
@@ -287,46 +297,48 @@ def _overlap_mid(p: Prim, q: Prim) -> tuple[float, float] | None:
     return (p.c[0] + p.r * math.cos(ang), p.c[1] + p.r * math.sin(ang))
 
 
-def _meet(p: Prim, q: Prim) -> tuple[list[tuple[float, float]], list[tuple[float, float]], list[tuple[float, float]]]:
+def _meet(
+    p: Prim, q: Prim, tol: float
+) -> tuple[list[tuple[float, float]], list[tuple[float, float]], list[tuple[float, float]]]:
     """(cut points inside p, cut points inside q, reported points) where p and q cross, touch or overlap other than
     at an end they share: crossings and tangent touches, an end of one lying on the other (T-junctions, overlap
     ends). Overlaps are reported once, at their middle."""
     ep, eq = _ends_of(p), _ends_of(q)
-    shared = [e for e in ep if any(math.dist(e, f) <= JOIN_MM for f in eq)]
+    shared = [e for e in ep if any(math.dist(e, f) <= tol for f in eq)]
     straight = p.kind == "line" and q.kind == "line"
-    overlap = _collinear(p, q) if straight else _cocircular(p, q)
+    overlap = _collinear(p, q, tol) if straight else _cocircular(p, q)
     if straight and shared and not overlap:
         return [], [], []  # two lines meet at most once: at the end they share
-    pts = [e for e in eq if p.distance(e) <= JOIN_MM] + [e for e in ep if q.distance(e) <= JOIN_MM]
-    # ends first: a crossing found within JOIN_MM of an end is that end. Two lines meet at most once, so an end of
+    pts = [e for e in eq if p.distance(e) <= tol] + [e for e in ep if q.distance(e) <= tol]
+    # Ends first: a crossing within tolerance of an end is that end. Two lines meet at most once, so an end of
     # one lying on the other is their meeting: the crossing computed from the unsnapped end lies beside it (an end
     # 6e-8 off a side crossed it 1.0e-6 further on, and the two cuts made a doubled sliver piece, kept once, whose
     # odd-degree ends made the whole drawing's parity ambiguous)
     if not overlap and not (straight and pts):
         scale = 1.0 + max(abs(v) for v in (*p.a, *p.b, *q.a, *q.b))
-        pts.extend(intersect(p, q, tol=1e-9 * scale))
+        pts.extend(intersect(p, q, tol=min(tol, 1e-9 * scale) if straight else 1e-9 * scale))
     cut_p: list[tuple[float, float]] = []
     cut_q: list[tuple[float, float]] = []
     report: list[tuple[float, float]] = []
     seen: list[tuple[float, float]] = []
     for x in pts:
-        if any(math.dist(x, s) <= JOIN_MM for s in (*shared, *seen)):
+        if any(math.dist(x, s) <= tol for s in (*shared, *seen)):
             continue
         seen.append(x)
-        if not any(math.dist(x, e) <= JOIN_MM for e in ep):
+        if not any(math.dist(x, e) <= tol for e in ep):
             cut_p.append(x)
-        if not any(math.dist(x, e) <= JOIN_MM for e in eq):
+        if not any(math.dist(x, e) <= tol for e in eq):
             cut_q.append(x)
         if not overlap:
             report.append(x)
     if overlap:
-        mid = _overlap_mid(p, q)
+        mid = _overlap_mid(p, q, tol)
         if mid is not None:
             report.append(mid)
     return cut_p, cut_q, report
 
 
-def _split(p: Prim, cuts: Sequence[tuple[float, float]]) -> list[Prim]:
+def _split(p: Prim, cuts: Sequence[tuple[float, float]], tol: float) -> list[Prim]:
     """p split at the cut points (which lie on it, away from its ends); the pieces share the cut points exactly. A
     full circle with one cut is also cut opposite it, so that it joins the graph at the cut."""
     if p.closed:
@@ -349,7 +361,7 @@ def _split(p: Prim, cuts: Sequence[tuple[float, float]]) -> list[Prim]:
     ts = sorted((p.param_of(x), x) for x in cuts)
     pts = [(0.0, p.a)]
     for t, x in ts:
-        if 0.0 < t < 1.0 and math.dist(x, pts[-1][1]) > JOIN_MM:
+        if 0.0 < t < 1.0 and math.dist(x, pts[-1][1]) > tol:
             pts.append((t, x))
     pts.append((1.0, p.b))
     out = []
@@ -379,17 +391,38 @@ def _simple_ring(prims: Sequence[Prim]) -> bool:
     return bool(Polygon([p.a for p in prims]).is_valid)
 
 
+def _node_profile(
+    prims: Sequence[Prim], join: float
+) -> tuple[list[Prim], list[Prim], list[tuple[float, float]], float]:
+    """Keep distinct crossings of closed line chains even when they lie within the end-joining tolerance.
+
+    Two close cuts merged on a third side can turn two different segments into one apparent duplicate.
+    Dropping it then creates odd-degree vertices, changing the fill of whole faces. Exact chains need no
+    gap repair, so use a roundoff allowance throughout noding, deduplication and face traversal. Retain
+    the usual tolerance for open ends, odd-degree branches, open arcs and repeated DXF entities. A full
+    circle has no ends to join and may be present alongside the straight outlines.
+    """
+    base = dedupe(prims)
+    if len(base) == len(prims) and all(p.kind == "line" or p.closed for p in prims):
+        ends = Counter(point for p in prims for point in _ends_of(p))
+        if ends and all(n % 2 == 0 for n in ends.values()):
+            scale = max(abs(v) for point in ends for v in point)
+            join = min(join, max(1e-12, 32 * math.ulp(scale)))
+    pieces, _masks, found = _node_masked(prims, None, tol=join)
+    return base, pieces, found, join
+
+
 def node(prims: Sequence[Prim]) -> tuple[list[Prim], list[tuple[float, float]]]:
     """(the pieces split wherever they cross, touch or overlap one another, with repeats removed; the points where
     that happens, overlaps once at their middle). Pieces that meet only at shared ends are returned unchanged."""
     if _simple_ring(prims):
         return list(prims), []
-    pieces, _masks, found = _node_masked(prims, None)
+    _base, pieces, found, _tol = _node_profile(prims, JOIN_MM)
     return pieces, found
 
 
 def _node_masked(
-    prims: Sequence[Prim], masks: Sequence[int] | None, xor: bool = False
+    prims: Sequence[Prim], masks: Sequence[int] | None, xor: bool = False, *, tol: float = JOIN_MM
 ) -> tuple[list[Prim], list[int], list[tuple[float, float]]]:
     """node() carrying an operand mask per piece (split pieces keep it; repeats merge it, see _dedupe_masked)."""
     keep = [i for i, p in enumerate(prims) if p.length() > 1e-12]  # repeats too: they are reported as overlaps
@@ -397,25 +430,25 @@ def _node_masked(
     marks = [1 if masks is None else masks[i] for i in keep]
     cuts: list[list[tuple[float, float]]] = [[] for _ in pieces]
     found: list[tuple[float, float]] = []
-    for i, j in _candidate_pairs(pieces, JOIN_MM):
-        cp, cq, rep = _meet(pieces[i], pieces[j])
+    for i, j in _candidate_pairs(pieces, tol):
+        cp, cq, rep = _meet(pieces[i], pieces[j], tol)
         cuts[i].extend(cp)
         cuts[j].extend(cq)
         found.extend(rep)
     out: list[Prim] = []
     out_marks: list[int] = []
     for p, m, xs in zip(pieces, marks, cuts, strict=True):
-        parts = _split(p, xs) if xs else [p]
+        parts = _split(p, xs, tol) if xs else [p]
         out.extend(parts)
         out_marks.extend([m] * len(parts))
-    pieces, marks = _dedupe_masked(out, out_marks, xor)
-    return pieces, marks, _unique(found)
+    pieces, marks = _dedupe_masked(out, out_marks, xor, tol=tol)
+    return pieces, marks, _unique(found, tol)
 
 
-def _unique(points: Sequence[tuple[float, float]]) -> list[tuple[float, float]]:
+def _unique(points: Sequence[tuple[float, float]], tol: float) -> list[tuple[float, float]]:
     out: list[tuple[float, float]] = []
     for x in points:
-        if not any(math.dist(x, y) <= JOIN_MM for y in out):
+        if not any(math.dist(x, y) <= tol for y in out):
             out.append((float(x[0]), float(x[1])))
     return out
 
@@ -700,8 +733,7 @@ def build_graph(prims: Sequence[Prim], tol: float = JOIN_MM) -> Graph:
     if _simple_ring(prims):
         outer = list(prims) if loop_area(prims) > 0 else reverse_loop(prims)
         return Graph(loops=[outer], open_ends=[], branch_points=[], dangling=[], regions=[Region(outer, [])])
-    pieces, _masks, crossings = _node_masked(prims, None)
-    base = dedupe(prims)
+    base, pieces, crossings, tol = _node_profile(prims, tol)
     faces = _Faces(pieces, tol)
     ends: dict[int, int] = {}
     for p in base:
@@ -1272,9 +1304,10 @@ def hatch_segments(
 
 
 def self_intersections(prims: Sequence[Prim]) -> list[tuple[float, float]]:
-    """Points where two pieces cross or touch other than at an end point they share (ends within JOIN_MM are one
-    vertex, as in the loops; spline pieces meeting at a sharp corner touch there); collinear or co-circular
-    overlaps, repeated pieces included, count once (at the overlap's middle)."""
+    """Crossings and touches away from shared ends, using the same join rules as build_graph.
+
+    Collinear or co-circular overlaps, repeated pieces included, count once at the overlap's middle.
+    """
     return node(prims)[1]
 
 

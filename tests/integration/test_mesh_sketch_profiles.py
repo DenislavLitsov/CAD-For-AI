@@ -32,6 +32,19 @@ def test_extrude_a_clockwise_polygon(ws: object) -> None:
     assert call("mesh.extrude", profile=sk, height_mm=5).data["volume_mm3"] == approx(500.0)
 
 
+def test_extrude_nearly_retraced_polygon(ws: object) -> None:
+    """Close but distinct edges must give the same filled area in sketch inspection and mesh extrusion."""
+    pts = [[0, 0], [20, 0], [0, 20], [10, -5], [-10, 10], [15, 1.5e-6]]
+    for outline in (pts, pts[::-1]):
+        polygon = call("sketch.polygon", points_mm=outline)
+        sketch = polygon.models["out"]
+        info = call("sketch.info", sketch=sketch)
+        volume = call("mesh.extrude", profile=sketch, height_mm=10).data["volume_mm3"]
+        assert volume == approx(1666.666705444441, rel=1e-9)
+        assert polygon.data["area_mm2"] == approx(volume / 10, rel=1e-9)
+        assert info.data["area_mm2"] == approx(volume / 10, rel=1e-9)
+
+
 def test_revolve_an_offset_circle_into_a_torus(ws: object) -> None:
     """sketch.circle r 2 at (10, 0) on plane xz revolved 360 deg in 128 segments: about 2 pi^2 R r^2 = 789.57 (Pappus),
     within 1 % (both the circle and the turn are polygons)."""

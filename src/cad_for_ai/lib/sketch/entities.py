@@ -843,7 +843,7 @@ def sketch_findings(summary: Any, plane_point: Any) -> list[Any]:
             "SKETCH_SELF_INTERSECTION",
             "warn",
             at=tuple(float(v) for v in plane_point(x)),  # type: ignore[arg-type]
-            hint="entities cross, touch or overlap here (area is even-odd): trim them to shared ends",
+            hint=summary.graph.crossing_hint,
         )
         for x in summary.graph.crossings
     ]

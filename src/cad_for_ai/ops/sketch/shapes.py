@@ -154,7 +154,9 @@ def polygon(ctx: Ctx, points_mm: list[Point2], closed: bool = True, plane: Plane
         plane: xy, yz, xz, plane:z=5 or <model>::plane(<face>) (origin: face centroid).
 
     Notes:
-        A self-intersecting outline reports its crossings and the even-odd area (what mesh.extrude fills).
+        Distinct crossings use the even-odd fill of mesh.extrude, even closer than the 1e-6 mm endpoint tolerance.
+        Retraced edges count once and can make the fill ambiguous. Check SKETCH_SELF_INTERSECTION and split
+        crossing outlines into simple loops before part.extrude.
     """
     pts = [(float(p[0]), float(p[1])) for p in points_mm]
     need = 3 if closed else 2
@@ -187,7 +189,7 @@ def polygon(ctx: Ctx, points_mm: list[Point2], closed: bool = True, plane: Plane
             "SKETCH_SELF_INTERSECTION",
             "warn",
             at=tuple(float(v) for v in sketch.to_model(x)),  # type: ignore[arg-type]
-            hint="the outline crosses or touches itself here (area is even-odd): reorder the points",
+            hint=s.graph.crossing_hint,
         )
         for x in crossings
     ]

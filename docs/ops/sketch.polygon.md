@@ -27,7 +27,9 @@ Output model kind is `sketch`.
 
 ## Interpretation
 
-A self-intersecting outline reports its crossings and the even-odd area (what mesh.extrude fills).
+Distinct crossings use the even-odd fill of mesh.extrude, even closer than the 1e-6 mm endpoint tolerance.
+Retraced edges count once and can make the fill ambiguous. Check SKETCH_SELF_INTERSECTION and split
+crossing outlines into simple loops before part.extrude.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`, `SKETCH_SELF_INTERSECTION`.
 

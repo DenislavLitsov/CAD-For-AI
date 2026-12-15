@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import math
 
-from cad_for_ai.lib.sketch.entities import Prim, entity_prims, normalise_entities
+from cad_for_ai.lib.sketch.entities import JOIN_MM, Prim, entity_prims, normalise_entities
 from cad_for_ai.lib.sketch.profiles import (
     boolean_regions,
     build_graph,
@@ -57,6 +57,34 @@ def test_even_odd_nesting() -> None:
     assert sum(p.green() for p in big.outer) > 0 and sum(p.green() for p in big.holes[0]) < 0
     s = summarise(ents)
     assert (s.profiles, s.holes, s.loops) == (2, 1, 3)
+
+
+def test_close_crossings_in_a_profile_with_a_hole() -> None:
+    """The last edge nearly retraces the first. Two intersecting edges each cut them twice, and
+    merging either pair of crossings can fill a whole 11 2/3 mm² face. A 25 mm² triangle sharing one
+    corner keeps even degree there, and an independent circular hole removes pi r²."""
+    pts = [[0, 0], [20, 0], [0, 20], [10, -5], [-10, 10], [15, 1.5 * JOIN_MM]]
+    ents = normalise_entities(
+        [
+            {"type": "polyline", "pts": pts, "closed": True},
+            {"type": "polyline", "pts": [[0, 20], [-5, 25], [5, 25]], "closed": True},
+            {"type": "circle", "c": [10, 5], "r": 0.4},
+        ]
+    )
+    s = summarise(ents)
+    assert s.graph.even_odd and s.holes == 1
+    assert len(s.graph.crossings) == 5
+    assert self_intersections([p for e in ents for p in entity_prims(e)]) == s.graph.crossings
+    assert s.area_mm2 == approx(166.6666705444441 + 25 - math.pi * 0.4**2, abs=1e-9)
+
+
+def test_repeated_outlines_with_import_noise_still_count_once() -> None:
+    """Duplicated DXF linework within the endpoint tolerance remains one square."""
+    gap = 0.1 * JOIN_MM
+    ents = normalise_entities([*_square(10), *_square(10, cx=gap, cy=gap, ccw=False)])
+    s = summarise(ents)
+    assert s.profiles == 1
+    assert s.area_mm2 == approx(100.0)
 
 
 def test_offset_exact_and_fallback() -> None:
