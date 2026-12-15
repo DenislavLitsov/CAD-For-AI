@@ -1,14 +1,14 @@
 /** Verified, user-initiated engine upgrades. No shell, index, inherited pip settings or automatic downloads. */
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import {
   createReadStream,
-  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   statfsSync,
   writeFileSync,
@@ -129,18 +129,79 @@ export function paths(data: string) {
 }
 
 type Receipt = { command: string; manager: string; wheel: string };
+type Swap = {
+  backup?: string;
+  original?: Receipt;
+  selection?: Buffer;
+  committed?: Buffer;
+  created?: bigint;
+};
+
+function present(path: string) {
+  return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+}
+
 async function validateLauncher(data: string): Promise<Receipt> {
   const files = paths(data);
   try {
-    if (local(files.receipt).size > 1024) throw Error();
+    local(files.launcher, true);
+    local(files.venv, true);
+    const receipt = local(files.receipt);
+    if (receipt.size > 1024 || receipt.nlink !== 1) throw Error();
     const record = JSON.parse(readFileSync(files.receipt, "utf8"));
+    if (typeof record?.wheel !== "string" || !digest.test(record.wheel)) throw Error();
     for (const key of ["command", "manager"] as const) {
-      local(files[key]);
+      if (local(files[key]).nlink !== 1 || typeof record[key] !== "string" || !digest.test(record[key])) throw Error();
       if ((await hash(files[key])) !== record[key]) throw Error();
     }
     return record;
   } catch {
     throw new EngineError("E_SETUP_LAUNCHER");
+  }
+}
+
+export async function launcherReview(data: string, kit: Kit) {
+  if (!present(paths(data).launcher)) return;
+  const record = await validateLauncher(data);
+  const wheel = kit.wheels.find((item) => item.file === kit.launcher)!;
+  if (record.wheel !== wheel.sha256) return { from: record.wheel, to: wheel.sha256 };
+}
+
+function selection(path: string) {
+  if (!present(path)) return;
+  if (local(path).size > 65536) throw new EngineError("E_SETUP_LAUNCHER");
+  return readFileSync(path);
+}
+
+async function restoreLauncher(data: string, swap: Swap, requested: string) {
+  const files = paths(data);
+  try {
+    // Both directories stay outside the disposable work folder, even if Windows blocks a rename.
+    if (present(files.launcher)) {
+      local(files.launcher, true);
+      if (lstatSync(files.launcher, { bigint: true }).ino !== swap.created) throw Error();
+      renameSync(files.launcher, join(files.root, "launcher-failed-" + randomUUID()));
+    }
+    local(swap.backup!, true);
+    renameSync(swap.backup!, files.launcher);
+    if (JSON.stringify(await validateLauncher(data)) !== JSON.stringify(swap.original)) throw Error();
+    const path = join(files.root, "engine", "current.json");
+    const now = selection(path);
+    if (now && !now.equals(swap.selection ?? Buffer.alloc(0))) {
+      // The manager can commit before the final pairing write fails. Never undo an unrelated switch.
+      const state = JSON.parse(now.toString("utf8"));
+      const previous = swap.selection ? JSON.parse(swap.selection.toString("utf8")).version : null;
+      if (!swap.committed?.equals(now) || state.version !== requested || state.previous !== previous) throw Error();
+      if (swap.selection) {
+        const temp = join(files.root, "selection-" + randomUUID() + ".tmp");
+        writeFileSync(temp, swap.selection, { flag: "wx", mode: 0o600 });
+        renameSync(temp, path);
+      } else {
+        renameSync(path, join(files.root, "selection-failed-" + randomUUID() + ".json"));
+      }
+    } else if (!now && swap.selection) throw Error();
+  } catch {
+    throw new EngineError("E_SETUP_LAUNCHER_RECOVERY");
   }
 }
 
@@ -173,7 +234,8 @@ async function run(command: string, args: string[], work: string, timeout = 1200
   return stdout;
 }
 
-async function bootstrap(data: string, python: string, kit: Kit, work: string, folder: string, progress: Progress) {
+async function bootstrap(data: string, install: Installation, kit: Kit, work: string, progress: Progress, swap: Swap) {
+  const { python, folder, upgradeFrom } = install;
   const files = paths(data);
   const wheel = kit.wheels.find((w) => w.file === kit.launcher)!;
   // Validate all input bytes before ever running a package. The manager rechecks its private copies too.
@@ -191,11 +253,12 @@ async function bootstrap(data: string, python: string, kit: Kit, work: string, f
   } catch (error) {
     throw error instanceof EngineError ? error : new EngineError("E_SETUP_MANIFEST");
   }
-  if (existsSync(files.launcher)) {
+  if (present(files.launcher)) {
     const record = await validateLauncher(data);
-    if (record.wheel !== wheel.sha256) throw new EngineError("E_SETUP_LAUNCHER");
-    return record;
-  }
+    if (record.wheel === wheel.sha256) return record;
+    if (!upgradeFrom || upgradeFrom !== record.wheel) throw new EngineError("E_SETUP_LAUNCHER_REVIEW");
+    swap.original = record;
+  } else if (upgradeFrom) throw new EngineError("E_SETUP_LAUNCHER_REVIEW");
   progress("Checking Python " + kit.python);
   if (
     !isAbsolute(python) ||
@@ -222,7 +285,17 @@ async function bootstrap(data: string, python: string, kit: Kit, work: string, f
   const copy = join(work, wheel.file);
   await copyFile(join(folder, wheel.file), copy);
   if ((await hash(copy)) !== wheel.sha256) throw new EngineError("E_SETUP_MANIFEST");
+  if (swap.original) {
+    if (JSON.stringify(await validateLauncher(data)) !== JSON.stringify(swap.original))
+      throw new EngineError("E_SETUP_LAUNCHER_REVIEW");
+    swap.selection = selection(join(files.root, "engine", "current.json"));
+    const backup = join(files.root, "launcher-backup-" + randomUUID());
+    // Virtual environments contain absolute paths. Create the replacement at the stable path.
+    renameSync(files.launcher, backup);
+    swap.backup = backup;
+  }
   mkdirSync(files.launcher, { mode: 0o700 });
+  swap.created = lstatSync(files.launcher, { bigint: true }).ino;
   try {
     await run(python, ["-I", "-m", "venv", "--copies", files.venv], work, 180000);
     await run(
@@ -243,33 +316,57 @@ async function bootstrap(data: string, python: string, kit: Kit, work: string, f
       ],
       work,
     );
-    const receipt = { wheel: wheel.sha256, command: await hash(files.command), manager: await hash(files.manager) };
-    writeFileSync(files.receipt, JSON.stringify(receipt), { flag: "wx", mode: 0o600 });
-    return receipt;
+    const receipt = {
+      wheel: wheel.sha256,
+      command: await hash(files.command),
+      manager: await hash(files.manager),
+    };
+    writeFileSync(files.receipt, JSON.stringify(receipt), {
+      flag: "wx",
+      mode: 0o600,
+    });
+    return await validateLauncher(data);
   } catch {
     // Only the fresh launcher directory from this attempt may be removed.
-    local(files.launcher, true);
-    rmSync(files.launcher, { recursive: true, force: true, maxRetries: 4 });
+    if (!swap.backup) {
+      local(files.launcher, true);
+      if (lstatSync(files.launcher, { bigint: true }).ino === swap.created)
+        rmSync(files.launcher, { recursive: true, force: true, maxRetries: 4 });
+    }
     throw new EngineError("E_SETUP_LAUNCHER");
   }
 }
 
-export type Installation = { folder: string; checksum: string; python: string };
+export type Installation = {
+  folder: string;
+  checksum: string;
+  python: string;
+  upgradeFrom?: string;
+};
 export async function changeEngine(data: string, install: Installation | null, progress: Progress = () => {}) {
   const files = paths(data);
   const kit = install ? readKit(install.folder, install.checksum) : undefined;
   mkdirSync(files.root, { recursive: true, mode: 0o700 });
   local(files.root, true);
   const work = mkdtempSync(join(files.root, ".setup-"));
+  const swap: Swap = {};
+  const lock = join(files.root, ".setup.lock");
+  let locked = false;
   try {
+    try {
+      writeFileSync(lock, "", { flag: "wx", mode: 0o600 });
+      locked = true;
+    } catch {
+      throw new EngineError("E_SETUP_BUSY");
+    }
     const receipt =
-      kit && install
-        ? await bootstrap(data, install.python, kit, work, install.folder, progress)
-        : await validateLauncher(data);
+      kit && install ? await bootstrap(data, install, kit, work, progress, swap) : await validateLauncher(data);
     const root = ["--desktop-root", files.root];
     let args = ["rollback", ...root];
     if (kit && install) {
       const state = JSON.parse(await run(files.manager, ["status", ...root], work));
+      if (state?.ok !== true || (swap.backup && state.launcher_wheel_sha256 !== receipt.wheel))
+        throw new EngineError("E_SETUP_LAUNCHER");
       if (state.version === kit.version) args = ["check", ...root];
       else if (state.previous !== kit.version)
         args = [
@@ -293,11 +390,26 @@ export async function changeEngine(data: string, install: Installation | null, p
       (kit && kit.version !== result.version)
     )
       throw Error();
+    if (swap.backup) swap.committed = selection(join(files.root, "engine", "current.json"));
+    if (JSON.stringify(await validateLauncher(data)) !== JSON.stringify(receipt))
+      throw new EngineError("E_SETUP_LAUNCHER");
     const engine = remember(data, files.command, result.version, receipt.command);
-    return { ok: true, engine, action: result.action };
+    return {
+      ok: true,
+      engine,
+      action: result.action,
+      ...(swap.backup && { launcherBackup: basename(swap.backup) }),
+    };
   } catch (error) {
+    if (swap.backup) await restoreLauncher(data, swap, kit!.version);
     throw error instanceof EngineError ? error : new EngineError(install ? "E_SETUP_INSTALL" : "E_SETUP_ROLLBACK");
   } finally {
-    rmSync(work, { recursive: true, force: true, maxRetries: 6, retryDelay: 200 });
+    if (locked) rmSync(lock, { force: true });
+    rmSync(work, {
+      recursive: true,
+      force: true,
+      maxRetries: 6,
+      retryDelay: 200,
+    });
   }
 }

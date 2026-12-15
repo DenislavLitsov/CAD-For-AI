@@ -12,6 +12,13 @@ MISSING = "The CAD engine is not set up: open the CAD_For_AI app."
 BLOCKED = "Smart App Control is on. It blocks parts of the CAD engine, so the engine cannot start on this PC."
 INVALID = "The CAD engine configuration is invalid. Open the CAD_For_AI app and repair the installation."
 MAX_RECORD_BYTES = 64 * 1024
+VIEWER_PROTOCOL = 1
+
+
+def compatible(record: dict) -> bool:
+    """Earlier selection records predate the protocol field. Explicit mismatches always fail."""
+    protocol = record.get("viewer_protocol", VIEWER_PROTOCOL)
+    return type(protocol) is int and protocol == VIEWER_PROTOCOL
 
 
 def file_hash(path: Path) -> str:
@@ -33,6 +40,8 @@ def engine_argv(prefix: Path) -> list[str]:
         raise ValueError(INVALID)
     config = json.loads(raw.decode("utf-8-sig"))
     if not isinstance(config, dict) or type(config.get("cadforai")) is not int or config["cadforai"] != 1:
+        raise ValueError(INVALID)
+    if not compatible(config):
         raise ValueError(INVALID)
     argv = config.get("argv")
     if not isinstance(argv, list) or not argv or not all(isinstance(s, str) and "\0" not in s for s in argv):

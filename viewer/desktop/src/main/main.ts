@@ -8,7 +8,7 @@ import { failed, guardSession, guardWindow, starting } from "./security";
 import { checkEngine, expectedName, guidance, pair, selected } from "./setup";
 import { diagnostic, EngineError } from "./diagnostics";
 import { registerHome, showHome, tell } from "./home";
-import { changeEngine, paths as managedPaths, readKit, type Installation } from "./offline";
+import { changeEngine, launcherReview, paths as managedPaths, readKit, type Installation } from "./offline";
 
 app.enableSandbox();
 protocol.registerSchemesAsPrivileged([{ scheme: "cadforai", privileges: { standard: true, secure: true } }]);
@@ -127,7 +127,11 @@ async function check(showDialog: boolean) {
       ? "Version " + report.engine + " opened a temporary STL and exported all four triangles offline."
       : report.error.fix + "\n\n" + report.error.code;
     if (showDialog) {
-      await dialog.showMessageBox({ type: report.ok ? "info" : "error", message, detail });
+      await dialog.showMessageBox({
+        type: report.ok ? "info" : "error",
+        message,
+        detail,
+      });
     } else {
       // The GUI binary can have no console handles. Preserve the exit status in that case.
       try {
@@ -164,7 +168,9 @@ function open(target: Target) {
   let origin: string | null = null;
   let engine: ReturnType<typeof start> | undefined;
   let generation = 0;
-  const local = session.fromPartition("cadforai-" + randomUUID(), { cache: false });
+  const local = session.fromPartition("cadforai-" + randomUUID(), {
+    cache: false,
+  });
   let issue: unknown;
   guardSession(
     local,
@@ -376,14 +382,23 @@ async function homeAction(action: string, value: string) {
   }
   if (action !== "install" && action !== "rollback") throw new EngineError("E_SETUP_MANIFEST");
   if (override) throw new EngineError("E_ENGINE_OVERRIDE");
-  const install = action === "install" ? { folder: kit, checksum: value, python } : null;
+  const install: Installation | null = action === "install" ? { folder: kit, checksum: value, python } : null;
   const info = install ? readKit(kit, value) : null;
+  const upgrade = info && (await launcherReview(data, info));
   const version = info?.version || rollbackVersion(data);
   if (!version) throw new EngineError("E_SETUP_ROLLBACK");
-  if (install && !managed && !python) throw new EngineError("E_SETUP_PLATFORM");
+  if (install && upgrade) {
+    const interpreter = await dialog.showOpenDialog({
+      title: "Choose a trusted Python " + info!.python + " installation for the launcher upgrade",
+      properties: ["openFile"],
+    });
+    if (interpreter.canceled) return "";
+    install.python = interpreter.filePaths[0];
+  }
+  if (install && (!managed || upgrade) && !install.python) throw new EngineError("E_SETUP_PLATFORM");
   const review = await dialog.showMessageBox({
     type: "question",
-    buttons: ["Cancel", install ? "Install and test" : "Test and restore"],
+    buttons: ["Cancel", upgrade ? "Upgrade launcher and install" : install ? "Install and test" : "Test and restore"],
     cancelId: 0,
     defaultId: 0,
     message: (install ? "Install engine " : "Restore engine ") + version + "?",
@@ -393,14 +408,22 @@ async function homeAction(action: string, value: string) {
           "\nPython " +
           info.python +
           " · " +
-          (managed ? "stable launcher" : python) +
+          (managed && !upgrade ? "stable launcher" : install?.python) +
           "\nSHA-256 " +
           value +
+          "\n\n"
+        : "") +
+      (upgrade
+        ? "Replace the stable AI launcher and keep the previous environment as a backup?\nCurrent SHA-256 " +
+          upgrade.from +
+          "\nNew SHA-256 " +
+          upgrade.to +
           "\n\n"
         : "") +
       "Run only code you trust. A successful test switches the engine for new windows and future AI sessions. Open projects keep their current engine.",
   });
   if (review.response !== 1) return "";
+  if (install && upgrade) install.upgradeFrom = upgrade.from;
   const result = await manage(install);
   openDeferred();
   return "Engine " + result.engine + " is ready. Restart your AI client and reopen existing projects to use it.";
@@ -411,14 +434,44 @@ function menu() {
     {
       label: "File",
       submenu: [
-        { id: "projects", label: "Projects and Recents…", accelerator: "CmdOrCtrl+Shift+P", click: () => showHome() },
-        { id: "new-project", label: "New Project…", accelerator: "CmdOrCtrl+N", click: () => showHome("new") },
-        { label: "Open Folder…", accelerator: "CmdOrCtrl+Shift+O", click: () => void choose(true) },
-        { label: "Open Model…", accelerator: "CmdOrCtrl+O", click: () => void choose(false) },
+        {
+          id: "projects",
+          label: "Projects and Recents…",
+          accelerator: "CmdOrCtrl+Shift+P",
+          click: () => showHome(),
+        },
+        {
+          id: "new-project",
+          label: "New Project…",
+          accelerator: "CmdOrCtrl+N",
+          click: () => showHome("new"),
+        },
+        {
+          label: "Open Folder…",
+          accelerator: "CmdOrCtrl+Shift+O",
+          click: () => void choose(true),
+        },
+        {
+          label: "Open Model…",
+          accelerator: "CmdOrCtrl+O",
+          click: () => void choose(false),
+        },
         { type: "separator" },
-        { id: "setup", label: "Engine Setup and Recovery…", click: () => showHome("engine") },
-        { id: "choose-engine", label: "Choose Engine…", click: () => void chooseEngine() },
-        { id: "check-engine", label: "Check Engine", click: () => void check(true) },
+        {
+          id: "setup",
+          label: "Engine Setup and Recovery…",
+          click: () => showHome("engine"),
+        },
+        {
+          id: "choose-engine",
+          label: "Choose Engine…",
+          click: () => void chooseEngine(),
+        },
+        {
+          id: "check-engine",
+          label: "Check Engine",
+          click: () => void check(true),
+        },
         {
           id: "retry",
           label: "Retry",
@@ -462,7 +515,14 @@ if (process.argv.includes("--setup-from") || process.argv.includes("--rollback-e
       const rollback = process.argv.includes("--rollback-engine");
       if (rollback && process.argv.includes("--setup-from")) throw new EngineError("E_SETUP_MANIFEST");
       response = await manage(
-        rollback ? null : { folder: option("--setup-from"), checksum: option("--sha256"), python: option("--python") },
+        rollback
+          ? null
+          : {
+              folder: option("--setup-from"),
+              checksum: option("--sha256"),
+              python: option("--python"),
+              upgradeFrom: option("--upgrade-launcher-from"),
+            },
       );
       status = 0;
     } catch (error) {

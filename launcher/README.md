@@ -222,6 +222,9 @@ or failed check exits 3. Argument errors exit 2.
 | `check` | Runs the selected engine's self-test in a disposable home and workspace without changing the selection. |
 | `rollback --dry-run` | Shows the pending switch and checks that the previous executable is available. |
 | `rollback` | Tests the previous version and switches back. The version you just left becomes the next rollback target. |
+| `cleanup --dry-run` | Reviews unchanged, inactive installations. Reports protected versions, candidates, sizes and one approval digest per candidate. |
+| `cleanup --version VERSION --approve DIGEST` | Checks the current and previous engines again and moves the reviewed candidate into quarantine. |
+| `cleanup --restore --dry-run` | Reviews quarantined installations for a move back to their original locations. |
 
 Use one directory containing regular `.whl` files for all dependencies and
 one CAD wheel for the requested version. For reproducible deployments include
@@ -233,6 +236,22 @@ including URLs in other wheels in that directory. The manager uses
 and disables package indexes. The viewer diagnostic can still start a local
 loopback server. A trusted wheelhouse is essential because these checks cannot
 constrain the behaviour of the installed software.
+
+### Check compatibility
+
+The desktop shell accepts viewer protocol 1. The engine's `view --self-test` must report
+that protocol, success and the exact requested CAD package version. Installation, checks and
+rollback all verify this response. The launcher and manager accept selection record schema 1
+and reject an explicit mismatch in `viewer_protocol`. A legacy record can lack that field.
+Use `check` to verify its running engine.
+
+Desktop setup pins the launcher wheel by SHA-256. Changing it requires an explicit
+[launcher upgrade review](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/viewer/desktop/SETUP.md)
+and preserves the old environment in a separate backup. Where the shell created `launcher/receipt.json`, the manager
+checks the stable command and manager executable against that receipt. The JSON from
+`status` includes `viewer_protocol` and `launcher_wheel_sha256`. A null field means that
+record is unavailable, as can happen with a manually installed launcher. A command digest
+cannot attest to all installed Python modules. Use trusted wheels and protect the desktop root.
 
 ### Recover from an update
 
@@ -252,6 +271,47 @@ shutdown may leave `engine/.install.lock` or a partially built directory.
 Before recovering manually, make sure no installation is running and confirm
 which version `engine/current.json` selects. Do not remove any version in use by
 an active session.
+
+### Review older installations
+
+Close the desktop app and stop any AI clients and background servers using older engines.
+A running server may still depend on the files of an inactive version. Use the same
+`manager` and `desktop` paths as above. The review only reads files and never runs an engine.
+
+```sh
+"$manager" cleanup --desktop-root "$desktop" --dry-run
+```
+
+Check `current`, `previous`, `skipped` and `candidates`. Each candidate lists its source and
+destination relative to the engine directory, the number of files and the size in bytes.
+Cancel by stopping here. To proceed, copy one candidate's exact version and
+`approve_sha256` into the following command.
+
+```sh
+"$manager" cleanup --desktop-root "$desktop" --version VERSION --approve DIGEST
+```
+
+Approval authorizes two self-tests in a disposable profile and one directory move. Both
+the current and rollback commands must match their saved hashes and pass. The manager
+revalidates the reviewed installation under the installation lock. If selection or contents
+changed, run a new review. A successful move preserves the selected engine, rollback,
+projects, settings and AI client configuration.
+
+Quarantine keeps the complete version under `engine/.quarantine/VERSION` on the same drive.
+**It does not free disk space.** To reverse the move, review the quarantined version and
+use its new digest. Restoration requires an empty destination path and leaves activation
+unchanged.
+
+```sh
+"$manager" cleanup --desktop-root "$desktop" --restore --dry-run
+"$manager" cleanup --desktop-root "$desktop" --restore --version VERSION --approve RESTORE_DIGEST
+```
+
+Only new installations with a manager-created `.cadforai-managed.json` receipt and unchanged
+environment qualify. Legacy installations, extra files, changed contents, linked files,
+redirected folders and detected project directories remain protected. The manager never
+adopts existing directories. If a folder is skipped, inspect it separately and preserve any
+personal files. Keep the entire installation in a trusted, private local directory.
 
 ## Test and package
 

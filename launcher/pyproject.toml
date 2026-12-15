@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "cadforai-launcher"
-version = "0.1.0"
+version = "0.1.1"
 description = "Stable command for a locally installed CAD_For_AI engine"
 readme = "README.md"
 license = "Apache-2.0"

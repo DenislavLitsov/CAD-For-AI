@@ -43,7 +43,7 @@ def main():
         assert os.environ["CADFORAI_ALLOW_SCRIPTS"] == "0"
         assert os.path.samefile(os.environ["HOME"], os.getcwd())
         assert sys.prefix != sys.base_prefix
-        print(json.dumps({{"ok": {valid!r}, "engine": VERSION}}))
+        print(json.dumps({{"ok": {valid!r}, "engine": VERSION, "protocol": 1}}))
         return 0
     print(VERSION)
 """
@@ -181,6 +181,120 @@ class ManagerTests(unittest.TestCase):
                 self.assertRaises(ValueError),
             ):
                 manager._probe(self.work, executable, "2.0")
+
+    def test_self_test_requires_the_desktop_protocol(self):
+        executable = self.work / "stub"
+        executable.touch()
+        for protocol in (None, True, 2, "1"):
+            reply = json.dumps({"ok": True, "engine": "2.0", "protocol": protocol}).encode()
+            with patch.object(manager, "_execute", return_value=reply), self.assertRaisesRegex(ValueError, "protocol"):
+                manager._probe(self.work, executable, "2.0")
+
+    def _installed(self):
+        def prepare(work, env, wheel, with_mcp):
+            command = manager._command(self.engine, env.parent.name)
+            command.parent.mkdir(parents=True)
+            command.write_bytes(env.parent.name.encode())
+            (env / "pyvenv.cfg").write_bytes(b"test")
+
+        with patch.object(manager, "_prepare", side_effect=prepare), patch.object(manager, "_probe"):
+            for version in ("1.0", "2.0", "3.0"):
+                wheel(self.wheels, version)
+                self.install(version)
+        return self.cli("cleanup", "--dry-run")["candidates"][0]["approve_sha256"]
+
+    def test_cleanup_review_one_version_and_restore(self):
+        token = self._installed()
+        project = self.root / "project" / ".cadforai" / "names.json"
+        project.parent.mkdir(parents=True)
+        project.write_bytes(b"project")
+        settings = self.root / "settings.json"
+        settings.write_bytes(b"settings")
+        (self.engine / "0.5").mkdir()
+        pointer = self.pointer.read_bytes()
+        candidate = self.engine / "1.0"
+        with patch.object(manager, "_probe", side_effect=AssertionError):
+            preview = self.cli("cleanup", "--dry-run")
+            self.assertEqual(preview["skipped"][0]["version"], "0.5")
+            self.assertEqual([x["version"] for x in preview["candidates"]], ["1.0"])
+            self.assertEqual((preview["current"], preview["previous"]), ("3.0", "2.0"))
+            self.cli("cleanup", "--approve", token, status=3)
+            for version in ("3.0", "2.0", "0.5", "../1.0"):
+                self.cli("cleanup", "--version", version, "--approve", token, status=3)
+            self.cli("cleanup", "--version", "1.0", "--approve", "0" * 64, status=3)
+            self.assertTrue(candidate.is_dir())
+            self.assertFalse((self.engine / ".quarantine").exists())
+        with patch.object(manager, "_probe") as probe:
+            result = self.cli("cleanup", "--version", "1.0", "--approve", token)
+            self.assertEqual([call.args[2] for call in probe.call_args_list], ["3.0", "2.0"])
+            self.assertEqual(result["moved"], "1.0")
+            self.assertFalse(candidate.exists())
+            undo = self.cli("cleanup", "--restore", "--dry-run")["candidates"][0]["approve_sha256"]
+            self.assertNotEqual(token, undo)
+            self.cli("cleanup", "--restore", "--version", "1.0", "--approve", token, status=3)
+            self.cli("cleanup", "--restore", "--version", "1.0", "--approve", undo)
+        self.assertTrue(candidate.is_dir())
+        self.assertEqual(self.pointer.read_bytes(), pointer)
+        self.assertEqual((project.read_bytes(), settings.read_bytes()), (b"project", b"settings"))
+
+    def test_cleanup_detects_changed_selection_contents_and_failed_rollback_probe(self):
+        token = self._installed()
+        args = ("cleanup", "--version", "1.0", "--approve", token)
+        with manager._exclusive(self.engine):
+            self.cli(*args, status=3)
+        with patch.object(manager, "_probe", side_effect=[None, ValueError("unusable rollback")]):
+            self.cli(*args, status=3)
+        with patch.object(manager, "_probe"):
+            self.cli("rollback")
+        with patch.object(manager, "_probe", side_effect=AssertionError):
+            self.cli(*args, status=3)
+            fresh = self.cli("cleanup", "--dry-run")["candidates"][0]["approve_sha256"]
+            self.assertNotEqual(fresh, token)
+            config = self.engine / "1.0" / "venv" / "pyvenv.cfg"
+            config.write_bytes(b"user")
+            self.cli(*args[:-1], fresh, status=3)
+            self.assertEqual(config.read_bytes(), b"user")
+            self.assertEqual(self.cli("cleanup", "--dry-run")["candidates"], [])
+            manager._command(self.engine, "3.0").write_bytes(b"broken rollback")
+            self.cli("cleanup", "--dry-run", status=3)
+
+    def test_cleanup_rechecks_after_probes_and_preserves_links(self):
+        token = self._installed()
+        source = self.engine / "1.0" / "venv"
+        extra = source / "drawing.stl"
+        with patch.object(manager, "_probe", side_effect=lambda *args: extra.write_bytes(b"user file")):
+            self.cli("cleanup", "--version", "1.0", "--approve", token, status=3)
+        self.assertEqual(extra.read_bytes(), b"user file")
+        link = source / "linked"
+        try:
+            link.symlink_to(extra)
+        except OSError:
+            link.hardlink_to(extra)
+        reason = self.cli("cleanup", "--dry-run")["skipped"][0]["reason"]
+        self.assertTrue("Linked" in reason or "shared" in reason)
+        self.assertEqual(link.read_bytes(), b"user file")
+
+    def test_launcher_receipt_and_protocol_mismatch(self):
+        self._installed()
+        folder = self.root / "launcher"
+        exe = folder / "venv" / manager.BIN
+        exe.mkdir(parents=True)
+        data = {"wheel": "0" * 64}
+        for key, name in (("command", "cadforai"), ("manager", "cadforai-engine")):
+            path = exe / (name + manager.EXE)
+            path.write_bytes(key.encode())
+            data[key] = launcher.file_hash(path)
+        (folder / "receipt.json").write_text(json.dumps(data), encoding="utf-8")
+        state = self.cli("status")
+        self.assertEqual((state["viewer_protocol"], state["launcher_wheel_sha256"]), (1, data["wheel"]))
+        path.write_bytes(b"unexpected manager")
+        self.cli("status", status=3)
+        self.cli("cleanup", "--dry-run", status=3)
+        record = json.loads(self.pointer.read_bytes())
+        record["viewer_protocol"] = 2
+        self.pointer.write_text(json.dumps(record), encoding="utf-8")
+        with self.assertRaises(ValueError):
+            launcher.engine_argv(folder / "venv")
 
     def test_concurrent_selection_change_preserves_the_newer_record(self):
         self.engine.mkdir(parents=True)

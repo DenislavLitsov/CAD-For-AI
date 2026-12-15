@@ -1,0 +1,178 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const { join, dirname, basename } = require("node:path");
+const { tmpdir } = require("node:os");
+const { createHash } = require("node:crypto");
+const child = require("node:child_process");
+const setup = require("../out/main/setup");
+
+// Keep the real file operations and pairing logic. Stand in only for Python, pip and the manager process.
+const actual = child.execFile;
+let execute;
+child.execFile = (...args) => execute(...args);
+const { changeEngine, paths, readKit, launcherReview, manifest } = require("../out/main/offline");
+child.execFile = actual;
+
+const sha = (s) => createHash("sha256").update(s).digest("hex");
+const read = (file) => fs.readFileSync(file, "utf8");
+function write(file, text) {
+  fs.mkdirSync(dirname(file), { recursive: true });
+  fs.writeFileSync(file, text, { mode: 0o700 });
+}
+
+function fixture(t) {
+  const data = fs.realpathSync.native(fs.mkdtempSync(join(tmpdir(), "upgrade-")));
+  t.after(() => fs.rmSync(data, { force: true, recursive: true }));
+  const folder = join(data, "package");
+  const files = paths(data);
+  const engine = "cad_for_ai-2.0-py3-none-any.whl";
+  const launcher = "cadforai_launcher-0.1.1-py3-none-any.whl";
+  const wheels = [engine, launcher].map((file) => {
+    write(join(folder, file), file);
+    return { file, size: file.length, sha256: sha(file) };
+  });
+  const raw = JSON.stringify({
+    cadforai: 1,
+    version: "2.0",
+    platform: process.platform,
+    arch: process.arch,
+    python: "3.14",
+    wheels,
+    launcher,
+  });
+  write(join(folder, manifest), raw);
+  const old = {
+    command: sha("old"),
+    manager: sha("manager"),
+    wheel: sha("prior launcher"),
+  };
+  write(files.command, "old");
+  write(files.manager, "manager");
+  write(files.receipt, JSON.stringify(old));
+  const pointer = join(files.root, "engine", "current.json");
+  write(pointer, JSON.stringify({ version: "1.0", previous: "0.9" }));
+  write(join(data, "engine.json"), "previous pairing");
+  write(join(data, "settings.json"), "preferences");
+  write(join(data, "project", ".cadforai", "names.json"), "history");
+  const options = {
+    folder,
+    checksum: sha(raw),
+    python: join(data, "python.exe"),
+    upgradeFrom: old.wheel,
+  };
+  const commands = [];
+  const state = { fail: "" };
+  execute = (command, args, settings, done) => {
+    commands.push(command);
+    const result = (value) =>
+      done(null, {
+        stdout: typeof value === "string" ? value : JSON.stringify(value),
+      });
+    if (args.includes("-c")) return result("3.14 " + process.arch);
+    if (args.includes("venv")) {
+      write(files.python, "interpreter");
+      return result("");
+    }
+    if (args.includes("pip")) {
+      if (state.fail === "pip") return done(Error());
+      write(files.command, "replacement");
+      write(files.manager, "new manager");
+      return result("");
+    }
+    if (args[0] === "status")
+      return result({
+        ok: true,
+        version: "1.0",
+        launcher_wheel_sha256: sha(launcher),
+      });
+    if (state.fail === "install") return done(Error());
+    write(pointer, JSON.stringify({ version: "2.0", previous: "1.0" }));
+    return result({ ok: true, version: "2.0", action: "install" });
+  };
+  return { data, files, options, commands, old, state, pointer };
+}
+
+test("changed wheel requires the exact reviewed prior digest, then preserves stable command and backup", async (t) => {
+  const { data, files, options, commands, old } = fixture(t);
+  const kit = readKit(options.folder, options.checksum);
+  const review = await launcherReview(data, kit);
+  assert.deepEqual(review, { from: old.wheel, to: sha(kit.launcher) });
+  for (const upgradeFrom of [undefined, sha("other")]) {
+    await assert.rejects(changeEngine(data, { ...options, upgradeFrom }), {
+      code: "E_SETUP_LAUNCHER_REVIEW",
+    });
+    assert.equal(read(files.command), "old");
+    assert.equal(commands.length, 0);
+  }
+  const result = await changeEngine(data, options);
+  assert.equal(result.engine, "2.0");
+  assert.equal(read(files.command), "replacement");
+  assert.equal(JSON.parse(read(join(data, "engine.json"))).executable, files.command);
+  assert.equal(read(join(files.root, result.launcherBackup, "receipt.json")), JSON.stringify(old));
+  assert.equal(read(join(data, "settings.json")), "preferences");
+  assert.equal(read(join(data, "project", ".cadforai", "names.json")), "history");
+});
+
+test("corrupt receipts and redirected launcher directories are never replaced", async (t) => {
+  const { data, files, options, commands, old } = fixture(t);
+  for (const bad of [{ ...old, wheel: "?" }, { ...old, command: sha("changed") }, {}]) {
+    write(files.receipt, JSON.stringify(bad));
+    await assert.rejects(changeEngine(data, options), {
+      code: "E_SETUP_LAUNCHER",
+    });
+  }
+  write(files.receipt, JSON.stringify(old));
+  const original = join(data, "elsewhere");
+  fs.renameSync(files.launcher, original);
+  try {
+    fs.symlinkSync(original, files.launcher, process.platform === "win32" ? "junction" : "dir");
+  } catch (error) {
+    if (error.code !== "EPERM") throw error;
+    // Sandboxed Windows runners can forbid junction creation. Exercise the redirected path check there too.
+    fs.renameSync(original, files.launcher);
+    const realpath = fs.realpathSync.native;
+    t.mock.method(fs.realpathSync, "native", (path) => (path === files.launcher ? original : realpath(path)));
+  }
+  await assert.rejects(changeEngine(data, options), {
+    code: "E_SETUP_LAUNCHER",
+  });
+  assert.equal(read(files.command), "old");
+  assert.equal(commands.length, 0);
+});
+
+for (const stage of ["pip", "install", "pairing"]) {
+  test("failed " + stage + " restores original launcher, pairing and selection", async (t) => {
+    const { data, files, options, state, pointer, old } = fixture(t);
+    const before = read(pointer);
+    state.fail = stage;
+    if (stage === "pairing")
+      t.mock.method(setup, "remember", () => {
+        throw Error();
+      });
+    await assert.rejects(changeEngine(data, options));
+    assert.equal(read(files.command), "old");
+    assert.equal(read(files.receipt), JSON.stringify(old));
+    assert.equal(read(pointer), before);
+    assert.equal(read(join(data, "engine.json")), "previous pairing");
+    assert.ok(!fs.existsSync(join(files.root, ".setup.lock")));
+  });
+}
+
+test("blocked recovery leaves a separate intact launcher backup and the failed upgrade", async (t) => {
+  const { data, files, options, state, old } = fixture(t);
+  state.fail = "install";
+  const rename = fs.renameSync;
+  t.mock.method(fs, "renameSync", (source, destination) => {
+    if (basename(source).startsWith("launcher-backup-")) throw Error("locked");
+    rename(source, destination);
+  });
+  await assert.rejects(changeEngine(data, options), {
+    code: "E_SETUP_LAUNCHER_RECOVERY",
+  });
+  const dirs = fs.readdirSync(files.root);
+  const backup = dirs.find((d) => d.startsWith("launcher-backup-"));
+  assert.equal(read(join(files.root, backup, "receipt.json")), JSON.stringify(old));
+  assert.ok(dirs.some((d) => d.startsWith("launcher-failed-")));
+  assert.equal(read(join(data, "engine.json")), "previous pairing");
+});

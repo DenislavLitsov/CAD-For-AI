@@ -164,4 +164,4 @@ It does not run a system installer. Allow space for both versioned environments 
 |---|---|
 | `CADFORAI_TEST_PYTHON` | Absolute trusted Python executable with `venv` and `ensurepip` |
 | `CADFORAI_TEST_KIT`, `CADFORAI_TEST_KIT_SHA256` | First local wheel folder and trusted manifest digest |
-| `CADFORAI_TEST_UPGRADE`, `CADFORAI_TEST_UPGRADE_SHA256` | Distinct engine version, same launcher wheel, second folder and digest |
+| `CADFORAI_TEST_UPGRADE`, `CADFORAI_TEST_UPGRADE_SHA256` | Distinct engine version, second folder and digest. A different launcher wheel also exercises refusal without review, approval against the old digest, and backup retention. |

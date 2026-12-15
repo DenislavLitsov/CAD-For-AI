@@ -19,7 +19,7 @@ from email.parser import BytesParser
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from . import MAX_RECORD_BYTES, file_hash
+from . import MAX_RECORD_BYTES, VIEWER_PROTOCOL, compatible, file_hash
 
 _VERSION = re.compile(
     r"[0-9]+(?:\.[0-9]+){1,3}(?:(?:a|b|rc)[0-9]+)?(?:\.post[0-9]+)?(?:\.dev[0-9]+)?(?:\+[0-9a-z]+(?:\.[0-9a-z]+)*)?"
@@ -62,6 +62,8 @@ def _read(engine: Path) -> dict[str, Any]:
     state = json.loads(path.read_text(encoding="utf-8-sig"))
     if not isinstance(state, dict) or type(state.get("cadforai")) is not int or state["cadforai"] != 1:
         raise ValueError("Unknown engine record schema")
+    if not compatible(state):
+        raise ValueError("Incompatible viewer protocol in engine record")
     current = _version(state.get("version"))
     command = _command(engine, current)
     if state.get("argv") not in ([str(command)], [command.as_posix()]):
@@ -91,6 +93,7 @@ def _activate(engine: Path, version: str, original: dict) -> None:
     command = _command(engine, version)
     record = {
         "cadforai": 1,
+        "viewer_protocol": VIEWER_PROTOCOL,
         "version": version,
         "previous": original.get("version"),
         "set_at": time.time(),
@@ -314,6 +317,27 @@ def _probe(work: Path, command: Path, version: str) -> None:
         raise ValueError("Viewer self-test did not report success")
     if result.get("engine") != version:
         raise ValueError("Viewer self-test reported a different engine version")
+    if type(result.get("protocol")) is not int or result["protocol"] != VIEWER_PROTOCOL:
+        raise ValueError("Viewer self-test did not confirm the desktop protocol")
+
+
+def _launcher_receipt(root: Path) -> str | None:
+    """Verify both console wrappers if the desktop shell installed the launcher."""
+    launcher = root / "launcher"
+    receipt = _local(launcher / "receipt.json")
+    if not receipt.exists():
+        return None
+    if not receipt.is_file() or receipt.stat().st_size > 1024:
+        raise ValueError("Invalid launcher receipt")
+    data = json.loads(receipt.read_bytes())
+    wheel = data.get("wheel") if isinstance(data, dict) else None
+    if not isinstance(wheel, str) or not re.fullmatch(r"[a-f0-9]{64}", wheel):
+        raise ValueError("Invalid launcher receipt")
+    for key, name in (("command", "cadforai"), ("manager", "cadforai-engine")):
+        path = _local(launcher / "venv" / BIN / (name + EXE))
+        if not path.is_file() or file_hash(path) != data.get(key):
+            raise ValueError("Desktop launcher files changed since setup")
+    return wheel
 
 
 def inspect(root: Path, *, check: bool = False) -> dict:
@@ -321,6 +345,7 @@ def inspect(root: Path, *, check: bool = False) -> dict:
     record = _read(engine)
     current = record.get("version")
     previous = record.get("previous")
+    launcher = _launcher_receipt(root)
 
     def available(version: str | None, key: str) -> bool:
         if not version:
@@ -338,6 +363,8 @@ def inspect(root: Path, *, check: bool = False) -> dict:
     return {
         "ok": True,
         "action": "check" if check else "status",
+        "viewer_protocol": VIEWER_PROTOCOL if check else record.get("viewer_protocol"),
+        "launcher_wheel_sha256": launcher,
         "version": current,
         "available": available(current, "sha256"),
         "previous": previous,
@@ -356,6 +383,7 @@ def change(
 ) -> dict:
     """Install a new version, or roll back when no version or wheelhouse was specified."""
     engine = _local(_local(root) / "engine")
+    _launcher_receipt(root)
     installing = version is not None
     if installing != (wheelhouse is not None) or (not installing and (with_mcp or lock_sha256 is not None)):
         raise ValueError("An installation requires a version and a wheelhouse")
@@ -407,6 +435,10 @@ def change(
                     # then only the small selection record needs to be replaced atomically.
                     _prepare(work, target / "venv", wheel, with_mcp)
                 _probe(work, _command(engine, version), version)
+                if created:
+                    from .cleanup import record_install
+
+                    record_install(target)
             _activate(engine, version, original)
             return summary
         except BaseException:
@@ -422,13 +454,21 @@ def main(args: list[str] | None = None) -> int:
     prepare = commands.add_parser("lock", help="Record a complete trusted wheelhouse for offline desktop setup")
     prepare.add_argument("--wheelhouse", type=Path, required=True)
     prepare.add_argument("--version", required=True)
-    for action in ("install", "rollback", "status", "check"):
+    for action in ("install", "rollback", "status", "check", "cleanup"):
         sub = commands.add_parser(action)
         sub.add_argument(
             "--desktop-root", "--root", type=Path, required=True, help="Absolute desktop installation root"
         )
         if action in ("install", "rollback"):
             sub.add_argument("--dry-run", action="store_true", help="Inspect inputs without creating or changing files")
+        if action == "cleanup":
+            sub.add_argument("--version", help="Exact obsolete engine version to review or move")
+            sub.add_argument(
+                "--restore", action="store_true", help="Move a quarantined version back without activation"
+            )
+            choice = sub.add_mutually_exclusive_group(required=True)
+            choice.add_argument("--dry-run", action="store_true", help="List eligible versions and review digests")
+            choice.add_argument("--approve", help="Approve one reviewed move using its approve_sha256")
         if action == "install":
             sub.add_argument(
                 "--wheelhouse", type=Path, required=True, help="Absolute directory of trusted local wheels"
@@ -441,6 +481,10 @@ def main(args: list[str] | None = None) -> int:
     try:
         if action == "lock":
             result = create_lock(**options)
+        elif action == "cleanup":
+            from .cleanup import cleanup
+
+            result = cleanup(options.pop("desktop_root"), **options)
         else:
             root = options.pop("desktop_root")
             result = (

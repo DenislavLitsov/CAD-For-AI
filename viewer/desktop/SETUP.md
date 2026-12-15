@@ -54,10 +54,24 @@ links or redirected folders. Allow at least 2 GB plus the wheel folder size on t
    reopen existing project windows to use the new engine. No client settings change automatically.
 
 The managed installation lives under `desktop` in the application's per-user data directory.
-The launcher has its own environment. Each engine has a separate versioned environment. Subsequent
-upgrades require the same launcher wheel bytes. Selecting the active version checks that installation.
-Selecting the previous version tests and restores the local copy. To update the launcher itself,
-use a separately reviewed installation and **Choose Engine**. Keep the underlying Python installed.
+The launcher has its own environment. Each engine has a separate versioned environment. Selecting
+the active version checks that installation. Selecting the previous version tests and restores the
+local copy. Keep the underlying Python installed.
+
+If a reviewed package changes the launcher wheel, close AI clients using the old launcher. Select
+a trusted Python interpreter outside the managed environment when prompted. Compare the displayed
+old and new launcher SHA-256 values with your trusted records. Choose **Cancel** to keep everything
+unchanged or **Upgrade launcher and install** to continue. Setup verifies both installed command
+files and their receipt before moving the old launcher to `desktop/launcher-backup-<id>`.
+The new environment uses the original command paths. Client settings and projects stay in place.
+
+On failure, setup tries to restore the previous launcher. If a lock prevents recovery or setup was
+interrupted, stop all CAD processes and preserve the launcher, backup and any `launcher-failed-<id>`
+directories. Verify the backup receipt against the previous trusted hashes. With the application
+closed, move any incomplete launcher aside and return the verified backup to `desktop/launcher`.
+Keep `desktop/engine/current.json` and `engine.json` backed up. Review the selected engine and use
+**Check Engine** before starting an AI client. Only remove a stale `desktop/.setup.lock` once you
+have confirmed that no setup process is running.
 
 To undo an upgrade, choose **Restore engine …** and review the version. The app tests the earlier
 engine before switching. Both versions remain on disk. A successful rollback makes the version
@@ -108,6 +122,10 @@ cad-for-ai --rollback-engine --json
 ```
 
 Successful changes return `ok`, `engine` and `action` (`install`, `check` or `rollback`).
+For a launcher change, the setup command additionally requires
+`--upgrade-launcher-from "$approved_old_wheel_sha256"`. Verify that value against the installed
+`desktop/launcher/receipt.json` field `wheel`. The new launcher is bound to the reviewed kit digest
+passed in `--sha256`. A successful replacement also returns the `launcherBackup` folder name.
 These commands change the per-user engine selection. Use them only with explicit authorization.
 Test installations should use a fresh, private `--user-data-dir=/absolute/test/profile` and
 isolated home, cache and state paths. Verify with `--check-engine --json` using the same profile.
@@ -125,5 +143,7 @@ isolated home, cache and state paths. Verify with `--check-engine --json` using 
 | `E_ENGINE_RESTART`, `E_ENGINE_BLOCKED` | Check the engine and system policy. Use Retry or restore a known working version. |
 | `E_SETUP_MANIFEST` | Compare the manifest digest using a trusted source and check every wheel is present. |
 | `E_SETUP_PLATFORM`, `E_SETUP_DISK` | Match Python, CPU and OS to the kit and check free space. |
-| `E_SETUP_LAUNCHER` | Use a compatible interpreter and the exact approved launcher wheel. |
+| `E_SETUP_LAUNCHER` | Verify the existing receipt and both launcher commands. Choose a compatible interpreter. |
+| `E_SETUP_LAUNCHER_REVIEW` | Review the current and replacement wheel digests before approving the upgrade. |
+| `E_SETUP_LAUNCHER_RECOVERY` | Preserve both environments and follow the launcher recovery steps above. |
 | `E_SETUP_BUSY`, `E_SETUP_INSTALL`, `E_SETUP_ROLLBACK` | Wait for concurrent checks, review the package and verify the prior installation. |

@@ -14,7 +14,15 @@ const fixes = {
   ],
   E_SETUP_LAUNCHER: [
     "The stable launcher could not be prepared",
-    "Choose a Python installation with venv and ensurepip. For an existing managed installation use a kit with the same launcher.",
+    "Check the installed launcher receipt and command files. Choose a trusted Python installation with venv and ensurepip.",
+  ],
+  E_SETUP_LAUNCHER_REVIEW: [
+    "The package changes the stable launcher",
+    "Review both launcher checksums and explicitly approve the change in Setup and Recovery.",
+  ],
+  E_SETUP_LAUNCHER_RECOVERY: [
+    "The previous launcher could not be fully restored",
+    "Stop all CAD processes. Preserve the launcher and launcher-backup folders. Follow the desktop recovery guide before retrying.",
   ],
   E_SETUP_BUSY: ["An engine change is already running", "Wait for the current installation or rollback to finish."],
   E_SETUP_INSTALL: [
