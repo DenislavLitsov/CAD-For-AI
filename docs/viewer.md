@@ -140,6 +140,10 @@ of the same model and their picking indexes. The engine resolves the revision ea
 The viewer checks the model hash and display quality before reusing geometry. Changing
 models or projects clears this cache. It stays in memory and excludes standalone file previews.
 
+Open the keyboard guide in the footer and expand **Third-party notices** to read the
+licenses for the libraries included in the web viewer. The notices load from the local
+installation. You can scroll or select the text without opening an external site.
+
 If the graphics device resets, wait for the recovery notice to clear. The viewer keeps the
 camera and section settings. Copy any draft before reloading the window. If the startup screen
 reports that WebGL 2 is unavailable, enable hardware acceleration and choose **Retry 3D view**,

@@ -81,6 +81,10 @@ Chromium on other systems. Install the latter with `npx playwright install chrom
 It checks model updates, revision pinning, AI replies, section menus, compact layouts and a real STL
 import. The [desktop tests](desktop) require the desktop dependencies as well.
 
+The [Vite license output](https://vite.dev/config/build-options#build-license) collects the
+notices for bundled JavaScript dependencies during the build. The generated viewer links
+`assets/licenses.txt` and displays the file under **Third-party notices** in the keyboard guide.
+
 The browser suite measures launch to the first service response, sample click to the visible
 hinge control and CLI return to updated dimensions plus two browser frames. It exercises a
 WebGL context reset at double pixel density with a note in progress. For local screenshots,

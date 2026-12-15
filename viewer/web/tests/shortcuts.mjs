@@ -52,6 +52,17 @@ export function testKeyboardHelp(openViewer) {
     await page.setViewportSize({ width: 320, height: 540 });
     await trigger.click();
     await dialog.getByText(/Single-key shortcuts are off/).waitFor();
+    const notices = dialog.getByText("Third-party notices", { exact: true });
+    await notices.click();
+    const licenses = dialog.getByRole("region", { name: "Bundled viewer licenses" });
+    await licenses.waitFor();
+    const bundled = await licenses.innerText();
+    for (const name of ["camera-controls", "lucide-react", "react-dom", "react", "scheduler", "three"])
+      assert.ok(bundled.includes("## " + name + " - "), name);
+    await licenses.focus();
+    await licenses.press("End");
+    assert.ok(await licenses.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    await notices.click();
     assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
     await menu.selectOption({ label: "Bottom back left" });
     await snapshot("phone");

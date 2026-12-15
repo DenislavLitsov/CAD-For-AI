@@ -13,6 +13,24 @@
 .keyboard-help h2 {
   font-size: 17px;
 }
+.viewer-licenses {
+  margin-top: 16px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.viewer-licenses summary {
+  padding-block: 6px;
+  color: var(--accent-text);
+  cursor: pointer;
+}
+.viewer-licenses pre {
+  user-select: text;
+  white-space: pre-wrap;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  max-height: 34dvh;
+  font: 12px/1.5 var(--font-mono);
+}
 .keyboard-body {
   padding: 14px 18px 20px;
 }

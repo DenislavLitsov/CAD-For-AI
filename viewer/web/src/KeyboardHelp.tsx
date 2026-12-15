@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Keyboard, X } from "lucide-react";
 import { cubeDirection, FACES } from "../../prototype/js/viewcube.js";
 import type { MousePreset, Vec } from "./api/client";
@@ -60,6 +60,21 @@ const tools = [
 export function KeyboardHelp({ enabled, available, view, mouse, changeMouse }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const select = useRef<HTMLSelectElement>(null);
+  const [licenses, setLicenses] = useState("");
+  const [unavailable, setUnavailable] = useState(false);
+  async function showLicenses() {
+    if (licenses) return;
+    setUnavailable(false);
+    try {
+      const response = await fetch("/assets/licenses.txt", { credentials: "omit" });
+      if (!response.ok) throw Error();
+      const text = await response.text();
+      if (!text.trim()) throw Error();
+      setLicenses(text);
+    } catch {
+      setUnavailable(true);
+    }
+  }
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {
       if (
@@ -191,6 +206,23 @@ export function KeyboardHelp({ enabled, available, view, mouse, changeMouse }: P
               ))}
           </dl>
           {!enabled && <p>Single-key shortcuts are off. Enable them in Projects.</p>}
+          <details
+            className="viewer-licenses"
+            onToggle={(event) => {
+              if (event.currentTarget.open) void showLicenses();
+            }}
+          >
+            <summary>Third-party notices</summary>
+            {licenses ? (
+              <pre tabIndex={0} role="region" aria-label="Bundled viewer licenses">
+                {licenses}
+              </pre>
+            ) : (
+              <p role="status">
+                {unavailable ? "Notices are unavailable. Reopen this section to try again." : "Reading local notices…"}
+              </p>
+            )}
+          </details>
         </div>
       </dialog>
     </>
