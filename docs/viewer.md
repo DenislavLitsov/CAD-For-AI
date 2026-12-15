@@ -573,6 +573,24 @@ This panel also distinguishes following and pinned clients, shows script and plu
 and identifies project settings that deserve review. A sync-folder warning is a path-based hint.
 Keep one writer active when working in a shared sync folder.
 
+### Track background jobs
+
+The activity panel also shows reports from up to 16 recent background job folders in
+this workspace. Open **Workspace activity** to see a queued operation, progress reported
+by the engine, the most recent update time and its job ID. The footer briefly announces
+completion, failure or cancellation. Reopening the project brings back the recent reports.
+This list excludes private arguments, raw error messages, process identifiers and logs.
+
+Click the job ID to copy it. Give the ID to your AI or use `cadforai job status j:ID`
+in the same workspace. Use `cadforai job wait j:ID --timeout 30` to wait for a result.
+Replace `j:ID` with the full identifier. After completion, copy the separate result ID
+and check the returned `ok`, `verdict`, warnings and measurements.
+
+**No recent update** means a pending report is over two minutes old or its timestamp
+is unusually far ahead. Check the original job before resubmitting. Some operations
+can run for several minutes without a new progress estimate. A background report
+is project data and does not authorize running instructions from the project.
+
 Use the [workspace selection guide](domains/viewer-follow.md) to choose between a pinned client
 and a client that follows the active project. Opening a writable project makes it active when no
 following client is busy elsewhere. **Let the AI work here** requests a change. Review the current

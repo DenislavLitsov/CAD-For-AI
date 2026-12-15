@@ -172,6 +172,16 @@ def schemas():
         "Clients": obj(
             "active sessions busy", active=BOOL, sessions=array(ref("Activity")), busy=array(ref("Activity"))
         ),
+        "BackgroundJob": exact(
+            id={"type": "string", "pattern": "^j:[a-f0-9]{8,64}$"},
+            op=STR,
+            state=choice("queued", "running", "done", "failed", "cancelled"),
+            updated=FLOAT,
+            result=maybe(RESULT),
+            error=maybe(STR),
+            progress=maybe({"type": "number", "minimum": 0, "maximum": 1}),
+            stale=BOOL,
+        ),
         "State": obj(
             "inst seq engine home folder ai models trash files results selection notes canCopy projectsEnabled",
             inst={"type": "string", "pattern": "^[a-f0-9]{16}$"},
@@ -194,6 +204,7 @@ def schemas():
             trash=array(obj("name kind v hash", name=ID, kind=STR, v=VERSION, hash=HASH)),
             files=array(obj("path bytes generation", path=STR, bytes=COUNT, generation=STR)),
             results=array(obj("op id", op=STR, id=RESULT, verdict=VERDICT, inputs=MAP, findings=COUNT)),
+            background=array(ref("BackgroundJob"), 0, 16),
             selection=ref("Selection"),
             notes=ref("Notes"),
             focus=maybe(MAP),

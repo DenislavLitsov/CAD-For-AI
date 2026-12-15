@@ -20,6 +20,7 @@ from cad_for_ai import __version__
 from cad_for_ai.core import link
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.workspace import Workspace, _unsuitable
+from cad_for_ai.viewer.background import RecentJobs
 from cad_for_ai.viewer.jobs import ViewerError, Worker, WorkQueue
 from cad_for_ai.viewer.toolpath_review import Reviews
 from cad_for_ai.viewer.worker import FORMATS, MAX_FILE
@@ -175,6 +176,9 @@ class Project:
         self.seq = 0
         self.events: deque[tuple[int, dict]] = deque(maxlen=_MAX_EVENTS)
         self.results: deque[dict] = deque(maxlen=150)
+        self.background = RecentJobs(self.ws.state)
+        if not self.home and not self.file:
+            self.background.refresh()
         self.files = [] if self.home else file_list(root, self.file)
         self.uploads: dict[str, Path] = {}
         self._upload_lock = threading.Lock()
@@ -326,6 +330,8 @@ class Project:
                             presence.remove(self.inst)
                         return
                     if not self.file:
+                        if self.background.refresh():
+                            self.post({"ev": "jobs"})
                         status = self.ai_state()
                         if status != previous:
                             previous = status
@@ -441,6 +447,7 @@ class Project:
             "focus": focus.current(self.ws) if not self.home and not self.file and not self.problem else None,
             "ai": self.ai_state(),
             "results": results,
+            "background": self.background.rows if not self.missing else [],
             "selection": selection,
             "notes": notes,
             "files": self.files,

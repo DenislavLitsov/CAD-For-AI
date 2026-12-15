@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Activity, X } from "lucide-react";
-import { api, type Selection, type Snapshot, type WorkspaceEvent } from "./api/client";
+import { api, type BackgroundJob, type Selection, type Snapshot, type WorkspaceEvent } from "./api/client";
 import { currentReads, receiptDetail, ReceiptQueue, type Receipt } from "./receipts";
 
 type Row = { id: string; label: string; when: number; detail: string; running?: boolean; issue?: boolean };
@@ -17,6 +17,9 @@ const messages: Record<string, string> = {
   "model.diff": "Comparing versions",
   "measure.mass": "Calculating mass",
   "check.fdm": "Checking printability",
+  "slice.run": "Slicing",
+  "gcode.fill": "Checking layer fill",
+  "fe.voxel_static": "Solving static loads",
 };
 const text = (value: unknown) => (typeof value === "string" ? value.slice(0, 128) : "");
 
@@ -67,6 +70,8 @@ export function useActivity() {
     const elapsed = typeof entry.ms === "number" ? " · " + entry.ms.toLocaleString() + " ms" : "";
     let detail =
       actor + (running ? " · Running" : issue ? " · Failed " + text(entry.error) : " · Completed") + elapsed;
+    if (!running && !issue && /^j:[a-f0-9]{8,64}$/.test(text(entry.job)))
+      detail = actor + " · Submitted " + entry.job + elapsed;
     if (confirmed.length) {
       setReceipts((previous) => [...confirmed, ...previous].slice(0, 500));
       detail =
@@ -86,9 +91,110 @@ export function useActivity() {
   return { event, history, read, update, dismiss: () => setUpdate(undefined) };
 }
 
-export function ActivityLog({ history, snapshot }: { history: Row[]; snapshot: Snapshot }) {
+function active(job: BackgroundJob) {
+  return !job.stale && (job.state === "running" || job.state === "queued");
+}
+
+function jobState(job: BackgroundJob) {
+  if (job.stale) return "No recent update";
+  const label = {
+    queued: "Queued",
+    running: "Running",
+    done: "Finished",
+    cancelled: "Cancelled",
+    failed: "Failed",
+  };
+  const percent =
+    job.state === "running" && job.progress != null && job.progress > 0
+      ? " · " + Math.floor(job.progress * 100) + "%"
+      : "";
+  return label[job.state] + percent;
+}
+
+function BackgroundJobs({ jobs, copy }: { jobs: BackgroundJob[]; copy: (text: string) => void }) {
+  if (!jobs.length) return null;
+  return (
+    <section className="background-jobs" aria-label="Recent background jobs">
+      <h3>Recent background jobs</h3>
+      <p>Last reports in this folder. A finished operation can still have a failing check.</p>
+      {[...jobs]
+        .sort((a, b) => Number(active(b)) - Number(active(a)))
+        .map((job) => (
+          <div key={job.id} className="activity-row">
+            <strong>{job.op}</strong>
+            <b className={job.state === "failed" || job.stale ? "warning" : ""}>{jobState(job)}</b>
+            <small>
+              Last update · {new Date(job.updated * 1000).toLocaleString()}
+              {job.error && " · " + job.error}
+            </small>
+            {active(job) && (
+              <progress
+                aria-label={"Progress of " + job.id}
+                max={1}
+                value={job.state === "running" && job.progress ? job.progress : undefined}
+              />
+            )}
+            {job.stale && <small>Check this ID with your AI before starting another job.</small>}
+            <div className="job-ids">
+              <button
+                type="button"
+                onClick={() => copy(job.id)}
+                title="Copy job ID"
+                aria-label={"Copy job ID " + job.id}
+              >
+                {job.id}
+              </button>
+              {job.result && (
+                <button
+                  type="button"
+                  title="Copy result ID"
+                  aria-label={"Copy result ID " + job.result}
+                  onClick={() => copy(job.result!)}
+                >
+                  {job.result}
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+    </section>
+  );
+}
+
+export function ActivityLog({
+  history,
+  snapshot,
+  copy,
+}: {
+  history: Row[];
+  snapshot: Snapshot;
+  copy: (text: string) => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [explanations, setExplanations] = useState<Record<string, string>>({});
+  const last = useRef<{ inst: string; states: Map<string, string> } | undefined>(undefined);
+  const [notice, setNotice] = useState<BackgroundJob>();
+  useEffect(() => {
+    const jobs = snapshot.background ?? [];
+    const previous = last.current;
+    last.current = { inst: snapshot.inst, states: new Map(jobs.map((job) => [job.id, job.state])) };
+    if (previous?.inst !== snapshot.inst) {
+      setNotice(undefined);
+      return;
+    }
+    const finished = jobs.find(
+      (job) =>
+        ["done", "cancelled", "failed"].includes(job.state) &&
+        previous.states.get(job.id) !== job.state &&
+        (previous.states.has(job.id) || Math.abs(Date.now() - job.updated * 1000) < 15000),
+    );
+    if (finished) setNotice(finished);
+  }, [snapshot.background, snapshot.inst]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(undefined), 15000);
+    return () => clearTimeout(timer);
+  }, [notice]);
   const explain = async (op: string) => {
     try {
       const { doc } = await api<{ doc: string }>("explain?op=" + encodeURIComponent(op));
@@ -99,17 +205,28 @@ export function ActivityLog({ history, snapshot }: { history: Row[]; snapshot: S
   };
   const working = history.find((row) => row.running);
   const here = snapshot.ai.sessions.filter((s) => s.here).map((s) => s.name);
+  const running = snapshot.background?.find(active);
+  const recent = notice || running;
+  const summary = recent && recent.op + " · " + jobState(recent);
   return (
     <>
       <button
-        className={"activity-button" + (working ? " working" : "")}
-        onClick={() => dialog.current?.showModal()}
+        className={
+          "activity-button" + (working || running || notice ? " working" : "") + (notice ? " notified" : "")
+        }
+        onClick={() => {
+          setNotice(undefined);
+          dialog.current?.showModal();
+        }}
         aria-label="Workspace activity"
-        title={working?.detail || "Workspace activity"}
+        title={summary || working?.detail || "Workspace activity"}
       >
         <Activity />
-        <span>{working?.label || here.join(", ") || "Activity"}</span>
+        <span>{summary || working?.label || here.join(", ") || "Activity"}</span>
       </button>
+      <span className="job-announcement" role="status">
+        {notice && notice.op + " · " + jobState(notice)}
+      </span>
       <dialog className="activity-dialog connect-dialog" ref={dialog} aria-label="Workspace activity">
         <div className="panel-title">
           Workspace activity
@@ -119,6 +236,7 @@ export function ActivityLog({ history, snapshot }: { history: Row[]; snapshot: S
         </div>
         <div className="dialog-content">
           <h3>{snapshot.folder.name}</h3>
+          <BackgroundJobs jobs={snapshot.background ?? []} copy={copy} />
           {snapshot.folder.writable && (
             <p>
               {snapshot.folder.trusted
@@ -141,13 +259,15 @@ export function ActivityLog({ history, snapshot }: { history: Row[]; snapshot: S
           )}
           {snapshot.ai.sessions.map((session, i) => (
             <p key={i}>
-              <strong>{session.name}</strong> · {session.here ? "In this project" : "Working in " + session.folder}
+              <strong>{session.name}</strong> ·{" "}
+              {session.here ? "In this project" : "Working in " + session.folder}
               {session.following ? " · Follows viewer" : " · Pinned"}
               <br />
               Scripts {session.scripts ? "enabled" : "off"} · Plugins {session.plugins ? "enabled" : "off"}
               {session.engine && " · Engine " + session.engine}
             </p>
           ))}
+          {!!snapshot.background?.length && <h3>Session activity</h3>}
           {!history.length && <p>Changes made while this tab is open will appear here.</p>}
           {history.map((row) => (
             <div className={"activity-row" + (row.issue ? " warning" : "")} key={row.id + "-" + row.when}>

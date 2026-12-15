@@ -51,6 +51,16 @@ export type Job = {
   verdict?: string;
   findings: number;
 };
+export type BackgroundJob = {
+  id: string;
+  op: string;
+  state: "queued" | "running" | "done" | "cancelled" | "failed";
+  progress: number | null;
+  updated: number;
+  stale: boolean;
+  result: string | null;
+  error: string | null;
+};
 export type Client = {
   name: string;
   here: boolean;
@@ -63,6 +73,7 @@ export type Client = {
 export type WorkspaceEvent = {
   ev: string;
   call?: string;
+  job?: string;
   op?: string;
   by?: { client?: string; via?: string };
   name?: string;
@@ -96,6 +107,7 @@ export type Snapshot = {
   trash?: Trashed[];
   files: { path: string; bytes: number; generation: string }[];
   results: Job[];
+  background?: BackgroundJob[];
   selection: {
     rev: number;
     active: boolean;
@@ -347,7 +359,7 @@ export async function watch(
             const event = JSON.parse(json[1]);
             if (event && typeof event.ev === "string") onEvent(event);
           }
-          if (/^event: (model|gc|trash|result|selection|notes|views|reset|files|sessions|focus)$/m.test(msg))
+          if (/^event: (model|gc|trash|result|selection|notes|views|reset|files|sessions|focus|jobs)$/m.test(msg))
             changed = true;
         }
         if (changed) await refresh();

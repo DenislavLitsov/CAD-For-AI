@@ -51,6 +51,13 @@ cache hit can reuse an existing result without another `result` line. The `end` 
 launch only. Use `cadforai job wait` with the returned job ID to wait for the calculation itself. If a
 `model` event has `race=true`, inspect its `parent_v` and the latest version before making further changes.
 
+The local viewer adds a `jobs` event to its own event stream when recent detached job
+reports change. Retrieve `GET /api/v1/state` again and inspect `background`. A row
+contains the job ID, operation, state, update time, optional progress fraction, optional
+result ID, optional error code and a stale flag. The viewer reads status files only
+and keeps its most recent 16 job folders. This event is specific to the viewer.
+Use `cad_job` with `action="wait"` and the same job ID to retrieve the actual result.
+
 ## Recover after a gap
 
 - Read complete newline-terminated records and retain an unfinished final line until the next read.

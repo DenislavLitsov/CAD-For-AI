@@ -399,6 +399,77 @@
           "busy"
         ]
       },
+      "BackgroundJob": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^j:[a-f0-9]{8,64}$"
+          },
+          "op": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "running",
+              "done",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "updated": {
+            "type": "number"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^r:[a-f0-9]{8,64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stale": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "op",
+          "state",
+          "updated",
+          "result",
+          "error",
+          "progress",
+          "stale"
+        ],
+        "additionalProperties": false
+      },
       "State": {
         "type": "object",
         "properties": {
@@ -609,6 +680,14 @@
               ]
             },
             "minItems": 0
+          },
+          "background": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackgroundJob"
+            },
+            "minItems": 0,
+            "maxItems": 16
           },
           "selection": {
             "$ref": "#/components/schemas/Selection"

@@ -2834,7 +2834,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
       <footer>
         <span className="status">{copied ? "Copied" : tip}</span>
         <span className="grow" />
-        {snapshot && !snapshot.home && <ActivityLog snapshot={snapshot} history={activity.history} />}
+        {snapshot && !snapshot.home && <ActivityLog snapshot={snapshot} history={activity.history} copy={copy} />}
         <span>{linked ? "Shared workspace" : "Read-only preview"}</span>
         <KeyboardHelp
           enabled={prefs.shortcuts}
