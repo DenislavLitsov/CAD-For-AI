@@ -1,10 +1,12 @@
-"""Read local MCP presence and generate a configuration fragment. Never edit client settings."""
+"""Generate MCP settings and manage explicitly reviewed local client connections."""
 
 from __future__ import annotations
 
 import importlib.util
 import json
 import os
+import re
+import subprocess
 import sys
 import sysconfig
 import time
@@ -14,8 +16,11 @@ from typing import Any
 
 from cad_for_ai.core import link
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.serve.keyfile import write_private
 
-SERVER = "cad-for-ai"
+from . import connect_store as store
+from .connect_edit import SERVER, toml_block
+from .connect_targets import DOWNLOAD, RESTART, Target, desktop_bundle, install_url, profile, target
 
 
 @dataclass(frozen=True)
@@ -50,6 +55,12 @@ def _launcher() -> tuple[str, list[str]]:
     """Use only the current installation. Looking up cadforai on PATH can select another environment."""
     scripts = Path(sysconfig.get_path("scripts"))
     entry = scripts / ("cadforai.exe" if os.name == "nt" else "cadforai")
+    env = scripts.parent
+    if env.name == "venv" and env.parent.parent.name == "engine":
+        desktop = env.parent.parent.parent
+        stable = desktop / "launcher" / "venv" / scripts.name / entry.name
+        if (desktop / "engine/current.json").is_file() and stable.is_file() and os.access(stable, os.X_OK):
+            return str(stable), ["serve", "mcp"]
     if entry.is_absolute() and entry.is_file() and os.access(entry, os.X_OK):
         return str(entry), ["serve", "mcp"]
     # Preserve the path of a venv Python symlink. Resolving it would leave the environment.
@@ -116,16 +127,28 @@ def status(client: str | None = None) -> dict[str, Any]:
     viewer = link.viewer_active()
     rows = []
     for key in [client] if client else CLIENTS:
-        active = [
-            _session(item, viewer)
+        records = [
+            item
             for item in sessions
             if item.get("client") == key and item.get("via") == "mcp" and item.get("transport") == "stdio"
         ]
-        confirmed = any(item["confirmed"] for item in active)
+        try:
+            updates = store.history(key) if records else []
+        except (CadError, OSError):
+            updates = []
+        modified = updates[0]["time"] if updates else 0
+        active = []
+        for item in records:
+            session = _session(item, viewer)
+            started = item.get("started")
+            session["restart_required"] = bool(modified and (type(started) not in (int, float) or started < modified))
+            active.append(session)
+        fresh = [row for row in active if not row["restart_required"]]
+        confirmed = any(item["confirmed"] for item in fresh)
         rows.append(
             {
                 "client": key,
-                "state": "connected" if confirmed else "waiting" if active else "not_seen",
+                "state": "connected" if confirmed else "waiting" if fresh else "restart" if active else "not_seen",
                 "sessions": active,
             }
         )
@@ -138,3 +161,282 @@ def status(client: str | None = None) -> dict[str, Any]:
     if not available:
         report["fix"] = "Install the mcp extra in this environment."
     return report
+
+
+def _require_client(client: str) -> Target:
+    if client not in CLIENTS:
+        raise CadError("E_PARAM_RANGE", "Unknown AI client.", "Use cadforai connect list.")
+    try:
+        return target(client)
+    except OSError:
+        raise CadError("E_VIEW_INPUT", "Cannot locate client settings.", "Copy the settings manually.") from None
+
+
+def _generated(client: str, allow_scripts: bool = False) -> dict:
+    item = settings(client)[CLIENTS[client].group][SERVER]
+    if client in ("vscode", "copilot-cli"):
+        item["env"].pop("CADFORAI_START_DIR", None)
+        item["tools"] = ["*"]
+    if allow_scripts:
+        item["env"]["CADFORAI_ALLOW_SCRIPTS"] = "1"
+    return item
+
+
+def _details(dest: Target) -> dict[str, Any]:
+    return {
+        "id": dest.client,
+        "client": dest.client,
+        "method": dest.method,
+        "installed": dest.installed,
+        "path": str(dest.path) if dest.path else None,
+        "restart": RESTART[dest.client],
+        "download": DOWNLOAD.get(dest.client),
+    }
+
+
+def detect(client: str | None = None) -> list[dict]:
+    """Inspect known user entries. Never start a client or inspect the current project's settings."""
+    results = []
+    for key in [client] if client else CLIENTS:
+        try:
+            dest = _require_client(key)
+            info = _details(dest)
+            if dest.installed and dest.method in ("toml", "json"):
+                info["entry_state"] = _state(store.prepare(dest, "add", _generated(key), None))
+            else:
+                info["entry_state"] = "unknown" if dest.installed else "missing"
+            results.append(info)
+        except (CadError, OSError, ValueError):
+            results.append(
+                {
+                    "id": key,
+                    "client": key,
+                    "installed": False,
+                    "entry_state": "unavailable",
+                    "method": "manual",
+                    "restart": RESTART.get(key, ""),
+                }
+            )
+    return results
+
+
+def _state(plan: store.Edit) -> str:
+    if plan.current is None:
+        return "missing"
+    if plan.foreign:
+        return "foreign"
+    return "managed" if plan.current == _generated(plan.target.client) else "different"
+
+
+def preview(client: str, action: str = "add", *, allow_scripts: bool = False, backup: str | None = None) -> dict:
+    """Preview only our intended entry. Never return another server's settings, environment or backup bytes."""
+    if action not in store.ACTIONS or (allow_scripts and action != "add"):
+        raise CadError("E_PARAM_RANGE", "Unknown connection change.", "Choose add, remove, restore or restore-file.")
+    dest = _require_client(client)
+    desired = _generated(client, allow_scripts)
+    result = {
+        **_details(dest),
+        "action": action,
+        "entry_state": "unknown",
+        "web_allowed": False,
+        "requires_confirmation": allow_scripts,
+        "revision": None,
+        "change": "manual",
+        "settings": toml_block(desired, "\n")
+        if client == "codex"
+        else json.dumps({"mcpServers": {SERVER: desired}}, indent=2),
+        "install_url": install_url(client, settings(client)[CLIENTS[client].group][SERVER]),
+    }
+    if dest.method == "cli":
+        if dest.installed:
+            result["change"] = "cli"
+            if action in ("add", "remove"):
+                result["argv"] = [str(dest.path), "mcp", *_claude_argv(action, desired)]
+        return result
+    if not dest.installed or dest.method == "manual":
+        return result
+    try:
+        change = store.prepare(dest, action, desired, backup)
+    except (OSError, ValueError, RecursionError):
+        raise CadError("E_VIEW_INPUT", "Cannot read client settings.", "Copy the settings manually.") from None
+    state = _state(change)
+    operation = (
+        "unchanged"
+        if not change.changed
+        else (
+            "restore-file"
+            if action == "restore-file"
+            else "remove"
+            if change.desired is None
+            else "add"
+            if change.current is None
+            else "replace"
+        )
+    )
+    result.update(
+        path=str(change.path),
+        entry_state=state,
+        change=operation,
+        revision=change.revision,
+        requires_confirmation=change.confirm,
+        web_allowed=action in ("add", "remove") and not change.confirm and not allow_scripts and change.changed,
+        backup=change.restoring,
+    )
+    if action != "add":
+        result.pop("settings", None)
+    if action == "restore-file":
+        from .connect_edit import parse
+
+        before = parse(change.original or b"", dest.toml)
+        after = parse(change.updated or b"", dest.toml)
+        result["affected_sections"] = sum(before.get(key) != after.get(key) for key in before.keys() | after.keys())
+        result["removes_file"] = change.updated is None
+    return result
+
+
+def reviewed(client: str, action: str, revision: str) -> dict:
+    """Browser-safe operation. Re-derive every target, permission and value before applying a reviewed plan."""
+    if action not in ("add", "remove") or not isinstance(revision, str) or not re.fullmatch("[a-f0-9]{64}", revision):
+        raise store.conflict()
+    plan = preview(client, action)
+    if not plan["web_allowed"] or plan["revision"] != revision:
+        raise store.conflict()
+    return apply(client, action, revision=revision)
+
+
+def backups(client: str) -> list[dict]:
+    _require_client(client)
+    return store.backups(client)
+
+
+def bundle(client: str, *, dry_run: bool = False) -> dict:
+    """Build the desktop extension locally, without opening or installing it."""
+    if client != "claude-desktop":
+        raise CadError("E_PARAM_RANGE", "This bundle targets Claude Desktop.", "Use bundle claude-desktop.")
+    command, args = _launcher()
+    if args != ["serve", "mcp"]:
+        raise CadError("E_DEP_MISSING", "A standalone cadforai command is required.", "Reinstall CAD_For_AI.")
+    path = store._location("connect/cad-for-ai.mcpb")
+    if not dry_run:
+        write_private(path, desktop_bundle(command), private_parent=False)
+    return {
+        "client": client,
+        "path": str(path),
+        "dry_run": dry_run,
+        "next": "Review and install the extension in Claude Desktop.",
+    }
+
+
+def _desktop_stopped() -> None:
+    try:
+        import psutil
+    except ImportError:
+        raise CadError(
+            "E_DEP_MISSING", "Cannot check whether Claude Desktop is closed.", "Install psutil or use the extension."
+        ) from None
+    if any((row.info.get("name") or "").lower() in ("claude", "claude.exe") for row in psutil.process_iter(["name"])):
+        raise CadError("E_VIEW_CONFIRM", "Claude may still be running.", "Quit Claude Desktop completely, then retry.")
+
+
+def _claude_argv(action: str, server: dict) -> list[str]:
+    if action == "remove":
+        return ["remove", SERVER, "--scope", "user"]
+    arguments = [token for key, value in server["env"].items() for token in ("--env", f"{key}={value}")]
+    return [
+        "add",
+        *arguments,
+        "--transport",
+        "stdio",
+        "--scope",
+        "user",
+        SERVER,
+        "--",
+        server["command"],
+        *server["args"],
+    ]
+
+
+def _claude(dest: Target, action: str, allow_scripts: bool) -> dict:
+    """Claude Code owns its user settings. Never edit its file or forward any client output."""
+    if not dest.path:
+        raise CadError("E_DEP_MISSING", "Claude Code was not found.", "Copy the server settings manually.")
+    if action not in ("add", "remove"):
+        raise CadError("E_VIEW_INPUT", "Claude Code manages its own history.", "Use the inverse add or remove command.")
+
+    def invoke(*args: str):
+        try:
+            return subprocess.run(
+                [str(dest.path), "mcp", *args],
+                cwd=profile(),
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                timeout=30,
+                check=False,
+                encoding="utf-8",
+                errors="replace",
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            raise CadError("E_VIEW_INPUT", "Claude Code did not finish.", "Check the client installation.") from None
+
+    server = _generated(dest.client, allow_scripts)
+    state = invoke("get", SERVER)
+    exists = state.returncode == 0
+    if exists and not (
+        "CADFORAI_CLIENT" in state.stdout and "claude-code" in state.stdout and server["command"] in state.stdout
+    ):
+        raise CadError(
+            "E_VIEW_CONFIRM", "Claude Code already has an unrecognized entry.", "Review the entry in Claude Code."
+        )
+    if exists == (action == "add"):
+        if exists and f"CADFORAI_ALLOW_SCRIPTS={server['env']['CADFORAI_ALLOW_SCRIPTS']}" not in state.stdout.replace(
+            ": ", "="
+        ):
+            raise CadError(
+                "E_VIEW_CONFIRM",
+                "The existing script policy differs or is unknown.",
+                "Review the current entry before replacing it.",
+            )
+        return {"changed": False}
+    result = invoke(*_claude_argv(action, server))
+    if result.returncode or (invoke("get", SERVER).returncode == 0) != (action == "add"):
+        raise CadError("E_VIEW_INPUT", "Claude Code could not confirm the change.", "Check claude mcp get cad-for-ai.")
+    return {"changed": True}
+
+
+def apply(
+    client: str,
+    action: str,
+    *,
+    yes: bool = False,
+    allow_scripts: bool = False,
+    backup: str | None = None,
+    revision: str | None = None,
+) -> dict:
+    """Apply one client-specific change. Privileged options are only available from the local CLI."""
+    dest = _require_client(client)
+    if action not in store.ACTIONS or (allow_scripts and action != "add"):
+        raise CadError("E_PARAM_RANGE", "Invalid connection options.", "Review cadforai connect --help.")
+    if allow_scripts and not yes:
+        raise CadError(
+            "E_VIEW_CONFIRM",
+            "Python scripts can execute code on this computer.",
+            "Review --dry-run before using --yes.",
+        )
+    if revision is not None and (dest.method not in ("toml", "json") or yes or allow_scripts):
+        raise store.conflict()
+    if client == "claude-desktop":
+        _desktop_stopped()
+    if dest.method == "cli":
+        result = _claude(dest, action, allow_scripts)
+    else:
+        try:
+            result = store.apply_file(
+                dest, action, _generated(client, allow_scripts), backup=backup, yes=yes, revision=revision
+            )
+        except (OSError, ValueError, RecursionError):
+            raise CadError(
+                "E_VIEW_INPUT",
+                "Could not safely finish the settings update.",
+                "Check client permissions and preview again.",
+            ) from None
+    return {"client": client, "action": action, "restart": RESTART[client], **result}

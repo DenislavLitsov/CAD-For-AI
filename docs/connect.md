@@ -5,11 +5,15 @@ standard input and output. The client starts a private CAD_For_AI process and
 sends it tool requests. The interactive [viewer](viewer.md) is optional for
 measurements and useful when someone wants to point at a particular feature.
 
-`cadforai connect` **prints settings and checks recent local activity**.
-It leaves your AI clients and settings files unchanged. It does not launch an
-AI application, scan client configuration files or contact a model provider.
-The setup fragment includes the absolute launcher path on this computer,
-so generate it on the machine that runs the client and keep that path private.
+Use **`cadforai connect setup CLIENT`** for a copyable fragment, **`detect`** to
+inspect recognized user settings and **`status`** for recent local activity.
+These commands are read-only. You can also [review and apply a change](#review-and-apply-a-change)
+or [recover an earlier entry](#recover-an-earlier-entry). An installation changes
+one local client's settings. It does not sign you in to an AI provider.
+
+Generate settings on the machine that runs the client. The setup fragment
+includes the absolute launcher path on that computer. Keep local paths,
+client settings files and backups private.
 
 ## 1. Check the environment
 
@@ -19,13 +23,17 @@ Activate the environment that will remain available to the client.
 ```sh
 uv pip install -e ".[mcp]"
 cadforai connect list
+cadforai connect detect
 cadforai connect status
 ```
 
-`list` gives the available configuration formats and client IDs.
+`list` gives the available configuration formats and client IDs. `detect`
+checks known user settings folders and local commands, then reports the
+state of the CAD entry in supported files. Finding a folder is a hint that
+the app has run on this computer. It cannot prove the app is still installed.
 `status` reports whether the current environment can locate the MCP package,
 whether a viewer project is active and which local servers have reported recent
-activity. It cannot determine which third-party applications are installed.
+activity. Keep using the same Python environment that will serve the client.
 
 ## 2. Generate one configuration fragment
 
@@ -68,11 +76,119 @@ For a custom installer, `cadforai connect setup codex --format json` prints the
 equivalent data as JSON. The default Codex output is TOML with a 60-second
 startup timeout. Other targets emit JSON directly.
 
-The generated settings turn off Python scripts and workspace plugin files for
+The default settings turn off Python scripts and workspace plugin files for
 this CAD server. They do not disable ordinary model edits or exports. Approve
 tools only for projects you intend to change. The client's other tools have
 their own permissions. The client can transmit prompts, tool results and
 model information to its provider.
+
+## Review and apply a change
+
+### In the browser viewer
+
+Open a project folder in the local browser viewer. Select **Project panel →
+Connect an AI** and choose a detected client. Choose **Review setup** to
+see the managed target file and proposed server entry. Only **Save connection**
+writes this change. Choose **Cancel review** to leave the file alone.
+If the file changes between review and save, preview it again.
+
+For an existing managed entry, choose **Review removal** and then **Remove
+connection**. A backup is made before either action. Script authorization,
+unrecognized server entries and backup restoration require separate terminal
+review. A standalone file preview or the desktop shell can still show the
+copyable settings. Some clients require their own installation command.
+
+### In the terminal
+
+Here is a complete example for an existing Cursor configuration folder.
+Substitute a client ID from `list`. These commands inspect, preview, install
+and recheck the entry in order. Only the third command changes settings.
+
+```sh
+cadforai connect detect cursor
+cadforai connect add cursor --dry-run
+cadforai connect add cursor
+cadforai connect detect cursor
+```
+
+`preview cursor` is shorthand for `add cursor --dry-run` after
+`cadforai connect`. The output identifies the path, method, proposed operation
+and whether additional confirmation is necessary. A repeated installation of
+an identical entry leaves the file and its modification time unchanged.
+
+Use the following table to choose the right integration. Managed changes apply
+to **user settings**. Manually copied fragments can also target the project
+or editor configurations described above.
+
+| Client | Managed change and recovery |
+| --- | --- |
+| Claude Desktop | Prefer the [desktop extension](#package-a-local-claude-desktop-extension). For the JSON fallback, quit the app fully before `add` or `remove`. The process check needs `psutil`. The file resolver considers the conventional roaming location and Windows packaged app locations, using recent MCP log timestamps to distinguish them. Review the chosen path. |
+| Claude Code | `add` and `remove` invoke [Claude Code's own CLI](https://code.claude.com/docs/en/mcp) with user scope. The tool checks the entry with `claude mcp get cad-for-ai`. It never rewrites Claude Code's user file directly. Undo an addition with `remove`, or add the server again after removal. |
+| Codex | Edits the `mcp_servers.cad-for-ai` tables in the user configuration under `CODEX_HOME` or the default `.codex` directory. Python 3.11 or later is required for validated TOML edits. On Python 3.10, use `setup codex` and copy the settings. |
+| VS Code and Copilot CLI | Both managed targets share the [Copilot user configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) under `COPILOT_HOME` or `.copilot`. Choose one ID and keep using that ID for recovery. Removing the shared entry affects both clients. Manual `setup vscode` uses the editor's separate `servers` format. |
+| Grok Build / Cursor | Edits the user-level `.cursor/mcp.json` server map. A preview also provides a local client installation link. |
+| Gemini CLI | Edits the user-level `.gemini/settings.json` server map. |
+| Generic | Copy the generated values into the client. The client owns its settings. |
+
+For file-based integrations, the client folder must exist. Open the client
+once before running setup. Files must be valid UTF-8 JSON or TOML up to
+1 MiB. JSON comments, duplicate keys and unsupported TOML layouts require a
+manual review. For a syntax error, use `setup CLIENT` to obtain the fragment
+without reading the existing file. Never paste the entire settings file
+into an AI chat to troubleshoot it.
+
+An unrecognized entry named `cad-for-ai` requires extra confirmation.
+Inspect it locally and verify that replacing it is intentional before passing
+`--yes`. A symbolic link to another regular file in the same folder also
+requires explicit confirmation. Redirection to a different directory is refused.
+
+To review a client-specific Python script permission, run
+`cadforai connect add cursor --allow-scripts --dry-run`. If you trust the client
+to run Python code on your computer, use the same command with `--yes` in
+place of `--dry-run`. A plain `add cursor` returns the entry to the default
+permissions. Workspace trust rules can further restrict execution.
+
+### Package a local Claude Desktop extension
+
+```sh
+cadforai connect bundle claude-desktop --dry-run
+cadforai connect bundle claude-desktop
+```
+
+The second command builds a private [MCPB extension](https://github.com/modelcontextprotocol/mcpb/blob/main/MANIFEST.md)
+at the path it reports. Open the file in Claude Desktop, review the extension
+and approve installation there. The extension runs the local CAD launcher
+through Node with standard input and output. Its script option starts off.
+Use the client's extension settings to remove it. Choose either this route
+or the JSON entry to avoid duplicate servers.
+
+## Recover an earlier entry
+
+The following commands first preview removal, then remove the entry, list
+local backups, preview undo and restore the latest previous entry.
+
+```sh
+cadforai connect remove cursor --dry-run
+cadforai connect remove cursor
+cadforai connect backups cursor
+cadforai connect restore cursor --dry-run
+cadforai connect restore cursor
+```
+
+The manager keeps the ten most recent file backups for each client.
+These owner-only copies can include credentials for unrelated servers.
+The history lists IDs and dates without their contents. Use `--backup ID`
+with `restore` to select an earlier entry. Entry restoration preserves
+other changes made since the backup. A settings file created by this tool
+can be removed when its contents have otherwise stayed unchanged.
+
+Whole-file recovery is a separate action. A preview with
+`cadforai connect restore-file cursor --backup ID --dry-run` reports how many
+top-level sections would change and whether the file would be removed.
+**Whole-file recovery can erase other client settings added since that
+backup.** Inspect the current file locally. Only when restoring the entire
+file is necessary, replace `--dry-run` with `--yes`. A backup from a different
+location or one that fails the integrity check cannot be applied.
 
 ## 3. Prove a request worked
 
@@ -109,6 +225,7 @@ result. Inspect [the actual envelope](concepts/results-and-verdicts.md).
 | --- | --- |
 | `not_seen` | No recent stdio server record with that exact client tag. A pre-existing manual setup may lack the tag. |
 | `waiting` | The server started and has yet to record client information or an active request. Try the box measurement. |
+| `restart` | A server is still running from before the most recent managed settings change. Restart the client and make a fresh request. |
 | `connected` | A server with a current heartbeat recorded client information or request activity. |
 
 Servers normally refresh their record every 30 seconds. Records expire after
