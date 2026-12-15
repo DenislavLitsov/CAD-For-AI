@@ -32,7 +32,7 @@ Reasons: first_layer, shell, narrow (under two line widths). files.per_layer: ev
 
 ## Example 1
 
-a solid 20 x 20 x 2 mm box: every layer judged, ratio just under 1
+A solid 20 x 20 x 2 mm box. All ten layers are compared and nine contribute to the minimum.
 
 Pass this object to the MCP tool `cad_call`. For `cadforai gcode.fill --json -` send just `params` on stdin.
 
@@ -92,7 +92,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "method": "toolpath",
   "ok": true,
   "op": "gcode.fill@1.0.0",
-  "summary": "min ratio 1.013 over 9 judged layers (10 in all); 0 under 0.95",
+  "summary": "min ratio 1.013 over 9 layers without exceptions (10 compared, 10 total); 0 under 0.95",
   "verdict": "pass"
 }
 ```

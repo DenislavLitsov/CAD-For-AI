@@ -33,7 +33,15 @@ _ABS_RATIO = 0.001
     stability="stable",
     errors=("E_TWIN_REGISTRATION", "E_KERNEL_MISMATCH", "E_GEOM_EMPTY", "E_PARAM_RANGE"),
     findings=("GCODE_LOW_FILL", "GCODE_HIGH_FILL"),
-    keywords=("fill", "under-extrusion", "missing infill", "dropped lines", "extruded volume", "per layer"),
+    keywords=(
+        "fill",
+        "under-extrusion",
+        "missing infill",
+        "missing material",
+        "dropped lines",
+        "extruded volume",
+        "per layer",
+    ),
     validated_by=(
         _TESTS + "test_solid_box_ratio_is_the_stadium_edge_loss",
         _TESTS + "test_dropped_lines_fail_and_repaired_passes",
@@ -47,7 +55,7 @@ _ABS_RATIO = 0.001
         Example(
             {"toolpath": "fixture:gcode_box", "model": "fixture:box:x_mm=20,y_mm=20,z_mm=2"},
             expect={"layers_compared": (10, 0)},
-            note="a solid 20 x 20 x 2 mm box: every layer judged, ratio just under 1",
+            note="A solid 20 x 20 x 2 mm box. All ten layers are compared and nine contribute to the minimum.",
         )
     ],
 )
@@ -120,7 +128,7 @@ def _summary(
     known: bool,
 ) -> str:
     if worst is not None:
-        head = f"min ratio {worst:.3f} over {len(plain)} judged layers ({len(layers)} in all)"
+        head = f"min ratio {worst:.3f} over {len(plain)} layers without exceptions ({len(judged)} compared, {len(layers)} total)"
     elif not known:
         head = f"nothing judged: the toolpath names no features ({len(layers)} layers)"
     elif not judged:

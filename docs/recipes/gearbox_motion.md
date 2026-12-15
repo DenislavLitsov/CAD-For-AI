@@ -45,10 +45,16 @@ the subsequent joint rotations.
   pinion and wheel against a 0.05 mm required gap. The end rotation is 20° for the pinion and
   −5° for the wheel, including its initial phase.
 - Expect a sampled minimum near 0.141 mm and zero overlap. The quick screen uses `refine=False`.
-  Report `uncertainty_mm` with `verdict`. A warning means the tolerance band matters.
+  The example names the sweep's `accuracy.abs_mm` field `uncertainty_mm`. Report this absolute
+  uncertainty with `verdict`. A warning means the tolerance band matters.
 - The script passes `at_pose` unchanged to `asm.interference` and compares `replayed_gap_mm`.
   Only the free joint appears in `at_pose`. For more precision enable refinement and reduce
   tessellation tolerance.
+
+To show the worst pose to a person, use **Checks → Show this pose**. If the sweep has no
+lettered finding, send `viewer.focus` the assembly's pinned reference and the returned
+`at_pose`. With Python, keep the envelope returned by `call`. Its `models["out"]` is the
+reference string, while `unwrap().models["out"]` can be a model object.
 
 This is a kinematic clearance test. The ideal flanks omit cutter fillets, wear and loading.
 The ratio comes from a coupling, independent of contact.

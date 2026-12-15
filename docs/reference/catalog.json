@@ -1028,6 +1028,7 @@
         "fill",
         "under-extrusion",
         "missing infill",
+        "missing material",
         "dropped lines",
         "extruded volume",
         "per layer"
@@ -2136,6 +2137,9 @@
       "domain": "Meshes, surfaces, repair, assets",
       "keywords": [
         "cube",
+        "create box",
+        "solid block",
+        "cuboid",
         "cylinder",
         "sphere",
         "cone",
@@ -2743,6 +2747,8 @@
       "keywords": [
         "drill",
         "bore",
+        "through hole",
+        "spacer bore",
         "counterbore",
         "countersink",
         "tapped",

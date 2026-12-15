@@ -162,6 +162,13 @@
   "box": [
    "enclosure"
   ],
+  "through hole": ["drill", "bore"],
+  "through holes": ["drill", "bore"],
+  "create box": ["primitive", "cuboid"],
+  "make a box": ["primitive", "cuboid"],
+  "show worst collision": ["callout", "focus"],
+  "show collision": ["callout", "focus"],
+  "show in viewer": ["callout", "focus"],
   "brep": [
    "convert",
    "brep"

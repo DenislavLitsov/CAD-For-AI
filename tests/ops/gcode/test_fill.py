@@ -39,6 +39,7 @@ def test_solid_box_ratio_is_the_stadium_edge_loss() -> None:
     res = call("gcode.fill", toolpath="fixture:gcode_box", model="fixture:box:x_mm=20,y_mm=20,z_mm=2")
     expected = _box_layer_length(20, 20, 2) * A / (400 * H)
     assert res.data["layers_compared"] == 10
+    assert "9 layers without exceptions (10 compared, 10 total)" in res.summary
     assert res.data["min_ratio"] == pytest.approx(expected, rel=1e-4)
     assert res.data["low_layers"]["rows"] == [] and res.checks[0].status == "pass"
 

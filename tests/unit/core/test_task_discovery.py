@@ -43,6 +43,12 @@ def test_find_user_intent(tmp_path):
         ("експорт STL", "io.write"),
         ("імпорт STEP", "io.read"),
         ("нарізати модель", "slice.run"),
+        ("create box", "mesh.primitive"),
+        ("make a box", "mesh.primitive"),
+        ("through hole", "part.hole"),
+        ("circular spacer with through hole", "part.hole"),
+        ("missing material", "gcode.fill"),
+        ("show worst collision in viewer", "viewer.focus"),
     ]:
         hits = registry.find(task, limit=3)
         assert all(hit.stability != "planned" for hit in hits)

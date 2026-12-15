@@ -41,7 +41,8 @@ counts freedoms left by this mate alone. Check actual contact with `asm.interfer
 
 Two 10 mm cubes start 15 mm apart from centre to centre. The carriage moves 4 mm towards the stop, so the gap
 falls from 5 mm to 1 mm. This example checks a required clearance of 0.8 mm and repeats the measurement at
-the closest pose.
+the closest pose. Use a signed axis token such as `"-x"` or `"+z"`, or a three-component
+vector such as `[0, 0, 1]`. A bare `"z"` is not a direction token.
 
 ```python
 from math import isclose

@@ -25,6 +25,22 @@ For an interactive sketching session a dedicated CAD editor may suit the user be
 visual preview avoid claiming dimensional accuracy from a screenshot. For approval of a manufactured
 part, state what the model and checks actually establish and which physical tests are outstanding.
 
+## Keep Python references and measurements separate
+
+The object returned by `call` is an envelope. Check `reply.ok` and use `reply.warn` for warnings.
+For a successful geometry operation, `reply.models["out"]` is a reference string you can pass
+to another operation or `viewer.focus`. Keep that string when sharing an exact revision.
+`reply.model()` loads the geometry itself. `reply.unwrap()` returns the full-precision result
+or raises on failure. Its `accuracy` dictionary describes the uncertainty of the measurement.
+For example, after a motion check read `sweep.unwrap().accuracy["abs_mm"]` and keep
+`sweep.verdict` and `sweep.data["at_pose"]` alongside it.
+
+For a spacer, make a cylinder with `part.primitive` and give it a feature name such as
+`blank`. Drill `blank.top` with `part.hole`, `at_mm=[[0,0]]` and `diameter_mm=8`. Omit the
+depth for a through hole. A 24 mm outer diameter and 6 mm height give a volume of 768π mm³.
+At 1.24 g/cm³ a solid PLA spacer weighs about 2.992 g. A tessellated 3MF can differ slightly.
+Reopen the export and confirm a single watertight solid, one through hole and the correct scale.
+
 ## Minimize round trips
 
 1. **Locate the workspace.** Run `cadforai ws info` or call `cad_session`. Use one workspace across calls.

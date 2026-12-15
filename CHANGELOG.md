@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Results changed for `gcode.fill`. The summary distinguishes all compared layers from the
+  subset used for the minimum ratio. The numerical results and thresholds are unchanged.
+
 - Added keyboard access to all 26 cube directions, portable slicer paths and comparison of local
   slice profiles. The viewer can recover from a failed graphics or geometry update.
 - Improved workspace recovery when another application locks a file, a save is interrupted or

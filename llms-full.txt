@@ -35,6 +35,22 @@ For an interactive sketching session a dedicated CAD editor may suit the user be
 visual preview avoid claiming dimensional accuracy from a screenshot. For approval of a manufactured
 part, state what the model and checks actually establish and which physical tests are outstanding.
 
+## Keep Python references and measurements separate
+
+The object returned by `call` is an envelope. Check `reply.ok` and use `reply.warn` for warnings.
+For a successful geometry operation, `reply.models["out"]` is a reference string you can pass
+to another operation or `viewer.focus`. Keep that string when sharing an exact revision.
+`reply.model()` loads the geometry itself. `reply.unwrap()` returns the full-precision result
+or raises on failure. Its `accuracy` dictionary describes the uncertainty of the measurement.
+For example, after a motion check read `sweep.unwrap().accuracy["abs_mm"]` and keep
+`sweep.verdict` and `sweep.data["at_pose"]` alongside it.
+
+For a spacer, make a cylinder with `part.primitive` and give it a feature name such as
+`blank`. Drill `blank.top` with `part.hole`, `at_mm=[[0,0]]` and `diameter_mm=8`. Omit the
+depth for a through hole. A 24 mm outer diameter and 6 mm height give a volume of 768π mm³.
+At 1.24 g/cm³ a solid PLA spacer weighs about 2.992 g. A tessellated 3MF can differ slightly.
+Reopen the export and confirm a single watertight solid, one through hole and the correct scale.
+
 ## Minimize round trips
 
 1. **Locate the workspace.** Run `cadforai ws info` or call `cad_session`. Use one workspace across calls.
@@ -2363,7 +2379,8 @@ counts freedoms left by this mate alone. Check actual contact with `asm.interfer
 
 Two 10 mm cubes start 15 mm apart from centre to centre. The carriage moves 4 mm towards the stop, so the gap
 falls from 5 mm to 1 mm. This example checks a required clearance of 0.8 mm and repeats the measurement at
-the closest pose.
+the closest pose. Use a signed axis token such as `"-x"` or `"+z"`, or a three-component
+vector such as `[0, 0, 1]`. A bare `"z"` is not a direction token.
 
 ```python
 from math import isclose
@@ -5847,10 +5864,16 @@ the subsequent joint rotations.
   pinion and wheel against a 0.05 mm required gap. The end rotation is 20° for the pinion and
   −5° for the wheel, including its initial phase.
 - Expect a sampled minimum near 0.141 mm and zero overlap. The quick screen uses `refine=False`.
-  Report `uncertainty_mm` with `verdict`. A warning means the tolerance band matters.
+  The example names the sweep's `accuracy.abs_mm` field `uncertainty_mm`. Report this absolute
+  uncertainty with `verdict`. A warning means the tolerance band matters.
 - The script passes `at_pose` unchanged to `asm.interference` and compares `replayed_gap_mm`.
   Only the free joint appears in `at_pose`. For more precision enable refinement and reduce
   tessellation tolerance.
+
+To show the worst pose to a person, use **Checks → Show this pose**. If the sweep has no
+lettered finding, send `viewer.focus` the assembly's pinned reference and the returned
+`at_pose`. With Python, keep the envelope returned by `call`. Its `models["out"]` is the
+reference string, while `unwrap().models["out"]` can be a model object.
 
 This is a kinematic clearance test. The ideal flanks omit cutter fillets, wear and loading.
 The ratio comes from a coupling, independent of contact.
@@ -12627,7 +12650,7 @@ Reasons: first_layer, shell, narrow (under two line widths). files.per_layer: ev
 
 ## Example 1
 
-a solid 20 x 20 x 2 mm box: every layer judged, ratio just under 1
+A solid 20 x 20 x 2 mm box. All ten layers are compared and nine contribute to the minimum.
 
 Pass this object to the MCP tool `cad_call`. For `cadforai gcode.fill --json -` send just `params` on stdin.
 
@@ -12687,7 +12710,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "method": "toolpath",
   "ok": true,
   "op": "gcode.fill@1.0.0",
-  "summary": "min ratio 1.013 over 9 judged layers (10 in all); 0 under 0.95",
+  "summary": "min ratio 1.013 over 9 layers without exceptions (10 compared, 10 total); 0 under 0.95",
   "verdict": "pass"
 }
 ```

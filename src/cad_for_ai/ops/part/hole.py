@@ -43,7 +43,17 @@ _SPEC_KIND = {"simple": "clearance", "cbore": "cbore", "csk": "csk", "tapped": "
         "W_PART_COINCIDENT",
     ),
     exclusive=[("diameter_mm", "spec")],
-    keywords=("drill", "bore", "counterbore", "countersink", "tapped", "clearance hole", "screw hole"),
+    keywords=(
+        "drill",
+        "bore",
+        "through hole",
+        "spacer bore",
+        "counterbore",
+        "countersink",
+        "tapped",
+        "clearance hole",
+        "screw hole",
+    ),
     validated_by=(
         "tests/ops/part/test_hole.py::test_blind_flat_hole_removes_the_cylinder",
         "tests/ops/part/test_hole.py::test_face_frame_on_a_side_face",

@@ -11,7 +11,7 @@
    "envelope": {
     "ok": true,
     "op": "gcode.fill@1.0.0",
-    "summary": "min ratio 1.013 over 9 judged layers (10 in all); 0 under 0.95",
+    "summary": "min ratio 1.013 over 9 layers without exceptions (10 compared, 10 total); 0 under 0.95",
     "verdict": "pass",
     "data": {
      "layers_compared": 10,
