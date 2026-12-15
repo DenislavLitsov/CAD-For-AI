@@ -339,6 +339,7 @@ class Handler(BaseHTTPRequestHandler):
         upload = method == "POST" and route == "upload"
         if size < 0 or size > (MAX_FILE if upload else 1024 * 1024):
             raise ViewerError(413, "E_TOO_LARGE", "Request exceeds the viewer size limit.")
+        self._reading_body = True
         if upload:
             return self._json(project.upload(query.get("name", ""), self.rfile, size))
         data = json.loads(self.rfile.read(size)) if size else {}
@@ -526,6 +527,7 @@ class Handler(BaseHTTPRequestHandler):
         raise ViewerError(404, "E_REF_NOT_FOUND", "Unknown viewer route.")
 
     def _handle(self):
+        self._reading_body = False
         try:
             self._route()
         except (BrokenPipeError, ConnectionError, TimeoutError):
@@ -533,6 +535,15 @@ class Handler(BaseHTTPRequestHandler):
         except ViewerError as exc:
             self.close_connection = True
             self._json({"error": exc.error}, exc.status)
+            # Windows may reset the connection and discard a 401 if the tab's
+            # POST body follows its headers in a separate packet. Send the error
+            # first, then discard at most one small read, without parsing it.
+            if not self._reading_body and exc.status == 401 and not self.headers.get("Transfer-Encoding"):
+                with contextlib.suppress(ValueError, OSError):
+                    size = int(self.headers.get("Content-Length", "0"))
+                    if 0 < size <= 65536:
+                        self.connection.settimeout(0.1)
+                        self.rfile.read1(size)
         except CadError as exc:
             self.close_connection = True
             self._json({"error": {"code": exc.code, "msg": exc.msg, "fix": exc.fix}}, 422)

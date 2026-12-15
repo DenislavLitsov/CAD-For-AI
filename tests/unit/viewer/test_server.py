@@ -4,6 +4,7 @@ import http.client
 import json
 import threading
 import time
+from contextlib import closing
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import pytest
@@ -222,6 +223,21 @@ def test_damaged_records_preserve_current_project_and_allow_read_only_recovery(s
         assert [f["path"] for f in state["files"]] == ["spare.stl"]
         assert link.viewer_active().workspace == original.root
     assert path.read_text(encoding="utf-8") == content
+
+
+def test_stale_session_with_separate_body_packet_returns_auth_error(service):
+    with closing(http.client.HTTPConnection(*service.server_address, timeout=3)) as conn:
+        body = b'{"new":"Stale"}'
+        conn.putrequest("POST", "/api/v1/project")
+        conn.putheader("Origin", f"http://127.0.0.1:{service.server_port}")
+        conn.putheader("X-CadForAI-Session", "expired")
+        conn.putheader("Content-Length", str(len(body)))
+        conn.endheaders()
+        conn.send(body)
+        response = conn.getresponse()
+        assert response.status == 401
+        assert json.loads(response.read())["error"]["code"] == "E_VIEW_SESSION"
+    assert not (service.projects_dir / "Stale").exists()
 
 
 def test_switch_separates_windows_streams_and_project_data(service):
