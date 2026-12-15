@@ -376,10 +376,29 @@ test(
     await button("Previous layer").click();
     await text("Layer 39 of 40");
     await plot.waitFor();
+    await dialog.getByText("Exclusions and exceptions").click();
+    const sparse = dialog.getByRole("button", { name: "Show first layer with sparse infill", exact: true });
+    await sparse.click();
+    await dialog.getByText("Excluded from the fill check · sparse infill").waitFor();
+    await dialog.getByText(/of 40 layers used for the minimum/).waitFor();
+    await plot.waitFor();
     for (const width of [320, 390, 660, 1280]) {
       await page.setViewportSize({ width, height: width === 320 ? 540 : 780 });
       assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
-      for (const control of [button("Travel"), button("Save slice to project"), button("Close layer review")]) {
+      await sparse.click();
+      await plot.waitFor();
+      assert.ok(
+        await plot.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === el;
+        }),
+      );
+      for (const control of [
+        sparse,
+        button("Travel"),
+        button("Save slice to project"),
+        button("Close layer review"),
+      ]) {
         await control.evaluate((el) => el.scrollIntoView({ block: "center" }));
         assert.ok(
           await control.evaluate((el) => {
@@ -402,8 +421,16 @@ test(
     assert.ok(report.fill.compared > 0);
     for (const name of ["source.stl", "preview.gcode", "layers.csv"])
       assert.ok(existsSync(join(cwd, folder, name)));
-    await dialog.locator("summary").click();
-    assert.match(await dialog.locator("details p").innerText(), /foot@v1.*Z 7\.8.*gcode\.read.*gcode\.fill/);
+    await dialog.getByText("Review prompt", { exact: true }).click();
+    const prompt = await dialog.locator(".layer-handoff details p").innerText();
+    const exclusion = readFileSync(join(cwd, folder, "layers.csv"), "ascii")
+      .trim()
+      .split(/\r?\n/)
+      .find((line) => line.endsWith(",0,sparse_infill"));
+    assert.ok(exclusion);
+    const [index, z] = exclusion.split(",");
+    assert.ok(prompt.includes("at layer index " + index + " (Z " + Number(z) + " mm)"), prompt);
+    assert.match(prompt, /foot@v1.*gcode\.read.*gcode\.fill/);
     const total = await dialog.getByText(/^Whole print/).innerText();
     await button("Close layer review").click();
     // Simulate a check with only exceptions and an older engine's missing verdict.
@@ -437,6 +464,10 @@ test(
     const checked = run("gcode.fill", "toolpath=" + toolpath.models.out, "model=" + source.models.out);
     assert.equal(checked.verdict, report.fill.verdict);
     assert.equal(checked.data.layers_compared, report.fill.compared);
+    assert.equal(checked.data.layers_total, report.fill.total);
+    assert.equal(checked.data.layers_in_minimum, report.fill.in_minimum);
+    assert.equal(checked.data.layers_excluded, report.fill.excluded);
+    assert.deepEqual(checked.data.layer_reasons.rows, report.fill.reasons);
     assert.ok(Math.abs(checked.data.min_ratio - report.fill.min_ratio) < 0.001);
     assert.deepEqual(errors, []);
     assert.deepEqual(external, []);

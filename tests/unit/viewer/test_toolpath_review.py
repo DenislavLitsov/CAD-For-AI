@@ -37,6 +37,8 @@ def test_single_layer_has_no_unqualified_fill_verdict(ws):
     assert summary["compared"] == 1
     assert summary["verdict"] == "incomplete"
     assert summary["min_ratio"] is None
+    assert summary["total"] == 1 and summary["in_minimum"] == summary["excluded"] == 0
+    assert summary["reasons"] == [["exception", "first_layer", 1]]
     assert [row["reason"] for row in checks.values()] == ["first_layer"]
 
 

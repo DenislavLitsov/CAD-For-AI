@@ -64,6 +64,16 @@
   grid-template-columns: minmax(0, 1fr) minmax(220px, 30%);
   gap: 20px;
 }
+.layer-visual {
+  scroll-margin-top: 58px;
+}
+@media (min-width: 760px) and (min-height: 700px) {
+  .layer-visual {
+    align-self: start;
+    position: sticky;
+    top: 58px;
+  }
+}
 .layer-drawing {
   position: relative;
   background: #f8fafc;
@@ -156,6 +166,35 @@
   max-width: 100%;
   margin-top: 5px;
   border: 1px solid var(--border);
+}
+.fill-breakdown summary {
+  color: var(--accent-text);
+  cursor: pointer;
+  font-weight: 600;
+}
+.fill-breakdown button {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  min-height: 34px;
+  height: auto;
+  padding: 5px 8px;
+  margin-bottom: 4px;
+  text-align: left;
+  white-space: normal;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 13px;
+}
+.fill-breakdown button span:first-child::first-letter {
+  text-transform: uppercase;
+}
+.fill-breakdown button span:last-child {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
 }
 .layer-handoff {
   border-top: 1px solid var(--border);

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+from collections import Counter
 from typing import Any
 
 from cad_for_ai.core.ctx import Ctx
@@ -20,9 +21,16 @@ _ABS_RATIO = 0.001
 
 @op(
     "gcode.fill",
-    version="1.0.0",
+    version="1.1.0",
     returns={
         "layers_compared": Metric("count", "judged layers (no sparse infill or bridges on the plate)", priority=0),
+        "layers_total": Metric("count", "model layers considered, including missing layers"),
+        "layers_in_minimum": Metric(
+            "count", "compared layers without geometry exceptions used for min_ratio", priority=0
+        ),
+        "layers_excluded": Metric("count", "layers outside the comparison"),
+        "missing_layers": Metric("count", "expected but unprinted layers, counted as zero fill"),
+        "layer_reasons": Metric("table", "one count per exclusion or geometry exception: group reason layers", "table"),
         "min_ratio": Metric("ratio", "lowest extruded / section volume of judged layers without a reason", priority=0),
         "low_layers": Metric(
             "table", "judged layers under min_ratio: z_mm extruded_mm3 expected_mm3 ratio reason", "table", 0
@@ -50,11 +58,12 @@ _ABS_RATIO = 0.001
         _TESTS + "test_missing_layers_are_judged_empty",
         _TESTS + "test_wrong_model_raises_and_over_extrusion_warns",
         _TESTS + "test_summary_says_what_was_judged",
+        _TESTS + "test_reason_counts_do_not_double_count_bridge_and_sparse_layers",
     ),
     examples=[
         Example(
             {"toolpath": "fixture:gcode_box", "model": "fixture:box:x_mm=20,y_mm=20,z_mm=2"},
-            expect={"layers_compared": (10, 0)},
+            expect={"layers_compared": (10, 0), "layers_in_minimum": (9, 0), "layers_excluded": (0, 0)},
             note="A solid 20 x 20 x 2 mm box. All ten layers are compared and nine contribute to the minimum.",
         )
     ],
@@ -69,7 +78,8 @@ def fill(ctx: Ctx, toolpath: ToolpathIn, model: MeshIn | AsmIn, min_ratio: Ratio
 
     Notes:
         Registers first. Judged: layers without sparse infill or bridges, and layers never printed (ratio 0).
-        Reasons: first_layer, shell, narrow (under two line widths). files.per_layer: every layer.
+        Reasons: first_layer, shell, narrow (under two line widths). files.per_layer: every layer, with exclusion
+        reasons. Verdict incomplete when no layer contributes to the minimum. Missing layers count as zero fill.
     """
     tp = load_toolpath(ctx, toolpath)
     source = ctx.load(model)
@@ -93,8 +103,17 @@ def fill(ctx: Ctx, toolpath: ToolpathIn, model: MeshIn | AsmIn, min_ratio: Ratio
     missing = [fl for fl in layers if fl.layer < 0]
     worst = min((fl.ratio for fl in plain if fl.ratio is not None), default=None)
     rows = [[fl.z_mm, fl.extruded_mm3, fl.expected_mm3, fl.ratio, fl.reason] for fl in low]
+    reasons = Counter(("exception" if fl.judged else "excluded", fl.reason) for fl in layers if fl.reason)
     data: dict[str, Any] = {
         "layers_compared": len(judged),
+        "layers_total": len(layers),
+        "layers_in_minimum": len(plain),
+        "layers_excluded": len(layers) - len(judged),
+        "missing_layers": len(missing),
+        "layer_reasons": {
+            "cols": ["group", "reason", "layers"],
+            "rows": [[group, reason, count] for (group, reason), count in sorted(reasons.items())],
+        },
         "min_ratio": worst,
         "low_layers": {"cols": ["z_mm", "extruded_mm3", "expected_mm3", "ratio", "reason"], "rows": rows},
     }
@@ -115,6 +134,7 @@ def fill(ctx: Ctx, toolpath: ToolpathIn, model: MeshIn | AsmIn, min_ratio: Ratio
     return Result(
         data=data,
         checks=checks,
+        verdict="incomplete" if worst is None else None,
         findings=findings,
         files=files,
         method="toolpath",
@@ -137,6 +157,8 @@ def _summary(
         head = f"min ratio {worst:.3f} over {len(plain)} layers without exceptions ({len(judged)} compared, {len(layers)} total)"
     elif not known:
         head = f"nothing judged: the toolpath names no features ({len(layers)} layers)"
+    elif not judged and any(fl.reason == "no_model_section" for fl in layers):
+        head = f"nothing judged: no comparable solid sections ({len(layers)} layers)"
     elif not judged:
         head = f"nothing judged: every layer prints sparse infill or bridges ({len(layers)} layers)"
     else:

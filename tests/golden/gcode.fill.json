@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "gcode.fill",
- "version": "1.0.0",
+ "version": "1.1.0",
  "examples": [
   {
    "params": {
@@ -10,11 +10,29 @@
    },
    "envelope": {
     "ok": true,
-    "op": "gcode.fill@1.0.0",
+    "op": "gcode.fill@1.1.0",
     "summary": "min ratio 1.013 over 9 layers without exceptions (10 compared, 10 total); 0 under 0.95",
     "verdict": "pass",
     "data": {
      "layers_compared": 10,
+     "layers_total": 10,
+     "layers_in_minimum": 9,
+     "layers_excluded": 0,
+     "missing_layers": 0,
+     "layer_reasons": {
+      "cols": [
+       "group",
+       "reason",
+       "layers"
+      ],
+      "rows": [
+       [
+        "exception",
+        "first_layer",
+        1
+       ]
+      ]
+     },
      "min_ratio": 1.0131,
      "low_layers": {
       "cols": [

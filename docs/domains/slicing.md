@@ -243,8 +243,11 @@ Use `source.stl` because it captures the particular geometry and pose that were 
 
 Report the revision, slicer version, settings ID, warning codes, travel and retractions.
 Read `verdict` separately from `ok`. Compare `layers_compared` and `low_layers` against
-`layers.csv` if available. Sparse infill and bridges can leave layers unjudged. Zero compared
-layers means coverage is incomplete. A successful slice alone does not certify a print.
+`layers.csv` if available. Sparse infill and bridges can leave layers unjudged. Check
+`layers_in_minimum` even when some layers were compared. A zero value means coverage
+is incomplete. The [fill breakdown](gcode-twin.md#verify-the-fill-denominator) explains
+each exception and the combined sparse and bridge label. A successful slice alone
+does not certify a print.
 See the [MCP example](../agent-guide.md#export-stl-slice-and-check-g-code-over-mcp) to export
 and slice a new revision.
 
@@ -289,5 +292,13 @@ and slice a new revision.
 - Viewer profiles were exercised with OrcaSlicer 2.4.2 and PrusaSlicer 2.9.8 on Windows.
   PrusaSlicer uses `prusa-slicer-console` and may report `W_SLICER_UNTESTED` for versions outside
   the adapter's tested range. A plugin can add other slicers with `register_slicer`.
+- Local tests used the generic 0.4 and 0.6 mm profiles on a plate with an 18 mm bridge
+  and a separate model with a narrow cylindrical section. The bridge tests verified the
+  XY bounds and solid volume, distinguished bridge and sparse layers and caught one
+  deliberately omitted solid layer in each toolpath. With a solid modifier, the minimum
+  measured coverage in the cylindrical section exceeded 90% in all four combinations.
+  Run `python -m pytest -m slicer tests/integration/test_slice_profiles.py` with both
+  slicers available to repeat these software checks. Hardware and material behavior
+  still require a physical print.
 - Time is the slicer's estimate, filament and layers the toolpath's; `placement_offset_mm` +- 0.1 mm. Never
   cached. `slicer_timeout_s` limits each run. One plate per call.

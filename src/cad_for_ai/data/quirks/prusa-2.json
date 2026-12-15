@@ -2,7 +2,7 @@
   "tool": "prusa",
   "slicer": "PrusaSlicer",
   "versions": ">=2.6,<3",
-  "tested": [],
+  "tested": ["2.9.8"],
   "source": "PrusaSlicer 2.x command-line reference (prusa-slicer-console --help-fff: --export-gcode, --load, --output, --dont-arrange, --datadir); the console build prints to stdout and returns 1 on any error",
   "exit_codes": {
     "0": {"ok": true, "msg": "success"},

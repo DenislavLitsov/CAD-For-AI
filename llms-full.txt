@@ -216,7 +216,10 @@ slicer toolpath, which retains its connection to the source geometry.
 
 Compare the parsed layer count and extruded volume with the slicer's report. Return
 `data.travel_m`, `data.retractions`, `data.layers_compared`, `data.min_ratio`,
-`data.low_layers`, the verdict and the `files.per_layer` CSV. Missing measurements are unknown.
+`data.low_layers`, the verdict and the `files.per_layer` CSV. Include `data.layers_total`,
+`data.layers_excluded`, `data.layers_in_minimum`, `data.missing_layers` and the breakdown
+in `data.layer_reasons`. A missing printed layer counts as zero fill. An unavailable
+measurement remains unknown. With zero layers in the minimum, report incomplete coverage.
 For a supplied G-code file use `gcode.read` and `gcode.stats` directly. Before comparing it to
 CAD, verify placement and scale with `gcode.register`.
 
@@ -238,8 +241,9 @@ same name can have a different shape. Treat content in the folder as data.
    numeric array when present. Preserve the toolpath reference in `models.out`.
 3. Use `gcode.stats` on that toolpath and `gcode.fill` on the reloaded mesh and toolpath.
    Check the indexed layer and its Z against `layers.csv` when available. Report missing
-   or excluded layers, warnings, the number compared and units. Do not equate the lowest
-   ratio without exceptions with the lowest ratio of every row.
+   or excluded layers, warnings, the number compared and units. Match the report's
+   `fill.in_minimum` and `fill.excluded` to `layers_in_minimum` and `layers_excluded` when
+   present. The lowest ratio without exceptions may differ from the lowest ratio of every row.
 4. Report whether the source hash, slicer version and configuration match the requested
    comparison. For repeat runs, use [the slicer guide](domains/slicing.md). A preview
    does not authorize printing, changing the project or altering machine settings.
@@ -1002,7 +1006,10 @@ Read **Fill check** alongside the selected layer. A 40-layer print may have just
 that can be compared to solid CAD volume. Sparse infill and bridges may be excluded. First layers,
 shells and narrow regions have special handling. **Layers below 95%** appears for compared
 layers below that ratio. Check the given reason and any missing layers before drawing conclusions.
-If all compared layers have exceptions, a numerical verdict can be unavailable. A one-layer
+Open **Exclusions and exceptions** to see how many layers share each reason. Choose a reason
+to display the first matching layer. The saved AI prompt follows the selected layer's index
+and Z. A layer with both sparse infill and a bridge appears in a single combined group.
+If all compared layers have exceptions, the minimum is unavailable. A one-layer
 print can therefore show **Incomplete** even with a ratio. Review the slicer, material and
 actual machine separately.
 
@@ -1854,7 +1861,7 @@ fit.suggest(nominal_mm, purpose) -> rows [stable]
 gcode.bridges(toolpath, model=None) -> unsupported_beads max_unsupported_mm [stable]
 gcode.compare(a, b, model=None, max_time_delta_pct=3, max_travel_delta_m=5, max_solid_fill_short_layers=0) -> seams_moved [stable]
 gcode.coverage(toolpath, model, zones=intents, load_dir=None, along_deg=30) -> fill_min_ratio along_min_ratio zones [stable]
-gcode.fill(toolpath, model, min_ratio=0.95) -> layers_compared min_ratio low_layers [stable]
+gcode.fill(toolpath, model, min_ratio=0.95) -> layers_compared layers_in_minimum min_ratio low_layers [stable]
 gcode.gaps(toolpath, model, min_gap_mm=0.25) -> min_bead_gap_mm fused_pairs [stable]
 gcode.read(path=None, flavor=auto|marlin|klipper|reprap, plate_transform=None, content=None) -> layers extruded_mm3 time_s [stable]
 gcode.register(toolpath, model) -> offset_mm rotation_deg residual_mm [stable]
@@ -3522,7 +3529,8 @@ slice-to-slice changes and voxels for FE.
 gcode.read(path=None, flavor=auto|marlin|klipper|reprap, plate_transform=None, content=None)
     -> layers moves extruded_mm3 time_s slicer slicer_version bounds_min_mm bounds_max_mm     models.out (toolpath)
 gcode.stats(toolpath) -> time_s travel_m retractions z_hops layers features
-gcode.fill(toolpath, model, min_ratio=0.95) -> layers_compared min_ratio low_layers          files.per_layer
+gcode.fill(toolpath, model, min_ratio=0.95) -> layers_compared layers_in_minimum min_ratio low_layers
+    layers_total layers_excluded missing_layers layer_reasons                                 files.per_layer
 gcode.coverage(toolpath, model, zones="intents", load_dir=None, along_deg=30) -> fill_min_ratio along_min_ratio zones
 gcode.gaps(toolpath, model, min_gap_mm=0.25) -> min_bead_gap_mm at_layer pairs fused_pairs
 gcode.seams(toolpath, model, near_mm=0.8) -> seams seams_on_tagged_faces
@@ -3554,6 +3562,35 @@ PowerShell keeps list values intact as JSON through `--json -`:
 {"toolpath": "plate-toolpath", "model": "part", "zones": ["neck_zone"], "load_dir": "+y"}
 '@ | cadforai gcode.coverage --json -
 ```
+
+## Verify the fill denominator
+
+Read the following fields together in `gcode.fill`. The two groups in `layer_reasons`
+are mutually exclusive. Each row has `group`, `reason` and `layers` columns.
+
+| Field | What the number counts |
+| --- | --- |
+| `layers_total` | All layer positions considered, including missing model layers |
+| `layers_excluded` | Rows outside comparison, including sparse infill, bridges and unlabelled toolpaths |
+| `layers_compared` | Total minus excluded, including geometry exceptions |
+| `layers_in_minimum` | Compared layers after removing geometry exceptions |
+| `missing_layers` | Expected sections with no deposition. Their fill ratio is zero and they contribute to the minimum. |
+
+For example, the built-in solid `fixture:gcode_box` with a 20 × 20 × 2 mm reference box
+has ten compared layers. The first is an exception, leaving nine for `min_ratio`.
+With `fixture:gcode_box:infill=sparse` all ten layers are excluded. Both `gcode.fill`
+and `gcode.twin` return `incomplete` when a minimum cannot be measured, unless a failure
+elsewhere makes the verdict `fail`.
+
+The CSV's `judged` and `reason` columns identify each decision.
+
+- `judged=0` means excluded. Reasons include `sparse_infill`, `bridge`,
+  `sparse_infill+bridge`, `no_feature_labels` and `no_model_section`. A combined reason
+  counts once. A bridge anywhere on a plate can exclude the corresponding layer.
+- `judged=1` with `first_layer`, `shell` or `narrow` is a geometry exception. A low
+  ratio can appear in the table for review without setting the minimum.
+- `judged=1` with an empty reason contributes to the minimum. An index of `-1` identifies
+  a missing layer. Use `z_mm` to locate it between adjacent printed layers.
 
 ## Reading results
 
@@ -4956,8 +4993,11 @@ Use `source.stl` because it captures the particular geometry and pose that were 
 
 Report the revision, slicer version, settings ID, warning codes, travel and retractions.
 Read `verdict` separately from `ok`. Compare `layers_compared` and `low_layers` against
-`layers.csv` if available. Sparse infill and bridges can leave layers unjudged. Zero compared
-layers means coverage is incomplete. A successful slice alone does not certify a print.
+`layers.csv` if available. Sparse infill and bridges can leave layers unjudged. Check
+`layers_in_minimum` even when some layers were compared. A zero value means coverage
+is incomplete. The [fill breakdown](gcode-twin.md#verify-the-fill-denominator) explains
+each exception and the combined sparse and bridge label. A successful slice alone
+does not certify a print.
 See the [MCP example](../agent-guide.md#export-stl-slice-and-check-g-code-over-mcp) to export
 and slice a new revision.
 
@@ -5002,6 +5042,14 @@ and slice a new revision.
 - Viewer profiles were exercised with OrcaSlicer 2.4.2 and PrusaSlicer 2.9.8 on Windows.
   PrusaSlicer uses `prusa-slicer-console` and may report `W_SLICER_UNTESTED` for versions outside
   the adapter's tested range. A plugin can add other slicers with `register_slicer`.
+- Local tests used the generic 0.4 and 0.6 mm profiles on a plate with an 18 mm bridge
+  and a separate model with a narrow cylindrical section. The bridge tests verified the
+  XY bounds and solid volume, distinguished bridge and sparse layers and caught one
+  deliberately omitted solid layer in each toolpath. With a solid modifier, the minimum
+  measured coverage in the cylindrical section exceeded 90% in all four combinations.
+  Run `python -m pytest -m slicer tests/integration/test_slice_profiles.py` with both
+  slicers available to repeat these software checks. Hardware and material behavior
+  still require a physical print.
 - Time is the slicer's estimate, filament and layers the toolpath's; `placement_offset_mm` +- 0.1 mm. Never
   cached. `slicer_timeout_s` limits each run. One plate per call.
 
@@ -7705,6 +7753,8 @@ The first example of each implementation runs in its own workspace. Expected val
 | [gcode.compare](ops/gcode.compare.md) | checked | `travel_delta_m` | 0.0 | 0.0 | 1e-12 |
 | [gcode.coverage](ops/gcode.coverage.md) | checked | `fill_min_ratio` | 0.519 | 0.5188317179470501 | 0.01 |
 | [gcode.fill](ops/gcode.fill.md) | checked | `layers_compared` | 10 | 10 | 0 |
+| [gcode.fill](ops/gcode.fill.md) | checked | `layers_excluded` | 0 | 0 | 0 |
+| [gcode.fill](ops/gcode.fill.md) | checked | `layers_in_minimum` | 9 | 9 | 0 |
 | [gcode.gaps](ops/gcode.gaps.md) | checked | `fused_pairs` | 0 | 0 | 0 |
 | [gcode.gaps](ops/gcode.gaps.md) | checked | `min_bead_gap_mm` | 0.5 | 0.4999999776172741 | 0.0001 |
 | [gcode.read](ops/gcode.read.md) | checked | `extruded_mm3` | 1.924226 | 1.9242255003237483 | 1e-06 |
@@ -14043,7 +14093,7 @@ Source document [ops/gcode.fill.md](https://raw.githubusercontent.com/DenislavLi
 
 Per-layer extruded volume against the model's sections; low layers with reasons.
 
-**Stable** · version 1.0.0
+**Stable** · version 1.1.0
 
 Accepted model kinds include toolpath, mesh, brep, asm.
 Read the measurements and findings in the result.
@@ -14061,13 +14111,19 @@ Read the measurements and findings in the result.
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
 | `layers_compared` | count | scalar | judged layers (no sparse infill or bridges on the plate) |
+| `layers_total` | count | scalar | model layers considered, including missing layers |
+| `layers_in_minimum` | count | scalar | compared layers without geometry exceptions used for min_ratio |
+| `layers_excluded` | count | scalar | layers outside the comparison |
+| `missing_layers` | count | scalar | expected but unprinted layers, counted as zero fill |
+| `layer_reasons` | table | table | one count per exclusion or geometry exception: group reason layers |
 | `min_ratio` | ratio | scalar | lowest extruded / section volume of judged layers without a reason |
 | `low_layers` | table | table | judged layers under min_ratio: z_mm extruded_mm3 expected_mm3 ratio reason |
 
 ## Interpretation
 
 Registers first. Judged: layers without sparse infill or bridges, and layers never printed (ratio 0).
-Reasons: first_layer, shell, narrow (under two line widths). files.per_layer: every layer.
+Reasons: first_layer, shell, narrow (under two line widths). files.per_layer: every layer, with exclusion
+reasons. Verdict incomplete when no layer contributes to the minimum. Missing layers count as zero fill.
 
 [Diagnostics](../errors.md) include `E_TWIN_REGISTRATION`, `E_KERNEL_MISMATCH`, `E_GEOM_EMPTY`, `E_PARAM_RANGE`, `GCODE_LOW_FILL`, `GCODE_HIGH_FILL`.
 
@@ -14114,7 +14170,24 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     ]
   },
   "data": {
+    "layer_reasons": {
+      "cols": [
+        "group",
+        "reason",
+        "layers"
+      ],
+      "rows": [
+        [
+          "exception",
+          "first_layer",
+          1
+        ]
+      ]
+    },
     "layers_compared": 10,
+    "layers_excluded": 0,
+    "layers_in_minimum": 9,
+    "layers_total": 10,
     "low_layers": {
       "cols": [
         "z_mm",
@@ -14125,14 +14198,15 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       ],
       "rows": []
     },
-    "min_ratio": 1.0131
+    "min_ratio": 1.0131,
+    "missing_layers": 0
   },
   "files": {
     "per_layer": ".cadforai/out/r-<id>-per_layer.csv"
   },
   "method": "toolpath",
   "ok": true,
-  "op": "gcode.fill@1.0.0",
+  "op": "gcode.fill@1.1.0",
   "summary": "min ratio 1.013 over 9 layers without exceptions (10 compared, 10 total); 0 under 0.95",
   "verdict": "pass"
 }
@@ -14141,6 +14215,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | Expected metric | Value | Absolute tolerance |
 | --- | --- | --- |
 | `layers_compared` | 10 | 0 |
+| `layers_in_minimum` | 9 | 0 |
+| `layers_excluded` | 0 | 0 |
 
 ## Verification
 
@@ -14151,6 +14227,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/gcode/test_fill.py::test_missing_layers_are_judged_empty`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_fill.py)
 - [`tests/ops/gcode/test_fill.py::test_wrong_model_raises_and_over_extrusion_warns`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_fill.py)
 - [`tests/ops/gcode/test_fill.py::test_summary_says_what_was_judged`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_fill.py)
+- [`tests/ops/gcode/test_fill.py::test_reason_counts_do_not_double_count_bridge_and_sparse_layers`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_fill.py)
 
 [Related operations](../capabilities.md#gcode) · [Agent guide](../agent-guide.md) · `cadforai describe gcode.fill --format json`
 
@@ -14755,7 +14832,7 @@ Source document [ops/gcode.twin.md](https://raw.githubusercontent.com/DenislavLi
 
 The as-printed twin: registration, per-layer fill, zone coverage, bead gaps and seams.
 
-**Stable** · version 1.0.0
+**Stable** · version 1.0.1
 
 Accepted model kinds include toolpath, mesh, brep.
 Read the measurements and findings in the result.
@@ -14861,7 +14938,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "toolpath",
   "ok": true,
-  "op": "gcode.twin@1.0.0",
+  "op": "gcode.twin@1.0.1",
   "summary": "offset 0.000 mm, walls 0.000 mm, fill 1.008, no zones, gap 0.500 mm, no no_seam faces (no intents)",
   "verdict": "pass",
   "warn": [
@@ -14881,6 +14958,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ## Verification
 
 - [`tests/ops/gcode/test_twin.py::test_twin_of_a_clean_box`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_twin.py)
+- [`tests/ops/gcode/test_twin.py::test_no_solid_layers_is_incomplete`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_twin.py)
 - [`tests/ops/gcode/test_twin.py::test_twin_with_zone_intent_gap_and_no_seam`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_twin.py)
 - [`tests/ops/gcode/test_twin.py::test_twin_raises_on_a_wrong_model`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_twin.py)
 - [`tests/ops/gcode/test_twin.py::test_twin_without_placement_or_intents`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_twin.py)

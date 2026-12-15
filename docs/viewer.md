@@ -256,7 +256,10 @@ Read **Fill check** alongside the selected layer. A 40-layer print may have just
 that can be compared to solid CAD volume. Sparse infill and bridges may be excluded. First layers,
 shells and narrow regions have special handling. **Layers below 95%** appears for compared
 layers below that ratio. Check the given reason and any missing layers before drawing conclusions.
-If all compared layers have exceptions, a numerical verdict can be unavailable. A one-layer
+Open **Exclusions and exceptions** to see how many layers share each reason. Choose a reason
+to display the first matching layer. The saved AI prompt follows the selected layer's index
+and Z. A layer with both sparse infill and a bridge appears in a single combined group.
+If all compared layers have exceptions, the minimum is unavailable. A one-layer
 print can therefore show **Incomplete** even with a ratio. Review the slicer, material and
 actual machine separately.
 

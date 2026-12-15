@@ -123,7 +123,7 @@ class FillLayer:
     expected_mm3: float
     ratio: float | None
     judged: bool
-    reason: str  # "" | first_layer | shell | narrow
+    reason: str  # geometry exception on a judged layer, or the feature(s) that excluded a printed layer
     at: tuple[float, float]  # centre of the layer's beads (plate frame; the section's centre when missing)
 
 
@@ -156,10 +156,9 @@ def fill_layers(tp: ToolpathModel, mesh: MeshModel, *, xy: np.ndarray | None = N
     kind = np.asarray(cols["kind"])
     feat = np.asarray(cols["feature"])
     layer_all = np.asarray(cols["layer"])
-    unjudged_ids = [FEATURES.index(f) for f in _UNJUDGED]
     shell_ids = [FEATURES.index(f) for f in _SHELL]
     ext = kind == 1
-    plate_unjudged = set(np.unique(layer_all[ext & np.isin(feat, unjudged_ids)]).tolist())
+    excluded = {name: set(layer_all[ext & (feat == FEATURES.index(name))].tolist()) for name in _UNJUDGED}
     known = features_known(tp)
     out: list[FillLayer] = []
     for pl in layer_plan(beads, mesh, dz):
@@ -176,8 +175,14 @@ def fill_layers(tp: ToolpathModel, mesh: MeshModel, *, xy: np.ndarray | None = N
         if missing and expected <= 0:
             continue  # the model has nothing there either
         ratio = extruded / expected if expected > 0 else None
-        judged = expected > 0 and (missing or (known and pl.layer not in plate_unjudged))
         reason = ""
+        if expected <= 0:
+            reason = "no_model_section"
+        elif not missing:
+            reason = (
+                "+".join(name for name, ids in excluded.items() if pl.layer in ids) if known else "no_feature_labels"
+            )
+        judged = not reason
         if judged and not missing:
             if pl.layer == k0:
                 reason = "first_layer"

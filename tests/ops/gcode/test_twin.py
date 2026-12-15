@@ -15,6 +15,12 @@ from cad_for_ai.testing import call, envelope, fixture_model
 BOX = "fixture:box:x_mm=20,y_mm=20,z_mm=2"
 
 
+def test_no_solid_layers_is_incomplete() -> None:
+    res = call("gcode.twin", toolpath="fixture:gcode_box:infill=sparse", model=BOX)
+    assert res.data["extruded_vs_model_min_ratio"] is None
+    assert res.verdict == "incomplete" and "fill n/a" in res.summary
+
+
 def test_twin_of_a_clean_box() -> None:
     """The solid box printed where it was placed: no offset, walls w/2 inside (residual 0), every layer at its
     extruded / section ratio (gcode.fill's min_ratio), no zones, one body (no gap), verdict pass."""

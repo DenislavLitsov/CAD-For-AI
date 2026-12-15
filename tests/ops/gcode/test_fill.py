@@ -3,6 +3,8 @@ first layer and sparse layers, and the narrow and shell reasons."""
 
 from __future__ import annotations
 
+import csv
+
 import numpy as np
 import pytest
 
@@ -83,6 +85,38 @@ def test_first_layer_and_sparse_layers() -> None:
     assert res.data["min_ratio"] == pytest.approx(full, rel=1e-4) and res.checks[0].status == "pass"
     sparse = call("gcode.fill", toolpath="fixture:gcode_box:infill=sparse", model="fixture:box:x_mm=20,y_mm=20,z_mm=2")
     assert sparse.data["layers_compared"] == 0 and sparse.data["min_ratio"] is None and not sparse.checks
+    assert sparse.verdict == "incomplete"
+    assert sparse.data["layers_in_minimum"] == 0
+    assert sparse.data["layers_total"] == sparse.data["layers_excluded"] == 10
+    assert sparse.data["layer_reasons"]["rows"] == [["excluded", "sparse_infill", 10]]
+
+
+def test_reason_counts_do_not_double_count_bridge_and_sparse_layers(ws) -> None:
+    """Three excluded layers, one first-layer exception and six eligible sections make ten."""
+    layers = synth.box_print(20, 20, 2).split(";LAYER_CHANGE")
+    layers[2] = layers[2].replace(";TYPE:solid_infill", ";TYPE:bridge")
+    layers[3] = layers[3].replace(";TYPE:solid_infill", ";TYPE:sparse_infill")
+    layers[4] = (
+        layers[4].replace(";TYPE:inner_wall", ";TYPE:bridge").replace(";TYPE:solid_infill", ";TYPE:sparse_infill")
+    )
+    result = call("gcode.fill", toolpath=_tp(";LAYER_CHANGE".join(layers)), model="fixture:box:x_mm=20,y_mm=20,z_mm=2")
+    assert result.verdict == "pass"
+    data = result.data
+    assert data["layers_total"] == 10 and data["layers_compared"] == 7
+    assert data["layers_excluded"] == 3 and data["layers_in_minimum"] == 6 and data["missing_layers"] == 0
+    assert data["layer_reasons"]["rows"] == [
+        ["exception", "first_layer", 1],
+        ["excluded", "bridge", 1],
+        ["excluded", "sparse_infill", 1],
+        ["excluded", "sparse_infill+bridge", 1],
+    ]
+    with (ws.root / result.files["per_layer"]).open(encoding="ascii", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert [row["reason"] for row in rows if row["judged"] == "0"] == [
+        "bridge",
+        "sparse_infill",
+        "sparse_infill+bridge",
+    ]
 
 
 def test_narrow_and_shell_reasons() -> None:
@@ -126,6 +160,9 @@ def test_missing_layers_are_judged_empty() -> None:
     gap = call("gcode.fill", toolpath=_tp("\n".join(lines) + "\n"), model="fixture:box:x_mm=20,y_mm=20,z_mm=2")
     assert gap.data["low_layers"]["rows"] == [[pytest.approx(1.2), 0.0, pytest.approx(400 * H), 0.0, ""]]
     assert gap.checks[0].status == "fail" and "1 layer not printed" in (gap.summary or "")
+    assert gap.data["missing_layers"] == 1
+    assert gap.data["layers_excluded"] == 0
+    assert gap.data["layers_in_minimum"] == 9
 
 
 def test_wrong_model_raises_and_over_extrusion_warns() -> None:
@@ -151,3 +188,4 @@ def test_summary_says_what_was_judged() -> None:
     assert sparse.summary.startswith("nothing judged: every layer prints sparse infill or bridges")
     one = call("gcode.fill", toolpath="fixture:gcode_box:z_mm=0.2", model="fixture:box:x_mm=20,y_mm=20,z_mm=0.2")
     assert one.summary.startswith("min ratio not checked: only first_layer layers judged") and not one.checks
+    assert one.verdict == "incomplete" and one.data["layer_reasons"]["rows"] == [["exception", "first_layer", 1]]

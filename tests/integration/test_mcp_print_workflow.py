@@ -70,6 +70,11 @@ def test_agent_exports_reopens_slices_and_checks_gcode(ws, tmp_path):
             fill = await cad("gcode.fill", model=source, toolpath=sliced["models"]["toolpath"])
             assert fill["verdict"] == "pass" and fill["data"]["min_ratio"] >= 0.95
             assert 0 < fill["data"]["layers_compared"] <= read["data"]["layers"]
+            data = fill["data"]
+            assert 0 < data["layers_in_minimum"] < data["layers_compared"]
+            assert data["layers_total"] == data["layers_compared"] + data["layers_excluded"]
+            assert data["missing_layers"] == 0
+            assert ["exception", "first_layer", 1] in data["layer_reasons"]["rows"]
             assert (ws.root / fill["files"]["per_layer"]).is_file()
 
     anyio.run(workflow)

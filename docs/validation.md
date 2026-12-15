@@ -79,6 +79,8 @@ The first example of each implementation runs in its own workspace. Expected val
 | [gcode.compare](ops/gcode.compare.md) | checked | `travel_delta_m` | 0.0 | 0.0 | 1e-12 |
 | [gcode.coverage](ops/gcode.coverage.md) | checked | `fill_min_ratio` | 0.519 | 0.5188317179470501 | 0.01 |
 | [gcode.fill](ops/gcode.fill.md) | checked | `layers_compared` | 10 | 10 | 0 |
+| [gcode.fill](ops/gcode.fill.md) | checked | `layers_excluded` | 0 | 0 | 0 |
+| [gcode.fill](ops/gcode.fill.md) | checked | `layers_in_minimum` | 9 | 9 | 0 |
 | [gcode.gaps](ops/gcode.gaps.md) | checked | `fused_pairs` | 0 | 0 | 0 |
 | [gcode.gaps](ops/gcode.gaps.md) | checked | `min_bead_gap_mm` | 0.5 | 0.4999999776172741 | 0.0001 |
 | [gcode.read](ops/gcode.read.md) | checked | `extruded_mm3` | 1.924226 | 1.9242255003237483 | 1e-06 |

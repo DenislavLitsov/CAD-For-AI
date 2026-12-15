@@ -25,6 +25,10 @@ type Layer = {
 type Fill = {
   verdict: string;
   compared: number;
+  total?: number;
+  excluded?: number;
+  in_minimum?: number;
+  reasons?: ["exception" | "excluded", string, number][];
   missing: number | null;
   min_ratio: number | null;
   warnings?: string[];
@@ -127,6 +131,45 @@ function draw(
 
 const rounded = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 3 });
 const human = (e: unknown) => (e instanceof Error ? e.message : "The layer is unavailable.");
+const reasonName = (reason: string) => reason.replaceAll("_", " ").replaceAll("+", " and ");
+
+function FillBreakdown({ review, show }: { review: Review; show: (index: number) => void }) {
+  const { fill, layers } = review;
+  if (fill.in_minimum == null || fill.excluded == null || fill.total == null) return null;
+  return (
+    <div className="fill-breakdown">
+      <p>
+        {fill.in_minimum} of {fill.total} layers used for the minimum · {fill.excluded} excluded
+      </p>
+      {!!fill.reasons?.length && (
+        <details>
+          <summary>Exclusions and exceptions</summary>
+          <p>Excluded layers skip comparison. Exceptions are compared and left out of the minimum.</p>
+          {fill.reasons.map(([group, reason, count]) => {
+            const first = layers.findIndex(
+              (layer) => layer.reason === reason && layer.judged === (group === "exception"),
+            );
+            const label = reasonName(reason);
+            return (
+              <button
+                type="button"
+                key={group + reason}
+                disabled={first < 0}
+                aria-label={"Show first layer with " + label}
+                onClick={() => show(first)}
+              >
+                <span>{label}</span>
+                <span>
+                  {count} {group === "excluded" ? "excluded" : count === 1 ? "exception" : "exceptions"}
+                </span>
+              </button>
+            );
+          })}
+        </details>
+      )}
+    </div>
+  );
+}
 
 function CompareSlices({ review }: { review: Review }) {
   const [index, setIndex] = useState(0);
@@ -143,6 +186,8 @@ function CompareSlices({ review }: { review: Review }) {
       output.filament_g == null ? null : rounded(output.filament_g),
       fill.verdict,
       fill.compared,
+      fill.in_minimum ?? null,
+      fill.excluded ?? null,
       fill.missing,
       fill.min_ratio == null ? null : rounded(fill.min_ratio * 100),
       [...output.warnings, ...(fill.warnings ?? [])].join(", ") || "None",
@@ -156,6 +201,8 @@ function CompareSlices({ review }: { review: Review }) {
     "Filament (g)",
     "Fill check",
     "Layers compared",
+    "Layers used for minimum",
+    "Excluded layers",
     "Missing layers",
     "Minimum without exceptions (%)",
     "Warnings",
@@ -463,12 +510,19 @@ function LayerDialog({ request, report, part, close }: Props & { close: () => vo
                     : row.judged
                       ? "Compared with the model"
                       : "Excluded from the fill check"}
-                  {row.reason ? " · " + row.reason.replaceAll("_", " ") : ""}
+                  {row.reason ? " · " + reasonName(row.reason) : ""}
                 </p>
                 {row.ratio != null && <p>Extruded / solid volume · {rounded(row.ratio * 100)}%</p>}
                 <p className={check.verdict === "pass" ? "" : "warning"}>
                   <b>{(check.verdict || "incomplete").toUpperCase()}</b> · {check.compared} layers compared
                 </p>
+                <FillBreakdown
+                  review={review}
+                  show={(index) => {
+                    setLayer(index);
+                    canvas.current?.closest(".layer-visual")?.scrollIntoView({ block: "start" });
+                  }}
+                />
                 {check.missing == null ? (
                   <p className="warning">Missing layer count unavailable</p>
                 ) : (

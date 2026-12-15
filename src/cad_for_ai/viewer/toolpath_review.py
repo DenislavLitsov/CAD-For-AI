@@ -58,6 +58,10 @@ def _fill(root: Path, model: str, toolpath: str, dest: Path) -> tuple[dict, dict
             # exception, leaving the check with no numerical verdict.
             "verdict": (result.verdict or "incomplete") if result.data["layers_compared"] else "incomplete",
             "compared": result.data["layers_compared"],
+            "total": result.data["layers_total"],
+            "in_minimum": result.data["layers_in_minimum"],
+            "excluded": result.data["layers_excluded"],
+            "reasons": result.data["layer_reasons"]["rows"],
             "min_ratio": result.data["min_ratio"],
             "missing": missing,
             "warnings": [w["code"] for w in result.warn],

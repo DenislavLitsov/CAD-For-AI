@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "gcode.twin",
- "version": "1.0.0",
+ "version": "1.0.1",
  "examples": [
   {
    "params": {
@@ -10,7 +10,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "gcode.twin@1.0.0",
+    "op": "gcode.twin@1.0.1",
     "summary": "offset 0.000 mm, walls 0.000 mm, fill 1.008, no zones, gap 0.500 mm, no no_seam faces (no intents)",
     "verdict": "pass",
     "data": {

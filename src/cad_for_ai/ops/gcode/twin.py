@@ -37,7 +37,7 @@ _GAP_TOL_MM = 0.001  # gcode.gaps' accuracy
 
 @op(
     "gcode.twin",
-    version="1.0.0",
+    version="1.0.1",
     returns={
         "registration_mm": Metric("mm", "print's offset from its placement (null: none recorded)", priority=0),
         "wall_residual_mm": Metric("mm", "RMS of the outer walls from the model outline inset by w/2", priority=0),
@@ -63,6 +63,7 @@ _GAP_TOL_MM = 0.001  # gcode.gaps' accuracy
     keywords=("as printed", "digital twin", "printed part", "check the slice", "solid zone", "joint gap"),
     validated_by=(
         _TESTS + "test_twin_of_a_clean_box",
+        _TESTS + "test_no_solid_layers_is_incomplete",
         _TESTS + "test_twin_with_zone_intent_gap_and_no_seam",
         _TESTS + "test_twin_raises_on_a_wrong_model",
         _TESTS + "test_twin_without_placement_or_intents",
@@ -168,6 +169,7 @@ def twin(
     return Result(
         data=data,
         checks=checks,
+        verdict="incomplete" if min_ratio is None else None,
         findings=findings,
         method="toolpath",
         accuracy={"abs_mm": accuracy_of(reg), "abs_ratio": tol},

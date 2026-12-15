@@ -14,7 +14,8 @@ slice-to-slice changes and voxels for FE.
 gcode.read(path=None, flavor=auto|marlin|klipper|reprap, plate_transform=None, content=None)
     -> layers moves extruded_mm3 time_s slicer slicer_version bounds_min_mm bounds_max_mm     models.out (toolpath)
 gcode.stats(toolpath) -> time_s travel_m retractions z_hops layers features
-gcode.fill(toolpath, model, min_ratio=0.95) -> layers_compared min_ratio low_layers          files.per_layer
+gcode.fill(toolpath, model, min_ratio=0.95) -> layers_compared layers_in_minimum min_ratio low_layers
+    layers_total layers_excluded missing_layers layer_reasons                                 files.per_layer
 gcode.coverage(toolpath, model, zones="intents", load_dir=None, along_deg=30) -> fill_min_ratio along_min_ratio zones
 gcode.gaps(toolpath, model, min_gap_mm=0.25) -> min_bead_gap_mm at_layer pairs fused_pairs
 gcode.seams(toolpath, model, near_mm=0.8) -> seams seams_on_tagged_faces
@@ -46,6 +47,35 @@ PowerShell keeps list values intact as JSON through `--json -`:
 {"toolpath": "plate-toolpath", "model": "part", "zones": ["neck_zone"], "load_dir": "+y"}
 '@ | cadforai gcode.coverage --json -
 ```
+
+## Verify the fill denominator
+
+Read the following fields together in `gcode.fill`. The two groups in `layer_reasons`
+are mutually exclusive. Each row has `group`, `reason` and `layers` columns.
+
+| Field | What the number counts |
+| --- | --- |
+| `layers_total` | All layer positions considered, including missing model layers |
+| `layers_excluded` | Rows outside comparison, including sparse infill, bridges and unlabelled toolpaths |
+| `layers_compared` | Total minus excluded, including geometry exceptions |
+| `layers_in_minimum` | Compared layers after removing geometry exceptions |
+| `missing_layers` | Expected sections with no deposition. Their fill ratio is zero and they contribute to the minimum. |
+
+For example, the built-in solid `fixture:gcode_box` with a 20 × 20 × 2 mm reference box
+has ten compared layers. The first is an exception, leaving nine for `min_ratio`.
+With `fixture:gcode_box:infill=sparse` all ten layers are excluded. Both `gcode.fill`
+and `gcode.twin` return `incomplete` when a minimum cannot be measured, unless a failure
+elsewhere makes the verdict `fail`.
+
+The CSV's `judged` and `reason` columns identify each decision.
+
+- `judged=0` means excluded. Reasons include `sparse_infill`, `bridge`,
+  `sparse_infill+bridge`, `no_feature_labels` and `no_model_section`. A combined reason
+  counts once. A bridge anywhere on a plate can exclude the corresponding layer.
+- `judged=1` with `first_layer`, `shell` or `narrow` is a geometry exception. A low
+  ratio can appear in the table for review without setting the minimum.
+- `judged=1` with an empty reason contributes to the minimum. An index of `-1` identifies
+  a missing layer. Use `z_mm` to locate it between adjacent printed layers.
 
 ## Reading results
 

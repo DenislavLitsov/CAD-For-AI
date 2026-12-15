@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `gcode.fill` results changed to report how many layers were excluded, how many contributed
+  to the minimum, missing layers and the reason counts. The CSV names each exclusion.
+- `gcode.twin` results changed along with `gcode.fill` to return an incomplete verdict when
+  no layer can establish a minimum fill ratio. Failures still take priority.
+
 - `std.screw` and `std.spring` results changed. Partial thread faces retain their real length,
   and ground spring bounds are checked against the trimmed ends. Added plain shank and
   total lengths, spring travel and the actual active pitch.

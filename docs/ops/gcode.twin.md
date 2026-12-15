@@ -2,7 +2,7 @@
 
 The as-printed twin: registration, per-layer fill, zone coverage, bead gaps and seams.
 
-**Stable** · version 1.0.0
+**Stable** · version 1.0.1
 
 Accepted model kinds include toolpath, mesh, brep.
 Read the measurements and findings in the result.
@@ -108,7 +108,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "toolpath",
   "ok": true,
-  "op": "gcode.twin@1.0.0",
+  "op": "gcode.twin@1.0.1",
   "summary": "offset 0.000 mm, walls 0.000 mm, fill 1.008, no zones, gap 0.500 mm, no no_seam faces (no intents)",
   "verdict": "pass",
   "warn": [
@@ -128,6 +128,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ## Verification
 
 - [`tests/ops/gcode/test_twin.py::test_twin_of_a_clean_box`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_twin.py)
+- [`tests/ops/gcode/test_twin.py::test_no_solid_layers_is_incomplete`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_twin.py)
 - [`tests/ops/gcode/test_twin.py::test_twin_with_zone_intent_gap_and_no_seam`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_twin.py)
 - [`tests/ops/gcode/test_twin.py::test_twin_raises_on_a_wrong_model`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_twin.py)
 - [`tests/ops/gcode/test_twin.py::test_twin_without_placement_or_intents`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_twin.py)

@@ -1041,7 +1041,7 @@
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.fill.md",
       "requires": [],
-      "signature": "gcode.fill(toolpath, model, min_ratio=0.95) -> layers_compared min_ratio low_layers [stable]",
+      "signature": "gcode.fill(toolpath, model, min_ratio=0.95) -> layers_compared layers_in_minimum min_ratio low_layers [stable]",
       "stability": "stable",
       "summary": "Per-layer extruded volume against the model's sections; low layers with reasons."
     },

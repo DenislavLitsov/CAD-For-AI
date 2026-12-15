@@ -52,6 +52,9 @@ def test_tested_versions() -> None:
     data = load_json("quirks", "orca-2.4")
     assert quirks.version_tested("2.4.2", data)
     assert not quirks.version_tested("2.4.3", data) and not quirks.version_tested("2.5.0", data)
+    prusa = load_json("quirks", "prusa-2")
+    assert quirks.version_tested("2.9.8", prusa)
+    assert not quirks.version_tested("2.9.7", prusa) and not quirks.version_tested("2.9.9", prusa)
 
 
 def test_quirk_table_ids() -> None:
