@@ -46,7 +46,21 @@ _EXAMPLE_SOURCE = (
         "tests/ops/model/test_script.py::test_parts_tags_and_intents",
     ),
     examples=[
-        Example({"source": _EXAMPLE_SOURCE}, expect={"intents": (1, 0.0)}, note="a 10 mm cube with a max_mass intent")
+        Example({"source": _EXAMPLE_SOURCE}, expect={"intents": (1, 0.0)}, note="a 10 mm cube with a max_mass intent"),
+        Example(
+            {
+                "source": (
+                    "import manifold3d as m3d\n"
+                    "from cad_for_ai.script import P, design\n"
+                    "@design(params={'side_mm': P(10.0, 'mm', ge=1, le=100)})\n"
+                    "def build(side_mm):\n"
+                    "    return m3d.Manifold.cube((side_mm,) * 3)\n"
+                ),
+                "params": {"side_mm": "2 cm"},
+            },
+            expect={"intents": (0, 0.0)},
+            note="a trusted local script converts 2 cm to a 20 mm side before building the cube",
+        ),
     ],
 )
 def script(

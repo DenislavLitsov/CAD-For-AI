@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "asm.interference",
- "version": "1.0.0",
+ "version": "1.0.1",
  "examples": [
   {
    "params": {
@@ -9,7 +9,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "asm.interference@1.0.0",
+    "op": "asm.interference@1.0.1",
     "summary": "1 pairs, min gap 0 mm, max overlap 0 mm3",
     "data": {
      "min_gap_mm": 0,

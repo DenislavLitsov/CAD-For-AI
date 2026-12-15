@@ -27,6 +27,35 @@
      "out": "two_boxes@v1"
     }
    }
+  },
+  {
+   "params": {
+    "model": "fixture:two_boxes",
+    "kind": "dimension",
+    "targets": [
+     "box_a.side[-x]",
+     "box_b.side[+x]"
+    ],
+    "params": {
+     "plus_mm": "0.02 cm"
+    }
+   },
+   "envelope": {
+    "ok": true,
+    "op": "model.intent@1.0.0",
+    "summary": "intent dimension_1 (dimension on box_a.side[-x], box_b.side[+x], nominal measured 20.5 mm); 1 intents",
+    "data": {
+     "intent_id": "dimension_1",
+     "intents": 1,
+     "nominal_mm": 20.5,
+     "converted": [
+      "params.plus_mm: 0.02 cm -> 0.2"
+     ]
+    },
+    "models": {
+     "out": "two_boxes@v2"
+    }
+   }
   }
  ]
 }

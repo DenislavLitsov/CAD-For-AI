@@ -24,6 +24,34 @@
     },
     "method": "exact_mesh"
    }
+  },
+  {
+   "params": {
+    "source": "import manifold3d as m3d\nfrom cad_for_ai.script import P, design\n@design(params={'side_mm': P(10.0, 'mm', ge=1, le=100)})\ndef build(side_mm):\n    return m3d.Manifold.cube((side_mm,) * 3)\n",
+    "params": {
+     "side_mm": "2 cm"
+    }
+   },
+   "envelope": {
+    "ok": true,
+    "op": "model.script@1.0.0",
+    "summary": "tags 0, intents 0, rebound 0",
+    "data": {
+     "parts": [
+      "script_b97800ca"
+     ],
+     "tags": 0,
+     "intents": 0,
+     "rebound": 0,
+     "converted": [
+      "params.side_mm: 2 cm -> 20"
+     ]
+    },
+    "models": {
+     "out": "script_b97800ca@v1"
+    },
+    "method": "exact_mesh"
+   }
   }
  ]
 }

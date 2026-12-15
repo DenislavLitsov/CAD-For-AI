@@ -125,10 +125,10 @@
       },
       "method": "exact_mesh",
       "ok": true,
-      "op": "asm.interference@1.0.0",
+      "op": "asm.interference@1.0.1",
       "summary": "1 pairs, min gap 0 mm, max overlap 0 mm3"
     },
-    "example_key": "b438f6667250b17ca0c881f735479a2e9d74da4cfc95bb9dd28c3e388c40b0fa"
+    "example_key": "bf62f06fb6ce44c14367fd6da621a2ee7bcfa535d535d0b27c8726d46c1eed93"
   },
   "asm.mate": {
     "checks": {
@@ -277,12 +277,12 @@
           "base/all",
           "lid/all"
         ],
-        "poses": 720
+        "poses": 145
       },
       "method": "sampled",
       "ok": true,
-      "op": "asm.sweep@1.0.1",
-      "summary": "720 poses, min gap 0 mm, max overlap 0 mm3 (low resolution)",
+      "op": "asm.sweep@1.0.2",
+      "summary": "145 poses, min gap 0 mm, max overlap 0 mm3 (low resolution)",
       "verdict": "incomplete",
       "warn": [
         {
@@ -291,7 +291,7 @@
         }
       ]
     },
-    "example_key": "7a2a250c64cde54059f045578c60297f8ef2dcb76c61002b74d18db2e12b9fe4"
+    "example_key": "53f84c48211a7ceb1a9209579b37a393f30479e398ec011b8bb6e46b7ad5890d"
   },
   "calc.beam": {
     "checks": {

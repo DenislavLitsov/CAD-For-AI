@@ -2,7 +2,7 @@
 
 Find the smallest gap over a joint range or a path of assembly poses.
 
-**Beta** · version 1.0.1
+**Beta** · version 1.0.2
 
 Accepted model kinds include asm.
 Read the measurements and findings in the result.
@@ -101,12 +101,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       "base/all",
       "lid/all"
     ],
-    "poses": 720
+    "poses": 145
   },
   "method": "sampled",
   "ok": true,
-  "op": "asm.sweep@1.0.1",
-  "summary": "720 poses, min gap 0 mm, max overlap 0 mm3 (low resolution)",
+  "op": "asm.sweep@1.0.2",
+  "summary": "145 poses, min gap 0 mm, max overlap 0 mm3 (low resolution)",
   "verdict": "incomplete",
   "warn": [
     {
@@ -122,10 +122,74 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | `min_gap_mm` | 0 | 1e-06 |
 | `first_contact_deg` | 0 | 1e-06 |
 
+## Example 2
+
+a 4 mm linear stroke closes a 4.5 mm gap to 0.5 mm
+
+Pass this object to the MCP tool `cad_call`. For `cadforai asm.sweep --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "asm.sweep",
+  "params": {
+    "asm": "fixture:asm_slide",
+    "joint": "travel",
+    "range_mm": [
+      0,
+      4
+    ]
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `at_mm` | 4 | 1e-06 |
+| `min_gap_mm` | 0.5 | 1e-06 |
+
+## Example 3
+
+the closest pose is at the turnaround, halfway through two equal-duration intervals
+
+Pass this object to the MCP tool `cad_call`. For `cadforai asm.sweep --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "asm.sweep",
+  "params": {
+    "also": [
+      {
+        "op": "measure.mass"
+      }
+    ],
+    "asm": "fixture:asm_slide",
+    "path": [
+      {
+        "travel": 3.9
+      },
+      {
+        "travel": 4
+      },
+      {
+        "travel": 3.8
+      }
+    ],
+    "refine": false
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `at_path_ratio` | 0.5 | 1e-06 |
+| `min_gap_mm` | 0.5 | 1e-06 |
+
 ## Verification
 
 - [`tests/ops/asm/test_sweep.py::test_polygon_clearance`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
 - [`tests/ops/asm/test_sweep.py::test_thin_wall`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
 - [`tests/ops/asm/test_sweep.py::test_path`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
+- [`tests/ops/asm/test_sweep.py::test_slide_fixture_has_closed_form_gap_in_either_direction`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
+- [`tests/ops/asm/test_sweep.py::test_rotating_shared_edge_stays_in_contact`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
 
 [Related operations](../capabilities.md#asm) · [Agent guide](../agent-guide.md) · `cadforai describe asm.sweep --format json`

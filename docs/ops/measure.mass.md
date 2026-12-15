@@ -157,6 +157,26 @@ Pass this object to the MCP tool `cad_call`. For `cadforai measure.mass --json -
 | --- | --- | --- |
 | `mass_g` | 47.1 | 1e-06 |
 
+## Example 3
+
+the PLA base contributes 19.84 g and the PETG lid contributes 8.128 g
+
+Pass this object to the MCP tool `cad_call`. For `cadforai measure.mass --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "measure.mass",
+  "params": {
+    "model": "fixture:asm_hinge"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `mass_g` | 27.968 | 1e-06 |
+| `volume_mm3` | 22400.0 | 1e-06 |
+
 ## Verification
 
 - [`tests/ops/measure/test_mass.py::test_cube_mass_and_inertia`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/measure/test_mass.py)

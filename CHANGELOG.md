@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Recorded example results changed for `asm.sweep`, `check.intent`, `measure.mass`, `model.intent` and `model.script`.
+  New cases cover a linear slide, a reversing path, advisory limits, measured dimensions,
+  assembly mass and unit conversion.
+
+- Reference results changed for `asm.interference` and `asm.sweep`. A shared hinge edge
+  now stays in contact through floating-point rounding. The example uses 145 poses on
+  both Windows and Linux and retains the incomplete clearance verdict.
+
 - Added local loading and transfer progress, cancellation during import and revision
   changes, and a way to resume a large preview without losing the camera angle.
 

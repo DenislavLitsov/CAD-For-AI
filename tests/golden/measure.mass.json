@@ -154,6 +154,99 @@
      "rel": 1e-09
     }
    }
+  },
+  {
+   "params": {
+    "model": "fixture:asm_hinge"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.mass@1.0.0",
+    "summary": "mass 27.968 g (2 parts), volume 22400 mm3, CoM (0, 0, 7.034) mm",
+    "data": {
+     "mass_g": 27.968,
+     "volume_mm3": 22400,
+     "density_g_cm3": 1.2486,
+     "com_mm": [
+      0,
+      0,
+      7.034
+     ],
+     "inertia_com_g_mm2": [
+      [
+       4187.76,
+       0,
+       0
+      ],
+      [
+       0,
+       4187.76,
+       0
+      ],
+      [
+       0,
+       0,
+       7458.13
+      ]
+     ],
+     "principal_g_mm2": [
+      4187.76,
+      4187.76,
+      7458.13
+     ],
+     "principal_axes": [
+      [
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       1
+      ]
+     ],
+     "gyration_mm": [
+      12.237,
+      12.237,
+      16.33
+     ],
+     "degenerate": [
+      [
+       0,
+       1
+      ]
+     ],
+     "parts": {
+      "cols": [
+       "part",
+       "material",
+       "mass_g"
+      ],
+      "rows": [
+       [
+        "base",
+        "material:pla",
+        19.84
+       ],
+       [
+        "lid",
+        "material:petg",
+        8.128
+       ]
+      ]
+     }
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
   }
  ]
 }

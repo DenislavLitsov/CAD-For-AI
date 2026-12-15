@@ -26,6 +26,84 @@
      }
     ]
    }
+  },
+  {
+   "params": {
+    "model": "fixture:review_pair"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "check.intent@1.0.0",
+    "summary": "WARN 3 intents: 1 pass, 1 warn, 1 measured (bulk: 2000 mm3 vs 1900 mm3)",
+    "verdict": "warn",
+    "data": {
+     "intents": {
+      "cols": [
+       "intent",
+       "kind",
+       "status",
+       "value",
+       "limit",
+       "op"
+      ],
+      "rows": [
+       [
+        "bulk",
+        "assert",
+        "warn",
+        2000,
+        1900,
+        "measure.summary"
+       ],
+       [
+        "spacing",
+        "clearance",
+        "pass",
+        0.5,
+        0.3,
+        "measure.clearance"
+       ],
+       [
+        "width",
+        "dimension",
+        "measured",
+        20.5,
+        null,
+        "measure.distance"
+       ]
+      ]
+     },
+     "passed": 1,
+     "failed": 0,
+     "near": 0,
+     "warned": 1,
+     "unchecked": 0,
+     "measured": 1
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "intent.bulk",
+       "warn",
+       2000,
+       1900,
+       -100
+      ]
+     ]
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09,
+     "abs_mm": 1e-06
+    }
+   }
   }
  ]
 }

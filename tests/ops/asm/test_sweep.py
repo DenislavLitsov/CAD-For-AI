@@ -31,6 +31,45 @@ def _replay(asm, data):
     assert actual.data["min_gap_mm"] == pytest.approx(data["min_gap_mm"], abs=1e-6)
 
 
+def test_slide_fixture_has_closed_form_gap_in_either_direction() -> None:
+    ref = "fixture:asm_slide"
+    # Independent reference from adjacent 10 mm cubes. The moving centre starts
+    # at x=14.5 and advances in -X. Both cubes weigh 1.24 g.
+    for advance in (0, 0.125, 1, 3.9375, 4):
+        gap = call("asm.interference", asm=ref, pose={"travel": advance})
+        assert gap.data["min_gap_mm"] == pytest.approx(14.5 - advance - 10, abs=1e-9)
+    for stroke in ([0, 4], [4, 0], [1, 2.75], [2.75, 1]):
+        data = call("asm.sweep", asm=ref, joint="travel", range_mm=stroke).data
+        assert data["at_mm"] == max(stroke)
+        assert data["min_gap_mm"] == pytest.approx(4.5 - max(stroke), abs=1e-9)
+        _replay(ref, data)
+    path = [{"travel": 3.9}, {"travel": 4}, {"travel": 3.8}]
+    data = call("asm.sweep", asm=ref, path=path, also=[{"op": "measure.mass"}], refine=False).data
+    assert data["at_path_ratio"] == pytest.approx(0.5)
+    assert len(data["also"]["rows"]) == data["poses"]
+    for pose, op, _, summary in data["also"]["rows"]:
+        assert op == "measure.mass"
+        expected = (14.5 - pose["travel"]) / 2
+        independent = call("measure.mass", model=ref, pose=pose)
+        assert independent.data["mass_g"] == pytest.approx(2.48)
+        assert independent.data["com_mm"][0] == pytest.approx(expected)
+        assert independent.summary == summary
+    _replay(ref, data)
+
+
+def test_rotating_shared_edge_stays_in_contact() -> None:
+    # The pivot line is common to the base and lid for every angle. A gap
+    # of 1.8e-15 mm once led to hundreds of fictitious entry/exit probes.
+    for angle in (0, 15.625, 19.375, 20, 25.625, 37, 45, 70, 90):
+        state = call("asm.interference", asm="fixture:asm_hinge", pose={"hinge": angle})
+        assert state.data["min_gap_mm"] == state.data["max_overlap_mm3"] == 0
+    for start, end in [(0, 90), (90, 0)]:
+        result = call("asm.sweep", asm="fixture:asm_hinge", joint="hinge", range_deg=[start, end])
+        assert result.data["first_contact_deg"] == start
+        assert result.data["poses"] == 18 * 2**3 + 1
+        assert result.verdict == "incomplete"
+
+
 def test_polygon_clearance() -> None:
     n, outer, inner = 6, 6, 4
     hole = m3d.Manifold.cylinder(12, outer, outer, n, center=True)

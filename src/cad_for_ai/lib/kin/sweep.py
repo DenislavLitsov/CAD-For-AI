@@ -57,6 +57,17 @@ class Clearance:
 _DENSE = 250_000
 
 
+def _contact_gap(gap: float, left: np.ndarray, right: np.ndarray) -> float:
+    """Absorb roundoff from rigid placement at a shared edge, well below the reported accuracy."""
+    if not 0 < gap <= 1e-9:
+        return gap
+    scale = max(float(np.max(np.abs(left))), float(np.max(np.abs(right))))
+    # A rotating shared edge can drift a few representable coordinate steps
+    # away from its fixed counterpart. Treating every such sample as a new
+    # entry and exit makes persistent contact depend on native trig rounding.
+    return 0.0 if gap <= 8 * math.ulp(scale) else gap
+
+
 def _measure(
     pair: Pair, placed: dict[str, Any], boxes: dict[str, np.ndarray], search: float, limit: float = math.inf
 ) -> Clearance:
@@ -85,14 +96,14 @@ def _measure(
         gap = left.min_gap(right, radius)
         if gap >= radius and radius < upper:
             gap = left.min_gap(right, upper)
-        return Clearance(pair, float(gap), 0.0)
+        return Clearance(pair, _contact_gap(float(gap), x, y), 0.0)
     scale = max(float(np.max(x[1] - x[0])), float(np.max(y[1] - y[0])))
     increment = max(scale / 256, math.ulp(lower))
     radius = min(upper, lower + min(search, increment))
     while True:
         gap = float(left.min_gap(right, radius))
         if gap < math.nextafter(radius, 0.0):
-            return Clearance(pair, gap, 0.0)
+            return Clearance(pair, _contact_gap(gap, x, y), 0.0)
         if radius >= upper:
             return Clearance(pair, upper, 0.0)
         increment = max(increment, 2 * (radius - lower))

@@ -63,6 +63,11 @@ from cad_for_ai.lib.measure import massprops, topology
             expect={"mass_g": (1.24, 1e-6), "volume_mm3": (1000.0, 1e-6)},
         ),
         Example({"model": "fixture:box", "density_g_cm3": 7.85}, expect={"mass_g": (47.1, 1e-6)}),
+        Example(
+            {"model": "fixture:asm_hinge"},
+            expect={"mass_g": (27.968, 1e-6), "volume_mm3": (22400.0, 1e-6)},
+            note="the PLA base contributes 19.84 g and the PETG lid contributes 8.128 g",
+        ),
     ],
 )
 def mass(

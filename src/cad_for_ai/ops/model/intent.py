@@ -75,7 +75,17 @@ def _target(model: Any, target: str) -> str:
                 "params": {"min_gap_mm": 0.3},
             },
             expect={"intents": (1, 0.0)},
-        )
+        ),
+        Example(
+            {
+                "model": "fixture:two_boxes",
+                "kind": "dimension",
+                "targets": ["box_a.side[-x]", "box_b.side[+x]"],
+                "params": {"plus_mm": "0.02 cm"},
+            },
+            expect={"nominal_mm": (20.5, 1e-6)},
+            note="measure the outside span and store a positive tolerance of 0.2 mm",
+        ),
     ],
 )
 def intent(

@@ -50,6 +50,29 @@ assert (op*, with, assert*, sev): any op.
 A dimension without `nominal_mm` stores the value measured now. The verdict is `incomplete` when evidence is
 missing (no `run_fe`, no `gcode`, no assembly, an op not installed: its row names it) or there are no intents.
 
+### Distinguish a measurement from a passing requirement
+
+Run `cadforai check.intent model=fixture:review_pair` or send the following to `cad_call`.
+
+```json
+{"op":"check.intent","params":{"model":"fixture:review_pair"}}
+```
+
+The two cubes each have 10 mm sides. The check completes with `ok=true` and `verdict=warn`.
+Read `data.intents.cols` and `data.intents.rows` together. The overall count of failed
+checks is zero, yet one requirement needs review.
+
+| Intent | Status | What the agent can report |
+| --- | --- | --- |
+| `spacing` | `pass` | The measured gap is 0.5 mm, above the 0.3 mm minimum. |
+| `bulk` | `warn` | The total volume is 2,000 mm³. It exceeds the advisory limit by 100 mm³. |
+| `width` | `measured` | The outside span is 20.5 mm. There is no specified nominal or tolerance to judge. |
+
+Use `model.intent` to capture a nominal on a new design. The second example in
+[model.intent](../ops/model.intent.md) measures the outside span and converts the upper
+tolerance from 0.02 cm to 0.2 mm. Review the converted value and keep the returned
+`models.out` for subsequent checks.
+
 ## Report card, rules, regressions
 
 ```

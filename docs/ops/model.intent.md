@@ -78,6 +78,33 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | --- | --- | --- |
 | `intents` | 1 | 0.0 |
 
+## Example 2
+
+measure the outside span and store a positive tolerance of 0.2 mm
+
+Pass this object to the MCP tool `cad_call`. For `cadforai model.intent --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "model.intent",
+  "params": {
+    "kind": "dimension",
+    "model": "fixture:two_boxes",
+    "params": {
+      "plus_mm": "0.02 cm"
+    },
+    "targets": [
+      "box_a.side[-x]",
+      "box_b.side[+x]"
+    ]
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `nominal_mm` | 20.5 | 1e-06 |
+
 ## Verification
 
 - [`tests/ops/model/test_intent.py::test_required_params`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_intent.py)

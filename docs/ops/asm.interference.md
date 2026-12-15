@@ -2,7 +2,7 @@
 
 Check interference between assembly parts at a pose.
 
-**Stable** · version 1.0.0
+**Stable** · version 1.0.1
 
 Accepted model kinds include asm.
 Read the measurements and findings in the result.
@@ -72,7 +72,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "exact_mesh",
   "ok": true,
-  "op": "asm.interference@1.0.0",
+  "op": "asm.interference@1.0.1",
   "summary": "1 pairs, min gap 0 mm, max overlap 0 mm3"
 }
 ```
@@ -86,5 +86,6 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 - [`tests/ops/asm/test_interference.py::test_pair_volume_and_distance`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_interference.py)
 - [`tests/ops/asm/test_interference.py::test_containment_and_touch`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_interference.py)
+- [`tests/ops/asm/test_interference.py::test_contact_roundoff_preserves_resolvable_clearances`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_interference.py)
 
 [Related operations](../capabilities.md#asm) · [Agent guide](../agent-guide.md) · `cadforai describe asm.interference --format json`

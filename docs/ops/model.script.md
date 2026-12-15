@@ -78,6 +78,28 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | --- | --- | --- |
 | `intents` | 1 | 0.0 |
 
+## Example 2
+
+a trusted local script converts 2 cm to a 20 mm side before building the cube
+
+Pass this object to the MCP tool `cad_call`. For `cadforai model.script --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "model.script",
+  "params": {
+    "params": {
+      "side_mm": "2 cm"
+    },
+    "source": "import manifold3d as m3d\nfrom cad_for_ai.script import P, design\n@design(params={'side_mm': P(10.0, 'mm', ge=1, le=100)})\ndef build(side_mm):\n    return m3d.Manifold.cube((side_mm,) * 3)\n"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `intents` | 0 | 0.0 |
+
 ## Verification
 
 - [`tests/ops/model/test_script.py::test_default_names`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_script.py)

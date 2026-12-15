@@ -38,6 +38,19 @@ def test_containment_and_touch() -> None:
     assert touch.data["min_gap_mm"] == 0 and touch.data["max_overlap_mm3"] == 0
 
 
+def test_contact_roundoff_preserves_resolvable_clearances(monkeypatch) -> None:
+    from cad_for_ai.lib.kin import sweep
+
+    for cutoff in (1, 250_000):
+        monkeypatch.setattr(sweep, "_DENSE", cutoff)
+        gap = call("asm.interference", asm=_boxes(shift=10 + 1e-10)).data["min_gap_mm"]
+        assert gap == pytest.approx(1e-10, abs=1e-14)
+    small = np.array([[-0.001] * 3, [0.001] * 3])
+    assert sweep._contact_gap(1e-15, small, small) == 1e-15
+    far = small + 1e10
+    assert sweep._contact_gap(1e-7, far, far) == 1e-7
+
+
 @pytest.mark.brep
 def test_brep_tolerance() -> None:
     result = call("asm.interference", asm=_boxes(kernel="brep"))

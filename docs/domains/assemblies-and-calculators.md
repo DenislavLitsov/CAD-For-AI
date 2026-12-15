@@ -113,9 +113,47 @@ poses have zero gap, the sweep selects the one with the largest measured overlap
 
 Try `cadforai asm.sweep asm=fixture:asm_hinge joint=hinge "range_deg=[0,90]"` to see an example of persistent
 contact. The CLI returns exit code 1 with an `incomplete` verdict even though the operation ran successfully.
+Both `asm.interference` and `asm.sweep` treat a positive gap within eight floating-point
+steps of the largest absolute pair coordinate as contact, capped at 0.000000001 mm.
+This keeps a rotating shared edge from repeatedly registering as separated because of
+roundoff. A sampled zero gap with zero overlap cannot rule out interference between poses.
 
 Pass `also=[{"op": "measure.bbox"}]` to record an additional result for each sampled pose. The sweep
 chooses the model and pose for the check. Adaptive sampling can add poses between the initial steps.
+
+### Replay a linear slide without a project file
+
+The two PLA cubes in `fixture:asm_slide` each have 10 mm sides. Their centres start 14.5 mm
+apart. The moving cube travels toward the fixed one, so the gap in millimetres equals 4.5
+minus the travel. Verify the smallest distance with a separate interference call.
+
+```python
+from cad_for_ai import call
+
+assembly = "fixture:asm_slide"
+motion = call("asm.sweep", asm=assembly, joint="travel", range_mm=[0, 4])
+assert motion.ok and motion.verdict == "pass"
+assert motion.data["at_mm"] == 4
+replay = call("asm.interference", asm=assembly, pose=motion.data["at_pose"])
+assert replay.ok and abs(replay.data["min_gap_mm"] - 0.5) < 1e-6
+```
+
+For a reversing path use the following `cad_call` payload. The minimum occurs at
+`at_path_ratio=0.5` because both keyframe intervals have equal duration. The mass
+remains 2.48 g as the centre of mass moves. Read the `also` table for each pose and
+use a separate measurement if a downstream calculation needs full precision.
+
+```json
+{
+  "op": "asm.sweep",
+  "params": {
+    "asm": "fixture:asm_slide",
+    "path": [{"travel": 3.9}, {"travel": 4}, {"travel": 3.8}],
+    "also": [{"op": "measure.mass"}],
+    "refine": false
+  }
+}
+```
 
 ## Limits
 

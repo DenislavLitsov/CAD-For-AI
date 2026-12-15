@@ -13,7 +13,7 @@ from cad_for_ai.lib.kin.sweep import Scene, select_pairs
 
 @op(
     "asm.interference",
-    version="1.0.0",
+    version="1.0.1",
     accepts=("asm",),
     returns={
         "min_gap_mm": Metric("mm", "least separation, zero at contact or overlap", priority=0),
@@ -27,6 +27,7 @@ from cad_for_ai.lib.kin.sweep import Scene, select_pairs
     validated_by=(
         "tests/ops/asm/test_interference.py::test_pair_volume_and_distance",
         "tests/ops/asm/test_interference.py::test_containment_and_touch",
+        "tests/ops/asm/test_interference.py::test_contact_roundoff_preserves_resolvable_clearances",
     ),
     examples=[Example({"asm": "fixture:asm_hinge"}, expect={"min_gap_mm": (0, 1e-8), "max_overlap_mm3": (0, 1e-8)})],
 )

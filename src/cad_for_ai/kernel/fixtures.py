@@ -933,6 +933,42 @@ def _prism(kernel: str, n: int = 64, r_mm: float = 10, h_mm: float = 20) -> tupl
     return _mesh_model(verts, np.array(tris), np.array(labels), names), exact
 
 
+@fixture("review_pair", kernels=("mesh",))
+def _review_pair(kernel: str) -> tuple[Model, dict[str, float]]:
+    """Two boxes with a passing clearance, a dimension to report and an advisory volume limit."""
+    from cad_for_ai.kernel.model import Intent
+
+    pair, exact = _two_boxes(kernel)
+    intents = (
+        Intent("spacing", "clearance", ("faces(of=box_a)", "faces(of=box_b)"), {"min_gap_mm": 0.3}),
+        Intent("width", "dimension", ("box_a.side[-x]", "box_b.side[+x]"), {}),
+        Intent(
+            "bulk",
+            "assert",
+            (),
+            {"op": "measure.summary", "assert": ["volume_mm3 <= 1900"], "sev": "warn"},
+        ),
+    )
+    return pair.evolve(intents=intents, tags={"support": "box_a.top"}), {**exact, "span_mm": 20.5}
+
+
+@fixture("asm_slide", kernels=("asm",))
+def _asm_slide(kernel: str) -> tuple[Model, dict[str, float]]:
+    """Two PLA cubes of side 10 mm. Advance the slider toward the stop by q mm for a 4.5 - q mm gap."""
+    from cad_for_ai.kernel.asm import AsmModel, Joint, PartRef
+
+    cube, _ = _cube("mesh")
+    place = np.eye(4)
+    place[0, 3] = 14.5
+    names = ("stop", "slider")
+    asm = AsmModel(
+        parts={name: PartRef(cube.version_hash(), name, "material:pla") for name in names},
+        placements={"slider": place},
+        joints=(Joint("travel", "prismatic", "stop", "slider", (0.0, 0.0, 0.0), (-1.0, 0.0, 0.0), (0.0, 4.0)),),
+    ).with_parts(dict.fromkeys(names, cube))
+    return asm, {"volume_mm3": 2000, "parts": 2, "gap_mm": 4.5, "min_gap_mm": 0.5}
+
+
 @fixture("asm_hinge", kernels=("asm",))
 def _asm_hinge(kernel: str, lid_mm: float = 4.0) -> tuple[Model, dict[str, float]]:
     """A two-part assembly with materials and a revolute joint (mesh parts attached in memory): base, a 40 x 40 x 10

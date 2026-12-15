@@ -73,6 +73,28 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 }
 ```
 
+## Example 2
+
+the gap passes, the volume exceeds an advisory limit and the outside span has no nominal
+
+Pass this object to the MCP tool `cad_call`. For `cadforai check.intent --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "check.intent",
+  "params": {
+    "model": "fixture:review_pair"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `passed` | 1 | 0 |
+| `warned` | 1 | 0 |
+| `measured` | 1 | 0 |
+| `failed` | 0 | 0 |
+
 ## Verification
 
 - [`tests/ops/check/test_intent.py::test_missing_op`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_intent.py)

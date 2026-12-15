@@ -2599,9 +2599,47 @@ poses have zero gap, the sweep selects the one with the largest measured overlap
 
 Try `cadforai asm.sweep asm=fixture:asm_hinge joint=hinge "range_deg=[0,90]"` to see an example of persistent
 contact. The CLI returns exit code 1 with an `incomplete` verdict even though the operation ran successfully.
+Both `asm.interference` and `asm.sweep` treat a positive gap within eight floating-point
+steps of the largest absolute pair coordinate as contact, capped at 0.000000001 mm.
+This keeps a rotating shared edge from repeatedly registering as separated because of
+roundoff. A sampled zero gap with zero overlap cannot rule out interference between poses.
 
 Pass `also=[{"op": "measure.bbox"}]` to record an additional result for each sampled pose. The sweep
 chooses the model and pose for the check. Adaptive sampling can add poses between the initial steps.
+
+### Replay a linear slide without a project file
+
+The two PLA cubes in `fixture:asm_slide` each have 10 mm sides. Their centres start 14.5 mm
+apart. The moving cube travels toward the fixed one, so the gap in millimetres equals 4.5
+minus the travel. Verify the smallest distance with a separate interference call.
+
+```python
+from cad_for_ai import call
+
+assembly = "fixture:asm_slide"
+motion = call("asm.sweep", asm=assembly, joint="travel", range_mm=[0, 4])
+assert motion.ok and motion.verdict == "pass"
+assert motion.data["at_mm"] == 4
+replay = call("asm.interference", asm=assembly, pose=motion.data["at_pose"])
+assert replay.ok and abs(replay.data["min_gap_mm"] - 0.5) < 1e-6
+```
+
+For a reversing path use the following `cad_call` payload. The minimum occurs at
+`at_path_ratio=0.5` because both keyframe intervals have equal duration. The mass
+remains 2.48 g as the centre of mass moves. Read the `also` table for each pose and
+use a separate measurement if a downstream calculation needs full precision.
+
+```json
+{
+  "op": "asm.sweep",
+  "params": {
+    "asm": "fixture:asm_slide",
+    "path": [{"travel": 3.9}, {"travel": 4}, {"travel": 3.8}],
+    "also": [{"op": "measure.mass"}],
+    "refine": false
+  }
+}
+```
 
 ## Limits
 
@@ -3874,6 +3912,29 @@ assert (op*, with, assert*, sev): any op.
 
 A dimension without `nominal_mm` stores the value measured now. The verdict is `incomplete` when evidence is
 missing (no `run_fe`, no `gcode`, no assembly, an op not installed: its row names it) or there are no intents.
+
+### Distinguish a measurement from a passing requirement
+
+Run `cadforai check.intent model=fixture:review_pair` or send the following to `cad_call`.
+
+```json
+{"op":"check.intent","params":{"model":"fixture:review_pair"}}
+```
+
+The two cubes each have 10 mm sides. The check completes with `ok=true` and `verdict=warn`.
+Read `data.intents.cols` and `data.intents.rows` together. The overall count of failed
+checks is zero, yet one requirement needs review.
+
+| Intent | Status | What the agent can report |
+| --- | --- | --- |
+| `spacing` | `pass` | The measured gap is 0.5 mm, above the 0.3 mm minimum. |
+| `bulk` | `warn` | The total volume is 2,000 mm³. It exceeds the advisory limit by 100 mm³. |
+| `width` | `measured` | The outside span is 20.5 mm. There is no specified nominal or tolerance to judge. |
+
+Use `model.intent` to capture a nominal on a new design. The second example in
+[model.intent](../ops/model.intent.md) measures the outside span and converts the upper
+tolerance from 0.02 cm to 0.2 mm. Review the converted value and keep the returned
+`models.out` for subsequent checks.
 
 ## Report card, rules, regressions
 
@@ -7515,7 +7576,7 @@ Source document [ops/asm.interference.md](https://raw.githubusercontent.com/Deni
 
 Check interference between assembly parts at a pose.
 
-**Stable** · version 1.0.0
+**Stable** · version 1.0.1
 
 Accepted model kinds include asm.
 Read the measurements and findings in the result.
@@ -7585,7 +7646,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "exact_mesh",
   "ok": true,
-  "op": "asm.interference@1.0.0",
+  "op": "asm.interference@1.0.1",
   "summary": "1 pairs, min gap 0 mm, max overlap 0 mm3"
 }
 ```
@@ -7599,6 +7660,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 - [`tests/ops/asm/test_interference.py::test_pair_volume_and_distance`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_interference.py)
 - [`tests/ops/asm/test_interference.py::test_containment_and_touch`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_interference.py)
+- [`tests/ops/asm/test_interference.py::test_contact_roundoff_preserves_resolvable_clearances`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_interference.py)
 
 [Related operations](../capabilities.md#asm) · [Agent guide](../agent-guide.md) · `cadforai describe asm.interference --format json`
 
@@ -7823,7 +7885,7 @@ Source document [ops/asm.sweep.md](https://raw.githubusercontent.com/DenislavLit
 
 Find the smallest gap over a joint range or a path of assembly poses.
 
-**Beta** · version 1.0.1
+**Beta** · version 1.0.2
 
 Accepted model kinds include asm.
 Read the measurements and findings in the result.
@@ -7922,12 +7984,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       "base/all",
       "lid/all"
     ],
-    "poses": 720
+    "poses": 145
   },
   "method": "sampled",
   "ok": true,
-  "op": "asm.sweep@1.0.1",
-  "summary": "720 poses, min gap 0 mm, max overlap 0 mm3 (low resolution)",
+  "op": "asm.sweep@1.0.2",
+  "summary": "145 poses, min gap 0 mm, max overlap 0 mm3 (low resolution)",
   "verdict": "incomplete",
   "warn": [
     {
@@ -7943,11 +8005,75 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | `min_gap_mm` | 0 | 1e-06 |
 | `first_contact_deg` | 0 | 1e-06 |
 
+## Example 2
+
+a 4 mm linear stroke closes a 4.5 mm gap to 0.5 mm
+
+Pass this object to the MCP tool `cad_call`. For `cadforai asm.sweep --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "asm.sweep",
+  "params": {
+    "asm": "fixture:asm_slide",
+    "joint": "travel",
+    "range_mm": [
+      0,
+      4
+    ]
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `at_mm` | 4 | 1e-06 |
+| `min_gap_mm` | 0.5 | 1e-06 |
+
+## Example 3
+
+the closest pose is at the turnaround, halfway through two equal-duration intervals
+
+Pass this object to the MCP tool `cad_call`. For `cadforai asm.sweep --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "asm.sweep",
+  "params": {
+    "also": [
+      {
+        "op": "measure.mass"
+      }
+    ],
+    "asm": "fixture:asm_slide",
+    "path": [
+      {
+        "travel": 3.9
+      },
+      {
+        "travel": 4
+      },
+      {
+        "travel": 3.8
+      }
+    ],
+    "refine": false
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `at_path_ratio` | 0.5 | 1e-06 |
+| `min_gap_mm` | 0.5 | 1e-06 |
+
 ## Verification
 
 - [`tests/ops/asm/test_sweep.py::test_polygon_clearance`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
 - [`tests/ops/asm/test_sweep.py::test_thin_wall`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
 - [`tests/ops/asm/test_sweep.py::test_path`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
+- [`tests/ops/asm/test_sweep.py::test_slide_fixture_has_closed_form_gap_in_either_direction`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
+- [`tests/ops/asm/test_sweep.py::test_rotating_shared_edge_stays_in_contact`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
 
 [Related operations](../capabilities.md#asm) · [Agent guide](../agent-guide.md) · `cadforai describe asm.sweep --format json`
 
@@ -9730,6 +9856,28 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   ]
 }
 ```
+
+## Example 2
+
+the gap passes, the volume exceeds an advisory limit and the outside span has no nominal
+
+Pass this object to the MCP tool `cad_call`. For `cadforai check.intent --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "check.intent",
+  "params": {
+    "model": "fixture:review_pair"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `passed` | 1 | 0 |
+| `warned` | 1 | 0 |
+| `measured` | 1 | 0 |
+| `failed` | 0 | 0 |
 
 ## Verification
 
@@ -16209,6 +16357,26 @@ Pass this object to the MCP tool `cad_call`. For `cadforai measure.mass --json -
 | --- | --- | --- |
 | `mass_g` | 47.1 | 1e-06 |
 
+## Example 3
+
+the PLA base contributes 19.84 g and the PETG lid contributes 8.128 g
+
+Pass this object to the MCP tool `cad_call`. For `cadforai measure.mass --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "measure.mass",
+  "params": {
+    "model": "fixture:asm_hinge"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `mass_g` | 27.968 | 1e-06 |
+| `volume_mm3` | 22400.0 | 1e-06 |
+
 ## Verification
 
 - [`tests/ops/measure/test_mass.py::test_cube_mass_and_inertia`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/measure/test_mass.py)
@@ -20206,6 +20374,33 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | --- | --- | --- |
 | `intents` | 1 | 0.0 |
 
+## Example 2
+
+measure the outside span and store a positive tolerance of 0.2 mm
+
+Pass this object to the MCP tool `cad_call`. For `cadforai model.intent --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "model.intent",
+  "params": {
+    "kind": "dimension",
+    "model": "fixture:two_boxes",
+    "params": {
+      "plus_mm": "0.02 cm"
+    },
+    "targets": [
+      "box_a.side[-x]",
+      "box_b.side[+x]"
+    ]
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `nominal_mm` | 20.5 | 1e-06 |
+
 ## Verification
 
 - [`tests/ops/model/test_intent.py::test_required_params`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_intent.py)
@@ -20299,6 +20494,28 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | Expected metric | Value | Absolute tolerance |
 | --- | --- | --- |
 | `intents` | 1 | 0.0 |
+
+## Example 2
+
+a trusted local script converts 2 cm to a 20 mm side before building the cube
+
+Pass this object to the MCP tool `cad_call`. For `cadforai model.script --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "model.script",
+  "params": {
+    "params": {
+      "side_mm": "2 cm"
+    },
+    "source": "import manifold3d as m3d\nfrom cad_for_ai.script import P, design\n@design(params={'side_mm': P(10.0, 'mm', ge=1, le=100)})\ndef build(side_mm):\n    return m3d.Manifold.cube((side_mm,) * 3)\n"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `intents` | 0 | 0.0 |
 
 ## Verification
 

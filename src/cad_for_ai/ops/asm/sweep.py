@@ -57,7 +57,7 @@ def _extra(ctx: Ctx, asm: AsmModel, samples: list[Sample], calls: list[dict]) ->
 
 @op(
     "asm.sweep",
-    version="1.0.1",
+    version="1.0.2",
     accepts=("asm",),
     returns={
         "poses": Metric("count", "poses evaluated", priority=0),
@@ -90,11 +90,28 @@ def _extra(ctx: Ctx, asm: AsmModel, samples: list[Sample], calls: list[dict]) ->
         "tests/ops/asm/test_sweep.py::test_polygon_clearance",
         "tests/ops/asm/test_sweep.py::test_thin_wall",
         "tests/ops/asm/test_sweep.py::test_path",
+        "tests/ops/asm/test_sweep.py::test_slide_fixture_has_closed_form_gap_in_either_direction",
+        "tests/ops/asm/test_sweep.py::test_rotating_shared_edge_stays_in_contact",
     ),
     examples=[
         Example(
             {"asm": "fixture:asm_hinge", "joint": "hinge", "range_deg": [0, 90]},
             expect={"min_gap_mm": (0, 1e-6), "first_contact_deg": (0, 1e-6)},
+        ),
+        Example(
+            {"asm": "fixture:asm_slide", "joint": "travel", "range_mm": [0, 4]},
+            expect={"at_mm": (4, 1e-6), "min_gap_mm": (0.5, 1e-6)},
+            note="a 4 mm linear stroke closes a 4.5 mm gap to 0.5 mm",
+        ),
+        Example(
+            {
+                "asm": "fixture:asm_slide",
+                "path": [{"travel": 3.9}, {"travel": 4}, {"travel": 3.8}],
+                "also": [{"op": "measure.mass"}],
+                "refine": False,
+            },
+            expect={"at_path_ratio": (0.5, 1e-6), "min_gap_mm": (0.5, 1e-6)},
+            note="the closest pose is at the turnaround, halfway through two equal-duration intervals",
         ),
     ],
 )
