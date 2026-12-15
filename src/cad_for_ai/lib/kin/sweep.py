@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import math
+from bisect import bisect_right
 from collections import deque
 from dataclasses import dataclass
 from typing import Any
@@ -51,25 +52,51 @@ class Clearance:
     overlap: float
 
 
-def _measure(pair: Pair, placed: dict[str, Any], boxes: dict[str, np.ndarray], search: float) -> Clearance:
+# A large search radius can make the native triangle traversal nearly quadratic.
+# These constants only affect the number of queries, never the accepted gap.
+_DENSE = 250_000
+
+
+def _measure(
+    pair: Pair, placed: dict[str, Any], boxes: dict[str, np.ndarray], search: float, limit: float = math.inf
+) -> Clearance:
+    """Exact overlap and gap, capped only when a sweep has proved a larger gap irrelevant."""
     a, b = pair
     left, right = placed[a], placed[b]
     x, y = boxes[a], boxes[b]
-    overlap = 0.0
+    separation = np.maximum(y[0] - x[1], x[0] - y[1])
     # Surface distance alone misses a solid entirely contained in another.
-    if np.all(x[0] < y[1]) and np.all(y[0] < x[1]):
+    if np.all(separation < 0):
         common = left ^ right
         if not common.is_empty():
-            overlap = max(0.0, float(common.volume()))
-    if overlap > 0:
-        return Clearance(pair, 0.0, overlap)
-    gap = left.min_gap(right, search)
-    if gap >= search:
-        # Manifold clips distances to its search radius. A diagonal of the joint
-        # bounding box is an upper bound even for concave and disconnected parts.
-        span = np.maximum(x[1], y[1]) - np.minimum(x[0], y[0])
-        gap = left.min_gap(right, math.hypot(*span) + 1.0)
-    return Clearance(pair, float(gap), 0.0)
+            overlap = float(common.volume())
+            if overlap > 0:
+                return Clearance(pair, 0.0, overlap)
+    lower = math.hypot(*np.maximum(separation, 0))
+    if lower >= limit:
+        return Clearance(pair, limit, 0.0)
+    # Even for disconnected solids a diagonal of the combined box bounds every
+    # point pair. For a distant dense pair grow the excess above the box gap,
+    # not the whole distance. The latter can include nearly every triangle.
+    span = np.maximum(x[1], y[1]) - np.minimum(x[0], y[0])
+    upper = min(limit, math.hypot(*span) + 1.0)
+    if left.num_tri() * right.num_tri() < _DENSE:
+        radius = min(search, upper)
+        gap = left.min_gap(right, radius)
+        if gap >= radius and radius < upper:
+            gap = left.min_gap(right, upper)
+        return Clearance(pair, float(gap), 0.0)
+    scale = max(float(np.max(x[1] - x[0])), float(np.max(y[1] - y[0])))
+    increment = max(scale / 256, math.ulp(lower))
+    radius = min(upper, lower + min(search, increment))
+    while True:
+        gap = float(left.min_gap(right, radius))
+        if gap < math.nextafter(radius, 0.0):
+            return Clearance(pair, gap, 0.0)
+        if radius >= upper:
+            return Clearance(pair, upper, 0.0)
+        increment = max(increment, 2 * (radius - lower))
+        radius = min(upper, lower + increment)
 
 
 class Scene:
@@ -91,12 +118,58 @@ class Scene:
             if mesh.manifold.is_empty():
                 raise CadError("E_MODEL_INVALID", f"empty part {name}", "use solid parts", param="asm")
             self.solids[name] = mesh.manifold
+        self._cost = {pair: self.solids[pair[0]].num_tri() * self.solids[pair[1]].num_tri() for pair in pairs}
+        self._order = sorted(pairs, key=self._cost.__getitem__)
+        # One immutable snapshot per part and pair. Concurrent samples may replace
+        # these hints, but can reuse a value only on an exact transform match.
+        self._parts: dict[str, tuple[bytes, Any, np.ndarray]] = {}
+        self._results: dict[Pair, tuple[bytes, bytes, Clearance, bool]] = {}
 
-    def measure(self, pose: Pose) -> list[Clearance]:
+    def measure(
+        self,
+        pose: Pose,
+        *,
+        reach: dict[Pair, float] | None = None,
+        lower: dict[Pair, float] | None = None,
+        ceiling: float = math.inf,
+    ) -> list[Clearance]:
+        """Return exact pairs unless the motion sampler supplied conservative neighbor travel bounds."""
         frames = self.asm.pose(pose)
-        placed = {k: solid.transform(frames[k][:3]) for k, solid in self.solids.items()}
-        boxes = {k: np.asarray(m.bounding_box()).reshape(2, 3) for k, m in placed.items()}
-        return [_measure(pair, placed, boxes, self.search) for pair in self.pairs]
+        placed = {}
+        boxes = {}
+        keys = {k: frames[k][:3].tobytes() for k in self.solids}
+        for name, solid in self.solids.items():
+            saved = self._parts.get(name)
+            if saved is None or saved[0] != keys[name]:
+                part = solid.transform(frames[name][:3])
+                saved = keys[name], part, np.asarray(part.bounding_box()).reshape(2, 3)
+                self._parts[name] = saved
+            _, placed[name], boxes[name] = saved
+
+        measured = {}
+        best = ceiling
+        for pair in self._order:
+            a, b = pair
+            limit = math.inf
+            if reach is not None and self._cost[pair] >= _DENSE:
+                # If a gap exceeds B + travel, it cannot beat this pose's known
+                # minimum B. With any neighbor gap >= the global best, the interval
+                # lower bound (gap + neighbor - travel) / 2 cannot beat it either.
+                # The padding excludes ties. All contacts and overlaps stay exact.
+                limit = best + reach[pair] + RESOLUTION
+            prior = self._results.get(pair)
+            if prior and prior[:2] == (keys[a], keys[b]) and (prior[3] or prior[2].gap >= limit):
+                result = prior[2]
+            elif lower is not None and lower[pair] >= limit:
+                result = Clearance(pair, lower[pair], 0.0)
+            else:
+                # Leave slack for a slightly different closest gap at the next pose.
+                cutoff = limit + 10 * RESOLUTION
+                result = _measure(pair, placed, boxes, self.search, cutoff)
+                self._results[pair] = keys[a], keys[b], result, result.gap < cutoff
+            measured[pair] = result
+            best = min(best, result.gap)
+        return [measured[pair] for pair in self.pairs]
 
 
 # Maximum unresolved travel at a possible contact, in mm. Keep a hard cap so a
@@ -231,20 +304,44 @@ def sample_motion(
     cache: dict[float, Sample] = {}
     last = len(frames) - 1
     free = free_joints(scene.asm)
+    # A neighbor of any sample lies at most one original grid step away.
+    # Midpoint insertion gives a sharper bound from the two neighbors it splits.
+    reach = {pair: 0.0 for pair in scene.pairs}
 
-    def evaluate(t: float) -> Sample:
+    def evaluate(t: float, neighbors: tuple[Sample, Sample] | None = None) -> Sample:
         i = min(int(t), last - 1)
         alpha = t - i
         a, b = frames[i], frames[i + 1]
         pose = {k: (1 - alpha) * a[k] + alpha * b[k] for k in free}
-        return Sample(t, pose, scene.measure(pose))
+        if neighbors is None:
+            return Sample(t, pose, scene.measure(pose, reach=reach))
+        left, right = neighbors
+        travel = max(t - left.t, right.t - t)
+        local = {pair: travel * bounds[i][pair] for pair in scene.pairs}
+        # A separated pair cannot close faster than the relative speed bound.
+        # Even when an endpoint has only a lower bound this remains conservative.
+        lower = {
+            x.pair: max(x.gap - (t - left.t) * bounds[i][x.pair], y.gap - (right.t - t) * bounds[i][x.pair])
+            for x, y in zip(left.values, right.values)
+        }
+        # The nearest pair at each endpoint was measured exactly. Its travel
+        # also bounds the gap from above, even if a different pair wins here.
+        x, y = left.closest, right.closest
+        ceiling = min(x.gap + (t - left.t) * bounds[i][x.pair], y.gap + (right.t - t) * bounds[i][y.pair])
+        return Sample(t, pose, scene.measure(pose, reach=local, lower=lower, ceiling=ceiling))
 
-    def at(t: float) -> Sample:
+    def at(t: float, neighbors: tuple[Sample, Sample] | None = None) -> Sample:
         if t not in cache:
             ctx.check_cancel()
             if len(cache) >= MAX_POSES:
                 raise _too_many()
-            cache[t] = evaluate(t)
+            if neighbors is None:
+                # Refinement is bracketed by the adaptive mesh, which always
+                # contains every keyframe and never straddles a joint-rate change.
+                pos = bisect_right(refinement_grid, t)
+                neighbors = cache[refinement_grid[pos - 1]], cache[refinement_grid[pos]]
+                refinement_grid.insert(pos, t)
+            cache[t] = evaluate(t, neighbors)
         return cache[t]
 
     grid = [0.0]
@@ -255,6 +352,8 @@ def sample_motion(
             raise _too_many()
         count = max(2, math.ceil(steps))
         grid.extend(i + n / count for n in range(1, count + 1))
+        for pair in scene.pairs:
+            reach[pair] = max(reach[pair], bounds[i][pair] / count)
     cache.update(zip(grid, ctx.map(evaluate, grid)))
 
     # Check each pair separately, including pairs already touching. Persistent
@@ -284,11 +383,12 @@ def sample_motion(
             if not necessary:
                 extra -= 1
             mid = (lo + hi) / 2
-            best = min(best, at(mid).gap)
+            best = min(best, at(mid, (cache[lo], cache[hi])).gap)
             pending.extend(((lo, mid, depth + 1), (mid, hi, depth + 1)))
 
     if refine:
         ordered = sorted(cache.values(), key=lambda s: s.t)
+        refinement_grid = [sample.t for sample in ordered]
         golden = (math.sqrt(5) - 1) / 2
         for a, mid, b in zip(ordered, ordered[1:], ordered[2:]):
             if mid.gap == 0 or mid.gap > min(a.gap, b.gap) or mid.gap >= max(a.gap, b.gap) - 1e-10:
