@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import hashlib
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -17,13 +19,14 @@ from email.parser import BytesParser
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from . import MAX_RECORD_BYTES
+from . import MAX_RECORD_BYTES, file_hash
 
 _VERSION = re.compile(
     r"[0-9]+(?:\.[0-9]+){1,3}(?:(?:a|b|rc)[0-9]+)?(?:\.post[0-9]+)?(?:\.dev[0-9]+)?(?:\+[0-9a-z]+(?:\.[0-9a-z]+)*)?"
 )
 BIN = "Scripts" if os.name == "nt" else "bin"
 EXE = ".exe" if os.name == "nt" else ""
+LOCK_NAME = "cadforai-install.json"
 
 
 def _version(value: Any) -> str:
@@ -83,12 +86,17 @@ def _exclusive(engine: Path):
 
 
 def _activate(engine: Path, version: str, original: dict) -> None:
+    if _read(engine) != original:
+        raise ValueError("The engine selection changed during validation")
+    command = _command(engine, version)
     record = {
         "cadforai": 1,
         "version": version,
         "previous": original.get("version"),
         "set_at": time.time(),
-        "argv": [str(_command(engine, version))],
+        "argv": [str(command)],
+        "sha256": file_hash(command),
+        "previous_sha256": original.get("sha256"),
     }
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=engine, delete=False) as pending:
         path = Path(pending.name)
@@ -151,6 +159,66 @@ def _wheelhouse(folder: Path, version: str, stage: Path | None) -> Path:
     if selected is None:
         raise ValueError("No matching cad-for-ai wheel in the offline wheelhouse")
     return selected
+
+
+def _inventory(folder: Path, version: str) -> dict:
+    """Describe exactly one platform's trusted offline wheels. Never import or execute a wheel."""
+    _version(version)
+    _wheelhouse(folder, version, None)
+    files = []
+    seen = set()
+    launcher = None
+    for path in sorted(folder.glob("*.whl"), key=lambda p: p.name):
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.+!-]*\.whl", path.name):
+            raise ValueError("Unexpected wheel filename")
+        name, release = _metadata(path)
+        if not name or not release or name in seen:
+            raise ValueError("Keep exactly one wheel per distribution in a locked wheelhouse")
+        seen.add(name)
+        if name == "cadforai-launcher":
+            if not path.name.startswith(f"cadforai_launcher-{_version(release)}-"):
+                raise ValueError("Launcher wheel filename and metadata disagree")
+            launcher = path.name
+        files.append({"file": path.name, "size": path.stat().st_size, "sha256": file_hash(path)})
+    if not launcher:
+        raise ValueError("Add the cadforai-launcher wheel to the offline wheelhouse")
+    machine = platform.machine().lower()
+    return {
+        "cadforai": 1,
+        "version": version,
+        "python": f"{sys.version_info.major}.{sys.version_info.minor}",
+        "platform": sys.platform,
+        "arch": {"amd64": "x64", "x86_64": "x64", "aarch64": "arm64"}.get(machine, machine),
+        "launcher": launcher,
+        "wheels": files,
+    }
+
+
+def create_lock(wheelhouse: Path, version: str) -> dict:
+    record = _inventory(wheelhouse, version)
+    path = _local(wheelhouse / LOCK_NAME)
+    data = (json.dumps(record, sort_keys=True, indent=2) + "\n").encode()
+    with path.open("xb") as target:
+        target.write(data)
+    return {
+        "ok": True,
+        "action": "lock",
+        "version": version,
+        "file": LOCK_NAME,
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "bytes": sum(row["size"] for row in record["wheels"]),
+    }
+
+
+def _verify_lock(wheelhouse: Path, copies: Path, version: str, digest: str) -> None:
+    path = _local(wheelhouse / LOCK_NAME)
+    if not path.is_file() or path.stat().st_size > 1024 * 1024:
+        raise ValueError("Missing or invalid installation manifest")
+    raw = path.read_bytes()
+    if not re.fullmatch(r"[a-fA-F0-9]{64}", digest) or hashlib.sha256(raw).hexdigest() != digest.lower():
+        raise ValueError("The installation manifest checksum does not match")
+    if json.loads(raw) != _inventory(copies, version):
+        raise ValueError("The offline wheels or Python platform differ from the installation manifest")
 
 
 def _environment(work: Path) -> dict[str, str]:
@@ -253,18 +321,27 @@ def inspect(root: Path, *, check: bool = False) -> dict:
     record = _read(engine)
     current = record.get("version")
     previous = record.get("previous")
+
+    def available(version: str | None, key: str) -> bool:
+        if not version:
+            return False
+        file = _command(engine, version)
+        return file.is_file() and (record.get(key) is None or file_hash(file) == record[key])
+
     if check:
         if current is None:
             raise ValueError("No engine is selected")
+        if not available(current, "sha256"):
+            raise ValueError("Selected CAD executable is missing or changed")
         with tempfile.TemporaryDirectory(prefix="cad-test-") as work:
             _probe(Path(work), _command(engine, current), current)
     return {
         "ok": True,
         "action": "check" if check else "status",
         "version": current,
-        "available": bool(current and _command(engine, current).is_file()),
+        "available": available(current, "sha256"),
         "previous": previous,
-        "previous_available": bool(previous and _command(engine, previous).is_file()),
+        "previous_available": available(previous, "previous_sha256"),
     }
 
 
@@ -275,11 +352,12 @@ def change(
     wheelhouse: Path | None = None,
     dry_run: bool = False,
     with_mcp: bool = False,
+    lock_sha256: str | None = None,
 ) -> dict:
     """Install a new version, or roll back when no version or wheelhouse was specified."""
     engine = _local(_local(root) / "engine")
     installing = version is not None
-    if installing != (wheelhouse is not None) or (not installing and with_mcp):
+    if installing != (wheelhouse is not None) or (not installing and (with_mcp or lock_sha256 is not None)):
         raise ValueError("An installation requires a version and a wheelhouse")
     if installing:
         _version(version)
@@ -296,6 +374,12 @@ def change(
             raise ValueError("Version directory already exists. Choose a new version or use rollback.")
         if not installing and not command.is_file():
             raise ValueError("Previous CAD executable is missing")
+        if (
+            not installing
+            and original.get("previous_sha256") is not None
+            and file_hash(command) != original["previous_sha256"]
+        ):
+            raise ValueError("Previous CAD executable changed since activation")
         summary = {
             "ok": True,
             "action": "install" if installing else "rollback",
@@ -306,6 +390,8 @@ def change(
         if dry_run:
             if wheelhouse is not None:
                 _wheelhouse(wheelhouse, version, None)
+                if lock_sha256 is not None:
+                    _verify_lock(wheelhouse, wheelhouse, version, lock_sha256)
             return summary
         created = False
         try:
@@ -313,6 +399,8 @@ def change(
                 work = Path(temp)
                 if wheelhouse is not None:
                     wheel = _wheelhouse(wheelhouse, version, work / "wheels")
+                    if lock_sha256 is not None:
+                        _verify_lock(wheelhouse, wheel.parent, version, lock_sha256)
                     target.mkdir(mode=0o700)
                     created = True
                     # Console scripts embed the absolute venv path. Build at its final location,
@@ -331,6 +419,9 @@ def change(
 def main(args: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, prog="cadforai-engine")
     commands = parser.add_subparsers(dest="action", required=True)
+    prepare = commands.add_parser("lock", help="Record a complete trusted wheelhouse for offline desktop setup")
+    prepare.add_argument("--wheelhouse", type=Path, required=True)
+    prepare.add_argument("--version", required=True)
     for action in ("install", "rollback", "status", "check"):
         sub = commands.add_parser(action)
         sub.add_argument(
@@ -344,11 +435,17 @@ def main(args: list[str] | None = None) -> int:
             )
             sub.add_argument("--version", required=True, help="Exact cad-for-ai wheel version")
             sub.add_argument("--with-mcp", action="store_true", help="Also install the mcp extra from local wheels")
+            sub.add_argument("--lock-sha256", help="Require a verified cadforai-install.json and matching wheel set")
     options = vars(parser.parse_args(args))
     action = options.pop("action")
-    root = options.pop("desktop_root")
     try:
-        result = inspect(root, check=action == "check") if action in ("status", "check") else change(root, **options)
+        if action == "lock":
+            result = create_lock(**options)
+        else:
+            root = options.pop("desktop_root")
+            result = (
+                inspect(root, check=action == "check") if action in ("status", "check") else change(root, **options)
+            )
     except (ValueError, RecursionError, zipfile.BadZipFile, OSError) as exc:
         error = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
         print(json.dumps({"ok": False, "action": action, "error": error}))

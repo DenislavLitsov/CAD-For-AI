@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
@@ -11,6 +12,14 @@ MISSING = "The CAD engine is not set up: open the CAD_For_AI app."
 BLOCKED = "Smart App Control is on. It blocks parts of the CAD engine, so the engine cannot start on this PC."
 INVALID = "The CAD engine configuration is invalid. Open the CAD_For_AI app and repair the installation."
 MAX_RECORD_BYTES = 64 * 1024
+
+
+def file_hash(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def engine_argv(prefix: Path) -> list[str]:
@@ -33,6 +42,18 @@ def engine_argv(prefix: Path) -> list[str]:
         raise ValueError(INVALID)
     if not command.is_file():
         raise FileNotFoundError(MISSING)
+    if "sha256" in config:
+        version = config.get("version")
+        if not isinstance(version, str) or not version or Path(version).name != version or version == "..":
+            raise ValueError(INVALID)
+        expected = record.parent / version / "venv" / ("Scripts/cadforai.exe" if os.name == "nt" else "bin/cadforai")
+        if (
+            len(argv) != 1
+            or expected != command
+            or command.resolve() != command
+            or file_hash(command) != config["sha256"]
+        ):
+            raise ValueError(INVALID)
     # Console wrappers may strip ".exe" from sys.argv[0]. Compare the actual
     # entry point path, which also catches a link back to this launcher.
     own = prefix / ("Scripts/cadforai.exe" if os.name == "nt" else "bin/cadforai")

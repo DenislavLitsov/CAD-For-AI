@@ -93,6 +93,31 @@ class ManagerTests(unittest.TestCase):
             self.assertTrue(plan["dry_run"])
             self.assertFalse(self.root.exists())
 
+    def test_locked_install_rejects_replaced_wheels_and_manifest_before_execution(self):
+        cad = wheel(self.wheels, "1.0.0")
+        with self.assertRaisesRegex(ValueError, "launcher"):
+            manager.create_lock(self.wheels, "1.0.0")
+        wheel(self.wheels, "0.1.0", name="cadforai_launcher")
+        digest = manager.create_lock(self.wheels, "1.0.0")["sha256"]
+        with self.assertRaises(FileExistsError):
+            manager.create_lock(self.wheels, "1.0.0")
+        with patch.object(manager, "_prepare", side_effect=AssertionError):
+            self.install("1.0.0", "--dry-run", "--lock-sha256", digest)
+            self.install("1.0.0", "--lock-sha256", "0" * 64, status=3)
+            with ZipFile(cad, "a") as archive:
+                archive.writestr("added.txt", "modified after review")
+            self.install("1.0.0", "--lock-sha256", digest, status=3)
+            self.assertFalse(self.pointer.exists())
+            self.assertFalse((self.engine / "1.0.0").exists())
+
+    def test_locked_install_is_unambiguous(self):
+        wheel(self.wheels, "1.0.0")
+        wheel(self.wheels, "0.1.0", name="cadforai_launcher")
+        wheel(self.wheels, "1.0", name="tool")
+        wheel(self.wheels, "2.0", name="tool")
+        with self.assertRaisesRegex(ValueError, "one wheel"):
+            manager.create_lock(self.wheels, "1.0.0")
+
     def test_invalid_inputs(self):
         for version in ["..", "../outside", "1.0/..", "1.2.3.", "v0.1.0", "1.2:bad", "1.2\\dir", "1.2+"]:
             with self.subTest(version=version):
@@ -194,3 +219,12 @@ class ManagerTests(unittest.TestCase):
         state = self.cli("check")
         self.assertEqual((state["version"], state["previous"]), ("1.0.0", "1.1.0.dev1+test"))
         self.assertTrue(state["previous_available"])
+        previous = manager._command(self.engine, state["previous"])
+        previous.write_bytes(b"changed")
+        self.assertFalse(self.cli("status")["previous_available"])
+        self.cli("rollback", status=3)
+        current = manager._command(self.engine, state["version"])
+        current.write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            launcher.engine_argv(self.root / "launcher" / "venv")
+        self.cli("check", status=3)
