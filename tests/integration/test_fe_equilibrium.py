@@ -1,0 +1,91 @@
+"""An agent can audit a solved cantilever with its saved field and project result alone."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sysconfig
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+pytestmark = pytest.mark.integration
+CLI = Path(sysconfig.get_path("scripts")) / ("cadforai.exe" if os.name == "nt" else "cadforai")
+BEAM = {
+    "model": "fixture:box:x_mm=100,y_mm=10,z_mm=10",
+    "voxel_mm": 2.5,
+    "material": "material:pla",
+    "fixtures": ["box.side[-x]"],
+    "loads": [{"at": "box.side[+x]", "force_n": [0, 0, -10]}],
+}
+
+
+def audit(ws, result):
+    assert result["ok"] and result["data"]["converged"]
+    record = ws.result(result["id"])
+    exact = record["data"]
+    path = (ws.root / record["files"]["field"]).resolve()
+    assert path.is_relative_to(ws.root.resolve())
+    with np.load(path, allow_pickle=False) as archive:
+        ids = archive["boundary_nodes"]
+        coords = archive["boundary_xyz_mm"]
+        assert len(ids) < len(archive["node_xyz"])
+        assert np.all(np.diff(ids) > 0)
+        np.testing.assert_allclose(coords, archive["node_xyz"][ids])
+        forces = archive["applied_n"]
+        reactions = archive["reactions_n"]
+        held = archive["fixed_dofs"]
+        assert np.count_nonzero(reactions[~held]) == 0
+        assert np.count_nonzero(archive["boundary_u_mm"][held]) == 0
+        assert exact["strain_energy_nmm"] == pytest.approx(0.5 * np.sum(forces * archive["boundary_u_mm"]), abs=1e-10)
+        assert np.linalg.norm((forces + reactions).sum(axis=0)) < 1e-5
+        for array, key in [(forces, "applied"), (reactions, "reaction")]:
+            vector = np.cross(coords - exact["balance_origin_mm"], array).sum(axis=0)
+            np.testing.assert_allclose(vector, exact[key + "_moment_nmm"], atol=1e-9)
+            np.testing.assert_allclose(array.sum(axis=0), exact[key + "_force_n"], atol=1e-9)
+        assert exact["moment_balance_ratio"] < 1e-6
+        assert exact["reaction_balance_ratio"] < 1e-6
+        assert exact["elements"] == len(archive["conn"])
+    return exact
+
+
+def test_cantilever_field_cli(ws):
+    command = [str(CLI), "fe.voxel_static", "--json", "-", "--detail", "full"]
+    out = subprocess.run(
+        command, cwd=ws.root, input=json.dumps(BEAM), text=True, capture_output=True, timeout=100, check=True
+    )
+    data = audit(ws, json.loads(out.stdout))
+    assert data["applied_moment_nmm"] == pytest.approx([0, 500, 0], abs=1e-9)
+    assert data["reaction_moment_nmm"] == pytest.approx([0, -500, 0], abs=1e-6)
+    assert data["strain_energy_nmm"] == pytest.approx(5.67876, rel=1e-4)
+
+
+@pytest.mark.mcp
+def test_couple_field_mcp(ws):
+    pytest.importorskip("mcp")
+    import anyio
+    from mcp import ClientSession
+    from mcp.client.stdio import StdioServerParameters, stdio_client
+
+    server = StdioServerParameters(command=str(CLI), args=["serve", "mcp"], cwd=str(ws.root), env=dict(os.environ))
+
+    async def workflow():
+        async with stdio_client(server) as streams, ClientSession(*streams) as client:
+            await client.initialize()
+            params = {
+                **BEAM,
+                "loads": [{"at": "box.top", "force_n": [10, 0, 0]}, {"at": "box.bottom", "force_n": [-10, 0, 0]}],
+            }
+            reply = await client.call_tool(
+                "cad_call", {"op": "fe.voxel_static", "params": params, "detail": "full", "wait_s": 90}
+            )
+            data = audit(ws, json.loads(reply.content[0].text))
+            assert data["applied_force_n"] == pytest.approx([0, 0, 0], abs=1e-10)
+            assert data["applied_moment_nmm"] == pytest.approx([0, 100, 0], abs=1e-9)
+            assert data["reaction_moment_nmm"] == pytest.approx([0, -100, 0], abs=1e-6)
+            assert data.get("stiffness_n_per_mm") is None
+            assert data["strain_energy_nmm"] > 0
+
+    anyio.run(workflow)

@@ -9,7 +9,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `E_DEP_MISSING` | 4 | an optional dependency is missing | install the extra named in msg |
 | `E_EXPR_INVALID` | 2 | invalid expression | use arithmetic, comparisons, and/or/not, in, abs min max len round sum sqrt sin cos tan, and call names |
 | `E_FE_DISCONNECTED` | 3 | the voxel model's bodies do not match the fixtures: a body can move freely, or bodies a voxel apart fused | hold every body with a fixture (print-in-place parts are separate bodies), or join the bodies |
-| `E_FE_EQUILIBRIUM` | 3 | the reactions do not balance the loads (\|sum R + sum F\| / \|sum F\| over 1e-6) | report it with the model; try another voxel_mm |
+| `E_FE_EQUILIBRIUM` | 3 | the relative force or moment imbalance exceeds 1e-6 | report it with the model; try another voxel_mm |
 | `E_FE_NOT_CONVERGED` | 3 | the conjugate-gradient solve did not reach its tolerance within its iteration cap | use a coarser voxel_mm (fewer DOFs converge faster), or check that the fixtures hold every body |
 | `E_GCODE_PARSE` | 3 | a G-code line could not be read (bad number, arc without centre, binary file) | check the G-code line named in the message (an FDM G-code from a slicer) |
 | `E_GEOM_BODIES` | 3 | unexpected body count | check that the operands touch or overlap as intended |

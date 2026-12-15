@@ -38,7 +38,7 @@ register_error(
     "E_FE_EQUILIBRIUM",
     exit=3,
     fix="report it with the model; try another voxel_mm",
-    doc="the reactions do not balance the loads (|sum R + sum F| / |sum F| over 1e-6)",
+    doc="the relative force or moment imbalance exceeds 1e-6",
 )
 register_error(
     "W_FE_LARGE_DISPLACEMENT",
@@ -68,7 +68,7 @@ _PRINTED_EXTRA_MM = 0.6  # labels reach this much further in printed mode (beads
 
 @op(
     "fe.voxel_static",
-    version="1.1.0",
+    version="1.2.0",
     returns={
         "safety_factor": Metric("factor", "1 / utilisation_ratio", priority=0),
         "max_disp_mm": Metric("mm", "largest displacement magnitude of a node", priority=0),
@@ -76,7 +76,18 @@ _PRINTED_EXTRA_MM = 0.6  # labels reach this much further in printed mode (beads
         "stiffness_n_per_mm": Metric("n_per_mm", "|F|^2 / (f . u): net load over the deflection along it"),
         "utilisation_ratio": Metric("ratio", "max(von Mises / yield, interlayer tension / bond strength)"),
         "max_interlayer_tension_mpa": Metric("mpa", "largest tension across print layers (sigma_zz >= 0)"),
-        "reaction_balance_ratio": Metric("ratio", "|sum R + sum F| / |sum F| (equilibrium check)"),
+        "reaction_balance_ratio": Metric("ratio", "residual force magnitude / sum of applied nodal force magnitudes"),
+        "moment_balance_ratio": Metric("ratio", "residual moment magnitude / (force scale x largest grid span)"),
+        "applied_force_n": Metric("n", "net applied force in solver coordinates", "vec3"),
+        "reaction_force_n": Metric("n", "total support reaction force", "vec3"),
+        "balance_origin_mm": Metric("mm", "centre of the node bounds used for both moments", "vec3"),
+        "applied_moment_nmm": Metric("nmm", "net applied moment about balance_origin_mm", "vec3"),
+        "reaction_moment_nmm": Metric("nmm", "net support moment about balance_origin_mm", "vec3"),
+        "force_scale_n": Metric("n", "sum of nodal force magnitudes for normalising residuals"),
+        "balance_span_mm": Metric("mm", "largest extent of the finite element node bounds"),
+        "strain_energy_nmm": Metric("nmm", "elastic energy for a linear ramp from zero load"),
+        "voxel_mm": Metric("mm", "actual voxel edge used for this solve"),
+        "elements": Metric("count", "solid elements in the solved mesh"),
         "dofs": Metric("count", "degrees of freedom solved"),
         "iterations": Metric("count", "conjugate-gradient iterations (0: direct solve)"),
         "converged": Metric("bool", "the solve reached its tolerance"),
@@ -126,6 +137,8 @@ _PRINTED_EXTRA_MM = 0.6  # labels reach this much further in printed mode (beads
         _TESTS + "test_printed_half_overlapping_layers_series_springs",
         _TESTS + "test_printed_hollow_neck_area_ratio",
         _TESTS + "test_reactions_balance",
+        _TESTS + "test_couple_and_nearly_opposed_loads",
+        _TESTS + "test_cantilever_grid_refinement_and_load_scaling",
         _TESTS + "test_unfixed_body_raises_disconnected",
         _TESTS + "test_dof_cap_raises_too_large",
     ),
@@ -186,7 +199,7 @@ def voxel_static(
         voxel_for_dofs,
         wall_rays,
     )
-    from cad_for_ai.lib.fe.solve import check_size, max_iterations, reactions, solve
+    from cad_for_ai.lib.fe.solve import check_size, equilibrium, max_iterations, reactions, solve
 
     cap = int(max_dofs)
     if cap < 100:
@@ -349,17 +362,18 @@ def voxel_static(
         )
     iterations = sol.iterations
     react = reactions(k, sol.u, f, fixed)
-    balance = _balance(react, f)
-    if balance > _BALANCE_LIMIT and sol.method == "pcg":
+    balance = equilibrium(fem.node_xyz, f, react)
+    if balance.worst > _BALANCE_LIMIT and sol.method == "pcg":
         # polish from the converged result; its own convergence does not matter, the balance does
         sol = solve(k, f, fixed, rtol=1e-11, x0=sol.u, max_iter=max(500, max_iterations(fem.dofs) // 5))
         iterations += sol.iterations
         react = reactions(k, sol.u, f, fixed)
-        balance = _balance(react, f)
-    if balance > _BALANCE_LIMIT:
+        balance = equilibrium(fem.node_xyz, f, react)
+    if balance.worst > _BALANCE_LIMIT:
         raise CadError(
             "E_FE_EQUILIBRIUM",
-            f"reactions balance the loads only to {balance:.2e} (limit {_BALANCE_LIMIT:g})",
+            f"force imbalance {balance.force_error:.2e}, moment imbalance {balance.moment_error:.2e} "
+            f"(limit {_BALANCE_LIMIT:g})",
             "report it with the model; try another voxel_mm",
         )
     ctx.progress(0.9, "stresses")
@@ -842,15 +856,6 @@ def _body_name(labels: np.ndarray, mesh: Any) -> str:
     return str(name) if name else f"face:{int(vals[np.argmax(counts)])}"
 
 
-def _balance(react: np.ndarray, f: np.ndarray) -> float:
-    total_f = f.reshape(-1, 3).sum(axis=0)
-    total_r = react.reshape(-1, 3).sum(axis=0)
-    denom = float(np.linalg.norm(total_f))
-    if denom <= 1e-12 * max(1.0, float(np.abs(f).sum())):
-        denom = float(np.abs(f).sum()) or 1.0
-    return float(np.linalg.norm(total_r + total_f)) / denom
-
-
 # ---------------------------------------------------------------------------------------------------------------------
 # results
 
@@ -981,7 +986,7 @@ def _results(ctx: Ctx, **kw: Any) -> Result:
         checks.append(
             Check(
                 "fe.safety_factor",
-                round(safety, 6),
+                safety,
                 1.0,
                 ">=",
                 unit="factor",
@@ -996,6 +1001,7 @@ def _results(ctx: Ctx, **kw: Any) -> Result:
     accuracy: dict[str, float] = {"rel": round(rel, 4), "voxel_mm": round(v, 6), "stress_rel": stress_rel}
     if sens is not None:
         accuracy["stress_sensitivity"] = round(sens, 3)
+    balance = kw["balance"]
     data: dict[str, Any] = {
         "safety_factor": safety,
         "max_disp_mm": max_disp,
@@ -1003,7 +1009,18 @@ def _results(ctx: Ctx, **kw: Any) -> Result:
         "stiffness_n_per_mm": stiff,
         "utilisation_ratio": utilisation,
         "max_interlayer_tension_mpa": max_tension,
-        "reaction_balance_ratio": kw["balance"],
+        "reaction_balance_ratio": balance.force_error,
+        "moment_balance_ratio": balance.moment_error,
+        "applied_force_n": balance.applied.tolist(),
+        "reaction_force_n": balance.reaction.tolist(),
+        "balance_origin_mm": balance.origin.tolist(),
+        "applied_moment_nmm": balance.applied_moment.tolist(),
+        "reaction_moment_nmm": balance.reaction_moment.tolist(),
+        "force_scale_n": balance.force_scale,
+        "balance_span_mm": balance.span,
+        "strain_energy_nmm": 0.5 * float(np.dot(f, u)),
+        "voxel_mm": v,
+        "elements": int(fem.n_el),
         "dofs": int(fem.dofs),
         "iterations": int(kw["iterations"]),
         "converged": True,
@@ -1015,7 +1032,7 @@ def _results(ctx: Ctx, **kw: Any) -> Result:
     summary = f"{(verdict or 'pass').upper()} {sf_txt}{where}; max disp {max_disp:.4g} mm"
     files: dict[str, str] = {}
     try:
-        files["field"] = ctx.artifact("fe_field", _field_npz(fem, u, vm, sig), ext="npz")
+        files["field"] = ctx.artifact("fe_field", _field_npz(fem, u, vm, sig, f, react, kw["fixed"]), ext="npz")
     except NotImplementedError:
         pass
     raw = {
@@ -1295,9 +1312,15 @@ def _point_dent(kw: dict, fem: Any, mat: Any, v: float) -> float:
     return 2.0 * (1.0 - mat.poisson_ratio**2) * max(forces) / (math.pi * a * mat.e_mpa)
 
 
-def _field_npz(fem: Any, u: np.ndarray, vm: np.ndarray, sig: np.ndarray) -> bytes:
+def _field_npz(
+    fem: Any, u: np.ndarray, vm: np.ndarray, sig: np.ndarray, forces: np.ndarray, react: np.ndarray, fixed: np.ndarray
+) -> bytes:
     import io
 
+    # Keep double precision for equilibrium audits. Only loaded or supported
+    # nodes need these arrays. The existing display fields stay unchanged.
+    force3, held = forces.reshape(-1, 3), fixed.reshape(-1, 3)
+    rows = np.flatnonzero(np.any(held, axis=1) | np.any(force3 != 0, axis=1))
     buf = io.BytesIO()
     np.savez_compressed(
         buf,
@@ -1306,5 +1329,11 @@ def _field_npz(fem: Any, u: np.ndarray, vm: np.ndarray, sig: np.ndarray) -> byte
         von_mises_mpa=vm.astype(np.float32),
         sigma_mpa=sig.astype(np.float32),
         conn=fem.conn.astype(np.int32),
+        boundary_nodes=rows.astype(np.int32),
+        boundary_xyz_mm=fem.node_xyz[rows],
+        boundary_u_mm=u.reshape(-1, 3)[rows],
+        applied_n=force3[rows],
+        reactions_n=react.reshape(-1, 3)[rows],
+        fixed_dofs=held[rows],
     )
     return buf.getvalue()

@@ -23,8 +23,10 @@ from cad_for_ai.core.errors import CadError
 __all__ = [
     "BYTES_PER_DOF",
     "DIRECT_MAX_DOFS",
+    "Equilibrium",
     "Solution",
     "check_size",
+    "equilibrium",
     "max_iterations",
     "memory_mb",
     "reactions",
@@ -46,6 +48,59 @@ class Solution:
     converged: bool
     residual_rel: float
     method: str
+
+
+@dataclass(frozen=True)
+class Equilibrium:
+    """Nodal force resultants in N and moments about the grid centre in N mm."""
+
+    origin: np.ndarray
+    applied: np.ndarray
+    reaction: np.ndarray
+    applied_moment: np.ndarray
+    reaction_moment: np.ndarray
+    force_scale: float
+    span: float
+    force_error: float
+    moment_error: float
+
+    @property
+    def worst(self) -> float:
+        if not (np.isfinite(self.force_error) and np.isfinite(self.moment_error)):
+            return float("inf")
+        return max(self.force_error, self.moment_error)
+
+
+def equilibrium(node_xyz: np.ndarray, f: np.ndarray, reactions: np.ndarray) -> Equilibrium:
+    """Check translation and rotation without dividing by the resultant of an opposing load pair."""
+    low = node_xyz.min(axis=0)
+    span = node_xyz.max(axis=0) - low
+    origin = low + span / 2
+    length = float(span.max())
+
+    def resultant(vector: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
+        # Work only on loaded or constrained nodes, including loads on held DOFs.
+        rows = vector.reshape(-1, 3)
+        mask = np.any(rows != 0, axis=1)
+        values = rows[mask]
+        moments = np.cross(node_xyz[mask] - origin, values)
+        return values.sum(axis=0), moments.sum(axis=0), float(np.linalg.norm(values, axis=1).sum())
+
+    force, moment, scale = resultant(f)
+    reaction, reaction_moment, _ = resultant(reactions)
+    if not (scale > 0 and length > 0):
+        raise CadError("E_FE_EQUILIBRIUM", "No equilibrium reference scale.", "Check the loads and grid size.")
+    return Equilibrium(
+        origin,
+        force,
+        reaction,
+        moment,
+        reaction_moment,
+        scale,
+        length,
+        float(np.linalg.norm(force + reaction)) / scale,
+        float(np.linalg.norm(moment + reaction_moment)) / scale / length,
+    )
 
 
 def memory_mb(dofs: int) -> float:

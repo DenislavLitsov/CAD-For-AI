@@ -2358,16 +2358,47 @@
         ]
       },
       "data": {
+        "applied_force_n": [
+          0,
+          0,
+          -10
+        ],
+        "applied_moment_nmm": [
+          0,
+          500,
+          0
+        ],
+        "balance_origin_mm": [
+          0,
+          0,
+          5
+        ],
+        "balance_span_mm": 100,
         "converged": true,
         "dofs": 3075,
+        "elements": 640,
+        "force_scale_n": 10,
         "iterations": 0,
         "max_disp_mm": 1.139,
         "max_interlayer_tension_mpa": 2.47,
         "max_von_mises_mpa": 5.64,
+        "moment_balance_ratio": 0,
         "reaction_balance_ratio": 0,
+        "reaction_force_n": [
+          0,
+          0,
+          10
+        ],
+        "reaction_moment_nmm": [
+          0,
+          -500,
+          0
+        ],
         "safety_factor": 9.745,
         "stiffness_n_per_mm": 8.8,
-        "utilisation_ratio": 0.1026
+        "strain_energy_nmm": 5.68,
+        "utilisation_ratio": 0.1026,
+        "voxel_mm": 2.5
       },
       "files": {
         "field": ".cadforai/out/r-<id>-fe_field.npz"
@@ -2403,7 +2434,7 @@
       },
       "method": "voxel",
       "ok": true,
-      "op": "fe.voxel_static@1.1.0",
+      "op": "fe.voxel_static@1.2.0",
       "summary": "PASS SF 9.75 at box.top; max disp 1.139 mm (low resolution, estimate)",
       "verdict": "pass",
       "warn": [
@@ -2417,7 +2448,7 @@
         }
       ]
     },
-    "example_key": "468d4631c74d75b5dee8a225655f5c16f87547c12009e40267496f68527ef223"
+    "example_key": "b230e8e22b665c3f0e0873df9faed06bfbfdfb7004765cb7bf1b34095a7e0046"
   },
   "fit.check": {
     "checks": {

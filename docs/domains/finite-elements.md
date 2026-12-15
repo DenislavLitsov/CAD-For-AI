@@ -13,7 +13,10 @@ printed beads (weak layers): weakest places, a safety factor and how far to trus
 fe.voxel_static(model, fixtures=[], loads=[], mode=model|printed, toolpath=None, material=material:pla,
                 voxel_mm=None, infill=solid|homogenised, avg_radius_vox=1.0, max_dofs=1500000, from_intents=true)
   -> safety_factor max_disp_mm max_von_mises_mpa stiffness_n_per_mm utilisation_ratio max_interlayer_tension_mpa
-     reaction_balance_ratio dofs iterations converged          check fe.safety_factor >= 1, findings FE_HOTSPOT
+     reaction_balance_ratio moment_balance_ratio dofs iterations converged
+     applied_force_n reaction_force_n applied_moment_nmm reaction_moment_nmm
+     balance_origin_mm balance_span_mm force_scale_n strain_energy_nmm voxel_mm elements
+     check fe.safety_factor >= 1, findings FE_HOTSPOT
   fixture = ref (x, y, z held) | {"at": ref, "dofs": "z"} (roller, symmetry plane)
   load = {"at": ref, "force_n": [x, y, z]} (total) | {"at": ref, "pressure_mpa": p}
 ```
@@ -49,6 +52,89 @@ each names one part (`lid/hinge1.pin`), solved alone at the home pose. Without f
 - Model mode with FDM data: z is the print direction (summary `(interlayer)` when that governs).
 - `W_FE_LARGE_DISPLACEMENT`: moved over 5 % of its size; the linear result is only qualitative.
 - `W_ESTIMATE` always: compare variants (wall, rib, orientation), do not trust one number.
+
+## Verify the reactions
+
+Read both balance ratios before comparing variants. Applied and reaction vectors use
+the solver's X, Y and Z directions. Moments are about `balance_origin_mm`, the centre of
+the solved node bounds. Use the same origin when recomputing either moment.
+
+| Returned field | Meaning |
+| --- | --- |
+| `force_scale_n` | Sum of the magnitudes of the applied nodal forces. Opposite loads still have a positive scale. |
+| `reaction_balance_ratio` | Magnitude of the net applied force plus support reaction, divided by the force scale. |
+| `moment_balance_ratio` | Magnitude of the summed moments divided by the force scale and largest node span, `balance_span_mm`. |
+| `strain_energy_nmm` | Half the dot product of nodal force and displacement for linear loading from zero. |
+
+Both residuals must be at most 0.000001. A larger residual gives `E_FE_EQUILIBRIUM`.
+Earlier versions divided the force residual by the magnitude of the net force unless it was
+effectively zero. Nearly opposing loads could make that ratio unstable. Single-direction
+forces give the same scale under either definition.
+
+Try a pure couple through MCP. The fixture spans 10 mm in Z. The forces cancel and
+leave a moment of 100 N mm about Y. The support contributes −100 N mm. A scalar
+stiffness based on net force is undefined here. Report the moment, displacement and energy.
+
+```json
+{
+  "op": "fe.voxel_static",
+  "params": {
+    "model": "fixture:box:x_mm=100,y_mm=10,z_mm=10",
+    "material": "material:pla",
+    "voxel_mm": 2.5,
+    "fixtures": ["box.side[-x]"],
+    "loads": [
+      {"at": "box.top", "force_n": [10, 0, 0]},
+      {"at": "box.bottom", "force_n": [-10, 0, 0]}
+    ]
+  },
+  "detail": "full"
+}
+```
+
+The `files.field` NPZ contains `boundary_nodes` indices into `node_xyz` for every
+loaded or supported node. In that same order, `boundary_xyz_mm` and `boundary_u_mm`
+give positions and displacements, `fixed_dofs` identifies held components and
+`applied_n` and `reactions_n` give forces. Each row has three components.
+Load this numerical file with `numpy.load(path, allow_pickle=False)`. To recover a
+moment, subtract `balance_origin_mm` from each position, take its cross product with
+the corresponding force and sum those vectors. Use `cad_show` for unrounded results.
+
+## Check grid sensitivity
+
+Keep the model revision, material, constraints, loading and comparison point fixed.
+Run each solve to completion. When working over MCP, wait for a job ID with `cad_job`.
+The following Python example compares a 100 × 10 × 10 mm cantilever under a 10 N end
+load using the bundled PLA profile. The simple beam reference is about 1.143 mm.
+
+```python
+from cad_for_ai import call
+
+for edge in (5, 2.5, 2, 1.25):
+    reply = call(
+        "fe.voxel_static",
+        model="fixture:box:x_mm=100,y_mm=10,z_mm=10",
+        material="material:pla",
+        voxel_mm=edge,
+        fixtures=["box.side[-x]"],
+        loads=[{"at": "box.side[+x]", "force_n": [0, 0, -10]}],
+    )
+    solved = reply.unwrap()
+    data = solved.data
+    print(data["voxel_mm"], data["elements"], data["max_disp_mm"], data["strain_energy_nmm"])
+    print(reply.verdict, reply.warn, solved.accuracy)
+```
+
+| Voxel edge (mm) | Elements | Maximum displacement (mm) | Elastic energy (N mm) |
+| ---: | ---: | ---: | ---: |
+| 5 | 80 | 1.13256 | 5.64676 |
+| 2.5 | 640 | 1.13898 | 5.67876 |
+| 2 | 1,250 | 1.14026 | 5.68510 |
+| 1.25 | 5,120 | 1.14204 | 5.69390 |
+
+Displacement approaches the beam reference in this example. A peak at the clamp can
+remain sensitive to the grid. A successful solve and small residuals establish numerical
+equilibrium only. Material choice, real boundary conditions and print quality need their own evidence.
 
 ## How it works
 

@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "fe.voxel_static",
- "version": "1.1.0",
+ "version": "1.2.0",
  "examples": [
   {
    "params": {
@@ -24,7 +24,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "fe.voxel_static@1.1.0",
+    "op": "fe.voxel_static@1.2.0",
     "summary": "PASS SF 9.75 at box.top; max disp 1.139 mm (low resolution, estimate)",
     "verdict": "pass",
     "data": {
@@ -35,6 +35,37 @@
      "utilisation_ratio": 0.1026,
      "max_interlayer_tension_mpa": 2.47,
      "reaction_balance_ratio": 0,
+     "moment_balance_ratio": 0,
+     "applied_force_n": [
+      0,
+      0,
+      -10
+     ],
+     "reaction_force_n": [
+      0,
+      0,
+      10
+     ],
+     "balance_origin_mm": [
+      0,
+      0,
+      5
+     ],
+     "applied_moment_nmm": [
+      0,
+      500,
+      0
+     ],
+     "reaction_moment_nmm": [
+      0,
+      -500,
+      0
+     ],
+     "force_scale_n": 10,
+     "balance_span_mm": 100,
+     "strain_energy_nmm": 5.68,
+     "voxel_mm": 2.5,
+     "elements": 640,
      "dofs": 3075,
      "iterations": 0,
      "converged": true

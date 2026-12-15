@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `fe.voxel_static` results changed to report moments, force resultants, energy and actual
+  grid size. Force balance now uses the sum of nodal force magnitudes so nearly opposing
+  loads do not produce a false failure. A separate moment check can reject an unbalanced couple.
+  The safety factor is compared before display rounding. The field file includes the
+  applied loads and support reactions needed to check the balance independently.
+
 - `calc.plate` results changed for simply supported rectangles and circular plates with
   strongly negative Poisson ratios. Use `solver="table"` to reproduce prior rectangular estimates.
 - `calc.bolt`, `calc.gear_pair` and `calc.snap_fit` results changed to show stress and proof

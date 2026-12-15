@@ -239,6 +239,118 @@ def test_reactions_balance(mat: str) -> None:
     assert np.linalg.norm(total) / math.hypot(3, 10) < 1e-6
 
 
+@pytest.mark.parametrize("imbalance", [0.0, 1e-9, 1e-6, 1e-4])
+def test_couple_and_nearly_opposed_loads(mat: str, imbalance: float) -> None:
+    """Opposing x forces on faces 10 mm apart retain a 100 N mm moment at zero net force."""
+    result = call(
+        "fe.voxel_static",
+        model=BEAM,
+        material=mat,
+        voxel_mm=2.5,
+        fixtures=["box.side[-x]"],
+        loads=[
+            {"at": "box.top", "force_n": [10, 0, 0]},
+            {"at": "box.bottom", "force_n": [-10 + imbalance, 0, 0]},
+        ],
+    )
+    data = result.data
+    expected = 100 - 5 * imbalance
+    assert data["balance_origin_mm"] == pytest.approx([0, 0, 5])
+    assert data["applied_moment_nmm"] == pytest.approx([0, expected, 0], abs=1e-8)
+    assert data["reaction_moment_nmm"] == pytest.approx([0, -expected, 0], abs=1e-6)
+    assert data["applied_force_n"] == pytest.approx([imbalance, 0, 0], abs=1e-12)
+    assert data["reaction_force_n"] == pytest.approx([-imbalance, 0, 0], abs=1e-7)
+    assert data["force_scale_n"] == pytest.approx(20 - imbalance)
+    assert data["moment_balance_ratio"] < 1e-6 and data["reaction_balance_ratio"] < 1e-6
+    assert data["strain_energy_nmm"] > 0
+    if imbalance == 0:
+        assert data["stiffness_n_per_mm"] is None
+
+
+def test_cantilever_grid_refinement_and_load_scaling(mat: str) -> None:
+    """A 100 mm cantilever under 10 N has I=10^4/12 and beam deflection 2 mm at E=2000."""
+
+    def bend(v: float, load: float):
+        return call(
+            "fe.voxel_static",
+            model=BEAM,
+            material=mat,
+            voxel_mm=v,
+            fixtures=["box.side[-x]"],
+            loads=[{"at": "box.side[+x]", "force_n": [0, 0, -load]}],
+        ).data
+
+    meshes = [5, 2.5, 2, 1.25]
+    results = [bend(v, 10) for v in meshes]
+    for voxel, row in zip(meshes, results):
+        assert row["voxel_mm"] == voxel and row["elements"] == round(10000 / voxel**3)
+        assert row["balance_span_mm"] == pytest.approx(100)
+        assert row["applied_moment_nmm"] == pytest.approx([0, 500, 0], abs=1e-7)
+        assert row["reaction_moment_nmm"] == pytest.approx([0, -500, 0], abs=0.001)
+        assert row["applied_force_n"] == pytest.approx([0, 0, -10], abs=1e-7)
+        assert row["reaction_force_n"] == pytest.approx([0, 0, 10], abs=1e-5)
+        assert row["strain_energy_nmm"] == pytest.approx(0.5 * 10 * 2, rel=0.03)
+        assert row["max_disp_mm"] == pytest.approx(2, rel=0.03)
+        assert row["reaction_balance_ratio"] < 1e-6 and row["moment_balance_ratio"] < 1e-6
+    displacement = [r["max_disp_mm"] for r in results]
+    assert abs(displacement[-1] - displacement[-2]) < abs(displacement[1] - displacement[0])
+    assert abs(displacement[-1] - 2) < abs(displacement[0] - 2)
+    scaled = bend(2.5, 20)
+    for key, power in (
+        ("max_disp_mm", 1),
+        ("max_von_mises_mpa", 1),
+        ("strain_energy_nmm", 2),
+        ("stiffness_n_per_mm", 0),
+    ):
+        assert scaled[key] == pytest.approx(2**power * results[1][key], rel=1e-6)
+
+
+def test_balanced_forces_cannot_hide_a_spurious_moment(mat: str, monkeypatch) -> None:
+    from cad_for_ai.lib.fe import solve
+
+    original = solve.reactions
+
+    def wrong_moment(k, u, f, fixed):
+        reaction = original(k, u, f, fixed)
+        # A fictitious couple keeps the net support force unchanged.
+        xyz = np.flatnonzero(fixed.reshape(-1, 3).all(axis=1))
+        reaction[3 * xyz[0]] += 10
+        reaction[3 * xyz[-1]] -= 10
+        return reaction
+
+    monkeypatch.setattr(solve, "reactions", wrong_moment)
+    with pytest.raises(CadError) as err:
+        call(
+            "fe.voxel_static",
+            model=BEAM,
+            material=mat,
+            voxel_mm=2.5,
+            fixtures=["box.side[-x]"],
+            loads=[{"at": "box.side[+x]", "force_n": [0, 0, -10]}],
+        )
+    assert err.value.code == "E_FE_EQUILIBRIUM" and "moment imbalance" in err.value.msg
+
+
+def test_safety_factor_does_not_round_across_a_limit(mat: str) -> None:
+    def bend(force: float):
+        return call(
+            "fe.voxel_static",
+            model=BEAM,
+            material=mat,
+            voxel_mm=2.5,
+            fixtures=["box.side[-x]"],
+            loads=[{"at": "box.side[+x]", "force_n": [0, 0, -force]}],
+        )
+
+    limit = 10 * bend(10).data["safety_factor"]
+    for scale, check, verdict in [(1 - 2e-7, "near", "warn"), (1 + 2e-7, "fail", "fail")]:
+        result = bend(limit * scale)
+        assert result.data["safety_factor"] == pytest.approx(1 / scale, abs=1e-8)
+        assert result.checks[0].value == result.data["safety_factor"]
+        assert result.checks[0].status == check
+        assert result.verdict == verdict and result.findings[0].sev == verdict
+
+
 def test_safety_factor_check_and_its_negative_control(mat: str) -> None:
     """fe.safety_factor >= 1: 10 N on the cantilever (bending stress about 6 MPa near the support, yield 50) passes
     with SF about 9; 200 N (about 113 MPa) fails, with a failing FE_HOTSPOT flagged at the (singular) support. The

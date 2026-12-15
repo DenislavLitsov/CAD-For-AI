@@ -3138,7 +3138,10 @@ printed beads (weak layers): weakest places, a safety factor and how far to trus
 fe.voxel_static(model, fixtures=[], loads=[], mode=model|printed, toolpath=None, material=material:pla,
                 voxel_mm=None, infill=solid|homogenised, avg_radius_vox=1.0, max_dofs=1500000, from_intents=true)
   -> safety_factor max_disp_mm max_von_mises_mpa stiffness_n_per_mm utilisation_ratio max_interlayer_tension_mpa
-     reaction_balance_ratio dofs iterations converged          check fe.safety_factor >= 1, findings FE_HOTSPOT
+     reaction_balance_ratio moment_balance_ratio dofs iterations converged
+     applied_force_n reaction_force_n applied_moment_nmm reaction_moment_nmm
+     balance_origin_mm balance_span_mm force_scale_n strain_energy_nmm voxel_mm elements
+     check fe.safety_factor >= 1, findings FE_HOTSPOT
   fixture = ref (x, y, z held) | {"at": ref, "dofs": "z"} (roller, symmetry plane)
   load = {"at": ref, "force_n": [x, y, z]} (total) | {"at": ref, "pressure_mpa": p}
 ```
@@ -3174,6 +3177,89 @@ each names one part (`lid/hinge1.pin`), solved alone at the home pose. Without f
 - Model mode with FDM data: z is the print direction (summary `(interlayer)` when that governs).
 - `W_FE_LARGE_DISPLACEMENT`: moved over 5 % of its size; the linear result is only qualitative.
 - `W_ESTIMATE` always: compare variants (wall, rib, orientation), do not trust one number.
+
+## Verify the reactions
+
+Read both balance ratios before comparing variants. Applied and reaction vectors use
+the solver's X, Y and Z directions. Moments are about `balance_origin_mm`, the centre of
+the solved node bounds. Use the same origin when recomputing either moment.
+
+| Returned field | Meaning |
+| --- | --- |
+| `force_scale_n` | Sum of the magnitudes of the applied nodal forces. Opposite loads still have a positive scale. |
+| `reaction_balance_ratio` | Magnitude of the net applied force plus support reaction, divided by the force scale. |
+| `moment_balance_ratio` | Magnitude of the summed moments divided by the force scale and largest node span, `balance_span_mm`. |
+| `strain_energy_nmm` | Half the dot product of nodal force and displacement for linear loading from zero. |
+
+Both residuals must be at most 0.000001. A larger residual gives `E_FE_EQUILIBRIUM`.
+Earlier versions divided the force residual by the magnitude of the net force unless it was
+effectively zero. Nearly opposing loads could make that ratio unstable. Single-direction
+forces give the same scale under either definition.
+
+Try a pure couple through MCP. The fixture spans 10 mm in Z. The forces cancel and
+leave a moment of 100 N mm about Y. The support contributes −100 N mm. A scalar
+stiffness based on net force is undefined here. Report the moment, displacement and energy.
+
+```json
+{
+  "op": "fe.voxel_static",
+  "params": {
+    "model": "fixture:box:x_mm=100,y_mm=10,z_mm=10",
+    "material": "material:pla",
+    "voxel_mm": 2.5,
+    "fixtures": ["box.side[-x]"],
+    "loads": [
+      {"at": "box.top", "force_n": [10, 0, 0]},
+      {"at": "box.bottom", "force_n": [-10, 0, 0]}
+    ]
+  },
+  "detail": "full"
+}
+```
+
+The `files.field` NPZ contains `boundary_nodes` indices into `node_xyz` for every
+loaded or supported node. In that same order, `boundary_xyz_mm` and `boundary_u_mm`
+give positions and displacements, `fixed_dofs` identifies held components and
+`applied_n` and `reactions_n` give forces. Each row has three components.
+Load this numerical file with `numpy.load(path, allow_pickle=False)`. To recover a
+moment, subtract `balance_origin_mm` from each position, take its cross product with
+the corresponding force and sum those vectors. Use `cad_show` for unrounded results.
+
+## Check grid sensitivity
+
+Keep the model revision, material, constraints, loading and comparison point fixed.
+Run each solve to completion. When working over MCP, wait for a job ID with `cad_job`.
+The following Python example compares a 100 × 10 × 10 mm cantilever under a 10 N end
+load using the bundled PLA profile. The simple beam reference is about 1.143 mm.
+
+```python
+from cad_for_ai import call
+
+for edge in (5, 2.5, 2, 1.25):
+    reply = call(
+        "fe.voxel_static",
+        model="fixture:box:x_mm=100,y_mm=10,z_mm=10",
+        material="material:pla",
+        voxel_mm=edge,
+        fixtures=["box.side[-x]"],
+        loads=[{"at": "box.side[+x]", "force_n": [0, 0, -10]}],
+    )
+    solved = reply.unwrap()
+    data = solved.data
+    print(data["voxel_mm"], data["elements"], data["max_disp_mm"], data["strain_energy_nmm"])
+    print(reply.verdict, reply.warn, solved.accuracy)
+```
+
+| Voxel edge (mm) | Elements | Maximum displacement (mm) | Elastic energy (N mm) |
+| ---: | ---: | ---: | ---: |
+| 5 | 80 | 1.13256 | 5.64676 |
+| 2.5 | 640 | 1.13898 | 5.67876 |
+| 2 | 1,250 | 1.14026 | 5.68510 |
+| 1.25 | 5,120 | 1.14204 | 5.69390 |
+
+Displacement approaches the beam reference in this example. A peak at the clamp can
+remain sensitive to the grid. A successful solve and small residuals establish numerical
+equilibrium only. Material choice, real boundary conditions and print quality need their own evidence.
 
 ## How it works
 
@@ -5265,7 +5351,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `E_DEP_MISSING` | 4 | an optional dependency is missing | install the extra named in msg |
 | `E_EXPR_INVALID` | 2 | invalid expression | use arithmetic, comparisons, and/or/not, in, abs min max len round sum sqrt sin cos tan, and call names |
 | `E_FE_DISCONNECTED` | 3 | the voxel model's bodies do not match the fixtures: a body can move freely, or bodies a voxel apart fused | hold every body with a fixture (print-in-place parts are separate bodies), or join the bodies |
-| `E_FE_EQUILIBRIUM` | 3 | the reactions do not balance the loads (\|sum R + sum F\| / \|sum F\| over 1e-6) | report it with the model; try another voxel_mm |
+| `E_FE_EQUILIBRIUM` | 3 | the relative force or moment imbalance exceeds 1e-6 | report it with the model; try another voxel_mm |
 | `E_FE_NOT_CONVERGED` | 3 | the conjugate-gradient solve did not reach its tolerance within its iteration cap | use a coarser voxel_mm (fewer DOFs converge faster), or check that the fixtures hold every body |
 | `E_GCODE_PARSE` | 3 | a G-code line could not be read (bad number, arc without centre, binary file) | check the G-code line named in the message (an FDM G-code from a slicer) |
 | `E_GEOM_BODIES` | 3 | unexpected body count | check that the operands touch or overlap as intended |
@@ -12362,7 +12448,7 @@ Source document [ops/fe.voxel_static.md](https://raw.githubusercontent.com/Denis
 
 Static stress, deflection and safety factor of a part on voxels (model or printed beads).
 
-**Beta** · version 1.1.0
+**Beta** · version 1.2.0
 
 Accepted model kinds include brep, mesh, asm.
 Read the measurements and findings in the result.
@@ -12393,7 +12479,18 @@ Read the measurements and findings in the result.
 | `stiffness_n_per_mm` | n_per_mm | scalar | \|F\|^2 / (f . u): net load over the deflection along it |
 | `utilisation_ratio` | ratio | scalar | max(von Mises / yield, interlayer tension / bond strength) |
 | `max_interlayer_tension_mpa` | mpa | scalar | largest tension across print layers (sigma_zz >= 0) |
-| `reaction_balance_ratio` | ratio | scalar | \|sum R + sum F\| / \|sum F\| (equilibrium check) |
+| `reaction_balance_ratio` | ratio | scalar | residual force magnitude / sum of applied nodal force magnitudes |
+| `moment_balance_ratio` | ratio | scalar | residual moment magnitude / (force scale x largest grid span) |
+| `applied_force_n` | n | vec3 | net applied force in solver coordinates |
+| `reaction_force_n` | n | vec3 | total support reaction force |
+| `balance_origin_mm` | mm | vec3 | centre of the node bounds used for both moments |
+| `applied_moment_nmm` | nmm | vec3 | net applied moment about balance_origin_mm |
+| `reaction_moment_nmm` | nmm | vec3 | net support moment about balance_origin_mm |
+| `force_scale_n` | n | scalar | sum of nodal force magnitudes for normalising residuals |
+| `balance_span_mm` | mm | scalar | largest extent of the finite element node bounds |
+| `strain_energy_nmm` | nmm | scalar | elastic energy for a linear ramp from zero load |
+| `voxel_mm` | mm | scalar | actual voxel edge used for this solve |
+| `elements` | count | scalar | solid elements in the solved mesh |
 | `dofs` | count | scalar | degrees of freedom solved |
 | `iterations` | count | scalar | conjugate-gradient iterations (0: direct solve) |
 | `converged` | bool | scalar | the solve reached its tolerance |
@@ -12463,16 +12560,47 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     ]
   },
   "data": {
+    "applied_force_n": [
+      0,
+      0,
+      -10
+    ],
+    "applied_moment_nmm": [
+      0,
+      500,
+      0
+    ],
+    "balance_origin_mm": [
+      0,
+      0,
+      5
+    ],
+    "balance_span_mm": 100,
     "converged": true,
     "dofs": 3075,
+    "elements": 640,
+    "force_scale_n": 10,
     "iterations": 0,
     "max_disp_mm": 1.139,
     "max_interlayer_tension_mpa": 2.47,
     "max_von_mises_mpa": 5.64,
+    "moment_balance_ratio": 0,
     "reaction_balance_ratio": 0,
+    "reaction_force_n": [
+      0,
+      0,
+      10
+    ],
+    "reaction_moment_nmm": [
+      0,
+      -500,
+      0
+    ],
     "safety_factor": 9.745,
     "stiffness_n_per_mm": 8.8,
-    "utilisation_ratio": 0.1026
+    "strain_energy_nmm": 5.68,
+    "utilisation_ratio": 0.1026,
+    "voxel_mm": 2.5
   },
   "files": {
     "field": ".cadforai/out/r-<id>-fe_field.npz"
@@ -12508,7 +12636,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "voxel",
   "ok": true,
-  "op": "fe.voxel_static@1.1.0",
+  "op": "fe.voxel_static@1.2.0",
   "summary": "PASS SF 9.75 at box.top; max disp 1.139 mm (low resolution, estimate)",
   "verdict": "pass",
   "warn": [
@@ -12541,6 +12669,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/fe/test_voxel_static.py::test_printed_half_overlapping_layers_series_springs`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
 - [`tests/ops/fe/test_voxel_static.py::test_printed_hollow_neck_area_ratio`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
 - [`tests/ops/fe/test_voxel_static.py::test_reactions_balance`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
+- [`tests/ops/fe/test_voxel_static.py::test_couple_and_nearly_opposed_loads`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
+- [`tests/ops/fe/test_voxel_static.py::test_cantilever_grid_refinement_and_load_scaling`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
 - [`tests/ops/fe/test_voxel_static.py::test_unfixed_body_raises_disconnected`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
 - [`tests/ops/fe/test_voxel_static.py::test_dof_cap_raises_too_large`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
 

@@ -2,7 +2,7 @@
 
 Static stress, deflection and safety factor of a part on voxels (model or printed beads).
 
-**Beta** · version 1.1.0
+**Beta** · version 1.2.0
 
 Accepted model kinds include brep, mesh, asm.
 Read the measurements and findings in the result.
@@ -33,7 +33,18 @@ Read the measurements and findings in the result.
 | `stiffness_n_per_mm` | n_per_mm | scalar | \|F\|^2 / (f . u): net load over the deflection along it |
 | `utilisation_ratio` | ratio | scalar | max(von Mises / yield, interlayer tension / bond strength) |
 | `max_interlayer_tension_mpa` | mpa | scalar | largest tension across print layers (sigma_zz >= 0) |
-| `reaction_balance_ratio` | ratio | scalar | \|sum R + sum F\| / \|sum F\| (equilibrium check) |
+| `reaction_balance_ratio` | ratio | scalar | residual force magnitude / sum of applied nodal force magnitudes |
+| `moment_balance_ratio` | ratio | scalar | residual moment magnitude / (force scale x largest grid span) |
+| `applied_force_n` | n | vec3 | net applied force in solver coordinates |
+| `reaction_force_n` | n | vec3 | total support reaction force |
+| `balance_origin_mm` | mm | vec3 | centre of the node bounds used for both moments |
+| `applied_moment_nmm` | nmm | vec3 | net applied moment about balance_origin_mm |
+| `reaction_moment_nmm` | nmm | vec3 | net support moment about balance_origin_mm |
+| `force_scale_n` | n | scalar | sum of nodal force magnitudes for normalising residuals |
+| `balance_span_mm` | mm | scalar | largest extent of the finite element node bounds |
+| `strain_energy_nmm` | nmm | scalar | elastic energy for a linear ramp from zero load |
+| `voxel_mm` | mm | scalar | actual voxel edge used for this solve |
+| `elements` | count | scalar | solid elements in the solved mesh |
 | `dofs` | count | scalar | degrees of freedom solved |
 | `iterations` | count | scalar | conjugate-gradient iterations (0: direct solve) |
 | `converged` | bool | scalar | the solve reached its tolerance |
@@ -103,16 +114,47 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     ]
   },
   "data": {
+    "applied_force_n": [
+      0,
+      0,
+      -10
+    ],
+    "applied_moment_nmm": [
+      0,
+      500,
+      0
+    ],
+    "balance_origin_mm": [
+      0,
+      0,
+      5
+    ],
+    "balance_span_mm": 100,
     "converged": true,
     "dofs": 3075,
+    "elements": 640,
+    "force_scale_n": 10,
     "iterations": 0,
     "max_disp_mm": 1.139,
     "max_interlayer_tension_mpa": 2.47,
     "max_von_mises_mpa": 5.64,
+    "moment_balance_ratio": 0,
     "reaction_balance_ratio": 0,
+    "reaction_force_n": [
+      0,
+      0,
+      10
+    ],
+    "reaction_moment_nmm": [
+      0,
+      -500,
+      0
+    ],
     "safety_factor": 9.745,
     "stiffness_n_per_mm": 8.8,
-    "utilisation_ratio": 0.1026
+    "strain_energy_nmm": 5.68,
+    "utilisation_ratio": 0.1026,
+    "voxel_mm": 2.5
   },
   "files": {
     "field": ".cadforai/out/r-<id>-fe_field.npz"
@@ -148,7 +190,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "voxel",
   "ok": true,
-  "op": "fe.voxel_static@1.1.0",
+  "op": "fe.voxel_static@1.2.0",
   "summary": "PASS SF 9.75 at box.top; max disp 1.139 mm (low resolution, estimate)",
   "verdict": "pass",
   "warn": [
@@ -181,6 +223,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/fe/test_voxel_static.py::test_printed_half_overlapping_layers_series_springs`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
 - [`tests/ops/fe/test_voxel_static.py::test_printed_hollow_neck_area_ratio`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
 - [`tests/ops/fe/test_voxel_static.py::test_reactions_balance`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
+- [`tests/ops/fe/test_voxel_static.py::test_couple_and_nearly_opposed_loads`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
+- [`tests/ops/fe/test_voxel_static.py::test_cantilever_grid_refinement_and_load_scaling`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
 - [`tests/ops/fe/test_voxel_static.py::test_unfixed_body_raises_disconnected`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
 - [`tests/ops/fe/test_voxel_static.py::test_dof_cap_raises_too_large`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
 
