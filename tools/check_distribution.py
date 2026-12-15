@@ -15,6 +15,7 @@ from build_site import CATALOG, ROOT, check_text, navigation, op_paths, page_pat
 
 TOPICS = "reference/topics.json"
 MAX_PAGE = 8 * 1024**2
+VIEWER_SCHEMAS = ("viewer-api-1.json", "viewer-index-1.json", "viewer-overlay-1.json")
 
 
 def member_name(path: str, *, sdist: bool) -> str:
@@ -43,7 +44,14 @@ def member_name(path: str, *, sdist: bool) -> str:
 
 def required(path: str) -> bool:
     return path.startswith(
-        ("docs/", "cad_for_ai/data/docs/", "cad_for_ai/viewer/static/", "src/cad_for_ai/viewer/static/")
+        (
+            "docs/",
+            "cad_for_ai/data/docs/",
+            "cad_for_ai/viewer/static/",
+            "src/cad_for_ai/viewer/static/",
+            "viewer/schemas/",
+            "cad_for_ai/data/viewer/",
+        )
     )
 
 
@@ -84,6 +92,7 @@ def verify(path: Path) -> dict:
     wheel = path.suffix == ".whl"
     docs = "cad_for_ai/data/docs/" if wheel else "docs/"
     static = ("cad_for_ai/" if wheel else "src/cad_for_ai/") + "viewer/static/"
+    schemas = "cad_for_ai/data/viewer/" if wheel else "viewer/schemas/"
     catalog = json.loads(read_public(ROOT, "docs/" + CATALOG))
     public = [*page_paths(navigation()), *op_paths(catalog)]
     expected = {docs + name for name in [*public, CATALOG, TOPICS]}
@@ -92,8 +101,12 @@ def verify(path: Path) -> dict:
         if name in entries:
             raise ValueError("Duplicate archive entry")
         entries[name] = content
-    if {key for key in entries if not key.startswith(static)} != expected:
+    if {key for key in entries if not key.startswith(static)} != expected | {schemas + s for s in VIEWER_SCHEMAS}:
         raise ValueError("Archive documentation differs from the public inventory")
+    for filename in VIEWER_SCHEMAS:
+        body = entries[schemas + filename].decode("utf8").replace("\r\n", "\n")
+        if body != (ROOT / "viewer/schemas" / filename).read_text("utf8"):
+            raise ValueError("Stale viewer schema in archive")
     for name in expected:
         body = entries[name].decode("utf8").replace("\r\n", "\n")
         check_text(name, body)
@@ -110,7 +123,8 @@ def verify(path: Path) -> dict:
         if asset.endswith(".js"):
             script = entries.get(static + asset, b"").decode("utf8")
             assets.update(re.findall(r"""["'`]/(assets/[\w.-]+\.worker-[\w-]+\.js)["'`]""", script))
-    if set(entries) - expected != {static + "index.html", *(static + a for a in assets)} or not all(
+    bundled = {key for key in entries if key.startswith(static)}
+    if bundled != {static + "index.html", *(static + a for a in assets)} or not all(
         entries[static + a] for a in assets
     ):
         raise ValueError("Viewer asset list does not match its entry point")

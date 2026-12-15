@@ -1,0 +1,6399 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "CAD_For_AI local viewer",
+    "version": "1.0.0",
+    "description": "Local viewer protocol 1. Use the same origin as the launch page. Do not send project data or session credentials to a remote service. Local operations can change project files. Use MCP or the CLI for normal CAD work."
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "security": [
+    {
+      "ViewerSession": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "ViewerSession": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-CadForAI-Session"
+      }
+    },
+    "parameters": {
+      "Origin": {
+        "name": "Origin",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Exact origin of the current local viewer tab."
+      }
+    },
+    "responses": {
+      "Failure": {
+        "description": "Viewer error. Reopen expired sessions. Re-read state after conflicts and obtain a new review before retrying a change.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "msg": {
+                "type": "string"
+              },
+              "fix": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "msg"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "Session": {
+        "type": "object",
+        "properties": {
+          "secret": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "description": "Private, local and short-lived."
+          },
+          "protocol": {
+            "const": 1
+          },
+          "engine": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret",
+          "protocol",
+          "engine"
+        ]
+      },
+      "Hello": {
+        "type": "object",
+        "properties": {
+          "cadforai_view": {
+            "const": 1
+          },
+          "protocol": {
+            "const": 1
+          },
+          "engine": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "ui": {
+            "type": "boolean"
+          },
+          "test": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cadforai_view",
+          "protocol",
+          "engine",
+          "app",
+          "ui",
+          "test"
+        ]
+      },
+      "Preferences": {
+        "type": "object",
+        "properties": {
+          "theme": {
+            "enum": [
+              "system",
+              "dark",
+              "light"
+            ]
+          },
+          "shortcuts": {
+            "type": "boolean"
+          },
+          "mouse": {
+            "enum": [
+              "orbit",
+              "pan",
+              "middle"
+            ]
+          }
+        },
+        "required": [
+          "theme",
+          "shortcuts"
+        ]
+      },
+      "Version": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "hash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "time": {
+            "type": "number"
+          },
+          "op": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "parent_v": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "v",
+          "hash",
+          "kind"
+        ]
+      },
+      "Saved": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          },
+          "v": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "hash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 0
+          },
+          "trashed": {
+            "type": "boolean"
+          },
+          "part": {
+            "type": "string"
+          },
+          "removedJoints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 0
+          },
+          "removedCouplings": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "model",
+          "v",
+          "hash"
+        ]
+      },
+      "Project": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "new": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "new"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "recent": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{32}$"
+              }
+            },
+            "required": [
+              "recent"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "file"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "newSample": {
+                "const": true
+              }
+            },
+            "required": [
+              "newSample"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "sample": {
+                "const": true
+              }
+            },
+            "required": [
+              "sample"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "copy": {
+                "type": "string"
+              },
+              "new": {
+                "type": "string"
+              },
+              "expected": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "copy",
+              "new",
+              "expected"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "Activity": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "here": {
+            "type": "boolean"
+          },
+          "following": {
+            "type": "boolean"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "scripts": {
+            "type": "boolean"
+          },
+          "plugins": {
+            "type": "boolean"
+          },
+          "engine": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "here",
+          "following",
+          "folder"
+        ]
+      },
+      "Clients": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Activity"
+            },
+            "minItems": 0
+          },
+          "busy": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Activity"
+            },
+            "minItems": 0
+          }
+        },
+        "required": [
+          "active",
+          "sessions",
+          "busy"
+        ]
+      },
+      "State": {
+        "type": "object",
+        "properties": {
+          "inst": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{16}$"
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "home": {
+            "type": "boolean"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "engine": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "string"
+              },
+              "protocol": {
+                "const": 1
+              },
+              "pid": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "app": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "version",
+              "protocol",
+              "pid",
+              "app"
+            ]
+          },
+          "folder": {
+            "type": "object",
+            "properties": {
+              "root": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "writable": {
+                "type": "boolean"
+              },
+              "file": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "trusted": {
+                "type": "boolean"
+              },
+              "restricted": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 0
+              },
+              "syncHint": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name",
+              "root",
+              "writable"
+            ]
+          },
+          "ai": {
+            "$ref": "#/components/schemas/Clients"
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "versions": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Version"
+                  },
+                  "minItems": 1
+                }
+              },
+              "required": [
+                "name",
+                "kind",
+                "versions"
+              ]
+            },
+            "minItems": 0
+          },
+          "trash": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "v": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "hash": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              },
+              "required": [
+                "name",
+                "kind",
+                "v",
+                "hash"
+              ]
+            },
+            "minItems": 0
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "generation": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "bytes",
+                "generation"
+              ]
+            },
+            "minItems": 0
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "op": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^r:[a-f0-9]{8,64}$"
+                },
+                "verdict": {
+                  "enum": [
+                    null,
+                    "pass",
+                    "fail",
+                    "warn",
+                    "incomplete"
+                  ]
+                },
+                "inputs": {
+                  "type": "object"
+                },
+                "findings": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "op",
+                "id"
+              ]
+            },
+            "minItems": 0
+          },
+          "selection": {
+            "$ref": "#/components/schemas/Selection"
+          },
+          "notes": {
+            "$ref": "#/components/schemas/Notes"
+          },
+          "focus": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "projectsEnabled": {
+            "type": "boolean"
+          },
+          "canCopy": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "inst",
+          "seq",
+          "engine",
+          "home",
+          "folder",
+          "ai",
+          "models",
+          "trash",
+          "files",
+          "results",
+          "selection",
+          "notes",
+          "canCopy",
+          "projectsEnabled"
+        ]
+      },
+      "Event": {
+        "type": "object",
+        "properties": {
+          "ev": {
+            "type": "string",
+            "minLength": 1
+          },
+          "call": {
+            "type": "string"
+          },
+          "op": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "v": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "by": {
+            "type": "object"
+          },
+          "race": {
+            "type": "boolean"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ms": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "ev"
+        ]
+      },
+      "Ready": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "const": "ready"
+          },
+          "hash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "q": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{8}$"
+          },
+          "glb": {
+            "type": "string",
+            "pattern": "^/api/v1/blob/[a-f0-9]{64}-[a-f0-9]{8}[.]glb$"
+          },
+          "index": {
+            "type": "string",
+            "pattern": "^/api/v1/blob/[a-f0-9]{64}-[a-f0-9]{8}[.]json$"
+          },
+          "preview": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "tris": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "status",
+          "hash",
+          "q",
+          "glb",
+          "index",
+          "preview",
+          "kind",
+          "tris"
+        ]
+      },
+      "Pick": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "face",
+              "edge",
+              "vertex",
+              "part",
+              "point",
+              "finding"
+            ]
+          },
+          "model": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          },
+          "v": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "at_mm": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "normal": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string",
+            "pattern": "^r:[a-f0-9]{8,64}$"
+          },
+          "letter": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "Selection": {
+        "type": "object",
+        "properties": {
+          "rev": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          },
+          "v": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "hash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "pose": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "camera": {
+            "type": "object",
+            "properties": {
+              "eye_mm": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "target_mm": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "up": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "ortho": {
+                "type": "boolean"
+              },
+              "fov_deg": {
+                "type": "number"
+              },
+              "zoom": {
+                "type": "number"
+              }
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Pick"
+            },
+            "minItems": 0,
+            "maxItems": 200
+          }
+        },
+        "required": [
+          "rev",
+          "active",
+          "items"
+        ]
+      },
+      "PickChange": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "base_rev": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "active": {
+                "const": false
+              }
+            },
+            "required": [
+              "base_rev",
+              "active"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "base_rev": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "active": {
+                "const": true
+              },
+              "model": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+              },
+              "v": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "hash": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "pose": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "number"
+                }
+              },
+              "camera": {
+                "type": "object",
+                "properties": {
+                  "eye_mm": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "target_mm": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "up": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "ortho": {
+                    "type": "boolean"
+                  },
+                  "fov_deg": {
+                    "type": "number"
+                  },
+                  "zoom": {
+                    "type": "number"
+                  }
+                }
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Pick"
+                },
+                "minItems": 0,
+                "maxItems": 200
+              }
+            },
+            "required": [
+              "base_rev",
+              "model",
+              "items"
+            ]
+          }
+        ]
+      },
+      "Note": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^n:[0-9a-f]{8}$"
+          },
+          "no": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "model": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          },
+          "v": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "hash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "pose": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "camera": {
+            "type": "object",
+            "properties": {
+              "eye_mm": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "target_mm": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "up": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "ortho": {
+                "type": "boolean"
+              },
+              "fov_deg": {
+                "type": "number"
+              },
+              "zoom": {
+                "type": "number"
+              }
+            }
+          },
+          "ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "at_mm": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "normal": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "status": {
+            "type": "string"
+          },
+          "reply": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verified": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "no",
+          "model",
+          "v",
+          "text",
+          "status"
+        ]
+      },
+      "Notes": {
+        "type": "object",
+        "properties": {
+          "rev": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Note"
+            },
+            "minItems": 0
+          },
+          "undo": {
+            "type": "object",
+            "properties": {
+              "token": {
+                "type": "string"
+              },
+              "no": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "expires": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "token",
+              "no",
+              "expires"
+            ]
+          }
+        },
+        "required": [
+          "rev",
+          "notes"
+        ]
+      },
+      "NoteChange": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "base_rev": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "action": {
+                "const": "add"
+              },
+              "model": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+              },
+              "v": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "hash": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "pose": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "number"
+                }
+              },
+              "camera": {
+                "type": "object",
+                "properties": {
+                  "eye_mm": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "target_mm": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "up": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "ortho": {
+                    "type": "boolean"
+                  },
+                  "fov_deg": {
+                    "type": "number"
+                  },
+                  "zoom": {
+                    "type": "number"
+                  }
+                }
+              },
+              "ref": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "at_mm": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "normal": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              }
+            },
+            "required": [
+              "base_rev",
+              "action",
+              "model",
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "base_rev": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "action": {
+                "const": "edit"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^n:[0-9a-f]{8}$"
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              }
+            },
+            "required": [
+              "base_rev",
+              "action",
+              "id",
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "base_rev": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "action": {
+                "enum": [
+                  "delete",
+                  "done",
+                  "reopen",
+                  "adopt"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^n:[0-9a-f]{8}$"
+              }
+            },
+            "required": [
+              "base_rev",
+              "action",
+              "id"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "base_rev": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "action": {
+                "const": "undo-delete"
+              },
+              "token": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "base_rev",
+              "action",
+              "token"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "Bookmark": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^view:[a-f0-9]{16}$"
+          },
+          "model": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          },
+          "v": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "hash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "pose": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "camera": {
+            "type": "object",
+            "properties": {
+              "eye_mm": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "target_mm": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "up": {
+                "const": [
+                  0,
+                  0,
+                  1
+                ]
+              },
+              "ortho": {
+                "type": "boolean"
+              },
+              "fov_deg": {
+                "const": 30
+              },
+              "zoom": {
+                "type": "number",
+                "exclusiveMinimum": 1e-10,
+                "exclusiveMaximum": 10000000000.0
+              }
+            },
+            "required": [
+              "eye_mm",
+              "target_mm",
+              "up",
+              "ortho",
+              "fov_deg",
+              "zoom"
+            ],
+            "additionalProperties": false
+          },
+          "flags": {
+            "type": "object",
+            "properties": {
+              "edges": {
+                "type": "boolean"
+              },
+              "xray": {
+                "type": "boolean"
+              },
+              "grid": {
+                "type": "boolean"
+              },
+              "flip": {
+                "type": "boolean"
+              },
+              "section": {
+                "type": "boolean"
+              },
+              "axis": {
+                "enum": [
+                  "x",
+                  "y",
+                  "z"
+                ]
+              },
+              "level": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "box": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "minItems": 6,
+                "maxItems": 6
+              }
+            },
+            "required": [
+              "edges",
+              "xray",
+              "grid",
+              "flip",
+              "section",
+              "axis",
+              "level"
+            ],
+            "additionalProperties": false
+          },
+          "hidden": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 0
+          },
+          "explode": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "available": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "model",
+          "v",
+          "hash",
+          "pose",
+          "camera",
+          "flags",
+          "hidden",
+          "explode",
+          "available"
+        ]
+      },
+      "Views": {
+        "type": "object",
+        "properties": {
+          "rev": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "views": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Bookmark"
+            },
+            "minItems": 0
+          },
+          "ignored": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "rev",
+          "views",
+          "ignored"
+        ]
+      },
+      "ViewChange": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "base_rev": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "action": {
+                "const": "save"
+              },
+              "model": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+              },
+              "v": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "hash": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "pose": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "number"
+                }
+              },
+              "camera": {
+                "type": "object",
+                "properties": {
+                  "eye_mm": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "target_mm": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "up": {
+                    "const": [
+                      0,
+                      0,
+                      1
+                    ]
+                  },
+                  "ortho": {
+                    "type": "boolean"
+                  },
+                  "fov_deg": {
+                    "const": 30
+                  },
+                  "zoom": {
+                    "type": "number",
+                    "exclusiveMinimum": 1e-10,
+                    "exclusiveMaximum": 10000000000.0
+                  }
+                },
+                "required": [
+                  "eye_mm",
+                  "target_mm",
+                  "up",
+                  "ortho",
+                  "fov_deg",
+                  "zoom"
+                ],
+                "additionalProperties": false
+              },
+              "flags": {
+                "type": "object",
+                "properties": {
+                  "edges": {
+                    "type": "boolean"
+                  },
+                  "xray": {
+                    "type": "boolean"
+                  },
+                  "grid": {
+                    "type": "boolean"
+                  },
+                  "flip": {
+                    "type": "boolean"
+                  },
+                  "section": {
+                    "type": "boolean"
+                  },
+                  "axis": {
+                    "enum": [
+                      "x",
+                      "y",
+                      "z"
+                    ]
+                  },
+                  "level": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "box": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "minItems": 6,
+                    "maxItems": 6
+                  }
+                },
+                "required": [
+                  "edges",
+                  "xray",
+                  "grid",
+                  "flip",
+                  "section",
+                  "axis",
+                  "level"
+                ],
+                "additionalProperties": false
+              },
+              "hidden": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 0
+              },
+              "explode": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "base_rev",
+              "action",
+              "model",
+              "v",
+              "hash",
+              "label",
+              "pose",
+              "camera",
+              "flags",
+              "hidden",
+              "explode"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "base_rev": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "action": {
+                "const": "delete"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^view:[a-f0-9]{16}$"
+              }
+            },
+            "required": [
+              "base_rev",
+              "action",
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "PlateItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "source": {
+            "type": "object",
+            "properties": {
+              "model": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+              },
+              "v": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "expected": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "model",
+              "v",
+              "expected"
+            ],
+            "additionalProperties": false
+          },
+          "part": {
+            "type": "string"
+          },
+          "at_mm": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "rotate_deg": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "face": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "Layout": {
+        "type": "object",
+        "properties": {
+          "ready": {
+            "type": "boolean"
+          },
+          "hash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "items": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "at_mm": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "size_mm": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "min_mm": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "max_mm": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "rotate_deg": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "matrix": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 4,
+                    "maxItems": 4
+                  },
+                  "minItems": 4,
+                  "maxItems": 4
+                }
+              },
+              "required": [
+                "at_mm",
+                "size_mm",
+                "min_mm",
+                "max_mm"
+              ]
+            }
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 0
+                },
+                "shortfall_mm": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "kind",
+                "message"
+              ]
+            },
+            "minItems": 0
+          },
+          "bed_mm": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "edge_mm": {
+            "type": "number"
+          },
+          "gap_mm": {
+            "type": "number"
+          },
+          "min_edge_mm": {
+            "type": "number"
+          },
+          "min_gap_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "ready",
+          "hash",
+          "items",
+          "issues",
+          "bed_mm",
+          "edge_mm",
+          "gap_mm",
+          "min_edge_mm",
+          "min_gap_mm"
+        ]
+      },
+      "ExportReport": {
+        "type": "object",
+        "properties": {
+          "hash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "format": {
+            "enum": [
+              "stl",
+              "3mf"
+            ]
+          },
+          "units": {
+            "const": "mm"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "tris": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "entities": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 0
+          }
+        },
+        "required": [
+          "hash",
+          "format",
+          "units",
+          "bytes",
+          "tris",
+          "warnings"
+        ]
+      },
+      "SliceReport": {
+        "type": "object",
+        "properties": {
+          "slicer": {
+            "enum": [
+              "orca",
+              "prusa"
+            ]
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "profile": {
+            "type": "object"
+          },
+          "config_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "layers": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "time_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "filament_g": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 0
+          },
+          "review": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "plate_parts": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "slicer",
+          "profile",
+          "config_hash",
+          "layers",
+          "warnings"
+        ]
+      },
+      "ConnectionChange": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "enum": [
+                  "preview",
+                  "backups"
+                ]
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "const": "plan"
+              },
+              "change": {
+                "enum": [
+                  "add",
+                  "remove"
+                ]
+              }
+            },
+            "required": [
+              "action",
+              "change"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "const": "plan"
+              },
+              "change": {
+                "const": "restore"
+              },
+              "backup": {
+                "type": "string",
+                "pattern": "^[a-z-]+-[0-9]{8}T[0-9]{6}-[a-f0-9]{12}[.](json|toml)$"
+              }
+            },
+            "required": [
+              "action",
+              "change",
+              "backup"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "enum": [
+                  "add",
+                  "remove"
+                ]
+              },
+              "revision": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "action",
+              "revision"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "const": "restore"
+              },
+              "revision": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "backup": {
+                "type": "string",
+                "pattern": "^[a-z-]+-[0-9]{8}T[0-9]{6}-[a-f0-9]{12}[.](json|toml)$"
+              }
+            },
+            "required": [
+              "action",
+              "revision",
+              "backup"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "ConnectionResult": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "client": {
+                "type": "string"
+              },
+              "settings": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "client",
+              "settings"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "client": {
+                "type": "string"
+              },
+              "backups": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "backup": {
+                      "type": "string",
+                      "pattern": "^[a-z-]+-[0-9]{8}T[0-9]{6}-[a-f0-9]{12}[.](json|toml)$"
+                    },
+                    "action": {
+                      "enum": [
+                        "add",
+                        "remove",
+                        "restore",
+                        "restore-file"
+                      ]
+                    },
+                    "created_file": {
+                      "type": "boolean"
+                    },
+                    "time": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "backup",
+                    "action",
+                    "created_file",
+                    "time"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 0,
+                "maxItems": 10
+              }
+            },
+            "required": [
+              "client",
+              "backups"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "client": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string"
+              },
+              "change": {
+                "type": "string"
+              },
+              "web_allowed": {
+                "type": "boolean"
+              },
+              "revision": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "backup": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[a-z-]+-[0-9]{8}T[0-9]{6}-[a-f0-9]{12}[.](json|toml)$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "settings": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "client",
+              "action",
+              "change",
+              "web_allowed",
+              "revision"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "client": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string"
+              },
+              "changed": {
+                "type": "boolean"
+              },
+              "restart": {
+                "type": "string"
+              },
+              "backup": {
+                "type": "string",
+                "pattern": "^[a-z-]+-[0-9]{8}T[0-9]{6}-[a-f0-9]{12}[.](json|toml)$"
+              }
+            },
+            "required": [
+              "client",
+              "action",
+              "changed",
+              "restart"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "paths": {
+    "/session": {
+      "post": {
+        "operationId": "exchangeSession",
+        "summary": "Exchange the one-time launch code",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "description": "Use a launch link from the local application. Remove its query immediately. Keep the session secret in this tab only.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{43}$",
+                    "description": "Private, local and short-lived."
+                  }
+                },
+                "required": [
+                  "code"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hello": {
+      "get": {
+        "operationId": "getHello",
+        "summary": "Inspect protocol and viewer build",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hello"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/schemas/{name}": {
+      "get": {
+        "operationId": "getSchema",
+        "summary": "Read a bundled API or geometry schema",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "viewer-api-1.json",
+                "viewer-index-1.json",
+                "viewer-overlay-1.json"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "/state": {
+      "get": {
+        "operationId": "getState",
+        "summary": "Read workspace state and the current event cursor",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/State"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/events": {
+      "get": {
+        "operationId": "streamEvents",
+        "summary": "Subscribe to local workspace events",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "description": "Event data is JSON matching Event. IDs are inst:seq. Start from the state snapshot. Last-Event-ID overrides after. A reset requires a fresh snapshot. Ignore keepalive comments.",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-event-schema": {
+          "$ref": "#/components/schemas/Event"
+        }
+      }
+    },
+    "/alive": {
+      "post": {
+        "operationId": "alive",
+        "summary": "Refresh the local session",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bye": {
+      "post": {
+        "operationId": "bye",
+        "summary": "Acknowledge closing the tab",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/focus": {
+      "post": {
+        "operationId": "focus",
+        "summary": "Report local window focus",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/focus/dismiss": {
+      "post": {
+        "operationId": "dismissFocus",
+        "summary": "Dismiss only the identified agent callout",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "dismissed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "dismissed"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{24}$"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai-folder": {
+      "post": {
+        "operationId": "activateFolder",
+        "summary": "Choose the current project for following agents",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Clients"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "description": "If another folder is busy, ask the person before passing move=true.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "move": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "move"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/history": {
+      "get": {
+        "operationId": "modelHistory",
+        "summary": "List saved revisions and parent links",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Version"
+                  },
+                  "minItems": 0
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "name": "model",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+            }
+          }
+        ]
+      }
+    },
+    "/overlay": {
+      "get": {
+        "operationId": "getOverlay",
+        "summary": "Inspect the result, pose and display locations",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./viewer-overlay-1.json"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "name": "result",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^r:[a-f0-9]{8,64}$"
+            }
+          }
+        ]
+      }
+    },
+    "/project": {
+      "post": {
+        "operationId": "chooseProject",
+        "summary": "Open a local project, file or sample",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "secret": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{43}$",
+                          "description": "Private, local and short-lived."
+                        }
+                      },
+                      "required": [
+                        "secret"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "$ref": "#/components/schemas/Saved"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "description": "A project switch replaces the secret and invalidates earlier sessions and blob URLs. The sample action populates the current empty project without switching.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Project"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recent": {
+      "get": {
+        "operationId": "recentProjects",
+        "summary": "List recent browser projects",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{32}$"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "available": {
+                            "type": "boolean"
+                          },
+                          "pinned": {
+                            "type": "boolean"
+                          },
+                          "time": {
+                            "type": "number"
+                          },
+                          "thumbnail": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "path",
+                          "available",
+                          "pinned",
+                          "time"
+                        ]
+                      },
+                      "minItems": 0
+                    },
+                    "prefs": {
+                      "$ref": "#/components/schemas/Preferences"
+                    },
+                    "projectsDir": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "prefs",
+                    "projectsDir"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      },
+      "post": {
+        "operationId": "changeRecent",
+        "summary": "Pin or forget a recent project",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{32}$"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "available": {
+                            "type": "boolean"
+                          },
+                          "pinned": {
+                            "type": "boolean"
+                          },
+                          "time": {
+                            "type": "number"
+                          },
+                          "thumbnail": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "path",
+                          "available",
+                          "pinned",
+                          "time"
+                        ]
+                      },
+                      "minItems": 0
+                    },
+                    "prefs": {
+                      "$ref": "#/components/schemas/Preferences"
+                    },
+                    "projectsDir": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "prefs",
+                    "projectsDir"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{32}$"
+                      },
+                      "pinned": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "pinned"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "remove": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{32}$"
+                      }
+                    },
+                    "required": [
+                      "remove"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recent/{id}": {
+      "delete": {
+        "operationId": "forgetRecent",
+        "summary": "Forget a recent project without deleting files",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{32}$"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "available": {
+                            "type": "boolean"
+                          },
+                          "pinned": {
+                            "type": "boolean"
+                          },
+                          "time": {
+                            "type": "number"
+                          },
+                          "thumbnail": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "path",
+                          "available",
+                          "pinned",
+                          "time"
+                        ]
+                      },
+                      "minItems": 0
+                    },
+                    "prefs": {
+                      "$ref": "#/components/schemas/Preferences"
+                    },
+                    "projectsDir": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "prefs",
+                    "projectsDir"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ]
+      }
+    },
+    "/fs": {
+      "get": {
+        "operationId": "listFolder",
+        "summary": "Browse local folders when enabled",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "parent": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "folders": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "bytes": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "path"
+                        ]
+                      },
+                      "minItems": 0
+                    },
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "bytes": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "path"
+                        ]
+                      },
+                      "minItems": 0
+                    },
+                    "canOpen": {
+                      "type": "boolean"
+                    },
+                    "more": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "parent",
+                    "folders",
+                    "files",
+                    "canOpen",
+                    "more"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/prefs": {
+      "get": {
+        "operationId": "getPreferences",
+        "summary": "Get display and mouse preferences",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preferences"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      },
+      "put": {
+        "operationId": "savePreferences",
+        "summary": "Save supported viewer preferences",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preferences"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "theme": {
+                    "enum": [
+                      "system",
+                      "dark",
+                      "light"
+                    ]
+                  },
+                  "shortcuts": {
+                    "type": "boolean"
+                  },
+                  "mouse": {
+                    "enum": [
+                      "orbit",
+                      "pan",
+                      "middle"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/thumbnail": {
+      "put": {
+        "operationId": "saveThumbnail",
+        "summary": "Save a 320 by 200 PNG thumbnail",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "image": {
+                    "type": "string",
+                    "pattern": "^data:image/png;base64,"
+                  }
+                },
+                "required": [
+                  "image"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/upload": {
+      "post": {
+        "operationId": "previewFile",
+        "summary": "Make a temporary preview from raw CAD file bytes",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "file",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/view": {
+      "post": {
+        "operationId": "getDisplay",
+        "summary": "Prepare an indexed GLB for one file or saved version",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ready"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "description": "Preview geometry is for camera interaction only. Fetch both URLs with the same session and verify hash, quality and preview status before picking.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "model": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                      },
+                      "v": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "progressive": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "v"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "type": "string"
+                      },
+                      "progressive": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "file"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/blob/{name}": {
+      "get": {
+        "operationId": "getDisplayAsset",
+        "summary": "Read a paired geometry buffer or its index",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./viewer-index-1.json"
+                }
+              },
+              "model/gltf-binary": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}-[a-f0-9]{8}[.](json|glb)$"
+            }
+          }
+        ]
+      }
+    },
+    "/import": {
+      "post": {
+        "operationId": "saveImport",
+        "summary": "Save a verified file as a new model",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                  },
+                  "file": {
+                    "type": "string"
+                  },
+                  "expected": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "name",
+                  "file",
+                  "expected"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/restore": {
+      "post": {
+        "operationId": "restoreRevision",
+        "summary": "Make an earlier revision current as a new revision",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                  },
+                  "v": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "expected": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "latest": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "name",
+                  "v",
+                  "expected",
+                  "latest"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trash": {
+      "post": {
+        "operationId": "trashModel",
+        "summary": "Move the reviewed model to Trash",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                  },
+                  "v": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "expected": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "name",
+                  "v",
+                  "expected"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/untrash": {
+      "post": {
+        "operationId": "restoreModel",
+        "summary": "Restore the reviewed model from Trash",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                  },
+                  "v": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "expected": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "name",
+                  "v",
+                  "expected"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/remove-part": {
+      "post": {
+        "operationId": "removePart",
+        "summary": "Detach an assembly part on a new revision",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                  },
+                  "v": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "expected": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "part": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "v",
+                  "expected",
+                  "part"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/selection": {
+      "put": {
+        "operationId": "publishSelection",
+        "summary": "Publish or clear a reviewed human pick",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Selection"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "description": "Use the current base_rev. A point needs at_mm. A finding needs result, letter and code. Other items need a local ref. Clearing retains the last verified pick.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PickChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notes": {
+      "post": {
+        "operationId": "changeNote",
+        "summary": "Add, edit, complete, restore or remove a note",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notes"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "description": "Supply the current notes revision. Undo tokens are short-lived and scoped to this viewer. Imported notes require review.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/views": {
+      "get": {
+        "operationId": "getBookmarks",
+        "summary": "Read saved views or one pinned bookmark",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Views"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Bookmark"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^view:[a-f0-9]{16}$"
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "changeBookmark",
+        "summary": "Save a camera and pose, or delete a bookmark",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Views"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ViewChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/compare": {
+      "post": {
+        "operationId": "compareRevisions",
+        "summary": "Compare a saved solid with an earlier revision",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "earlier": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "current": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "method": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "accuracy": {
+                      "anyOf": [
+                        {
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "earlier",
+                    "current",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                  },
+                  "v": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "against": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "model",
+                  "v",
+                  "against"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pose": {
+      "post": {
+        "operationId": "postPose",
+        "summary": "Compute assembly placement matrices",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "parts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 0
+                    },
+                    "placements": {
+                      "type": "object"
+                    },
+                    "matrices": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        },
+                        "minItems": 16,
+                        "maxItems": 16
+                      },
+                      "minItems": 0
+                    },
+                    "values": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "number"
+                      }
+                    }
+                  },
+                  "required": [
+                    "parts",
+                    "placements",
+                    "matrices",
+                    "values"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "model": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                      },
+                      "v": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "pose": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "number"
+                        }
+                      },
+                      "expected": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "v"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "type": "string"
+                      },
+                      "pose": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "number"
+                        }
+                      },
+                      "expected": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      }
+                    },
+                    "required": [
+                      "file"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getPose",
+        "summary": "Compute assembly placement matrices",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "parts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 0
+                    },
+                    "placements": {
+                      "type": "object"
+                    },
+                    "matrices": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        },
+                        "minItems": 16,
+                        "maxItems": 16
+                      },
+                      "minItems": 0
+                    },
+                    "values": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "number"
+                      }
+                    }
+                  },
+                  "required": [
+                    "parts",
+                    "placements",
+                    "matrices",
+                    "values"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "description": "Use model=name@vN. Encode pose as JSON and refs as a comma-separated list.",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pose",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/motion": {
+      "post": {
+        "operationId": "postMotion",
+        "summary": "Sample joint motion with column-major matrices",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "joint": {
+                      "type": "string"
+                    },
+                    "unit": {
+                      "type": "string"
+                    },
+                    "parts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 0
+                    },
+                    "frames": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          },
+                          "minItems": 16,
+                          "maxItems": 16
+                        },
+                        "minItems": 0
+                      },
+                      "minItems": 0
+                    },
+                    "values": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 0
+                    }
+                  },
+                  "required": [
+                    "joint",
+                    "unit",
+                    "parts",
+                    "frames",
+                    "values"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "model": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                      },
+                      "v": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "pose": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "number"
+                        }
+                      },
+                      "expected": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "joint": {
+                        "type": "string"
+                      },
+                      "from": {
+                        "type": "number"
+                      },
+                      "to": {
+                        "type": "number"
+                      },
+                      "n": {
+                        "type": "integer",
+                        "minimum": 2,
+                        "maximum": 721
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "v",
+                      "joint",
+                      "from",
+                      "to",
+                      "n"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "type": "string"
+                      },
+                      "pose": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "number"
+                        }
+                      },
+                      "expected": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "joint": {
+                        "type": "string"
+                      },
+                      "from": {
+                        "type": "number"
+                      },
+                      "to": {
+                        "type": "number"
+                      },
+                      "n": {
+                        "type": "integer",
+                        "minimum": 2,
+                        "maximum": 721
+                      }
+                    },
+                    "required": [
+                      "file",
+                      "joint",
+                      "from",
+                      "to",
+                      "n"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getMotion",
+        "summary": "Sample joint motion with column-major matrices",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "joint": {
+                      "type": "string"
+                    },
+                    "unit": {
+                      "type": "string"
+                    },
+                    "parts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 0
+                    },
+                    "frames": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          },
+                          "minItems": 16,
+                          "maxItems": 16
+                        },
+                        "minItems": 0
+                      },
+                      "minItems": 0
+                    },
+                    "values": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 0
+                    }
+                  },
+                  "required": [
+                    "joint",
+                    "unit",
+                    "parts",
+                    "frames",
+                    "values"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "description": "Use model=name@vN. Encode pose as JSON and refs as a comma-separated list.",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pose",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "joint",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "n",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 721
+            }
+          }
+        ]
+      }
+    },
+    "/props": {
+      "post": {
+        "operationId": "postProperties",
+        "summary": "Read selected feature properties",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "minItems": 0
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "model": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                      },
+                      "v": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "pose": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "number"
+                        }
+                      },
+                      "expected": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "refs": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "minItems": 0
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "v",
+                      "refs"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "type": "string"
+                      },
+                      "pose": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "number"
+                        }
+                      },
+                      "expected": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "refs": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "minItems": 0
+                      }
+                    },
+                    "required": [
+                      "file",
+                      "refs",
+                      "expected"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getProperties",
+        "summary": "Read selected feature properties",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "minItems": 0
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "description": "Use model=name@vN. Encode pose as JSON and refs as a comma-separated list.",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pose",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "refs",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/measure": {
+      "post": {
+        "operationId": "measureFeatures",
+        "summary": "Measure one or two faces on the displayed source",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "minItems": 1,
+                      "maxItems": 2
+                    },
+                    "method": {
+                      "type": "string"
+                    },
+                    "accuracy": {
+                      "type": "object"
+                    },
+                    "distance_mm": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "angle_deg": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "point_a_mm": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          },
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "point_b_mm": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          },
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "method",
+                    "accuracy",
+                    "distance_mm",
+                    "angle_deg"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "model": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                      },
+                      "v": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "refs": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "minItems": 1,
+                        "maxItems": 2
+                      },
+                      "pose": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "number"
+                        }
+                      },
+                      "expected": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "v",
+                      "refs"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "type": "string"
+                      },
+                      "refs": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "minItems": 1,
+                        "maxItems": 2
+                      },
+                      "pose": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "number"
+                        }
+                      },
+                      "expected": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      }
+                    },
+                    "required": [
+                      "file",
+                      "refs",
+                      "expected"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/section": {
+      "post": {
+        "operationId": "measureSection",
+        "summary": "Measure a single axis-aligned section in world millimetres",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "area_mm2": {
+                      "type": "number"
+                    },
+                    "perimeter_mm": {
+                      "type": "number"
+                    },
+                    "centroid_mm": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          },
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "aggregation": {
+                      "enum": [
+                        "part_sum",
+                        "solid"
+                      ]
+                    },
+                    "parts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "minItems": 0
+                    },
+                    "loops_mm": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          },
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        "minItems": 0
+                      },
+                      "minItems": 0
+                    }
+                  },
+                  "required": [
+                    "area_mm2",
+                    "perimeter_mm",
+                    "aggregation",
+                    "parts",
+                    "loops_mm"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "model": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                      },
+                      "v": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "axis": {
+                        "enum": [
+                          "x",
+                          "y",
+                          "z"
+                        ]
+                      },
+                      "level_mm": {
+                        "type": "number"
+                      },
+                      "pose": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "number"
+                        }
+                      },
+                      "expected": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "v",
+                      "axis",
+                      "level_mm"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "type": "string"
+                      },
+                      "axis": {
+                        "enum": [
+                          "x",
+                          "y",
+                          "z"
+                        ]
+                      },
+                      "level_mm": {
+                        "type": "number"
+                      },
+                      "pose": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "number"
+                        }
+                      },
+                      "expected": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      }
+                    },
+                    "required": [
+                      "file",
+                      "axis",
+                      "level_mm",
+                      "expected"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/surface-map": {
+      "post": {
+        "operationId": "measureSurface",
+        "summary": "Obtain wall samples or overhang triangles",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "hash": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "mode": {
+                      "enum": [
+                        "thickness",
+                        "overhang"
+                      ]
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "options": {
+                      "type": "object"
+                    },
+                    "method": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "accuracy": {
+                      "anyOf": [
+                        {
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "verdict": {
+                      "enum": [
+                        null,
+                        "pass",
+                        "fail",
+                        "warn",
+                        "incomplete"
+                      ]
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 0
+                    }
+                  },
+                  "required": [
+                    "hash",
+                    "mode",
+                    "data",
+                    "method",
+                    "warnings"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "model": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                          },
+                          "v": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "expected": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{64}$"
+                          },
+                          "mode": {
+                            "const": "thickness"
+                          },
+                          "samples": {
+                            "enum": [
+                              2000,
+                              10000,
+                              30000
+                            ]
+                          },
+                          "limit_mm": {
+                            "type": "number",
+                            "exclusiveMinimum": 0,
+                            "maximum": 100000
+                          }
+                        },
+                        "required": [
+                          "model",
+                          "v",
+                          "mode",
+                          "samples",
+                          "limit_mm",
+                          "expected"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string"
+                          },
+                          "expected": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{64}$"
+                          },
+                          "mode": {
+                            "const": "thickness"
+                          },
+                          "samples": {
+                            "enum": [
+                              2000,
+                              10000,
+                              30000
+                            ]
+                          },
+                          "limit_mm": {
+                            "type": "number",
+                            "exclusiveMinimum": 0,
+                            "maximum": 100000
+                          }
+                        },
+                        "required": [
+                          "file",
+                          "mode",
+                          "samples",
+                          "limit_mm",
+                          "expected"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "model": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                          },
+                          "v": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "expected": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{64}$"
+                          },
+                          "mode": {
+                            "const": "overhang"
+                          },
+                          "overhang_deg": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 90
+                          },
+                          "nozzle_mm": {
+                            "enum": [
+                              0.4,
+                              0.6
+                            ]
+                          }
+                        },
+                        "required": [
+                          "model",
+                          "v",
+                          "mode",
+                          "overhang_deg",
+                          "nozzle_mm",
+                          "expected"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string"
+                          },
+                          "expected": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{64}$"
+                          },
+                          "mode": {
+                            "const": "overhang"
+                          },
+                          "overhang_deg": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 90
+                          },
+                          "nozzle_mm": {
+                            "enum": [
+                              0.4,
+                              0.6
+                            ]
+                          }
+                        },
+                        "required": [
+                          "file",
+                          "mode",
+                          "overhang_deg",
+                          "nozzle_mm",
+                          "expected"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plate/open": {
+      "post": {
+        "operationId": "openPlate",
+        "summary": "Reopen saved print placements",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Layout"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                  },
+                  "v": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "expected": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "model",
+                  "v",
+                  "expected"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plate/check": {
+      "post": {
+        "operationId": "checkPlate",
+        "summary": "Check placement and clearance without saving",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Layout"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PlateItem"
+                    },
+                    "minItems": 1,
+                    "maxItems": 128
+                  },
+                  "bed_mm": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "gap_mm": {
+                    "type": "number"
+                  },
+                  "edge_mm": {
+                    "type": "number"
+                  },
+                  "rotate": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "items",
+                  "bed_mm",
+                  "edge_mm",
+                  "gap_mm"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plate/save": {
+      "post": {
+        "operationId": "savePlate",
+        "summary": "Save the exact layout reviewed by the person",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PlateItem"
+                    },
+                    "minItems": 1,
+                    "maxItems": 128
+                  },
+                  "bed_mm": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "gap_mm": {
+                    "type": "number"
+                  },
+                  "edge_mm": {
+                    "type": "number"
+                  },
+                  "rotate": {
+                    "type": "boolean"
+                  },
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                  },
+                  "reviewed": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "base": {
+                    "type": "object",
+                    "properties": {
+                      "model": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                      },
+                      "v": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "expected": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "v",
+                      "expected"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "items",
+                  "bed_mm",
+                  "edge_mm",
+                  "gap_mm",
+                  "name",
+                  "reviewed"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/printers": {
+      "post": {
+        "operationId": "savePrinter",
+        "summary": "Add a named rectangular printer in this project",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^bed_[a-z][a-z0-9_]{0,40}$"
+                    },
+                    "bed_mm": {
+                      "type": "array",
+                      "items": {
+                        "type": "number",
+                        "minimum": 1,
+                        "maximum": 10000
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "nozzle_mm": {
+                      "enum": [
+                        0.4,
+                        0.6
+                      ]
+                    },
+                    "printer_hash": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "bed_mm",
+                    "nozzle_mm",
+                    "printer_hash"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^bed_[a-z][a-z0-9_]{0,40}$"
+                  },
+                  "bed_mm": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 1,
+                      "maximum": 10000
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "nozzle_mm": {
+                    "enum": [
+                      0.4,
+                      0.6
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "bed_mm",
+                  "nozzle_mm"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/slicers": {
+      "get": {
+        "operationId": "listSlicers",
+        "summary": "List local engine choices",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "slicers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "enum": [
+                              "orca",
+                              "prusa"
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "available": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "available"
+                        ]
+                      },
+                      "minItems": 0
+                    }
+                  },
+                  "required": [
+                    "slicers"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/slice-profiles": {
+      "get": {
+        "operationId": "listSliceProfiles",
+        "summary": "List available printer, material and process choices",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "printers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "minItems": 0
+                    }
+                  },
+                  "required": [
+                    "printers"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/export": {
+      "post": {
+        "operationId": "exportGeometry",
+        "summary": "Download STL or 3MF in millimetres",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "model/stl": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "model/3mf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "X-CadForAI-Report": {
+                "required": true,
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/ExportReport"
+                    }
+                  }
+                }
+              },
+              "Content-Disposition": {
+                "required": true,
+                "schema": {
+                  "const": "attachment"
+                }
+              },
+              "Content-Length": {
+                "required": true,
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "model": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                      },
+                      "v": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "expected": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "format": {
+                        "enum": [
+                          "stl",
+                          "3mf"
+                        ]
+                      },
+                      "pose": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "number"
+                        }
+                      },
+                      "part": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "v",
+                      "format",
+                      "expected"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "type": "string"
+                      },
+                      "expected": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "format": {
+                        "enum": [
+                          "stl",
+                          "3mf"
+                        ]
+                      },
+                      "pose": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "number"
+                        }
+                      },
+                      "part": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "file",
+                      "format",
+                      "expected"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/slice": {
+      "post": {
+        "operationId": "sliceModel",
+        "summary": "Download local preview G-code without contacting a printer",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "X-CadForAI-Report": {
+                "required": true,
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/SliceReport"
+                    }
+                  }
+                }
+              },
+              "Content-Disposition": {
+                "required": true,
+                "schema": {
+                  "const": "attachment"
+                }
+              },
+              "Content-Length": {
+                "required": true,
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "description": "Use a profile from slice-profiles. Inspect the JSON report header. Missing estimates are null. A review identifier is available only when registration succeeds.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "model": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                      },
+                      "v": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "expected": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "slicer": {
+                        "enum": [
+                          "orca",
+                          "prusa"
+                        ]
+                      },
+                      "profile": {
+                        "type": "object"
+                      },
+                      "pose": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "number"
+                        }
+                      },
+                      "part": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "v",
+                      "slicer",
+                      "expected"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "type": "string"
+                      },
+                      "expected": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "slicer": {
+                        "enum": [
+                          "orca",
+                          "prusa"
+                        ]
+                      },
+                      "profile": {
+                        "type": "object"
+                      },
+                      "pose": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "number"
+                        }
+                      },
+                      "part": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "file",
+                      "slicer",
+                      "expected"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/slice-review/{id}": {
+      "get": {
+        "operationId": "reviewSlice",
+        "summary": "Read a temporary toolpath review",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "layers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "minItems": 0
+                    },
+                    "bounds": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 0
+                    },
+                    "fill": {
+                      "type": "object"
+                    },
+                    "saved": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "alternatives": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "minItems": 0
+                    }
+                  },
+                  "required": [
+                    "layers",
+                    "bounds",
+                    "fill"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          }
+        ]
+      }
+    },
+    "/slice-review/{id}/{index}": {
+      "get": {
+        "operationId": "getLayer",
+        "summary": "Read a toolpath layer as packed float32 data",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "description": "Each move is 24 bytes. Read six little-endian float32 values in order as x0, y0, x1, y1, width in millimetres and feature index.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 99999
+            }
+          }
+        ]
+      }
+    },
+    "/slice-review/save": {
+      "post": {
+        "operationId": "saveSlice",
+        "summary": "Keep a reviewed slice in the current project",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "folder": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "folder"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{32}$"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/connect": {
+      "get": {
+        "operationId": "getConnections",
+        "summary": "Inspect local connection status and available setup choices",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "minItems": 0
+                    },
+                    "apps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "minItems": 0
+                    },
+                    "clients": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "minItems": 0
+                    },
+                    "canManage": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "targets",
+                    "apps",
+                    "canManage"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/connect/{client}": {
+      "post": {
+        "operationId": "manageConnection",
+        "summary": "Review a managed client connection",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "description": "Preview settings or request a plan. Apply only after a person reviews web_allowed=true. Pass the exact revision and, for restore, the reviewed backup ID.",
+        "parameters": [
+          {
+            "name": "client",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/diagnostics": {
+      "get": {
+        "operationId": "getDiagnostics",
+        "summary": "Read local version and service diagnostics",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/explain": {
+      "get": {
+        "operationId": "explainActivity",
+        "summary": "Describe one operation, finding or error",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "doc": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "doc"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "description": "Pass exactly one of op or code.",
+        "parameters": [
+          {
+            "name": "op",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

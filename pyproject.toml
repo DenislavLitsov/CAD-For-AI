@@ -67,6 +67,9 @@ artifacts = ["src/cad_for_ai/viewer/static/**", "viewer/desktop/build/icon.svg"]
 exclude = ["/docs/design", "**/.cadforai", "/site", "**/node_modules"]
 
 [tool.hatch.build.targets.wheel.force-include]
+"viewer/schemas/viewer-api-1.json" = "cad_for_ai/data/viewer/viewer-api-1.json"
+"viewer/schemas/viewer-index-1.json" = "cad_for_ai/data/viewer/viewer-index-1.json"
+"viewer/schemas/viewer-overlay-1.json" = "cad_for_ai/data/viewer/viewer-overlay-1.json"
 "docs/index.md" = "cad_for_ai/data/docs/index.md"
 "docs/agent-guide.md" = "cad_for_ai/data/docs/agent-guide.md"
 "docs/quickstart.md" = "cad_for_ai/data/docs/quickstart.md"

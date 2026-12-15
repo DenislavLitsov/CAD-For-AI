@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Bundled an OpenAPI contract and two geometry schemas with the local viewer. Added checks
+  for ambiguous JSON fields, repeated query parameters and non-finite numeric input.
+
 - Added **Previous connections** in the local viewer. People can preview and restore
   the managed CAD entry while keeping unrelated client settings and permissions intact.
 

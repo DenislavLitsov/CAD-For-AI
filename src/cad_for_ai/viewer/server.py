@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import math
 import mimetypes
 import re
 import secrets
@@ -25,11 +26,61 @@ from cad_for_ai.viewer.worker import MAX_FILE
 
 STATIC = Path(__file__).parent / "static"
 PREFIX = "/api/v1/"
+SCHEMA_FILES = frozenset({"viewer-api-1.json", "viewer-index-1.json", "viewer-overlay-1.json"})
 CSP = (
     "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob:; "
     "worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; "
     "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
+
+
+def _schema(name: str) -> dict:
+    if name not in SCHEMA_FILES:
+        raise ViewerError(404, "E_REF_NOT_FOUND", "Unknown viewer schema.")
+    root = Path(__file__).resolve().parents[1]
+    path = root / "data" / "viewer" / name
+    if not path.is_file() and root.parent.name == "src":
+        path = root.parents[1] / "viewer" / "schemas" / name
+    if not path.is_file() or path.resolve() != path:
+        raise ViewerError(404, "E_REF_NOT_FOUND", "Viewer schema unavailable.")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _unique_pairs(pairs: list[tuple[str, object]]) -> dict:
+    data = dict(pairs)
+    if len(pairs) != len(data):
+        raise ValueError("Supply each field once.")
+    return data
+
+
+def _finite(value: str) -> float:
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError("Use finite numbers in viewer requests.")
+    return number
+
+
+def _json_object(text: str | bytes) -> dict:
+    def check_depth(item: object, level: int) -> None:
+        if isinstance(item, (list, dict)):
+            if level > 64:
+                raise ValueError("Viewer settings are nested too deeply.")
+            for value in item.values() if isinstance(item, dict) else item:
+                check_depth(value, level + 1)
+
+    try:
+        data = json.loads(
+            text.decode("utf-8") if isinstance(text, bytes) else text,
+            object_pairs_hook=_unique_pairs,
+            parse_constant=_finite,
+            parse_float=_finite,
+        )
+    except (UnicodeError, RecursionError, json.JSONDecodeError):
+        raise ValueError("Supply a valid UTF-8 JSON object.") from None
+    if not isinstance(data, dict):
+        raise TypeError("Expected a JSON object.")
+    check_depth(data, 1)
+    return data
 
 
 class Server(ThreadingHTTPServer):
@@ -238,6 +289,12 @@ class Handler(BaseHTTPRequestHandler):
         # The bootstrap URL contains a single-use code.
         pass
 
+    def handle(self):
+        # A cancelled fetch may close a keep-alive socket between requests,
+        # while the base handler is still waiting for the next request line.
+        with contextlib.suppress(ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+            super().handle()
+
     def _headers(self, status: int, mime: str, length: int | None = None, *, report: str | None = None):
         self.send_response(status)
         self.send_header("Content-Type", mime)
@@ -319,7 +376,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Sec-Fetch-Site") == "cross-site":
             raise ViewerError(403, "E_VIEW_ORIGIN", "Cross-site request refused.")
         route = path[len(PREFIX) :]
-        query = {k: v[0] for k, v in parse_qs(url.query, max_num_fields=16).items()}
+        parameters = parse_qs(url.query, max_num_fields=16)
+        if any(len(values) != 1 for values in parameters.values()):
+            raise ValueError("Supply each query parameter once.")
+        query = {k: v[0] for k, v in parameters.items()}
         if method != "GET" and self.headers.get("Origin") != "http://" + host:
             raise ViewerError(403, "E_VIEW_ORIGIN", "Only the local viewer can make this change.")
         bootstrap = route in ("session", "code") and method == "POST"
@@ -342,9 +402,7 @@ class Handler(BaseHTTPRequestHandler):
         self._reading_body = True
         if upload:
             return self._json(project.upload(query.get("name", ""), self.rfile, size))
-        data = json.loads(self.rfile.read(size)) if size else {}
-        if not isinstance(data, dict):
-            raise TypeError("Expected a JSON object.")
+        data = _json_object(self.rfile.read(size)) if size else {}
         if method == "POST":
             if route == "code":
                 mint = data.get("mint")
@@ -464,6 +522,8 @@ class Handler(BaseHTTPRequestHandler):
             if route == "prefs" and method == "PUT":
                 return self._json(home.preferences(data))
         if method == "GET":
+            if route.startswith("schemas/"):
+                return self._json(_schema(route.removeprefix("schemas/")))
             if route == "views" and not project.file and not project.home:
                 from cad_for_ai.lib.viewer import views
 
@@ -567,7 +627,7 @@ class Handler(BaseHTTPRequestHandler):
                 payload = {
                     "model": name,
                     "v": int(version),
-                    "pose": json.loads(query.get("pose", "{}")),
+                    "pose": _json_object(query.get("pose", "{}")),
                 }
                 if route == "props":
                     payload["refs"] = query["refs"].split(",")

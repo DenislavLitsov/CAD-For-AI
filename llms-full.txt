@@ -1394,6 +1394,30 @@ For an independent client, use its `http://127.0.0.1:PORT` origin and exchange t
 client. Never log the startup link, exchange body, session secret or settings. Close the
 lifeline when the parent exits.
 
+### Read the local interface contract
+
+After session exchange, use `GET /api/v1/schemas/viewer-api-1.json` with the session header.
+The [OpenAPI 3.1 document](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/viewer/schemas/viewer-api-1.json)
+lists operations and their inputs, responses, download types and errors. The installed copy
+matches the engine. Resolve `viewer-index-1.json` and `viewer-overlay-1.json` from the same
+local directory. All three are included in the Python package. Clients can validate these
+files locally. Keep session details and project data out of online validators.
+
+- Use the state response’s `inst` and `seq` together as the initial event cursor.
+  Supply `Last-Event-ID` on reconnection. Each event's JSON data uses
+  `components.schemas.Event`. After a `reset`, refresh state before acting on changes.
+- Send a single UTF-8 JSON object for each JSON write. Use unique field and query names,
+  finite numbers and at most 64 nested containers. The limit is 1 MiB for JSON bodies.
+  The upload route receives raw CAD file bytes, up to 512 MiB.
+- For an export or slice, parse the JSON in `X-CadForAI-Report` separately from the binary
+  attachment. Check the content type, declared length and warnings. An unavailable time or
+  filament estimate remains unknown. Review links expire with the local viewer.
+- On a JSON error read `error.code`, `error.msg` and `error.fix`. A stale revision calls
+  for another review. An expired session needs a fresh launch link. A busy service can
+  also return HTTP 503 with no body. Check whether a change was saved before retrying.
+
+### Request reference
+
 All routes below are relative to `/api/v1/`. The request bodies for inspection use local feature
 names on a pinned target, for example `{"model":"foot","v":1,"refs":["foot.top","foot.bottom"]}`.
 For a file preview, send its `file` identifier and the displayed index hash as `expected` for

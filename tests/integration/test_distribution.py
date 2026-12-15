@@ -37,6 +37,9 @@ def test_documentation_and_static_inventory(tmp_path, checker, wheel):
         docs + name: (ROOT / "docs" / name).read_bytes()
         for name in (*topics.values(), "reference/catalog.json", "reference/topics.json")
     }
+    schemas = "cad_for_ai/data/viewer/" if wheel else "viewer/schemas/"
+    for filename in checker["VIEWER_SCHEMAS"]:
+        pages[schemas + filename] = (ROOT / "viewer/schemas" / filename).read_bytes()
     pages[static + "index.html"] = b'<link href="/assets/style.css"><script src="/assets/app.js"></script>'
     pages[static + "assets/style.css"] = b"html{}"
     pages[static + "assets/app.js"] = b"new Worker(new URL(`/assets/picking.worker-test.js`,import.meta.url))"
@@ -58,6 +61,13 @@ def test_documentation_and_static_inventory(tmp_path, checker, wheel):
     write()
     verified = checker["verify"](destination)
     assert verified["pages"] == len(topics) and verified["assets"] == 4
+    schema = schemas + "viewer-api-1.json"
+    saved = pages[schema]
+    pages[schema] = b"{}"
+    write()
+    with pytest.raises(ValueError, match="Stale viewer schema"):
+        checker["verify"](destination)
+    pages[schema] = saved
     content = pages.pop(worker)
     write()
     with pytest.raises(ValueError, match="asset list"):

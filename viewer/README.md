@@ -4,6 +4,13 @@ Use the [local viewer](../docs/viewer.md) for your own STEP, STL and 3MF files, 
 pinned notes, moving assemblies and live CAD results. Use the [desktop launcher](desktop) for native
 project windows. The [web app](web) is shared by the browser and desktop.
 
+The [OpenAPI document](schemas/viewer-api-1.json) describes the local HTTP service.
+Keep the [geometry index](schemas/viewer-index-1.json) and
+[result overlay](schemas/viewer-overlay-1.json) in the same directory for offline reference
+resolution. Run `python tools/gen_viewer_api.py --check` and
+`python -m pytest -m integration tests/integration/test_viewer_protocol.py` after API changes.
+Edit the generator and regenerate with `python tools/gen_viewer_api.py`.
+
 ## Run the local viewer
 
 Install the Python project as described in the [quickstart](../docs/quickstart.md). From the repository
