@@ -94,6 +94,9 @@ export function hitMesh(
 export class Picking {
   private createWorker: () => Worker;
   private trees = new Map<object, TriangleTree>();
+  // Parsed revisions can share immutable GLB attributes. Dropping the last
+  // geometry reference also releases the associated tree.
+  private built = new WeakMap<object, { positions: object; tree: TriangleTree }>();
   private worker?: Worker;
   private pending = new Set<object>();
 
@@ -110,6 +113,11 @@ export class Picking {
     for (const mesh of meshes) {
       const geo = mesh.geometry;
       if (!geo.index || geo.index.count < 3 * 8192 || this.pending.has(geo.index)) continue;
+      const cached = this.built.get(geo.index);
+      if (cached && cached.positions === geo.attributes.position) {
+        this.trees.set(geo.index, cached.tree);
+        continue;
+      }
       this.pending.add(geo.index);
       queue.push(geo);
     }
@@ -132,7 +140,9 @@ export class Picking {
       }
       worker.onmessage = ({ data }: MessageEvent<TriangleTree>) => {
         if (this.worker !== worker) return;
-        const key = queue.shift()!.index!;
+        const geo = queue.shift()!;
+        const key = geo.index!;
+        this.built.set(key, { positions: geo.attributes.position, tree: data });
         this.trees.set(key, data);
         this.pending.delete(key);
         if (queue.length) send(queue[0]);

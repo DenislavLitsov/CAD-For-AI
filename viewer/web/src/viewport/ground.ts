@@ -123,6 +123,9 @@ export class Ground {
   due(time: number) {
     return this.mesh.visible && this.refresh > 0 && time >= this.refresh;
   }
+  get pending() {
+    return this.mesh.visible && this.refresh > 0;
+  }
 
   update(renderer: T.WebGLRenderer, camera: T.Camera, height: number, shade: boolean) {
     if (!this.mesh.visible) return;

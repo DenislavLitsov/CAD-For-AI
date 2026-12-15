@@ -306,7 +306,13 @@ export async function prepareOutput(options: PrintOptions, signal: AbortSignal, 
   return { blob, report };
 }
 
-export async function loadView(src: Source, signal: AbortSignal, progressive = false, progress?: OnTransfer) {
+export async function loadView<T = never>(
+  src: Source,
+  signal: AbortSignal,
+  progressive = false,
+  progress?: OnTransfer,
+  reuse?: (hash: string, quality: string) => T | undefined,
+) {
   const paths = await api<{
     index: string;
     glb: string;
@@ -314,9 +320,12 @@ export async function loadView(src: Source, signal: AbortSignal, progressive = f
     q: string;
     preview?: boolean;
   }>("view", progressive ? { ...src, progressive: true } : src, signal);
-  const [index, glb]: [Index, ArrayBuffer] = await Promise.all([
-    call(paths.index, { signal }).then((r) => r.json()),
-    call(paths.glb, { signal }).then((r) => track(r, progress).arrayBuffer()),
+  // Always ask the current server to resolve the revision and validate its index.
+  // A preview or private file can never supply the geometry of a saved revision.
+  const cached = "model" in src && !paths.preview ? reuse?.(paths.hash, paths.q) : undefined;
+  const [index, glb] = await Promise.all([
+    call(paths.index, { signal }).then((r): Promise<Index> => r.json()),
+    cached ?? call(paths.glb, { signal }).then((r) => track(r, progress).arrayBuffer()),
   ]);
   if (index.hash !== paths.hash || index.q !== paths.q)
     throw Error("The display index belongs to a different revision.");

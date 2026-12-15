@@ -17,6 +17,7 @@ import {
 } from "../api/client.ts";
 import { solvePose, triangleAt } from "./motion.ts";
 import { Picking, hitMesh, type SurfaceHit } from "./picking.ts";
+import { RevisionCache } from "./revisions.ts";
 import PickingWorker from "./picking.worker.ts?worker";
 import { displayPoint, spreadParts, type Pin } from "./layout.ts";
 export type { Pin } from "./layout.ts";
@@ -97,6 +98,7 @@ export class Stage {
   pickRay = new T.Raycaster();
   pickFilter: PickFilter = "face";
   private picking = new Picking(() => new PickingWorker());
+  readonly revisions = new RevisionCache<T.Group>();
   private caps = new SectionSet(this.axisPlane);
   private get clip(): Clip {
     return this.flags.section ? (this.flags.box ? this.caps.box.planes : this.axisPlane) : undefined;
@@ -117,7 +119,7 @@ export class Stage {
   private lost = false;
   private disposed = false;
   private dirty = true;
-  private last = performance.now();
+  private last = 0;
   private request = 0;
   private selected?: string;
   private hovered?: string;
@@ -189,7 +191,10 @@ export class Stage {
     this.ctl.minDistance = 0.01;
     this.ctl.mouseButtons.middle = CameraControls.ACTION.TRUCK;
     this.ctl.mouseButtons.right = CameraControls.ACTION.TRUCK;
-    this.ctl.addEventListener("controlstart", () => this.hover());
+    this.ctl.addEventListener("controlstart", () => {
+      this.hover();
+      this.queueFrame();
+    });
     this.ctl.addEventListener("control", () => this.manualOrbit());
     host.replaceChildren();
     new ViewCube(host, this, (dir: string | Vec) => {
@@ -214,8 +219,10 @@ export class Stage {
     };
     canvas.onpointermove = (e) => {
       if (this.lost) return;
-      if (!e.buttons && e.pointerType !== "touch") this.pendingHover = e;
-      else if (this.down && Math.hypot(e.clientX - this.down[0], e.clientY - this.down[1]) > 4)
+      if (!e.buttons && e.pointerType !== "touch") {
+        this.pendingHover = e;
+        this.queueFrame();
+      } else if (this.down && Math.hypot(e.clientX - this.down[0], e.clientY - this.down[1]) > 4)
         this.down = undefined;
     };
     canvas.onpointerup = (e) => {
@@ -251,13 +258,14 @@ export class Stage {
         );
       }
     };
-    this.animate(this.last);
+    this.queueFrame();
   }
   private contextLost = (event: Event) => {
     event.preventDefault();
     if (this.lost || this.disposed) return;
     this.lost = true;
     cancelAnimationFrame(this.frame);
+    this.frame = 0;
     this.ctl.enabled = false;
     this.down = undefined;
     this.pendingHover = undefined;
@@ -276,9 +284,8 @@ export class Stage {
     // Positions, materials, BVHs, poses and clipping planes are all still on
     // the CPU. Only the baked contact texture must be generated again.
     this.ground.changed();
-    this.last = performance.now();
+    this.last = 0;
     this.invalidate();
-    this.frame = requestAnimationFrame(this.animate);
     this.labels.context(false);
   };
   private panMode = (event: PointerEvent) => {
@@ -303,13 +310,20 @@ export class Stage {
   }
   invalidate() {
     this.dirty = true;
+    this.queueFrame();
+  }
+  private queueFrame() {
+    if (!this.frame && !this.lost && !this.disposed) this.frame = requestAnimationFrame(this.animate);
   }
   manualOrbit() {
     this.snapped = undefined;
+    this.queueFrame();
   }
   animate = (t: number) => {
+    this.frame = 0;
     if (this.lost || this.disposed) return;
-    const elapsed = t - this.last;
+    // The first movement after a pause has no preceding render interval.
+    const elapsed = this.last ? Math.max(0, t - this.last) : 1000 / 60;
     const moving = this.ctl.update(Math.min(0.1, elapsed / 1000));
     this.last = t;
     if (this.nativeRatio > 1) {
@@ -350,7 +364,8 @@ export class Stage {
       this.drawCube();
       this.dirty = false;
     }
-    this.frame = requestAnimationFrame(this.animate);
+    if (moving || this.pendingHover || this.restoreAt || this.ground.pending) this.queueFrame();
+    if (!this.frame) this.last = 0;
   };
   resize() {
     const w = Math.max(1, this.wrap.clientWidth),
@@ -367,14 +382,19 @@ export class Stage {
     if (this.snapped && this.pieces.length) this.view(this.snapped, false);
     this.invalidate();
   }
-  async load(index: Index, glb: ArrayBuffer, keepView = false, beforeInstall?: () => Promise<boolean>) {
+  async load(index: Index, glb: ArrayBuffer | T.Group, keepView = false, beforeInstall?: () => Promise<boolean>) {
     const sequence = ++this.request;
-    const asset = await new GLTFLoader().parseAsync(glb, "");
+    const template = glb instanceof ArrayBuffer ? (await new GLTFLoader().parseAsync(glb, "")).scene : glb;
     if ((beforeInstall && !(await beforeInstall())) || this.request !== sequence) {
-      dispose(asset.scene);
+      if (glb instanceof ArrayBuffer) dispose(template);
       return;
     }
-    const root = asset.scene.children[0];
+    // Keep an untouched source hierarchy. Each installation owns its transforms,
+    // material groups, highlights and clipping state, sharing only static geometry.
+    const retained =
+      !(glb instanceof ArrayBuffer) ||
+      (!index.tess.preview && this.revisions.remember(index.hash, index.q, glb.byteLength, template));
+    const root = retained ? template.children[0].clone(true) : template.children[0];
     this.indexKind = index.kind;
     const parts = records<{ name: string; node: number; hue: number }>(index.parts);
     function byPart<R extends { name: string }>(rows: R[]) {
@@ -1171,6 +1191,7 @@ export class Stage {
   }
   dispose() {
     this.disposed = true;
+    this.revisions.select("");
     this.request++;
     cancelAnimationFrame(this.frame);
     this.observer.disconnect();

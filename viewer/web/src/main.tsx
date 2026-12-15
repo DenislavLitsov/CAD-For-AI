@@ -511,6 +511,9 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
   }, [snapshot, target, dirty]);
   useEffect(() => {
     overlayRequest.current?.abort();
+    stage.current?.revisions.select(
+      source && "model" in source && snapshot ? JSON.stringify([snapshot.inst, source.model]) : "",
+    );
     const identity = JSON.stringify([source, generation, activeVersion?.hash]);
     let previewHash = pausedPreview.current?.source === identity ? pausedPreview.current.hash : undefined;
     pausedPreview.current = null;
@@ -636,7 +639,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
         await new Promise<void>((resume) => requestAnimationFrame(() => resume()));
       return !ctrl.signal.aborted;
     };
-    loadView(source, ctrl.signal, !previous && !previewHash, receive)
+    loadView(source, ctrl.signal, !previous && !previewHash, receive, view.revisions.get)
       .then(async (data) => {
         if (ctrl.signal.aborted) return;
         if (activeVersion && activeVersion.hash !== data.index.hash)
@@ -651,7 +654,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
           setRefining(true);
           setBusy("Preview · Loading detail");
           phase("Building detailed geometry");
-          data = await loadView(source, ctrl.signal, false, receive);
+          data = await loadView(source, ctrl.signal, false, receive, view.revisions.get);
           if (ctrl.signal.aborted) return;
         }
         if (previewHash && data.index.hash !== previewHash)

@@ -135,6 +135,11 @@ open. Choose **Load detail** to resume at the same camera angle. Selection, meas
 become available when the viewer has verified the matching revision. A cached detailed display
 opens directly. Export and slice always use the source geometry.
 
+When you switch between saved versions, this tab can reuse the two most recent large displays
+of the same model and their picking indexes. The engine resolves the revision each time.
+The viewer checks the model hash and display quality before reusing geometry. Changing
+models or projects clears this cache. It stays in memory and excludes standalone file previews.
+
 If the graphics device resets, wait for the recovery notice to clear. The viewer keeps the
 camera and section settings. Copy any draft before reloading the window. If the startup screen
 reports that WebGL 2 is unavailable, enable hardware acceleration and choose **Retry 3D view**,

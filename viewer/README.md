@@ -88,6 +88,33 @@ set `CADFORAI_SCREENSHOTS` to an existing private folder. If sample startup fail
 folder and the test's recent request durations, pending requests and browser errors. A software
 renderer or a busy host can produce very different timings from a dedicated GPU.
 
+### Measure live updates and large revisions
+
+For an optional local stress run, build the web viewer and use the development environment
+with Playwright and `psutil`. Run from `viewer/web`. In PowerShell, use a temporary process
+setting in the current terminal.
+
+```powershell
+$env:CADFORAI_STRESS = "1"
+node --test --test-name-pattern="measure large models" tests/viewer.e2e.mjs
+Remove-Item Env:CADFORAI_STRESS
+```
+
+In Bash, use `CADFORAI_STRESS=1 node --test --test-name-pattern="measure large models" tests/viewer.e2e.mjs`.
+
+The test uses a 1,920 × 1,080 viewport, one cold save and twenty warm saves. It times the CLI
+separately from the interval between CLI return and updated dimensions plus two browser frames.
+Then it creates spheres with 1,002,000 and 1,996,568 triangles and measures hover response,
+large-mesh draw intervals, idle draws and 24 revision switches. It checks the signed pick after
+the switches and asserts that already loaded geometry and completed picking indexes are reused.
+
+Compare runs on the same renderer. Draw intervals record frames that issue a large WebGL draw.
+The test does not measure monitor presentation. The browser memory figures are samples across
+the test browser's processes. RSS can include shared pages more than once. Windows also reports
+private bytes. Neither includes the CAD engine's separate working set. The tab retains at most
+two parsed displays of the current model subject to a 96 MiB budget for their source GLB lengths.
+Renderer and picking data have their own allocations.
+
 With an installed slicer the suite also verifies downloaded G-code settings, rendered layers,
 the comparison of two profiles, the saved review and reloading the toolpath with the CLI.
 See the [slicer guide](../docs/domains/slicing.md) for portable application paths.
