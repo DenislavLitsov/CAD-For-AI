@@ -1846,7 +1846,7 @@ draw.kerf(target, kerf_mm, layer=CUT) -> area_change_mm2 area_mm2 [stable]
 draw.section(model, plane, hatch_mm=2) -> area_mm2 regions [stable]
 draw.views(model, views=["front","top","right","iso"], hidden=True, scale=1, gap_mm=10) -> views [stable]
 fe.voxel_static(model, fixtures=[], loads=[], mode=model|printed, toolpath=None, ...) -> safety_factor max_disp_mm max_von_mises_mpa [beta]
-fit.check(hole, shaft, fit=H7/g6, nominal_mm=None) -> hole_ok shaft_ok clearance_mm [beta]
+fit.check(hole, shaft, fit=H7/g6, nominal_mm=None, basis=fit|surface, ...) -> hole_ok shaft_ok clearance_mm clearance_range_mm [beta]
 fit.iso286(nominal_mm, hole=H7, shaft=g6) -> clearance_min_mm clearance_max_mm kind [stable]
 fit.print_clearance(printer=printer:fdm_generic_0.4, ...) -> clearance_mm [stable]
 fit.stackup(chain=[], model=None, intents=[], method=rss|worst|mc, samples=100000, seed=0, sigma=3) -> nominal_mm min_mm max_mm [stable]
@@ -3208,8 +3208,57 @@ outcome is possible. The third command checks a separate 10 mm example with a me
 | Measured fit (beta) | Give an inside cylindrical face and an outside cylindrical face. Check both `hole_ok` and `shaft_ok`. A positive gap alone does not establish a fit. |
 | Missing drawing size | `fit.check` rounds the hole to the nearest positive whole millimeter and reports `W_ESTIMATE`. Pass `nominal_mm` from the drawing to avoid that assumption. |
 
-The mesh result uses a cylinder through the tessellated vertices. Prefer a B-rep for close tolerances.
-This checks diameters only. It leaves alignment, form, surface texture, loads and temperature to separate checks.
+### Fitted diameter, facet range and variation
+
+Use the drawing's basic size in `nominal_mm`. Select a single named inside cylinder for
+`hole` and an outside cylinder for `shaft`. Retain the exact source references and confirm
+the scale when importing STL. For a close fit, check the original B-rep and the exported
+mesh separately.
+
+- The default `basis="fit"` checks the fitted cylinder diameters. `clearance_mm` is always
+  the fitted hole diameter minus the fitted shaft diameter. It stays comparable across runs.
+- With `basis="surface"`, each check uses twice the minimum and maximum radial distances from
+  the fitted axis to the selected wall. For a mesh this includes points **between vertices**.
+  For a cylindrical B-rep the two extrema coincide. The operation tests the selected walls only.
+- `hole_variation_mm` and `shaft_variation_mm` are optional independent half-widths on
+  **diameter**. A value of `"3 um"` expands the checked interval by 0.003 mm in each direction.
+  They are user inputs, separate from the fitted-vertex residual reported in `accuracy`.
+- `hole_ok` and `shaft_ok` require the entire checked range to fall inside each permitted
+  interval. Compare `hole_range_mm` and `shaft_range_mm` with `hole_limits_mm` and
+  `shaft_limits_mm`. The two entries of `clearance_range_mm` use the smallest hole minus
+  the largest shaft and the largest hole minus the smallest shaft.
+
+The 10 mm example above shows why the choice matters. The 72-sided bore has a fitted
+diameter of 10 mm, yet the distance across the flats is 10 × cos(π/72) ≈ 9.990482 mm.
+The shaft has a fitted diameter of 9.992 mm. A fitted gap of 0.008 mm can coexist with
+a negative lower bound on the faceted clearance. The default check reports `W_ESTIMATE`
+when facets extend beyond a passing size interval. Use `basis="surface"` to test them.
+
+For a higher-resolution example, pass this payload to `cad_call` in a scratch workspace.
+
+```json
+{
+  "op": "fit.check",
+  "params": {
+    "hole": "fixture:tube:id_mm=10.008,segments=256::tube.inner",
+    "shaft": "fixture:cylinder:r_mm=4.995,segments=256::cylinder.wall",
+    "fit": "H7/g6",
+    "nominal_mm": 10,
+    "basis": "surface",
+    "hole_variation_mm": "3 um",
+    "shaft_variation_mm": "2 um"
+  }
+}
+```
+
+Both size checks pass for these inputs. The fitted gap is 0.018 mm and the conservative
+range is approximately 0.01225 to 0.02375 mm. Use `cad_show` on
+`data.clearance_range_mm` for full precision. Radial extrema can occur at different
+angles or heights. This range cannot determine the actual assembled gap, alignment,
+surface texture, temperature response or physical process variation. Use assembly checks
+for placement and measured production data for manufacturing decisions.
+
+### Fit table sources
 
 Numbers come from [ISO 286-1:2010 and its corrigendum](https://www.iso.org/standard/45975.html)
 and ISO 286-2:2010. The table includes special size bands and the corrected ef deviation.
@@ -12380,7 +12429,7 @@ Source document [ops/fit.check.md](https://raw.githubusercontent.com/DenislavLit
 
 Check two cylindrical diameters against an ISO 286 fit.
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 ## Inputs
 
@@ -12390,6 +12439,9 @@ Check two cylindrical diameters against an ISO 286 fit.
 | `shaft` | `OneFace` | required | outside wall selector. |
 | `fit` | `str` | `"H7/g6"` | hole/shaft tolerance classes. |
 | `nominal_mm` | `float mm >0 \| None` | `null` | drawing size. Defaults to hole rounded to the nearest whole mm above 0. |
+| `basis` | `fit\|surface` | `"fit"` | fit uses fitted diameters. Surface checks twice the radial extrema on each selected wall. |
+| `hole_variation_mm` | `float mm >=0` | `0.0` | symmetric change in hole diameter, each way. |
+| `shaft_variation_mm` | `float mm >=0` | `0.0` | symmetric change in shaft diameter, each way. |
 
 ## Results
 
@@ -12401,10 +12453,18 @@ Check two cylindrical diameters against an ISO 286 fit.
 | `hole_ok` | bool | scalar | hole within its limits |
 | `shaft_ok` | bool | scalar | shaft within its limits |
 | `clearance_mm` | mm | scalar | diametral gap, negative for interference |
+| `basis` | enum | scalar | fitted diameters or wall surface ranges used for checks |
+| `hole_limits_mm` | mm | vec2 | permitted hole diameter limits |
+| `shaft_limits_mm` | mm | vec2 | permitted shaft diameter limits |
+| `hole_surface_mm` | mm | vec2 | twice minimum and maximum radius on the selected inside wall |
+| `shaft_surface_mm` | mm | vec2 | twice minimum and maximum radius on the selected outside wall |
+| `hole_range_mm` | mm | vec2 | hole range checked, including supplied variation |
+| `shaft_range_mm` | mm | vec2 | shaft range checked, including supplied variation |
+| `clearance_range_mm` | mm | vec2 | conservative diametral difference for the checked ranges |
 
 ## Interpretation
 
-Checks size only. Mesh diameters fit the vertices. Give the nominal explicitly for production checks.
+Checks size only. Use nominal_mm from the drawing. clearance_mm always describes the fitted cylinders.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `W_ESTIMATE`.
 
@@ -12456,18 +12516,57 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     ]
   },
   "data": {
+    "basis": "fit",
     "clearance_mm": 0.008,
+    "clearance_range_mm": [
+      0.008,
+      0.008
+    ],
     "hole_d_mm": 10,
+    "hole_limits_mm": [
+      10,
+      10.015
+    ],
     "hole_ok": true,
+    "hole_range_mm": [
+      10,
+      10
+    ],
+    "hole_surface_mm": [
+      9.99,
+      10
+    ],
     "nominal_mm": 10,
     "shaft_d_mm": 9.992,
-    "shaft_ok": true
+    "shaft_limits_mm": [
+      9.986,
+      9.995
+    ],
+    "shaft_ok": true,
+    "shaft_range_mm": [
+      9.992,
+      9.992
+    ],
+    "shaft_surface_mm": [
+      9.974,
+      9.992
+    ]
   },
   "method": "estimate",
   "ok": true,
-  "op": "fit.check@1.0.0",
-  "summary": "10 H7/g6 gap 0.008 mm, hole ok, shaft ok",
-  "verdict": "pass"
+  "op": "fit.check@1.1.0",
+  "summary": "10 H7/g6 fitted gap 0.008 mm, hole ok, shaft ok (estimate)",
+  "verdict": "pass",
+  "warn": [
+    {
+      "code": "W_ESTIMATE",
+      "msg": "The fitted hole passes but its facets cross a size limit. Check basis=surface."
+    },
+    {
+      "code": "W_ESTIMATE",
+      "msg": "The fitted shaft passes but its facets cross a size limit. Check basis=surface."
+    }
+  ]
 }
 ```
 
@@ -12475,9 +12574,36 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | --- | --- | --- |
 | `clearance_mm` | 0.008 | 1e-06 |
 
+## Example 2
+
+apply independent diameter variation to the faceted wall range
+
+Pass this object to the MCP tool `cad_call`. For `cadforai fit.check --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "fit.check",
+  "params": {
+    "basis": "surface",
+    "hole": "fixture:tube:id_mm=10.008,segments=256::tube.inner",
+    "hole_variation_mm": 0.003,
+    "nominal_mm": 10,
+    "shaft": "fixture:cylinder:r_mm=4.995,segments=256::cylinder.wall",
+    "shaft_variation_mm": 0.002
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `clearance_mm` | 0.018 | 1e-07 |
+| `clearance_range_mm[0]` | 0.0122464 | 1e-06 |
+
 ## Verification
 
 - [`tests/ops/fit/test_check.py::test_conforming`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fit/test_check.py)
+- [`tests/ops/fit/test_check.py::test_polygon_envelope`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fit/test_check.py)
+- [`tests/ops/fit/test_check.py::test_variation_at_limits`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fit/test_check.py)
 
 [Related operations](../capabilities.md#fit) · [Agent guide](../agent-guide.md) · `cadforai describe fit.check --format json`
 

@@ -850,13 +850,15 @@
         "shaft size",
         "bore fit",
         "diameter tolerance",
-        "ISO 286"
+        "ISO 286",
+        "facet",
+        "manufacturing variation"
       ],
       "name": "fit.check",
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fit.check.md",
       "requires": [],
-      "signature": "fit.check(hole, shaft, fit=H7/g6, nominal_mm=None) -> hole_ok shaft_ok clearance_mm [beta]",
+      "signature": "fit.check(hole, shaft, fit=H7/g6, nominal_mm=None, basis=fit|surface, ...) -> hole_ok shaft_ok clearance_mm clearance_range_mm [beta]",
       "stability": "beta",
       "summary": "Check two cylindrical diameters against an ISO 286 fit."
     },

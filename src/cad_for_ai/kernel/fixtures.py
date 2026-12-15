@@ -18,7 +18,7 @@ Base fixtures and their faces:
 - cube(size_mm=10), box(x_mm=10, y_mm=20, z_mm=30): <name>.top .bottom .side[+x] .side[-x] .side[+y] .side[-y];
 - cylinder(r_mm=5, h_mm=20, segments=None): top bottom wall; sphere(r_mm=10): surface;
 - cone(r1_mm=10, r2_mm=0, h_mm=20): bottom (r1) wall top (r2 > 0); torus(major_mm=20, minor_mm=5): surface;
-- tube(od_mm=20, id_mm=16, h_mm=20): top bottom outer inner; hollow_sphere(ro_mm=10, ri_mm=8): outer inner;
+- tube(od_mm=20, id_mm=16, h_mm=20, segments=None): top bottom outer inner; hollow_sphere(ro_mm=10, ri_mm=8): outer inner;
 - two_boxes(gap_mm=0.5): two 10 mm cubes box_a (x < 0) and box_b (x > 0), gap_mm apart along x;
 - chamfer_block(angle_deg=45, segments=None): a round block, an inverted cone frustum from r 5 at z = 0 out to r 10
   whose surface makes angle_deg with the bed (height 5 tan(angle)), then a cylinder r 10, 10 high: bottom chamfer
@@ -649,7 +649,9 @@ def _torus(kernel: str, major_mm: float = 20, minor_mm: float = 5) -> tuple[Mode
 
 
 @fixture("tube")
-def _tube(kernel: str, od_mm: float = 20, id_mm: float = 16, h_mm: float = 20) -> tuple[Model, dict[str, float]]:
+def _tube(
+    kernel: str, od_mm: float = 20, id_mm: float = 16, h_mm: float = 20, segments: int | None = None
+) -> tuple[Model, dict[str, float]]:
     """A tube: V = pi (ro^2 - ri^2) h, A = 2 pi (ro^2 - ri^2) + 2 pi (ro + ri) h."""
     _positive(od_mm=od_mm, id_mm=id_mm, h_mm=h_mm)
     ro, ri, h = float(od_mm) / 2, float(id_mm) / 2, float(h_mm)
@@ -678,7 +680,7 @@ def _tube(kernel: str, od_mm: float = 20, id_mm: float = 16, h_mm: float = 20) -
             **_counts(4, 6),  # four circles and two seams
         }
         return model, exact
-    n = sagitta_segments(ro)
+    n = _segments(segments, ro)
     profile = [(ri, 0.0), (ro, 0.0), (ro, h), (ri, h)]
     return _revolve_mesh("tube", profile, ["bottom", "outer", "top", "inner"], n)
 

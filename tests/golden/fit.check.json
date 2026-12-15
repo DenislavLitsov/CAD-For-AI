@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "fit.check",
- "version": "1.0.0",
+ "version": "1.1.0",
  "examples": [
   {
    "params": {
@@ -11,8 +11,8 @@
    },
    "envelope": {
     "ok": true,
-    "op": "fit.check@1.0.0",
-    "summary": "10 H7/g6 gap 0.008 mm, hole ok, shaft ok",
+    "op": "fit.check@1.1.0",
+    "summary": "10 H7/g6 fitted gap 0.008 mm, hole ok, shaft ok (estimate)",
     "verdict": "pass",
     "data": {
      "hole_d_mm": 10,
@@ -20,7 +20,128 @@
      "nominal_mm": 10,
      "hole_ok": true,
      "shaft_ok": true,
-     "clearance_mm": 0.008
+     "clearance_mm": 0.008,
+     "basis": "fit",
+     "hole_limits_mm": [
+      10,
+      10.015
+     ],
+     "shaft_limits_mm": [
+      9.986,
+      9.995
+     ],
+     "hole_surface_mm": [
+      9.99,
+      10
+     ],
+     "shaft_surface_mm": [
+      9.974,
+      9.992
+     ],
+     "hole_range_mm": [
+      10,
+      10
+     ],
+     "shaft_range_mm": [
+      9.992,
+      9.992
+     ],
+     "clearance_range_mm": [
+      0.008,
+      0.008
+     ]
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "fit.hole_ok",
+       "pass",
+       true,
+       true,
+       null
+      ],
+      [
+       "fit.shaft_ok",
+       "pass",
+       true,
+       true,
+       null
+      ]
+     ]
+    },
+    "method": "estimate",
+    "accuracy": {
+     "abs_mm": 2e-09
+    },
+    "warn": [
+     {
+      "code": "W_ESTIMATE",
+      "msg": "The fitted hole passes but its facets cross a size limit. Check basis=surface."
+     },
+     {
+      "code": "W_ESTIMATE",
+      "msg": "The fitted shaft passes but its facets cross a size limit. Check basis=surface."
+     }
+    ]
+   }
+  },
+  {
+   "params": {
+    "hole": "fixture:tube:id_mm=10.008,segments=256::tube.inner",
+    "shaft": "fixture:cylinder:r_mm=4.995,segments=256::cylinder.wall",
+    "nominal_mm": 10,
+    "basis": "surface",
+    "hole_variation_mm": 0.003,
+    "shaft_variation_mm": 0.002
+   },
+   "envelope": {
+    "ok": true,
+    "op": "fit.check@1.1.0",
+    "summary": "10 H7/g6 surface range 0.01224642 to 0.02375223 mm, hole ok, shaft ok",
+    "verdict": "pass",
+    "data": {
+     "hole_d_mm": 10.008,
+     "shaft_d_mm": 9.99,
+     "nominal_mm": 10,
+     "hole_ok": true,
+     "shaft_ok": true,
+     "clearance_mm": 0.018,
+     "basis": "surface",
+     "hole_limits_mm": [
+      10,
+      10.015
+     ],
+     "shaft_limits_mm": [
+      9.986,
+      9.995
+     ],
+     "hole_surface_mm": [
+      10.007,
+      10.008
+     ],
+     "shaft_surface_mm": [
+      9.989,
+      9.99
+     ],
+     "hole_range_mm": [
+      10.004,
+      10.011
+     ],
+     "shaft_range_mm": [
+      9.987,
+      9.992
+     ],
+     "clearance_range_mm": [
+      0.012,
+      0.024
+     ]
     },
     "checks": {
      "cols": [

@@ -1,9 +1,12 @@
 """Diametral fit inspections on exact and faceted cylinders."""
 
+import math
+
+import numpy as np
 import pytest
 
 from cad_for_ai.core.errors import CadError
-from cad_for_ai.testing import call, envelope
+from cad_for_ai.testing import call, envelope, fixture_model
 
 HOLE = "fixture:tube:id_mm=10::tube.inner"
 SHAFT = "fixture:cylinder:r_mm=4.996::cylinder.wall"
@@ -19,6 +22,86 @@ def test_conforming() -> None:
     assert failed.data["hole_ok"] and not failed.data["shaft_ok"]
 
 
+@pytest.mark.parametrize("segments", [12, 17, 36, 64, 128, 256, 512])
+def test_polygon_envelope(segments: int) -> None:
+    # Circumscribed diameter is the diameter through the vertices. The side
+    # midpoint is r*cos(pi/n) from the centre, also for an odd number of sides.
+    h, d = 10.008, 9.990
+    result = call(
+        "fit.check",
+        hole=f"fixture:tube:id_mm={h},segments={segments}::tube.inner",
+        shaft=f"fixture:cylinder:r_mm={d / 2},segments={segments}::cylinder.wall",
+        nominal_mm="1 cm",
+        basis="surface",
+    )
+    ratio = math.cos(math.pi / segments)
+    assert result.data["hole_surface_mm"] == pytest.approx([h * ratio, h], abs=1e-9)
+    assert result.data["shaft_surface_mm"] == pytest.approx([d * ratio, d], abs=1e-9)
+    assert result.data["clearance_range_mm"] == pytest.approx([h * ratio - d, h - d * ratio], abs=1e-9)
+    assert result.data["hole_ok"] == (h * ratio >= 10)
+    assert result.data["shaft_ok"] == (d * ratio >= 9.986)
+    assert result.data["clearance_mm"] == pytest.approx(h - d, abs=1e-9)
+    assert result.verdict == ("pass" if h * ratio >= 10 and d * ratio >= 9.986 else "fail")
+
+
+def test_flat_facets_are_reported_separately_from_fitted_diameters() -> None:
+    fit = envelope("fit.check", hole=HOLE, shaft=SHAFT, nominal_mm=10)
+    assert fit["verdict"] == "pass" and any(w["code"] == "W_ESTIMATE" for w in fit["warn"])
+    result = call("fit.check", hole=HOLE, shaft=SHAFT, nominal_mm=10, basis="surface")
+    assert result.verdict == "fail" and result.data["clearance_range_mm"][0] < 0
+    assert result.data["clearance_mm"] == pytest.approx(fit["data"]["clearance_mm"])
+
+
+@pytest.mark.parametrize(
+    "hole,shaft,expected",
+    [
+        ("7.5 um", "4.5 um", (True, True)),
+        ("7.51 um", "4.5 um", (False, True)),
+        ("7.5 um", "4.51 um", (True, False)),
+        ("10 um", "10 um", (False, False)),
+    ],
+)
+def test_variation_at_limits(hole: str, shaft: str, expected: tuple) -> None:
+    result = call(
+        "fit.check",
+        hole="fixture:tube:id_mm=10.0075::tube.inner",
+        shaft="fixture:cylinder:r_mm=4.99525::cylinder.wall",
+        nominal_mm=10,
+        hole_variation_mm=hole,
+        shaft_variation_mm=shaft,
+    )
+    data = result.data
+    assert (data["hole_ok"], data["shaft_ok"]) == expected
+    assert result.verdict == ("pass" if all(expected) else "fail")
+    half = (float(hole.split()[0]) + float(shaft.split()[0])) / 1000
+    assert data["clearance_range_mm"] == pytest.approx([0.017 - half, 0.017 + half], abs=1e-9)
+    assert data["hole_limits_mm"] == pytest.approx([10, 10.015])
+    assert data["shaft_limits_mm"] == pytest.approx([9.986, 9.995])
+
+
+def test_tagged_facets_survive_rigid_placement_and_a_pinned_revision(ws) -> None:
+    model, _ = fixture_model("tube", id_mm=10.008, segments=32)
+    transform = np.eye(4)
+    transform[:3, :3] = np.array([[0.6, 0, 0.8], [0, 1, 0], [-0.8, 0, 0.6]])
+    transform[:3, 3] = [57.5, 310, -22]
+    moved = model.transform(transform).evolve(tags={"bearing": "tube.inner"})
+    ws.save(moved, "sleeve", op="test", result=None)
+    ws.save(fixture_model("cube")[0], "sleeve", op="test", result=None)
+    result = call("fit.check", hole="sleeve@v1::bearing", shaft=SHAFT, nominal_mm=10, basis="surface")
+    assert result.data["hole_surface_mm"] == pytest.approx([10.008 * math.cos(math.pi / 32), 10.008], abs=1e-8)
+    assert result.verdict == "fail"
+
+
+@pytest.mark.parametrize(
+    "key,value",
+    [("basis", "diameter"), ("shaft_variation_mm", -1), ("hole_variation_mm", 10), ("shaft_variation_mm", 12)],
+)
+def test_invalid_variation(key: str, value) -> None:
+    with pytest.raises(CadError) as error:
+        call("fit.check", hole=HOLE, shaft=SHAFT, nominal_mm=10, **{key: value})
+    assert error.value.param == key
+
+
 @pytest.mark.brep
 def test_exact() -> None:
     pytest.importorskip("build123d")
@@ -29,6 +112,8 @@ def test_exact() -> None:
         nominal_mm=10,
     )
     assert exact.verdict == "pass" and exact.method == "exact_brep"
+    assert exact.data["hole_surface_mm"] == pytest.approx([10, 10])
+    assert exact.data["shaft_surface_mm"] == pytest.approx([9.992, 9.992])
 
 
 def test_inference() -> None:

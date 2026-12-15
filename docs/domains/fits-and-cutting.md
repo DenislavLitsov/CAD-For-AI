@@ -24,8 +24,57 @@ outcome is possible. The third command checks a separate 10 mm example with a me
 | Measured fit (beta) | Give an inside cylindrical face and an outside cylindrical face. Check both `hole_ok` and `shaft_ok`. A positive gap alone does not establish a fit. |
 | Missing drawing size | `fit.check` rounds the hole to the nearest positive whole millimeter and reports `W_ESTIMATE`. Pass `nominal_mm` from the drawing to avoid that assumption. |
 
-The mesh result uses a cylinder through the tessellated vertices. Prefer a B-rep for close tolerances.
-This checks diameters only. It leaves alignment, form, surface texture, loads and temperature to separate checks.
+### Fitted diameter, facet range and variation
+
+Use the drawing's basic size in `nominal_mm`. Select a single named inside cylinder for
+`hole` and an outside cylinder for `shaft`. Retain the exact source references and confirm
+the scale when importing STL. For a close fit, check the original B-rep and the exported
+mesh separately.
+
+- The default `basis="fit"` checks the fitted cylinder diameters. `clearance_mm` is always
+  the fitted hole diameter minus the fitted shaft diameter. It stays comparable across runs.
+- With `basis="surface"`, each check uses twice the minimum and maximum radial distances from
+  the fitted axis to the selected wall. For a mesh this includes points **between vertices**.
+  For a cylindrical B-rep the two extrema coincide. The operation tests the selected walls only.
+- `hole_variation_mm` and `shaft_variation_mm` are optional independent half-widths on
+  **diameter**. A value of `"3 um"` expands the checked interval by 0.003 mm in each direction.
+  They are user inputs, separate from the fitted-vertex residual reported in `accuracy`.
+- `hole_ok` and `shaft_ok` require the entire checked range to fall inside each permitted
+  interval. Compare `hole_range_mm` and `shaft_range_mm` with `hole_limits_mm` and
+  `shaft_limits_mm`. The two entries of `clearance_range_mm` use the smallest hole minus
+  the largest shaft and the largest hole minus the smallest shaft.
+
+The 10 mm example above shows why the choice matters. The 72-sided bore has a fitted
+diameter of 10 mm, yet the distance across the flats is 10 × cos(π/72) ≈ 9.990482 mm.
+The shaft has a fitted diameter of 9.992 mm. A fitted gap of 0.008 mm can coexist with
+a negative lower bound on the faceted clearance. The default check reports `W_ESTIMATE`
+when facets extend beyond a passing size interval. Use `basis="surface"` to test them.
+
+For a higher-resolution example, pass this payload to `cad_call` in a scratch workspace.
+
+```json
+{
+  "op": "fit.check",
+  "params": {
+    "hole": "fixture:tube:id_mm=10.008,segments=256::tube.inner",
+    "shaft": "fixture:cylinder:r_mm=4.995,segments=256::cylinder.wall",
+    "fit": "H7/g6",
+    "nominal_mm": 10,
+    "basis": "surface",
+    "hole_variation_mm": "3 um",
+    "shaft_variation_mm": "2 um"
+  }
+}
+```
+
+Both size checks pass for these inputs. The fitted gap is 0.018 mm and the conservative
+range is approximately 0.01225 to 0.02375 mm. Use `cad_show` on
+`data.clearance_range_mm` for full precision. Radial extrema can occur at different
+angles or heights. This range cannot determine the actual assembled gap, alignment,
+surface texture, temperature response or physical process variation. Use assembly checks
+for placement and measured production data for manufacturing decisions.
+
+### Fit table sources
 
 Numbers come from [ISO 286-1:2010 and its corrigendum](https://www.iso.org/standard/45975.html)
 and ISO 286-2:2010. The table includes special size bands and the corrected ef deviation.

@@ -2443,20 +2443,59 @@
         ]
       },
       "data": {
+        "basis": "fit",
         "clearance_mm": 0.008,
+        "clearance_range_mm": [
+          0.008,
+          0.008
+        ],
         "hole_d_mm": 10,
+        "hole_limits_mm": [
+          10,
+          10.015
+        ],
         "hole_ok": true,
+        "hole_range_mm": [
+          10,
+          10
+        ],
+        "hole_surface_mm": [
+          9.99,
+          10
+        ],
         "nominal_mm": 10,
         "shaft_d_mm": 9.992,
-        "shaft_ok": true
+        "shaft_limits_mm": [
+          9.986,
+          9.995
+        ],
+        "shaft_ok": true,
+        "shaft_range_mm": [
+          9.992,
+          9.992
+        ],
+        "shaft_surface_mm": [
+          9.974,
+          9.992
+        ]
       },
       "method": "estimate",
       "ok": true,
-      "op": "fit.check@1.0.0",
-      "summary": "10 H7/g6 gap 0.008 mm, hole ok, shaft ok",
-      "verdict": "pass"
+      "op": "fit.check@1.1.0",
+      "summary": "10 H7/g6 fitted gap 0.008 mm, hole ok, shaft ok (estimate)",
+      "verdict": "pass",
+      "warn": [
+        {
+          "code": "W_ESTIMATE",
+          "msg": "The fitted hole passes but its facets cross a size limit. Check basis=surface."
+        },
+        {
+          "code": "W_ESTIMATE",
+          "msg": "The fitted shaft passes but its facets cross a size limit. Check basis=surface."
+        }
+      ]
     },
-    "example_key": "39a3ed4e842bd135984ad55e78b5d673260492a2fc79414711382095db4d2442"
+    "example_key": "6b60b5a7aed484d644db841b72cb06fee11090ed965735721ef780bf6d0f685b"
   },
   "fit.iso286": {
     "checks": {

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `fit.check` results changed to include allowable limits, mesh wall extrema and conservative
+  clearance ranges. The default still checks fitted diameters. Use `basis="surface"` for facets
+  and set independent hole and shaft variations to check the full diameter intervals.
+
 - Bundled an OpenAPI contract and two geometry schemas with the local viewer. Added checks
   for ambiguous JSON fields, repeated query parameters and non-finite numeric input.
 
