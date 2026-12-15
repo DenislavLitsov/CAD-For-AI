@@ -123,19 +123,19 @@ def test_allowed_cpus_equals_a_two_cpu_mask_set_on_a_child_process() -> None:
     child's allowed_cpus() (psutil when installed) and the ctypes path both return exactly those two CPUs."""
     two = _raw_mask_cpus()[:2]
     assert len(two) == 2
-    proc = subprocess.Popen(
+    with subprocess.Popen(
         [sys.executable, "-c", CHILD], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8"
-    )
-    try:
-        assert proc.stdout is not None and proc.stdin is not None
-        child_pid = int(proc.stdout.readline())
-        _set_mask(child_pid, two)
-        proc.stdin.write("go\n")
-        proc.stdin.flush()
-        report = json.loads(proc.stdout.readline())
-        proc.wait(timeout=60)
-    finally:
-        kill_tree(proc.pid, proc=proc)
+    ) as proc:
+        try:
+            assert proc.stdout is not None and proc.stdin is not None
+            child_pid = int(proc.stdout.readline())
+            _set_mask(child_pid, two)
+            proc.stdin.write("go\n")
+            proc.stdin.flush()
+            report = json.loads(proc.stdout.readline())
+            proc.wait(timeout=60)
+        finally:
+            kill_tree(proc.pid, proc=proc)
     assert report == {"allowed": two, "ctypes": two, "raw": two}
 
 
@@ -189,20 +189,20 @@ time.sleep(60)
 
 
 def test_kill_tree_kills_a_process_and_its_grandchild() -> None:
-    proc = subprocess.Popen([sys.executable, "-c", TREE], stdout=subprocess.PIPE, text=True)
-    try:
-        assert proc.stdout is not None
-        own, grandchild = (int(x) for x in proc.stdout.readline().split())
-        assert pid_alive(own) and pid_alive(grandchild)
-        t0 = time.monotonic()
-        assert kill_tree(proc.pid, proc=proc)
-        deadline = time.monotonic() + 5
-        while (pid_alive(own) or pid_alive(grandchild)) and time.monotonic() < deadline:
-            time.sleep(0.05)
-        assert not pid_alive(own) and not pid_alive(grandchild)
-        assert time.monotonic() - t0 < 5
-    finally:
-        kill_tree(proc.pid, proc=proc)
+    with subprocess.Popen([sys.executable, "-c", TREE], stdout=subprocess.PIPE, text=True) as proc:
+        try:
+            assert proc.stdout is not None
+            own, grandchild = (int(x) for x in proc.stdout.readline().split())
+            assert pid_alive(own) and pid_alive(grandchild)
+            t0 = time.monotonic()
+            assert kill_tree(proc.pid, proc=proc)
+            deadline = time.monotonic() + 5
+            while (pid_alive(own) or pid_alive(grandchild)) and time.monotonic() < deadline:
+                time.sleep(0.05)
+            assert not pid_alive(own) and not pid_alive(grandchild)
+            assert time.monotonic() - t0 < 5
+        finally:
+            kill_tree(proc.pid, proc=proc)
     assert not pid_alive(None) and not pid_alive(-1)
 
 

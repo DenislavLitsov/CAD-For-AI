@@ -30,6 +30,7 @@ __all__ = [
     "pin_current_process",
     "pin_process",
     "plan_workers",
+    "reap_detached",
     "slots_of",
     "spawn_options",
     "thread_env",
@@ -349,6 +350,17 @@ def spawn_options(*, new_group: bool = True, no_window: bool | None = None) -> d
             flags |= subprocess.CREATE_NEW_PROCESS_GROUP
         return {"creationflags": flags}
     return {"start_new_session": bool(new_group)}
+
+
+def reap_detached(proc: subprocess.Popen[Any]) -> None:
+    """Wait for this child only, without delaying shutdown of a short-lived CLI parent.
+
+    A long-running MCP server must collect exited jobs even if nobody requests their result.
+    Holding the Popen object until wait() completes also releases the Windows process handle.
+    """
+    import threading
+
+    threading.Thread(target=proc.wait, name=f"cadforai-wait-{proc.pid}", daemon=True).start()
 
 
 def pid_alive(pid: int | None) -> bool:

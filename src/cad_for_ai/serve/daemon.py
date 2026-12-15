@@ -56,7 +56,6 @@ ENV_FORWARDED = (
 _CREATE_NO_WINDOW = 0x08000000
 _CREATE_NEW_PROCESS_GROUP = 0x00000200
 _CREATE_BREAKAWAY_FROM_JOB = 0x01000000
-_STARTED: list[subprocess.Popen[bytes]] = []
 
 
 def _version() -> str:
@@ -156,6 +155,7 @@ def start(root: Path, *, idle_s: float = DAEMON_IDLE_S, wait_s: float = START_TI
         with contextlib.suppress(Exception):
             stop(root)
     from cad_for_ai.core.paths import state_dir
+    from cad_for_ai.runner.cpu import reap_detached
     from cad_for_ai.serve.keyfile import private_dir
 
     folder = private_dir(state_dir() / "daemons")
@@ -184,7 +184,6 @@ def start(root: Path, *, idle_s: float = DAEMON_IDLE_S, wait_s: float = START_TI
                 kwargs["start_new_session"] = True
             try:
                 proc = subprocess.Popen(argv, **kwargs)
-                _STARTED.append(proc)  # detached: kept referenced so it is never reaped as a leaked child
                 break
             except OSError:
                 continue
@@ -192,6 +191,7 @@ def start(root: Path, *, idle_s: float = DAEMON_IDLE_S, wait_s: float = START_TI
         from cad_for_ai.core.errors import CadError
 
         raise CadError("E_INTERNAL", "the daemon process could not be started", "run cadforai doctor")
+    reap_detached(proc)
     deadline = time.monotonic() + wait_s
     while time.monotonic() < deadline:
         info = read_daemon(root)

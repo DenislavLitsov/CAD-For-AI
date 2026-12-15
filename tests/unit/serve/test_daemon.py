@@ -150,9 +150,19 @@ def test_daemon_command_without_a_daemon(ws: Any) -> None:
     assert stopped.returncode == 0 and json.loads(stopped.stdout) == {"stopped": False, "running": False}
 
 
-def test_idle_daemon_shuts_down(ws: Any) -> None:
+def test_idle_daemon_shuts_down(ws: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     """Started with a 1 s idle limit (checked every second), the daemon exits by itself and removes its file."""
     root = Path(ws.root)
+    from cad_for_ai.runner import cpu
+
+    wait = cpu.reap_detached
+    children = []
+
+    def observe(proc):
+        children.append(proc)
+        wait(proc)
+
+    monkeypatch.setattr(cpu, "reap_detached", observe)
     info = daemon.start(root, idle_s=1)
     pid = info.get("pid")
     try:
@@ -162,5 +172,9 @@ def test_idle_daemon_shuts_down(ws: Any) -> None:
         assert not daemon.daemon_file(root).exists()
         assert pid is None or not _alive(pid)
         assert daemon.status(root)["running"] is False
+        (child,) = children
+        while child.returncode is None and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert child.returncode == 0
     finally:
         _end(root, pid)

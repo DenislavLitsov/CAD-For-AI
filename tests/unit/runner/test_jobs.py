@@ -31,6 +31,29 @@ def _wait_state(jid: str, states: tuple[str, ...], timeout_s: float = 60) -> job
         time.sleep(0.05)
 
 
+def test_parent_reaps_unattended_job_without_consuming_the_result(
+    reg: Registry, runner_ws: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = jobs._spawn_runner
+    children = []
+
+    def observe(*args, **kwargs):
+        proc, detached = original(*args, **kwargs)
+        children.append(proc)
+        return proc, detached
+
+    monkeypatch.setattr(jobs, "_spawn_runner", observe)
+    jid = jobs.start_job("x.rtest.echo", {"value": 7}, CallOptions())
+    deadline = time.monotonic() + 60
+    (child,) = children
+    # Inspect the stored return code only. Calling poll() would reap it from the test.
+    while child.returncode is None and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert child.returncode == 0
+    result = jobs.wait(jid, 1, workspace=runner_ws)
+    assert isinstance(result, Envelope) and result.ok and result.data["value"] == 7
+
+
 def test_a_job_runs_and_wait_returns_its_envelope(reg: Registry, runner_ws: Path) -> None:
     jid = jobs.start_job("x.rtest.steps", {"n": 3, "dt": 0.05}, CallOptions())
     assert jid.startswith("j:") and len(jid) == 10
