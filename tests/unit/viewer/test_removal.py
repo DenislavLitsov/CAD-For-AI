@@ -245,3 +245,10 @@ def test_invalid_request_never_changes_names(ws, invalid):
     with pytest.raises(ValueError):
         change(ws, "trash", {**valid, **invalid})
     assert ws.resolve("block").hash == valid["expected"]
+
+
+def test_model_name_with_trailing_newline_cannot_damage_the_history(ws):
+    target = _save(ws, _cube(4))
+    with pytest.raises(CadError, match="E_REF_SYNTAX"):
+        _save(ws, _cube(6), "block\n")
+    assert Workspace(ws.root).resolve("block").hash == target["expected"]

@@ -113,7 +113,7 @@ def sanitize_name(s: str) -> str:
 
 
 def _check_name(name: str) -> None:
-    if not isinstance(name, str) or not _NAME_RE.match(name):
+    if not isinstance(name, str) or not _NAME_RE.fullmatch(name):
         raise CadError(
             "E_REF_SYNTAX",
             f"model name {name!r} must match [a-z][a-z0-9_-]{{0,63}}",
