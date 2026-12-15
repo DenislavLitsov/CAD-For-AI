@@ -490,6 +490,14 @@ _builtin(
     internal=True,
 )
 _builtin("mm_s", "speed", 1e-3, {"mm/s": 1e-3, "m/s": 1.0, "mm/min": 1e-3 / 60.0}, 0.1, internal=True)
+_builtin(
+    "mm_per_px",
+    "pixel_size",
+    1e-3,
+    {"mm/px": 1e-3, "cm/px": 1e-2, "m/px": 1.0, "um/px": 1e-6, "in/px": _IN},
+    None,
+    internal=True,
+)
 _builtin("mm3_s", "flow", 1e-9, {"mm3/s": 1e-9, "ml/min": 1e-6 / 60.0}, 0.01, internal=True)
 _builtin(
     "degc",

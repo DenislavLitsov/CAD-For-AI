@@ -2,7 +2,7 @@
 
 Trace the dark shapes of a raster image into closed outlines (polylines).
 
-**Stable** · version 1.0.0
+**Stable** · version 1.1.0
 
 Creates geometry from input parameters.
 Output model kind is `sketch`.
@@ -12,7 +12,7 @@ Output model kind is `sketch`.
 | Parameter | Type and units | Default | Meaning |
 | --- | --- | --- | --- |
 | `path` | `FileIn` | required | image file (PNG, JPEG, BMP, TIFF; alpha over white). |
-| `mm_per_px` | `float >0` | required | size of one pixel in mm. |
+| `mm_per_px` | `float mm_per_px >0` | required | size of one pixel in mm. A number or a scale such as "0.025 cm/px". |
 | `threshold` | `float >0 <1` | `0.5` | grey level (0 black .. 1 white) separating ink from paper. |
 | `invert` | `bool` | `false` | trace light shapes instead of dark ones. |
 | `simplify_mm` | `float mm >=0` | `0.1` | simplification tolerance (0 keeps every traced vertex). |
@@ -75,7 +75,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "from_image1@v1"
   },
   "ok": true,
-  "op": "sketch.from_image@1.0.0",
+  "op": "sketch.from_image@1.1.0",
   "summary": "1 loop(s), 0 hole(s), area 4999.88 mm2, 100 x 50 mm"
 }
 ```
@@ -83,6 +83,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ## Verification
 
 - [`tests/ops/sketch/test_from_image.py::test_black_rect`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sketch/test_from_image.py)
+- [`tests/ops/sketch/test_from_image.py::test_pixel_calibration_units`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sketch/test_from_image.py)
 - [`tests/ops/sketch/test_from_image.py::test_invert_frame`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sketch/test_from_image.py)
 - [`tests/ops/sketch/test_from_image.py::test_min_area`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sketch/test_from_image.py)
 - [`tests/ops/sketch/test_from_image.py::test_envelope_is_json`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sketch/test_from_image.py)

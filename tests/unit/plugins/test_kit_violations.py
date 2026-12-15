@@ -129,8 +129,8 @@ def test_count_metrics_that_look_dimensional(tmp_path: Path, sandbox: object) ->
     """A count metric named `gap_size` looks dimensional (a warning); `z_gap_min_layers` counts layers and does
     not."""
 
-    def warned(stem: str, key: str) -> list[str]:
-        returns = f'{{"{key}": Metric("count", "a count")}}'
+    def warned(stem: str, key: str, unit: str = "count") -> list[str]:
+        returns = f'{{"{key}": Metric("{unit}", "a count or multiplier")}}'
         path = _plugin(tmp_path, stem, _op(stem, "", f'return {{"{key}": 1}}', returns=returns))
         report = _kit(path, "spec")
         assert report.ok
@@ -138,6 +138,12 @@ def test_count_metrics_that_look_dimensional(tmp_path: Path, sandbox: object) ->
 
     assert warned("countbad", "gap_size") == ["metric 'gap_size' looks dimensional (gap) but has no unit suffix"]
     assert warned("countgood", "z_gap_min_layers") == []
+    assert warned("countzones", "thick_zones") == []
+    assert warned("loadfactors", "load_factors", "factor") == []
+    assert warned("loadfactor", "load_factor", "factor") == []
+    assert warned("loadcount", "load_factor")
+    assert warned("badfactor", "load_size", "factor")
+    assert warned("badzones", "thick_zones", "factor")
 
 
 def test_reserved_parameter_name(tmp_path: Path, sandbox: object) -> None:

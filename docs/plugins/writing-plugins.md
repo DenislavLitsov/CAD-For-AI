@@ -108,10 +108,12 @@ from cad_for_ai.core.op import Example
 
 example = Example(
     {"model": "sample@v1"},
-    setup=({
-        "op": "model.tag",
-        "params": {"model": "fixture:cube", "select": "cube.top", "name": "lid", "save_as": "sample"},
-    },),
+    setup=(
+        {
+            "op": "model.tag",
+            "params": {"model": "fixture:cube", "select": "cube.top", "name": "lid", "save_as": "sample"},
+        },
+    ),
     expect={"version": (1, 0), "tags.lid": ("cube.top", 0)},
 )
 ```

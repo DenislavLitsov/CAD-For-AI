@@ -36,6 +36,12 @@ The script builds a tiny monochrome test drawing with a white margin and a recta
 The scale is 0.25 mm per pixel, so the 160 × 80 pixel outline becomes 40 × 20 mm. The opening
 is 10 × 8 mm. Confirm scale from a known physical dimension before using a scan of your own.
 
+The `mm_per_px` input accepts a numeric value in millimetres per pixel or a string with
+an explicit scale. For example, `mm_per_px="0.025 cm/px"` gives the same 40 × 20 mm outline.
+You can also use `mm/px`, `um/px`, `m/px` or `in/px`. For a scan at 300 pixels per inch,
+divide 25.4 by 300 and pass that number. The API schema marks this field with
+`x-unit: mm_per_px`. A length alone lacks the per-pixel scale and raises `E_UNIT_DIMENSION`.
+
 `sketch.from_image` follows the black region at a gray threshold of 0.5. The script uses
 `simplify_mm=0` to retain the contour samples. Expect two loops, one hole, 720 mm² of area
 and 0.125 mm trace accuracy for this input. Check loop counts before extruding.

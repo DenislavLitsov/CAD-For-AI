@@ -16,6 +16,12 @@ register_unit("n_per_m", dimension="force/length", si_factor=1.0, strings={"N/m"
 - `step` is the envelope rounding step of values in this unit (None: significant digits).
 - Register the unit before an op or profile kind that uses it is registered (import order in your module).
 
+A rate parameter can use its complete registered unit symbol as the name when the symbol
+contains `_per_` and the annotation declares that exact unit. For instance, the raster tracer
+accepts `mm_per_px: Annotated[float, Unit("mm_per_px"), Range(gt=0)]`. Its schema includes
+`x-unit` so clients can discover the scale. `0.025 cm/px` converts to the numeric value
+`0.25`. See [the complete example](../recipes/sketch_from_image.md).
+
 ## Intent kinds
 
 Intents are typed design requirements stored with a model and carried through every op (`W_INTENT_LOST` when a

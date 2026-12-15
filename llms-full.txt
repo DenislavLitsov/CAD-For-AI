@@ -6131,6 +6131,12 @@ register_unit("n_per_m", dimension="force/length", si_factor=1.0, strings={"N/m"
 - `step` is the envelope rounding step of values in this unit (None: significant digits).
 - Register the unit before an op or profile kind that uses it is registered (import order in your module).
 
+A rate parameter can use its complete registered unit symbol as the name when the symbol
+contains `_per_` and the annotation declares that exact unit. For instance, the raster tracer
+accepts `mm_per_px: Annotated[float, Unit("mm_per_px"), Range(gt=0)]`. Its schema includes
+`x-unit` so clients can discover the scale. `0.025 cm/px` converts to the numeric value
+`0.25`. See [the complete example](../recipes/sketch_from_image.md).
+
 ## Intent kinds
 
 Intents are typed design requirements stored with a model and carried through every op (`W_INTENT_LOST` when a
@@ -6278,10 +6284,12 @@ from cad_for_ai.core.op import Example
 
 example = Example(
     {"model": "sample@v1"},
-    setup=({
-        "op": "model.tag",
-        "params": {"model": "fixture:cube", "select": "cube.top", "name": "lid", "save_as": "sample"},
-    },),
+    setup=(
+        {
+            "op": "model.tag",
+            "params": {"model": "fixture:cube", "select": "cube.top", "name": "lid", "save_as": "sample"},
+        },
+    ),
     expect={"version": (1, 0), "tags.lid": ("cube.top", 0)},
 )
 ```
@@ -7331,6 +7339,12 @@ cadforai sketch.from_image path=frame.png mm_per_px=0.25 simplify_mm=0
 The script builds a tiny monochrome test drawing with a white margin and a rectangular opening.
 The scale is 0.25 mm per pixel, so the 160 × 80 pixel outline becomes 40 × 20 mm. The opening
 is 10 × 8 mm. Confirm scale from a known physical dimension before using a scan of your own.
+
+The `mm_per_px` input accepts a numeric value in millimetres per pixel or a string with
+an explicit scale. For example, `mm_per_px="0.025 cm/px"` gives the same 40 × 20 mm outline.
+You can also use `mm/px`, `um/px`, `m/px` or `in/px`. For a scan at 300 pixels per inch,
+divide 25.4 by 300 and pass that number. The API schema marks this field with
+`x-unit: mm_per_px`. A length alone lacks the per-pixel scale and raises `E_UNIT_DIMENSION`.
 
 `sketch.from_image` follows the black region at a gray threshold of 0.5. The script uses
 `simplify_mm=0` to retain the contour samples. Expect two loops, one hole, 720 mm² of area
@@ -26125,7 +26139,7 @@ Source document [ops/sketch.from_image.md](https://raw.githubusercontent.com/Den
 
 Trace the dark shapes of a raster image into closed outlines (polylines).
 
-**Stable** · version 1.0.0
+**Stable** · version 1.1.0
 
 Creates geometry from input parameters.
 Output model kind is `sketch`.
@@ -26135,7 +26149,7 @@ Output model kind is `sketch`.
 | Parameter | Type and units | Default | Meaning |
 | --- | --- | --- | --- |
 | `path` | `FileIn` | required | image file (PNG, JPEG, BMP, TIFF; alpha over white). |
-| `mm_per_px` | `float >0` | required | size of one pixel in mm. |
+| `mm_per_px` | `float mm_per_px >0` | required | size of one pixel in mm. A number or a scale such as "0.025 cm/px". |
 | `threshold` | `float >0 <1` | `0.5` | grey level (0 black .. 1 white) separating ink from paper. |
 | `invert` | `bool` | `false` | trace light shapes instead of dark ones. |
 | `simplify_mm` | `float mm >=0` | `0.1` | simplification tolerance (0 keeps every traced vertex). |
@@ -26198,7 +26212,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "from_image1@v1"
   },
   "ok": true,
-  "op": "sketch.from_image@1.0.0",
+  "op": "sketch.from_image@1.1.0",
   "summary": "1 loop(s), 0 hole(s), area 4999.88 mm2, 100 x 50 mm"
 }
 ```
@@ -26206,6 +26220,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ## Verification
 
 - [`tests/ops/sketch/test_from_image.py::test_black_rect`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sketch/test_from_image.py)
+- [`tests/ops/sketch/test_from_image.py::test_pixel_calibration_units`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sketch/test_from_image.py)
 - [`tests/ops/sketch/test_from_image.py::test_invert_frame`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sketch/test_from_image.py)
 - [`tests/ops/sketch/test_from_image.py::test_min_area`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sketch/test_from_image.py)
 - [`tests/ops/sketch/test_from_image.py::test_envelope_is_json`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sketch/test_from_image.py)

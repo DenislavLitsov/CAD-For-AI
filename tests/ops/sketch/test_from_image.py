@@ -39,6 +39,22 @@ def test_black_rect(rect_png: str) -> None:
     assert lo[:2] == approx((5.0, 5.0)) and hi[:2] == approx((105.0, 55.0))  # bottom-left corner at (0, 0), y up
 
 
+@pytest.mark.parametrize("scale", ["0.5 mm/px", "0.05 cm/px", "500 um/px", "0.0005 m/px"])
+def test_pixel_calibration_units(rect_png: str, scale: str) -> None:
+    data = call("sketch.from_image", path=rect_png, mm_per_px=scale).data
+    assert data["width_mm"] == pytest.approx(100.0)
+    assert data["height_mm"] == pytest.approx(50.0)
+    assert data["area_mm2"] == pytest.approx(4999.875)
+
+
+def test_pixel_calibration_rejects_plain_lengths(rect_png: str) -> None:
+    with pytest.raises(CadError) as fault:
+        call("sketch.from_image", path=rect_png, mm_per_px="0.5 mm")
+    assert fault.value.code == "E_UNIT_DIMENSION"
+    data = call("sketch.from_image", path=rect_png, mm_per_px="0.01 in/px").data
+    assert data["width_mm"] == pytest.approx(50.8)
+
+
 def test_invert_frame(rect_png: str) -> None:
     """invert=true traces the white frame: the image outline (padded with ink-free paper, 220 x 120 px minus the 4
     corner cuts) with the rectangle as a hole: (26399.5 - 19999.5) x 0.25 = 1600 mm2, 2 loops, 1 hole."""

@@ -459,8 +459,13 @@ def _own_units(node: TypeNode) -> set[str]:
 def _suffix_problems(name: str, node: TypeNode, suffix_of: Callable[[str], str | None], problems: list[str]) -> None:
     """The unit suffix rule (4.2) for a parameter, then recursively for the fields of its nested objects (frozen
     dataclasses and TypedDicts: `spec.d_mm`)."""
-    suffix = suffix_of(name.rsplit(".", 1)[-1])
+    field = name.rsplit(".", 1)[-1]
+    suffix = suffix_of(field)
     units_found = _own_units(node)
+    # An explicitly annotated rate can use its complete unit as the parameter name
+    # (mm_per_px). Keep ordinary names and unannotated parameters on the usual rule.
+    if "_per_" in field and field in units_found:
+        suffix = field
     if suffix is not None and suffix not in units_found:
         problems.append(f"{name}: the name ends in _{suffix} but the annotation has no Unit('{suffix}')")
     for unit in sorted(units_found):

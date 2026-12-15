@@ -54,6 +54,38 @@ def test_quickstart_from_empty_directory(ws):
 
 
 @pytest.mark.mcp
+def test_image_scale_described_and_used_through_stdio(ws):
+    """The same calibration must work as a number and as a scaled quantity over the public MCP interface."""
+    pytest.importorskip("mcp")
+    import anyio
+    from mcp import ClientSession
+    from mcp.client.stdio import StdioServerParameters, stdio_client
+    from PIL import Image
+
+    image = Image.new("L", (220, 120), 255)
+    image.paste(0, (10, 10, 210, 110))
+    image.save(ws.root / "drawing.png")
+    server = StdioServerParameters(command=str(CLI), args=["serve", "mcp"], cwd=str(ws.root), env=dict(os.environ))
+
+    async def workflow():
+        async with stdio_client(server) as streams, ClientSession(*streams) as client:
+            await client.initialize()
+            name = "sketch.from_image"
+            description = await client.call_tool("cad_describe", {"op": name, "format": "json", "schema": True})
+            field = json.loads(description.content[0].text)["parameters"]["properties"]["mm_per_px"]
+            assert field["x-unit"] == "mm_per_px"
+            for scale in (0.25, "0.025 cm/px"):
+                result = await client.call_tool(
+                    "cad_call", {"op": name, "params": {"path": "drawing.png", "mm_per_px": scale}}
+                )
+                reply = json.loads(result.content[0].text)
+                assert reply["ok"] and reply["data"]["width_mm"] == pytest.approx(50.0)
+                assert reply["data"]["height_mm"] == pytest.approx(25.0)
+
+    anyio.run(workflow)
+
+
+@pytest.mark.mcp
 def test_replay_prepared_examples_through_stdio(ws):
     """Discover real payloads without scraping syntax, create the state, and distinguish ok from verdict."""
     pytest.importorskip("mcp")

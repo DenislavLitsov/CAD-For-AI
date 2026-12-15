@@ -13,14 +13,14 @@ from cad_for_ai.lib.sketch.entities import fixed_sketch, resolve_file
 from cad_for_ai.lib.sketch.image import grey_image, trace_image
 from cad_for_ai.lib.sketch.profiles import summarise
 
-PxSize = Annotated[float, Range(gt=0)]
+PxSize = Annotated[float, Unit("mm_per_px"), Range(gt=0)]
 Threshold = Annotated[float, Range(gt=0, lt=1)]
 MinArea = Annotated[float, Unit("mm2"), Range(ge=0)]
 
 
 @op(
     "sketch.from_image",
-    version="1.0.0",
+    version="1.1.0",
     produces="sketch",
     returns={
         "loops": Metric("count", "traced loops kept (outer and holes)", priority=0),
@@ -34,6 +34,7 @@ MinArea = Annotated[float, Unit("mm2"), Range(ge=0)]
     keywords=("trace", "raster", "bitmap", "png", "drawing", "scan", "vectorize", "logo"),
     validated_by=(
         "tests/ops/sketch/test_from_image.py::test_black_rect",
+        "tests/ops/sketch/test_from_image.py::test_pixel_calibration_units",
         "tests/ops/sketch/test_from_image.py::test_invert_frame",
         "tests/ops/sketch/test_from_image.py::test_min_area",
         "tests/ops/sketch/test_from_image.py::test_envelope_is_json",
@@ -54,7 +55,7 @@ def from_image(
 
     Args:
         path: image file (PNG, JPEG, BMP, TIFF; alpha over white).
-        mm_per_px: size of one pixel in mm.
+        mm_per_px: size of one pixel in mm. A number or a scale such as "0.025 cm/px".
         threshold: grey level (0 black .. 1 white) separating ink from paper.
         invert: trace light shapes instead of dark ones.
         simplify_mm: simplification tolerance (0 keeps every traced vertex).

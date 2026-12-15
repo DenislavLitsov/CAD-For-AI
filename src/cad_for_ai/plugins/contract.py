@@ -233,6 +233,7 @@ COUNTED_WORDS = frozenset(
         "poses",
         "copies",
         "evaluations",
+        "zones",
     }
 )
 _UNIT_WORDS = re.compile(
@@ -630,7 +631,8 @@ def check_spec(spec: OpSpec, *, plugin: str | None = None, root: Path | None = N
             words = key.split("_")
             hit = sorted(set(words) & DIMENSIONAL_WORDS)
             counted = unit == "count" and words[-1] in COUNTED_WORDS
-            if hit and unit in ("count", "factor") and not counted:
+            explicit_factor = unit == "factor" and words[-1] in ("factor", "factors")
+            if hit and unit in ("count", "factor") and not (counted or explicit_factor):
                 add("unit_suffix", f"metric {key!r} looks dimensional ({hit[0]}) but has no unit suffix", "warn")
     if not planned and not spec.examples:
         if spec.origin.startswith("composite:"):  # the composite-1 format has no examples (section 7.5)

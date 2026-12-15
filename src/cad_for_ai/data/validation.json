@@ -7714,10 +7714,10 @@
         "out": "from_image1@v1"
       },
       "ok": true,
-      "op": "sketch.from_image@1.0.0",
+      "op": "sketch.from_image@1.1.0",
       "summary": "1 loop(s), 0 hole(s), area 4999.88 mm2, 100 x 50 mm"
     },
-    "example_key": "15caf7b1245adceabbdd1a6c9aac572eca5f705ae9a743dfbe44020e931c5b4c",
+    "example_key": "c5a71f4fc7e32c3b5494fc054d92500d731d5240bdb171277f3d3898a4dfe36f",
     "setup": "Use a 220 by 120 pixel white drawing.png with a black 200 by 100 pixel rectangle centered in it."
   },
   "sketch.from_section": {
