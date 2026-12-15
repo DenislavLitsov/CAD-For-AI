@@ -44,8 +44,13 @@ uv run --no-sync cadforai view .
 ```
 
 To start without a CAD file, replace the last command with `uv run --no-sync cadforai view --sample`.
-This creates a new project with a hinged gearbox, two coupled gears and two plate revisions.
-Try playing the input joint, compare the plate revisions, then ask an agent to measure a selected face.
+This creates a new project with a five-part gearbox and two plate revisions. Play **hinge** to
+see the lid turn on a captive pin. Play **input** to drive the two coupled gears. Select a face
+in **Browse faces**, then ask an agent to measure it. The model updates as the agent saves revisions.
+
+Use `cadforai view --home` for the local project picker. It can preview an STL, STEP, 3MF, OBJ or
+self-contained glTF file before creating a project. The [desktop setup guide](viewer/desktop/SETUP.md)
+also covers offline installation, version checks, recovery and rollback.
 
 Open a saved model and click a face. An agent in the same project can read the exact feature name,
 version, coordinates and joint pose with `viewer.selection`. Pin a question in the viewer and use

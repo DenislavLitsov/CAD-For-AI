@@ -15,9 +15,19 @@
   The viewer measures faces and sections on source geometry, compares revisions and replays assembly poses.
 - Added browser project creation and switching, local recent projects with thumbnails, theme and shortcut
   preferences, and viewport PNG export. Switching invalidates old tabs and unused links on the same service.
+- Added a standalone project picker, filtered folder browsing, preview-to-project copying and unsaved note
+  protection. The five-part gearbox has three drilled knuckles and a captive pin. Dense assembly checks now
+  narrow the distance search and reuse stationary geometry.
+- Added face search, selection filters, isolated parts, assembly position fields, section caps, click-to-focus,
+  model references, measurement labels, workspace activity and projected notes and findings.
+- Added signed inspection finding picks, pose-aware dimensions and WebGL recovery. Live revisions
+  retain compatible viewing settings. The viewer bounds upload and display storage, cancels
+  abandoned read requests and protects damaged project records during folder changes.
+- Added a Windows installer target, an offline kit builder, verified engine activation, native recent projects
+  and recovery after a failed renderer or engine process.
 - Added `viewer.selection` and `viewer.notes` for signed local handoffs, including a version and pose.
-- Added project following for local AI clients, per-request execution restrictions and `cadforai connect`
-  to generate settings without changing client applications.
+- Added project following for local AI clients, per-request execution restrictions and `cadforai connect`.
+  Settings previews are read-only. Supported clients also offer reviewed changes, backups and recovery.
 - Added searchable public documentation, a complete AI reference, reproducible CLI benchmarks,
   22 executable recipes and regression checks for the viewer's compact and desktop layouts.
 
