@@ -5,6 +5,7 @@ import { buildTree } from "../src/viewport/triangleTree.ts";
 import { hitMesh } from "../src/viewport/picking.ts";
 import { detailPick, locateFace, type Piece } from "../src/viewport/features.ts";
 import { SectionCaps } from "../src/viewport/sections.ts";
+import { SectionBox, kept, raySpan } from "../src/viewport/clipping.ts";
 import { displayPoint, pinLayout, spreadParts } from "../src/viewport/layout.ts";
 import { DetailHighlights } from "../src/viewport/highlights.ts";
 import { References } from "../src/viewport/references.ts";
@@ -98,6 +99,41 @@ test("accelerated local-space hits preserve input triangle IDs without sorting t
   }
   assert.equal(hits, 32);
   assert.equal(hitMesh(mesh, new T.Ray(origin, new V(1, 0, 0)), undefined, true, tree), undefined);
+});
+
+test("six planes bound a volume even when no original outside face remains", () => {
+  const mesh = new T.Mesh(new T.BoxGeometry(20, 10, 8));
+  mesh.position.set(400, 0, 4);
+  mesh.updateMatrixWorld();
+  const trim = new SectionBox();
+  const bounds = new T.Box3(new V(390, -5, 0), new V(410, 5, 8));
+  trim.update(bounds, [0.1, 0.2, 0.3, 0.9, 0.8, 0.7]);
+  assert.ok(kept(trim.planes, new V(400, 2, 4)));
+  assert.ok(!kept(trim.planes, new V(400, 4, 4)));
+  for (const tree of [undefined, index(mesh.geometry)]) {
+    for (const axis of [0, 1, 2])
+      for (const sign of [-1, 1]) {
+        const direction = new V().setComponent(axis, sign);
+        const origin = mesh.position.clone().addScaledVector(direction, -50);
+        const ray = new T.Ray(origin, direction);
+        const clip = hitMesh(mesh, ray, trim.planes, true, tree)!;
+        assert.equal(clip.index, -1);
+        assert.ok(
+          Math.abs(
+            clip.point.getComponent(axis) - (sign > 0 ? trim.bounds.min : trim.bounds.max).getComponent(axis),
+          ) < 1e-8,
+        );
+        assert.equal(clip.normal.dot(direction), -1);
+        assert.equal(hitMesh(mesh, ray, trim.planes, false, tree), undefined);
+      }
+    const miss = new T.Ray(new V(409, 0, 30), new V(0, 0, -1));
+    assert.equal(hitMesh(mesh, miss, trim.planes, true, tree), undefined);
+    assert.equal(raySpan(trim.planes, miss), undefined);
+  }
+  trim.update(bounds, [0, 0, 0, 1, 1, 1]);
+  const uncut = hitMesh(mesh, new T.Ray(new V(400, 0, 30), new V(0, 0, -1)), trim.planes, true)!;
+  assert.ok(uncut.index >= 0);
+  assert.equal(uncut.point.z, 8);
 });
 
 test("a cap is a clipped point. Open surfaces still return the actual far face", () => {

@@ -412,6 +412,7 @@ only for that window.
 | Selection filter | In **Details**, choose Smart, Faces, Edges, Vertices or Parts. Availability depends on the loaded geometry. Alt-click can select an assembly part. |
 | Measure | Press **M** and click two surface points. The distance is in mm on the displayed mesh. Use `measure.distance` on the original model for design decisions. |
 | Section | Press **S**, choose X, Y or Z, adjust the position, then **Flip** to see the other half. Caps show cut material. A point on a cap is a display location and has no original CAD face. |
+| Section box | Press **S** and choose **Box**, or search for **Section box** in the command palette. **Adjust limits** opens six sliders and coordinate fields in Details. Enter millimetres and press Enter. **Reset box** returns to the central 70% of each axis. **Full size** restores the outer faces. |
 | Visibility | **X** toggles X-ray, **E** edges and **G** the grid. A reduced mesh may omit precise face information. |
 | Motion | Enter a joint position under **Details**, press Enter, or use the slider. Min and Max jump to the ends. Arrow keys move by one unit and Shift multiplies the step by ten. Play, pause or reset. Driven values follow the displayed ratio. |
 | Parts | Click a part to toggle it or choose **Only** to isolate it. **Show all parts** restores the assembly. Explode separates instances for inspection without saving a new pose. |
@@ -494,7 +495,10 @@ are opt-in. The viewer's analysis runs in temporary storage and does not change 
 
 On a saved project model, choose the bookmark beneath the view cube or press **V**.
 This pauses motion and captures the model revision, camera, projection, zoom, joint values,
-hidden components, explode fraction, grid, edges, X-ray and section settings. Enter a name
+hidden components, explode fraction, grid, edges, X-ray and section settings. Box limits are
+saved as fractions of the posed model bounds. A pick on a hatched cap reports a point at
+the cut, even if the whole box lies inside the solid. Clipping changes the display only.
+Model measurements, saved geometry, exports and slicing still use the full source. Enter a name
 and choose **Save view**. This creates a signed bookmark without changing the model.
 The project stores up to 100 views. It does not store a screenshot, a live selection,
 reference overlays, an open dialog or an unsaved note in a view.

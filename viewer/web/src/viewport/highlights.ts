@@ -1,4 +1,5 @@
 import * as T from "three";
+import { planes, type Clip } from "./clipping.ts";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
@@ -74,14 +75,14 @@ export class DetailHighlights {
     }
     for (const key of this.active.keys()) if (!keep.has(key)) this.remove(key);
   }
-  update(plane?: T.Plane) {
+  update(plane?: Clip) {
     for (const { source, shape } of this.active.values()) {
       shape.visible = true;
       for (let o: T.Object3D | null = source; o; o = o.parent) if (!o.visible) shape.visible = false;
       shape.matrix.copy(source.matrixWorld);
       shape.matrixWorldNeedsUpdate = true;
-      if (!!shape.material.clippingPlanes?.length !== !!plane) {
-        shape.material.clippingPlanes = plane ? [plane] : [];
+      if ((shape.material.clippingPlanes?.length ?? 0) !== planes(plane).length) {
+        shape.material.clippingPlanes = planes(plane);
         shape.material.needsUpdate = true;
       }
     }

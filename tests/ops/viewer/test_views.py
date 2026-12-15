@@ -153,3 +153,13 @@ def test_view_revision_and_trash(ws, capture):
     assert views.read(ws)["views"][0]["available"] is False
     assert call("viewer.views", view_id=item["id"]).error.code == "E_REF_STALE"
     assert focus.current(ws) is None
+
+
+def test_six_clipping_planes_are_ordered_and_pinned(ws, capture):
+    flags = capture["flags"]
+    for bad in ([0, 0, 0, 1, 1], [0.2, 0, 0, 0.2, 1, 1], [0, 0, 0, 1, 1, 1.1], [0, False, 0, 1, 1, 1]):
+        with pytest.raises(CadError, match="E_PARAM_TYPE"):
+            views.change(ws, "save", {**capture, "flags": {**flags, "box": bad}}, base_rev=0)
+    box = [0.1, 0.2, 0.3, 0.9, 0.8, 0.7]
+    saved = views.change(ws, "save", {**capture, "flags": {**flags, "box": box}}, base_rev=0)
+    assert saved["views"][0]["flags"]["box"] == box

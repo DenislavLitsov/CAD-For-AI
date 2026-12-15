@@ -1,4 +1,5 @@
 import * as T from "three";
+import { planes, type Clip } from "./clipping.ts";
 import type { Vec } from "../api/client.ts";
 import { dispose } from "./references.ts";
 
@@ -56,7 +57,7 @@ export class SurfaceMap {
   private material?: T.PointsMaterial | T.MeshBasicMaterial;
   private geometry?: T.BufferGeometry;
   private active?: Mapped;
-  private clip?: T.Plane;
+  private clip?: Clip;
   clear() {
     this.active = undefined;
     this.material = undefined;
@@ -78,11 +79,11 @@ export class SurfaceMap {
     this.geometry.setDrawRange(start, count);
     this.section(this.clip);
   }
-  section(plane?: T.Plane) {
+  section(plane?: Clip) {
     this.clip = plane;
     if (!this.material) return;
-    const changed = !!this.material.clippingPlanes?.length !== !!plane;
-    this.material.clippingPlanes = plane ? [plane] : [];
+    const changed = (this.material.clippingPlanes?.length ?? 0) !== planes(plane).length;
+    this.material.clippingPlanes = planes(plane);
     if (changed) this.material.needsUpdate = true;
   }
   private walls(report: WallMap) {

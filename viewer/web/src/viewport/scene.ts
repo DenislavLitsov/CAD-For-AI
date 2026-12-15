@@ -29,7 +29,8 @@ import {
   type Piece,
   type PickFilter,
 } from "./features.ts";
-import { SectionCaps } from "./sections.ts";
+import { SectionSet } from "./sections.ts";
+import { planes, type Extents, type Clip } from "./clipping.ts";
 import { DetailHighlights } from "./highlights.ts";
 import { Ground } from "./ground.ts";
 import { References, dispose } from "./references.ts";
@@ -53,6 +54,7 @@ const colorList = [
 ];
 
 export type Flags = {
+  box?: Extents;
   edges: boolean;
   grid: boolean;
   xray: boolean;
@@ -95,7 +97,10 @@ export class Stage {
   pickRay = new T.Raycaster();
   pickFilter: PickFilter = "face";
   private picking = new Picking(() => new PickingWorker());
-  private caps = new SectionCaps(this.axisPlane);
+  private caps = new SectionSet(this.axisPlane);
+  private get clip(): Clip {
+    return this.flags.section ? (this.flags.box ? this.caps.box.planes : this.axisPlane) : undefined;
+  }
   private highlights = new DetailHighlights();
   private labels: Labels;
   private parts = new Map<string, Piece>();
@@ -340,7 +345,7 @@ export class Stage {
         this.camera,
         this.focus.visible,
         (pin) => displayPoint(this.parts, this.exploded, pin.at_mm, pin.ref),
-        this.flags.section ? this.axisPlane : undefined,
+        this.clip,
       );
       this.drawCube();
       this.dirty = false;
@@ -529,8 +534,8 @@ export class Stage {
     spreadParts(this.pieces, explode, posed ? this.placements : undefined);
     this.focus.updateMatrixWorld(true);
     this.ground.changed();
-    this.caps.update(this.flags.section && !this.flags.xray);
-    this.highlights.update(this.flags.section ? this.axisPlane : undefined);
+    this.caps.update(this.flags.section && !this.flags.xray, !!this.flags.box);
+    this.highlights.update(this.clip);
     if (this.marked.points.length) this.mark(this.marked.points, this.marked.refs);
     this.invalidate();
     return this.posedBounds();
@@ -542,21 +547,23 @@ export class Stage {
         axis = new V();
       axis[flags.axis] = flags.flip ? 1 : -1;
       this.axisPlane.setFromNormalAndCoplanarPoint(axis, point);
+      if (flags.box) this.caps.box.update(this.bounds, flags.box);
     }
   }
   style(flags: Flags) {
     this.flags = flags;
-    this.analysis.section(flags.section ? this.axisPlane : undefined);
+    this.analysis.section(this.clip);
     this.ground.mesh.visible = flags.grid && !!this.pieces.length;
     this.sectionPlane();
+    const active = planes(this.clip);
     for (const piece of this.pieces)
       piece.object.traverse((o) => {
         if (o instanceof T.Mesh || o instanceof T.LineSegments || o instanceof T.Points) {
           for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
             const changed =
-              !!m.clippingPlanes?.length !== flags.section ||
+              (m.clippingPlanes?.length ?? 0) !== active.length ||
               (o instanceof T.Mesh && m.transparent !== flags.xray);
-            m.clippingPlanes = flags.section ? [this.axisPlane] : [];
+            m.clippingPlanes = active;
             if (o instanceof T.Mesh) {
               m.transparent = flags.xray;
               m.opacity = flags.xray ? 0.32 : 1;
@@ -570,14 +577,15 @@ export class Stage {
     this.ghost.traverse((o) => {
       if (o instanceof T.Mesh || o instanceof T.LineSegments) {
         for (const material of Array.isArray(o.material) ? o.material : [o.material]) {
-          material.clippingPlanes = flags.section ? [this.axisPlane] : [];
+          material.clippingPlanes = active;
           material.needsUpdate = true;
         }
       }
     });
-    this.caps.update(flags.section && !flags.xray);
-    this.references.clip(flags.section ? this.axisPlane : undefined);
-    this.highlights.update(flags.section ? this.axisPlane : undefined);
+    this.caps.update(flags.section && !flags.xray, !!flags.box);
+    this.references.clip(this.clip);
+    this.highlights.update(this.clip);
+    this.clipMarkers();
     this.invalidate();
   }
   clearComparison() {
@@ -591,7 +599,7 @@ export class Stage {
     this.analysis.group.visible = true;
     this.sectionLoops.visible = true;
     this.ghost.visible = true;
-    this.caps.update(this.flags.section && !this.flags.xray);
+    this.caps.update(this.flags.section && !this.flags.xray, !!this.flags.box);
     this.recolor();
   }
   highlightChanges(added: string[] = [], changed: string[] = []) {
@@ -689,8 +697,8 @@ export class Stage {
     this.marker.visible = this.focus.visible;
     this.analysis.group.visible = this.focus.visible;
     this.ghost.visible = mode !== "after";
-    this.caps.update(this.flags.section && !this.flags.xray);
-    this.highlights.update(this.flags.section ? this.axisPlane : undefined);
+    this.caps.update(this.flags.section && !this.flags.xray, !!this.flags.box);
+    this.highlights.update(this.clip);
     this.ghost.traverse((o) => {
       if (o instanceof T.Mesh) o.material.opacity = mode === "before" ? 0.85 : 0.23;
     });
@@ -725,7 +733,7 @@ export class Stage {
       side: T.DoubleSide,
       transparent: true,
       depthWrite: false,
-      clippingPlanes: this.flags.section ? [this.axisPlane] : [],
+      clippingPlanes: planes(this.clip),
     });
     mesh.material = [Array.isArray(mesh.material) ? mesh.material[0] : mesh.material, highlight];
     this.comparisonHighlight = mesh;
@@ -734,7 +742,7 @@ export class Stage {
   }
   private recolor() {
     this.highlights.select(this.selected, this.hovered);
-    this.highlights.update(this.flags.section ? this.axisPlane : undefined);
+    this.highlights.update(this.clip);
     for (const p of this.pieces) {
       if (!p.mesh) continue;
       const g = p.mesh.geometry;
@@ -786,7 +794,7 @@ export class Stage {
     );
     this.camera.updateMatrixWorld();
     this.pickRay.setFromCamera(screen, this.camera);
-    const clip = this.flags.section ? this.axisPlane : undefined;
+    const clip = this.clip;
     let best: { piece: Piece; surface: SurfaceHit } | undefined;
     for (const piece of this.pieces) {
       if (!piece.object.visible || !piece.mesh) continue;
@@ -824,7 +832,7 @@ export class Stage {
         screen,
         rect.width,
         rect.height,
-        this.flags.section ? this.axisPlane : undefined,
+        this.clip,
         this.flags.xray ? Infinity : (best?.surface.distance ?? Infinity),
         this.exploded,
       );
@@ -926,6 +934,16 @@ export class Stage {
     this.labels.setPins(rows);
     this.invalidate();
   }
+  private clipMarkers() {
+    const active = planes(this.clip);
+    this.marker.traverse((node) => {
+      if (node instanceof T.Mesh || node instanceof T.Line) {
+        const material = node.material;
+        if ((material.clippingPlanes?.length ?? 0) !== active.length) material.needsUpdate = true;
+        material.clippingPlanes = active;
+      }
+    });
+  }
   mark(points: Vec[], refs: string[] = []) {
     this.marked = { points, refs };
     const displayed = points.flatMap((point, i) => {
@@ -953,6 +971,7 @@ export class Stage {
       line.renderOrder = 9;
       this.marker.add(line);
     }
+    this.clipMarkers();
     this.invalidate();
   }
   cameraState() {

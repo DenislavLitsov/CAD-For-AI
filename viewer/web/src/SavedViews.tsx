@@ -23,7 +23,7 @@ function details(row: Capture) {
   return [
     row.camera.ortho ? "Orthographic" : "Perspective",
     ...Object.entries(row.pose).map(([k, v]) => k + " " + Number(v.toFixed(3))),
-    ...(row.flags.section ? ["Section " + row.flags.axis.toUpperCase()] : []),
+    ...(row.flags.section ? [row.flags.box ? "Section box" : "Section " + row.flags.axis.toUpperCase()] : []),
     ...(row.hidden.length ? [row.hidden.length + " hidden"] : []),
     ...(row.explode ? ["Exploded " + Math.round(row.explode * 100) + "%"] : []),
   ].join(" · ");

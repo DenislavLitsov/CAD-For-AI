@@ -1,4 +1,5 @@
 import * as T from "three";
+import { kept, type Clip } from "./clipping.ts";
 import type { Face, Selection, Vec } from "../api/client.ts";
 import { triangleAt } from "./motion.ts";
 
@@ -71,7 +72,7 @@ export function detailPick(
   screen: T.Vector2,
   width: number,
   height: number,
-  clip: T.Plane | undefined,
+  clip: Clip,
   occluder: number,
   explode: number,
 ): Selection | undefined {
@@ -81,7 +82,7 @@ export function detailPick(
   let best = Infinity,
     winner: Selection | undefined;
   const consider = (p: Piece, kind: string, ref: string, point: T.Vector3, radius: number) => {
-    if (clip && clip.distanceToPoint(point) < 0) return;
+    if (!kept(clip, point)) return;
     const distance = caster.ray.origin.distanceTo(point);
     if (distance > occluder + scale * radius * (ortho ? 1 : distance)) return;
     projected.copy(point).project(camera);

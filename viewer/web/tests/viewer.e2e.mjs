@@ -734,6 +734,109 @@ test(
   },
 );
 
+test(
+  "section box cuts all six sides, picks caps and replays its saved bounds",
+  { timeout: 120000 },
+  async (t) => {
+    const { page, button, save, run, canvas, text, errors, external } = await openViewer(t);
+    await text("Watching");
+    save(8);
+    await text("8 mm");
+    await button("Orthographic projection").click();
+    await button("Section (S)").click();
+    const axis = page.getByLabel("Section axis");
+    await axis.selectOption("box");
+    await page.getByText("Section box", { exact: true }).waitFor();
+    const corner = async (name, value) => {
+      const input = page.getByLabel(name + " in mm", { exact: true });
+      await input.fill(String(value));
+      await input.press("Enter");
+      assert.equal(Number(await input.inputValue()), value);
+    };
+    await corner("X minimum", -7);
+    await corner("X maximum", 7);
+    await corner("Y minimum", -6);
+    await corner("Y maximum", 6);
+    await corner("Z minimum", -3);
+    await corner("Z maximum", 3);
+    const shot = async (label) => {
+      if (process.env.CADFORAI_SCREENSHOTS)
+        await page.screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, "box-" + label + ".png") });
+    };
+    await shot("3d");
+    for (const [key, dimension, expected] of [
+      ["7", 2, 3],
+      ["1", 1, -6],
+      ["3", 0, 7],
+    ]) {
+      await canvas.press(key);
+      await page.mouse.move(3, 3);
+      await page.evaluate(
+        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+      );
+      const img = PNG.sync.read(await canvas.screenshot());
+      const x = Math.floor(img.width / 2),
+        y = Math.floor(img.height / 2);
+      let orange = 0;
+      for (let i = y - 16; i <= y + 16; i++)
+        for (let j = x - 16; j <= x + 16; j++) {
+          const p = 4 * (i * img.width + j);
+          if (img.data[p] > 165 && img.data[p] - img.data[p + 2] > 55) orange++;
+        }
+      assert.ok(orange > 600, "no cut surface at " + key + " (" + orange + ")");
+      const published = page.waitForResponse(
+        (r) => r.url().endsWith("/api/v1/selection") && r.request().method() === "PUT",
+      );
+      await canvas.click();
+      const pick = (await (await published).json()).items[0];
+      assert.equal(pick.kind, "point");
+      assert.ok(Math.abs(pick.at_mm[dimension] - expected) < 0.01, JSON.stringify(pick));
+    }
+    await button("Saved views").click();
+    await page.getByLabel("View name").fill("Internal cut");
+    await button("Save view").click();
+    await text("Internal cut");
+    await button("Close saved views").click();
+    await button("Full size").click();
+    assert.equal(Number(await page.getByLabel("X minimum in mm").inputValue()), -11);
+    await button("Close section").click();
+    await button("Saved views").click();
+    await button("Open view").click();
+    await page.getByLabel("Z maximum in mm").waitFor();
+    assert.equal(Number(await page.getByLabel("Z maximum in mm").inputValue()), 3);
+    for (const [width, height] of [
+      [320, 480],
+      [320, 540],
+      [390, 780],
+      [660, 375],
+      [660, 780],
+      [1280, 780],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await button("Adjust limits").click();
+      assert.ok(await page.locator(".box-limits").evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+      const obstructed = await page
+        .locator(".orientation .tool, .cut button, .cut select, .toolbar button, .stage > canvas")
+        .evaluateAll((controls) =>
+          controls
+            .filter((el) => {
+              const r = el.getBoundingClientRect();
+              return !el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+            })
+            .map((el) => el.getAttribute("aria-label") || el.textContent),
+        );
+      await shot(width + "-" + height);
+      assert.deepEqual(obstructed, [], width + " × " + height);
+    }
+    await axis.selectOption("x");
+    await page.getByLabel("Section position").waitFor();
+    await button("Close section").click();
+    assert.equal(run("measure.summary", "model=foot@v1").data.volume_mm3, 3168);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+  },
+);
+
 test("export STL and 3MF, slice locally and restore a deleted model", { timeout: 180000 }, async (t) => {
   const { root, page, button, text, save, errors, external } = await openViewer(t);
   const shot = async (label) => {

@@ -1,4 +1,5 @@
-import { Vector3, type Camera, type Plane } from "three";
+import { Vector3, type Camera } from "three";
+import { kept, type Clip } from "./clipping.ts";
 import type { Vec } from "../api/client.ts";
 import { pinLayout, type Pin } from "./layout.ts";
 import "./overlays.css";
@@ -95,11 +96,10 @@ export class Labels {
     if (points.length !== 2 || display.length !== 2) return;
     const p = new Vector3(...points[0]),
       q = new Vector3(...points[1]);
-    this.measurement.textContent =
-      p.distanceTo(q).toLocaleString("en-US", { maximumFractionDigits: 4 }) + " mm";
+    this.measurement.textContent = p.distanceTo(q).toLocaleString("en-US", { maximumFractionDigits: 4 }) + " mm";
     this.anchor = p.fromArray(display[0]).lerp(q.fromArray(display[1]), 0.5);
   }
-  update(camera: Camera, visible: boolean, position: (pin: Pin) => Vector3 | undefined, clip?: Plane) {
+  update(camera: Camera, visible: boolean, position: (pin: Pin) => Vector3 | undefined, clip?: Clip) {
     if (!this.anchor && !this.pins.size) return;
     const w = this.wrap.clientWidth,
       h = this.wrap.clientHeight;
@@ -108,15 +108,14 @@ export class Labels {
       const layout = pinLayout(w, h);
       for (const { pin, stem, button } of this.pins.values()) {
         const at = position(pin);
-        if (!at || (clip && clip.distanceToPoint(at) < -1e-6)) {
+        if (!at || !kept(clip, at)) {
           stem.hidden = true;
           continue;
         }
         at.project(camera);
         const x = ((at.x + 1) * w) / 2,
           y = ((1 - at.y) * h) / 2;
-        const slots =
-          Math.max(Math.abs(at.x), Math.abs(at.y), Math.abs(at.z)) <= 1 ? layout(x, y) : undefined;
+        const slots = Math.max(Math.abs(at.x), Math.abs(at.y), Math.abs(at.z)) <= 1 ? layout(x, y) : undefined;
         stem.hidden = !slots;
         if (!slots) continue;
         const dx = slots[0] - x,
@@ -129,7 +128,8 @@ export class Labels {
     }
     if (!this.anchor) return;
     const pos = this.anchor.clone().project(camera);
-    this.measurement.hidden = !visible || Math.abs(pos.z) > 1 || Math.abs(pos.x) > 1 || Math.abs(pos.y) > 1;
+    this.measurement.hidden =
+      !visible || !kept(clip, this.anchor) || Math.abs(pos.z) > 1 || Math.abs(pos.x) > 1 || Math.abs(pos.y) > 1;
     if (this.measurement.hidden) return;
     const radius = this.measurement.offsetWidth / 2 + 6;
     this.measurement.style.left = Math.max(radius, Math.min(w - radius, ((pos.x + 1) * w) / 2)) + "px";

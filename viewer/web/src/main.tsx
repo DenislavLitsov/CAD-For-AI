@@ -63,6 +63,7 @@ import {
 import { Stage, defaults, type Pin } from "./viewport/scene";
 import { Comparison } from "./Comparison";
 import { SurfaceChecks } from "./SurfaceChecks";
+import { BoxLimits, initialBox } from "./SectionBox";
 import type { Mapped } from "./viewport/surfaceMap";
 import { LiveChanges, SideBySide, type Pair, type Revisions } from "./SideBySide";
 import { FaceAnalysis, SectionAnalysis } from "./Inspection";
@@ -169,6 +170,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
   const [points, setPoints] = useState<Vec[]>([]);
   const [measuredFaces, setMeasuredFaces] = useState<string[]>([]);
   const [sectionStats, setSectionStats] = useState(false);
+  const [boxRequest, setBoxRequest] = useState(0);
   const [draft, setDraft] = useState("");
   const [pose, setPose] = useState<Pose>({});
   const [play, setPlay] = useState<string>();
@@ -761,9 +763,23 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
     }
   });
   const toggle = (k: "edges" | "grid" | "section" | "xray") => {
-    if (k === "section") setSectionStats(false);
+    if (k === "section") {
+      setSectionStats(false);
+      setFlags((f) => ({ ...f, section: !f.section, box: undefined }));
+      return;
+    }
     setFlags((f) => ({ ...f, [k]: !f[k] }));
   };
+  function editBox() {
+    setFocusMode(false);
+    setPlay(undefined);
+    setSectionStats(false);
+    setRight(true);
+    setTab("Details");
+    if (innerWidth <= 830) setLeft(false);
+    setFlags((f) => ({ ...f, section: true, box: f.box ?? initialBox }));
+    setBoxRequest((n) => n + 1);
+  }
   const project = () => setOrtho(stage.current?.projection() ?? false);
   function openViews() {
     if (!index || busy || !current || !v || !stage.current || activeVersion?.hash !== index.hash) return;
@@ -1232,6 +1248,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
         add("Wall thickness map", () => showMap("thickness"), "Inspect", undefined, "thin walls samples");
         add("Layer overhang map", () => showMap("overhang"), "Inspect", undefined, "FDM printability supports");
       }
+      add("Section box", editBox, "Inspect", undefined, "clip six planes cut limits");
       if (selection) add("Fit selection", fitSelection, "View", ".", "centre focus zoom selected face part");
       add("Fit model", () => stage.current?.view("fit"), "View", "F", "centre frame zoom all");
       add("Home view", () => stage.current?.view("iso"), "View", "0", "isometric");
@@ -1943,43 +1960,51 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
                 <div className="cut float">
                   <select
                     aria-label="Section axis"
-                    value={flags.axis}
-                    onChange={(e) =>
-                      setFlags({
-                        ...flags,
-                        axis: e.target.value as "x" | "y" | "z",
-                      })
-                    }
+                    value={flags.box ? "box" : flags.axis}
+                    onChange={(e) => {
+                      if (e.target.value === "box") editBox();
+                      else setFlags({ ...flags, box: undefined, axis: e.target.value as "x" | "y" | "z" });
+                    }}
                   >
                     <option value="x">X</option>
                     <option value="y">Y</option>
                     <option value="z">Z</option>
+                    <option value="box">Box</option>
                   </select>
-                  <input
-                    type="range"
-                    aria-label="Section position"
-                    min="0"
-                    max="1"
-                    step=".005"
-                    value={flags.level}
-                    onChange={(e) => setFlags({ ...flags, level: +e.target.value })}
-                  />
-                  <button onClick={() => setFlags({ ...flags, flip: !flags.flip })}>Flip</button>
-                  {index && ["mesh", "brep", "asm"].includes(index.kind) && (
-                    <button
-                      aria-pressed={sectionStats}
-                      className={sectionStats ? "active" : ""}
-                      onClick={() => {
-                        setSectionStats(!sectionStats);
-                        setRight(true);
-                        setTab("Details");
-                        setPlay(undefined);
-                        setExplode(0);
-                        inspector.current?.scrollTo(0, 0);
-                      }}
-                    >
-                      Analyze
-                    </button>
+                  {flags.box ? (
+                    <>
+                      <button onClick={editBox}>Adjust limits</button>
+                      <button onClick={() => setFlags({ ...flags, box: initialBox })}>Reset box</button>
+                    </>
+                  ) : (
+                    <>
+                      <input
+                        type="range"
+                        aria-label="Section position"
+                        min="0"
+                        max="1"
+                        step=".005"
+                        value={flags.level}
+                        onChange={(e) => setFlags({ ...flags, level: +e.target.value })}
+                      />
+                      <button onClick={() => setFlags({ ...flags, flip: !flags.flip })}>Flip</button>
+                      {index && ["mesh", "brep", "asm"].includes(index.kind) && (
+                        <button
+                          aria-pressed={sectionStats}
+                          className={sectionStats ? "active" : ""}
+                          onClick={() => {
+                            setSectionStats(!sectionStats);
+                            setRight(true);
+                            setTab("Details");
+                            setPlay(undefined);
+                            setExplode(0);
+                            inspector.current?.scrollTo(0, 0);
+                          }}
+                        >
+                          Analyze
+                        </button>
+                      )}
+                    </>
                   )}
                   <Button name="Close section" icon={<X />} click={() => toggle("section")} />
                 </div>
@@ -2128,7 +2153,15 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
                     }}
                   />
                 )}
-                {flags.section && sectionStats && stage.current && inspected && (
+                {flags.section && flags.box && (
+                  <BoxLimits
+                    request={boxRequest}
+                    bounds={dimensions?.bounds ?? index.bbox_mm}
+                    value={flags.box}
+                    update={(box) => setFlags({ ...flags, box })}
+                  />
+                )}
+                {flags.section && !flags.box && sectionStats && stage.current && inspected && (
                   <SectionAnalysis
                     stage={stage.current}
                     source={inspected}

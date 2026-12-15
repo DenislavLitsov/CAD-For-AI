@@ -1,0 +1,67 @@
+.box-limits {
+  margin: 8px 0;
+  padding: 11px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 10px;
+  font-size: 12px;
+  scroll-margin-top: 55px;
+}
+.box-limits > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.box-limits > div > svg {
+  width: 17px;
+  color: var(--accent-text);
+}
+.inspector .box-limits h3 {
+  margin: 0;
+  color: var(--text);
+  letter-spacing: 0;
+  font-size: 13px;
+  text-transform: none;
+}
+.box-limits button {
+  margin-left: auto;
+  color: var(--accent-text);
+  padding: 4px;
+}
+.box-limits fieldset {
+  margin: 12px 0 0;
+  padding: 0 0 5px;
+  border: none;
+  min-width: 0;
+}
+.box-limits legend {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 0;
+}
+.box-limits fieldset div {
+  display: grid;
+  grid-template-columns: 26px minmax(40px, 1fr) minmax(75px, 32%);
+  gap: 7px;
+  align-items: center;
+  margin-top: 6px;
+}
+.box-limits input {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+.box-limits input[type="number"] {
+  font: 12px var(--font-mono);
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface-2);
+}
+.box-limits input[aria-invalid="true"] {
+  border-color: var(--fail-text);
+}
+.box-limits small {
+  color: var(--text-2);
+  font-size: 12px;
+}

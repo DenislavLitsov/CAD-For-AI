@@ -137,13 +137,23 @@ def _validated(ws: Workspace, values: dict[str, Any]) -> dict:
     flags = values["flags"]
     if (
         not isinstance(flags, dict)
-        or set(flags) != _BOOL | {"level", "axis"}
+        or set(flags) - {"box"} != _BOOL | {"level", "axis"}
         or not all(type(flags[k]) is bool for k in _BOOL)
         or flags["axis"] not in ("x", "y", "z")
         or not store._number(flags["level"])
         or not 0 <= flags["level"] <= 1
     ):
         raise store._bad("flags", "Use display switches, a section axis and position from zero to one.")
+    if "box" in flags:
+        box = flags["box"]
+        if (
+            not flags["section"]
+            or not isinstance(box, list)
+            or len(box) != 6
+            or not all(store._number(v) and 0 <= v <= 1 for v in box)
+            or any(box[i] >= box[3 + i] for i in range(3))
+        ):
+            raise store._bad("box", "Supply six ordered fractional section limits.")
     explode = values["explode"]
     if not store._number(explode) or not 0 <= explode <= 1:
         raise store._bad("explode", "Use the explosion fraction between zero and one.")

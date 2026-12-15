@@ -1,4 +1,5 @@
 import * as T from "three";
+import { planes, type Clip } from "./clipping.ts";
 import type { Vec } from "../api/client.ts";
 
 type View = { group?: T.Group; visible: boolean; pending?: symbol };
@@ -21,7 +22,7 @@ export function dispose(root: T.Object3D) {
 export class References {
   readonly group = new T.Group();
   private views = new Map<string, View>();
-  private plane?: T.Plane;
+  private plane?: Clip;
 
   async load(id: string, origin: Vec, parse: () => Promise<T.Group>, signal?: AbortSignal) {
     if (signal?.aborted) return false;
@@ -45,7 +46,7 @@ export class References {
       group.visible = view.visible;
       group.position.fromArray(origin);
       group.add(...root.children.slice());
-      const base = { transparent: true, depthWrite: false, clippingPlanes: this.plane ? [this.plane] : [] };
+      const base = { transparent: true, depthWrite: false, clippingPlanes: planes(this.plane) };
       const originals = new Set<T.Material>();
       group.traverse((o) => {
         if (!(o instanceof T.Mesh || o instanceof T.Line || o instanceof T.Points)) return;
@@ -84,12 +85,12 @@ export class References {
     }
   }
 
-  clip(plane?: T.Plane) {
+  clip(plane?: Clip) {
     if (this.plane === plane) return;
     this.plane = plane;
     this.group.traverse((o) => {
       if (o instanceof T.Mesh || o instanceof T.Line || o instanceof T.Points) {
-        o.material.clippingPlanes = plane ? [plane] : [];
+        o.material.clippingPlanes = planes(plane);
         o.material.needsUpdate = true;
       }
     });

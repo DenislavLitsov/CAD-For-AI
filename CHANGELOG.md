@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added a six-sided section box with adjustable millimetre limits, selectable cut points
+  and saved-view replay.
+
 - Added wall-thickness samples and overhang maps in Details, with matching optional CSV output
   from `measure.thickness` and `check.fdm` for agents.
 

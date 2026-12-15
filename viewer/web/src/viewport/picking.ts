@@ -1,4 +1,5 @@
-import { Box3, Plane, Ray, Triangle, Vector3 } from "three";
+import { Box3, Ray, Triangle, Vector3 } from "three";
+import { raySpan, type Clip } from "./clipping.ts";
 import type { BufferGeometry, Mesh } from "three";
 import { LEAF_SIZE, type TriangleTree } from "./triangleTree.ts";
 
@@ -7,7 +8,7 @@ export type SurfaceHit = { point: Vector3; normal: Vector3; distance: number; in
 export function hitMesh(
   mesh: Mesh,
   worldRay: Ray,
-  clip: Plane | undefined,
+  clip: Clip,
   closed: boolean,
   tree?: TriangleTree,
 ): SurfaceHit | undefined {
@@ -16,7 +17,12 @@ export function hitMesh(
   const ray = worldRay.clone().applyMatrix4(inverse);
   if (!geo.boundingBox) geo.computeBoundingBox();
   if (!geo.boundingBox || !ray.intersectsBox(geo.boundingBox)) return;
-  const localClip = clip?.clone().applyMatrix4(inverse);
+  const span = raySpan(clip, worldRay);
+  if (!span) return;
+  const startDistance =
+    span.near === 0
+      ? 0
+      : worldRay.at(span.near, new Vector3()).applyMatrix4(inverse).distanceToSquared(ray.origin);
   const position = geo.getAttribute("position");
   const vertex = (i: number) => (geo.index ? geo.index.getX(i) : i);
   const a = new Vector3(),
@@ -33,8 +39,8 @@ export function hitMesh(
     b.fromBufferAttribute(position, vertex(start + 1));
     c.fromBufferAttribute(position, vertex(start + 2));
     if (!ray.intersectTriangle(a, b, c, false, point)) return;
-    if (localClip && localClip.distanceToPoint(point) < 0) return;
     const dist = point.distanceToSquared(ray.origin);
+    if (dist < startDistance - 1e-10) return;
     if (dist > best || (dist === best && id < index)) return;
     best = dist;
     id = index;
@@ -66,15 +72,21 @@ export function hitMesh(
   normal.transformDirection(mesh.matrixWorld);
   // A back-facing first surviving hit means the plane sliced through this
   // solid. Its cut is a new point, never a face on the far side of the part.
-  if (clip && closed && clip.distanceToPoint(worldRay.origin) < 0 && normal.dot(worldRay.direction) > 0) {
-    const cut = worldRay.intersectPlane(clip, point);
-    if (cut && cut.distanceToSquared(worldRay.origin) < closest.distanceToSquared(worldRay.origin)) {
-      closest.copy(cut);
-      normal.copy(clip.normal).negate();
-      id = -1;
-    }
+  // Even a rear face beyond the far cut tells us whether the ray entered
+  // inside the material. The visible cap can be wholly enclosed by a solid.
+  if (
+    span.entry &&
+    closed &&
+    normal.dot(worldRay.direction) > 0 &&
+    span.near ** 2 < closest.distanceToSquared(worldRay.origin)
+  ) {
+    worldRay.at(span.near, closest);
+    normal.copy(span.entry.normal).negate();
+    id = -1;
   }
-  return { point: closest, normal, index: id, distance: worldRay.origin.distanceTo(closest) };
+  const distance = worldRay.origin.distanceTo(closest);
+  if (distance > span.far + 1e-7) return;
+  return { point: closest, normal, index: id, distance };
 }
 
 // The glTF exporter shares attributes across identical parts. Build an index once per
