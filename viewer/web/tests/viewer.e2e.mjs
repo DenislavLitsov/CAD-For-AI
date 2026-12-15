@@ -94,17 +94,23 @@ async function openViewer(t, home = false, beforeLoad) {
 
 test("a missing graphics context offers a retry without exposing or reusing the login code", async (t) => {
   const { page, button, text, errors } = await openViewer(t, false, () => {
-    if (sessionStorage.getItem("test-graphics")) return;
-    sessionStorage.setItem("test-graphics", "1");
     const original = HTMLCanvasElement.prototype.getContext;
+    window.restoreTestGraphics = () => {
+      HTMLCanvasElement.prototype.getContext = original;
+    };
     HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
       return kind.startsWith("webgl") ? null : original.call(this, kind, ...args);
     };
   });
   await text("WebGL 2 is unavailable");
   assert.equal(new URL(page.url()).search, "");
+  const origin = await page.evaluate(() => performance.timeOrigin);
+  await button("Retry 3D view").click();
+  await page.getByRole("button", { name: "Retry 3D view", disabled: false }).waitFor();
+  await page.evaluate(() => window.restoreTestGraphics());
   await button("Retry 3D view").click();
   await text("Watching");
+  assert.equal(await page.evaluate(() => performance.timeOrigin), origin);
   assert.deepEqual(errors, []);
 });
 

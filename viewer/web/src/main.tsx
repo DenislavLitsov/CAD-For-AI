@@ -111,7 +111,7 @@ function Button({
   );
 }
 
-function App() {
+function App({ retryGraphics }: { retryGraphics: () => void }) {
   const activity = useActivity();
   const [filter, setFilter] = useState<PickFilter>("face");
   const [snapshot, setSnapshot] = useState<Snapshot>();
@@ -251,7 +251,7 @@ function App() {
   useEffect(() => {
     const cancel = new AbortController();
     // Redeem the one-time launch link even if this device cannot create a 3D context.
-    // A reload can then reuse the tab session after graphics have been enabled.
+    // The next render can reuse the tab session after graphics have been enabled.
     const startup = connect();
     try {
       const view = new Stage(canvas.current!, cube.current!);
@@ -880,7 +880,7 @@ function App() {
           support.
         </p>
         {error && <p>{error}</p>}
-        <button disabled={!!busy} onClick={() => location.reload()}>
+        <button disabled={!!busy} onClick={retryGraphics}>
           Retry 3D view
         </button>
       </section>
@@ -1778,4 +1778,11 @@ function App() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(<App />);
+function ViewerRoot() {
+  // The desktop shell blocks page navigation. Remount to get fresh canvases
+  // without navigating, reusing a launch code or weakening that restriction.
+  const [attempt, setAttempt] = useState(0);
+  return <App key={attempt} retryGraphics={() => setAttempt((n) => n + 1)} />;
+}
+
+createRoot(document.getElementById("root")!).render(<ViewerRoot />);
