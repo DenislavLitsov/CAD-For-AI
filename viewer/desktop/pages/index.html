@@ -67,6 +67,17 @@
           <button id="install" class="primary" data-action="install">Review installation…</button>
         </details>
         <progress hidden aria-label="Installing engine"></progress>
+        <details id="older" hidden>
+          <summary>Manage older engines</summary>
+          <p>Close project windows and AI clients first. Current and rollback versions stay protected.
+            Archiving keeps an older installation on disk without activating it.</p>
+          <div class="actions">
+            <button id="review-older">Find older versions</button>
+            <button id="review-archived">Find archived versions</button>
+          </div>
+          <p id="older-info" role="status"></p>
+          <ul id="older-list"></ul>
+        </details>
       </section>
       <section aria-labelledby="projects-title">
         <h1 id="projects-title">Projects</h1>
@@ -86,6 +97,58 @@
           </div>
           <p>New projects are created in <bdi dir="ltr" id="parent"></bdi></p>
         </form>
+      </section>
+      <section id="connections" hidden aria-labelledby="connection-title">
+        <details id="clients">
+          <summary id="connection-title">Connect an AI</summary>
+          <p>Optional. Keep using the viewer on its own or connect an AI client to your local CAD engine.</p>
+          <div class="actions">
+            <label for="client">AI client</label>
+            <select id="client">
+              <option value="codex">Codex</option>
+              <option value="claude-desktop">Claude Desktop</option>
+              <option value="claude-code">Claude Code</option>
+              <option value="vscode">VS Code</option>
+              <option value="copilot-cli">GitHub Copilot CLI</option>
+              <option value="cursor">Grok Build / Cursor</option>
+              <option value="gemini">Gemini CLI</option>
+              <option value="generic">Other local stdio client</option>
+            </select>
+            <button data-client="ai-status">Check connection</button>
+          </div>
+          <div id="client-status" role="status" aria-live="polite"></div>
+          <div id="client-controls" hidden>
+            <bdi id="client-path" dir="ltr"></bdi>
+            <div class="actions">
+              <button id="client-add" class="primary" data-client="ai-add">Review connection…</button>
+              <button id="client-bundle" data-client="ai-bundle">Review desktop extension…</button>
+              <button id="client-link" data-client="ai-link">Open in editor…</button>
+              <button data-client="ai-copy">Copy settings</button>
+              <button id="client-remove" data-client="ai-remove">Review removal…</button>
+            </div>
+            <p id="client-restart"></p>
+            <p>Try asking your AI to run <code>measure.summary</code> on <code>fixture:cube</code>.
+              Expect 10 × 10 × 10 mm and 1,000 mm³. An active connection alone cannot confirm the answer.</p>
+            <details id="client-policy">
+              <summary>Script permissions</summary>
+              <p>Keep scripts off unless you have reviewed the Python code. A script can run with your
+                account permissions. Project plugins stay off.</p>
+              <button data-client="ai-scripts">Review allowing scripts…</button>
+              <button data-client="ai-add">Review turning scripts off…</button>
+            </details>
+          </div>
+          <p id="client-result" role="status"></p>
+          <p id="client-error" role="alert"></p>
+          <details id="disconnect-apps">
+            <summary>Before uninstalling</summary>
+            <p>Review saved connections for this engine and remove them one at a time. This checks
+              settings files. Manage Claude Code and any editor or extension registrations in those clients.
+              App updates do not need this step.</p>
+            <button id="find-managed">Find saved connections</button>
+            <p id="managed-info" role="status"></p>
+            <ul id="managed-list"></ul>
+          </details>
+        </details>
       </section>
       <section aria-labelledby="recent-title">
         <h2 id="recent-title">Recent projects</h2>

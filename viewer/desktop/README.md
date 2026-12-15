@@ -47,6 +47,13 @@ The [setup guide](SETUP.md) covers missing executables, changed pairings and err
 
 ## Work with an agent
 
+Open **Connect an AI** on the Projects page for setup and a local activity check.
+Select the client to review the intended file, registration command or application
+handoff. See [the setup and permissions guide](../../docs/connect.md#from-the-desktop-projects-page).
+For a project you reviewed, **File → Review Folder Trust** can grant or remove trust for
+the open project. Its private approval is bound to the current desktop process and project.
+The viewer page has no access to this menu action.
+
 1. Open a workspace containing saved models. Click a face, choose **Add a note**, type a request
    and choose **Save note**.
 2. Run `cadforai viewer.selection` and `cadforai viewer.notes` from that workspace in a separate
@@ -132,12 +139,42 @@ packager's 7-Zip tool, compares the full file list and verifies the exact applic
 without running the installer. Never distribute builder logs, local staging directories, user
 profiles or development configuration.
 
+## Prepare a kit for a PC without Python
+
+The Windows packaging command `tools/prepare_offline.py build` accepts
+`--python-runtime <absolute-directory>`. Use a freshly obtained, reviewed, standalone
+Windows CPython 3.14 tree that matches the kit's CPU and supports `venv` and `ensurepip`.
+Use an installation created just for this build. A virtual environment or a personal
+interpreter with extra packages is unsuitable. One way to obtain a separate installation
+on the build machine is to run the following command in an empty staging directory.
+
+```powershell
+uv python install 3.14 --no-config --no-bin --no-registry --install-dir .\runtimes
+```
+
+Select the actual patch-version directory, avoiding links. The builder checks the
+interpreter's PE architecture, version header, bundled pip wheel, license and standard
+library layout. It leaves out site packages, entry scripts and bytecode caches. Review the
+runtime source, license and third-party notices before distribution. The resulting kit
+requires launcher 0.1.4 or newer. Keep the entire kit together and deliver the manifest
+digest independently. With a trusted combined package the desktop `--setup-from` command
+can omit `--python`. The user still reviews installation before any package code runs
+through the graphical setup.
+
 ## Verify the shell
 
 ```sh
 npm --prefix viewer/desktop test
 npm --prefix viewer/desktop run test:e2e
 ```
+
+For an additional Windows test, build the local archive, then set
+`CADFORAI_TEST_BUNDLE` to an approved absolute wheel folder with a private runtime
+and `CADFORAI_TEST_BUNDLE_SHA256` to its trusted installation manifest digest.
+Run `node --test tests/bundled.install.cjs` from `viewer/desktop`. The test cancels
+once, confirms the reviewed kit in a temporary profile, checks the launcher's base
+interpreter, opens the sample and asks the packaged executable to check the engine.
+The test PATH excludes system Python. The operating system installer is not invoked.
 
 Unit tests check URL and startup validation and engine isolation. The
 [Playwright Electron test](https://playwright.dev/docs/api/class-electron) starts

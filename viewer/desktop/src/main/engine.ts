@@ -1,4 +1,5 @@
 import { execFile, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -156,6 +157,68 @@ export function start(target: Target, cwd: string, executable: string) {
   // An early engine exit can close its pipe before the parent finishes writing EOF.
   child.stdin.on("error", () => stop());
   let project: string | undefined;
+  let canReview = false;
+  let pendingReview = false;
+  async function trust(operation?: { approval: string; trust: boolean }) {
+    if (stopped || !canReview || pendingReview) throw new EngineError("E_FOLDER_REVIEW");
+    const request = randomBytes(16).toString("hex");
+    pendingReview = true;
+    try {
+      return await new Promise<{
+        path?: string;
+        exact?: boolean;
+        approval?: string;
+        settings?: number;
+        trusted: boolean;
+      }>((resolve, reject) => {
+        let text = "";
+        const timer = setTimeout(failed, 12000);
+        function finish() {
+          clearTimeout(timer);
+          child.stdout.off("data", receive);
+          child.off("close", failed);
+        }
+        function failed() {
+          finish();
+          reject(new EngineError("E_FOLDER_REVIEW"));
+        }
+        function receive(chunk: string) {
+          text += chunk;
+          if (text.length > 16384) return failed();
+          while (text.includes("\n")) {
+            const pos = text.indexOf("\n");
+            const line = text.slice(0, pos);
+            text = text.slice(pos + 1);
+            try {
+              const reply = JSON.parse(line);
+              if (reply.request !== request) continue;
+              if (reply.ok !== true || typeof reply.trusted !== "boolean") return failed();
+              if (
+                !operation &&
+                (typeof reply.path !== "string" ||
+                  !isAbsolute(reply.path) ||
+                  typeof reply.approval !== "string" ||
+                  !/^[a-f0-9]{48}$/.test(reply.approval) ||
+                  !Number.isSafeInteger(reply.settings) ||
+                  typeof reply.exact !== "boolean")
+              )
+                return failed();
+              finish();
+              resolve(reply);
+              return;
+            } catch {
+              return failed();
+            }
+          }
+        }
+        child.once("close", failed);
+        child.stdout.on("data", receive);
+        child.stdin.write(JSON.stringify({ request, action: operation ? "apply" : "review", ...operation }) + "\n");
+      });
+    } finally {
+      pendingReview = false;
+    }
+  }
   const ready = new Promise<URL>((resolve, reject) => {
     const timer = setTimeout(
       () => fail(new EngineError("E_ENGINE_TIMEOUT")),
@@ -182,6 +245,7 @@ export function start(target: Target, cwd: string, executable: string) {
       child.stdout.resume();
       try {
         const address = launchURL(text.slice(0, newline));
+        canReview = JSON.parse(text.slice(0, newline)).folderReview === 1;
         if (typeof target === "object") {
           const path = JSON.parse(text.slice(0, newline)).project;
           if (typeof path !== "string" || !isAbsolute(path) || path.includes("\0"))
@@ -209,6 +273,7 @@ export function start(target: Target, cwd: string, executable: string) {
     ready,
     closed,
     stop,
+    trust,
     get project() {
       return project;
     },

@@ -8,9 +8,11 @@ import { failed, guardSession, guardWindow, starting } from "./security";
 import { checkEngine, expectedName, guidance, pair, selected } from "./setup";
 import { diagnostic, EngineError } from "./diagnostics";
 import { registerHome, showHome, tell } from "./home";
+import { connectionActions, connectAction } from "./connections";
 import {
   changeEngine,
   inspectKit,
+  olderEngines,
   launcherReview,
   paths as managedPaths,
   readKit,
@@ -21,7 +23,7 @@ import {
 app.enableSandbox();
 protocol.registerSchemesAsPrivileged([{ scheme: "cadforai", privileges: { standard: true, secure: true } }]);
 
-const projects = new Map<string, { window: BrowserWindow; retry: () => void }>();
+const projects = new Map<string, { window: BrowserWindow; retry: () => void; trust: () => Promise<void> }>();
 const pending = new Set<Promise<void>>();
 const extensions = [
   "stl",
@@ -182,6 +184,47 @@ function open(target: Target) {
 
   let origin: string | null = null;
   let engine: ReturnType<typeof start> | undefined;
+  // Only a native menu command can ask the pinned child to change its folder's trust.
+  async function trust() {
+    const selected = engine;
+    if (!selected || !origin) throw new EngineError("E_FOLDER_REVIEW");
+    const review = await selected.trust();
+    if (engine !== selected || !review.path || !review.approval || identity(review.path) !== key)
+      throw new EngineError("E_FOLDER_REVIEW");
+    if (review.trusted && !review.exact) {
+      await dialog.showMessageBox(win, {
+        type: "info",
+        message: "A parent folder is already trusted",
+        detail: review.path + "\n\nReview the trusted parent folder to change access for all its descendants.",
+      });
+      return;
+    }
+    const enabling = !review.exact;
+    const answer = await dialog.showMessageBox(win, {
+      type: "warning",
+      message: enabling ? "Trust this folder and its subfolders?" : "Remove trust for this folder?",
+      detail:
+        review.path +
+        "\n\n" +
+        (enabling
+          ? "Local plugins, scripts and configured tools can run with your permissions where the AI client allows them. This also applies to files added later. Trust only code you have reviewed."
+          : "Following clients will restrict project code again unless an ancestor is trusted. Client-specific settings stay unchanged.") +
+        "\n\nProject settings and plugin files flagged for review: " +
+        review.settings,
+      buttons: ["Cancel", enabling ? "Trust folder" : "Remove trust"],
+      cancelId: 0,
+      defaultId: 0,
+      noLink: true,
+    });
+    if (answer.response !== 1) return;
+    if (engine !== selected || win.isDestroyed()) throw new EngineError("E_FOLDER_REVIEW");
+    const result = await selected.trust({ approval: review.approval, trust: enabling });
+    await dialog.showMessageBox(win, {
+      type: "info",
+      message: result.trusted ? (enabling ? "Folder trusted" : "A parent still grants trust") : "Folder trust removed",
+      detail: review.path + "\n\nFollowing clients check this setting on their next call.",
+    });
+  }
   let generation = 0;
   const local = session.fromPartition("cadforai-" + randomUUID(), {
     cache: false,
@@ -239,7 +282,7 @@ function open(target: Target) {
           }
           projects.delete(key);
           key = target = canonical;
-          projects.set(key, { window: win, retry });
+          projects.set(key, { window: win, retry, trust });
         }
         origin = link.origin;
         await win.loadURL(link.href);
@@ -267,7 +310,7 @@ function open(target: Target) {
       }
     });
   };
-  projects.set(key, { window: win, retry });
+  projects.set(key, { window: win, retry, trust });
   win.webContents.on("render-process-gone", (_event, details) => {
     if (details.reason !== "clean-exit" && !win.isDestroyed()) void engine?.stop();
   });
@@ -323,6 +366,37 @@ async function homeAction(action: string, value: string) {
   const data = app.getPath("userData");
   const managed = existsSync(managedPaths(data).receipt);
   const override = process.env.CADFORAI_COMMAND !== undefined;
+  if (connectionActions.has(action)) {
+    if (installing || pairing || checking) throw new EngineError("E_SETUP_BUSY");
+    return connectAction(action, value, data, current);
+  }
+  if (action === "archive-engine" || action === "restore-archived") {
+    if (!managed || override || current() !== managedPaths(data).command) throw new EngineError("E_SETUP_CLEANUP");
+    if (installing || pairing || checking) throw new EngineError("E_SETUP_BUSY");
+    if (projects.size) throw new EngineError("E_SETUP_REPAIR_OPEN");
+    const restore = action === "restore-archived";
+    installing = repairing = true;
+    try {
+      return await olderEngines(data, restore, value, async (item) => {
+        const answer = await dialog.showMessageBox({
+          type: "question",
+          message: (restore ? "Restore archived engine " : "Archive older engine ") + item.version + "?",
+          detail:
+            "Close AI clients first. This moves a verified installation within private app storage. It does not activate the engine, free disk space or change the current and rollback versions.\n\n" +
+            item.files +
+            " files · " +
+            Math.ceil(item.bytes / 2 ** 20) +
+            " MiB",
+          buttons: ["Cancel", restore ? "Restore archived engine" : "Archive engine"],
+          cancelId: 0,
+          defaultId: 0,
+        });
+        return answer.response === 1 && !projects.size && current() === managedPaths(data).command;
+      });
+    } finally {
+      installing = repairing = false;
+    }
+  }
   if (action === "state") {
     const state = {
       release: app.getVersion(),
@@ -332,6 +406,7 @@ async function homeAction(action: string, value: string) {
       kit,
       python,
       managed,
+      canArchive: false,
       override,
       retry: projects.size > 0,
       rollback: managed ? recordedVersion(data) : "",
@@ -341,6 +416,7 @@ async function homeAction(action: string, value: string) {
     try {
       const file = current();
       state.ready = true;
+      state.canArchive = managed && !override && file === managedPaths(data).command && !!state.rollback;
       state.connection = override
         ? "Using CADFORAI_COMMAND. Remove this override and restart to change the pairing."
         : (file === managedPaths(data).command ? "Managed installation · " : "Paired engine · ") + file;
@@ -460,6 +536,7 @@ async function homeAction(action: string, value: string) {
       if (folder) {
         kit = selection.filePaths[0];
         suggestedPython = undefined;
+        python = "";
       } else python = selection.filePaths[0];
       return "selected";
     }
@@ -472,7 +549,7 @@ async function homeAction(action: string, value: string) {
   const upgrade = info && (await launcherReview(data, info));
   const version = info?.version || recordedVersion(data);
   if (!version) throw new EngineError("E_SETUP_ROLLBACK");
-  if (install && upgrade) {
+  if (install && upgrade && !info?.runtime) {
     const interpreter = await dialog.showOpenDialog({
       title: "Choose a trusted Python " + info!.python + " installation for the launcher upgrade",
       properties: ["openFile"],
@@ -481,7 +558,7 @@ async function homeAction(action: string, value: string) {
     if (interpreter.canceled) return "";
     install.python = interpreter.filePaths[0];
   }
-  if (install && (!managed || upgrade) && !install.python) throw new EngineError("E_SETUP_PLATFORM");
+  if (install && (!managed || upgrade) && !install.python && !info?.runtime) throw new EngineError("E_SETUP_PLATFORM");
   const review = await dialog.showMessageBox({
     type: "question",
     buttons: ["Cancel", upgrade ? "Upgrade launcher and install" : install ? "Install and test" : "Test and restore"],
@@ -494,7 +571,12 @@ async function homeAction(action: string, value: string) {
           "\nPython " +
           info.python +
           " · " +
-          (managed && !upgrade ? "stable launcher" : install?.python) +
+          (managed && !upgrade
+            ? "stable launcher"
+            : install?.python ||
+              "copy the included Python " +
+                info.runtime?.version +
+                " into private app storage. Your system Python and PATH stay unchanged.") +
           "\nSHA-256 " +
           value +
           "\n\n"
@@ -543,6 +625,20 @@ function menu() {
           click: () => void choose(false),
         },
         { type: "separator" },
+        {
+          id: "folder-trust",
+          label: "Review Folder Trust…",
+          click: async (_item, focused) => {
+            const project = Array.from(projects.values()).find((row) => row.window === focused);
+            try {
+              if (!project) throw new EngineError("E_FOLDER_REVIEW");
+              await project.trust();
+            } catch {
+              const issue = diagnostic(new EngineError("E_FOLDER_REVIEW"));
+              await dialog.showMessageBox({ type: "warning", message: issue.msg, detail: issue.fix });
+            }
+          },
+        },
         {
           id: "setup",
           label: "Engine Setup and Recovery…",

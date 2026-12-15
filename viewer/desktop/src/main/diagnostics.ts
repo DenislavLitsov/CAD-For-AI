@@ -1,5 +1,21 @@
 /** These messages cross process boundaries. Never include a path, login link or exception text. */
 const fixes = {
+  E_FOLDER_REVIEW: [
+    "This folder could not be reviewed",
+    "Open a writable project with a current engine. Wait for any changes to finish and review that same folder again.",
+  ],
+  E_CLIENT_SETTINGS: [
+    "Could not verify the AI connection",
+    "Check the selected client and CAD engine. Review settings in that client if the entry is unfamiliar. Try again after restarting the client.",
+  ],
+  E_CLIENT_REVIEW: [
+    "The settings changed or require a different review",
+    "Refresh the client and review the current entry. Keep unrelated entries and custom commands in your own settings file.",
+  ],
+  E_CLIENT_OPEN: [
+    "The client could not open this setup method",
+    "Check the app is installed or use Copy settings instead. For Claude Desktop file changes, quit the client first.",
+  ],
   E_SETUP_MANIFEST: [
     "The offline package could not be verified",
     "Use a complete local wheelhouse with its original cadforai-install.json. Confirm the SHA-256 digest with the package provider.",
@@ -25,6 +41,10 @@ const fixes = {
     "Stop all CAD processes. Preserve the launcher and launcher-backup folders. Follow the desktop recovery guide before retrying.",
   ],
   E_SETUP_BUSY: ["An engine change is already running", "Wait for the current installation or rollback to finish."],
+  E_SETUP_CLEANUP: [
+    "Older installations could not be verified",
+    "Close clients and project windows. Check the managed launcher and both active and rollback versions before reviewing older engines.",
+  ],
   E_SETUP_INSTALL: [
     "The offline engine did not finish setup",
     "Check the complete wheel set, storage and Python version. Retry when other CAD work finishes. A failed engine check leaves the previous version selected.",

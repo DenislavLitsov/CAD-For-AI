@@ -1,7 +1,7 @@
 // Harmless test wheel bytes, used for read-only inspection and failure cases only.
 const { mkdtempSync, realpathSync, writeFileSync, rmSync, mkdirSync } = require("node:fs");
 const { tmpdir } = require("node:os");
-const { join } = require("node:path");
+const { join, dirname } = require("node:path");
 const { createHash } = require("node:crypto");
 const { manifest } = require("../out/main/offline");
 
@@ -36,4 +36,26 @@ function fixture(t) {
   return { folder, data, base, write, engine };
 }
 
-module.exports = { fixture, sha };
+function fakeRuntime(folder) {
+  const files = [
+    "python.exe",
+    "python314.dll",
+    "LICENSE.txt",
+    "include/patchlevel.h",
+    "Lib/os.py",
+    "Lib/venv/__init__.py",
+    "Lib/encodings/__init__.py",
+    "Lib/ensurepip/__init__.py",
+    "Lib/venv/scripts/nt/venvlauncher.exe",
+    "Lib/ensurepip/_bundled/pip-1.0-py3-none-any.whl",
+  ].map((file) => {
+    const path = join(folder, "python-runtime", file);
+    mkdirSync(dirname(path), { recursive: true });
+    const body = "Fixture only " + file;
+    writeFileSync(path, body);
+    return { file, size: body.length, sha256: sha(body) };
+  });
+  return { version: "3.14.10", files };
+}
+
+module.exports = { fixture, sha, fakeRuntime };

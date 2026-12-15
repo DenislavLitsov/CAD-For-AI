@@ -8,7 +8,7 @@ const pkg = require("../package.json");
 
 const root = resolve(__dirname, "..");
 const output = (installer) => join(root, "out", installer ? "installer" : "package");
-const main = ["diagnostics", "engine", "home", "main", "offline", "security", "setup"];
+const main = ["connections", "diagnostics", "engine", "home", "main", "offline", "runtime", "security", "setup"];
 const allowed = [
   ...main.map((name) => "out/main/" + name + ".js"),
   "out/preload/home.js",

@@ -30,7 +30,7 @@ _TOOLS = Path(__file__).resolve().parent
 sys.path[:0] = [str(_TOOLS), str(_TOOLS.parent / "launcher" / "src")]
 try:
     from build_site import check_text
-    from cadforai_launcher import manager
+    from cadforai_launcher import manager, runtime
     from check_distribution import member_name
 finally:
     del sys.path[:2]
@@ -282,12 +282,21 @@ def desktop_info(desktop: Path, installer: Path) -> str:
 
 
 def instructions(record: dict) -> str:
+    requirements = f"""You need Python {record["python"]} for Windows
+   {record["arch"]} with venv and ensurepip and at least 3 GB of free space."""
+    selection = f"""For first setup, choose your trusted
+   Python {record["python"]} executable (python.exe) when prompted."""
+    if record.get("runtime"):
+        requirements = f"""This kit includes Python {record["runtime"]}.
+   Allow at least 3 GB of free space. You need no separate Python install."""
+        selection = """After entering the checksum below, select
+   Check requirements. Review the included Python version. A fresh setup
+   copies it into private app storage without registering it on this PC."""
     return f"""CAD for AI for Windows {record["arch"]}  |  Engine {record["engine"]}
 
 Start here
 
-1. Keep this folder together on a local disk. You need Python {record["python"]} for Windows
-   {record["arch"]} with venv and ensurepip and at least 3 GB of free space.
+1. Keep this folder together on a local disk. {requirements}
    Confirm that you trust the sender. This local build is unsigned.
    If your computer blocks the app, ask your administrator for help.
 
@@ -296,8 +305,7 @@ Start here
    use {record["installer"]}. Choose only one.
 
 3. Open Engine setup and expand Install or upgrade from an offline package.
-   Choose the folder named offline. For first setup, choose your trusted
-   Python {record["python"]} executable (python.exe) when prompted.
+   Choose the folder named offline. {selection}
 
 4. Ask the sender to confirm this SHA-256 separately. A value from this
    folder alone does not prove who supplied it. If the values differ, stop.
@@ -324,8 +332,12 @@ def metadata(folder: Path) -> dict:
     desktop_version = desktop_info(desktop, installer)
     selected = wheels(engine, launcher, kit)
     manifest = checked_file(kit / manager.LOCK_NAME, 1024**2)
-    require(set(kit.iterdir()) == {manifest, *selected.values()}, "Unexpected file in the offline package")
     inventory = json.loads(manifest.read_bytes())
+    expected = {manifest, *selected.values()}
+    if "runtime" in inventory:
+        expected.add(kit / runtime.FOLDER)
+        require(parse_wheel_filename(launcher.name)[1] >= Version("0.1.4"), "Update the launcher for runtime support")
+    require(set(kit.iterdir()) == expected, "Unexpected file in the offline package")
     version = str(parse_wheel_filename(engine.name)[1])
     require(inventory == manager._inventory(kit, version), "Manifest does not match these wheels or this host")
     for path in selected.values():
@@ -343,6 +355,7 @@ def metadata(folder: Path) -> dict:
         "wheels": len(selected),
         "topics": check_engine(engine, launcher),
         "manifest_sha256": manager.file_hash(manifest),
+        **({"runtime": inventory["runtime"]["version"]} if "runtime" in inventory else {}),
     }
 
 
@@ -357,7 +370,13 @@ def files(folder: Path, record: dict) -> list[Path]:
         record["installer"] + ".sha256",
     }
     require({p.name for p in folder.iterdir()} == names | {SUMS}, "Unexpected or missing bundle files")
-    return sorted([checked_file(folder / n) for n in names - {KIT}] + list((folder / KIT).iterdir()))
+    paths = [checked_file(folder / n) for n in names - {KIT}]
+    for path in (folder / KIT).iterdir():
+        if path.name == runtime.FOLDER and record.get("runtime"):
+            paths.extend(p for p in path.rglob("*") if p.is_file())
+        else:
+            paths.append(checked_file(path))
+    return sorted(paths)
 
 
 def checksums(folder: Path, record: dict) -> bytes:
@@ -398,6 +417,7 @@ def build(
     installer: Path,
     dest: Path,
     wheelhouse_sha256: str | None = None,
+    python_runtime: Path | None = None,
 ) -> dict:
     dest = local(dest)
     require(not dest.exists(), "Choose a new destination. Existing folders are preserved.")
@@ -420,6 +440,13 @@ def build(
         for path in (desktop, installer):
             for src in (path, path.with_suffix(path.suffix + ".sha256")):
                 shutil.copyfile(checked_file(src), staging / src.name)
+        if python_runtime:
+            runtime.inventory(
+                local(python_runtime),
+                f"{sys.version_info.major}.{sys.version_info.minor}",
+                host_arch(),
+                destination=kit / runtime.FOLDER,
+            )
         manager.create_lock(kit, str(parse_wheel_filename(engine.name)[1]))
         report = finish(staging, writing=True)
         staging.rename(dest)
@@ -433,6 +460,7 @@ def main() -> int:
     for key in ["engine", "launcher", "wheelhouse", "desktop", "installer", "dest"]:
         prepare.add_argument("--" + key, type=Path, required=True)
     prepare.add_argument("--wheelhouse-sha256", help="Trusted SHA-256 of an existing dependency manifest")
+    prepare.add_argument("--python-runtime", type=Path, help="Reviewed, clean standalone Windows CPython directory")
     check = commands.add_parser("check", help="Verify the complete folder without running it")
     check.add_argument("folder", type=Path)
     check.add_argument("--sha256", help="Trusted SHA-256 of SHA256SUMS.txt")

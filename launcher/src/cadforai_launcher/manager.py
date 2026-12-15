@@ -181,7 +181,7 @@ def _wheelhouse(folder: Path, version: str, stage: Path | None) -> Path:
     return selected
 
 
-def _inventory(folder: Path, version: str) -> dict:
+def _inventory(folder: Path, version: str, *, runtime_root: Path | None = None) -> dict:
     """Describe exactly one platform's trusted offline wheels. Never import or execute a wheel."""
     _version(version)
     _wheelhouse(folder, version, None)
@@ -203,7 +203,7 @@ def _inventory(folder: Path, version: str) -> dict:
     if not launcher:
         raise ValueError("Add the cadforai-launcher wheel to the offline wheelhouse")
     machine = platform.machine().lower()
-    return {
+    result = {
         "cadforai": 1,
         "version": version,
         "python": f"{sys.version_info.major}.{sys.version_info.minor}",
@@ -212,12 +212,22 @@ def _inventory(folder: Path, version: str) -> dict:
         "launcher": launcher,
         "wheels": files,
     }
+    from . import runtime
+
+    optional = (runtime_root or folder) / runtime.FOLDER
+    if os.path.lexists(optional):
+        if sys.platform != "win32":
+            raise ValueError("The included Python runtime requires Windows")
+        result["runtime"] = runtime.inventory(optional, result["python"], result["arch"])
+    return result
 
 
 def create_lock(wheelhouse: Path, version: str) -> dict:
     record = _inventory(wheelhouse, version)
     path = _local(wheelhouse / LOCK_NAME)
     data = (json.dumps(record, sort_keys=True, indent=2) + "\n").encode()
+    if len(data) > 1024**2:
+        raise ValueError("Oversized installation manifest")
     with path.open("xb") as target:
         target.write(data)
     return {
@@ -226,7 +236,7 @@ def create_lock(wheelhouse: Path, version: str) -> dict:
         "version": version,
         "file": LOCK_NAME,
         "sha256": hashlib.sha256(data).hexdigest(),
-        "bytes": sum(row["size"] for row in record["wheels"]),
+        "bytes": sum(row["size"] for row in record["wheels"] + record.get("runtime", {}).get("files", [])),
     }
 
 
@@ -237,7 +247,7 @@ def _verify_lock(wheelhouse: Path, copies: Path, version: str, digest: str) -> N
     raw = path.read_bytes()
     if not re.fullmatch(r"[a-fA-F0-9]{64}", digest) or hashlib.sha256(raw).hexdigest() != digest.lower():
         raise ValueError("The installation manifest checksum does not match")
-    if json.loads(raw) != _inventory(copies, version):
+    if json.loads(raw) != _inventory(copies, version, runtime_root=wheelhouse):
         raise ValueError("The offline wheels or Python platform differ from the installation manifest")
 
 

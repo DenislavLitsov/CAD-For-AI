@@ -114,6 +114,80 @@ def bundle(monkeypatch, tmp_path):
     }
 
 
+def _python_tree(source: Path) -> Path:
+    """Tiny fake interpreter files for the offline packer. Never execute them."""
+    header = bytearray(256)
+    header[:2] = b"MZ"
+    header[60:64] = (96).to_bytes(4, "little")
+    header[96:102] = b"PE\0\0\x64\x86"
+    abi = f"{sys.version_info.major}{sys.version_info.minor}"
+    for path in [
+        "LICENSE.txt",
+        "Lib/os.py",
+        "Lib/encodings/__init__.py",
+        "Lib/ensurepip/__init__.py",
+        "Lib/ensurepip/_bundled/pip-1.0-py3-none-any.whl",
+        "Lib/venv/__init__.py",
+        "Lib/venv/scripts/nt/venvlauncher.exe",
+        f"python{abi}.dll",
+        "Lib/site-packages/personal.py",
+        "Lib/__pycache__/cached.pyc",
+        "Scripts/installer.exe",
+    ]:
+        target = source / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(path, encoding="utf-8")
+    (source / "include").mkdir()
+    (source / "include/patchlevel.h").write_text(
+        f'#define PY_VERSION "3.{sys.version_info.minor}.10"\n', encoding="ascii"
+    )
+    (source / "python.exe").write_bytes(header)
+    return source
+
+
+def test_standalone_runtime_checks_files_and_platform_without_running_them(bundle, tmp_path):
+    tool, _ = bundle
+    src = _python_tree(tmp_path / "source")
+    target = tmp_path / "staged"
+    python = f"3.{sys.version_info.minor}"
+    contents = tool.runtime.inventory(src, python, "x64", destination=target)
+    assert contents == tool.runtime.inventory(target, python, "x64")
+    assert not (target / "Scripts").exists()
+    assert not (target / "Lib/site-packages").exists()
+    assert not (target / "Lib/__pycache__").exists()
+    with pytest.raises(ValueError, match="architecture"):
+        tool.runtime.inventory(target, python, "arm64")
+    for path in ("Lib/sitecustomize.py", "Lib/extra.pth", "Lib/usercustomize.py", "other.exe"):
+        extra = target / path
+        extra.touch()
+        with pytest.raises(ValueError):
+            tool.runtime.inventory(target, python, "x64")
+        extra.unlink()
+    (target / "LICENSE.txt").unlink()
+    with pytest.raises(ValueError, match="Incomplete"):
+        tool.runtime.inventory(target, python, "x64")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows CPython runtime kit")
+def test_optional_runtime_covered_by_release_and_launcher_checksums(bundle, tmp_path):
+    tool, args = bundle
+    args["launcher"] = wheel(tmp_path, "cadforai_launcher", "0.1.4")
+    args["python_runtime"] = _python_tree(tmp_path / "clean runtime")
+    result = tool.build(**args)
+    dest = args["dest"]
+    assert result["runtime"] == f"3.{sys.version_info.minor}.10"
+    assert result == tool.finish(dest, sha256=result["sha256"])
+    assert "no separate Python" in (dest / tool.START).read_text(encoding="utf-8")
+    assert "offline/python-runtime/python.exe" in (dest / tool.SUMS).read_text(encoding="utf-8")
+    folder = dest / "offline"
+    tool.manager._verify_lock(folder, folder, "0.2.0", result["manifest_sha256"])
+    (folder / "python-runtime" / "Lib" / "os.py").write_text("different", encoding="utf-8")
+    with pytest.raises(ValueError, match="manifest"):
+        tool.manager._verify_lock(folder, folder, "0.2.0", result["manifest_sha256"])
+    with pytest.raises(ValueError, match="Manifest"):
+        tool.finish(dest, sha256=result["sha256"])
+
+
 def test_build_and_verify_reproducibly(bundle, tmp_path, monkeypatch, capsys):
     tool, args = bundle
     dest = args["dest"]

@@ -1,12 +1,20 @@
 // Real renderer tests. The only paths this process hands to the application are under its temporary home.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { mkdtempSync, mkdirSync, rmSync, existsSync, writeFileSync, realpathSync } = require("node:fs");
+const {
+  mkdtempSync,
+  mkdirSync,
+  rmSync,
+  existsSync,
+  readFileSync,
+  writeFileSync,
+  realpathSync,
+} = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join, resolve, relative } = require("node:path");
 const { _electron } = require("playwright");
 const { command, environment } = require("../out/main/engine");
-const { fixture } = require("./kit.cjs");
+const { fixture, fakeRuntime } = require("./kit.cjs");
 
 async function launch(t, broken = false) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "cad-projects-")));
@@ -17,6 +25,9 @@ async function launch(t, broken = false) {
     ...environment(),
     HOME: home,
     USERPROFILE: home,
+    CODEX_HOME: join(home, ".codex"),
+    COPILOT_HOME: join(home, ".copilot"),
+    CLAUDE_CONFIG_DIR: join(home, ".claude"),
     APPDATA: join(home, "roaming"),
     LOCALAPPDATA: join(home, "local"),
     XDG_CACHE_HOME: join(home, "cache"),
@@ -51,6 +62,159 @@ async function launch(t, broken = false) {
   assert.equal(await page.evaluate(async () => (await window.cadforaiDesktop.run("arbitrary")).ok), false);
   return { app, home, page };
 }
+
+test(
+  "native AI setup preserves unrelated settings, reviews permissions and hands off only approved links",
+  { timeout: 145000 },
+  async (t) => {
+    const { app, page, home } = await launch(t);
+    const config = join(home, ".codex", "config.toml");
+    mkdirSync(join(home, ".codex"), { recursive: true });
+    const original = '# Keep my comments\n[other]\nkey = "fixture-other-private-entry"\n';
+    writeFileSync(config, original);
+    await app.evaluate(({ BrowserWindow, dialog, shell, clipboard }) => {
+      BrowserWindow.getAllWindows()[0].setSize(650, 530);
+      globalThis.reviews = [];
+      globalThis.opened = [];
+      globalThis.approve = false;
+      dialog.showMessageBox = async (options) => {
+        globalThis.reviews.push(options);
+        return { response: globalThis.approve ? 1 : 0 };
+      };
+      clipboard.writeText = (text) => {
+        globalThis.testClipboard = text;
+      };
+      shell.openExternal = async (link) => {
+        globalThis.opened.push(link);
+      };
+      shell.openPath = async (file) => {
+        globalThis.opened.push(file);
+        return "";
+      };
+    });
+    const choose = page.getByLabel("AI client", { exact: true });
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    const view = page.locator("#client-status");
+    const settled = async () => page.waitForFunction(() => !document.getElementById("client").disabled);
+    await page.getByText("Connect an AI", { exact: true }).click();
+    await page.getByText(/Ready for setup/).waitFor();
+    await settled();
+    assert.ok((await page.locator("#client-path").textContent()).startsWith(home));
+    await button("Review connection…").click();
+    await settled();
+    assert.match(await page.locator("#client-result").textContent(), /Cancelled/);
+    assert.equal(readFileSync(config, "utf8"), original);
+    await app.evaluate(() => {
+      globalThis.approve = true;
+    });
+    await button("Review connection…").click();
+    await settled();
+    assert.match(await view.textContent(), /CAD connection saved/);
+    assert.match(readFileSync(config, "utf8"), /CADFORAI_ALLOW_SCRIPTS = (["'])0\1/);
+    assert.ok(readFileSync(config, "utf8").startsWith(original));
+    await page.getByText("Script permissions", { exact: true }).click();
+    await button("Review allowing scripts…").click();
+    await settled();
+    assert.match(readFileSync(config, "utf8"), /CADFORAI_ALLOW_SCRIPTS = (["'])1\1/);
+    assert.match(readFileSync(config, "utf8"), /CADFORAI_ALLOW_PLUGINS = (["'])0\1/);
+    await button("Review turning scripts off…").click();
+    await settled();
+    assert.match(readFileSync(config, "utf8"), /CADFORAI_ALLOW_SCRIPTS = (["'])0\1/);
+    await button("Copy settings").click();
+    await settled();
+    assert.match(await app.evaluate(() => globalThis.testClipboard), /\[mcp_servers\.cad-for-ai\]/);
+    if (process.env.CADFORAI_SCREENSHOTS)
+      await page.screenshot({
+        path: join(process.env.CADFORAI_SCREENSHOTS, "desktop-ai-settings.png"),
+        fullPage: true,
+      });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await page.getByText("Before uninstalling", { exact: true }).click();
+    await button("Find saved connections").click();
+    await page.locator("#managed-list").getByRole("button", { name: "Codex" }).click();
+    await settled();
+    await button("Review removal…").click();
+    await settled();
+    assert.ok(!readFileSync(config, "utf8").includes("cad-for-ai"));
+    assert.ok(readFileSync(config, "utf8").includes("fixture-other-private-entry"));
+    for (const client of ["cursor", "vscode", "claude-desktop"]) {
+      await choose.selectOption(client);
+      await settled();
+      await button(client === "claude-desktop" ? "Review desktop extension…" : "Open in editor…").click();
+      await settled();
+      assert.equal(await page.locator("#client-error").textContent(), "");
+    }
+    const { opened, reviews } = await app.evaluate(() => ({
+      opened: globalThis.opened,
+      reviews: globalThis.reviews,
+    }));
+    assert.equal(opened.length, 3);
+    assert.match(opened[0], /^cursor:\/\//);
+    assert.match(opened[1], /^vscode:mcp\/install\?/);
+    assert.ok(opened[2].startsWith(home) && opened[2].endsWith(".mcpb") && existsSync(opened[2]));
+    assert.ok(
+      reviews.every(
+        (r) => r.cancelId === 0 && r.defaultId === 0 && !r.detail.includes("fixture-other-private-entry"),
+      ),
+    );
+    assert.ok(reviews.some((r) => r.message.includes("Allow Python scripts")));
+    await choose.selectOption("generic");
+    await settled();
+    assert.ok(await button("Review connection…").isHidden());
+    assert.equal(
+      await page.evaluate(async () => (await window.cadforaiDesktop.run("ai-add", "../../unknown")).ok),
+      false,
+    );
+  },
+);
+
+test(
+  "native folder trust is scoped to the current desktop project and reviewed twice",
+  { timeout: 95000 },
+  async (t) => {
+    const { app, page, home } = await launch(t);
+    await page.getByRole("button", { name: "New project" }).click();
+    await page.getByLabel("Project name").fill("Test hinge");
+    const project = await open(app, page.getByRole("button", { name: "Create project" }));
+    assert.equal(await project.evaluate(() => typeof window.cadforaiDesktop), "undefined");
+    const path = join(home, "CAD_For_AI", "Test hinge");
+    const review = async (accept) =>
+      app.evaluate(
+        async ({ BrowserWindow, Menu, dialog }, { accept, address }) => {
+          const window = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL() === address);
+          const item = Menu.getApplicationMenu().getMenuItemById("folder-trust");
+          const calls = [];
+          return new Promise((resolve, reject) => {
+            const timeout = setTimeout(() => reject(Error("No native trust prompt")), 20000);
+            dialog.showMessageBox = async (first, second) => {
+              const options = second || first;
+              calls.push(options);
+              if (!accept || !options.buttons || calls.length === 2) {
+                clearTimeout(timeout);
+                resolve(calls);
+              }
+              return { response: accept ? 1 : 0 };
+            };
+            item.click(item, window, {});
+          });
+        },
+        { accept, address: project.url() },
+      );
+    const cancelled = await review(false);
+    assert.equal(cancelled.length, 1);
+    assert.ok(cancelled[0].detail.includes(path));
+    assert.equal(cancelled[0].defaultId, 0);
+    assert.equal(cancelled[0].cancelId, 0);
+    assert.equal(cancelled[0].buttons[1], "Trust folder");
+    const approved = await review(true);
+    assert.equal(approved[0].buttons[1], "Trust folder");
+    assert.equal(approved[1].message, "Folder trusted");
+    const removal = await review(true);
+    assert.equal(removal[0].buttons[1], "Remove trust");
+    assert.equal(removal[1].message, "Folder trust removed");
+    assert.equal((await review(false))[0].buttons[1], "Trust folder");
+  },
+);
 
 async function open(app, button) {
   const child = app.waitForEvent("window");
@@ -141,36 +305,95 @@ test("recovery presents safe offline choices and requires a trusted digest", { t
   assert.ok(await page.getByRole("button", { name: "Choose engine…" }).isEnabled());
 });
 
-test("inspect the offline kit before choosing Python and invalidate stale results", { timeout: 60000 }, async (t) => {
-  const { app, page, home } = await launch(t, true);
-  const { folder, write, engine } = fixture(t);
-  const digest = write();
-  await app.evaluate(({ BrowserWindow, dialog }, path) => {
-    BrowserWindow.getAllWindows()[0].setSize(650, 530);
-    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
-  }, folder);
-  await page.getByText("Install or upgrade from an offline package").click();
-  await page.getByText("Choose wheel folder…").click();
-  const field = page.getByLabel(/SHA-256/);
-  const inspect = page.getByRole("button", { name: "Check requirements" });
-  const result = page.locator("#requirements");
-  await field.fill(digest + "a");
-  assert.ok(await inspect.isDisabled());
-  await field.fill(" " + digest.toUpperCase() + " ");
-  await inspect.click();
-  await result.waitFor();
-  assert.match(await result.innerText(), /Verified 2 wheels for engine 0\.2\.0/);
-  assert.match(await result.innerText(), /Python 3\.14/);
-  assert.ok(await page.getByRole("button", { name: "Review installation…" }).isDisabled());
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
-  if (process.env.CADFORAI_SCREENSHOTS)
-    await page.screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, "setup-check.png"), fullPage: true });
-  await field.fill(digest.slice(1));
-  assert.ok(await result.isHidden());
-  await field.fill(digest);
-  writeFileSync(join(folder, engine), "x".repeat(engine.length));
-  await inspect.click();
-  await page.getByText(/E_SETUP_MANIFEST/).waitFor();
-  assert.ok(await result.isHidden());
-  assert.ok(!existsSync(join(home, "browser", "desktop")));
-});
+test(
+  "review the app's included Python without choosing a system interpreter",
+  {
+    timeout: 60000,
+    skip: process.platform !== "win32",
+  },
+  async (t) => {
+    const { app, page, home } = await launch(t, true);
+    const { folder, write } = fixture(t);
+    const runtime = fakeRuntime(folder);
+    const digest = write({ runtime });
+    await app.evaluate(({ BrowserWindow, dialog }, path) => {
+      BrowserWindow.getAllWindows()[0].setSize(650, 530);
+      globalThis.reviews = [];
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+      dialog.showMessageBox = async (options) => {
+        globalThis.reviews.push(options);
+        return { response: 0 };
+      };
+    }, folder);
+    await page.getByText("Install or upgrade from an offline package").click();
+    await page.getByText("Choose wheel folder…").click();
+    const field = page.getByLabel(/SHA-256/);
+    await field.fill(digest);
+    const install = page.getByRole("button", { name: "Review installation…" });
+    assert.ok(await install.isDisabled());
+    await page.getByRole("button", { name: "Check requirements" }).click();
+    await page.getByText(/Includes Python 3\.14\.10/).waitFor();
+    assert.ok(await page.locator("#interpreter").isHidden());
+    assert.ok(await install.isEnabled());
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    if (process.env.CADFORAI_SCREENSHOTS)
+      await page.screenshot({
+        path: join(process.env.CADFORAI_SCREENSHOTS, "private-python-review.png"),
+        fullPage: true,
+      });
+    await install.click();
+    await page.waitForFunction(() => !document.getElementById("checksum").disabled);
+    const choices = await app.evaluate(() => globalThis.reviews);
+    assert.equal(choices.length, 1);
+    assert.match(choices[0].detail, /included Python 3\.14\.10/);
+    assert.equal(choices[0].defaultId, 0);
+    assert.ok(!existsSync(join(home, "browser", "desktop")));
+    await field.fill("0".repeat(64));
+    assert.ok(await install.isDisabled());
+    assert.ok(await page.locator("#interpreter").isVisible());
+    await field.fill(digest);
+    writeFileSync(join(folder, "python-runtime", "python.exe"), "changed");
+    await page.getByRole("button", { name: "Check requirements" }).click();
+    await page.getByText(/E_SETUP_MANIFEST/).waitFor();
+    assert.ok(await install.isDisabled());
+    assert.ok(!existsSync(join(home, "browser", "desktop")));
+  },
+);
+
+test(
+  "inspect the offline kit before choosing Python and invalidate stale results",
+  { timeout: 60000 },
+  async (t) => {
+    const { app, page, home } = await launch(t, true);
+    const { folder, write, engine } = fixture(t);
+    const digest = write();
+    await app.evaluate(({ BrowserWindow, dialog }, path) => {
+      BrowserWindow.getAllWindows()[0].setSize(650, 530);
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+    }, folder);
+    await page.getByText("Install or upgrade from an offline package").click();
+    await page.getByText("Choose wheel folder…").click();
+    const field = page.getByLabel(/SHA-256/);
+    const inspect = page.getByRole("button", { name: "Check requirements" });
+    const result = page.locator("#requirements");
+    await field.fill(digest + "a");
+    assert.ok(await inspect.isDisabled());
+    await field.fill(" " + digest.toUpperCase() + " ");
+    await inspect.click();
+    await result.waitFor();
+    assert.match(await result.innerText(), /Verified 2 wheels for engine 0\.2\.0/);
+    assert.match(await result.innerText(), /Python 3\.14/);
+    assert.ok(await page.getByRole("button", { name: "Review installation…" }).isDisabled());
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    if (process.env.CADFORAI_SCREENSHOTS)
+      await page.screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, "setup-check.png"), fullPage: true });
+    await field.fill(digest.slice(1));
+    assert.ok(await result.isHidden());
+    await field.fill(digest);
+    writeFileSync(join(folder, engine), "x".repeat(engine.length));
+    await inspect.click();
+    await page.getByText(/E_SETUP_MANIFEST/).waitFor();
+    assert.ok(await result.isHidden());
+    assert.ok(!existsSync(join(home, "browser", "desktop")));
+  },
+);

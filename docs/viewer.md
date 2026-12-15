@@ -677,7 +677,14 @@ new version is missing from the list, compare the workspace roots, check the **W
 and confirm the operation saved the intended model. Avoid repeating a write just to refresh the page.
 
 Opening a project does not grant permission to execute its local scripts. To enable trusted
-content, a human who reviewed the project can run `cadforai view --trust FOLDER` and confirm
+content from the desktop application, review the project first, then use **File → Review
+Folder Trust** from its project window. Check the full path and remember that this permission
+covers subfolders and future additions too. Cancel is the default. Repeat this action to
+remove an exact permission. An inherited permission must be reviewed at the parent.
+File previews and read-only windows cannot grant trust. The trusted desktop menu uses
+a private connection to the engine. A web page cannot approve the action.
+
+A human who reviewed the project can also run `cadforai view --trust FOLDER` and confirm
 interactively. The trust entry covers the folder and descendants. `cadforai view --untrust FOLDER`
 removes that exact entry. Check the printed effective status, since a trusted ancestor still applies.
 

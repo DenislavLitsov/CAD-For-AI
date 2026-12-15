@@ -6,6 +6,20 @@ the Python standard library. The engine is a separate installation. For a regula
 installation of `cad-for-ai`, use that package's own command and
 [client setup guide](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/docs/connect.md).
 
+## Windows kits with an included interpreter
+
+Launcher 0.1.4 accepts a Windows kit with an optional `python-runtime` folder. Its
+`cadforai-install.json` includes the Python patch version, the relative name, size and
+SHA-256 of every interpreter file, and the wheel inventory. The desktop app can prepare
+its own Python copy during initial setup or a reviewed launcher upgrade. Keep earlier
+runtime folders with the engines that depend on them, including rollback versions.
+An installation with a matching launcher continues to use its original Python.
+Wheel-only kits and the separate system interpreter setup remain supported.
+
+The manager validates the package against the trusted digest. It does not import code
+from the runtime directory during inventory. The app copies only checked files into
+its private installation directory. The package source still needs independent review.
+
 ## Use a managed installation
 
 The launcher belongs in its own virtual environment, separate from every engine.

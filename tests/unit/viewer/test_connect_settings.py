@@ -146,6 +146,52 @@ def test_invalid_files_are_never_written(home, bad):
     assert path.read_bytes() == bad and not connect.backups("cursor")
 
 
+def test_native_review_binds_permissions_and_client_state_to_the_same_revision(home):
+    path = home / ".codex/config.toml"
+    original = b'[unrelated]\nmessage = "do not disclose"\n'
+    path.write_bytes(original)
+    proposed = connect.preview("codex", "add", allow_scripts=True)
+    assert not proposed["web_allowed"] and not proposed["matches_launcher"]
+    assert "do not disclose" not in json.dumps(proposed)
+    with pytest.raises(CadError):
+        connect.apply("codex", "add", allow_scripts=True, expected_revision=proposed["revision"])
+    with pytest.raises(CadError):
+        connect.apply("codex", "add", yes=True, expected_revision=proposed["revision"])
+    newer = original + b"count = 3\n"
+    path.write_bytes(newer)
+    with pytest.raises(CadError):
+        connect.apply("codex", "add", yes=True, allow_scripts=True, expected_revision=proposed["revision"])
+    assert path.read_bytes() == newer and not connect.backups("codex")
+    current = connect.preview("codex", "add", allow_scripts=True)
+    connect.apply("codex", "add", yes=True, allow_scripts=True, expected_revision=current["revision"])
+    assert path.read_bytes().startswith(newer)
+    (entry,) = connect.detect("codex")
+    assert entry["scripts_enabled"] and entry["matches_launcher"]
+    safe = connect.preview("codex", "add")
+    assert safe["scripts_enabled"] and safe["matches_launcher"]
+    with pytest.raises(CadError):
+        connect.reviewed("codex", "add", current["revision"])
+    connect.apply("codex", "add", yes=True, expected_revision=safe["revision"])
+    (entry,) = connect.detect("codex")
+    assert not entry["scripts_enabled"] and entry["matches_launcher"]
+    assert path.read_bytes().startswith(newer)
+
+
+def test_native_review_rechecks_after_concurrent_write(home, monkeypatch):
+    path = home / ".cursor/mcp.json"
+    initial = connect.preview("cursor")
+
+    def race(_plan):
+        path.write_bytes(b'{"mcpServers":{"extra":{"command":"keep"}}}')
+        return False
+
+    monkeypatch.setattr(store, "_commit", race)
+    with pytest.raises(CadError, match="changed since review"):
+        connect.apply("cursor", "add", yes=True, expected_revision=initial["revision"])
+    assert not connect.backups("cursor")
+    assert list(json.loads(path.read_bytes())["mcpServers"]) == ["extra"]
+
+
 def test_foreign_replace_and_undo(home):
     path = home / ".cursor/mcp.json"
     original = b'{"mcpServers":{"cad-for-ai":{"command":"other","token":"hidden-value"}}}'

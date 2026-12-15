@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { guardWindow } from "./security";
 import { diagnostic } from "./diagnostics";
+import { connectionActions } from "./connections";
 
 const origin = "cadforai://shell/";
 export const homeUrl = origin + "projects";
@@ -14,6 +15,7 @@ const pages = new Map([
   [origin + "home.css", ["home.css", "text/css"]],
 ]);
 const actions = new Set([
+  ...connectionActions,
   "state",
   "choose-engine",
   "check-engine",
@@ -25,6 +27,8 @@ const actions = new Set([
   "choose-kit",
   "choose-python",
   "inspect-kit",
+  "archive-engine",
+  "restore-archived",
   "repair",
   "install",
   "rollback",

@@ -133,11 +133,56 @@ label {
   font-weight: 600;
 }
 #engine,
+#connections,
 form {
   padding: 18px 22px;
   background: var(--card);
   border: 1px solid var(--edge);
   border-radius: 13px;
+}
+#clients {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+#clients:not([open]) > summary {
+  margin: 0;
+}
+#client {
+  min-width: 0;
+  max-width: 100%;
+  padding: 9px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+}
+#client-status {
+  margin: 12px 0 6px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+#client-path {
+  color: var(--muted);
+  font-size: 13px;
+  user-select: text;
+}
+#clients p {
+  margin-block: 9px;
+}
+#clients button {
+  margin: 0;
+}
+#client-error {
+  color: var(--warning);
+}
+#client-result {
+  color: var(--brand);
+}
+#client-result:empty,
+#client-error:empty {
+  display: none;
 }
 form,
 details {

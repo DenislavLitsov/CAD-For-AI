@@ -11,7 +11,15 @@ const setup = require("../out/main/setup");
 const actual = child.execFile;
 let execute;
 child.execFile = (...args) => execute(...args);
-const { changeEngine, paths, readKit, launcherReview, manifest, repairEngine } = require("../out/main/offline");
+const {
+  changeEngine,
+  paths,
+  readKit,
+  launcherReview,
+  manifest,
+  repairEngine,
+  olderEngines,
+} = require("../out/main/offline");
 child.execFile = actual;
 
 const sha = (s) => createHash("sha256").update(s).digest("hex");
@@ -71,6 +79,21 @@ function fixture(t) {
         stdout: typeof value === "string" ? value : JSON.stringify(value),
       });
     if (args.includes("-c")) return result(state.runtime || "3.14 " + process.arch + " 0");
+    if (args[0] === "cleanup") {
+      state.moves.push(args);
+      return result({
+        ok: true,
+        action: "cleanup",
+        operation: args.includes("--restore") ? "restore" : "quarantine",
+        dry_run: args.includes("--dry-run"),
+        current: "1.0",
+        previous: "0.9",
+        skipped: [{ version: "0.1" }],
+        candidates: [{ version: "0.8", bytes: 2034, files: 10, approve_sha256: sha("approved") }],
+        moved: args.includes("--approve") ? "0.8" : undefined,
+        ...state.review,
+      });
+    }
     if (args[0] === "repair") {
       state.repairs.push(args);
       if (state.fail === "interrupted") {
@@ -113,6 +136,36 @@ function fixture(t) {
   };
   return { data, files, options, commands, old, state, pointer };
 }
+
+test("archive and restore only move the reviewed obsolete engine", async (t) => {
+  const { data, state, pointer } = fixture(t);
+  state.moves = [];
+  const before = read(pointer);
+  for (const restore of [false, true]) {
+    const listed = await olderEngines(data, restore, "", () => assert.fail("no approval required to list"));
+    assert.deepEqual(listed.items, [{ version: "0.8", files: 10, bytes: 2034 }]);
+    assert.equal(listed.skipped, 1);
+    assert.equal((await olderEngines(data, restore, "0.8", async () => false)).cancelled, true);
+    assert.ok(state.moves.at(-1).includes("--dry-run"));
+    const result = await olderEngines(data, restore, "0.8", async (candidate) => candidate.version === "0.8");
+    assert.equal(result.moved, "0.8");
+    assert.deepEqual(state.moves.at(-1).slice(-2), ["--approve", sha("approved")]);
+    assert.equal(state.moves.at(-1).includes("--restore"), restore);
+    assert.equal(read(pointer), before);
+  }
+  for (const invalid of ["../", "0.9", "1.0", "9.9"]) {
+    await assert.rejects(
+      olderEngines(data, false, invalid, () => assert.fail("unexpected approval")),
+      { code: "E_SETUP_CLEANUP" },
+    );
+  }
+  state.review = { current: "0.8" };
+  await assert.rejects(
+    olderEngines(data, false, "0.8", () => assert.fail("protected")),
+    { code: "E_SETUP_CLEANUP" },
+  );
+  assert.equal(read(pointer), before);
+});
 
 test("repair reviews the exact selected kit, handles cancellation and forwards only the approved digest", async (t) => {
   const { data, files, options, commands, state } = fixture(t);

@@ -208,6 +208,11 @@ def run(args: argparse.Namespace) -> int:
                 raise CadError(err.error["code"], err.error["msg"], err.error["fix"]) from err
         server.timeout = 0.4
         stop = server.stopping
+        native = None
+        if args.app == "desktop" and args.json and args.lifeline and not server.project.file:
+            from cad_for_ai.viewer.desktop_control import FolderReview
+
+            native = FolderReview(server)
 
         def issue():
             link = server.issue_url()
@@ -220,6 +225,7 @@ def run(args: argparse.Namespace) -> int:
                             "pid": os.getpid(),
                             "protocol": 1,
                             "id": server.project.inst,
+                            **({"folderReview": 1} if native else {}),
                             **({"reused": False} if args.reuse else {}),
                             "engine": __version__,
                             **({"project": path.as_posix()} if creating or args.open_recent is not None else {}),
@@ -232,11 +238,15 @@ def run(args: argparse.Namespace) -> int:
             return link
 
         def watch():
-            for _ in sys.stdin:
-                if not args.lifeline:
-                    issue()
-            if args.lifeline:
-                stop.set()
+            try:
+                for line in sys.stdin:
+                    if not args.lifeline:
+                        issue()
+                    elif native and (reply := native.request(line)) is not None:
+                        write_line(dumps_line(reply))
+            finally:
+                if args.lifeline:
+                    stop.set()
 
         url = issue()
         if not (args.no_open or args.json):

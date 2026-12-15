@@ -202,7 +202,10 @@ def detect(client: str | None = None) -> list[dict]:
             dest = _require_client(key)
             info = _details(dest)
             if dest.installed and dest.method in ("toml", "json"):
-                info["entry_state"] = _state(store.prepare(dest, "add", _generated(key), None))
+                change = store.prepare(dest, "add", _generated(key), None)
+                info["entry_state"] = _state(change)
+                info["scripts_enabled"] = change.current == _generated(key, True)
+                info["matches_launcher"] = info["entry_state"] == "managed" or info["scripts_enabled"]
             else:
                 info["entry_state"] = "unknown" if dest.installed else "missing"
             results.append(info)
@@ -285,6 +288,10 @@ def preview(
     result.update(
         path=str(change.path),
         entry_state=state,
+        # A recognizable filename alone does not establish that the launcher,
+        # arguments and environment came from this application.
+        matches_launcher=change.current in (_generated(client), _generated(client, True)),
+        scripts_enabled=change.current == _generated(client, True),
         change=operation,
         revision=change.revision,
         requires_confirmation=change.confirm,
@@ -463,6 +470,7 @@ def apply(
     allow_scripts: bool = False,
     backup: str | None = None,
     revision: str | None = None,
+    expected_revision: str | None = None,
 ) -> dict:
     """Apply one client-specific change. Privileged options are only available from the local CLI."""
     dest = _require_client(client)
@@ -476,6 +484,12 @@ def apply(
         )
     if revision is not None and (dest.method not in ("toml", "json") or yes or allow_scripts):
         raise store.conflict()
+    if expected_revision is not None and (
+        revision is not None
+        or dest.method not in ("toml", "json")
+        or not re.fullmatch("[a-f0-9]{64}", expected_revision)
+    ):
+        raise store.conflict()
     if client == "claude-desktop":
         _desktop_stopped()
     if dest.method == "cli":
@@ -483,7 +497,13 @@ def apply(
     else:
         try:
             result = store.apply_file(
-                dest, action, _generated(client, allow_scripts), backup=backup, yes=yes, revision=revision
+                dest,
+                action,
+                _generated(client, allow_scripts),
+                backup=backup,
+                yes=yes,
+                revision=revision,
+                expected_revision=expected_revision,
             )
         except (OSError, ValueError, RecursionError):
             raise CadError(

@@ -48,7 +48,11 @@ links or redirected folders. Allow at least 2 GB plus the wheel folder size on t
    supplied separately by your provider. Choose **Check requirements**. This compares the manifest
    and wheel hashes, operating system, CPU and available space without installing anything. Check
    the engine version and Python requirement it shows. Editing the checksum clears this result.
-3. On the first installation, use **Choose Python** to select a trusted local interpreter matching
+3. If you see **Includes Python**, review the interpreter version and continue to step 4.
+   The Windows kit copies a private runtime into this app's data folder at first setup or when
+   replacing the launcher. No separate Python installation or PATH change is needed. It leaves
+   earlier runtimes in place because a previous engine may need one for rollback.
+   For a wheel-only package, use **Choose Python** to select a trusted local interpreter matching
    the kit. Windows can suggest a conventional install location. Check the path yourself. If no
    matching interpreter is installed, use a trusted installation of Python with `venv` and
    `ensurepip`, or pair an existing CAD engine using **Choose engine**.
@@ -63,7 +67,33 @@ links or redirected folders. Allow at least 2 GB plus the wheel folder size on t
 The managed installation lives under `desktop` in the application's per-user data directory.
 The launcher has its own environment. Each engine has a separate versioned environment. Selecting
 the active version checks that installation. Selecting the previous version tests and restores the
-local copy. Keep the underlying Python installed.
+local copy. Keep the underlying Python installed. For a private runtime, keep the corresponding
+`desktop/python-*` directory. Moving or removing it can disable the AI launcher and its engines.
+
+### Recognize a package with Python included
+
+The folder named `offline` contains the installation manifest and the wheels. Some Windows kits
+also include `python-runtime`. Keep that directory intact. The same manifest checksum covers the
+file names, sizes and hashes of this runtime. **Check requirements** reads the package without
+starting its interpreter. Setup rechecks the payload and verifies the private copies before use.
+An earlier launcher without support for this format needs a reviewed launcher upgrade. A matching
+existing launcher keeps its original Python environment.
+
+### Review older installations
+
+If the managed launcher has a current and a rollback version, open **Engine setup →
+Manage older engines**. Close project windows and AI clients first. **Find older versions**
+checks the ownership receipt and contents. Choose one eligible version, review the version,
+file count and size, then confirm **Archive engine**. This moves the installation on the
+same disk. It preserves the installation for recovery and keeps the occupied space.
+**Find archived versions** offers the reverse move. Restoring an archive keeps the current
+and rollback selection. A modified installation, an unrelated directory or a missing
+receipt makes the version ineligible. Protect the associated private Python folders too.
+
+Before removing the app, use **Projects → Connect an AI → Before uninstalling → Find saved
+connections** to identify settings entries for the current launcher. Review any removals
+individually. Check registrations made through external client tools in those applications.
+The installer preserves personal data. Updates do not require removing AI connections.
 
 If a reviewed package changes the launcher wheel, close AI clients using the old launcher. Select
 a trusted Python interpreter outside the managed environment when prompted. Compare the displayed

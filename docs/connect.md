@@ -113,6 +113,38 @@ model information to its provider.
 
 ## Review and apply a change
 
+### From the desktop Projects page
+
+You can open **File → Projects and Recents → Connect an AI** before creating a model.
+Choose your client and select **Check connection**. The app displays the local target and
+the latest reported client activity. A saved entry may still be waiting for the client
+to start its server. The first test can use the cube described above.
+
+1. Choose **Review connection** to see the proposed entry and its destination. Cancel
+   leaves the current settings in place. The app refuses to overwrite an unfamiliar
+   launcher, arguments or environment. An edit made during review requires a fresh review.
+2. Claude Code uses its own registration command. For Claude Desktop you can choose
+   **Review desktop extension** to create a local MCPB and open the system handler.
+   Review the extension in the client before installing. The alternative file route
+   requires quitting Claude Desktop. For VS Code or Cursor, **Open in editor** requests
+   the editor's install flow. Use one method per client to avoid duplicate entries.
+3. Use **Copy settings** for a client with manual setup. Keep the copied local paths
+   private. Restart the MCP server and select **Check connection** again. Check the
+   project indicator before trying an edit. A pinned server may be using a different folder.
+4. For a recognized file entry, **Script permissions** lets you review an explicit opt-in
+   to Python scripts or turn them off. Project plugin files stay off. You can measure,
+   model and print through built-in operations without enabling scripts.
+5. To remove an entry, select **Review removal**. Before uninstalling the app, expand
+   **Before uninstalling → Find saved connections**. Choose each entry to review it.
+   This inventory checks known files for this launcher. Handle registrations made in
+   editors, Claude Code and extensions separately. VS Code and Copilot CLI can share
+   one file entry.
+
+The desktop picker owns the confirmation dialogs. A model or note cannot request a
+permission change. In tests, extension and editor handoffs use stand-ins so the test
+cannot change a real client. Check the [client matrix](#tested-client-versions) for the
+applications verified directly.
+
 ### In the browser or desktop viewer
 
 Open a writable project folder in the local browser or desktop viewer. Select **Project panel →
@@ -120,6 +152,12 @@ Connect an AI** and choose a detected client. Choose **Review setup** to
 see the managed target file and proposed server entry. Only **Save connection**
 writes this change. Choose **Cancel review** to leave the file alone.
 If the file changes between review and save, preview it again.
+
+For a file change from a local CLI client, pass the same operation's dry-run `revision`
+as `--expected-revision` on the second command. A change to the client, file, action,
+backup or requested script permission invalidates the revision. The check is additional
+to the explicit `--yes` required for sensitive changes. This option applies to file
+edits only. Never pass the flag as permission to import a project or execute its contents.
 
 For an existing managed entry, choose **Review removal** and then **Remove
 connection**. A private backup is made before either action. A standalone

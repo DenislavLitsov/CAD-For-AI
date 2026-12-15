@@ -34,6 +34,7 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("--dry-run", action="store_true", help="preview the requested change without writing")
     p.add_argument("--allow-scripts", action="store_true", help="allow model.script for this client (add with --yes)")
     p.add_argument("--yes", action="store_true", help="confirm a reviewed replacement, restore or script policy")
+    p.add_argument("--expected-revision", help="require the file revision returned by this action's dry run")
     p.add_argument("--backup", help="backup ID from connect backups CLIENT")
 
 
@@ -55,6 +56,10 @@ def run(args: argparse.Namespace) -> int:
         raise UsageError("--allow-scripts applies to preview or add")
     if args.backup and args.action not in ("restore", "restore-file"):
         raise UsageError("--backup applies to restore or restore-file")
+    if args.expected_revision is not None and (
+        args.action not in ("add", "remove", "restore", "restore-file") or args.dry_run
+    ):
+        raise UsageError("--expected-revision applies to a reviewed file change")
     if args.dry_run and args.action not in ("preview", "add", "remove", "restore", "restore-file", "bundle"):
         raise UsageError("--dry-run requires an action that can change settings")
     if args.action == "list":
@@ -82,7 +87,12 @@ def run(args: argparse.Namespace) -> int:
             result = connect.preview(args.client, action, allow_scripts=args.allow_scripts, backup=args.backup)
         else:
             result = connect.apply(
-                args.client, args.action, yes=args.yes, allow_scripts=args.allow_scripts, backup=args.backup
+                args.client,
+                args.action,
+                yes=args.yes,
+                allow_scripts=args.allow_scripts,
+                backup=args.backup,
+                expected_revision=args.expected_revision,
             )
         write_line(dumps_line(result))
         return 0

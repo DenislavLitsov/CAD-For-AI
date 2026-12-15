@@ -292,11 +292,22 @@ def conflict() -> CadError:
 
 
 def apply_file(
-    target: Target, action: str, generated: dict, *, backup: str | None, yes: bool, revision: str | None
+    target: Target,
+    action: str,
+    generated: dict,
+    *,
+    backup: str | None,
+    yes: bool,
+    revision: str | None,
+    expected_revision: str | None = None,
 ) -> dict:
     with link._locked(_location("viewer/connections.lock")):
         for _ in range(3):
             plan = prepare(target, action, generated, backup, entry_only=revision is not None)
+            # Native review also covers permissions. Bind it to the whole edit on
+            # every retry, without granting the browser any additional authority.
+            if expected_revision is not None and plan.revision != expected_revision:
+                raise conflict()
             if revision is not None and (plan.revision != revision or not plan.web_allowed(generated)):
                 raise conflict()
             if plan.confirm and not yes:

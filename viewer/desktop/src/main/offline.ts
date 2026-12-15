@@ -20,6 +20,7 @@ import { basename, isAbsolute, join, normalize, parse } from "node:path";
 import { promisify } from "node:util";
 import { environment } from "./engine";
 import { EngineError } from "./diagnostics";
+import { validateRuntime, verifyRuntime, type Runtime } from "./runtime";
 import { remember } from "./setup";
 
 const execute = promisify(execFile);
@@ -38,6 +39,7 @@ type Kit = {
   version: string;
   launcher: string;
   wheels: File[];
+  runtime?: Runtime;
 };
 type Progress = (step: string) => void;
 
@@ -108,6 +110,10 @@ export function readKit(folder: string, checksum: string): Kit {
       !/^3\.1[0-4]$/.test(kit.python)
     )
       throw new EngineError("E_SETUP_PLATFORM");
+    if (kit.runtime !== undefined) {
+      if (!win) throw new EngineError("E_SETUP_PLATFORM");
+      validateRuntime(kit.runtime, kit.python);
+    }
     return kit;
   } catch (error) {
     throw error instanceof EngineError ? error : new EngineError("E_SETUP_MANIFEST");
@@ -237,7 +243,9 @@ async function run(command: string, args: string[], work: string, timeout = 1200
 
 async function verifyWheels(destination: string, folder: string, kit: Kit, progress: Progress) {
   try {
-    const total = kit.wheels.reduce((size, item) => size + item.size, 0);
+    const runtime = kit.runtime ? validateRuntime(kit.runtime, kit.python) : 0;
+    const wheelBytes = kit.wheels.reduce((size, item) => size + item.size, 0);
+    const total = wheelBytes + runtime;
     const disk = statfsSync(destination);
     const required = 2 * 1024 ** 3 + total;
     if (disk.bavail * disk.bsize < required) throw new EngineError("E_SETUP_DISK");
@@ -248,8 +256,9 @@ async function verifyWheels(destination: string, folder: string, kit: Kit, progr
       const file = join(folder, item.file);
       if (local(file).size !== item.size || (await hash(file)) !== item.sha256.toLowerCase()) throw Error();
       checked += item.size;
-      progress("Verifying package · " + Math.floor((100 * checked) / total) + "%");
+      progress("Verifying package · " + Math.floor((100 * checked) / wheelBytes) + "%");
     }
+    if (kit.runtime) await verifyRuntime(folder, kit.runtime, kit.python, hash, progress);
     return { total, required };
   } catch (error) {
     throw error instanceof EngineError ? error : new EngineError("E_SETUP_MANIFEST");
@@ -293,7 +302,8 @@ export async function inspectKit(data: string, folder: string, checksum: string,
     total,
     required,
     launcher: upgrade ? "upgrade" : managed ? "reuse" : "new",
-    hint: !managed || upgrade ? pythonHint(kit.python) : undefined,
+    hint: (!managed || upgrade) && !kit.runtime ? pythonHint(kit.python) : undefined,
+    runtime: kit.runtime?.version,
   };
 }
 
@@ -339,7 +349,7 @@ async function checkPython(python: string, kit: Kit, work: string, progress: Pro
 }
 
 async function bootstrap(data: string, install: Installation, kit: Kit, work: string, progress: Progress, swap: Swap) {
-  const { python, folder, upgradeFrom } = install;
+  const { folder, upgradeFrom } = install;
   const files = paths(data);
   const wheel = kit.wheels.find((w) => w.file === kit.launcher)!;
   // Always recheck the package, even after a successful read-only inspection.
@@ -353,6 +363,9 @@ async function bootstrap(data: string, install: Installation, kit: Kit, work: st
     if (!upgradeFrom || upgradeFrom !== record.wheel) throw new EngineError("E_SETUP_LAUNCHER_REVIEW");
     swap.original = record;
   } else if (upgradeFrom) throw new EngineError("E_SETUP_LAUNCHER_REVIEW");
+  const python =
+    install.python || (kit.runtime && (await verifyRuntime(folder, kit.runtime, kit.python, hash, progress, work)));
+  if (!python) throw new EngineError("E_SETUP_PLATFORM");
   await checkPython(python, kit, work, progress);
 
   progress("Preparing the stable AI launcher…");
@@ -440,6 +453,79 @@ async function withSetupLock<T>(data: string, operation: (work: string) => Promi
       retryDelay: 200,
     });
   }
+}
+
+type Older = { version: string; bytes: number; files: number; approve_sha256: string };
+
+/** Recheck ownership, selection and the reviewed version under the launcher's installation lock. */
+export async function olderEngines(
+  data: string,
+  restore: boolean,
+  requested: string,
+  confirm: (item: Older) => Promise<boolean>,
+) {
+  const files = paths(data);
+  if (requested && (requested.length > 96 || !version.test(requested))) throw new EngineError("E_SETUP_CLEANUP");
+  return withSetupLock(data, async (work) => {
+    try {
+      const original = await validateLauncher(data);
+      const args = [
+        "cleanup",
+        "--desktop-root",
+        files.root,
+        ...(restore ? ["--restore"] : []),
+        ...(requested ? ["--version", requested] : []),
+      ];
+      const plan = JSON.parse(await run(files.manager, [...args, "--dry-run"], work, 600000));
+      const validVersion = (v: unknown) => typeof v === "string" && v.length <= 96 && version.test(v);
+      if (
+        plan?.ok !== true ||
+        plan.action !== "cleanup" ||
+        plan.dry_run !== true ||
+        plan.operation !== (restore ? "restore" : "quarantine") ||
+        !validVersion(plan.current) ||
+        !validVersion(plan.previous) ||
+        plan.current === plan.previous ||
+        !Array.isArray(plan.candidates) ||
+        !Array.isArray(plan.skipped) ||
+        plan.candidates.length > 200
+      )
+        throw Error();
+      const items = (plan.candidates as Older[]).map((item) => {
+        if (
+          !validVersion(item.version) ||
+          [plan.current, plan.previous].includes(item.version) ||
+          !Number.isSafeInteger(item.files) ||
+          item.files <= 0 ||
+          !Number.isSafeInteger(item.bytes) ||
+          item.bytes < 0 ||
+          typeof item.approve_sha256 !== "string" ||
+          !digest.test(item.approve_sha256)
+        )
+          throw Error();
+        return { version: item.version, files: item.files, bytes: item.bytes };
+      });
+      if (!requested) return { items, skipped: plan.skipped.length, current: plan.current, previous: plan.previous };
+      if (items.length !== 1 || items[0].version !== requested) throw Error();
+      const item = plan.candidates[0];
+      if (!(await confirm(item))) return { cancelled: true };
+      if (JSON.stringify(await validateLauncher(data)) !== JSON.stringify(original)) throw Error();
+      const result = JSON.parse(await run(files.manager, [...args, "--approve", item.approve_sha256], work, 1200000));
+      if (
+        result?.ok !== true ||
+        result.dry_run !== false ||
+        result.action !== "cleanup" ||
+        result.moved !== requested ||
+        result.operation !== plan.operation ||
+        result.current !== plan.current ||
+        result.previous !== plan.previous
+      )
+        throw Error();
+      return { moved: requested };
+    } catch {
+      throw new EngineError("E_SETUP_CLEANUP");
+    }
+  });
 }
 
 type RepairReview = {

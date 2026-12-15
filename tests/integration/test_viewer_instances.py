@@ -125,6 +125,45 @@ def test_group_stop_excludes_desktop_and_separates_home_and_file(ws, tmp_path):
     assert path.is_file() and not instances.discover()
 
 
+def test_native_trust_is_reviewed_for_one_project_over_the_lifeline(ws, tmp_path):
+    import secrets
+
+    with viewer("--app", "desktop", ws.root) as (proc, info):
+        assert info["folderReview"] == 1
+
+        def command(action, **kw):
+            request = secrets.token_hex(16)
+            proc.stdin.write((json.dumps({"action": action, "request": request, **kw}) + "\n").encode())
+            proc.stdin.flush()
+            responses = queue.Queue()
+            threading.Thread(target=lambda: responses.put(proc.stdout.readline()), daemon=True).start()
+            result = json.loads(responses.get(timeout=12))
+            assert result["request"] == request
+            return result
+
+        first = command("review")
+        assert first["ok"] and not first["trusted"] and Path(first["path"]) == ws.root
+        assert not command("apply", approval=first["approval"], trust=True, path=str(tmp_path))["ok"]
+        assert not link.trusted(ws.root)
+        prior = command("review")
+        folder = ws.root / "cadforai_plugins"
+        folder.mkdir()
+        (folder / "test_provider_ignored.py").write_text("raise AssertionError()")
+        (folder / "new_implementation.py").write_text("raise AssertionError()")
+        assert not command("apply", approval=prior["approval"], trust=True)["ok"]
+        previous = command("review")
+        (folder / "new_implementation.py").rename(folder / "different.py")
+        assert not command("apply", approval=previous["approval"], trust=True)["ok"]
+        trusted = command("review")
+        assert trusted["settings"] == 1
+        assert command("apply", approval=trusted["approval"], trust=True)["trusted"]
+        assert link.trusted(ws.root)
+        assert not command("apply", approval=trusted["approval"], trust=False)["ok"]
+        assert not command("apply", approval="invalid", trust=False)["ok"]
+        removed = command("apply", approval=command("review")["approval"], trust=False)
+        assert removed["ok"] and not removed["trusted"] and not link.trusted(ws.root)
+
+
 def test_ambiguous_reuse_requires_port(ws):
     with viewer(ws.root) as (_, one), viewer(ws.root) as (_, two):
         conflict = cli("--reuse", ws.root, expected=2)
