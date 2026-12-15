@@ -22,6 +22,51 @@ type Diff = {
 const signed = (value: number) =>
   value.toLocaleString("en-US", { signDisplay: "exceptZero", maximumFractionDigits: 6 });
 type Mode = "both" | "before" | "after";
+type FaceChange = "Added" | "Removed" | "Moved" | "Resized";
+
+function FaceChanges({
+  change,
+  faces,
+  focus,
+  highlighted,
+}: {
+  change: FaceChange;
+  faces: string[] | ChangeTable["rows"];
+  focus: (ref: string, removed: boolean) => void;
+  highlighted?: string;
+}) {
+  const [limit, setLimit] = useState(40);
+  if (!faces.length) return null;
+  return (
+    <details>
+      <summary>{change} faces</summary>
+      {faces.slice(0, limit).map((item) => {
+        const [ref, delta] = typeof item === "string" ? [item, undefined] : item;
+        const distance =
+          delta === undefined
+            ? ""
+            : change === "Moved"
+              ? " · " + delta.toFixed(4) + " mm"
+              : " · " + signed(delta) + " mm²";
+        return (
+          <button
+            className={"row" + (ref === highlighted ? " chosen" : "")}
+            key={ref}
+            onClick={() => focus(ref, change === "Removed")}
+          >
+            {ref}
+            {distance}
+          </button>
+        );
+      })}
+      {faces.length > limit && (
+        <button className="subtle" onClick={() => setLimit(limit + 40)}>
+          Show more {change.toLowerCase()} faces
+        </button>
+      )}
+    </details>
+  );
+}
 
 export function Comparison({
   stage,
@@ -39,6 +84,7 @@ export function Comparison({
   const [problem, setProblem] = useState("");
   const [mode, setMode] = useState<Mode>("both");
   const [blinking, setBlinking] = useState(false);
+  const [removedFocus, setRemovedFocus] = useState<string>();
   const choices = versions.filter((v) => v.v !== current.v && ["mesh", "brep"].includes(v.kind));
   const previous = versions.find((row) => row.v === against);
   useEffect(() => {
@@ -46,6 +92,7 @@ export function Comparison({
     setProblem("");
     setMode("both");
     setBlinking(false);
+    setRemovedFocus(undefined);
     if (!previous) return;
     const ctrl = new AbortController();
     const signal = ctrl.signal;
@@ -55,11 +102,7 @@ export function Comparison({
     ])
       .then(async ([asset, diff]) => {
         if (signal.aborted) return;
-        if (
-          diff.earlier !== asset.index.hash ||
-          diff.earlier !== previous.hash ||
-          diff.current !== current.hash
-        )
+        if (diff.earlier !== asset.index.hash || diff.earlier !== previous.hash || diff.current !== current.hash)
           throw Error("The requested revisions changed. Select them again.");
         const data = diff.data;
         const modified = [...data.faces_moved.rows, ...data.faces_changed.rows].map(([ref]) => ref);
@@ -90,6 +133,24 @@ export function Comparison({
   }, [stage, blinking, report]);
   if (!choices.length) return null;
   const data = report?.data;
+  function focus(ref: string, removed: boolean) {
+    setProblem("");
+    setBlinking(false);
+    if (removed) {
+      if (!stage.focusRemovedFace(ref)) {
+        setProblem("This face could not be focused. Check the displayed revision and any unsaved note.");
+        return;
+      }
+      setMode("before");
+      setRemovedFocus(ref);
+      return;
+    }
+    setRemovedFocus(undefined);
+    setMode("both");
+    stage.compareMode("both");
+    if (!stage.selectFace(ref) || !stage.focusFace(ref))
+      setProblem("This face has no selectable geometry in the current display.");
+  }
   const modes: { label: string; mode: Mode }[] = [
     { label: "v" + against, mode: "before" },
     { label: "Overlay", mode: "both" },
@@ -125,6 +186,8 @@ export function Comparison({
                 className={mode === m.mode ? "active" : ""}
                 onClick={() => {
                   setBlinking(false);
+                  setRemovedFocus(undefined);
+                  setProblem("");
                   stage.compareMode(m.mode);
                   setMode(m.mode);
                 }}
@@ -133,12 +196,20 @@ export function Comparison({
               </button>
             ))}
           </div>
-          <button className="subtle" aria-pressed={blinking} onClick={() => setBlinking(!blinking)}>
+          <button
+            className="subtle"
+            aria-pressed={blinking}
+            onClick={() => {
+              setRemovedFocus(undefined);
+              setProblem("");
+              setBlinking(!blinking);
+            }}
+          >
             {blinking ? "Stop blinking" : "Blink revisions"}
           </button>
           <p>
-            Orange shows v{against}. Blue faces changed and green faces were added in v{current.v}. Pick faces
-            on v{current.v}.
+            Orange shows v{against}. Blue faces changed and green faces were added in v{current.v}. Pick faces on v
+            {current.v}.
           </p>
           <strong>
             v{current.v} minus v{against}
@@ -164,25 +235,14 @@ export function Comparison({
           <small>
             {report.method} · tolerance {report.accuracy.abs_mm} mm
           </small>
-          {data.faces_moved.rows.length > 0 && (
-            <details>
-              <summary>Moved faces</summary>
-              {data.faces_moved.rows.map(([ref, mm]) => (
-                <button
-                  className="row"
-                  key={ref}
-                  onClick={() => {
-                    setBlinking(false);
-                    setMode("both");
-                    stage.compareMode("both");
-                    stage.selectFace(ref);
-                    stage.focusFace(ref);
-                  }}
-                >
-                  {ref} · {mm.toFixed(4)} mm
-                </button>
-              ))}
-            </details>
+          <FaceChanges change="Moved" faces={data.faces_moved.rows} focus={focus} />
+          <FaceChanges change="Resized" faces={data.faces_changed.rows} focus={focus} />
+          <FaceChanges change="Added" faces={data.faces_added} focus={focus} />
+          <FaceChanges change="Removed" faces={data.faces_removed} focus={focus} highlighted={removedFocus} />
+          {removedFocus && (
+            <p role="status">
+              Red shows {removedFocus} on v{against} only. Open v{against} to select that face.
+            </p>
           )}
           <button className="subtle" onClick={() => setAgainst(0)}>
             Close comparison

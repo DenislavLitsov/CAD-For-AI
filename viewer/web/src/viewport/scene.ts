@@ -111,6 +111,8 @@ export class Stage {
   private marker = new T.Group();
   private sectionLoops = new T.Group();
   private ghost = new T.Group();
+  private comparisonFaces = new Map<string, { piece: Piece; face: Face }>();
+  private comparisonHighlight?: T.Mesh;
   private references = new References();
   private comparison = new Map<string, number>();
   private exploded = 0;
@@ -542,8 +544,10 @@ export class Stage {
       });
     this.ghost.traverse((o) => {
       if (o instanceof T.Mesh || o instanceof T.LineSegments) {
-        o.material.clippingPlanes = flags.section ? [this.axisPlane] : [];
-        o.material.needsUpdate = true;
+        for (const material of Array.isArray(o.material) ? o.material : [o.material]) {
+          material.clippingPlanes = flags.section ? [this.axisPlane] : [];
+          material.needsUpdate = true;
+        }
       }
     });
     this.caps.update(flags.section && !flags.xray);
@@ -553,6 +557,8 @@ export class Stage {
   }
   clearComparison() {
     this.comparison.clear();
+    this.comparisonFaces.clear();
+    this.comparisonHighlight = undefined;
     dispose(this.ghost);
     this.ghost.clear();
     this.focus.visible = true;
@@ -586,16 +592,29 @@ export class Stage {
   }
   async compare(index: Index, glb: ArrayBuffer, added: string[], modified: string[], signal: AbortSignal) {
     const asset = await new GLTFLoader().parseAsync(glb, "");
-    if (signal.aborted) {
+    if (signal.aborted || this.disposed) {
       dispose(asset.scene);
       return;
     }
     this.clearComparison();
     const root = asset.scene.children[0];
+    const pieces: Piece[] = [];
     for (const obj of [...root.children]) {
       obj.position.add(new V(...index.origin_mm));
+      obj.updateMatrix();
+      const piece: Piece = {
+        name: "",
+        object: obj,
+        offset: new V(),
+        homeInverse: obj.matrix.clone().invert(),
+        faces: [],
+        edges: [],
+        vertices: [],
+      };
+      pieces.push(piece);
       obj.traverse((o) => {
         if (o instanceof T.Mesh) {
+          piece.mesh = o;
           o.material = new T.MeshBasicMaterial({
             color: 0xe3783e,
             transparent: true,
@@ -614,6 +633,11 @@ export class Stage {
       });
       this.ghost.add(obj);
     }
+    // The comparison mesh is never a source of picks for the active revision.
+    for (const face of records<Face>(index.faces)) {
+      const piece = pieces[face.prim];
+      if (piece?.mesh && face.count > 0) this.comparisonFaces.set(face.name, { piece, face });
+    }
     for (const name of added) this.comparison.set(name, 3);
     for (const name of modified) this.comparison.set(name, 4);
     this.recolor();
@@ -621,6 +645,13 @@ export class Stage {
     this.view("fit");
   }
   compareMode(mode: "both" | "before" | "after") {
+    const highlight = this.comparisonHighlight;
+    if (highlight && Array.isArray(highlight.material)) {
+      highlight.material[1].dispose();
+      highlight.material = highlight.material[0];
+      highlight.geometry.clearGroups();
+      this.comparisonHighlight = undefined;
+    }
     this.focus.visible = mode !== "before";
     this.sectionLoops.visible = this.focus.visible;
     this.marker.visible = this.focus.visible;
@@ -631,6 +662,42 @@ export class Stage {
       if (o instanceof T.Mesh) o.material.opacity = mode === "before" ? 0.85 : 0.23;
     });
     this.invalidate();
+  }
+  focusRemovedFace(ref: string): boolean {
+    const row = this.comparisonFaces.get(ref);
+    if (!row?.piece.mesh) return false;
+    const { piece, face } = row;
+    const mesh = row.piece.mesh;
+    mesh.updateWorldMatrix(true, false);
+    const location = locateFace(piece, face, 0);
+    if (location.bounds.isEmpty()) return false;
+    // Clear the active revision's pick via the ordinary draft guard. An old
+    // surface may have the same triangle number as an unrelated current face.
+    this.onPick();
+    if (this.selected || this.marked.points.length) return false;
+    this.hover();
+    this.compareMode("before");
+    const geometry = mesh.geometry;
+    const total = geometry.index?.count ?? geometry.getAttribute("position").count;
+    const first = face.start * 3,
+      end = first + face.count * 3;
+    geometry.clearGroups();
+    if (first) geometry.addGroup(0, first, 0);
+    if (end < total) geometry.addGroup(end, total - end, 0);
+    // Both layers are transparent. Draw the reviewed surface last so even
+    // the opposite wall of a thin part cannot paint over the highlight.
+    geometry.addGroup(first, end - first, 1);
+    const highlight = new T.MeshBasicMaterial({
+      color: 0xd12649,
+      side: T.DoubleSide,
+      transparent: true,
+      depthWrite: false,
+      clippingPlanes: this.flags.section ? [this.axisPlane] : [],
+    });
+    mesh.material = [Array.isArray(mesh.material) ? mesh.material[0] : mesh.material, highlight];
+    this.comparisonHighlight = mesh;
+    this.frameFace(location);
+    return true;
   }
   private recolor() {
     this.highlights.select(this.selected, this.hovered);
@@ -771,6 +838,11 @@ export class Stage {
   focusFace(ref: string): boolean {
     const face = this.faceLocation(ref);
     if (!face) return false;
+    this.frameFace(face);
+    return true;
+  }
+
+  private frameFace(face: ReturnType<typeof locateFace>) {
     const center = face.bounds.getCenter(new V());
     const dir = face.selection.type === "plane" ? face.normal : this.camera.getWorldDirection(new V()).negate();
     if (Math.abs(dir.dot(z)) > 0.999999) dir.set(0, -0.0001, Math.sign(dir.z)).normalize();
@@ -785,7 +857,6 @@ export class Stage {
     void this.ctl.setLookAt(...eye.toArray(), ...center.toArray(), smooth);
     if (this.camera === this.ortho) void this.ctl.zoomTo(50 / Math.max(0.0001, half), smooth);
     this.invalidate();
-    return true;
   }
   contours(loops: Vec[][]) {
     dispose(this.sectionLoops);

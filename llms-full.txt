@@ -752,6 +752,11 @@ display request. Switching away from a running inspection also releases its anal
 Disconnecting a browser does not cancel writes already submitted. Check the version history
 and notes before you retry a save.
 
+Large assemblies, complex solids and dense meshes can appear first as a coarse preview. You
+can orbit and zoom while the detailed display loads. Selection, measurement, export and slicing
+become available when the viewer has verified the matching revision. A cached detailed display
+opens directly. Export and slice always use the source geometry.
+
 If the graphics device resets, wait for the recovery notice to clear. The viewer keeps the
 camera and section settings. Copy any draft before reloading the window. If the startup screen
 reports that WebGL 2 is unavailable, enable hardware acceleration and choose **Retry 3D view**,
@@ -906,8 +911,11 @@ comparison version. Blue marks faces that moved or changed trim. Green marks add
 between either version and the overlay to check a hidden change. Picking is enabled on the current
 geometry only. Use **Close comparison** to return to the ordinary view.
 
-Use **Blink revisions** to alternate the two states. Stop the alternation before inspecting
-a face. The changed-face list helps locate the corresponding surface in the current revision.
+Use **Blink revisions** to alternate the two states. Expand **Moved**, **Resized**, **Added**
+or **Removed** faces to focus a change. The lists show displacement in mm or a signed area
+change in mm² when available. A removed face appears in red on the comparison revision.
+It is read-only. Open that revision to select the old face or share it with an agent. The
+**Export** and **Slice** buttons always use the active revision, even in comparison mode.
 For different models in common coordinates, use **Reference models → Add** in the project
 panel. The translucent reference is pinned to its version. Toggle its eye to check alignment,
 or remove it to release the geometry. Selections, notes and measurements target the main model.
@@ -1109,6 +1117,7 @@ the feature. A model in the workspace uses its saved name and version instead.
 | `GET history?model=foot` | Obtain the version list and parent links. A given geometry hash can appear more than once. |
 | `GET events` | Subscribe to local changes. Reconnect with the last event ID, then refresh state after a reset. |
 | `POST view` | Send a saved target with `model` and `v`, or a `file` returned by the service. Read the indicated GLB and index with the same session. Match the hash and quality before rendering. |
+| `POST view` with `progressive: true` | Permit a coarse first display. If the reply has `preview: true`, request the same target again without `progressive` to obtain the detailed display. Match both source hashes and keep picks disabled during refinement. |
 | `POST export` | Supply a view target, its full index hash as `expected`, and `format` set to `stl` or `3mf`. Optional `part` and `pose` select an assembly instance and joint positions. Returns the binary file and a JSON `X-CadForAI-Report` header. |
 | `GET slicers`, `POST slice` | Use an available slicer ID from the listing. Send the export request with `slicer` set to `orca` or `prusa` in place of `format`. Returns G-code and report metadata. Paths, programs and arbitrary arguments are rejected. |
 | `POST trash`, `POST untrash` | Supply the model `name`, latest `v` and full hash as `expected`. Read `state.trash` for recoverable models. Refresh the project after the `trash` event. |

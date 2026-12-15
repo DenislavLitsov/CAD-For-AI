@@ -11,7 +11,7 @@ import { createInterface } from "node:readline";
 import { chromium } from "playwright";
 import { PNG } from "pngjs";
 
-async function openViewer(t, gear) {
+async function openViewer(t, gear, prepare) {
   const root = mkdtempSync(join(tmpdir(), "cad-section-"));
   const cwd = join(root, "project");
   mkdirSync(cwd);
@@ -34,6 +34,7 @@ async function openViewer(t, gear) {
     CADFORAI_DAEMON: "off",
   };
   const opts = { env, cwd, windowsHide: true };
+  const run = (...args) => JSON.parse(execFileSync(cli, args, { ...opts, timeout: 60000, encoding: "utf8" }));
   let server, browser;
   t.after(async () => {
     await browser?.close();
@@ -48,15 +49,18 @@ async function openViewer(t, gear) {
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   });
   if (gear) {
-    const result = JSON.parse(
-      execFileSync(
-        cli,
-        ["std.gear", "module_mm=1", "teeth=18", "width_mm=4", "bore_mm=5", "kernel=mesh", "save_as=gear"],
-        { ...opts, timeout: 60000, encoding: "utf8" },
-      ),
+    const result = run(
+      "std.gear",
+      "module_mm=1",
+      "teeth=18",
+      "width_mm=4",
+      "bore_mm=5",
+      "kernel=mesh",
+      "save_as=gear",
     );
     assert.equal(result.ok, true);
   }
+  prepare?.(run);
   const assets = process.env.CADFORAI_VIEWER_STATIC ? ["--static", process.env.CADFORAI_VIEWER_STATIC] : [];
   server = spawn(cli, ["view", cwd, "--no-open", "--lifeline", "--json", ...assets], opts);
   const lines = createInterface({ input: server.stdout });
@@ -94,8 +98,81 @@ async function openViewer(t, gear) {
   await page.goto(JSON.parse(bootstrap).url);
   const canvas = page.getByLabel("3D model");
   if (gear) await canvas.waitFor();
-  return { page, canvas, button, errors, indexBuilt: () => tree };
+  return { page, canvas, button, errors, run, indexBuilt: () => tree };
 }
+
+test("review added, removed, resized and moved faces on their own revisions", { timeout: 160000 }, async (t) => {
+  const { page, canvas, button, errors, run } = await openViewer(t, false, (create) => {
+    for (const height of [5, 9])
+      assert.ok(
+        create("mesh.primitive", "shape=box", `size_mm=[22,18,${height}]`, "feature=box", "save_as=shape").ok,
+      );
+    assert.ok(create("mesh.primitive", "shape=cylinder", "r_mm=6", "h_mm=8", "feature=pin", "save_as=shape").ok);
+  });
+  const text = (value) => page.getByText(value, { exact: true });
+  const compare = page.getByLabel("Compare with");
+  const pick = async (label) => {
+    const saved = page.waitForResponse(
+      (response) => response.url().endsWith("/api/v1/selection") && response.request().method() === "PUT",
+    );
+    await button(label).click();
+    assert.equal((await saved).status(), 200);
+  };
+  await compare.selectOption("2");
+  await text("v3 minus v2").waitFor();
+  await text("Added faces").click();
+  await pick("pin.top");
+  await text("shape@v3::pin.top").waitFor();
+  await text("Removed faces").click();
+  await button("Blink revisions").click();
+  await pick("box.top");
+  await text("Red shows box.top on v2 only. Open v2 to select that face.").scrollIntoViewIfNeeded();
+  await button("Blink revisions").waitFor();
+  assert.equal(await button("v2").getAttribute("aria-pressed"), "true");
+  await button("Add a note").waitFor({ state: "hidden" });
+  if (process.env.CADFORAI_SCREENSHOTS)
+    await page.screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, "removed-face.png") });
+  const frame = PNG.sync.read(await canvas.screenshot());
+  const center = 4 * (Math.floor(frame.height / 2) * frame.width + Math.floor(frame.width / 2));
+  const [red, green, blue] = frame.data.subarray(center, center + 3);
+  assert.ok(
+    red > 150 && green < 90 && blue < 120,
+    `The old top face must be centered and red, saw ${red},${green},${blue}`,
+  );
+  await canvas.click();
+  const cleared = run("viewer.selection").data;
+  assert.equal(cleared.active, false);
+  assert.equal(cleared.model, "shape@v3");
+  assert.equal(cleared.items.rows[0][1], "shape@v3::pin.top");
+  await button("box.bottom").click();
+  await pick("pin.wall");
+  await text("shape@v3::pin.wall").waitFor();
+  await button("Close comparison").click();
+  await page.getByLabel("Model revision").selectOption("2");
+  await compare.selectOption("1");
+  await text("v2 minus v1").waitFor();
+  await text("Resized faces").click();
+  await pick("box.side[+y] · +88 mm²");
+  await text("shape@v2::box.side[+y]").waitFor();
+  await text("Moved faces").click();
+  await pick("box.top · 2.0000 mm");
+  await text("shape@v2::box.top").waitFor();
+  // Reverse the comparison. The displayed revision is now the older one.
+  await compare.selectOption("3");
+  await text("v2 minus v3").waitFor();
+  await text("Removed faces").click();
+  await pick("pin.top");
+  await text("Red shows pin.top on v3 only. Open v3 to select that face.").waitFor();
+  assert.equal(await button("v3").getAttribute("aria-pressed"), "true");
+  await text("Added faces").click();
+  await pick("box.top");
+  await text("shape@v2::box.top").waitFor();
+  const final = run("viewer.selection").data;
+  assert.ok(final.verified && final.active && !final.latest);
+  assert.equal(final.items.rows[0][1], "shape@v2::box.top");
+  await button("Close comparison").click();
+  assert.deepEqual(errors, []);
+});
 
 test(
   "pick a section cap without selecting a hidden rear face, then inspect and compare points",
