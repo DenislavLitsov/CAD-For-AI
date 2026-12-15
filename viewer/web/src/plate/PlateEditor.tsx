@@ -23,6 +23,8 @@ import {
 } from "lucide-react";
 import { api, loadView, records, type Saved, type Vec } from "../api/client";
 import { PlateScene } from "./PlateScene";
+import { NewPrinter, printerTitle, sameBed } from "../ProjectPrinter";
+import type { PrinterPreset, SliceProfiles } from "../SliceSettings";
 import {
   arrange,
   asManual,
@@ -51,7 +53,7 @@ type Props = {
   readOnly: boolean;
   dark: boolean;
   close: () => void;
-  saved: (result: SavedPlate, destination: Destination, layout: Checked) => void;
+  saved: (result: SavedPlate, destination: Destination, layout: Checked, printer?: string) => void;
 };
 type Current = { draft: Draft; layout: Checked; manual: Draft };
 const message = (error: unknown) => (error instanceof Error ? error.message : "Cannot check this layout.");
@@ -223,6 +225,8 @@ export function PlateEditor({ start, models, dark, readOnly, close, saved }: Pro
   const [laying, setLaying] = useState(false);
   const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [printers, setPrinters] = useState<PrinterPreset[]>([]);
+  const [preferred, setPreferred] = useState("");
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
   const [checkingError, setCheckingError] = useState("");
@@ -236,6 +240,16 @@ export function PlateEditor({ start, models, dark, readOnly, close, saved }: Pro
   const sidebar = useRef<HTMLDivElement>(null);
   const check = current?.draft === payload ? current?.layout : undefined;
   const draft = check ? current!.manual : payload;
+  const printer = draft
+    ? (printers.find((p) => p.id === preferred && sameBed(p, draft.bed_mm)) ??
+      printers.find((p) => sameBed(p, draft.bed_mm)))
+    : undefined;
+  function choosePrinter(choice: PrinterPreset) {
+    if (!draft) return;
+    setPreferred(choice.id);
+    if (!sameBed(choice, draft.bed_mm))
+      update({ ...draft, bed_mm: [choice.bed_mm[0], choice.bed_mm[1], choice.bed_mm[2]] });
+  }
   const items = draft?.items ?? [];
   const selectedItem = items.find((r) => r.id === selected) ?? items[0];
   const id = selectedItem?.id ?? "";
@@ -327,7 +341,7 @@ export function PlateEditor({ start, models, dark, readOnly, close, saved }: Pro
     try {
       const reply = await api<SavedPlate>("plate/save", { ...payload, name, base, reviewed: check.hash });
       setDirty(false);
-      saved(reply, to, check);
+      saved(reply, to, check, printer?.id);
     } catch (e) {
       setError(message(e));
       setSaving(false);
@@ -339,6 +353,13 @@ export function PlateEditor({ start, models, dark, readOnly, close, saved }: Pro
     const el = dialog.current!;
     el.showModal();
     const controller = new AbortController();
+    void api<SliceProfiles>("slice-profiles", undefined, controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) setPrinters(result.printers);
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(message(e));
+      });
     try {
       scene.current = new PlateScene(canvas.current!, {
         select: setSelected,
@@ -686,7 +707,40 @@ export function PlateEditor({ start, models, dark, readOnly, close, saved }: Pro
                   <h3>
                     Build volume <small>mm</small>
                   </h3>
+                  {!readOnly && (
+                    <NewPrinter
+                      disabled={saving}
+                      bed={draft.bed_mm}
+                      nozzle={printer?.nozzle_mm ?? 0.4}
+                      saved={(choice) => {
+                        setPrinters([...printers, choice]);
+                        choosePrinter(choice);
+                      }}
+                    />
+                  )}
                 </div>
+                <select
+                  aria-label="Bed printer"
+                  value={printer?.id ?? ""}
+                  onChange={(e) => {
+                    const chosen = printers.find((p) => p.id === e.target.value);
+                    if (chosen) choosePrinter(chosen);
+                  }}
+                >
+                  {!printer && (
+                    <option value="" disabled>
+                      Custom volume
+                    </option>
+                  )}
+                  {printers.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {printerTitle(p)}
+                    </option>
+                  ))}
+                </select>
+                {printers.length > 0 && !printer && (
+                  <p className="bed-secondary">Save a matching printer before slicing this volume.</p>
+                )}
                 <div className="bed-columns">
                   {["Width", "Depth", "Height"].map((axis, i) => (
                     <Value

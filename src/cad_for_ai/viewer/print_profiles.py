@@ -99,13 +99,28 @@ def slice_profiles() -> dict:
     }
 
 
-def validate_profile(slicer: str, options: dict) -> dict[str, Any]:
+def validate_profile(slicer: str, options: dict, *, machine: dict | None = None) -> dict[str, Any]:
     """Return a fully specified preview profile, including unchanged defaults."""
     if slicer not in ("orca", "prusa"):
         raise ValueError("Choose OrcaSlicer or PrusaSlicer.")
-    if not isinstance(options, dict) or options.keys() - _FIELDS:
+    allowed = _FIELDS | {"printer_hash"} if machine is not None else _FIELDS
+    if not isinstance(options, dict) or options.keys() - allowed:
         raise ValueError("Choose only the available preview settings.")
     pid = options.get("printer", "fdm_generic_0.4")
+    meta = {}
+    if machine is not None:
+        from cad_for_ai.viewer.printers import verified
+
+        choice = verified(machine, options)
+        pid = choice["base"]
+        width, depth, height = choice["bed_mm"]
+        meta = {
+            "base": pid,
+            "width_mm": width,
+            "depth_mm": depth,
+            "height_mm": height,
+            "nozzle_mm": choice["nozzle_mm"],
+        }
     material = options.get("material", "pla")
     process = options.get("process", "standard")
     if not isinstance(pid, str) or pid not in _PRINTERS or material not in _MATERIALS:
@@ -113,7 +128,14 @@ def validate_profile(slicer: str, options: dict) -> dict[str, Any]:
     if process not in ("standard", "fine", "strong"):
         raise ValueError("Choose a known process preset.")
     printer = next(p for p in slice_profiles()["printers"] if p["id"] == pid)
-    values = {"printer": pid, "material": material, "process": process, **printer["presets"][process], **options}
+    values = {
+        "printer": pid,
+        "material": material,
+        "process": process,
+        **printer["presets"][process],
+        **options,
+        **meta,
+    }
     if type(values["layer_mm"]) not in (int, float) or values["layer_mm"] not in _PRINTERS[pid]:
         raise ValueError("Choose a layer height suitable for the selected nozzle.")
     if type(values["supports"]) is not bool:
@@ -132,7 +154,7 @@ def validate_profile(slicer: str, options: dict) -> dict[str, Any]:
 
 def native_settings(slicer: str, profile: dict) -> dict:
     """Translate only reviewed differences from the selected printer's defaults."""
-    defaults = validate_profile(slicer, {"printer": profile["printer"]})
+    defaults = validate_profile(slicer, {"printer": profile.get("base", profile["printer"])})
     orca = slicer == "orca"
     names = {
         "layer_mm": "layer_height",

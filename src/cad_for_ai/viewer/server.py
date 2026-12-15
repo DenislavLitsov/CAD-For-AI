@@ -357,6 +357,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(project.view(data, connection=self.connection))
             if route in ("plate/check", "plate/open", "plate/save"):
                 return self._json(project.plate(route, data, connection=self.connection))
+            if route == "printers":
+                if project.file or project.home or project.read_only:
+                    raise ViewerError(403, "E_VIEW_LOOK_ONLY", "Save printer profiles in a writable project.")
+                from cad_for_ai.viewer import printers
+
+                return self._json(printers.save(project.ws, data))
             if route == "slice-review/save" and set(data) == {"id"}:
                 return self._json(project.reviews.save(project, data["id"]))
             if route in ("export", "slice"):
@@ -448,9 +454,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._headers(200, "application/octet-stream", len(layer))
                 return self.wfile.write(layer)
             if route == "slice-profiles":
-                from cad_for_ai.viewer.slicing import slice_profiles
+                from cad_for_ai.viewer import printers
 
-                return self._json(slice_profiles())
+                return self._json(printers.catalog(None if project.file or project.home else project.root))
             if route == "slicers":
                 from cad_for_ai.viewer.slicing import available_slicers
 

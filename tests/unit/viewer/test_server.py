@@ -92,6 +92,21 @@ def test_review_routes_require_local_session_and_issued_token(service):
     assert request(service, "POST", base + "save", secret, {"id": token, "path": "target"})[0] >= 400
 
 
+def test_project_printer_requires_permission_and_never_replaces_files(service):
+    _, secret = login(service)
+    url = "/api/v1/printers"
+    data = {"id": "bed_local", "bed_mm": [200, 230, 260], "nozzle_mm": 0.4}
+    assert request(service, "POST", url, payload=data)[0] == 401
+    assert request(service, "POST", url, secret, {**data, "path": "other.json"})[0] == 400
+    status, saved, _ = request(service, "POST", url, secret, data)
+    assert status == 200 and saved["id"] == "bed_local"
+    assert request(service, "POST", url, secret, data)[0] == 409
+    catalog = request(service, "GET", "/api/v1/slice-profiles", secret)[1]
+    assert catalog["printers"][-1] == saved
+    service.project.read_only = True
+    assert request(service, "POST", url, secret, {**data, "id": "bed_new"})[0] == 403
+
+
 @pytest.mark.parametrize(
     ("failure", "status", "code"),
     [

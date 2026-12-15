@@ -62,6 +62,8 @@ Choose [**Prepare**](docs/viewer.md#prepare-a-print-bed) in the viewer or use
 [`print.plate`](docs/domains/slicing.md#prepare-a-print-bed) to position several parts,
 put a face down, check bed edges and spacing, then export or slice that exact layout.
 The assembly's mechanical pose stays unchanged.
+Use **New printer** to share a rectangular build volume and nozzle selection with an agent
+through a [named project printer](docs/domains/slicing.md#save-a-project-printer-for-the-viewer-and-mcp).
 Review machine-specific settings and the toolpath before printing.
 
 ## Review a real model together

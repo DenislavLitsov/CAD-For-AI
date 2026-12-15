@@ -182,7 +182,9 @@ The print bed uses the same checked layout as the [MCP plate workflow](domains/s
 4. Choose **Add part** to include another saved revision or an individual component. You can
    duplicate an item, remove it from this layout or use Undo and Redo. A newly added item
    starts at the centre until you move it or choose **Auto-arrange**.
-5. Check the build volume, part gap and edge margin. The dashed line marks the edge margin.
+5. Check the build volume, part gap and edge margin. Use **New printer** to save a
+   [named project profile](domains/slicing.md#save-a-project-printer-for-the-viewer-and-mcp)
+   that a connected AI can select. The dashed line marks the edge margin.
    **Auto-arrange** moves all parts, with optional 90° turns. Projected overlaps, touching
    outlines, insufficient gaps and out-of-bounds parts are shown in red. Resolve them before
    saving. **Layout fits** covers geometry only. Check the machine, brims and supports too.
@@ -217,7 +219,7 @@ first. A standalone file can be exported or sliced without adding it to a projec
    detected in standard installation locations. To use a portable installation, follow the
    [local slicer setup guide](domains/slicing.md) before launching the viewer.
 5. Review the preview settings. The default uses PLA, a 0.4 mm nozzle, 0.2 mm layers, 15% infill
-   and a 220 × 220 × 250 mm build volume. Choose a bundled printer, material and process.
+   and a 220 × 220 × 250 mm build volume. Choose a bundled or project printer, material and process.
    Review the layer height, infill, walls, shells, support and brim. Changing a setting clears the
    previous output. Click **Slice with OrcaSlicer** or
    **Slice with PrusaSlicer**. Check any warnings and available estimates for layers, time
@@ -558,6 +560,7 @@ the feature. A model in the workspace uses its saved name and version instead.
 | --- | --- |
 | `GET hello`, `GET state` | Check protocol 1 and read model versions, session state, files, reports and selection revisions. |
 | `POST focus` | Record window focus without changing which project a following client uses. |
+| `POST printers` | Create a reviewed profile using `{"id":"bed_studio","bed_mm":[180,170,165],"nozzle_mm":0.6}` in a writable project. Use the returned `id` and `printer_hash` as `profile.printer` and `profile.printer_hash` in a slice. Stale profiles and name conflicts return 409. |
 | `POST plate/open` | Supply the saved plate's `model`, `v` and `expected` hash. Returns checked dimensions and editable positions in millimeters, plus XYZ Euler angles in degrees. |
 | `POST plate/check` | Supply `bed_mm`, `edge_mm`, `gap_mm`, optional `rotate` and an `items` array. Each row has an instance `id`, a pinned `source` with `model`, `v` and `expected`, and optional `part`, `rotate_deg`, `face` and `at_mm`. Omit all centres for automatic arrangement. Previewing never publishes a model. |
 | `POST plate/save` | Send the same settings, a destination `name` and the checked layout hash as `reviewed`. For a new revision also pass the plate's current pinned source as `base`. Stale inputs, an occupied new name and an unreviewed change cannot replace a saved layout. |

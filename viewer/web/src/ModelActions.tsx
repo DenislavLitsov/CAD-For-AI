@@ -3,6 +3,7 @@ import { ArrowUpFromLine, Check, Download, LayoutGrid, Printer, RotateCcw, Trash
 import { api, prepareOutput, type Index, type OutputReport, type Pose, type Source } from "./api/client";
 import { SliceSettings, presetFor, type SliceProfile, type SliceProfiles } from "./SliceSettings";
 import { ToolpathReview } from "./ToolpathReview";
+import { NewPrinter, sameBed } from "./ProjectPrinter";
 import "./ModelActions.css";
 
 type Slicer = { id: "orca" | "prusa"; name: string; available: boolean };
@@ -17,6 +18,7 @@ export type OutputRequest = {
   previewOnly: boolean;
   writable?: boolean;
   plate?: Index["plate"];
+  printer?: string;
 };
 
 export type ChangeRequest = {
@@ -226,7 +228,11 @@ export function OutputDialog({
           setChoices(slicers);
           setSlicer(slicers.find((item) => item.available)?.id);
           setProfiles(options);
-          setProfile(presetFor(options.printers[0], options.materials[0].id, "standard"));
+          const preferred =
+            options.printers.find((p) => p.id === request.printer && sameBed(p, request.plate?.bed_mm)) ??
+            options.printers.find((p) => sameBed(p, request.plate?.bed_mm)) ??
+            options.printers[0];
+          setProfile(presetFor(preferred, options.materials[0].id, "standard"));
         })
         .catch((e) => {
           if (!ctrl.signal.aborted) setError(e.message);
@@ -237,12 +243,14 @@ export function OutputDialog({
     };
   }, [slicing]);
   const name = outputName(request, part, slicing ? "gcode" : format);
+  const printer = profiles?.printers.find((p) => p.id === profile?.printer);
+  const mismatch = !!(slicing && !part && printer && request.plate && !sameBed(printer, request.plate.bed_mm));
   function reset() {
     setError("");
     setOutput(undefined);
   }
   async function prepare() {
-    if (busy || (slicing && (!slicer || !profile))) return;
+    if (busy || mismatch || (slicing && (!slicer || !profile))) return;
     const ctrl = new AbortController();
     pending.current = ctrl;
     setBusy(true);
@@ -291,7 +299,8 @@ export function OutputDialog({
                 }}
               >
                 <option value="">
-                  Entire {request.plate ? "plate" : "assembly"} ({request.parts.length} parts)
+                  Entire {request.plate ? "plate" : "assembly"} ({request.parts.length}{" "}
+                  {request.parts.length === 1 ? "part" : "parts"})
                 </option>
                 {request.parts.map((id) => (
                   <option key={id} value={id}>
@@ -359,6 +368,23 @@ export function OutputDialog({
                 an STL to open manually.
               </p>
             )}
+            {mismatch && (
+              <p role="alert" className="warning">
+                Choose or create a printer matching the saved plate volume, or edit the plate.
+              </p>
+            )}
+            {request.writable && profiles && printer && profile && (
+              <NewPrinter
+                bed={request.plate?.bed_mm ?? printer.bed_mm}
+                nozzle={printer.nozzle_mm}
+                disabled={busy}
+                saved={(choice) => {
+                  setProfiles({ ...profiles, printers: [...profiles.printers, choice] });
+                  setProfile(presetFor(choice, profile.material, profile.process));
+                  reset();
+                }}
+              />
+            )}
             {profiles && profile && (
               <SliceSettings
                 profiles={profiles}
@@ -371,8 +397,8 @@ export function OutputDialog({
               />
             )}
             <p>
-              Runs locally with a generic profile. Verify your machine, material and toolpath in your slicer before
-              printing. Nothing is sent to a printer.
+              Runs locally with generic process defaults. Verify your machine, material and toolpath in your slicer
+              before printing. Nothing is sent to a printer.
             </p>
           </>
         ) : (
@@ -468,7 +494,7 @@ export function OutputDialog({
         ) : (
           <button
             className="primary"
-            disabled={busy || (slicing && (!slicer || !profile))}
+            disabled={busy || mismatch || (slicing && (!slicer || !profile))}
             onClick={() => void prepare()}
           >
             {slicing ? <Printer /> : <Download />}

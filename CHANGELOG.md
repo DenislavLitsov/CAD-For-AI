@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added a 3D print-bed editor with dragging, face-down placement, undo, revision checks
+  and named FDM profiles shared between the local viewer and the CAD API.
+
 - Added `print.plate` for editable build plates. `slice.run` and `gcode.fill` now accept
   a checked plate and retain its placement. Mechanical assemblies still require explicit
   part selection or conversion before use as a print layout.

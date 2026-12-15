@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import os
 import shutil
@@ -90,7 +91,13 @@ def _positive(value: Any) -> float | int | None:
 
 
 def slice_stl(
-    source: Path, destination: Path, slicer: str, profile: dict | None = None, *, plate: AsmModel | None = None
+    source: Path,
+    destination: Path,
+    slicer: str,
+    profile: dict | None = None,
+    *,
+    plate: AsmModel | None = None,
+    machine: dict | None = None,
 ) -> dict[str, Any]:
     """Create one local G-code preview, with no user presets, printer connection or project writes.
 
@@ -98,7 +105,7 @@ def slice_stl(
     A saved print plate uses the original part matrices. A plain mesh is centered in XY.
     The independent fill check always opens the posed STL that will accompany the preview.
     """
-    selected = validate_profile(slicer, profile if profile is not None else {})
+    selected = validate_profile(slicer, profile if profile is not None else {}, machine=machine)
     if source.suffix != ".stl" or source.is_symlink() or not source.is_file():
         raise ValueError("Expected a generated STL file.")
     if destination.suffix != ".gcode" or destination.exists() or destination.is_symlink():
@@ -126,13 +133,16 @@ def slice_stl(
         printer, material = selected["printer"], selected["material"]
         for preset in {
             "printer/fdm_generic_0.4.json",
-            f"printer/{printer}.json",
+            f"printer/{selected.get('base', printer)}.json",
             f"material/{material}.json",
             f"slicer/{vendor}.json",
         }:
             target = root / PROFILES_DIR / preset
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(package_data_dir() / "profiles" / preset, target)
+        if machine is not None:
+            target = root / PROFILES_DIR / "printer" / (printer + ".json")
+            target.write_text(json.dumps(machine, allow_nan=False), encoding="utf-8")
         settings = {
             "settings": {"allow_plugins": False, "allow_scripts": False, "unitless_files": "mm"},
             "tools": {slicer: {"exe": str(exe), "args": []}},

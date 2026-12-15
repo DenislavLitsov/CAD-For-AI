@@ -1,4 +1,5 @@
 import { RotateCcw } from "lucide-react";
+import { printerTitle } from "./ProjectPrinter";
 
 type Preset = {
   layer_mm: number;
@@ -10,8 +11,9 @@ type Preset = {
   brim_mm: number;
   supports: boolean;
 };
-type Printer = {
+export type PrinterPreset = {
   id: string;
+  printer_hash?: string;
   nozzle_mm: number;
   bed_mm: number[];
   first_layer_mm: number;
@@ -20,15 +22,21 @@ type Printer = {
 };
 type Count = "walls" | "top_layers" | "bottom_layers" | "infill_pct" | "brim_mm";
 export type SliceProfiles = {
-  printers: Printer[];
+  printers: PrinterPreset[];
   materials: { id: string; nozzle_degc: number; bed_degc: number }[];
   patterns: string[];
   ranges: Record<Count, [number, number]>;
 };
-export type SliceProfile = Preset & { printer: string; material: string; process: string };
+export type SliceProfile = Preset & { printer: string; printer_hash?: string; material: string; process: string };
 
-export function presetFor(printer: Printer, material: string, process: string): SliceProfile {
-  return { printer: printer.id, material, process, ...printer.presets[process] };
+export function presetFor(printer: PrinterPreset, material: string, process: string): SliceProfile {
+  return {
+    printer: printer.id,
+    ...(printer.printer_hash ? { printer_hash: printer.printer_hash } : {}),
+    material,
+    process,
+    ...printer.presets[process],
+  };
 }
 const title = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
 
@@ -96,7 +104,7 @@ export function SliceSettings({
           >
             {profiles.printers.map((p) => (
               <option key={p.id} value={p.id}>
-                Generic FDM · {p.nozzle_mm} mm
+                {printerTitle(p)}
               </option>
             ))}
           </select>
@@ -190,7 +198,9 @@ export function SliceSettings({
       {value.infill_pct === 100 && <p>Solid infill uses a rectilinear pattern.</p>}
       <div className="output-profile">
         <div className="slice-summary">
-          <b>Generic {value.material.toUpperCase()} preview</b>
+          <b>
+            {printer.printer_hash ? "Project" : "Generic"} {value.material.toUpperCase()} preview
+          </b>
           {modified && (
             <button
               type="button"
@@ -205,6 +215,11 @@ export function SliceSettings({
         <p>
           {printer.bed_mm.join(" × ")} mm build volume · {printer.nozzle_mm} mm nozzle
         </p>
+        {printer.printer_hash && (
+          <p>
+            For MCP use <code>printer:{printer.id}</code>
+          </p>
+        )}
         <p>
           First layer {printer.first_layer_mm} mm · Extruder {material.nozzle_degc} °C · Bed {material.bed_degc} °C
         </p>

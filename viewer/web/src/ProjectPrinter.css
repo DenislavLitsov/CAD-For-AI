@@ -1,0 +1,47 @@
+.project-printer .action-body input {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  margin-top: 5px;
+  padding: 8px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  font-variant-numeric: tabular-nums;
+}
+.project-printer .action-body small {
+  color: var(--text-2);
+}
+.project-printer code {
+  user-select: text;
+  font: 12px/1.5 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.printer-dims {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  font-size: 12px;
+}
+.new-printer {
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 600;
+  align-self: flex-start;
+  gap: 4px;
+}
+.action-body > .new-printer {
+  justify-self: start;
+  background: var(--accent-soft);
+  padding: 5px 9px;
+}
+.new-printer svg {
+  width: 15px;
+  height: 15px;
+}
+@media (max-width: 390px) {
+  .printer-dims {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

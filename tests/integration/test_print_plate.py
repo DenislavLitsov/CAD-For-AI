@@ -147,3 +147,40 @@ def test_viewer_slices_same_layout_as_agent(ws, slicer):
         assert project.reviews.summary(token)["fill"]["verdict"] == "pass"
     finally:
         project.close()
+
+
+@pytest.mark.slicer
+@pytest.mark.parametrize("slicer", ["orca", "prusa"])
+def test_same_named_printer_reaches_the_toolpath_from_agent_and_viewer(ws, slicer):
+    from cad_for_ai.lib.slicers.base import gcode_stats
+    from cad_for_ai.viewer import printers
+    from cad_for_ai.viewer.project import Project
+
+    exe = _installed(slicer)
+    if not exe:
+        pytest.skip(f"No {slicer} installation")
+    preset = printers.save(ws, {"id": "bed_mini", "bed_mm": [180, 170, 165], "nozzle_mm": 0.6})
+    project = Project(ws.root)
+    try:
+        with in_process(), overlay({"tools": {slicer: {"exe": str(exe), "args": []}}}):
+            created = call("print.plate", models={"block": "fixture:cube"}, printer="printer:bed_mini", save_as="mini")
+            assert created.ok and created.data["bed_mm"] == [180, 170, 165]
+            assert created.data["placed"]["rows"][0][1] == [90, 85]
+            ref = created.models["out"]
+            sliced = call("slice.run", model=ref, printer="printer:bed_mini", slicer=slicer, compare_to="none")
+            assert sliced.ok, sliced.error
+            opts = {"printer": preset["id"], "printer_hash": preset["printer_hash"]}
+            with project.download(
+                "slice", {"model": "mini", "v": 1, "expected": ws.resolve(ref).hash, "slicer": slicer, "profile": opts}
+            ) as (path, result):
+                settings = gcode_stats(path)["config"]
+                assert result["layers"] == sliced.data["layers"] == 33
+                assert result["config_hash"] == sliced.data["config_hash"]
+                assert settings["printable_area" if slicer == "orca" else "bed_shape"] == "0x0,180x0,180x170,0x170"
+                assert float(settings["printable_height" if slicer == "orca" else "max_print_height"]) == 165
+                assert float(settings["nozzle_diameter"]) == 0.6
+                assert result["profile"]["printer_hash"] == preset["printer_hash"]
+            mismatch = call("slice.run", model=ref, slicer=slicer)
+            assert not mismatch.ok and mismatch.error.code == "E_PARAM_CONFLICT"
+    finally:
+        project.close()

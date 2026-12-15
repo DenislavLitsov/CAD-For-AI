@@ -154,13 +154,13 @@ dialog.model-action {
   justify-content: flex-end;
   border-top: 1px solid var(--border);
 }
-dialog.model-action[open]:has(.slice-options) {
+dialog.model-action[open]:is(:has(.slice-options), .project-printer) {
   width: min(524px, calc(100vw - 24px));
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   overflow: hidden;
 }
-.model-action:has(.slice-options) > .action-body {
+.model-action:is(:has(.slice-options), .project-printer) > .action-body {
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-padding-block: 12px;

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { join } from "node:path";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 function plateControls(page) {
   const dialog = page.getByRole("dialog", { name: "Print bed", exact: true });
@@ -39,6 +40,98 @@ function plateControls(page) {
 }
 
 export function testPrintPlate(openViewer) {
+  test(
+    "named project printer is reviewed, reused, matched to the saved bed and checked before slicing",
+    { timeout: 155000 },
+    async (t) => {
+      const { page, save, button, cwd, text, errors, run, external } = await openViewer(t);
+      const c = plateControls(page);
+      const printer = page.getByRole("dialog", { name: "New project printer" });
+      const path = join(cwd, "cadforai_profiles", "printer", "bed_studio.json");
+      await text("Watching");
+      save(8);
+      await text("8 mm");
+      await button("Prepare print bed").click();
+      await c.check();
+      await c.button("New printer").click();
+      await printer.getByLabel("Printer name").fill("Studio");
+      await printer.getByLabel("Printer width in mm").fill("180");
+      await printer.getByLabel("Printer depth in mm").fill("170");
+      await printer.getByLabel("Printer height in mm").fill("165");
+      await printer.getByLabel("Printer nozzle").selectOption("0.6");
+      await printer.getByText("printer:bed_studio", { exact: true }).waitFor();
+      assert.equal(existsSync(path), false);
+      for (const width of [320, 390, 660, 1280]) {
+        await page.setViewportSize({ width, height: width === 320 ? 540 : 780 });
+        assert.ok(await printer.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+        await c.visible(printer.getByLabel("Printer nozzle"));
+        await c.visible(button("Save printer"));
+        await c.visible(button("Close printer setup"));
+        await c.shot("new-printer-" + width);
+      }
+      await button("Save printer").click();
+      await printer.waitFor({ state: "hidden" });
+      await c.check();
+      const preset = JSON.parse(readFileSync(path, "utf8"));
+      assert.deepEqual(preset.bed_mm, [180, 170, 165]);
+      assert.equal(preset.nozzle_mm, 0.6);
+      assert.equal(preset.inherits, null);
+      assert.equal(await c.field("Bed printer").inputValue(), "bed_studio");
+      assert.equal(await c.field("Bed depth in mm").inputValue(), "170");
+      await c.button("Auto-arrange").click();
+      await c.check();
+      assert.equal(await c.field("X centre in mm").inputValue(), "90");
+      assert.equal(await c.field("Y centre in mm").inputValue(), "85");
+      await c.button("Save & slice").click();
+      await text("Project PLA preview");
+      const choose = page.getByLabel("Printer", { exact: true });
+      assert.equal(await choose.inputValue(), "bed_studio");
+      assert.equal(await page.getByLabel("Layer height", { exact: true }).inputValue(), "0.3");
+      const detected = await page.getByLabel("Slicer", { exact: true }).inputValue();
+      const slice = page.getByRole("button", { name: /^Slice with / });
+      await choose.selectOption("fdm_generic_0.4");
+      await page.getByText(/matching the saved plate volume/).waitFor();
+      if (detected) assert.ok(await slice.isDisabled());
+      await choose.selectOption("bed_studio");
+      await c.shot("printer-selected");
+      if (detected) {
+        await slice.click();
+        await button("Save G-code").waitFor({ timeout: 75000 });
+        const pending = page.waitForEvent("download");
+        await button("Save G-code").click();
+        await (await pending).saveAs(join(cwd, "profile.gcode"));
+        const g = run("gcode.read", "path=profile.gcode");
+        assert.deepEqual(g.data.bounds_min_mm, [79, 76, 0]);
+        assert.deepEqual(g.data.bounds_max_mm.slice(0, 2), [101, 94]);
+        const code = readFileSync(join(cwd, "profile.gcode"), "utf8");
+        assert.match(code, /0x0,180x0,180x170,0x170/);
+        await button("Done").click();
+      } else await button("Close").click();
+      await button("Slice").click();
+      await text("Project PLA preview");
+      assert.equal(await choose.inputValue(), "bed_studio");
+      await button("New printer").click();
+      await printer.getByLabel("Printer name").fill("studio");
+      await button("Save printer").click();
+      await printer
+        .getByRole("alert")
+        .filter({ hasText: /already uses this name/ })
+        .waitFor();
+      await button("Close printer setup").click();
+      if (detected) {
+        writeFileSync(path, JSON.stringify({ ...preset, bed_mm: [140, 190, 230] }));
+        await slice.click();
+        await page
+          .getByRole("alert")
+          .filter({ hasText: /profile changed/ })
+          .waitFor();
+        assert.equal(await button("Save G-code").count(), 0);
+      }
+      await button("Close").click();
+      assert.deepEqual(errors, []);
+      assert.deepEqual(external, []);
+    },
+  );
   test("print bed revision conflict keeps the draft for saving as a copy", { timeout: 110000 }, async (t) => {
     const { page, button, text, run, errors, external } = await openViewer(t);
     await text("Watching");

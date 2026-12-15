@@ -1057,7 +1057,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
     setOutputRequest(undefined);
     setBedEditor({ source: { ...source, expected: index.hash }, index, selected });
   }
-  function savedBed(saved: SavedPlate, destination: Destination, layout: Checked) {
+  function savedBed(saved: SavedPlate, destination: Destination, layout: Checked, printer?: string) {
     setBedEditor(undefined);
     activity.dismiss();
     const pinned = { model: saved.model, v: saved.v };
@@ -1069,6 +1069,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
     if (destination !== "show") {
       setOutputRequest({
         action: destination,
+        printer,
         source: pinned,
         title: saved.model,
         expected: saved.hash,

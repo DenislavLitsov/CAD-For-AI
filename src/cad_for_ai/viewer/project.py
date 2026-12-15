@@ -630,10 +630,13 @@ class Project:
             raise ValueError("A displayed geometry hash is required.")
         if kind == "slice" and args["slicer"] not in ("orca", "prusa"):
             raise ValueError("Choose OrcaSlicer or PrusaSlicer.")
+        machine = None
         if kind == "slice" and "profile" in args:
+            from cad_for_ai.viewer.printers import selected
             from cad_for_ai.viewer.slicing import validate_profile
 
-            validate_profile(args["slicer"], args["profile"])
+            machine = selected(None if self.home or self.file else self.root, args["profile"])
+            validate_profile(args["slicer"], args["profile"], machine=machine)
         suffix = "gcode" if kind == "slice" else args["format"]
         if kind == "export" and suffix not in ("stl", "3mf"):
             raise ValueError("Choose STL or 3MF.")
@@ -653,6 +656,7 @@ class Project:
                     root=str(self.ws.root),
                     output=str(path),
                     args=options,
+                    machine=machine,
                     **target,
                 )
                 if not _present(path) or not 0 < path.stat().st_size <= MAX_FILE:

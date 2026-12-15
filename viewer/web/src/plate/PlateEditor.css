@@ -243,6 +243,9 @@ dialog.plate-editor {
   grid-auto-columns: minmax(0, 1fr);
   gap: 10px;
 }
+select[aria-label="Bed printer"] {
+  margin-bottom: 8px;
+}
 .bed-columns label,
 .bed-add label {
   display: flex;

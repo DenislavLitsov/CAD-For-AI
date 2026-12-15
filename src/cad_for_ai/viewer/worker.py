@@ -235,7 +235,7 @@ def dispatch(request: dict[str, Any]) -> dict[str, Any]:
                 stl = scratch / "print.stl"
                 mesh = export_print(model, {**args, "format": "stl"}, scratch, stl)
                 plate = model if is_plate(model) and not args.get("part") else None
-                report = slice_stl(stl, output, slicer, profile, plate=plate)
+                report = slice_stl(stl, output, slicer, profile, plate=plate, machine=request.get("machine"))
                 warnings.extend(mesh.get("warnings", []))
             else:
                 report = export_print(model, args, scratch, output)
