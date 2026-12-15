@@ -130,8 +130,12 @@ def thread(
         ctx.warn("W_ESTIMATE", "The chosen cylinder is partial or interrupted. Inspect the intended thread extent.")
     if modelled:
         pts, _area, _rc = features.thread_profile(internal, d, pitch, 0.5 * face_d, MARGIN * pitch)
-        cutter = features.thread_cutter(pts, origin, run, float(start * sense), length, pitch, feature)
         ends = _end_candidates(base, origin, axis, start + sense * length, sense, face_d, internal, length, face_len)
+        # A whole-turn sweep can leave its two seams aligned. On blind taps the resulting
+        # OCCT cut sometimes removes material outside the groove, even after an end trim.
+        # Stagger the far seam in the discarded portion. The entry and trim stay fixed.
+        sweep_length = length + 0.25 * pitch if ends == CLOSED_END else length
+        cutter = features.thread_cutter(pts, origin, run, float(start * sense), sweep_length, pitch, feature)
         out, length, removed = _cut_groove(base, cutter, ends, entry, run, pts, face_d, internal, length, pitch, ctx)
     else:
         k = 1 + sum(1 for t in base.tags if t.startswith(_TAG_PREFIX))

@@ -139,6 +139,10 @@ def test_blind_tap_starts_at_the_open_end(spec, depth, side, sense):
     assert values["requested_length_mm"] == pytest.approx(depth)
     assert 0 < values["end_relief_mm"] <= 0.2 * values["pitch_mm"] + 1e-8
     assert values["length_mm"] + values["end_relief_mm"] == pytest.approx(depth)
+    if spec == "M3":
+        # The 2.5 mm tap drill leaves a groove geometrically similar to the M6 section
+        # above, at half scale. Each mm therefore removes a quarter of its volume per mm.
+        assert values["volume_removed_mm3"] == pytest.approx(values["length_mm"] * 3.4983 / 4, rel=0.001)
     final_z = sense * (values["length_mm"] - 6)
     assert values["end_mm"] == pytest.approx([0, 0, final_z])
     part = result.models["out"]

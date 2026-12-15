@@ -1,4 +1,4 @@
-"""Shared point geometry for a blind tap and the features that contain it."""
+"""Shared drill point geometry for blind taps and the parts that contain them."""
 
 from __future__ import annotations
 

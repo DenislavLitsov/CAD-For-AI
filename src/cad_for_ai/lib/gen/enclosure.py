@@ -27,7 +27,7 @@ import math
 from dataclasses import dataclass
 
 from cad_for_ai.core.errors import CadError
-from cad_for_ai.lib.part.drill import point_depth
+from cad_for_ai.kernel.drill import point_depth
 
 __all__ = ["BEAD_R_MM", "WALL_BAND_MM", "EnclosurePlan", "plan"]
 

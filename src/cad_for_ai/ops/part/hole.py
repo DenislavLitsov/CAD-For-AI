@@ -10,8 +10,8 @@ from cad_for_ai.core.errors import CadError, register_error
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Angle, BrepIn, OneFace, Point2, Point3, PosLength
+from cad_for_ai.kernel.drill import TIP_ANGLE_DEG
 from cad_for_ai.lib.part import failures, features
-from cad_for_ai.lib.part.drill import TIP_ANGLE_DEG
 from cad_for_ai.lib.part.frame import place_points
 
 for _code in ("W_PART_HOLE_BREAKOUT", "W_PART_COINCIDENT"):

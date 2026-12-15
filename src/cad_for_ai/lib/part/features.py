@@ -21,8 +21,8 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.kernel.drill import point_depth
 from cad_for_ai.lib.part import failures, roles
-from cad_for_ai.lib.part.drill import point_depth
 from cad_for_ai.lib.part.frame import FaceFrame, face_frame_of, inside_face
 
 if TYPE_CHECKING:
