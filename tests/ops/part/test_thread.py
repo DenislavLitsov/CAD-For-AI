@@ -33,7 +33,10 @@ def test_cosmetic_thread_takes_d_and_pitch_from_std_thread() -> None:
     holed = tapped_block()
     with stub_op("std.thread", returns=M6) as calls:
         res = call("part.thread", model=holed, face="h.wall[0]", spec="M6x1")
-    assert res.data == {"d_mm": 6.0, "pitch_mm": 1.0, "length_mm": pytest.approx(10.0)}
+    assert res.data["d_mm"] == 6 and res.data["pitch_mm"] == 1
+    assert res.data["length_mm"] == pytest.approx(10)
+    assert not res.data["modelled"] and res.data["internal"]
+    assert res.data["volume_removed_mm3"] == 0 and res.data["end_relief_mm"] == 0
     assert calls == [
         {"spec": "M6x1", "length_mm": pytest.approx(10.0), "internal": True, "allowance_mm": 0, "kernel": "mesh"}
     ]
@@ -109,3 +112,61 @@ def test_modelled_external_thread_on_a_plain_boss() -> None:
     assert 9.8 - 1e-9 <= length <= 10.0 + 1e-9
     removed = volume_of(cyl.shape) - volume_of(res.models["out"].shape)
     assert removed == pytest.approx(length * 2 * math.pi * rc * area, rel=1e-3)
+
+
+@pytest.mark.parametrize(("spec", "depth"), [("M3", 5), ("M4", 6), ("M6", 8), ("M8", 8)])
+@pytest.mark.parametrize(("side", "sense"), [("top", -1), ("bottom", 1)])
+def test_blind_tap_starts_at_the_open_end(spec, depth, side, sense):
+    """The axis is empty beyond the cylinder at a conical drill point, but its perimeter is closed."""
+    from build123d import Face
+
+    block = call("part.primitive", shape="box", size_mm=[22, 20, 12], feature="blk").models["out"]
+    blank = call(
+        "part.hole",
+        model=block,
+        face=f"blk.{side}",
+        at_mm=[[0, 0]],
+        kind="tapped",
+        spec=spec,
+        depth_mm=depth,
+        feature="h",
+    ).models["out"]
+    result = call("part.thread", model=blank, face="h.wall[0]", spec=spec, modelled=True, feature="cut")
+    values = result.data
+    assert values["modelled"] and values["internal"]
+    assert values["direction"] == pytest.approx([0, 0, sense])
+    assert values["start_mm"] == pytest.approx([0, 0, -6 * sense], abs=1e-7)
+    assert values["requested_length_mm"] == pytest.approx(depth)
+    assert 0 < values["end_relief_mm"] <= 0.2 * values["pitch_mm"] + 1e-8
+    assert values["length_mm"] + values["end_relief_mm"] == pytest.approx(depth)
+    final_z = sense * (values["length_mm"] - 6)
+    assert values["end_mm"] == pytest.approx([0, 0, final_z])
+    part = result.models["out"]
+    assert values["volume_removed_mm3"] == pytest.approx(volume_of(blank.shape) - volume_of(part.shape), rel=1e-6)
+    assert "h.tip[0]" in part.names.names()
+    bounds = [
+        Face(f).bounding_box() for i, f in enumerate(part.faces()) if (part.names.name(i) or "").startswith("cut.")
+    ]
+    assert min(box.min.Z for box in bounds) == pytest.approx(min(final_z, -6 * sense), abs=0.0002)
+    assert max(box.max.Z for box in bounds) == pytest.approx(max(final_z, -6 * sense), abs=0.0002)
+
+
+def test_partial_thread_and_rotated_blind_bore():
+    block = call("part.primitive", shape="box", size_mm=[22, 20, 12], feature="blk").models["out"]
+    blank = call(
+        "part.hole", model=block, face="blk.bottom", at_mm=[[0, 0]], kind="tapped", spec="M6", depth_mm=8, feature="h"
+    ).models["out"]
+    turned = call("model.transform", model=blank, rotate_deg=[0, 90, 0], translate_mm=[20, 0, 0]).models["out"]
+    thread = call("part.thread", model=turned, face="h.wall[0]", spec="M6", length_mm=3)
+    assert thread.data["start_mm"] == pytest.approx([14, 0, 0], abs=1e-6)
+    assert thread.data["end_mm"] == pytest.approx([17, 0, 0], abs=1e-6)
+    assert thread.data["direction"] == pytest.approx([1, 0, 0], abs=1e-6)
+    assert thread.data["volume_removed_mm3"] == 0
+
+
+def test_partial_cylinder_is_not_a_complete_thread_face():
+    model = call("part.primitive", shape="box", size_mm=[10, 20, 10], feature="blk").models["out"]
+    slot = call("part.hole", model=model, face="blk.top", at_mm=[[4, 0]], diameter_mm=5, feature="h").models["out"]
+    with pytest.raises(CadError) as fault:
+        call("part.thread", model=slot, face="h.wall[0]", spec="M6", modelled=True)
+    assert fault.value.code == "E_PARAM_TYPE" and fault.value.param == "face"

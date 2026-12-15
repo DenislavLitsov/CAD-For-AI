@@ -2657,7 +2657,7 @@
       "requires": [
         "brep"
       ],
-      "signature": "part.defeature(model, faces) -> faces_removed volume_mm3 [beta]",
+      "signature": "part.defeature(model, faces, hole_policy=require_all|complete|selected) -> faces_removed volume_mm3 [beta]",
       "stability": "beta",
       "summary": "Remove feature faces (blends, chamfers, holes, bosses); the neighbours close the gap."
     },

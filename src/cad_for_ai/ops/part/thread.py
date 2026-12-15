@@ -23,11 +23,19 @@ CLOSED_END = (-0.1, -0.05, -0.2)  # stop short of a shoulder or a hole floor
 
 @op(
     "part.thread",
-    version="1.0.0",
+    version="1.1.0",
     returns={
         "d_mm": Metric("mm", "nominal (major) diameter", priority=0),
         "pitch_mm": Metric("mm", "thread pitch", priority=0),
         "length_mm": Metric("mm", "threaded length along the face"),
+        "requested_length_mm": Metric("mm", "specified length or the full cylindrical wall length"),
+        "end_relief_mm": Metric("mm", "distance left short of the requested end"),
+        "start_mm": Metric("mm", "centre of the open end", "vec3"),
+        "end_mm": Metric("mm", "axis point at the reported thread length", "vec3"),
+        "direction": Metric("factor", "unit vector from the start to the threaded end", "vec3"),
+        "internal": Metric("bool", "true for a bore, false for a boss"),
+        "modelled": Metric("bool", "whether the groove was cut into the solid"),
+        "volume_removed_mm3": Metric("mm3", "volume removed by the groove, zero for a cosmetic annotation"),
     },
     produces="brep",
     requires=("brep",),
@@ -41,6 +49,7 @@ CLOSED_END = (-0.1, -0.05, -0.2)  # stop short of a shoulder or a hole floor
         "tests/ops/part/test_thread.py::test_wrong_hole_size_and_flat_face_are_rejected",
         "tests/ops/part/test_thread.py::test_modelled_internal_thread_removes_the_screw_volume",
         "tests/ops/part/test_thread.py::test_modelled_external_thread_on_a_plain_boss",
+        "tests/ops/part/test_thread.py::test_blind_tap_starts_at_the_open_end",
     ),
     examples=[
         Example(
@@ -97,14 +106,33 @@ def thread(
     _check_fit(internal, face_d, d, data, spec)
     feature = ctx.feature
     start, sense = features.thread_start(base, origin, axis, s0, s1, 0.5 * face_d, internal)
+    requested = length
+    entry = origin + start * axis
+    run = axis * sense
+    removed = 0.0
+    if modelled and not features.open_beyond(
+        base, origin, axis, start, -sense, 0.5 * face_d, internal, max(1e-3, 1e-4 * face_len)
+    ):
+        raise CadError(
+            "E_PARAM_TYPE",
+            "The cylindrical wall has no open end for the groove.",
+            "Select an open bore or boss, or keep a cosmetic annotation.",
+            param="face",
+        )
+    if props.area_mm2 < math.pi * face_d * face_len * (1 - 1e-6):
+        if modelled:
+            raise CadError(
+                "E_PARAM_TYPE",
+                "The selected cylinder is partial or interrupted.",
+                "Select a complete cylindrical wall for a modelled thread.",
+                param="face",
+            )
+        ctx.warn("W_ESTIMATE", "The chosen cylinder is partial or interrupted. Inspect the intended thread extent.")
     if modelled:
         pts, _area, _rc = features.thread_profile(internal, d, pitch, 0.5 * face_d, MARGIN * pitch)
-        run = axis * sense
         cutter = features.thread_cutter(pts, origin, run, float(start * sense), length, pitch, feature)
         ends = _end_candidates(base, origin, axis, start + sense * length, sense, face_d, internal, length, face_len)
-        out, length = _cut_groove(
-            base, cutter, ends, origin + start * axis, run, pts, face_d, internal, length, pitch, ctx
-        )
+        out, length, removed = _cut_groove(base, cutter, ends, entry, run, pts, face_d, internal, length, pitch, ctx)
     else:
         k = 1 + sum(1 for t in base.tags if t.startswith(_TAG_PREFIX))
         while f"{_TAG_PREFIX}{k}" in base.tags:
@@ -127,7 +155,19 @@ def thread(
             intents=(*base.intents, intent),
             meta={**base.meta, "threads": threads},
         )
-    result = {"d_mm": d, "pitch_mm": pitch, "length_mm": length}
+    result = {
+        "d_mm": d,
+        "pitch_mm": pitch,
+        "length_mm": length,
+        "requested_length_mm": requested,
+        "end_relief_mm": requested - length,
+        "start_mm": entry.tolist(),
+        "end_mm": (entry + length * run).tolist(),
+        "direction": run.tolist(),
+        "internal": internal,
+        "modelled": modelled,
+        "volume_removed_mm3": removed,
+    }
     accuracy = dict(features.ACCURACY)
     return Result(data=result, models={"out": out}, method="exact_brep", accuracy=accuracy)
 
@@ -177,26 +217,31 @@ def _cut_groove(
     length: float,
     pitch: float,
     ctx: Ctx,
-) -> tuple[Any, float]:
+) -> tuple[Any, float, float]:
     """Cut the groove trimmed at each candidate end (fractions of the pitch past the threaded length) until the cut
     removes the screw-motion volume: length / pitch x A x 2 pi r_c (A, r_c: the profile part in the material)
-    within SELF_CHECK_REL. Returns (model, threaded length); E_GEOM_OP_FAILED with retry modelled=false when no
+    within SELF_CHECK_REL. Returns the model, threaded length and removed volume. E_GEOM_OP_FAILED when no
     candidate cuts cleanly (the OCCT boolean of a helical sweep is not always clean)."""
     area, rc = features.groove_in_material(pts, 0.5 * face_d, internal)
     before = features.volume_of(base.shape)
     seen = []
     for extra in ends:
+        ctx.check_cancel()
         threaded = length + min(extra, 0.0) * pitch
+        if threaded <= 0:
+            continue
         expected = threaded / pitch * area * 2.0 * math.pi * rc
         try:
             trimmed = _trim(cutter, start_point + (length + extra * pitch) * run, run, ctx.feature)
             out = features.boolean(base, [trimmed], "cut", feature=ctx.feature, ctx=ctx)
-        except CadError:
+        except CadError as err:
+            if err.code not in ("E_GEOM_OP_FAILED", "E_GEOM_EMPTY", "E_MODEL_INVALID"):
+                raise
             seen.append("failed")
             continue
         removed = before - features.volume_of(out.shape)
         if expected > 0 and abs(removed - expected) <= SELF_CHECK_REL * expected:
-            return out, threaded
+            return out, threaded, removed
         seen.append(f"{removed:.3f}")
     expected = length / pitch * area * 2.0 * math.pi * rc
     raise CadError(

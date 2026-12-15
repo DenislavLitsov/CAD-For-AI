@@ -2,7 +2,7 @@
 
 Remove feature faces (blends, chamfers, holes, bosses); the neighbours close the gap.
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 Requires `brep`.
 
@@ -15,6 +15,7 @@ Output model kind is `brep`.
 | --- | --- | --- | --- |
 | `model` | `BrepIn` | required | the solid. |
 | `faces` | `FaceSel` | required | the faces to remove: names, a selector such as faces(of=round), or refs from measure.features rows. |
+| `hole_policy` | `require_all\|complete\|selected` | `"require_all"` | require every related hole face, complete an indexed hole, or edit only selected faces. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -25,14 +26,16 @@ Output model kind is `brep`.
 | `faces_removed` | count | scalar | faces removed |
 | `volume_mm3` | mm3 | scalar | volume after defeaturing |
 | `volume_change_mm3` | mm3 | scalar | volume after minus volume before |
+| `removed_refs` | ref | list | input face references removed |
+| `added_refs` | ref | list | extra hole references included by explicit completion |
+| `neighbours` | table | table | original adjacent references and whether the same name is still present |
 
 ## Interpretation
 
-BRepAlgoAPI_Defeaturing; neighbouring faces keep their names. Remove whole features: a blend chain or a
-hole wall without the faces it closes against fails (E_GEOM_OP_FAILED). Beta gap: partial features are
-not completed automatically, and measure.features rows are taken by their face refs only.
+Check removed_refs and neighbours after editing. Hole completion follows connected, named faces from
+one indexed hole. Selecting just a floor with hole_policy=selected may open a through-hole.
 
-[Diagnostics](../errors.md) include `E_GEOM_OP_FAILED`, `E_PARAM_TYPE`, `E_REF_NOT_FOUND`.
+[Diagnostics](../errors.md) include `E_GEOM_OP_FAILED`, `E_PARAM_TYPE`, `E_REF_NOT_FOUND`, `E_PARAM_CONFLICT`.
 
 ## Example 1
 
@@ -56,7 +59,46 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "rel": 1e-06
   },
   "data": {
+    "added_refs": [],
     "faces_removed": 4,
+    "neighbours": {
+      "cols": [
+        "ref",
+        "name_retained"
+      ],
+      "rows": [
+        [
+          "plate.end",
+          true
+        ],
+        [
+          "plate.side[e]",
+          true
+        ],
+        [
+          "plate.side[n]",
+          true
+        ],
+        [
+          "plate.side[s]",
+          true
+        ],
+        [
+          "plate.side[w]",
+          true
+        ],
+        [
+          "plate.start",
+          true
+        ]
+      ]
+    },
+    "removed_refs": [
+      "round.blend[plate.side[e]^plate.side[n]]",
+      "round.blend[plate.side[e]^plate.side[s]]",
+      "round.blend[plate.side[n]^plate.side[w]]",
+      "round.blend[plate.side[s]^plate.side[w]]"
+    ],
     "volume_change_mm3": 27.47,
     "volume_mm3": 18571.68
   },
@@ -65,7 +107,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "bracket@v1"
   },
   "ok": true,
-  "op": "part.defeature@1.0.0",
+  "op": "part.defeature@1.1.0",
   "summary": "faces_removed 4, volume_mm3 18571.68, volume_change_mm3 27.47"
 }
 ```
@@ -79,5 +121,6 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/part/test_defeature.py::test_removing_the_bracket_blends`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_defeature.py)
 - [`tests/ops/part/test_defeature.py::test_removing_the_hole_and_names`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_defeature.py)
 - [`tests/ops/part/test_defeature.py::test_removing_a_face_that_closes_nothing_fails`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_defeature.py)
+- [`tests/ops/part/test_defeature.py::test_blind_hole_requires_explicit_completion`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_defeature.py)
 
 [Related operations](../capabilities.md#part) · [Agent guide](../agent-guide.md) · `cadforai describe part.defeature --format json`

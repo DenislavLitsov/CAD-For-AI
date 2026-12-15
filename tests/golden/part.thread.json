@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "part.thread",
- "version": "1.0.0",
+ "version": "1.1.0",
  "examples": [
   {
    "params": {
@@ -11,12 +11,32 @@
    },
    "envelope": {
     "ok": true,
-    "op": "part.thread@1.0.0",
+    "op": "part.thread@1.1.0",
     "summary": "d_mm 6, pitch_mm 1, length_mm 5",
     "data": {
      "d_mm": 6,
      "pitch_mm": 1,
-     "length_mm": 5
+     "length_mm": 5,
+     "requested_length_mm": 5,
+     "end_relief_mm": 0,
+     "start_mm": [
+      0,
+      0,
+      5
+     ],
+     "end_mm": [
+      0,
+      0,
+      0
+     ],
+     "direction": [
+      0,
+      0,
+      -1
+     ],
+     "internal": true,
+     "modelled": false,
+     "volume_removed_mm3": 0
     },
     "models": {
      "out": "plate_holes@v1"

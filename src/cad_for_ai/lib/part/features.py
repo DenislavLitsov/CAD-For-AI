@@ -2172,7 +2172,7 @@ def thread_start(
     model: BrepModel, origin: np.ndarray, axis: np.ndarray, s0: float, s1: float, radius: float, internal: bool
 ) -> tuple[float, float]:
     """(axial position, direction +1/-1) of the open end of a threaded face, where the thread starts: the end with
-    no material just beyond it (hole: on the axis; boss: on the surface). Both ends open: the upper (s1) end."""
+    no material just beyond its rim. Both ends open: the upper (s1) end."""
     eps = max(1e-3, 1e-4 * (s1 - s0))
     if open_beyond(model, origin, axis, s1, 1.0, radius, internal, eps):
         return s1, -1.0
@@ -2191,13 +2191,14 @@ def open_beyond(
     internal: bool,
     eps: float,
 ) -> bool:
-    """True when no material lies just beyond axial position s (looking along sense x axis) where a thread runs:
-    on the axis for a hole, half way in for a boss."""
+    """Probe the rim, since a conical bore bottom or a hollow shoulder can be empty on the axis."""
     ref = np.array([1.0, 0.0, 0.0]) if abs(axis[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
     radial = np.cross(axis, ref)
     radial /= np.linalg.norm(radial)
-    probe_r = 0.0 if internal else radius * 0.5
-    return not point_inside(model.shape, origin + (s + sense * eps) * axis + probe_r * radial)
+    probe_r = radius - min(radius * 0.01, eps * 0.1)
+    center = origin + (s + sense * eps) * axis
+    cross = np.cross(axis, radial)
+    return not any(point_inside(model.shape, center + probe_r * v) for v in (radial, -radial, cross, -cross))
 
 
 def thread_profile(

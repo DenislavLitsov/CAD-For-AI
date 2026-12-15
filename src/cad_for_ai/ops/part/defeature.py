@@ -2,31 +2,39 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import BrepIn, FaceSel
-from cad_for_ai.lib.part import features
+from cad_for_ai.lib.part import features, hole_groups
 
 
 @op(
     "part.defeature",
-    version="1.0.0",
+    version="1.1.0",
     returns={
         "faces_removed": Metric("count", "faces removed", priority=0),
         "volume_mm3": Metric("mm3", "volume after defeaturing", priority=0),
         "volume_change_mm3": Metric("mm3", "volume after minus volume before"),
+        "removed_refs": Metric("ref", "input face references removed", "list"),
+        "added_refs": Metric("ref", "extra hole references included by explicit completion", "list"),
+        "neighbours": Metric(
+            "table", "original adjacent references and whether the same name is still present", "table"
+        ),
     },
     produces="brep",
     requires=("brep",),
     cost="slow",
     stability="beta",
-    errors=("E_GEOM_OP_FAILED", "E_PARAM_TYPE", "E_REF_NOT_FOUND"),
+    errors=("E_GEOM_OP_FAILED", "E_PARAM_TYPE", "E_REF_NOT_FOUND", "E_PARAM_CONFLICT"),
     keywords=("simplify", "remove fillets", "remove holes", "suppress features", "fea prep"),
     validated_by=(
         "tests/ops/part/test_defeature.py::test_removing_the_bracket_blends",
         "tests/ops/part/test_defeature.py::test_removing_the_hole_and_names",
         "tests/ops/part/test_defeature.py::test_removing_a_face_that_closes_nothing_fails",
+        "tests/ops/part/test_defeature.py::test_blind_hole_requires_explicit_completion",
     ),
     examples=[
         Example(
@@ -35,22 +43,38 @@ from cad_for_ai.lib.part import features
         )
     ],
 )
-def defeature(ctx: Ctx, model: BrepIn, faces: FaceSel) -> Result:
+def defeature(
+    ctx: Ctx, model: BrepIn, faces: FaceSel, hole_policy: Literal["require_all", "complete", "selected"] = "require_all"
+) -> Result:
     """Remove feature faces (blends, chamfers, holes, bosses); the neighbours close the gap.
 
     Args:
         model: the solid.
         faces: the faces to remove: names, a selector such as faces(of=round), or refs from measure.features rows.
+        hole_policy: require every related hole face, complete an indexed hole, or edit only selected faces.
 
     Notes:
-        BRepAlgoAPI_Defeaturing; neighbouring faces keep their names. Remove whole features: a blend chain or a
-        hole wall without the faces it closes against fails (E_GEOM_OP_FAILED). Beta gap: partial features are
-        not completed automatically, and measure.features rows are taken by their face refs only.
+        Check removed_refs and neighbours after editing. Hole completion follows connected, named faces from
+        one indexed hole. Selecting just a floor with hole_policy=selected may open a through-hole.
     """
     base = features.load_brep(ctx, model)
     sel = features.selected(ctx, faces, base, "face", "faces")
-    out = features.defeature(base, list(sel.ids), feature=ctx.feature, ctx=ctx)
+    ids, near = hole_groups.removal_group(base, sel.ids, hole_policy)
+    out = features.defeature(base, ids, feature=ctx.feature, ctx=ctx)
     before = features.volume_of(base.shape)
     after = features.volume_of(out.shape)
-    data = {"faces_removed": len(sel.ids), "volume_mm3": after, "volume_change_mm3": after - before}
+    remaining = set(out.names.names())
+    refs = [hole_groups.face_name(base, i) for i in ids]
+    original = set(sel.ids)
+    data = {
+        "faces_removed": len(ids),
+        "volume_mm3": after,
+        "volume_change_mm3": after - before,
+        "removed_refs": sorted(refs),
+        "added_refs": sorted(ref for ref, i in zip(refs, ids) if i not in original),
+        "neighbours": {
+            "cols": ["ref", "name_retained"],
+            "rows": sorted([hole_groups.face_name(base, i), base.names.name(i) in remaining] for i in near),
+        },
+    }
     return Result(data=data, models={"out": out}, method="exact_brep", accuracy=dict(features.ACCURACY))

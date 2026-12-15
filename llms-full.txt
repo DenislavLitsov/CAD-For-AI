@@ -1922,7 +1922,7 @@ model.tag(model, name, select) -> matched [stable]
 model.transform(model, translate_mm=[0,0,0], rotate_deg=[0,0,0], axis=None, angle_deg=0, ...) -> bbox_min_mm bbox_max_mm [stable]
 part.boolean(a, b, op) -> volume_mm3 bodies [stable]
 part.chamfer(model, edges, distance_mm, distance2_mm=None, angle_deg=None) -> volume_mm3 [stable]
-part.defeature(model, faces) -> faces_removed volume_mm3 [beta]
+part.defeature(model, faces, hole_policy=require_all|complete|selected) -> faces_removed volume_mm3 [beta]
 part.draft(model, faces, angle_deg, pull=+z, neutral=None) -> volume_mm3 [stable]
 part.extrude(profile, distance_mm, both=False, taper_deg=0, until=None, model=None, op=new|union|cut) -> volume_mm3 [stable]
 part.fillet(model, edges, radius_mm) -> volume_mm3 [stable]
@@ -4226,6 +4226,52 @@ slope), x = y x n (seen from outside); [x, y, z] points project along the normal
 sizes win. Blind tapped holes end in a 118 deg point (`tip[i]`), others are flat (`floor[i]`). `part.thread` is
 cosmetic by default: tag `thread_<k>`, a `dimension` intent and `meta.threads` for exporters; `modelled=true` (beta)
 cuts the ISO 68-1 groove along a helix, may stop up to 0.2 P short of a face end, and checks its own volume.
+
+### Verify the threaded end
+
+Use the named cylindrical wall returned by the hole or boss operation. A blind tap
+can have a hollow conical point beyond the end of the cylinder. The operation tests
+material at the rim to identify the open end. If both ends are open the higher
+coordinate along the cylinder axis is the starting end.
+
+Read `start_mm`, `direction` and `end_mm` in the input model coordinates. Compare
+`requested_length_mm` with `length_mm` and `end_relief_mm`. A 6 mm nominal thread
+in a blind 8 mm deep bore with 1 mm pitch can finish slightly short of the end.
+The reported axis points span the actual threaded length. A cosmetic annotation
+has zero `volume_removed_mm3`. A modeled cut requires a complete cylindrical wall
+with an open end and verifies the removed material against the swept profile.
+If the kernel cannot make a clean cut, review its error before considering a
+cosmetic annotation. Exporting an annotation alone does not produce a physical groove.
+
+### Remove a hole without opening its floor
+
+Use the model revision containing the indexed feature. For example, on a plate
+with two blind holes named `mount.wall[0]` and `mount.wall[1]`, inspect the first
+wall and floor or tip together. The default `hole_policy="require_all"` rejects
+an incomplete selection of a recognized hole and lists related references in
+`error.candidates`. If the goal is to fill the whole first hole, pass the following
+to `cad_call` after confirming the revision and the additional faces.
+
+```json
+{
+  "op": "part.defeature",
+  "params": {
+    "model": "plate@v2",
+    "faces": "mount.wall[0]",
+    "hole_policy": "complete",
+    "save_as": "filled"
+  }
+}
+```
+
+Completion follows adjacent indexed wall, floor, tip, counterbore and countersink
+faces from the same feature. It cannot infer a group from an unnamed import.
+`hole_policy="selected"` explicitly allows editing just the given faces. Removing
+only the bottom face can extend a blind opening all the way through the part.
+Read `removed_refs` and `added_refs` against the input version. The `neighbours` table
+reports which adjacent names still exist. Use `model.faces` to verify their geometry
+on the output. Filling a hole should increase volume. Reopen any exported STEP file
+and check the body count, volume and the features that should remain.
 
 ## Sheet metal
 
@@ -21888,7 +21934,7 @@ Source document [ops/part.defeature.md](https://raw.githubusercontent.com/Denisl
 
 Remove feature faces (blends, chamfers, holes, bosses); the neighbours close the gap.
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 Requires `brep`.
 
@@ -21901,6 +21947,7 @@ Output model kind is `brep`.
 | --- | --- | --- | --- |
 | `model` | `BrepIn` | required | the solid. |
 | `faces` | `FaceSel` | required | the faces to remove: names, a selector such as faces(of=round), or refs from measure.features rows. |
+| `hole_policy` | `require_all\|complete\|selected` | `"require_all"` | require every related hole face, complete an indexed hole, or edit only selected faces. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -21911,14 +21958,16 @@ Output model kind is `brep`.
 | `faces_removed` | count | scalar | faces removed |
 | `volume_mm3` | mm3 | scalar | volume after defeaturing |
 | `volume_change_mm3` | mm3 | scalar | volume after minus volume before |
+| `removed_refs` | ref | list | input face references removed |
+| `added_refs` | ref | list | extra hole references included by explicit completion |
+| `neighbours` | table | table | original adjacent references and whether the same name is still present |
 
 ## Interpretation
 
-BRepAlgoAPI_Defeaturing; neighbouring faces keep their names. Remove whole features: a blend chain or a
-hole wall without the faces it closes against fails (E_GEOM_OP_FAILED). Beta gap: partial features are
-not completed automatically, and measure.features rows are taken by their face refs only.
+Check removed_refs and neighbours after editing. Hole completion follows connected, named faces from
+one indexed hole. Selecting just a floor with hole_policy=selected may open a through-hole.
 
-[Diagnostics](../errors.md) include `E_GEOM_OP_FAILED`, `E_PARAM_TYPE`, `E_REF_NOT_FOUND`.
+[Diagnostics](../errors.md) include `E_GEOM_OP_FAILED`, `E_PARAM_TYPE`, `E_REF_NOT_FOUND`, `E_PARAM_CONFLICT`.
 
 ## Example 1
 
@@ -21942,7 +21991,46 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "rel": 1e-06
   },
   "data": {
+    "added_refs": [],
     "faces_removed": 4,
+    "neighbours": {
+      "cols": [
+        "ref",
+        "name_retained"
+      ],
+      "rows": [
+        [
+          "plate.end",
+          true
+        ],
+        [
+          "plate.side[e]",
+          true
+        ],
+        [
+          "plate.side[n]",
+          true
+        ],
+        [
+          "plate.side[s]",
+          true
+        ],
+        [
+          "plate.side[w]",
+          true
+        ],
+        [
+          "plate.start",
+          true
+        ]
+      ]
+    },
+    "removed_refs": [
+      "round.blend[plate.side[e]^plate.side[n]]",
+      "round.blend[plate.side[e]^plate.side[s]]",
+      "round.blend[plate.side[n]^plate.side[w]]",
+      "round.blend[plate.side[s]^plate.side[w]]"
+    ],
     "volume_change_mm3": 27.47,
     "volume_mm3": 18571.68
   },
@@ -21951,7 +22039,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "bracket@v1"
   },
   "ok": true,
-  "op": "part.defeature@1.0.0",
+  "op": "part.defeature@1.1.0",
   "summary": "faces_removed 4, volume_mm3 18571.68, volume_change_mm3 27.47"
 }
 ```
@@ -21965,6 +22053,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/part/test_defeature.py::test_removing_the_bracket_blends`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_defeature.py)
 - [`tests/ops/part/test_defeature.py::test_removing_the_hole_and_names`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_defeature.py)
 - [`tests/ops/part/test_defeature.py::test_removing_a_face_that_closes_nothing_fails`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_defeature.py)
+- [`tests/ops/part/test_defeature.py::test_blind_hole_requires_explicit_completion`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_defeature.py)
 
 [Related operations](../capabilities.md#part) · [Agent guide](../agent-guide.md) · `cadforai describe part.defeature --format json`
 
@@ -23304,7 +23393,7 @@ Source document [ops/part.thread.md](https://raw.githubusercontent.com/DenislavL
 
 Thread a hole wall or a round boss: cosmetic record, or modelled helical groove (beta).
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 Requires `brep`.
 
@@ -23330,6 +23419,14 @@ Output model kind is `brep`.
 | `d_mm` | mm | scalar | nominal (major) diameter |
 | `pitch_mm` | mm | scalar | thread pitch |
 | `length_mm` | mm | scalar | threaded length along the face |
+| `requested_length_mm` | mm | scalar | specified length or the full cylindrical wall length |
+| `end_relief_mm` | mm | scalar | distance left short of the requested end |
+| `start_mm` | mm | vec3 | centre of the open end |
+| `end_mm` | mm | vec3 | axis point at the reported thread length |
+| `direction` | factor | vec3 | unit vector from the start to the threaded end |
+| `internal` | bool | scalar | true for a bore, false for a boss |
+| `modelled` | bool | scalar | whether the groove was cut into the solid |
+| `volume_removed_mm3` | mm3 | scalar | volume removed by the groove, zero for a cosmetic annotation |
 
 ## Interpretation
 
@@ -23363,15 +23460,35 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "data": {
     "d_mm": 6,
+    "direction": [
+      0,
+      0,
+      -1
+    ],
+    "end_mm": [
+      0,
+      0,
+      0
+    ],
+    "end_relief_mm": 0,
+    "internal": true,
     "length_mm": 5,
-    "pitch_mm": 1
+    "modelled": false,
+    "pitch_mm": 1,
+    "requested_length_mm": 5,
+    "start_mm": [
+      0,
+      0,
+      5
+    ],
+    "volume_removed_mm3": 0
   },
   "method": "exact_brep",
   "models": {
     "out": "plate_holes@v1"
   },
   "ok": true,
-  "op": "part.thread@1.0.0",
+  "op": "part.thread@1.1.0",
   "summary": "d_mm 6, pitch_mm 1, length_mm 5"
 }
 ```
@@ -23388,6 +23505,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/part/test_thread.py::test_wrong_hole_size_and_flat_face_are_rejected`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_thread.py)
 - [`tests/ops/part/test_thread.py::test_modelled_internal_thread_removes_the_screw_volume`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_thread.py)
 - [`tests/ops/part/test_thread.py::test_modelled_external_thread_on_a_plain_boss`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_thread.py)
+- [`tests/ops/part/test_thread.py::test_blind_tap_starts_at_the_open_end`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_thread.py)
 
 [Related operations](../capabilities.md#part) · [Agent guide](../agent-guide.md) · `cadforai describe part.thread --format json`
 

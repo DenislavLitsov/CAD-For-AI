@@ -43,3 +43,65 @@ def test_removing_a_face_that_closes_nothing_fails() -> None:
     with pytest.raises(CadError) as err:
         call("part.defeature", model=BRACKET, faces="plate.end")
     assert err.value.code == "E_GEOM_OP_FAILED" and err.value.param == "faces"
+
+
+@pytest.mark.parametrize(
+    ("kind", "roles"),
+    [
+        ("simple", ["wall", "floor"]),
+        ("tapped", ["wall", "tip"]),
+        ("cbore", ["wall", "cbore_wall", "cbore_floor", "floor"]),
+        ("csk", ["wall", "csk", "floor"]),
+    ],
+)
+def test_blind_hole_requires_explicit_completion(kind, roles):
+    from cad_for_ai.lib.part.features import volume_of
+
+    block = call("part.primitive", shape="box", size_mm=[40, 20, 10], feature="blk").models["out"]
+    holes = call(
+        "part.hole",
+        model=block,
+        face="blk.top",
+        at_mm=[[-10, 0], [10, 0]],
+        depth_mm=8,
+        feature="h",
+        spec="M6",
+        kind=kind,
+    )
+    source = holes.models["out"]
+    before = volume_of(source.shape)
+    missing = {f"h.{part}[0]" for part in roles}
+    for selected in ("h.wall[0]", f"h.{roles[-1]}[0]"):
+        with pytest.raises(CadError) as error:
+            call("part.defeature", model=source, faces=selected)
+        assert error.value.code == "E_PARAM_CONFLICT" and error.value.param == "faces"
+        assert {candidate["ref"] for candidate in error.value.candidates} == missing - {selected}
+    removed = call("part.defeature", model=source, faces="h.wall[0]", hole_policy="complete")
+    assert set(removed.data["removed_refs"]) == missing
+    assert set(removed.data["added_refs"]) == missing - {"h.wall[0]"}
+    assert removed.data["faces_removed"] == len(roles)
+    assert removed.data["volume_change_mm3"] == pytest.approx(holes.data["volume_removed_mm3"] / 2, rel=1e-6)
+    assert ["blk.top", True] in removed.data["neighbours"]["rows"]
+    remaining = set(removed.models["out"].names.names())
+    assert not remaining.intersection(missing)
+    assert all(f"h.{name}[1]" in remaining for name in roles)
+    assert volume_of(source.shape) == before
+    restored = call("part.defeature", model=removed.models["out"], faces="+".join(f"h.{name}[1]" for name in roles))
+    assert restored.data["added_refs"] == []
+    assert restored.data["volume_mm3"] == pytest.approx(8000, rel=1e-6)
+
+
+def test_explicit_partial_edit_and_failed_group_leave_source_unchanged(ws):
+    from cad_for_ai.lib.part.features import volume_of
+
+    block = call("part.primitive", shape="box", size_mm=[20, 20, 10], feature="blk").models["out"]
+    source = call(
+        "part.hole", model=block, face="blk.top", at_mm=[[0, 0]], depth_mm=6, feature="h", diameter_mm=5
+    ).models["out"]
+    before = volume_of(source.shape)
+    edit = call("part.defeature", model=source, faces="h.floor[0]", hole_policy="selected")
+    assert edit.data["volume_change_mm3"] == pytest.approx(-math.pi * 2.5**2 * 4)
+    with pytest.raises(CadError) as fault:
+        call("part.defeature", model=source, faces="h.wall[0]+blk.top", hole_policy="complete", save_as="not_written")
+    assert fault.value.code == "E_GEOM_OP_FAILED"
+    assert volume_of(source.shape) == before and "not_written" not in ws.names()

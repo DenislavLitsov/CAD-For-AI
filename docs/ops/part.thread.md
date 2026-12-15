@@ -2,7 +2,7 @@
 
 Thread a hole wall or a round boss: cosmetic record, or modelled helical groove (beta).
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 Requires `brep`.
 
@@ -28,6 +28,14 @@ Output model kind is `brep`.
 | `d_mm` | mm | scalar | nominal (major) diameter |
 | `pitch_mm` | mm | scalar | thread pitch |
 | `length_mm` | mm | scalar | threaded length along the face |
+| `requested_length_mm` | mm | scalar | specified length or the full cylindrical wall length |
+| `end_relief_mm` | mm | scalar | distance left short of the requested end |
+| `start_mm` | mm | vec3 | centre of the open end |
+| `end_mm` | mm | vec3 | axis point at the reported thread length |
+| `direction` | factor | vec3 | unit vector from the start to the threaded end |
+| `internal` | bool | scalar | true for a bore, false for a boss |
+| `modelled` | bool | scalar | whether the groove was cut into the solid |
+| `volume_removed_mm3` | mm3 | scalar | volume removed by the groove, zero for a cosmetic annotation |
 
 ## Interpretation
 
@@ -61,15 +69,35 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "data": {
     "d_mm": 6,
+    "direction": [
+      0,
+      0,
+      -1
+    ],
+    "end_mm": [
+      0,
+      0,
+      0
+    ],
+    "end_relief_mm": 0,
+    "internal": true,
     "length_mm": 5,
-    "pitch_mm": 1
+    "modelled": false,
+    "pitch_mm": 1,
+    "requested_length_mm": 5,
+    "start_mm": [
+      0,
+      0,
+      5
+    ],
+    "volume_removed_mm3": 0
   },
   "method": "exact_brep",
   "models": {
     "out": "plate_holes@v1"
   },
   "ok": true,
-  "op": "part.thread@1.0.0",
+  "op": "part.thread@1.1.0",
   "summary": "d_mm 6, pitch_mm 1, length_mm 5"
 }
 ```
@@ -86,5 +114,6 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/part/test_thread.py::test_wrong_hole_size_and_flat_face_are_rejected`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_thread.py)
 - [`tests/ops/part/test_thread.py::test_modelled_internal_thread_removes_the_screw_volume`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_thread.py)
 - [`tests/ops/part/test_thread.py::test_modelled_external_thread_on_a_plain_boss`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_thread.py)
+- [`tests/ops/part/test_thread.py::test_blind_tap_starts_at_the_open_end`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_thread.py)
 
 [Related operations](../capabilities.md#part) · [Agent guide](../agent-guide.md) · `cadforai describe part.thread --format json`

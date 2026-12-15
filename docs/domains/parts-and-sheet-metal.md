@@ -37,6 +37,52 @@ sizes win. Blind tapped holes end in a 118 deg point (`tip[i]`), others are flat
 cosmetic by default: tag `thread_<k>`, a `dimension` intent and `meta.threads` for exporters; `modelled=true` (beta)
 cuts the ISO 68-1 groove along a helix, may stop up to 0.2 P short of a face end, and checks its own volume.
 
+### Verify the threaded end
+
+Use the named cylindrical wall returned by the hole or boss operation. A blind tap
+can have a hollow conical point beyond the end of the cylinder. The operation tests
+material at the rim to identify the open end. If both ends are open the higher
+coordinate along the cylinder axis is the starting end.
+
+Read `start_mm`, `direction` and `end_mm` in the input model coordinates. Compare
+`requested_length_mm` with `length_mm` and `end_relief_mm`. A 6 mm nominal thread
+in a blind 8 mm deep bore with 1 mm pitch can finish slightly short of the end.
+The reported axis points span the actual threaded length. A cosmetic annotation
+has zero `volume_removed_mm3`. A modeled cut requires a complete cylindrical wall
+with an open end and verifies the removed material against the swept profile.
+If the kernel cannot make a clean cut, review its error before considering a
+cosmetic annotation. Exporting an annotation alone does not produce a physical groove.
+
+### Remove a hole without opening its floor
+
+Use the model revision containing the indexed feature. For example, on a plate
+with two blind holes named `mount.wall[0]` and `mount.wall[1]`, inspect the first
+wall and floor or tip together. The default `hole_policy="require_all"` rejects
+an incomplete selection of a recognized hole and lists related references in
+`error.candidates`. If the goal is to fill the whole first hole, pass the following
+to `cad_call` after confirming the revision and the additional faces.
+
+```json
+{
+  "op": "part.defeature",
+  "params": {
+    "model": "plate@v2",
+    "faces": "mount.wall[0]",
+    "hole_policy": "complete",
+    "save_as": "filled"
+  }
+}
+```
+
+Completion follows adjacent indexed wall, floor, tip, counterbore and countersink
+faces from the same feature. It cannot infer a group from an unnamed import.
+`hole_policy="selected"` explicitly allows editing just the given faces. Removing
+only the bottom face can extend a blind opening all the way through the part.
+Read `removed_refs` and `added_refs` against the input version. The `neighbours` table
+reports which adjacent names still exist. Use `model.faces` to verify their geometry
+on the output. Filling a hole should increase volume. Reopen any exported STEP file
+and check the body count, volume and the features that should remain.
+
 ## Sheet metal
 
 A sheet part is a reference shell plus `meta.sheet` (thickness, inside radius, K-factor, surface); measure and

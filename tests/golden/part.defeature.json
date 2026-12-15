@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "part.defeature",
- "version": "1.0.0",
+ "version": "1.1.0",
  "examples": [
   {
    "params": {
@@ -10,12 +10,51 @@
    },
    "envelope": {
     "ok": true,
-    "op": "part.defeature@1.0.0",
+    "op": "part.defeature@1.1.0",
     "summary": "faces_removed 4, volume_mm3 18571.68, volume_change_mm3 27.47",
     "data": {
      "faces_removed": 4,
      "volume_mm3": 18571.68,
-     "volume_change_mm3": 27.47
+     "volume_change_mm3": 27.47,
+     "removed_refs": [
+      "round.blend[plate.side[e]^plate.side[n]]",
+      "round.blend[plate.side[e]^plate.side[s]]",
+      "round.blend[plate.side[n]^plate.side[w]]",
+      "round.blend[plate.side[s]^plate.side[w]]"
+     ],
+     "added_refs": [],
+     "neighbours": {
+      "cols": [
+       "ref",
+       "name_retained"
+      ],
+      "rows": [
+       [
+        "plate.end",
+        true
+       ],
+       [
+        "plate.side[e]",
+        true
+       ],
+       [
+        "plate.side[n]",
+        true
+       ],
+       [
+        "plate.side[s]",
+        true
+       ],
+       [
+        "plate.side[w]",
+        true
+       ],
+       [
+        "plate.start",
+        true
+       ]
+      ]
+     }
     },
     "models": {
      "out": "bracket@v1"

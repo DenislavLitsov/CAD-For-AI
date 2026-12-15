@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `part.thread` results changed to report entry direction, endpoints, end relief and removed
+  volume. Blind tapped holes are threaded from the open end, including holes opening downward.
+- `part.defeature` results changed to list removed and neighbouring face references. Partial
+  indexed holes require explicit review before the operation can fill or extend them.
+
 - `gen.bracket` and `gen.enclosure` results changed. Brackets list hole locations and check
   T-flange fillet room. Enclosures report per-part volumes and engagement. They protect
   the floor from blind hole tips and reject slide and snap clearances that lose engagement.

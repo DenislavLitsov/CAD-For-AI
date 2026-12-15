@@ -6101,7 +6101,46 @@
         "rel": 1e-06
       },
       "data": {
+        "added_refs": [],
         "faces_removed": 4,
+        "neighbours": {
+          "cols": [
+            "ref",
+            "name_retained"
+          ],
+          "rows": [
+            [
+              "plate.end",
+              true
+            ],
+            [
+              "plate.side[e]",
+              true
+            ],
+            [
+              "plate.side[n]",
+              true
+            ],
+            [
+              "plate.side[s]",
+              true
+            ],
+            [
+              "plate.side[w]",
+              true
+            ],
+            [
+              "plate.start",
+              true
+            ]
+          ]
+        },
+        "removed_refs": [
+          "round.blend[plate.side[e]^plate.side[n]]",
+          "round.blend[plate.side[e]^plate.side[s]]",
+          "round.blend[plate.side[n]^plate.side[w]]",
+          "round.blend[plate.side[s]^plate.side[w]]"
+        ],
         "volume_change_mm3": 27.47,
         "volume_mm3": 18571.68
       },
@@ -6110,10 +6149,10 @@
         "out": "bracket@v1"
       },
       "ok": true,
-      "op": "part.defeature@1.0.0",
+      "op": "part.defeature@1.1.0",
       "summary": "faces_removed 4, volume_mm3 18571.68, volume_change_mm3 27.47"
     },
-    "example_key": "6d14eede9f51d314f7f25dbc38a4d56f32bcc4acfff4c76da404456c93a68154"
+    "example_key": "53f374bf507855af1077bbf92b50bd0d4b749d2821a33aaf2fb650a817781ed9"
   },
   "part.draft": {
     "checks": {
@@ -6526,18 +6565,38 @@
       },
       "data": {
         "d_mm": 6,
+        "direction": [
+          0,
+          0,
+          -1
+        ],
+        "end_mm": [
+          0,
+          0,
+          0
+        ],
+        "end_relief_mm": 0,
+        "internal": true,
         "length_mm": 5,
-        "pitch_mm": 1
+        "modelled": false,
+        "pitch_mm": 1,
+        "requested_length_mm": 5,
+        "start_mm": [
+          0,
+          0,
+          5
+        ],
+        "volume_removed_mm3": 0
       },
       "method": "exact_brep",
       "models": {
         "out": "plate_holes@v1"
       },
       "ok": true,
-      "op": "part.thread@1.0.0",
+      "op": "part.thread@1.1.0",
       "summary": "d_mm 6, pitch_mm 1, length_mm 5"
     },
-    "example_key": "8700b092f1b022623c0cf8a1e6fdef3ba9b1f123b8b1693a9b25bf3158fcfeeb"
+    "example_key": "33c70a23aa7d00260f194ce5459423441183322c5eaaa8e4997c893827292d22"
   },
   "print.arrange": {
     "checks": {
