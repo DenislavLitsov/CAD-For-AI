@@ -1,5 +1,6 @@
 """Exercise the local viewer over an actual loopback socket."""
 
+import errno
 import http.client
 import json
 import threading
@@ -52,6 +53,42 @@ def login(service):
     response = request(service, "POST", "/api/v1/session", payload={"code": code})
     assert response[0] == 200
     return code, response[1]["secret"]
+
+
+def test_review_routes_require_local_session_and_issued_token(service):
+    _, secret = login(service)
+    base = "/api/v1/slice-review/"
+    profiles = "/api/v1/slice-profiles"
+    token = "b" * 32
+    for path in (profiles, base + token, base + token + "/0"):
+        assert request(service, "GET", path)[0] == 401
+    status, data, _ = request(service, "GET", profiles, secret)
+    assert status == 200 and len(data["printers"]) == 2
+    assert request(service, "GET", base + token, secret)[0] == 404
+    assert request(service, "GET", base + token + "/0", secret)[0] == 404
+    assert request(service, "POST", base + "save", secret, {"id": token})[0] == 404
+    assert request(service, "POST", base + "save", secret, {"id": token, "path": "target"})[0] >= 400
+
+
+@pytest.mark.parametrize(
+    ("failure", "status", "code"),
+    [
+        (OSError(errno.ENOSPC, "disk full"), 507, "E_VIEW_STORAGE_FULL"),
+        (PermissionError("locked"), 403, "E_VIEW_ACCESS"),
+        (OSError(errno.EIO, "unavailable"), 422, "E_VIEW_STORAGE"),
+    ],
+)
+def test_storage_errors_have_recovery_actions_without_paths(service, monkeypatch, failure, status, code):
+    _, secret = login(service)
+    failure.filename = "private-file"
+
+    def fail(*args):
+        raise failure
+
+    monkeypatch.setattr(service.project.reviews, "save", fail)
+    result, body, _ = request(service, "POST", "/api/v1/slice-review/save", secret, {"id": "0" * 32})
+    assert result == status and body["error"]["code"] == code
+    assert "private-file" not in str(body) and body["error"]["fix"]
 
 
 def test_invalid_activity_does_not_hide_later_events(tmp_path):

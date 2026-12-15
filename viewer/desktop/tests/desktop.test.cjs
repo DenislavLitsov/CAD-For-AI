@@ -49,6 +49,19 @@ test("startup rejects incompatible or ambiguous engine destinations without reve
   assert.throws(() => launchURL('{"url":"' + link), { message: "Invalid CAD engine startup record" });
 });
 
+test("the viewer passes only explicit portable slicer overrides to the engine", () => {
+  const clean = environment({
+    CADFORAI_VIEWER_ORCA_EXE: "/apps/OrcaSlicer",
+    CADFORAI_VIEWER_PRUSA_EXE: "/apps/PrusaSlicer",
+    CADFORAI_VIEWER_ORCA_ARGS: "--load=project",
+    CADFORAI_VIEWER_OTHER_EXE: "/apps/unsafe",
+  });
+  assert.equal(clean.CADFORAI_VIEWER_ORCA_EXE, "/apps/OrcaSlicer");
+  assert.equal(clean.CADFORAI_VIEWER_PRUSA_EXE, "/apps/PrusaSlicer");
+  assert.equal(clean.CADFORAI_VIEWER_ORCA_ARGS, undefined);
+  assert.equal(clean.CADFORAI_VIEWER_OTHER_EXE, undefined);
+});
+
 test("launch is independent of the model directory and strips ambient code loading settings", () => {
   assert.throws(() => command({ CADFORAI_COMMAND: "cadforai" }));
   assert.equal(command({ CADFORAI_COMMAND: process.execPath }), process.execPath);

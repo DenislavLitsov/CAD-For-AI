@@ -7,11 +7,126 @@ from pathlib import Path
 import pytest
 
 from cad_for_ai.core.config import load_settings
-from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.errors import CadError, ErrorInfo
 from cad_for_ai.core.paths import config_dir
 from cad_for_ai.core.result import Envelope, Result
 from cad_for_ai.core.workspace import PROFILES_DIR
 from cad_for_ai.viewer import slicing
+from cad_for_ai.viewer.print_profiles import native_settings
+
+
+@pytest.fixture(autouse=True)
+def _standard_installations(monkeypatch):
+    for key in slicing.SLICER_ENV.values():
+        monkeypatch.delenv(key, raising=False)
+
+
+def test_preview_profiles_are_closed_and_every_combination_works():
+    catalog = slicing.slice_profiles()
+    assert json.loads(json.dumps(catalog)) == catalog
+    assert {p["nozzle_mm"] for p in catalog["printers"]} == {0.4, 0.6}
+    assert {m["id"] for m in catalog["materials"]} == {"pla", "petg", "abs", "asa"}
+    for engine in ("orca", "prusa"):
+        for printer in catalog["printers"]:
+            for material in catalog["materials"]:
+                for process, defaults in printer["presets"].items():
+                    options = {"printer": printer["id"], "material": material["id"], "process": process}
+                    settings = slicing.validate_profile(engine, options)
+                    assert settings == {**options, **defaults}
+                    assert settings["layer_mm"] in printer["layer_heights"]
+                    assert bool(native_settings(engine, settings)) == (process != "standard")
+    assert slicing.validate_profile("orca", {"infill_pct": 100})["pattern"] == "rectilinear"
+    assert slicing.validate_profile("prusa", {"infill_pct": 0})["infill_pct"] == 0
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "../profile",
+        [],
+        {"printer": "fdm_generic_0.4/../../cmd"},
+        {"material": "pla.json"},
+        {"material": ["pla"]},
+        {"process": "orca_base"},
+        {"process": {"id": "strong"}},
+        {"process": "../custom"},
+        {"infill_pct": "20%"},
+        {"infill_pct": 100, "pattern": "cubic"},
+        {"infill_pct": -1},
+        {"infill_pct": 101},
+        {"walls": True},
+        {"walls": 0},
+        {"walls": 2.5},
+        {"top_layers": 21},
+        {"bottom_layers": -1},
+        {"supports": "True"},
+        {"brim_mm": 16},
+        {"brim_mm": 0.5},
+        {"layer_mm": "0.2"},
+        {"layer_mm": float("inf")},
+        {"layer_mm": float("nan")},
+        {"layer_mm": 0.4},
+        {"printer": "fdm_generic_0.6", "layer_mm": 0.12},
+        {"pattern": "grid\npost_process = x"},
+        {"post_process": "abc"},
+        {"start_gcode": "hi"},
+        {"overrides": {}},
+        {"args": ["--load"]},
+    ],
+)
+def test_invalid_profile_cannot_change_commands_or_reach_a_slicer(tmp_path, monkeypatch, bad):
+    monkeypatch.setattr(slicing, "_installed", lambda _: pytest.fail("unvalidated options reached discovery"))
+    with pytest.raises(ValueError):
+        slicing.slice_stl(tmp_path / "mesh.stl", tmp_path / "job.gcode", "orca", bad)
+
+
+@pytest.mark.parametrize("slicer", ["orca", "prusa"])
+def test_require_reviewed_native_values_and_no_custom_content(tmp_path, monkeypatch, slicer):
+    src, dst = tmp_path / "mesh.stl", tmp_path / "job.gcode"
+    src.write_bytes(b"preview")
+    monkeypatch.setattr(slicing, "_installed", lambda _: tmp_path / "tool")
+    settings = {
+        "printer": "fdm_generic_0.6",
+        "process": "strong",
+        "material": "petg",
+        "infill_pct": 33,
+        "walls": 3,
+        "top_layers": 5,
+        "bottom_layers": 4,
+        "supports": True,
+        "brim_mm": 3,
+        "layer_mm": 0.36,
+    }
+
+    def fake(op, *, workspace, **args):
+        if op == "io.read":
+            return Envelope(ok=True, op=op, id="r:abc", models={"out": "part@v1"})
+        assert op == "slice.run"
+        assert args["printer"] == "printer:fdm_generic_0.6" and args["material"] == "material:petg"
+        presets = workspace / PROFILES_DIR
+        assert (presets / "printer/fdm_generic_0.6.json").is_file()
+        assert (presets / "printer/fdm_generic_0.4.json").is_file()
+        assert (presets / "material/petg.json").is_file()
+        orca = slicer == "orca"
+        assert args["overrides"] == {
+            "layer_height": 0.36,
+            ("wall_loops" if orca else "perimeters"): 3,
+            ("top_shell_layers" if orca else "top_solid_layers"): 5,
+            ("bottom_shell_layers" if orca else "bottom_solid_layers"): 4,
+            ("sparse_infill_density" if orca else "fill_density"): "33%",
+            ("sparse_infill_pattern" if orca else "fill_pattern"): "gyroid",
+            ("enable_support" if orca else "support_material"): 1,
+            "brim_type": "outer_only",
+            "brim_width": 3,
+        }
+        (workspace / "out.gcode").write_bytes(b"preview")
+        return Envelope(
+            ok=True, op=op, id="r:abc", result=Result(files={"gcode": "out.gcode"}, data={"config_hash": "verified"})
+        )
+
+    monkeypatch.setattr(slicing, "call", fake)
+    report = slicing.slice_stl(src, dst, slicer, settings)
+    assert report["profile"] == {**settings, "pattern": "gyroid"} and report["config_hash"] == "verified"
 
 
 def test_listing_does_not_run_tools_or_search_a_project_or_path(tmp_path, monkeypatch):
@@ -27,6 +142,72 @@ def test_listing_does_not_run_tools_or_search_a_project_or_path(tmp_path, monkey
         {"id": "orca", "name": "OrcaSlicer", "available": False},
         {"id": "prusa", "name": "PrusaSlicer", "available": True},
     ]
+
+
+@pytest.mark.parametrize("slicer", ["orca", "prusa"])
+def test_portable_installs_are_explicit_local_paths_only(tmp_path, monkeypatch, slicer):
+    folder = tmp_path.resolve() / "Portable apps"
+    folder.mkdir()
+    name = "orca-slicer" if slicer == "orca" else "prusa-slicer-console"
+    exe = folder / (name + ".exe" if os.name == "nt" else name)
+    exe.write_bytes(b"test file only")
+    exe.chmod(0o700)
+    other = tmp_path / "unrelated.exe"
+    other.write_bytes(b"not the requested tool")
+    other.chmod(0o700)
+    adapter = slicing.OrcaAdapter if slicer == "orca" else slicing.PrusaAdapter
+    monkeypatch.setattr(adapter, "install_paths", (str(other),))
+    monkeypatch.chdir(folder)
+    monkeypatch.setenv("PATH", str(folder))
+    key = slicing.SLICER_ENV[slicer]
+    monkeypatch.setenv(key, str(exe))
+    assert slicing._installed(slicer) == exe
+    listing = next(row for row in slicing.available_slicers() if row["id"] == slicer)
+    assert listing == {"id": slicer, "name": "OrcaSlicer" if slicer == "orca" else "PrusaSlicer", "available": True}
+    for invalid in (
+        "",
+        exe.name,
+        str(other),
+        str(folder / ".." / folder.name / exe.name),
+        str(folder / "missing" / exe.name),
+        str(exe) + " --load profile",
+        str(folder / "%APPDATA%" / exe.name),
+        str(folder / "$HOME" / exe.name),
+        "https://example.invalid/" + exe.name,
+        "//network.invalid/downloads/" + exe.name,
+        "\n" + str(exe),
+    ):
+        monkeypatch.setenv(key, invalid)
+        assert slicing._installed(slicer) is None
+    src = tmp_path / "model.stl"
+    src.write_bytes(b"model")
+    with pytest.raises(CadError) as err:
+        slicing.slice_stl(src, tmp_path / "output.gcode", slicer)
+    assert err.value.code == "E_TOOL_MISSING" and key in err.value.fix
+    assert str(exe) not in err.value.msg
+    monkeypatch.delenv(key)
+    assert slicing._installed(slicer) == other
+
+
+def test_reject_remote_drive_or_non_executable_and_links(tmp_path, monkeypatch):
+    path = tmp_path.resolve() / ("orca-slicer.exe" if os.name == "nt" else "orca-slicer")
+    monkeypatch.setenv(slicing.SLICER_ENV["orca"], str(path))
+    path.touch(mode=0o600)
+    if os.name == "nt":
+        import ctypes
+
+        with monkeypatch.context() as patch:
+            patch.setattr(ctypes.windll.kernel32, "GetDriveTypeW", lambda _: 4)
+            assert slicing._installed("orca") is None
+        # Windows symlink creation can require admin rights. Exercise the
+        # same check without requesting privileges or accessing a remote drive.
+        monkeypatch.setattr(Path, "is_symlink", lambda p: p == path)
+    else:
+        assert slicing._installed("orca") is None
+        binary = path.rename(tmp_path / "other")
+        binary.chmod(0o700)
+        path.symlink_to(binary)
+    assert slicing._installed("orca") is None
 
 
 def test_unavailable_and_invalid_slicers_do_not_start_jobs(tmp_path, monkeypatch):
@@ -99,6 +280,8 @@ def test_slice_pins_installation_profiles_and_native_arguments(tmp_path, monkeyp
     assert report == {
         "slicer": slicer,
         "version": "2.0",
+        "profile": slicing.validate_profile(slicer, {}),
+        "config_hash": None,
         "layers": 32,
         "time_s": None,
         "filament_g": None,
@@ -113,6 +296,7 @@ def test_slice_pins_installation_profiles_and_native_arguments(tmp_path, monkeyp
     [
         ("fail", "E_TOOL_SUSPECT"),
         ("incomplete", "E_TOOL_SUSPECT"),
+        ("hollow", "E_SLICE_FILL_GUARD"),
         ("outside", "E_TOOL_NO_OUTPUT"),
         ("empty", "E_TOOL_NO_OUTPUT"),
         ("large", "E_TOO_LARGE"),
@@ -127,6 +311,9 @@ def test_unverified_or_invalid_outputs_are_not_downloadable(tmp_path, monkeypatc
     def fake(op, *, workspace: Path, **_):
         if op == "io.read":
             return Envelope(ok=True, op=op, id="r:abc", models={"out": "placed@v1"})
+        if issue == "hollow":
+            error = ErrorInfo(code, "Low fill in G-code .cadforai/out/temporary.gcode")
+            return Envelope(ok=False, op=op, id="r:abc", error=error)
         path = "../model.stl" if issue == "outside" else "part.gcode"
         if issue != "outside":
             (workspace / path).write_bytes(b"large" if issue == "large" else b"")
@@ -135,6 +322,8 @@ def test_unverified_or_invalid_outputs_are_not_downloadable(tmp_path, monkeypatc
 
     monkeypatch.setattr(slicing, "call", fake)
     with pytest.raises(CadError) as err:
-        slicing.slice_stl(src, dst, "orca")
+        slicing.slice_stl(src, dst, "orca", {"infill_pct": 0} if issue == "hollow" else {})
     assert err.value.code == code
+    if issue == "hollow":
+        assert "withheld" in err.value.msg and "temporary.gcode" not in err.value.msg
     assert list(tmp_path.iterdir()) == [src]

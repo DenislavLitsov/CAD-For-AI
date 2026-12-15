@@ -188,9 +188,14 @@ def dispatch(request: dict[str, Any]) -> dict[str, Any]:
     with tempfile.TemporaryDirectory(dir=Path.cwd()) as temp:
         warnings = []
         if job == "sample":
+            from cad_for_ai.core.registry import Registry, use_registry
             from cad_for_ai.viewer.samples import create_sample
 
-            return create_sample(ws, Path(temp))
+            # A first launch has no catalog cache. The sample uses the same typed operations
+            # as MCP, but does not need to discover unrelated CAD providers before it opens.
+            modules = tuple("cad_for_ai.ops." + name for name in ("mesh.primitive", "std.gear", "asm.create"))
+            with use_registry(Registry(packages=modules, plugins=False, cache_dir=Path(temp))):
+                return create_sample(ws, Path(temp))
         if job == "self-test":
             from importlib.util import find_spec
 
@@ -221,9 +226,10 @@ def dispatch(request: dict[str, Any]) -> dict[str, Any]:
                 from cad_for_ai.viewer.slicing import slice_stl
 
                 slicer = args.pop("slicer")
+                profile = args.pop("profile", {})
                 stl = scratch / "print.stl"
                 mesh = export_print(model, {**args, "format": "stl"}, scratch, stl)
-                report = slice_stl(stl, output, slicer)
+                report = slice_stl(stl, output, slicer, profile)
                 warnings.extend(mesh.get("warnings", []))
             else:
                 report = export_print(model, args, scratch, output)
@@ -348,7 +354,11 @@ def main():
                 response = json.dumps({"ok": True, "out": data}, allow_nan=False, default=lambda v: v.tolist())
             except CadError as exc:
                 response = json.dumps({"ok": False, "error": {"code": exc.code, "msg": exc.msg, "fix": exc.fix}})
-            except (ValueError, TypeError, KeyError, OSError) as exc:
+            except OSError as exc:
+                from cad_for_ai.viewer.jobs import storage_error
+
+                response = json.dumps({"ok": False, "error": storage_error(exc).error})
+            except (ValueError, TypeError, KeyError) as exc:
                 response = json.dumps(
                     {
                         "ok": False,

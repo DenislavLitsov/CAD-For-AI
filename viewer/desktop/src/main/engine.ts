@@ -22,6 +22,11 @@ export function environment(env = process.env): NodeJS.ProcessEnv {
   const clean = Object.fromEntries(
     Object.entries(env).filter(([key]) => !/^(?:PYTHON|CADFORAI_|NODE_OPTIONS|ELECTRON_)/i.test(key)),
   );
+  // Only the viewer owner can opt into these local paths. The engine validates
+  // both the file and the platform-specific executable name before use.
+  for (const key of ["CADFORAI_VIEWER_ORCA_EXE", "CADFORAI_VIEWER_PRUSA_EXE"]) {
+    if (env[key] !== undefined) clean[key] = env[key];
+  }
   return {
     ...clean,
     CADFORAI_ALLOW_PLUGINS: "0",

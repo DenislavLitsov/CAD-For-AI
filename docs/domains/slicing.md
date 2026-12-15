@@ -35,6 +35,97 @@ Presets: `slicer:orca_base` (vendor root: no skirt or brim), `orca_fine` (0.12 m
 {"process": {...}}}` (sections machine, process, filament; PrusaSlicer: printer, print, filament). Percent keys take
 text (`"40%"`). Printer and material must be FDM (`process` fdm, `fdm.nozzle_degc`).
 
+## Choose a profile in the local viewer
+
+Open **Slice**, choose the whole model or a single assembly part, then select an installed
+OrcaSlicer or PrusaSlicer. The viewer uses bundled FDM profiles for a 220 × 220 × 250 mm build
+volume and 1.75 mm filament. It starts with a 0.4 mm nozzle, PLA and Standard. You can also
+choose a 0.6 mm nozzle and PETG, ABS or ASA. The preview shows the selected first layer,
+extruder and bed temperatures. Check these values and the machine startup commands in your
+slicer before printing. The viewer does not send files to a printer.
+
+| Preset | Layer height for 0.4 / 0.6 mm nozzles | Walls | Top / bottom layers | Infill |
+|---|---|---|---|---|
+| Standard | 0.20 / 0.30 mm | 2 | 4 / 4 on 0.4 mm, 3 / 3 on 0.6 mm | 15% grid |
+| Fine | 0.12 / 0.18 mm | 2 | 6 / 5 | 15% grid |
+| Strong | 0.20 / 0.30 mm | 4 | 6 / 6 | 40% gyroid |
+
+The first layer stays at 0.20 or 0.30 mm respectively. Choose a layer height from the nozzle's
+list, a whole percentage of infill and grid, gyroid, cubic or rectilinear. At 100% the viewer
+selects rectilinear automatically. At 0% an intentionally hollow region can fail the low-fill
+check (`E_SLICE_FILL_GUARD`). The viewer withholds that preview. Inspect the part and settings
+in your slicer before trying again.
+
+Expand **Walls, shells, supports and brim** to select 1–10 walls, 0–20 top and bottom layers,
+automatic supports or a 0–15 mm outer brim. All presets start without supports or a brim.
+Changing printer or process restores that preset's settings. **Reset preset** discards edits
+without changing material. Editing any setting clears the prior download and layer review.
+The viewer uses standard installation paths unless you select a portable executable at launch.
+Use `slice.config` and `slice.run` for custom profiles, tools or additional native settings.
+
+## Launch the viewer with a portable slicer
+
+Use this when **Slice** cannot find a portable OrcaSlicer or PrusaSlicer, or when several
+versions are installed. Choose a trusted installation outside the model folder. Check its
+source and version first. The viewer validates the path and executable name but cannot
+verify the publisher or the other files in the installation.
+
+In a new PowerShell window, set either or both variables to the absolute paths on your
+machine and start the viewer from that window. These assignments last for this shell and
+its child processes. They leave system settings and slicer profiles unchanged.
+
+```powershell
+$env:CADFORAI_VIEWER_ORCA_EXE = Join-Path $env:ProgramFiles 'OrcaSlicer\orca-slicer.exe'
+$env:CADFORAI_VIEWER_PRUSA_EXE = Join-Path $HOME 'Apps\PrusaSlicer\prusa-slicer-console.exe'
+cadforai view --sample
+```
+
+For the desktop app, fully quit it and launch the updated desktop executable from the same
+shell in place of `cadforai view --sample`. The desktop shell and engine must both support
+these variables. On Linux and macOS, supply the executable inside the installation. For
+example, use `CADFORAI_VIEWER_PRUSA_EXE=/opt/PrusaSlicer/prusa-slicer cadforai view --sample`.
+
+| Platform | `CADFORAI_VIEWER_ORCA_EXE` filename | `CADFORAI_VIEWER_PRUSA_EXE` filename |
+|---|---|---|
+| Windows | `orca-slicer.exe` | `prusa-slicer-console.exe` |
+| Linux and macOS | `orca-slicer`, `OrcaSlicer`, `orca_slicer` | `prusa-slicer-console`, `prusa-slicer`, `PrusaSlicer` |
+
+Supply a single local executable. Use the actual path without links, parent directory
+segments, variable placeholders, flags, wrappers or URLs. A missing or invalid override
+disables that slicer for the session, even if a standard installation exists. Correct the
+path or launch again from a fresh shell to restore default discovery. Check the version
+in the slice report. Viewer choices stay separate from CLI and MCP tool configuration.
+The browser and project files cannot supply executable paths or extra arguments.
+
+## Hand a viewer slice to another agent
+
+After slicing, **Save G-code** downloads the full preview. For a model in a writable project,
+save the review to the project to keep the exact mesh, settings and G-code together. Open
+the new `slice-<name>-v<version>-<id>` folder. Check `report.json` for `source` (revision,
+hash, selected part and pose where applicable), `output` (slicer, version, `profile`,
+`config_hash`, estimates and warnings), `fill` and `sha256` file digests. Verify the digests
+before comparing files. The settings ID on screen is a prefix of `output.config_hash`.
+Treat `output.profile` as the requested settings. A `W_SLICE_SETTINGS_IGNORED` warning calls
+for comparing them with the effective settings in `preview.gcode`.
+
+To recheck the saved output over MCP, send one `cad_call` per line in the project workspace.
+Replace `<folder>` with the saved folder name and substitute each successful `models.out`.
+Use `source.stl` because it captures the particular geometry and pose that were sliced.
+
+```jsonl
+{"op":"io.read","params":{"path":"<folder>/source.stl","units":"mm"}}
+{"op":"gcode.read","params":{"path":"<folder>/preview.gcode"}}
+{"op":"gcode.stats","params":{"toolpath":"<gcode.read models.out>"}}
+{"op":"gcode.fill","params":{"toolpath":"<gcode.read models.out>","model":"<io.read models.out>","min_ratio":0.95}}
+```
+
+Report the revision, slicer version, settings ID, warning codes, travel and retractions.
+Read `verdict` separately from `ok`. Compare `layers_compared` and `low_layers` against
+`layers.csv` if available. Sparse infill and bridges can leave layers unjudged. Zero compared
+layers means coverage is incomplete. A successful slice alone does not certify a print.
+See the [MCP example](../agent-guide.md#export-stl-slice-and-check-g-code-over-mcp) to export
+and slice a new revision.
+
 ## How it works
 
 - **Effective config.** Layers, later winning: the vendor preset (root of the `inherits` chain), the printer profile
@@ -73,7 +164,8 @@ text (`"40%"`). Printer and material must be FDM (`process` fdm, `fdm.nozzle_deg
 
 - Lookup: `tools.<slicer>.exe` in `cadforai.json` (`auto`: PATH, then install folders); `tools.<slicer>.args`
   precede the slicer's own (a flatpak wrapper).
-- Tested with OrcaSlicer 2.4.2. PrusaSlicer is basic (`prusa-slicer-console`), untested live. Cura and Bambu Studio
-  are not built in; a plugin can add one with `register_slicer`.
+- Viewer profiles were exercised with OrcaSlicer 2.4.2 and PrusaSlicer 2.9.8 on Windows.
+  PrusaSlicer uses `prusa-slicer-console` and may report `W_SLICER_UNTESTED` for versions outside
+  the adapter's tested range. A plugin can add other slicers with `register_slicer`.
 - Time is the slicer's estimate, filament and layers the toolpath's; `placement_offset_mm` +- 0.1 mm. Never
   cached. `slicer_timeout_s` limits each run. One plate per call.

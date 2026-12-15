@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import json
 import os
 import select
@@ -20,6 +21,7 @@ from cad_for_ai.runner.cpu import kill_tree
 _MAX_REPLY = 40 * 1024**2
 _MAX_INSPECTIONS = 8
 _POLL = 0.2
+SLICER_ENV = {"orca": "CADFORAI_VIEWER_ORCA_EXE", "prusa": "CADFORAI_VIEWER_PRUSA_EXE"}
 
 
 def _disconnected(connection: socket.socket) -> bool:
@@ -36,6 +38,33 @@ class ViewerError(Exception):
         self.status = status
         self.error = {"code": code, "msg": msg, "fix": fix}
         super().__init__(msg)
+
+
+def storage_error(exc: OSError) -> ViewerError:
+    """Keep local paths private and give the caller a useful recovery action."""
+    if exc.errno in {errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)} or getattr(exc, "winerror", None) in (
+        39,
+        112,
+    ):
+        return ViewerError(
+            507,
+            "E_VIEW_STORAGE_FULL",
+            "There is not enough space to finish this operation.",
+            "Free space on the project and temporary drives, then try again.",
+        )
+    if isinstance(exc, PermissionError) or exc.errno == errno.EROFS:
+        return ViewerError(
+            403,
+            "E_VIEW_ACCESS",
+            "Access was denied or another application is holding the file open.",
+            "Check folder permissions or close the other application and try again.",
+        )
+    return ViewerError(
+        422,
+        "E_VIEW_STORAGE",
+        "A required file could not be read or written.",
+        "Check that the project and drive are still available, then reopen the project.",
+    )
 
 
 class WorkQueue:
@@ -79,6 +108,8 @@ class Worker:
     def _launch(self) -> subprocess.Popen:
         env = dict(os.environ)
         for k in list(env):
+            if k in SLICER_ENV.values():
+                continue  # explicit viewer launch choices, validated again by the slicing worker
             if k.startswith("CADFORAI_") or k in ("PYTHONPATH", "PYTHONHOME"):
                 env.pop(k)
         env.update(
@@ -174,7 +205,8 @@ class Worker:
             if response["ok"]:
                 return response["out"]
             error = response["error"]
-            raise ViewerError(409 if error["code"] == "E_VIEW_STALE_REV" else 422, **error)
+            status = {"E_VIEW_STALE_REV": 409, "E_VIEW_STORAGE_FULL": 507, "E_VIEW_ACCESS": 403, "E_WS_GONE": 410}
+            raise ViewerError(status.get(error["code"], 422), **error)
 
     @staticmethod
     def _stop(p: subprocess.Popen):

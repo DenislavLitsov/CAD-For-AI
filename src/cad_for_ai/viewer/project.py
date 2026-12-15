@@ -21,6 +21,7 @@ from cad_for_ai.core import link
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.workspace import Workspace, _unsuitable
 from cad_for_ai.viewer.jobs import ViewerError, Worker, WorkQueue
+from cad_for_ai.viewer.toolpath_review import Reviews
 from cad_for_ai.viewer.worker import FORMATS, MAX_FILE
 
 _NAME = re.compile(r"[a-z][a-z0-9_-]{0,63}")
@@ -74,6 +75,12 @@ def _events(path: Path, offset: int = 0) -> tuple[int, list[dict]]:
                 json.dumps(item, allow_nan=False)
             except (ValueError, RecursionError):
                 continue
+            if isinstance(item, dict) and item.get("ev") == "receipt":
+                from cad_for_ai.lib.viewer.receipts import valid_receipt
+
+                if valid_receipt(path.parent.parent, item):
+                    records.append({k: v for k, v in item.items() if k != "sig"})
+                continue
             if isinstance(item, dict) and item.get("ev") in (
                 "model",
                 "result",
@@ -83,6 +90,7 @@ def _events(path: Path, offset: int = 0) -> tuple[int, list[dict]]:
                 "trash",
                 "notes",
                 "selection",
+                "focus",
             ):
                 records.append(item)
 
@@ -157,6 +165,7 @@ class Project:
         self.quick = Worker(self.temp)
         self.annotations = Worker(self.temp)
         self.print_worker = Worker(self.temp, timeout=600)
+        self.reviews = Reviews(self.temp)
         self._transfers = threading.BoundedSemaphore(2)
         self.inst = secrets.token_hex(8)
         self.last_focus = time.time()
@@ -363,7 +372,7 @@ class Project:
         return [{**v, "t": v.get("time"), "parent_v": parents.get(v.get("parent"))} for v in versions]
 
     def snapshot(self) -> dict:
-        from cad_for_ai.lib.viewer import store
+        from cad_for_ai.lib.viewer import focus, store
 
         with self.condition:
             seq = self.seq
@@ -428,6 +437,7 @@ class Project:
             },
             "models": models,
             "trash": trash,
+            "focus": focus.current(self.ws) if not self.home and not self.file and not self.problem else None,
             "ai": self.ai_state(),
             "results": results,
             "selection": selection,
@@ -612,13 +622,18 @@ class Project:
         source = {"file"} if "file" in args else {"model", "v"}
         option = "slicer" if kind == "slice" else "format"
         required = source | {"expected", option}
-        if kind not in {"slice", "export"} or not required <= args.keys() <= required | {"part", "pose"}:
+        optional = {"part", "pose", "profile"} if kind == "slice" else {"part", "pose"}
+        if kind not in {"slice", "export"} or not required <= args.keys() <= required | optional:
             raise ValueError("Choose one displayed model and a supported output.")
         expected = args["expected"]
         if not isinstance(expected, str) or not _HASH.fullmatch(expected):
             raise ValueError("A displayed geometry hash is required.")
         if kind == "slice" and args["slicer"] not in ("orca", "prusa"):
             raise ValueError("Choose OrcaSlicer or PrusaSlicer.")
+        if kind == "slice" and "profile" in args:
+            from cad_for_ai.viewer.slicing import validate_profile
+
+            validate_profile(args["slicer"], args["profile"])
         suffix = "gcode" if kind == "slice" else args["format"]
         if kind == "export" and suffix not in ("stl", "3mf"):
             raise ValueError("Choose STL or 3MF.")
@@ -642,6 +657,15 @@ class Project:
                 )
                 if not _present(path) or not 0 < path.stat().st_size <= MAX_FILE:
                     raise ViewerError(413, "E_TOO_LARGE", "Output is empty or larger than 512 MiB.")
+                if kind == "slice" and (path.parent / "review/index.json").exists():
+                    try:
+                        token = self.reviews.retain(path, args, report)
+                    except (OSError, ValueError):
+                        token = None
+                    if token:
+                        report["review"] = token
+                    else:
+                        report.setdefault("warnings", []).append("W_VIEW_PREVIEW_UNAVAILABLE")
                 yield path, report
         finally:
             self._transfers.release()

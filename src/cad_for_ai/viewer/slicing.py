@@ -17,14 +17,56 @@ from cad_for_ai.core.resources import package_data_dir
 from cad_for_ai.core.workspace import PROFILES_DIR
 from cad_for_ai.lib.slicers.orca import OrcaAdapter
 from cad_for_ai.lib.slicers.prusa import PrusaAdapter
+from cad_for_ai.viewer.jobs import SLICER_ENV
+from cad_for_ai.viewer.print_profiles import native_settings, slice_profiles, validate_profile
 from cad_for_ai.viewer.worker import MAX_FILE
 
+__all__ = ["available_slicers", "slice_profiles", "slice_stl", "validate_profile"]
+
 _SLICERS = {"orca": ("OrcaSlicer", OrcaAdapter), "prusa": ("PrusaSlicer", PrusaAdapter)}
+
+
+def _portable(slicer: str, raw: str) -> Path | None:
+    """Only accept a literal executable selected by the person launching the viewer."""
+    # The general tool resolver expands variables. Do not let a checked path
+    # resolve to a different file there, or interpret a UNC/device path.
+    if (
+        not raw
+        or raw != raw.strip()
+        or raw.startswith(("//", "\\"))
+        or any(ord(char) < 32 or char in '"%$' for char in raw)
+    ):
+        return None
+    path = Path(raw)
+    if not path.is_absolute() or ".." in path.parts:
+        return None
+    if os.name == "nt":
+        import ctypes
+
+        # Windows needs the console build of PrusaSlicer.
+        expected = "orca-slicer.exe" if slicer == "orca" else "prusa-slicer-console.exe"
+        if path.name.lower() != expected or len(path.drive) != 2 or ":" in raw[2:]:
+            return None
+        # A mapped network share also has a drive letter.
+        if ctypes.windll.kernel32.GetDriveTypeW(path.anchor) not in (2, 3, 5, 6):
+            return None
+    elif path.name not in _SLICERS[slicer][1].executables:
+        return None
+    try:
+        if path.resolve(strict=True) != path or path.is_symlink() or not path.is_file():
+            return None
+        return path if os.name == "nt" or os.access(path, os.X_OK) else None
+    except (OSError, RuntimeError, ValueError):
+        return None
 
 
 def _installed(slicer: str) -> Path | None:
     # A model folder can contain a similarly named program or a cadforai.json
     # specifying a wrapper. Never search the working directory, PATH or project.
+    override = os.environ.get(SLICER_ENV[slicer])
+    if override is not None:
+        # Never silently run another installation when the chosen one is invalid.
+        return _portable(slicer, override)
     for location in _SLICERS[slicer][1].install_paths:
         path = Path(os.path.expandvars(location))
         if path.is_absolute() and path.is_file() and (os.name == "nt" or os.access(path, os.X_OK)):
@@ -44,21 +86,26 @@ def _positive(value: Any) -> float | int | None:
     return value if type(value) in (float, int) and math.isfinite(value) and value > 0 else None
 
 
-def slice_stl(source: Path, destination: Path, slicer: str) -> dict[str, Any]:
+def slice_stl(source: Path, destination: Path, slicer: str, profile: dict | None = None) -> dict[str, Any]:
     """Create one local G-code preview, with no user presets, printer connection or project writes.
 
-    Both paths come from the viewer worker. Only the slicer ID comes from the client.
+    Both paths come from the viewer worker. The client selects a slicer and bounded preview options.
     The operation centers the mesh in XY, puts the lowest point on the bed and checks the
     resulting toolpath before this function makes it available for download.
     """
-    if not isinstance(slicer, str) or slicer not in _SLICERS:
-        raise ValueError("Choose OrcaSlicer or PrusaSlicer.")
+    selected = validate_profile(slicer, profile if profile is not None else {})
     if source.suffix != ".stl" or source.is_symlink() or not source.is_file():
         raise ValueError("Expected a generated STL file.")
     if destination.suffix != ".gcode" or destination.exists() or destination.is_symlink():
         raise ValueError("Expected a new G-code destination.")
     exe = _installed(slicer)
     if exe is None:
+        if SLICER_ENV[slicer] in os.environ:
+            raise CadError(
+                "E_TOOL_MISSING",
+                f"The selected local {_SLICERS[slicer][0]} executable is unavailable.",
+                f"Check or unset {SLICER_ENV[slicer]} and restart the viewer.",
+            )
         raise CadError(
             "E_TOOL_MISSING",
             f"{_SLICERS[slicer][0]} was not found in its standard installation folder.",
@@ -70,7 +117,14 @@ def slice_stl(source: Path, destination: Path, slicer: str) -> dict[str, Any]:
         # Pin the reviewed package defaults even when the user has profiles with
         # the same IDs. A fresh workspace also excludes any imported sidecars.
         vendor = _SLICERS[slicer][1].vendor_profile
-        for preset in ("printer/fdm_generic_0.4.json", "material/pla.json", f"slicer/{vendor}.json"):
+        # Copy the parent too so the 0.6 mm profile never inherits a user's settings.
+        printer, material = selected["printer"], selected["material"]
+        for preset in {
+            "printer/fdm_generic_0.4.json",
+            f"printer/{printer}.json",
+            f"material/{material}.json",
+            f"slicer/{vendor}.json",
+        }:
             target = root / PROFILES_DIR / preset
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(package_data_dir() / "profiles" / preset, target)
@@ -91,10 +145,10 @@ def slice_stl(source: Path, destination: Path, slicer: str) -> dict[str, Any]:
                 cache=False,
                 model=opened.models["out"],
                 slicer=slicer,
-                printer="printer:fdm_generic_0.4",
-                material="material:pla",
+                printer="printer:" + printer,
+                material="material:" + material,
                 process=None,
-                overrides={},
+                overrides=native_settings(slicer, selected),
                 zones="none",
                 rotate_deg=0,
                 at_mm=None,
@@ -102,6 +156,13 @@ def slice_stl(source: Path, destination: Path, slicer: str) -> dict[str, Any]:
                 compare_to="none",
                 slicer_timeout_s=360,
                 timeout_s=480,
+            )
+        if reply.error and reply.error.code == "E_SLICE_FILL_GUARD":
+            # The engine names a file in the temporary workspace which is removed on return.
+            raise CadError(
+                reply.error.code,
+                "Some layers fell below the predicted fill. The G-code preview was withheld.",
+                "Check the selected infill and shell settings in your slicer.",
             )
         result = reply.unwrap()
         if reply.verdict in ("fail", "incomplete"):
@@ -116,11 +177,24 @@ def slice_stl(source: Path, destination: Path, slicer: str) -> dict[str, Any]:
             raise CadError("E_TOO_LARGE", "The G-code exceeds 512 MiB.", "Slice a smaller part.")
         with path.open("rb") as src, destination.open("xb") as dst:
             shutil.copyfileobj(src, dst)
+        warnings = [warning["code"] for warning in (*opened.warn, *reply.warn)]
+        if toolpath := reply.models.get("toolpath"):
+            try:
+                from cad_for_ai.viewer.toolpath_review import build_review
+
+                with overlay(settings):
+                    reviewed = build_review(root, opened.models["out"], toolpath, destination.parent / "review")
+            except Exception:  # noqa: BLE001 - optional preview must not discard verified G-code
+                reviewed = False
+            if not reviewed:
+                warnings.append("W_VIEW_PREVIEW_UNAVAILABLE")
         return {
             "slicer": slicer,
             "version": result.data.get("slicer_version"),
+            "profile": selected,
+            "config_hash": result.data.get("config_hash"),
             "layers": _positive(result.data.get("layers")),
             "time_s": _positive(result.data.get("time_s")),
             "filament_g": _positive(result.data.get("filament_g")),
-            "warnings": [warning["code"] for warning in (*opened.warn, *reply.warn)],
+            "warnings": warnings,
         }

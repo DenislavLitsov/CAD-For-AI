@@ -18,7 +18,7 @@ from urllib.parse import parse_qs, urlsplit
 from cad_for_ai import __version__
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.viewer import folders, home
-from cad_for_ai.viewer.jobs import ViewerError
+from cad_for_ai.viewer.jobs import ViewerError, storage_error
 from cad_for_ai.viewer.project import Project
 from cad_for_ai.viewer.samples import new_project
 from cad_for_ai.viewer.worker import MAX_FILE
@@ -355,6 +355,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(self.server.exchange(data.get("code")))
             if route == "view":
                 return self._json(project.view(data, connection=self.connection))
+            if route == "slice-review/save" and set(data) == {"id"}:
+                return self._json(project.reviews.save(project, data["id"]))
             if route in ("export", "slice"):
                 with project.download(route, data, connection=self.connection) as (path, report):
                     mime = {".stl": "model/stl", ".3mf": "model/3mf", ".gcode": "application/octet-stream"}[path.suffix]
@@ -392,6 +394,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(project.update("notes", data))
             if route == "ai-folder":
                 return self._json(project.take_folder(move=data.get("move") is True))
+            if route == "focus/dismiss" and set(data) == {"id"}:
+                from cad_for_ai.lib.viewer import focus
+
+                if project.read_only:
+                    raise ViewerError(403, "E_VIEW_LOOK_ONLY", "Open a writable project first.")
+                return self._json(focus.dismiss(project.ws, data["id"]))
             if route == "focus" and not data:
                 project.last_focus = time.time()
                 project.publish()
@@ -430,6 +438,17 @@ class Handler(BaseHTTPRequestHandler):
             if route == "prefs" and method == "PUT":
                 return self._json(home.preferences(data))
         if method == "GET":
+            if match := re.fullmatch(r"slice-review/([0-9a-f]{32})(?:/([0-9]{1,5}))?", route):
+                token, number = match.groups()
+                if number is None:
+                    return self._json(project.reviews.summary(token))
+                layer = project.reviews.layer(token, int(number))
+                self._headers(200, "application/octet-stream", len(layer))
+                return self.wfile.write(layer)
+            if route == "slice-profiles":
+                from cad_for_ai.viewer.slicing import slice_profiles
+
+                return self._json(slice_profiles())
             if route == "slicers":
                 from cad_for_ai.viewer.slicing import available_slicers
 
@@ -547,7 +566,11 @@ class Handler(BaseHTTPRequestHandler):
         except CadError as exc:
             self.close_connection = True
             self._json({"error": {"code": exc.code, "msg": exc.msg, "fix": exc.fix}}, 422)
-        except (ValueError, TypeError, KeyError, OSError) as exc:
+        except OSError as exc:
+            self.close_connection = True
+            problem = storage_error(exc)
+            self._json({"error": problem.error}, problem.status)
+        except (ValueError, TypeError, KeyError) as exc:
             self.close_connection = True
             self._json(
                 {"error": {"code": "E_VIEW_INPUT", "msg": str(exc)[:240], "fix": "Check your input and try again."}},

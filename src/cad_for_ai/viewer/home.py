@@ -28,7 +28,14 @@ _DEFAULTS = {"theme": "system", "shortcuts": True}
 
 def _local(base: Path, folder: str) -> Path:
     path = base.resolve() / folder
-    if path.is_symlink() or path.resolve() != path:
+    # A simultaneous first writer can create intermediate directories during a
+    # non-strict resolve on Windows. Inspect the final entry directly and use
+    # strict resolution only for an existing directory.
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return path
+    if not stat.S_ISDIR(info.st_mode) or path.resolve(strict=True) != path:
         raise ValueError("The viewer data directory must not redirect to another folder.")
     return path
 
