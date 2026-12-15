@@ -135,8 +135,8 @@ of the user's actual model.
 ## Find an operation in the user's own words
 
 Pass a short task description to `cad_find`. Search matches English operation names and
-keywords, common abbreviations such as RSS, and a small set of German, French and Ukrainian
-terms. These examples exercise local search. The schemas and operation names remain in English.
+keywords, common abbreviations such as RSS, and selected German, French, Spanish, Ukrainian
+and Russian engineering terms. These examples exercise local search. The schemas and operation names remain in English.
 
 | Search phrase | Relevant operation |
 | --- | --- |
@@ -145,6 +145,17 @@ terms. These examples exercise local search. The schemas and operation names rem
 | `root sum of squares`, `ланцюг допусків` | `fit.stackup` |
 | `імпорт STEP`, `експорт STL` | `io.read`, `io.write` respectively |
 | `нарізати модель` | `slice.run` |
+| `is this STL printable with a .4 mm nozzle` | `check.fdm` |
+| `check the nozzle diameter used by Prusa` | `slice.config` |
+| `Scharnier bei der Bewegung auf Kollision prüfen` | `asm.sweep` |
+| `wie viele Teile sind in der Baugruppe` | `asm.bom` |
+| `скільки важить ця деталь`, `¿Cuánto pesa la pieza?` | `measure.mass` |
+| `проверить толщину стенок` | `measure.thickness` |
+| `vérifier le remplissage du G-code` | `gcode.fill` |
+
+A task can need several operations. For a STEP round trip, use `io.write` to export,
+`io.read` to reopen and `measure.summary` to check the file. Compare the returned
+body count, size and volume with the original model before reporting success.
 
 Use the first three results, read the matching schema with `cad_describe`, and confirm
 availability. A warning code can describe more than one operation. For example, add

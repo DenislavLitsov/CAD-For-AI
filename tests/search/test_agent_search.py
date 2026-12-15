@@ -62,6 +62,16 @@ TASKS = (
     ("viewer pin E_REF_NOT_FOUND", "viewer.notes"),
     ("E_SCRIPTS_DISABLED model.script", "model.script"),
     ("check.cut2d", "check.laser"),
+    ("is this STL printable with a .4 mm nozzle", "check.fdm"),
+    ("check the nozzle diameter used by Prusa", "slice.config"),
+    ("how much does a rectangular plate bend", "calc.plate"),
+    ("would this bolt go in my hole", "std.hole_spec"),
+    ("скільки важить ця деталь", "measure.mass"),
+    ("проверить толщину стенок", "measure.thickness"),
+    ("wie viele Teile sind in der Baugruppe", "asm.bom"),
+    ("Scharnier bei der Bewegung auf Kollision prüfen", "asm.sweep"),
+    ("vérifier le remplissage du G-code", "gcode.fill"),
+    ("¿Cuánto pesa la pieza?", "measure.mass"),
 )
 
 
@@ -126,7 +136,14 @@ def test_legacy_manifest_rebuilt_and_third_party_code_search_is_lazy(tmp_path, m
 
 @pytest.mark.integration
 def test_cli_ops_matches_task_queries(ws):
-    for query in ("the face I clicked", "respond to pins", "inspect new 3D files", "W_UNITS_ASSUMED"):
+    for query in (
+        "the face I clicked",
+        "respond to pins",
+        "inspect new 3D files",
+        "W_UNITS_ASSUMED",
+        "скільки важить ця деталь",
+        "¿Cuánto pesa la pieza?",
+    ):
         expected = dict(TASKS)[query]
         result = subprocess.run(
             [str(CLI), "ops", query, "--limit", "1", "--format", "json"],

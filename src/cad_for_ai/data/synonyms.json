@@ -8,7 +8,7 @@
   "schwerpunkt": ["center of mass"],
   "toleranzkette": ["stackup"],
   "kollision": ["interference"],
-  "drucken": ["printability"],
+  "drucken": ["printability fdm"],
   "schneiden": ["slice"],
   "épaisseur": ["thickness"],
   "épaisseur de paroi": ["wall thickness"],
@@ -22,10 +22,97 @@
   "вага": ["mass density"],
   "центр мас": ["center of mass"],
   "ланцюг допусків": ["stackup"],
-  "зіткнення": ["interference"],
+  "зіткнення": ["collision interference"],
   "нарізати": ["slice run"],
   "експорт": ["write export"],
-  "імпорт": ["read import"]
+  "імпорт": ["read import"],
+  "wie viele": ["count quantity"],
+  "teile": ["parts"],
+  "baugruppe": ["assembly asm"],
+  "stückliste": ["bill materials bom"],
+  "scharnier": ["hinge"],
+  "bewegung": ["motion sweep"],
+  "öffnung": ["hole"],
+  "важить": ["mass density"],
+  "вагу": ["mass density"],
+  "масу": ["mass density"],
+  "деталь": ["part"],
+  "стінок": ["wall thickness"],
+  "отвір": ["hole"],
+  "товщину": ["thickness"],
+  "відкрити": ["read import"],
+  "толщину": ["thickness"],
+  "стенок": ["wall thickness"],
+  "весит": ["mass density"],
+  "масса": ["mass density"],
+  "открыть": ["read import"],
+  "remplissage": ["under extrusion missing infill fill"],
+  "толщина": ["thickness"],
+  "стенки": ["wall"],
+  "массу": ["weight mass"],
+  "вес": ["weight mass density"],
+  "размеры": ["dimensions bbox"],
+  "сохранить": ["export write"],
+  "отверстие": ["hole"],
+  "розміри": ["dimensions bbox"],
+  "розмір": ["size"],
+  "стінки": ["wall"],
+  "зберегти": ["export write"],
+  "коментар": ["viewer notes"],
+  "шарнір": ["hinge"],
+  "збірки": ["assembly asm"],
+  "öffnen": ["read import"],
+  "speichern": ["write export"],
+  "düse": ["slice config nozzle"],
+  "wanddicke": ["wall thickness"],
+  "maß": ["measure"],
+  "exportar": ["write export"],
+  "abrir": ["read import"],
+  "grosor": ["wall thickness"],
+  "espesor": ["thickness"],
+  "peso": ["mass density"],
+  "pesa": ["mass density"],
+  "gravedad": ["center mass"],
+  "colisión": ["interference"],
+  "ensamblaje": ["assembly asm"],
+  "relleno": ["infill fill"],
+  "filamento": ["filament"],
+  "cortar en capas": ["slice run"],
+  "ouvrir": ["read import"],
+  "enregistrer": ["write export"],
+  "épaisseur des parois": ["wall thickness"],
+  "assemblage": ["assembly asm"],
+  "plaque rectangulaire": ["plate bending uniform pressure"],
+  "durchmesser": ["diameter"],
+  "stützen": ["overhang support"],
+  "bohrloch": ["hole"],
+  "выгрузить": ["write export"],
+  "зазор": ["clearance"],
+  "сборки": ["assembly asm"],
+  "сборку": ["assembly asm"],
+  "заполнение": ["under extrusion missing infill fill"],
+  "комментарий": ["viewer notes"],
+  "товщини": ["thickness"],
+  "відповісти": ["reply"],
+  "прогин": ["deflection"],
+  "друк": ["printability fdm"],
+  "зазори": ["clearance"],
+  "гвинт": ["screw"],
+  "отвори": ["holes"],
+  "importar": ["io read import open load"],
+  "tornillo": ["screw"],
+  "agujero": ["hole"],
+  "boquilla": ["slice config nozzle"],
+  "imprimir": ["fdm printability overhang"],
+  "paroi": ["wall"],
+  "imprimer": ["fdm printability overhang"],
+  "buse": ["slice config nozzle"],
+  "vis": ["screw"],
+  "archivo": ["io file"],
+  "fichier": ["io file"],
+  "толщину стенок": ["wall thickness"],
+  "болт": ["bolt screw"],
+  "нарізка": ["slice run"]
  },
  "synonyms": {
   "286": [
@@ -137,14 +224,43 @@
    "screw",
    "bolt"
   ],
+  "bolt diameter": [
+   "hole",
+   "spec"
+  ],
+  "bolt fit": [
+   "hole",
+   "spec",
+   "clearance"
+  ],
   "bolt fits": [
    "hole_spec",
    "clearance",
    "tap"
   ],
+  "bolt go in": [
+   "hole",
+   "spec",
+   "clearance"
+  ],
+  "bolt pass": [
+   "clearance",
+   "hole",
+   "spec"
+  ],
+  "bolt through": [
+   "clearance",
+   "hole",
+   "spec"
+  ],
   "bolts": [
    "screw",
    "bolt"
+  ],
+  "bolts through": [
+   "clearance",
+   "hole",
+   "spec"
   ],
   "bom": [
    "bom"
@@ -162,13 +278,6 @@
   "box": [
    "enclosure"
   ],
-  "through hole": ["drill", "bore"],
-  "through holes": ["drill", "bore"],
-  "create box": ["primitive", "cuboid"],
-  "make a box": ["primitive", "cuboid"],
-  "show worst collision": ["callout", "focus"],
-  "show collision": ["callout", "focus"],
-  "show in viewer": ["callout", "focus"],
   "brep": [
    "convert",
    "brep"
@@ -204,6 +313,30 @@
   ],
   "cam": [
    "cam"
+  ],
+  "can i print": [
+   "fdm",
+   "printability",
+   "overhang",
+   "walls",
+   "supports",
+   "bridges"
+  ],
+  "can this print": [
+   "fdm",
+   "printability",
+   "overhang",
+   "walls",
+   "supports",
+   "bridges"
+  ],
+  "can we print": [
+   "fdm",
+   "printability",
+   "overhang",
+   "walls",
+   "supports",
+   "bridges"
   ],
   "cap": [
    "screw"
@@ -344,6 +477,10 @@
   "countersunk": [
    "hole",
    "hole_spec"
+  ],
+  "create box": [
+   "primitive",
+   "cuboid"
   ],
   "creature": [
    "sculpt",
@@ -640,6 +777,11 @@
   "holds": [
    "capacity"
   ],
+  "hole for bolt": [
+   "clearance",
+   "hole",
+   "spec"
+  ],
   "hollow": [
    "hollow",
    "shell"
@@ -798,6 +940,10 @@
   "machining": [
    "cnc"
   ],
+  "make a box": [
+   "primitive",
+   "cuboid"
+  ],
   "manifold": [
    "solid",
    "check"
@@ -912,6 +1058,22 @@
   "noisy": [
    "smooth"
   ],
+  "nozzle diameter": [
+   "slice",
+   "config",
+   "printer",
+   "nozzle"
+  ],
+  "nozzle size": [
+   "slice",
+   "config",
+   "printer"
+  ],
+  "nozzle width": [
+   "slice",
+   "config",
+   "printer"
+  ],
   "nylon": [
    "sls"
   ],
@@ -1000,6 +1162,11 @@
   "parameters": [
    "sweep",
    "search"
+  ],
+  "passing bolt": [
+   "clearance",
+   "hole",
+   "spec"
   ],
   "pcb": [
    "ecad",
@@ -1091,12 +1258,22 @@
    "fdm",
    "print"
   ],
+  "print this stl": [
+   "fdm",
+   "printability",
+   "overhang",
+   "walls"
+  ],
   "print-in-place": [
    "pip_hinge",
    "pip_swivel"
   ],
   "printable": [
-   "fdm"
+   "fdm",
+   "printability",
+   "overhang",
+   "thin",
+   "walls"
   ],
   "printed": [
    "twin",
@@ -1121,6 +1298,10 @@
   "projected": [
    "silhouette"
   ],
+  "prusa": [
+   "slice",
+   "prusaslicer"
+  ],
   "prusaslicer": [
    "slice"
   ],
@@ -1142,6 +1323,12 @@
   ],
   "rectangle": [
    "rect"
+  ],
+  "rectangular plate": [
+   "plate",
+   "bending",
+   "uniform",
+   "pressure"
   ],
   "reduce": [
    "decimate"
@@ -1181,8 +1368,26 @@
   "rotate": [
    "transform"
   ],
+  "round trip": [
+   "read",
+   "import",
+   "verify",
+   "overview",
+   "dimensions",
+   "watertight",
+   "summary"
+  ],
   "rounded": [
    "fillet"
+  ],
+  "roundtrip": [
+   "read",
+   "import",
+   "verify",
+   "overview",
+   "dimensions",
+   "watertight",
+   "summary"
   ],
   "route": [
    "route",
@@ -1231,6 +1436,11 @@
   "screenshot": [
    "render"
   ],
+  "screw through": [
+   "clearance",
+   "hole",
+   "spec"
+  ],
   "seam": [
    "seams"
   ],
@@ -1263,6 +1473,18 @@
    "view",
    "ascii",
    "render"
+  ],
+  "show collision": [
+   "callout",
+   "focus"
+  ],
+  "show in viewer": [
+   "callout",
+   "focus"
+  ],
+  "show worst collision": [
+   "callout",
+   "focus"
   ],
   "silhouette": [
    "silhouette"
@@ -1431,6 +1653,14 @@
   "three-view": [
    "draw",
    "views"
+  ],
+  "through hole": [
+   "drill",
+   "bore"
+  ],
+  "through holes": [
+   "drill",
+   "bore"
   ],
   "tightening": [
    "bolt"
@@ -1645,6 +1875,22 @@
    "dimensions",
    "bbox",
    "extent"
+  ],
+  "will it print": [
+   "fdm",
+   "printability",
+   "overhang",
+   "walls",
+   "supports",
+   "bridges"
+  ],
+  "will this print": [
+   "fdm",
+   "printability",
+   "overhang",
+   "walls",
+   "supports",
+   "bridges"
   ],
   "wobble": [
    "stability"
