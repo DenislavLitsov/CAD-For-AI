@@ -93,7 +93,17 @@ def _last_toolpath(ctx: Ctx, model_ref: Any, gcode: str | None) -> str | None:
     cacheable=False,
     stability="stable",
     errors=("E_PARAM_RANGE", "E_REF_NOT_FOUND"),
-    keywords=("report card", "all checks", "readiness", "manufacturability", "review", "summary", "verdict"),
+    keywords=(
+        "report card",
+        "all checks",
+        "readiness",
+        "manufacturability",
+        "review",
+        "summary",
+        "verdict",
+        "sign-off",
+        "missing evidence",
+    ),
     validated_by=(
         "tests/ops/report/test_card.py::test_missing_op",
         "tests/ops/report/test_card.py::test_walls_near",

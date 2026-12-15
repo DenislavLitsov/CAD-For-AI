@@ -43,6 +43,9 @@ from cad_for_ai.lib.measure import massprops, topology
         "how heavy is this part",
         "weigh",
         "grams of solid PLA",
+        "aluminum 6061",
+        "aluminium",
+        "material density",
     ),
     validated_by=(
         "tests/ops/measure/test_mass.py::test_cube_mass_and_inertia",

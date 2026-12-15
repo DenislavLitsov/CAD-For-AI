@@ -29,6 +29,20 @@ def test_find_user_intent(tmp_path):
         ("M6 tap drill", "std.hole_spec"),
         ("step to stl conversion", "io.write"),
         ("lid hits the base when it opens", "asm.sweep"),
+        ("mass of an aluminium housing", "measure.mass"),
+        ("root sum of squares tolerance analysis", "fit.stackup"),
+        ("undercut relative to mold pull direction", "check.molding"),
+        ("manufacturing sign-off with missing evidence", "report.card"),
+        ("Wandstärke prüfen", "measure.thickness"),
+        ("Schwerpunkt und Gewicht", "measure.mass"),
+        ("épaisseur de paroi", "measure.thickness"),
+        ("centre de gravité", "measure.mass"),
+        ("товщина стінки", "measure.thickness"),
+        ("маса деталі", "measure.mass"),
+        ("ланцюг допусків", "fit.stackup"),
+        ("експорт STL", "io.write"),
+        ("імпорт STEP", "io.read"),
+        ("нарізати модель", "slice.run"),
     ]:
         hits = registry.find(task, limit=3)
         assert all(hit.stability != "planned" for hit in hits)

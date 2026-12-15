@@ -22,7 +22,7 @@ __all__ = ["BM25_B", "BM25_K1", "SYNONYM_WEIGHT", "extract_codes", "load_synonym
 BM25_K1 = 1.2
 BM25_B = 0.75
 SYNONYM_WEIGHT = 0.5  # a query word's synonyms count half as much as the word itself
-_WORD_RE = re.compile(r"[a-z0-9]+")
+_WORD_RE = re.compile(r"[^\W_]+")
 _CODE_RE = re.compile(r"(?<![\w.])[EW]_(?!MM\b)[A-Z][A-Z0-9_]+\b", re.IGNORECASE | re.ASCII)
 # Pronouns and common verbs in a question can outweigh a technical term when only one op's summary
 # happens to use them. Keep them for phrase matching and out of the individual word scores.
@@ -66,9 +66,12 @@ def load_synonyms() -> dict[str, list[str]]:
     except (OSError, ValueError):
         return {}
     table = raw.get("synonyms", raw) if isinstance(raw, Mapping) else {}
+    localized = raw.get("localized", {}) if isinstance(raw, Mapping) else {}
     out: dict[str, list[str]] = {}
-    if isinstance(table, Mapping):
-        for word, expansions in table.items():
+    for source in (table, localized):
+        if not isinstance(source, Mapping):
+            continue
+        for word, expansions in source.items():
             if isinstance(word, str) and isinstance(expansions, (list, tuple)):
                 out[word.lower()] = [str(e).lower() for e in expansions if isinstance(e, str)]
     _SYNONYMS.clear()
@@ -94,7 +97,7 @@ def _query_weights(query: str, synonyms: Mapping[str, Sequence[str]] | None) -> 
     text = re.sub(r"\bcad[_ -]?for[_ -]?ai\b", "cadforai", query.lower())
     text = re.sub(r"\bwhat['’]s\b", "what is", text)
     text = re.sub(r"['’](?:m|s|ve|re|d|ll)\b", "", text)
-    words = [match.strip("._") for match in re.findall(r"[a-z0-9_.]+", text) if match.strip("._")]
+    words = [match.strip("._") for match in re.findall(r"[\w.]+", text) if match.strip("._")]
     for i, word in enumerate(words):
         instruction = len(words) > 1 and word in ("show", "find", "get")
         if not instruction and word not in _QUESTION_WORDS:

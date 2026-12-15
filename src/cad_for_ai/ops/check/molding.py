@@ -47,7 +47,16 @@ _RETURNS = {
     stability="beta",
     errors=("E_PARAM_RANGE", "E_PARAM_TYPE"),
     findings=("MOLD_DRAFT", "MOLD_UNDERCUT", "MOLD_THIN_WALL", "MOLD_THICK_ZONE", "MOLD_SHARP_CORNER"),
-    keywords=("injection moulding", "molding", "draft", "undercut", "side action", "wall thickness", "sink marks"),
+    keywords=(
+        "injection moulding",
+        "molding",
+        "draft",
+        "undercut",
+        "mold pull direction",
+        "side action",
+        "wall thickness",
+        "sink marks",
+    ),
     validated_by=(
         _T + "test_sharp_internal_corners",
         _T + "test_side_hole_is_an_undercut",

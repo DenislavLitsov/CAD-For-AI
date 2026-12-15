@@ -2,6 +2,31 @@
  "cadforai": 1,
  "about": "search synonyms (section 8.16): a task word (US and UK spellings, lowercase) -> op vocabulary added at half weight; read by core/search.py. Task phrases of up to three words also match in context.",
  "source": "hand-written search vocabulary of the CAD_For_AI contributors (common engineering and 3D-printing task words, US and UK spellings); no external data",
+ "localized": {
+  "wandstärke": ["wall thickness"],
+  "gewicht": ["mass density"],
+  "schwerpunkt": ["center of mass"],
+  "toleranzkette": ["stackup"],
+  "kollision": ["interference"],
+  "drucken": ["printability"],
+  "schneiden": ["slice"],
+  "épaisseur": ["thickness"],
+  "épaisseur de paroi": ["wall thickness"],
+  "poids": ["mass density"],
+  "centre de gravité": ["center of mass"],
+  "tolérances": ["stackup"],
+  "trancher": ["slice run"],
+  "товщина": ["thickness"],
+  "товщина стінки": ["wall thickness"],
+  "маса": ["mass density"],
+  "вага": ["mass density"],
+  "центр мас": ["center of mass"],
+  "ланцюг допусків": ["stackup"],
+  "зіткнення": ["interference"],
+  "нарізати": ["slice run"],
+  "експорт": ["write export"],
+  "імпорт": ["read import"]
+ },
  "synonyms": {
   "286": [
    "iso286"

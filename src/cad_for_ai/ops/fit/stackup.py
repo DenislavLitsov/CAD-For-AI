@@ -28,7 +28,7 @@ from cad_for_ai.lib.fits.stackup import evaluate, measured_chain, parse_chain
     stability="stable",
     exclusive=(("chain", "intents"),),
     errors=("E_PARAM_MISSING", "E_PARAM_RANGE", "E_PARAM_CONFLICT", "E_REF_NOT_FOUND"),
-    keywords=("tolerance chain", "RSS", "Monte Carlo", "stack-up", "worst case", "dimension"),
+    keywords=("tolerance chain", "RSS", "root sum of squares", "Monte Carlo", "stack-up", "worst case", "dimension"),
     validated_by=(
         "tests/ops/fit/test_stackup.py::test_worst_and_rss",
         "tests/ops/fit/test_stackup.py::test_simulation",
