@@ -74,6 +74,11 @@ Chromium on other systems. Install the latter with `npx playwright install chrom
 It checks model updates, revision pinning, AI replies, section menus, compact layouts and a real STL
 import. The [desktop tests](desktop) require the desktop dependencies as well.
 
+The gearbox checks compare the visible pin at both limits of the hinge. Install the MCP extra in
+the CAD virtual environment for the live update test. A separate MCP client saves two new poses
+in a temporary project. The browser checks automatic updates, an explicitly pinned version and
+**Follow latest** without a page reload.
+
 The browser suite clicks each of the 26 cube directions on an imported STL in orthographic
 and perspective mode. It measures the rendered outline in each screenshot and repeats a side
 click after panning. A test failure includes the direction, margins and offset in pixels.

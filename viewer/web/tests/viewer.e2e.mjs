@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, mkdirSync, rmSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
 import { PNG } from "pngjs";
 import { chromium } from "playwright";
@@ -85,8 +86,114 @@ async function openViewer(t) {
   const canvas = page.getByLabel("3D model");
   const text = (value) => page.getByText(value, { exact: true }).waitFor();
   await page.goto(url);
-  return { root, cwd, page, button, canvas, text, save, run, errors, external };
+  return { root, cwd, page, button, canvas, text, save, run, errors, external, opts, cli };
 }
+
+test(
+  "live MCP saves update the gearbox unless the user pinned an older revision",
+  { timeout: 120000 },
+  async (t) => {
+    const { page, button, opts, cli, errors, external } = await openViewer(t);
+    const python = join(dirname(cli), process.platform === "win32" ? "python.exe" : "python");
+    if (!existsSync(python)) return t.skip("Requires the CAD virtual environment with the MCP extra");
+    const client = fileURLToPath(new URL("./save_pose.py", import.meta.url));
+    const savePose = (version, angle) =>
+      execFileSync(python, [client, cli, String(version), String(angle)], {
+        ...opts,
+        timeout: 65000,
+        encoding: "utf8",
+      }).trim();
+    await button("Create sample models here").click();
+    const hinge = page.getByRole("slider", { name: "hinge", exact: true });
+    assert.equal(await hinge.inputValue(), "65");
+    let reloads = 0;
+    page.on("load", () => reloads++);
+    const revision = page.getByLabel("Model revision");
+    const observed = (version, angle) =>
+      page.waitForFunction(
+        ([v, a]) =>
+          document.querySelector('select[aria-label="Model revision"]')?.value === v &&
+          document.querySelector('input[aria-label="hinge"]')?.value === a,
+        [String(version), String(angle)],
+      );
+    const saved = savePose(1, 30);
+    if (saved === "missing-mcp") return t.skip("Install the MCP extra to exercise live saves");
+    assert.equal(saved, "gearbox@v2");
+    await observed(2, 30);
+    await revision.selectOption("1");
+    await observed(1, 65);
+    assert.equal(savePose(2, 85), "gearbox@v3");
+    await revision.locator("option").filter({ hasText: "v3" }).waitFor({ state: "attached" });
+    await observed(1, 65);
+    await button("Follow latest").click();
+    await observed(3, 85);
+    assert.equal(reloads, 0);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+  },
+);
+
+test("the sample lid swings about a visible stationary hinge pin", { timeout: 90000 }, async (t) => {
+  const { page, button, canvas, errors, external } = await openViewer(t);
+  await button("Create sample models here").click();
+  const hinge = page.getByRole("slider", { name: "hinge", exact: true });
+  const pin = button("hinge_pin");
+  await pin.waitFor();
+  assert.equal(await hinge.inputValue(), "65");
+  assert.equal(await page.getByRole("slider", { name: "pin_mount" }).count(), 0);
+  const shot = async (label) => {
+    // The cube's hovered cell is also painted over the canvas screenshot.
+    await page.mouse.move(2, 2);
+    const data = await canvas.screenshot({
+      path: process.env.CADFORAI_SCREENSHOTS && join(process.env.CADFORAI_SCREENSHOTS, label + ".png"),
+    });
+    return PNG.sync.read(data);
+  };
+  await shot("hinge-home");
+  await button("Grid (G)").click();
+  await button("Orthographic projection").click();
+  await hinge.press("End");
+  await button("Fit model to front view").click();
+  await page.waitForFunction(() => {
+    const shown = [...document.querySelectorAll(".vc-cell.center")].filter(
+      (el) => getComputedStyle(el).visibility === "visible",
+    );
+    return shown.length === 1 && shown[0].dataset.key === "0,-1,0";
+  });
+  const changes = (a, b) => {
+    assert.deepEqual([a.width, a.height], [b.width, b.height]);
+    const changed = [];
+    for (let i = 0; i < a.data.length; i += 4) {
+      if (Math.abs(a.data[i] - b.data[i]) > 25 || Math.abs(a.data[i + 2] - b.data[i + 2]) > 25)
+        changed.push(i / 4);
+    }
+    return changed;
+  };
+  // Keep the camera fixed. Hiding just the pin must uncover the same patch
+  // of the bore at each limit, while the lid's silhouette moves substantially.
+  const atLimit = async (key, angle) => {
+    await hinge.press(key);
+    assert.equal(await hinge.inputValue(), String(angle));
+    const visible = await shot("hinge-" + angle);
+    await pin.click();
+    const pixels = changes(visible, await shot("hinge-no-pin-" + angle));
+    await pin.click();
+    assert.ok(pixels.length > 100, "pin head must be visible from the front");
+    return { visible, pixels };
+  };
+  const open = await atLimit("End", 110);
+  const closed = await atLimit("Home", 0);
+  const mask = new Set(closed.pixels);
+  assert.ok(open.pixels.filter((p) => mask.has(p)).length > 0.95 * Math.max(mask.size, open.pixels.length));
+  assert.ok(changes(open.visible, closed.visible).length > 2000, "lid must move");
+  await button("Play hinge").click();
+  await page.waitForFunction(() => Number(document.querySelector('input[aria-label="hinge"]').value) > 10);
+  await button("Pause motion").click();
+  await button("Reset pose").click();
+  assert.equal(await hinge.inputValue(), "65");
+  assert.deepEqual(errors, []);
+  assert.deepEqual(external, []);
+});
 
 test(
   "inspect, annotate, follow revisions and import on large and compact displays",

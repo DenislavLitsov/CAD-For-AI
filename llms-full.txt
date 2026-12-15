@@ -528,15 +528,25 @@ use `cadforai view --sample --projects-dir "CAD examples"`. The same option work
 In an existing empty workspace, **Create sample models here** writes the same example into
 that workspace. It refuses to modify a project that already has saved models.
 
-1. Select **gearbox**. A lid starts at 65°. Move **hinge** to 0° to close it. Use **Reset pose**
-   to put it back. Play **input** to drive the 18-tooth pinion. The 36-tooth wheel turns in
-   the opposite direction at half the speed. Use the project panel to hide the lid.
+1. Select **gearbox**. The lid starts at 65°. Move **hinge** to 0° to close it or 110° to open
+   it fully. The two outer knuckles are part of the base. The middle knuckle turns with the lid
+   around the stationary **hinge_pin**. In the front view, toggle **hinge_pin** in the project
+   panel to reveal the aligned bores. Switch it back on and use **Reset pose** to return to 65°.
+   Play **input** to drive the 18-tooth pinion. The 36-tooth wheel turns in the opposite direction
+   at half the speed. Use the project panel to hide the lid.
 2. Select **plate**. Compare its two revisions with 5 mm and 6 mm through holes. Pick a
    hole wall and read the measured diameter and fit residual.
 3. If the B-rep kernel is installed, select **bracket**. Section at Z = 4 mm and choose
    **Analyze**. The result should contain one region, one hole and about 2,318.03 mm² of material.
 4. Open a terminal in the sample project. Run `cadforai asm.bom asm=gearbox@v1` or
    `cadforai model.diff a=plate@v1 b=plate@v2`. An agent can read the same models by name.
+
+The hinge has a 3 mm pin, 3.6 mm bores and a nominal 0.4 mm gap between neighboring knuckles.
+These are example dimensions. Check the manufacturing process and tolerances before printing.
+Use `cadforai asm.interference asm=gearbox@v1 pose='{"hinge":0}'` in PowerShell or a POSIX shell
+to check the closed assembly. Use the revision shown in your viewer. An older four-part sample
+has only a virtual pivot. **Projects → Try the sample project** creates a fresh five-part assembly
+without changing earlier projects.
 
 ## From file to shared model
 
@@ -651,6 +661,29 @@ Use the [workspace selection guide](domains/viewer-follow.md) to choose between 
 and a client that follows the active project. Opening a writable project makes it active when no
 following client is busy elsewhere. **Let the AI work here** requests a change. Review the current
 client and folder before confirming a move. A pinned client keeps its original project.
+
+### Show an edit as it happens
+
+The viewer watches saved model revisions in the open workspace. Editing the Python sample
+generator only affects future projects. Calculations in a separate workspace stay there.
+For a live change, verify the workspace with `cad_show`, use the revision the person reviewed
+as input and save the result under the same model name. Each successful save adds a revision
+when the geometry or pose changes. The viewer can then display it without a browser refresh.
+
+For example, in a fresh sample with **gearbox** selected, send this request to `cad_call` to
+save a new 30° home position. This changes the project. Moving the slider alone is a preview.
+
+```json
+{
+  "op": "asm.pose",
+  "params": {"asm": "gearbox@v1", "pose": {"hinge": 30}, "save_as": "gearbox"}
+}
+```
+
+Check `ok` and the returned `models.out`. Starting at v1, expect `gearbox@v2`. A person viewing
+an explicitly selected older revision stays there until they choose **Follow latest**. If the
+new version is missing from the list, compare the workspace roots, check the **Watching** status
+and confirm the operation saved the intended model. Avoid repeating a write just to refresh the page.
 
 Opening a project does not grant permission to execute its local scripts. To enable trusted
 content, a human who reviewed the project can run `cadforai view --trust FOLDER` and confirm
