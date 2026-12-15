@@ -154,6 +154,56 @@ dialog.model-action {
   justify-content: flex-end;
   border-top: 1px solid var(--border);
 }
+dialog.model-action[open]:has(.slice-options) {
+  width: min(524px, calc(100vw - 24px));
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+}
+.model-action:has(.slice-options) > .action-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 12px;
+}
+.slice-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+.slice-options label {
+  min-width: 0;
+}
+.slice-more summary {
+  cursor: pointer;
+  color: var(--accent-text);
+  font-weight: 500;
+}
+.slice-more > .slice-options {
+  margin-top: 10px;
+}
+.slice-supports {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  grid-column: 1 / -1;
+}
+.slice-summary {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.slice-summary button {
+  color: var(--accent-text);
+  font-size: 13px;
+  padding: 3px 6px;
+}
+@media (max-width: 470px) {
+  .slice-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .action-footer button.danger {
   background: var(--fail);
   color: var(--on-fail);

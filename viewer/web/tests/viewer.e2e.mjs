@@ -11,8 +11,12 @@ import { createInterface } from "node:readline";
 import { PNG } from "pngjs";
 import { chromium } from "playwright";
 import { assertCentered } from "./centering.mjs";
+import { testKeyboardHelp } from "./shortcuts.mjs";
 
-async function openViewer(t, home = false, beforeLoad) {
+testKeyboardHelp(openViewer);
+
+async function openViewer(t, home = false, beforeLoad, display = {}) {
+  const started = performance.now();
   const root = mkdtempSync(join(tmpdir(), "cad-web-"));
   const cwd = join(root, "Test hinge");
   mkdirSync(cwd);
@@ -56,7 +60,8 @@ async function openViewer(t, home = false, beforeLoad) {
     }
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   });
-  server = spawn(cli, ["view", home ? "--home" : cwd, "--no-open", "--json", "--lifeline"], opts);
+  const assets = process.env.CADFORAI_VIEWER_STATIC ? ["--static", process.env.CADFORAI_VIEWER_STATIC] : [];
+  server = spawn(cli, ["view", home ? "--home" : cwd, "--no-open", "--json", "--lifeline", ...assets], opts);
   const lines = createInterface({ input: server.stdout });
   const first = await Promise.race([
     once(lines, "line"),
@@ -65,6 +70,7 @@ async function openViewer(t, home = false, beforeLoad) {
     }),
   ]);
   const { url } = JSON.parse(first[0]);
+  const startup = Math.round(performance.now() - started);
   browser = await chromium.launch({
     channel: process.env.CADFORAI_BROWSER || (win ? "msedge" : undefined),
     headless: true,
@@ -74,10 +80,26 @@ async function openViewer(t, home = false, beforeLoad) {
     viewport: { width: 1280, height: 780 },
     reducedMotion: "reduce",
     colorScheme: "light",
+    ...display,
   });
   const page = await context.newPage();
   page.setDefaultTimeout(25000);
   const errors = [];
+  const timings = [];
+  const requests = new Map();
+  page.on("request", (r) => {
+    const path = new URL(r.url()).pathname;
+    if (/^\/api\/v1\/(project|sample|view|state|session|models|geometry|models?\/.*)$/.test(path))
+      requests.set(r, { start: performance.now(), route: path.split("/")[3] });
+  });
+  page.on("requestfinished", (r) => {
+    const row = requests.get(r);
+    if (!row) return;
+    requests.delete(r);
+    timings.push([row.route, Math.round(performance.now() - row.start)]);
+    if (timings.length > 20) timings.shift();
+  });
+  page.on("requestfailed", (r) => requests.delete(r));
   page.on("pageerror", (err) => errors.push(err.message));
   const external = [];
   page.on("request", (r) => {
@@ -89,8 +111,366 @@ async function openViewer(t, home = false, beforeLoad) {
   const text = (value) => page.getByText(value, { exact: true }).waitFor();
   if (beforeLoad) await page.addInitScript(beforeLoad);
   await page.goto(url);
-  return { root, cwd, page, button, canvas, text, save, run, errors, external, opts, cli };
+  const sample = async (name = "Create sample models here") => {
+    const start = performance.now();
+    try {
+      await button(name).click();
+      await page.getByRole("slider", { name: "hinge", exact: true }).waitFor();
+      t.diagnostic(
+        "Startup " + startup + " ms, sample click to hinge " + Math.round(performance.now() - start) + " ms",
+      );
+    } catch (error) {
+      const active = Array.from(requests.values(), (row) => [
+        row.route,
+        Math.round(performance.now() - row.start),
+      ]);
+      t.diagnostic(JSON.stringify({ startup, timings, active, errors, serverExit: server.exitCode }));
+      if (process.env.CADFORAI_SCREENSHOTS)
+        await page
+          .screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, "sample-failure-" + Date.now() + ".png") })
+          .catch(() => {});
+      throw error;
+    }
+  };
+  return { root, cwd, page, button, canvas, text, save, run, errors, external, opts, cli, sample };
 }
+
+test(
+  "high DPI dark viewer recovers after WebGL loss and follows repeated saves",
+  { timeout: 140000 },
+  async (t) => {
+    const { page, save, text, button, canvas, errors, external } = await openViewer(t, false, undefined, {
+      colorScheme: "dark",
+      deviceScaleFactor: 2,
+      viewport: { width: 1100, height: 700 },
+    });
+    await text("Watching");
+    save(8);
+    await text("8 mm");
+    assert.equal(await page.evaluate(() => devicePixelRatio), 2);
+    await canvas.click();
+    await button("Add a note").click();
+    const draft = page.getByLabel("Note text");
+    await draft.fill("Keep during GPU reset");
+    const lost = await canvas.evaluate((el) => {
+      const ext = el.getContext("webgl2")?.getExtension("WEBGL_lose_context");
+      if (!ext) return false;
+      window.restoreGPU = () => ext.restoreContext();
+      ext.loseContext();
+      return true;
+    });
+    if (!lost) return t.skip("No WebGL context reset extension");
+    await page.locator('canvas[aria-label="3D model"][aria-disabled="true"]').waitFor();
+    await page.evaluate(() => window.restoreGPU());
+    await page.locator('canvas[aria-label="3D model"]:not([aria-disabled])').waitFor();
+    assert.equal(await draft.inputValue(), "Keep during GPU reset");
+    await button("Save note").click();
+    await button("Mark done").waitFor();
+    await button("Details").click();
+    const times = [];
+    for (const height of [9, 10, 11, 12, 13, 14]) {
+      save(height);
+      const start = performance.now();
+      await text(height + " mm");
+      await page.evaluate(
+        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+      );
+      times.push(Math.round(performance.now() - start));
+    }
+    t.diagnostic("CLI return to dimensions and two frames in ms " + JSON.stringify(times));
+    assert.equal(await page.getByLabel("Model revision").inputValue(), "7");
+    await canvas.click();
+    await button("Add a note").waitFor();
+    if (process.env.CADFORAI_SCREENSHOTS)
+      await page.screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, "gpu-restored.png") });
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+  },
+);
+
+test(
+  "review printer presets, adjust settings and verify the downloaded G-code",
+  { timeout: 125000 },
+  async (t) => {
+    const { root, page, button, text, save, errors, external } = await openViewer(t);
+    const field = (name) => page.getByLabel(name, { exact: true });
+    const dialog = page.getByRole("dialog", { name: "Slice model" });
+    await text("Watching");
+    save(9);
+    await text("9 mm");
+    await button("Slice").click();
+    await text("Generic PLA preview");
+    assert.equal(await field("Printer").inputValue(), "fdm_generic_0.4");
+    assert.equal(await field("Layer height").inputValue(), "0.2");
+    await field("Process preset").selectOption("fine");
+    assert.equal(await field("Layer height").inputValue(), "0.12");
+    await field("Infill").selectOption("100");
+    assert.ok(await field("Infill pattern").isDisabled());
+    assert.equal(await field("Infill pattern").inputValue(), "rectilinear");
+    await field("Infill").selectOption("0");
+    await dialog.getByText(/hollow core/).waitFor();
+    await button("Reset preset").click();
+    assert.equal(await field("Infill").inputValue(), "15");
+    await field("Printer").selectOption("fdm_generic_0.6");
+    await field("Material").selectOption("petg");
+    await field("Process preset").selectOption("strong");
+    assert.equal(await field("Layer height").inputValue(), "0.3");
+    assert.equal(await field("Infill pattern").inputValue(), "gyroid");
+    assert.equal(await field("Infill").inputValue(), "40");
+    await field("Infill").selectOption("33");
+    await dialog.getByText("Walls, shells, supports and brim").click();
+    await field("Wall count").selectOption("3");
+    await field("Top layers").selectOption("5");
+    await field("Bottom layers").selectOption("4");
+    await field("Generate supports").check();
+    await field("Outer brim").selectOption("3");
+    await text("Generic PETG preview");
+    await dialog.getByText(/Extruder 240 °C · Bed 80 °C/).waitFor();
+    for (const width of [320, 390, 660, 1280]) {
+      await page.setViewportSize({ width, height: width === 320 ? 540 : 780 });
+      assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+      for (const control of [field("Printer"), field("Infill pattern"), field("Outer brim"), button("Close")]) {
+        await control.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        assert.ok(
+          await control.evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+          }),
+        );
+      }
+      if (process.env.CADFORAI_SCREENSHOTS && [320, 1280].includes(width))
+        await page.screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, "slice-options-" + width + ".png") });
+    }
+    const engine = await field("Slicer").inputValue();
+    if (engine) {
+      await page.getByRole("button", { name: /^Slice with / }).click();
+      await button("Save G-code").waitFor({ timeout: 70000 });
+      assert.ok(
+        await button("Inspect layers").evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+        }),
+      );
+      if (process.env.CADFORAI_SCREENSHOTS)
+        await page.screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, "slice-petg.png") });
+      const saved = page.waitForEvent("download");
+      await button("Save G-code").click();
+      const path = join(root, "preview.gcode");
+      await (await saved).saveAs(path);
+      const code = readFileSync(path, "utf8");
+      assert.match(code, /^;\s*filament_type\s*=\s*PETG\s*$/m);
+      assert.match(code, /^;\s*nozzle_diameter\s*=\s*0\.6\s*$/m);
+      assert.match(code, /^;\s*(sparse_infill_density|fill_density)\s*=\s*33%\s*$/m);
+      assert.match(code, /^;\s*(wall_loops|perimeters)\s*=\s*3\s*$/m);
+      await field("Layer height").selectOption("0.24");
+      assert.equal(await button("Save G-code").count(), 0);
+      assert.equal(await button("Inspect layers").count(), 0);
+      await page.getByRole("button", { name: /^Slice with / }).click();
+      await button("Inspect layers").click({ timeout: 70000 });
+      await page.getByText("Compare slices", { exact: true }).click();
+      const comparison = page.getByRole("table", { name: "Slice comparison" });
+      const heights = comparison.getByRole("row").filter({ hasText: "Layer (mm)" });
+      assert.deepEqual(await heights.getByRole("cell").allTextContents(), ["0.24", "0.3"]);
+      await page.setViewportSize({ width: 320, height: 540 });
+      assert.ok(await comparison.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+      await button("Close layer review").click();
+      await button("Done").click();
+    } else {
+      await button("Close").click();
+    }
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+  },
+);
+
+test(
+  "inspect G-code layers, save the pinned slice and reopen it for AI review",
+  { timeout: 155000 },
+  async (t) => {
+    const { cwd, page, button, text, save, run, errors, external } = await openViewer(t);
+    await text("Watching");
+    save(8);
+    await text("8 mm");
+    await button("Slice").click();
+    await text("Generic PLA preview");
+    if (!(await page.getByLabel("Slicer", { exact: true }).inputValue())) return t.skip("No local slicer");
+    await page.getByRole("button", { name: /^Slice with / }).click();
+    await button("Inspect layers").click({ timeout: 70000 });
+    const dialog = page.getByRole("dialog", { name: "Layer review" });
+    const plot = dialog.getByLabel("Layer toolpath");
+    await text("Layer 1 of 40");
+    await plot.waitFor();
+    const countBlue = () =>
+      plot.evaluate((el) => {
+        const data = el.getContext("2d").getImageData(0, 0, el.width, el.height).data;
+        let pcs = 0;
+        for (let i = 0; i < data.length; i += 4)
+          if (data[i] === 25 && data[i + 1] === 95 && data[i + 2] === 216) pcs++;
+        return pcs;
+      });
+    assert.ok((await countBlue()) > 100);
+    await button("Walls").click();
+    assert.equal(await countBlue(), 0);
+    await button("Walls").click();
+    await button("Travel").click();
+    await button("Retractions").click();
+    await button("Zoom in").click();
+    assert.equal(await button("Fit layer").textContent(), "150%");
+    await button("Fit layer").click();
+    await button("Next layer").click();
+    await text("Layer 2 of 40");
+    await dialog.getByLabel("Layer number").press("End");
+    await text("Layer 40 of 40");
+    await plot.waitFor();
+    await dialog.getByLabel("Move progress").press("Home");
+    assert.equal(await countBlue(), 0);
+    await dialog.getByLabel("Move progress").press("End");
+    await button("Previous layer").click();
+    await text("Layer 39 of 40");
+    await plot.waitFor();
+    for (const width of [320, 390, 660, 1280]) {
+      await page.setViewportSize({ width, height: width === 320 ? 540 : 780 });
+      assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+      for (const control of [button("Travel"), button("Save slice to project"), button("Close layer review")]) {
+        await control.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        assert.ok(
+          await control.evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+          }),
+          await control.innerText(),
+        );
+      }
+      if (process.env.CADFORAI_SCREENSHOTS)
+        await page.screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, "layers-" + width + ".png") });
+    }
+    save(12);
+    await button("Save slice to project").click();
+    const folder = await dialog.locator(".layer-handoff code").innerText();
+    assert.match(folder, /^slice-foot-v1-[0-9a-f]{10}$/);
+    const report = JSON.parse(readFileSync(join(cwd, folder, "report.json"), "utf8"));
+    assert.equal(report.source.v, 1);
+    assert.equal(report.output.layers, 40);
+    assert.ok(report.fill.compared > 0);
+    for (const name of ["source.stl", "preview.gcode", "layers.csv"])
+      assert.ok(existsSync(join(cwd, folder, name)));
+    await dialog.locator("summary").click();
+    assert.match(await dialog.locator("details p").innerText(), /foot@v1.*Z 7\.8.*gcode\.read.*gcode\.fill/);
+    await button("Close layer review").click();
+    await button("Done").click();
+    const source = run("io.read", "path=" + folder + "/source.stl", "units=mm", "save_as=sliced");
+    assert.equal(source.data.volume_mm3, 22 * 18 * 8);
+    assert.equal(report.plate_transform.length, 4);
+    const toolpath = run(
+      "gcode.read",
+      "path=" + folder + "/preview.gcode",
+      "plate_transform=" + JSON.stringify(report.plate_transform),
+    );
+    assert.equal(toolpath.ok, true);
+    assert.equal(run("gcode.stats", "toolpath=" + toolpath.models.out).data.layers, 40);
+    const checked = run("gcode.fill", "toolpath=" + toolpath.models.out, "model=" + source.models.out);
+    assert.equal(checked.verdict, report.fill.verdict);
+    assert.equal(checked.data.layers_compared, report.fill.compared);
+    assert.ok(Math.abs(checked.data.min_ratio - report.fill.min_ratio) < 0.001);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+  },
+);
+
+test(
+  "a failed live revision retains the verified selection, camera and retry path",
+  { timeout: 95000 },
+  async (t) => {
+    const { page, button, canvas, save, run, text, errors } = await openViewer(t);
+    await text("Watching");
+    save(8);
+    await text("8 mm");
+    await button("Fit model to top view").click();
+    await canvas.click();
+    await button("Add a note").waitFor();
+    const original = run("viewer.selection").data;
+    assert.equal(original.model, "foot@v1");
+    let blocked = true;
+    await page.route("**/api/v1/view", (route) => {
+      const body = route.request().postDataJSON();
+      return blocked && body.model === "foot" && body.v === 2
+        ? route.fulfill({ status: 503, json: { error: { msg: "Retry this export." } } })
+        : route.continue();
+    });
+    save(14);
+    await page.getByText(/Still showing v1/).waitFor();
+    await text("8 mm");
+    assert.ok(await canvas.isVisible());
+    assert.equal(await page.getByLabel("Model revision").inputValue(), "1");
+    assert.ok(await button("Add a note").isVisible());
+    const saved = page.waitForResponse((r) => r.url().endsWith("/selection") && r.request().method() === "PUT");
+    await canvas.click();
+    assert.ok((await saved).ok());
+    const pick = run("viewer.selection").data;
+    assert.equal(pick.model, "foot@v1");
+    assert.equal(pick.items.rows[0][1], original.items.rows[0][1]);
+    blocked = false;
+    await button("Retry update").click();
+    await text("14 mm");
+    assert.equal(await page.getByLabel("Model revision").inputValue(), "2");
+    assert.deepEqual(errors, []);
+  },
+);
+
+test(
+  "two windows protect concurrent note edits and a draft survives archive and restore",
+  { timeout: 125000 },
+  async (t) => {
+    const { page, button, canvas, save, run, text, errors } = await openViewer(t);
+    await text("Watching");
+    save(8);
+    await text("8 mm");
+    await canvas.click();
+    await button("Add a note").click();
+    await page.getByLabel("Note text").fill("Original note");
+    await button("Save note").click();
+    await button("Edit").waitFor();
+    // A new tab opened by this tab inherits its origin's sessionStorage.
+    const otherPromise = page.context().waitForEvent("page");
+    await page.evaluate(() => {
+      window.open(location.pathname, "_blank");
+    });
+    const other = await otherPromise;
+    other.setDefaultTimeout(25000);
+    await other.getByText("Watching", { exact: true }).waitFor();
+    const otherButton = (name) => other.getByRole("button", { name, exact: true });
+    await otherButton("Notes 1").click();
+    await otherButton("Edit").click();
+    await other.getByLabel("Edit note").fill("Concurrent change");
+    await button("Edit").click();
+    await page.getByLabel("Edit note").fill("My unsaved version");
+    await otherButton("Save changes").click();
+    await page.getByText(/note changed elsewhere/).waitFor();
+    assert.equal(await page.getByLabel("Edit note").inputValue(), "My unsaved version");
+    assert.ok(await button("Save changes").isDisabled());
+    assert.equal(run("viewer.notes").data.notes.rows[0][5], "Concurrent change");
+    await button("Keep my draft and review").click();
+    await page.getByLabel("Edit note").fill("Both edits reconciled");
+    await button("Save changes").click();
+    await other.getByText("Both edits reconciled", { exact: true }).waitFor();
+    await page.getByLabel("Note text").fill("Keep this draft");
+    await otherButton("Delete model foot").click();
+    await otherButton("Move to Trash").click();
+    await button("Restore to continue").waitFor();
+    assert.equal(await page.getByLabel("Note text").inputValue(), "Keep this draft");
+    assert.ok(await button("Save note").isDisabled());
+    await button("Restore to continue").click();
+    await button("Restore model").click();
+    await canvas.waitFor();
+    await button("Save note").click();
+    await text("Keep this draft");
+    const notes = run("viewer.notes").data.notes.rows;
+    assert.equal(notes.length, 2);
+    assert.match(notes[1][2], /^foot@v1::/);
+    assert.equal(notes[1][5], "Keep this draft");
+    assert.deepEqual(errors, []);
+  },
+);
 
 test("export STL and 3MF, slice locally and restore a deleted model", { timeout: 180000 }, async (t) => {
   const { root, page, button, text, save, errors, external } = await openViewer(t);
@@ -186,8 +566,8 @@ test(
   "choose one assembly part for export, remove it and recover its prior revision",
   { timeout: 130000 },
   async (t) => {
-    const { page, button, errors, external } = await openViewer(t);
-    await button("Create sample models here").click();
+    const { page, button, errors, external, sample } = await openViewer(t);
+    await sample();
     await button("Isolate hinge_pin").click();
     await button("Export").click();
     const geometry = page.getByLabel("Geometry", { exact: true });
@@ -385,7 +765,7 @@ test(
   "live MCP saves update the gearbox unless the user pinned an older revision",
   { timeout: 120000 },
   async (t) => {
-    const { page, button, opts, cli, errors, external } = await openViewer(t);
+    const { page, button, opts, cli, errors, external, sample } = await openViewer(t);
     const python = join(dirname(cli), process.platform === "win32" ? "python.exe" : "python");
     if (!existsSync(python)) return t.skip("Requires the CAD virtual environment with the MCP extra");
     const client = fileURLToPath(new URL("./save_pose.py", import.meta.url));
@@ -395,7 +775,7 @@ test(
         timeout: 65000,
         encoding: "utf8",
       }).trim();
-    await button("Create sample models here").click();
+    await sample();
     const hinge = page.getByRole("slider", { name: "hinge", exact: true });
     assert.equal(await hinge.inputValue(), "65");
     let reloads = 0;
@@ -439,8 +819,8 @@ test(
 );
 
 test("the sample lid swings about a visible stationary hinge pin", { timeout: 90000 }, async (t) => {
-  const { page, button, canvas, errors, external } = await openViewer(t);
-  await button("Create sample models here").click();
+  const { page, button, canvas, errors, external, sample } = await openViewer(t);
+  await sample();
   const hinge = page.getByRole("slider", { name: "hinge", exact: true });
   const pin = button("hinge_pin");
   await pin.waitFor();
@@ -531,8 +911,8 @@ test(
   "inspect, annotate, follow revisions and import on large and compact displays",
   { timeout: 180000 },
   async (t) => {
-    const { cwd, page, button, canvas, text, save, run, errors, external } = await openViewer(t);
-    await button("Create sample models here").click();
+    const { cwd, page, button, canvas, text, save, run, errors, external, sample } = await openViewer(t);
+    await sample();
     await canvas.waitFor();
     await text("Watching");
     await button("Play hinge").waitFor();
@@ -578,11 +958,16 @@ test(
     assert.equal(pick.verified, true);
     assert.equal(pick.model, "foot@v1");
     const id = run("viewer.notes").data.notes.rows[0][0];
+    await page
+      .locator(".read-receipt")
+      .filter({ hasText: /retrieved this note/ })
+      .waitFor();
     assert.equal(
       run("viewer.notes", "answer=" + JSON.stringify([id]), "reply=Checked the test part.", "done=false").ok,
       true,
     );
     await text("Checked the test part.");
+    await page.locator(".read-receipt").waitFor({ state: "hidden" });
     await button("Details").click();
     save(6);
     const menu = page.getByLabel("Model revision");
@@ -674,7 +1059,7 @@ test(
   "manage browser projects, thumbnails and display preferences across real workspace changes",
   { timeout: 150000 },
   async (t) => {
-    const { root, cwd, page, button, text, save, run, errors, external } = await openViewer(t);
+    const { root, cwd, page, button, text, save, run, errors, external, sample } = await openViewer(t);
     const projects = button("Projects");
     const dialog = page.getByRole("dialog", { name: "Projects" });
     const theme = page.getByLabel("Theme", { exact: true });
@@ -788,7 +1173,7 @@ test(
     await button("Open project").click();
     await current("Desk hinge");
     await projects.click();
-    await button("Try the sample project").click();
+    await sample("Try the sample project");
     await current("Gearbox");
     await button("Play hinge").click();
     await button("Pause motion").click();
@@ -810,3 +1195,69 @@ test(
     assert.deepEqual(external, []);
   },
 );
+
+test("signed AI callouts wait for Show and keep the last human pick intact", { timeout: 125000 }, async (t) => {
+  const { page, run, save, text, canvas, button, errors, external } = await openViewer(t);
+  const card = page.getByRole("region", { name: "AI callout" });
+  const action = (name) => card.getByRole("button", { name, exact: true });
+  const dismiss = async (name) => {
+    const sent = page.waitForResponse((response) => response.url().endsWith("/api/v1/focus/dismiss"));
+    await action(name).click();
+    assert.equal((await sent).status(), 200);
+    await card.waitFor({ state: "hidden" });
+  };
+  await text("Watching");
+  save(8);
+  await text("8 mm");
+  save(12);
+  await text("12 mm");
+  await button("Fit model to top view").click();
+  const gotPick = page.waitForResponse((response) => response.url().endsWith("/api/v1/selection"));
+  await canvas.click();
+  assert.equal((await gotPick).status(), 200);
+  const original = run("viewer.selection").data;
+  assert.ok(original.verified && original.active && original.model === "foot@v2");
+  const focus = (message) => run("viewer.focus", "target=foot@v1::foot.top", "text=" + message);
+  const note = "<b>Compare the original top face</b>";
+  assert.ok(focus(note).data.queued);
+  await card.getByText(note, { exact: true }).waitFor();
+  assert.equal(await card.locator("b").count(), 0);
+  await text("12 mm");
+  await dismiss("Dismiss");
+  await text("12 mm");
+  await button("Add a note").click();
+  await page.getByLabel("Note text").fill("Unsaved work");
+  assert.ok(focus("Compare v1").data.queued);
+  await card.waitFor();
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await action("Show").click();
+  assert.equal(await page.getByLabel("Note text").inputValue(), "Unsaved work");
+  assert.equal(await card.isVisible(), true);
+  page.once("dialog", (dialog) => dialog.accept());
+  await dismiss("Show");
+  await text("8 mm");
+  assert.equal(await page.getByLabel("Model revision").inputValue(), "1");
+  await button("Follow latest").waitFor();
+  const after = run("viewer.selection").data;
+  assert.equal(after.model, original.model);
+  assert.deepEqual(after.items.rows, original.items.rows);
+  assert.ok(after.verified && after.active);
+  assert.ok(run("mesh.primitive", "shape=sphere", "r_mm=6", "segments=24", "save_as=ball").ok);
+  const report = run("check.fdm", "model=ball@v1");
+  assert.ok(report.ok);
+  assert.ok(run("viewer.focus", "result=" + report.id, "finding=A", "text=Review this overhang").ok);
+  await card.getByText(report.id + " · Finding A", { exact: true }).waitFor();
+  await dismiss("Show");
+  await button("Finding A · FDM_OVERHANG").waitFor();
+  assert.deepEqual(run("viewer.selection").data.items.rows, original.items.rows);
+  await page.setViewportSize({ width: 320, height: 540 });
+  assert.ok(focus("A".repeat(900)).data.queued);
+  await card.waitFor();
+  for (const name of ["Show", "Dismiss"]) {
+    const box = await action(name).boundingBox();
+    assert.ok(box && box.x >= 0 && box.x + box.width <= 320 && box.y >= 0 && box.y + box.height <= 540);
+  }
+  await dismiss("Dismiss");
+  assert.deepEqual(errors, []);
+  assert.deepEqual(external, []);
+});

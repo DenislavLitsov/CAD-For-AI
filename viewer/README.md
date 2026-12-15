@@ -74,6 +74,17 @@ Chromium on other systems. Install the latter with `npx playwright install chrom
 It checks model updates, revision pinning, AI replies, section menus, compact layouts and a real STL
 import. The [desktop tests](desktop) require the desktop dependencies as well.
 
+The browser suite measures launch to the first service response, sample click to the visible
+hinge control and CLI return to updated dimensions plus two browser frames. It exercises a
+WebGL context reset at double pixel density with a note in progress. For local screenshots,
+set `CADFORAI_SCREENSHOTS` to an existing private folder. If sample startup fails, check that
+folder and the test's recent request durations, pending requests and browser errors. A software
+renderer or a busy host can produce very different timings from a dedicated GPU.
+
+With an installed slicer the suite also verifies downloaded G-code settings, rendered layers,
+the comparison of two profiles, the saved review and reloading the toolpath with the CLI.
+See the [slicer guide](../docs/domains/slicing.md) for portable application paths.
+
 The gearbox checks compare the visible pin at both limits of the hinge. Install the MCP extra in
 the CAD virtual environment for the live update test. A separate MCP client saves two new poses
 in a temporary project. The browser checks automatic updates, an explicitly pinned version and

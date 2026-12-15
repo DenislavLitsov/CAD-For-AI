@@ -1,0 +1,225 @@
+.review-layers {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+.layer-review {
+  width: min(940px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  border: 1px solid var(--border);
+  padding: 0;
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.layer-review::backdrop {
+  background: #10182966;
+  backdrop-filter: blur(4px);
+}
+.layer-heading,
+.layer-info,
+.layer-caption,
+.layer-slider,
+.layer-handoff {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.layer-heading {
+  position: sticky;
+  top: 0;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  padding: 10px 18px;
+  z-index: 1;
+}
+.layer-heading > svg {
+  width: 20px;
+  color: var(--accent-text);
+}
+.layer-heading h2 {
+  flex: 1;
+  font-size: 17px;
+}
+.layer-content {
+  padding: 14px 18px 18px;
+}
+.layer-info,
+.layer-caption {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.layer-info {
+  margin-bottom: 12px;
+}
+.layer-info span {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.layer-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 30%);
+  gap: 20px;
+}
+.layer-drawing {
+  position: relative;
+  background: #f8fafc;
+  color: #23395a;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.layer-drawing canvas {
+  display: block;
+  width: 100%;
+  height: clamp(210px, 42vh, 500px);
+}
+.layer-drawing > span {
+  position: absolute;
+  inset: 45% 0 auto;
+  text-align: center;
+}
+.layer-drawing > div {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  border-radius: 8px;
+  border: 1px solid #ced5df;
+  background: #ffffffeb;
+  font-size: 13px;
+}
+.layer-drawing button:hover {
+  background: #e6eeff;
+}
+.layer-caption {
+  margin: 10px 2px 2px;
+}
+.layer-slider input {
+  flex: 1;
+  min-width: 20px;
+}
+.layer-slider output {
+  width: 40px;
+  text-align: right;
+}
+.layer-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 10px 0;
+}
+.layer-legend button {
+  font-size: 12px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+}
+.layer-legend button[aria-pressed="false"] {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+.layer-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.layer-stats {
+  font-size: 13px;
+}
+.layer-stats h3 {
+  margin: 0 0 8px;
+}
+.layer-stats dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 7px;
+  margin: 0 0 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.layer-stats dt {
+  color: var(--text-2);
+}
+.layer-stats dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.layer-stats p,
+.layer-stats small {
+  margin: 8px 0;
+}
+.layer-stats select {
+  display: block;
+  max-width: 100%;
+  margin-top: 5px;
+  border: 1px solid var(--border);
+}
+.layer-handoff {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.layer-handoff p {
+  flex: 1;
+  min-width: 170px;
+}
+.layer-handoff details {
+  width: 100%;
+  cursor: pointer;
+}
+.layer-handoff summary {
+  color: var(--accent-text);
+}
+.compare-slices {
+  padding: 8px 0;
+  font-size: 13px;
+}
+.compare-slices summary {
+  color: var(--accent-text);
+  cursor: pointer;
+  font-weight: 600;
+}
+.compare-slices p {
+  margin: 8px 0;
+}
+.compare-slices select {
+  max-width: 100%;
+  border: 1px solid var(--border);
+}
+.compare-slices table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  margin-top: 6px;
+}
+.compare-slices th,
+.compare-slices td {
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.layer-handoff details p {
+  user-select: text;
+  margin-top: 5px;
+}
+@media (max-width: 720px) {
+  .layer-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .layer-content {
+    padding: 10px;
+  }
+  .layer-drawing canvas {
+    height: clamp(180px, 36vh, 340px);
+  }
+  .layer-heading {
+    padding: 6px 10px;
+  }
+}

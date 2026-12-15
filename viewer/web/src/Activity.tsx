@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Activity, X } from "lucide-react";
-import { api, type Snapshot, type WorkspaceEvent } from "./api/client";
+import { api, type Selection, type Snapshot, type WorkspaceEvent } from "./api/client";
+import { currentReads, receiptDetail, ReceiptQueue, type Receipt } from "./receipts";
 
 type Row = { id: string; label: string; when: number; detail: string; running?: boolean; issue?: boolean };
 type Update = { model: string; v: number; race: boolean };
@@ -22,11 +23,16 @@ const text = (value: unknown) => (typeof value === "string" ? value.slice(0, 128
 export function useActivity() {
   const [history, setHistory] = useState<Row[]>([]);
   const [update, setUpdate] = useState<Update>();
-  const [receipt, setReceipt] = useState<{ record: string; when: number }>();
+  const queue = useRef(new ReceiptQueue());
+  const [receipts, setReceipts] = useState<Receipt[]>([]);
+  const read = (snapshot: Snapshot | undefined, model: string, item?: Selection) =>
+    currentReads(receipts, snapshot, model, item);
   const event = (entry: WorkspaceEvent) => {
+    const confirmed = queue.current.accept(entry);
     const now = Date.now();
     const actor = text(entry.by?.client) || text(entry.by?.via) || "Local workspace";
     if (entry.ev === "reset") {
+      setReceipts([]);
       setHistory((rows) =>
         rows.map((row) => (row.running ? { ...row, running: false, detail: "Connection interrupted" } : row)),
       );
@@ -59,10 +65,15 @@ export function useActivity() {
         : op.replaceAll(".", " · ").replaceAll("_", " ")
       : op;
     const elapsed = typeof entry.ms === "number" ? " · " + entry.ms.toLocaleString() + " ms" : "";
-    const detail =
+    let detail =
       actor + (running ? " · Running" : issue ? " · Failed " + text(entry.error) : " · Completed") + elapsed;
-    if (!running && entry.ok === true && (op === "viewer.selection" || op === "viewer.notes"))
-      setReceipt({ record: actor + " checked " + (op === "viewer.notes" ? "notes" : "selection"), when: now });
+    if (confirmed.length) {
+      setReceipts((previous) => [...confirmed, ...previous].slice(0, 500));
+      detail =
+        confirmed.slice(0, 3).map(receiptDetail).join(" · ") +
+        (confirmed.length > 3 ? " · More receipts on the notes" : "") +
+        elapsed;
+    }
     setHistory((rows) =>
       [{ id, label, when: now, detail, running, issue }, ...rows.filter((row) => row.id !== id)].slice(0, 40),
     );
@@ -72,7 +83,7 @@ export function useActivity() {
     const timer = setTimeout(() => setUpdate(undefined), 10000);
     return () => clearTimeout(timer);
   }, [update]);
-  return { event, history, receipt, update, dismiss: () => setUpdate(undefined) };
+  return { event, history, read, update, dismiss: () => setUpdate(undefined) };
 }
 
 export function ActivityLog({ history, snapshot }: { history: Row[]; snapshot: Snapshot }) {

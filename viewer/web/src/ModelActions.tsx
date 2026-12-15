@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUpFromLine, Check, Download, Printer, RotateCcw, Trash2, X } from "lucide-react";
 import { api, prepareOutput, type OutputReport, type Pose, type Source } from "./api/client";
+import { SliceSettings, presetFor, type SliceProfile, type SliceProfiles } from "./SliceSettings";
+import { ToolpathReview } from "./ToolpathReview";
 import "./ModelActions.css";
 
 type Slicer = { id: "orca" | "prusa"; name: string; available: boolean };
@@ -13,6 +15,7 @@ export type OutputRequest = {
   selected?: string;
   pose: Pose;
   previewOnly: boolean;
+  writable?: boolean;
 };
 
 export type ChangeRequest = {
@@ -190,18 +193,31 @@ export function OutputDialog({ request, close }: { request: OutputRequest; close
   const [format, setFormat] = useState<"stl" | "3mf">("stl");
   const [choices, setChoices] = useState<Slicer[]>();
   const [slicer, setSlicer] = useState<Slicer["id"]>();
+  const [profiles, setProfiles] = useState<SliceProfiles>();
+  const [profile, setProfile] = useState<SliceProfile>();
   const [output, setOutput] = useState<{ blob: Blob; report: OutputReport }>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = useRef<AbortController | null>(null);
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (slicing && (busy || output || error) && body.current) {
+      body.current.scrollTop = body.current.scrollHeight;
+    }
+  }, [slicing, busy, output, error]);
   useEffect(() => {
     const ctrl = new AbortController();
     if (slicing)
-      void api<{ slicers: Slicer[] }>("slicers", undefined, ctrl.signal)
-        .then(({ slicers }) => {
+      void Promise.all([
+        api<{ slicers: Slicer[] }>("slicers", undefined, ctrl.signal),
+        api<SliceProfiles>("slice-profiles", undefined, ctrl.signal),
+      ])
+        .then(([{ slicers }, options]) => {
           if (ctrl.signal.aborted) return;
           setChoices(slicers);
           setSlicer(slicers.find((item) => item.available)?.id);
+          setProfiles(options);
+          setProfile(presetFor(options.printers[0], options.materials[0].id, "standard"));
         })
         .catch((e) => {
           if (!ctrl.signal.aborted) setError(e.message);
@@ -217,7 +233,7 @@ export function OutputDialog({ request, close }: { request: OutputRequest; close
     setOutput(undefined);
   }
   async function prepare() {
-    if (busy || (slicing && !slicer)) return;
+    if (busy || (slicing && (!slicer || !profile))) return;
     const ctrl = new AbortController();
     pending.current = ctrl;
     setBusy(true);
@@ -230,7 +246,7 @@ export function OutputDialog({ request, close }: { request: OutputRequest; close
         pose: request.pose,
       };
       const result = await prepareOutput(
-        slicing ? { ...source, slicer: slicer! } : { ...source, format },
+        slicing ? { ...source, slicer: slicer!, profile } : { ...source, format },
         ctrl.signal,
       );
       if (ctrl.signal.aborted) return;
@@ -247,7 +263,7 @@ export function OutputDialog({ request, close }: { request: OutputRequest; close
   const label = slicing ? "Slice model" : "Export model";
   return (
     <ActionDialog title={label} icon={slicing ? <Printer /> : <ArrowUpFromLine />} close={close}>
-      <div className="action-body">
+      <div className="action-body" ref={body}>
         <strong>
           {request.title}
           {"model" in request.source && " · v" + request.source.v}
@@ -314,11 +330,17 @@ export function OutputDialog({ request, close }: { request: OutputRequest; close
                 an STL to open manually.
               </p>
             )}
-            <div className="output-profile">
-              <b>Generic PLA preview</b>
-              <p>0.4 mm nozzle · 0.2 mm layers · 15% infill</p>
-              <p>220 × 220 × 250 mm build volume</p>
-            </div>
+            {profiles && profile && (
+              <SliceSettings
+                profiles={profiles}
+                value={profile}
+                busy={busy}
+                onChange={(next) => {
+                  setProfile(next);
+                  reset();
+                }}
+              />
+            )}
             <p>
               Runs locally with a generic profile. Verify your machine, material and toolpath in your slicer before
               printing. Nothing is sent to a printer.
@@ -365,6 +387,11 @@ export function OutputDialog({ request, close }: { request: OutputRequest; close
               {slicing ? "Slice complete" : "Download requested"}
             </b>
             <p>{name}</p>
+            {slicing && (
+              <p>
+                {engine} {report.version}
+              </p>
+            )}
             <p>
               {[
                 report.layers != null && report.layers + " layers",
@@ -375,13 +402,27 @@ export function OutputDialog({ request, close }: { request: OutputRequest; close
                 .filter(Boolean)
                 .join(" · ")}
             </p>
+            {slicing && report.config_hash && (
+              <p>
+                Settings ID <code title={report.config_hash}>{report.config_hash.slice(0, 12)}</code>
+              </p>
+            )}
             {report.warnings.map((w) => (
               <p className="warning" key={w}>
-                {w}
+                {w === "W_SLICE_SETTINGS_IGNORED"
+                  ? "The slicer changed or ignored settings. Review the G-code configuration before relying on this preview."
+                  : w === "W_SLICER_UNTESTED"
+                    ? "This slicer version is outside the tested range. Verify the toolpath in the slicer."
+                    : w === "W_VIEW_PREVIEW_UNAVAILABLE"
+                      ? "The layer view is unavailable. You can still save the generated G-code."
+                      : w === "W_UNITS_ASSUMED"
+                        ? "The source file has no units. Confirm the model dimensions in millimeters."
+                        : w}
               </p>
             ))}
           </div>
         )}
+        {slicing && output && report && <ToolpathReview request={request} part={part} report={report} />}
         {error && (
           <p role="alert" className="warning">
             {error}
@@ -396,7 +437,11 @@ export function OutputDialog({ request, close }: { request: OutputRequest; close
             {slicing ? "Save G-code" : "Download again"}
           </button>
         ) : (
-          <button className="primary" disabled={busy || (slicing && !slicer)} onClick={() => void prepare()}>
+          <button
+            className="primary"
+            disabled={busy || (slicing && (!slicer || !profile))}
+            onClick={() => void prepare()}
+          >
             {slicing ? <Printer /> : <Download />}
             {slicing ? (engine ? "Slice with " + engine : "Slice") : "Download " + format.toUpperCase()}
           </button>

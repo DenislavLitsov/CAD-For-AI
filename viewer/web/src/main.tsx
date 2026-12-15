@@ -65,6 +65,8 @@ import { Joints, range } from "./Joints";
 import { ReferenceLayers, useReferences } from "./References";
 import type { PickFilter } from "./viewport/features";
 import { ExportImage } from "./ExportImage";
+import { FocusCallout, type FocusItem } from "./FocusCallout";
+import { KeyboardHelp } from "./KeyboardHelp";
 import { ChangeDialog, OutputDialog, RemoveButton, type ChangeRequest, type OutputRequest } from "./ModelActions";
 import "../../prototype/css/tokens.css";
 import "./style.css";
@@ -160,17 +162,28 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
   const [copied, setCopied] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [moveAI, setMoveAI] = useState(false);
-  const [editNote, setEditNote] = useState<string>();
+  const [editNote, setEditNote] = useState<{ original: Note; revision: number }>();
+  const [draftAt, setDraftAt] = useState<{
+    model: string;
+    v: number;
+    hash: string;
+    pose: Pose;
+    pick: Selection;
+    camera?: ReturnType<Stage["cameraState"]>;
+  }>();
+  const [savingNote, setSavingNote] = useState(false);
   const [editText, setEditText] = useState("");
-  const [confirm, setConfirm] = useState<string>();
+  const [confirm, setConfirm] = useState<Note>();
   const editing = useRef<{ model: string; v: number } | null>(null);
   const pendingNote = useRef<Note | null>(null);
+  const pendingFocus = useRef<FocusItem | null>(null);
   const inspector = useRef<HTMLElement>(null);
   const stage = useRef<Stage | null>(null),
     canvas = useRef<HTMLCanvasElement>(null),
     cube = useRef<HTMLDivElement>(null),
     file = useRef<HTMLInputElement>(null);
-  const last = useRef<{ model: string; v: number } | undefined>(undefined);
+  const last = useRef<{ model: string; v: number; index: Index } | undefined>(undefined);
+  const [failedUpdate, setFailedUpdate] = useState<{ requested: Target; v: number }>();
   const [previousDisplay, setPreviousDisplay] = useState<number>();
   const [refining, setRefining] = useState(false);
   const [selectionReminder, setSelectionReminder] = useState("");
@@ -190,18 +203,45 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
   const inspected = source && "file" in source ? { ...source, expected: index?.hash } : source;
   const modelRef = current?.name + "@v" + v;
   const reference = useReferences(stage, modelRef);
-  const linked = !!(snapshot?.folder.writable && current && index && source && "model" in source);
   const activeVersion = current?.versions.find((row) => row.v === v);
+  const linked = !!(
+    snapshot?.folder.writable &&
+    current &&
+    index &&
+    last.current?.model === current.name &&
+    last.current.v === v &&
+    activeVersion?.hash === index.hash &&
+    !busy
+  );
   const joints = useMemo(() => (index ? records<Joint>(index.joints) : []), [index]);
   const span = index ? Math.hypot(...index.bbox_mm.slice(0, 3).map((lo, i) => index.bbox_mm[i + 3] - lo)) : 1;
   const parts = useMemo(() => (index ? records<{ name: string; hue: number }>(index.parts) : []), [index]);
   const notes = snapshot?.notes.notes || [];
-  const dirty = Boolean(draft.trim() || (editNote && editText !== notes.find((n) => n.id === editNote)?.text));
-  editing.current = dirty && current && v ? { model: current.name, v } : null;
+  const editingNow = editNote && notes.find((n) => n.id === editNote.original.id);
+  const editConflict =
+    !!editNote &&
+    (!editingNow ||
+      !editingNow.verified ||
+      (editNote.revision !== snapshot?.notes.rev &&
+        JSON.stringify(editingNow) !== JSON.stringify(editNote.original)));
+  const dirty = Boolean(draft.trim() || (editNote && editText !== editNote.original.text));
+  const draftAvailable =
+    draftAt &&
+    snapshot?.folder.writable &&
+    snapshot.models.some(
+      (m) => m.name === draftAt.model && m.versions.some((r) => r.v === draftAt.v && r.hash === draftAt.hash),
+    );
+  const archiveName = draftAt?.model ?? editNote?.original.model;
+  const archivedDraft = snapshot?.trash?.find((row) => row.name === archiveName);
+  editing.current = draftAt
+    ? { model: draftAt.model, v: draftAt.v }
+    : dirty && current && v
+      ? { model: current.name, v }
+      : null;
   const beforeLeave = () => {
-    if (!dirty) return true;
-    if (!window.confirm("Discard your unsaved note and continue?")) return false;
+    if (savingNote || (dirty && !window.confirm("Discard your unsaved note and continue?"))) return false;
     setDraft("");
+    setDraftAt(undefined);
     setEditNote(undefined);
     setEditText("");
     return true;
@@ -237,6 +277,8 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
   };
   function choose(next: Target) {
     if (!beforeLeave()) return;
+    pendingFocus.current = null;
+    setFailedUpdate(undefined);
     activity.dismiss();
     if ("file" in next && target && "file" in target && next.file === target.file) setReload((n) => n + 1);
     setError("");
@@ -395,7 +437,15 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
       stage.current?.pins([]);
       if (target) {
         setBusy("");
-        setError("This revision is unavailable. Select another model.");
+        setError(
+          dirty
+            ? "This revision is unavailable. Your draft is in Notes."
+            : "This revision is unavailable. Select another model.",
+        );
+        if (dirty) {
+          setRight(true);
+          setTab("Notes");
+        }
       }
       return;
     }
@@ -403,13 +453,17 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
     const view = stage.current,
       name = title(target) ?? "";
     const previous = current && last.current?.model === current.name ? last.current : undefined;
+    // A failed live replacement pins the exact geometry still on the GPU. Do
+    // not fetch the old revision again or attach the new identity to it.
+    if (previous && failedUpdate && previous.v === v && previous.index.hash === activeVersion?.hash) return;
+    setFailedUpdate(undefined);
     const previousPose = previous ? pose : {};
     setPreviousDisplay(previous?.v);
     setBusy(previous ? `Showing v${previous.v} while preparing v${v}` : "Preparing " + name);
-    setDimensions(undefined);
+    if (!previous) setDimensions(undefined);
     setError(snapshot?.problem ?? "");
     setPlay(undefined);
-    setPose({});
+    if (!previous) setPose({});
     if (!previous) {
       setFilter("face");
       setHidden(new Set());
@@ -421,15 +475,19 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
         ? `Your pick belongs to v${previous.v}. Select it again to share a location on v${v}.`
         : "",
     );
-    setSelection(undefined);
+    if (!previous) setSelection(undefined);
     setMeasuredFaces([]);
     setPoints([]);
     setHover("");
-    setDraft("");
+    if (!editing.current) {
+      setDraft("");
+      setDraftAt(undefined);
+    }
     setTool("select");
     view.mark([]);
     view.hover();
-    view.select();
+    if (!previous) view.select();
+    let replaced = false;
     const ready = async () => {
       while (pointers.current.size && !ctrl.signal.aborted)
         await new Promise<void>((resume) => requestAnimationFrame(() => resume()));
@@ -453,10 +511,15 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
           if (ctrl.signal.aborted) return;
           if (data.index.hash !== hash) throw Error("The model changed during preview. Reload it to continue.");
         }
-        await view.load(data.index, data.glb, !!previous || preview, ready);
+        await view.load(data.index, data.glb, !!previous || preview, async () => {
+          if (!(await ready())) return false;
+          replaced = true;
+          return true;
+        });
         if (!ctrl.signal.aborted) {
           setRefining(false);
-          last.current = current && v ? { model: current.name, v } : undefined;
+          last.current = current && v ? { model: current.name, v, index: data.index } : undefined;
+          setSelection(undefined);
           setPreviousDisplay(undefined);
           if (previous) {
             const names = new Set(records<{ name: string }>(data.index.parts).map((part) => part.name));
@@ -483,20 +546,39 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
             )
           )
             setPose(previousPose);
+          else setPose({});
           setIndex(data.index);
           setBusy("");
           const note = pendingNote.current;
           if (note && note.model === current?.name && note.v === v) displayNote(note);
           pendingNote.current = null;
+          const callout = pendingFocus.current;
+          pendingFocus.current = null;
+          if (callout && callout.model === current?.name && callout.v === v && callout.hash === data.index.hash)
+            displayFocus(callout);
         }
       })
       .catch((e) => {
         if (!ctrl.signal.aborted) {
-          setIndex(undefined);
-          // A failed refresh must never let a pick on the old geometry be signed for the new version.
           setRefining(false);
           setPreviousDisplay(undefined);
-          setError(previous ? `Could not display v${v}. ${human(e)}` : human(e));
+          if (
+            !replaced &&
+            previous &&
+            target &&
+            v &&
+            current?.versions.some((r) => r.v === previous.v && r.hash === previous.index.hash)
+          ) {
+            setTarget({ model: previous.model, v: previous.v });
+            setIndex(previous.index);
+            setFailedUpdate({ requested: target, v });
+            setSelectionReminder("");
+            setError(`Could not display v${v}. Still showing v${previous.v}. ${human(e)}`);
+          } else {
+            last.current = undefined;
+            setIndex(undefined);
+            setError(human(e));
+          }
           setBusy("");
         }
       });
@@ -707,27 +789,40 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
     }
   }
   async function changeNote(action: string, note?: Note) {
+    if (savingNote || !snapshot?.folder.writable) return;
+    if (action === "edit" && (editConflict || !editNote || note?.id !== editNote.original.id)) return;
+    if (action === "add" && (!draftAt || !draftAvailable)) return;
+    setSavingNote(true);
     try {
       const fields = note
         ? { id: note.id, text: action === "edit" ? editText.trim() : undefined }
         : {
-            ...identity(),
-            ref: selection?.ref || null,
-            at_mm: selection?.at_mm,
-            normal: selection?.normal,
+            model: draftAt!.model,
+            v: draftAt!.v,
+            hash: draftAt!.hash,
+            pose: draftAt!.pose,
+            camera: draftAt!.camera,
+            ref: draftAt!.pick.ref || null,
+            at_mm: draftAt!.pick.at_mm,
+            normal: draftAt!.pick.normal,
             text: draft.trim(),
           };
-      await api("notes", { action, base_rev: snapshot?.notes.rev, ...fields });
+      // Only rebase unrelated changes when the edited record still matches
+      // the original. The worker checks this snapshot's revision atomically.
+      await api("notes", { action, base_rev: snapshot.notes.rev, ...fields });
       if (!note) {
         setDraft("");
+        setDraftAt(undefined);
         setTool("select");
       }
       setConfirm(undefined);
-      setEditNote(undefined);
+      if (action === "edit") setEditNote(undefined);
       await refresh();
     } catch (e) {
       setError(human(e));
       await refresh().catch(() => {});
+    } finally {
+      setSavingNote(false);
     }
   }
   function showNote(note: Note) {
@@ -760,7 +855,55 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
       validPoint(note.at_mm) ? stage.current?.flyTo(note.at_mm, note.ref) : stage.current?.view("fit"),
     );
   }
-  async function loadReport(id: string) {
+  function showFocus(item: FocusItem) {
+    const saved = snapshot?.models.find((m) => m.name === item.model)?.versions.find((r) => r.v === item.v);
+    if (!saved || saved.hash !== item.hash || item.expires * 1000 <= Date.now())
+      throw Error("The referenced revision is unavailable. Ask your AI to check the model again.");
+    if (!beforeLeave()) return false;
+    pendingNote.current = null;
+    setPlay(undefined);
+    if (item.model === current?.name && item.v === v && index?.hash === item.hash && !busy) {
+      setTarget({ model: item.model, v: item.v });
+      displayFocus(item);
+    } else {
+      pendingFocus.current = item;
+      setTarget({ model: item.model, v: item.v });
+      if (!index && !busy) setReload((n) => n + 1);
+    }
+    return true;
+  }
+  function displayFocus(item: FocusItem) {
+    if (item.expires * 1000 <= Date.now()) return;
+    setRight(true);
+    if (innerWidth <= 1100) setLeft(false);
+    setTab(item.result ? "Checks" : "Details");
+    setTool("select");
+    setSelection(undefined);
+    setMeasuredFaces([]);
+    setPoints([]);
+    setPickedFinding(undefined);
+    setPose(item.pose);
+    setHidden(new Set());
+    setExplode(0);
+    // Agent callouts are transient hints. Never publish them as human picks.
+    if (item.result) void loadReport(item.result, true);
+    requestAnimationFrame(() => {
+      const view = stage.current;
+      if (
+        !view ||
+        last.current?.model !== item.model ||
+        last.current.v !== item.v ||
+        last.current.index.hash !== item.hash
+      )
+        return;
+      view.select(item.ref);
+      view.mark(validPoint(item.at_mm) ? [item.at_mm] : [], item.ref ? [item.ref] : []);
+      if (item.ref && view.focusFace(item.ref)) return;
+      if (validPoint(item.at_mm)) view.flyTo(item.at_mm, item.ref);
+      else view.view("fit");
+    });
+  }
+  async function loadReport(id: string, fromCallout = false) {
     overlayRequest.current?.abort();
     const ctrl = new AbortController();
     overlayRequest.current = ctrl;
@@ -771,7 +914,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
         throw Error("This report belongs to a different revision.");
       if (!Array.isArray(report.findings) || !Array.isArray(report.checks))
         throw Error("This report is incomplete.");
-      if (pickedFinding) {
+      if (pickedFinding && !fromCallout) {
         publish();
         setPickedFinding(undefined);
       }
@@ -911,6 +1054,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
     const picked = selection?.kind === "part" ? selection.ref?.split("/")[0] : undefined;
     setOutputRequest({
       action,
+      writable: !!snapshot?.folder.writable && "model" in source,
       source,
       expected: index.hash,
       title: title(target)!,
@@ -921,7 +1065,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
     });
   }
   function changeModel(request: ChangeRequest) {
-    if (!beforeLeave()) return;
+    if (!(request.action === "untrash" && request.name === archiveName) && !beforeLeave()) return;
     setPlay(undefined);
     setChangeRequest(request);
   }
@@ -930,6 +1074,13 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
     activity.dismiss();
     void refresh()
       .then(() => {
+        if (request.action === "untrash" && request.name === archiveName) {
+          setError("");
+          setRight(true);
+          setTab("Notes");
+          if (draftAt) setTarget({ model: draftAt.model, v: draftAt.v });
+          return;
+        }
         if (request.action !== "trash") {
           setTarget({ model: request.name });
           setTab("Details");
@@ -953,8 +1104,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
     snapshot?.models.some((m) => m.name === update.model && m.versions.at(-1)?.v === update.v) &&
     (current?.name !== update.model || v !== update.v || update.race);
   const client = snapshot?.ai.sessions.find((s) => s.here)?.name;
-  const read =
-    activity.receipt && activity.receipt.record + " · " + new Date(activity.receipt.when).toLocaleTimeString();
+  const read = activity.read(snapshot, modelRef, selection);
   if (graphicsUnavailable) {
     return (
       <section role="alert" className="graphics-unavailable">
@@ -1242,10 +1392,17 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
               </>
             ) : null}
             <div className="grow" />
-            {snapshot?.folder.writable && (
+            {snapshot && !snapshot.home && (
               <>
                 <h3>AI workspace</h3>
                 <ConnectClient />
+                {!snapshot.folder.writable && (
+                  <p>Settings preview only. Open a writable project to connect an AI.</p>
+                )}
+              </>
+            )}
+            {snapshot?.folder.writable && (
+              <>
                 {snapshot.ai.sessions.map((s, i) => (
                   <p key={i}>
                     {s.name} ·{" "}
@@ -1502,6 +1659,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
               <Button icon={<X />} name="Dismiss update" click={activity.dismiss} />
             </div>
           )}
+          <FocusCallout item={snapshot?.focus} writable={!!snapshot?.folder.writable} show={showFocus} />
           {error && (
             <div className="alert float" role="alert">
               <CircleAlert />
@@ -1511,6 +1669,9 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
               )}
               {!disconnected && target && !busy && !index && (
                 <button onClick={() => setReload((old) => old + 1)}>Retry</button>
+              )}
+              {failedUpdate && !busy && index && (
+                <button onClick={() => choose(failedUpdate.requested)}>Retry update</button>
               )}
               <Button name="Dismiss error" icon={<X />} click={() => setError("")} />
             </div>
@@ -1754,7 +1915,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
                     item={selection}
                     copy={copy}
                     client={client}
-                    read={read}
+                    read={read.selection}
                   />
                 )}
                 {stage.current && <ExportImage stage={stage.current} key={"export:" + sourceKey} />}
@@ -1770,28 +1931,145 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
                   <input type="checkbox" checked={showPins} onChange={(e) => setShowPins(e.target.checked)} />
                   Show pins on the model
                 </label>
-                {notes.length > 0 && <AskAI notes copy={copy} client={client} read={read} />}
-                {selection && linked ? (
+                {notes.length > 0 && <AskAI notes copy={copy} client={client} read={read.notes} />}
+                {archivedDraft && (
+                  <div className="draft-warning">
+                    <p role="status">{archivedDraft.name} is in Trash. Your draft is still here.</p>
+                    <button
+                      onClick={() =>
+                        changeModel({
+                          action: "untrash",
+                          name: archivedDraft.name,
+                          v: archivedDraft.v,
+                          expected: archivedDraft.hash,
+                        })
+                      }
+                    >
+                      Restore to continue
+                    </button>
+                  </div>
+                )}
+                {editNote && (
+                  <article className="note-editor">
+                    <strong>
+                      Editing #{editNote.original.no} · {editNote.original.model}@v{editNote.original.v}
+                    </strong>
+                    {editConflict && (
+                      <div className="draft-warning">
+                        <p role="alert">
+                          {!editingNow
+                            ? "The original note is unavailable. You can still copy your draft."
+                            : "This note changed elsewhere. Review the saved version before updating it."}
+                        </p>
+                        {editingNow && (
+                          <>
+                            <strong>Saved text</strong>
+                            <p>{editingNow.text}</p>
+                            {editingNow.reply && <p className="reply">{editingNow.reply}</p>}
+                            {editingNow.verified && (
+                              <button
+                                onClick={() =>
+                                  setEditNote({ original: editingNow, revision: snapshot!.notes.rev })
+                                }
+                              >
+                                Keep my draft and review
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    )}
+                    <textarea
+                      aria-label="Edit note"
+                      maxLength={2000}
+                      value={editText}
+                      disabled={savingNote}
+                      onChange={(e) => setEditText(e.target.value)}
+                    />
+                    {editingNow?.reply && <p>Saving your edit reopens the note and clears the previous reply.</p>}
+                    <button
+                      className="primary"
+                      disabled={savingNote || editConflict || !editText.trim() || !snapshot?.folder.writable}
+                      onClick={() => changeNote("edit", editingNow)}
+                    >
+                      Save changes
+                    </button>
+                    <button onClick={() => copy(editText)}>Copy draft</button>
+                    <button
+                      disabled={savingNote}
+                      onClick={() => {
+                        setEditNote(undefined);
+                        setEditText("");
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </article>
+                )}
+                {!editNote && (draftAt || (selection && linked)) ? (
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
                       void changeNote("add");
                     }}
                   >
-                    <code>{selectedRef}</code>
+                    <code>
+                      {draftAt
+                        ? draftAt.model + "@v" + draftAt.v + (draftAt.pick.ref ? "::" + draftAt.pick.ref : "")
+                        : selectedRef}
+                    </code>
                     <textarea
                       maxLength={2000}
                       aria-label="Note text"
                       value={draft}
                       placeholder="What should change on this face?"
-                      onChange={(e) => setDraft(e.target.value)}
+                      disabled={savingNote}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        if (!value && linked) setDraftAt(undefined);
+                        else if (!draftAt && current && v && index && selection)
+                          setDraftAt({
+                            model: current.name,
+                            v,
+                            hash: index.hash,
+                            pose,
+                            pick: selection,
+                            camera: stage.current?.cameraState(),
+                          });
+                        setDraft(value);
+                      }}
                     />
-                    <button type="submit" className="primary" disabled={!draft.trim()}>
+                    <button
+                      type="submit"
+                      className="primary"
+                      disabled={savingNote || !draftAvailable || !draft.trim()}
+                    >
                       Save note
                     </button>
+                    {draftAt && (
+                      <>
+                        <button type="button" onClick={() => copy(draft)}>
+                          Copy draft
+                        </button>
+                        <button
+                          type="button"
+                          disabled={savingNote}
+                          onClick={() => {
+                            setDraftAt(undefined);
+                            setDraft("");
+                          }}
+                        >
+                          Discard draft
+                        </button>
+                      </>
+                    )}
                   </form>
                 ) : (
-                  <p>{linked ? "Select a face to pin a note." : "Open a saved workspace model to pin a note."}</p>
+                  !editNote && (
+                    <p>
+                      {linked ? "Select a face to pin a note." : "Open a saved workspace model to pin a note."}
+                    </p>
+                  )
                 )}
                 {notes
                   .slice()
@@ -1801,32 +2079,27 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
                       <button disabled={!n.verified} className="note-link" onClick={() => showNote(n)}>
                         #{n.no} · {n.model}@v{n.v} · {n.status}
                       </button>
-                      {editNote === n.id ? (
-                        <>
-                          <textarea
-                            aria-label="Edit note"
-                            maxLength={2000}
-                            value={editText}
-                            onChange={(e) => setEditText(e.target.value)}
-                          />
-                          <button disabled={!editText.trim()} onClick={() => changeNote("edit", n)}>
-                            Save changes
-                          </button>
-                          <button onClick={() => setEditNote(undefined)}>Cancel</button>
-                        </>
-                      ) : (
-                        <p>{n.text}</p>
+                      <p>{n.text}</p>
+                      {read.noteLabels.has(n.id) && (
+                        <small className="read-receipt">{read.noteLabels.get(n.id)}</small>
                       )}
                       {n.reply && <p className="reply">{n.reply}</p>}
                       {n.verified ? (
                         <>
-                          <button onClick={() => changeNote(n.status === "done" ? "reopen" : "done", n)}>
+                          <button
+                            disabled={savingNote || !!editNote || !snapshot?.folder.writable}
+                            onClick={() => changeNote(n.status === "done" ? "reopen" : "done", n)}
+                          >
                             {n.status === "done" ? "Reopen" : "Mark done"}
                           </button>
                           <button
+                            disabled={savingNote || !!editNote || !snapshot?.folder.writable}
                             onClick={() => {
+                              if (!beforeLeave()) return;
+                              setConfirm(undefined);
                               setEditText(n.text);
-                              setEditNote(n.id);
+                              setEditNote({ original: n, revision: snapshot!.notes.rev });
+                              inspector.current?.scrollTo(0, 0);
                             }}
                           >
                             Edit
@@ -1837,7 +2110,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
                           Unverified note from this folder. Read it before adopting it as your own.
                         </p>
                       )}
-                      {confirm === n.id ? (
+                      {confirm?.id === n.id && JSON.stringify(confirm) === JSON.stringify(n) ? (
                         <>
                           <button onClick={() => changeNote(n.verified ? "delete" : "adopt", n)}>
                             {n.verified ? "Confirm deletion" : "Confirm adoption"}
@@ -1845,7 +2118,12 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
                           <button onClick={() => setConfirm(undefined)}>Cancel</button>
                         </>
                       ) : (
-                        <button onClick={() => setConfirm(n.id)}>{n.verified ? "Delete" : "Adopt note"}</button>
+                        <button
+                          disabled={savingNote || !!editNote || !snapshot?.folder.writable}
+                          onClick={() => setConfirm(n)}
+                        >
+                          {n.verified ? "Delete" : "Adopt note"}
+                        </button>
                       )}
                     </article>
                   ))}
@@ -1911,6 +2189,24 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
                         {findingLetter(i)} · {f.code} {f.hint}
                       </button>
                     ))}
+                    {pickedFinding && current && (
+                      <button
+                        className="subtle"
+                        onClick={() =>
+                          copy(
+                            "Review finding " +
+                              overlay.result +
+                              "/" +
+                              pickedFinding +
+                              " on " +
+                              modelRef +
+                              " in the CAD_For_AI viewer. Check viewer.selection, the report and pose before suggesting a change.",
+                          )
+                        }
+                      >
+                        <Copy /> Copy finding for AI
+                      </button>
+                    )}
                   </article>
                 )}
               </>
@@ -1923,6 +2219,14 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
         <span className="grow" />
         {snapshot && !snapshot.home && <ActivityLog snapshot={snapshot} history={activity.history} />}
         <span>{linked ? "Shared workspace" : "Read-only preview"}</span>
+        <KeyboardHelp
+          enabled={prefs.shortcuts}
+          available={visible}
+          view={(dir) => {
+            stage.current?.view(dir);
+            canvas.current?.focus({ preventScroll: true });
+          }}
+        />
         <span>mm</span>
       </footer>
       {dragging && <div className="drop">Drop to inspect locally</div>}

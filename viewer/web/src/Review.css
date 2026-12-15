@@ -17,6 +17,15 @@
   font-weight: 600;
   padding: 8px 0;
 }
+.read-receipt {
+  display: block;
+  margin: 4px 0;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
 .reference-layers {
   margin: 4px 6px;
   font-size: 13px;

@@ -1,0 +1,57 @@
+.stage .focus-callout {
+  position: absolute;
+  bottom: 76px;
+  left: 12px;
+  z-index: 6;
+  width: min(335px, calc(100% - 24px));
+  max-height: calc(100% - 90px);
+  padding: 10px 12px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  font-size: 13px;
+}
+.stage:has(.cut, .reading) .focus-callout {
+  bottom: min(45%, 166px);
+  max-height: calc(55% - 10px);
+}
+.focus-callout [role="status"] {
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  max-height: min(180px, 30vh);
+}
+.focus-callout [role="status"]:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.focus-callout strong {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--accent-text);
+}
+.focus-callout strong svg {
+  width: 16px;
+  height: 16px;
+}
+.focus-callout p {
+  margin: 3px 0;
+  color: var(--text-2);
+}
+.focus-callout .focus-message {
+  margin-top: 6px;
+  color: var(--text);
+  white-space: pre-wrap;
+}
+.focus-callout .warning {
+  color: var(--fail-text);
+}
+.focus-actions {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
+.focus-actions .primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}

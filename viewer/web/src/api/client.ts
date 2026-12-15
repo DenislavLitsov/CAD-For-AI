@@ -22,6 +22,7 @@ export type Selection = {
 };
 export type Note = {
   id: string;
+  hash: string;
   no: number;
   model: string;
   v: number;
@@ -63,6 +64,7 @@ export type WorkspaceEvent = {
   ms?: number;
 };
 export type Snapshot = {
+  focus?: import("../FocusCallout").FocusItem | null;
   problem?: string | null;
   home: boolean;
   engine: { version: string; protocol: number };
@@ -84,7 +86,15 @@ export type Snapshot = {
   trash?: Trashed[];
   files: { path: string; bytes: number; generation: string }[];
   results: Job[];
-  selection: { rev: number; active: boolean; items: Selection[] };
+  selection: {
+    rev: number;
+    active: boolean;
+    items: Selection[];
+    verified?: boolean;
+    model?: string;
+    hash?: string;
+    v?: number;
+  };
   notes: { rev: number; notes: Note[] };
 };
 export type Table = { cols: string[]; rows: unknown[][] };
@@ -232,6 +242,10 @@ export async function upload(file: File): Promise<{ file: string; name: string }
 }
 
 export type OutputReport = {
+  slicer?: "orca" | "prusa";
+  review?: string;
+  profile?: Record<string, string | number | boolean>;
+  config_hash?: string;
   warnings: string[];
   tris?: number;
   layers?: number;
@@ -241,8 +255,14 @@ export type OutputReport = {
 };
 
 export type PrintOptions = Source & { expected: string; pose: Pose; part?: string } & (
-    { format: "stl" | "3mf" } | { slicer: "orca" | "prusa" }
+    { format: "stl" | "3mf" } | { slicer: "orca" | "prusa"; profile?: Record<string, string | number | boolean> }
   );
+
+export async function fetchLayer(id: string, index: number, signal: AbortSignal) {
+  if (!/^[a-f0-9]{32}$/.test(id) || !Number.isSafeInteger(index) || index < 0) throw Error("Invalid layer.");
+  const response = await call(prefix + "slice-review/" + id + "/" + index, { signal });
+  return new Float32Array(await response.arrayBuffer());
+}
 
 export async function prepareOutput(options: PrintOptions, signal: AbortSignal) {
   const slicing = "slicer" in options;
@@ -314,7 +334,8 @@ export async function watch(
             const event = JSON.parse(json[1]);
             if (event && typeof event.ev === "string") onEvent(event);
           }
-          if (/^event: (model|gc|trash|result|selection|notes|reset|files|sessions)$/m.test(msg)) changed = true;
+          if (/^event: (model|gc|trash|result|selection|notes|reset|files|sessions|focus)$/m.test(msg))
+            changed = true;
         }
         if (changed) await refresh();
       }

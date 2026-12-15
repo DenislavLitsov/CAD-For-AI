@@ -71,7 +71,14 @@ export function AskAI({
   }
   return (
     <details className="review-block">
-      <summary>Ask your AI</summary>
+      <summary>
+        Ask your AI
+        {read && (
+          <small className="read-receipt" role="status">
+            {read}
+          </small>
+        )}
+      </summary>
       <p>Choose a prompt to copy, then paste it into {client || "your AI client"}.</p>
       {(notes
         ? ["Review my open notes", "Address my open notes and reply with the checks you ran"]
@@ -100,7 +107,6 @@ export function AskAI({
           Copy prompt
         </button>
       </form>
-      {read && <p>{read}</p>}
     </details>
   );
 }

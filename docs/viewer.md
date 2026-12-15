@@ -84,6 +84,10 @@ Preferences persist for this local user across projects. The desktop launcher op
 in their own windows through its native File menu. A standalone `cadforai view part.stl` window
 stays isolated. Neither exposes the browser's recent-project list.
 
+Choose **Shortcuts** or press **?** for the keyboard guide. **Model orientation** offers all
+six faces, twelve edges and eight corners. Select a direction and choose **Fit view**. With
+the cube focused, use the arrow keys to reach an edge or corner and press Enter to fit the model.
+
 ### What a switch means to an AI
 
 One browser service has one active project. After a successful switch, the switching tab reloads
@@ -176,19 +180,56 @@ first. A standalone file can be exported or sliced without adding it to a projec
 4. Choose **Slice** to run an installed OrcaSlicer or PrusaSlicer locally. Select one component
    if the parts should be printed separately. Slicing an assembly keeps the parts in their
    relative positions. It does not spread them across the bed. The dialog lists applications
-   detected in standard installation locations. If yours is missing, export STL and open it
-   in the slicer manually.
-5. Review the generic PLA preview settings. The bundled profile uses a 0.4 mm nozzle, 0.2 mm
-   layers, 15% infill and a 220 × 220 × 250 mm build volume. Click **Slice with OrcaSlicer** or
+   detected in standard installation locations. To use a portable installation, follow the
+   [local slicer setup guide](domains/slicing.md) before launching the viewer.
+5. Review the preview settings. The default uses PLA, a 0.4 mm nozzle, 0.2 mm layers, 15% infill
+   and a 220 × 220 × 250 mm build volume. Choose a bundled printer, material and process.
+   Review the layer height, infill, walls, shells, support and brim. Changing a setting clears the
+   previous output. Click **Slice with OrcaSlicer** or
    **Slice with PrusaSlicer**. Check any warnings and available estimates for layers, time
    and filament. Choose **Save G-code** to download the local preview. The app does not contact
    a printer. Verify the toolpath and machine-specific settings in your slicer before printing.
 
 The browser uses its download settings. The desktop app asks for a destination in the system
-Save dialog. Cancelling leaves the model unchanged. To use different profiles or get a
-per-layer analysis, follow the [MCP printing workflow](agent-guide.md#export-stl-slice-and-check-g-code-over-mcp).
-That workflow saves the toolpath in the agent's workspace. A viewer download stays local to the
-person unless they put it in a shared project.
+Save dialog. Cancelling leaves the model unchanged. For custom profiles and repeatable comparisons,
+follow the [MCP printing workflow](agent-guide.md#export-stl-slice-and-check-g-code-over-mcp).
+
+### Inspect the actual toolpath
+
+After slicing, choose **Inspect layers**. Move through the stack with the layer slider or arrow
+buttons. **Moves** replays part of the current layer. Toggle the legend to isolate walls, infill,
+surfaces, bridges, support, travel and retractions. The drawing shows XY in the plate frame. The
+layer number is the position in the preview. Use **G-code layer index** and Z in millimeters
+to coordinate with the engine. A layer with only travel moves has no extrusion to display.
+
+Read **Fill check** alongside the selected layer. A 40-layer print may have just seven layers
+that can be compared to solid CAD volume. Sparse infill and bridges may be excluded. First layers,
+shells and narrow regions have special handling. **Layers below 95%** appears for compared
+layers below that ratio. Check the given reason and any missing layers before drawing conclusions.
+An unavailable measurement is not a pass. Review the slicer, material and actual machine separately.
+
+Slice the same version, component and pose again with other settings, then open **Inspect layers**
+and **Compare slices**. Choose another preview to compare layer count, estimated time, filament,
+warnings, fill coverage and changed profile settings. A missing estimate is labeled **Unknown**.
+Use **Settings ID** to match results to the configuration in each saved report.
+
+The viewer retains up to four previews per open project session, subject to a combined 1 GiB limit.
+The interactive view supports up to six million moves and 20,000 layers. If the preview cannot be
+prepared, the verified G-code download remains available. Re-slice if a preview expires.
+
+### Give a saved slice to an agent
+
+Choose **Save slice to project** in layer review for a saved model in a writable project.
+The viewer checks the pinned revision and writes a new folder. It includes the posed
+`source.stl` in millimeters, `preview.gcode`, `report.json` and, when available, `layers.csv`.
+The report records the source version and hash, requested part and pose when present, model-to-plate
+transform, effective settings, slicer version, warnings, fill summary and SHA-256 checksums.
+Saving a slice never moves a newer revision back to the version that was sliced.
+
+Open **Review prompt** or choose **Copy AI review prompt**. Paste it into a client using this project.
+Only the selected text goes to the clipboard. Saving a preview does not contact an AI or printer.
+An ordinary G-code download stays wherever you saved it. For the AI to reproduce the comparison,
+follow the [saved slice workflow](agent-guide.md#review-a-slice-saved-by-the-viewer).
 
 ## Delete and recover models or parts
 
@@ -323,6 +364,18 @@ Pins are tied to the model version and assembly pose. Open verified notes use nu
 findings use letters. Hide a part to hide its attached labels. Clicking a label goes to the note
 or finding. Use **Notes → Show pins on the model** to toggle the markers. Check the note list for
 items on other versions, positions outside the current view and entries awaiting verification.
+
+When someone edits the same note in a second window, the viewer keeps your draft and shows
+the current saved text. Review the two versions before saving. Changes to other notes do not
+prevent saving your own. If the model goes to Trash mid-draft, restore the model or copy your
+draft before leaving. If a replacement fails to load, the last usable revision remains labeled
+on screen. **Retry update** requests the replacement again.
+
+An agent can send a [five-minute callout](domains/viewer-follow.md) with `viewer.focus`.
+Choose **Show** to review the pinned face or finding, or **Dismiss** to leave your view as is.
+Showing it does not identify it as a new human selection. A retrieval label indicates that a
+local operation fetched the matching version of a selection, note or excerpt. It cannot confirm
+that the agent understood or resolved a concern.
 
 Selecting a finding in a writable project also sends its report ID, letter, diagnostic code and
 available location to the local workspace. Ask the agent to read `viewer.selection` and check
@@ -467,6 +520,7 @@ the feature. A model in the workspace uses its saved name and version instead.
 | --- | --- |
 | `GET hello`, `GET state` | Check protocol 1 and read model versions, session state, files, reports and selection revisions. |
 | `POST focus` | Record window focus without changing which project a following client uses. |
+| `POST focus/dismiss` | Pass the current callout's `id` from `state.focus` to dismiss that specific request. The agent publishes a callout using `viewer.focus`. |
 | `GET fs?path=...` | In a browser with project controls, list the local child folders and supported model files. URL-encode an absolute path. Omit the path to start at the user's home. Only names, sizes and navigation metadata are returned. |
 | `POST project` with `{"file":"/absolute/local/model.stl"}` | Switch to a read-only file and replace the session. A standalone file launched by the CLI cannot browse other folders or history. |
 | `POST project` with `{"copy":"FILE","new":"Housing review","expected":"HASH"}` | Use a file ID from the same session and the displayed index hash. Recheck the geometry and store it as `part@v1` in the new folder. Use the returned replacement session. |
@@ -481,7 +535,10 @@ the feature. A model in the workspace uses its saved name and version instead.
 | `POST view` | Send a saved target with `model` and `v`, or a `file` returned by the service. Read the indicated GLB and index with the same session. Match the hash and quality before rendering. |
 | `POST view` with `progressive: true` | Permit a coarse first display. If the reply has `preview: true`, request the same target again without `progressive` to obtain the detailed display. Match both source hashes and keep picks disabled during refinement. |
 | `POST export` | Supply a view target, its full index hash as `expected`, and `format` set to `stl` or `3mf`. Optional `part` and `pose` select an assembly instance and joint positions. Returns the binary file and a JSON `X-CadForAI-Report` header. |
-| `GET slicers`, `POST slice` | Use an available slicer ID from the listing. Send the export request with `slicer` set to `orca` or `prusa` in place of `format`. Returns G-code and report metadata. Paths, programs and arbitrary arguments are rejected. |
+| `GET slicers`, `GET slice-profiles`, `POST slice` | Use an available slicer ID from the listing. Send the export request with `slicer` set to `orca` or `prusa` in place of `format`. Optionally supply a `profile` using the listed choices. Returns G-code and report metadata. Paths, programs and arbitrary arguments are rejected. |
+| `GET slice-review/ID` | Use the opaque `review` ID from a slice. Read source, output, fill, bounds, features, layers and summaries of matching previews. Expired IDs return 404. |
+| `GET slice-review/ID/N` | Read layer row N (zero-based preview order). Each move is six little-endian float32 values giving x0, y0, x1, y1, width in mm and a feature index. Negative values denote travel (−1), retraction (−2) or wipe (−3). |
+| `POST slice-review/save` | Send only `{"id":"ID"}` after the user chooses to save. Returns a project-relative folder. Read-only projects reject saves and stale model identities return a conflict. |
 | `POST trash`, `POST untrash` | Supply the model `name`, latest `v` and full hash as `expected`. Read `state.trash` for recoverable models. Refresh the project after the `trash` event. |
 | `POST remove-part` | Supply the same version identity plus the assembly instance name as `part`. The response identifies the new revision and removed motion links. |
 | `POST measure` | Supply one or two local face references and an optional pose. Retrieve source properties, nearest points, distance and any defined angle. |

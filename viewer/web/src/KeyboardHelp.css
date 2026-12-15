@@ -1,0 +1,80 @@
+.keyboard-trigger {
+  height: 24px;
+  flex: none;
+  padding: 0 5px;
+}
+.keyboard-help {
+  white-space: normal;
+  font-size: 14px;
+}
+.keyboard-help .panel-title {
+  z-index: 1;
+}
+.keyboard-help h2 {
+  font-size: 17px;
+}
+.keyboard-body {
+  padding: 14px 18px 20px;
+}
+.keyboard-body h3 {
+  margin-bottom: 6px;
+  font-size: 14px;
+}
+.keyboard-body h3:not(:first-child) {
+  border-top: 1px solid var(--border);
+  margin-top: 16px;
+  padding-top: 14px;
+}
+.keyboard-body p {
+  color: var(--text-2);
+}
+.keyboard-view {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.keyboard-view select {
+  flex: 1;
+  max-width: none;
+  border: 1px solid var(--border-strong);
+}
+.keyboard-view button {
+  background: var(--accent);
+  color: var(--on-accent);
+  flex: none;
+}
+.keyboard-body dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 14px;
+  margin: 10px 0;
+  align-items: center;
+}
+.keyboard-body dl div {
+  display: contents;
+}
+.keyboard-body dd {
+  margin: 0;
+  text-align: left;
+}
+.keyboard-body kbd {
+  display: inline-block;
+  min-width: 22px;
+  text-align: center;
+  font: 12px/20px var(--font-ui);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  border-radius: 5px;
+  padding: 0 5px;
+}
+@media (max-width: 700px) {
+  .keyboard-trigger span {
+    display: none;
+  }
+  .keyboard-body {
+    padding: 12px;
+  }
+  .keyboard-body dl {
+    column-gap: 9px;
+  }
+}
