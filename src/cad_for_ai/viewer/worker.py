@@ -9,6 +9,7 @@ import shutil
 import sys
 import tempfile
 import threading
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -166,6 +167,13 @@ def _import(path: Path, scratch: Path):
     return env.model(), warnings
 
 
+@lru_cache(maxsize=1)
+def _note_history():
+    from cad_for_ai.lib.viewer.store import DeletedNotes
+
+    return DeletedNotes()
+
+
 def dispatch(request: dict[str, Any]) -> dict[str, Any]:
     from cad_for_ai.core.workspace import Workspace, atomic_write
 
@@ -187,7 +195,7 @@ def dispatch(request: dict[str, Any]) -> dict[str, Any]:
 
         rev = args.pop("base_rev")
         if job == "notes":
-            return store.update_notes(ws, args.pop("action"), args, base_rev=rev)
+            return store.update_notes(ws, args.pop("action"), args, base_rev=rev, undo=_note_history())
         return store.write_selection(ws, args, base_rev=rev)
     with tempfile.TemporaryDirectory(dir=Path.cwd()) as temp:
         warnings = []

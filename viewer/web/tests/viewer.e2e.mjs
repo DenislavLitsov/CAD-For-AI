@@ -532,6 +532,37 @@ test(
   },
 );
 
+test("undoing a note deletion recovers its signed identity and AI answer", { timeout: 95000 }, async (t) => {
+  const { page, button, canvas, save, run, text, errors, external } = await openViewer(t);
+  await text("Watching");
+  save(8);
+  await text("8 mm");
+  await canvas.click();
+  await button("Add a note").click();
+  await page.getByLabel("Note text").fill("Which face?");
+  await button("Save note").click();
+  await button("Mark done").waitFor();
+  const initial = run("viewer.notes").data.notes.rows[0];
+  assert.equal(
+    run("viewer.notes", "answer=" + JSON.stringify([initial[0]]), "reply=Checked the selected face.", "done=false")
+      .ok,
+    true,
+  );
+  await text("Checked the selected face.");
+  await button("Delete").click();
+  await button("Confirm deletion").click();
+  await text("Note #1 deleted");
+  assert.equal(run("viewer.notes", "status=all").data.notes.rows.length, 0);
+  await button("Undo deletion").click();
+  await text("Checked the selected face.");
+  const restored = run("viewer.notes", "status=all").data.notes.rows[0];
+  assert.deepEqual(restored.slice(0, 7), initial.slice(0, 7));
+  assert.deepEqual(restored.slice(7, 9), ["answered", "Checked the selected face."]);
+  assert.equal(await button("Undo deletion").count(), 0);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(external, []);
+});
+
 test("export STL and 3MF, slice locally and restore a deleted model", { timeout: 180000 }, async (t) => {
   const { root, page, button, text, save, errors, external } = await openViewer(t);
   const shot = async (label) => {

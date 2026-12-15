@@ -22,6 +22,26 @@
 .draft-warning p[role="alert"] {
   color: var(--warn-text);
 }
+.deleted-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  background: var(--accent-soft);
+  border-radius: 9px;
+  padding: 7px;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+.deleted-note span {
+  flex: 1;
+  min-width: 80px;
+}
+.deleted-note button {
+  color: var(--accent-text);
+  font-weight: 600;
+  padding: 5px;
+}
 .inspector .note-editor {
   border: 1px solid var(--accent);
   border-radius: 9px;

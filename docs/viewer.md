@@ -405,6 +405,12 @@ findings use letters. Hide a part to hide its attached labels. Clicking a label 
 or finding. Use **Notes → Show pins on the model** to toggle the markers. Check the note list for
 items on other versions, positions outside the current view and entries awaiting verification.
 
+After confirming **Delete**, choose **Undo deletion** in Notes to restore the original signed
+note, including its number, revision, pose, reply and status. Undo is available in the deleting
+tab for up to five minutes while the same viewer worker stays open. It keeps up to 20 recent
+deletions in memory. Deleted content is absent from the project's note list and agent queries.
+If the model has moved to Trash, restore it first. An expired undo cannot recreate a note.
+
 When someone edits the same note in a second window, the viewer keeps your draft and shows
 the current saved text. Review the two versions before saving. Changes to other notes do not
 prevent saving your own. If the model goes to Trash mid-draft, restore the model or copy your

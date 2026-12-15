@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added Undo for deleted review notes. Restoring a note recovers its signed identity and reply.
+
 - Added a 3D print-bed editor with dragging, face-down placement, undo, revision checks
   and named FDM profiles shared between the local viewer and the CAD API.
 

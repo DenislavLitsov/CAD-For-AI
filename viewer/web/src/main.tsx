@@ -33,6 +33,7 @@ import {
   Scissors,
   Sun,
   Trash2,
+  Undo2,
   Upload,
   X,
 } from "lucide-react";
@@ -176,6 +177,16 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
     camera?: ReturnType<Stage["cameraState"]>;
   }>();
   const [savingNote, setSavingNote] = useState(false);
+  const [deletedNotes, setDeletedNotes] = useState<{ token: string; no: number; expires: number }[]>([]);
+  const lastDeleted = deletedNotes.at(-1);
+  useEffect(() => {
+    if (!lastDeleted) return;
+    const timer = setTimeout(
+      () => setDeletedNotes((old) => old.filter((row) => row.expires * 1000 > Date.now())),
+      Math.max(0, Math.ceil(lastDeleted.expires * 1000 - Date.now())),
+    );
+    return () => clearTimeout(timer);
+  }, [lastDeleted]);
   const [editText, setEditText] = useState("");
   const [confirm, setConfirm] = useState<Note>();
   const editing = useRef<{ model: string; v: number } | null>(null);
@@ -813,7 +824,16 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
           };
       // Only rebase unrelated changes when the edited record still matches
       // the original. The worker checks this snapshot's revision atomically.
-      await api("notes", { action, base_rev: snapshot.notes.rev, ...fields });
+      const response = await api<{ undo?: { token: string; no: number; expires: number } }>("notes", {
+        action,
+        base_rev: snapshot.notes.rev,
+        ...fields,
+      });
+      if (action === "delete" && response.undo) {
+        const undo = response.undo;
+        setDeletedNotes((old) => [...old.filter((row) => row.expires * 1000 > Date.now()).slice(-19), undo]);
+        inspector.current?.scrollTo(0, 0);
+      }
       if (!note) {
         setDraft("");
         setDraftAt(undefined);
@@ -821,6 +841,21 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
       }
       setConfirm(undefined);
       if (action === "edit") setEditNote(undefined);
+      await refresh();
+    } catch (e) {
+      setError(human(e));
+      await refresh().catch(() => {});
+    } finally {
+      setSavingNote(false);
+    }
+  }
+  async function undoDelete() {
+    if (!lastDeleted || savingNote || !snapshot?.folder.writable) return;
+    setSavingNote(true);
+    try {
+      await api("notes", { action: "undo-delete", token: lastDeleted.token, base_rev: snapshot.notes.rev });
+      setDeletedNotes((old) => old.filter((n) => n.token !== lastDeleted.token && n.expires * 1000 > Date.now()));
+      setError("");
       await refresh();
     } catch (e) {
       setError(human(e));
@@ -1988,6 +2023,22 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
             {tab === "Notes" && (
               <>
                 <h3>Workspace notes</h3>
+                {lastDeleted && (
+                  <div className="deleted-note" role="status">
+                    <span>Note #{lastDeleted.no} deleted</span>
+                    <button
+                      disabled={savingNote || !snapshot?.folder.writable}
+                      onClick={() => void undoDelete()}
+                      title="Restore the original note and its reply"
+                    >
+                      <Undo2 />
+                      Undo deletion
+                    </button>
+                    <button disabled={savingNote} aria-label="Dismiss undo" onClick={() => setDeletedNotes([])}>
+                      <X />
+                    </button>
+                  </div>
+                )}
                 <label className="pin-toggle">
                   <input type="checkbox" checked={showPins} onChange={(e) => setShowPins(e.target.checked)} />
                   Show pins on the model
@@ -2173,7 +2224,10 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
                       )}
                       {confirm?.id === n.id && JSON.stringify(confirm) === JSON.stringify(n) ? (
                         <>
-                          <button onClick={() => changeNote(n.verified ? "delete" : "adopt", n)}>
+                          <button
+                            disabled={savingNote || !snapshot?.folder.writable}
+                            onClick={() => changeNote(n.verified ? "delete" : "adopt", n)}
+                          >
                             {n.verified ? "Confirm deletion" : "Confirm adoption"}
                           </button>
                           <button onClick={() => setConfirm(undefined)}>Cancel</button>

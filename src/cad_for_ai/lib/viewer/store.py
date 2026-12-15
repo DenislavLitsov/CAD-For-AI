@@ -42,6 +42,7 @@ register_error(
 MAX_ITEMS = 200
 MAX_NOTES = 500
 MAX_TEXT = 2000
+UNDO_SECONDS = 300
 _MAX_DOCUMENT = 16 * 1024 * 1024
 _NAME = re.compile(r"[a-z][a-z0-9_-]{0,63}")
 _NOTE = re.compile(r"n:[a-f0-9]{8}")
@@ -335,7 +336,63 @@ def _save_notes(ws: Workspace, record: dict) -> dict:
     return _public_notes(ws, record)
 
 
-def update_notes(ws: Workspace, action: str, payload: Mapping[str, Any], *, base_rev: int) -> dict:
+class DeletedNotes:
+    """Short-lived undo history owned by one viewer worker, never serialized into the project."""
+
+    def __init__(self) -> None:
+        self._entries: dict[str, tuple[Path, float, dict]] = {}
+
+    def _expire(self) -> None:
+        now = time.monotonic()
+        self._entries = {key: entry for key, entry in self._entries.items() if entry[1] > now}
+
+    def remember(self, ws: Workspace, note: dict) -> dict:
+        self._expire()
+        while len(self._entries) >= 20:
+            del self._entries[next(iter(self._entries))]
+        token = secrets.token_hex(16)
+        self._entries[token] = (ws.root, time.monotonic() + UNDO_SECONDS, dict(note))
+        return {"token": token, "no": note["no"], "expires": time.time() + UNDO_SECONDS}
+
+    def restore(self, ws: Workspace, record: dict, payload: Mapping[str, Any]) -> dict:
+        self._expire()
+        token = payload.get("token")
+        if set(payload) != {"token"} or not isinstance(token, str) or not re.fullmatch(r"[a-f0-9]{32}", token):
+            raise _bad("token", "Use the undo token returned by the deletion.")
+        entry = self._entries.get(token)
+        if not entry or entry[0] != ws.root:
+            raise CadError(
+                "E_REF_NOT_FOUND",
+                "This note can no longer be restored.",
+                "Undo expires after five minutes or when the viewer closes.",
+            )
+        note = entry[2]
+        _check_verified(note)
+        _identity(ws, note)
+        if len(record["notes"]) >= MAX_NOTES:
+            raise CadError("E_TOO_LARGE", "There is no room to restore the note.", "Free up one note, then retry.")
+        if record["next_no"] <= note["no"] or any(
+            n.get("no") == note["no"] or n["id"] == note["id"] for n in record["notes"]
+        ):
+            raise CadError(
+                "E_VIEW_STALE_REV",
+                "That note number is already in use or history was reset.",
+                "Refresh and review the current notes.",
+            )
+        # Restore the original signed payload, including any agent reply and timestamp.
+        index = next(
+            (i for i, n in enumerate(record["notes"]) if type(n.get("no")) is int and n["no"] > note["no"]),
+            len(record["notes"]),
+        )
+        record["notes"].insert(index, note)
+        result = _save_notes(ws, record)
+        del self._entries[token]
+        return result
+
+
+def update_notes(
+    ws: Workspace, action: str, payload: Mapping[str, Any], *, base_rev: int, undo: DeletedNotes | None = None
+) -> dict:
     """Edit a user annotation at one revision. Only explicit adoption may sign unverified text."""
     ws.ensure()
     with ws.lock():
@@ -343,6 +400,8 @@ def update_notes(ws: Workspace, action: str, payload: Mapping[str, Any], *, base
         _check_revision("notes", record, base_rev)
         notes = record["notes"]
         now = round(time.time(), 3)
+        if action == "undo-delete" and undo is not None:
+            return undo.restore(ws, record, payload)
         if action == "add":
             if len(notes) >= MAX_NOTES:
                 archived = ws.trashed_names()
@@ -374,7 +433,10 @@ def update_notes(ws: Workspace, action: str, payload: Mapping[str, Any], *, base
             note = find_note(ws, record, _text(payload.get("id"), "id", 10))
             if action == "delete":
                 notes.remove(note)
-                return _save_notes(ws, record)
+                updated = _save_notes(ws, record)
+                if undo is not None and link.verify(note):
+                    updated["undo"] = undo.remember(ws, note)
+                return updated
             if action == "adopt":
                 validated = {
                     **_context(ws, note),

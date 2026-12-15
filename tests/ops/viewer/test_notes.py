@@ -51,6 +51,49 @@ def test_read_and_answer(ws: Workspace) -> None:
     assert [row["rev"] for row in events if row["ev"] == "notes"] == [1, 2, 3, 4]
 
 
+def test_undo_restores_the_original_verified_note_and_reply(ws):
+    history = store.DeletedNotes()
+    first = _add(ws, "Check the first face")
+    second = _add(ws, "Check the other face", 1)
+    store.answer_notes(ws, [first], "The face is 10 mm wide.", False)
+    original = store.read_notes(ws)["notes"][0]
+    removed = store.update_notes(ws, "delete", {"id": first}, base_rev=3, undo=history)
+    assert len(removed["notes"]) == 1 and removed["undo"]["no"] == 1
+    assert "undo" not in store.read_notes(ws)
+    assert first not in (ws.state / "viewer/notes.json").read_text("utf8")
+    store.update_notes(ws, "done", {"id": second}, base_rev=4)
+    payload = {"token": removed["undo"]["token"]}
+    with pytest.raises(CadError, match="E_VIEW_STALE_REV"):
+        store.update_notes(ws, "undo-delete", payload, base_rev=4, undo=history)
+    with pytest.raises(CadError, match="E_PARAM_TYPE"):
+        store.update_notes(ws, "undo-delete", {**payload, "text": "edited"}, base_rev=5, undo=history)
+    restored = store.update_notes(ws, "undo-delete", payload, base_rev=5, undo=history)
+    assert restored["notes"][0] == original
+    assert restored["notes"][1]["status"] == "done"
+    assert restored["next_no"] == 3
+    with pytest.raises(CadError, match="E_REF_NOT_FOUND"):
+        store.update_notes(ws, "undo-delete", payload, base_rev=6, undo=history)
+
+
+def test_undo_is_time_limited_private_to_the_viewer_and_respects_trash(ws, monkeypatch):
+    history = store.DeletedNotes()
+    first = _add(ws, "Check width")
+    reply = store.update_notes(ws, "delete", {"id": first}, base_rev=1, undo=history)
+    payload = {"token": reply["undo"]["token"]}
+    with pytest.raises(CadError, match="E_REF_NOT_FOUND"):
+        store.update_notes(ws, "undo-delete", payload, base_rev=2, undo=store.DeletedNotes())
+    digest = ws.resolve("block").hash
+    ws.set_trashed("block", v=1, expected=digest, trashed=True)
+    with pytest.raises(CadError, match="E_VIEW_STALE_REV"):
+        store.update_notes(ws, "undo-delete", payload, base_rev=2, undo=history)
+    ws.set_trashed("block", v=1, expected=digest, trashed=False)
+    now = store.time.monotonic()
+    monkeypatch.setattr(store.time, "monotonic", lambda: now + 301)
+    with pytest.raises(CadError, match="E_REF_NOT_FOUND"):
+        store.update_notes(ws, "undo-delete", payload, base_rev=2, undo=history)
+    assert not store.read_notes(ws)["notes"]
+
+
 def test_shortened_notes_and_revision_guards(ws: Workspace) -> None:
     nid = _add(ws, "A" * 400)
     row = call("viewer.notes").data["notes"]["rows"][0]
