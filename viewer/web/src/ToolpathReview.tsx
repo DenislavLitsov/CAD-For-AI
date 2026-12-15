@@ -16,7 +16,7 @@ type Layer = {
   z_mm: number;
   volume_mm3: number;
   travel_mm: number;
-  retractions: number;
+  retract_restore_moves: number;
   judged?: boolean;
   ratio?: number | null;
   reason?: string;
@@ -25,13 +25,14 @@ type Layer = {
 type Fill = {
   verdict: string;
   compared: number;
-  missing: number;
+  missing: number | null;
   min_ratio: number | null;
   warnings?: string[];
   error?: string;
 };
 type Slice = { output: OutputReport; fill: Fill };
 type Review = Slice & {
+  retractions: number;
   bounds: [number, number, number, number];
   features: string[];
   layers: Layer[];
@@ -45,12 +46,12 @@ const colors = {
   Bridges: "#d05e06",
   Supports: "#99711c",
   Travel: "#808ba3",
-  Retractions: "#cf1662",
+  "Retract / restore": "#cf1662",
   Other: "#293d56",
 };
 type Group = keyof typeof colors;
 function group(feature: string, code: number): Group {
-  if (code === -2) return "Retractions";
+  if (code === -2) return "Retract / restore";
   if (code < 0) return "Travel";
   if (feature === "bridge" || feature === "overhang_wall") return "Bridges";
   if (feature.endsWith("_wall")) return "Walls";
@@ -106,7 +107,7 @@ function draw(
         b = y(moves[i + 1]),
         c = x(moves[i + 2]),
         d = y(moves[i + 3]);
-      if (kind === "Retractions") {
+      if (kind === "Retract / restore") {
         ctx.fillStyle = colors[kind];
         ctx.beginPath();
         ctx.arc(c, d, 3.3 * dpr, 0, Math.PI * 2);
@@ -228,7 +229,7 @@ function LayerDialog({ request, report, part, close }: Props & { close: () => vo
   const [zoom, setZoom] = useState(1);
   const [progress, setProgress] = useState(100);
   const [data, setData] = useState<{ index: number; moves: Float32Array }>();
-  const [hidden, setHidden] = useState(new Set<Group>(["Travel", "Retractions"]));
+  const [hidden, setHidden] = useState(new Set<Group>(["Travel", "Retract / restore"]));
   const [failure, setFailure] = useState("");
   const [folder, setFolder] = useState("");
   const [saving, setSaving] = useState(false);
@@ -451,9 +452,10 @@ function LayerDialog({ request, report, part, close }: Props & { close: () => vo
                   <dd>{rounded(row.volume_mm3)} mm³</dd>
                   <dt>XY travel</dt>
                   <dd>{rounded(row.travel_mm)} mm</dd>
-                  <dt>Retractions</dt>
-                  <dd>{row.retractions}</dd>
+                  <dt>Retract / restore moves</dt>
+                  <dd>{row.retract_restore_moves}</dd>
                 </dl>
+                <p>Whole print · {review.retractions.toLocaleString()} retractions</p>
                 <h3>Fill check</h3>
                 <p>
                   {row.judged === undefined
@@ -465,9 +467,13 @@ function LayerDialog({ request, report, part, close }: Props & { close: () => vo
                 </p>
                 {row.ratio != null && <p>Extruded / solid volume · {rounded(row.ratio * 100)}%</p>}
                 <p className={check.verdict === "pass" ? "" : "warning"}>
-                  <b>{check.verdict.toUpperCase()}</b> · {check.compared} layers compared
+                  <b>{(check.verdict || "incomplete").toUpperCase()}</b> · {check.compared} layers compared
                 </p>
-                {check.missing > 0 && <p className="warning">{check.missing} expected layers missing</p>}
+                {check.missing == null ? (
+                  <p className="warning">Missing layer count unavailable</p>
+                ) : (
+                  check.missing > 0 && <p className="warning">{check.missing} expected layers missing</p>
+                )}
                 {check.min_ratio != null && <p>Minimum without exceptions · {rounded(check.min_ratio * 100)}%</p>}
                 {check.error && <p className="warning">{check.error}</p>}
                 {check.warnings?.map((w) => (

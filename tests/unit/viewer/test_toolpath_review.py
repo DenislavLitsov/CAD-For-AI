@@ -1,6 +1,7 @@
 """Layer previews stay scoped to the viewer. Only an explicit save writes a project folder."""
 
 import json
+import shutil
 import struct
 from concurrent.futures import ThreadPoolExecutor
 
@@ -10,6 +11,64 @@ from cad_for_ai.testing import fixture_model
 from cad_for_ai.viewer import toolpath_review as review
 from cad_for_ai.viewer.jobs import ViewerError
 from cad_for_ai.viewer.project import Project
+
+
+@pytest.mark.parametrize("commands", ["G10\nG11", "G1 E-1\nG1 X12\nG1 E1"])
+def test_retraction_and_restore_count_once_for_the_whole_print(ws, commands, monkeypatch):
+    from cad_for_ai.core.workspace import Workspace
+    from cad_for_ai.lib.gcode.parse import parse_text
+
+    text = "M83\n;LAYER_CHANGE\nG1 Z0.2 F600\nG1 X10 E1\n" + commands + "\nG1 X20 E0.5\n"
+    tp = parse_text(text).toolpath(None)
+    monkeypatch.setattr(Workspace, "load", lambda self, ref: tp)
+    monkeypatch.setattr(review, "_fill", lambda *args: ({}, {}))
+    (ws.root / "part.stl").write_bytes(b"fixture")
+    dest = ws.root / "review"
+    assert review.build_review(ws.root, "box", "slice", dest)
+    data = json.loads((dest / "index.json").read_bytes())
+    assert data["layers"][0]["retract_restore_moves"] == 2
+    assert data["retractions"] == 1
+
+
+def test_single_layer_has_no_unqualified_fill_verdict(ws):
+    dest = ws.root / "sample"
+    dest.mkdir()
+    summary, checks = review._fill(ws.root, "fixture:box:x_mm=20,y_mm=20,z_mm=0.2", "fixture:gcode_box:z_mm=0.2", dest)
+    assert summary["compared"] == 1
+    assert summary["verdict"] == "incomplete"
+    assert summary["min_ratio"] is None
+    assert [row["reason"] for row in checks.values()] == ["first_layer"]
+
+
+@pytest.mark.parametrize("target", ["source.stl", "layers.partial"])
+def test_partial_worker_copies_are_never_published(ws, target, monkeypatch):
+    from cad_for_ai.core.workspace import Workspace
+
+    path, _ = fixture_model("gcode_box")
+    monkeypatch.setattr(Workspace, "load", lambda self, ref: path)
+    dest = ws.root / "review"
+    (ws.root / "part.stl").write_bytes(b"fixture")
+    original = shutil.copyfile
+
+    def interrupt(source, destination, *args, **kwargs):
+        if getattr(destination, "name", "") == target:
+            destination.write_bytes(b"bad")
+            raise OSError("interrupted copy")
+        return original(source, destination, *args, **kwargs)
+
+    monkeypatch.setattr(review.shutil, "copyfile", interrupt)
+    params = (ws.root, "fixture:box:x_mm=20,y_mm=20,z_mm=2", "fixture:gcode_box", dest)
+    if target == "source.stl":
+        with pytest.raises(OSError, match="interrupted copy"):
+            review.build_review(*params)
+        assert not (dest / "index.json").exists()
+        assert review.Reviews(ws.root).retain(ws.root / "preview.gcode", {}, {}) is None
+    else:
+        assert review.build_review(*params)
+        assert (dest / target).read_bytes() == b"bad"
+        assert not (dest / "layers.csv").exists()
+        fill = json.loads((dest / "index.json").read_bytes())["fill"]
+        assert fill["verdict"] == "incomplete" and fill["missing"] is None
 
 
 def _preview(cache, folder, **source):

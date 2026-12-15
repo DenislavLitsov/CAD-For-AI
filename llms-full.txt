@@ -874,7 +874,9 @@ follow the [MCP printing workflow](agent-guide.md#export-stl-slice-and-check-g-c
 
 After slicing, choose **Inspect layers**. Move through the stack with the layer slider or arrow
 buttons. **Moves** replays part of the current layer. Toggle the legend to isolate walls, infill,
-surfaces, bridges, support, travel and retractions. The drawing shows XY in the plate frame. The
+surfaces, bridges, support, travel and filament retract or restore moves. The per-layer count
+includes both directions. The whole-print count uses `gcode.stats` rules, counting one
+retraction per retract block or G10 command. The drawing shows XY in the plate frame. The
 layer number is the position in the preview. Use **G-code layer index** and Z in millimeters
 to coordinate with the engine. A layer with only travel moves has no extrusion to display.
 
@@ -882,7 +884,9 @@ Read **Fill check** alongside the selected layer. A 40-layer print may have just
 that can be compared to solid CAD volume. Sparse infill and bridges may be excluded. First layers,
 shells and narrow regions have special handling. **Layers below 95%** appears for compared
 layers below that ratio. Check the given reason and any missing layers before drawing conclusions.
-An unavailable measurement is not a pass. Review the slicer, material and actual machine separately.
+If all compared layers have exceptions, a numerical verdict can be unavailable. A one-layer
+print can therefore show **Incomplete** even with a ratio. Review the slicer, material and
+actual machine separately.
 
 Slice the same version, component and pose again with other settings, then open **Inspect layers**
 and **Compare slices**. Choose another preview to compare layer count, estimated time, filament,
@@ -1213,7 +1217,7 @@ the feature. A model in the workspace uses its saved name and version instead.
 | `POST export` | Supply a view target, its full index hash as `expected`, and `format` set to `stl` or `3mf`. Optional `part` and `pose` select an assembly instance and joint positions. Returns the binary file and a JSON `X-CadForAI-Report` header. |
 | `GET slicers`, `GET slice-profiles`, `POST slice` | Use an available slicer ID from the listing. Send the export request with `slicer` set to `orca` or `prusa` in place of `format`. Optionally supply a `profile` using the listed choices. Returns G-code and report metadata. Paths, programs and arbitrary arguments are rejected. |
 | `GET slice-review/ID` | Use the opaque `review` ID from a slice. Read source, output, fill, bounds, features, layers and summaries of matching previews. Expired IDs return 404. |
-| `GET slice-review/ID/N` | Read layer row N (zero-based preview order). Each move is six little-endian float32 values giving x0, y0, x1, y1, width in mm and a feature index. Negative values denote travel (−1), retraction (−2) or wipe (−3). |
+| `GET slice-review/ID/N` | Read layer row N (zero-based preview order). Each move is six little-endian float32 values giving x0, y0, x1, y1, width in mm and a feature index. Negative values denote travel (−1), retract or restore (−2) or wipe (−3). |
 | `POST slice-review/save` | Send only `{"id":"ID"}` after the user chooses to save. Returns a project-relative folder. Read-only projects reject saves and stale model identities return a conflict. |
 | `POST trash`, `POST untrash` | Supply the model `name`, latest `v` and full hash as `expected`. Read `state.trash` for recoverable models. Refresh the project after the `trash` event. |
 | `POST remove-part` | Supply the same version identity plus the assembly instance name as `part`. The response identifies the new revision and removed motion links. |

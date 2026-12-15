@@ -284,6 +284,46 @@ test(
 );
 
 test(
+  "a single-layer slice reports rejected registration or the first-layer exception without a false pass",
+  { timeout: 110000 },
+  async (t) => {
+    const { page, save, text, button, errors, external } = await openViewer(t);
+    await text("Watching");
+    save(0.2);
+    await text("0.2 mm");
+    await button("Slice").click();
+    await text("Generic PLA preview");
+    if (!(await page.getByLabel("Slicer", { exact: true }).inputValue())) return t.skip("No local slicer");
+    await page.getByRole("button", { name: /^Slice with / }).click();
+    const reject = page.getByRole("dialog", { name: "Slice model" }).getByRole("alert");
+    const inspect = button("Inspect layers");
+    await reject.or(inspect).first().waitFor({ timeout: 65000 });
+    if (await reject.isVisible()) {
+      // The generic profiles can inset the first layer by 0.15 mm. With no
+      // further layers to register, the engine must withhold that output.
+      assert.match(await reject.innerText(), /outer walls lie .*off the model's outline/);
+      assert.equal(await inspect.count(), 0);
+      assert.equal(await button("Save G-code").count(), 0);
+      await button("Close").click();
+      assert.deepEqual(errors, []);
+      assert.deepEqual(external, []);
+      return;
+    }
+    await inspect.click();
+    const dialog = page.getByRole("dialog", { name: "Layer review" });
+    await dialog.getByText("Layer 1 of 1", { exact: true }).waitFor();
+    await dialog.getByText("INCOMPLETE", { exact: true }).waitFor();
+    await dialog.getByText(/first layer/).waitFor();
+    assert.ok(await button("Previous layer").isDisabled());
+    assert.ok(await button("Next layer").isDisabled());
+    await button("Close layer review").click();
+    await button("Done").click();
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+  },
+);
+
+test(
   "inspect G-code layers, save the pinned slice and reopen it for AI review",
   { timeout: 155000 },
   async (t) => {
@@ -313,7 +353,7 @@ test(
     assert.equal(await countBlue(), 0);
     await button("Walls").click();
     await button("Travel").click();
-    await button("Retractions").click();
+    await button("Retract / restore").click();
     await button("Zoom in").click();
     assert.equal(await button("Fit layer").textContent(), "150%");
     await button("Fit layer").click();
@@ -356,6 +396,22 @@ test(
       assert.ok(existsSync(join(cwd, folder, name)));
     await dialog.locator("summary").click();
     assert.match(await dialog.locator("details p").innerText(), /foot@v1.*Z 7\.8.*gcode\.read.*gcode\.fill/);
+    const total = await dialog.getByText(/^Whole print/).innerText();
+    await button("Close layer review").click();
+    // Simulate a check with only exceptions and an older engine's missing verdict.
+    // Keep the real layer geometry and force the response shape under review.
+    await page.route(/\/api\/v1\/slice-review\/[a-f0-9]{32}$/, async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      json.fill = { verdict: null, compared: 1, min_ratio: null, missing: null };
+      json.layers = json.layers.slice(0, 1);
+      json.layers[0].reason = "first_layer";
+      await route.fulfill({ response, json });
+    });
+    await button("Inspect layers").click();
+    await dialog.getByText("INCOMPLETE", { exact: true }).waitFor();
+    await dialog.getByText("Missing layer count unavailable").waitFor();
+    await dialog.getByText(/first layer/).waitFor();
     await button("Close layer review").click();
     await button("Done").click();
     const source = run("io.read", "path=" + folder + "/source.stl", "units=mm", "save_as=sliced");
@@ -367,7 +423,9 @@ test(
       "plate_transform=" + JSON.stringify(report.plate_transform),
     );
     assert.equal(toolpath.ok, true);
-    assert.equal(run("gcode.stats", "toolpath=" + toolpath.models.out).data.layers, 40);
+    const stats = run("gcode.stats", "toolpath=" + toolpath.models.out).data;
+    assert.equal(stats.layers, 40);
+    assert.equal(total, "Whole print · " + stats.retractions.toLocaleString() + " retractions");
     const checked = run("gcode.fill", "toolpath=" + toolpath.models.out, "model=" + source.models.out);
     assert.equal(checked.verdict, report.fill.verdict);
     assert.equal(checked.data.layers_compared, report.fill.compared);

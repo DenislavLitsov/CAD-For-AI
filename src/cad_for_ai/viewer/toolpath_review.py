@@ -30,7 +30,7 @@ def _fill(root: Path, model: str, toolpath: str, dest: Path) -> tuple[dict, dict
     from cad_for_ai.core.errors import CadError
     from cad_for_ai.core.execute import in_process
 
-    unavailable = {"verdict": "incomplete", "compared": 0, "missing": 0, "min_ratio": None}
+    unavailable = {"verdict": "incomplete", "compared": 0, "missing": None, "min_ratio": None}
     try:
         with in_process():
             result = call("gcode.fill", workspace=root, model=model, toolpath=toolpath, min_ratio=0.95, cache=False)
@@ -53,14 +53,19 @@ def _fill(root: Path, model: str, toolpath: str, dest: Path) -> tuple[dict, dict
                 "ratio": float(item["ratio"]) if item["ratio"] else None,
                 "reason": item["reason"],
             }
-        shutil.copyfile(path, dest / "layers.csv")
-        return {
-            "verdict": result.verdict if result.data["layers_compared"] else "incomplete",
+        summary = {
+            # A single printed layer can be judged but have only a first-layer
+            # exception, leaving the check with no numerical verdict.
+            "verdict": (result.verdict or "incomplete") if result.data["layers_compared"] else "incomplete",
             "compared": result.data["layers_compared"],
             "min_ratio": result.data["min_ratio"],
             "missing": missing,
             "warnings": [w["code"] for w in result.warn],
-        }, checks
+        }
+        staged = dest / "layers.partial"
+        shutil.copyfile(path, staged)
+        staged.rename(dest / "layers.csv")
+        return summary, checks
     except (CadError, OSError, ValueError, KeyError):
         return unavailable, {}
 
@@ -71,6 +76,7 @@ def build_review(workspace: Path, model: str, toolpath: str, dest: Path) -> bool
 
     from cad_for_ai.core.workspace import Workspace
     from cad_for_ai.kernel.toolpath import FEATURES, ToolpathModel
+    from cad_for_ai.lib.gcode.compare import retraction_count
 
     tp = Workspace(workspace).load(toolpath)
     if not isinstance(tp, ToolpathModel) or tp.process != "fdm" or not 0 < len(tp) <= _MAX_MOVES:
@@ -115,7 +121,7 @@ def build_review(workspace: Path, model: str, toolpath: str, dest: Path) -> bool
                     "z_mm": float(np.median(data["z1_mm"][batch][printing])),
                     "volume_mm3": float(data["e_mm3"][batch][printing].sum()),
                     "travel_mm": float(np.linalg.norm(xy[kinds == 0, 2:] - xy[kinds == 0, :2], axis=1).sum()),
-                    "retractions": int(np.count_nonzero(kinds == 2)),
+                    "retract_restore_moves": int(np.count_nonzero(kinds == 2)),
                     **checks.get(int(layer), {}),
                 }
             )
@@ -127,10 +133,15 @@ def build_review(workspace: Path, model: str, toolpath: str, dest: Path) -> bool
         "layers": rows,
         "features": FEATURES,
         "fill": fill,
+        "retractions": retraction_count(tp),
         "plate_transform": tp.plate_transform.tolist() if tp.plate_transform is not None else None,
     }
-    (dest / "index.json").write_text(json.dumps(summary, allow_nan=False, separators=(",", ":")), encoding="ascii")
+    # The parent uses the index as a completion marker. Publish it only after
+    # the complete mesh and binary paths are safely closed.
     shutil.copyfile(workspace / "part.stl", dest / "source.stl")
+    staged = dest / "index.partial"
+    staged.write_text(json.dumps(summary, allow_nan=False, separators=(",", ":")), encoding="ascii")
+    staged.rename(dest / "index.json")
     return True
 
 
