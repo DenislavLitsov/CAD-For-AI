@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `check.sla` and `check.sls` results changed to report printer capacity and possible Z rotations.
+  Powder checks now measure the minimum gap even when bodies are more than 10 mm apart.
+
 - `mesh.minkowski` results changed to report size, area, triangle count and remaining bodies.
   Disconnected inputs now use a union of component sums and report progress between pairs.
 

@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "check.sla",
- "version": "1.0.0",
+ "version": "1.1.0",
  "examples": [
   {
    "params": {
@@ -9,10 +9,24 @@
    },
    "envelope": {
     "ok": true,
-    "op": "check.sla@1.0.0",
+    "op": "check.sla@1.1.0",
     "summary": "FAIL islands 0; trapped 2136 mm3; drain holes 0; wall 2 mm; peel 113.3 mm2",
     "verdict": "fail",
     "data": {
+     "printer": "printer:sla_generic_msla",
+     "bed_mm": [
+      130,
+      80,
+      160
+     ],
+     "size_mm": [
+      20,
+      20,
+      20
+     ],
+     "fits_bed": true,
+     "fits_bed_rotated_deg": 0,
+     "bed_excess_mm": 0,
      "islands": 0,
      "cups": 0,
      "trapped_volume_mm3": 2140,
@@ -63,6 +77,13 @@
        1.996,
        0.5,
        1.496
+      ],
+      [
+       "sla.fits_bed",
+       "pass",
+       true,
+       true,
+       null
       ]
      ]
     },
@@ -97,6 +118,7 @@
     },
     "method": "voxel",
     "accuracy": {
+     "fits_bed_rotated_deg": 1,
      "voxel_mm": 0.25,
      "abs_mm": 0.125,
      "min_wall_mm": 0.001,

@@ -58,6 +58,32 @@ absolute 2D cross product of B minus A and C minus A. The sum across layers reco
 The reported accuracy describes the layer approximation. A true support decision also depends
 on material, orientation, the machine and slicer strategy.
 
+## Resin and powder printer capacity
+
+Use `check.sla` or `check.sls` with a printer profile for the intended process. Confirm
+`data.printer` in the response. A configured default for another process can be replaced
+by the appropriate bundled profile and a warning.
+
+Compare `size_mm` and `bed_mm` in X, Y, Z order. The check allows translation and tests
+the current orientation. It leaves the model unchanged. If `fits_bed` is false, read the
+largest dimension overshoot in `bed_excess_mm` and inspect the `SLA_BED_FIT` or
+`SLS_BED_FIT` finding. The suggested `fits_bed_rotated_deg` is a rotation about Z,
+chosen at one-degree intervals for the most remaining clearance. Zero indicates the
+original orientation fits. Null means no sampled turn works. Recheck the new orientation
+for drain holes, suction cups, trapped material and thin walls. Supports and allowances
+for the machine still need review.
+
+For example, the following two bodies are separated by 12 mm. A job profile requiring
+15 mm fails. The generic profile's 0.5 mm limit passes the clearance check.
+
+```json
+{"op":"check.sls","params":{"model":"fixture:two_boxes:gap_mm=12","printer":"printer:sls_generic_pa12"}}
+```
+
+`min_clearance_mm` reports the smallest distance between bodies even beyond 10 mm.
+For one body the value is null. Use the full-precision result for a very small margin.
+A clearance finding identifies the approximate region between the bodies' bounding boxes.
+
 ## Reading results
 
 - Ids `fdm.*`, `cnc.*`, `mold.*` ...; codes `FDM_*`, `CNC_*`, `MOLD_*` ...: `size` in the code's unit, `value`

@@ -2,7 +2,7 @@
 
 Resin print check: islands, suction cups, trapped resin, drain holes, walls, peel area.
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 Accepted model kinds include mesh, brep.
 Read the measurements and findings in the result.
@@ -12,12 +12,18 @@ Read the measurements and findings in the result.
 | Parameter | Type and units | Default | Meaning |
 | --- | --- | --- | --- |
 | `model` | `MeshIn` | required | the part as printed (a B-rep is tessellated at tess_tol_mm). |
-| `printer` | `ProfileRef` | `"printer:sla_generic_msla"` | resin printer profile: layer_mm, min_wall_mm, min_drain_hole_mm. |
+| `printer` | `ProfileRef` | `"printer:sla_generic_msla"` | resin profile with bed_mm, layer_mm, min_wall_mm and min_drain_hole_mm. |
 
 ## Results
 
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
+| `printer` | ref | scalar | effective printer profile |
+| `bed_mm` | mm | vec3 | available X, Y and Z build dimensions |
+| `size_mm` | mm | vec3 | current model extents in X, Y and Z |
+| `fits_bed` | bool | scalar | fits after translation in this orientation |
+| `fits_bed_rotated_deg` | deg | scalar | suggested Z rotation in one-degree steps, null if no fit found |
+| `bed_excess_mm` | mm | scalar | largest dimension overshoot in the current orientation |
 | `islands` | count | scalar | places where a layer starts in mid-air (needs a support) |
 | `cups` | count | scalar | cavities open downward (suction, trapped resin) |
 | `trapped_volume_mm3` | mm3 | scalar | resin in voids without a large enough drain |
@@ -30,7 +36,7 @@ Read the measurements and findings in the result.
 Islands from exact layer sections; cups, trapped resin and holes from voxels (hole widths +- voxel);
 walls exact (rays). Beta: supports and peel forces are not simulated.
 
-[Diagnostics](../errors.md) include `W_CHECK_DEFAULT_PRINTER`, `SLA_ISLAND`, `SLA_CUP`, `SLA_TRAPPED`, `SLA_DRAIN_SMALL`, `SLA_THIN_WALL`.
+[Diagnostics](../errors.md) include `W_CHECK_DEFAULT_PRINTER`, `E_PROFILE_INVALID`, `SLA_BED_FIT`, `SLA_ISLAND`, `SLA_CUP`, `SLA_TRAPPED`, `SLA_DRAIN_SMALL`, `SLA_THIN_WALL`.
 
 ## Example 1
 
@@ -52,6 +58,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "accuracy": {
     "abs_mm": 0.125,
     "abs_mm2": 0.01,
+    "fits_bed_rotated_deg": 1,
     "min_wall_mm": 0.001,
     "trapped_volume_mm3": 151,
     "voxel_mm": 0.25
@@ -99,15 +106,36 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
         1.996,
         0.5,
         1.496
+      ],
+      [
+        "sla.fits_bed",
+        "pass",
+        true,
+        true,
+        null
       ]
     ]
   },
   "data": {
+    "bed_excess_mm": 0,
+    "bed_mm": [
+      130,
+      80,
+      160
+    ],
     "cups": 0,
     "drain_holes": 0,
+    "fits_bed": true,
+    "fits_bed_rotated_deg": 0,
     "islands": 0,
     "min_wall_mm": 1.996,
     "peel_area_max_mm2": 113.317,
+    "printer": "printer:sla_generic_msla",
+    "size_mm": [
+      20,
+      20,
+      20
+    ],
     "trapped_volume_mm3": 2140
   },
   "findings": {
@@ -141,7 +169,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "voxel",
   "ok": true,
-  "op": "check.sla@1.0.0",
+  "op": "check.sla@1.1.0",
   "summary": "FAIL islands 0; trapped 2136 mm3; drain holes 0; wall 2 mm; peel 113.3 mm2",
   "verdict": "fail",
   "warn": [
@@ -159,6 +187,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ## Verification
 
+- [`tests/ops/check/test_process_envelopes.py::test_print_size_and_rotation`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_process_envelopes.py)
 - [`tests/ops/check/test_sla.py::test_hollow_sphere_traps_its_void`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sla.py)
 - [`tests/ops/check/test_sla.py::test_two_drain_holes_drain_it`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sla.py)
 - [`tests/ops/check/test_sla.py::test_upside_down_cup_is_a_cup`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sla.py)

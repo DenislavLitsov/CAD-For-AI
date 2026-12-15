@@ -1665,6 +1665,7 @@
       "accuracy": {
         "abs_mm": 0.125,
         "abs_mm2": 0.01,
+        "fits_bed_rotated_deg": 1,
         "min_wall_mm": 0.001,
         "trapped_volume_mm3": 151,
         "voxel_mm": 0.25
@@ -1712,15 +1713,36 @@
             1.996,
             0.5,
             1.496
+          ],
+          [
+            "sla.fits_bed",
+            "pass",
+            true,
+            true,
+            null
           ]
         ]
       },
       "data": {
+        "bed_excess_mm": 0,
+        "bed_mm": [
+          130,
+          80,
+          160
+        ],
         "cups": 0,
         "drain_holes": 0,
+        "fits_bed": true,
+        "fits_bed_rotated_deg": 0,
         "islands": 0,
         "min_wall_mm": 1.996,
         "peel_area_max_mm2": 113.317,
+        "printer": "printer:sla_generic_msla",
+        "size_mm": [
+          20,
+          20,
+          20
+        ],
         "trapped_volume_mm3": 2140
       },
       "findings": {
@@ -1754,7 +1776,7 @@
       },
       "method": "voxel",
       "ok": true,
-      "op": "check.sla@1.0.0",
+      "op": "check.sla@1.1.0",
       "summary": "FAIL islands 0; trapped 2136 mm3; drain holes 0; wall 2 mm; peel 113.3 mm2",
       "verdict": "fail",
       "warn": [
@@ -1764,7 +1786,7 @@
         }
       ]
     },
-    "example_key": "062dad6d87839753b26b1605da42c6fdce00e2d45abb220f41ba295f669be6ab"
+    "example_key": "1a0fe98e892547cc9dc4d29167d902eee6e4d715497d2178bdfbacc4d46f0620"
   },
   "check.sls": {
     "checks": {
@@ -1777,6 +1799,7 @@
     "envelope": {
       "accuracy": {
         "abs_mm": 0.104,
+        "fits_bed_rotated_deg": 1,
         "min_clearance_mm": 1e-06,
         "min_wall_mm": 0.001,
         "trapped_powder_volume_mm3": 0.00877,
@@ -1811,13 +1834,34 @@
             10,
             0.8,
             9.2
+          ],
+          [
+            "sls.fits_bed",
+            "pass",
+            true,
+            true,
+            null
           ]
         ]
       },
       "data": {
+        "bed_excess_mm": 0,
+        "bed_mm": [
+          200,
+          250,
+          330
+        ],
         "escape_holes": 0,
+        "fits_bed": true,
+        "fits_bed_rotated_deg": 0,
         "min_clearance_mm": 0.3,
         "min_wall_mm": 10,
+        "printer": "printer:sls_generic_pa12",
+        "size_mm": [
+          20.3,
+          10,
+          10
+        ],
         "thick_section_max_mm": 10,
         "trapped_powder_volume_mm3": 0
       },
@@ -1851,7 +1895,7 @@
       },
       "method": "voxel",
       "ok": true,
-      "op": "check.sls@1.0.0",
+      "op": "check.sls@1.1.0",
       "summary": "FAIL trapped 0 mm3; wall 10 mm; clearance 0.3 mm; thickest 10 mm",
       "verdict": "fail",
       "warn": [
@@ -1861,7 +1905,7 @@
         }
       ]
     },
-    "example_key": "46258b89dfce5ca9934cbd477b175732ed8c21565d83d3981c8d804021a75e7c"
+    "example_key": "2e32796e7cb18d8078dafa0e9c71700931a41dbe917e9eb5d6949d200389c78a"
   },
   "check.solid": {
     "checks": {

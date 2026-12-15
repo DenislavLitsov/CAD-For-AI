@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import math
 import warnings
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -423,29 +424,55 @@ def thin_rows(wall: Walls, limit_mm: float) -> list[tuple[float, float, float, f
 # --- clearance and profiles ------------------------------------------------------------------------------------------
 
 
-def body_clearance(model: MeshModel, search_mm: float = 10.0) -> tuple[float | None, list[Spot]]:
-    """The smallest exact distance between bodies (Manifold.min_gap within search_mm) and a spot per close pair
-    (size = gap, at the middle of the two bodies' facing boxes)."""
+def body_clearance(
+    model: MeshModel,
+    search_mm: float = 10.0,
+    *,
+    check_cancel: Callable[[], None] | None = None,
+) -> tuple[float | None, list[Spot]]:
+    """Find the closest pair at any distance, retaining locations for every pair below search_mm."""
     bodies = model.body_manifolds()
     if len(bodies) < 2:
         return None, []
-    best: float | None = None
+    best = math.inf
     spots: list[Spot] = []
     boxes = [np.asarray(b.bounding_box(), dtype=np.float64) for b in bodies]
-    for i in range(len(bodies)):
-        for j in range(i + 1, len(bodies)):
+    # body_manifolds sorts rounded bounding boxes. Use the exact X ordering
+    # here so even micron-scale bounds can safely stop the inner loop.
+    order = sorted(range(len(bodies)), key=lambda i: boxes[i][0])
+    for row, i in enumerate(order):
+        if check_cancel:
+            check_cancel()
+        for column in range(row + 1, len(order)):
+            j = order[column]
             bi, bj = boxes[i], boxes[j]
+            cap = max(search_mm, best)
+            if bj[0] - bi[3] >= cap:
+                break
             gap_box = np.maximum(0.0, np.maximum(bi[:3], bj[:3]) - np.minimum(bi[3:], bj[3:]))
-            if float(np.linalg.norm(gap_box)) > search_mm:
+            lower = float(np.linalg.norm(gap_box))
+            if lower >= cap:
                 continue
-            d = float(bodies[i].min_gap(bodies[j], float(search_mm)))
+            # min_gap returns its search radius when no closer pair was found.
+            # Expand up to a known upper bound. Never report a clipped radius
+            # as a measured clearance, even when the profiles require >10 mm.
+            span = np.maximum(bi[3:], bj[3:]) - np.minimum(bi[:3], bj[:3])
+            upper = min(cap, math.hypot(*span) + 1.0)
+            radius = min(upper, lower + max(0.01, min(search_mm, 1.0), math.ulp(lower)))
+            while True:
+                if check_cancel:
+                    check_cancel()
+                d = float(bodies[i].min_gap(bodies[j], radius))
+                if d < math.nextafter(radius, 0.0) or radius >= upper:
+                    break
+                radius = min(upper, lower + 2 * (radius - lower))
+            best = min(best, d)
             if d >= search_mm:
                 continue
             lo = np.maximum(bi[:3], bj[:3])
             hi = np.minimum(bi[3:], bj[3:])
             mid = (lo + hi) / 2.0
             spots.append(Spot(float(mid[0]), float(mid[1]), float(mid[2]), d, value=d))
-            best = d if best is None else min(best, d)
     return best, spots
 
 

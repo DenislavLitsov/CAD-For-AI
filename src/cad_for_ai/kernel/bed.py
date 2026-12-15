@@ -14,7 +14,9 @@ import numpy as np
 
 from cad_for_ai.core.errors import CadError
 
-__all__ = ["bed_fit", "rotated_extent"]
+__all__ = ["BED_FIT_DOC", "bed_fit", "rotated_extent"]
+
+BED_FIT_DOC = "the model does not fit the build volume (size: the overshoot)"
 
 _TOL = 1e-9
 

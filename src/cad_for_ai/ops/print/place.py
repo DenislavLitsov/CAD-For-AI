@@ -11,11 +11,11 @@ from cad_for_ai.core.errors import register_finding
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Finding, Result
 from cad_for_ai.core.types import Angle, MeshIn, Point2, ProfileRef
+from cad_for_ai.kernel.bed import BED_FIT_DOC
 from cad_for_ai.lib.prep import place as lib
 
 # <PROCESS>_BED_FIT, like the check id <process>.fits_bed: the same code and text as check.fdm's FDM_BED_FIT (one
 # code per concept; registering identical values again is a no-op)
-BED_FIT_DOC = "the model does not fit the build volume (size: the overshoot)"
 for _code in ("FDM_BED_FIT", "SLA_BED_FIT", "SLS_BED_FIT"):
     register_finding(_code, unit="mm", doc=BED_FIT_DOC)
 

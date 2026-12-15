@@ -12,6 +12,7 @@ from cad_for_ai.core.errors import CadError, register_finding
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Finding, Result
 from cad_for_ai.core.types import EntitySel, MeshIn, PosLength, ProfileRef, Range, Unit
+from cad_for_ai.kernel.bed import BED_FIT_DOC
 from cad_for_ai.lib.printcheck import fdm as lib
 from cad_for_ai.lib.printcheck.cluster import LabelNamer, Place, Spot, cluster_spots, findings_from, num, summary_line
 from cad_for_ai.lib.printcheck.sls import process_profile, round_up
@@ -32,7 +33,7 @@ register_finding("FDM_BRIDGE", unit="mm", doc="a bridge longer than bridge_max_m
 register_finding("FDM_Z_GAP", unit="count", doc="fewer empty layers than z_gap_layers between two bodies")
 register_finding("FDM_GAP_FUSE", unit="mm", doc="bodies closer in a layer than the printer's pip_radial_mm (they fuse)")
 register_finding("FDM_OFF_BED", unit="mm", doc="a body that does not touch the bed (size: its height above it)")
-register_finding("FDM_BED_FIT", unit="mm", doc="the model does not fit the build volume (size: the overshoot)")
+register_finding("FDM_BED_FIT", unit="mm", doc=BED_FIT_DOC)
 register_finding("FDM_FIRST_LAYER_GAP", unit="mm", doc="first-layer pieces closer than elephant foot + one line")
 register_finding("FDM_BELOW_BED", unit="mm", doc="with place=false, geometry below the bed plane z = 0")
 register_finding("FDM_NO_LAYER", unit="mm", doc="a body no layer's mid-plane cuts: nothing prints (size: its height)")

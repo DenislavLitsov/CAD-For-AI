@@ -4,36 +4,41 @@ and the thickest section."""
 from __future__ import annotations
 
 from cad_for_ai.core.ctx import Ctx
-from cad_for_ai.core.errors import register_finding
+from cad_for_ai.core.errors import CadError, register_finding
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Finding, Result
 from cad_for_ai.core.types import MeshIn, ProfileRef
+from cad_for_ai.kernel.bed import BED_FIT_DOC
 from cad_for_ai.lib.printcheck import sls as lib
 from cad_for_ai.lib.printcheck.cluster import LabelNamer, Spot, cluster_spots, findings_from, num, summary_line
+from cad_for_ai.lib.printcheck.envelope import BED_METRICS, build_volume, positive_dimensions
 
 register_finding("SLS_TRAPPED", unit="mm3", doc="powder in a void without an escape hole of min_escape_hole_mm")
 register_finding("SLS_ESCAPE_SMALL", unit="count", doc="an escape hole under min_escape_hole_mm (value: its width)")
 register_finding("SLS_THIN_WALL", unit="mm", doc="a wall thinner than the printer's min_wall_mm")
 register_finding("SLS_CLEARANCE", unit="mm", doc="bodies closer than the printer's min_clearance_mm (they sinter)")
+register_finding("SLS_BED_FIT", unit="mm", doc=BED_FIT_DOC)
 
 
 @op(
     "check.sls",
-    version="1.0.0",
+    version="1.1.0",
     returns={
+        **BED_METRICS,
         "trapped_powder_volume_mm3": Metric("mm3", "powder in voids without a large enough escape hole", priority=0),
         "escape_holes": Metric("count", "holes of at least min_escape_hole_mm into cavities (sealed or narrow)"),
         "min_wall_mm": Metric("mm", "thinnest wall (exact rays across the walls)", priority=0),
-        "min_clearance_mm": Metric("mm", "smallest gap between bodies within 10 mm (null: one body)", priority=0),
+        "min_clearance_mm": Metric("mm", "smallest gap between separate bodies, null for a single body", priority=0),
         "thick_section_max_mm": Metric("mm", "largest inscribed sphere diameter"),
     },
     accepts=("mesh", "brep"),
     cost="slow",
     stability="beta",
-    errors=("W_CHECK_DEFAULT_PRINTER",),
-    findings=("SLS_TRAPPED", "SLS_ESCAPE_SMALL", "SLS_THIN_WALL", "SLS_CLEARANCE"),
+    errors=("W_CHECK_DEFAULT_PRINTER", "E_PROFILE_INVALID"),
+    findings=("SLS_BED_FIT", "SLS_TRAPPED", "SLS_ESCAPE_SMALL", "SLS_THIN_WALL", "SLS_CLEARANCE"),
     keywords=("powder", "selective laser sintering", "pa12", "nylon", "escape hole", "clearance", "hollow"),
     validated_by=(
+        "tests/ops/check/test_process_envelopes.py::test_print_size_and_rotation",
         "tests/ops/check/test_sls.py::test_hollow_sphere_traps_powder",
         "tests/ops/check/test_sls.py::test_escape_holes_release_it",
         "tests/ops/check/test_sls.py::test_parts_too_close_fail_the_clearance",
@@ -46,7 +51,7 @@ def sls(ctx: Ctx, model: MeshIn, printer: ProfileRef = "printer:sls_generic_pa12
 
     Args:
         model: the part or parts as printed (a B-rep is tessellated at tess_tol_mm).
-        printer: powder-bed printer profile: min_wall_mm, min_escape_hole_mm, min_clearance_mm.
+        printer: powder-bed profile with bed_mm, min_wall_mm, min_escape_hole_mm and min_clearance_mm.
 
     Notes:
         Trapped powder: voids whose every way out is narrower than min_escape_hole_mm (voxels, +- voxel);
@@ -56,9 +61,18 @@ def sls(ctx: Ctx, model: MeshIn, printer: ProfileRef = "printer:sls_generic_pa12
     source = ctx.load(model)
     mesh = ctx.load(source, "mesh")
     printer, prof = lib.process_profile(ctx, printer, "sls", "printer:sls_generic_pa12", "check.sls")
+    positive_dimensions(prof, ("min_wall_mm", "min_escape_hole_mm"))
+    capacity, bed_check, bed_issue = build_volume(mesh, printer, prof, "sls")
     min_wall = float(prof["min_wall_mm"])
     min_hole = float(prof["min_escape_hole_mm"])
     min_clear = float(prof["min_clearance_mm"])
+    if min_clear < 0:
+        raise CadError(
+            "E_PROFILE_INVALID",
+            "Negative printer clearance.",
+            "Choose a nonnegative min_clearance_mm.",
+            param="printer",
+        )
     voxel, coarse = lib.choose_voxel(mesh, min(min_hole, 3.0 * min_wall))
     if coarse:
         ctx.warn("W_LOW_RESOLUTION", f"check.sls voxels coarsened to {voxel:.3g} mm for a large model")
@@ -68,10 +82,11 @@ def sls(ctx: Ctx, model: MeshIn, printer: ProfileRef = "printer:sls_generic_pa12
     ctx.progress(0.6, "walls")
     wall = lib.walls(grid, mesh)
     ctx.progress(0.8, "clearance")
-    clear, clear_spots = lib.body_clearance(mesh)
+    clear, clear_spots = lib.body_clearance(mesh, search_mm=max(min_clear, 1e-6), check_cancel=ctx.check_cancel)
     namer = LabelNamer(mesh)
     good = [h for h in cav.holes if h.value]
     data = {
+        **capacity,
         "trapped_powder_volume_mm3": cav.trapped_volume_mm3,
         "escape_holes": len(good),
         "min_wall_mm": wall.min_mm,
@@ -88,13 +103,18 @@ def sls(ctx: Ctx, model: MeshIn, printer: ProfileRef = "printer:sls_generic_pa12
     findings = _findings(cav, wall, clear_spots, min_wall, min_clear, min_hole, namer)
     r = lib.round_up
     accuracy = {
+        "fits_bed_rotated_deg": 1.0,
         "voxel_mm": r(voxel),
         "abs_mm": r(voxel / 2.0),
         "min_wall_mm": r(wall.min_accuracy_mm),
         "min_clearance_mm": 1e-6,
         "trapped_powder_volume_mm3": r(max(cav.trapped_bound_mm3, voxel**3)),
     }
+    checks.append(bed_check)
+    if bed_issue:
+        findings.append(bed_issue)
     parts = [
+        f"over bed by {num(capacity['bed_excess_mm'])} mm" if bed_issue else None,
         f"trapped {num(cav.trapped_volume_mm3, 4)} mm3",
         f"escape holes {len(good)}" if cav.cavity_volume_mm3 > 0 else None,
         None if wall.min_mm is None else f"wall {num(wall.min_mm)} mm",

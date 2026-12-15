@@ -1835,8 +1835,8 @@ check.molding(model, pull=+z, parting=auto, ...) -> verdict area_below_draft_mm2
 check.regress(file=checks.cadforai.json, ids=None) -> verdict cases failed [stable]
 check.rules(model, pack, profile=None) -> verdict rules failed [stable]
 check.sheet(model, sheet=None) -> verdict thickness_mm bends min_bend_radius_mm [beta]
-check.sla(model, printer=printer:sla_generic_msla) -> verdict islands cups trapped_volume_mm3 [beta]
-check.sls(model, printer=printer:sls_generic_pa12) -> verdict trapped_powder_volume_mm3 min_wall_mm min_clearance_mm [beta]
+check.sla(model, printer=printer:sla_generic_msla) -> verdict fits_bed islands cups trapped_volume_mm3 [beta]
+check.sls(model, printer=printer:sls_generic_pa12) -> verdict fits_bed trapped_powder_volume_mm3 min_wall_mm min_clearance_mm [beta]
 check.solid(model) -> verdict valid watertight bodies [stable]
 design.run(pipeline=None, steps=None, vars={}, only=None, from_step=None, baseline=None, ...) -> run steps failed vs_baseline [stable]
 design.search(pipeline, var, range, goal=boundary|min|max, constraint=None, objective=None, tol=0.01, max_evals=20) -> best value [stable]
@@ -3710,6 +3710,32 @@ absolute 2D cross product of B minus A and C minus A. The sum across layers reco
 `overhang_mm2`. Compare it with the projection of the two concentric 64-sided contours.
 The reported accuracy describes the layer approximation. A true support decision also depends
 on material, orientation, the machine and slicer strategy.
+
+## Resin and powder printer capacity
+
+Use `check.sla` or `check.sls` with a printer profile for the intended process. Confirm
+`data.printer` in the response. A configured default for another process can be replaced
+by the appropriate bundled profile and a warning.
+
+Compare `size_mm` and `bed_mm` in X, Y, Z order. The check allows translation and tests
+the current orientation. It leaves the model unchanged. If `fits_bed` is false, read the
+largest dimension overshoot in `bed_excess_mm` and inspect the `SLA_BED_FIT` or
+`SLS_BED_FIT` finding. The suggested `fits_bed_rotated_deg` is a rotation about Z,
+chosen at one-degree intervals for the most remaining clearance. Zero indicates the
+original orientation fits. Null means no sampled turn works. Recheck the new orientation
+for drain holes, suction cups, trapped material and thin walls. Supports and allowances
+for the machine still need review.
+
+For example, the following two bodies are separated by 12 mm. A job profile requiring
+15 mm fails. The generic profile's 0.5 mm limit passes the clearance check.
+
+```json
+{"op":"check.sls","params":{"model":"fixture:two_boxes:gap_mm=12","printer":"printer:sls_generic_pa12"}}
+```
+
+`min_clearance_mm` reports the smallest distance between bodies even beyond 10 mm.
+For one body the value is null. Use the full-precision result for a very small margin.
+A clearance finding identifies the approximate region between the bodies' bounding boxes.
 
 ## Reading results
 
@@ -11125,7 +11151,7 @@ Source document [ops/check.sla.md](https://raw.githubusercontent.com/DenislavLit
 
 Resin print check: islands, suction cups, trapped resin, drain holes, walls, peel area.
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 Accepted model kinds include mesh, brep.
 Read the measurements and findings in the result.
@@ -11135,12 +11161,18 @@ Read the measurements and findings in the result.
 | Parameter | Type and units | Default | Meaning |
 | --- | --- | --- | --- |
 | `model` | `MeshIn` | required | the part as printed (a B-rep is tessellated at tess_tol_mm). |
-| `printer` | `ProfileRef` | `"printer:sla_generic_msla"` | resin printer profile: layer_mm, min_wall_mm, min_drain_hole_mm. |
+| `printer` | `ProfileRef` | `"printer:sla_generic_msla"` | resin profile with bed_mm, layer_mm, min_wall_mm and min_drain_hole_mm. |
 
 ## Results
 
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
+| `printer` | ref | scalar | effective printer profile |
+| `bed_mm` | mm | vec3 | available X, Y and Z build dimensions |
+| `size_mm` | mm | vec3 | current model extents in X, Y and Z |
+| `fits_bed` | bool | scalar | fits after translation in this orientation |
+| `fits_bed_rotated_deg` | deg | scalar | suggested Z rotation in one-degree steps, null if no fit found |
+| `bed_excess_mm` | mm | scalar | largest dimension overshoot in the current orientation |
 | `islands` | count | scalar | places where a layer starts in mid-air (needs a support) |
 | `cups` | count | scalar | cavities open downward (suction, trapped resin) |
 | `trapped_volume_mm3` | mm3 | scalar | resin in voids without a large enough drain |
@@ -11153,7 +11185,7 @@ Read the measurements and findings in the result.
 Islands from exact layer sections; cups, trapped resin and holes from voxels (hole widths +- voxel);
 walls exact (rays). Beta: supports and peel forces are not simulated.
 
-[Diagnostics](../errors.md) include `W_CHECK_DEFAULT_PRINTER`, `SLA_ISLAND`, `SLA_CUP`, `SLA_TRAPPED`, `SLA_DRAIN_SMALL`, `SLA_THIN_WALL`.
+[Diagnostics](../errors.md) include `W_CHECK_DEFAULT_PRINTER`, `E_PROFILE_INVALID`, `SLA_BED_FIT`, `SLA_ISLAND`, `SLA_CUP`, `SLA_TRAPPED`, `SLA_DRAIN_SMALL`, `SLA_THIN_WALL`.
 
 ## Example 1
 
@@ -11175,6 +11207,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "accuracy": {
     "abs_mm": 0.125,
     "abs_mm2": 0.01,
+    "fits_bed_rotated_deg": 1,
     "min_wall_mm": 0.001,
     "trapped_volume_mm3": 151,
     "voxel_mm": 0.25
@@ -11222,15 +11255,36 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
         1.996,
         0.5,
         1.496
+      ],
+      [
+        "sla.fits_bed",
+        "pass",
+        true,
+        true,
+        null
       ]
     ]
   },
   "data": {
+    "bed_excess_mm": 0,
+    "bed_mm": [
+      130,
+      80,
+      160
+    ],
     "cups": 0,
     "drain_holes": 0,
+    "fits_bed": true,
+    "fits_bed_rotated_deg": 0,
     "islands": 0,
     "min_wall_mm": 1.996,
     "peel_area_max_mm2": 113.317,
+    "printer": "printer:sla_generic_msla",
+    "size_mm": [
+      20,
+      20,
+      20
+    ],
     "trapped_volume_mm3": 2140
   },
   "findings": {
@@ -11264,7 +11318,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "voxel",
   "ok": true,
-  "op": "check.sla@1.0.0",
+  "op": "check.sla@1.1.0",
   "summary": "FAIL islands 0; trapped 2136 mm3; drain holes 0; wall 2 mm; peel 113.3 mm2",
   "verdict": "fail",
   "warn": [
@@ -11282,6 +11336,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ## Verification
 
+- [`tests/ops/check/test_process_envelopes.py::test_print_size_and_rotation`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_process_envelopes.py)
 - [`tests/ops/check/test_sla.py::test_hollow_sphere_traps_its_void`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sla.py)
 - [`tests/ops/check/test_sla.py::test_two_drain_holes_drain_it`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sla.py)
 - [`tests/ops/check/test_sla.py::test_upside_down_cup_is_a_cup`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sla.py)
@@ -11298,7 +11353,7 @@ Source document [ops/check.sls.md](https://raw.githubusercontent.com/DenislavLit
 
 Powder-bed print check: trapped powder, escape holes, walls, clearance, thick sections.
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 Accepted model kinds include mesh, brep.
 Read the measurements and findings in the result.
@@ -11308,16 +11363,22 @@ Read the measurements and findings in the result.
 | Parameter | Type and units | Default | Meaning |
 | --- | --- | --- | --- |
 | `model` | `MeshIn` | required | the part or parts as printed (a B-rep is tessellated at tess_tol_mm). |
-| `printer` | `ProfileRef` | `"printer:sls_generic_pa12"` | powder-bed printer profile: min_wall_mm, min_escape_hole_mm, min_clearance_mm. |
+| `printer` | `ProfileRef` | `"printer:sls_generic_pa12"` | powder-bed profile with bed_mm, min_wall_mm, min_escape_hole_mm and min_clearance_mm. |
 
 ## Results
 
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
+| `printer` | ref | scalar | effective printer profile |
+| `bed_mm` | mm | vec3 | available X, Y and Z build dimensions |
+| `size_mm` | mm | vec3 | current model extents in X, Y and Z |
+| `fits_bed` | bool | scalar | fits after translation in this orientation |
+| `fits_bed_rotated_deg` | deg | scalar | suggested Z rotation in one-degree steps, null if no fit found |
+| `bed_excess_mm` | mm | scalar | largest dimension overshoot in the current orientation |
 | `trapped_powder_volume_mm3` | mm3 | scalar | powder in voids without a large enough escape hole |
 | `escape_holes` | count | scalar | holes of at least min_escape_hole_mm into cavities (sealed or narrow) |
 | `min_wall_mm` | mm | scalar | thinnest wall (exact rays across the walls) |
-| `min_clearance_mm` | mm | scalar | smallest gap between bodies within 10 mm (null: one body) |
+| `min_clearance_mm` | mm | scalar | smallest gap between separate bodies, null for a single body |
 | `thick_section_max_mm` | mm | scalar | largest inscribed sphere diameter |
 
 ## Interpretation
@@ -11326,7 +11387,7 @@ Trapped powder: voids whose every way out is narrower than min_escape_hole_mm (v
 walls exact (rays), thick sections from inscribed spheres; clearance exact (min_gap). Beta: warping and
 depowdering effort are not estimated.
 
-[Diagnostics](../errors.md) include `W_CHECK_DEFAULT_PRINTER`, `SLS_TRAPPED`, `SLS_ESCAPE_SMALL`, `SLS_THIN_WALL`, `SLS_CLEARANCE`.
+[Diagnostics](../errors.md) include `W_CHECK_DEFAULT_PRINTER`, `E_PROFILE_INVALID`, `SLS_BED_FIT`, `SLS_TRAPPED`, `SLS_ESCAPE_SMALL`, `SLS_THIN_WALL`, `SLS_CLEARANCE`.
 
 ## Example 1
 
@@ -11347,6 +11408,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 {
   "accuracy": {
     "abs_mm": 0.104,
+    "fits_bed_rotated_deg": 1,
     "min_clearance_mm": 1e-06,
     "min_wall_mm": 0.001,
     "trapped_powder_volume_mm3": 0.00877,
@@ -11381,13 +11443,34 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
         10,
         0.8,
         9.2
+      ],
+      [
+        "sls.fits_bed",
+        "pass",
+        true,
+        true,
+        null
       ]
     ]
   },
   "data": {
+    "bed_excess_mm": 0,
+    "bed_mm": [
+      200,
+      250,
+      330
+    ],
     "escape_holes": 0,
+    "fits_bed": true,
+    "fits_bed_rotated_deg": 0,
     "min_clearance_mm": 0.3,
     "min_wall_mm": 10,
+    "printer": "printer:sls_generic_pa12",
+    "size_mm": [
+      20.3,
+      10,
+      10
+    ],
     "thick_section_max_mm": 10,
     "trapped_powder_volume_mm3": 0
   },
@@ -11421,7 +11504,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "voxel",
   "ok": true,
-  "op": "check.sls@1.0.0",
+  "op": "check.sls@1.1.0",
   "summary": "FAIL trapped 0 mm3; wall 10 mm; clearance 0.3 mm; thickest 10 mm",
   "verdict": "fail",
   "warn": [
@@ -11439,6 +11522,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ## Verification
 
+- [`tests/ops/check/test_process_envelopes.py::test_print_size_and_rotation`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_process_envelopes.py)
 - [`tests/ops/check/test_sls.py::test_hollow_sphere_traps_powder`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sls.py)
 - [`tests/ops/check/test_sls.py::test_escape_holes_release_it`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sls.py)
 - [`tests/ops/check/test_sls.py::test_parts_too_close_fail_the_clearance`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sls.py)
