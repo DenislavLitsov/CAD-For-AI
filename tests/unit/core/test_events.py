@@ -8,7 +8,9 @@ import shutil
 import statistics
 import subprocess
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -252,6 +254,68 @@ for i in range(500):
     assert len(records) == 1000
     for i in range(2):
         assert [r["n"] for r in records if r["writer"] == str(i)] == list(range(500))
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows read-open latency")
+def test_slow_log_reader_does_not_block_another_writer(ws: Workspace, monkeypatch: pytest.MonkeyPatch) -> None:
+    other = Workspace(ws.root)
+    other.append_event({"ev": "initial"})
+    path = ws.state / "events.jsonl"
+    started, resume = threading.Event(), threading.Event()
+    original = Path.open
+
+    def stall(file, mode="r", *args, **kwargs):
+        if file == path and mode == "rb":
+            started.set()
+            assert resume.wait(10)
+        return original(file, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", stall)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        waiting = pool.submit(ws.append_event, {"ev": "slow"})
+        try:
+            assert started.wait(5)
+            other.append_event({"ev": "fast"})
+            assert [row["ev"] for row in _events(ws)] == ["initial", "fast"]
+        finally:
+            resume.set()
+        waiting.result(timeout=10)
+    assert [row["ev"] for row in _events(ws)] == ["initial", "fast", "slow"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows read-open latency")
+@pytest.mark.parametrize("change", ["torn", "rotate"])
+def test_log_tail_is_rechecked_after_a_concurrent_change(
+    ws: Workspace, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    path = ws.ensure() / "events.jsonl"
+    path.write_bytes(b'{"ev":"initial"}\n')
+    original = Path.open
+    triggered = False
+
+    def interrupt(file, mode="r", *args, **kwargs):
+        nonlocal triggered
+        if file == path and mode == "rb":
+            triggered = True
+            if change == "rotate":
+                path.rename(ws.state / "events.1.jsonl")
+            else:
+                reader = original(file, mode, *args, **kwargs)
+                with original(file, "ab") as writer:
+                    writer.write(b'{"ev":"unfinished"')
+                return reader
+        return original(file, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", interrupt)
+    ws.append_event({"ev": "next"})
+    assert triggered
+    data = path.read_text(encoding="ascii").splitlines()
+    assert json.loads(data[-1])["ev"] == "next"
+    if change == "torn":
+        assert data[:2] == ['{"ev":"initial"}', '{"ev":"unfinished"']
+    else:
+        assert len(data) == 1
+        assert (ws.state / "events.1.jsonl").read_bytes() == b'{"ev":"initial"}\n'
 
 
 def test_lock_contention_is_bounded_and_reported(ws: Workspace) -> None:

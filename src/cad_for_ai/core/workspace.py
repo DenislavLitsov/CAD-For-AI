@@ -271,6 +271,61 @@ def _stat_key(path: Path) -> tuple[int, int, int] | None:
     return (st.st_size, st.st_mtime_ns, st.st_ino)
 
 
+def _event_info(path: Path) -> os.stat_result | None:
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(info.st_mode):
+        raise OSError("the workspace event log must be a regular file")
+    return info
+
+
+@contextlib.contextmanager
+def _locked_event_log(
+    lock: _OsLock, path: Path, previous: tuple[int, int, int] | None
+) -> Iterator[tuple[os.stat_result | None, bool | None]]:
+    """Hold the append lock and report an already checked final newline if available.
+
+    On Windows, opening a changed log for reading can take longer than the entire lock
+    budget. Release the lock for that open only. Recheck the file and its current tail
+    after reacquiring, sharing one wait budget between both acquisitions.
+    """
+    started = time.monotonic()
+    lock.acquire(_EVENT_WAIT, bounded=True)
+    try:
+        info = _event_info(path)
+        if (
+            sys.platform != "win32"
+            or not info
+            or not 0 < info.st_size <= _EVENT_ROTATE
+            or previous == (info.st_size, info.st_mtime_ns, info.st_ino)
+        ):
+            yield info, None
+            return
+    finally:
+        lock.release()
+
+    remaining = max(0.0, _EVENT_WAIT - (time.monotonic() - started))
+    with contextlib.ExitStack() as stack:
+        try:
+            reader = stack.enter_context(path.open("rb", buffering=0))
+        except FileNotFoundError:
+            reader = None  # The writer that won the race may have rotated the file.
+        lock.acquire(remaining, bounded=True)
+        try:
+            info = _event_info(path)
+            newline = None
+            if reader is not None:
+                if info and info.st_size and os.path.samestat(info, os.fstat(reader.fileno())):
+                    reader.seek(info.st_size - 1)
+                    newline = reader.read(1) == b"\n"
+                reader.close()  # A Windows reader must not block our own rotation.
+            yield info, newline
+        finally:
+            lock.release()
+
+
 def _directory_id(path: Path) -> tuple[int, int] | None:
     try:
         st = path.stat()
@@ -818,24 +873,20 @@ class Workspace:
             if lost:
                 record["lost"] = lost
             line = _event_line(record)
-            lock.acquire(_EVENT_WAIT, bounded=True)
-            try:
+            path = self.state / "events.jsonl"
+            with _locked_event_log(lock, path, self._event_tail) as (info, newline):
                 # Leaf lock. Do not acquire other locks, invoke user code or retry rotation here.
-                path = self.state / "events.jsonl"
-                try:
-                    info = path.lstat()
-                except FileNotFoundError:
-                    info = None
-                if info and not stat.S_ISREG(info.st_mode):
-                    raise OSError("the workspace event log must be a regular file")
                 if info and info.st_size > _EVENT_ROTATE:
                     with contextlib.suppress(OSError):
                         os.replace(path, self.state / "events.1.jsonl")
                         info = None
-                # Windows can perform expensive reads when a writer reopens a just-modified file.
-                # Skip the read only if our latest complete append still identifies this exact tail.
+                if info and newline is False:
+                    line = b"\n" + line
                 check = bool(
-                    info and info.st_size and self._event_tail != (info.st_size, info.st_mtime_ns, info.st_ino)
+                    info
+                    and info.st_size
+                    and newline is None
+                    and self._event_tail != (info.st_size, info.st_mtime_ns, info.st_ino)
                 )
                 with path.open("a+b" if check else "ab", buffering=0) as stream:
                     if check and stream.seek(0, os.SEEK_END):
@@ -845,8 +896,6 @@ class Workspace:
                     if stream.write(line) != len(line):
                         raise OSError("short event log write")
                 self._event_tail = _stat_key(path)
-            finally:
-                lock.release()
         except Exception as exc:  # noqa: BLE001 - event hooks must not fail the operation
             with _LOCKS_GUARD:
                 _EVENT_LOSS[self.state] = _EVENT_LOSS.get(self.state, 0) + lost + 1
