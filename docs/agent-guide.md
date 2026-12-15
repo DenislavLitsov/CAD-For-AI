@@ -11,6 +11,9 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Size, weight or material use from a STEP/STL | `io.read` → `measure.summary` → `measure.mass` | scale, closed bodies, density and units |
 | Parametric part with holes | `sketch.*` → `part.extrude` → `part.hole` → `io.write` | named faces, volume and reopened file |
 | Check a print before slicing | `check.fdm` and `measure.thickness` | printer profile, offending regions and thresholds |
+| Export an STL or 3MF for printing | `io.write` → `io.read` | units, extents, closed bodies, reopened volume and path |
+| Slice with OrcaSlicer or PrusaSlicer | `slice.detect` → `slice.config` → `slice.run` | installed version, effective settings, warnings, layers, time and filament |
+| Check the resulting G-code | `gcode.read` → `gcode.stats` → `gcode.fill` | model alignment, layer coverage, extrusion, travel and retractions |
 | Compare actual toolpaths | `gcode.*` | same printer, material and area of interest |
 | Will it move freely? | `asm.mate`, `asm.pose`, `asm.interference` and `asm.sweep` | tested range, pair, overlap and pose |
 | Find a parameter that passes | `design.search` or `design.sweep` | rerun the chosen point and a nearby case |
@@ -65,6 +68,82 @@ For an STL include `units=mm` only after confirming the scale. Use `model=part` 
 `model=part@v1` for a saved revision, and `part::hole.wall[0]` for a named entity if `model.faces`
 reports that name. A raw face index belongs to a single geometry version. A fixture is test input,
 never the user's file.
+
+## Export STL, slice and check G-code over MCP
+
+Use this workflow for a request such as “Make an STL, slice it locally and check what the
+printer would do.” It requires the [MCP server](connect.md) and a local OrcaSlicer or PrusaSlicer
+installation for slicing. File export and inspection of existing G-code work independently.
+Nothing in this workflow sends a job to a printer.
+
+### Prepare a reproducible part
+
+Start in an empty test workspace. Call `cad_session` to check the folder. Each JSON object
+below is a separate argument object for `cad_call`. Inspect `ok`, `warn` and any `verdict`
+before continuing. For a job ID wait with `cad_job`. Reuse the returned paths and versioned
+references. The names shown here assume a first run in the test workspace.
+
+```json
+{"op":"mesh.primitive","params":{"shape":"box","size_mm":[10,10,10],"center":false,"save_as":"cube"}}
+```
+
+```json
+{"op":"io.write","params":{"model":"cube@v1","path":"out/cube.stl","units":"mm","sidecar":false}}
+```
+
+```json
+{"op":"io.read","params":{"path":"out/cube.stl","units":"mm","save_as":"reopened"}}
+```
+
+Check that `files.out` from the write matches the path you reopened. Expect `data.watertight=true`
+and `data.volume_mm3=1000`. Use `models.out` from the read as the model to slice. For a user's
+part, substitute the reviewed model reference and choose a new output path. Confirm the scale of
+an STL from another source. To export 3MF, use a path ending in `.3mf` with `io.write`.
+
+### Run the installed slicer
+
+Use `slice.detect` to check availability. Inspect effective settings with `slice.config` and
+confirm the intended printer and material. This example uses the bundled generic 0.4 mm nozzle
+profile and PLA. For PrusaSlicer change the slicer ID from `orca` to `prusa`.
+
+```json
+{"op":"slice.run","params":{"model":"reopened@v1","slicer":"orca","compare_to":"none"},"wait_s":600}
+```
+
+Record `data.slicer_version`, `data.config_hash`, `data.layers`, `data.time_s` and
+`data.filament_g`. Keep `files.gcode` and `models.toolpath` from this response together with
+the input revision. Use the actual path returned by this run. Filament and time are estimates.
+If the slicer is missing, return the verified STL and explain which application is needed.
+
+### Check the generated file
+
+Replace the text in angle brackets with the indicated response field. The first call parses the
+G-code file independently. The second uses that read's returned reference. The third uses the
+slicer toolpath, which retains its connection to the source geometry.
+
+```json
+{"op":"gcode.read","params":{"path":"<slice.run files.gcode>"}}
+```
+
+```json
+{"op":"gcode.stats","params":{"toolpath":"<gcode.read models.out>"}}
+```
+
+```json
+{"op":"gcode.fill","params":{"model":"reopened@v1","toolpath":"<slice.run models.toolpath>"}}
+```
+
+Compare the parsed layer count and extruded volume with the slicer's report. Return
+`data.travel_m`, `data.retractions`, `data.layers_compared`, `data.min_ratio`,
+`data.low_layers`, the verdict and the `files.per_layer` CSV. Missing measurements are unknown.
+For a supplied G-code file use `gcode.read` and `gcode.stats` directly. Before comparing it to
+CAD, verify placement and scale with `gcode.register`.
+
+In a local MCP run with OrcaSlicer 2.4.2, the cube produced 50 layers, 1.219 m of travel and
+102 retractions. The fill check compared seven qualifying layers and found no low layers.
+Sparse infill, bridges and other exceptions limit coverage. A passing result applies only to
+the evaluated layers. Review the intended printer profile and preview the toolpath before use.
+For more checks see [G-code analysis](domains/gcode-twin.md) and [compare two slices](recipes/compare_slices.md).
 
 ## Interpret an answer
 

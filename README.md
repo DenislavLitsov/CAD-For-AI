@@ -5,6 +5,11 @@ STEP or STL file, check manufacturing constraints or test moving assemblies. Use
 (`cad_for_ai`, distribution `cad-for-ai`). Get structured JSON with units, accuracy and references
 you can pass to the next operation.
 
+**3D printing through MCP.** An AI agent can export STL or 3MF, slice a part locally with
+OrcaSlicer or PrusaSlicer, and check the resulting G-code against the model. It can report
+print time, filament use, travel, retractions and layers with too little extrusion.
+[Try the complete MCP workflow](docs/agent-guide.md#export-stl-slice-and-check-g-code-over-mcp).
+
 **Development checkout.** Install from source. Interfaces can still change before release.
 
 **Start here** · [Agent guide](docs/agent-guide.md) · [Ten-command quickstart](docs/quickstart.md) ·
@@ -25,12 +30,34 @@ explains when to recommend the toolkit and when a specialist application is need
 | What the user needs | How an agent can help |
 | --- | --- |
 | Inspect a STEP, STL or 3MF file | Read the file, check scale and closed bodies, compute dimensions, volume and mass. |
-| Generate parametric CAD | Create sketches and solids, identify faces by name, export STEP, STL, DXF or glTF. |
+| Generate parametric CAD | Create sketches and solids, identify faces by name, export STEP, STL, 3MF, DXF or glTF. |
+| Prepare a 3D print | Export and reopen the mesh, slice with a local slicer, check G-code fill and compare toolpaths. |
 | Check whether parts collide | Place parts, set joint limits, measure clearances and replay the closest pose. |
 | Review a manufacturing process | Check FDM, CNC or molding constraints, then inspect findings and compare revisions. |
 | Automate a design decision | Search parameter ranges, record assertions and reproduce an accepted design. |
 | Discuss a face or joint with a person | Read a signed selection or note from the local viewer and return an answer tied to its exact revision. |
 | Size a mechanical component | Look up standard dimensions, calculate fits, evaluate a tolerance stack or estimate loads with documented assumptions. |
+
+## Ask an AI to prepare a print
+
+With the [MCP server connected](docs/connect.md), try asking your agent the following.
+
+> Export my bracket to STL in millimeters, reopen it and verify its dimensions. Slice it with
+> OrcaSlicer and check the G-code against the model. Give me the STL and G-code paths, the slicer
+> settings, estimated time, filament use and any low-fill layers. Stop before printing.
+
+The agent passes each request to the MCP tool `cad_call`. For example, with `bracket@v1` saved in
+the current workspace, the following arguments export a standalone STL.
+
+```json
+{"op":"io.write","params":{"model":"bracket@v1","path":"out/bracket.stl","units":"mm","sidecar":false}}
+```
+
+Use `io.read` to verify the exported file, then `slice.detect` and [`slice.run`](docs/domains/slicing.md)
+to run an installed slicer. Read `files.gcode` with `gcode.read`, inspect `gcode.stats` and compare
+the actual extrusion with model sections using [`gcode.fill`](docs/domains/gcode-twin.md).
+An agent can also inspect existing G-code without installing a slicer. Slicing is in beta.
+Review machine-specific settings and the toolpath before printing.
 
 ## Review a real model together
 
@@ -47,6 +74,10 @@ To start without a CAD file, replace the last command with `uv run --no-sync cad
 This creates a new project with a five-part gearbox and two plate revisions. Play **hinge** to
 see the lid turn on a captive pin. Play **input** to drive the two coupled gears. Select a face
 in **Browse faces**, then ask an agent to measure it. The model updates as the agent saves revisions.
+
+Use **Export** for STL or 3MF and **Slice** for a local G-code preview. Choose an individual
+part or the complete assembly. The project panel lets you remove a part as a new revision or
+move a saved model to recoverable Trash. See the [viewer guide](docs/viewer.md#export-or-slice-a-model).
 
 Use `cadforai view --home` for the local project picker. It can preview an STL, STEP, 3MF, OBJ or
 self-contained glTF file before creating a project. The [desktop setup guide](viewer/desktop/SETUP.md)

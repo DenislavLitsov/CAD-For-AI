@@ -7,6 +7,7 @@
 - [Documentation overview](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/index.md) — task map and local documentation build
 - [Agent guide](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/agent-guide.md) — tool selection, units, errors and verification
 - [Quickstart](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/quickstart.md) — build a part, export STL and measure the reopened file
+- [3D printing over MCP](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/agent-guide.md#export-stl-slice-and-check-g-code-over-mcp) — export STL or 3MF, slice with OrcaSlicer or PrusaSlicer and check G-code against CAD
 - [Interactive viewer](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/viewer.md) — view geometry and work with an agent
 - [Connect an AI client](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/connect.md) — generate MCP settings and verify local activity
 - [Repository instructions](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/AGENTS.md) — use and extend the package

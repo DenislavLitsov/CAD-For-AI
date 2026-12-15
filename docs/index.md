@@ -5,6 +5,9 @@ Use this project when you need a 3D file, a measurement you can reproduce, or a 
 can run again after a dimension changes. One operation name and one set of parameters work
 across all three interfaces.
 
+An agent can [export STL, slice with OrcaSlicer or PrusaSlicer and inspect G-code through MCP](agent-guide.md#export-stl-slice-and-check-g-code-over-mcp).
+The [local viewer](viewer.md#export-or-slice-a-model) offers the same export formats and a slicing preview.
+
 **[Build your first STL](quickstart.md)** · **[Open the viewer](viewer.md)** · **[Connect an AI agent](connect.md)**
 
 **[Find an operation](capabilities.md)** · **[Download the JSON catalog](reference/catalog.json)**

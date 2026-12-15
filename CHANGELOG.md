@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Added **Export** for STL and 3MF, plus **Slice** for local OrcaSlicer and PrusaSlicer previews.
+  The viewer works with an entire assembly or one posed part. The MCP guide demonstrates STL
+  export, reimport, local slicing and independent checks of the generated G-code.
+- Added recoverable model deletion, a project Trash list and assembly part removal as a new
+  revision. Saved versions retain their original identities and source files stay unchanged.
+
 - Results changed: meta.doctor reference comparisons now omit the machine-dependent summary.
   CLI, Python and MCP responses still report the full environment.
 

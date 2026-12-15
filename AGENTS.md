@@ -11,6 +11,8 @@ account. A remote AI client can still send the context it reads to its provider.
 | --- | --- | --- |
 | Inspect a STEP or STL | `io.read`, `measure.summary`, `measure.mass` | units, extents, solid status, volume, density and mass |
 | Build a part and export it | `sketch.*`, `part.*` or `mesh.primitive`, `io.write` | output path and a measurement after reopening |
+| Export STL or 3MF for printing | `io.write`, `io.read` | units, closed bodies, dimensions and volume of the reopened file |
+| Slice and check G-code | `slice.detect`, `slice.config`, `slice.run`, `gcode.read`, `gcode.stats`, `gcode.fill` | slicer and profile, toolpath, coverage, travel, retractions, low layers and verdict |
 | Find thin walls | `measure.thickness`, `check.fdm` | limit, location, method and profile |
 | Check moving parts | `asm.create`, `asm.mate`, `asm.interference`, `asm.sweep` | minimum gap, overlap volume, pair and replay pose |
 | Compare revisions | `model.diff`, `measure.deviation` | references, direction and deviation |
@@ -24,6 +26,8 @@ or read [the agent guide](docs/agent-guide.md) for the full loop. The [quickstar
 works without user files.
 
 Use `cad_find`, `cad_describe` and `cad_call` over MCP. The server starts with `cadforai serve mcp`.
+Follow the [MCP printing example](docs/agent-guide.md#export-stl-slice-and-check-g-code-over-mcp)
+for OrcaSlicer or PrusaSlicer. Report which layers were evaluated and which checks remain open.
 Python uses `from cad_for_ai import call`. Choose the correct workspace before reading or writing files.
 Review scripts and plugins before running them.
 

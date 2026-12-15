@@ -153,6 +153,55 @@ to check the closed assembly. Use the revision shown in your viewer. An older fo
 has only a virtual pivot. **Projects → Try the sample project** creates a fresh five-part assembly
 without changing earlier projects.
 
+## Export or slice a model
+
+These controls are in the top bar of both the local browser and desktop viewer. On a narrow
+screen look for the download arrow and printer icons. Open a solid, surface, mesh or assembly
+first. A standalone file can be exported or sliced without adding it to a project.
+
+1. Select the model and revision. For an assembly, set the joints to the desired position.
+   Opening **Export** or **Slice** pauses motion and captures the displayed revision and pose.
+2. Choose **Geometry** for assemblies. You can export the entire assembly or one part. The
+   viewer preselects a picked part or the only visible part. Check the selection before saving.
+   A whole assembly includes hidden components. Exploded spacing, reference models, clipping
+   planes, highlights and annotations are excluded. The engine uses the original geometry.
+3. Choose **Export → STL → Download STL** for one mesh in millimeters, or **Export → 3MF →
+   Download 3MF** to retain millimeter units and individual placed parts. The file contains
+   geometry. Joint definitions, CAD sidecars and printer settings stay out of the download.
+4. Choose **Slice** to run an installed OrcaSlicer or PrusaSlicer locally. Select one component
+   if the parts should be printed separately. Slicing an assembly keeps the parts in their
+   relative positions. It does not spread them across the bed. The dialog lists applications
+   detected in standard installation locations. If yours is missing, export STL and open it
+   in the slicer manually.
+5. Review the generic PLA preview settings. The bundled profile uses a 0.4 mm nozzle, 0.2 mm
+   layers, 15% infill and a 220 × 220 × 250 mm build volume. Click **Slice with OrcaSlicer** or
+   **Slice with PrusaSlicer**. Check any warnings and available estimates for layers, time
+   and filament. Choose **Save G-code** to download the local preview. The app does not contact
+   a printer. Verify the toolpath and machine-specific settings in your slicer before printing.
+
+The browser uses its download settings. The desktop app asks for a destination in the system
+Save dialog. Cancelling leaves the model unchanged. To use different profiles or get a
+per-layer analysis, follow the [MCP printing workflow](agent-guide.md#export-stl-slice-and-check-g-code-over-mcp).
+That workflow saves the toolpath in the agent's workspace. A viewer download stays local to the
+person unless they put it in a shared project.
+
+## Delete and recover models or parts
+
+In the **Project panel**, use the eye to hide an assembly part temporarily. For a saved change
+use the trash icon next to a part or model. Review the name and revision in the confirmation.
+These controls require a writable project. The viewer never deletes an original CAD file.
+
+- **Remove part** creates a new revision of the assembly without that instance, its attached
+  joints or their dependent motion links. Earlier revisions remain available. Select the old
+  revision and choose **Restore as new revision → Restore revision** to bring it back. Removal
+  requires the latest revision and at least one remaining part.
+- **Delete model → Move to Trash** removes the saved name from the active model list and retains
+  the complete version history. Open **Trash** in the project panel and choose **Restore** to
+  bring it back. The name stays reserved. Exact pinned references remain resolvable. Trash is
+  recoverable storage and does not securely erase data or reclaim space.
+- If an agent saved a newer revision while you were reviewing a change, reopen the dialog and
+  check the new revision. A stale request cannot delete the replacement.
+
 ## From file to shared model
 
 For a quick visual check choose **Open model**, drag a file over the viewer or select a project file.
@@ -422,6 +471,10 @@ the feature. A model in the workspace uses its saved name and version instead.
 | `GET history?model=foot` | Obtain the version list and parent links. A given geometry hash can appear more than once. |
 | `GET events` | Subscribe to local changes. Reconnect with the last event ID, then refresh state after a reset. |
 | `POST view` | Send a saved target with `model` and `v`, or a `file` returned by the service. Read the indicated GLB and index with the same session. Match the hash and quality before rendering. |
+| `POST export` | Supply a view target, its full index hash as `expected`, and `format` set to `stl` or `3mf`. Optional `part` and `pose` select an assembly instance and joint positions. Returns the binary file and a JSON `X-CadForAI-Report` header. |
+| `GET slicers`, `POST slice` | Use an available slicer ID from the listing. Send the export request with `slicer` set to `orca` or `prusa` in place of `format`. Returns G-code and report metadata. Paths, programs and arbitrary arguments are rejected. |
+| `POST trash`, `POST untrash` | Supply the model `name`, latest `v` and full hash as `expected`. Read `state.trash` for recoverable models. Refresh the project after the `trash` event. |
+| `POST remove-part` | Supply the same version identity plus the assembly instance name as `part`. The response identifies the new revision and removed motion links. |
 | `POST measure` | Supply one or two local face references and an optional pose. Retrieve source properties, nearest points, distance and any defined angle. |
 | `POST section` | Supply `axis`, `level_mm` and an optional pose. Read the loops in world mm and the reported aggregation before using the area. |
 | `POST compare` | Supply `model`, `v` and the other revision in `against`. Validate both returned hashes. |

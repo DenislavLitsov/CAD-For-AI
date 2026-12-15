@@ -31,6 +31,7 @@ START = [
     f"- [Documentation overview]({RAW}/docs/index.md) — task map and local documentation build",
     f"- [Agent guide]({RAW}/docs/agent-guide.md) — tool selection, units, errors and verification",
     f"- [Quickstart]({RAW}/docs/quickstart.md) — build a part, export STL and measure the reopened file",
+    f"- [3D printing over MCP]({RAW}/docs/agent-guide.md#export-stl-slice-and-check-g-code-over-mcp) — export STL or 3MF, slice with OrcaSlicer or PrusaSlicer and check G-code against CAD",
     f"- [Interactive viewer]({RAW}/docs/viewer.md) — view geometry and work with an agent",
     f"- [Connect an AI client]({RAW}/docs/connect.md) — generate MCP settings and verify local activity",
     f"- [Repository instructions]({RAW}/AGENTS.md) — use and extend the package",
