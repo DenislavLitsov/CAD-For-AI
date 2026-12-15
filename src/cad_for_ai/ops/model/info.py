@@ -34,7 +34,30 @@ from cad_for_ai.core.types import ModelRef
         "tests/ops/model/test_info.py::test_workspace_versions_tags_intents",
         "tests/ops/model/test_info.py::test_assembly_parts",
     ),
-    examples=[Example({"model": "fixture:cube"})],
+    examples=[
+        Example({"model": "fixture:cube"}),
+        Example(
+            {"model": "reviewed@v1"},
+            setup=(
+                {
+                    "op": "model.tag",
+                    "params": {
+                        "model": "fixture:review_pair",
+                        "name": "other",
+                        "select": "box_b.top",
+                        "save_as": "reviewed",
+                    },
+                },
+            ),
+            expect={"version": (1, 0), "tags.other": ("box_b.top", 0), "provenance_op": ("model.tag", 0)},
+            note="read the pinned revision and verify both the new tag and its provenance",
+        ),
+        Example(
+            {"model": "fixture:asm_hinge"},
+            expect={"parts[1].material": ("material:petg", 0)},
+            note="read the source and material of each assembly part",
+        ),
+    ],
 )
 def info(ctx: Ctx, model: ModelRef) -> Result:
     """What a model is: kind, name, version, hash, provenance, lineage, tags, intents and names.

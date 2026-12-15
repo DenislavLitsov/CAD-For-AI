@@ -54,6 +54,53 @@ def test_quickstart_from_empty_directory(ws):
 
 
 @pytest.mark.mcp
+def test_replay_prepared_examples_through_stdio(ws):
+    """Discover real payloads without scraping syntax, create the state, and distinguish ok from verdict."""
+    pytest.importorskip("mcp")
+    import anyio
+    from mcp import ClientSession
+    from mcp.client.stdio import StdioServerParameters, stdio_client
+
+    server = StdioServerParameters(command=str(CLI), args=["serve", "mcp"], cwd=str(ws.root), env=dict(os.environ))
+
+    async def workflow():
+        async with stdio_client(server) as streams, ClientSession(*streams) as client:
+            await client.initialize()
+
+            async def tool(name, **args):
+                reply = await client.call_tool(name, args)
+                assert not getattr(reply, "is_error", getattr(reply, "isError", False)), reply
+                result = json.loads(reply.content[0].text)
+                if "job" in result:
+                    assert name != "cad_job", "the example timed out"
+                    return await tool("cad_job", job=result["job"], action="wait", timeout_s=90)
+                return result
+
+            for name in ("model.info", "design.run"):
+                desc = await tool("cad_describe", op=name, examples=True, schema=True, format="json")
+                assert desc["name"] == name and desc["available"] and desc["stability"] == "stable"
+                prepared = next(ex for ex in desc["examples"] if ex.get("setup"))
+                for step in prepared["setup"]:
+                    setup = await tool("cad_call", **step)
+                    assert setup["ok"] and setup.get("verdict") in (None, "pass")
+                result = await tool("cad_call", op=name, params=prepared["params"], detail="full")
+                assert result["ok"]
+                data = result["data"]
+                if name == "model.info":
+                    assert setup["models"]["out"] == prepared["params"]["model"]
+                    assert data["tags"]["other"] == "box_b.top" and data["version"] == 1
+                else:
+                    assert result["verdict"] == "fail"
+                    assert data["baseline"] == setup["data"]["run"]
+                    assert data["failed"][0]["lhs_mm3"] == data["outputs"]["volume_mm3"] == 12**3
+                    assert data["vs_baseline"]["rows"][0][3] == pytest.approx(72.8)
+                verified = await tool("cad_call", op="meta.validation", params={"op": name})
+                assert verified["ok"] and verified["verdict"] == "pass"
+
+    anyio.run(workflow)
+
+
+@pytest.mark.mcp
 def test_agent_guide_through_mcp(ws):
     pytest.importorskip("mcp")
     import anyio

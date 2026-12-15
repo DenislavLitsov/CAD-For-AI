@@ -1725,14 +1725,28 @@ def run_example(
     workspace: Path | None = None,
     label: str = "example",
     timeout_s: float | None = None,
+    setup: Sequence[Mapping[str, Any]] = (),
 ) -> RunRecord:
     """Run op `spec` once in-process (cache off) under the kit's monitors and return the RunRecord. The call's
     ctx.cpus is fixed by `call_cpus` (recorded in RunRecord.cpus); a provider's case input files that the params
     name are copied into the workspace first."""
+    from cad_for_ai.core.errors import CadError, ErrorInfo
+    from cad_for_ai.core.examples import prepared_workspace
     from cad_for_ai.core.execute import CallOptions, execute, in_process
+    from cad_for_ai.core.result import Envelope
 
-    opts = CallOptions(cache=False, workspace=Path(workspace) if workspace is not None else None, timeout_s=timeout_s)
     record = RunRecord(op=spec.name, label=label, params=dict(params))
+    if setup:
+        # The cost class and output metrics describe the target call alone.
+        try:
+            with prepared_workspace(setup) as root:
+                return run_example(spec, params, workspace=root, label=label, timeout_s=timeout_s)
+        except CadError as err:
+            record.env = Envelope(ok=False, op=spec.name, id="", error=ErrorInfo.from_error(err))
+            if err.code in _SKIP_CODES:
+                record.skipped = f"{label}: {err.code} {err.msg}"[:200]
+            return record
+    opts = CallOptions(cache=False, workspace=Path(workspace) if workspace is not None else None, timeout_s=timeout_s)
     if spec.implements:
         _provide_case_files(params, workspace)
     with call_cpus(spec, timeout_s) as cpus:
@@ -1842,7 +1856,7 @@ def check_run(spec: OpSpec, *, workspace: Path | None = None, records: list[RunR
         label = f"example {i}"
         if _manual(ex):
             continue
-        first = run_example(spec, ex.params, workspace=workspace, label=label)
+        first = run_example(spec, ex.params, workspace=workspace, label=label, setup=ex.setup)
         if records is not None:
             records.append(first)
         if first.skipped:
@@ -1898,7 +1912,7 @@ def check_run(spec: OpSpec, *, workspace: Path | None = None, records: list[RunR
                     Problem("run", "expect", target, f"{label}: {path} = {actual!r}, expected {value!r} +- {tol!r}")
                 )
         if spec.deterministic:
-            second = run_example(spec, ex.params, workspace=workspace, label=label)
+            second = run_example(spec, ex.params, workspace=workspace, label=label, setup=ex.setup)
             if second.skipped:
                 continue
             if second.env is None or not second.env.ok:

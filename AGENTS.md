@@ -30,6 +30,9 @@ or read [the agent guide](docs/agent-guide.md) for the full loop. The [quickstar
 works without user files.
 
 Use `cad_find`, `cad_describe` and `cad_call` over MCP. The server starts with `cadforai serve mcp`.
+Request `format="json"`, `schema=true` and `examples=true` on `cad_describe` for requirements and
+tested calls. Replay setup steps only in a fresh workspace. See the
+[agent workflow](docs/agent-guide.md#let-an-agent-discover-and-verify-a-workflow).
 Follow the [MCP printing example](docs/agent-guide.md#export-stl-slice-and-check-g-code-over-mcp)
 for OrcaSlicer or PrusaSlicer. Report which layers were evaluated and which checks remain open.
 Python uses `from cad_for_ai import call`. Choose the correct workspace before reading or writing files.

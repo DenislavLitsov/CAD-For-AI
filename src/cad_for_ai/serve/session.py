@@ -541,12 +541,29 @@ class AgentSession:
         return self.with_note("\n".join(lines))
 
     @_text_request
-    def describe(self, op: str, schema: bool = False) -> str:
-        """The describe block of an op (section 5.1)."""
+    def describe(self, op: str, schema: bool = False, examples: bool = False, format: str = "text") -> str:
+        """Return the CLI description or one structured object, including first-response metadata."""
         from cad_for_ai.core.errors import CadError
+        from cad_for_ai.core.registry import active
 
         try:
-            text = describe_text(op, schema=bool(schema))
+            if format == "json":
+                registry = active()
+                description = registry.describe(op)
+                doc = description.as_dict(schema=bool(schema))
+                if not examples:
+                    doc["examples"] = doc["examples"][:1]
+                entry = registry.manifest().get(description.name)
+                if entry is not None:
+                    doc.update(available=entry.available, reason=entry.reason, requires=list(entry.requires))
+                if note := self.announce():
+                    doc.setdefault("meta", {})["workspace"] = note
+                if hint := self._viewer_hint(self._folder.get() or self._latest):
+                    doc.setdefault("meta", {})["viewer"] = hint
+                return json.dumps(doc, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+            if format != "text":
+                raise CadError("E_PARAM_RANGE", "unknown description format", "use text or json", param="format")
+            text = describe_text(op, schema=bool(schema), examples=bool(examples))
         except CadError as err:
             return self.error_text(op, err)
         return self.with_note(text)

@@ -100,6 +100,38 @@ For an STL include `units=mm` only after confirming the scale. Use `model=part` 
 reports that name. A raw face index belongs to a single geometry version. A fixture is test input,
 never the user's file.
 
+## Let an agent discover and verify a workflow
+
+Use the default text description for one short example. For a programmatic client, pass the
+following arguments to the MCP tool `cad_describe`. The response is a single JSON object in
+the tool's text content. The equivalent CLI command is `cadforai describe design.run --format json`.
+
+```json
+{"op":"design.run","schema":true,"examples":true,"format":"json"}
+```
+
+Read `available`, `reason`, `requires` and `stability` before using the operation. Read
+`parameters` for the JSON Schema, `returns` for metric units and shapes and `examples` for
+calls with expected values. Omit `schema` or `examples` to reduce the response when you need
+only the output fields or the first example. The first reply can also carry `meta.workspace`.
+
+An example with `setup` needs earlier results. To reproduce it manually, use a fresh temporary
+workspace and pass each setup object to `cad_call` in order. Check that each prerequisite completed.
+Then call the described operation with `{"op": name, "params": example.params}`. Compare each
+`data` path against the corresponding `expect` pair of value and absolute tolerance. Index a
+table by row and column name. For example, `vs_baseline[0].delta_pct` selects the first
+row's percentage change. Do not copy setup calls into an existing user project.
+
+For an automated check of these examples use
+`cad_call(op="meta.validation", params={"op":"design.run"})`.
+The validation runner builds each example with setup in its own temporary workspace.
+The [baseline example](ops/design.run.md#example-2) starts with 1,000 mm³ and intentionally
+tests a larger 1,728 mm³ cube against a 1,200 mm³ limit. The pipeline returns `ok=true`
+and `verdict=fail`. Validation passes when it sees the expected failure and the 72.8% increase.
+The [revision example](ops/model.info.md#example-2) builds a tagged model and checks
+its version, selector and provenance. Always distinguish example results from measurements
+of the user's actual model.
+
 ## Find an operation in the user's own words
 
 Pass a short task description to `cad_find`. Search matches English operation names and
@@ -2396,7 +2428,7 @@ about 250 tokens; `meta.*` and `ws.*` report the environment and the workspace.
 cadforai serve mcp [--transport stdio|streamable-http] [--port N] [--expose OPS] [--allow-scripts]
                    [--allow-plugins] [--ws DIR]
 cad_find(query="", namespace="", include_planned=False, limit=15)   empty query: namespace map
-cad_describe(op, schema=False)
+cad_describe(op, schema=False, examples=False, format="text")
 cad_call(op, params=None, detail="normal", fields=None, since=None, wait_s=30)   "op1,op2": multi-call
 cad_run(pipeline=None, steps=None, vars=None, only=None, wait_s=30)
 cad_job(job="", action="status|wait|result|cancel|list", timeout_s=30)
@@ -2405,6 +2437,10 @@ cad_session(workspace=None, defaults=None, expose=None)
 ```
 
 - Answers are text (the compact envelope); `view.render inline=true` adds PNG images.
+- `cad_describe` defaults to one example. With `format="json"` parse the entire text as one
+  object. Read availability, requirements, expected metrics and first-response workspace metadata.
+  Add `schema=true` for input validation and `examples=true` for every example. See the
+  [agent workflow](../agent-guide.md#let-an-agent-discover-and-verify-a-workflow) for replay.
 - After `wait_s` a running call answers `{"job": "j:..."}`; `cad_job(id, "wait")` returns its envelope.
   `ctx.progress` becomes progress notifications; a client cancellation reaches `ctx.check_cancel`.
 - `expose=["measure.mass"]` adds the tool `measure_mass` (the op's schema) and sends `tools/list_changed`.
@@ -5748,6 +5784,32 @@ test (own workspace and per-user directories, `ws` fixture, markers, `--update-g
 `cadforai plugin test TARGET` (file, directory, distribution or op) runs the kit areas spec, import, schema, run,
 errors, geometry, calls and accept, then the target's tests. Flags: `--areas spec,run`, `--no-tests`,
 `--max-examples N`, `--timing` (import budget 0.3 s). Exit 0 when all pass; one JSON line lists the problems.
+
+### Examples that need earlier results
+
+Prefer a self-contained fixture for the first example. To demonstrate a saved model,
+baseline or related state, give the next `Example` an ordered tuple of `setup` calls.
+Each item has the same `op` and `params` shape as an MCP `cad_call` request.
+
+```python
+from cad_for_ai.core.op import Example
+
+example = Example(
+    {"model": "sample@v1"},
+    setup=({
+        "op": "model.tag",
+        "params": {"model": "fixture:cube", "select": "cube.top", "name": "lid", "save_as": "sample"},
+    },),
+    expect={"version": (1, 0), "tags.lid": ("cube.top", 0)},
+)
+```
+
+The contract kit, reference snapshots and `meta.validation` replay prepared examples in
+fresh temporary projects. A failed or incomplete setup prevents the target call. The
+final example can intentionally fail a design constraint if its expected metrics explain
+the result. Setup calls appear in structured descriptions and in `describe --examples`.
+Review plugin code and use fixtures or inline values. A temporary workspace isolates project
+state and provides no operating system sandbox for plugin code.
 
 ## Publishing
 
@@ -11319,6 +11381,76 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "verdict": "pass"
 }
 ```
+
+## Example 2
+
+The 12 mm cube exceeds the volume limit. Expect ok=true and verdict=fail. The 10 mm baseline had a volume of 1000 mm³.
+
+Start in a fresh temporary workspace. Run each setup call below with `cad_call` in order. Check `ok` and wait for any job to finish before continuing.
+
+```json
+{
+  "op": "design.run",
+  "params": {
+    "pipeline": {
+      "cadforai": 1,
+      "name": "size_limit",
+      "outputs": {
+        "volume_mm3": "$size.data.volume_mm3"
+      },
+      "steps": {
+        "size": {
+          "assert": [
+            "volume_mm3 <= 1200"
+          ],
+          "op": "measure.summary",
+          "with": {
+            "model": "fixture:cube"
+          }
+        }
+      }
+    },
+    "save_baseline": "nominal",
+    "workers": 1
+  }
+}
+```
+
+Pass this object to the MCP tool `cad_call`. For `cadforai design.run --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "design.run",
+  "params": {
+    "baseline": "nominal",
+    "pipeline": {
+      "cadforai": 1,
+      "name": "size_limit",
+      "outputs": {
+        "volume_mm3": "$size.data.volume_mm3"
+      },
+      "steps": {
+        "size": {
+          "assert": [
+            "volume_mm3 <= 1200"
+          ],
+          "op": "measure.summary",
+          "with": {
+            "model": "fixture:cube:size_mm=12"
+          }
+        }
+      }
+    },
+    "workers": 1
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `outputs.volume_mm3` | 1728.0 | 1e-06 |
+| `failed[0].rhs_mm3` | 1200.0 | 1e-06 |
+| `vs_baseline[0].delta_pct` | 72.8 | 1e-06 |
 
 ## Verification
 
@@ -20281,6 +20413,60 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "summary": "cube: mesh, hash 004690d1, 6 names"
 }
 ```
+
+## Example 2
+
+read the pinned revision and verify both the new tag and its provenance
+
+Start in a fresh temporary workspace. Run each setup call below with `cad_call` in order. Check `ok` and wait for any job to finish before continuing.
+
+```json
+{
+  "op": "model.tag",
+  "params": {
+    "model": "fixture:review_pair",
+    "name": "other",
+    "save_as": "reviewed",
+    "select": "box_b.top"
+  }
+}
+```
+
+Pass this object to the MCP tool `cad_call`. For `cadforai model.info --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "model.info",
+  "params": {
+    "model": "reviewed@v1"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `version` | 1 | 0 |
+| `tags.other` | box_b.top | 0 |
+| `provenance_op` | model.tag | 0 |
+
+## Example 3
+
+read the source and material of each assembly part
+
+Pass this object to the MCP tool `cad_call`. For `cadforai model.info --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "model.info",
+  "params": {
+    "model": "fixture:asm_hinge"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `parts[1].material` | material:petg | 0 |
 
 ## Verification
 

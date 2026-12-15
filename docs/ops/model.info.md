@@ -63,6 +63,60 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 }
 ```
 
+## Example 2
+
+read the pinned revision and verify both the new tag and its provenance
+
+Start in a fresh temporary workspace. Run each setup call below with `cad_call` in order. Check `ok` and wait for any job to finish before continuing.
+
+```json
+{
+  "op": "model.tag",
+  "params": {
+    "model": "fixture:review_pair",
+    "name": "other",
+    "save_as": "reviewed",
+    "select": "box_b.top"
+  }
+}
+```
+
+Pass this object to the MCP tool `cad_call`. For `cadforai model.info --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "model.info",
+  "params": {
+    "model": "reviewed@v1"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `version` | 1 | 0 |
+| `tags.other` | box_b.top | 0 |
+| `provenance_op` | model.tag | 0 |
+
+## Example 3
+
+read the source and material of each assembly part
+
+Pass this object to the MCP tool `cad_call`. For `cadforai model.info --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "model.info",
+  "params": {
+    "model": "fixture:asm_hinge"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `parts[1].material` | material:petg | 0 |
+
 ## Verification
 
 - [`tests/ops/model/test_info.py::test_fixture_info`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_info.py)

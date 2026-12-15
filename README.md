@@ -125,6 +125,13 @@ Use any client that supports a local MCP stdio server, shell commands or Python.
 geometry and calculations on your computer, without requiring an account. Your chosen AI client
 controls which files, inputs and results it sends to an AI service.
 
+An agent can discover a task with `cad_find`, then call
+`cad_describe(op="design.run", format="json", examples=true, schema=true)` to read
+availability, parameters, metrics, setup calls and expected numbers. Try
+`cadforai meta.validation op=design.run` to replay the [volume regression example](docs/ops/design.run.md#example-2).
+The example compares a 12 mm cube with a 10 mm baseline and catches a 72.8% increase in volume.
+It runs in a temporary project and leaves existing baselines untouched.
+
 Run `cadforai connect list` for client IDs. Use `cadforai connect setup codex` to generate a
 local configuration fragment or `cadforai connect status` to inspect recent server activity.
 These commands leave your client settings unchanged.

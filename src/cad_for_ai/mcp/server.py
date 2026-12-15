@@ -24,7 +24,7 @@ import os
 import threading
 import time
 from collections.abc import Callable, Sequence
-from typing import Any
+from typing import Any, Literal
 
 __all__ = ["build_server", "http_switches", "serve", "wait_record"]
 
@@ -136,9 +136,9 @@ def _tools(session: Any, server: Any, ctx_class: type) -> dict[str, Callable[...
         _note_client(session, ctx)
         return await _thread(session.find, query, namespace, include_planned, limit)
 
-    async def cad_describe(op, schema=False, ctx=None):  # type: ignore[no-untyped-def]
+    async def cad_describe(op, schema=False, examples=False, format="text", ctx=None):  # type: ignore[no-untyped-def]
         _note_client(session, ctx)
-        return await _thread(session.describe, op, schema)
+        return await _thread(session.describe, op, schema, examples, format)
 
     async def finish(record: Any, wait_s: float, ctx: Any) -> Any:
         if not await wait_record(record, wait_s, ctx):
@@ -189,7 +189,9 @@ def _tools(session: Any, server: Any, ctx_class: type) -> dict[str, Callable[...
     str_or_none = str | None
     return {
         "cad_find": _annotate(cad_find, ctx_class, query=str, namespace=str, include_planned=bool, limit=int),
-        "cad_describe": _annotate(cad_describe, ctx_class, op=str, schema=bool),
+        "cad_describe": _annotate(
+            cad_describe, ctx_class, op=str, schema=bool, examples=bool, format=Literal["text", "json"]
+        ),
         "cad_call": _annotate(
             cad_call,
             ctx_class,

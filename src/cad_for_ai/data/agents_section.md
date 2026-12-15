@@ -2,6 +2,8 @@
 
 Use this project's local CAD tools for geometry, measurements and manufacturing checks. When available,
 use MCP `cad_find` → `cad_describe` → `cad_call`, or run the CLI in the project workspace.
+For machine-readable requirements and tested calls, request `cad_describe` with
+`format="json"`, `schema=true` and `examples=true`. Replay setup steps only in a fresh workspace.
 
 ```sh
 cadforai ws info

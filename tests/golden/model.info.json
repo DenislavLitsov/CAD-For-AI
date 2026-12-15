@@ -26,6 +26,115 @@
      ]
     }
    }
+  },
+  {
+   "params": {
+    "model": "reviewed@v1"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "model.info@1.0.0",
+    "summary": "reviewed@v1: mesh, hash dff193a5, made by model.tag, 12 names, 2 tags, 3 intents",
+    "data": {
+     "kind": "mesh",
+     "name": "reviewed",
+     "version": 1,
+     "hash": "dff193a5",
+     "units_source": "native",
+     "provenance_op": "model.tag",
+     "lineage": [
+      "model.tag"
+     ],
+     "tags": {
+      "other": "box_b.top",
+      "support": "box_a.top"
+     },
+     "intents": {
+      "cols": [
+       "id",
+       "kind",
+       "targets"
+      ],
+      "rows": [
+       [
+        "spacing",
+        "clearance",
+        "faces(of=box_a),faces(of=box_b)"
+       ],
+       [
+        "width",
+        "dimension",
+        "box_a.side[-x],box_b.side[+x]"
+       ],
+       [
+        "bulk",
+        "assert",
+        ""
+       ]
+      ]
+     },
+     "names": [
+      "box_a.bottom",
+      "box_a.side[+x]",
+      "box_a.side[+y]",
+      "box_a.side[-x]",
+      "box_a.side[-y]",
+      "box_a.top",
+      "box_b.bottom",
+      "box_b.side[+x]",
+      "box_b.side[+y]",
+      "box_b.side[-x]",
+      "box_b.side[-y]",
+      "box_b.top"
+     ]
+    }
+   },
+   "setup": [
+    {
+     "op": "model.tag",
+     "params": {
+      "model": "fixture:review_pair",
+      "name": "other",
+      "select": "box_b.top",
+      "save_as": "reviewed"
+     }
+    }
+   ]
+  },
+  {
+   "params": {
+    "model": "fixture:asm_hinge"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "model.info@1.0.0",
+    "summary": "asm_hinge: asm, hash 99b470af, 0 names",
+    "data": {
+     "kind": "asm",
+     "name": "asm_hinge",
+     "hash": "99b470af",
+     "units_source": "native",
+     "parts": {
+      "cols": [
+       "part",
+       "source",
+       "material"
+      ],
+      "rows": [
+       [
+        "base",
+        "base",
+        "material:pla"
+       ],
+       [
+        "lid",
+        "lid",
+        "material:petg"
+       ]
+      ]
+     }
+    }
+   }
   }
  ]
 }

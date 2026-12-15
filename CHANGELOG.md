@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Added MCP `cad_describe` options for structured JSON, local availability, setup steps
+  and every example with expected results. Existing text requests keep their original format.
+
+- Recorded example results changed for `model.info` and `design.run`. Added isolated setup
+  calls for a tagged revision and a baseline comparison that intentionally fails its volume limit.
+
 - Recorded example results changed for `asm.sweep`, `check.intent`, `measure.mass`, `model.intent` and `model.script`.
   New cases cover a linear slide, a reversing path, advisory limits, measured dimensions,
   assembly mass and unit conversion.

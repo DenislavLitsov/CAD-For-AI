@@ -90,6 +90,38 @@ For an STL include `units=mm` only after confirming the scale. Use `model=part` 
 reports that name. A raw face index belongs to a single geometry version. A fixture is test input,
 never the user's file.
 
+## Let an agent discover and verify a workflow
+
+Use the default text description for one short example. For a programmatic client, pass the
+following arguments to the MCP tool `cad_describe`. The response is a single JSON object in
+the tool's text content. The equivalent CLI command is `cadforai describe design.run --format json`.
+
+```json
+{"op":"design.run","schema":true,"examples":true,"format":"json"}
+```
+
+Read `available`, `reason`, `requires` and `stability` before using the operation. Read
+`parameters` for the JSON Schema, `returns` for metric units and shapes and `examples` for
+calls with expected values. Omit `schema` or `examples` to reduce the response when you need
+only the output fields or the first example. The first reply can also carry `meta.workspace`.
+
+An example with `setup` needs earlier results. To reproduce it manually, use a fresh temporary
+workspace and pass each setup object to `cad_call` in order. Check that each prerequisite completed.
+Then call the described operation with `{"op": name, "params": example.params}`. Compare each
+`data` path against the corresponding `expect` pair of value and absolute tolerance. Index a
+table by row and column name. For example, `vs_baseline[0].delta_pct` selects the first
+row's percentage change. Do not copy setup calls into an existing user project.
+
+For an automated check of these examples use
+`cad_call(op="meta.validation", params={"op":"design.run"})`.
+The validation runner builds each example with setup in its own temporary workspace.
+The [baseline example](ops/design.run.md#example-2) starts with 1,000 mm³ and intentionally
+tests a larger 1,728 mm³ cube against a 1,200 mm³ limit. The pipeline returns `ok=true`
+and `verdict=fail`. Validation passes when it sees the expected failure and the 72.8% increase.
+The [revision example](ops/model.info.md#example-2) builds a tagged model and checks
+its version, selector and provenance. Always distinguish example results from measurements
+of the user's actual model.
+
 ## Find an operation in the user's own words
 
 Pass a short task description to `cad_find`. Search matches English operation names and

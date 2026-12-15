@@ -20,6 +20,8 @@ SNAPSHOT = ROOT / "src/cad_for_ai/data/validation.json"
 def example_key(spec: Any) -> str:
     sample = spec.examples[0]
     content = [spec.name, spec.version, plain_json(sample.params), plain_json(sample.expect)]
+    if sample.setup:
+        content.append(plain_json(sample.setup))
     return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
 
 
@@ -55,7 +57,7 @@ def record(spec: Any, workspace: Path) -> dict:
     workspace.mkdir()
     params = dict(sample.params)
     setup = prepare(spec.name, params, workspace)
-    run = run_example(spec, params, workspace=workspace)
+    run = run_example(spec, params, workspace=workspace, setup=sample.setup)
     if run.skipped:
         raise RuntimeError(run.skipped)
     if not run.env or not run.env.ok:

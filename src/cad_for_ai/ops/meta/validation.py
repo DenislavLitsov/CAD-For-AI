@@ -94,8 +94,16 @@ def validation(ctx: Ctx, op: str) -> Result:
 
 def _example_rows(ctx: Ctx, name: str, index: int, ex: Example) -> list[list[Any]]:
     try:
-        # the op named by the caller, re-run on its own examples (a dynamic call by design; side effects included)
-        result = ctx.call(name, **dict(ex.params))
+        if ex.setup:
+            from cad_for_ai.core.examples import prepared_workspace
+            from cad_for_ai.core.execute import CallOptions, execute
+
+            with prepared_workspace(ex.setup) as root:
+                ctx.check_cancel()
+                opts = CallOptions(workspace=root, cache=False, restricted=True)
+                result = execute(name, dict(ex.params), opts).unwrap()
+        else:
+            result = ctx.call(name, **dict(ex.params))
     except CadError as err:
         status = "skipped" if exit_for(err.code) in _MISSING_EXITS else "error"
         return [[f"example[{index}] {path}", value, err.code, tol, status] for path, (value, tol) in ex.expect.items()]

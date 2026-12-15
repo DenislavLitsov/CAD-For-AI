@@ -111,6 +111,23 @@ def test_describe_with_schema(agent: Any) -> None:
     assert schema["required"] == ["value"] and set(schema["properties"]) == {"value", "to"}
 
 
+def test_describe_all_examples_preserves_json_and_workspace_context(agent: Any) -> None:
+    doc = json.loads(agent.describe("model.info", format="json", examples=True, schema=True))
+    assert doc["meta"]["workspace"] == agent.workspace().root.as_posix()
+    assert doc["available"] is True and doc["reason"] is None
+    assert "model" in doc["parameters"]["required"]
+    first, prepared, assembly = doc["examples"]
+    assert "setup" not in first and "setup" not in assembly
+    assert prepared["setup"][0]["op"] == "model.tag"
+    assert prepared["params"]["model"] == "reviewed@v1"
+    assert prepared["expect"]["version"] == [1, 0]
+    brief = json.loads(agent.describe("model.info", format="json"))
+    assert brief["examples"] == [first] and "parameters" not in brief and "meta" not in brief
+    text = agent.describe("model.info", examples=True)
+    assert text.index("setup    cadforai model.tag") < text.index("example  cadforai model.info model=reviewed@v1")
+    assert json.loads(agent.describe("model.info", format="unknown"))["error"]["code"] == "E_PARAM_RANGE"
+
+
 def test_known_providers_from_the_plugin_index() -> None:
     """A planned op's providers come from the plugin index (section 7.4): install command and kit status; plugins
     implementing other contracts are not listed; the shipped snapshot is read without error."""

@@ -97,7 +97,7 @@ def compute(op: str, *, workspace: Path | None = None) -> dict[str, Any] | None:
     volatile = _volatile(spec)
     entries = []
     for i, ex in enumerate(examples, 1):
-        record = run_example(spec, ex.params, workspace=workspace, label=f"example {i}")
+        record = run_example(spec, ex.params, workspace=workspace, label=f"example {i}", setup=ex.setup)
         if record.skipped:
             raise GoldenSkip(record.skipped)
         env = record.env
@@ -111,7 +111,10 @@ def compute(op: str, *, workspace: Path | None = None) -> dict[str, Any] | None:
         if op == "meta.doctor":
             # The entire summary is a rendering of volatile interpreter, extra and tool versions.
             rendered.pop("summary", None)
-        entries.append({"params": _jsonable(dict(ex.params)), "envelope": normalize_envelope(rendered, volatile)})
+        entry = {"params": _jsonable(dict(ex.params)), "envelope": normalize_envelope(rendered, volatile)}
+        if ex.setup:
+            entry["setup"] = _jsonable(ex.setup)
+        entries.append(entry)
     return {"cadforai": FORMAT, "op": spec.name, "version": spec.version, "examples": entries}
 
 

@@ -124,6 +124,18 @@ def page(desc, spec, record: dict | None) -> str:
                 lines.extend([example.note, ""])
             if i == 1 and record and record.get("setup"):
                 lines.extend([record["setup"], ""])
+            if example.setup:
+                lines.extend(
+                    [
+                        (
+                            "Start in a fresh temporary workspace. Run each setup call below with `cad_call` "
+                            "in order. Check `ok` and wait for any job to finish before continuing."
+                        ),
+                        "",
+                    ]
+                )
+                for step in example.setup:
+                    lines.extend(["```json", encode(step), "```", ""])
             lines.extend(
                 [
                     f"Pass this object to the MCP tool `cad_call`. For `cadforai {name} --json -` send just `params` on stdin.",

@@ -13,6 +13,15 @@ from cad_for_ai.pipeline import composite as _composite  # noqa: F401 - installs
 _EXAMPLE_STEPS = {"c": {"op": "mesh.primitive", "with": {"shape": "box", "size_mm": [10, 10, 10]}}}
 
 
+def _size_example(model: str) -> dict[str, Any]:
+    return {
+        "cadforai": 1,
+        "name": "size_limit",
+        "steps": {"size": {"op": "measure.summary", "with": {"model": model}, "assert": ["volume_mm3 <= 1200"]}},
+        "outputs": {"volume_mm3": "$size.data.volume_mm3"},
+    }
+
+
 @op(
     "design.run",
     version="1.0.0",
@@ -53,7 +62,25 @@ _EXAMPLE_STEPS = {"c": {"op": "mesh.primitive", "with": {"shape": "box", "size_m
         "tests/ops/design/test_run.py::test_second_identical_run_all_cache_hits",
         "tests/ops/design/test_run.py::test_unit_literal_assertion_and_dry_run",
     ),
-    examples=[Example({"steps": _EXAMPLE_STEPS}, note="one step making a 10 mm box (V = 1000 mm3)")],
+    examples=[
+        Example({"steps": _EXAMPLE_STEPS}, note="one step making a 10 mm box (V = 1000 mm3)"),
+        Example(
+            {"pipeline": _size_example("fixture:cube:size_mm=12"), "baseline": "nominal", "workers": 1},
+            setup=(
+                {
+                    "op": "design.run",
+                    "params": {"pipeline": _size_example("fixture:cube"), "save_baseline": "nominal", "workers": 1},
+                },
+            ),
+            expect={
+                "outputs.volume_mm3": (1728.0, 1e-6),
+                "failed[0].rhs_mm3": (1200.0, 1e-6),
+                "vs_baseline[0].delta_pct": (72.8, 1e-6),
+            },
+            note="The 12 mm cube exceeds the volume limit. Expect ok=true and verdict=fail. "
+            "The 10 mm baseline had a volume of 1000 mm³.",
+        ),
+    ],
 )
 def run(
     ctx: Ctx,

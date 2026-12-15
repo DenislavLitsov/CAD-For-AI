@@ -97,6 +97,76 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 }
 ```
 
+## Example 2
+
+The 12 mm cube exceeds the volume limit. Expect ok=true and verdict=fail. The 10 mm baseline had a volume of 1000 mm³.
+
+Start in a fresh temporary workspace. Run each setup call below with `cad_call` in order. Check `ok` and wait for any job to finish before continuing.
+
+```json
+{
+  "op": "design.run",
+  "params": {
+    "pipeline": {
+      "cadforai": 1,
+      "name": "size_limit",
+      "outputs": {
+        "volume_mm3": "$size.data.volume_mm3"
+      },
+      "steps": {
+        "size": {
+          "assert": [
+            "volume_mm3 <= 1200"
+          ],
+          "op": "measure.summary",
+          "with": {
+            "model": "fixture:cube"
+          }
+        }
+      }
+    },
+    "save_baseline": "nominal",
+    "workers": 1
+  }
+}
+```
+
+Pass this object to the MCP tool `cad_call`. For `cadforai design.run --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "design.run",
+  "params": {
+    "baseline": "nominal",
+    "pipeline": {
+      "cadforai": 1,
+      "name": "size_limit",
+      "outputs": {
+        "volume_mm3": "$size.data.volume_mm3"
+      },
+      "steps": {
+        "size": {
+          "assert": [
+            "volume_mm3 <= 1200"
+          ],
+          "op": "measure.summary",
+          "with": {
+            "model": "fixture:cube:size_mm=12"
+          }
+        }
+      }
+    },
+    "workers": 1
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `outputs.volume_mm3` | 1728.0 | 1e-06 |
+| `failed[0].rhs_mm3` | 1200.0 | 1e-06 |
+| `vs_baseline[0].delta_pct` | 72.8 | 1e-06 |
+
 ## Verification
 
 - [`tests/ops/design/test_run.py::test_var_typo`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/design/test_run.py)

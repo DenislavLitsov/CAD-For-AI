@@ -14,7 +14,7 @@ about 250 tokens; `meta.*` and `ws.*` report the environment and the workspace.
 cadforai serve mcp [--transport stdio|streamable-http] [--port N] [--expose OPS] [--allow-scripts]
                    [--allow-plugins] [--ws DIR]
 cad_find(query="", namespace="", include_planned=False, limit=15)   empty query: namespace map
-cad_describe(op, schema=False)
+cad_describe(op, schema=False, examples=False, format="text")
 cad_call(op, params=None, detail="normal", fields=None, since=None, wait_s=30)   "op1,op2": multi-call
 cad_run(pipeline=None, steps=None, vars=None, only=None, wait_s=30)
 cad_job(job="", action="status|wait|result|cancel|list", timeout_s=30)
@@ -23,6 +23,10 @@ cad_session(workspace=None, defaults=None, expose=None)
 ```
 
 - Answers are text (the compact envelope); `view.render inline=true` adds PNG images.
+- `cad_describe` defaults to one example. With `format="json"` parse the entire text as one
+  object. Read availability, requirements, expected metrics and first-response workspace metadata.
+  Add `schema=true` for input validation and `examples=true` for every example. See the
+  [agent workflow](../agent-guide.md#let-an-agent-discover-and-verify-a-workflow) for replay.
 - After `wait_s` a running call answers `{"job": "j:..."}`; `cad_job(id, "wait")` returns its envelope.
   `ctx.progress` becomes progress notifications; a client cancellation reaches `ctx.check_cancel`.
 - `expose=["measure.mass"]` adds the tool `measure_mass` (the op's schema) and sends `tools/list_changed`.

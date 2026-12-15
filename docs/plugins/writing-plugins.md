@@ -97,6 +97,32 @@ test (own workspace and per-user directories, `ws` fixture, markers, `--update-g
 errors, geometry, calls and accept, then the target's tests. Flags: `--areas spec,run`, `--no-tests`,
 `--max-examples N`, `--timing` (import budget 0.3 s). Exit 0 when all pass; one JSON line lists the problems.
 
+### Examples that need earlier results
+
+Prefer a self-contained fixture for the first example. To demonstrate a saved model,
+baseline or related state, give the next `Example` an ordered tuple of `setup` calls.
+Each item has the same `op` and `params` shape as an MCP `cad_call` request.
+
+```python
+from cad_for_ai.core.op import Example
+
+example = Example(
+    {"model": "sample@v1"},
+    setup=({
+        "op": "model.tag",
+        "params": {"model": "fixture:cube", "select": "cube.top", "name": "lid", "save_as": "sample"},
+    },),
+    expect={"version": (1, 0), "tags.lid": ("cube.top", 0)},
+)
+```
+
+The contract kit, reference snapshots and `meta.validation` replay prepared examples in
+fresh temporary projects. A failed or incomplete setup prevents the target call. The
+final example can intentionally fail a design constraint if its expected metrics explain
+the result. Setup calls appear in structured descriptions and in `describe --examples`.
+Review plugin code and use fixtures or inline values. A temporary workspace isolates project
+state and provides no operating system sandbox for plugin code.
+
 ## Publishing
 
 Name distributions `cadforai-<plugin>` with the GitHub topic `cadforai-plugin`, then add an entry to

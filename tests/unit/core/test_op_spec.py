@@ -28,6 +28,19 @@ def _problems(excinfo: pytest.ExceptionInfo[OpSpecError]) -> str:
     return " | ".join(excinfo.value.problems)
 
 
+@pytest.mark.parametrize(
+    "setup",
+    ["model.tag", [{}], [{"op": "not a name", "params": {}}], [{"op": "model.tag", "params": []}]],
+)
+def test_example_setup_requires_ordered_operation_calls(reg: Registry, setup: object) -> None:
+    with pytest.raises(OpSpecError, match="setup"):
+
+        @op("measure.setup", version="1.0.0", returns=RETURNS, examples=[{"params": {}, "setup": setup}])
+        def invalid() -> dict:
+            """An invalid example must fail before any code runs."""
+            raise AssertionError
+
+
 def test_fake_op_registers_and_its_schema_validates_its_example(reg: Registry) -> None:
     jsonschema = pytest.importorskip("jsonschema")
 

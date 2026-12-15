@@ -27,7 +27,8 @@ TOOLS: Mapping[str, str] = MappingProxyType(
             "include_planned adds reserved ops with their known providers."
         ),
         "cad_describe": (
-            "An op's parameters (unit, default, range), metrics, errors and an example; schema=true adds JSON Schema."
+            "Read parameters, units, metrics, errors and an example. schema=true adds JSON Schema. "
+            "examples=true lists all examples with setup calls. format=json includes availability and expectations."
         ),
         "cad_call": (
             "Run one op ('op1,op2' runs several on shared params; 'op1.k' sets k for one). Returns the compact JSON "

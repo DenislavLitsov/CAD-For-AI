@@ -127,6 +127,37 @@ def test_examples_rerun_against_expectations() -> None:
     assert data["failed"] == 0
 
 
+def test_prepared_examples_do_not_reuse_or_replace_caller_state(ws) -> None:
+    from cad_for_ai.testing import fixture_model
+
+    block, _ = fixture_model("box")
+    ws.save(block, "reviewed", op="test", result=None)
+    ws.set_baseline("nominal", "r:12345678")
+    for _ in range(2):
+        for name in ("model.info", "design.run"):
+            result = call("meta.validation", op=name)
+            assert result.verdict == "pass" and result.data["failed"] == 0
+            assert result.data["rows"]["rows"]
+            assert all(row[-1] == "pass" for row in result.data["rows"]["rows"])
+        assert ws.resolve("reviewed").version == 1
+        assert ws.load("reviewed").version_hash() == block.version_hash()
+        assert ws.baselines() == {"nominal": "r:12345678"}
+        assert not list((ws.state / "runs").glob("*/run.json"))
+
+
+def test_failed_example_setup_stops_before_the_target(ws) -> None:
+    from cad_for_ai.plugins.contract import run_example, spec_of
+
+    record = run_example(
+        spec_of("model.info"),
+        {"model": "fixture:cube"},
+        workspace=ws.root,
+        setup=({"op": "model.tag", "params": {"model": "fixture:cube"}},),
+    )
+    assert not record.env.ok and record.env.error.code == "E_PARAM_MISSING"
+    assert "example setup 1 (model.tag)" in record.env.error.msg
+
+
 def test_wrong_expectation_fails_and_repaired_passes() -> None:
     """Negative control of validation.failed: the bad op's example expects 7 but 2 x 3 = 6 -> fail, failed 1; the
     repaired op expects 6 -> pass, failed 0."""

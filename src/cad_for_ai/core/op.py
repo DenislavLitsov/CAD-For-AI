@@ -123,11 +123,12 @@ class Metric:
 
 @dataclass(frozen=True)
 class Example:
-    """A runnable example: params on fixtures (fixture:...) or inline values only; expect: path -> (value, abs tol)."""
+    """Runnable params and expected paths. Optional prior calls share an isolated example workspace."""
 
     params: Mapping[str, Any]
-    expect: Mapping[str, tuple[float, float]] = MappingProxyType({})
+    expect: Mapping[str, tuple[Any, float]] = MappingProxyType({})
     note: str = ""
+    setup: tuple[Mapping[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -603,18 +604,35 @@ def _normalise_examples(examples: Sequence[Example | Mapping[str, Any]], problem
             out.append(ex)
         elif isinstance(ex, Mapping):
             keys = set(ex)
-            if "params" in keys and keys <= {"params", "expect", "note"}:
+            if "params" in keys and keys <= {"params", "expect", "note", "setup"}:
+                if not isinstance(ex.get("setup", ()), (list, tuple)):
+                    problems.append(f"example {i + 1} setup must be an ordered list of calls")
+                    continue
                 out.append(
                     Example(
                         params=MappingProxyType(dict(ex["params"])),
                         expect=MappingProxyType(dict(ex.get("expect", {}))),
                         note=str(ex.get("note", "")),
+                        setup=tuple(ex.get("setup", ())),
                     )
                 )
             else:
                 out.append(Example(params=MappingProxyType(dict(ex))))
         else:
             problems.append(f"example {i + 1} must be an Example or a mapping of params")
+    for i, example in enumerate(out, 1):
+        if not isinstance(example.setup, (list, tuple)):
+            problems.append(f"example {i} setup must be an ordered list of calls")
+            continue
+        for j, step in enumerate(example.setup, 1):
+            if (
+                not isinstance(step, Mapping)
+                or set(step) != {"op", "params"}
+                or not isinstance(step["op"], str)
+                or not _NAME_RE.fullmatch(step["op"])
+                or not isinstance(step["params"], Mapping)
+            ):
+                problems.append(f"example {i} setup step {j} needs an op name and a params mapping")
     return tuple(out)
 
 
