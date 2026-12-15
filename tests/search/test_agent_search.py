@@ -55,7 +55,8 @@ TASKS = (
     ("choose a clearance fit", "fit.suggest"),
     ("recommended FDM fit", "fit.print_clearance"),
     ("what size bolt fits this hole?", "std.hole_spec"),
-    ("W_VIEWER_ELSEWHERE", "viewer.selection"),
+    ("selection W_VIEWER_ELSEWHERE", "viewer.selection"),
+    ("callout W_VIEWER_ELSEWHERE", "viewer.focus"),
     ("E_VIEW_UNVERIFIED", "viewer.notes"),
     ("W_UNITS_ASSUMED", "io.read"),
     ("viewer pin E_REF_NOT_FOUND", "viewer.notes"),
@@ -82,6 +83,7 @@ def test_user_phrases_and_false_matches(tmp_path):
     assert reg.find("view.heatmap") == []
     assert [e.name for e in reg.find("view.heatmap", planned=True)] == ["view.heatmap"]
     assert {e.name for e in reg.find("w_note_unverified")} == {"viewer.notes", "viewer.selection"}
+    assert {e.name for e in reg.find("W_VIEWER_ELSEWHERE")} == {"viewer.focus", "viewer.selection"}
     assert all("E_REF_NOT_FOUND" in e.errors for e in reg.find("E_REF_NOT_FOUND"))
 
 

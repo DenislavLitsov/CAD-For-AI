@@ -9,7 +9,7 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Range
-from cad_for_ai.lib.viewer import presence, store
+from cad_for_ai.lib.viewer import presence, receipts, store
 
 
 def _properties(ctx: Ctx, item: dict, pose: dict) -> tuple[str | None, float | None, float | None]:
@@ -145,4 +145,6 @@ def selection(ctx: Ctx, max_items: Annotated[int, Range(ge=1, le=200)] = 20) -> 
             summary = f"{len(items)} items on {summary}" if len(items) > 1 else f"1 {items[0].get('kind')} on {summary}"
         if len(items) > max_items:
             summary += f". Showing first {max_items}."
+    if verified and active:
+        receipts.selection_read(ws, saved, len(rows))
     return Result(data=data, summary=summary)

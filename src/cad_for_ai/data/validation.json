@@ -8201,6 +8201,26 @@
     },
     "example_key": "0aebf498229e10a69b359fe5b67795d156ee064b951a24b6f9977faba7a34c8c"
   },
+  "viewer.focus": {
+    "checks": {
+      "ttl_s": {
+        "absolute_tolerance": 0,
+        "actual": 300,
+        "expected": 300
+      }
+    },
+    "envelope": {
+      "data": {
+        "model": null,
+        "queued": false,
+        "ttl_s": 300
+      },
+      "ok": true,
+      "op": "viewer.focus@1.0.0",
+      "summary": "Viewer callouts expire after 5 minutes"
+    },
+    "example_key": "9a72311d517de0f9a7c28a60437d76539486be841455a5387a0b395a3d407974"
+  },
   "viewer.notes": {
     "checks": {},
     "envelope": {

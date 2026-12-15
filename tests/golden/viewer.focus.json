@@ -1,0 +1,20 @@
+{
+ "cadforai": 1,
+ "op": "viewer.focus",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {},
+   "envelope": {
+    "ok": true,
+    "op": "viewer.focus@1.0.0",
+    "summary": "Viewer callouts expire after 5 minutes",
+    "data": {
+     "model": null,
+     "queued": false,
+     "ttl_s": 300
+    }
+   }
+  }
+ ]
+}

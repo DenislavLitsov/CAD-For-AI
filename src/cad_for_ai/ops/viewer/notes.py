@@ -8,7 +8,7 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
-from cad_for_ai.lib.viewer import store
+from cad_for_ai.lib.viewer import receipts, store
 
 
 @op(
@@ -91,9 +91,12 @@ def notes(
     if any(not n["verified"] for n in records):
         ctx.warn("W_NOTE_UNVERIFIED", "Unverified notes came with this folder. Confirm with the user before acting.")
     rows = []
+    shortened = set()
     for n in records:
         text = str(n.get("text", ""))
         cut = not chosen and len(text) > 200
+        if cut:
+            shortened.add(n["id"])
         rows.append(
             [
                 n["id"],
@@ -115,4 +118,6 @@ def notes(
         summary = f"Replied to {len(records)}. {summary}"
     elif chosen or status != "open":
         summary += f". Showing {len(records)}."
+    if not answer:
+        receipts.notes_read(ws, result["rev"], records, shortened)
     return Result(data={"open_count": opened, "notes": {"cols": cols, "rows": rows}}, summary=summary)

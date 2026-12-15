@@ -87,6 +87,55 @@ Expect the measurement to return `25.4` mm. After the user switches projects, re
 workspace invalidates assumptions about model versions, local result IDs, files and pin IDs. Keep references
 scoped by project even when two projects have the same model names.
 
+## Point out a model or finding
+
+Use [`viewer.focus`](../ops/viewer.focus.md) to invite the human to inspect a specific revision in the
+local viewer. First check the project with `cad_session`. In a new writable project, try these commands.
+
+```sh
+cadforai mesh.primitive shape=box size_mm='[22,18,8]' feature=foot save_as=foot
+cadforai viewer.focus target=foot@v1::foot.top text="Check the top face of the 8 mm foot."
+```
+
+In an existing project use the revision returned in `models.out`. To send the same callout over MCP,
+pass this object to `cad_call` after confirming the model name, revision and face.
+
+```json
+{"op":"viewer.focus","params":{"target":"foot@v1::foot.top","text":"Check the top face of the 8 mm foot."}}
+```
+
+A target can be a whole model, a single named entity, a point such as `foot@v1::point(0,0,4)`, or an
+assembly feature such as `rig@v1::lid/lid.top`. For an assembly, supply a free-joint `pose` such as
+`{"hinge":"30deg"}` to reproduce the view. A bare model name resolves to a pinned version at send time.
+
+To show a check, pass its actual saved result ID and optionally a finding letter. This Python example
+creates a sphere and points out the first finding if the report contains one.
+
+```python
+from cad_for_ai import call
+
+part = call("mesh.primitive", shape="sphere", r_mm=6, segments=24, save_as="ball").unwrap()
+report = call("check.fdm", model=part.models["out"]).unwrap()
+if report.full.get("findings"):
+    request = call("viewer.focus", result=report.id, finding="A", text="Review the first finding.").unwrap()
+    print(request.data["model"], request.data["queued"], request.data["viewer"])
+```
+
+The report supplies its own pinned model and pose. Omit `pose` and use either a finding letter or an entity
+selector. If the checked revision is unavailable, confirm which revision to inspect and repeat the check.
+
+- `queued=true` means the project saved a signed request. The newest request replaces the previous one.
+  The viewer ignores expired, altered or copied requests. A call with no parameters checks viewer status
+  and returns `ttl_s=300` without creating or replacing a request.
+- `shown=true` means a viewer was open on that project when the request was queued. Only the human can
+  confirm they saw it. If the viewer was closed, opening the same project within five minutes can still
+  show the callout.
+- **Show** opens the pinned revision and focuses the requested location. **Dismiss** leaves the camera
+  alone. Neither action overwrites the human's saved `viewer.selection`. The user can choose **Follow latest**
+  to return to the newest version.
+- Keep the plain text brief and free of secrets. It is stored as project data. The five-minute limit
+  controls visibility, so do not assume the text has been erased when the card disappears.
+
 ## Agent response rules
 
 - Read `meta.workspace` on the first envelope and after a change. For text responses, read the leading
