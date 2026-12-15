@@ -105,6 +105,11 @@ def verify(path: Path) -> dict:
     assets = set(re.findall(r'(?:src|href)="/(assets/[\w.-]+)"', html))
     if not any(a.endswith(".js") for a in assets) or not any(a.endswith(".css") for a in assets):
         raise ValueError("Build the viewer before creating a distribution")
+    # Vite references separate module workers from the main JavaScript, not index.html.
+    for asset in tuple(assets):
+        if asset.endswith(".js"):
+            script = entries.get(static + asset, b"").decode("utf8")
+            assets.update(re.findall(r"""["'`]/(assets/[\w.-]+\.worker-[\w-]+\.js)["'`]""", script))
     if set(entries) - expected != {static + "index.html", *(static + a for a in assets)} or not all(
         entries[static + a] for a in assets
     ):

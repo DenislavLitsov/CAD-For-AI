@@ -39,7 +39,9 @@ def test_documentation_and_static_inventory(tmp_path, checker, wheel):
     }
     pages[static + "index.html"] = b'<link href="/assets/style.css"><script src="/assets/app.js"></script>'
     pages[static + "assets/style.css"] = b"html{}"
-    pages[static + "assets/app.js"] = b"export {}"
+    pages[static + "assets/app.js"] = b"new Worker(new URL(`/assets/picking.worker-test.js`,import.meta.url))"
+    worker = static + "assets/picking.worker-test.js"
+    pages[worker] = b"self.onmessage = () => {}"
 
     def write():
         if wheel:
@@ -54,7 +56,13 @@ def test_documentation_and_static_inventory(tmp_path, checker, wheel):
                     archive.addfile(entry, io.BytesIO(value))
 
     write()
-    assert checker["verify"](destination)["pages"] == len(topics)
+    verified = checker["verify"](destination)
+    assert verified["pages"] == len(topics) and verified["assets"] == 4
+    content = pages.pop(worker)
+    write()
+    with pytest.raises(ValueError, match="asset list"):
+        checker["verify"](destination)
+    pages[worker] = content
     pages[docs + "unlisted.md"] = b"Do not publish this."
     write()
     with pytest.raises(ValueError, match="public inventory"):

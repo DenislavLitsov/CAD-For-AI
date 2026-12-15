@@ -56,6 +56,93 @@ def _properties(item: distance.Item, ref: str) -> dict:
     }
 
 
+def _mesh_witness(a: np.ndarray, b: np.ndarray) -> tuple[float, np.ndarray, np.ndarray]:
+    """Closest points on two world-space triangle arrays without a quadratic candidate list."""
+    from scipy.spatial import cKDTree
+
+    va, vb = a.reshape(-1, 3), b.reshape(-1, 3)
+    if not len(va) or not len(vb):
+        raise CadError("E_REF_NOT_FOUND", "No geometry on the selected face.", "Choose a different face.")
+    # A vertex touching the other face or realizing the box separation already
+    # proves the result. This includes adjacent and opposing plate faces.
+    ds, near = cKDTree(vb).query(va)
+    idx = int(ds.argmin())
+    best = float(ds[idx]), va[idx], vb[near[idx]]
+    if best[0] == 0:
+        return best
+    lower = np.maximum(va.min(0) - vb.max(0), vb.min(0) - va.max(0)).clip(min=0)
+    if np.linalg.norm(lower) >= best[0]:
+        return best
+
+    def hierarchy(triangles: np.ndarray):
+        # A spatial permutation makes adjacent leaves likely to share small boxes.
+        order = cKDTree(triangles.mean(axis=1)).indices
+        low, high = triangles.min(axis=1)[order], triangles.max(axis=1)[order]
+        layers = [(low, high)]
+        while len(low) > 1:
+            starts = np.arange(0, len(low), 2)
+            low, high = np.minimum.reduceat(low, starts), np.maximum.reduceat(high, starts)
+            layers.append((low, high))
+        return order, layers
+
+    order_a, boxes_a = hierarchy(a)
+    order_b, boxes_b = hierarchy(b)
+
+    def descend(i: int, j: int, u: np.ndarray, v: np.ndarray) -> None:
+        nonlocal best
+        a0, a1 = boxes_a[i]
+        b0, b1 = boxes_b[j]
+        delta = np.maximum(a0[u] - b1[v], b0[v] - a1[u]).clip(min=0)
+        keep = np.einsum("ij,ij->i", delta, delta) < best[0] ** 2
+        if not keep.any():
+            return
+        u, v = u[keep], v[keep]
+        if i == 0 and j == 0:
+            distances, x, y = distance.tri_tri(a[order_a[u]], b[order_b[v]])
+            k = int(distances.argmin())
+            if distances[k] < best[0]:
+                best = float(distances[k]), x[k].copy(), y[k].copy()
+            return
+        if i:
+            i -= 1
+            u = (u[:, None] * 2 + [0, 1]).ravel()
+            valid = u < len(boxes_a[i][0])
+            u, v = u[valid], np.repeat(v, 2)[valid]
+        if j:
+            j -= 1
+            v = (v[:, None] * 2 + [0, 1]).ravel()
+            valid = v < len(boxes_b[j][0])
+            u, v = np.repeat(u, 2)[valid], v[valid]
+        # Limit the temporary triangle-pair arrays even on nearly parallel surfaces.
+        for start in range(0, len(u), 8192):
+            if best[0] == 0:
+                return
+            descend(i, j, u[start : start + 8192], v[start : start + 8192])
+
+    descend(len(boxes_a) - 1, len(boxes_b) - 1, np.array([0]), np.array([0]))
+    return best
+
+
+def _gap(a: distance.Item, b: distance.Item) -> distance.Distance:
+    if a.model.kind != "mesh" or b.model.kind != "mesh":
+        return distance.min_distance([a], [b], distance.Tess())
+    ia, ib = a.model.label_groups()[a.ids[0]], b.model.label_groups()[b.ids[0]]
+    if len(ia) * len(ib) < 65536:
+        return distance.min_distance([a], [b], distance.Tess())
+    va, ta, _ = a.model.arrays()
+    if a.model is b.model and a.ids == b.ids and np.array_equal(a.frame, b.frame):
+        # A surface has zero distance to itself, even when its centroid is in a hole.
+        d = 0.0
+        x = y = a.place(va[ta[ia[0], 0]])
+    else:
+        vb, tb, _ = b.model.arrays()
+        d, x, y = _mesh_witness(a.place(va[ta[ia]]), b.place(vb[tb[ib]]))
+    methods = [massprops.accuracy_of(item.model) for item in (a, b)]
+    method = "tess" if any(name == "tess" for name, _ in methods) else "exact_mesh"
+    tol = max(acc.get("abs_mm", 1e-9) for _, acc in methods)
+    return distance.Distance(d, x, y, a.ref(0), b.ref(0), method, tol)
+
+
 def _measure(model: Model, refs: Any, pose: dict) -> dict:
     if not isinstance(refs, list) or not 1 <= len(refs) <= 2:
         raise ValueError("Supply one or two local face references.")
@@ -74,7 +161,7 @@ def _measure(model: Model, refs: Any, pose: dict) -> dict:
     if len(faces) == 1:
         return result
     a, b = faces
-    gap = distance.min_distance([a], [b], distance.Tess())
+    gap = _gap(a, b)
     result.update(
         method=gap.method,
         accuracy={"abs_mm": gap.abs_mm},
