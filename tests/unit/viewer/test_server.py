@@ -291,6 +291,32 @@ def test_browser_changes_require_a_reviewed_client_and_exact_payload(service, mo
     assert calls == [("codex", "add", revision)]
 
 
+def test_local_activity_descriptions_and_session_expiry(service, monkeypatch):
+    from cad_for_ai.core import link
+
+    _, secret = login(service)
+    assert request(service, "GET", "/api/v1/explain?op=asm.pose")[0] == 401
+    status, info, _ = request(service, "GET", "/api/v1/explain?op=asm.pose", secret)
+    assert status == 200 and "assembly" in info["doc"].lower()
+    assert request(service, "GET", "/api/v1/explain?op=invalid", secret)[0] == 404
+    assert request(service, "GET", "/api/v1/explain?code=E_PARAM_RANGE", secret)[1]["code"] == "E_PARAM_RANGE"
+    prior = service.project.last_focus
+    assert request(service, "POST", "/api/v1/focus", secret, {})[0] == 200
+    assert service.project.last_focus >= prior
+    call = {"ev": "start", "op": "asm.pose", "call": "unit-1", "by": {"via": "mcp", "pid": 77}}
+    monkeypatch.setattr(link, "sessions", lambda: [{"pid": 77}])
+    service.project.post(call)
+    service.project._expire_calls(time.monotonic() + 300)
+    assert "unit-1" in service.project.running
+    monkeypatch.setattr(link, "sessions", list)
+    service.project._expire_calls(time.monotonic() + 300)
+    assert not service.project.running
+    assert any(event.get("error") == "Client disconnected" for _, event in service.project.events)
+    uid = request(service, "GET", "/api/v1/recent", secret)[1]["items"][0]["id"]
+    assert request(service, "DELETE", "/api/v1/recent/" + uid, secret)[1]["items"] == []
+    assert service.project.root.is_dir()
+
+
 def test_fresh_link_requires_a_local_owner_record(service):
     from cad_for_ai.core import link
     from cad_for_ai.core.errors import CadError

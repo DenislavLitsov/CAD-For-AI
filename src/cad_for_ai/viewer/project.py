@@ -134,6 +134,8 @@ class Project:
         self.bulk = Worker(self.temp)
         self.quick = Worker(self.temp)
         self.inst = secrets.token_hex(8)
+        self.last_focus = time.time()
+        self.running: dict[str, tuple[float, dict]] = {}
         self.mint = secrets.token_urlsafe(32)
         self.seq = 0
         self.events: deque[tuple[int, dict]] = deque(maxlen=_MAX_EVENTS)
@@ -179,6 +181,11 @@ class Project:
             name = info.get("name") if isinstance(info, dict) else None
             client = str(name or record.get("client") or record.get("transport") or "AI")[:128]
             row = {"name": client, "here": same, "following": following, "folder": Path(path).name}
+            row.update(
+                scripts=record.get("scripts") is True,
+                plugins=record.get("plugins") is True,
+                engine=str(record.get("engine") or "")[:64],
+            )
             clients.append(row)
             last = record.get("last_call")
             if following and not same and isinstance(last, (int, float)) and 0 <= time.time() - last < 120:
@@ -229,11 +236,32 @@ class Project:
 
     def post(self, event: dict):
         with self.condition:
+            call = event.get("call")
+            if isinstance(call, str):
+                if event["ev"] == "start" and len(self.running) < 128:
+                    self.running[call] = (time.monotonic(), event)
+                elif event["ev"] == "end":
+                    self.running.pop(call, None)
             self.seq += 1
             if event["ev"] == "result":
                 self.results.append(event)
             self.events.append((self.seq, event))
             self.condition.notify_all()
+
+    def _expire_calls(self, now: float):
+        # A terminated agent cannot write its final event. Use the independent
+        # per-user session heartbeat. Long jobs from a live process stay active.
+        with self.condition:
+            candidates = [(call, ev) for call, (t, ev) in self.running.items() if now - t > 3]
+        if not candidates:
+            return
+        alive = {row["pid"] for row in link.sessions() if type(row.get("pid")) is int}
+        for call, event in candidates:
+            actor = event.get("by")
+            if not isinstance(actor, dict) or type(actor.get("pid")) is not int:
+                continue
+            if actor.get("via") in ("mcp", "jsonl") and actor["pid"] not in alive:
+                self.post({**event, "ev": "end", "ok": False, "error": "Client disconnected", "t": time.time()})
 
     def watch(self):
         from cad_for_ai.lib.viewer import presence
@@ -250,6 +278,7 @@ class Project:
             try:
                 if now >= files_at:
                     files_at = now + 1
+                    self._expire_calls(now)
                     if not self.available():
                         if not self.file:
                             presence.remove(self.inst)
@@ -285,7 +314,14 @@ class Project:
         from cad_for_ai.lib.viewer import presence
 
         if not self.home and not self.file and not self.missing:
-            presence.publish(self.ws, inst=self.inst, port=self.port, sse_clients=self.sse_clients, mint=self.mint)
+            presence.publish(
+                self.ws,
+                inst=self.inst,
+                port=self.port,
+                sse_clients=self.sse_clients,
+                mint=self.mint,
+                last_focus=self.last_focus,
+            )
 
     def history(self, name: str) -> list:
         if not _NAME.fullmatch(name):
@@ -308,11 +344,18 @@ class Project:
             "inst": self.inst,
             "home": self.home,
             "seq": seq,
-            "engine": {"version": __version__, "protocol": 1, "pid": os.getpid()},
+            "engine": {"version": __version__, "protocol": 1, "pid": os.getpid(), "app": self.app},
             "folder": {
                 "root": "" if self.home else self.root.as_posix(),
                 "name": "Home" if self.home else self.root.name,
                 "writable": not self.read_only and not self.missing,
+                "trusted": False if self.home or self.file else link.trusted(self.root),
+                "restricted": [] if self.home or self.file else link.restricted_content(self.root),
+                "syncHint": not self.home
+                and any(
+                    p.lower().startswith(("onedrive", "dropbox", "icloud drive", "google drive"))
+                    for p in self.root.parts
+                ),
                 "file": self.file.name if self.file else None,
             },
             "models": models,

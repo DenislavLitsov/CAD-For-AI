@@ -104,7 +104,8 @@ class Server(ThreadingHTTPServer):
         self.project.close()
 
     def open_project(self, data: dict):
-        if not self.projects_enabled:
+        copying = set(data) == {"copy", "new", "expected"} and all(isinstance(v, str) for v in data.values())
+        if not self.projects_enabled and not (self.app == "browser" and self.project.file and copying):
             raise ViewerError(403, "E_VIEW_LOOK_ONLY", "Open a folder in a new viewer window.")
         with self.lifecycle:
             # A completed model load schedules a thumbnail write. Give it a chance
@@ -121,7 +122,7 @@ class Server(ThreadingHTTPServer):
             preview = None
             if set(data) == {"recent"} and isinstance(data["recent"], str):
                 path = home.resolve_recent(data["recent"])
-            elif set(data) == {"copy", "new", "expected"} and all(isinstance(v, str) for v in data.values()):
+            elif copying:
                 key, preview = self.project.target({"file": data["copy"]})
                 if self.project.cache.get(key, {}).get("hash") != data["expected"]:
                     raise ViewerError(409, "E_VIEW_STALE_REV", "The preview changed. Reopen it before copying.")
@@ -151,6 +152,8 @@ class Server(ThreadingHTTPServer):
                 candidate.close()
                 raise
             self.project = candidate
+            if copying:
+                self.projects_enabled = True
             with self.auth_lock:
                 self.codes.clear()
                 self.sessions.clear()
@@ -370,11 +373,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(project.update("notes", data))
             if route == "ai-folder":
                 return self._json(project.take_folder(move=data.get("move") is True))
+            if route == "focus" and not data:
+                project.last_focus = time.time()
+                project.publish()
+                return self._json({"ok": True})
             if route in ("alive", "bye"):
                 return self._json({"ok": True})
         if method == "PUT" and route == "selection":
             return self._json(project.update("selection", data))
         if self.server.projects_enabled:
+            if method == "DELETE" and re.fullmatch("recent/[a-f0-9]{32}", route):
+                home.forget(route.split("/")[1])
+                return self._json(self.server.recent())
             if route == "fs" and method == "GET":
                 return self._json(folders.listing(query.get("path", ""), self.server.projects_dir))
             if route == "recent":
@@ -401,6 +411,18 @@ class Handler(BaseHTTPRequestHandler):
             if route == "prefs" and method == "PUT":
                 return self._json(home.preferences(data))
         if method == "GET":
+            if route == "explain":
+                from cad_for_ai.mcp.resources import read_doc, read_error
+
+                if set(query) == {"code"} and re.fullmatch("[A-Z0-9_]{2,100}", query["code"]):
+                    info = json.loads(read_error(query["code"]))
+                    if "doc" in info:
+                        return self._json(info)
+                if set(query) == {"op"} and re.fullmatch(r"[a-z0-9_]+\.[a-z0-9_]+", query["op"]):
+                    doc = read_doc(query["op"])
+                    if doc.startswith("# "):
+                        return self._json({"op": query["op"], "doc": doc.split("\n\n")[1]})
+                raise ViewerError(404, "E_REF_NOT_FOUND", "No description found for that operation or finding.")
             if route == "prefs":
                 return self._json(home.prefs())
             if route == "hello":
@@ -415,7 +437,13 @@ class Handler(BaseHTTPRequestHandler):
                     }
                 )
             if route == "state":
-                return self._json({**project.snapshot(), "projectsEnabled": self.server.projects_enabled})
+                return self._json(
+                    {
+                        **project.snapshot(),
+                        "projectsEnabled": self.server.projects_enabled,
+                        "canCopy": self.server.app == "browser",
+                    }
+                )
             if route == "connect":
                 from cad_for_ai.viewer import connect
 
@@ -495,4 +523,5 @@ class Handler(BaseHTTPRequestHandler):
     do_GET = _handle
     do_POST = _handle
     do_PUT = _handle
+    do_DELETE = _handle
     do_OPTIONS = _handle
