@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "gen.enclosure",
- "version": "1.0.0",
+ "version": "1.1.0",
  "examples": [
   {
    "params": {
@@ -14,7 +14,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "gen.enclosure@1.0.0",
+    "op": "gen.enclosure@1.1.0",
     "summary": "snap enclosure, outer 54 x 34 x 24 mm, wall 2, 15.18 cm3",
     "data": {
      "outer_mm": [
@@ -23,7 +23,12 @@
       24
      ],
      "volume_mm3": 15175.6,
-     "lid_gap_mm": 0.2
+     "lid_gap_mm": 0.2,
+     "lid_engagement_mm": 0.3,
+     "tap_depth_mm": null,
+     "base_min_wall_mm": 1.5,
+     "base_volume_mm3": 10271.45,
+     "lid_volume_mm3": 4904.15
     },
     "models": {
      "base": "enclosure1-base@v1",

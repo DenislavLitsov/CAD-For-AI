@@ -81,6 +81,15 @@ def plan(
             )
         h = t / 2.0
         c = a / 2.0
+        if f >= min(c - h, b - t):
+            bound = min(c - h, b - t)
+            raise CadError(
+                "E_PARAM_RANGE",
+                f"fillet_mm {f:g} consumes the T bracket flange or web",
+                f"use fillet_mm below {bound:g} or increase the free lengths",
+                param="fillet_mm",
+                retry={"fillet_mm": max(0.0, min(bound / 2, bound - ring))},
+            )
         pts = ((0.0, 0.0), (a, 0.0), (a, t), (c + h, t), (c + h, b), (c - h, b), (c - h, t), (0.0, t))
         keys = ("bottom", "end_r", "top_r", "web_r", "web_top", "web_l", "top_l", "end_l")
         flange = c - h - f  # free flange from an end to the web's fillet

@@ -6,7 +6,7 @@ thick, and the corners stay as thick as the walls: corner_r (the outer vertical 
 
 - screw: base height w + iz, lid w thick: outer (ix + 2w, iy + 2w, iz + 2w). A square post (side = tap drill + 2 w)
   fills each corner of the cavity from the floor to the rim: it joins both walls over a face at 90 deg (no pocket,
-  no thin wedge), and its tapped hole (iz - 2 deep from the rim, centred in the post) keeps w of material to the
+  no thin wedge), and its tapped hole (limited to keep the drill point above the floor) keeps w of material to the
   cavity and 2 w to the outer faces. The lid has clearance holes over the posts and a locating lip of four
   straight pieces (w thick, lip_h high) clearance_mm inside the walls and clearance_mm clear of the posts.
 - snap: no posts; the lip is a closed ring whose two long sides carry a half-round bead (radius BEAD_R_MM) that
@@ -23,9 +23,11 @@ The lid is planned in its print orientation: the outer face on the bed (z 0..w),
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.lib.part.drill import point_depth
 
 __all__ = ["BEAD_R_MM", "WALL_BAND_MM", "EnclosurePlan", "plan"]
 
@@ -60,6 +62,8 @@ class EnclosurePlan:
     round_edges: tuple[str, ...]  # outer vertical edges to round: pairs of sides like "-x-y"
     thinnest_wall: float
     lid_place: tuple[tuple[float, ...], ...]  # 4 x 4 lid (print frame) -> base frame
+    tap_depth: float | None
+    engagement: float | None
 
     @property
     def min_wall_mm(self) -> float:
@@ -78,6 +82,7 @@ def plan(
     clearance: float,
     tap_drill: float | None = None,
     corner_r: float = 0.0,
+    clearance_drill: float | None = None,
 ) -> EnclosurePlan:
     """The plan; E_PARAM_RANGE when a size leaves no room for the lid's features or thins a wall."""
     ix, iy, iz = (float(v) for v in inner)
@@ -86,6 +91,20 @@ def plan(
         raise _range("inner sizes and wall must be > 0", "pass positive sizes", "inner_mm")
     if lid not in ("screw", "snap", "slide"):
         raise _range(f"unknown lid {lid!r}", "use screw, snap or slide", "lid")
+    if c < 0:
+        raise _range("lid clearance is negative", "use a nonnegative clearance", "clearance_mm")
+    if lid != "screw":
+        engagement_limit = BEAD_R_MM if lid == "snap" else w / 2
+        # A snap must extend past the inner wall. A sliding plate must
+        # enter each side groove and leave the floor below the entry cut.
+        maximum = engagement_limit if lid == "snap" else min(engagement_limit, ix, iz)
+        if c >= maximum - 1e-9:
+            raise _range(
+                f"clearance_mm {c:g} leaves no usable {lid} engagement or opens the base floor",
+                f"use clearance_mm below {maximum:g} mm and review the fit",
+                "clearance_mm",
+                {"clearance_mm": min(0.2, maximum / 2)},
+            )
     if rc > w + 1e-9:
         raise _range(
             f"corner_r_mm {rc:g} is larger than the wall {w:g}: the rounded corners would be thinner than the walls",
@@ -109,11 +128,31 @@ def plan(
     thinnest = w
     base_h = w + iz
     lid_z = w + iz
+    tap_depth = None
+    engagement = None
     if lid == "screw":
         if tap_drill is None or tap_drill <= 0:
             raise _range("the fastener has no tap drill", "pass a metric size such as M3", "fastener")
         post_size = float(tap_drill) + 2.0 * w
         half = post_size / 2.0
+        tip = point_depth(tap_drill)
+        if iz < 1 + tip:
+            required = math.ceil((1 + tip) * 1000) / 1000
+            raise _range(
+                f"the {iz:g} mm posts cannot hold a 1 mm tap plus its {tip:.4g} mm point above the floor",
+                f"increase inner height to at least {required:g} mm or select a smaller fastener",
+                "inner_mm",
+                {"inner_mm": [ix, iy, required]},
+            )
+        tap_depth = min(max(1.0, iz - 2.0), iz - tip)
+        if clearance_drill is not None and w + half <= clearance_drill / 2 + 1e-9:
+            required = (clearance_drill - tap_drill) / 4
+            raise _range(
+                "a lid clearance hole reaches the outside edge",
+                f"use wall_mm greater than {required:g} or a smaller fastener",
+                "wall_mm",
+                {"wall_mm": (math.floor(required * 100) + 1) / 100},
+            )
         reach = post_size + c  # from an inner wall to the lip pieces' ends
         if 2.0 * reach + 2.0 > min(ix, iy):
             raise _range(
@@ -135,6 +174,7 @@ def plan(
             (x1 - t, w + reach, x1, w + iy - reach),
         )
     elif lid == "snap":
+        engagement = BEAD_R_MM - c
         if w - BEAD_R_MM < MIN_LINES_MM - 1e-9:
             raise _range(
                 f"a snap lid's grooves leave {w - BEAD_R_MM:g} mm of a {w:g} mm wall",
@@ -156,6 +196,7 @@ def plan(
         thinnest = w - BEAD_R_MM
     else:
         gd = w / 2.0
+        engagement = gd - c
         if w - gd < MIN_LINES_MM - 1e-9:
             raise _range(
                 f"a slide lid's grooves leave {w - gd:g} mm of a {w:g} mm wall",
@@ -198,4 +239,6 @@ def plan(
         round_edges=edges,
         thinnest_wall=thinnest,
         lid_place=place,
+        tap_depth=tap_depth,
+        engagement=engagement,
     )

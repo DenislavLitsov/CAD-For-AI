@@ -2,7 +2,7 @@
 
 L, T or corner bracket with screw holes and an inner fillet (exact B-rep).
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 Requires `brep`.
 
@@ -29,6 +29,8 @@ Output model kind is `brep`.
 | --- | --- | --- | --- |
 | `volume_mm3` | mm3 | scalar | volume of the bracket |
 | `holes` | count | scalar | holes drilled |
+| `hole_d_mm` | mm | scalar | clearance diameter, null when undrilled |
+| `hole_locations` | table | table | face reference and hole centre on the selected face |
 
 ## Interpretation
 
@@ -67,6 +69,14 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "rel": 1e-06
   },
   "data": {
+    "hole_d_mm": null,
+    "hole_locations": {
+      "cols": [
+        "ref",
+        "at_mm"
+      ],
+      "rows": []
+    },
     "holes": 0,
     "volume_mm3": 4020
   },
@@ -75,7 +85,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "bracket1@v1"
   },
   "ok": true,
-  "op": "gen.bracket@1.0.0",
+  "op": "gen.bracket@1.1.0",
   "summary": "L bracket t3 legs 30/40 w20: 4020.0 mm3, 0 holes"
 }
 ```
@@ -91,5 +101,6 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/gen/test_bracket.py::test_t_and_corner_plans`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_bracket.py)
 - [`tests/ops/gen/test_bracket.py::test_holes_must_fit`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_bracket.py)
 - [`tests/ops/gen/test_bracket.py::test_bad_sizes`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_bracket.py)
+- [`tests/ops/gen/test_bracket.py::test_t_fillet_is_limited_by_the_flange`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_bracket.py)
 
 [Related operations](../capabilities.md#gen) · [Agent guide](../agent-guide.md) · `cadforai describe gen.bracket --format json`

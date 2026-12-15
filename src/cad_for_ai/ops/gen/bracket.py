@@ -17,12 +17,14 @@ _NO_HOLES = ("", "none", "null", "no", "0")
 
 @op(
     "gen.bracket",
-    version="1.0.0",
+    version="1.1.0",
     produces="brep",
     requires=("brep",),
     returns={
         "volume_mm3": Metric("mm3", "volume of the bracket", priority=0),
         "holes": Metric("count", "holes drilled", priority=0),
+        "hole_d_mm": Metric("mm", "clearance diameter, null when undrilled"),
+        "hole_locations": Metric("table", "face reference and hole centre on the selected face", "table"),
     },
     cost="slow",
     stability="beta",
@@ -33,6 +35,7 @@ _NO_HOLES = ("", "none", "null", "no", "0")
         "tests/ops/gen/test_bracket.py::test_t_and_corner_plans",
         "tests/ops/gen/test_bracket.py::test_holes_must_fit",
         "tests/ops/gen/test_bracket.py::test_bad_sizes",
+        "tests/ops/gen/test_bracket.py::test_t_fillet_is_limited_by_the_flange",
     ),
     examples=[
         Example(
@@ -173,7 +176,15 @@ def bracket(
             retry={"holes": None},
         )
     return Result(
-        data={"volume_mm3": volume, "holes": drilled},
+        data={
+            "volume_mm3": volume,
+            "holes": drilled,
+            "hole_d_mm": hole_d,
+            "hole_locations": {
+                "cols": ["ref", "at_mm"],
+                "rows": [[f"{feature}.side[{key}]", list(point)] for key, point in p.holes] if size is not None else [],
+            },
+        },
         models={"out": model},
         summary=f"{kind} bracket t{t:g} legs {a:g}/{b:g} w{w:g}: {volume:.1f} mm3, {drilled} holes",
         method="exact_brep",

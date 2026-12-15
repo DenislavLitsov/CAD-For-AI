@@ -27,9 +27,10 @@ print.arrange(models, printer, gap_mm=5, rotate=true) -> plates placed (model pl
 gen.vessel(mid_radius_mm, height_mm, wall_mm, floor_mm, twist_deg=0, lip=round|flat, layer_mm=0.2)
     -> wall_width_min_mm wall_width_max_mm capacity_ml volume_mm3
 gen.bracket(kind=L|T|corner, thickness_mm=3, leg_a_mm=30, leg_b_mm=40, width_mm=20, holes=M4, fillet_mm=2)
-    -> volume_mm3 holes                                               [brep, beta]
+    -> volume_mm3 holes hole_d_mm hole_locations                       [brep, beta]
 gen.enclosure(inner_mm, wall_mm=2, lid=screw|snap|slide, fastener=M3, corner_r_mm=2, clearance_mm=0.2)
-    -> outer_mm volume_mm3 lid_gap_mm   models.base lid out (assembly) [brep, beta]
+    -> outer_mm volume_mm3 lid_gap_mm lid_engagement_mm tap_depth_mm   [brep, beta]
+       base_min_wall_mm base_volume_mm3 lid_volume_mm3   models.base lid out (assembly)
 ```
 
 Planned (reserved contracts): `print.split_for_bed`, `print.support_blocker`, `gen.knob`, `gen.cable_clip`,
@@ -66,6 +67,33 @@ cadforai print.zones model=plate source=auto       # zones for sparse necks
 - **Generators** call `part.*` and `std.hole_spec`; steps save as `<feature>_tmp_*`. Bracket holes keep 1 mm to
   every edge. Enclosures: square corner posts, `corner_r_mm` <= wall, the lid printed face down; the intents
   `_clearance` and `_min_wall` (thinnest designed wall - 0.025) pass `check.intent`.
+
+## Verify generated parts before fabrication
+
+Start with `gen.bracket` for an L, T or gusseted corner bracket. Inspect the clearance
+diameter `hole_d_mm` and the `hole_locations` table. Each row gives the selected
+face and the hole centre in model coordinates. A T bracket has only half of the
+flange width left on either side of the web. The generator rejects a fillet that
+would consume either side and returns a suggested smaller radius. Check hole
+clearance separately if you change the fillet.
+
+For an enclosure, preserve all three output references. `models.out` positions the
+parts together. `models.base` and `models.lid` are separate parts for inspection,
+export and print-bed preparation. Check the fit independently with
+`asm.interference` on the closed assembly and review its intents with `check.intent`.
+Place the parts on a bed using `print.plate` or the viewer's **Prepare** action.
+
+| Lid | Dimensions to review |
+| --- | --- |
+| Screw | `tap_depth_mm` gives the cylindrical depth. The conical drill point also needs space above the floor. The generator checks both this space and the clearance holes in the lid. It requires space for at least 1 mm of cylindrical depth. Select an actual fastener and check thread engagement separately. |
+| Snap | `lid_engagement_mm` is the 0.5 mm bead radius less `clearance_mm`. The bead must extend past the inner wall. |
+| Slide | Engagement on each side equals half the wall thickness less the clearance. The slot must also leave room for the floor and part of the track. |
+
+For a snap enclosure with 2 mm walls and 0.2 mm clearance, expect 0.3 mm engagement per side
+and 1.5 mm behind each groove. These are geometric values. They cannot establish snap force,
+friction, fatigue life or production variation. Check `base_volume_mm3 + lid_volume_mm3`
+against `volume_mm3` using full precision. When exporting, reopen the files and confirm
+scale, volume and closed-body count. STL files require an explicit millimetre assumption.
 
 ## Accuracy and limits
 

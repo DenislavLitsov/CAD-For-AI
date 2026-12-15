@@ -142,3 +142,15 @@ def test_bad_sizes() -> None:
         lib.plan("corner", 3.0, 30.0, 40.0, 8.0)
     assert info.value.param == "width_mm"
     assert lib.plan("L", 5.0, 11.0, 40.0, 20.0).area_mm2 == approx(5.0 * (11 + 40 - 5))
+
+
+@pytest.mark.parametrize("radius", [3.5, 5])
+def test_t_fillet_is_limited_by_the_flange(radius, ws):
+    args = {"kind": "T", "leg_a_mm": 10, "leg_b_mm": 20, "thickness_mm": 3, "holes": None, "fillet_mm": radius}
+    with pytest.raises(CadError) as info:
+        call("gen.bracket", **args)
+    assert info.value.code == "E_PARAM_RANGE" and info.value.param == "fillet_mm"
+    assert not ws.names()
+    retry = info.value.retry
+    assert 0 < retry["fillet_mm"] < (10 - 3) / 2
+    assert len(call("gen.bracket", **(args | retry)).models["out"].solid_faces()) == 1

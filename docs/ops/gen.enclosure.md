@@ -2,7 +2,7 @@
 
 Box and lid around an inner space: screwed (corner posts), snapped (bead) or sliding lid.
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 Requires `brep`.
 
@@ -29,6 +29,11 @@ Output model kind is `brep`.
 | `outer_mm` | mm | vec3 | outer size of the closed box |
 | `volume_mm3` | mm3 | scalar | material volume of base and lid |
 | `lid_gap_mm` | mm | scalar | designed gap between the lid's lip (or plate) and the base |
+| `lid_engagement_mm` | mm | scalar | snap bead or slide rail engagement per side, null for screws |
+| `tap_depth_mm` | mm | scalar | cylindrical depth before the drill point, null without posts |
+| `base_min_wall_mm` | mm | scalar | thinnest designed wall behind base features |
+| `base_volume_mm3` | mm3 | scalar | material volume of the base |
+| `lid_volume_mm3` | mm3 | scalar | material volume of the separate lid |
 
 ## Interpretation
 
@@ -65,12 +70,17 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "rel": 1e-06
   },
   "data": {
+    "base_min_wall_mm": 1.5,
+    "base_volume_mm3": 10271.45,
+    "lid_engagement_mm": 0.3,
     "lid_gap_mm": 0.2,
+    "lid_volume_mm3": 4904.15,
     "outer_mm": [
       54,
       34,
       24
     ],
+    "tap_depth_mm": null,
     "volume_mm3": 15175.6
   },
   "method": "exact_brep",
@@ -80,7 +90,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "enclosure1@v1"
   },
   "ok": true,
-  "op": "gen.enclosure@1.0.0",
+  "op": "gen.enclosure@1.1.0",
   "summary": "snap enclosure, outer 54 x 34 x 24 mm, wall 2, 15.18 cm3"
 }
 ```
@@ -97,5 +107,6 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/gen/test_enclosure.py::test_snap_and_slide_calls`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_enclosure.py)
 - [`tests/ops/gen/test_enclosure.py::test_plans_and_errors`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_enclosure.py)
 - [`tests/ops/gen/test_enclosure.py::test_intermediates_save_as_tmp`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_enclosure.py)
+- [`tests/ops/gen/test_enclosure.py::test_lid_engagement_and_drill_point_limits`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_enclosure.py)
 
 [Related operations](../capabilities.md#gen) · [Agent guide](../agent-guide.md) · `cadforai describe gen.enclosure --format json`

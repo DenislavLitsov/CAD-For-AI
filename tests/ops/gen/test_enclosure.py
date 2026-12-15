@@ -69,7 +69,7 @@ def test_screw_enclosure_calls() -> None:
     24 - z) and carries box1_clearance (lip to shell faces, 0.198) and box1_min_wall (the 2 mm walls less 0.025)."""
     rec = _Recorder()
     res, spec = _run(rec, inner_mm=[50, 30, 20])
-    assert len(spec) == 1 and (spec[0]["size"], spec[0]["kind"]) == ("M3", "tap")  # defaults added once std lands
+    assert [(s["size"], s["kind"]) for s in spec] == [("M3", "tap"), ("M3", "clearance")]
     (prim_base, prim_lid) = rec.of("part.primitive")
     assert prim_base["size_mm"] == (54.0, 34.0, 22.0) and prim_lid["size_mm"] == (54.0, 34.0, 2.0)
     (shell,) = rec.of("part.shell")
@@ -166,3 +166,38 @@ def test_plans_and_errors() -> None:
     assert info.value.code == "E_PARAM_RANGE" and info.value.param == "fastener"
     ok = lib.plan((30.0, 30.0, 10.0), 2.0, "screw", 0.2, tap_drill=2.5, corner_r=2.0)
     assert ok.outer == (34.0, 34.0, 14.0) and len(ok.posts) == 4 and ok.min_wall_mm == 1.975
+
+
+@pytest.mark.parametrize(
+    ("lid", "inner", "wall", "gap", "field"),
+    [
+        ("snap", [30, 20, 12], 2, 0.5, "clearance_mm"),
+        ("snap", [30, 20, 12], 2, 0.7, "clearance_mm"),
+        ("slide", [30, 20, 12], 2, 1.0, "clearance_mm"),
+        ("slide", [30, 20, 12], 2, 1.2, "clearance_mm"),
+        ("slide", [30, 20, 0.25], 2, 0.6, "clearance_mm"),
+        ("screw", [30, 30, 0.25], 2, 0.2, "inner_mm"),
+        ("screw", [30, 30, 4], 0.2, 0.1, "wall_mm"),
+    ],
+)
+def test_lid_engagement_and_drill_point_limits(lid, inner, wall, gap, field):
+    rec = _Recorder()
+    options = {"inner_mm": inner, "lid": lid, "wall_mm": wall, "clearance_mm": gap, "corner_r_mm": min(wall, 1)}
+    with pytest.raises(CadError) as fault:
+        _run(rec, **options)
+    assert not rec.calls
+    assert fault.value.code == "E_PARAM_RANGE" and fault.value.param == field
+    repaired, _ = _run(rec, **(options | fault.value.retry))
+    data = repaired.data
+    if lid == "screw":
+        assert data["tap_depth_mm"] >= 1 and data["lid_engagement_mm"] is None
+    else:
+        assert data["lid_engagement_mm"] > 0 and data["tap_depth_mm"] is None
+
+
+def test_large_tap_keeps_the_whole_conical_point_above_the_floor():
+    import math
+
+    p = lib.plan((60, 60, 8), 2, "screw", 0.2, tap_drill=8.5, clearance_drill=11)
+    assert 1 < p.tap_depth < 6
+    assert p.tap_depth + 4.25 / math.tan(math.radians(59)) == pytest.approx(8)

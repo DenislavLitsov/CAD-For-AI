@@ -3441,6 +3441,14 @@
         "rel": 1e-06
       },
       "data": {
+        "hole_d_mm": null,
+        "hole_locations": {
+          "cols": [
+            "ref",
+            "at_mm"
+          ],
+          "rows": []
+        },
         "holes": 0,
         "volume_mm3": 4020
       },
@@ -3449,10 +3457,10 @@
         "out": "bracket1@v1"
       },
       "ok": true,
-      "op": "gen.bracket@1.0.0",
+      "op": "gen.bracket@1.1.0",
       "summary": "L bracket t3 legs 30/40 w20: 4020.0 mm3, 0 holes"
     },
-    "example_key": "40cc8dfe1e718cab3dc1ba33e512b2bd41473b07e8c7a33cb35c47d9cb46bb92"
+    "example_key": "eb13fbb74f83388372a348912d1f6ed1cd6476b6a658e1ecf5814ffcc993fbc5"
   },
   "gen.enclosure": {
     "checks": {
@@ -3477,12 +3485,17 @@
         "rel": 1e-06
       },
       "data": {
+        "base_min_wall_mm": 1.5,
+        "base_volume_mm3": 10271.45,
+        "lid_engagement_mm": 0.3,
         "lid_gap_mm": 0.2,
+        "lid_volume_mm3": 4904.15,
         "outer_mm": [
           54,
           34,
           24
         ],
+        "tap_depth_mm": null,
         "volume_mm3": 15175.6
       },
       "method": "exact_brep",
@@ -3492,10 +3505,10 @@
         "out": "enclosure1@v1"
       },
       "ok": true,
-      "op": "gen.enclosure@1.0.0",
+      "op": "gen.enclosure@1.1.0",
       "summary": "snap enclosure, outer 54 x 34 x 24 mm, wall 2, 15.18 cm3"
     },
-    "example_key": "a8d9e2896f92be4a18ecd150dd412e1132cd07135d173d6734ceca2a1288262d"
+    "example_key": "040279947b7a37b9638d02e24ff746251946082eac9756434d29549f1d27492a"
   },
   "gen.vessel": {
     "checks": {

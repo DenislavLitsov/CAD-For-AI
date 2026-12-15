@@ -22,13 +22,18 @@ SOURCE = "generator:gen.enclosure"
 
 @op(
     "gen.enclosure",
-    version="1.0.0",
+    version="1.1.0",
     produces="brep",
     requires=("brep",),
     returns={
         "outer_mm": Metric("mm", "outer size of the closed box", shape="vec3", priority=0),
         "volume_mm3": Metric("mm3", "material volume of base and lid", priority=0),
         "lid_gap_mm": Metric("mm", "designed gap between the lid's lip (or plate) and the base", priority=1),
+        "lid_engagement_mm": Metric("mm", "snap bead or slide rail engagement per side, null for screws"),
+        "tap_depth_mm": Metric("mm", "cylindrical depth before the drill point, null without posts"),
+        "base_min_wall_mm": Metric("mm", "thinnest designed wall behind base features"),
+        "base_volume_mm3": Metric("mm3", "material volume of the base"),
+        "lid_volume_mm3": Metric("mm3", "material volume of the separate lid"),
     },
     cost="slow",
     stability="beta",
@@ -39,6 +44,7 @@ SOURCE = "generator:gen.enclosure"
         "tests/ops/gen/test_enclosure.py::test_snap_and_slide_calls",
         "tests/ops/gen/test_enclosure.py::test_plans_and_errors",
         "tests/ops/gen/test_enclosure.py::test_intermediates_save_as_tmp",
+        "tests/ops/gen/test_enclosure.py::test_lid_engagement_and_drill_point_limits",
     ),
     examples=[
         Example(
@@ -75,6 +81,7 @@ def enclosure(
     w, c = float(wall_mm), float(clearance_mm)
     feature = ctx.feature
     tap = None
+    clearance_drill = None
     if lid == "screw":
         spec = ctx.call("std.hole_spec", size=str(fastener), kind="tap")
         tap = spec.data.get("tap_drill_mm")
@@ -85,7 +92,14 @@ def enclosure(
                 "pass a metric screw size such as M3",
                 param="fastener",
             )
-    p = lib.plan((ix, iy, iz), w, str(lid), c, None if tap is None else float(tap), float(corner_r_mm))
+        clearance_drill = ctx.call("std.hole_spec", size=str(fastener), kind="clearance", fit="medium").data.get(
+            "diameter_mm"
+        )
+        if not isinstance(clearance_drill, (int, float)) or clearance_drill <= 0:
+            raise CadError(
+                "E_PARAM_RANGE", f"no clearance size for {fastener}", "use a listed fastener", param="fastener"
+            )
+    p = lib.plan((ix, iy, iz), w, str(lid), c, None if tap is None else float(tap), float(corner_r_mm), clearance_drill)
 
     def step(op_name: str, name: str, **params: Any) -> Any:
         """A nested part op saved under a temporary name (its faces keep their feature's names)."""
@@ -126,7 +140,7 @@ def enclosure(
                 at_mm=[[x, y, p.base_h]],
                 spec=str(fastener),
                 kind="tapped",
-                depth_mm=max(1.0, iz - 2.0),
+                depth_mm=p.tap_depth,
                 feature=f"{feature}_tap",
             )
             base = res.models["out"]
@@ -184,7 +198,16 @@ def enclosure(
     ).with_parts({"base": base_m, "lid": lid_m})
     outer = [float(v) for v in p.outer]
     return Result(
-        data={"outer_mm": outer, "volume_mm3": base_v + lid_v, "lid_gap_mm": c},
+        data={
+            "outer_mm": outer,
+            "volume_mm3": base_v + lid_v,
+            "lid_gap_mm": c,
+            "lid_engagement_mm": p.engagement,
+            "tap_depth_mm": p.tap_depth,
+            "base_min_wall_mm": p.thinnest_wall,
+            "base_volume_mm3": base_v,
+            "lid_volume_mm3": lid_v,
+        },
         models={"base": base_m, "lid": lid_m, "out": asm},
         summary=(
             f"{lid} enclosure, outer {outer[0]:g} x {outer[1]:g} x {outer[2]:g} mm, wall {w:g}, "

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `gen.bracket` and `gen.enclosure` results changed. Brackets list hole locations and check
+  T-flange fillet room. Enclosures report per-part volumes and engagement. They protect
+  the floor from blind hole tips and reject slide and snap clearances that lose engagement.
+
 - `check.sheet` and `check.molding` results changed. Sheet reports locate all failing
   measurements, including round holes made of several arcs. Molding checks expose their
   effective limits and support the nominal wall from a selected process profile.
