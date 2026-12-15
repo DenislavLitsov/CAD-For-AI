@@ -1,3 +1,5 @@
+import { track, type OnTransfer } from "./transfer";
+
 export type Vec = [number, number, number];
 export type Pose = Record<string, number>;
 export type MousePreset = "orbit" | "pan" | "middle";
@@ -235,10 +237,11 @@ export async function diagnostics() {
   return (await call(prefix + "diagnostics")).text();
 }
 
-export async function upload(file: File): Promise<{ file: string; name: string }> {
+export async function upload(file: File, signal?: AbortSignal): Promise<{ file: string; name: string }> {
   const result = await call(prefix + "upload?name=" + encodeURIComponent(file.name), {
     method: "POST",
     body: file,
+    signal,
   });
   return result.json();
 }
@@ -267,7 +270,7 @@ export async function fetchLayer(id: string, index: number, signal: AbortSignal)
   return new Float32Array(await response.arrayBuffer());
 }
 
-export async function prepareOutput(options: PrintOptions, signal: AbortSignal) {
+export async function prepareOutput(options: PrintOptions, signal: AbortSignal, progress?: OnTransfer) {
   const slicing = "slicer" in options;
   const response = await call(prefix + (slicing ? "slice" : "export"), {
     method: "POST",
@@ -279,12 +282,12 @@ export async function prepareOutput(options: PrintOptions, signal: AbortSignal) 
   const expected = slicing ? "application/octet-stream" : options.format === "3mf" ? "model/3mf" : "model/stl";
   if (response.headers.get("content-type") !== expected || !Array.isArray(report?.warnings))
     throw Error("Unexpected output from the CAD engine.");
-  const blob = await response.blob();
+  const blob = await track(response, progress).blob();
   if (!blob.size) throw Error("The generated file was empty.");
   return { blob, report };
 }
 
-export async function loadView(src: Source, signal: AbortSignal, progressive = false) {
+export async function loadView(src: Source, signal: AbortSignal, progressive = false, progress?: OnTransfer) {
   const paths = await api<{
     index: string;
     glb: string;
@@ -294,7 +297,7 @@ export async function loadView(src: Source, signal: AbortSignal, progressive = f
   }>("view", progressive ? { ...src, progressive: true } : src, signal);
   const [index, glb]: [Index, ArrayBuffer] = await Promise.all([
     call(paths.index, { signal }).then((r) => r.json()),
-    call(paths.glb, { signal }).then((r) => r.arrayBuffer()),
+    call(paths.glb, { signal }).then((r) => track(r, progress).arrayBuffer()),
   ]);
   if (index.hash !== paths.hash || index.q !== paths.q)
     throw Error("The display index belongs to a different revision.");

@@ -4,6 +4,8 @@ import { api, prepareOutput, type Index, type OutputReport, type Pose, type Sour
 import { SliceSettings, presetFor, type SliceProfile, type SliceProfiles } from "./SliceSettings";
 import { ToolpathReview } from "./ToolpathReview";
 import { NewPrinter, sameBed } from "./ProjectPrinter";
+import { Progress } from "./Progress";
+import type { Transfer } from "./api/transfer";
 import "./ModelActions.css";
 
 type Slicer = { id: "orca" | "prusa"; name: string; available: boolean };
@@ -210,6 +212,7 @@ export function OutputDialog({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = useRef<AbortController | null>(null);
+  const [transfer, setTransfer] = useState<Transfer>();
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (slicing && (busy || output || error) && body.current) {
@@ -253,6 +256,7 @@ export function OutputDialog({
     if (busy || mismatch || (slicing && (!slicer || !profile))) return;
     const ctrl = new AbortController();
     pending.current = ctrl;
+    setTransfer(undefined);
     setBusy(true);
     reset();
     try {
@@ -265,6 +269,9 @@ export function OutputDialog({
       const result = await prepareOutput(
         slicing ? { ...source, slicer: slicer!, profile } : { ...source, format },
         ctrl.signal,
+        (progress) => {
+          if (!ctrl.signal.aborted) setTransfer(progress);
+        },
       );
       if (ctrl.signal.aborted) return;
       setOutput(result);
@@ -431,9 +438,11 @@ export function OutputDialog({
           </>
         )}
         {busy && (
-          <p role="status">
-            {slicing ? "Slicing locally with " + engine + "…" : "Preparing " + format.toUpperCase() + "…"}
-          </p>
+          <Progress
+            title={slicing ? "Slicing locally with " + engine + "…" : "Preparing " + format.toUpperCase() + "…"}
+            phase={transfer ? "Receiving file" : "Cancel to stop this request"}
+            transfer={transfer}
+          />
         )}
         {report && (
           <div role="status" className="output-result">

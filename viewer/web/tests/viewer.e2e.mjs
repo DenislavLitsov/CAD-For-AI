@@ -15,11 +15,13 @@ import { testKeyboardHelp } from "./shortcuts.mjs";
 import { testPrintPlate } from "./printPlate.mjs";
 import { testSavedViews } from "./views.mjs";
 import { testCommands } from "./commands.mjs";
+import { testLoading } from "./loading.mjs";
 
 testKeyboardHelp(openViewer);
 testPrintPlate(openViewer);
 testSavedViews(openViewer);
 testCommands(openViewer);
+testLoading(openViewer);
 
 async function openViewer(t, home = false, beforeLoad, display = {}) {
   const started = performance.now();
@@ -975,12 +977,14 @@ test(
     const { page, button, text, canvas, run, errors, external } = await openViewer(t);
     await text("Watching");
     let release;
+    let previews = 0;
     const refinement = new Promise((resolve) => {
       release = resolve;
     });
     t.after(() => release());
     await page.route("**/api/v1/view", async (route) => {
       const data = route.request().postDataJSON();
+      if (data.model === "array" && data.progressive) previews++;
       if (data.model === "array" && !data.progressive) await refinement;
       await route.continue();
     });
@@ -1006,6 +1010,13 @@ test(
     );
     await text("Preview · Loading detail…");
     await canvas.waitFor();
+    await button("Cancel loading").click();
+    await button("Load detail").waitFor();
+    assert.ok(await canvas.isVisible());
+    assert.ok(await button("Slice").isDisabled());
+    assert.equal(await page.getByRole("toolbar").count(), 0);
+    await button("Load detail").click();
+    await text("Preview · Loading detail…");
     assert.ok(await button("Export").isDisabled());
     assert.equal(await page.getByRole("toolbar").count(), 0);
     const box = await canvas.boundingBox();
@@ -1019,6 +1030,7 @@ test(
     await page.getByRole("toolbar").waitFor();
     assert.ok(await button("Export").isEnabled());
     await button("Isolate piece23").waitFor();
+    assert.equal(previews, 1, "resuming detail must preserve the camera and skip rebuilding the preview");
     assert.deepEqual(errors, []);
     assert.deepEqual(external, []);
   },

@@ -808,13 +808,25 @@ loading label while the replacement arrives. Picking is paused during the swap. 
 again to share its location on the new version. An old signed selection refers to the version
 it was made on.
 
-If a model takes a long time to load, choose another model. The viewer cancels the abandoned
-display request. Switching away from a running inspection also releases its analysis worker.
-Disconnecting a browser does not cancel writes already submitted. Check the version history
-and notes before you retry a save.
+While a model opens, the viewer shows the current step and elapsed seconds. The transfer
+meter shows received bytes and a total when the engine supplies a length. It cannot
+predict how long geometry preparation will take.
+
+- Use **Cancel loading** to stop waiting, then **Retry** to start again. Choosing another
+  model also stops the previous display request. Switching away from a running inspection
+  releases its analysis worker.
+- If an update arrives while you are working, **Cancel loading** pins the previous revision
+  when it is still available. Its picks stay with that revision. **Retry update** resumes
+  following the requested model. Verify the displayed revision before asking an agent to edit.
+- **Cancel import** abandons an incoming temporary file. The original stays untouched.
+  An already received temporary copy can remain until you close the viewer. During export
+  or slicing, **Cancel** closes that request and suppresses a late download.
+- Disconnecting a browser does not cancel writes already submitted. Check the version history
+  and notes before you retry a save.
 
 Large assemblies, complex solids and dense meshes can appear first as a coarse preview. You
-can orbit and zoom while the detailed display loads. Selection, measurement, export and slicing
+can orbit and zoom while the detailed display loads. **Cancel loading** leaves the preview
+open. Choose **Load detail** to resume at the same camera angle. Selection, measurement, export and slicing
 become available when the viewer has verified the matching revision. A cached detailed display
 opens directly. Export and slice always use the source geometry.
 

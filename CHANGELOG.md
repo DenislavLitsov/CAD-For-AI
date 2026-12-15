@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added local loading and transfer progress, cancellation during import and revision
+  changes, and a way to resume a large preview without losing the camera angle.
+
 - Added a six-sided section box with adjustable millimetre limits, selectable cut points
   and saved-view replay.
 

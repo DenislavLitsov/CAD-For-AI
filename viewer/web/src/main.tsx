@@ -61,6 +61,8 @@ import {
   type Overlay,
 } from "./api/client";
 import { Stage, defaults, type Pin } from "./viewport/scene";
+import { Progress } from "./Progress";
+import { bytes, type Transfer } from "./api/transfer";
 import { Comparison } from "./Comparison";
 import { SurfaceChecks } from "./SurfaceChecks";
 import { BoxLimits, initialBox } from "./SectionBox";
@@ -144,7 +146,17 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
   const [index, setIndex] = useState<Index>();
   const [dimensions, setDimensions] = useState<{ bounds: number[]; approximate: boolean }>();
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState("Connecting to local engine");
+  const [work, setBusy] = useState("Connecting to local engine");
+  const [reading, setReading] = useState<{ label: string; started: number }>();
+  const uploadRequest = useRef<AbortController | null>(null);
+  const busy = reading?.label ?? work;
+  const [loading, setLoading] = useState<{
+    stop: () => void;
+    started: number;
+    phase: string;
+    transfer?: Transfer;
+  }>();
+  const pausedPreview = useRef<{ source: string; hash: string } | null>(null);
   const [online, setOnline] = useState(false);
   const [disconnected, setDisconnected] = useState(false);
   const [graphicsUnavailable, setGraphicsUnavailable] = useState(false);
@@ -311,10 +323,12 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
   };
   function choose(next: Target) {
     if (!beforeLeave()) return;
+    stopReading();
     pendingFocus.current = null;
     setFailedUpdate(undefined);
     activity.dismiss();
-    if ("file" in next && target && "file" in target && next.file === target.file) setReload((n) => n + 1);
+    if ((target && !index && !work) || ("file" in next && target && "file" in target && next.file === target.file))
+      setReload((n) => n + 1);
     setError("");
     setTarget(next);
     setTab("Details");
@@ -386,6 +400,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
       });
     return () => {
       cancel.abort();
+      uploadRequest.current?.abort();
       clearInterval(heartbeat);
       stage.current?.dispose();
     };
@@ -466,7 +481,11 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
   }, [snapshot, target, dirty]);
   useEffect(() => {
     overlayRequest.current?.abort();
-    setRefining(false);
+    const identity = JSON.stringify([source, generation, activeVersion?.hash]);
+    let previewHash = pausedPreview.current?.source === identity ? pausedPreview.current.hash : undefined;
+    pausedPreview.current = null;
+    setRefining(!!previewHash);
+    setLoading(undefined);
     setRecentChanges(undefined);
     setOverlay(undefined);
     setPickedFinding(undefined);
@@ -477,8 +496,8 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
       setSelection(undefined);
       setPlay(undefined);
       stage.current?.pins([]);
+      if (target || snapshot) setBusy("");
       if (target) {
-        setBusy("");
         setError(
           dirty
             ? "This revision is unavailable. Your draft is in Notes."
@@ -499,9 +518,16 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
     // not fetch the old revision again or attach the new identity to it.
     if (previous && failedUpdate && previous.v === v && previous.index.hash === activeVersion?.hash) return;
     setFailedUpdate(undefined);
+    if (!previous) last.current = undefined;
     const previousPose = previous ? pose : {};
     setPreviousDisplay(previous?.v);
-    setBusy(previous ? `Showing v${previous.v} while preparing v${v}` : "Preparing " + name);
+    setBusy(
+      previous
+        ? `Showing v${previous.v} while preparing v${v}`
+        : previewHash
+          ? "Preview · Loading detail"
+          : "Preparing " + name,
+    );
     if (!previous) setDimensions(undefined);
     setError(snapshot?.problem ?? "");
     setPlay(undefined);
@@ -530,35 +556,84 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
     view.hover();
     if (!previous) view.select();
     let replaced = false;
+    const started = performance.now();
+    const finishEarly = (error?: string) => {
+      if (ctrl.signal.aborted) return;
+      ctrl.abort();
+      setLoading(undefined);
+      setPreviousDisplay(undefined);
+      setSelectionReminder("");
+      setBusy("");
+      pendingNote.current = null;
+      pendingFocus.current = null;
+      if (
+        !replaced &&
+        previous &&
+        target &&
+        v &&
+        current?.versions.some((r) => r.v === previous.v && r.hash === previous.index.hash)
+      ) {
+        // The renderer still holds this exact revision. Pin it before re-enabling actions.
+        setTarget({ model: previous.model, v: previous.v });
+        setIndex(previous.index);
+        setFailedUpdate({ requested: target, v });
+        setError(
+          error
+            ? `Could not display v${v}. Still showing v${previous.v}. ${error}`
+            : `Cancelled loading v${v}. Still showing v${previous.v}.`,
+        );
+      } else {
+        last.current = undefined;
+        setIndex(undefined);
+        if (!replaced && previewHash && !error) {
+          pausedPreview.current = { source: identity, hash: previewHash };
+          setRefining(true);
+        } else {
+          setRefining(false);
+          setError(error ?? "Loading cancelled.");
+        }
+      }
+    };
+    const stop = () => finishEarly();
+    const phase = (label: string, transfer?: Transfer) => {
+      if (!ctrl.signal.aborted) setLoading({ started, stop, phase: label, transfer });
+    };
+    const receive = (progress: Transfer) => phase("Receiving geometry", progress);
+    phase("Building local display");
     const ready = async () => {
+      if (pointers.current.size) phase("Release the pointer to finish");
       while (pointers.current.size && !ctrl.signal.aborted)
         await new Promise<void>((resume) => requestAnimationFrame(() => resume()));
       return !ctrl.signal.aborted;
     };
-    loadView(source, ctrl.signal, !previous)
+    loadView(source, ctrl.signal, !previous && !previewHash, receive)
       .then(async (data) => {
         if (ctrl.signal.aborted) return;
         if (activeVersion && activeVersion.hash !== data.index.hash)
           throw Error("Workspace and display versions differ. Reload the model.");
-        const preview = data.index.tess.preview;
-        if (preview) {
+        if (data.index.tess.preview) {
           // Allow camera movement on the coarse mesh, but keep the inspector,
           // picks and downloads unavailable until the matching display arrives.
-          const hash = data.index.hash;
+          phase("Opening preview");
           await view.load(data.index, data.glb, false, ready);
           if (ctrl.signal.aborted) return;
+          previewHash = data.index.hash;
           setRefining(true);
           setBusy("Preview · Loading detail");
-          data = await loadView(source, ctrl.signal);
+          phase("Building detailed geometry");
+          data = await loadView(source, ctrl.signal, false, receive);
           if (ctrl.signal.aborted) return;
-          if (data.index.hash !== hash) throw Error("The model changed during preview. Reload it to continue.");
         }
-        await view.load(data.index, data.glb, !!previous || preview, async () => {
+        if (previewHash && data.index.hash !== previewHash)
+          throw Error("The model changed during preview. Reload it to continue.");
+        phase("Opening geometry");
+        await view.load(data.index, data.glb, !!previous || !!previewHash, async () => {
           if (!(await ready())) return false;
           replaced = true;
           return true;
         });
         if (!ctrl.signal.aborted) {
+          setLoading(undefined);
           setRefining(false);
           last.current = current && v ? { model: current.name, v, index: data.index } : undefined;
           setSelection(undefined);
@@ -616,30 +691,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
             displayFocus(callout);
         }
       })
-      .catch((e) => {
-        if (!ctrl.signal.aborted) {
-          setRefining(false);
-          setPreviousDisplay(undefined);
-          if (
-            !replaced &&
-            previous &&
-            target &&
-            v &&
-            current?.versions.some((r) => r.v === previous.v && r.hash === previous.index.hash)
-          ) {
-            setTarget({ model: previous.model, v: previous.v });
-            setIndex(previous.index);
-            setFailedUpdate({ requested: target, v });
-            setSelectionReminder("");
-            setError(`Could not display v${v}. Still showing v${previous.v}. ${human(e)}`);
-          } else {
-            last.current = undefined;
-            setIndex(undefined);
-            setError(human(e));
-          }
-          setBusy("");
-        }
-      });
+      .catch((e) => finishEarly(human(e)));
     return () => {
       ctrl.abort();
       overlayRequest.current?.abort();
@@ -913,20 +965,33 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
       setBusy("");
     }
   }
+  function stopReading() {
+    uploadRequest.current?.abort();
+    uploadRequest.current = null;
+    setReading(undefined);
+  }
   async function localFile(input?: File) {
     if (!input || !beforeLeave()) return;
     activity.dismiss();
     setError("");
-    setBusy("Reading " + input.name + " (" + fmt(input.size / 1048576) + " MB)");
+    uploadRequest.current?.abort();
+    const ctrl = new AbortController();
+    uploadRequest.current = ctrl;
+    setReading({ label: "Reading " + input.name + " (" + bytes(input.size) + ")", started: performance.now() });
     try {
-      const preview = await upload(input);
+      const preview = await upload(input, ctrl.signal);
+      if (ctrl.signal.aborted) return;
       setTarget(preview);
       setTab("Details");
       if (snapshot?.home || innerWidth <= 1100) setLeft(false);
       if (innerWidth > 830) setRight(true);
     } catch (e) {
-      setError(human(e));
-      setBusy("");
+      if (!ctrl.signal.aborted) setError(human(e));
+    } finally {
+      if (uploadRequest.current === ctrl) {
+        uploadRequest.current = null;
+        setReading(undefined);
+      }
     }
   }
   async function changeNote(action: string, note?: Note) {
@@ -2053,8 +2118,23 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
             </>
           )}
           {busy ? (
-            <div className={"loading float" + (refining ? " refining" : "")} role="status">
-              {busy}…
+            <div className={"loading float" + (refining && !reading ? " refining" : "")}>
+              <Progress
+                title={busy + "…"}
+                started={reading?.started ?? loading?.started}
+                phase={reading ? "Copying to local preview" : loading?.phase}
+                transfer={reading ? undefined : loading?.transfer}
+              />
+              {reading ? (
+                <button onClick={stopReading}>Cancel import</button>
+              ) : loading && (
+                <button onClick={loading.stop}>Cancel loading</button>
+              )}
+            </div>
+          ) : refining ? (
+            <div className="loading float refining">
+              <div className="job-progress" role="status">Preview only. Load detail to select or export.</div>
+              <button onClick={() => setReload((n) => n + 1)}>Load detail</button>
             </div>
           ) : (
             !index && (
