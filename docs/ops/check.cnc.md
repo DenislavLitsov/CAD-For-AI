@@ -2,7 +2,7 @@
 
 Can it be milled on 3 axes? Access per setup, inner radii, pockets, walls, holes.
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 Accepted model kinds include mesh, brep.
 Read the measurements and findings in the result.
@@ -20,6 +20,10 @@ Read the measurements and findings in the result.
 
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
+| `machine` | ref | scalar | effective machine profile |
+| `travel_mm` | mm | vec3 | available X, Y and Z motion, null when absent |
+| `fits_travel` | bool | scalar | each requested setup fits after an optional in-plane turn, null without travel |
+| `setup_travel` | table | table | setup index, spindle direction, aligned extents, initial fit, turn and final fit |
 | `inaccessible_area_mm2` | mm2 | scalar | surface no setup reaches (stock faces excluded) |
 | `min_inner_radius_mm` | mm | scalar | largest tool radius that cuts every inner corner (null: none) |
 | `tool_r_mm` | mm | scalar | radius of the smallest end mill of the tools |
@@ -31,9 +35,10 @@ Read the measurements and findings in the result.
 ## Interpretation
 
 Inaccessible: surface no setup reaches (stock faces excluded). Corners: limit = max(smallest end mill,
-machine min_inner_radius_mm). Holes from measure.features. Beta: no tilt, tool length or holders.
+machine min_inner_radius_mm). Travel checks each setup in one-degree steps. Holders, stock margins
+and tool length require separate review. Holes come from measure.features.
 
-[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `W_CHECK_NO_FEATURES`, `CNC_INACCESSIBLE`, `CNC_INNER_RADIUS`, `CNC_DEEP_POCKET`, `CNC_THIN_WALL`, `CNC_DEEP_HOLE`, `CNC_DRILL_SIZE`.
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PROFILE_INVALID`, `W_CHECK_NO_FEATURES`, `CNC_INACCESSIBLE`, `CNC_INNER_RADIUS`, `CNC_DEEP_POCKET`, `CNC_THIN_WALL`, `CNC_DEEP_HOLE`, `CNC_DRILL_SIZE`, `CNC_TRAVEL`.
 
 ## Example 1
 
@@ -110,17 +115,59 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
         0,
         0,
         0
+      ],
+      [
+        "cnc.fits_travel",
+        "pass",
+        true,
+        true,
+        null
       ]
     ]
   },
   "data": {
     "deep_holes": 0,
+    "fits_travel": true,
     "inaccessible_area_mm2": 0,
+    "machine": "machine:cnc_3axis_generic",
     "max_depth_width_ratio": 5,
     "min_inner_radius_mm": 0,
     "nonstandard_drills": 0,
+    "setup_travel": {
+      "cols": [
+        "setup",
+        "direction",
+        "size_mm",
+        "fits_at_zero",
+        "turn_deg",
+        "fits"
+      ],
+      "rows": [
+        [
+          1,
+          [
+            0,
+            0,
+            -1
+          ],
+          [
+            30,
+            30,
+            60
+          ],
+          true,
+          0,
+          true
+        ]
+      ]
+    },
     "thin_wall_min_mm": 10,
-    "tool_r_mm": 1.5
+    "tool_r_mm": 1.5,
+    "travel_mm": [
+      500,
+      400,
+      400
+    ]
   },
   "findings": {
     "n": 5,
@@ -205,66 +252,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
           35,
           35
         ]
-      },
-      {
-        "at": [
-          5,
-          5,
-          35
-        ],
-        "code": "CNC_INNER_RADIUS",
-        "extent": [
-          5,
-          5,
-          35,
-          5,
-          5,
-          35
-        ],
-        "hint": "corner r 0 mm sharper than r 1.5 (3 mm end mill): round it",
-        "limit": 1.5,
-        "ref": "pocket.side[+x]",
-        "sev": "fail",
-        "size": 0.483,
-        "unit": "mm",
-        "value": 0,
-        "z_mm": [
-          35,
-          35
-        ]
-      },
-      {
-        "at": [
-          0,
-          0,
-          10
-        ],
-        "code": "CNC_DEEP_POCKET",
-        "extent": [
-          0,
-          0,
-          10,
-          0,
-          0,
-          10
-        ],
-        "hint": "pocket deeper than 4 x its width: widen it or make it shallower",
-        "limit": 4,
-        "ref": "pocket.bottom",
-        "sev": "warn",
-        "size": 5,
-        "unit": "ratio",
-        "value": 5,
-        "z_mm": [
-          10,
-          10
-        ]
       }
     ]
   },
   "method": "voxel",
   "ok": true,
-  "op": "check.cnc@1.0.0",
+  "op": "check.cnc@1.1.0",
   "summary": "FAIL inaccessible 0 mm2; inner r 0 mm (min 1.5); pocket 5 x width; wall 10 mm",
   "verdict": "fail"
 }
@@ -298,5 +291,6 @@ Pass this object to the MCP tool `cad_call`. For `cadforai check.cnc --json -` s
 - [`tests/ops/check/test_cnc.py::test_t_slot_inaccessible_surface`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_cnc.py)
 - [`tests/ops/check/test_cnc.py::test_sharp_pocket_corners_against_a_4mm_tool`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_cnc.py)
 - [`tests/ops/check/test_cnc.py::test_holes_through_measure_features`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_cnc.py)
+- [`tests/ops/check/test_cnc.py::test_setup_travel_is_checked_in_each_spindle_frame`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_cnc.py)
 
 [Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.cnc --format json`

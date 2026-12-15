@@ -61,6 +61,7 @@ __all__ = [
     "nearest_drill",
     "parse_setups",
     "pockets",
+    "travel",
 ]
 
 MILLING_TYPES = ("endmill", "ballmill", "bullnose")
@@ -141,6 +142,42 @@ def parse_setups(setups: Sequence[Any]) -> list[np.ndarray]:
                 retry={"setups": ["-z"]},
             ) from exc
     return out
+
+
+def travel(mesh: MeshModel, directions: list[np.ndarray], capacity: Sequence[float] | None) -> tuple[dict, list[tuple]]:
+    """Compare every requested setup with machine travel in its spindle frame."""
+    from cad_for_ai.kernel.bed import bed_fit_report
+
+    if capacity is not None and (
+        not isinstance(capacity, (list, tuple))
+        or len(capacity) != 3
+        or any(type(v) not in (int, float) or not np.isfinite(v) or v <= 0 for v in capacity)
+    ):
+        raise CadError(
+            "E_PROFILE_INVALID", "Invalid machine travel.", "Set travel_mm to three positive lengths.", param="machine"
+        )
+    points = mesh.arrays()[0]
+    rows = []
+    issues = []
+    for i, direction in enumerate(directions, 1):
+        rotated = points @ dm.rotation_to_minus_z(direction).T
+        size = np.ptp(rotated, axis=0)
+        turn = fits = current = None
+        if capacity is not None:
+            current, turn, _ = bed_fit_report(rotated, float(size[2]), capacity)
+            fits = turn is not None
+            if not fits:
+                # Depth is invariant under a spindle-axis turn. Report that
+                # limit first when it alone would rule out the requested setup.
+                axis = 2 if size[2] > capacity[2] + 1e-9 else int(np.argmax(size - np.asarray(capacity)))
+                tip = tuple(float(v) for v in points[rotated[:, axis].argmax()])
+                issues.append((i, tip, float(size[axis]), float(capacity[axis])))
+        rows.append([i, direction.tolist(), size.tolist(), current, turn, fits])
+    return {
+        "travel_mm": list(capacity) if capacity is not None else None,
+        "fits_travel": not issues if capacity is not None else None,
+        "setup_travel": {"cols": ["setup", "direction", "size_mm", "fits_at_zero", "turn_deg", "fits"], "rows": rows},
+    }, issues
 
 
 def tools_from_profiles(profiles: Sequence[tuple[str, Mapping[str, Any]]]) -> list[Tool]:

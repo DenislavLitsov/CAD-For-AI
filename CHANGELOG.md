@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `check.cnc` and `check.laser` results changed to show travel or bed fit, including
+  setup-specific turns. Unknown stock thickness leaves a specified thickness limit unchecked.
+
 - `check.sla` and `check.sls` results changed to report printer capacity and possible Z rotations.
   Powder checks now measure the minimum gap even when bodies are more than 10 mm apart.
 

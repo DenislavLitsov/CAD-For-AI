@@ -24,6 +24,7 @@ register_finding("CNC_DEEP_POCKET", unit="ratio", doc="a pocket deeper than max_
 register_finding("CNC_THIN_WALL", unit="mm", doc="a wall thinner than the machine's min_wall_mm (size: the shortfall)")
 register_finding("CNC_DEEP_HOLE", unit="ratio", doc="a hole deeper than 10 x its diameter (size: depth / d)")
 register_finding("CNC_DRILL_SIZE", unit="mm", doc="a hole of no standard or listed drill size (size: its diameter)")
+register_finding("CNC_TRAVEL", unit="mm", doc="a requested setup exceeds the machine travel in its reference frame")
 register_error(
     "W_CHECK_NO_FEATURES",
     exit=0,
@@ -34,6 +35,14 @@ register_error(
 _T = "tests/ops/check/test_cnc.py::"
 CORNER_VALUES = 10  # CNC_INNER_RADIUS places whose corner radius is measured (bisection per corner)
 _RETURNS = {
+    "machine": Metric("ref", "effective machine profile"),
+    "travel_mm": Metric("mm", "available X, Y and Z motion, null when absent", "vec3"),
+    "fits_travel": Metric(
+        "bool", "each requested setup fits after an optional in-plane turn, null without travel", priority=0
+    ),
+    "setup_travel": Metric(
+        "table", "setup index, spindle direction, aligned extents, initial fit, turn and final fit", "table"
+    ),
     "inaccessible_area_mm2": Metric("mm2", "surface no setup reaches (stock faces excluded)", priority=0),
     "min_inner_radius_mm": Metric("mm", "largest tool radius that cuts every inner corner (null: none)", priority=0),
     "tool_r_mm": Metric("mm", "radius of the smallest end mill of the tools"),
@@ -46,12 +55,12 @@ _RETURNS = {
 
 @op(
     "check.cnc",
-    version="1.0.0",
+    version="1.1.0",
     returns=_RETURNS,
     accepts=("mesh", "brep"),
     cost="slow",
     stability="beta",
-    errors=("E_PARAM_RANGE", "E_PARAM_TYPE", "W_CHECK_NO_FEATURES"),
+    errors=("E_PARAM_RANGE", "E_PARAM_TYPE", "E_PROFILE_INVALID", "W_CHECK_NO_FEATURES"),
     findings=(
         "CNC_INACCESSIBLE",
         "CNC_INNER_RADIUS",
@@ -59,6 +68,7 @@ _RETURNS = {
         "CNC_THIN_WALL",
         "CNC_DEEP_HOLE",
         "CNC_DRILL_SIZE",
+        "CNC_TRAVEL",
     ),
     keywords=("machining", "milling", "3-axis", "undercut", "end mill", "inner radius", "pocket", "drill", "dfm"),
     validated_by=(
@@ -67,6 +77,7 @@ _RETURNS = {
         _T + "test_t_slot_inaccessible_surface",
         _T + "test_sharp_pocket_corners_against_a_4mm_tool",
         _T + "test_holes_through_measure_features",
+        _T + "test_setup_travel_is_checked_in_each_spindle_frame",
     ),
     examples=[
         Example({"model": "fixture:pocket_block"}, expect={"max_depth_width_ratio": (5.0, 1e-6)}),
@@ -90,7 +101,8 @@ def cnc(
 
     Notes:
         Inaccessible: surface no setup reaches (stock faces excluded). Corners: limit = max(smallest end mill,
-        machine min_inner_radius_mm). Holes from measure.features. Beta: no tilt, tool length or holders.
+        machine min_inner_radius_mm). Travel checks each setup in one-degree steps. Holders, stock margins
+        and tool length require separate review. Holes come from measure.features.
     """
     source = ctx.load(model)
     mesh = ctx.load(source, "mesh")
@@ -119,6 +131,7 @@ def cnc(
             "(tilted access is check.cnc5, planned)",
         )
     dirs = lib.parse_setups(setups)
+    travel, oversize = lib.travel(mesh, dirs, prof.get("travel_mm"))
     tool_list = _tools(ctx, prof, tools)
     mills = [t for t in tool_list if t.type in lib.MILLING_TYPES]
     if not mills:
@@ -146,6 +159,8 @@ def cnc(
     drills = [t for t in tool_list if t.type == "drill"]
     holes = _holes(ctx, model, drills)
     data: dict[str, Any] = {
+        "machine": machine,
+        **travel,
         "inaccessible_area_mm2": rep.metrics["inaccessible_area_mm2"],
         "min_inner_radius_mm": rep.metrics["min_inner_radius_mm"],
         "tool_r_mm": tool_r,
@@ -166,7 +181,31 @@ def cnc(
     checks = _checks(data, accuracy, corner_limit, max_ratio, min_wall)
     namer = LabelNamer(mesh)
     findings = _findings(rep, wall, holes, mesh, namer, tool_r, corner_limit, max_ratio, min_wall, drills)
+    if travel["fits_travel"] is not None:
+        checks.append(
+            Check(
+                "cnc.fits_travel",
+                travel["fits_travel"],
+                True,
+                "==",
+                why="all requested setups fit the available machine travel",
+            )
+        )
+    findings.extend(
+        Finding(
+            "CNC_TRAVEL",
+            "fail",
+            at=tip,
+            size=value - limit,
+            value=value,
+            limit=limit,
+            unit="mm",
+            hint=f"Setup {i} exceeds travel. Review orientation, stock allowances and machine size.",
+        )
+        for i, tip, value, limit in oversize
+    )
     parts = [
+        f"travel exceeded in {len(oversize)} setups" if oversize else None,
         f"inaccessible {num(data['inaccessible_area_mm2'], 4)} mm2",
         "no inner corner"
         if data["min_inner_radius_mm"] is None

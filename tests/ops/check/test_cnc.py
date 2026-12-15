@@ -13,7 +13,7 @@ import pytest
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.kernel.fixtures import sagitta_segments
 from cad_for_ai.kernel.mesh import MeshModel
-from cad_for_ai.testing import call, envelope, fixture_model, stub_op
+from cad_for_ai.testing import call, envelope, fixture_model, profile, stub_op
 
 _NO_HOLES = {"holes": {"cols": ["ref", "d_mm", "depth_mm", "through", "cbore", "csk", "thread_match"], "rows": []}}
 
@@ -242,8 +242,6 @@ def test_machine_limits_apply() -> None:
     """The machine profile's min_inner_radius_mm is a floor for the corner limit: the T-slot's 6 mm neck takes tools
     up to r 3 (min_inner_radius_mm 3 >= the 3 mm end mill's 1.5 passes), a machine requiring r 4 fails it with
     CNC_INNER_RADIUS; a 5-axis profile warns that only the listed setups are checked."""
-    from cad_for_ai.testing import profile
-
     big = {"inherits": "cnc_3axis_generic", "min_inner_radius_mm": 4.0}
     with profile("machine", "big_corners", big) as machine:
         res = _cnc(model="fixture:t_slot", machine=machine)
@@ -252,6 +250,40 @@ def test_machine_limits_apply() -> None:
     with stub_op("measure.features", returns=_NO_HOLES):
         env = envelope("check.cnc", model="fixture:cube", machine="machine:cnc_5axis_generic")
     assert any(w["code"] == "W_ESTIMATE" for w in env.get("warn", []))
+
+
+def test_setup_travel_is_checked_in_each_spindle_frame():
+    part = fixture_model("box", x_mm=16, y_mm=12, z_mm=10)[0].translate((35, 127, -44))
+    with profile("machine", "test_room", {"inherits": "cnc_3axis_generic", "travel_mm": [16, 12, 10]}) as machine:
+        result = _cnc(model=part, machine=machine, setups=["-z", "+x"])
+        assert result.data["machine"] == machine and result.data["travel_mm"] == [16, 12, 10]
+        assert result.verdict == "fail" and not result.data["fits_travel"]
+        rows = result.data["setup_travel"]["rows"]
+        assert rows[0][2:] == [[16, 12, 10], True, 0.0, True]
+        assert rows[1][2:] == [[10, 12, 16], False, None, False]
+        travel = _codes(result, "CNC_TRAVEL")
+        assert len(travel) == 1 and (travel[0].size, travel[0].value, travel[0].limit) == (6, 16, 10)
+        tilt = _cnc(model=part, machine=machine, setups=["0,1,-1"])
+        assert tilt.data["setup_travel"]["rows"][0][2][2] == pytest.approx(22 / math.sqrt(2))
+        assert _check(tilt, "cnc.fits_travel").status == "fail"
+    with profile("machine", "turn_room", {"inherits": "cnc_3axis_generic", "travel_mm": [14, 20, 10]}) as machine:
+        result = _cnc(model=part, machine=machine)
+        assert result.data["setup_travel"]["rows"][0][3:] == [False, 90, True]
+        assert result.data["fits_travel"] and result.verdict == "pass"
+
+
+def test_travel_missing_or_invalid():
+    with profile("machine", "no_travel", {"process": "mill", "tools": ["tool:endmill_3"]}) as machine:
+        result = _cnc(model="fixture:cube", machine=machine)
+        assert result.data["fits_travel"] is None and result.data["travel_mm"] is None
+        assert result.data["setup_travel"]["rows"][0][3:] == [None, None, None]
+        assert all(c.id != "cnc.fits_travel" for c in result.checks)
+    with (
+        pytest.raises(CadError) as fault,
+        profile("machine", "bad_travel", {"inherits": "cnc_router_generic", "travel_mm": [1, -2, 10]}) as machine,
+    ):
+        _cnc(model="fixture:cube", machine=machine)
+    assert fault.value.code == "E_PROFILE_INVALID"
 
 
 def test_drill_hint_names_a_standard_size() -> None:

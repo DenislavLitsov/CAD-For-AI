@@ -155,6 +155,62 @@ def _neck(poly: Any, width: float) -> tuple[float, Any] | None:
     return None
 
 
+def _extent_points(d: Drawing, *, turns: bool) -> np.ndarray:
+    """Include circular extrema in each queried direction, even between sampled contour vertices."""
+    from cad_for_ai.kernel.sketch import _segment_points
+
+    axes = np.arange(0.0, 360.0, 1.0 if turns else 90.0)
+    points = []
+    for item in d.entities:
+        if item.get("construction"):
+            continue
+        kind = item.get("type")
+        if kind in ("arc", "circle"):
+            degrees = axes
+            if kind == "arc":
+                start, end = item["a0_deg"], item["a1_deg"]
+                width = (end - start) % 360 or 360
+                degrees = np.r_[start, end, axes[((axes - start) % 360) <= width]]
+            angles = np.radians(degrees)
+            points.append(np.asarray(item["c"]) + item["r"] * np.column_stack((np.cos(angles), np.sin(angles))))
+        elif (segment := _segment_points(item, SAGITTA)) is not None:
+            points.append(segment[0])
+    return np.vstack(points)
+
+
+def footprint(d: Drawing, bed: Sequence[float] | None) -> tuple[dict, Vec3 | None]:
+    """Current centreline extents, with a possible in-plane turn for a specified bed."""
+    from cad_for_ai.kernel.bed import bed_fit_report
+
+    points = _extent_points(d, turns=False)
+    size = np.ptp(points, axis=0)
+    data = {
+        "size_mm": size.tolist(),
+        "bed_mm": None,
+        "fits_bed": None,
+        "fits_bed_rotated_deg": None,
+        "bed_excess_mm": None,
+    }
+    if bed is None:
+        return data, None
+    if (
+        not isinstance(bed, (list, tuple))
+        or len(bed) != 2
+        or any(type(v) not in (float, int) or not math.isfinite(v) or v <= 0 for v in bed)
+    ):
+        raise CadError(
+            "E_PROFILE_INVALID", "Invalid cutting bed.", "Supply two positive dimensions in bed_mm.", param="cut2d"
+        )
+    # When a turn is needed, include support points of arcs for each sampled
+    # orientation. Full circles must not appear narrower between chord endpoints.
+    fits, angle, over = bed_fit_report(points if np.all(size <= bed) else _extent_points(d, turns=True), 0, bed)
+    data.update(bed_mm=list(bed), fits_bed=fits, fits_bed_rotated_deg=angle, bed_excess_mm=over)
+    if fits:
+        return data, None
+    axis = int(np.argmax(size - np.asarray(bed)))
+    return data, d.point(points[points[:, axis].argmax()])
+
+
 def analyze(d: Drawing) -> tuple[dict, dict]:
     from shapely import Polygon, STRtree
     from shapely.ops import nearest_points

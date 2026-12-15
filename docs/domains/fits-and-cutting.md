@@ -164,3 +164,23 @@ The generic `cut2d:co2_60w_generic` profile assumes a 0.2 mm kerf. Alternative p
 `cut2d:co2_60w_cardboard_2mm`. `est_time_s` is cut length divided by profile speed plus one pierce
 time per joined path. It excludes repositioning, acceleration and setup. Missing timing inputs give
 `null`. These example estimates are for planning. No cutting instructions are generated.
+
+### Cutting bed and stock limits
+
+The `cut2d` profile can specify `bed_mm` as two positive dimensions and
+`max_thickness_mm` as a positive stock limit. Review `data.cut2d` before using the
+result. Without a bed size, `fits_bed` and the turn suggestion are null.
+
+`size_mm` measures cutting path centre lines in the drawing plane. It excludes
+construction geometry. The extents include the true extrema of circular entities
+for each tested direction. `bed_excess_mm` is the current overshoot. For a 40 × 20 mm
+rectangle on a 24 × 45 mm bed, the current orientation exceeds X travel by 16 mm.
+The check fails and suggests a 90° turn in `fits_bed_rotated_deg`. Recheck the
+rotated drawing. The search steps by one degree. Kerf width, hold-downs, material
+around the contour and edge margins still require additional space.
+
+Pass `thickness_mm` to specify the actual stock. For a solid or a drawing with
+known thickness, `stock_thickness_mm` reports the value used. If a maximum is
+specified and the thickness is unavailable, the verdict is `incomplete` unless
+another rule fails. Thickness equal to the maximum is accepted. A higher value
+produces a `LASER_THICKNESS` finding.

@@ -36,7 +36,7 @@ def positive_dimensions(profile: Profile, keys: tuple[str, ...]) -> None:
 
 
 def build_volume(mesh: MeshModel, printer: str, profile: Profile, process: str) -> tuple[dict, Check, Finding | None]:
-    from cad_for_ai.lib.printcheck.fdm import bed_fit_report
+    from cad_for_ai.kernel.bed import bed_fit_report
 
     bed = profile.get("bed_mm")
     if (

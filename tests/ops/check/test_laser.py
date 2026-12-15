@@ -129,3 +129,53 @@ def test_profile() -> None:
     with profile("cut2d", "bad", {"kerf_mm": 0.1, "speed_mm_s": 0}) as cut, pytest.raises(CadError) as err:
         call("check.laser", target=SQUARE, cut2d=cut)
     assert err.value.code == "E_PROFILE_INVALID"
+
+
+def test_cut_bed_checks_actual_arc_extrema():
+    profile_data = {"kerf_mm": 0.1, "bed_mm": [20, 20]}
+    with profile("cut2d", "tiny_bed", profile_data) as selected:
+        circle = flat({"type": "circle", "c": [-31.0, 27.0], "r": 10})
+        result = call("check.laser", target=circle, cut2d=selected)
+        assert result.verdict == "pass" and result.data["size_mm"] == pytest.approx([20, 20])
+        assert result.data["fits_bed"] and result.data["fits_bed_rotated_deg"] == 0
+        # A polygon through the sampled vertices can understate the size. The
+        # exact circle does not fit, at any turn, even for this small excess.
+        bigger = flat({"type": "circle", "c": [-31.0, 27.0], "r": 10.00005})
+        out = call("check.laser", target=bigger, cut2d=selected)
+        assert out.verdict == "fail" and out.data["bed_excess_mm"] == pytest.approx(0.0001)
+        assert out.data["fits_bed_rotated_deg"] is None
+        assert [f.code for f in out.findings] == ["LASER_BED_FIT"]
+        # Arc across angle zero, closed by a chord, without construction lines.
+        shape = flat(
+            {"type": "arc", "c": [7, 12], "r": 10, "a0_deg": 300, "a1_deg": 60},
+            {"type": "line", "p0": [12, 12 - 5 * math.sqrt(3)], "p1": [12, 12 + 5 * math.sqrt(3)]},
+            {"type": "line", "p0": [0, 0], "p1": [300, 400], "construction": True},
+        )
+        result = call("check.laser", target=shape, cut2d=selected)
+        assert result.data["size_mm"] == pytest.approx([5, 10 * math.sqrt(3)])
+        assert result.data["open_contours"] == 0 and result.data["fits_bed"]
+
+
+def test_cut_bed_suggests_a_turn_but_keeps_current_verdict():
+    with profile("cut2d", "rotate_bed", {"kerf_mm": 0.1, "bed_mm": [24, 45]}) as selected:
+        result = call("check.laser", target="fixture:part_rect:w_mm=40,h_mm=20", cut2d=selected)
+        assert not result.data["fits_bed"] and result.data["fits_bed_rotated_deg"] == 90
+        assert result.data["bed_excess_mm"] == 16 and result.verdict == "fail"
+        turned = call("check.laser", target="fixture:part_rect:w_mm=20,h_mm=40", cut2d=selected)
+        assert turned.verdict == "pass"
+    with pytest.raises(CadError) as fault, profile("cut2d", "bad_bed", {"kerf_mm": 0.1, "bed_mm": [0, 10]}) as selected:
+        call("check.laser", target=SQUARE, cut2d=selected)
+    assert fault.value.code == "E_PROFILE_INVALID"
+
+
+def test_unknown_stock_cannot_pass_a_thickness_limit():
+    with profile("cut2d", "thin_stock", {"kerf_mm": 0.1, "max_thickness_mm": 2}) as cut:
+        missing = call("check.laser", target=SQUARE, cut2d=cut)
+        assert missing.verdict == "incomplete" and missing.data["stock_thickness_mm"] is None
+        assert missing.data["fits_bed"] is None and missing.data["bed_mm"] is None
+        for thickness in (1.9999, 2, 2.0001):
+            report = call("check.laser", target=SQUARE, cut2d=cut, thickness_mm=thickness)
+            assert report.data["stock_thickness_mm"] == thickness
+            assert report.data["max_thickness_mm"] == 2
+            assert report.verdict == ("fail" if thickness > 2 else "pass")
+            assert bool([f for f in report.findings if f.code == "LASER_THICKNESS"]) == (thickness > 2)

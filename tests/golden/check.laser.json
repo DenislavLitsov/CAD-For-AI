@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "check.laser",
- "version": "1.0.0",
+ "version": "1.1.0",
  "examples": [
   {
    "params": {
@@ -9,7 +9,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "check.laser@1.0.0",
+    "op": "check.laser@1.1.0",
     "summary": "200 mm cut, 1 pierces, 0 open, 0 duplicates, 0 issues",
     "verdict": "pass",
     "data": {
@@ -22,6 +22,17 @@
      "kerf_mm": 0.2,
      "cut_length_mm": 200,
      "pierces": 1,
+     "cut2d": "cut2d:co2_60w_generic",
+     "size_mm": [
+      50,
+      50
+     ],
+     "bed_mm": null,
+     "fits_bed": null,
+     "fits_bed_rotated_deg": null,
+     "bed_excess_mm": null,
+     "stock_thickness_mm": 3,
+     "max_thickness_mm": null,
      "est_time_s": 20.3
     },
     "checks": {

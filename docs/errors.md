@@ -135,6 +135,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `CNC_INACCESSIBLE` | mm2 | surface no setup's tool reaches (undercut, or hidden under one) |
 | `CNC_INNER_RADIUS` | mm2 | material a tool of the corner limit leaves in a corner (per section) |
 | `CNC_THIN_WALL` | mm | a wall thinner than the machine's min_wall_mm (size: the shortfall) |
+| `CNC_TRAVEL` | mm | a requested setup exceeds the machine travel in its reference frame |
 | `FDM_BED_FIT` | mm | the model does not fit the build volume (size: the overshoot) |
 | `FDM_BELOW_BED` | mm | with place=false, geometry below the bed plane z = 0 |
 | `FDM_BRIDGE` | mm | a bridge longer than bridge_max_mm |
@@ -160,11 +161,13 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `GCODE_UNSUPPORTED` | mm | a stretch of bead laid over nothing (bridge or cantilever) |
 | `GCODE_ZONE_ACROSS` | ratio | too little of a zone's bead length runs along the load |
 | `GCODE_ZONE_FILL` | ratio | a zone prints less solid than its min_fill_ratio |
+| `LASER_BED_FIT` | mm | cut path extents exceed the selected cutting bed |
 | `LASER_CROSSING` | count | Separate touching or crossing contours. |
 | `LASER_DUPLICATE` | count | Remove repeated segments, including reversed copies. |
 | `LASER_OPEN` | count | Close the path at the loose endpoint. |
 | `LASER_SMALL_FEATURE` | mm | Widen this outline or select a finer process. |
 | `LASER_SMALL_HOLE` | mm | Enlarge the opening or finish it separately. |
+| `LASER_THICKNESS` | mm | stock exceeds the selected process thickness limit |
 | `LASER_THIN_WEB` | mm | Increase spacing between contours. |
 | `MOLD_DRAFT` | mm2 | area of a face drafted less than the limit against the pull |
 | `MOLD_SHARP_CORNER` | mm | an internal corner of radius under min_corner_r_ratio x wall |

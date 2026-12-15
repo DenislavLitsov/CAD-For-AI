@@ -84,6 +84,29 @@ For example, the following two bodies are separated by 12 mm. A job profile requ
 For one body the value is null. Use the full-precision result for a very small margin.
 A clearance finding identifies the approximate region between the bodies' bounding boxes.
 
+## Machine travel in each CNC setup
+
+`check.cnc` reads `travel_mm` from the selected machine profile. Look at
+`data.setup_travel.cols` and `rows`. Each row uses the requested spindle-to-tip
+direction. The part is rotated into a frame where that direction points down the
+machine Z axis. For a tool pointing along positive Z the reference rotation is a
+half turn about X. Otherwise it uses the shortest rotation.
+
+- `size_mm` gives the three extents in that reference frame.
+- `fits_at_zero` tests the aligned part after translation. `turn_deg` gives an additional
+  turn about the machine Z axis if one is needed. The search uses one-degree steps.
+- `fits` indicates whether the setup fits after an allowed turn. `fits_travel` requires
+  every requested setup to fit. Without travel dimensions these fields are null.
+
+For example, assume 16 × 12 × 10 mm of travel and a part with those same dimensions.
+With `setups=["-z","+x"]` the first setup fits. In the second, the 16 mm dimension
+aligns with the machine's 10 mm travel direction. No in-plane turn resolves the
+6 mm excess. The result includes a `CNC_TRAVEL` finding for setup 2.
+
+These are geometric checks on the part. Allow separately for raw stock, fixturing,
+tool length, holder clearance and machine-specific motion restrictions. For a cutting
+bed and stock thickness, see [2D cut inspection](fits-and-cutting.md#cutting-bed-and-stock-limits).
+
 ## Reading results
 
 - Ids `fdm.*`, `cnc.*`, `mold.*` ...; codes `FDM_*`, `CNC_*`, `MOLD_*` ...: `size` in the code's unit, `value`

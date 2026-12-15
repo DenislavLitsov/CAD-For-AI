@@ -402,7 +402,7 @@
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.cnc.md",
       "requires": [],
-      "signature": "check.cnc(model, machine=machine:cnc_3axis_generic, ...) -> verdict inaccessible_area_mm2 min_inner_radius_mm max_depth_width_ratio [beta]",
+      "signature": "check.cnc(model, ...) -> verdict fits_travel inaccessible_area_mm2 min_inner_radius_mm max_depth_width_ratio [beta]",
       "stability": "beta",
       "summary": "Can it be milled on 3 axes? Access per setup, inner radii, pockets, walls, holes."
     },

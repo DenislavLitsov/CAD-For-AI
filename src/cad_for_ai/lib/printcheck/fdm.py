@@ -34,7 +34,6 @@ dense tessellations stay fast; identical consecutive sections (prismatic layers)
 
 from __future__ import annotations
 
-import contextlib
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -44,6 +43,7 @@ import manifold3d
 import numpy as np
 
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.kernel.bed import bed_fit_report
 from cad_for_ai.kernel.fixtures import fixture
 from cad_for_ai.lib.printcheck.cluster import Spot, anchor, boundary_lines, piece_table, section_key
 
@@ -791,36 +791,6 @@ def _first_layer_gap(layers: Layers) -> tuple[float | None, list[Spot]]:
             spots.append(Spot((pa.x + pb.x) / 2.0, (pa.y + pb.y) / 2.0, z, d, value=d))
             best = d if best is None else min(best, d)
     return best, spots
-
-
-def bed_fit_report(verts: np.ndarray, height_mm: float, bed_mm: Sequence[float]) -> tuple[bool, float | None, float]:
-    """(fits as placed incl. height, rotation in deg with the largest clearance when it does not fit as placed
-    (None when no rotation fits), overshoot in mm as placed (0 when it fits))."""
-    from cad_for_ai.kernel.bed import bed_fit, rotated_extent
-
-    pts = np.asarray(verts, dtype=np.float64)[:, :2]
-    if len(pts) > 64:
-        from scipy.spatial import ConvexHull
-
-        with contextlib.suppress(Exception):  # degenerate footprints (a line) keep every point
-            pts = pts[ConvexHull(pts).vertices]
-    bx, by = float(bed_mm[0]), float(bed_mm[1])
-    bz = float(bed_mm[2]) if len(bed_mm) > 2 else math.inf
-    fits_xy, smallest = bed_fit(pts, (bx, by))
-    tall = height_mm > bz + 1e-9
-    w, h = rotated_extent(pts, 0.0)
-    over = max(0.0, w - bx, h - by, height_mm - bz)
-    if fits_xy and not tall:
-        return True, 0.0, 0.0
-    if tall or smallest is None:
-        return False, None, over
-    best, best_margin = None, -math.inf
-    for deg in range(180):
-        ew, eh = rotated_extent(pts, float(deg))
-        margin = min(bx - ew, by - eh)
-        if margin >= -1e-9 and margin > best_margin + 1e-9:
-            best, best_margin = float(deg), margin
-    return False, best, over
 
 
 # --- the analysis ----------------------------------------------------------------------------------------------------

@@ -782,17 +782,59 @@
             0,
             0,
             0
+          ],
+          [
+            "cnc.fits_travel",
+            "pass",
+            true,
+            true,
+            null
           ]
         ]
       },
       "data": {
         "deep_holes": 0,
+        "fits_travel": true,
         "inaccessible_area_mm2": 0,
+        "machine": "machine:cnc_3axis_generic",
         "max_depth_width_ratio": 5,
         "min_inner_radius_mm": 0,
         "nonstandard_drills": 0,
+        "setup_travel": {
+          "cols": [
+            "setup",
+            "direction",
+            "size_mm",
+            "fits_at_zero",
+            "turn_deg",
+            "fits"
+          ],
+          "rows": [
+            [
+              1,
+              [
+                0,
+                0,
+                -1
+              ],
+              [
+                30,
+                30,
+                60
+              ],
+              true,
+              0,
+              true
+            ]
+          ]
+        },
         "thin_wall_min_mm": 10,
-        "tool_r_mm": 1.5
+        "tool_r_mm": 1.5,
+        "travel_mm": [
+          500,
+          400,
+          400
+        ]
       },
       "findings": {
         "n": 5,
@@ -877,70 +919,16 @@
               35,
               35
             ]
-          },
-          {
-            "at": [
-              5,
-              5,
-              35
-            ],
-            "code": "CNC_INNER_RADIUS",
-            "extent": [
-              5,
-              5,
-              35,
-              5,
-              5,
-              35
-            ],
-            "hint": "corner r 0 mm sharper than r 1.5 (3 mm end mill): round it",
-            "limit": 1.5,
-            "ref": "pocket.side[+x]",
-            "sev": "fail",
-            "size": 0.483,
-            "unit": "mm",
-            "value": 0,
-            "z_mm": [
-              35,
-              35
-            ]
-          },
-          {
-            "at": [
-              0,
-              0,
-              10
-            ],
-            "code": "CNC_DEEP_POCKET",
-            "extent": [
-              0,
-              0,
-              10,
-              0,
-              0,
-              10
-            ],
-            "hint": "pocket deeper than 4 x its width: widen it or make it shallower",
-            "limit": 4,
-            "ref": "pocket.bottom",
-            "sev": "warn",
-            "size": 5,
-            "unit": "ratio",
-            "value": 5,
-            "z_mm": [
-              10,
-              10
-            ]
           }
         ]
       },
       "method": "voxel",
       "ok": true,
-      "op": "check.cnc@1.0.0",
+      "op": "check.cnc@1.1.0",
       "summary": "FAIL inaccessible 0 mm2; inner r 0 mm (min 1.5); pocket 5 x width; wall 10 mm",
       "verdict": "fail"
     },
-    "example_key": "665f249520e0875fe0ae7fd3b45a7b08bdc6ce910ef7e76f1b1e2e4464ee12a7"
+    "example_key": "f5996d0e92ab1b60b5922ae8d38681e6f5b921db29fb8dcdb589dbb29baac8f4"
   },
   "check.fdm": {
     "checks": {
@@ -1203,24 +1191,35 @@
         ]
       },
       "data": {
+        "bed_excess_mm": null,
+        "bed_mm": null,
+        "cut2d": "cut2d:co2_60w_generic",
         "cut_length_mm": 200,
         "duplicate_segments": 0,
         "est_time_s": 20.3,
+        "fits_bed": null,
+        "fits_bed_rotated_deg": null,
         "intersections": 0,
         "kerf_mm": 0.2,
+        "max_thickness_mm": null,
         "min_feature_mm": 50,
         "min_hole_d_mm": null,
         "min_web_mm": null,
         "open_contours": 0,
-        "pierces": 1
+        "pierces": 1,
+        "size_mm": [
+          50,
+          50
+        ],
+        "stock_thickness_mm": 3
       },
       "method": "estimate",
       "ok": true,
-      "op": "check.laser@1.0.0",
+      "op": "check.laser@1.1.0",
       "summary": "200 mm cut, 1 pierces, 0 open, 0 duplicates, 0 issues",
       "verdict": "pass"
     },
-    "example_key": "bf4856db9df0930d3ab2b980dc39b0506600b5ed07726af93181b5292418b0cd"
+    "example_key": "13fd8ede4fbac8a47ef2d3b37c0efd3755c38ad932369f78272bbfb505a17d57"
   },
   "check.molding": {
     "checks": {
