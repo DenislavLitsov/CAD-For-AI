@@ -964,6 +964,13 @@ export class Stage {
   }
   async png(): Promise<Blob | undefined> {
     try {
+      // Orbit can temporarily lower the drawing buffer resolution. Restore it
+      // before sizing the PNG so an immediate export still has full detail.
+      if (!this.lost && !this.disposed && this.renderer.getPixelRatio() !== this.nativeRatio) {
+        this.restoreAt = 0;
+        this.renderer.setPixelRatio(this.nativeRatio);
+        this.invalidate();
+      }
       const image = this.snapshot();
       if (!image) return;
       return await new Promise<Blob | undefined>((resolve) =>

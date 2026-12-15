@@ -94,10 +94,7 @@ function square(frame, width, height) {
     if (red > 245 && blue > 245 && frame.data[4 * i + 1] < 10) magenta++;
   }
   assert.ok(right - left > 12 && Math.abs(right - left - (bottom - top)) < 3, "missing or distorted model");
-  assert.ok(
-    Math.abs(right + left + 1 - width) < 3 && Math.abs(bottom + top + 1 - height) < 3,
-    "model off center",
-  );
+  assert.ok(Math.abs(right + left + 1 - width) < 3 && Math.abs(bottom + top + 1 - height) < 3, "model off center");
   assert.equal(magenta, 0, "private page content leaked");
   assert.equal(frame.data[3], 255, "background is transparent");
 }
@@ -142,14 +139,10 @@ test(
     const copy = page.getByRole("button", { name: "Copy image" });
     const status = (hasText) => page.getByRole("status").filter({ hasText }).waitFor();
     const settle = () =>
-      page.evaluate(
-        () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))),
-      );
+      page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))));
     const camera = () => page.evaluate(() => window.stage.cameraState());
     const thumb = async () =>
-      PNG.sync.read(
-        Buffer.from((await page.evaluate(() => window.stage.thumbnail())).split(",")[1], "base64"),
-      );
+      PNG.sync.read(Buffer.from((await page.evaluate(() => window.stage.thumbnail())).split(",")[1], "base64"));
     await save.click();
     await status("Show a model");
     assert.equal(await page.evaluate(() => window.stage.thumbnail()), undefined);
@@ -165,6 +158,20 @@ test(
       );
     }
     const before = await camera();
+    // Reproduce a save during the reduced-resolution interval after a slow orbit frame.
+    // Do this in the same browser task so the render loop cannot restore the buffer first.
+    const resolution = await page.evaluate(async () => {
+      const { stage } = window;
+      stage.renderer.setPixelRatio(1);
+      stage.restoreAt = performance.now() + 300;
+      const before = stage.canvas.width;
+      const image = await createImageBitmap(await stage.png());
+      const size = [before, image.width, image.height];
+      image.close();
+      return size;
+    });
+    assert.deepEqual(resolution, [900, 1800, 600]);
+    assert.deepEqual(await camera(), before);
     const got = page.waitForEvent("download");
     await save.press("Enter");
     const download = await got;
