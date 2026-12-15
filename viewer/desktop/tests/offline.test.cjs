@@ -6,7 +6,7 @@ const { join, basename } = require("node:path");
 const { createHash } = require("node:crypto");
 const { layout, options } = require("../scripts/package.cjs");
 const { projectArgs, restartDelay } = require("../out/main/engine");
-const { isViewImage } = require("../out/main/security");
+const { isViewImage, downloadFormat } = require("../out/main/security");
 const { engineFileError } = require("../out/main/diagnostics");
 const { paths, readKit, manifest, changeEngine } = require("../out/main/offline");
 
@@ -91,7 +91,7 @@ test("restarts back off and expire within a rolling minute, with a specific poli
   assert.equal(engineFileError({ errno: 577 }).code, "E_ENGINE_BLOCKED");
 });
 
-test("only this origin's generated PNG can prompt a Save dialog", () => {
+test("view images require the expected name, type and viewer origin", () => {
   const origin = "http://127.0.0.1:32100";
   const url = "blob:" + origin + "/00677da1-946f-4fb9-8619-90975249abbe";
   const filename = "cad-view.png";
@@ -106,6 +106,24 @@ test("only this origin's generated PNG can prompt a Save dialog", () => {
     [origin + "/image", origin, filename, mime],
   ])
     assert.ok(!isViewImage(...args));
+});
+
+test("CAD downloads require a generated local blob, approved extension and matching content type", () => {
+  const origin = "http://127.0.0.1:32100";
+  const blob = "blob:" + origin + "/00677da1-946f-4fb9-8619-90975249abbe";
+  for (const [file, type, extension] of [
+    ["cad-view.png", "image/png", "png"],
+    ["cad-gearbox-v2-lid.stl", "model/stl", "stl"],
+    ["cad-plate-v1.3mf", "model/3mf", "3mf"],
+    ["cad-example-preview.gcode", "application/octet-stream", "gcode"],
+  ]) {
+    assert.equal(downloadFormat(blob, origin, file, type)?.extension, extension);
+    for (const name of ["../" + file, "cad-..\\file.stl", file + ".exe", "cad-.stl", "cad-file.gcode", "untrusted.stl"])
+      assert.equal(downloadFormat(blob, origin, name, type), undefined);
+    assert.equal(downloadFormat(blob, origin, file, "text/html"), undefined);
+    assert.equal(downloadFormat(blob, origin + "0", file, type), undefined);
+    assert.equal(downloadFormat(origin + "/" + file, origin, file, type), undefined);
+  }
 });
 
 test("offline setup checks a trusted manifest, host and one matching launcher and engine wheel", (t) => {

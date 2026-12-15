@@ -9,6 +9,7 @@ import {
   CircleAlert,
   Copy,
   Cuboid,
+  Download,
   Eye,
   EyeOff,
   FileBox,
@@ -24,11 +25,13 @@ import {
   PanelLeft,
   PanelRight,
   PenLine,
+  Printer,
   RotateCcw,
   Ruler,
   ScanLine,
   Scissors,
   Sun,
+  Trash2,
   Upload,
   X,
 } from "lucide-react";
@@ -62,6 +65,7 @@ import { Joints, range } from "./Joints";
 import { ReferenceLayers, useReferences } from "./References";
 import type { PickFilter } from "./viewport/features";
 import { ExportImage } from "./ExportImage";
+import { ChangeDialog, OutputDialog, RemoveButton, type ChangeRequest, type OutputRequest } from "./ModelActions";
 import "../../prototype/css/tokens.css";
 import "./style.css";
 
@@ -116,6 +120,8 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
   const [filter, setFilter] = useState<PickFilter>("face");
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [target, setTarget] = useState<Target | null>(null);
+  const [changeRequest, setChangeRequest] = useState<ChangeRequest>();
+  const [outputRequest, setOutputRequest] = useState<OutputRequest>();
   const [index, setIndex] = useState<Index>();
   const [dimensions, setDimensions] = useState<{ bounds: number[]; approximate: boolean }>();
   const [error, setError] = useState("");
@@ -359,13 +365,33 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
   useEffect(() => {
     if (snapshot && !busy && !target && snapshot.models.length) choose({ model: snapshot.models[0].name });
   }, [snapshot, target, busy]);
+  // Trash can change in another tab. Never leave the deleted mesh or its actions active.
+  useEffect(() => {
+    if (!snapshot?.trash?.length) return;
+    const archived = new Set(snapshot.trash.map((item) => item.name));
+    for (const layer of reference.layers) {
+      if (archived.has(layer.id.split("@")[0])) reference.remove(layer.id);
+    }
+    if (target && "model" in target && archived.has(target.model) && !dirty) {
+      setTarget(null);
+      setError("");
+      setTab("Details");
+      setLeft(true);
+      if (innerWidth <= 830) setRight(false);
+    }
+  }, [snapshot, target, dirty]);
   useEffect(() => {
     overlayRequest.current?.abort();
     setOverlay(undefined);
     setPickedFinding(undefined);
     if (!source || !stage.current) {
+      setIndex(undefined);
+      setPreviousDisplay(undefined);
+      last.current = undefined;
+      setSelection(undefined);
+      setPlay(undefined);
+      stage.current?.pins([]);
       if (target) {
-        setIndex(undefined);
         setBusy("");
         setError("This revision is unavailable. Select another model.");
       }
@@ -858,6 +884,46 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
   const versions = current?.versions ?? [];
   const versionPos = versions.findIndex((row) => row.v === v);
   const visible = !!index && !busy;
+  const printable = visible && !!source && ["mesh", "brep", "asm", "surface"].includes(index.kind);
+  function prepareFile(action: OutputRequest["action"]) {
+    if (!index || !source || !target || !printable) return;
+    setPlay(undefined);
+    const names = parts.map((p) => p.name);
+    const shown = names.filter((name) => !hidden.has(name));
+    const picked = selection?.kind === "part" ? selection.ref?.split("/")[0] : undefined;
+    setOutputRequest({
+      action,
+      source,
+      expected: index.hash,
+      title: title(target)!,
+      pose,
+      parts: names,
+      selected: picked && shown.includes(picked) ? picked : shown.length === 1 ? shown[0] : undefined,
+      previewOnly: !!explode || flags.section || reference.layers.length > 0,
+    });
+  }
+  function changeModel(request: ChangeRequest) {
+    if (!beforeLeave()) return;
+    setPlay(undefined);
+    setChangeRequest(request);
+  }
+  function changed(request: ChangeRequest, revision: number) {
+    setChangeRequest(undefined);
+    activity.dismiss();
+    void refresh()
+      .then(() => {
+        if (request.action !== "trash") {
+          setTarget({ model: request.name });
+          setTab("Details");
+          setError("");
+          if (innerWidth <= 1100) setLeft(false);
+        }
+        if (request.action === "remove-part") {
+          setSelectionReminder(`Removed ${request.part} in v${revision}. Restore v${request.v} to bring it back.`);
+        }
+      })
+      .catch((e) => setError(human(e)));
+  }
   const update = activity.update;
   useEffect(() => {
     // A revision already shown in this tab should not be advertised again
@@ -952,6 +1018,12 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
         <Button name="Open model" icon={<FolderOpen />} click={() => file.current?.click()}>
           <span className="optional">Open model</span>
         </Button>
+        <Button name="Export" icon={<Download />} disabled={!printable} click={() => prepareFile("export")}>
+          <span className="optional">Export</span>
+        </Button>
+        <Button name="Slice" icon={<Printer />} disabled={!printable} click={() => prepareFile("slice")}>
+          <span className="optional">Slice</span>
+        </Button>
         <Button
           name={dark ? "Light theme" : "Dark theme"}
           icon={dark ? <Sun /> : <Moon />}
@@ -971,6 +1043,10 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
           }}
         />
       </header>
+      {outputRequest && <OutputDialog request={outputRequest} close={() => setOutputRequest(undefined)} />}
+      {changeRequest && (
+        <ChangeDialog request={changeRequest} close={() => setChangeRequest(undefined)} changed={changed} />
+      )}
       {projects && snapshot?.projectsEnabled && (
         <Projects
           close={() => setProjects(false)}
@@ -996,20 +1072,54 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
               Models <small>{snapshot?.models.length || 0}</small>
             </h3>
             {snapshot?.models.map((m) => (
-              <button
-                className={"row" + (current?.name === m.name ? " chosen" : "")}
-                key={m.name}
-                onClick={() => choose({ model: m.name })}
-              >
-                {m.kind === "asm" ? <Boxes /> : <Box />}
-                <span>
-                  <b>{label(m.name)}</b>
-                  <small>
-                    {m.kind} · {m.versions.length} {m.versions.length === 1 ? "version" : "versions"}
-                  </small>
-                </span>
-              </button>
+              <div className="model-row" key={m.name}>
+                <button
+                  className={"row" + (current?.name === m.name ? " chosen" : "")}
+                  onClick={() => choose({ model: m.name })}
+                >
+                  {m.kind === "asm" ? <Boxes /> : <Box />}
+                  <span>
+                    <b>{label(m.name)}</b>
+                    <small>
+                      {m.kind} · {m.versions.length} {m.versions.length === 1 ? "version" : "versions"}
+                    </small>
+                  </span>
+                </button>
+                {snapshot.folder.writable && (
+                  <RemoveButton
+                    label={"Delete model " + m.name}
+                    click={() => {
+                      const latest = m.versions.at(-1)!;
+                      changeModel({ action: "trash", name: m.name, v: latest.v, expected: latest.hash });
+                    }}
+                  />
+                )}
+              </div>
             ))}
+            {!!snapshot?.trash?.length && (
+              <details className="model-trash">
+                <summary>
+                  <Trash2 /> Trash ({snapshot.trash.length})
+                </summary>
+                {snapshot.trash.map((row) => (
+                  <div key={row.name} className="model-row">
+                    <span>
+                      {row.name} · v{row.v}
+                    </span>
+                    <button
+                      className="subtle"
+                      disabled={!snapshot.folder.writable}
+                      aria-label={"Restore model " + row.name}
+                      onClick={() =>
+                        changeModel({ action: "untrash", name: row.name, v: row.v, expected: row.hash })
+                      }
+                    >
+                      <RotateCcw /> Restore
+                    </button>
+                  </div>
+                ))}
+              </details>
+            )}
             {!snapshot?.models.length && snapshot?.folder.writable ? (
               <StarterPrompts copy={copy} />
             ) : (
@@ -1052,6 +1162,30 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
                     >
                       Only
                     </button>
+                    {linked && current && v && index && (
+                      <RemoveButton
+                        label={"Remove part " + p.name}
+                        disabled={
+                          v !== versions.at(-1)?.v
+                            ? "Select the latest revision to remove a part."
+                            : parts.length < 2
+                              ? "Use Delete model to remove the last part."
+                              : undefined
+                        }
+                        click={() =>
+                          changeModel({
+                            action: "remove-part",
+                            name: current.name,
+                            v,
+                            expected: index.hash,
+                            part: p.name,
+                            joints: joints
+                              .filter((j) => j.child === p.name || j.parent === p.name)
+                              .map((j) => j.name),
+                          })
+                        }
+                      />
+                    )}
                   </div>
                 ))}
                 {hidden.size > 0 && (
@@ -1324,7 +1458,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
                   <Upload />
                   Open model
                 </button>
-                {snapshot?.folder.writable && !snapshot.models.length && (
+                {snapshot?.folder.writable && !snapshot.models.length && !snapshot.trash?.length && (
                   <button className="subtle" onClick={sample}>
                     <Boxes />
                     Create sample models here
@@ -1388,7 +1522,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
                     hash={index.hash}
                     title={title(target) || ""}
                     latest={versions.at(-1)?.v}
-                    names={snapshot.models.map((m) => m.name)}
+                    names={[...snapshot.models, ...(snapshot.trash || [])].map((m) => m.name)}
                     saved={(name) => {
                       void refresh()
                         .then(() => choose({ model: name }))

@@ -99,7 +99,7 @@
 .part-row > .row[aria-pressed="false"] {
   color: var(--text-3);
 }
-.part-row > button:last-child {
+.part-row > button[aria-label^="Isolate "] {
   color: var(--accent-text);
   font-size: 12px;
 }

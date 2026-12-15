@@ -58,8 +58,9 @@ The [setup guide](SETUP.md) covers missing executables, changed pairings and err
 
 The project renderer follows [Electron's security guidance](https://www.electronjs.org/docs/latest/tutorial/security).
 It runs in a sandbox without Node or a preload API and can request only the current local
-engine and two built-in status pages. A generated model PNG from this session can prompt the
-native Save dialog. Other downloads are blocked. A separate local-only Projects window has its own
+engine and two built-in status pages. A generated PNG, STL, 3MF or G-code preview from this session
+can prompt the native Save dialog. The shell checks the active origin, blob URL, generated filename
+and content type. Other downloads are blocked. A separate local-only Projects window has its own
 ephemeral session, a fixed list of packaged assets and a dedicated, sender-checked API. A project
 page has no access to the install, recovery, diagnostics or desktop file picker commands.
 The shell disables Python scripts and plugin loading in the child environment. This source build

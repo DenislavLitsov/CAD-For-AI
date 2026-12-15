@@ -92,6 +92,137 @@ async function openViewer(t, home = false, beforeLoad) {
   return { root, cwd, page, button, canvas, text, save, run, errors, external, opts, cli };
 }
 
+test("export STL and 3MF, slice locally and restore a deleted model", { timeout: 180000 }, async (t) => {
+  const { root, page, button, text, save, errors, external } = await openViewer(t);
+  const shot = async (label) => {
+    if (process.env.CADFORAI_SCREENSHOTS)
+      await page.screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, label + ".png") });
+  };
+  await text("Watching");
+  assert.ok(await button("Export").isDisabled());
+  save(8);
+  await text("8 mm");
+  await button("Export").click();
+  const dialog = page.getByRole("dialog");
+  await shot("output-stl");
+  async function download(control, filename) {
+    const pending = page.waitForEvent("download");
+    await button(control).click();
+    const result = await pending;
+    assert.equal(result.suggestedFilename(), filename);
+    await result.saveAs(join(root, filename));
+    return readFileSync(join(root, filename));
+  }
+  const stl = await download("Download STL", "cad-foot-v1.stl");
+  assert.equal(stl.readUInt32LE(80), 12);
+  await page.getByRole("radio", { name: /3MF/ }).check();
+  const mf = await download("Download 3MF", "cad-foot-v1.3mf");
+  assert.equal(mf.subarray(0, 2).toString(), "PK");
+  await button("Done").click();
+  for (const width of [320, 390, 660, 1024, 1280]) {
+    await page.setViewportSize({ width, height: width === 320 ? 540 : 780 });
+    for (const action of ["Export", "Slice", "Inspector", "Open model"]) {
+      const box = await button(action).boundingBox();
+      assert.ok(box && box.x >= 0 && box.x + box.width <= width, action + " header at " + width);
+    }
+    await button("Slice").click();
+    await page
+      .locator('select[aria-label="Slicer"] option')
+      .filter({ hasText: "OrcaSlicer" })
+      .waitFor({ state: "attached" });
+    assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    if (width === 320 || width === 1280) await shot("slice-at-" + width);
+    if (width !== 1280) await button("Close").click();
+  }
+  const slicer = page.getByLabel("Slicer", { exact: true });
+  const engines = await slicer
+    .locator("option:enabled")
+    .evaluateAll((rows) => rows.map((row) => row.value).filter(Boolean));
+  if (engines.length) {
+    for (const id of engines) {
+      await slicer.selectOption(id);
+      await page.getByRole("button", { name: /^Slice with / }).click();
+      await button("Save G-code").waitFor({ timeout: 90000 });
+      await text("Slice complete");
+      await shot("slice-" + id);
+      const code = await download("Save G-code", "cad-foot-v1-preview.gcode");
+      assert.match(code.toString(), /^G1\s/m);
+      assert.match(code.toString(), id === "orca" ? /OrcaSlicer/i : /PrusaSlicer/i);
+    }
+    await button("Done").click();
+  } else {
+    assert.ok(await slicer.isDisabled());
+    await page.getByText(/Install OrcaSlicer or PrusaSlicer/).waitFor();
+    await button("Close").click();
+  }
+  if (!(await button("Delete model foot").isVisible())) await button("Project panel").click();
+  await button("Delete model foot").click();
+  await button("Cancel").click();
+  await button("Delete model foot").click();
+  await shot("trash-confirm");
+  save(12);
+  await button("Move to Trash").click();
+  await dialog.getByRole("alert").waitFor();
+  await button("Cancel").click();
+  await text("12 mm");
+  await button("Delete model foot").click();
+  await button("Move to Trash").click();
+  await text("Trash (1)");
+  await text("Inspect a model");
+  assert.ok(await button("Slice").isDisabled());
+  assert.equal(await button("Create sample models here").count(), 0);
+  await page.reload();
+  await text("Watching");
+  await page.getByText("Trash (1)", { exact: true }).click();
+  await button("Restore model foot").click();
+  await button("Restore model").click();
+  await text("12 mm");
+  await button("foot mesh · 2 versions").waitFor();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(external, []);
+});
+
+test(
+  "choose one assembly part for export, remove it and recover its prior revision",
+  { timeout: 130000 },
+  async (t) => {
+    const { page, button, errors, external } = await openViewer(t);
+    await button("Create sample models here").click();
+    await button("Isolate hinge_pin").click();
+    await button("Export").click();
+    const geometry = page.getByLabel("Geometry", { exact: true });
+    assert.equal(await geometry.inputValue(), "hinge_pin");
+    await geometry.selectOption("lid");
+    const file = page.waitForEvent("download");
+    await button("Download STL").click();
+    assert.equal((await file).suggestedFilename(), "cad-gearbox-v1-lid.stl");
+    await button("Done").click();
+    await button("Show all parts (4 hidden)").click();
+    await button("Remove part lid").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByText(/attached joints.*hinge/).waitFor();
+    if (process.env.CADFORAI_SCREENSHOTS)
+      await page.screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, "remove-lid.png") });
+    await dialog.getByRole("button", { name: "Remove part", exact: true }).click();
+    await button("gearbox asm · 2 versions").waitFor();
+    await button("Isolate hinge_pin").waitFor();
+    assert.equal(await button("Remove part lid").count(), 0);
+    assert.equal(await button("Play hinge").count(), 0);
+    const versions = page.getByLabel("Model revision");
+    await versions.selectOption("1");
+    await button("Play hinge").waitFor();
+    assert.ok(await button("Remove part lid").isDisabled());
+    await button("Restore as new revision").click();
+    await button("Restore revision").click();
+    await button("gearbox asm · 3 versions").waitFor();
+    await button("Play hinge").waitFor();
+    assert.equal(await versions.inputValue(), "3");
+    assert.ok(await button("Remove part lid").isEnabled());
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+  },
+);
+
 test("a missing graphics context offers a retry without exposing or reusing the login code", async (t) => {
   const { page, button, text, errors } = await openViewer(t, false, () => {
     const original = HTMLCanvasElement.prototype.getContext;

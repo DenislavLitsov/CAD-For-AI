@@ -10,6 +10,7 @@ export type Version = {
   time: number;
 };
 export type Saved = { name: string; kind: string; versions: Version[] };
+export type Trashed = Pick<Version, "v" | "hash" | "kind"> & { name: string };
 export type Selection = {
   kind: string;
   ref: string;
@@ -56,6 +57,7 @@ export type WorkspaceEvent = {
   name?: string;
   v?: number;
   race?: boolean;
+  trashed?: boolean;
   ok?: boolean;
   error?: string;
   ms?: number;
@@ -79,6 +81,7 @@ export type Snapshot = {
   };
   ai: { active: boolean; sessions: Client[]; busy: Client[] };
   models: Saved[];
+  trash?: Trashed[];
   files: { path: string; bytes: number; generation: string }[];
   results: Job[];
   selection: { rev: number; active: boolean; items: Selection[] };
@@ -228,6 +231,36 @@ export async function upload(file: File): Promise<{ file: string; name: string }
   return result.json();
 }
 
+export type OutputReport = {
+  warnings: string[];
+  tris?: number;
+  layers?: number;
+  time_s?: number | null;
+  filament_g?: number | null;
+  version?: string;
+};
+
+export type PrintOptions = Source & { expected: string; pose: Pose; part?: string } & (
+    { format: "stl" | "3mf" } | { slicer: "orca" | "prusa" }
+  );
+
+export async function prepareOutput(options: PrintOptions, signal: AbortSignal) {
+  const slicing = "slicer" in options;
+  const response = await call(prefix + (slicing ? "slice" : "export"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(options),
+    signal,
+  });
+  const report: OutputReport = JSON.parse(response.headers.get("X-CadForAI-Report") ?? "null");
+  const expected = slicing ? "application/octet-stream" : options.format === "3mf" ? "model/3mf" : "model/stl";
+  if (response.headers.get("content-type") !== expected || !Array.isArray(report?.warnings))
+    throw Error("Unexpected output from the CAD engine.");
+  const blob = await response.blob();
+  if (!blob.size) throw Error("The generated file was empty.");
+  return { blob, report };
+}
+
 export async function loadView(src: Source, signal: AbortSignal) {
   const paths = await api<{
     index: string;
@@ -278,7 +311,7 @@ export async function watch(
             const event = JSON.parse(json[1]);
             if (event && typeof event.ev === "string") onEvent(event);
           }
-          if (/^event: (model|gc|result|selection|notes|reset|files|sessions)$/m.test(msg)) changed = true;
+          if (/^event: (model|gc|trash|result|selection|notes|reset|files|sessions)$/m.test(msg)) changed = true;
         }
         if (changed) await refresh();
       }

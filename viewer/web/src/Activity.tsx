@@ -32,6 +32,11 @@ export function useActivity() {
       );
       return;
     }
+    if (entry.ev === "trash" && typeof entry.name === "string" && typeof entry.trashed === "boolean") {
+      const label = (entry.trashed ? "Moved to trash · " : "Restored · ") + text(entry.name);
+      setHistory((rows) => [{ id: label + now, label, when: now, detail: actor }, ...rows].slice(0, 40));
+      if (entry.trashed) setUpdate((old) => (old?.model === entry.name ? undefined : old));
+    }
     if (entry.ev === "model" && typeof entry.name === "string" && Number.isSafeInteger(entry.v)) {
       const { name, v } = entry;
       setUpdate({ model: name, v: v!, race: entry.race === true });

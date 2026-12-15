@@ -15,10 +15,23 @@ export function allowed(source: string, origin: string | null): boolean {
   }
 }
 
-export function isViewImage(source: string, origin: string | null, filename: string, mime: string): boolean {
-  if (!origin || filename !== "cad-view.png" || mime !== "image/png") return false;
+function localBlob(source: string, origin: string | null): boolean {
+  if (!origin) return false;
   const prefix = "blob:" + origin + "/";
   return source.startsWith(prefix) && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(source.slice(prefix.length));
+}
+
+export function isViewImage(source: string, origin: string | null, filename: string, mime: string): boolean {
+  return filename === "cad-view.png" && mime === "image/png" && localBlob(source, origin);
+}
+
+export function downloadFormat(source: string, origin: string | null, filename: string, mime: string) {
+  if (isViewImage(source, origin, filename, mime)) return { name: "PNG image", extension: "png" };
+  if (!localBlob(source, origin) || !/^cad-[a-z0-9_-]{1,128}\.(stl|3mf|gcode)$/.test(filename)) return;
+  if (filename.endsWith(".stl") && mime === "model/stl") return { name: "STL mesh", extension: "stl" };
+  if (filename.endsWith(".3mf") && mime === "model/3mf") return { name: "3MF model", extension: "3mf" };
+  if (filename.endsWith("-preview.gcode") && mime === "application/octet-stream")
+    return { name: "G-code preview", extension: "gcode" };
 }
 
 function statusPage(source: string, issue: unknown): Response {
@@ -50,20 +63,21 @@ export function guardSession(session: Session, origin: () => string | null, issu
   session.protocol.handle("cadforai", (request) => statusPage(request.url, issue()));
   session.webRequest.onBeforeRequest((request, respond) => respond({ cancel: !allowed(request.url, origin()) }));
   session.on("will-download", (event, item, contents) => {
+    const format = downloadFormat(item.getURL(), origin(), item.getFilename(), item.getMimeType());
     if (
       !contents ||
       contents.isDestroyed() ||
       contents.getURL() !== origin() + "/" ||
-      !isViewImage(item.getURL(), origin(), item.getFilename(), item.getMimeType())
+      !format
     ) {
       event.preventDefault();
       return;
     }
     // Keep the native Save dialog. Model or project text can never supply a destination.
     item.setSaveDialogOptions({
-      title: "Save model view",
-      defaultPath: "cad-view.png",
-      filters: [{ name: "PNG image", extensions: ["png"] }],
+      title: format.extension === "png" ? "Save model view" : "Save " + format.name,
+      defaultPath: item.getFilename(),
+      filters: [{ name: format.name, extensions: [format.extension] }],
     });
   });
   const canWrite = (request: string, permission: string) =>

@@ -103,6 +103,43 @@ test(
       "desktop",
     );
     const button = (name) => page.getByRole("button", { name, exact: true });
+    const saveDownload = async (control, name) => {
+      const path = join(home, name);
+      await app.evaluate(({ BrowserWindow }, { path, name }) => {
+        const session = BrowserWindow.getAllWindows()[0].webContents.session;
+        session.once("will-download", (event, item) => {
+          if (!event.defaultPrevented && item.getSaveDialogOptions().defaultPath === name)
+            item.setSavePath(path);
+          else event.preventDefault();
+        });
+      }, { path, name });
+      await button(control).click();
+      const deadline = Date.now() + 20000;
+      while (!existsSync(path) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 100));
+      assert.ok(existsSync(path), name + " was not saved.");
+      return readFileSync(path);
+    };
+    await button("Export").click();
+    const stl = await saveDownload("Download STL", "cad-sample-v1.stl");
+    assert.equal(stl.readUInt32LE(80), 12);
+    await page.getByRole("radio", { name: /3MF/ }).check();
+    const threeMf = await saveDownload("Download 3MF", "cad-sample-v1.3mf");
+    assert.equal(threeMf.subarray(0, 2).toString(), "PK");
+    await button("Done").click();
+    await button("Slice").click();
+    await page.getByText("Generic PLA preview", { exact: true }).waitFor();
+    await page.locator('select[aria-label="Slicer"] option').filter({ hasText: "OrcaSlicer" }).waitFor({ state: "attached" });
+    const slice = page.getByRole("button", { name: /^Slice with / });
+    if (await slice.count()) {
+      await slice.click();
+      await button("Save G-code").waitFor({ timeout: 60000 });
+      const toolpath = await saveDownload("Save G-code", "cad-sample-v1-preview.gcode");
+      assert.match(toolpath.toString(), /^G1\s/m);
+      await button("Done").click();
+    } else await button("Close").click();
+    await button("Delete model sample").click();
+    await button("Cancel").click();
+    await canvas.waitFor();
     await button("Connect an AI").click();
     await page.getByLabel("AI client", { exact: true }).selectOption("cursor");
     await button("Review setup").click();
