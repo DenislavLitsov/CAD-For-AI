@@ -148,6 +148,19 @@ shop-specific limits. Straight reach uses projected outer vertices. Holes use in
 face and the diameter check applies to round openings. Relief checks probe whether material continues
 past a fold end. They do not measure notch shape or verify tooling access.
 
+The summary and `checks` give the worst margin for each rule. Ask for
+`detail="full"` or use `cad_show` with `path="data.measurements"` to see every measured
+bend, flange, diameter and clearance. The table contains the metric, measured value,
+limit, signed margin, face reference and location. A negative margin indicates a
+failed minimum. Inspect all the corresponding findings when planning a revision.
+For example, two small holes near a free edge can give two diameter findings and
+two distance findings. Correcting only the smallest hole can leave the other failures.
+
+The diameter check accepts a full circle made of arcs with the same centre and radius.
+It ignores open arcs and rounded slot ends. A stock mismatch produces a separate
+`SHEET_THICKNESS` finding. The `sheet` field identifies the chosen stock profile or
+is null when using geometric defaults.
+
 **2D cut inspection (beta).** `check.cut2d` is an alias for `check.laser`. Pass a sketch, flat drawing
 or solid. The operation picks the first nonempty layer among CUT, SECTION and VISIBLE. A solid defaults
 to the mid-plane of its thinnest bounding dimension, preferring Z for ties. Specify e.g. `plane=plane:z=1`

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -34,6 +35,23 @@ def _flange(plane: Any, fold: Any, step: float) -> tuple[float, list]:
     return float(reach), ends
 
 
+def round_hole(wire: Any) -> tuple[float, Vec3] | None:
+    """Recognize a complete circle, including an opening split across several coincident arcs."""
+    from build123d import GeomType
+
+    edges = wire.edges()
+    if not edges or any(edge.geom_type != GeomType.CIRCLE for edge in edges):
+        return None
+    initial = edges[0]
+    r = float(initial.radius)
+    if not math.isclose(math.fsum(e.length for e in edges), math.tau * r, rel_tol=1e-9, abs_tol=1e-7):
+        return None
+    center = initial.arc_center
+    if any(abs(float(edge.radius) - r) > 1e-7 or (edge.arc_center - center).length > 1e-7 for edge in edges[1:]):
+        return None
+    return 2 * r, tuple(float(v) for v in initial.position_at(0.5))
+
+
 def inspect(model: Any, profile: dict) -> tuple[int, list[Feature], list[tuple[Vec3, str | None]]]:
     from build123d import Face
     from build123d.sheet_utils import is_positive_bend, surface_offset
@@ -63,19 +81,10 @@ def inspect(model: Any, profile: dict) -> tuple[int, list[Feature], list[tuple[V
         holes = face.inner_wires()
         for wire in holes:
             # Do not infer a diameter from a slot's rounded end.
-            edges = wire.edges()
-            if len(edges) == 1:
-                edge = model.edge_props(model.edge_id(edges[0]))
-                if edge.type == "circle" and edge.radius_mm is not None:
-                    observations.append(
-                        Feature(
-                            "min_hole_d_mm",
-                            edge.radius_mm * 2,
-                            profile.get("min_hole_d_mm", t),
-                            edge.midpoint_mm,
-                            props.name,
-                        )
-                    )
+            circle = round_hole(wire)
+            if circle is not None:
+                diameter, at = circle
+                observations.append(Feature("min_hole_d_mm", diameter, profile.get("min_hole_d_mm", t), at, props.name))
         for edge in face.outer_wire().edges():
             eid = model.edge_id(edge)
             if eid < 0:

@@ -2,7 +2,7 @@
 
 Can it be injection moulded? Draft, undercuts, walls, thick zones, sharp corners.
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 Accepted model kinds include mesh, brep.
 Read the measurements and findings in the result.
@@ -16,25 +16,33 @@ Read the measurements and findings in the result.
 | `parting` | `auto \| float` | `"auto"` | "auto" or the parting height (mm) along pull. |
 | `min_draft_deg` | `float deg >=0 <=90` | `1.0` | draft every face needs (or the profile's, if larger). |
 | `molding` | `ProfileRef` | `"molding:generic_abs"` | moulding profile. |
+| `wall_basis` | `measured\|profile` | `"measured"` | measured uses the median local wall. Profile uses the profile's nominal_wall_mm. |
 
 ## Results
 
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
+| `molding` | ref | scalar | effective molding process profile |
+| `wall_basis` | enum | scalar | source of the nominal wall used for thick zones and corner radii |
+| `nominal_wall_mm` | mm | scalar | wall reference used by the thickness and corner rules |
+| `median_wall_mm` | mm | scalar | median measured wall sample, null if unavailable |
+| `draft_limit_deg` | deg | scalar | effective minimum including the selected profile floor |
+| `corner_limit_mm` | mm | scalar | minimum internal fillet radius used |
+| `thick_limit_mm` | mm | scalar | sample thickness above which a zone is reported |
 | `area_below_draft_mm2` | mm2 | scalar | area drafted less than the draft limit (measure.draft) |
 | `undercut_area_mm2` | mm2 | scalar | surface neither mould half releases |
 | `wall_min_mm` | mm | scalar | thinnest wall (exact rays across the walls) |
 | `wall_max_mm` | mm | scalar | thickest wall (inscribed spheres) |
 | `wall_ratio` | ratio | scalar | wall_max_mm / wall_min_mm |
 | `sharp_internal_corners` | count | scalar | concave creases and fillets under min_corner_r_ratio x wall |
-| `thick_zones` | count | scalar | places thicker than max_thick_ratio x the nominal (median) wall |
+| `thick_zones` | count | scalar | places thicker than max_thick_ratio x the selected wall reference |
 
 ## Interpretation
 
 Draft from measure.draft; undercut = surface neither half releases. Beta: no flow or cooling; fillets
 are found on labelled meshes and B-reps only.
 
-[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `MOLD_DRAFT`, `MOLD_UNDERCUT`, `MOLD_THIN_WALL`, `MOLD_THICK_ZONE`, `MOLD_SHARP_CORNER`.
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PROFILE_INVALID`, `MOLD_DRAFT`, `MOLD_UNDERCUT`, `MOLD_THIN_WALL`, `MOLD_THICK_ZONE`, `MOLD_SHARP_CORNER`.
 
 ## Example 1
 
@@ -123,9 +131,16 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "data": {
     "area_below_draft_mm2": 975.729,
+    "corner_limit_mm": 2.5,
+    "draft_limit_deg": 1,
+    "median_wall_mm": 5,
+    "molding": "molding:generic_abs",
+    "nominal_wall_mm": 5,
     "sharp_internal_corners": 0,
+    "thick_limit_mm": 10,
     "thick_zones": 0,
     "undercut_area_mm2": 62.731,
+    "wall_basis": "measured",
     "wall_max_mm": 5.03,
     "wall_min_mm": 5,
     "wall_ratio": 1.005
@@ -222,7 +237,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "voxel",
   "ok": true,
-  "op": "check.molding@1.0.0",
+  "op": "check.molding@1.1.0",
   "summary": "FAIL draft 975.7 mm2 under 1 deg; undercut 62.73 mm2; wall 5-5.03 mm",
   "verdict": "fail"
 }
@@ -258,5 +273,6 @@ Pass this object to the MCP tool `cad_call`. For `cadforai check.molding --json 
 - [`tests/ops/check/test_molding.py::test_undrafted_box_area_below_draft`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_molding.py)
 - [`tests/ops/check/test_molding.py::test_one_degree_draft_against_two_rules`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_molding.py)
 - [`tests/ops/check/test_molding.py::test_thin_wall_fails`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_molding.py)
+- [`tests/ops/check/test_molding.py::test_nominal_wall_choice_controls_thick_zones`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_molding.py)
 
 [Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.molding --format json`

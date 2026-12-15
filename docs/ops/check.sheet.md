@@ -2,7 +2,7 @@
 
 Check sheet bends, straight legs, hole spacing and unrelieved fold ends.
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 Requires `brep`.
 
@@ -28,8 +28,10 @@ Read the measurements and findings in the result.
 | `min_hole_to_edge_mm` | mm | scalar | opening to outer free edge |
 | `min_hole_d_mm` | mm | scalar | smallest circular hole |
 | `missing_reliefs` | count | scalar | fold ends in material without relief |
+| `sheet` | ref | scalar | shop profile used, null for geometric defaults |
+| `measurements` | table | table | per-feature measurements, limits, signed margins and locations |
 
-[Diagnostics](../errors.md) include `E_KERNEL_MISMATCH`, `E_PROFILE_INVALID`, `E_GEOM_OP_FAILED`, `SHEET_BEND_RADIUS`, `SHEET_SHORT_FLANGE`, `SHEET_HOLE_BEND`, `SHEET_HOLE_EDGE`, `SHEET_SMALL_HOLE`, `SHEET_RELIEF`.
+[Diagnostics](../errors.md) include `E_KERNEL_MISMATCH`, `E_PROFILE_INVALID`, `E_GEOM_OP_FAILED`, `SHEET_BEND_RADIUS`, `SHEET_SHORT_FLANGE`, `SHEET_HOLE_BEND`, `SHEET_HOLE_EDGE`, `SHEET_SMALL_HOLE`, `SHEET_RELIEF`, `SHEET_THICKNESS`.
 
 ## Example 1
 
@@ -91,11 +93,15 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "min_hole_to_bend_mm": null,
     "min_hole_to_edge_mm": null,
     "missing_reliefs": 0,
+    "sheet": null,
     "thickness_mm": 2
   },
   "method": "exact_brep",
+  "more": [
+    "data.measurements"
+  ],
   "ok": true,
-  "op": "check.sheet@1.0.0",
+  "op": "check.sheet@1.1.0",
   "summary": "2 mm sheet, bends 1, missing reliefs 0, failed limits 0",
   "verdict": "pass"
 }
@@ -110,5 +116,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 - [`tests/ops/check/test_sheet.py::test_bracket`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sheet.py)
 - [`tests/ops/check/test_sheet.py::test_hole_to_bend`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sheet.py)
+- [`tests/ops/check/test_sheet.py::test_all_violating_openings_are_located`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sheet.py)
+- [`tests/ops/check/test_sheet.py::test_split_circle_and_slot_are_distinguished`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sheet.py)
 
 [Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.sheet --format json`

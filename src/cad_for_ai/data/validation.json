@@ -1300,9 +1300,16 @@
       },
       "data": {
         "area_below_draft_mm2": 975.729,
+        "corner_limit_mm": 2.5,
+        "draft_limit_deg": 1,
+        "median_wall_mm": 5,
+        "molding": "molding:generic_abs",
+        "nominal_wall_mm": 5,
         "sharp_internal_corners": 0,
+        "thick_limit_mm": 10,
         "thick_zones": 0,
         "undercut_area_mm2": 62.731,
+        "wall_basis": "measured",
         "wall_max_mm": 5.03,
         "wall_min_mm": 5,
         "wall_ratio": 1.005
@@ -1399,11 +1406,11 @@
       },
       "method": "voxel",
       "ok": true,
-      "op": "check.molding@1.0.0",
+      "op": "check.molding@1.1.0",
       "summary": "FAIL draft 975.7 mm2 under 1 deg; undercut 62.73 mm2; wall 5-5.03 mm",
       "verdict": "fail"
     },
-    "example_key": "cebaafddbfb1962729f7c48969f13e556883051dc19781d789db4899fe3ae8aa"
+    "example_key": "a8d67edeb5605fc352f6ea2bd9031f69519f8bf50cf2cddb760f4534b8a32bf1"
   },
   "check.regress": {
     "checks": {},
@@ -1642,15 +1649,19 @@
         "min_hole_to_bend_mm": null,
         "min_hole_to_edge_mm": null,
         "missing_reliefs": 0,
+        "sheet": null,
         "thickness_mm": 2
       },
       "method": "exact_brep",
+      "more": [
+        "data.measurements"
+      ],
       "ok": true,
-      "op": "check.sheet@1.0.0",
+      "op": "check.sheet@1.1.0",
       "summary": "2 mm sheet, bends 1, missing reliefs 0, failed limits 0",
       "verdict": "pass"
     },
-    "example_key": "2e0215ed4bd60e4c34d2e8850b67331a1783e609ff1ac4bb53dd3224322dc61f"
+    "example_key": "69a95f45014708eb4cac2fddb7cedf9c737d7444301c2c2da991ba573e930e16"
   },
   "check.sla": {
     "checks": {

@@ -3452,6 +3452,19 @@ shop-specific limits. Straight reach uses projected outer vertices. Holes use in
 face and the diameter check applies to round openings. Relief checks probe whether material continues
 past a fold end. They do not measure notch shape or verify tooling access.
 
+The summary and `checks` give the worst margin for each rule. Ask for
+`detail="full"` or use `cad_show` with `path="data.measurements"` to see every measured
+bend, flange, diameter and clearance. The table contains the metric, measured value,
+limit, signed margin, face reference and location. A negative margin indicates a
+failed minimum. Inspect all the corresponding findings when planning a revision.
+For example, two small holes near a free edge can give two diameter findings and
+two distance findings. Correcting only the smallest hole can leave the other failures.
+
+The diameter check accepts a full circle made of arcs with the same centre and radius.
+It ignores open arcs and rounded slot ends. A stock mismatch produces a separate
+`SHEET_THICKNESS` finding. The `sheet` field identifies the chosen stock profile or
+is null when using geometric defaults.
+
 **2D cut inspection (beta).** `check.cut2d` is an alias for `check.laser`. Pass a sketch, flat drawing
 or solid. The operation picks the first nonempty layer among CUT, SECTION and VISIBLE. A solid defaults
 to the mid-plane of its thinnest bounding dimension, preferring Z for ties. Specify e.g. `plane=plane:z=1`
@@ -3780,6 +3793,38 @@ These are geometric checks on the part. Allow separately for raw stock, fixturin
 tool length, holder clearance and machine-specific motion restrictions. For a cutting
 bed and stock thickness, see [2D cut inspection](fits-and-cutting.md#cutting-bed-and-stock-limits).
 
+## Choose the reference wall for molding
+
+The effective draft limit is the larger of the requested angle and the process
+profile's minimum. Read `draft_limit_deg` and the selected `molding` profile ID.
+For thick zones and corner radii, choose a reference that matches the question.
+
+| Question | Parameter | Effect |
+| --- | --- | --- |
+| Is a zone unusually thick for this part? | `wall_basis="measured"` | Uses the median wall sample. This is the default. |
+| Does the geometry meet a prescribed nominal wall? | `wall_basis="profile"` | Uses `nominal_wall_mm` from the process profile. A missing nominal gives `E_PROFILE_INVALID`. |
+
+Use the following MCP call to inspect the bundled ABS profile's nominal wall.
+
+```json
+{
+  "op": "check.molding",
+  "params": {
+    "model": "fixture:cube:size_mm=4",
+    "molding": "molding:generic_abs",
+    "wall_basis": "profile"
+  }
+}
+```
+
+In this example the wall samples give a 4 mm median. The profile uses a 2.5 mm
+nominal, a thick-zone threshold of 5 mm and a minimum corner radius of 1.25 mm.
+Read `median_wall_mm`, `nominal_wall_mm`, `thick_limit_mm` and `corner_limit_mm`
+separately. A zero corner-radius ratio disables that rule. A measured run with
+no median reports `wall_basis="minimum"` and warns about the fallback.
+The profile's absolute wall and draft checks still apply. The cube has vertical
+walls, so it can fail draft regardless of the thick-zone result.
+
 ## Reading results
 
 - Ids `fdm.*`, `cnc.*`, `mold.*` ...; codes `FDM_*`, `CNC_*`, `MOLD_*` ...: `size` in the code's unit, `value`
@@ -3803,7 +3848,7 @@ bed and stock thickness, see [2D cut inspection](fits-and-cutting.md#cutting-bed
   per corner of radius rc; min_inner_radius_mm is the largest r leaving nothing (round holes are drilled).
   Pockets: depth / (2 x inscribed radius). Holes (`measure.features`): deep over 10 x d; DIN 338 sizes.
 - Molding: draft from `measure.draft`; undercut = surface neither half releases (a numeric parting splits
-  them); thick zones over max_thick_ratio x the median wall; sharp corners: concave creases over 30 deg, fillets
+  them); thick zones over max_thick_ratio x the chosen wall reference; sharp corners: concave creases over 30 deg, fillets
   under min_corner_r_ratio x that wall.
 
 ## Accuracy
@@ -5636,6 +5681,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `SHEET_RELIEF` | count | a fold ends inside material without an opening |
 | `SHEET_SHORT_FLANGE` | mm | Lengthen the straight portion next to the bend. |
 | `SHEET_SMALL_HOLE` | mm | Enlarge the hole or drill it after forming. |
+| `SHEET_THICKNESS` | mm | difference between actual sheet thickness and selected profile |
 | `SKETCH_BRANCH` | count | three or more outline entities meet at one point (ambiguous profile) |
 | `SKETCH_KERF_GAP` | mm | two contours closer than the kerf: their tool paths overlap; size = the gap between the contours |
 | `SKETCH_KERF_HOLE_LOST` | mm | a hole narrower than the kerf cannot be cut and is left out of the tool path; size = its width |
@@ -10538,7 +10584,7 @@ Source document [ops/check.molding.md](https://raw.githubusercontent.com/Denisla
 
 Can it be injection moulded? Draft, undercuts, walls, thick zones, sharp corners.
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 Accepted model kinds include mesh, brep.
 Read the measurements and findings in the result.
@@ -10552,25 +10598,33 @@ Read the measurements and findings in the result.
 | `parting` | `auto \| float` | `"auto"` | "auto" or the parting height (mm) along pull. |
 | `min_draft_deg` | `float deg >=0 <=90` | `1.0` | draft every face needs (or the profile's, if larger). |
 | `molding` | `ProfileRef` | `"molding:generic_abs"` | moulding profile. |
+| `wall_basis` | `measured\|profile` | `"measured"` | measured uses the median local wall. Profile uses the profile's nominal_wall_mm. |
 
 ## Results
 
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
+| `molding` | ref | scalar | effective molding process profile |
+| `wall_basis` | enum | scalar | source of the nominal wall used for thick zones and corner radii |
+| `nominal_wall_mm` | mm | scalar | wall reference used by the thickness and corner rules |
+| `median_wall_mm` | mm | scalar | median measured wall sample, null if unavailable |
+| `draft_limit_deg` | deg | scalar | effective minimum including the selected profile floor |
+| `corner_limit_mm` | mm | scalar | minimum internal fillet radius used |
+| `thick_limit_mm` | mm | scalar | sample thickness above which a zone is reported |
 | `area_below_draft_mm2` | mm2 | scalar | area drafted less than the draft limit (measure.draft) |
 | `undercut_area_mm2` | mm2 | scalar | surface neither mould half releases |
 | `wall_min_mm` | mm | scalar | thinnest wall (exact rays across the walls) |
 | `wall_max_mm` | mm | scalar | thickest wall (inscribed spheres) |
 | `wall_ratio` | ratio | scalar | wall_max_mm / wall_min_mm |
 | `sharp_internal_corners` | count | scalar | concave creases and fillets under min_corner_r_ratio x wall |
-| `thick_zones` | count | scalar | places thicker than max_thick_ratio x the nominal (median) wall |
+| `thick_zones` | count | scalar | places thicker than max_thick_ratio x the selected wall reference |
 
 ## Interpretation
 
 Draft from measure.draft; undercut = surface neither half releases. Beta: no flow or cooling; fillets
 are found on labelled meshes and B-reps only.
 
-[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `MOLD_DRAFT`, `MOLD_UNDERCUT`, `MOLD_THIN_WALL`, `MOLD_THICK_ZONE`, `MOLD_SHARP_CORNER`.
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PROFILE_INVALID`, `MOLD_DRAFT`, `MOLD_UNDERCUT`, `MOLD_THIN_WALL`, `MOLD_THICK_ZONE`, `MOLD_SHARP_CORNER`.
 
 ## Example 1
 
@@ -10659,9 +10713,16 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "data": {
     "area_below_draft_mm2": 975.729,
+    "corner_limit_mm": 2.5,
+    "draft_limit_deg": 1,
+    "median_wall_mm": 5,
+    "molding": "molding:generic_abs",
+    "nominal_wall_mm": 5,
     "sharp_internal_corners": 0,
+    "thick_limit_mm": 10,
     "thick_zones": 0,
     "undercut_area_mm2": 62.731,
+    "wall_basis": "measured",
     "wall_max_mm": 5.03,
     "wall_min_mm": 5,
     "wall_ratio": 1.005
@@ -10758,7 +10819,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "voxel",
   "ok": true,
-  "op": "check.molding@1.0.0",
+  "op": "check.molding@1.1.0",
   "summary": "FAIL draft 975.7 mm2 under 1 deg; undercut 62.73 mm2; wall 5-5.03 mm",
   "verdict": "fail"
 }
@@ -10794,6 +10855,7 @@ Pass this object to the MCP tool `cad_call`. For `cadforai check.molding --json 
 - [`tests/ops/check/test_molding.py::test_undrafted_box_area_below_draft`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_molding.py)
 - [`tests/ops/check/test_molding.py::test_one_degree_draft_against_two_rules`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_molding.py)
 - [`tests/ops/check/test_molding.py::test_thin_wall_fails`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_molding.py)
+- [`tests/ops/check/test_molding.py::test_nominal_wall_choice_controls_thick_zones`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_molding.py)
 
 [Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.molding --format json`
 
@@ -11097,7 +11159,7 @@ Source document [ops/check.sheet.md](https://raw.githubusercontent.com/DenislavL
 
 Check sheet bends, straight legs, hole spacing and unrelieved fold ends.
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 Requires `brep`.
 
@@ -11123,8 +11185,10 @@ Read the measurements and findings in the result.
 | `min_hole_to_edge_mm` | mm | scalar | opening to outer free edge |
 | `min_hole_d_mm` | mm | scalar | smallest circular hole |
 | `missing_reliefs` | count | scalar | fold ends in material without relief |
+| `sheet` | ref | scalar | shop profile used, null for geometric defaults |
+| `measurements` | table | table | per-feature measurements, limits, signed margins and locations |
 
-[Diagnostics](../errors.md) include `E_KERNEL_MISMATCH`, `E_PROFILE_INVALID`, `E_GEOM_OP_FAILED`, `SHEET_BEND_RADIUS`, `SHEET_SHORT_FLANGE`, `SHEET_HOLE_BEND`, `SHEET_HOLE_EDGE`, `SHEET_SMALL_HOLE`, `SHEET_RELIEF`.
+[Diagnostics](../errors.md) include `E_KERNEL_MISMATCH`, `E_PROFILE_INVALID`, `E_GEOM_OP_FAILED`, `SHEET_BEND_RADIUS`, `SHEET_SHORT_FLANGE`, `SHEET_HOLE_BEND`, `SHEET_HOLE_EDGE`, `SHEET_SMALL_HOLE`, `SHEET_RELIEF`, `SHEET_THICKNESS`.
 
 ## Example 1
 
@@ -11186,11 +11250,15 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "min_hole_to_bend_mm": null,
     "min_hole_to_edge_mm": null,
     "missing_reliefs": 0,
+    "sheet": null,
     "thickness_mm": 2
   },
   "method": "exact_brep",
+  "more": [
+    "data.measurements"
+  ],
   "ok": true,
-  "op": "check.sheet@1.0.0",
+  "op": "check.sheet@1.1.0",
   "summary": "2 mm sheet, bends 1, missing reliefs 0, failed limits 0",
   "verdict": "pass"
 }
@@ -11205,6 +11273,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 - [`tests/ops/check/test_sheet.py::test_bracket`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sheet.py)
 - [`tests/ops/check/test_sheet.py::test_hole_to_bend`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sheet.py)
+- [`tests/ops/check/test_sheet.py::test_all_violating_openings_are_located`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sheet.py)
+- [`tests/ops/check/test_sheet.py::test_split_circle_and_slot_are_distinguished`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sheet.py)
 
 [Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.sheet --format json`
 

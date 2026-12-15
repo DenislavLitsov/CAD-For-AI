@@ -28,24 +28,31 @@ DraftDeg = Annotated[float, Unit("deg"), Range(ge=0, le=90)]
 _T = "tests/ops/check/test_molding.py::"
 DRAFT_GUARD_DEG = 1e-6  # faces drafted exactly min_draft_deg pass (float noise of exact normals)
 _RETURNS = {
+    "molding": Metric("ref", "effective molding process profile"),
+    "wall_basis": Metric("enum", "source of the nominal wall used for thick zones and corner radii"),
+    "nominal_wall_mm": Metric("mm", "wall reference used by the thickness and corner rules"),
+    "median_wall_mm": Metric("mm", "median measured wall sample, null if unavailable"),
+    "draft_limit_deg": Metric("deg", "effective minimum including the selected profile floor"),
+    "corner_limit_mm": Metric("mm", "minimum internal fillet radius used"),
+    "thick_limit_mm": Metric("mm", "sample thickness above which a zone is reported"),
     "area_below_draft_mm2": Metric("mm2", "area drafted less than the draft limit (measure.draft)", priority=0),
     "undercut_area_mm2": Metric("mm2", "surface neither mould half releases", priority=0),
     "wall_min_mm": Metric("mm", "thinnest wall (exact rays across the walls)", priority=0),
     "wall_max_mm": Metric("mm", "thickest wall (inscribed spheres)"),
     "wall_ratio": Metric("ratio", "wall_max_mm / wall_min_mm", priority=0),
     "sharp_internal_corners": Metric("count", "concave creases and fillets under min_corner_r_ratio x wall"),
-    "thick_zones": Metric("count", "places thicker than max_thick_ratio x the nominal (median) wall"),
+    "thick_zones": Metric("count", "places thicker than max_thick_ratio x the selected wall reference"),
 }
 
 
 @op(
     "check.molding",
-    version="1.0.0",
+    version="1.1.0",
     returns=_RETURNS,
     accepts=("mesh", "brep"),
     cost="slow",
     stability="beta",
-    errors=("E_PARAM_RANGE", "E_PARAM_TYPE"),
+    errors=("E_PARAM_RANGE", "E_PARAM_TYPE", "E_PROFILE_INVALID"),
     findings=("MOLD_DRAFT", "MOLD_UNDERCUT", "MOLD_THIN_WALL", "MOLD_THICK_ZONE", "MOLD_SHARP_CORNER"),
     keywords=(
         "injection moulding",
@@ -64,6 +71,7 @@ _RETURNS = {
         _T + "test_undrafted_box_area_below_draft",
         _T + "test_one_degree_draft_against_two_rules",
         _T + "test_thin_wall_fails",
+        _T + "test_nominal_wall_choice_controls_thick_zones",
     ),
     examples=[
         Example({"model": "fixture:side_hole_wall"}, expect={"undercut_area_mm2": (62.731, 1e-3)}),
@@ -77,6 +85,7 @@ def molding(
     parting: Literal["auto"] | float = "auto",
     min_draft_deg: DraftDeg = 1.0,
     molding: ProfileRef = "molding:generic_abs",
+    wall_basis: Literal["measured", "profile"] = "measured",
 ) -> Result:
     """Can it be injection moulded? Draft, undercuts, walls, thick zones, sharp corners.
 
@@ -86,6 +95,7 @@ def molding(
         parting: "auto" or the parting height (mm) along pull.
         min_draft_deg: draft every face needs (or the profile's, if larger).
         molding: moulding profile.
+        wall_basis: measured uses the median local wall. Profile uses the profile's nominal_wall_mm.
 
     Notes:
         Draft from measure.draft; undercut = surface neither half releases. Beta: no flow or cooling; fillets
@@ -110,12 +120,36 @@ def molding(
         ) from exc
     split = None if parting == "auto" else float(parting)
     data_p = prof.data
-    m = max(float(min_draft_deg), float(data_p.get("min_draft_deg", 0.0) or 0.0))
-    min_wall = float(data_p.get("min_wall_mm", 1.0) or 1.0)
+    m_profile = float(data_p.get("min_draft_deg", 0.0))
+    m = max(float(min_draft_deg), m_profile)
+    min_wall = float(data_p.get("min_wall_mm", 1.0))
     max_wall = data_p.get("max_wall_mm")
     max_ratio = data_p.get("max_wall_ratio")
-    thick_ratio = float(data_p.get("max_thick_ratio", 2.0) or 2.0)
-    corner_ratio = float(data_p.get("min_corner_r_ratio", 0.5) or 0.5)
+    thick_ratio = float(data_p.get("max_thick_ratio", 2.0))
+    corner_ratio = float(data_p.get("min_corner_r_ratio", 0.5))
+    specified = data_p.get("nominal_wall_mm")
+    if (
+        not 0 <= m_profile <= 90
+        or min_wall <= 0
+        or (max_wall is not None and max_wall < min_wall)
+        or (max_ratio is not None and max_ratio < 1)
+        or thick_ratio <= 0
+        or corner_ratio < 0
+        or (specified is not None and specified <= 0)
+    ):
+        raise CadError(
+            "E_PROFILE_INVALID",
+            "The molding profile has inconsistent dimensions or ratios.",
+            "Check wall dimensions, thickness ratios, draft angle and corner ratio.",
+            param="molding",
+        )
+    if wall_basis == "profile" and specified is None:
+        raise CadError(
+            "E_PROFILE_INVALID",
+            "The selected molding profile has no nominal_wall_mm.",
+            "Supply a positive nominal_wall_mm or select wall_basis=measured.",
+            param="molding",
+        )
 
     draft = ctx.call("measure.draft", model=model, pull=pull, min_draft_deg=max(m - DRAFT_GUARD_DEG, 0.0))
     ctx.progress(0.2, "draft")
@@ -126,15 +160,26 @@ def molding(
         ctx.warn("W_LOW_RESOLUTION", f"check.molding wall voxels coarsened to {voxel:.3g} mm for a large model")
     wall = walls_lib.walls(walls_lib.grid_for(mesh, voxel), mesh)
     spread = wall.samples if wall.samples is not None else wall.thin
-    nominal = float(np.median(spread[:, 3])) if spread is not None and len(spread) else min_wall
+    median = float(np.median(spread[:, 3])) if spread is not None and len(spread) else None
+    nominal = specified if wall_basis == "profile" else median
+    if nominal is None:
+        nominal = min_wall
+        ctx.warn("W_ESTIMATE", "No median wall sample is available. The corner rule uses min_wall_mm.")
     ctx.progress(0.8, "corners")
-    corners = lib.sharp_corners(mesh, corner_ratio * nominal)
+    corners = lib.sharp_corners(mesh, corner_ratio * nominal) if corner_ratio > 0 else []
     thick = cluster_spots(lib.thick_spots(wall.samples, thick_ratio * nominal))
     ratio = None
     if wall.min_mm is not None and wall.max_mm is not None and wall.min_mm > 0:
         ratio = wall.max_mm / wall.min_mm
     below = float(draft.data.get("area_below_mm2") or 0.0)
     data: dict[str, Any] = {
+        "molding": molding,
+        "nominal_wall_mm": nominal,
+        "wall_basis": "minimum" if wall_basis == "measured" and median is None else wall_basis,
+        "median_wall_mm": median,
+        "draft_limit_deg": m,
+        "corner_limit_mm": corner_ratio * nominal,
+        "thick_limit_mm": thick_ratio * nominal,
         "area_below_draft_mm2": below,
         "undercut_area_mm2": cut.area_mm2,
         "wall_min_mm": wall.min_mm,

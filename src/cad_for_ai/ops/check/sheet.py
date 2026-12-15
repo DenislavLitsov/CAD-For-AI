@@ -22,9 +22,12 @@ for _code, _hint in _RULES.values():
 register_finding("SHEET_RELIEF", unit="count", doc="a fold ends inside material without an opening")
 
 
+register_finding("SHEET_THICKNESS", unit="mm", doc="difference between actual sheet thickness and selected profile")
+
+
 @op(
     "check.sheet",
-    version="1.0.0",
+    version="1.1.0",
     returns={
         "thickness_mm": Metric("mm", "sheet thickness", priority=0),
         "bends": Metric("count", "cylindrical bend faces", priority=0),
@@ -34,14 +37,21 @@ register_finding("SHEET_RELIEF", unit="count", doc="a fold ends inside material 
         "min_hole_to_edge_mm": Metric("mm", "opening to outer free edge"),
         "min_hole_d_mm": Metric("mm", "smallest circular hole"),
         "missing_reliefs": Metric("count", "fold ends in material without relief"),
+        "sheet": Metric("ref", "shop profile used, null for geometric defaults"),
+        "measurements": Metric("table", "per-feature measurements, limits, signed margins and locations", "table", 2),
     },
     accepts=("brep",),
     requires=("brep",),
     stability="beta",
     errors=("E_KERNEL_MISMATCH", "E_PROFILE_INVALID", "E_GEOM_OP_FAILED"),
-    findings=tuple(code for code, hint in _RULES.values()) + ("SHEET_RELIEF",),
+    findings=tuple(code for code, hint in _RULES.values()) + ("SHEET_RELIEF", "SHEET_THICKNESS"),
     keywords=("bend radius", "flange", "hole distance", "sheet metal", "bend relief", "fabrication"),
-    validated_by=("tests/ops/check/test_sheet.py::test_bracket", "tests/ops/check/test_sheet.py::test_hole_to_bend"),
+    validated_by=(
+        "tests/ops/check/test_sheet.py::test_bracket",
+        "tests/ops/check/test_sheet.py::test_hole_to_bend",
+        "tests/ops/check/test_sheet.py::test_all_violating_openings_are_located",
+        "tests/ops/check/test_sheet.py::test_split_circle_and_slot_are_distinguished",
+    ),
     examples=[Example({"model": "fixture:part_sheet_l"}, expect={"bends": (1, 0), "min_bend_radius_mm": (2, 1e-6)})],
 )
 def sheet(ctx: Ctx, model: BrepIn, sheet: ProfileRef | None = None) -> Result:
@@ -65,11 +75,17 @@ def sheet(ctx: Ctx, model: BrepIn, sheet: ProfileRef | None = None) -> Result:
     limits = {}
     if sheet:
         profile = ctx.profile(sheet)
-        if profile.kind != "sheet" or any(float(profile.get(k, 0)) < 0 for k in (*_RULES, "bend_radius_mm")):
+        if (
+            profile.kind != "sheet"
+            or profile["thickness_mm"] <= 0
+            or any(
+                float(profile.get(k, 0)) < 0 for k in (*_RULES, "bend_radius_mm", "relief_width_mm", "relief_depth_mm")
+            )
+        ):
             raise CadError(
                 "E_PROFILE_INVALID",
                 "invalid sheet limits",
-                "use a sheet profile with nonnegative dimensions",
+                "use positive thickness and nonnegative rule dimensions",
                 param="sheet",
             )
         limits = dict(profile.data)
@@ -85,18 +101,33 @@ def sheet(ctx: Ctx, model: BrepIn, sheet: ProfileRef | None = None) -> Result:
             "use a developable sheet with planar walls and cylindrical bends",
             param="model",
         ) from exc
-    data = {"thickness_mm": t, "bends": bends, "missing_reliefs": len(missing)}
+    data = {"thickness_mm": t, "bends": bends, "missing_reliefs": len(missing), "sheet": sheet}
+    rows = []
+    data["measurements"] = {"cols": ["metric", "value_mm", "limit_mm", "margin_mm", "ref", "at_mm"], "rows": rows}
     checks = [Check("sheet.missing_reliefs", len(missing), 0, "<=")]
     findings = [
         Finding("SHEET_RELIEF", "fail", at=at, ref=ref, size=1, hint="Add relief where the bend ends inside the blank.")
         for at, ref in missing
     ]
     if sheet:
+        actual, target = round(t, 8), round(limits["thickness_mm"], 8)
+        if actual != target:
+            findings.append(
+                Finding(
+                    "SHEET_THICKNESS",
+                    "fail",
+                    value=actual,
+                    limit=target,
+                    unit="mm",
+                    size=abs(actual - target),
+                    hint="Check stock thickness against the material selected for the part.",
+                )
+            )
         checks.append(
             Check(
                 "sheet.thickness_mm",
-                round(t, 8),
-                round(limits["thickness_mm"], 8),
+                actual,
+                target,
                 "==",
                 unit="mm",
                 tol=0,
@@ -113,13 +144,17 @@ def sheet(ctx: Ctx, model: BrepIn, sheet: ProfileRef | None = None) -> Result:
         checks.append(
             Check("sheet." + name, value, limit, ">=", unit="mm", tol=0, ref=worst.ref, at=worst.at, why=hint)
         )
-        if value < limit:
+        for item in sorted(subset, key=lambda obs: (obs.value - obs.limit, obs.at)):
+            value, limit = round(item.value, 7), round(item.limit, 7)
+            rows.append([name, item.value, item.limit, round(value - limit, 7), item.ref, list(item.at)])
+            if value >= limit:
+                continue
             findings.append(
                 Finding(
                     code,
                     "fail",
-                    at=worst.at,
-                    ref=worst.ref,
+                    at=item.at,
+                    ref=item.ref,
                     size=limit - value,
                     value=value,
                     limit=limit,

@@ -107,6 +107,38 @@ These are geometric checks on the part. Allow separately for raw stock, fixturin
 tool length, holder clearance and machine-specific motion restrictions. For a cutting
 bed and stock thickness, see [2D cut inspection](fits-and-cutting.md#cutting-bed-and-stock-limits).
 
+## Choose the reference wall for molding
+
+The effective draft limit is the larger of the requested angle and the process
+profile's minimum. Read `draft_limit_deg` and the selected `molding` profile ID.
+For thick zones and corner radii, choose a reference that matches the question.
+
+| Question | Parameter | Effect |
+| --- | --- | --- |
+| Is a zone unusually thick for this part? | `wall_basis="measured"` | Uses the median wall sample. This is the default. |
+| Does the geometry meet a prescribed nominal wall? | `wall_basis="profile"` | Uses `nominal_wall_mm` from the process profile. A missing nominal gives `E_PROFILE_INVALID`. |
+
+Use the following MCP call to inspect the bundled ABS profile's nominal wall.
+
+```json
+{
+  "op": "check.molding",
+  "params": {
+    "model": "fixture:cube:size_mm=4",
+    "molding": "molding:generic_abs",
+    "wall_basis": "profile"
+  }
+}
+```
+
+In this example the wall samples give a 4 mm median. The profile uses a 2.5 mm
+nominal, a thick-zone threshold of 5 mm and a minimum corner radius of 1.25 mm.
+Read `median_wall_mm`, `nominal_wall_mm`, `thick_limit_mm` and `corner_limit_mm`
+separately. A zero corner-radius ratio disables that rule. A measured run with
+no median reports `wall_basis="minimum"` and warns about the fallback.
+The profile's absolute wall and draft checks still apply. The cube has vertical
+walls, so it can fail draft regardless of the thick-zone result.
+
 ## Reading results
 
 - Ids `fdm.*`, `cnc.*`, `mold.*` ...; codes `FDM_*`, `CNC_*`, `MOLD_*` ...: `size` in the code's unit, `value`
@@ -130,7 +162,7 @@ bed and stock thickness, see [2D cut inspection](fits-and-cutting.md#cutting-bed
   per corner of radius rc; min_inner_radius_mm is the largest r leaving nothing (round holes are drilled).
   Pockets: depth / (2 x inscribed radius). Holes (`measure.features`): deep over 10 x d; DIN 338 sizes.
 - Molding: draft from `measure.draft`; undercut = surface neither half releases (a numeric parting splits
-  them); thick zones over max_thick_ratio x the median wall; sharp corners: concave creases over 30 deg, fillets
+  them); thick zones over max_thick_ratio x the chosen wall reference; sharp corners: concave creases over 30 deg, fillets
   under min_corner_r_ratio x that wall.
 
 ## Accuracy

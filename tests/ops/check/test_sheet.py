@@ -3,7 +3,7 @@
 import pytest
 
 from cad_for_ai.core.errors import CadError
-from cad_for_ai.testing import call
+from cad_for_ai.testing import call, profile
 
 pytestmark = pytest.mark.brep
 
@@ -82,3 +82,63 @@ def test_hole_to_free_edge() -> None:
     assert result.data["min_hole_to_edge_mm"] == pytest.approx(0.6)
     assert result.data["min_hole_to_bend_mm"] is None
     assert {f.code for f in result.findings} == {"SHEET_HOLE_EDGE", "SHEET_SMALL_HOLE"}
+
+
+def test_split_circle_and_slot_are_distinguished():
+    from build123d import Edge, Wire
+
+    from cad_for_ai.lib.rules2d.sheet_rules import round_hole
+
+    arcs = [Edge.make_circle(3, start_angle=i, end_angle=i + 90) for i in range(0, 360, 90)]
+    quartered = Wire(arcs)
+    assert len(quartered.edges()) == 4
+    diameter, point = round_hole(quartered)
+    assert diameter == pytest.approx(6) and sum(x * x for x in point) == pytest.approx(9)
+    assert round_hole(Wire(arcs[:2])) is None
+    assert round_hole(Wire.make_rect(4, 8)) is None
+
+
+def test_all_violating_openings_are_located():
+    from cad_for_ai.kernel.sketch import SketchModel
+    from cad_for_ai.lib.part.features import rect_sketch
+
+    sketch = SketchModel(
+        entities=[
+            *rect_sketch(40, 20).entities,
+            {"id": "e4", "type": "circle", "c": [-10, 9], "r": 0.4},
+            {"id": "e5", "type": "circle", "c": [10, 9], "r": 0.3},
+            {"id": "e6", "type": "circle", "c": [0, 0], "r": 1.5},
+        ]
+    )
+    model = call("sheet.base", profile=sketch, thickness_mm=1).models["out"]
+    result = call("check.sheet", model=model)
+    assert result.verdict == "fail"
+    small = [item for item in result.findings if item.code == "SHEET_SMALL_HOLE"]
+    close = [item for item in result.findings if item.code == "SHEET_HOLE_EDGE"]
+    assert len(small) == len(close) == 2
+    assert sorted(f.value for f in small) == pytest.approx([0.6, 0.8])
+    assert sorted(f.value for f in close) == pytest.approx([0.6, 0.7])
+    assert {round(f.at[0]) for f in close} == {-10, 10}
+    measured = result.data["measurements"]
+    diameters = [r for r in measured["rows"] if r[0] == "min_hole_d_mm"]
+    assert sorted(r[3] for r in diameters) == pytest.approx([-0.4, -0.2, 2])
+    assert result.data["min_hole_d_mm"] == pytest.approx(0.6)
+
+
+@pytest.mark.parametrize("required", [15.999, 16.0, 16.001])
+def test_sheet_profile_at_flange_limit(required):
+    with profile("sheet", "flange_limit", {"inherits": "steel_2mm", "min_flange_mm": required}) as sheet:
+        result = call("check.sheet", model="fixture:part_sheet_l", sheet=sheet)
+    assert result.data["sheet"] == sheet
+    assert result.data["min_flange_mm"] == pytest.approx(16)
+    assert result.verdict == ("pass" if required <= 16 else "fail")
+    assert bool([f for f in result.findings if f.code == "SHEET_SHORT_FLANGE"]) == (required > 16)
+
+
+def test_sheet_thickness_mismatch_has_its_own_finding():
+    result = call("check.sheet", model="fixture:part_sheet_l", sheet="sheet:steel_1mm")
+    finding = next(f for f in result.findings if f.code == "SHEET_THICKNESS")
+    assert (finding.value, finding.limit, finding.size) == (2, 1, 1)
+    with pytest.raises(CadError) as fault, profile("sheet", "zero", {"thickness_mm": 0}) as selected:
+        call("check.sheet", model="fixture:part_sheet_l", sheet=selected)
+    assert fault.value.code == "E_PROFILE_INVALID"

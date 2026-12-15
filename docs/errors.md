@@ -180,6 +180,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `SHEET_RELIEF` | count | a fold ends inside material without an opening |
 | `SHEET_SHORT_FLANGE` | mm | Lengthen the straight portion next to the bend. |
 | `SHEET_SMALL_HOLE` | mm | Enlarge the hole or drill it after forming. |
+| `SHEET_THICKNESS` | mm | difference between actual sheet thickness and selected profile |
 | `SKETCH_BRANCH` | count | three or more outline entities meet at one point (ambiguous profile) |
 | `SKETCH_KERF_GAP` | mm | two contours closer than the kerf: their tool paths overlap; size = the gap between the contours |
 | `SKETCH_KERF_HOLE_LOST` | mm | a hole narrower than the kerf cannot be cut and is left out of the tool path; size = its width |

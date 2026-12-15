@@ -260,6 +260,61 @@ def test_profile_draft_is_a_floor() -> None:
     assert _check(res, "mold.area_below_draft_mm2").status == "fail"
 
 
+@pytest.mark.parametrize("specified", [1.5, 2.0, 2.5])
+def test_nominal_wall_choice_controls_thick_zones(specified):
+    from cad_for_ai.testing import profile
+
+    rules = {"inherits": "generic_abs", "min_draft_deg": 0, "nominal_wall_mm": specified, "max_wall_mm": 8.0}
+    with profile("molding", "wall_reference", rules) as selected:
+        params = {"model": "fixture:cube:size_mm=4", "molding": selected, "min_draft_deg": 0}
+        measured = call("check.molding", **params)
+        planned = call("check.molding", **params, wall_basis="profile")
+    assert measured.data["wall_basis"] == "measured"
+    assert measured.data["median_wall_mm"] == pytest.approx(4)
+    assert measured.data["thick_limit_mm"] == pytest.approx(8)
+    assert measured.data["thick_zones"] == 0 and measured.verdict == "pass"
+    assert planned.data["wall_basis"] == "profile"
+    assert planned.data["nominal_wall_mm"] == pytest.approx(specified)
+    assert planned.data["thick_limit_mm"] == pytest.approx(specified * 2)
+    assert planned.data["corner_limit_mm"] == pytest.approx(specified / 2)
+    issues = _codes(planned, "MOLD_THICK_ZONE")
+    assert bool(issues) == (specified < 2)
+    assert planned.verdict == ("warn" if specified < 2 else "pass")
+    if issues:
+        assert issues[0].limit == pytest.approx(3) and issues[0].value == pytest.approx(4)
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"max_wall_mm": 1.0},
+        {"min_wall_mm": 0},
+        {"min_draft_deg": 95},
+        {"max_wall_ratio": 0.9},
+        {"nominal_wall_mm": -1},
+        {"max_thick_ratio": 0},
+        {"min_corner_r_ratio": -0.1},
+    ],
+)
+def test_invalid_molding_rules_are_rejected(overrides):
+    from cad_for_ai.testing import profile
+
+    with (
+        pytest.raises(CadError) as fault,
+        profile("molding", "invalid", {"inherits": "generic_abs", **overrides}) as selected,
+    ):
+        call("check.molding", model="fixture:cube", molding=selected)
+    assert fault.value.code == "E_PROFILE_INVALID"
+
+
+def test_profile_basis_rejects_an_unspecified_nominal_wall():
+    from cad_for_ai.testing import profile
+
+    with pytest.raises(CadError) as fault, profile("molding", "unset", {"min_wall_mm": 1}) as selected:
+        call("check.molding", model="fixture:cube", molding=selected, wall_basis="profile")
+    assert fault.value.code == "E_PROFILE_INVALID" and fault.value.param == "molding"
+
+
 def _rib(t_mm: float) -> MeshModel:
     """A 100 x 60 x 3 plate with a rib t_mm thick, 80 long and 10 high standing on its middle."""
     body = m3d.Manifold.cube((100.0, 60.0, 3.0)) + m3d.Manifold.cube((80.0, t_mm, 10.0)).translate(

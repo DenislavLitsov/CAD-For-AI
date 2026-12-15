@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `check.sheet` and `check.molding` results changed. Sheet reports locate all failing
+  measurements, including round holes made of several arcs. Molding checks expose their
+  effective limits and support the nominal wall from a selected process profile.
+
 - `check.cnc` and `check.laser` results changed to show travel or bed fit, including
   setup-specific turns. Unknown stock thickness leaves a specified thickness limit unchecked.
 
