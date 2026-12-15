@@ -18,6 +18,11 @@ project directory. With MCP, inspect `cad_session` first and keep file paths wit
   face such as `cube.top` over a triangle index. Use a B-rep for analytic curves and STEP exchange.
 - Manufacturing review → select the check for the actual process, specify the profile or tool dimensions,
   read the findings and recheck after any change. An incomplete report leaves questions open.
+- Export and slice → call `io.write` for STL or 3MF, reopen with `io.read` and verify units and volume.
+  Use `slice.detect` and `slice.config` to check local OrcaSlicer or PrusaSlicer settings, then `slice.run`.
+  Read `files.gcode` with `gcode.read`, measure travel and retractions with `gcode.stats` and check
+  `models.toolpath` against the source using `gcode.fill`. Report layer coverage and warnings. The
+  complete MCP example is available through `cadforai docs agent-guide`.
 - Assembly → `asm.create`, `asm.mate` for one placement, `asm.pose` for a position, `asm.interference` for
   clearances or `asm.sweep` for travel. Replay `data.at_pose` with the same pair selection.
 - Many parameter combinations → use `design.sweep` or `design.search`. Repeated workflows can use `design.run`.

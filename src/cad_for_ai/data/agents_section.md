@@ -22,6 +22,12 @@ Read `ok`, then `verdict`, `warn` and `accuracy`. An incomplete report can exit 
 For the sample cube the card can lack slicing and design intents. Check `error.fix` before retrying.
 Use `cadforai show` with the returned result ID for unrounded values. Read `cadforai docs` for topics.
 
+For 3D printing, use `io.write` to export STL or 3MF and `io.read` to verify the result. Check
+local tools with `slice.detect`, inspect settings with `slice.config` and use `slice.run` with
+OrcaSlicer or PrusaSlicer. Read the resulting `files.gcode` with `gcode.read` and check travel,
+retractions and layer coverage with `gcode.stats` and `gcode.fill`. The MCP calls and expected
+results are in `cadforai docs agent-guide`.
+
 For a selected feature or review pin, use `viewer.selection` or `viewer.notes`. Confirm the
 workspace, revision, pose, age and verification status before acting. Recheck the geometry before
 replying. Use `cadforai docs viewer` and `cadforai docs connect` for setup and client behavior.

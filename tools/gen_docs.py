@@ -310,6 +310,8 @@ def build(reg: Registry) -> dict[str, str]:
         {"implemented": [catalog[n] for n in implemented], "reserved": [catalog[n] for n in reserved]}
     )
     pages["docs/reference/topics.json"] = encode(topic_map([*public, *(f"ops/{n}.md" for n in entries)]))
+    # Keep the optional skill installed by cadforai init in sync with the public source.
+    pages["src/cad_for_ai/data/skill/SKILL.md"] = read_public(ROOT, "skills/cad-for-ai/SKILL.md")
     for key in schemas.schema_names():
         pages[f"schemas/{key}.json"] = encode(schemas.get_schema(key))
     return {
