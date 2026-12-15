@@ -30,11 +30,11 @@ def _wheels(platforms: list[str], minors: list[int], version: str = "8.0.1") -> 
 
 
 THREE = ["win_amd64", "manylinux_2_31_x86_64", "macosx_11_0_arm64"]
+CURRENT = [*THREE, "manylinux_2_28_aarch64", "macosx_11_0_x86_64"]
 
 
-def test_the_day0_wheel_set_gives_the_pyproject_marker(tool: ModuleType) -> None:
-    """Three platforms with cp311-cp314 give one range 3.11 <= v < 3.15 and the three alternatives, in the
-    Windows, Linux, macOS order pyproject.toml uses (so --check passes)."""
+def test_original_three_platforms_share_one_version_range(tool: ModuleType) -> None:
+    """Keep the original three-platform case as an offline generator check."""
     files = [*_wheels(THREE, [10, 11, 12, 13, 14]), "cadquery_ocp_novtk-8.0.1.tar.gz"]
     line = tool.requirement(files)
     assert line == (
@@ -43,8 +43,17 @@ def test_the_day0_wheel_set_gives_the_pyproject_marker(tool: ModuleType) -> None
         "(sys_platform == 'linux' and platform_machine == 'x86_64') or "
         "(sys_platform == 'darwin' and platform_machine == 'arm64'))"
     )
+
+
+def test_current_wheel_set_selects_all_and_only_supported_platforms(tool: ModuleType) -> None:
+    files = _wheels(CURRENT, [11, 12, 13, 14], version="8.0.1.1.0")
     text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert tool._norm(tool.pyproject_marker(text)) == tool._norm(line.split(";", 1)[1])
+    marker = tool.pyproject_marker(text)
+    assert tool._norm(marker) == tool._norm(tool.marker(files))
+    for platform, machine in tool.PLATFORMS:
+        for minor in (10, 11, 12, 13, 14, 15):
+            env = {"python_version": f"3.{minor}", "sys_platform": platform, "platform_machine": machine}
+            assert tool.evaluate(marker, env) == (11 <= minor <= 14 and machine != "ARM64")
 
 
 def test_uneven_platforms_group_by_python_versions(tool: ModuleType) -> None:
@@ -73,7 +82,9 @@ def test_check_and_expect_brep_from_the_command_line(
 ) -> None:
     files = tmp_path / "wheels.json"
     files.write_text(
-        json.dumps({"releases": {"8.0.0": [], "8.0.1": [{"filename": f} for f in _wheels(THREE, [11, 12, 13, 14])]}})
+        json.dumps(
+            {"releases": {"8.0.0": [], "8.0.1.1.0": [{"filename": f} for f in _wheels(CURRENT, [11, 12, 13, 14])]}}
+        )
     )
     assert tool.main(["--files", str(files), "--check"]) == 0
     other = tmp_path / "other.json"

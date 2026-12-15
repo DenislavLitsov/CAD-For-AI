@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The default B-rep dependency selection includes Linux ARM64 and Intel macOS on Python
+  3.11 through 3.14, matching the available OCP wheels.
+
 - Fixed startup on Python 3.11 by creating fresh read-only mappings for configuration,
   operation examples, slicer jobs and model metadata. Added an isolated installed-wheel
   check for the packaged viewer, documentation, geometry, file formats and MCP.

@@ -15,6 +15,12 @@ Activate the environment with `.\.venv\Scripts\Activate.ps1` in PowerShell or
 `source .venv/bin/activate` in Bash. Alternatively, prefix commands with `uv run --no-sync` from the
 checkout. If your system lacks a compatible B-rep kernel, the mesh example still works.
 
+The base package selects the B-rep dependency on Python 3.11 through 3.14 for Windows x64,
+Linux x86-64 or ARM64 with compatible manylinux support, and macOS on Intel or Apple Silicon.
+This selection follows the [published OCP wheels](https://pypi.org/project/cadquery-ocp-novtk/#files).
+It describes available packages. Check your installation with the procedure below.
+Python 3.10 uses the mesh workflow by default.
+
 ## Ten commands in an empty project directory
 
 Use an empty folder for this example. The last three commands create and verify a file named `block.stl`.
