@@ -115,3 +115,35 @@ def test_gcode_preserves_manual_positions(ws, slicer):
             assert check.data["layers_compared"] == 7
             assert check.data["min_ratio"] >= 0.95
             assert check.data["low_layers"]["rows"] == []
+
+
+@pytest.mark.slicer
+@pytest.mark.parametrize("slicer", ["orca", "prusa"])
+def test_viewer_slices_same_layout_as_agent(ws, slicer):
+    from cad_for_ai.viewer.project import Project
+
+    if not _installed(slicer):
+        pytest.skip(f"No {slicer} installation")
+    with in_process():
+        pinned = call("print.plate", models=MODELS, placements=POSITIONS, save_as="tray")
+    project = Project(ws.root)
+    try:
+        target = {"model": "tray", "v": 1, "expected": ws.resolve(pinned.models["out"]).hash}
+        opened = project.plate("plate/open", target)
+        assert opened["items"]["right"]["rotate_deg"] == pytest.approx([0, 0, 90])
+        assert opened["hash"] == target["expected"]
+        with project.download("slice", {**target, "slicer": slicer}) as (_, report):
+            assert report["plate_parts"] == 2
+            assert report["layers"] == 50
+        token = report["review"]
+        saved = project.reviews.save(project, token)
+        filepath = saved["folder"] + "/preview.gcode"
+        with in_process():
+            read = call("gcode.read", path=filepath)
+            assert read.data["bounds_min_mm"] == pytest.approx([25, 35, 0], abs=0.1)
+            assert read.data["bounds_max_mm"] == pytest.approx([67, 60, 10], abs=0.1)
+            check = call("gcode.fill", toolpath=read.models["out"], model=pinned.models["out"])
+            assert check.verdict == "pass"
+        assert project.reviews.summary(token)["fill"]["verdict"] == "pass"
+    finally:
+        project.close()

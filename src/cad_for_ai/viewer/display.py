@@ -427,6 +427,10 @@ def export_model(
         return glb.pack(), index
     with guards.collect_warnings() as notes:
         if kind == "asm":
+            from cad_for_ai.kernel.plate import is_plate, plate_bed
+
+            if is_plate(model):
+                index["plate"] = plate_bed(model).json()
             home = model.pose({})
             cache = {}
             for ordinal, name in enumerate(sorted(model.parts)):

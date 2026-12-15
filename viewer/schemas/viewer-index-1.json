@@ -11,6 +11,17 @@
     "kind": {"type": "string"},
     "units": {"const": "mm"},
     "origin_mm": {"$ref": "#/$defs/vec3"},
+    "plate": {
+      "description": "Optional rectangular build plate for a static assembly. The geometry is already in build coordinates.",
+      "type": "object",
+      "required": ["version","bed_mm","gap_mm","edge_mm"],
+      "properties": {
+        "version": {"const": 1},
+        "bed_mm": {"$ref": "#/$defs/vec3"},
+        "gap_mm": {"type":"number","minimum":0},
+        "edge_mm": {"type":"number","minimum":0}
+      }
+    },
     "bbox_mm": {
       "description": "[xmin, ymin, zmin, xmax, ymax, zmax]",
       "type": "array",

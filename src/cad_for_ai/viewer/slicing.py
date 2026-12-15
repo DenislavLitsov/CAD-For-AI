@@ -7,7 +7,7 @@ import os
 import shutil
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from cad_for_ai import call
 from cad_for_ai.core.config import overlay
@@ -20,6 +20,9 @@ from cad_for_ai.lib.slicers.prusa import PrusaAdapter
 from cad_for_ai.viewer.jobs import SLICER_ENV
 from cad_for_ai.viewer.print_profiles import native_settings, slice_profiles, validate_profile
 from cad_for_ai.viewer.worker import MAX_FILE
+
+if TYPE_CHECKING:
+    from cad_for_ai.kernel.asm import AsmModel
 
 __all__ = ["available_slicers", "slice_profiles", "slice_stl", "validate_profile"]
 
@@ -86,12 +89,14 @@ def _positive(value: Any) -> float | int | None:
     return value if type(value) in (float, int) and math.isfinite(value) and value > 0 else None
 
 
-def slice_stl(source: Path, destination: Path, slicer: str, profile: dict | None = None) -> dict[str, Any]:
+def slice_stl(
+    source: Path, destination: Path, slicer: str, profile: dict | None = None, *, plate: AsmModel | None = None
+) -> dict[str, Any]:
     """Create one local G-code preview, with no user presets, printer connection or project writes.
 
     Both paths come from the viewer worker. The client selects a slicer and bounded preview options.
-    The operation centers the mesh in XY, puts the lowest point on the bed and checks the
-    resulting toolpath before this function makes it available for download.
+    A saved print plate uses the original part matrices. A plain mesh is centered in XY.
+    The independent fill check always opens the posed STL that will accompany the preview.
     """
     selected = validate_profile(slicer, profile if profile is not None else {})
     if source.suffix != ".stl" or source.is_symlink() or not source.is_file():
@@ -143,7 +148,7 @@ def slice_stl(source: Path, destination: Path, slicer: str, profile: dict | None
                 "slice.run",
                 workspace=root,
                 cache=False,
-                model=opened.models["out"],
+                model=plate if plate is not None else opened.models["out"],
                 slicer=slicer,
                 printer="printer:" + printer,
                 material="material:" + material,
@@ -190,6 +195,7 @@ def slice_stl(source: Path, destination: Path, slicer: str, profile: dict | None
                 warnings.append("W_VIEW_PREVIEW_UNAVAILABLE")
         return {
             "slicer": slicer,
+            **({"plate_parts": len(plate.parts)} if plate is not None else {}),
             "version": result.data.get("slicer_version"),
             "profile": selected,
             "config_hash": result.data.get("config_hash"),

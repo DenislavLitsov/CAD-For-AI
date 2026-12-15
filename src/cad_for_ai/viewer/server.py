@@ -355,6 +355,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(self.server.exchange(data.get("code")))
             if route == "view":
                 return self._json(project.view(data, connection=self.connection))
+            if route in ("plate/check", "plate/open", "plate/save"):
+                return self._json(project.plate(route, data, connection=self.connection))
             if route == "slice-review/save" and set(data) == {"id"}:
                 return self._json(project.reviews.save(project, data["id"]))
             if route in ("export", "slice"):

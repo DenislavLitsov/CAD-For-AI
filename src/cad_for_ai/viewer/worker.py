@@ -174,6 +174,10 @@ def dispatch(request: dict[str, Any]) -> dict[str, Any]:
     cached = _preview.take(source_key)
     ws = Workspace(request["root"])
     args = request.get("args", {})
+    if job in {"plate/open", "plate/check", "plate/save"}:
+        from cad_for_ai.viewer.plates import edit
+
+        return edit(ws, job, args)
     if job in {"trash", "untrash", "remove-part"}:
         from cad_for_ai.viewer.removal import change
 
@@ -223,13 +227,15 @@ def dispatch(request: dict[str, Any]) -> dict[str, Any]:
             output = Path(request["output"])
             scratch = Path(temp)
             if job == "slice":
+                from cad_for_ai.kernel.plate import is_plate
                 from cad_for_ai.viewer.slicing import slice_stl
 
                 slicer = args.pop("slicer")
                 profile = args.pop("profile", {})
                 stl = scratch / "print.stl"
                 mesh = export_print(model, {**args, "format": "stl"}, scratch, stl)
-                report = slice_stl(stl, output, slicer, profile)
+                plate = model if is_plate(model) and not args.get("part") else None
+                report = slice_stl(stl, output, slicer, profile, plate=plate)
                 warnings.extend(mesh.get("warnings", []))
             else:
                 report = export_print(model, args, scratch, output)

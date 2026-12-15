@@ -55,6 +55,28 @@ def login(service):
     return code, response[1]["secret"]
 
 
+def test_plate_http_review_before_save(service, ws):
+    from cad_for_ai.testing import fixture_model
+
+    h = ws.save(fixture_model("cube")[0], "part", op="test", result=None)
+    _, secret = login(service)
+    row = {"id": "part", "source": {"model": "part", "v": 1, "expected": h.hash}}
+    data = {"bed_mm": [220, 220, 250], "gap_mm": 5, "edge_mm": 2.5, "items": [row]}
+    base = "/api/v1/plate/"
+    assert request(service, "POST", base + "check", payload=data)[0] == 401
+    status, preview, _ = request(service, "POST", base + "check", secret, data)
+    assert status == 200 and preview["items"]["part"]["at_mm"] == [110, 110]
+    submit = {**data, "reviewed": preview["hash"], "name": "bed"}
+    assert request(service, "POST", base + "save", secret, {**submit, "edge_mm": 4})[0] == 409
+    status, stored, _ = request(service, "POST", base + "save", secret, submit)
+    assert status == 200 and stored["hash"] == preview["hash"]
+    assert request(service, "POST", base + "save", secret, submit)[0] == 409
+    assert (
+        request(service, "POST", base + "open", secret, {"model": "bed", "v": 1, "expected": stored["hash"]})[1]
+        == preview
+    )
+
+
 def test_review_routes_require_local_session_and_issued_token(service):
     _, secret = login(service)
     base = "/api/v1/slice-review/"

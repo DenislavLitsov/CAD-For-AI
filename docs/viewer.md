@@ -524,6 +524,9 @@ the feature. A model in the workspace uses its saved name and version instead.
 | --- | --- |
 | `GET hello`, `GET state` | Check protocol 1 and read model versions, session state, files, reports and selection revisions. |
 | `POST focus` | Record window focus without changing which project a following client uses. |
+| `POST plate/open` | Supply the saved plate's `model`, `v` and `expected` hash. Returns checked dimensions and editable positions in millimeters, plus XYZ Euler angles in degrees. |
+| `POST plate/check` | Supply `bed_mm`, `edge_mm`, `gap_mm`, optional `rotate` and an `items` array. Each row has an instance `id`, a pinned `source` with `model`, `v` and `expected`, and optional `part`, `rotate_deg`, `face` and `at_mm`. Omit all centres for automatic arrangement. Previewing never publishes a model. |
+| `POST plate/save` | Send the same settings, a destination `name` and the checked layout hash as `reviewed`. For a new revision also pass the plate's current pinned source as `base`. Stale inputs, an occupied new name and an unreviewed change cannot replace a saved layout. |
 | `POST focus/dismiss` | Pass the current callout's `id` from `state.focus` to dismiss that specific request. The agent publishes a callout using `viewer.focus`. |
 | `GET fs?path=...` | In a browser with project controls, list the local child folders and supported model files. URL-encode an absolute path. Omit the path to start at the user's home. Only names, sizes and navigation metadata are returned. |
 | `POST project` with `{"file":"/absolute/local/model.stl"}` | Switch to a read-only file and replace the session. A standalone file launched by the CLI cannot browse other folders or history. |

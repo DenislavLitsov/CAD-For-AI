@@ -670,6 +670,13 @@ class Project:
         finally:
             self._transfers.release()
 
+    def plate(self, route: str, args: dict, *, connection: socket.socket | None = None):
+        if route not in ("plate/check", "plate/open", "plate/save"):
+            raise ValueError("Choose a print plate operation.")
+        if self.home or self.file or not self.available() or (route == "plate/save" and self.read_only):
+            raise ViewerError(403, "E_VIEW_LOOK_ONLY", "Open a writable project with saved models to prepare a plate.")
+        return self.print_worker.submit(route, root=str(self.root), args=args, connection=connection)
+
     def save(self, kind: str, args: dict):
         if self.read_only or not self.available():
             raise ViewerError(403, "E_VIEW_LOOK_ONLY", "Open a writable project first.")
