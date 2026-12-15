@@ -1820,7 +1820,7 @@ calc.bolt(size, pitch_mm=None, grade=8.8, torque_nmm=None, preload_n=None, k_fac
 calc.column(length_mm, i_mm4, area_mm2, k_factor=1, e_mpa=None, material=default, yield_mpa=None) -> critical_load_n [stable]
 calc.expr(expr, vars=None) -> value [stable]
 calc.gear_pair(module_mm, teeth_1, teeth_2, width_mm, pressure_deg=20, torque_nmm=None) -> center_distance_mm contact_ratio [beta]
-calc.plate(case, a_mm, t_mm, pressure_mpa, e_mpa, b_mm=None, poisson_ratio=0.3) -> max_deflection_mm max_stress_mpa [beta]
+calc.plate(case, a_mm, t_mm, pressure_mpa, e_mpa, b_mm=None, poisson_ratio=0.3, ...) -> max_deflection_mm max_stress_mpa [beta]
 calc.press_fit(shaft_d_mm, hub_od_mm, interference_mm, length_mm, e_shaft_mpa, e_hub_mpa, ...) -> pressure_mpa holding_force_n [stable]
 calc.section(shape, dims) -> area_mm2 ixx_mm4 [stable]
 calc.snap_fit(length_mm, thickness_mm, width_mm, strain_limit_pct, e_mpa, ...) -> allowed_deflection_mm strain_pct [beta]
@@ -2853,7 +2853,8 @@ shaft = call(
 ).unwrap()
 assert isclose(shaft.data["twist_deg"], 0.736, abs_tol=0.001)
 plate = call("calc.plate", case="ss_rect_uniform", a_mm=100, b_mm=100, t_mm=2, pressure_mpa=0.01, e_mpa=70000).unwrap()
-assert isclose(plate.data["max_deflection_mm"], 0.0793, abs_tol=0.00005)
+assert plate.data["solution"] == "levy"
+assert isclose(plate.data["max_deflection_mm"], 0.07921588, abs_tol=1e-7)
 ```
 
 - **Column.** Supply the least second moment for an ideal straight column under concentric compression.
@@ -2867,12 +2868,34 @@ assert isclose(plate.data["max_deflection_mm"], 0.0793, abs_tol=0.00005)
   `calc.section.j_mm4` always returns the polar moment, Ixx + Iyy.
 - **Plate.** For rectangles pass both sides, in either order. For circles set `a_mm` to the **radius** and
   omit `b_mm`. Choose `ss_rect_uniform`, `fixed_rect_uniform`, `ss_circ_uniform` or `fixed_circ_uniform`.
-  [Roark rectangular coefficients](https://universitynanosat.org/downloads/resources/nanosatellite-program-expert-area-telecons/17%20UNP%20EAT%20Structural%20Design%20Analysis.pdf#page=85)
-  at Poisson ratio 0.3 are interpolated in long-to-short aspect ratio, with inverse aspect used towards the
-  strip limit. Deflection scales with flexural rigidity. The simply supported stress includes the Poisson
-  correction from the transverse curvature. Circular cases use the
-  [thin plate equations](https://solidmechanics.org/Text/Chapter10_7/Chapter10_7.php).
-  Avoid applying these estimates to thick plates or large displacements.
+  Avoid applying these estimates to thick plates or large displacements. The response names
+  the solution actually used. Read the assumptions before interpreting a stress value.
+
+### Choose the plate solution
+
+| Support and shape | Default `solution` | Calculation |
+| --- | --- | --- |
+| Simply supported rectangle | `levy` | Solve the centre deflection and short-span bending moment with an odd sine series. The maximum is estimated from the centre. Negative Poisson ratios trigger a warning to inspect other locations. |
+| Fixed rectangle | `roark` | Interpolate tabulated coefficients in long-to-short aspect ratio and use inverse aspect toward the infinite-strip limit. |
+| Fixed or simply supported circle | `kirchhoff` | Apply the boundary conditions at the outer radius. The stress calculation compares radial and circumferential bending at the centre and rim. |
+
+Use `solver="auto"` unless reproducing a specific calculation. With `solver="table"` either
+rectangle uses the earlier [Roark coefficient interpolation](https://universitynanosat.org/downloads/resources/nanosatellite-program-expert-area-telecons/17%20UNP%20EAT%20Structural%20Design%20Analysis.pdf#page=85).
+The table uses a Poisson ratio of 0.3. Deflection scales with rigidity, and the simply supported
+moment includes a correction for transverse curvature. `solver="levy"` requires a simply
+supported rectangle. Circular cases use `auto`.
+
+The [rectangular plate solution](https://libra.unine.ch/server/api/core/bitstreams/5937fcdb-7a3c-46b1-a06b-6c646cedef7f/content#page=50)
+can be evaluated with either Lévy’s single series or Navier’s double series. The tests compare the
+two across 28 aspect-ratio and Poisson-ratio combinations, both span orders and both pressure signs.
+For a 100 × 240 × 2 mm rectangle at 0.01 MPa, E = 70,000 MPa and ν = 0.3, the default gives
+0.220043 mm and 16.682922 MPa. The table gives 0.214286 mm and 16.287 MPa.
+
+For the [circular boundary conditions](https://imechanica.org/sites/default/files/4_Bending%20of%20plates.pdf#page=13),
+the validation solves the deflection polynomial and evaluates both moments at the centre and edge.
+For a simply supported circular plate with ν below −1/3, the circumferential bending stress
+at the rim exceeds the central value. These tests check the equations. Real supports, local
+concentrations and nonlinear deformation can change the peak stress.
 
 ## Joints, fits and torque
 
@@ -2903,10 +2926,16 @@ assert isclose(joint.data["pressure_mpa"], 78.75)
   [rectangular cantilever model](https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf#page=9)
   uses a 0.67 deflection factor and secant modulus. A null sliding force means the ramp is self-locking in
   this friction model. The default 90° release ramp locks. A locked entry or excessive strain fails a check.
+  Read `entry_locked` and `release_locked` separately. The signed `remaining_deflection_mm` is the
+  allowed travel minus the evaluated travel. A negative value means the strain limit was exceeded.
+  This estimate assumes a slender arm and small displacement. If travel or thickness reaches the
+  arm length, the operation reports a warning and an incomplete verdict unless a check already fails.
 - **Bolt.** Pass exactly one of `torque_nmm` or `preload_n`. Supply the nut factor for the actual finish and
   lubrication. The 0.2 default is illustrative. `load_n` is additional axial tension assigned to this bolt.
   The proof check uses the sum of preload and this tension, the ISO metric tensile area and the selected
-  property class. Stainless grades use 0.2% proof stress. The calculation excludes fatigue, joint stiffness,
+  property class. Compare `axial_stress_mpa` to `proof_stress_mpa`. A negative `proof_margin_n`
+  means the assigned axial force exceeds the proof load.
+  Stainless grades use 0.2% proof stress. The calculation excludes fatigue, joint stiffness,
   shear and torque scatter. See [standard parts](standard-parts-and-fits.md) for sizing and table data.
 - **Press fit.** Use **diametral** interference. `shaft_id_mm=0` means solid. The
   [Lamé fit model](https://www.faculty.fairfield.edu/wdornfeld/ME311/MEEG3311MachineDesignNotes08.pdf#page=11)
@@ -2935,6 +2964,11 @@ For a torque applied to gear one, the larger nominal root stress comes from the 
 [20° Lewis factors](https://rbb.union.edu/courses/MER419/content/data/Lectures/MER419%20L20%20Spur%20Gear%20Fatigue.pdf#page=2)
 interpolated by tooth count up to 400, then by inverse count to the rack value. This estimate needs 12 or more
 teeth per gear and omits dynamic loading, fatigue and stress concentrations.
+
+`gear_stresses_mpa` lists the two stresses in input order. `lewis_stress_mpa` is their maximum.
+`tangential_force_n` is the magnitude at the pitch line. Without torque these three fields are
+null. `undercut_risk` compares the smaller tooth count against the ideal full-depth limit.
+Under that condition, inspect the actual generated teeth before relying on the estimate.
 
 For compression springs, enter the wire centerline diameter and active turns. The
 [end treatment](https://eis.hu.edu.jo/ACUploads/10526/CH%2010.pdf#page=3) determines the ideal solid height.
@@ -7249,8 +7283,8 @@ The first example of each implementation runs in its own workspace. Expected val
 | [calc.expr](ops/calc.expr.md) | checked | `value` | 26 | 26.0 | 1e-08 |
 | [calc.gear_pair](ops/calc.gear_pair.md) | checked | `center_distance_mm` | 60 | 60.0 | 1e-08 |
 | [calc.gear_pair](ops/calc.gear_pair.md) | checked | `contact_ratio` | 1.6352 | 1.6351859635714607 | 0.0001 |
-| [calc.plate](ops/calc.plate.md) | checked | `max_deflection_mm` | 0.0793 | 0.07928571428571429 | 0.0001 |
-| [calc.plate](ops/calc.plate.md) | checked | `max_stress_mpa` | 7.185 | 7.185 | 0.001 |
+| [calc.plate](ops/calc.plate.md) | checked | `max_deflection_mm` | 0.07921588 | 0.07921587688316346 | 1e-07 |
+| [calc.plate](ops/calc.plate.md) | checked | `max_stress_mpa` | 7.182957 | 7.182956944947594 | 1e-06 |
 | [calc.press_fit](ops/calc.press_fit.md) | checked | `pressure_mpa` | 78.75 | 78.75 | 1e-08 |
 | [calc.section](ops/calc.section.md) | checked | `area_mm2` | 200 | 200.0 | 1e-08 |
 | [calc.section](ops/calc.section.md) | checked | `ixx_mm4` | 1666.666667 | 1666.6666666666667 | 1e-05 |
@@ -8411,7 +8445,7 @@ Source document [ops/calc.bolt.md](https://raw.githubusercontent.com/DenislavLit
 
 Estimate metric bolt preload and axial proof utilisation with T = K F d.
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 ## Inputs
 
@@ -8435,7 +8469,14 @@ Choose at most one of `preload_n`, `torque_nmm`.
 | `preload_n` | n | scalar | initial tension |
 | `torque_nmm` | nmm | scalar | tightening torque |
 | `proof_load_n` | n | scalar | tensile proof load |
+| `proof_stress_mpa` | mpa | scalar | proof stress taken from the selected grade and diameter band |
+| `axial_stress_mpa` | mpa | scalar | preload plus the assigned axial load divided by tensile area |
+| `proof_margin_n` | n | scalar | proof load less preload and the assigned additional tension |
 | `utilisation_ratio` | ratio | scalar | preload plus axial load / proof |
+
+## Interpretation
+
+Static axial estimate. It omits torsion, joint stiffness, fatigue and scatter in the nut factor.
 
 [Diagnostics](../errors.md) include `E_PARAM_MISSING`, `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_SCHEMA_INVALID`.
 
@@ -8476,15 +8517,18 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     ]
   },
   "data": {
+    "axial_stress_mpa": 414.11,
     "preload_n": 8333.33,
     "proof_load_n": 11671.56,
+    "proof_margin_n": 3338.22,
+    "proof_stress_mpa": 580,
     "stress_area_mm2": 20.123,
     "torque_nmm": 10000,
     "utilisation_ratio": 0.714
   },
   "method": "estimate",
   "ok": true,
-  "op": "calc.bolt@1.0.0",
+  "op": "calc.bolt@1.1.0",
   "summary": "PASS calc.utilisation_ratio 0.714 ratio",
   "verdict": "pass"
 }
@@ -8495,10 +8539,34 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | `preload_n` | 8333.333 | 0.01 |
 | `stress_area_mm2` | 20.12 | 0.01 |
 
+## Example 2
+
+The assigned bolt tension exceeds the proof load. Inspect the negative proof margin.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai calc.bolt --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "calc.bolt",
+  "params": {
+    "grade": "8.8",
+    "load_n": 10000,
+    "preload_n": 12000,
+    "size": "M8"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `torque_nmm` | 19200 | 1e-06 |
+| `proof_stress_mpa` | 580 | 0 |
+
 ## Verification
 
 - [`tests/ops/calc/test_mechanical.py::test_bolt`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_mechanical.py)
 - [`tests/ops/calc/test_mechanical.py::test_bolt_table_override`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_mechanical.py)
+- [`tests/ops/calc/test_reference_models.py::test_bolt_at_proof_limit`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_reference_models.py)
 
 [Related operations](../capabilities.md#calc) · [Agent guide](../agent-guide.md) · `cadforai describe calc.bolt --format json`
 
@@ -8661,7 +8729,7 @@ Source document [ops/calc.gear_pair.md](https://raw.githubusercontent.com/Denisl
 
 Estimate unshifted full-depth spur gear geometry and optional tooth stress.
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 ## Inputs
 
@@ -8684,6 +8752,13 @@ Estimate unshifted full-depth spur gear geometry and optional tooth stress.
 | `pitch_d1_mm` | mm | scalar | gear one pitch diameter |
 | `pitch_d2_mm` | mm | scalar | gear two pitch diameter |
 | `lewis_stress_mpa` | mpa | scalar | larger tooth bending stress, null without torque |
+| `tangential_force_n` | n | scalar | pitch line force magnitude, null without torque |
+| `gear_stresses_mpa` | mpa | vec2 | Lewis stresses of gear one and gear two in input order, null without torque |
+| `undercut_risk` | bool | scalar | one or both gears are below the ideal full-depth tooth count threshold |
+
+## Interpretation
+
+Static Lewis bending only. Actual tooth shape, dynamic loads and fatigue require separate checks.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_CONFLICT`.
 
@@ -8711,14 +8786,20 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "data": {
     "center_distance_mm": 60,
     "contact_ratio": 1.6352,
+    "gear_stresses_mpa": [
+      7.76,
+      6.42
+    ],
     "lewis_stress_mpa": 7.76,
     "pitch_d1_mm": 40,
     "pitch_d2_mm": 80,
-    "ratio": 2
+    "ratio": 2,
+    "tangential_force_n": 50,
+    "undercut_risk": false
   },
   "method": "estimate",
   "ok": true,
-  "op": "calc.gear_pair@1.0.0",
+  "op": "calc.gear_pair@1.1.0",
   "summary": "center_distance_mm 60, contact_ratio 1.6352, ratio 2"
 }
 ```
@@ -8731,6 +8812,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ## Verification
 
 - [`tests/ops/calc/test_mechanical.py::test_spur_pair`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_mechanical.py)
+- [`tests/ops/calc/test_reference_models.py::test_base_pitch_and_contact_path`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_reference_models.py)
 
 [Related operations](../capabilities.md#calc) · [Agent guide](../agent-guide.md) · `cadforai describe calc.gear_pair --format json`
 
@@ -8742,7 +8824,7 @@ Source document [ops/calc.plate.md](https://raw.githubusercontent.com/DenislavLi
 
 Estimate small deflections and bending stress under uniform plate pressure.
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 ## Inputs
 
@@ -8755,6 +8837,7 @@ Estimate small deflections and bending stress under uniform plate pressure.
 | `e_mpa` | `float mpa` | required | Young's modulus. |
 | `b_mm` | `float mm >0 \| None` | `null` | second side of a rectangle. |
 | `poisson_ratio` | `float ratio` | `0.3` | isotropic Poisson ratio. |
+| `solver` | `auto\|table\|levy` | `"auto"` | auto uses Levy for supported rectangles. Table reproduces prior rectangular estimates. |
 
 ## Results
 
@@ -8762,10 +8845,11 @@ Estimate small deflections and bending stress under uniform plate pressure.
 | --- | --- | --- | --- |
 | `max_deflection_mm` | mm | scalar | center deflection magnitude |
 | `max_stress_mpa` | mpa | scalar | peak surface bending stress magnitude |
+| `solution` | enum | scalar | levy series, roark table interpolation or kirchhoff circular solution |
 
 ## Interpretation
 
-Thin plates. Rectangles use interpolated Roark coefficients.
+Uniform pressure on thin plates. Fixed rectangles use interpolated Roark coefficients.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_PARAM_MISSING`.
 
@@ -8793,23 +8877,51 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 {
   "data": {
     "max_deflection_mm": 0.079,
-    "max_stress_mpa": 7.18
+    "max_stress_mpa": 7.18,
+    "solution": "levy"
   },
   "method": "estimate",
   "ok": true,
-  "op": "calc.plate@1.0.0",
-  "summary": "max_deflection_mm 0.079, max_stress_mpa 7.18"
+  "op": "calc.plate@1.1.0",
+  "summary": "max_deflection_mm 0.079, max_stress_mpa 7.18, solution levy"
 }
 ```
 
 | Expected metric | Value | Absolute tolerance |
 | --- | --- | --- |
-| `max_deflection_mm` | 0.0793 | 0.0001 |
-| `max_stress_mpa` | 7.185 | 0.001 |
+| `max_deflection_mm` | 0.07921588 | 1e-07 |
+| `max_stress_mpa` | 7.182957 | 1e-06 |
+
+## Example 2
+
+a 2.4 to 1 rectangle evaluated without table interpolation
+
+Pass this object to the MCP tool `cad_call`. For `cadforai calc.plate --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "calc.plate",
+  "params": {
+    "a_mm": 100,
+    "b_mm": 240,
+    "case": "ss_rect_uniform",
+    "e_mpa": 70000,
+    "pressure_mpa": 0.01,
+    "t_mm": 2
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `max_deflection_mm` | 0.22004303 | 1e-07 |
+| `max_stress_mpa` | 16.682922 | 1e-06 |
 
 ## Verification
 
 - [`tests/ops/calc/test_sections.py::test_plate`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_sections.py)
+- [`tests/ops/calc/test_reference_models.py::test_supported_rectangle_against_navier`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_reference_models.py)
+- [`tests/ops/calc/test_reference_models.py::test_circular_stress_from_edge_conditions`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_reference_models.py)
 
 [Related operations](../capabilities.md#calc) · [Agent guide](../agent-guide.md) · `cadforai describe calc.plate --format json`
 
@@ -8995,7 +9107,7 @@ Source document [ops/calc.snap_fit.md](https://raw.githubusercontent.com/Denisla
 
 Estimate snap-fit travel and sliding forces for a constant rectangular arm.
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 ## Inputs
 
@@ -9020,6 +9132,14 @@ Estimate snap-fit travel and sliding forces for a constant rectangular arm.
 | `deflection_force_n` | n | scalar | tip load |
 | `mating_force_n` | n | scalar | insertion force, null if locked |
 | `separation_force_n` | n | scalar | release force, null if locked |
+| `deflection_mm` | mm | scalar | tip travel evaluated |
+| `remaining_deflection_mm` | mm | scalar | strain-limited travel less required tip travel |
+| `entry_locked` | bool | scalar | entry ramp self-locks under the supplied friction |
+| `release_locked` | bool | scalar | release ramp self-locks under the supplied friction |
+
+## Interpretation
+
+Slender, constant rectangular arm. A locked exit is reported separately from entry and strain checks.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`.
 
@@ -9072,13 +9192,17 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "data": {
     "allowed_deflection_mm": 1.34,
     "deflection_force_n": 3.33,
+    "deflection_mm": 1.34,
+    "entry_locked": false,
     "mating_force_n": 3.54,
+    "release_locked": true,
+    "remaining_deflection_mm": 0,
     "separation_force_n": null,
     "strain_pct": 2
   },
   "method": "estimate",
   "ok": true,
-  "op": "calc.snap_fit@1.0.0",
+  "op": "calc.snap_fit@1.1.0",
   "summary": "PASS calc.strain_pct 2 pct, calc.mating_possible True",
   "verdict": "pass"
 }
@@ -9092,6 +9216,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ## Verification
 
 - [`tests/ops/calc/test_mechanical.py::test_snap_fit`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_mechanical.py)
+- [`tests/ops/calc/test_reference_models.py::test_snap_ramp_against_force_balance`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_reference_models.py)
 
 [Related operations](../capabilities.md#calc) · [Agent guide](../agent-guide.md) · `cadforai describe calc.snap_fit --format json`
 

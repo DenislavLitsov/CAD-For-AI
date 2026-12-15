@@ -121,7 +121,8 @@ shaft = call(
 ).unwrap()
 assert isclose(shaft.data["twist_deg"], 0.736, abs_tol=0.001)
 plate = call("calc.plate", case="ss_rect_uniform", a_mm=100, b_mm=100, t_mm=2, pressure_mpa=0.01, e_mpa=70000).unwrap()
-assert isclose(plate.data["max_deflection_mm"], 0.0793, abs_tol=0.00005)
+assert plate.data["solution"] == "levy"
+assert isclose(plate.data["max_deflection_mm"], 0.07921588, abs_tol=1e-7)
 ```
 
 - **Column.** Supply the least second moment for an ideal straight column under concentric compression.
@@ -135,12 +136,34 @@ assert isclose(plate.data["max_deflection_mm"], 0.0793, abs_tol=0.00005)
   `calc.section.j_mm4` always returns the polar moment, Ixx + Iyy.
 - **Plate.** For rectangles pass both sides, in either order. For circles set `a_mm` to the **radius** and
   omit `b_mm`. Choose `ss_rect_uniform`, `fixed_rect_uniform`, `ss_circ_uniform` or `fixed_circ_uniform`.
-  [Roark rectangular coefficients](https://universitynanosat.org/downloads/resources/nanosatellite-program-expert-area-telecons/17%20UNP%20EAT%20Structural%20Design%20Analysis.pdf#page=85)
-  at Poisson ratio 0.3 are interpolated in long-to-short aspect ratio, with inverse aspect used towards the
-  strip limit. Deflection scales with flexural rigidity. The simply supported stress includes the Poisson
-  correction from the transverse curvature. Circular cases use the
-  [thin plate equations](https://solidmechanics.org/Text/Chapter10_7/Chapter10_7.php).
-  Avoid applying these estimates to thick plates or large displacements.
+  Avoid applying these estimates to thick plates or large displacements. The response names
+  the solution actually used. Read the assumptions before interpreting a stress value.
+
+### Choose the plate solution
+
+| Support and shape | Default `solution` | Calculation |
+| --- | --- | --- |
+| Simply supported rectangle | `levy` | Solve the centre deflection and short-span bending moment with an odd sine series. The maximum is estimated from the centre. Negative Poisson ratios trigger a warning to inspect other locations. |
+| Fixed rectangle | `roark` | Interpolate tabulated coefficients in long-to-short aspect ratio and use inverse aspect toward the infinite-strip limit. |
+| Fixed or simply supported circle | `kirchhoff` | Apply the boundary conditions at the outer radius. The stress calculation compares radial and circumferential bending at the centre and rim. |
+
+Use `solver="auto"` unless reproducing a specific calculation. With `solver="table"` either
+rectangle uses the earlier [Roark coefficient interpolation](https://universitynanosat.org/downloads/resources/nanosatellite-program-expert-area-telecons/17%20UNP%20EAT%20Structural%20Design%20Analysis.pdf#page=85).
+The table uses a Poisson ratio of 0.3. Deflection scales with rigidity, and the simply supported
+moment includes a correction for transverse curvature. `solver="levy"` requires a simply
+supported rectangle. Circular cases use `auto`.
+
+The [rectangular plate solution](https://libra.unine.ch/server/api/core/bitstreams/5937fcdb-7a3c-46b1-a06b-6c646cedef7f/content#page=50)
+can be evaluated with either Lévy’s single series or Navier’s double series. The tests compare the
+two across 28 aspect-ratio and Poisson-ratio combinations, both span orders and both pressure signs.
+For a 100 × 240 × 2 mm rectangle at 0.01 MPa, E = 70,000 MPa and ν = 0.3, the default gives
+0.220043 mm and 16.682922 MPa. The table gives 0.214286 mm and 16.287 MPa.
+
+For the [circular boundary conditions](https://imechanica.org/sites/default/files/4_Bending%20of%20plates.pdf#page=13),
+the validation solves the deflection polynomial and evaluates both moments at the centre and edge.
+For a simply supported circular plate with ν below −1/3, the circumferential bending stress
+at the rim exceeds the central value. These tests check the equations. Real supports, local
+concentrations and nonlinear deformation can change the peak stress.
 
 ## Joints, fits and torque
 
@@ -171,10 +194,16 @@ assert isclose(joint.data["pressure_mpa"], 78.75)
   [rectangular cantilever model](https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf#page=9)
   uses a 0.67 deflection factor and secant modulus. A null sliding force means the ramp is self-locking in
   this friction model. The default 90° release ramp locks. A locked entry or excessive strain fails a check.
+  Read `entry_locked` and `release_locked` separately. The signed `remaining_deflection_mm` is the
+  allowed travel minus the evaluated travel. A negative value means the strain limit was exceeded.
+  This estimate assumes a slender arm and small displacement. If travel or thickness reaches the
+  arm length, the operation reports a warning and an incomplete verdict unless a check already fails.
 - **Bolt.** Pass exactly one of `torque_nmm` or `preload_n`. Supply the nut factor for the actual finish and
   lubrication. The 0.2 default is illustrative. `load_n` is additional axial tension assigned to this bolt.
   The proof check uses the sum of preload and this tension, the ISO metric tensile area and the selected
-  property class. Stainless grades use 0.2% proof stress. The calculation excludes fatigue, joint stiffness,
+  property class. Compare `axial_stress_mpa` to `proof_stress_mpa`. A negative `proof_margin_n`
+  means the assigned axial force exceeds the proof load.
+  Stainless grades use 0.2% proof stress. The calculation excludes fatigue, joint stiffness,
   shear and torque scatter. See [standard parts](standard-parts-and-fits.md) for sizing and table data.
 - **Press fit.** Use **diametral** interference. `shaft_id_mm=0` means solid. The
   [Lamé fit model](https://www.faculty.fairfield.edu/wdornfeld/ME311/MEEG3311MachineDesignNotes08.pdf#page=11)
@@ -203,6 +232,11 @@ For a torque applied to gear one, the larger nominal root stress comes from the 
 [20° Lewis factors](https://rbb.union.edu/courses/MER419/content/data/Lectures/MER419%20L20%20Spur%20Gear%20Fatigue.pdf#page=2)
 interpolated by tooth count up to 400, then by inverse count to the rack value. This estimate needs 12 or more
 teeth per gear and omits dynamic loading, fatigue and stress concentrations.
+
+`gear_stresses_mpa` lists the two stresses in input order. `lewis_stress_mpa` is their maximum.
+`tangential_force_n` is the magnitude at the pitch line. Without torque these three fields are
+null. `undercut_risk` compares the smaller tooth count against the ideal full-depth limit.
+Under that condition, inspect the actual generated teeth before relying on the estimate.
 
 For compression springs, enter the wire centerline diameter and active turns. The
 [end treatment](https://eis.hu.edu.jo/ACUploads/10526/CH%2010.pdf#page=3) determines the ideal solid height.

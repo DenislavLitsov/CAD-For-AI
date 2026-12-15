@@ -263,7 +263,7 @@
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.plate.md",
       "requires": [],
-      "signature": "calc.plate(case, a_mm, t_mm, pressure_mpa, e_mpa, b_mm=None, poisson_ratio=0.3) -> max_deflection_mm max_stress_mpa [beta]",
+      "signature": "calc.plate(case, a_mm, t_mm, pressure_mpa, e_mpa, b_mm=None, poisson_ratio=0.3, ...) -> max_deflection_mm max_stress_mpa [beta]",
       "stability": "beta",
       "summary": "Estimate small deflections and bending stress under uniform plate pressure."
     },

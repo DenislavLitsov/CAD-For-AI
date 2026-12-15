@@ -10,7 +10,7 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Result
 from cad_for_ai.core.types import Force, PosLength, Torque
-from cad_for_ai.lib.calc.common import positive, require
+from cad_for_ai.lib.calc.common import check_finite, numeric_range, positive, require
 
 
 def _row(ctx: Ctx, table: str, key: str, param: str) -> dict:
@@ -41,7 +41,7 @@ def _number(row: dict, key: str, source: str) -> float:
 
 @op(
     "calc.bolt",
-    version="1.0.0",
+    version="1.1.0",
     cost="instant",
     stability="beta",
     returns={
@@ -49,6 +49,9 @@ def _number(row: dict, key: str, source: str) -> float:
         "preload_n": Metric("n", "initial tension", priority=0),
         "torque_nmm": Metric("nmm", "tightening torque"),
         "proof_load_n": Metric("n", "tensile proof load"),
+        "proof_stress_mpa": Metric("mpa", "proof stress taken from the selected grade and diameter band"),
+        "axial_stress_mpa": Metric("mpa", "preload plus the assigned axial load divided by tensile area"),
+        "proof_margin_n": Metric("n", "proof load less preload and the assigned additional tension"),
         "utilisation_ratio": Metric("ratio", "preload plus axial load / proof", priority=0),
     },
     keywords=("metric screw", "nut factor", "bolt preload", "bolt tensile proof load", "tightening torque", "fastener"),
@@ -57,12 +60,18 @@ def _number(row: dict, key: str, source: str) -> float:
     validated_by=(
         "tests/ops/calc/test_mechanical.py::test_bolt",
         "tests/ops/calc/test_mechanical.py::test_bolt_table_override",
+        "tests/ops/calc/test_reference_models.py::test_bolt_at_proof_limit",
     ),
     examples=[
         Example(
             {"size": "M6", "torque_nmm": 10000},
             expect={"preload_n": (8333.333, 0.01), "stress_area_mm2": (20.12, 0.01)},
-        )
+        ),
+        Example(
+            {"size": "M8", "preload_n": 12000, "load_n": 10000, "grade": "8.8"},
+            expect={"torque_nmm": (19200, 1e-6), "proof_stress_mpa": (580, 0)},
+            note="The assigned bolt tension exceeds the proof load. Inspect the negative proof margin.",
+        ),
     ],
 )
 def bolt(
@@ -85,6 +94,9 @@ def bolt(
         preload_n: target preload instead of torque.
         k_factor: nut factor for these surfaces.
         load_n: additional axial tension assigned to the bolt.
+
+    Notes:
+        Static axial estimate. It omits torsion, joint stiffness, fatigue and scatter in the nut factor.
     """
     positive("k_factor", k_factor)
     require(load_n >= 0, "load_n", ">= 0")
@@ -126,22 +138,28 @@ def bolt(
         raise CadError("E_PARAM_RANGE", "9.8 is limited to 16 mm", "use a supported grade", param="grade")
     proof = _number(_row(ctx, "bolt_grades", grade, "grade"), "proof_mpa", "bolt_grades")
     # Tensile diameter is the mean of ISO basic pitch and root diameters.
-    area = math.pi * (d - 13 * math.sqrt(3) / 24 * pitch) ** 2 / 4
-    capacity = area * proof
-    if torque_nmm is not None:
-        require(torque_nmm >= 0, "torque_nmm", ">= 0")
-        preload = torque_nmm / (k_factor * d)
-    else:
-        require(preload_n is not None and preload_n >= 0, "preload_n", ">= 0")
-        preload = preload_n
-        torque_nmm = k_factor * d * preload
-    usage = (preload + load_n) / capacity
+    with numeric_range():
+        area = math.pi * (d - 13 * math.sqrt(3) / 24 * pitch) ** 2 / 4
+        capacity = area * proof
+        if torque_nmm is not None:
+            require(torque_nmm >= 0, "torque_nmm", ">= 0")
+            preload = torque_nmm / (k_factor * d)
+        else:
+            require(preload_n is not None and preload_n >= 0, "preload_n", ">= 0")
+            preload = preload_n
+            torque_nmm = k_factor * d * preload
+        tension = preload + load_n
+        usage = tension / capacity
+        check_finite(area, capacity, k_factor * d, torque_nmm, preload, usage, tension / area)
     return Result(
         data={
             "stress_area_mm2": area,
             "preload_n": preload,
             "torque_nmm": torque_nmm,
             "proof_load_n": capacity,
+            "proof_stress_mpa": proof,
+            "axial_stress_mpa": tension / area,
+            "proof_margin_n": capacity - tension,
             "utilisation_ratio": usage,
         },
         checks=[Check("calc.utilisation_ratio", usage, 1, unit="ratio")],

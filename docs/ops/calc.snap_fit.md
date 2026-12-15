@@ -2,7 +2,7 @@
 
 Estimate snap-fit travel and sliding forces for a constant rectangular arm.
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 ## Inputs
 
@@ -27,6 +27,14 @@ Estimate snap-fit travel and sliding forces for a constant rectangular arm.
 | `deflection_force_n` | n | scalar | tip load |
 | `mating_force_n` | n | scalar | insertion force, null if locked |
 | `separation_force_n` | n | scalar | release force, null if locked |
+| `deflection_mm` | mm | scalar | tip travel evaluated |
+| `remaining_deflection_mm` | mm | scalar | strain-limited travel less required tip travel |
+| `entry_locked` | bool | scalar | entry ramp self-locks under the supplied friction |
+| `release_locked` | bool | scalar | release ramp self-locks under the supplied friction |
+
+## Interpretation
+
+Slender, constant rectangular arm. A locked exit is reported separately from entry and strain checks.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`.
 
@@ -79,13 +87,17 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "data": {
     "allowed_deflection_mm": 1.34,
     "deflection_force_n": 3.33,
+    "deflection_mm": 1.34,
+    "entry_locked": false,
     "mating_force_n": 3.54,
+    "release_locked": true,
+    "remaining_deflection_mm": 0,
     "separation_force_n": null,
     "strain_pct": 2
   },
   "method": "estimate",
   "ok": true,
-  "op": "calc.snap_fit@1.0.0",
+  "op": "calc.snap_fit@1.1.0",
   "summary": "PASS calc.strain_pct 2 pct, calc.mating_possible True",
   "verdict": "pass"
 }
@@ -99,5 +111,6 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ## Verification
 
 - [`tests/ops/calc/test_mechanical.py::test_snap_fit`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_mechanical.py)
+- [`tests/ops/calc/test_reference_models.py::test_snap_ramp_against_force_balance`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_reference_models.py)
 
 [Related operations](../capabilities.md#calc) · [Agent guide](../agent-guide.md) · `cadforai describe calc.snap_fit --format json`

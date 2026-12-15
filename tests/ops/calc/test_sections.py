@@ -151,8 +151,13 @@ def test_torsion() -> None:
 def test_plate() -> None:
     params = {"a_mm": 100, "t_mm": 2, "pressure_mpa": 0.01, "e_mpa": 70000}
     simple = call("calc.plate", case="ss_rect_uniform", b_mm=100, **params).data
-    assert simple["max_deflection_mm"] == pytest.approx(0.0793, abs=0.00005)
-    assert simple["max_stress_mpa"] == pytest.approx(7.185)
+    assert simple["solution"] == "levy"
+    assert simple["max_deflection_mm"] == pytest.approx(0.079215877)
+    assert simple["max_stress_mpa"] == pytest.approx(7.182956945)
+    table = call("calc.plate", case="ss_rect_uniform", b_mm=100, solver="table", **params).data
+    assert table["solution"] == "roark"
+    assert table["max_deflection_mm"] == pytest.approx(0.0793, abs=0.00005)
+    assert table["max_stress_mpa"] == pytest.approx(7.185)
     fixed = call("calc.plate", case="fixed_rect_uniform", b_mm=120, **params).data
     assert fixed["max_deflection_mm"] == pytest.approx(0.0188 * 1e6 / 560000)
     assert fixed["max_stress_mpa"] == pytest.approx(0.3834 * 25)

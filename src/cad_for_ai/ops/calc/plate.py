@@ -9,27 +9,37 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import PosLength, Ratio, Stress
-from cad_for_ai.lib.calc.common import positive, require
-from cad_for_ai.lib.calc.plates import circle_coefficients, rectangle_coefficients
+from cad_for_ai.lib.calc.common import check_finite, numeric_range, positive, require
+from cad_for_ai.lib.calc.plates import circle_coefficients, rectangle_coefficients, supported_rectangle
 
 
 @op(
     "calc.plate",
-    version="1.0.0",
+    version="1.1.0",
     cost="instant",
     stability="beta",
     returns={
         "max_deflection_mm": Metric("mm", "center deflection magnitude", priority=0),
         "max_stress_mpa": Metric("mpa", "peak surface bending stress magnitude", priority=0),
+        "solution": Metric("enum", "levy series, roark table interpolation or kirchhoff circular solution"),
     },
     keywords=("uniform pressure", "plate bending", "Roark", "clamped plate", "simply supported plate"),
     errors=("E_PARAM_RANGE", "E_PARAM_CONFLICT", "E_PARAM_MISSING"),
-    validated_by=("tests/ops/calc/test_sections.py::test_plate",),
+    validated_by=(
+        "tests/ops/calc/test_sections.py::test_plate",
+        "tests/ops/calc/test_reference_models.py::test_supported_rectangle_against_navier",
+        "tests/ops/calc/test_reference_models.py::test_circular_stress_from_edge_conditions",
+    ),
     examples=[
         Example(
             {"case": "ss_rect_uniform", "a_mm": 100, "b_mm": 100, "t_mm": 2, "pressure_mpa": 0.01, "e_mpa": 70000},
-            expect={"max_deflection_mm": (0.0793, 0.0001), "max_stress_mpa": (7.185, 0.001)},
-        )
+            expect={"max_deflection_mm": (0.07921588, 1e-7), "max_stress_mpa": (7.182957, 1e-6)},
+        ),
+        Example(
+            {"case": "ss_rect_uniform", "a_mm": 100, "b_mm": 240, "t_mm": 2, "pressure_mpa": 0.01, "e_mpa": 70000},
+            expect={"max_deflection_mm": (0.22004303, 1e-7), "max_stress_mpa": (16.682922, 1e-6)},
+            note="a 2.4 to 1 rectangle evaluated without table interpolation",
+        ),
     ],
 )
 def plate(
@@ -41,6 +51,7 @@ def plate(
     e_mpa: Stress,
     b_mm: PosLength | None = None,
     poisson_ratio: Ratio = 0.3,
+    solver: Literal["auto", "table", "levy"] = "auto",
 ) -> Result:
     """Estimate small deflections and bending stress under uniform plate pressure.
 
@@ -52,17 +63,27 @@ def plate(
         e_mpa: Young's modulus.
         b_mm: second side of a rectangle.
         poisson_ratio: isotropic Poisson ratio.
+        solver: auto uses Levy for supported rectangles. Table reproduces prior rectangular estimates.
 
     Notes:
-        Thin plates. Rectangles use interpolated Roark coefficients.
+        Uniform pressure on thin plates. Fixed rectangles use interpolated Roark coefficients.
     """
     require(-1 < poisson_ratio < 0.5, "poisson_ratio", "between -1 and 0.5 (exclusive)")
     positive("e_mpa", e_mpa)
     simple = case.startswith("ss")
     rect = "_rect_" in case
+    if solver != "auto" and (not rect or (solver == "levy" and not simple)):
+        raise CadError("E_PARAM_CONFLICT", f"{solver} is unavailable for {case}", "use solver=auto", param="solver")
     if rect:
         span, long = sorted((a_mm, positive("b_mm", b_mm)))
-        alpha, beta = rectangle_coefficients(long / span, simple, poisson_ratio)
+        if simple and solver != "table":
+            solution = "levy"
+            alpha, beta = supported_rectangle(long / span, poisson_ratio)
+        else:
+            solution = "roark"
+            alpha, beta = rectangle_coefficients(long / span, simple, poisson_ratio)
+        if simple and poisson_ratio < 0:
+            ctx.warn("W_ESTIMATE", "Negative Poisson ratio. Check stresses away from the centre separately.")
     else:
         if b_mm is not None:
             raise CadError(
@@ -72,13 +93,16 @@ def plate(
                 param="b_mm",
             )
         span = a_mm
+        solution = "kirchhoff"
         alpha, beta = circle_coefficients(simple, poisson_ratio)
-    stress_scale = abs(pressure_mpa) * (span / t_mm) ** 2
-    displacement = alpha * stress_scale * span**2 / (e_mpa * t_mm)
+    with numeric_range():
+        stress_scale = abs(pressure_mpa) * (span / t_mm) ** 2
+        displacement = alpha * stress_scale * span**2 / (e_mpa * t_mm)
+        check_finite(displacement, beta * stress_scale, e_mpa * t_mm)
     if displacement > t_mm / 2 or t_mm > (span if rect else 2 * span) / 10:
         ctx.warn("W_ESTIMATE", "Large displacement or thick plate. Verify thin-plate assumptions before use.")
     return Result(
-        data={"max_deflection_mm": displacement, "max_stress_mpa": beta * stress_scale},
+        data={"max_deflection_mm": displacement, "max_stress_mpa": beta * stress_scale, "solution": solution},
         method="estimate" if rect else "analytic",
         accuracy={} if rect else {"rel": 1e-10},
     )

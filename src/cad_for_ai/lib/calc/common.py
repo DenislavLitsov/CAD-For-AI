@@ -3,9 +3,29 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
+
+
+@contextmanager
+def numeric_range() -> Iterator[None]:
+    """Keep out-of-range engineering inputs from becoming internal errors or null measurements."""
+    try:
+        yield
+    except (OverflowError, ZeroDivisionError):
+        raise CadError(
+            "E_PARAM_RANGE",
+            "The supplied values exceed the numeric range of this calculation.",
+            "Verify the input units, dimensions and load magnitudes.",
+        ) from None
+
+
+def check_finite(*values: float | None) -> None:
+    if any(v is not None and not math.isfinite(v) for v in values):
+        raise OverflowError
 
 
 def require(condition: bool, param: str, constraint: str) -> None:

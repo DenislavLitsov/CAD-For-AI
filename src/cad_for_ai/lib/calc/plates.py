@@ -51,9 +51,37 @@ def rectangle_coefficients(aspect: float, simple: bool, poisson: float) -> tuple
     return alpha, beta
 
 
+def supported_rectangle(aspect: float, poisson: float) -> tuple[float, float]:
+    """Lévy solution at the centre, with the short edge as the sine-series span.
+
+    The centre value of each odd mode relative to its infinite-strip value is
+    1 - (1 + u*tanh(u)/2)/cosh(u). The transverse curvature contributes the
+    term proportional to Poisson's ratio in the short-span moment. Sum the
+    strip terms exactly so only exponentially decaying corrections remain.
+    """
+    displacement = [5 / 32]
+    stress = [3 / 4]
+    for n in range(1, 35, 2):
+        u = n * math.pi * aspect / 2
+        if u > 45:
+            break
+        curvature = u * math.tanh(u) / 2
+        weight = (-1) ** (n // 2) / math.cosh(u)
+        displacement.append(-48 / math.pi**5 * weight * (1 + curvature) / n**5)
+        nu = 0 if aspect == 1 else poisson
+        stress.append(-24 / math.pi**3 * weight * (1 + (1 - nu) * curvature) / n**3)
+    # For a square the centre curvatures coincide. Factor out 1 + nu to
+    # preserve accuracy for an auxetic material near the lower bound.
+    beta = math.fsum(stress) * (1 + poisson if aspect == 1 else 1)
+    return math.fsum(displacement) * (1 - poisson) * (1 + poisson), max(0.0, beta)
+
+
 def circle_coefficients(simple: bool, poisson: float) -> tuple[float, float]:
     """Kirchhoff plate solution based on the outer radius."""
-    alpha = 3 * (1 - poisson**2) / 16
     if simple:
-        return alpha * (5 + poisson) / (1 + poisson), 3 * (3 + poisson) / 8
-    return alpha, 3 / 4
+        # Both bending moments are affine in r². For nu below -1/3 the
+        # circumferential moment at the edge exceeds both central moments.
+        center = 3 * (3 + poisson) / 8
+        rim = 3 * (1 - poisson) / 4
+        return 3 * (1 - poisson) * (5 + poisson) / 16, max(center, rim)
+    return 3 * (1 - poisson) * (1 + poisson) / 16, 3 / 4

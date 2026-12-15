@@ -2,7 +2,7 @@
 
 Estimate small deflections and bending stress under uniform plate pressure.
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 ## Inputs
 
@@ -15,6 +15,7 @@ Estimate small deflections and bending stress under uniform plate pressure.
 | `e_mpa` | `float mpa` | required | Young's modulus. |
 | `b_mm` | `float mm >0 \| None` | `null` | second side of a rectangle. |
 | `poisson_ratio` | `float ratio` | `0.3` | isotropic Poisson ratio. |
+| `solver` | `auto\|table\|levy` | `"auto"` | auto uses Levy for supported rectangles. Table reproduces prior rectangular estimates. |
 
 ## Results
 
@@ -22,10 +23,11 @@ Estimate small deflections and bending stress under uniform plate pressure.
 | --- | --- | --- | --- |
 | `max_deflection_mm` | mm | scalar | center deflection magnitude |
 | `max_stress_mpa` | mpa | scalar | peak surface bending stress magnitude |
+| `solution` | enum | scalar | levy series, roark table interpolation or kirchhoff circular solution |
 
 ## Interpretation
 
-Thin plates. Rectangles use interpolated Roark coefficients.
+Uniform pressure on thin plates. Fixed rectangles use interpolated Roark coefficients.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_PARAM_MISSING`.
 
@@ -53,22 +55,50 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 {
   "data": {
     "max_deflection_mm": 0.079,
-    "max_stress_mpa": 7.18
+    "max_stress_mpa": 7.18,
+    "solution": "levy"
   },
   "method": "estimate",
   "ok": true,
-  "op": "calc.plate@1.0.0",
-  "summary": "max_deflection_mm 0.079, max_stress_mpa 7.18"
+  "op": "calc.plate@1.1.0",
+  "summary": "max_deflection_mm 0.079, max_stress_mpa 7.18, solution levy"
 }
 ```
 
 | Expected metric | Value | Absolute tolerance |
 | --- | --- | --- |
-| `max_deflection_mm` | 0.0793 | 0.0001 |
-| `max_stress_mpa` | 7.185 | 0.001 |
+| `max_deflection_mm` | 0.07921588 | 1e-07 |
+| `max_stress_mpa` | 7.182957 | 1e-06 |
+
+## Example 2
+
+a 2.4 to 1 rectangle evaluated without table interpolation
+
+Pass this object to the MCP tool `cad_call`. For `cadforai calc.plate --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "calc.plate",
+  "params": {
+    "a_mm": 100,
+    "b_mm": 240,
+    "case": "ss_rect_uniform",
+    "e_mpa": 70000,
+    "pressure_mpa": 0.01,
+    "t_mm": 2
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `max_deflection_mm` | 0.22004303 | 1e-07 |
+| `max_stress_mpa` | 16.682922 | 1e-06 |
 
 ## Verification
 
 - [`tests/ops/calc/test_sections.py::test_plate`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_sections.py)
+- [`tests/ops/calc/test_reference_models.py::test_supported_rectangle_against_navier`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_reference_models.py)
+- [`tests/ops/calc/test_reference_models.py::test_circular_stress_from_edge_conditions`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_reference_models.py)
 
 [Related operations](../capabilities.md#calc) · [Agent guide](../agent-guide.md) · `cadforai describe calc.plate --format json`

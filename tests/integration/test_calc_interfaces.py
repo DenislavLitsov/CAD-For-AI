@@ -54,6 +54,22 @@ def test_calculators_cli(ws: Any) -> None:
     assert beam["data"]["max_stress_mpa"] == 6
     drill = json.loads(_cli(ws.root, "calc.bolt", "size=M6", "torque_nmm=10000"))
     assert drill["ok"] and drill["data"]["preload_n"] == pytest.approx(8333.333, abs=0.01)
+    assert drill["data"]["proof_margin_n"] > 3300
+    for selected, stress in (("auto", 16.68), ("table", 16.29)):
+        plate = json.loads(
+            _cli(
+                ws.root,
+                "calc.plate",
+                "case=ss_rect_uniform",
+                "a_mm=100",
+                "b_mm=240",
+                "pressure_mpa=0.01",
+                "t_mm=2",
+                "e_mpa=70000",
+                f"solver={selected}",
+            )
+        )
+        assert plate["ok"] and plate["data"]["max_stress_mpa"] == pytest.approx(stress, abs=0.01)
 
 
 @pytest.mark.mcp
@@ -90,5 +106,16 @@ def test_calculators_mcp(ws: Any) -> None:
                 "calc.thermal_expansion", length_mm=100, delta_c=50, material="material:steel_generic"
             )
             assert increase["ok"] and increase["data"]["delta_mm"] == pytest.approx(0.06)
+            gears = await call("calc.gear_pair", module_mm=2, teeth_1=20, teeth_2=30, width_mm=10, torque_nmm=1000)
+            assert gears["ok"] and gears["data"]["tangential_force_n"] == 50
+            assert max(gears["data"]["gear_stresses_mpa"]) == gears["data"]["lewis_stress_mpa"]
+            latch = await call(
+                "calc.snap_fit", length_mm=10, thickness_mm=1, width_mm=5, e_mpa=2000, strain_limit_pct=2
+            )
+            assert latch["ok"] and latch["data"]["release_locked"] and not latch["data"]["entry_locked"]
+            plate = await call(
+                "calc.plate", case="ss_rect_uniform", a_mm=100, b_mm=240, t_mm=2, pressure_mpa=0.01, e_mpa=70000
+            )
+            assert plate["ok"] and plate["data"]["solution"] == "levy"
 
     anyio.run(main)

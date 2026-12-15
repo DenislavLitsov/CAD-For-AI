@@ -386,19 +386,22 @@
         ]
       },
       "data": {
+        "axial_stress_mpa": 414.11,
         "preload_n": 8333.33,
         "proof_load_n": 11671.56,
+        "proof_margin_n": 3338.22,
+        "proof_stress_mpa": 580,
         "stress_area_mm2": 20.123,
         "torque_nmm": 10000,
         "utilisation_ratio": 0.714
       },
       "method": "estimate",
       "ok": true,
-      "op": "calc.bolt@1.0.0",
+      "op": "calc.bolt@1.1.0",
       "summary": "PASS calc.utilisation_ratio 0.714 ratio",
       "verdict": "pass"
     },
-    "example_key": "1b988ca389f42425b067b68a2a3f27755ad54f98be4bcfbcbe67b7f6ed19c043"
+    "example_key": "2ea484de3989a255b6d4301e94d06ccaa53b3ba738a130fa2608853221a7f5a9"
   },
   "calc.column": {
     "checks": {
@@ -461,42 +464,49 @@
       "data": {
         "center_distance_mm": 60,
         "contact_ratio": 1.6352,
+        "gear_stresses_mpa": [
+          7.76,
+          6.42
+        ],
         "lewis_stress_mpa": 7.76,
         "pitch_d1_mm": 40,
         "pitch_d2_mm": 80,
-        "ratio": 2
+        "ratio": 2,
+        "tangential_force_n": 50,
+        "undercut_risk": false
       },
       "method": "estimate",
       "ok": true,
-      "op": "calc.gear_pair@1.0.0",
+      "op": "calc.gear_pair@1.1.0",
       "summary": "center_distance_mm 60, contact_ratio 1.6352, ratio 2"
     },
-    "example_key": "4aaf4dc0e15d52655ff26eff35e271ff342cea935a99be6be9dd330147e78156"
+    "example_key": "473cdc87d4a09c6848227e62d25dc78ebf82277df3eee28245937461f2a7e8f5"
   },
   "calc.plate": {
     "checks": {
       "max_deflection_mm": {
-        "absolute_tolerance": 0.0001,
-        "actual": 0.07928571428571429,
-        "expected": 0.0793
+        "absolute_tolerance": 1e-07,
+        "actual": 0.07921587688316346,
+        "expected": 0.07921588
       },
       "max_stress_mpa": {
-        "absolute_tolerance": 0.001,
-        "actual": 7.185,
-        "expected": 7.185
+        "absolute_tolerance": 1e-06,
+        "actual": 7.182956944947594,
+        "expected": 7.182957
       }
     },
     "envelope": {
       "data": {
         "max_deflection_mm": 0.079,
-        "max_stress_mpa": 7.18
+        "max_stress_mpa": 7.18,
+        "solution": "levy"
       },
       "method": "estimate",
       "ok": true,
-      "op": "calc.plate@1.0.0",
-      "summary": "max_deflection_mm 0.079, max_stress_mpa 7.18"
+      "op": "calc.plate@1.1.0",
+      "summary": "max_deflection_mm 0.079, max_stress_mpa 7.18, solution levy"
     },
-    "example_key": "1172dd5b20ed8f4d68310dcda9826024dada2d2c619bf14621768a07c2571915"
+    "example_key": "f3afd45271dadf7e790f9c7262f7b7db9d6e3c8a9dd12eb9803ccefb8e363dea"
   },
   "calc.press_fit": {
     "checks": {
@@ -601,17 +611,21 @@
       "data": {
         "allowed_deflection_mm": 1.34,
         "deflection_force_n": 3.33,
+        "deflection_mm": 1.34,
+        "entry_locked": false,
         "mating_force_n": 3.54,
+        "release_locked": true,
+        "remaining_deflection_mm": 0,
         "separation_force_n": null,
         "strain_pct": 2
       },
       "method": "estimate",
       "ok": true,
-      "op": "calc.snap_fit@1.0.0",
+      "op": "calc.snap_fit@1.1.0",
       "summary": "PASS calc.strain_pct 2 pct, calc.mating_possible True",
       "verdict": "pass"
     },
-    "example_key": "1fb8ae61775f4c2f901c15a804c568a5881f19fada294ac8894ff436ec62be5f"
+    "example_key": "3dcec3f458bc1bad432245cb2808a4cabfa707f9440250f704e3033d6ea4ff39"
   },
   "calc.spring": {
     "checks": {

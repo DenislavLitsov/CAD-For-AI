@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "calc.plate",
- "version": "1.0.0",
+ "version": "1.1.0",
  "examples": [
   {
    "params": {
@@ -14,11 +14,33 @@
    },
    "envelope": {
     "ok": true,
-    "op": "calc.plate@1.0.0",
-    "summary": "max_deflection_mm 0.079, max_stress_mpa 7.18",
+    "op": "calc.plate@1.1.0",
+    "summary": "max_deflection_mm 0.079, max_stress_mpa 7.18, solution levy",
     "data": {
      "max_deflection_mm": 0.079,
-     "max_stress_mpa": 7.18
+     "max_stress_mpa": 7.18,
+     "solution": "levy"
+    },
+    "method": "estimate"
+   }
+  },
+  {
+   "params": {
+    "case": "ss_rect_uniform",
+    "a_mm": 100,
+    "b_mm": 240,
+    "t_mm": 2,
+    "pressure_mpa": 0.01,
+    "e_mpa": 70000
+   },
+   "envelope": {
+    "ok": true,
+    "op": "calc.plate@1.1.0",
+    "summary": "max_deflection_mm 0.22, max_stress_mpa 16.68, solution levy",
+    "data": {
+     "max_deflection_mm": 0.22,
+     "max_stress_mpa": 16.68,
+     "solution": "levy"
     },
     "method": "estimate"
    }

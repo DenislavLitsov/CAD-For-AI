@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `calc.plate` results changed for simply supported rectangles and circular plates with
+  strongly negative Poisson ratios. Use `solver="table"` to reproduce prior rectangular estimates.
+- `calc.bolt`, `calc.gear_pair` and `calc.snap_fit` results changed to show stress and proof
+  margins, individual gear stresses, undercut risk, remaining travel and ramp locking.
+
 - `fit.check` results changed to include allowable limits, mesh wall extrema and conservative
   clearance ranges. The default still checks fitted diameters. Use `basis="surface"` for facets
   and set independent hole and shaft variations to check the full diameter intervals.

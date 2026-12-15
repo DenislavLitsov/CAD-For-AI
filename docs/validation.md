@@ -26,8 +26,8 @@ The first example of each implementation runs in its own workspace. Expected val
 | [calc.expr](ops/calc.expr.md) | checked | `value` | 26 | 26.0 | 1e-08 |
 | [calc.gear_pair](ops/calc.gear_pair.md) | checked | `center_distance_mm` | 60 | 60.0 | 1e-08 |
 | [calc.gear_pair](ops/calc.gear_pair.md) | checked | `contact_ratio` | 1.6352 | 1.6351859635714607 | 0.0001 |
-| [calc.plate](ops/calc.plate.md) | checked | `max_deflection_mm` | 0.0793 | 0.07928571428571429 | 0.0001 |
-| [calc.plate](ops/calc.plate.md) | checked | `max_stress_mpa` | 7.185 | 7.185 | 0.001 |
+| [calc.plate](ops/calc.plate.md) | checked | `max_deflection_mm` | 0.07921588 | 0.07921587688316346 | 1e-07 |
+| [calc.plate](ops/calc.plate.md) | checked | `max_stress_mpa` | 7.182957 | 7.182956944947594 | 1e-06 |
 | [calc.press_fit](ops/calc.press_fit.md) | checked | `pressure_mpa` | 78.75 | 78.75 | 1e-08 |
 | [calc.section](ops/calc.section.md) | checked | `area_mm2` | 200 | 200.0 | 1e-08 |
 | [calc.section](ops/calc.section.md) | checked | `ixx_mm4` | 1666.666667 | 1666.6666666666667 | 1e-05 |

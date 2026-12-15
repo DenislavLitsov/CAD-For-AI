@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "calc.gear_pair",
- "version": "1.0.0",
+ "version": "1.1.0",
  "examples": [
   {
    "params": {
@@ -13,7 +13,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "calc.gear_pair@1.0.0",
+    "op": "calc.gear_pair@1.1.0",
     "summary": "center_distance_mm 60, contact_ratio 1.6352, ratio 2",
     "data": {
      "center_distance_mm": 60,
@@ -21,7 +21,13 @@
      "contact_ratio": 1.6352,
      "pitch_d1_mm": 40,
      "pitch_d2_mm": 80,
-     "lewis_stress_mpa": 7.76
+     "lewis_stress_mpa": 7.76,
+     "tangential_force_n": 50,
+     "gear_stresses_mpa": [
+      7.76,
+      6.42
+     ],
+     "undercut_risk": false
     },
     "method": "estimate"
    }
