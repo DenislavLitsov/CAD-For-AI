@@ -275,9 +275,11 @@ def dispatch(request: dict[str, Any]) -> dict[str, Any]:
             return inspect_model(model, job, args, Path(temp))
         if job == "compare":
             from cad_for_ai import call
+            from cad_for_ai.core.registry import Registry, use_registry
 
             earlier = ws.load_object(request["earlier"])
-            result = call("model.diff", a=earlier, b=model, workspace=Path(temp), cache=False).unwrap()
+            with use_registry(Registry(packages=("cad_for_ai.ops.model.diff",), plugins=False, cache_dir=Path(temp))):
+                result = call("model.diff", a=earlier, b=model, workspace=Path(temp), cache=False).unwrap()
             return {
                 "earlier": request["earlier"],
                 "current": request["hash"],

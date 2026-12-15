@@ -1042,6 +1042,21 @@ If the source changed after it was displayed, reopen it before importing.
 
 ### Compare two saved solids
 
+When **Follow latest** receives a new solid revision, a short-lived change summary compares
+the new mesh or B-rep with the version you were actually viewing. Blue marks moved or resized
+faces and green marks new faces. The summary includes the removed count. Close the summary
+to clear its highlights. The comparison runs separately from display loading and a new save
+can cancel an older comparison. A failed comparison never replaces the model on screen.
+
+Choose **Review side by side** in the summary, or **Side by side** after selecting a comparison
+in Details. Both solids share a camera, coordinate origin and scale. The models stack vertically
+on a narrow screen. Turn **Highlight differences** off to inspect plain geometry. With highlights
+on, the earlier pane shows removed faces in red, the current pane shows additions in green and
+both show modifications in blue when names correspond. Use **Fit both** to include the combined
+extent. With the comparison focused, arrows orbit, plus and minus zoom and Home fits the last
+chosen orientation. The comparison keeps its original revisions if an agent saves again.
+It never sends a selection. Return to the main viewport to select or annotate geometry.
+
 Open **Details** on a saved mesh or B-rep with at least two revisions. In **Compare with** choose
 the other version. The current model stays in its own coordinates. The orange overlay is the
 comparison version. Blue marks faces that moved or changed trim. Green marks additions. Switch

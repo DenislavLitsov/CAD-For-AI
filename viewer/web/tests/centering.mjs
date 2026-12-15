@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { PNG } from "pngjs";
 
 // Exercise the visible cube controls, including paths around to the far side.
-// The captured canvas contains the same overlaid controls as the user's view.
-// Ignore those small rectangles and the pale background when finding the silhouette.
+// The control panels are composited over the canvas. Remove their pixels during
+// the measurement only, so the complete model can be checked up to all four edges.
 export function silhouette(image) {
   const { width, height, data } = PNG.sync.read(image);
   let minX = width,
@@ -13,7 +13,6 @@ export function silhouette(image) {
     count = 0;
   for (let y = 0; y < height; y++)
     for (let x = 0; x < width; x++) {
-      if ((y < 180 && x > width - 158) || (y > height - 69 && Math.abs(x - width / 2) < 185)) continue;
       const i = 4 * (y * width + x);
       if (data[i] > 211 || data[i + 2] - data[i] < 8) continue;
       minX = Math.min(minX, x);
@@ -37,7 +36,9 @@ export async function assertCentered(page, canvas, button) {
   const check = async (key) => {
     const rect = await canvas.boundingBox();
     await page.mouse.move(rect.x + 4, rect.y + 4);
-    const pixels = silhouette(await canvas.screenshot());
+    const pixels = silhouette(
+      await canvas.screenshot({ style: ".stage > .orientation, .stage > .toolbar { opacity:0!important }" }),
+    );
     const detail = key + " " + JSON.stringify(pixels);
     assert.ok(pixels.count > 3000, detail);
     assert.ok(Math.abs(pixels.dx) < 2.5 && Math.abs(pixels.dy) < 2.5, detail);

@@ -612,7 +612,9 @@ class Project:
             if "file" in target:
                 raise ValueError("Compare two saved revisions of a solid.")
             _, previous = self.target({"model": args["model"], "v": args["against"]})
-            return self.bulk.submit(
+            # A live save cancels any in-flight difference calculation. It must
+            # never kill the warmed geometry worker needed to load that save.
+            return self.quick.submit(
                 "compare", connection=connection, root=str(self.ws.root), earlier=previous["hash"], **target
             )
         return self.quick.submit(kind, connection=connection, root=str(self.ws.root), args=args, **target)

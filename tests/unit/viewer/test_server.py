@@ -109,6 +109,25 @@ def test_saved_view_requests_are_private_versioned_and_read_only_when_appropriat
     assert request(service, "GET", query, secret)[1]["error"]["code"] == "E_REF_NOT_FOUND"
 
 
+def test_comparison_does_not_block_replacement_geometry(service, ws, monkeypatch):
+    from cad_for_ai.testing import fixture_model
+
+    _, secret = login(service)
+    first, second = [ws.save(fixture_model("cube", size_mm=n)[0], "block", op="test", result=None) for n in (10, 12)]
+    calls = []
+
+    def inspect(job, **kwargs):
+        calls.append((job, kwargs["earlier"], kwargs["hash"]))
+        return {"ok": True}
+
+    monkeypatch.setattr(service.project.quick, "submit", inspect)
+    monkeypatch.setattr(
+        service.project.bulk, "submit", lambda *a, **kw: pytest.fail("comparison occupied the display worker")
+    )
+    assert request(service, "POST", "/api/v1/compare", secret, {"model": "block", "v": 2, "against": 1})[0] == 200
+    assert calls == [("compare", first.hash, second.hash)]
+
+
 def test_plate_http_review_before_save(service, ws):
     from cad_for_ai.testing import fixture_model
 

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added automatic change highlighting on live solid saves and a linked side-by-side comparison
+  that preserves both revisions while work continues.
+
 - Added a keyboard command palette for viewer actions, saved revisions and faces, plus
   selection framing and three mouse layouts.
 

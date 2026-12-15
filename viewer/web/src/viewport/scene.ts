@@ -124,6 +124,7 @@ export class Stage {
   private comparisonHighlight?: T.Mesh;
   private references = new References();
   private comparison = new Map<string, number>();
+  private recentChanges = new Map<string, number>();
   private exploded = 0;
   private focus = new T.Group();
   onPick: (hit?: Selection) => void = () => {};
@@ -588,6 +589,12 @@ export class Stage {
     this.caps.update(this.flags.section && !this.flags.xray);
     this.recolor();
   }
+  highlightChanges(added: string[] = [], changed: string[] = []) {
+    this.recentChanges.clear();
+    for (const name of added) this.recentChanges.set(name, 3);
+    for (const name of changed) this.recentChanges.set(name, 4);
+    this.recolor();
+  }
   async reference(id: string, index: Index, glb: ArrayBuffer, signal?: AbortSignal): Promise<void> {
     if (this.disposed) return;
     const installed = await this.references.load(
@@ -734,15 +741,15 @@ export class Stage {
       }
       // Hover and select only affect the corresponding indexed ranges. A
       // comparison can span many faces and needs their original draw order.
-      const ranges = this.comparison.size
+      const colors = this.ghost.children.length ? this.comparison : this.recentChanges;
+      const ranges = colors.size
         ? p.faces
         : [...new Set([this.hovered, this.selected])]
             .map((name) => (name ? this.faces.get(name) : undefined))
             .flatMap((row) => (row?.piece === p ? [row.face] : []))
             .sort((a, b) => a.start - b.start);
       for (const row of ranges) {
-        const color =
-          row.name === this.selected ? 2 : row.name === this.hovered ? 1 : (this.comparison.get(row.name) ?? 0);
+        const color = row.name === this.selected ? 2 : row.name === this.hovered ? 1 : (colors.get(row.name) ?? 0);
         if (!color) continue;
         if (row.start * 3 > offset) g.addGroup(offset, row.start * 3 - offset, 0);
         g.addGroup(row.start * 3, row.count * 3, color);

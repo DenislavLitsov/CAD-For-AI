@@ -1,0 +1,230 @@
+.live-diff {
+  position: absolute;
+  left: 12px;
+  top: 62px;
+  width: max-content;
+  max-width: calc(100% - 152px);
+  padding: 7px 8px 7px 12px;
+  font-size: 12px;
+  gap: 3px;
+  z-index: 3;
+}
+.live-diff strong {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.live-diff strong svg {
+  width: 14px;
+  height: 14px;
+}
+.live-diff p {
+  color: var(--text-2);
+  margin-top: 2px;
+}
+.live-diff button {
+  padding: 7px;
+}
+.live-diff button:first-of-type {
+  color: var(--accent-text);
+}
+.focus-mode .live-diff {
+  display: none;
+}
+.diff-changed {
+  color: var(--info-text, var(--accent-text));
+}
+.diff-added {
+  color: var(--pass-text);
+}
+.diff-removed {
+  color: var(--fail-text);
+}
+dialog.split-dialog {
+  width: min(1440px, calc(100vw - 32px));
+  height: min(960px, calc(100dvh - 32px));
+  max-width: none;
+  max-height: none;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 17px;
+  padding: 0;
+  overflow: hidden;
+  box-shadow: 0 12px 50px #1619283d;
+}
+.split-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.split-dialog::backdrop {
+  background: #12173742;
+  backdrop-filter: blur(3px);
+}
+.split-dialog .action-heading {
+  flex-wrap: nowrap;
+}
+.split-dialog .action-heading span {
+  max-width: 48%;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+.split-content {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: linear-gradient(170deg, var(--canvas-top), var(--canvas-bottom));
+}
+.split-content:after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: 1px;
+  background: var(--border-strong);
+  opacity: 0.5;
+  pointer-events: none;
+}
+.split-content canvas {
+  cursor: grab;
+}
+.split-content canvas:active {
+  cursor: grabbing;
+}
+.split-before,
+.split-after,
+.split-loading {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--glass);
+  padding: 4px 10px;
+  pointer-events: none;
+}
+.split-after {
+  left: calc(50% + 14px);
+}
+.split-loading {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+}
+.split-tools,
+.split-info,
+.split-info > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.split-tools,
+.split-info {
+  padding: 8px 16px;
+}
+.split-tools button,
+.split-tools select {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.split-tools label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.split-tools small {
+  margin-left: auto;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.split-info {
+  justify-content: space-between;
+  border-top: 1px solid var(--border);
+}
+.split-info > div {
+  min-width: 0;
+  gap: 7px 15px;
+}
+.split-info span {
+  font-variant-numeric: tabular-nums;
+}
+.split-info > div + div span::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+  border-radius: 50%;
+  margin-right: 5px;
+}
+@media (max-width: 850px) {
+  .split-tools small {
+    display: none;
+  }
+}
+@media (max-width: 683px) {
+  dialog.split-dialog {
+    height: 100dvh;
+    width: 100vw;
+    border: none;
+    border-radius: 0;
+  }
+  .split-dialog .action-heading {
+    padding: 6px 12px;
+  }
+  .split-tools,
+  .split-info {
+    padding: 6px 9px;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .split-tools button {
+    padding: 5px 7px;
+  }
+  .split-info > div {
+    font-size: 12px;
+    gap: 5px 10px;
+  }
+  .split-dialog .action-heading span {
+    max-width: 31%;
+  }
+  .live-diff {
+    max-width: calc(100% - 112px);
+    left: 6px;
+    top: 58px;
+    padding: 4px 6px;
+  }
+  .live-diff button {
+    padding: 5px;
+  }
+  .live-diff p {
+    display: none;
+  }
+}
+.split-content[data-stacked]:after {
+  inset: 50% 0 auto;
+  width: auto;
+  height: 1px;
+}
+.split-content[data-stacked] .split-after {
+  left: 14px;
+  top: calc(50% + 12px);
+}
+@media (max-width: 390px) {
+  .split-tools {
+    gap: 4px;
+    font-size: 11px;
+  }
+  .split-info > div {
+    font-size: 11px;
+  }
+  .split-tools label {
+    gap: 2px;
+  }
+}

@@ -567,6 +567,101 @@ test("undoing a note deletion recovers its signed identity and AI answer", { tim
   assert.deepEqual(external, []);
 });
 
+test(
+  "live save highlights changes and side by side keeps the same camera and scale",
+  { timeout: 140000 },
+  async (t) => {
+    const { page, button, canvas, save, text, errors, external } = await openViewer(t);
+    const pair = page.getByRole("dialog", { name: "Side by side" });
+    const display = pair.getByLabel("Linked revision views");
+    const snap = async (label) => {
+      if (process.env.CADFORAI_SCREENSHOTS)
+        await page.screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, "diff-" + label + ".png") });
+    };
+    await text("Watching");
+    save(5);
+    await text("5 mm");
+    save(15);
+    await text("15 mm");
+    await button("Review side by side").waitFor();
+    await snap("live");
+    await button("Review side by side").click();
+    await pair.getByText("v2 minus v1", { exact: true }).waitFor();
+    await pair.getByLabel("View both revisions").selectOption("Front");
+    const capture = async () => {
+      await page.mouse.move(3, 3);
+      await page.evaluate(
+        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+      );
+      return PNG.sync.read(await display.screenshot());
+    };
+    await snap("front");
+    const marked = await capture();
+    const show = pair.getByRole("checkbox", { name: "Highlight differences" });
+    await show.uncheck();
+    const flat = await capture();
+    const boxes = [];
+    let changed = 0;
+    for (let i = 0; i < 2; i++) {
+      const w = Math.floor(flat.width / 2);
+      let left = w,
+        right = 0,
+        top = flat.height,
+        bottom = 0;
+      for (let y = 42; y < flat.height; y++)
+        for (let x = 0; x < w; x++) {
+          const offset = 4 * (y * flat.width + x + i * w);
+          if (Math.abs(flat.data[offset] - marked.data[offset]) > 20) changed++;
+          if (flat.data[offset + 2] - flat.data[offset] > 18) {
+            left = Math.min(left, x);
+            right = Math.max(right, x);
+            top = Math.min(top, y);
+            bottom = Math.max(bottom, y);
+          }
+        }
+      boxes.push({ w: right - left, h: bottom - top });
+    }
+    assert.ok(changed > 500, "comparison highlighting is visible");
+    assert.ok(boxes[0].w > 35 && boxes[0].h > 10 && Math.abs(boxes[0].w - boxes[1].w) < 4, JSON.stringify(boxes));
+    assert.ok(Math.abs(boxes[1].h / boxes[0].h - 3) < 0.12, JSON.stringify(boxes));
+    await display.focus();
+    await page.keyboard.press("ArrowRight");
+    const rotated = await capture();
+    assert.ok(!rotated.data.equals(flat.data));
+    await show.check();
+    await pair.getByLabel("View both revisions").selectOption("3D");
+    await save(20);
+    for (const [width, height] of [
+      [320, 540],
+      [390, 690],
+      [660, 540],
+      [1280, 780],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await button("Fit both").click();
+      assert.ok(
+        await pair.evaluate(
+          (el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1,
+        ),
+      );
+      await snap("split-" + width);
+    }
+    await pair.getByText("v2 minus v1", { exact: true }).waitFor();
+    await button("Close side by side").click();
+    await text("20 mm");
+    await canvas.waitFor();
+    await page.getByLabel("Compare with").selectOption("1");
+    await text("v3 minus v1");
+    await button("Side by side").click();
+    await pair.getByText("v3 minus v1", { exact: true }).waitFor();
+    await button("Fit both").click();
+    await page.keyboard.press("Escape");
+    await button("Close comparison").click();
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+  },
+);
+
 test("export STL and 3MF, slice locally and restore a deleted model", { timeout: 180000 }, async (t) => {
   const { root, page, button, text, save, errors, external } = await openViewer(t);
   const shot = async (label) => {

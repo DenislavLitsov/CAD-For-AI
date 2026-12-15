@@ -1,9 +1,11 @@
 import { useState, useEffect } from "react";
 import { api, loadView, type Version, type Vec } from "./api/client";
+import { Columns2 } from "lucide-react";
+import type { Pair } from "./SideBySide";
 import type { Stage } from "./viewport/scene";
 
 type ChangeTable = { rows: [string, number][] };
-type Diff = {
+export type Diff = {
   current: string;
   earlier: string;
   method: string;
@@ -73,11 +75,15 @@ export function Comparison({
   model,
   current,
   versions,
+  split,
+  onBegin,
 }: {
   stage: Stage;
   model: string;
   current: Version;
   versions: Version[];
+  split: (pair: Pair) => void;
+  onBegin: () => void;
 }) {
   const [against, setAgainst] = useState(0);
   const [report, setReport] = useState<Diff>();
@@ -160,7 +166,14 @@ export function Comparison({
     <section className="comparison">
       <label>
         Compare with
-        <select aria-label="Compare with" value={against} onChange={(e) => setAgainst(+e.target.value)}>
+        <select
+          aria-label="Compare with"
+          value={against}
+          onChange={(e) => {
+            onBegin();
+            setAgainst(+e.target.value);
+          }}
+        >
           <option value="0">Off</option>
           {choices.map((r) => (
             <option key={r.v} value={r.v}>
@@ -196,6 +209,18 @@ export function Comparison({
               </button>
             ))}
           </div>
+          {previous && (
+            <button
+              className="subtle"
+              onClick={() => {
+                setBlinking(false);
+                split({ model, before: previous, after: current, report });
+              }}
+            >
+              <Columns2 />
+              Side by side
+            </button>
+          )}
           <button
             className="subtle"
             aria-pressed={blinking}

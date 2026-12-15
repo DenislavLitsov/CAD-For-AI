@@ -62,6 +62,7 @@ import {
 } from "./api/client";
 import { Stage, defaults, type Pin } from "./viewport/scene";
 import { Comparison } from "./Comparison";
+import { LiveChanges, SideBySide, type Pair, type Revisions } from "./SideBySide";
 import { FaceAnalysis, SectionAnalysis } from "./Inspection";
 import { SaveVersion } from "./SaveVersion";
 import { ConnectClient } from "./ConnectClient";
@@ -211,6 +212,8 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
   const last = useRef<{ model: string; v: number; index: Index } | undefined>(undefined);
   const [failedUpdate, setFailedUpdate] = useState<{ requested: Target; v: number }>();
   const [previousDisplay, setPreviousDisplay] = useState<number>();
+  const [recentChanges, setRecentChanges] = useState<Revisions>();
+  const [comparePair, setComparePair] = useState<Pair>();
   const [refining, setRefining] = useState(false);
   const [selectionReminder, setSelectionReminder] = useState("");
   const latestState = useRef(0);
@@ -459,6 +462,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
   useEffect(() => {
     overlayRequest.current?.abort();
     setRefining(false);
+    setRecentChanges(undefined);
     setOverlay(undefined);
     setPickedFinding(undefined);
     if (!source || !stage.current) {
@@ -567,6 +571,22 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
               setFilter("face");
           }
           const nextJoints = records<Joint>(data.index.joints);
+          if (
+            previous &&
+            current &&
+            target &&
+            "model" in target &&
+            !target.v &&
+            activeVersion &&
+            previous.v < activeVersion.v &&
+            ["mesh", "brep"].includes(data.index.kind) &&
+            ["mesh", "brep"].includes(previous.index.kind)
+          ) {
+            const before = current.versions.find(
+              (row) => row.v === previous.v && row.hash === previous.index.hash,
+            );
+            if (before) setRecentChanges({ model: current.name, before, after: activeVersion });
+          }
           if (
             Object.entries(previousPose).every(([name, value]) =>
               nextJoints.some(
@@ -1541,6 +1561,9 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
           }}
         />
       </header>
+      {comparePair && (
+        <SideBySide pair={comparePair} mouse={prefs.mouse ?? "orbit"} close={() => setComparePair(undefined)} />
+      )}
       {palette && <Commands actions={commandList()} close={() => setPalette(false)} shortcuts={prefs.shortcuts} />}
       {viewCapture && (
         <SavedViews
@@ -1836,6 +1859,14 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
               />
             </div>
           </div>
+          {recentChanges && visible && stage.current && recentChanges.after.hash === index.hash && (
+            <LiveChanges
+              revisions={recentChanges}
+              stage={stage.current}
+              split={setComparePair}
+              dismiss={() => setRecentChanges(undefined)}
+            />
+          )}
           {visible && (
             <>
               <div className="toolbar float" role="toolbar" aria-label="Model tools">
@@ -2113,6 +2144,8 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
                     model={current.name}
                     current={activeVersion}
                     versions={versions}
+                    split={setComparePair}
+                    onBegin={() => setRecentChanges(undefined)}
                   />
                 )}
                 {dimensions?.approximate && <p>Posed dimensions · display mesh</p>}
