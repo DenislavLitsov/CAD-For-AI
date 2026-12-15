@@ -5064,6 +5064,12 @@ The screw tip is at the origin and the drive faces +Z. Unthreaded shank length u
 reference thread length, when available. `thread=cosmetic` records a thread on a smooth cylinder.
 Use `thread=modelled` for an external helical thread. The screw generator is in beta.
 
+Read `thread_length_mm`, `plain_length_mm` and `overall_length_mm` before selecting a face.
+The first two lengths cover the shaft below the head. For example, an ISO4762 M6 screw
+with a 60 mm shaft has 24 mm of thread, 36 mm of plain shank and a 66 mm overall length.
+The cosmetic `thread_1` tag refers to the first 24 mm. Use the thread face or the
+stored lengths to place mates. The nominal tensile area can also be checked with `calc.bolt`.
+
 | Generator | Standard | Dimensions and assumptions |
 | --- | --- | --- |
 | `std.screw` | [ISO4762](https://lz-engineering.com/engineering-center/iso-4762/), [ISO4017](https://bomproof.ai/standard-parts/hex-head-screw-iso-4017), [ISO7380](https://cdn.standards.iteh.ai/samples/78699/a175805085534f98983d6c8aa583a5b0/ISO-7380-1-2022.pdf), [ISO10642](https://cdn.standards.iteh.ai/samples/18737/b9949b6e0b564fe4b10fb4f8f7334fb9/ISO-10642-1997.pdf) | Socket, external hex, button or countersunk. Only the countersunk length includes the head. |
@@ -5122,6 +5128,14 @@ minor diameters from [ISO 724:2023](https://cdn.standards.iteh.ai/samples/85104/
 `allowance_mm` moves the surface radially. A 0.1 mm allowance reduces a rod's diameter by 0.2 mm or enlarges
 a bore by 0.2 mm. The reported basic diameters stay unchanged.
 
+Use `surface_major_mm`, `surface_pitch_d_mm` and `surface_minor_mm` for the designed
+diameters after applying the radial allowance. For the minor diameter a rod starts
+from `d3_mm` and a bore cutter from `d1_mm`. The `turns` field includes fractional
+turns. With right-hand geometry, advancing a quarter pitch while turning 90° about
+positive Z preserves the mating phase. Verify the starting angle, the actual overlap
+and the mesh tolerance separately. A manufacturing allowance requires measurements
+of the material and process.
+
 This operation is in beta. The default mesh approximates a twisted section at the configured tessellation
 tolerance. The B-rep version sweeps a spline profile with a helical guide and supports up to 128 turns.
 Both have flat ends without chamfers or thread runout.
@@ -5142,11 +5156,29 @@ Both generators are in beta and default to mesh. Set `kernel=brep` for spline ge
   0.000001 mm interpolation target. The mesh root and tip arcs use the configured tessellation tolerance.
   Roots extend radially below the base circle. Cutter fillets and undercut are omitted, so check the
   assembled gears for collisions. The rack runs along +X, with its pitch line at y=0 and teeth facing +Y.
+  Compare `base_pitch_mm` across a mating pair. The `tip_width_mm` and `root_gap_mm`
+  fields are arc lengths on a spur gear and straight distances on a rack. For the
+  unshifted gears, check the centre distance and speed ratio with `calc.gear_pair`.
 - The spring has 12 turns, 12 mm solid length and 1.8 mm nominal active pitch. Its
   [end treatment](https://www.secs.oakland.edu/~latcha/me486/ME_486_Equations.pdf#page=16) sets the
   inactive turns and solid length. Circular wire sections follow radial planes with up to 0.001 mm
   separation added at each closed end to avoid self-contact. Ground ends are clipped flat. Choose
   `free_length_mm` above coil bind. Use `calc.spring` to estimate the rate.
+  The model's `active_pitch_mm` reflects the small end separations. The design
+  pitch remains available as `pitch_mm`. Check the radial envelope with `outer_d_mm`
+  and `inner_d_mm` and compare the available `travel_mm` with the required compression.
+  The free length refers to the distance between ground end planes when the ends are ground.
+
+## What the regression tests cover
+
+The range tests build all 41 screw table entries as meshes and compare their measured
+lengths, thread regions and nominal stress areas. They also build the 76 listed
+size and pitch combinations and inspect the actual radii. Separate tests check the
+motion of modelled rods inside cut bores, including deliberate phase errors, and
+roll 18/36, 20/30 and 19/29 tooth gear pairs through five positions in a tooth cycle.
+An independent STEP round trip checks the unloaded spring, screw, thread and gear
+dimensions and volumes. These are digital checks. Physical assembly, load ratings,
+tool access, wear and the process-specific allowance remain separate decisions.
 
 ---
 
@@ -27404,7 +27436,7 @@ Source document [ops/std.gear.md](https://raw.githubusercontent.com/DenislavLits
 
 Extrude a spur gear or matching rack with ideal flanks and sharp roots.
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 Creates geometry from input parameters.
 Output model kind is `any`.
@@ -27436,6 +27468,9 @@ Output model kind is `any`.
 | `tooth_thickness_mm` | mm | scalar | thickness at reference pitch |
 | `pitch_mm` | mm | scalar | circular or linear pitch |
 | `length_mm` | mm | scalar | rack length |
+| `base_pitch_mm` | mm | scalar | pitch along the line of action |
+| `tip_width_mm` | mm | scalar | tooth width across the rack tip or arc length at the spur tip |
+| `root_gap_mm` | mm | scalar | space between teeth at the root, measured along the rack or root circle |
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_TOO_LARGE`, `E_DEP_MISSING`, `E_GEOM_OP_FAILED`.
 
@@ -27461,10 +27496,13 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "data": {
     "base_d_mm": 37.588,
+    "base_pitch_mm": 5.904,
     "pitch_d_mm": 40,
     "pitch_mm": 6.283,
     "root_d_mm": 35,
+    "root_gap_mm": 2.227,
     "tip_d_mm": 44,
+    "tip_width_mm": 1.39,
     "tooth_thickness_mm": 3.142
   },
   "method": "tess",
@@ -27472,7 +27510,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "gear1@v1"
   },
   "ok": true,
-  "op": "std.gear@1.0.0",
+  "op": "std.gear@1.1.0",
   "summary": "spur, 20 teeth, module 2 mm, pitch 6.28319 mm"
 }
 ```
@@ -27506,6 +27544,7 @@ Pass this object to the MCP tool `cad_call`. For `cadforai std.gear --json -` se
 
 - [`tests/ops/std/test_gear.py::test_spur`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_gear.py)
 - [`tests/ops/std/test_gear.py::test_rack`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_gear.py)
+- [`tests/ops/std/test_gear.py::test_mating_pair_rolls_without_overlap`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_gear.py)
 
 [Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.gear --format json`
 
@@ -27862,7 +27901,7 @@ Source document [ops/std.screw.md](https://raw.githubusercontent.com/DenislavLit
 
 Make a metric screw with its tip at z=0 and head along +Z.
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 Creates geometry from input parameters.
 Output model kind is `any`.
@@ -27887,6 +27926,9 @@ Output model kind is `any`.
 | `pitch_mm` | mm | scalar | coarse pitch |
 | `head_d_mm` | mm | scalar | head diameter or sharp hex across corners |
 | `head_h_mm` | mm | scalar | head height |
+| `thread_length_mm` | mm | scalar | length of the threaded region from the tip |
+| `plain_length_mm` | mm | scalar | unthreaded length below the head |
+| `overall_length_mm` | mm | scalar | end to end length including the head |
 | `drive_s_mm` | mm | scalar | key or wrench across flats |
 | `stress_area_mm2` | mm2 | scalar | nominal tensile stress area |
 | `mass_g` | g | scalar | model volume at steel density 7.85 g/cm3 |
@@ -27920,15 +27962,18 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "head_d_mm": 7,
     "head_h_mm": 4,
     "mass_g": 3.054,
+    "overall_length_mm": 24,
     "pitch_mm": 0.7,
-    "stress_area_mm2": 8.779
+    "plain_length_mm": 0,
+    "stress_area_mm2": 8.779,
+    "thread_length_mm": 20
   },
   "method": "tess",
   "models": {
     "out": "screw1@v1"
   },
   "ok": true,
-  "op": "std.screw@1.0.0",
+  "op": "std.screw@1.1.0",
   "summary": "ISO4762 M4 x 20 mm, cosmetic thread 20 mm, steel 3.05 g"
 }
 ```
@@ -27944,6 +27989,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/std/test_screw.py::test_cap`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_screw.py)
 - [`tests/ops/std/test_screw.py::test_real_helix`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_screw.py)
 - [`tests/ops/std/test_screw.py::test_custom_table`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_screw.py)
+- [`tests/ops/std/test_screw.py::test_cosmetic_thread_face_ends_at_the_partial_thread_boundary`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_screw.py)
 
 [Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.screw --format json`
 
@@ -27955,7 +28001,7 @@ Source document [ops/std.spring.md](https://raw.githubusercontent.com/DenislavLi
 
 Make a compression spring at free length along +Z. Use calc.spring for rate.
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 Creates geometry from input parameters.
 Output model kind is `any`.
@@ -27980,6 +28026,11 @@ Output model kind is `any`.
 | `solid_length_mm` | mm | scalar | length at coil bind |
 | `pitch_mm` | mm | scalar | nominal axial rise per active turn |
 | `total_coils` | factor | scalar | active and end turns |
+| `free_length_mm` | mm | scalar | unloaded axial length |
+| `travel_mm` | mm | scalar | free length minus solid length |
+| `outer_d_mm` | mm | scalar | nominal outside diameter |
+| `inner_d_mm` | mm | scalar | nominal diameter inside the wire |
+| `active_pitch_mm` | mm | scalar | modelled rise per active turn after end separation |
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_TOO_LARGE`, `E_DEP_MISSING`, `E_GEOM_OP_FAILED`.
 
@@ -28007,16 +28058,21 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "abs_mm": 0.011
   },
   "data": {
+    "active_pitch_mm": 1.8,
+    "free_length_mm": 20,
+    "inner_d_mm": 9,
+    "outer_d_mm": 11,
     "pitch_mm": 1.8,
     "solid_length_mm": 12,
-    "total_coils": 12
+    "total_coils": 12,
+    "travel_mm": 8
   },
   "method": "tess",
   "models": {
     "out": "spring1@v1"
   },
   "ok": true,
-  "op": "std.spring@1.0.0",
+  "op": "std.spring@1.1.0",
   "summary": "12 turns, 1.8 mm pitch, 20 mm free, 12 mm solid"
 }
 ```
@@ -28030,6 +28086,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ## Verification
 
 - [`tests/ops/std/test_spring.py::test_geometry`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_spring.py)
+- [`tests/ops/std/test_spring.py::test_small_ground_spring_has_trimmed_bounds`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_spring.py)
 
 [Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.spring --format json`
 
@@ -28041,7 +28098,7 @@ Source document [ops/std.thread.md](https://raw.githubusercontent.com/DenislavLi
 
 Make a right-hand metric thread or bore cutter along +Z and return its basic diameters.
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 Creates geometry from input parameters.
 Output model kind is `any`.
@@ -28067,6 +28124,11 @@ Output model kind is `any`.
 | `d2_mm` | mm | scalar | pitch diameter |
 | `d1_mm` | mm | scalar | internal minor diameter |
 | `d3_mm` | mm | scalar | external minor diameter |
+| `surface_major_mm` | mm | scalar | modelled major diameter after radial allowance |
+| `surface_minor_mm` | mm | scalar | modelled minor diameter after radial allowance |
+| `surface_pitch_d_mm` | mm | scalar | modelled pitch diameter after radial allowance |
+| `turns` | factor | scalar | number of pitches along the model |
+| `internal` | bool | scalar | true for a bore cutter, false for a rod |
 
 ## Interpretation
 
@@ -28100,14 +28162,19 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "d2_mm": 5.35,
     "d3_mm": 4.773,
     "d_mm": 6,
-    "pitch_mm": 1
+    "internal": false,
+    "pitch_mm": 1,
+    "surface_major_mm": 6,
+    "surface_minor_mm": 4.773,
+    "surface_pitch_d_mm": 5.35,
+    "turns": 2
   },
   "method": "tess",
   "models": {
     "out": "thread1@v1"
   },
   "ok": true,
-  "op": "std.thread@1.0.0",
+  "op": "std.thread@1.1.0",
   "summary": "M6x1 thread, 2 mm long, radial offset 0 mm"
 }
 ```
@@ -28125,6 +28192,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/std/test_thread.py::test_m6_basic_dimensions`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_thread.py)
 - [`tests/ops/std/test_thread.py::test_thread_volume`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_thread.py)
 - [`tests/ops/std/test_thread.py::test_brep_thread`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_thread.py)
+- [`tests/ops/std/test_thread.py::test_thread_pair_follows_screw_motion`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_thread.py)
 
 [Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.thread --format json`
 

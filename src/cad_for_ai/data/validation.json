@@ -8222,10 +8222,13 @@
       },
       "data": {
         "base_d_mm": 37.588,
+        "base_pitch_mm": 5.904,
         "pitch_d_mm": 40,
         "pitch_mm": 6.283,
         "root_d_mm": 35,
+        "root_gap_mm": 2.227,
         "tip_d_mm": 44,
+        "tip_width_mm": 1.39,
         "tooth_thickness_mm": 3.142
       },
       "method": "tess",
@@ -8233,10 +8236,10 @@
         "out": "gear1@v1"
       },
       "ok": true,
-      "op": "std.gear@1.0.0",
+      "op": "std.gear@1.1.0",
       "summary": "spur, 20 teeth, module 2 mm, pitch 6.28319 mm"
     },
-    "example_key": "8bb1ab186806a72b544df732ea2fc41b4f1fb9669e42876002f00ded0c5f8081"
+    "example_key": "dd68ec0b15bcc616ae2ce07f9f8b4b923071ce25d87f21e75a6d407c87d18aa9"
   },
   "std.hole_spec": {
     "checks": {
@@ -8357,18 +8360,21 @@
         "head_d_mm": 7,
         "head_h_mm": 4,
         "mass_g": 3.054,
+        "overall_length_mm": 24,
         "pitch_mm": 0.7,
-        "stress_area_mm2": 8.779
+        "plain_length_mm": 0,
+        "stress_area_mm2": 8.779,
+        "thread_length_mm": 20
       },
       "method": "tess",
       "models": {
         "out": "screw1@v1"
       },
       "ok": true,
-      "op": "std.screw@1.0.0",
+      "op": "std.screw@1.1.0",
       "summary": "ISO4762 M4 x 20 mm, cosmetic thread 20 mm, steel 3.05 g"
     },
-    "example_key": "f50cce30dfb8fe29c07db7c39719470c0892e211a433cf934e522aee062376b5"
+    "example_key": "299ae3096a2628d8dc0af8dc9457e94923d91ccf224db4b00bfc3db17dccf577"
   },
   "std.spring": {
     "checks": {
@@ -8393,19 +8399,24 @@
         "abs_mm": 0.011
       },
       "data": {
+        "active_pitch_mm": 1.8,
+        "free_length_mm": 20,
+        "inner_d_mm": 9,
+        "outer_d_mm": 11,
         "pitch_mm": 1.8,
         "solid_length_mm": 12,
-        "total_coils": 12
+        "total_coils": 12,
+        "travel_mm": 8
       },
       "method": "tess",
       "models": {
         "out": "spring1@v1"
       },
       "ok": true,
-      "op": "std.spring@1.0.0",
+      "op": "std.spring@1.1.0",
       "summary": "12 turns, 1.8 mm pitch, 20 mm free, 12 mm solid"
     },
-    "example_key": "61872fb34cc1a49c4e763861b5e3312b6be0c5e6f69083e19a9a71c68b7ff974"
+    "example_key": "5007bf24541e6ad59fa77145a3da0871d0c4a51ed558fe8b4c0cb9ea224ff0f4"
   },
   "std.thread": {
     "checks": {
@@ -8444,17 +8455,22 @@
         "d2_mm": 5.35,
         "d3_mm": 4.773,
         "d_mm": 6,
-        "pitch_mm": 1
+        "internal": false,
+        "pitch_mm": 1,
+        "surface_major_mm": 6,
+        "surface_minor_mm": 4.773,
+        "surface_pitch_d_mm": 5.35,
+        "turns": 2
       },
       "method": "tess",
       "models": {
         "out": "thread1@v1"
       },
       "ok": true,
-      "op": "std.thread@1.0.0",
+      "op": "std.thread@1.1.0",
       "summary": "M6x1 thread, 2 mm long, radial offset 0 mm"
     },
-    "example_key": "e06b9499ea043140ed27bd1c9b1fe41006da29c2bd006a3b7162a0a0f38974fc"
+    "example_key": "1fd45ef6863ff3e80932e5d90a794eeb03d4b31e00074283ec89f966baba2cde"
   },
   "std.washer": {
     "checks": {

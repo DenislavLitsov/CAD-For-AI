@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Literal
 
 from cad_for_ai.core.ctx import Ctx
@@ -13,7 +14,7 @@ from cad_for_ai.lib.std import gears
 
 @op(
     "std.gear",
-    version="1.0.0",
+    version="1.1.0",
     produces="any",
     cost="slow",
     stability="beta",
@@ -25,10 +26,17 @@ from cad_for_ai.lib.std import gears
         "tooth_thickness_mm": Metric("mm", "thickness at reference pitch"),
         "pitch_mm": Metric("mm", "circular or linear pitch"),
         "length_mm": Metric("mm", "rack length"),
+        "base_pitch_mm": Metric("mm", "pitch along the line of action"),
+        "tip_width_mm": Metric("mm", "tooth width across the rack tip or arc length at the spur tip"),
+        "root_gap_mm": Metric("mm", "space between teeth at the root, measured along the rack or root circle"),
     },
     errors=("E_PARAM_RANGE", "E_PARAM_CONFLICT", "E_TOO_LARGE", "E_DEP_MISSING", "E_GEOM_OP_FAILED"),
     keywords=("involute gear", "pinion", "rack", "profile shift", "spur gear"),
-    validated_by=("tests/ops/std/test_gear.py::test_spur", "tests/ops/std/test_gear.py::test_rack"),
+    validated_by=(
+        "tests/ops/std/test_gear.py::test_spur",
+        "tests/ops/std/test_gear.py::test_rack",
+        "tests/ops/std/test_gear.py::test_mating_pair_rolls_without_overlap",
+    ),
     examples=[
         Example(
             {"module_mm": 2},
@@ -65,10 +73,17 @@ def gear(
     rack = kind == "rack"
     g = gears.Gear.make(module_mm, teeth, pressure_deg, profile_shift, backlash_mm, bore_mm, rack)
     model, tol = gears.solid(ctx, g, width_mm, bore_mm, rack, kernel)
-    data = {"tooth_thickness_mm": g.thickness, "pitch_mm": g.pitch}
+    data = {"tooth_thickness_mm": g.thickness, "pitch_mm": g.pitch, "base_pitch_mm": g.pitch * math.cos(g.pressure)}
     if rack:
         data["length_mm"] = g.pitch * teeth
+        tip, root = g.rack_widths()
+        data.update(tip_width_mm=2 * tip, root_gap_mm=g.pitch - 2 * root)
     else:
+        start, end = g.range()
+        data.update(
+            tip_width_mm=2 * g.tip * g.half_angle(end),
+            root_gap_mm=g.root * (math.tau / teeth - 2 * g.half_angle(start)),
+        )
         data.update(pitch_d_mm=module_mm * teeth, base_d_mm=2 * g.base, tip_d_mm=2 * g.tip, root_d_mm=2 * g.root)
     return Result(
         data=data,

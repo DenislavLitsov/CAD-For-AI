@@ -2,7 +2,7 @@
 
 Make a compression spring at free length along +Z. Use calc.spring for rate.
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 Creates geometry from input parameters.
 Output model kind is `any`.
@@ -27,6 +27,11 @@ Output model kind is `any`.
 | `solid_length_mm` | mm | scalar | length at coil bind |
 | `pitch_mm` | mm | scalar | nominal axial rise per active turn |
 | `total_coils` | factor | scalar | active and end turns |
+| `free_length_mm` | mm | scalar | unloaded axial length |
+| `travel_mm` | mm | scalar | free length minus solid length |
+| `outer_d_mm` | mm | scalar | nominal outside diameter |
+| `inner_d_mm` | mm | scalar | nominal diameter inside the wire |
+| `active_pitch_mm` | mm | scalar | modelled rise per active turn after end separation |
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_TOO_LARGE`, `E_DEP_MISSING`, `E_GEOM_OP_FAILED`.
 
@@ -54,16 +59,21 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "abs_mm": 0.011
   },
   "data": {
+    "active_pitch_mm": 1.8,
+    "free_length_mm": 20,
+    "inner_d_mm": 9,
+    "outer_d_mm": 11,
     "pitch_mm": 1.8,
     "solid_length_mm": 12,
-    "total_coils": 12
+    "total_coils": 12,
+    "travel_mm": 8
   },
   "method": "tess",
   "models": {
     "out": "spring1@v1"
   },
   "ok": true,
-  "op": "std.spring@1.0.0",
+  "op": "std.spring@1.1.0",
   "summary": "12 turns, 1.8 mm pitch, 20 mm free, 12 mm solid"
 }
 ```
@@ -77,5 +87,6 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ## Verification
 
 - [`tests/ops/std/test_spring.py::test_geometry`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_spring.py)
+- [`tests/ops/std/test_spring.py::test_small_ground_spring_has_trimmed_bounds`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_spring.py)
 
 [Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.spring --format json`

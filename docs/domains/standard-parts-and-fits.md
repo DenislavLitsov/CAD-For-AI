@@ -53,6 +53,12 @@ The screw tip is at the origin and the drive faces +Z. Unthreaded shank length u
 reference thread length, when available. `thread=cosmetic` records a thread on a smooth cylinder.
 Use `thread=modelled` for an external helical thread. The screw generator is in beta.
 
+Read `thread_length_mm`, `plain_length_mm` and `overall_length_mm` before selecting a face.
+The first two lengths cover the shaft below the head. For example, an ISO4762 M6 screw
+with a 60 mm shaft has 24 mm of thread, 36 mm of plain shank and a 66 mm overall length.
+The cosmetic `thread_1` tag refers to the first 24 mm. Use the thread face or the
+stored lengths to place mates. The nominal tensile area can also be checked with `calc.bolt`.
+
 | Generator | Standard | Dimensions and assumptions |
 | --- | --- | --- |
 | `std.screw` | [ISO4762](https://lz-engineering.com/engineering-center/iso-4762/), [ISO4017](https://bomproof.ai/standard-parts/hex-head-screw-iso-4017), [ISO7380](https://cdn.standards.iteh.ai/samples/78699/a175805085534f98983d6c8aa583a5b0/ISO-7380-1-2022.pdf), [ISO10642](https://cdn.standards.iteh.ai/samples/18737/b9949b6e0b564fe4b10fb4f8f7334fb9/ISO-10642-1997.pdf) | Socket, external hex, button or countersunk. Only the countersunk length includes the head. |
@@ -111,6 +117,14 @@ minor diameters from [ISO 724:2023](https://cdn.standards.iteh.ai/samples/85104/
 `allowance_mm` moves the surface radially. A 0.1 mm allowance reduces a rod's diameter by 0.2 mm or enlarges
 a bore by 0.2 mm. The reported basic diameters stay unchanged.
 
+Use `surface_major_mm`, `surface_pitch_d_mm` and `surface_minor_mm` for the designed
+diameters after applying the radial allowance. For the minor diameter a rod starts
+from `d3_mm` and a bore cutter from `d1_mm`. The `turns` field includes fractional
+turns. With right-hand geometry, advancing a quarter pitch while turning 90° about
+positive Z preserves the mating phase. Verify the starting angle, the actual overlap
+and the mesh tolerance separately. A manufacturing allowance requires measurements
+of the material and process.
+
 This operation is in beta. The default mesh approximates a twisted section at the configured tessellation
 tolerance. The B-rep version sweeps a spline profile with a helical guide and supports up to 128 turns.
 Both have flat ends without chamfers or thread runout.
@@ -131,8 +145,26 @@ Both generators are in beta and default to mesh. Set `kernel=brep` for spline ge
   0.000001 mm interpolation target. The mesh root and tip arcs use the configured tessellation tolerance.
   Roots extend radially below the base circle. Cutter fillets and undercut are omitted, so check the
   assembled gears for collisions. The rack runs along +X, with its pitch line at y=0 and teeth facing +Y.
+  Compare `base_pitch_mm` across a mating pair. The `tip_width_mm` and `root_gap_mm`
+  fields are arc lengths on a spur gear and straight distances on a rack. For the
+  unshifted gears, check the centre distance and speed ratio with `calc.gear_pair`.
 - The spring has 12 turns, 12 mm solid length and 1.8 mm nominal active pitch. Its
   [end treatment](https://www.secs.oakland.edu/~latcha/me486/ME_486_Equations.pdf#page=16) sets the
   inactive turns and solid length. Circular wire sections follow radial planes with up to 0.001 mm
   separation added at each closed end to avoid self-contact. Ground ends are clipped flat. Choose
   `free_length_mm` above coil bind. Use `calc.spring` to estimate the rate.
+  The model's `active_pitch_mm` reflects the small end separations. The design
+  pitch remains available as `pitch_mm`. Check the radial envelope with `outer_d_mm`
+  and `inner_d_mm` and compare the available `travel_mm` with the required compression.
+  The free length refers to the distance between ground end planes when the ends are ground.
+
+## What the regression tests cover
+
+The range tests build all 41 screw table entries as meshes and compare their measured
+lengths, thread regions and nominal stress areas. They also build the 76 listed
+size and pitch combinations and inspect the actual radii. Separate tests check the
+motion of modelled rods inside cut bores, including deliberate phase errors, and
+roll 18/36, 20/30 and 19/29 tooth gear pairs through five positions in a tooth cycle.
+An independent STEP round trip checks the unloaded spring, screw, thread and gear
+dimensions and volumes. These are digital checks. Physical assembly, load ratings,
+tool access, wear and the process-specific allowance remain separate decisions.

@@ -13,13 +13,18 @@ from cad_for_ai.lib.std import threads
 
 @op(
     "std.thread",
-    version="1.0.0",
+    version="1.1.0",
     returns={
         "d_mm": Metric("mm", "major diameter", priority=0),
         "pitch_mm": Metric("mm", "axial pitch", priority=0),
         "d2_mm": Metric("mm", "pitch diameter"),
         "d1_mm": Metric("mm", "internal minor diameter"),
         "d3_mm": Metric("mm", "external minor diameter"),
+        "surface_major_mm": Metric("mm", "modelled major diameter after radial allowance"),
+        "surface_minor_mm": Metric("mm", "modelled minor diameter after radial allowance"),
+        "surface_pitch_d_mm": Metric("mm", "modelled pitch diameter after radial allowance"),
+        "turns": Metric("factor", "number of pitches along the model"),
+        "internal": Metric("bool", "true for a bore cutter, false for a rod"),
     },
     produces="any",
     cost="slow",
@@ -30,6 +35,7 @@ from cad_for_ai.lib.std import threads
         "tests/ops/std/test_thread.py::test_m6_basic_dimensions",
         "tests/ops/std/test_thread.py::test_thread_volume",
         "tests/ops/std/test_thread.py::test_brep_thread",
+        "tests/ops/std/test_thread.py::test_thread_pair_follows_screw_motion",
     ),
     examples=[
         Example(
@@ -75,8 +81,16 @@ def thread(
         model, tol = threads.mesh_thread(profile, length, ctx.feature, tol, int(ctx.settings.max_tris))
         method = "tess"
     kind = "bore cutter" if internal else "thread"
+    data = profile.dimensions()
+    data.update(
+        surface_major_mm=2 * profile.radius(0),
+        surface_minor_mm=2 * profile.radius(0.5),
+        surface_pitch_d_mm=data["d2_mm"] + 2 * profile.offset,
+        turns=length / profile.pitch,
+        internal=internal,
+    )
     return Result(
-        data=profile.dimensions(),
+        data=data,
         models={"out": model},
         method=method,
         accuracy={"abs_mm": tol},

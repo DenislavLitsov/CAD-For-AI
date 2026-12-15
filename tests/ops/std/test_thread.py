@@ -14,7 +14,7 @@ from cad_for_ai.testing import call
 
 def test_m6_basic_dimensions() -> None:
     result = call("std.thread", spec="M6", length_mm=1)
-    assert result.data == pytest.approx(
+    assert {k: result.data[k] for k in ("d_mm", "pitch_mm", "d2_mm", "d1_mm", "d3_mm")} == pytest.approx(
         {"d_mm": 6, "pitch_mm": 1, "d2_mm": 5.350, "d1_mm": 4.917, "d3_mm": 4.773}, abs=0.0005
     )
     mesh = result.models["out"]
@@ -29,14 +29,35 @@ def test_fine_thread_and_allowance() -> None:
     assert result.data["pitch_mm"] == 1
     for internal in [False, True]:
         out = call("std.thread", spec="M8x1", length_mm=1, internal=internal, allowance_mm=0.1, feature="test")
-        assert out.data == result.data
+        assert all(out.data[key] == result.data[key] for key in ("d_mm", "pitch_mm", "d2_mm", "d1_mm", "d3_mm"))
+        assert out.data["internal"] == internal and out.data["turns"] == 1
+        delta = 0.2 if internal else -0.2
+        assert out.data["surface_pitch_d_mm"] == pytest.approx(out.data["d2_mm"] + delta)
+        assert out.data["surface_major_mm"] == pytest.approx(out.data["d_mm"] + delta)
         mesh = out.models["out"]
         verts, faces, labels = mesh.arrays()
         flank = np.unique(faces[np.isin(labels, mesh.names.ids("test.thread"))])
         radii = np.linalg.norm(verts[flank, :2], axis=1)
         assert radii.max() == pytest.approx(4.1 if internal else 3.9, abs=1e-6)
         root = out.data["d1_mm" if internal else "d3_mm"] / 2
+        assert out.data["surface_minor_mm"] == pytest.approx(2 * root + delta)
         assert radii.min() == pytest.approx(root + (0.1 if internal else -0.1), abs=1e-6)
+
+
+@pytest.mark.parametrize("spec,pitch", [("M3", 0.5), ("M6", 1), ("M8x1", 1), ("M12", 1.75)])
+def test_thread_pair_follows_screw_motion(spec, pitch):
+    import manifold3d as md
+
+    def part(internal):
+        result = call("std.thread", spec=spec, internal=internal, allowance_mm=0.05, length_mm=2 * pitch)
+        return result.models["out"].manifold
+
+    rod = part(False)
+    bored = md.Manifold.cylinder(2 * pitch, 9, quality=64) - part(True)
+    for angle in (0, 90, 180):
+        advanced = rod.rotate((0, 0, angle)).translate((0, 0, pitch * angle / 360))
+        assert (advanced ^ bored).volume() == pytest.approx(0, abs=1e-6)
+    assert (rod.rotate((0, 0, 180)) ^ bored).volume() > 0.1
 
 
 def _m6_area(internal: bool) -> float:

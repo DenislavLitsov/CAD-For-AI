@@ -12,15 +12,16 @@ from cad_for_ai.testing import call
 
 def test_spur() -> None:
     result = call("std.gear", module_mm=2)
-    assert result.data == pytest.approx(
-        {
-            "pitch_d_mm": 40,
-            "tip_d_mm": 44,
-            "root_d_mm": 35,
-            "base_d_mm": 37.5877,
-            "tooth_thickness_mm": math.pi,
-            "pitch_mm": 2 * math.pi,
-        },
+    expected = {
+        "pitch_d_mm": 40,
+        "tip_d_mm": 44,
+        "root_d_mm": 35,
+        "base_d_mm": 37.5877,
+        "tooth_thickness_mm": math.pi,
+        "pitch_mm": 2 * math.pi,
+    }
+    assert {key: result.data[key] for key in expected} == pytest.approx(
+        expected,
         abs=0.0001,
     )
     model = result.models["out"]
@@ -38,6 +39,43 @@ def test_spur() -> None:
     ref = math.radians(20)
     theta = math.pi / 40 + math.tan(ref) - ref - (np.tan(a) - a)
     assert np.max(np.abs(theta - ang[mask]) * r[mask]) < 1e-6
+    assert result.data["base_pitch_mm"] == pytest.approx(math.tau * math.cos(ref))
+    for radius, key in [(22, "tip_width_mm"), (17.5, "root_gap_mm")]:
+        rim = ang[np.isclose(r, radius, atol=1e-7, rtol=0)]
+        if key == "tip_width_mm":
+            width = 2 * max(abs(v) for v in rim if abs(v) < math.pi / 20)
+        else:
+            width = 2 * max(abs(v - math.pi / 20) for v in rim if 0 < v < math.pi / 10)
+        assert result.data[key] == pytest.approx(radius * width, abs=1e-6)
+
+
+@pytest.mark.parametrize("teeth", [(18, 36), (20, 30), (19, 29)])
+def test_mating_pair_rolls_without_overlap(teeth):
+    a, b = teeth
+    left, right = [
+        call("std.gear", module_mm=1, teeth=n, width_mm=2, backlash_mm=0.04).models["out"].manifold for n in teeth
+    ]
+    center = (a + b) / 2
+    for fraction in (0, 0.25, 0.5, 0.75, 1):
+        first = left.rotate((0, 0, 360 * fraction / a))
+        second = right.rotate((0, 0, 180 - 180 / b - 360 * fraction / b)).translate((center, 0, 0))
+        assert (first ^ second).volume() == pytest.approx(0, abs=1e-7)
+        # Half of each gear's lost tooth thickness contributes on one flank.
+        assert first.min_gap(second, 0.1) == pytest.approx(0.04 * math.cos(math.radians(20)), abs=1e-5)
+    wrong = right.rotate((0, 0, 180)).translate((center, 0, 0))
+    assert (left ^ wrong).volume() > 1
+
+
+def test_unshifted_rack_widths_and_mesh_budget():
+    rack = call("std.gear", kind="rack", module_mm=2, teeth=6)
+    slope = math.tan(math.radians(20))
+    assert rack.data["tip_width_mm"] == pytest.approx(math.pi - 4 * slope)
+    assert rack.data["root_gap_mm"] == pytest.approx(math.pi - 5 * slope)
+    gear = Gear.make(1, 20, 20, 0, 0, 0, False)
+    outline = gear.mesh_outline(1.0, 100000)
+    assert len(gear.mesh_outline(1.0, len(outline))) == len(outline)
+    with pytest.raises(CadError, match="E_TOO_LARGE"):
+        gear.mesh_outline(1.0, len(outline) - 1)
 
 
 @pytest.mark.brep

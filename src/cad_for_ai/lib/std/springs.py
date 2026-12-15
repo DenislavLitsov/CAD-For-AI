@@ -96,10 +96,34 @@ class Spring:
         solid = model.manifold
         if self.ends == "closed_ground":
             solid = solid.trim_by_plane((0, 0, 1), 0).trim_by_plane((0, 0, -1), -self.length)
+        if solid.num_tri() > ctx.settings.max_tris:
+            raise CadError("E_TOO_LARGE", "Final spring exceeds max_tris", "use fewer turns or a coarser tess_tol_mm")
         return MeshModel.from_manifold(solid, feature=ctx.feature, role="wire", roles_by_normal=True)
 
     def brep(self, ctx: Ctx) -> Any:
         ctx.require("brep")
+        result = self._sweep(ctx, 1)
+        if self.ends != "closed_ground":
+            return result
+        # A trimmed periodic surface can retain its uncut bounding box in
+        # OCCT. Rebuild with separate arcs if the ground planes are missed.
+        for sections in (8, 16):
+            low, high = result.bbox()
+            if abs(low[2]) <= 1e-4 and abs(high[2] - self.length) <= 1e-4:
+                return result
+            ctx.check_cancel()
+            result = self._sweep(ctx, sections)
+        low, high = result.bbox()
+        if abs(low[2]) > 1e-4 or abs(high[2] - self.length) > 1e-4:
+            raise CadError(
+                "E_GEOM_OP_FAILED",
+                "Ground spring bounds disagree with the end planes.",
+                "Use kernel=mesh to verify the free length.",
+                retry={"kernel": "mesh"},
+            )
+        return result
+
+    def _sweep(self, ctx: Ctx, sections: int) -> Any:
         import build123d as bd
         from OCP.BRepOffsetAPI import BRepOffsetAPI_MakePipeShell
         from OCP.TopoDS import TopoDS
@@ -116,7 +140,18 @@ class Spring:
         try:
             for turns, start, end in self.spans():
                 path = bd.Edge.make_helix((end - start) / turns, end - start, R, center=(0, 0, start))
-                section = bd.Wire.make_circle(r, bd.Plane(origin=(R, 0, start), x_dir=(1, 0, 0), z_dir=(0, 1, 0)))
+                plane = bd.Plane(origin=(R, 0, start), x_dir=(1, 0, 0), z_dir=(0, 1, 0))
+                if sections == 1:
+                    section = bd.Wire.make_circle(r, plane)
+                else:
+                    section = bd.Wire(
+                        [
+                            bd.Edge.make_circle(
+                                r, plane, start_angle=i * 360 / sections, end_angle=(i + 1) * 360 / sections
+                            )
+                            for i in range(sections)
+                        ]
+                    )
                 sweep = BRepOffsetAPI_MakePipeShell(bd.Wire(path).wrapped)
                 sweep.SetMode(True)
                 sweep.SetMaxSegments(max(100, math.ceil(turns * 32)))

@@ -170,8 +170,34 @@ class Form:
 
         return md.Manifold.cylinder(height, radius, quality=self.n).translate((0, 0, z))
 
-    def union(self, a: Any, b: Any) -> Any:
-        return a.fuse(b) if self.brep else a + b
+    def union(self, a: Any, b: Any, *, keep_boundary: bool = False) -> Any:
+        if not keep_boundary:
+            return a.fuse(b) if self.brep else a + b
+        if self.brep:
+            # The usual cleanup unifies coaxial faces, losing the precise
+            # boundary between cosmetic thread and plain shank. Use the raw
+            # fuse for this operation without changing process-wide flags.
+            import build123d as bd
+            from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse
+
+            fuse = BRepAlgoAPI_Fuse(a.wrapped, b.wrapped)
+            if fuse.IsDone() and not fuse.Shape().IsNull():
+                solids = bd.Compound(fuse.Shape()).solids()
+                if len(solids) == 1:
+                    return solids[0]
+            raise CadError(
+                "E_GEOM_OP_FAILED",
+                "The fastener joint did not form one solid.",
+                "Try kernel=mesh.",
+                retry={"kernel": "mesh"},
+            )
+        # Distinguish the regions before joining. The mesh kernel can then
+        # retain their common ring even though the sides have equal radii.
+        from cad_for_ai.kernel.mesh import MeshModel
+
+        one = MeshModel.from_manifold(a, feature="thread")
+        two = MeshModel.from_manifold(b, feature="shank")
+        return one.boolean(two, "union", feature="shaft", expect_bodies=1).manifold
 
     def subtract(self, a: Any, b: Any) -> Any:
         return a.cut(b) if self.brep else a - b
@@ -305,10 +331,13 @@ def screw(ctx: Ctx, standard: str, size: str, length: float, modelled: bool, ker
             form.tol = max(form.tol, bound)
     else:
         shaft = form.cylinder(d / 2, 0, t)
+    split = z > t and not modelled
     if z > t:
-        shaft = form.union(shaft, form.cylinder(d / 2, t, z - t))
-    solid = form.union(shaft, head)
+        shaft = form.union(shaft, form.cylinder(d / 2, t, z - t), keep_boundary=split)
+    solid = form.union(shaft, head, keep_boundary=split and form.brep)
     model = form.finish(solid, shoulder=z, thread_end=t)
+    if not form.brep and model.tris() > ctx.settings.max_tris:
+        raise CadError("E_TOO_LARGE", "Final screw exceeds max_tris", "use a shorter thread or a coarser tess_tol_mm")
     if not modelled:
         name = f"{ctx.feature}.thread"
         record = {"spec": f"M{d:g}x{p:g}", "d_mm": d, "pitch_mm": p, "length_mm": t, "side": "external", "face": name}
@@ -321,6 +350,9 @@ def screw(ctx: Ctx, standard: str, size: str, length: float, modelled: bool, ker
         "pitch_mm": p,
         "head_d_mm": dk,
         "head_h_mm": h,
+        "thread_length_mm": t,
+        "plain_length_mm": z - t,
+        "overall_length_mm": z + h,
         "drive_s_mm": s,
         "stress_area_mm2": area,
         "mass_g": steel_mass(model),

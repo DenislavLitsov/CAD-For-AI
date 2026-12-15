@@ -27,6 +27,28 @@ def test_cap(kernel: str) -> None:
     assert result.data["mass_g"] == pytest.approx(0.00785 * volume, rel=0.002 if kernel == "mesh" else 1e-7)
 
 
+@pytest.mark.parametrize("kernel", ["mesh", pytest.param("brep", marks=pytest.mark.brep)])
+@pytest.mark.parametrize("size,length,thread", [("M4", 40, 20), ("M6", 32, 24), ("M6", 60, 24)])
+def test_cosmetic_thread_face_ends_at_the_partial_thread_boundary(kernel, size, length, thread):
+    result = call("std.screw", size=size, length_mm=length, kernel=kernel, feature="cap")
+    model = result.models["out"]
+    ids = model.names.ids(model.tags["thread_1"])
+    assert ids
+    assert model.meta["threads"]["thread_1"]["length_mm"] == result.data["thread_length_mm"] == thread
+    assert result.data["plain_length_mm"] == length - thread
+    assert result.data["overall_length_mm"] == length + result.data["head_h_mm"]
+    if kernel == "mesh":
+        vertices, triangles, labels = model.arrays()
+        z = vertices[np.unique(triangles[np.isin(labels, ids)]), 2]
+        extent = float(z.min()), float(z.max())
+    else:
+        from build123d import Face
+
+        boxes = [Face(model.faces()[i]).bounding_box() for i in ids]
+        extent = min(b.min.Z for b in boxes), max(b.max.Z for b in boxes)
+    assert extent == pytest.approx([0, thread], abs=1e-5)
+
+
 @pytest.mark.parametrize(
     "standard,h,top,drive", [("ISO4017", 4, 24, 10), ("ISO7380", 3.3, 23.3, 4), ("ISO10642", 3.72, 20, 4)]
 )
@@ -35,6 +57,7 @@ def test_styles(standard, h, top, drive, kernel) -> None:
     result = call("std.screw", kernel=kernel, standard=standard)
     assert result.data["drive_s_mm"] == drive and result.data["head_h_mm"] == h
     assert result.models["out"].bbox()[1][2] == pytest.approx(top, abs=1e-5)
+    assert result.data["overall_length_mm"] == pytest.approx(top)
     assert result.data["stress_area_mm2"] == pytest.approx(20.12, abs=0.01)
 
 

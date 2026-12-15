@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "std.spring",
- "version": "1.0.0",
+ "version": "1.1.0",
  "examples": [
   {
    "params": {
@@ -12,12 +12,17 @@
    },
    "envelope": {
     "ok": true,
-    "op": "std.spring@1.0.0",
+    "op": "std.spring@1.1.0",
     "summary": "12 turns, 1.8 mm pitch, 20 mm free, 12 mm solid",
     "data": {
      "solid_length_mm": 12,
      "pitch_mm": 1.8,
-     "total_coils": 12
+     "total_coils": 12,
+     "free_length_mm": 20,
+     "travel_mm": 8,
+     "outer_d_mm": 11,
+     "inner_d_mm": 9,
+     "active_pitch_mm": 1.8
     },
     "models": {
      "out": "spring1@v1"

@@ -2,7 +2,7 @@
 
 Make a metric screw with its tip at z=0 and head along +Z.
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 Creates geometry from input parameters.
 Output model kind is `any`.
@@ -27,6 +27,9 @@ Output model kind is `any`.
 | `pitch_mm` | mm | scalar | coarse pitch |
 | `head_d_mm` | mm | scalar | head diameter or sharp hex across corners |
 | `head_h_mm` | mm | scalar | head height |
+| `thread_length_mm` | mm | scalar | length of the threaded region from the tip |
+| `plain_length_mm` | mm | scalar | unthreaded length below the head |
+| `overall_length_mm` | mm | scalar | end to end length including the head |
 | `drive_s_mm` | mm | scalar | key or wrench across flats |
 | `stress_area_mm2` | mm2 | scalar | nominal tensile stress area |
 | `mass_g` | g | scalar | model volume at steel density 7.85 g/cm3 |
@@ -60,15 +63,18 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "head_d_mm": 7,
     "head_h_mm": 4,
     "mass_g": 3.054,
+    "overall_length_mm": 24,
     "pitch_mm": 0.7,
-    "stress_area_mm2": 8.779
+    "plain_length_mm": 0,
+    "stress_area_mm2": 8.779,
+    "thread_length_mm": 20
   },
   "method": "tess",
   "models": {
     "out": "screw1@v1"
   },
   "ok": true,
-  "op": "std.screw@1.0.0",
+  "op": "std.screw@1.1.0",
   "summary": "ISO4762 M4 x 20 mm, cosmetic thread 20 mm, steel 3.05 g"
 }
 ```
@@ -84,5 +90,6 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/std/test_screw.py::test_cap`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_screw.py)
 - [`tests/ops/std/test_screw.py::test_real_helix`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_screw.py)
 - [`tests/ops/std/test_screw.py::test_custom_table`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_screw.py)
+- [`tests/ops/std/test_screw.py::test_cosmetic_thread_face_ends_at_the_partial_thread_boundary`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_screw.py)
 
 [Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.screw --format json`

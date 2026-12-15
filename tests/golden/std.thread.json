@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "std.thread",
- "version": "1.0.0",
+ "version": "1.1.0",
  "examples": [
   {
    "params": {
@@ -10,14 +10,19 @@
    },
    "envelope": {
     "ok": true,
-    "op": "std.thread@1.0.0",
+    "op": "std.thread@1.1.0",
     "summary": "M6x1 thread, 2 mm long, radial offset 0 mm",
     "data": {
      "d_mm": 6,
      "pitch_mm": 1,
      "d2_mm": 5.35,
      "d1_mm": 4.917,
-     "d3_mm": 4.773
+     "d3_mm": 4.773,
+     "surface_major_mm": 6,
+     "surface_minor_mm": 4.773,
+     "surface_pitch_d_mm": 5.35,
+     "turns": 2,
+     "internal": false
     },
     "models": {
      "out": "thread1@v1"

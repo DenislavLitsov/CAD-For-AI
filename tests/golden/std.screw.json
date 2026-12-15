@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "std.screw",
- "version": "1.0.0",
+ "version": "1.1.0",
  "examples": [
   {
    "params": {
@@ -10,13 +10,16 @@
    },
    "envelope": {
     "ok": true,
-    "op": "std.screw@1.0.0",
+    "op": "std.screw@1.1.0",
     "summary": "ISO4762 M4 x 20 mm, cosmetic thread 20 mm, steel 3.05 g",
     "data": {
      "d_mm": 4,
      "pitch_mm": 0.7,
      "head_d_mm": 7,
      "head_h_mm": 4,
+     "thread_length_mm": 20,
+     "plain_length_mm": 0,
+     "overall_length_mm": 24,
      "drive_s_mm": 3,
      "stress_area_mm2": 8.779,
      "mass_g": 3.054

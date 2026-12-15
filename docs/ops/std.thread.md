@@ -2,7 +2,7 @@
 
 Make a right-hand metric thread or bore cutter along +Z and return its basic diameters.
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 Creates geometry from input parameters.
 Output model kind is `any`.
@@ -28,6 +28,11 @@ Output model kind is `any`.
 | `d2_mm` | mm | scalar | pitch diameter |
 | `d1_mm` | mm | scalar | internal minor diameter |
 | `d3_mm` | mm | scalar | external minor diameter |
+| `surface_major_mm` | mm | scalar | modelled major diameter after radial allowance |
+| `surface_minor_mm` | mm | scalar | modelled minor diameter after radial allowance |
+| `surface_pitch_d_mm` | mm | scalar | modelled pitch diameter after radial allowance |
+| `turns` | factor | scalar | number of pitches along the model |
+| `internal` | bool | scalar | true for a bore cutter, false for a rod |
 
 ## Interpretation
 
@@ -61,14 +66,19 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "d2_mm": 5.35,
     "d3_mm": 4.773,
     "d_mm": 6,
-    "pitch_mm": 1
+    "internal": false,
+    "pitch_mm": 1,
+    "surface_major_mm": 6,
+    "surface_minor_mm": 4.773,
+    "surface_pitch_d_mm": 5.35,
+    "turns": 2
   },
   "method": "tess",
   "models": {
     "out": "thread1@v1"
   },
   "ok": true,
-  "op": "std.thread@1.0.0",
+  "op": "std.thread@1.1.0",
   "summary": "M6x1 thread, 2 mm long, radial offset 0 mm"
 }
 ```
@@ -86,5 +96,6 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/std/test_thread.py::test_m6_basic_dimensions`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_thread.py)
 - [`tests/ops/std/test_thread.py::test_thread_volume`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_thread.py)
 - [`tests/ops/std/test_thread.py::test_brep_thread`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_thread.py)
+- [`tests/ops/std/test_thread.py::test_thread_pair_follows_screw_motion`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_thread.py)
 
 [Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.thread --format json`

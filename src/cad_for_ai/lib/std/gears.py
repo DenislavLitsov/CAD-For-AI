@@ -132,10 +132,11 @@ class Gear:
         n = math.ceil((hi - lo) * math.sqrt(self.tip / (8 * min(FLANK_TOL_MM, tol))))
         tip_n = math.ceil(2 * end * math.sqrt(self.tip / (8 * tol)))
         gap_n = math.ceil((pitch - 2 * start) * math.sqrt(self.root / (8 * tol)))
-        if self.teeth * (2 * n + tip_n + gap_n + 2) > point_limit:
-            raise _large()
         # Keep the arcs nondegenerate even at a very coarse tessellation setting.
         gap_n = max(gap_n, 2)
+        per_tooth = 2 * n + tip_n + gap_n + (2 if self.root < self.base else 0)
+        if self.teeth * per_tooth > point_limit:
+            raise _large()
         pts = []
         for i in range(self.teeth):
             a = pitch * i

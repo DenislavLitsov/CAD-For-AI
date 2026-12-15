@@ -2,7 +2,7 @@
 
 Extrude a spur gear or matching rack with ideal flanks and sharp roots.
 
-**Beta** · version 1.0.0
+**Beta** · version 1.1.0
 
 Creates geometry from input parameters.
 Output model kind is `any`.
@@ -34,6 +34,9 @@ Output model kind is `any`.
 | `tooth_thickness_mm` | mm | scalar | thickness at reference pitch |
 | `pitch_mm` | mm | scalar | circular or linear pitch |
 | `length_mm` | mm | scalar | rack length |
+| `base_pitch_mm` | mm | scalar | pitch along the line of action |
+| `tip_width_mm` | mm | scalar | tooth width across the rack tip or arc length at the spur tip |
+| `root_gap_mm` | mm | scalar | space between teeth at the root, measured along the rack or root circle |
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_TOO_LARGE`, `E_DEP_MISSING`, `E_GEOM_OP_FAILED`.
 
@@ -59,10 +62,13 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "data": {
     "base_d_mm": 37.588,
+    "base_pitch_mm": 5.904,
     "pitch_d_mm": 40,
     "pitch_mm": 6.283,
     "root_d_mm": 35,
+    "root_gap_mm": 2.227,
     "tip_d_mm": 44,
+    "tip_width_mm": 1.39,
     "tooth_thickness_mm": 3.142
   },
   "method": "tess",
@@ -70,7 +76,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "gear1@v1"
   },
   "ok": true,
-  "op": "std.gear@1.0.0",
+  "op": "std.gear@1.1.0",
   "summary": "spur, 20 teeth, module 2 mm, pitch 6.28319 mm"
 }
 ```
@@ -104,5 +110,6 @@ Pass this object to the MCP tool `cad_call`. For `cadforai std.gear --json -` se
 
 - [`tests/ops/std/test_gear.py::test_spur`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_gear.py)
 - [`tests/ops/std/test_gear.py::test_rack`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_gear.py)
+- [`tests/ops/std/test_gear.py::test_mating_pair_rolls_without_overlap`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_gear.py)
 
 [Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.gear --format json`

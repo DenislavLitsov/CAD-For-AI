@@ -15,10 +15,13 @@ def test_geometry(kernel, ends, extra, dead) -> None:
         "std.spring", wire_d_mm=1, mean_d_mm=10, free_length_mm=20, active_coils=4.5, ends=ends, kernel=kernel
     )
     coils = 4.5 + dead
-    assert result.data == pytest.approx(
+    assert {k: result.data[k] for k in ("solid_length_mm", "pitch_mm", "total_coils")} == pytest.approx(
         {"pitch_mm": (20 - extra) / 4.5, "solid_length_mm": 4.5 + extra, "total_coils": coils}
     )
     m = result.models["out"]
+    assert result.data["outer_d_mm"] == 11 and result.data["inner_d_mm"] == 9
+    assert result.data["travel_mm"] + result.data["solid_length_mm"] == 20
+    assert result.data["active_pitch_mm"] == pytest.approx((20 - extra - (0.002 if dead else 0)) / 4.5)
     low, high = m.bbox()
     assert low == pytest.approx((-5.5, -5.5, 0), abs=0.01)
     assert high == pytest.approx((5.5, 5.5, 20), abs=0.01)
@@ -42,6 +45,22 @@ def test_geometry(kernel, ends, extra, dead) -> None:
         # half turn. Integral of the segment area from 0 to wire radius r is 2r^3/3.
         expected -= 2 * math.pi * 10 / 1.001 * (2 * 0.5**3 / 3)
     assert volume == pytest.approx(expected, rel=0.03 if kernel == "mesh" else 0.0005)
+
+
+@pytest.mark.parametrize("kernel", ["mesh", pytest.param("brep", marks=pytest.mark.brep)])
+@pytest.mark.parametrize("d,D,L,n", [(0.25, 1.5, 2.0625, 2.25), (1, 6, 9, 4.75), (1, 7, 5.51, 3.5)])
+def test_small_ground_spring_has_trimmed_bounds(kernel, d, D, L, n):
+    args = {"wire_d_mm": d, "mean_d_mm": D, "free_length_mm": L, "active_coils": n, "ends": "closed_ground"}
+    spring = call("std.spring", kernel=kernel, **args)
+    mesh = spring.models["out"]
+    low, high = mesh.bbox()
+    assert low[2] == pytest.approx(0, abs=1e-4)
+    assert high[2] == pytest.approx(L, abs=1e-4)
+    assert spring.data["active_pitch_mm"] > d
+    assert spring.data["travel_mm"] == pytest.approx(L - d * (n + 2), abs=1e-9)
+    mechanical = call("calc.spring", g_mpa=79300, **args)
+    assert spring.data["solid_length_mm"] == pytest.approx(d * (n + 2))
+    assert mechanical.data["solid_length_mm"] == pytest.approx(spring.data["solid_length_mm"])
 
 
 @pytest.mark.parametrize(

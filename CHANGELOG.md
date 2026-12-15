@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `std.screw` and `std.spring` results changed. Partial thread faces retain their real length,
+  and ground spring bounds are checked against the trimmed ends. Added plain shank and
+  total lengths, spring travel and the actual active pitch.
+- `std.thread` and `std.gear` results changed to report adjusted thread diameters, base pitch,
+  tip width and tooth-root space. Gear point budgets include the minimum root arc subdivision.
+
 - `part.thread` results changed to report entry direction, endpoints, end relief and removed
   volume. Blind tapped holes are threaded from the open end, including holes opening downward.
 - `part.defeature` results changed to list removed and neighbouring face references. Partial
