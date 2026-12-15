@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { Copy, Plug, ShieldCheck, X } from "lucide-react";
+import { Copy, History, Plug, ShieldCheck, X } from "lucide-react";
 import { api, diagnostics } from "./api/client";
 import "./ConnectClient.css";
 
@@ -11,13 +11,18 @@ type App = {
   entry_state: "missing" | "managed" | "different" | "foreign" | "unknown" | "unavailable";
   restart: string;
 };
-type Change = "add" | "remove";
+type Change = "add" | "remove" | "restore";
+type Backup = { backup: string; time: number; action: Change | "restore-file" };
+const priorAction = { add: "setup", remove: "removal", restore: "restore", "restore-file": "file restore" };
+const label = (item: Backup) =>
+  "Before " + priorAction[item.action] + " · " + new Date(item.time * 1000).toLocaleString();
 type Plan = App & {
   action: Change;
   change: "add" | "replace" | "remove" | "unchanged" | "manual" | "cli";
   web_allowed: boolean;
   path: string;
   revision: string;
+  backup?: string;
   settings?: string;
 };
 type Connection = {
@@ -39,6 +44,10 @@ export function ConnectClient() {
   const [pending, setPending] = useState(false);
   const [plan, setPlan] = useState<Plan>();
   const [receipt, setReceipt] = useState("");
+  const [backups, setBackups] = useState<Backup[]>();
+  const [selected, setSelected] = useState("");
+  const prior = backups?.find((row) => row.backup === selected);
+  const reviewPanel = useRef<HTMLDivElement>(null);
   const revision = useRef(0);
   const target = data?.targets.find((t) => t.id === client);
   const app = data?.apps?.find((a) => a.id === client);
@@ -50,21 +59,54 @@ export function ConnectClient() {
     try {
       setError("");
       setPlan(undefined);
+      setBackups(undefined);
+      setSelected("");
       const next = await api<Connection>("connect");
       if (request === revision.current) setData(next);
     } catch (e) {
       if (request === revision.current) setError((e as Error).message);
     }
   };
-  async function review(change: Change) {
+  async function history() {
     if (pending) return;
+    if (backups) {
+      setBackups(undefined);
+      setSelected("");
+      return;
+    }
+    setPending(true);
+    setError("");
+    const request = ++revision.current;
+    try {
+      const result = await api<{ client: string; backups: Backup[] }>(route, { action: "backups" });
+      if (request === revision.current && result.client === client) {
+        setBackups(result.backups);
+        setSelected(result.backups[0]?.backup ?? "");
+      }
+    } catch (e) {
+      if (request === revision.current) setError((e as Error).message);
+    } finally {
+      if (request === revision.current) setPending(false);
+    }
+  }
+  useEffect(() => {
+    if (plan || backups || receipt) reviewPanel.current?.scrollIntoView({ block: "nearest" });
+  }, [plan, backups, receipt]);
+  async function review(change: Change) {
+    if (pending || (change === "restore" && !prior)) return;
     setPending(true);
     setReceipt("");
     setError("");
     const request = ++revision.current;
     try {
-      const proposed = await api<Plan>(route, { action: "plan", change });
-      if (request === revision.current && proposed.id === client && proposed.action === change)
+      const backup = change === "restore" ? prior?.backup : undefined;
+      const proposed = await api<Plan>(route, { action: "plan", change, backup });
+      if (
+        request === revision.current &&
+        proposed.id === client &&
+        proposed.action === change &&
+        (change !== "restore" || proposed.backup === backup)
+      )
         setPlan(proposed);
     } catch (e) {
       if (request === revision.current) setError((e as Error).message);
@@ -81,9 +123,16 @@ export function ConnectClient() {
       const reply = await api<{ backup?: string; restart: string }>(route, {
         action: plan.action,
         revision: plan.revision,
+        backup: plan.action === "restore" ? plan.backup : undefined,
       });
       if (request !== revision.current) return;
-      setReceipt((plan.action === "add" ? "Settings saved. " : "Connection removed. ") + reply.restart);
+      const message =
+        plan.action === "restore"
+          ? "Previous connection state restored. "
+          : plan.action === "add"
+            ? "Settings saved. "
+            : "Connection removed. ";
+      setReceipt(message + reply.restart);
       setPending(false);
       await load();
     } catch (e) {
@@ -135,6 +184,8 @@ export function ConnectClient() {
         onClose={() => {
           revision.current++;
           setPlan(undefined);
+          setBackups(undefined);
+          setSelected("");
           setData(undefined);
           setReceipt("");
           setPending(false);
@@ -167,6 +218,8 @@ export function ConnectClient() {
                   onChange={(e) => {
                     setClient(e.target.value);
                     setPlan(undefined);
+                    setBackups(undefined);
+                    setSelected("");
                     setReceipt("");
                     setReport("");
                   }}
@@ -202,7 +255,7 @@ export function ConnectClient() {
                     </button>
                   </div>
                   {app && (
-                    <div className="connect-review">
+                    <div className="connect-review" ref={reviewPanel}>
                       <strong>
                         {app.entry_state === "unavailable"
                           ? "Settings need attention"
@@ -254,18 +307,75 @@ export function ConnectClient() {
                               Review removal
                             </button>
                           )}
+                          <button disabled={pending} aria-expanded={!!backups} onClick={history}>
+                            <History aria-hidden />
+                            {backups ? "Hide backups" : "Previous connections"}
+                          </button>
+                        </div>
+                      )}
+                      {editable && app.entry_state !== "foreign" && backups && !plan && (
+                        <div className="connect-history">
+                          {prior ? (
+                            <>
+                              <label>
+                                Previous connection
+                                <select
+                                  aria-label="Connection backup"
+                                  aria-describedby="connection-time"
+                                  disabled={pending}
+                                  value={selected}
+                                  onChange={(event) => setSelected(event.target.value)}
+                                >
+                                  {backups.map((row, i) => (
+                                    <option key={row.backup} value={row.backup} title={label(row)}>
+                                      {i + 1}. Before {priorAction[row.action]}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                              <p id="connection-time" aria-live="polite">
+                                {new Date(prior.time * 1000).toLocaleString()}
+                              </p>
+                              <p>
+                                Only the CAD_For_AI entry can change. Other client settings stay in place.
+                              </p>
+                              <button
+                                disabled={pending}
+                                className="primary"
+                                onClick={() => review("restore")}
+                              >
+                                Review restore
+                              </button>
+                            </>
+                          ) : (
+                            <p role="status">
+                              No saved connections yet. Changes made here create private backups.
+                            </p>
+                          )}
                         </div>
                       )}
                       {plan && (
                         <div className="connect-plan">
+                          {plan.action === "restore" && prior && (
+                            <p>
+                              <strong>{label(prior)}</strong>
+                            </p>
+                          )}
                           <p>
-                            {plan.action === "add" ? "Write" : "Remove"} the <code>cad-for-ai</code> entry in
+                            {plan.change === "remove"
+                              ? "Remove"
+                              : plan.change === "unchanged"
+                                ? "Keep"
+                                : plan.action === "restore"
+                                  ? "Restore"
+                                  : "Write"}{" "}
+                            the <code>cad-for-ai</code> entry in
                           </p>
                           <code className="connect-path">{plan.path}</code>
                           {plan.web_allowed ? (
                             <>
                               <p>A private backup is saved first. Other server entries are preserved.</p>
-                              {plan.action === "add" && plan.settings && (
+                              {plan.settings && (
                                 <>
                                   <div className="connect-policy">
                                     <ShieldCheck aria-hidden /> Scripts and project plugins off
@@ -278,13 +388,19 @@ export function ConnectClient() {
                             <p>
                               {plan.change === "unchanged"
                                 ? "No change needed."
-                                : "This change needs terminal review. Use the connection guide below."}
+                                : plan.action === "restore"
+                                  ? "This backup needs terminal review. Custom commands and permissions stay outside the viewer."
+                                  : "This change needs terminal review. Use the connection guide below."}
                             </p>
                           )}
                           <div className="connect-buttons">
                             {plan.web_allowed && (
                               <button className="primary" disabled={pending} onClick={apply}>
-                                {plan.action === "add" ? "Save connection" : "Remove connection"}
+                                {plan.change === "remove"
+                                  ? "Remove connection"
+                                  : plan.action === "restore"
+                                    ? "Restore connection"
+                                    : "Save connection"}
                               </button>
                             )}
                             <button disabled={pending} onClick={() => setPlan(undefined)}>
@@ -295,7 +411,7 @@ export function ConnectClient() {
                       )}
                       {receipt && (
                         <p role="status">
-                          {receipt} To undo, run <code>cadforai connect restore {client}</code>.
+                          {receipt} Choose <b>Previous connections</b> to review an earlier setup.
                         </p>
                       )}
                     </div>

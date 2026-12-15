@@ -174,6 +174,8 @@ class Edit:
     @property
     def revision(self) -> str:
         items = [self.target.client, self.action, str(self.path), digest(self.original), digest(self.updated)]
+        if self.restoring:
+            items.append(self.restoring)
         return digest(json.dumps(items).encode())
 
     @property
@@ -197,8 +199,22 @@ class Edit:
             )
         )
 
+    def web_allowed(self, generated: dict) -> bool:
+        if not self.changed or self.confirm or self.target.method not in ("json", "toml"):
+            return False
+        if self.action in ("add", "remove"):
+            return True
+        # A recognizable executable name is not proof of identity. Never bring a
+        # different command, environment or script permission back from a backup.
+        return (
+            self.action == "restore"
+            and bool(self.restoring)
+            and self.current in (None, generated)
+            and self.desired in (None, generated)
+        )
 
-def prepare(target: Target, action: str, generated: dict, backup: str | None) -> Edit:
+
+def prepare(target: Target, action: str, generated: dict, backup: str | None, *, entry_only: bool = False) -> Edit:
     path = target.destination()
     original = _read(path)
     raw = original or b""
@@ -216,7 +232,9 @@ def prepare(target: Target, action: str, generated: dict, backup: str | None) ->
         restoring = event["backup"]
         prior = _recover(event, path)
         desired = entry(prior or b"", toml)
-        if action == "restore-file" or (event["action"] != "restore-file" and event["after"] == digest(original)):
+        if not entry_only and (
+            action == "restore-file" or (event["action"] != "restore-file" and event["after"] == digest(original))
+        ):
             return Edit(target, action, path, original, prior, current, desired, restoring)
     updated = edit(raw, toml, desired) if current != desired else original
     # Undo an insertion exactly, including the original BOM, empty file or missing file.
@@ -278,8 +296,8 @@ def apply_file(
 ) -> dict:
     with link._locked(_location("viewer/connections.lock")):
         for _ in range(3):
-            plan = prepare(target, action, generated, backup)
-            if revision is not None and plan.revision != revision:
+            plan = prepare(target, action, generated, backup, entry_only=revision is not None)
+            if revision is not None and (plan.revision != revision or not plan.web_allowed(generated)):
                 raise conflict()
             if plan.confirm and not yes:
                 raise CadError(

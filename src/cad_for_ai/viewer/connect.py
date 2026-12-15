@@ -228,10 +228,19 @@ def _state(plan: store.Edit) -> str:
     return "managed" if plan.current == _generated(plan.target.client) else "different"
 
 
-def preview(client: str, action: str = "add", *, allow_scripts: bool = False, backup: str | None = None) -> dict:
+def preview(
+    client: str,
+    action: str = "add",
+    *,
+    allow_scripts: bool = False,
+    backup: str | None = None,
+    entry_only: bool = False,
+) -> dict:
     """Preview only our intended entry. Never return another server's settings, environment or backup bytes."""
     if action not in store.ACTIONS or (allow_scripts and action != "add"):
         raise CadError("E_PARAM_RANGE", "Unknown connection change.", "Choose add, remove, restore or restore-file.")
+    if entry_only and (action != "restore" or not isinstance(backup, str) or not backup):
+        raise store.conflict()
     dest = _require_client(client)
     desired = _generated(client, allow_scripts)
     result = {
@@ -256,7 +265,7 @@ def preview(client: str, action: str = "add", *, allow_scripts: bool = False, ba
     if not dest.installed or dest.method == "manual":
         return result
     try:
-        change = store.prepare(dest, action, desired, backup)
+        change = store.prepare(dest, action, desired, backup, entry_only=entry_only)
     except (OSError, ValueError, RecursionError):
         raise CadError("E_VIEW_INPUT", "Cannot read client settings.", "Copy the settings manually.") from None
     state = _state(change)
@@ -279,11 +288,13 @@ def preview(client: str, action: str = "add", *, allow_scripts: bool = False, ba
         change=operation,
         revision=change.revision,
         requires_confirmation=change.confirm,
-        web_allowed=action in ("add", "remove") and not change.confirm and not allow_scripts and change.changed,
+        web_allowed=(action in ("add", "remove") or entry_only) and not allow_scripts and change.web_allowed(desired),
         backup=change.restoring,
     )
-    if action != "add":
+    if action != "add" and not (entry_only and result["web_allowed"] and change.desired == desired):
         result.pop("settings", None)
+    if entry_only:
+        result.pop("install_url", None)
     if action == "restore-file":
         from .connect_edit import parse
 
@@ -294,14 +305,19 @@ def preview(client: str, action: str = "add", *, allow_scripts: bool = False, ba
     return result
 
 
-def reviewed(client: str, action: str, revision: str) -> dict:
+def reviewed(client: str, action: str, revision: str, backup: str | None = None) -> dict:
     """Browser-safe operation. Re-derive every target, permission and value before applying a reviewed plan."""
-    if action not in ("add", "remove") or not isinstance(revision, str) or not re.fullmatch("[a-f0-9]{64}", revision):
+    if (
+        action not in ("add", "remove", "restore")
+        or (action != "restore" and backup is not None)
+        or not isinstance(revision, str)
+        or not re.fullmatch("[a-f0-9]{64}", revision)
+    ):
         raise store.conflict()
-    plan = preview(client, action)
+    plan = preview(client, action, backup=backup, entry_only=action == "restore")
     if not plan["web_allowed"] or plan["revision"] != revision:
         raise store.conflict()
-    return apply(client, action, revision=revision)
+    return apply(client, action, revision=revision, backup=backup)
 
 
 def backups(client: str) -> list[dict]:

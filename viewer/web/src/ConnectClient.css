@@ -20,10 +20,36 @@
   min-height: 36px;
 }
 .connect-review {
+  scroll-margin: 70px 0 16px;
   padding: 14px;
   border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--surface);
+}
+.connect-history {
+  border-top: 1px solid var(--border);
+  margin-top: 12px;
+  padding-top: 4px;
+}
+.connect-history select {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.connect-history label {
+  margin-bottom: 4px;
+}
+.connect-history #connection-time {
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.connect-history .primary {
+  margin-top: 10px;
+}
+.connect-buttons button[aria-expanded] {
+  color: var(--accent-text);
+}
+.connect-buttons button[aria-expanded] svg {
+  width: 16px;
 }
 .connect-client .connect-review p {
   margin: 8px 0 0;

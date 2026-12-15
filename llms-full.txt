@@ -559,10 +559,29 @@ writes this change. Choose **Cancel review** to leave the file alone.
 If the file changes between review and save, preview it again.
 
 For an existing managed entry, choose **Review removal** and then **Remove
-connection**. A backup is made before either action. Script authorization,
-unrecognized server entries and backup restoration require separate terminal
-review. A standalone file preview or read-only project can still show the
-copyable settings. Some clients require their own installation command.
+connection**. A private backup is made before either action. A standalone
+file preview or read-only project can still show the copyable settings.
+Some clients require their own installation command.
+
+#### Undo a connection change
+
+1. Select the same client and choose **Previous connections**. Choose a snapshot
+   by its position, action and local time. The newest one appears first. **Before
+   removal** usually contains the previous connection. **Before setup** can
+   represent a client that had no CAD connection.
+2. Choose **Review restore**. Inspect the target path and proposed entry. The viewer
+   accepts a missing entry or the exact default connection for the current installation
+   with scripting and project plugins disabled. A different installation, custom command,
+   additional environment variables or changed permissions require terminal review.
+3. Choose **Restore connection** to bring back the default entry or **Remove connection**
+   to return to a state without it. **Cancel review** makes no change. A stale preview
+   requires another review. The client may need a restart.
+
+This restores only the CAD_For_AI entry. Other settings, including edits made since the
+snapshot, stay in place. The viewer keeps the settings file even if the entry was its only
+content. Each applied change saves another backup, so you can review that earlier state too.
+The viewer receives a list of IDs, dates and actions. Other servers' settings and backup
+contents stay out of the response. See the terminal instructions for whole-file recovery.
 
 ### In the terminal
 
@@ -1420,6 +1439,7 @@ the feature. A model in the workspace uses its saved name and version instead.
 | `GET connect`, `GET diagnostics` | Read observed local client activity or plain-text diagnostics. A client with no recent activity may still be configured. |
 | `GET explain?op=asm.pose` or `GET explain?code=E_PARAM_RANGE` | Read a local description of an operation, diagnostic or registered finding. |
 | `POST connect/CLIENT` | `{"action":"preview"}` returns the settings fragment. If `canManage` is true, `{"action":"plan","change":"add"}` or `"remove"` previews the effect. After the person reviews a permitted change, submit only its `action` and matching `revision`. A stale preview needs a fresh review. Follow the [connection guide](connect.md) for recovery. |
+| `POST connect/CLIENT` for recovery | In a writable project, `{"action":"backups"}` returns metadata only. Pass a selected ID to `{"action":"plan","change":"restore","backup":"ID"}`. After explicit review of a permitted plan, send `{"action":"restore","backup":"ID","revision":"HASH"}`. The ID and current file must still match. Only a managed entry can be restored. See [undo a connection change](connect.md#undo-a-connection-change). |
 
 ### Replay assembly motion
 

@@ -77,6 +77,11 @@ test("review connection changes, stale previews and read-only fallbacks", { time
   });
   const page = await browser.newPage({ viewport: { width: 1280, height: 780 }, reducedMotion: "reduce" });
   const errors = [];
+  const replies = [];
+  page.on("response", (response) => {
+    if (new URL(response.url()).pathname.includes("/api/v1/connect/"))
+      replies.push(response.text().catch(() => ""));
+  });
   page.on("pageerror", (error) => errors.push(String(error)));
   page.setDefaultTimeout(20000);
   await page.goto(url);
@@ -84,6 +89,9 @@ test("review connection changes, stale previews and read-only fallbacks", { time
   const select = page.getByLabel("AI client", { exact: true });
   await button("Connect an AI").click();
   await select.selectOption("cursor");
+  await button("Previous connections").click();
+  await page.getByText(/No saved connections yet/).waitFor();
+  await button("Hide backups").click();
   await button("Review setup").click();
   await button("Save connection").waitFor();
   assert.equal(readFileSync(client, "utf8"), original);
@@ -117,11 +125,61 @@ test("review connection changes, stale previews and read-only fallbacks", { time
   await button("Remove connection").click();
   await page.getByText(/Connection removed\./).waitFor();
   assert.equal(readFileSync(client, "utf8"), concurrent);
+  const backup = page.getByLabel("Connection backup", { exact: true });
+  const shot = async (label) => {
+    if (process.env.CADFORAI_SCREENSHOTS)
+      await page.screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, "connection-" + label + ".png") });
+  };
+  await button("Previous connections").click();
+  await backup.waitFor();
+  assert.equal(await backup.locator("option").count(), 2);
+  await backup.selectOption({ index: 1 });
+  await button("Review restore").click();
+  await page.getByText("No change needed.").waitFor();
+  assert.equal(await button("Restore connection").count(), 0);
+  await button("Cancel review").click();
+  await backup.selectOption({ index: 0 });
+  for (const [width, height] of [[320, 480], [390, 700], [1280, 780]]) {
+    await page.setViewportSize({ width, height });
+    await backup.scrollIntoViewIfNeeded();
+    assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    const stamp = page.locator("#connection-time");
+    assert.ok(await stamp.evaluate((el) => !!el.innerText && el.scrollWidth <= el.clientWidth + 1));
+    await shot("backups-" + width);
+    await button("Review restore").click();
+    await button("Restore connection").scrollIntoViewIfNeeded();
+    assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    await shot("review-" + width);
+    assert.equal(readFileSync(client, "utf8"), concurrent);
+    await button("Cancel review").click();
+  }
+  await button("Review restore").click();
+  await button("Restore connection").waitFor();
+  const later = concurrent.replace('"later":true', '"later":false');
+  writeFileSync(client, later);
+  await button("Restore connection").click();
+  await page.getByText(/changed since review/).waitFor();
+  assert.equal(readFileSync(client, "utf8"), later);
+  await button("Review restore").click();
+  await button("Restore connection").click();
+  await page.getByText(/Previous connection state restored/).waitFor();
+  const restored = JSON.parse(readFileSync(client, "utf8"));
+  assert.equal(restored.later, false);
+  assert.equal(restored.mcpServers.other.token, "confidential-test-value");
+  assert.deepEqual(restored.mcpServers["cad-for-ai"], added.mcpServers["cad-for-ai"]);
+  await button("Previous connections").click();
+  await backup.waitFor();
+  assert.equal(await backup.locator("option").count(), 3);
+  await button("Review restore").click();
+  await button("Remove connection").click();
+  await button("Review setup").waitFor();
+  assert.deepEqual(JSON.parse(readFileSync(client, "utf8")), JSON.parse(later));
   writeFileSync(client, '{"mcpServers":{"cad-for-ai":{"command":"foreign-test-command"}}}');
   await button("Check again").click();
   await page.getByText("An unfamiliar entry uses this name").waitFor();
   assert.equal(await button("Review setup").count(), 0);
   assert.equal(await button("Review removal").count(), 0);
+  assert.equal(await button("Previous connections").count(), 0);
   assert(!(await dialog.getByText(/foreign-test-command/).count()));
   await select.selectOption("generic");
   await page.getByLabel("Client settings").waitFor();
@@ -129,5 +187,6 @@ test("review connection changes, stale previews and read-only fallbacks", { time
   await page.getByText(/protocol=1/).waitFor();
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
+  assert.doesNotMatch((await Promise.all(replies)).join(""), /confidential-test-value|foreign-test-command/);
   assert.deepEqual(errors, []);
 });

@@ -693,6 +693,7 @@ the feature. A model in the workspace uses its saved name and version instead.
 | `GET connect`, `GET diagnostics` | Read observed local client activity or plain-text diagnostics. A client with no recent activity may still be configured. |
 | `GET explain?op=asm.pose` or `GET explain?code=E_PARAM_RANGE` | Read a local description of an operation, diagnostic or registered finding. |
 | `POST connect/CLIENT` | `{"action":"preview"}` returns the settings fragment. If `canManage` is true, `{"action":"plan","change":"add"}` or `"remove"` previews the effect. After the person reviews a permitted change, submit only its `action` and matching `revision`. A stale preview needs a fresh review. Follow the [connection guide](connect.md) for recovery. |
+| `POST connect/CLIENT` for recovery | In a writable project, `{"action":"backups"}` returns metadata only. Pass a selected ID to `{"action":"plan","change":"restore","backup":"ID"}`. After explicit review of a permitted plan, send `{"action":"restore","backup":"ID","revision":"HASH"}`. The ID and current file must still match. Only a managed entry can be restored. See [undo a connection change](connect.md#undo-a-connection-change). |
 
 ### Replay assembly motion
 

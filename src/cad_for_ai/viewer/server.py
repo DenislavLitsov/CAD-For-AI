@@ -392,6 +392,14 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Unknown AI client.")
                 if data == {"action": "preview"}:
                     return self._json({"client": name, "settings": connect.setup(name)})
+                if can_manage and data == {"action": "backups"}:
+                    return self._json({"client": name, "backups": connect.backups(name)})
+                if can_manage and set(data) == {"action", "change", "backup"} and data["action"] == "plan":
+                    if data["change"] != "restore":
+                        raise ValueError("Choose restore for an entry backup.")
+                    return self._json(connect.preview(name, "restore", backup=data["backup"], entry_only=True))
+                if can_manage and set(data) == {"action", "revision", "backup"} and data["action"] == "restore":
+                    return self._json(connect.reviewed(name, "restore", data["revision"], data["backup"]))
                 if can_manage and set(data) == {"action", "change"} and data["action"] == "plan":
                     if data["change"] not in ("add", "remove"):
                         raise ValueError("Choose add or remove.")

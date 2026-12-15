@@ -194,6 +194,88 @@ def test_script_permission_and_guarded_backups(home):
         connect.apply("cursor", "restore", backup="../config.toml")
 
 
+@pytest.mark.parametrize("client", ["cursor", "codex", "claude-desktop", "vscode", "copilot-cli", "gemini"])
+def test_reviewed_entry_recovery_keeps_other_settings_and_can_be_undone(home, client):
+    dest = targets.target(client)
+    assert dest.path.is_relative_to(home)
+    other = b'# unchanged party\nkey = "hidden-value"\n' if dest.toml else b'{"external":"hidden-value"}'
+    dest.path.write_bytes(other)
+    connect.apply(client, "add")
+    saved = connect.apply(client, "remove")["backup"]
+    # Make a legitimate, unrelated change *after* the backup.
+    before = other.replace(b"hidden-value", b"private-revision")
+    dest.path.write_bytes(before)
+    plan = connect.preview(client, "restore", backup=saved, entry_only=True)
+    assert plan["web_allowed"] and plan["change"] == "add" and plan["backup"] == saved
+    assert "private-revision" not in json.dumps(plan) and "hidden-value" not in json.dumps(plan)
+    assert "CADFORAI_ALLOW_SCRIPTS" in plan["settings"]
+    assert dest.path.read_bytes() == before
+    answer = connect.reviewed(client, "restore", plan["revision"], saved)
+    assert answer["changed"] and answer["backup"] != saved
+    assert store._backup_file(answer["backup"]).read_bytes() == before
+    assert b"private-revision" in dest.path.read_bytes()
+    assert connect.preview(client)["entry_state"] == "managed"
+    undo = connect.preview(client, "restore", backup=answer["backup"], entry_only=True)
+    assert undo["change"] == "remove" and undo["web_allowed"] and "settings" not in undo
+    connect.reviewed(client, "restore", undo["revision"], answer["backup"])
+    assert b"private-revision" in dest.path.read_bytes()
+    assert connect.preview(client)["entry_state"] == "missing"
+
+
+@pytest.mark.parametrize("mode", ["script", "plugin", "elsewhere", "arguments", "env", "other"])
+def test_entry_recovery_never_offers_custom_commands_or_environment(home, mode):
+    path = home / ".cursor/mcp.json"
+    value = connect._generated("cursor")
+    if mode == "script":
+        value["env"]["CADFORAI_ALLOW_SCRIPTS"] = "1"
+    elif mode == "plugin":
+        value["env"]["CADFORAI_ALLOW_PLUGINS"] = "1"
+    elif mode == "elsewhere":
+        value["command"] = str(home / "untrusted" / "cadforai.exe")
+    elif mode == "arguments":
+        value["args"].append("--allow-scripts")
+    elif mode == "env":
+        value["env"]["OTHER_SECRET"] = "hidden-value"
+    else:
+        value = {"command": "custom-command", "token": "hidden-value"}
+    path.write_text(json.dumps({"mcpServers": {"cad-for-ai": value}}), encoding="utf-8")
+    saved = connect.apply("cursor", "remove", yes=True)["backup"]
+    before = path.read_bytes()
+    plan = connect.preview("cursor", "restore", backup=saved, entry_only=True)
+    assert not plan["web_allowed"] and "settings" not in plan
+    assert "hidden-value" not in json.dumps(plan) and "custom-command" not in json.dumps(plan)
+    with pytest.raises(CadError):
+        connect.reviewed("cursor", "restore", plan["revision"], saved)
+    with pytest.raises(CadError):
+        connect.apply("cursor", "restore", backup=saved, revision=plan["revision"])
+    assert path.read_bytes() == before
+
+
+def test_reviewed_recovery_binds_backup_id_and_rechecks_settings(home):
+    path = home / ".cursor/mcp.json"
+    path.write_bytes(b"{}")
+    copies = []
+    for _ in range(2):
+        connect.apply("cursor", "add")
+        copies.append(connect.apply("cursor", "remove")["backup"])
+    plan = connect.preview("cursor", "restore", backup=copies[0], entry_only=True)
+    assert plan["web_allowed"]
+    for other in (None, "", copies[1], "../private.json"):
+        with pytest.raises(CadError):
+            connect.reviewed("cursor", "restore", plan["revision"], other)
+    with pytest.raises(CadError):
+        connect.reviewed("cursor", "restore-file", plan["revision"], copies[0])
+    path.write_bytes(b'{"later":true}')
+    with pytest.raises(CadError):
+        connect.reviewed("cursor", "restore", plan["revision"], copies[0])
+    assert path.read_bytes() == b'{"later":true}'
+    changed = connect.preview("cursor", "restore", backup=copies[0], entry_only=True)
+    store._backup_file(copies[0]).write_bytes(b"{}")
+    with pytest.raises(CadError):
+        connect.reviewed("cursor", "restore", changed["revision"], copies[0])
+    assert path.read_bytes() == b'{"later":true}'
+
+
 def test_competing_changes_and_stale_reviews(home, monkeypatch):
     path = home / ".cursor/mcp.json"
     plan = connect.preview("cursor")

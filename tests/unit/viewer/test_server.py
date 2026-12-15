@@ -503,6 +503,13 @@ def test_standalone_file_and_desktop_cannot_browse_history(ws, tmp_path, file_on
             _, secret = login(server)
             assert request(server, "GET", "/api/v1/state", secret)[1]["projectsEnabled"] is False
             assert request(server, "GET", "/api/v1/connect", secret)[1]["canManage"] is not file_only
+            if file_only:
+                for payload in (
+                    {"action": "backups"},
+                    {"action": "plan", "change": "restore", "backup": "ignored"},
+                    {"action": "restore", "backup": "ignored", "revision": "a" * 64},
+                ):
+                    assert request(server, "POST", "/api/v1/connect/codex", secret, payload)[0] == 404
             assert request(server, "POST", "/api/v1/project", secret, {"new": "No"})[0] == 403
             assert request(server, "GET", "/api/v1/recent", secret)[0] == 404
             assert request(server, "GET", "/api/v1/fs", secret)[0] == 404
@@ -550,6 +557,51 @@ def test_browser_changes_require_a_reviewed_client_and_exact_payload(service, mo
     assert not calls
     assert request(service, "POST", path, secret, payload)[1]["changed"]
     assert calls == [("codex", "add", revision)]
+
+
+def test_entry_restore_route_accepts_only_reviewed_local_ids(service, tmp_path, monkeypatch):
+    from cad_for_ai.viewer import connect
+
+    home = tmp_path / "recovery"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("XDG_STATE_HOME", str(home / "state"))
+    file = home / ".cursor" / "mcp.json"
+    file.parent.mkdir(parents=True)
+    file.write_bytes(b'{"mcpServers":{"other":{"token":"confidential-test-value"}}}')
+    assert connect.target("cursor").path == file
+    _, secret = login(service)
+    route = "/api/v1/connect/cursor"
+    history = {"action": "backups"}
+    assert request(service, "POST", route, payload=history)[0] == 401
+    assert request(service, "POST", route, secret, history, Origin="https://example.org")[0] == 403
+    connect.apply("cursor", "add")
+    saved = connect.apply("cursor", "remove")["backup"]
+    prior = file.read_bytes()
+    _, data, _ = request(service, "POST", route, secret, history)
+    assert data["client"] == "cursor" and data["backups"][0]["backup"] == saved
+    assert set(data["backups"][0]) == {"backup", "action", "time", "created_file"}
+    review = {"action": "plan", "change": "restore", "backup": saved}
+    _, plan, _ = request(service, "POST", route, secret, review)
+    assert plan["web_allowed"] and plan["change"] == "add"
+    assert "confidential-test-value" not in json.dumps([data, plan])
+    change = {"action": "restore", "revision": plan["revision"], "backup": saved}
+    for fields in (
+        {"action": "restore-file"},
+        {"backup": ""},
+        {"backup": "../config.json"},
+        {"backup": None},
+        {"backup": []},
+        {"command": "ignored"},
+        {"yes": True},
+        {"allow_scripts": True},
+        {"revision": "deadbeef"},
+    ):
+        assert request(service, "POST", route, secret, {**change, **fields})[0] in (400, 404, 422)
+        assert file.read_bytes() == prior
+    assert request(service, "POST", route, secret, change)[1]["changed"]
+    assert "confidential-test-value" in file.read_text("utf8")
+    assert request(service, "POST", route, secret, change)[0] == 422
 
 
 def test_local_activity_descriptions_and_session_expiry(service, monkeypatch):

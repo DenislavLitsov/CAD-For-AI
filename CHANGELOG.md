@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added **Previous connections** in the local viewer. People can preview and restore
+  the managed CAD entry while keeping unrelated client settings and permissions intact.
+
 - Added MCP `cad_describe` options for structured JSON, local availability, setup steps
   and every example with expected results. Existing text requests keep their original format.
 
