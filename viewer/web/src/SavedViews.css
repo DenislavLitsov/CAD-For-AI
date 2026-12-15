@@ -1,0 +1,134 @@
+dialog.views-dialog {
+  padding: 0;
+  width: min(475px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  border-radius: 15px;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+dialog.views-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.views-dialog::backdrop {
+  background: rgb(8 14 29 / 36%);
+  backdrop-filter: blur(3px);
+}
+.view-list {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.view-list form,
+.view-list article {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  padding: 12px;
+  border-radius: 10px;
+}
+.view-list article {
+  margin-top: 8px;
+  background: var(--surface-2);
+}
+.view-list article > div,
+.view-list form > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 6px 0;
+  flex-wrap: wrap;
+}
+.view-list article > div {
+  margin-bottom: 0;
+}
+.view-list input {
+  min-width: 0;
+  width: 125px;
+  flex: 1;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  padding: 8px;
+  border-radius: 8px;
+}
+.view-list p {
+  margin: 4px 0 7px;
+  color: var(--text-2);
+}
+.view-list small {
+  display: block;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.view-list article small {
+  font-family: var(--font-mono);
+  user-select: text;
+}
+.view-list [role="alert"],
+.view-list .warning,
+.view-list .delete-view {
+  color: var(--fail-text);
+}
+.view-list [role="status"] {
+  color: var(--pass-text);
+}
+.view-list h3 {
+  margin: 12px 0;
+  font-size: 14px;
+}
+.view-list .soft {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.view-list .delete-view {
+  margin-left: auto;
+}
+.view-list .confirm {
+  border-top: 1px solid var(--border);
+  padding-top: 6px;
+}
+.view-list .confirm button {
+  margin-left: 0;
+}
+@media (max-width: 390px) {
+  .view-list {
+    padding: 10px;
+  }
+  .view-list form,
+  .view-list article {
+    padding: 10px;
+  }
+  .view-list button {
+    padding: 7px;
+    font-size: 12px;
+  }
+}
+.focus-mode > header,
+.focus-mode > footer,
+.focus-mode .work > aside,
+.focus-mode .stage > .toolbar,
+.focus-mode .stage > .cut,
+.focus-mode .stage > .reading,
+.focus-mode .stage > .timeline {
+  display: none;
+}
+.focus-mode .work {
+  flex: 1;
+  height: 100dvh;
+}
+.orientation .view-choices {
+  margin-top: 5px;
+}
+.orientation .view-choices .tool {
+  flex: 1;
+}
+@media (max-height: 500px) {
+  .orientation .view-choices {
+    margin-top: 3px;
+  }
+}

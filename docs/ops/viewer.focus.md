@@ -13,6 +13,7 @@ Point out a model, face or finding in the local viewer. The user chooses Show or
 | `finding` | `str \| None` | `null` | report letter, starting at A. |
 | `text` | `str` | `""` | optional plain text, up to 2000 characters. |
 | `pose` | `dict[str, float \| str] \| None` | `null` | free joint positions for an assembly target without a report. |
+| `view_id` | `str \| None` | `null` | a saved view from viewer.views, instead of a target, report or pose. |
 
 ## Results
 

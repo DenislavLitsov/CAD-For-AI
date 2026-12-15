@@ -20,7 +20,7 @@ print time, filament use, travel, retractions and layers with too little extrusi
 [Machine-readable catalog](docs/reference/catalog.json) · [Example validation](docs/validation.md) ·
 [Error recovery](docs/errors.md) · [File schemas](schemas) · [Reproducible benchmark](docs/benchmark.md)
 
-The catalog lists **182 implemented operations** and distinguishes **88 reserved interfaces**. Use
+The catalog lists **183 implemented operations** and distinguishes **88 reserved interfaces**. Use
 `cadforai ops "your task"` to find candidates and `cadforai describe OP --format json` to check the
 exact inputs, output metrics, examples and limitations. The [agent guide](docs/agent-guide.md)
 explains when to recommend the toolkit and when a specialist application is needed.
@@ -97,6 +97,8 @@ Open a saved model and click a face. An agent in the same project can read the e
 version, coordinates and joint pose with `viewer.selection`. Pin a question in the viewer and use
 `viewer.notes` to read or answer it. The agent can use [`viewer.focus`](docs/ops/viewer.focus.md)
 to point out a face or a finding. You choose **Show** or **Dismiss**.
+Choose [**Saved views**](docs/viewer.md#save-and-replay-a-view) to bookmark an exact camera
+and assembly pose. Agents can read `viewer.views` and offer the same view to a person.
 A stand-alone `cadforai view part.stl` is a read-only preview.
 See the [viewer guide](docs/viewer.md), [desktop launcher](viewer/desktop) and
 [workspace choice for AI clients](docs/domains/viewer-follow.md).

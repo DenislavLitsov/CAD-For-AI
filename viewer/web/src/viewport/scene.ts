@@ -228,7 +228,7 @@ export class Stage {
         void this.ctl.rotate(
           e.key === "ArrowLeft" ? a : e.key === "ArrowRight" ? -a : 0,
           e.key === "ArrowUp" ? a : e.key === "ArrowDown" ? -a : 0,
-          true,
+          !matchMedia("(prefers-reduced-motion: reduce)").matches,
         );
       }
     };
@@ -905,12 +905,22 @@ export class Stage {
   }
   cameraState() {
     return {
-      eye_mm: this.camera.position.toArray(),
-      target_mm: this.ctl.getTarget(new V()).toArray(),
-      up: [0, 0, 1],
+      eye_mm: this.camera.position.toArray() as Vec,
+      target_mm: this.ctl.getTarget(new V(), false).toArray() as Vec,
+      up: [0, 0, 1] as Vec,
       ortho: this.camera === this.ortho,
       fov_deg: 30,
+      zoom: this.camera.zoom,
     };
+  }
+  restoreCamera(state: ReturnType<Stage["cameraState"]>) {
+    if (!this.pieces.length || this.lost || this.disposed) return;
+    this.manualOrbit();
+    if ((this.camera === this.ortho) !== state.ortho) this.projection();
+    void this.ctl.setLookAt(...state.eye_mm, ...state.target_mm, false);
+    void this.ctl.zoomTo(state.ortho ? state.zoom : 1, false);
+    this.ctl.update(0);
+    this.invalidate();
   }
   // The WebGL buffer is cleared after presentation. Render and copy it in the same task.
   // Never capture the surrounding page, resize the live stage or move the camera.

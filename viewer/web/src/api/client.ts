@@ -336,7 +336,7 @@ export async function watch(
             const event = JSON.parse(json[1]);
             if (event && typeof event.ev === "string") onEvent(event);
           }
-          if (/^event: (model|gc|trash|result|selection|notes|reset|files|sessions|focus)$/m.test(msg))
+          if (/^event: (model|gc|trash|result|selection|notes|views|reset|files|sessions|focus)$/m.test(msg))
             changed = true;
         }
         if (changed) await refresh();

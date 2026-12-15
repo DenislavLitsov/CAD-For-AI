@@ -91,6 +91,7 @@ def _events(path: Path, offset: int = 0) -> tuple[int, list[dict]]:
                 "notes",
                 "selection",
                 "focus",
+                "views",
             ):
                 records.append(item)
 
@@ -714,7 +715,11 @@ class Project:
                 "This view is read-only.",
                 "Open a CAD workspace to share picks and notes.",
             )
-        if type(args.get("base_rev")) is not int or kind == "notes" and not isinstance(args.get("action"), str):
+        if (
+            type(args.get("base_rev")) is not int
+            or kind in ("notes", "views")
+            and not isinstance(args.get("action"), str)
+        ):
             raise ValueError("Supply the current base_rev and a note action.")
         return self.annotations.submit(kind, root=str(self.ws.root), args=args)
 

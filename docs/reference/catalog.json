@@ -3998,13 +3998,14 @@
         "highlight for user",
         "show a finding",
         "point back",
-        "show in viewer"
+        "show in viewer",
+        "show saved view"
       ],
       "name": "viewer.focus",
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/viewer.focus.md",
       "requires": [],
-      "signature": "viewer.focus(target=, result=None, finding=None, text=, pose=None) -> model queued [stable]",
+      "signature": "viewer.focus(target=, result=None, finding=None, text=, pose=None, view_id=None) -> model queued [stable]",
       "stability": "stable",
       "summary": "Point out a model, face or finding in the local viewer. The user chooses Show or Dismiss."
     },
@@ -4054,6 +4055,26 @@
       "signature": "viewer.selection(max_items=20) -> model active [stable]",
       "stability": "stable",
       "summary": "Read what the user selected in the CAD_For_AI viewer at the saved pose."
+    },
+    {
+      "accepts": [],
+      "describe": "cadforai describe viewer.views --format json",
+      "domain": "Meta and workspace",
+      "keywords": [
+        "saved views",
+        "saved camera",
+        "bookmarks",
+        "saved assembly pose",
+        "camera position",
+        "restore view"
+      ],
+      "name": "viewer.views",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/viewer.views.md",
+      "requires": [],
+      "signature": "viewer.views(view_id=None) -> count views [stable]",
+      "stability": "stable",
+      "summary": "List saved camera views and assembly poses, or read a verified view by ID."
     },
     {
       "accepts": [],

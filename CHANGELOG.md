@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added signed camera and pose bookmarks, focus mode and `viewer.views`. A `viewer.focus`
+  callout can offer a saved view without moving the human's camera automatically.
+
 - Added Undo for deleted review notes. Restoring a note recovers its signed identity and reply.
 
 - Added a 3D print-bed editor with dragging, face-down placement, undo, revision checks

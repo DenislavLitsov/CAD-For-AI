@@ -13,9 +13,11 @@ import { chromium } from "playwright";
 import { assertCentered } from "./centering.mjs";
 import { testKeyboardHelp } from "./shortcuts.mjs";
 import { testPrintPlate } from "./printPlate.mjs";
+import { testSavedViews } from "./views.mjs";
 
 testKeyboardHelp(openViewer);
 testPrintPlate(openViewer);
+testSavedViews(openViewer);
 
 async function openViewer(t, home = false, beforeLoad, display = {}) {
   const started = performance.now();

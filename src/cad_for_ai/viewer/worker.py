@@ -186,6 +186,11 @@ def dispatch(request: dict[str, Any]) -> dict[str, Any]:
         from cad_for_ai.viewer.plates import edit
 
         return edit(ws, job, args)
+    if job == "views":
+        from cad_for_ai.lib.viewer import views
+
+        rev = args.pop("base_rev")
+        return views.change(ws, args.pop("action"), args, base_rev=rev)
     if job in {"trash", "untrash", "remove-part"}:
         from cad_for_ai.viewer.removal import change
 
@@ -362,7 +367,7 @@ def main():
                 request = json.loads(line)
                 # Signing annotations validates references under the workspace lock. It must not
                 # wait for CPU-bound geometry to relinquish the only available compute slot.
-                annotation = request["job"] in {"selection", "notes"}
+                annotation = request["job"] in {"selection", "notes", "views"}
                 with nullcontext() if annotation else hold(timeout_s=60):
                     data = dispatch(request)
                 response = json.dumps({"ok": True, "out": data}, allow_nan=False, default=lambda v: v.tolist())

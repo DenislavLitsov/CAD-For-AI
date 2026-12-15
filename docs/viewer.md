@@ -437,6 +437,29 @@ use **Save PNG**. Review the image before sharing. A visible part can itself be 
 For an AI that needs dimensions, provide the workspace, version, pose and a measurement from
 the original geometry. A screenshot alone cannot establish scale or tolerance.
 
+### Save and replay a view
+
+On a saved project model, choose the bookmark beneath the view cube or press **V**.
+This pauses motion and captures the model revision, camera, projection, zoom, joint values,
+hidden components, explode fraction, grid, edges, X-ray and section settings. Enter a name
+and choose **Save view**. This creates a signed bookmark without changing the model.
+The project stores up to 100 views. It does not store a screenshot, a live selection,
+reference overlays, an open dialog or an unsaved note in a view.
+
+Choose **Open view** to return to the recorded revision. A view stays attached to its original
+geometry if someone saves a newer version. If you change window size or panel widths, the
+visible area can change. **Copy for AI** prepares a prompt with the view ID. The agent can
+read [`viewer.views`](ops/viewer.views.md) and suggest the view using `viewer.focus`.
+You still choose whether to show it. Replaying a view never invents a new human selection.
+
+Views from Trash reappear when you restore their model. A bookmark is not a geometry backup.
+If the underlying revision is removed by garbage collection, the view is marked unavailable.
+Views copied from another folder or signed by another user are excluded. Deleting a view
+requires confirmation and leaves the saved geometry intact.
+
+Choose **Focus mode** or press **Z** to hide the side panels and toolbars. Use the same
+control, **Z** or Escape to bring them back. Focus mode preserves the camera and current pose.
+
 ### Measure on the original model
 
 Select a named face on a mesh or B-rep. **Source geometry** shows its available direction, reference
@@ -566,6 +589,8 @@ the feature. A model in the workspace uses its saved name and version instead.
 | --- | --- |
 | `GET hello`, `GET state` | Check protocol 1 and read model versions, session state, files, reports and selection revisions. |
 | `POST focus` | Record window focus without changing which project a following client uses. |
+| `GET views`, `GET views?id=ID` | List signed bookmarks and their availability or resolve one active view. The list includes `rev` for concurrent edits. |
+| `POST views` | Use `base_rev` and `action`. For `save` include `label`, `model`, `v`, `hash`, `camera`, `pose`, `flags`, `hidden` and `explode`. For `delete` include only the ID in addition to the revision and action. |
 | `POST printers` | Create a reviewed profile using `{"id":"bed_studio","bed_mm":[180,170,165],"nozzle_mm":0.6}` in a writable project. Use the returned `id` and `printer_hash` as `profile.printer` and `profile.printer_hash` in a slice. Stale profiles and name conflicts return 409. |
 | `POST plate/open` | Supply the saved plate's `model`, `v` and `expected` hash. Returns checked dimensions and editable positions in millimeters, plus XYZ Euler angles in degrees. |
 | `POST plate/check` | Supply `bed_mm`, `edge_mm`, `gap_mm`, optional `rotate` and an `items` array. Each row has an instance `id`, a pinned `source` with `model`, `v` and `expected`, and optional `part`, `rotate_deg`, `face` and `at_mm`. Omit all centres for automatic arrangement. Previewing never publishes a model. |

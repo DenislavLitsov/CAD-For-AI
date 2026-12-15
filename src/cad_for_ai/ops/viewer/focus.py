@@ -47,6 +47,7 @@ from cad_for_ai.lib.viewer import presence
         "show a finding",
         "point back",
         "show in viewer",
+        "show saved view",
     ),
     validated_by=(
         "tests/ops/viewer/test_focus.py::test_face_and_dismiss",
@@ -65,6 +66,7 @@ def focus(
     finding: str | None = None,
     text: str = "",
     pose: Pose | None = None,
+    view_id: str | None = None,
 ) -> Result:
     """Point out a model, face or finding in the local viewer. The user chooses Show or Dismiss.
 
@@ -74,6 +76,7 @@ def focus(
         finding: report letter, starting at A.
         text: optional plain text, up to 2000 characters.
         pose: free joint positions for an assembly target without a report.
+        view_id: a saved view from viewer.views, instead of a target, report or pose.
 
     Notes:
         No arguments checks status. Each request replaces the last and expires after five minutes.
@@ -81,8 +84,8 @@ def focus(
     """
     ws = ctx.workspace
     model = None
-    if target or result or finding is not None or text or pose:
-        model = callouts.publish(ctx, target, result, finding, text, pose or {})
+    if target or result or finding is not None or text or pose or view_id is not None:
+        model = callouts.publish(ctx, target, result, finding, text, pose or {}, view_id)
     viewer, other = presence.status(ws)
     if other:
         ctx.warn("W_VIEWER_ELSEWHERE", "The viewer shows another folder. Check the workspace before continuing.")

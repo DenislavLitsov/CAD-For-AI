@@ -2,6 +2,9 @@ import { useState, useEffect, useRef, useMemo, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Box,
+  Bookmark,
+  Expand,
+  Shrink,
   Boxes,
   ChevronDown,
   ChevronLeft,
@@ -69,6 +72,7 @@ import type { PickFilter } from "./viewport/features";
 import { ExportImage } from "./ExportImage";
 import { FocusCallout, type FocusItem } from "./FocusCallout";
 import { KeyboardHelp } from "./KeyboardHelp";
+import { SavedViews, type Capture, type BookmarkView } from "./SavedViews";
 import { ChangeDialog, OutputDialog, RemoveButton, type ChangeRequest, type OutputRequest } from "./ModelActions";
 import { PlateEditor } from "./plate/PlateEditor";
 import type { StartPlate, SavedPlate, Destination, Checked } from "./plate/layout";
@@ -150,6 +154,8 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
   const [selection, setSelection] = useState<Selection>();
   const [hover, setHover] = useState("");
   const [flags, setFlags] = useState(defaults);
+  const [viewCapture, setViewCapture] = useState<Capture>();
+  const [focusMode, setFocusMode] = useState(false);
   const [ortho, setOrtho] = useState(false);
   const [tool, setTool] = useState<Tool>("select");
   const [points, setPoints] = useState<Vec[]>([]);
@@ -724,10 +730,52 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
     setFlags((f) => ({ ...f, [k]: !f[k] }));
   };
   const project = () => setOrtho(stage.current?.projection() ?? false);
+  function openViews() {
+    if (!index || busy || !current || !v || !stage.current || activeVersion?.hash !== index.hash) return;
+    setPlay(undefined);
+    setViewCapture({
+      model: current.name,
+      v,
+      hash: index.hash,
+      pose,
+      hidden: [...hidden],
+      explode,
+      flags,
+      camera: stage.current.cameraState(),
+    });
+  }
+  function openBookmark(view: BookmarkView) {
+    return showFocus({
+      id: view.id,
+      model: view.model,
+      v: view.v,
+      hash: view.hash,
+      pose: view.pose,
+      view,
+      text: "",
+      expires: Infinity,
+    });
+  }
+  function toggleFocus() {
+    setFocusMode((old) => !old);
+    requestAnimationFrame(() => canvas.current?.focus({ preventScroll: true }));
+  }
+  // The animation loop can update a joint every frame. Read the current capture
+  // from the shortcut without rebuilding the key listener on each frame.
+  const viewsShortcut = useRef(openViews);
+  viewsShortcut.current = openViews;
+  useEffect(() => {
+    // Keep an exit path when a project is removed externally during focused viewing.
+    if (!target || (!busy && !index)) setFocusMode(false);
+  }, [target, index, busy]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (document.querySelector("dialog[open]")) return;
       if (e.key === "Escape") {
+        if (focusMode) {
+          toggleFocus();
+          return;
+        }
         clear();
         if (innerWidth <= 830) {
           setRight(false);
@@ -745,6 +793,12 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
       )
         return;
       switch (e.key.toLowerCase()) {
+        case "z":
+          toggleFocus();
+          break;
+        case "v":
+          viewsShortcut.current();
+          break;
         case "m":
           activate("measure");
           break;
@@ -773,7 +827,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
-  }, [index, linked, selection, prefs.shortcuts, dirty]);
+  }, [index, linked, selection, prefs.shortcuts, dirty, focusMode]);
   async function sample() {
     setError("");
     setBusy("Building the sample gearbox");
@@ -913,8 +967,11 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
   }
   function displayFocus(item: FocusItem) {
     if (item.expires * 1000 <= Date.now()) return;
-    setRight(true);
-    if (innerWidth <= 1100) setLeft(false);
+    if (!item.view) {
+      setFocusMode(false);
+      setRight(true);
+      if (innerWidth <= 1100) setLeft(false);
+    }
     setTab(item.result ? "Checks" : "Details");
     setTool("select");
     setSelection(undefined);
@@ -922,8 +979,14 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
     setPoints([]);
     setPickedFinding(undefined);
     setPose(item.pose);
-    setHidden(new Set());
-    setExplode(0);
+    setHidden(new Set(item.view?.hidden ?? []));
+    setExplode(item.view?.explode ?? 0);
+    if (item.view) {
+      setFlags(item.view.flags);
+      setSectionStats(false);
+      setOrtho(item.view.camera.ortho);
+      setOverlay(undefined);
+    }
     // Agent callouts are transient hints. Never publish them as human picks.
     if (item.result) void loadReport(item.result, true);
     requestAnimationFrame(() => {
@@ -937,6 +1000,10 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
         return;
       view.select(item.ref);
       view.mark(validPoint(item.at_mm) ? [item.at_mm] : [], item.ref ? [item.ref] : []);
+      if (item.view) {
+        view.restoreCamera(item.view.camera);
+        return;
+      }
       if (item.ref && view.focusFace(item.ref)) return;
       if (validPoint(item.at_mm)) view.flyTo(item.at_mm, item.ref);
       else view.view("fit");
@@ -1199,6 +1266,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
   }
   return (
     <main
+      className={focusMode ? "focus-mode" : undefined}
       onDragOver={(e) => {
         e.preventDefault();
         setDragging(true);
@@ -1291,6 +1359,14 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
           }}
         />
       </header>
+      {viewCapture && (
+        <SavedViews
+          capture={viewCapture}
+          writable={!!snapshot?.folder.writable}
+          show={openBookmark}
+          close={() => setViewCapture(undefined)}
+        />
+      )}
       {bedEditor && snapshot && (
         <PlateEditor
           start={bedEditor}
@@ -1558,6 +1634,15 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
               <Button name="Home view" icon={<House />} click={() => stage.current?.view("iso")} />
               <Button name="Fit model" icon={<Maximize />} click={() => stage.current?.view("fit")} />
               <Button name="Orthographic projection" icon={<Cuboid />} active={ortho} click={project} />
+            </div>
+            <div className="float view-choices">
+              {current && <Button name="Saved views" icon={<Bookmark />} click={openViews} />}
+              <Button
+                name={focusMode ? "Exit focus mode" : "Focus mode"}
+                icon={focusMode ? <Shrink /> : <Expand />}
+                active={focusMode}
+                click={toggleFocus}
+              />
             </div>
           </div>
           {visible && (

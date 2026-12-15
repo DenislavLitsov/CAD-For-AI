@@ -48,6 +48,8 @@ const tools = [
   ["E", "Edges"],
   ["G", "Grid"],
   ["F", "Fit model"],
+  ["Z", "Toggle focus mode"],
+  ["V", "Saved views in this project"],
   ["5", "Switch projection"],
   ["?", "Open this guide"],
 ];

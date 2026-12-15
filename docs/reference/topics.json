@@ -331,6 +331,7 @@
   "viewer.focus": "ops/viewer.focus.md",
   "viewer.notes": "ops/viewer.notes.md",
   "viewer.selection": "ops/viewer.selection.md",
+  "viewer.views": "ops/viewer.views.md",
   "wanted": "plugins/wanted.md",
   "workspace-and-cache": "concepts/workspace-and-cache.md",
   "workspace-events": "domains/workspace-events.md",

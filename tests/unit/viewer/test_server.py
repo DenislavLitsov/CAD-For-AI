@@ -55,6 +55,60 @@ def login(service):
     return code, response[1]["secret"]
 
 
+def test_saved_view_requests_are_private_versioned_and_read_only_when_appropriate(service, ws):
+    from cad_for_ai.testing import fixture_model
+
+    h = ws.save(fixture_model("cube")[0], "sample", op="test", result=None)
+    _, secret = login(service)
+    url = "/api/v1/views"
+    assert request(service, "GET", url)[0] == 401
+    response = request(service, "GET", url, secret)[1]
+    assert response == {"views": [], "rev": 0, "ignored": 0}
+    entry = {
+        "action": "save",
+        "base_rev": response["rev"],
+        "model": "sample",
+        "v": 1,
+        "hash": h.hash,
+        "label": "Home",
+        "camera": {
+            "eye_mm": [120, -160, 80],
+            "target_mm": [0, 0, 2],
+            "up": [0, 0, 1],
+            "ortho": False,
+            "fov_deg": 30,
+            "zoom": 1,
+        },
+        "hidden": [],
+        "explode": 0,
+        "pose": {},
+        "flags": {
+            "xray": False,
+            "edges": True,
+            "grid": True,
+            "section": False,
+            "level": 0.5,
+            "axis": "z",
+            "flip": False,
+        },
+    }
+    assert request(service, "POST", url, payload=entry)[0] == 401
+    status, stored, _ = request(service, "POST", url, secret, entry)
+    assert status == 200 and stored["rev"] == 1
+    view = stored["views"][0]
+    assert view["available"] and view["hash"] == h.hash and "sig" not in view
+    assert request(service, "POST", url, secret, entry)[0] == 409
+    query = url + "?" + urlencode({"id": view["id"]})
+    assert request(service, "GET", query, secret)[1] == view
+    deletion = {"action": "delete", "id": view["id"], "base_rev": 1}
+    service.project.read_only = True
+    assert request(service, "POST", url, secret, deletion)[0] == 403
+    assert request(service, "GET", query, secret)[1] == view
+    service.project.read_only = False
+    assert request(service, "POST", url, secret, deletion)[1]["views"] == []
+    assert request(service, "GET", query, secret)[1]["error"]["code"] == "E_REF_NOT_FOUND"
+
+
 def test_plate_http_review_before_save(service, ws):
     from cad_for_ai.testing import fixture_model
 

@@ -146,9 +146,24 @@ def _from_report(ws: Workspace, result: str, finding: str | None) -> tuple[str, 
     return pinned, pose, info
 
 
-def publish(ctx: Ctx, target: str, result: str | None, finding: str | None, text: str, pose: dict) -> str:
+def publish(
+    ctx: Ctx, target: str, result: str | None, finding: str | None, text: str, pose: dict, view_id: str | None = None
+) -> str:
     """Publish a validated, versioned callout and return the pinned model reference."""
     ws = ctx.workspace
+    view = None
+    if view_id is not None:
+        from cad_for_ai.lib.viewer.views import lookup
+
+        if target or result or finding is not None or pose:
+            raise CadError(
+                "E_PARAM_CONFLICT",
+                "The saved view supplies its model and pose.",
+                "Use only view_id and optional text for a saved view.",
+            )
+        view = lookup(ws, view_id)
+        target = f"{view['model']}@v{view['v']}"
+        pose = view["pose"]
     if len(text) > 2000 or len(target) > 1024:
         raise CadError("E_TOO_LARGE", "Callout too long.", "Limit text to 2000 characters and target to 1024.")
     if finding is not None and not result:
@@ -159,6 +174,8 @@ def publish(ctx: Ctx, target: str, result: str | None, finding: str | None, text
     if model is None:
         model, selector = target, ""
     extra: dict = {}
+    if view is not None:
+        extra["view"] = view
     if result:
         if pose or (selector and finding is not None):
             raise CadError(
@@ -207,7 +224,10 @@ def publish(ctx: Ctx, target: str, result: str | None, finding: str | None, text
         if _pin(ws, pinned).hash != handle.hash:
             raise CadError("E_REF_STALE", "The revision changed.", "Review the new revision first.")
         item["sig"] = link.sign(item)
-        atomic_write(_record(ws), json.dumps(item, ensure_ascii=True, allow_nan=False).encode("ascii"))
+        raw = json.dumps(item, ensure_ascii=True, allow_nan=False).encode("ascii")
+        if len(raw) > 65536:
+            raise CadError("E_TOO_LARGE", "The callout exceeds 64 KiB.", "Use fewer hidden parts or a shorter message.")
+        atomic_write(_record(ws), raw)
         ws.append_event({"ev": "focus", "id": item["id"]})
     return pinned
 
@@ -228,6 +248,11 @@ def current(ws: Workspace) -> dict | None:
             return None
         if "result" in item and _report(ws, item["result"])[1] != item["report_hash"]:
             return None
+        if "view" in item:
+            from cad_for_ai.lib.viewer.views import lookup
+
+            if lookup(ws, item["view"]["id"]) != item["view"]:
+                return None
         return {
             key: value for key, value in item.items() if key not in {"cadforai_focus", "folder", "sig", "report_hash"}
         }

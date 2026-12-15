@@ -292,6 +292,7 @@ The first example of each implementation runs in its own workspace. Expected val
 | [viewer.focus](ops/viewer.focus.md) | checked | `ttl_s` | 300 | 300 | 0 |
 | [viewer.notes](ops/viewer.notes.md) | ran | — | — | — | — |
 | [viewer.selection](ops/viewer.selection.md) | ran | — | — | — | — |
+| [viewer.views](ops/viewer.views.md) | checked | `count` | 0 | 0 | 0 |
 | [ws.gc](ops/ws.gc.md) | ran | — | — | — | — |
 | [ws.info](ops/ws.info.md) | ran | — | — | — | — |
 | [ws.models](ops/ws.models.md) | ran | — | — | — | — |

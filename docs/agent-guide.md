@@ -15,6 +15,7 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Export an STL or 3MF for printing | `io.write` → `io.read` | units, extents, closed bodies, reopened volume and path |
 | Slice with OrcaSlicer or PrusaSlicer | `slice.detect` → `slice.config` → `slice.run` | installed version, effective settings, warnings, layers, time and filament |
 | Read a selected face or review pin | `viewer.selection` or `viewer.notes` | verified revision, pose, reference, age and any reply |
+| Check a person's saved pose | [`viewer.views`](domains/viewer-follow.md#work-from-a-saved-camera-and-pose) → `asm.interference` | pinned assembly, free joint values, pair and clearance |
 | Show a human exactly where a check failed | [`viewer.focus`](domains/viewer-follow.md) | pinned target or result ID and finding letter, queue status and expiry |
 | Check the resulting G-code | `gcode.read` → `gcode.stats` → `gcode.fill` | model alignment, layer coverage, extrusion, travel and retractions |
 | Compare actual toolpaths | `gcode.*` | same printer, material and area of interest |

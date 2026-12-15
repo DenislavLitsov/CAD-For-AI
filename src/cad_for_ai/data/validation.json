@@ -8378,6 +8378,37 @@
     },
     "example_key": "df9888ef042d07597346e8f1faa3ac96d74f5cf2d3c0cd86f693fb7cdb6f6fd2"
   },
+  "viewer.views": {
+    "checks": {
+      "count": {
+        "absolute_tolerance": 0,
+        "actual": 0,
+        "expected": 0
+      }
+    },
+    "envelope": {
+      "data": {
+        "count": 0,
+        "ignored": 0,
+        "view": {},
+        "views": {
+          "cols": [
+            "view_id",
+            "label",
+            "model",
+            "available",
+            "pose",
+            "orthographic"
+          ],
+          "rows": []
+        }
+      },
+      "ok": true,
+      "op": "viewer.views@1.0.0",
+      "summary": "0 saved views, 0 unverified records excluded"
+    },
+    "example_key": "6dfd2ee4fe536e754007c07f7d70109943e7529bf86364d63d8d94ba29a1747d"
+  },
   "ws.gc": {
     "checks": {},
     "envelope": {

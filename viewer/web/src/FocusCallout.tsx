@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Focus } from "lucide-react";
 import { api, type Pose, type Vec } from "./api/client";
+import type { BookmarkView } from "./SavedViews";
 import "./FocusCallout.css";
 
 export type FocusItem = {
@@ -15,6 +16,7 @@ export type FocusItem = {
   finding?: string;
   text: string;
   expires: number;
+  view?: BookmarkView;
 };
 
 type Props = {
@@ -46,6 +48,10 @@ export function FocusCallout({ item, writable, show }: Props) {
     setPending(callout.id);
     setFailure("");
     try {
+      if (open && callout.view) {
+        const fresh = await api<BookmarkView>("views?id=" + encodeURIComponent(callout.view.id));
+        if (active.current !== callout.id || fresh.hash !== callout.hash) return;
+      }
       if (open && !(await show(callout))) return;
       if (writable) await api("focus/dismiss", { id: callout.id });
       if (active.current === callout.id) setHidden(callout.id);
@@ -65,6 +71,11 @@ export function FocusCallout({ item, writable, show }: Props) {
         <p>
           <bdi>{target}</bdi>
         </p>
+        {item.view && (
+          <p>
+            Saved view · <bdi>{item.view.label}</bdi>
+          </p>
+        )}
         {item.result && (
           <p>
             {item.result}

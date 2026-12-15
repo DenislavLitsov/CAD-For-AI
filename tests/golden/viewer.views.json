@@ -1,0 +1,31 @@
+{
+ "cadforai": 1,
+ "op": "viewer.views",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {},
+   "envelope": {
+    "ok": true,
+    "op": "viewer.views@1.0.0",
+    "summary": "0 saved views, 0 unverified records excluded",
+    "data": {
+     "count": 0,
+     "ignored": 0,
+     "views": {
+      "cols": [
+       "view_id",
+       "label",
+       "model",
+       "available",
+       "pose",
+       "orthographic"
+      ],
+      "rows": []
+     },
+     "view": {}
+    }
+   }
+  }
+ ]
+}

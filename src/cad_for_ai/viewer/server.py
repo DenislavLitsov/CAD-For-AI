@@ -400,6 +400,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(connect.reviewed(name, data["action"], data["revision"]))
             if route == "notes":
                 return self._json(project.update("notes", data))
+            if route == "views":
+                return self._json(project.update("views", data))
             if route == "ai-folder":
                 return self._json(project.take_folder(move=data.get("move") is True))
             if route == "focus/dismiss" and set(data) == {"id"}:
@@ -446,6 +448,14 @@ class Handler(BaseHTTPRequestHandler):
             if route == "prefs" and method == "PUT":
                 return self._json(home.preferences(data))
         if method == "GET":
+            if route == "views" and not project.file and not project.home:
+                from cad_for_ai.lib.viewer import views
+
+                if set(query) == {"id"}:
+                    return self._json(views.lookup(project.ws, query["id"]))
+                if not query:
+                    return self._json(views.read(project.ws))
+                raise ValueError("List saved views or select one by ID.")
             if match := re.fullmatch(r"slice-review/([0-9a-f]{32})(?:/([0-9]{1,5}))?", route):
                 token, number = match.groups()
                 if number is None:
