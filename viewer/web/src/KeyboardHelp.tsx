@@ -1,10 +1,12 @@
 import { useEffect, useRef } from "react";
 import { Keyboard, X } from "lucide-react";
 import { cubeDirection, FACES } from "../../prototype/js/viewcube.js";
-import type { Vec } from "./api/client";
+import type { MousePreset, Vec } from "./api/client";
 import "./KeyboardHelp.css";
 
 type Props = {
+  mouse: MousePreset;
+  changeMouse: (mouse: MousePreset) => void;
   enabled: boolean;
   available: boolean;
   view: (direction: string | Vec) => void;
@@ -48,13 +50,14 @@ const tools = [
   ["E", "Edges"],
   ["G", "Grid"],
   ["F", "Fit model"],
+  [".", "Fit selection"],
   ["Z", "Toggle focus mode"],
   ["V", "Saved views in this project"],
   ["5", "Switch projection"],
   ["?", "Open this guide"],
 ];
 
-export function KeyboardHelp({ enabled, available, view }: Props) {
+export function KeyboardHelp({ enabled, available, view, mouse, changeMouse }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const select = useRef<HTMLSelectElement>(null);
   useEffect(() => {
@@ -129,6 +132,21 @@ export function KeyboardHelp({ enabled, available, view }: Props) {
             </button>
           </div>
           {!available && <p>Open a model to choose a view.</p>}
+          <h3>Mouse controls</h3>
+          <select
+            className="mouse-preset"
+            aria-label="Mouse controls"
+            value={mouse}
+            onChange={(e) => changeMouse(e.target.value as MousePreset)}
+          >
+            <option value="orbit">Left orbit · Right pan</option>
+            <option value="pan">Left pan · Right orbit</option>
+            <option value="middle">Middle orbit · Right pan</option>
+          </select>
+          <p>
+            Click to select. Scroll to zoom.{" "}
+            {mouse === "middle" ? "Shift + middle drag pans." : "Hold Shift to switch the left-drag action."}
+          </p>
           <h3>With the 3D model focused</h3>
           <dl>
             <dt>
@@ -154,6 +172,10 @@ export function KeyboardHelp({ enabled, available, view }: Props) {
           </dl>
           <h3>Viewer tools</h3>
           <dl>
+            <dt>
+              <kbd>Ctrl</kbd> + <kbd>K</kbd>
+            </dt>
+            <dd>Command palette</dd>
             <dt>
               <kbd>Esc</kbd>
             </dt>

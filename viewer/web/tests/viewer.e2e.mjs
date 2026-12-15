@@ -14,10 +14,12 @@ import { assertCentered } from "./centering.mjs";
 import { testKeyboardHelp } from "./shortcuts.mjs";
 import { testPrintPlate } from "./printPlate.mjs";
 import { testSavedViews } from "./views.mjs";
+import { testCommands } from "./commands.mjs";
 
 testKeyboardHelp(openViewer);
 testPrintPlate(openViewer);
 testSavedViews(openViewer);
+testCommands(openViewer);
 
 async function openViewer(t, home = false, beforeLoad, display = {}) {
   const started = performance.now();

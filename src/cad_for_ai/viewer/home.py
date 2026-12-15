@@ -256,9 +256,10 @@ def thumbnail(path: Path, data: str) -> None:
 def _valid(data: dict) -> bool:
     return (
         isinstance(data, dict)
-        and data.keys() <= _DEFAULTS.keys()
+        and data.keys() <= _DEFAULTS.keys() | {"mouse"}
         and data.get("theme", "system") in ("system", "light", "dark")
         and type(data.get("shortcuts", True)) is bool
+        and data.get("mouse", "orbit") in ("orbit", "pan", "middle")
     )
 
 
@@ -275,7 +276,7 @@ def prefs() -> dict:
 def preferences(data: dict) -> dict:
     """Atomically update only supplied preferences."""
     if not _valid(data):
-        raise ValueError("Use theme system, light or dark and a boolean shortcuts setting.")
+        raise ValueError("Use theme system, light or dark, boolean shortcuts and mouse orbit, pan or middle.")
     file = _settings()
     with link._locked(file):
         settings = {**prefs(), **data}

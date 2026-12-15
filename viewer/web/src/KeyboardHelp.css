@@ -43,6 +43,13 @@
   color: var(--on-accent);
   flex: none;
 }
+.keyboard-help .mouse-preset {
+  max-width: 100%;
+  width: 100%;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  margin-bottom: 5px;
+}
 .keyboard-body dl {
   display: grid;
   grid-template-columns: max-content 1fr;

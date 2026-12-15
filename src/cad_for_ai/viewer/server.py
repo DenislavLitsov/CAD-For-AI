@@ -418,6 +418,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": True})
         if method == "PUT" and route == "selection":
             return self._json(project.update("selection", data))
+        if (
+            method == "PUT"
+            and route == "prefs"
+            and self.server.app == "desktop"
+            and not project.file
+            and set(data) == {"mouse"}
+        ):
+            return self._json(home.preferences(data))
         if self.server.projects_enabled:
             if method == "DELETE" and re.fullmatch("recent/[a-f0-9]{32}", route):
                 home.forget(route.split("/")[1])

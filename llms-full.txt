@@ -1067,11 +1067,24 @@ and geometric fingerprints can be ambiguous after a topology change.
 
 ## Inspect geometry
 
+Press **Ctrl+K**, **⌘K** or **/** to search local commands. You can also use the search
+button below the cube. Search by an action, a model name, a pinned revision such as
+`foot@v1` or a face such as `foot.top`. Arrow keys move through the results and Enter selects
+the highlighted row. Escape closes the list. A face command focuses the camera without
+claiming a new human selection. Click the face to share it.
+
+Open **Shortcuts → Mouse controls** for three drag layouts. The default uses left-button orbit
+and right-button pan. You can reverse these or reserve the middle button for orbit and use the
+right button to pan. A left click still selects geometry. The scroll wheel zooms in all three.
+Project windows remember the preference for this user. An isolated file preview keeps a change
+only for that window.
+
 | Action | How to use it |
 | --- | --- |
 | Orbit, pan and zoom | Drag to orbit, right-drag or Shift-drag to pan and use the wheel to zoom. |
 | Center on a side or angle | Click a face, an edge or a corner of the orientation cube. The view fits the visible model in that direction. |
 | Reframe | Double-click a surface to center the orbit on that point. Double-click empty space or press **F** to fit. Use **Home view** for the initial diagonal view. |
+| Fit selection | After selecting a part or face, press **.** or choose **Fit selection** under Details. For a point the command centres the orbit pivot at the picked location. |
 | Projection | Press **5** for orthographic or perspective. With the viewport focused, **1**, **3**, **7** and **0** select front, right, top and home. |
 | Select | Click a visible face. Inspect its name, point, area and radius when available. Copy the reference for use in a tool. |
 | Select by name | Expand **Browse faces**, filter by part, feature or surface and choose a face. **Focus on face** changes the camera. The list works with the keyboard. |

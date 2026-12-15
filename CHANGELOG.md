@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added a keyboard command palette for viewer actions, saved revisions and faces, plus
+  selection framing and three mouse layouts.
+
 - Added signed camera and pose bookmarks, focus mode and `viewer.views`. A `viewer.focus`
   callout can offer a saved view without moving the human's camera automatically.
 

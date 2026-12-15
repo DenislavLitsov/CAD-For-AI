@@ -488,6 +488,7 @@ def test_standalone_file_and_desktop_cannot_browse_history(ws, tmp_path, file_on
             assert request(server, "GET", "/api/v1/recent", secret)[0] == 404
             assert request(server, "GET", "/api/v1/fs", secret)[0] == 404
             assert request(server, "PUT", "/api/v1/prefs", secret, {"theme": "dark"})[0] == 404
+            assert request(server, "PUT", "/api/v1/prefs", secret, {"mouse": "pan"})[0] == (404 if file_only else 200)
             assert not server.projects_dir.exists()
             assert [item["path"] for item in home.recent()] == ([] if file_only else [ws.root.as_posix()])
         finally:

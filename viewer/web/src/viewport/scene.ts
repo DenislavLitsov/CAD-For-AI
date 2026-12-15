@@ -5,7 +5,16 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { ViewCube } from "../../../prototype/js/viewcube.js";
 import { centerSilhouette } from "./framing.ts";
 import { PlacementBounds } from "./bounds.ts";
-import { records, type Face, type Index, type Joint, type Pose, type Selection, type Vec } from "../api/client.ts";
+import {
+  records,
+  type Face,
+  type Index,
+  type Joint,
+  type MousePreset,
+  type Pose,
+  type Selection,
+  type Vec,
+} from "../api/client.ts";
 import { solvePose, triangleAt } from "./motion.ts";
 import { Picking, hitMesh, type SurfaceHit } from "./picking.ts";
 import PickingWorker from "./picking.worker.ts?worker";
@@ -120,6 +129,7 @@ export class Stage {
   onPick: (hit?: Selection) => void = () => {};
   onPin: (pin: Pin) => void = () => {};
   shortcuts = true;
+  mouse: MousePreset = "orbit";
   onHover: (name?: string) => void = () => {};
   constructor(canvas: HTMLCanvasElement, host: HTMLElement) {
     this.canvas = canvas;
@@ -263,7 +273,17 @@ export class Stage {
     this.labels.context(false);
   };
   private panMode = (event: PointerEvent) => {
-    this.ctl.mouseButtons.left = event.shiftKey ? CameraControls.ACTION.TRUCK : CameraControls.ACTION.ROTATE;
+    const { TRUCK, ROTATE, NONE } = CameraControls.ACTION;
+    const mouse = this.ctl.mouseButtons;
+    if (this.mouse === "middle") {
+      mouse.left = event.shiftKey ? TRUCK : NONE;
+      mouse.middle = event.shiftKey ? TRUCK : ROTATE;
+      mouse.right = TRUCK;
+    } else {
+      mouse.left = (this.mouse === "pan") !== event.shiftKey ? TRUCK : ROTATE;
+      mouse.right = this.mouse === "pan" ? ROTATE : TRUCK;
+      mouse.middle = TRUCK;
+    }
   };
   on(event: string, callback: () => void) {
     if (event === "render") this.drawCube = callback;
@@ -842,6 +862,20 @@ export class Stage {
     return true;
   }
 
+  fitSelection(selected: Selection): boolean {
+    const ref = selected.ref ?? "";
+    if (selected.kind === "face") return this.focusFace(ref);
+    if (selected.kind === "part") {
+      const piece = this.parts.get(ref);
+      if (!piece?.object.visible || !this.focus.visible) return false;
+      this.view("fit", true, piece);
+      return true;
+    }
+    if (!selected.at_mm?.every(Number.isFinite)) return false;
+    this.flyTo(selected.at_mm, ref);
+    return true;
+  }
+
   private frameFace(face: ReturnType<typeof locateFace>) {
     const center = face.bounds.getCenter(new V());
     const dir = face.selection.type === "plane" ? face.normal : this.camera.getWorldDirection(new V()).negate();
@@ -1025,7 +1059,7 @@ export class Stage {
     this.invalidate();
     return toOrtho;
   }
-  view(name: string | Vec, animate = true) {
+  view(name: string | Vec, animate = true, only?: Piece) {
     if (!this.pieces.length) return;
     const dir =
       name === "fit"
@@ -1033,14 +1067,15 @@ export class Stage {
         : new V(...(typeof name === "string" ? directions[name] : name));
     if (Math.hypot(dir.x, dir.y) < 1e-9) dir.set(0, -0.0001, Math.sign(dir.z) || 1);
     dir.normalize();
-    this.snapped = dir.toArray();
+    this.snapped = only ? undefined : dir.toArray();
     const right = new V().crossVectors(z, dir).normalize(),
       up = new V().crossVectors(dir, right);
     const box = new T.Box3();
     this.focus.updateMatrixWorld(true);
-    if (this.focus.visible) for (const p of this.pieces) if (p.object.visible) box.expandByObject(p.object);
-    if (this.ghost.visible && this.ghost.children.length) box.expandByObject(this.ghost);
-    for (const group of this.references.group.children) if (group.visible) box.expandByObject(group);
+    if (this.focus.visible)
+      for (const p of this.pieces) if (p.object.visible && (!only || p === only)) box.expandByObject(p.object);
+    if (!only && this.ghost.visible && this.ghost.children.length) box.expandByObject(this.ghost);
+    if (!only) for (const group of this.references.group.children) if (group.visible) box.expandByObject(group);
     if (box.isEmpty()) return;
     // A reference can be much larger or far from the active model.
     const far = Math.max(1000, this.bounds.getSize(new V()).length() * 2000, box.getSize(new V()).length() * 200);
@@ -1069,17 +1104,18 @@ export class Stage {
     }
     const distance = Math.max(0.01, half / tv + near);
     const sources: (T.Mesh | T.Points | T.LineSegments)[] = [];
-    this.references.group.traverseVisible((o) => {
-      if (o instanceof T.Mesh || o instanceof T.Points || o instanceof T.LineSegments) sources.push(o);
-    });
-    if (this.ghost.visible && this.ghost.children.length) {
+    if (!only)
+      this.references.group.traverseVisible((o) => {
+        if (o instanceof T.Mesh || o instanceof T.Points || o instanceof T.LineSegments) sources.push(o);
+      });
+    if (!only && this.ghost.visible && this.ghost.children.length) {
       this.ghost.traverse((o) => {
         if (!(o instanceof T.Mesh)) return;
         sources.push(o);
       });
     }
     for (const piece of this.pieces) {
-      if (!this.focus.visible || !piece.object.visible) continue;
+      if (!this.focus.visible || !piece.object.visible || (only && piece !== only)) continue;
       piece.object.traverseVisible((o) => {
         if (
           !(o instanceof T.Mesh || o instanceof T.Points || o instanceof T.LineSegments) ||

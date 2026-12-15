@@ -5,6 +5,7 @@ import {
   Bookmark,
   Expand,
   Shrink,
+  Search,
   Boxes,
   ChevronDown,
   ChevronLeft,
@@ -49,6 +50,7 @@ import {
   upload,
   type Selection,
   type Prefs,
+  type MousePreset,
   type Snapshot,
   type Source,
   type Index,
@@ -73,6 +75,8 @@ import { ExportImage } from "./ExportImage";
 import { FocusCallout, type FocusItem } from "./FocusCallout";
 import { KeyboardHelp } from "./KeyboardHelp";
 import { SavedViews, type Capture, type BookmarkView } from "./SavedViews";
+import { Commands } from "./Commands";
+import type { Command } from "./commandSearch";
 import { ChangeDialog, OutputDialog, RemoveButton, type ChangeRequest, type OutputRequest } from "./ModelActions";
 import { PlateEditor } from "./plate/PlateEditor";
 import type { StartPlate, SavedPlate, Destination, Checked } from "./plate/layout";
@@ -156,6 +160,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
   const [flags, setFlags] = useState(defaults);
   const [viewCapture, setViewCapture] = useState<Capture>();
   const [focusMode, setFocusMode] = useState(false);
+  const [palette, setPalette] = useState(false);
   const [ortho, setOrtho] = useState(false);
   const [tool, setTool] = useState<Tool>("select");
   const [points, setPoints] = useState<Vec[]>([]);
@@ -409,8 +414,15 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
   }, [dark]);
   useEffect(() => {
-    if (stage.current) stage.current.shortcuts = prefs.shortcuts;
-  }, [prefs.shortcuts]);
+    if (stage.current) {
+      stage.current.shortcuts = prefs.shortcuts;
+      stage.current.mouse = prefs.mouse ?? "orbit";
+    }
+  }, [prefs.shortcuts, prefs.mouse]);
+  function mouseSetting(mouse: MousePreset) {
+    setPrefs((old) => ({ ...old, mouse }));
+    if (snapshot && !snapshot.folder.file) void api("prefs", { mouse }).catch((e) => setError(human(e)));
+  }
   // Never save a thumbnail of a temporary upload or an isolated file preview.
   const canPreview = !!(
     snapshot?.projectsEnabled &&
@@ -760,6 +772,12 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
     setFocusMode((old) => !old);
     requestAnimationFrame(() => canvas.current?.focus({ preventScroll: true }));
   }
+  function fitSelection() {
+    if (!selection || !stage.current) return;
+    setPlay(undefined);
+    if (!stage.current.fitSelection(selection)) setError("Show the selected part first.");
+    else canvas.current?.focus({ preventScroll: true });
+  }
   // The animation loop can update a joint every frame. Read the current capture
   // from the shortcut without rebuilding the key listener on each frame.
   const viewsShortcut = useRef(openViews);
@@ -771,6 +789,13 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (document.querySelector("dialog[open]")) return;
+      if (e.defaultPrevented || e.isComposing) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !e.altKey) {
+        e.preventDefault();
+        setPlay(undefined);
+        setPalette(true);
+        return;
+      }
       if (e.key === "Escape") {
         if (focusMode) {
           toggleFocus();
@@ -793,6 +818,14 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
       )
         return;
       switch (e.key.toLowerCase()) {
+        case "/":
+          e.preventDefault();
+          setPlay(undefined);
+          setPalette(true);
+          break;
+        case ".":
+          fitSelection();
+          break;
         case "z":
           toggleFocus();
           break;
@@ -1146,13 +1179,162 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
         ? "Select a face to annotate"
         : hover
           ? hover
-          : "Drag to orbit · Scroll to zoom · Right-drag to pan";
+          : prefs.mouse === "pan"
+            ? "Drag to pan · Right-drag to orbit · Scroll to zoom"
+            : prefs.mouse === "middle"
+              ? "Middle-drag to orbit · Right-drag to pan · Scroll to zoom"
+              : "Drag to orbit · Scroll to zoom · Right-drag to pan";
   const selectedRef = selection?.ref && (linked ? modelRef + "::" : "") + selection.ref;
   const versions = current?.versions ?? [];
   const versionPos = versions.findIndex((row) => row.v === v);
   const visible = !!index && !busy;
   const printable = visible && !!source && ["mesh", "brep", "asm", "surface"].includes(index.kind);
   const canPrepare = printable && linked && !!source && "model" in source;
+  function commandList(): Command[] {
+    const commands: Command[] = [];
+    function add(label: string, run: () => void, group = "View", shortcut?: string, words?: string) {
+      commands.push({ label, run, group, shortcut, words });
+    }
+    if (visible) {
+      if (selection) add("Fit selection", fitSelection, "View", ".", "centre focus zoom selected face part");
+      add("Fit model", () => stage.current?.view("fit"), "View", "F", "centre frame zoom all");
+      add("Home view", () => stage.current?.view("iso"), "View", "0", "isometric");
+      add(focusMode ? "Exit focus mode" : "Focus mode", toggleFocus, "View", "Z", "full screen");
+      if (current) add("Saved views", openViews, "View", "V", "bookmark pose camera");
+      add(ortho ? "Perspective projection" : "Orthographic projection", project, "View", "5");
+      if (canPrepare)
+        add(
+          index?.plate ? "Edit print bed" : "Prepare print bed",
+          () => prepareBed(),
+          "Print",
+          undefined,
+          "arrange build plate lay flat rotate",
+        );
+      if (printable) {
+        add("Export STL or 3MF", () => prepareFile("export"), "File", undefined, "download mesh");
+        add(
+          "Slice locally",
+          () => prepareFile("slice"),
+          "Print",
+          undefined,
+          "OrcaSlicer PrusaSlicer G-code printer layers",
+        );
+      }
+      add(
+        "Measure distance",
+        () => {
+          setFocusMode(false);
+          activate("measure");
+        },
+        "Inspect",
+        "M",
+        "ruler",
+      );
+      for (const [key, name, shortcut] of [
+        ["section", "Section cut", "S"],
+        ["edges", "Edges", "E"],
+        ["grid", "Grid", "G"],
+        ["xray", "X-ray", "X"],
+      ] as const) {
+        add(
+          (flags[key] ? "Hide " : "Show ") + name,
+          () => {
+            if (key === "section") setFocusMode(false);
+            toggle(key);
+          },
+          "Inspect",
+          shortcut,
+        );
+      }
+      if (linked)
+        add(
+          "Pin note",
+          () => {
+            setFocusMode(false);
+            activate("pin");
+          },
+          "Review",
+          "P",
+          "annotation",
+        );
+      for (const panel of ["Details", "Notes", "Checks"] as const) {
+        add(
+          "Open " + panel,
+          () => {
+            setFocusMode(false);
+            setRight(true);
+            setTab(panel);
+            if (innerWidth <= 830) setLeft(false);
+          },
+          "Review",
+        );
+      }
+      for (const direction of ["top", "front", "right", "back", "bottom", "left"]) {
+        add(
+          "Fit " + direction + " view",
+          () => stage.current?.view(direction),
+          "View",
+          undefined,
+          "orientation cube",
+        );
+      }
+      if (parts.length)
+        add("Show all parts", () => setHidden(new Set()), "View", undefined, "visibility assembly");
+      if (joints.length)
+        add(
+          "Reset assembly pose",
+          () => {
+            if (!clear()) return;
+            setPlay(undefined);
+            setPose({});
+            setExplode(0);
+          },
+          "View",
+        );
+    }
+    add("Open model file", () => file.current?.click(), "File", undefined, "import stl step 3mf obj");
+    if (snapshot?.projectsEnabled)
+      add(
+        "Open projects",
+        () => {
+          setFocusMode(false);
+          setProjects(true);
+        },
+        "File",
+        undefined,
+        "recent new project folder",
+      );
+    for (const m of snapshot?.models ?? []) {
+      add(m.name, () => choose({ model: m.name }), "Model", undefined, "open latest " + m.kind);
+      if (m.versions.length > 1)
+        for (const version of m.versions.slice().reverse())
+          add(
+            m.name + "@v" + version.v,
+            () => choose({ model: m.name, v: version.v }),
+            "Revision",
+            undefined,
+            "open pin version " + version.v,
+          );
+    }
+    if (visible && index) {
+      const col = index.faces.cols.indexOf("name");
+      for (const row of index.faces.rows) {
+        const face = row[col];
+        if (typeof face !== "string" || !face || hidden.has(face.split("/")[0])) continue;
+        add(
+          face,
+          () => {
+            setPlay(undefined);
+            if (!stage.current?.focusFace(face)) setError("Face unavailable. Choose a visible face.");
+          },
+          "Face",
+          undefined,
+          "focus zoom " + modelRef,
+        );
+      }
+    }
+    return commands;
+  }
   function prepareBed(selected?: string) {
     if (!canPrepare || !index || !source || !("model" in source) || !beforeLeave()) return;
     setPlay(undefined);
@@ -1359,6 +1541,7 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
           }}
         />
       </header>
+      {palette && <Commands actions={commandList()} close={() => setPalette(false)} shortcuts={prefs.shortcuts} />}
       {viewCapture && (
         <SavedViews
           capture={viewCapture}
@@ -1636,6 +1819,14 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
               <Button name="Orthographic projection" icon={<Cuboid />} active={ortho} click={project} />
             </div>
             <div className="float view-choices">
+              <Button
+                name="Command palette"
+                icon={<Search />}
+                click={() => {
+                  setPlay(undefined);
+                  setPalette(true);
+                }}
+              />
               {current && <Button name="Saved views" icon={<Bookmark />} click={openViews} />}
               <Button
                 name={focusMode ? "Exit focus mode" : "Focus mode"}
@@ -2032,6 +2223,10 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
                       )}
                     </dl>
                     <p>Picked at {fmtPoint(selection.at_mm)} mm</p>
+                    <button className="subtle" onClick={fitSelection}>
+                      <Maximize />
+                      Fit selection
+                    </button>
                     {selection.kind === "face" && selection.ref && stage.current && inspected && (
                       <FaceAnalysis
                         stage={stage.current}
@@ -2421,6 +2616,8 @@ function App({ retryGraphics }: { retryGraphics: () => void }) {
         <span>{linked ? "Shared workspace" : "Read-only preview"}</span>
         <KeyboardHelp
           enabled={prefs.shortcuts}
+          mouse={prefs.mouse ?? "orbit"}
+          changeMouse={mouseSetting}
           available={visible}
           view={(dir) => {
             stage.current?.view(dir);

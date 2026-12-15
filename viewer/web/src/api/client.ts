@@ -1,6 +1,7 @@
 export type Vec = [number, number, number];
 export type Pose = Record<string, number>;
-export type Prefs = { theme: "system" | "light" | "dark"; shortcuts: boolean };
+export type MousePreset = "orbit" | "pan" | "middle";
+export type Prefs = { theme: "system" | "light" | "dark"; shortcuts: boolean; mouse?: MousePreset };
 export type Source = { model: string; v: number } | { file: string; expected?: string };
 export type Version = {
   v: number;

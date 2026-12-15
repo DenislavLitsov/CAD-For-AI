@@ -65,6 +65,9 @@ def test_defaults_and_settings_are_local():
         {"theme": []},
         {"shortcuts": 1},
         {"shortcuts": "false"},
+        {"mouse": "unknown"},
+        {"mouse": True},
+        {"mouse": []},
         {"theme": "system", "command": "echo"},
     ],
 )
@@ -73,6 +76,14 @@ def test_bad_preference_preserves_last_good_value(bad):
     with pytest.raises(ValueError):
         home.preferences(bad)
     assert home.prefs() == {"theme": "dark", "shortcuts": True}
+
+
+def test_mouse_preferences_are_optional_and_keep_display_settings():
+    home.preferences({"theme": "dark", "shortcuts": False})
+    for mode in ("orbit", "middle", "pan"):
+        expected = {"theme": "dark", "shortcuts": False, "mouse": mode}
+        assert home.preferences({"mouse": mode}) == expected
+        assert home.prefs() == expected
 
 
 def test_remember_promotes_without_touching_project(tmp_path):
