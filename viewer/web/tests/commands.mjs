@@ -88,22 +88,25 @@ export function testCommands(openViewer) {
       assert.equal((await saved).status(), 200);
       await button("Close keyboard shortcuts").click();
     }
-    const rotation = () =>
-      page.locator(".orientation .vc-face").evaluateAll((els) =>
+    const rotation = async () => {
+      // The stage calls drawCube during its next render. Home can return before
+      // that render even with reduced motion. Hidden faces retain their old CSS.
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+      );
+      return page.locator(".orientation .vc-face").evaluateAll((els) =>
         els
-          .filter((el) => !el.hidden)
+          .filter((el) => getComputedStyle(el).visibility === "visible")
           .map((el) => getComputedStyle(el).transform)
           .join("|"),
       );
+    };
     async function drag(b) {
       const box = await canvas.boundingBox();
       await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.47);
       await page.mouse.down({ button: b });
       await page.mouse.move(box.x + box.width * 0.64, box.y + box.height * 0.6, { steps: 10 });
       await page.mouse.up({ button: b });
-      await page.evaluate(
-        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-      );
     }
     await setMouse("pan");
     await page.reload();
@@ -112,6 +115,7 @@ export function testCommands(openViewer) {
     assert.equal(await menu.inputValue(), "pan");
     await button("Close keyboard shortcuts").click();
     const original = await rotation();
+    assert.ok(original);
     await drag("left");
     assert.equal(await rotation(), original);
     await drag("right");
@@ -119,6 +123,7 @@ export function testCommands(openViewer) {
     await setMouse("middle");
     await button("Home view").click();
     const same = await rotation();
+    assert.equal(same, original);
     await drag("left");
     assert.equal(await rotation(), same);
     await drag("middle");
