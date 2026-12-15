@@ -73,6 +73,20 @@ test(
     assert.deepEqual(prefs, { sandbox: true, nodeIntegration: false, contextIsolation: true });
     assert.equal(await page.evaluate(() => typeof window.require), "undefined");
     assert.equal(await page.evaluate(() => window.open("/") === null), true);
+    // Redirect only this test's native Save dialog to a private file. The shell still decides whether to allow it.
+    const png = join(home, "view.png");
+    await app.evaluate(({ BrowserWindow }, file) => {
+      BrowserWindow.getAllWindows()[0].webContents.session.once("will-download", (event, item) => {
+        if (!event.defaultPrevented && item.getSaveDialogOptions().defaultPath === "cad-view.png")
+          item.setSavePath(file);
+        else event.preventDefault();
+      });
+    }, png);
+    await page.getByRole("button", { name: "Save PNG" }).click();
+    const until = Date.now() + 10000;
+    while (!existsSync(png) && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.ok(existsSync(png), "Model PNG was not saved.");
+    assert.equal(readFileSync(png).subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
     assert.equal(
       await page.evaluate(async () => {
         const req = await fetch("/api/v1/hello", {

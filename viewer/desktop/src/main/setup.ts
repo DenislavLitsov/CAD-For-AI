@@ -149,6 +149,13 @@ export async function pair(data: string, executable: string) {
   const sha256 = fingerprint(executable);
   const version = await checkEngine(executable);
   if (fingerprint(executable) !== sha256) throw new EngineError("E_PAIR_CHANGED");
+  return remember(data, executable, version, sha256);
+}
+
+/** Used only after a manual probe or the managed installer's full viewer diagnostic. */
+export function remember(data: string, executable: string, version: string, expected: string) {
+  const sha256 = fingerprint(executable);
+  if (sha256 !== expected) throw new EngineError("E_PAIR_CHANGED");
   const temporary = join(data, randomUUID() + ".tmp");
   try {
     writeFileSync(temporary, JSON.stringify({ cadforai: 1, executable, sha256, version }) + "\n", {

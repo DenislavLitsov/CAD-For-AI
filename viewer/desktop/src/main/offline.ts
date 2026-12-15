@@ -1,0 +1,303 @@
+/** Verified, user-initiated engine upgrades. No shell, index, inherited pip settings or automatic downloads. */
+import { createHash } from "node:crypto";
+import { execFile } from "node:child_process";
+import {
+  createReadStream,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statfsSync,
+  writeFileSync,
+} from "node:fs";
+import { copyFile } from "node:fs/promises";
+import { devNull } from "node:os";
+import { basename, isAbsolute, join, normalize } from "node:path";
+import { promisify } from "node:util";
+import { environment } from "./engine";
+import { EngineError } from "./diagnostics";
+import { remember } from "./setup";
+
+const execute = promisify(execFile);
+const digest = /^[a-f0-9]{64}$/i;
+const version = /^\d+(?:\.\d+){1,3}(?:(?:a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+[0-9a-z]+(?:\.[0-9a-z]+)*)?$/;
+const win = process.platform === "win32";
+const bin = win ? "Scripts" : "bin";
+const suffix = win ? ".exe" : "";
+export const manifest = "cadforai-install.json";
+type File = { file: string; size: number; sha256: string };
+type Kit = {
+  cadforai: number;
+  python: string;
+  platform: string;
+  arch: string;
+  version: string;
+  launcher: string;
+  wheels: File[];
+};
+type Progress = (step: string) => void;
+
+function local(file: string, directory = false) {
+  if (!isAbsolute(file) || /^[\\/]{2}/.test(file) || file.split(/[\\/]/).includes(".."))
+    throw new EngineError("E_SETUP_MANIFEST");
+  const info = lstatSync(file);
+  const physical = realpathSync.native(file);
+  if (
+    (win ? physical.toLowerCase() !== normalize(file).toLowerCase() : physical !== normalize(file)) ||
+    info.isSymbolicLink() ||
+    !(directory ? info.isDirectory() : info.isFile())
+  )
+    throw new EngineError("E_SETUP_MANIFEST");
+  return info;
+}
+
+async function hash(file: string): Promise<string> {
+  const hasher = createHash("sha256");
+  for await (const chunk of createReadStream(file)) hasher.update(chunk);
+  return hasher.digest("hex");
+}
+
+export function readKit(folder: string, checksum: string): Kit {
+  try {
+    local(folder, true);
+    const path = join(folder, manifest);
+    if (!digest.test(checksum) || local(path).size > 1024 * 1024) throw Error();
+    const raw = readFileSync(path);
+    if (createHash("sha256").update(raw).digest("hex") !== checksum.toLowerCase()) throw Error();
+    const kit = JSON.parse(raw.toString("utf8")) as Kit;
+    if (
+      kit?.cadforai !== 1 ||
+      typeof kit.version !== "string" ||
+      kit.version.length > 96 ||
+      !version.test(kit.version) ||
+      !Array.isArray(kit.wheels) ||
+      !kit.wheels.length ||
+      kit.wheels.length > 2048 ||
+      typeof kit.launcher !== "string" ||
+      !/^cadforai_launcher-[0-9a-z.+]+-py3-none-any\.whl$/.test(kit.launcher)
+    )
+      throw Error();
+    const names = new Set<string>();
+    for (const wheel of kit.wheels) {
+      if (
+        typeof wheel.file !== "string" ||
+        !/^[a-zA-Z0-9][a-zA-Z0-9_.+!-]{1,224}\.whl$/.test(wheel.file) ||
+        names.has(wheel.file.toLowerCase()) ||
+        !Number.isSafeInteger(wheel.size) ||
+        wheel.size <= 0 ||
+        wheel.size > 2 ** 32 ||
+        typeof wheel.sha256 !== "string" ||
+        !digest.test(wheel.sha256)
+      )
+        throw Error();
+      names.add(wheel.file.toLowerCase());
+    }
+    if (
+      !kit.wheels.some((w) => w.file === kit.launcher) ||
+      !kit.wheels.some((w) => w.file.startsWith("cad_for_ai-" + kit.version + "-"))
+    )
+      throw Error();
+    if (
+      kit.platform !== process.platform ||
+      kit.arch !== process.arch ||
+      typeof kit.python !== "string" ||
+      !/^3\.1[0-4]$/.test(kit.python)
+    )
+      throw new EngineError("E_SETUP_PLATFORM");
+    return kit;
+  } catch (error) {
+    throw error instanceof EngineError ? error : new EngineError("E_SETUP_MANIFEST");
+  }
+}
+
+export function paths(data: string) {
+  const root = join(data, "desktop");
+  const launcher = join(root, "launcher");
+  const venv = join(launcher, "venv");
+  return {
+    root,
+    launcher,
+    venv,
+    python: join(venv, bin, "python" + suffix),
+    manager: join(venv, bin, "cadforai-engine" + suffix),
+    command: join(venv, bin, "cadforai" + suffix),
+    receipt: join(launcher, "receipt.json"),
+  };
+}
+
+type Receipt = { command: string; manager: string; wheel: string };
+async function validateLauncher(data: string): Promise<Receipt> {
+  const files = paths(data);
+  try {
+    if (local(files.receipt).size > 1024) throw Error();
+    const record = JSON.parse(readFileSync(files.receipt, "utf8"));
+    for (const key of ["command", "manager"] as const) {
+      local(files[key]);
+      if ((await hash(files[key])) !== record[key]) throw Error();
+    }
+    return record;
+  } catch {
+    throw new EngineError("E_SETUP_LAUNCHER");
+  }
+}
+
+async function run(command: string, args: string[], work: string, timeout = 120000) {
+  const env = environment();
+  for (const key of Object.keys(env)) if (/^(PIP|UV|VIRTUAL_ENV|CONDA)/i.test(key)) delete env[key];
+  for (const key of [
+    "HOME",
+    "USERPROFILE",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "XDG_CONFIG_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_DATA_HOME",
+    "XDG_STATE_HOME",
+    "TMP",
+    "TEMP",
+    "TMPDIR",
+  ])
+    env[key] = work;
+  env.PIP_CONFIG_FILE = devNull;
+  const { stdout } = await execute(command, args, {
+    cwd: work,
+    env,
+    timeout,
+    windowsHide: true,
+    shell: false,
+    maxBuffer: 1024 * 1024,
+  });
+  return stdout;
+}
+
+async function bootstrap(data: string, python: string, kit: Kit, work: string, folder: string, progress: Progress) {
+  const files = paths(data);
+  const wheel = kit.wheels.find((w) => w.file === kit.launcher)!;
+  // Validate all input bytes before ever running a package. The manager rechecks its private copies too.
+  try {
+    const total = kit.wheels.reduce((size, item) => size + item.size, 0);
+    const disk = statfsSync(files.root);
+    if (disk.bavail * disk.bsize < 2 * 1024 ** 3 + total) throw new EngineError("E_SETUP_DISK");
+    let checked = 0;
+    for (const item of kit.wheels) {
+      const file = join(folder, item.file);
+      if (local(file).size !== item.size || (await hash(file)) !== item.sha256) throw Error();
+      checked += item.size;
+      progress("Verifying package · " + Math.floor((100 * checked) / total) + "%");
+    }
+  } catch (error) {
+    throw error instanceof EngineError ? error : new EngineError("E_SETUP_MANIFEST");
+  }
+  if (existsSync(files.launcher)) {
+    const record = await validateLauncher(data);
+    if (record.wheel !== wheel.sha256) throw new EngineError("E_SETUP_LAUNCHER");
+    return record;
+  }
+  progress("Checking Python " + kit.python);
+  if (
+    !isAbsolute(python) ||
+    /^[\\/]{2}/.test(python) ||
+    python.split(/[\\/]/).includes("..") ||
+    !/^python(?:3(?:\.\d+)?)?(?:\.exe)?$/i.test(basename(python))
+  )
+    throw new EngineError("E_SETUP_PLATFORM");
+  try {
+    const output = await run(
+      python,
+      ["-I", "-c", "import platform,sys;print('%s.%s'%sys.version_info[:2],platform.machine().lower())"],
+      work,
+      15000,
+    );
+    const [runtime, cpu] = output.trim().split(" ");
+    const arch = cpu === "x86_64" || cpu === "amd64" ? "x64" : cpu === "aarch64" ? "arm64" : cpu;
+    if (runtime !== kit.python || arch !== kit.arch) throw Error();
+  } catch {
+    throw new EngineError("E_SETUP_PLATFORM");
+  }
+
+  progress("Preparing the stable AI launcher…");
+  const copy = join(work, wheel.file);
+  await copyFile(join(folder, wheel.file), copy);
+  if ((await hash(copy)) !== wheel.sha256) throw new EngineError("E_SETUP_MANIFEST");
+  mkdirSync(files.launcher, { mode: 0o700 });
+  try {
+    await run(python, ["-I", "-m", "venv", "--copies", files.venv], work, 180000);
+    await run(
+      files.python,
+      [
+        "-I",
+        "-m",
+        "pip",
+        "--isolated",
+        "--disable-pip-version-check",
+        "--no-input",
+        "--no-cache-dir",
+        "install",
+        "--require-virtualenv",
+        "--no-index",
+        "--no-deps",
+        copy,
+      ],
+      work,
+    );
+    const receipt = { wheel: wheel.sha256, command: await hash(files.command), manager: await hash(files.manager) };
+    writeFileSync(files.receipt, JSON.stringify(receipt), { flag: "wx", mode: 0o600 });
+    return receipt;
+  } catch {
+    // Only the fresh launcher directory from this attempt may be removed.
+    local(files.launcher, true);
+    rmSync(files.launcher, { recursive: true, force: true, maxRetries: 4 });
+    throw new EngineError("E_SETUP_LAUNCHER");
+  }
+}
+
+export type Installation = { folder: string; checksum: string; python: string };
+export async function changeEngine(data: string, install: Installation | null, progress: Progress = () => {}) {
+  const files = paths(data);
+  const kit = install ? readKit(install.folder, install.checksum) : undefined;
+  mkdirSync(files.root, { recursive: true, mode: 0o700 });
+  local(files.root, true);
+  const work = mkdtempSync(join(files.root, ".setup-"));
+  try {
+    const receipt =
+      kit && install
+        ? await bootstrap(data, install.python, kit, work, install.folder, progress)
+        : await validateLauncher(data);
+    const root = ["--desktop-root", files.root];
+    let args = ["rollback", ...root];
+    if (kit && install) {
+      const state = JSON.parse(await run(files.manager, ["status", ...root], work));
+      if (state.version === kit.version) args = ["check", ...root];
+      else if (state.previous !== kit.version)
+        args = [
+          "install",
+          ...root,
+          "--wheelhouse",
+          install.folder,
+          "--version",
+          kit.version,
+          "--with-mcp",
+          "--lock-sha256",
+          install.checksum,
+        ];
+    }
+    progress(args[0] === "install" ? "Installing and testing the CAD engine…" : "Checking the selected engine…");
+    const result = JSON.parse(await run(files.manager, args, work, 1800000));
+    if (
+      result?.ok !== true ||
+      typeof result.version !== "string" ||
+      !version.test(result.version) ||
+      (kit && kit.version !== result.version)
+    )
+      throw Error();
+    const engine = remember(data, files.command, result.version, receipt.command);
+    return { ok: true, engine, action: result.action };
+  } catch (error) {
+    throw error instanceof EngineError ? error : new EngineError(install ? "E_SETUP_INSTALL" : "E_SETUP_ROLLBACK");
+  } finally {
+    rmSync(work, { recursive: true, force: true, maxRetries: 6, retryDelay: 200 });
+  }
+}

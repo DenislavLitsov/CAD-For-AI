@@ -1,8 +1,41 @@
 /** These messages cross process boundaries. Never include a path, login link or exception text. */
 const fixes = {
+  E_SETUP_MANIFEST: [
+    "The offline package could not be verified",
+    "Use a complete local wheelhouse with its original cadforai-install.json. Confirm the SHA-256 digest with the package provider.",
+  ],
+  E_SETUP_PLATFORM: [
+    "This package needs a different Python or platform",
+    "Choose the matching Python interpreter and wheelhouse for this operating system and CPU.",
+  ],
+  E_SETUP_DISK: [
+    "There is too little space for this installation",
+    "Free at least 2 GB plus the size of the offline package on the destination drive.",
+  ],
+  E_SETUP_LAUNCHER: [
+    "The stable launcher could not be prepared",
+    "Choose a Python installation with venv and ensurepip. For an existing managed installation use a kit with the same launcher.",
+  ],
+  E_SETUP_BUSY: ["An engine change is already running", "Wait for the current installation or rollback to finish."],
+  E_SETUP_INSTALL: [
+    "The offline engine did not finish setup",
+    "Check the complete wheel set, storage and Python version. Retry when other CAD work finishes. A failed engine check leaves the previous version selected.",
+  ],
+  E_SETUP_ROLLBACK: [
+    "The previous engine could not be restored",
+    "Rollback needs an intact previous version that passes its viewer check. Install a reviewed newer kit or choose an existing engine.",
+  ],
+  E_ENGINE_RESTART: [
+    "The local engine repeatedly closed",
+    "Choose Retry to reconnect, or open Projects to check or restore the engine.",
+  ],
+  E_ENGINE_BLOCKED: [
+    "System policy blocked the CAD engine",
+    "Use a build permitted by your administrator. Leave system protections enabled.",
+  ],
   E_PAIR_MISSING: [
     "Choose a local CAD engine",
-    "The desktop viewer needs an existing CAD for AI installation. It can connect offline without changing other apps.",
+    "Choose an installed engine or use a verified offline package. Both options leave other applications unchanged.",
   ],
   E_PAIR_INVALID: [
     "The saved pairing is unreadable",
@@ -72,6 +105,8 @@ export function diagnostic(error: unknown) {
 
 export function engineFileError(err: unknown) {
   const code = (err as NodeJS.ErrnoException)?.code;
+  if ([577, 4551].includes(Math.abs(Number((err as NodeJS.ErrnoException)?.errno))))
+    return new EngineError("E_ENGINE_BLOCKED");
   if (code === "ENOENT" || code === "ENOTDIR") return new EngineError("E_ENGINE_MISSING");
   if (code === "EPERM" || code === "EACCES") return new EngineError("E_ENGINE_ACCESS");
   return new EngineError("E_ENGINE_START");

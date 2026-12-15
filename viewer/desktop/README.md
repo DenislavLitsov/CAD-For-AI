@@ -22,7 +22,11 @@ npm --prefix viewer/desktop ci --ignore-scripts
 npm --prefix viewer/desktop start
 ```
 
-Choose a project folder in the native dialog or supply an absolute folder or file path at startup.
+The Projects window opens by default. Choose a project folder in the native dialog or supply
+an absolute folder or file path at startup. **New project** creates a fresh workspace for you and
+your AI. **Try sample gearbox** creates a separate demonstration project ready to inspect.
+**Recent projects** shares the viewer's per-user history of project folders, including pins.
+Each recent project is rechecked by its signed history ID before a window can open it.
 
 ```sh
 npm --prefix viewer/desktop start -- "/absolute/path/to/project"
@@ -31,7 +35,10 @@ npm --prefix viewer/desktop start -- "/absolute/path/to/part.stl"
 
 Use **File → Open Folder** or **File → Open Model** to open another window. **File → Retry**
 reconnects to a fresh engine. If a running engine exits unexpectedly, the window retries up to
-three times in one minute. Closing the window stops that project's engine.
+three times in one minute. A renderer failure follows the same recovery path. After delays of
+0.5, 1 and 2 seconds, a fourth failure stops automatic restarts. Closing the window stops that
+project's engine. **File → Projects and Recents** returns to the picker. **File → Engine Setup
+and Recovery** opens checks, pairing, offline installation, rollback and redacted diagnostics.
 
 **File → Check Engine** tests the active installation on a temporary model without changing
 the pairing. For an automated check, supply `--check-engine --json` to the desktop executable.
@@ -49,11 +56,15 @@ The [setup guide](SETUP.md) covers missing executables, changed pairings and err
 3. Save a new model version through the engine. Review changes in the viewer and mark completed
    notes done. Standalone file previews cannot write notes to a workspace.
 
-The renderer follows [Electron's security guidance](https://www.electronjs.org/docs/latest/tutorial/security).
+The project renderer follows [Electron's security guidance](https://www.electronjs.org/docs/latest/tutorial/security).
 It runs in a sandbox without Node or a preload API and can request only the current local
-engine and two built-in status pages. The shell disables Python scripts and plugin loading in
-the child environment. This source build expects you to install Python and keep dependencies
-updated. It includes no installer or automatic configuration of other applications.
+engine and two built-in status pages. A generated model PNG from this session can prompt the
+native Save dialog. Other downloads are blocked. A separate local-only Projects window has its own
+ephemeral session, a fixed list of packaged assets and a dedicated, sender-checked API. A project
+page has no access to the install, recovery, diagnostics or desktop file picker commands.
+The shell disables Python scripts and plugin loading in the child environment. This source build
+expects you to install Python and keep dependencies updated. Client configuration always requires
+your own action. See the [launcher guide](../../launcher/README.md) to prepare offline packages.
 
 ## Build a local archive
 
@@ -96,6 +107,30 @@ saves its absolute path and SHA-256 digest in the application's own `engine.json
 `CADFORAI_COMMAND` overrides that selection. Only development runs fall back to the checkout's
 `.venv`.
 
+## Build and inspect native packages
+
+These are opt-in local builds for the current host and CPU. The build downloads tools through
+the pinned packaging dependencies when needed. It has no publication or signing credentials.
+
+```sh
+npm --prefix viewer/desktop run dist:installer
+npm --prefix viewer/desktop run test:installer
+```
+
+| Host | Output under `viewer/desktop/out/installer` | Behavior |
+|---|---|---|
+| Windows | `CAD_For_AI-<version>-win-<arch>.exe` | Per-user NSIS installer without elevation or automatic launch. Preserves application data on removal. |
+| Linux | `CAD_For_AI-<version>-linux-<arch>.deb` and `.AppImage` | Native Debian package and portable AppImage. On x64 the file names use `amd64` and `x86_64` respectively. |
+| macOS | `CAD_For_AI-<version>-mac-<arch>.dmg` and `.zip` | Disk image and application archive for the build host's architecture. |
+
+Build and test on each target host. These packages contain the viewer shell and setup guide.
+Engine setup is a separate, local action. The build emits a SHA-256 file for each artifact and
+`SHA256SUMS.txt` for the group. Verification rechecks the application allowlist, native executable
+fuses, legal files and digests. On Windows it also reads the embedded NSIS payload with the
+packager's 7-Zip tool, compares the full file list and verifies the exact application archive
+without running the installer. Never distribute builder logs, local staging directories, user
+profiles or development configuration.
+
 ## Verify the shell
 
 ```sh
@@ -112,3 +147,20 @@ The test substitutes the file picker and confirmation dialog to exercise pairing
 person at the keyboard. The engine check, configuration write and reconnect run normally.
 It requires a graphical desktop with a working Chromium sandbox, WebGL 2, the built web assets
 and a working engine.
+
+The Projects tests also create and reopen a real workspace, force the renderer to exit, confirm
+recovery to the same folder and load the sample assembly. They check malformed setup data at the
+minimum window size, reject invalid project names and verify a saved model PNG without modifying
+the system clipboard. Only the test's private directory receives output.
+
+After `dist:local`, exercise a complete managed install and rollback with two independently approved
+wheelhouses. Supply the following environment variables, then run `npm --prefix viewer/desktop run test:setup`.
+This test runs the packaged app in a disposable profile, verifies the stable command before and after
+the upgrade, rejects an incorrect digest, restores the previous engine and performs a real STL check.
+It does not run a system installer. Allow space for both versioned environments and temporary copies.
+
+| Variable | Value |
+|---|---|
+| `CADFORAI_TEST_PYTHON` | Absolute trusted Python executable with `venv` and `ensurepip` |
+| `CADFORAI_TEST_KIT`, `CADFORAI_TEST_KIT_SHA256` | First local wheel folder and trusted manifest digest |
+| `CADFORAI_TEST_UPGRADE`, `CADFORAI_TEST_UPGRADE_SHA256` | Distinct engine version, same launcher wheel, second folder and digest |

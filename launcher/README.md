@@ -42,6 +42,12 @@ atomically. A missing engine or invalid record produces a short message on stand
 error and exit code 3. Reopen or repair the desktop setup if this occurs. A system
 policy may block an executable. Use a package permitted by the system administrator.
 
+New records also hold the executable digest in `sha256` and the prior digest in
+`previous_sha256`. The launcher verifies the selected executable before handing it
+arguments, and the manager checks the previous command before a rollback. A legacy
+record without these fields remains usable. A digest covers only that command file.
+Keep the whole installation and the Python runtime under trusted local control.
+
 ## Install from an offline wheelhouse
 
 The optional `cadforai-engine` command ships alongside the launcher. Use it when
@@ -83,6 +89,41 @@ python3 -I -m venv "$desktop/launcher/venv"
 manager="$desktop/launcher/venv/bin/cadforai-engine"
 ```
 
+### Prepare a verified desktop package
+
+From a reviewed checkout, build the launcher wheel with `uv build --wheel launcher`.
+Include that wheel alongside a built `cad-for-ai` wheel with viewer assets, its MCP
+dependencies and any required geometry extras. Keep one tested wheel per distribution.
+Use the same OS, CPU architecture and Python minor version as the target computer.
+Review the provenance and hashes of every wheel before preparing the manifest. The
+launcher environment above provides the `cadforai-engine` command.
+
+```sh
+"$manager" lock --wheelhouse "$wheels" --version 0.1.1
+```
+
+This creates `cadforai-install.json` in the wheel folder. The command refuses to overwrite
+an existing manifest. JSON output reports the engine `version`, manifest `file`, package
+`bytes` and manifest `sha256`. The manifest identifies the launcher wheel and the name,
+length and SHA-256 of every wheel. Treat its digest as trusted input. Give it to the
+recipient through a separate authenticated channel. Never generate a fresh digest for an
+unreviewed folder simply to make the installation pass.
+
+The [desktop setup guide](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/viewer/desktop/SETUP.md)
+shows the graphical setup flow. The desktop creates its launcher environment itself, so the
+manual launcher bootstrap above is for package preparation or standalone administration.
+To verify a reviewed manifest in a manual install, replace `$verified_digest` with that
+trusted value and run the following command.
+
+```sh
+"$manager" install --desktop-root "$desktop" --wheelhouse "$wheels" --version 0.1.1 --with-mcp --lock-sha256 "$verified_digest"
+```
+
+The installer checks the manifest against its own private copies of the wheels before
+running pip. A missing, extra or altered wheel, a different platform or an incorrect digest
+stops installation. A dry run compares the manifest with the original directory. Keep the
+same reviewed launcher wheel for successive desktop upgrades.
+
 ### Check, install and switch
 
 Replace `0.1.1` with the exact version in the local wheel's metadata.
@@ -101,6 +142,7 @@ or failed check exits 3. Argument errors exit 2.
 
 | Action | What it verifies or changes |
 | --- | --- |
+| `lock` | Writes the reviewed wheel inventory and prints the digest needed for the desktop setup. |
 | `status` | Reads the selected version, previous version and whether their command files exist. A fresh root has a null version. |
 | `install --dry-run` | Reads wheel metadata, validates names and paths, and shows the proposed versions. It creates no environment and does not resolve dependencies or execute an engine. |
 | `install` | Stages local wheels, creates a new environment under `engine/<version>/venv`, installs the selected wheel, checks dependencies and runs `cadforai view --self-test`. Only a passing engine reporting the requested version becomes active. |

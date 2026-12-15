@@ -1,52 +1,79 @@
-// An unsigned archive for this host OS and architecture. No installer or publishing step.
+// Unsigned native distributions for the current host. No signing, publication or installation.
 const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
-const { readFileSync, writeFileSync, existsSync, rmSync } = require("node:fs");
+const { execFileSync } = require("node:child_process");
+const { readFileSync, writeFileSync, existsSync, rmSync, statSync, readdirSync } = require("node:fs");
 const { basename, join, relative, resolve } = require("node:path");
 const pkg = require("../package.json");
 
 const root = resolve(__dirname, "..");
-const out = join(root, "out", "package");
+const output = (installer) => join(root, "out", installer ? "installer" : "package");
+const main = ["diagnostics", "engine", "home", "main", "offline", "security", "setup"];
+const allowed = [
+  ...main.map((name) => "out/main/" + name + ".js"),
+  "out/preload/home.js",
+  "pages/home.js",
+  "pages/index.html",
+  "pages/home.css",
+  "package.json",
+];
 const targets = {
   win32: { name: "win", folder: "win", binary: "CAD for AI.exe" },
   linux: { name: "linux", folder: "linux", binary: "cad-for-ai" },
   darwin: { name: "mac", folder: "mac", binary: "CAD for AI.app/Contents/MacOS/CAD for AI" },
 };
 
-function layout(os = process.platform, arch = process.arch) {
+function layout(os = process.platform, arch = process.arch, installer = false) {
   assert(
     Object.hasOwn(targets, os) && ["x64", "arm64"].includes(arch),
     "Expected Windows, Linux or macOS on x64 or arm64.",
   );
   const t = targets[os];
+  const out = output(installer);
   const platformDir = t.folder + (arch === "x64" ? "" : "-" + arch) + (os === "darwin" ? "" : "-unpacked");
   const folder = join(out, platformDir);
   const mac = os === "darwin";
+  const prefix = "CAD_For_AI-" + pkg.version + "-" + t.name + "-";
+  const artifacts = installer
+    ? os === "win32"
+      ? [prefix + arch + ".exe"]
+      : os === "darwin"
+        ? [prefix + arch + ".dmg", prefix + arch + ".zip"]
+        : [
+            prefix + (arch === "x64" ? "amd64" : "arm64") + ".deb",
+            prefix + (arch === "x64" ? "x86_64" : "arm64") + ".AppImage",
+          ]
+    : [prefix + arch + (os === "linux" ? ".tar.gz" : ".zip")];
   return {
     folder,
     binary: join(folder, t.binary),
     resources: join(folder, mac ? "CAD for AI.app/Contents/Resources" : "resources"),
-    archive: join(out, "CAD_For_AI-" + pkg.version + "-" + t.name + "-" + arch + (os === "linux" ? ".tar.gz" : ".zip")),
+    archive: join(out, artifacts[0]),
+    artifacts: artifacts.map((name) => join(out, name)),
   };
 }
 
-function options() {
+function options(installer = false) {
   const { Platform, Arch } = require("electron-builder");
   const os = process.platform;
   const platform = { win32: Platform.WINDOWS, darwin: Platform.MAC, linux: Platform.LINUX }[os];
-  const { archive } = layout();
+  const { archive, resources, artifacts } = layout(os, process.arch, installer);
+  const targets = installer
+    ? { win32: ["nsis"], darwin: ["dmg", "zip"], linux: ["deb", "AppImage"] }[os]
+    : [os === "linux" ? "tar.gz" : "zip"];
   return {
     projectDir: root,
-    targets: platform.createTarget([os === "linux" ? "tar.gz" : "zip"], Arch[process.arch]),
+    targets: platform.createTarget(targets, Arch[process.arch]),
     publish: "never",
     config: {
       appId: "dev.cad-for-ai.desktop",
-      artifactName: basename(archive),
-      directories: { output: relative(root, out), buildResources: "build" },
+      artifactName: installer ? basename(archive).replace(/\.[^.]+$/, ".${ext}") : basename(archive),
+      directories: { output: relative(root, output(installer)), buildResources: "build" },
       electronDist: join(root, "node_modules", "electron", "dist"),
       asar: true,
       // Never sweep the checkout or a generated package into the app.
-      files: ["out/main/{diagnostics,engine,main,security,setup}.js", "package.json"],
+      // The builder normalizes this array in place. Keep the independent readback list intact.
+      files: [...allowed],
       extraResources: [
         { from: "../..", to: "legal", filter: ["LICENSE", "NOTICE"] },
         { from: "build/icon.svg", to: "icon.svg" },
@@ -56,11 +83,31 @@ function options() {
       npmRebuild: false,
       afterPack: async () => {
         // electronDist points to a developer runtime, which can include Electron's welcome app.
-        rmSync(join(layout().resources, "default_app.asar"), { force: true });
+        rmSync(join(resources, "default_app.asar"), { force: true });
       },
       win: { icon: "build/icon.svg", signExecutable: false },
+      nsis: {
+        oneClick: true,
+        perMachine: false,
+        allowElevation: false,
+        runAfterFinish: false,
+        packElevateHelper: false,
+        deleteAppDataOnUninstall: false,
+        differentialPackage: false,
+        createDesktopShortcut: true,
+      },
       mac: { icon: "build/icon.svg", identity: null, category: "public.app-category.graphics-design" },
-      linux: { icon: "build/icon.svg", executableName: "cad-for-ai", category: "Graphics" },
+      linux: {
+        icon: "build/icon.svg",
+        executableName: "cad-for-ai",
+        category: "Graphics",
+        maintainer: "CAD_For_AI contributors",
+        synopsis: "Local CAD viewer with Python and MCP integration",
+      },
+      ...(os === "linux" && installer
+        ? { deb: { artifactName: basename(artifacts[0]) }, appImage: { artifactName: basename(artifacts[1]) } }
+        : {}),
+      extraMetadata: { homepage: "https://github.com/DenislavLitsov/CAD-For-AI" },
       electronFuses: {
         runAsNode: false,
         enableNodeOptionsEnvironmentVariable: false,
@@ -101,37 +148,63 @@ async function verify({ binary, resources, archive } = layout()) {
   const asar = join(resources, "app.asar");
   assert.ok(!existsSync(join(resources, "default_app.asar")));
   const entries = listPackage(asar).map((p) => p.replaceAll("\\", "/").replace(/^\//, ""));
-  assert.deepEqual(entries.sort(), [
-    "out",
-    "out/main",
-    "out/main/diagnostics.js",
-    "out/main/engine.js",
-    "out/main/main.js",
-    "out/main/security.js",
-    "out/main/setup.js",
-    "package.json",
-  ]);
+  assert.deepEqual(entries.sort(), ["out", "out/main", "out/preload", "pages", ...allowed].sort());
   assert.equal(JSON.parse(extractFile(asar, "package.json").toString()).version, pkg.version);
   return createHash("sha256").update(readFileSync(archive)).digest("hex");
 }
 
-async function build() {
+async function checkInstallerPayload({ archive, folder, resources }) {
+  // The host packager's pinned 7za can read the NSIS payload without launching the installer.
+  const tool = await require("app-builder-lib/out/toolsets/7zip").getPath7za();
+  const run = (...args) => execFileSync(tool, args, { windowsHide: true, timeout: 120000, maxBuffer: 4 * 1024 * 1024 });
+  const contents = run("l", "-slt", "-ba", archive)
+    .toString("utf8")
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("Path = "))
+    .map((line) => line.slice(7));
+  assert.deepEqual(contents.sort(), readdirSync(folder, { recursive: true }).sort());
+  const asar = join(resources, "app.asar");
+  assert.ok(
+    run("x", "-so", archive, relative(folder, asar)).equals(readFileSync(asar)),
+    "Unexpected application inside NSIS.",
+  );
+}
+
+async function checkArtifacts(installer, write = false) {
+  const plan = layout(process.platform, process.arch, installer);
+  const reports = [];
+  if (installer && process.platform === "win32") await checkInstallerPayload(plan);
+  for (const archive of plan.artifacts) {
+    const bytes = statSync(archive).size;
+    assert.ok(bytes > 1024 * 1024, "Unexpectedly small desktop package");
+    const digest = await verify({ ...plan, archive });
+    const line = digest + "  " + basename(archive) + "\n";
+    if (write) writeFileSync(archive + ".sha256", line);
+    else assert.equal(readFileSync(archive + ".sha256", "utf8"), line);
+    reports.push(line);
+    console.log("Verified", archive, digest, bytes, "bytes");
+  }
+  const sums = join(output(installer), "SHA256SUMS.txt");
+  if (write) writeFileSync(sums, reports.join(""));
+  else assert.equal(readFileSync(sums, "utf8"), reports.join(""));
+}
+
+async function build(installer) {
   process.env.USE_HARD_LINKS = "false";
   for (const name of Object.keys(process.env)) {
     if (/^(?:CSC_|WIN_CSC_|APPLE_|GH_TOKEN$|GITHUB_TOKEN$)/i.test(name)) delete process.env[name];
   }
   process.env.CSC_IDENTITY_AUTO_DISCOVERY = "false";
   require("electron"); // Resolve the pinned host runtime before using its distribution directory.
-  await require("electron-builder").build(options());
-  const digest = await verify();
-  const { archive } = layout();
-  writeFileSync(archive + ".sha256", digest + "  " + basename(archive) + "\n");
-  console.log("Verified", archive, digest);
+  await require("electron-builder").build(options(installer));
+  await checkArtifacts(installer, true);
 }
 
-module.exports = { layout, options, verify };
+module.exports = { layout, options, verify, checkArtifacts };
+const installer = process.argv.includes("--installer");
 if (require.main === module)
-  build().catch((error) => {
+  (process.argv.includes("--verify") ? checkArtifacts(installer) : build(installer)).catch((error) => {
     console.error(error);
-    process.exitCode = 1;
+    // Some packaging helpers register exit handlers. Report verification failures explicitly.
+    process.exit(1);
   });

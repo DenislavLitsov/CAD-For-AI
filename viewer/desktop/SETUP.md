@@ -2,9 +2,11 @@
 
 This preview contains the CAD for AI desktop application. It needs a local installation of
 `cad-for-ai` with the browser viewer already built. The desktop app uses that installation for
-geometry, supported file formats and the interface. It does not install software or download updates.
+geometry, supported file formats and the interface. You can pair an existing installation or
+install an engine privately from a verified wheel folder. The app never downloads updates.
 
-1. Extract the entire archive into one folder. Keep the executable beside its resources.
+1. For a portable archive, extract the entire archive into one folder. Keep the executable beside
+   its resources. For a native package, use your OS installation flow only if you trust its source.
 2. Launch **CAD for AI**. On the first screen choose **Choose Engine**. Select your existing
    `cadforai.exe` on Windows or `cadforai` on macOS and Linux. In a virtual environment these
    are under `Scripts` and `bin`, respectively. For a managed installation, use the stable
@@ -14,6 +16,55 @@ geometry, supported file formats and the interface. It does not install software
    to retry. The app keeps the previous pairing until a replacement succeeds.
 4. Choose a project directory or use **File → Open Model** to inspect a file without sharing
    notes. Use **File → Choose Engine** to change the pairing.
+
+## Start a project or return to an existing one
+
+Open **File → Projects and Recents** with Ctrl+Shift+P or Cmd+Shift+P. **New project** (Ctrl+N
+or Cmd+N) shows the destination before you create the folder. Enter a unique name up to 80
+characters long without path separators. **Try sample gearbox** creates a fresh working project
+every time. Each project opens in its own window. Closing Projects leaves your model windows open.
+
+Choose a name under **Recent projects** to reopen a previously verified folder. The list shows
+the full path and pinned status. If a folder moved, open it again with **Open folder**.
+The history is shared with the local browser viewer. Standalone files stay out of this list.
+Older engines may support only the file and folder pickers.
+
+**Open model** supports STL, STEP/STP, BREP, IGES/IGS, 3MF, PLY, OFF, DXF, XYZ, PTS, OBJ, GLB
+and glTF with the corresponding engine support. Use self-contained glTF or GLB files. OBJ material
+libraries are ignored. Choose **Save PNG** in Details to save the model view through a native dialog.
+
+## Install or upgrade from an offline package
+
+Ask your provider for a complete wheel folder for this OS, CPU and Python version, plus a trusted
+SHA-256 checksum for `cadforai-install.json` through an independent channel. The folder should include
+the launcher, engine with viewer assets, MCP dependencies and any optional CAD kernels you need.
+Installing Python packages runs code with your account's permissions. A checksum alone cannot
+establish who supplied that code. Keep the package on a local disk outside any project, without
+links or redirected folders. Allow at least 2 GB plus the wheel folder size on the destination disk.
+
+1. Open **File → Engine Setup and Recovery** and expand **Install or upgrade from an offline package**.
+   Remove any `CADFORAI_COMMAND` override and restart first.
+2. Select **Choose wheel folder**. On the first installation, also choose a trusted local Python
+   interpreter matching the kit. It needs `venv` and `ensurepip`.
+3. Paste the 64 hexadecimal characters of the manifest checksum. Choose **Review installation**.
+   Inspect the version, path, interpreter and checksum. Cancel if any details differ from the
+   reviewed package. Choose **Install and test** to proceed. Leave Projects open until setup finishes.
+4. Open a project and use **File → Check Engine**. For AI clients, configure the stable launcher
+   shown in Engine setup with the separate arguments `serve` and `mcp`. Restart each client and
+   reopen existing project windows to use the new engine. No client settings change automatically.
+
+The managed installation lives under `desktop` in the application's per-user data directory.
+The launcher has its own environment. Each engine has a separate versioned environment. Subsequent
+upgrades require the same launcher wheel bytes. Selecting the active version checks that installation.
+Selecting the previous version tests and restores the local copy. To update the launcher itself,
+use a separately reviewed installation and **Choose Engine**. Keep the underlying Python installed.
+
+To undo an upgrade, choose **Restore engine …** and review the version. The app tests the earlier
+engine before switching. Both versions remain on disk. A successful rollback makes the version
+you just left available for a future restore. Preserve both while any client is still using them.
+If the app stopped during setup, confirm no installer is running. Keep `desktop/engine/current.json`,
+the version it selects and any previous version safe. A stale `.install.lock` or incomplete directory
+can block a retry. Have the installation owner review those files before attempting repair.
 
 ## Diagnose a problem
 
@@ -26,7 +77,10 @@ geometry, supported file formats and the interface. It does not install software
 - **Engine check failed.** Use **File → Check Engine**. Check that the selected installation can
   read STL and that localhost is accessible. A managed launcher also needs the installation's
   `desktop/engine/current.json`. If this record is missing, choose the engine executable directly.
-- **Connection lost.** Choose **File → Retry**. This creates a fresh session.
+- **Connection lost.** The app attempts three restarts in a minute after an established connection
+  drops or a renderer stops. Choose **File → Retry** for a fresh session or **Reconnect windows**
+  from Engine setup for all projects. **Copy diagnostics** includes app and runtime versions,
+  platform, engine mode, window count and the last error code. It omits paths and sign-in codes.
 - **STEP or IGES unavailable.** Check that your engine includes the optional B-rep dependencies.
 - **Unable to start.** This local preview is unsigned. Your OS may prevent it from running.
   The Linux app needs a working Chromium sandbox. If blocked by policy, ask your administrator
@@ -44,6 +98,20 @@ A failure exits with code 3 and reports `error.code`, `error.msg` and `error.fix
 omits local paths and sign-in codes. The check never creates or replaces a pairing. On Windows,
 capture standard output from the GUI executable or use **File → Check Engine**.
 
+An authorized local administrator or agent can run these commands against a reviewed package.
+The second command is an independent recovery action. Replace the executable and all paths with
+absolute local paths. On Windows call `CAD for AI.exe` and capture stdout from the process.
+
+```sh
+cad-for-ai --setup-from "$wheels" --sha256 "$verified_digest" --python "$interpreter" --json
+cad-for-ai --rollback-engine --json
+```
+
+Successful changes return `ok`, `engine` and `action` (`install`, `check` or `rollback`).
+These commands change the per-user engine selection. Use them only with explicit authorization.
+Test installations should use a fresh, private `--user-data-dir=/absolute/test/profile` and
+isolated home, cache and state paths. Verify with `--check-engine --json` using the same profile.
+
 | Code | Next action |
 |---|---|
 | `E_PAIR_MISSING`, `E_PAIR_INVALID` | Select a trusted local installation. |
@@ -54,3 +122,8 @@ capture standard output from the GUI executable or use **File → Check Engine**
 | `E_ENGINE_TIMEOUT`, `E_ENGINE_CONNECT`, `E_ENGINE_STL` | Retry when other CAD work finishes. Check loopback access and STL support. |
 | `E_PAIR_WRITE` | Check space and write permissions for the app's local data. |
 | `E_PROJECT_OPEN` | Confirm the project path or select a supported model. |
+| `E_ENGINE_RESTART`, `E_ENGINE_BLOCKED` | Check the engine and system policy. Use Retry or restore a known working version. |
+| `E_SETUP_MANIFEST` | Compare the manifest digest using a trusted source and check every wheel is present. |
+| `E_SETUP_PLATFORM`, `E_SETUP_DISK` | Match Python, CPU and OS to the kit and check free space. |
+| `E_SETUP_LAUNCHER` | Use a compatible interpreter and the exact approved launcher wheel. |
+| `E_SETUP_BUSY`, `E_SETUP_INSTALL`, `E_SETUP_ROLLBACK` | Wait for concurrent checks, review the package and verify the prior installation. |

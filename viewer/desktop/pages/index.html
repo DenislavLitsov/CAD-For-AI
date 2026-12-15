@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>CAD for AI · Projects</title>
+    <link rel="stylesheet" href="/home.css" />
+    <script defer src="/home.js"></script>
+  </head>
+  <body>
+    <header>
+      <svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true">
+        <path d="M3 10 18 2 33 10 18 19Z" fill="#777cea" />
+        <path d="M3 10 18 19V35L3 26Z" fill="#4248ba" />
+        <path d="M33 10 18 19V35L33 26Z" fill="#535adc" />
+      </svg>
+      <strong>CAD for AI</strong><span id="release"></span>
+      <button id="manage" aria-expanded="false" aria-controls="engine">Engine setup</button>
+    </header>
+    <main>
+      <p id="notice" role="status" aria-atomic="true"></p>
+      <p id="warning" role="alert"></p>
+      <section id="engine" hidden aria-labelledby="setup-title">
+        <h2 id="setup-title">Local CAD engine</h2>
+        <p id="connection"></p>
+        <div class="actions">
+          <button data-action="choose-engine">Choose engine…</button>
+          <button data-action="check-engine" data-engine>Check engine</button>
+          <button data-action="copy-diagnostics">Copy diagnostics</button>
+          <button data-action="retry" id="retry" hidden>Reconnect windows</button>
+          <button data-action="rollback" id="rollback" hidden>Restore previous engine…</button>
+        </div>
+        <details>
+          <summary>Install or upgrade from an offline package</summary>
+          <p>
+            Use a trusted package for this computer. Verify the checksum with its provider. Installing Python packages
+            runs code with your permissions.
+          </p>
+          <div class="file">
+            <button data-action="choose-kit">Choose wheel folder…</button><bdi id="kit" dir="ltr"></bdi>
+          </div>
+          <div class="file" id="interpreter">
+            <button data-action="choose-python">Choose Python…</button><bdi id="python" dir="ltr"></bdi>
+          </div>
+          <label for="checksum">SHA-256 of cadforai-install.json</label>
+          <input
+            id="checksum"
+            placeholder="64 hexadecimal characters"
+            maxlength="64"
+            spellcheck="false"
+            autocomplete="off"
+          />
+          <button id="install" class="primary" data-action="install">Review installation…</button>
+        </details>
+        <progress hidden aria-label="Installing engine"></progress>
+      </section>
+      <section aria-labelledby="projects-title">
+        <h1 id="projects-title">Projects</h1>
+        <p>Open a workspace to share measurements and notes with your AI, or inspect a single model privately.</p>
+        <div class="actions">
+          <button class="primary" data-action="folder" data-engine>Open folder…</button>
+          <button data-action="file" data-engine>Open model…</button>
+          <button id="new" data-engine aria-expanded="false" aria-controls="new-project">New project</button>
+          <button data-action="sample" id="sample" data-engine>Try sample gearbox</button>
+        </div>
+        <form id="new-project" hidden>
+          <label for="name">Project name</label>
+          <div class="file">
+            <input id="name" required autocomplete="off" maxlength="80" placeholder="e.g. Desk bracket" />
+            <button class="primary" type="submit" data-engine>Create project</button
+            ><button type="button" id="cancel">Cancel</button>
+          </div>
+          <p>New projects are created in <bdi dir="ltr" id="parent"></bdi></p>
+        </form>
+      </section>
+      <section aria-labelledby="recent-title">
+        <h2 id="recent-title">Recent projects</h2>
+        <p id="empty">Loading projects…</p>
+        <ul id="recent"></ul>
+      </section>
+    </main>
+  </body>
+</html>

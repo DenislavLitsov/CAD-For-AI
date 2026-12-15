@@ -15,6 +15,12 @@ export function allowed(source: string, origin: string | null): boolean {
   }
 }
 
+export function isViewImage(source: string, origin: string | null, filename: string, mime: string): boolean {
+  if (!origin || filename !== "cad-view.png" || mime !== "image/png") return false;
+  const prefix = "blob:" + origin + "/";
+  return source.startsWith(prefix) && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(source.slice(prefix.length));
+}
+
 function statusPage(source: string, issue: unknown): Response {
   if (source !== starting && source !== failed) return new Response(null, { status: 404 });
   // Only fixed, redacted diagnostic text is permitted in shell pages.
@@ -43,7 +49,23 @@ function statusPage(source: string, issue: unknown): Response {
 export function guardSession(session: Session, origin: () => string | null, issue: () => unknown) {
   session.protocol.handle("cadforai", (request) => statusPage(request.url, issue()));
   session.webRequest.onBeforeRequest((request, respond) => respond({ cancel: !allowed(request.url, origin()) }));
-  session.on("will-download", (event) => event.preventDefault());
+  session.on("will-download", (event, item, contents) => {
+    if (
+      !contents ||
+      contents.isDestroyed() ||
+      contents.getURL() !== origin() + "/" ||
+      !isViewImage(item.getURL(), origin(), item.getFilename(), item.getMimeType())
+    ) {
+      event.preventDefault();
+      return;
+    }
+    // Keep the native Save dialog. Model or project text can never supply a destination.
+    item.setSaveDialogOptions({
+      title: "Save model view",
+      defaultPath: "cad-view.png",
+      filters: [{ name: "PNG image", extensions: ["png"] }],
+    });
+  });
   const canWrite = (request: string, permission: string) =>
     permission === "clipboard-sanitized-write" && origin() !== null && request === origin();
   session.setPermissionCheckHandler((_contents, permission, source) => canWrite(source, permission));

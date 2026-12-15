@@ -13,7 +13,10 @@
     "test": "npm run build && node --test tests/*.test.cjs",
     "test:e2e": "npm run build && node --test tests/*.e2e.cjs",
     "dist:local": "npm run build && node scripts/package.cjs",
-    "test:package": "node --test tests/*.package.cjs"
+    "dist:installer": "npm run build && node scripts/package.cjs --installer",
+    "test:package": "node --test tests/*.package.cjs",
+    "test:setup": "node --test tests/*.install.cjs",
+    "test:installer": "node scripts/package.cjs --installer --verify"
   },
   "devDependencies": {
     "@electron/asar": "4.3.4",

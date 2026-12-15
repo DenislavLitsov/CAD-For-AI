@@ -1,25 +1,54 @@
-import { app, BrowserWindow, dialog, Menu, protocol, session } from "electron";
+import { app, BrowserWindow, clipboard, dialog, Menu, protocol, session } from "electron";
 import { randomUUID } from "node:crypto";
-import { realpathSync, writeSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
-import { start } from "./engine";
+import { start, projectArgs, projects as recentProjects, restartDelay, type Target } from "./engine";
 import { failed, guardSession, guardWindow, starting } from "./security";
 import { checkEngine, expectedName, guidance, pair, selected } from "./setup";
-import { diagnostic } from "./diagnostics";
+import { diagnostic, EngineError } from "./diagnostics";
+import { registerHome, showHome, tell } from "./home";
+import { changeEngine, paths as managedPaths, readKit, type Installation } from "./offline";
 
 app.enableSandbox();
 protocol.registerSchemesAsPrivileged([{ scheme: "cadforai", privileges: { standard: true, secure: true } }]);
 
 const projects = new Map<string, { window: BrowserWindow; retry: () => void }>();
 const pending = new Set<Promise<void>>();
-const extensions = ["stl", "step", "stp", "brep", "iges", "igs", "3mf", "ply", "off", "dxf", "xyz", "pts"];
+const extensions = [
+  "stl",
+  "step",
+  "stp",
+  "brep",
+  "iges",
+  "igs",
+  "3mf",
+  "ply",
+  "off",
+  "dxf",
+  "xyz",
+  "pts",
+  "obj",
+  "glb",
+  "gltf",
+];
 const current = () => selected(app.getPath("userData"), !app.isPackaged);
 let pairing = false;
 let checking = false;
+let installing = false;
+let afterSetup: string | null = null;
+let kit = "";
+let python = "";
+let lastIssue: unknown;
+
+function openDeferred() {
+  const path = afterSetup;
+  afterSetup = null;
+  if (path) open(path);
+}
 
 async function chooseEngine(reason?: unknown): Promise<boolean> {
-  if (pairing) return false;
+  if (pairing || installing) return false;
   if (process.env.CADFORAI_COMMAND !== undefined) {
     await dialog.showMessageBox({
       message: reason ? diagnostic(reason).msg : "An engine path was supplied through CADFORAI_COMMAND",
@@ -74,6 +103,8 @@ async function chooseEngine(reason?: unknown): Promise<boolean> {
         return false;
       }
       for (const project of projects.values()) project.retry();
+      openDeferred();
+      tell("refresh");
       return true;
     }
   } finally {
@@ -82,7 +113,7 @@ async function chooseEngine(reason?: unknown): Promise<boolean> {
 }
 
 async function check(showDialog: boolean) {
-  if (checking) return;
+  if (checking || installing) return;
   checking = true;
   try {
     const report = await Promise.resolve()
@@ -111,14 +142,18 @@ async function check(showDialog: boolean) {
   }
 }
 
-function open(target: string) {
-  if (!isAbsolute(target)) return;
-  let key = target;
+function identity(path: string) {
   try {
-    key = realpathSync.native(target);
+    return realpathSync.native(path);
   } catch {
-    // Let the window show a recoverable error for missing folders.
+    return path;
   }
+}
+
+function open(target: Target) {
+  if (typeof target === "string" && !isAbsolute(target)) return;
+  projectArgs(target);
+  let key = typeof target === "string" ? identity(target) : randomUUID();
   const existing = projects.get(key);
   if (existing) {
     if (existing.window.isMinimized()) existing.window.restore();
@@ -162,31 +197,43 @@ function open(target: string) {
     origin = null;
     issue = undefined;
     await engine?.stop();
-    let crashes: number[] = [];
+    const crashes: number[] = [];
     while (active()) {
       await win.loadURL(starting);
       if (!active()) return;
-      const child = start(key, app.getPath("userData"), current());
+      const child = start(target, app.getPath("userData"), current());
       engine = child;
       pending.add(child.closed);
       void child.closed.then(() => pending.delete(child.closed));
       try {
         const link = await child.ready;
         if (!active()) return;
+        if (child.project) {
+          const canonical = identity(child.project);
+          const previous = projects.get(canonical);
+          if (previous && previous.window !== win) {
+            win.close();
+            open(canonical);
+            return;
+          }
+          projects.delete(key);
+          key = target = canonical;
+          projects.set(key, { window: win, retry });
+        }
         origin = link.origin;
         await win.loadURL(link.href);
+        tell("refresh");
         await child.closed;
       } finally {
         await child.stop();
       }
       if (!active()) return;
       origin = null;
-      crashes = crashes.filter((time) => Date.now() - time < 60000);
-      if (crashes.length >= 3) break;
-      crashes.push(Date.now());
-      await pause(500 * 2 ** (crashes.length - 1));
+      const delay = restartDelay(crashes);
+      if (delay === undefined) break;
+      await pause(delay);
     }
-    if (active()) await win.loadURL(failed);
+    if (active()) throw new EngineError("E_ENGINE_RESTART");
   }
 
   const retry = () => {
@@ -194,12 +241,15 @@ function open(target: string) {
     void connect().catch((error) => {
       if (generation === attempt && !win.isDestroyed()) {
         origin = null;
-        issue = error;
+        lastIssue = issue = error;
         void win.loadURL(failed).catch(() => win.close());
       }
     });
   };
   projects.set(key, { window: win, retry });
+  win.webContents.on("render-process-gone", (_event, details) => {
+    if (details.reason !== "clean-exit" && !win.isDestroyed()) void engine?.stop();
+  });
   win.once("closed", () => {
     ++generation;
     origin = null;
@@ -224,7 +274,136 @@ async function choose(folder: boolean) {
         },
   );
   if (!result.canceled) open(result.filePaths[0]);
-  else if (!projects.size) app.quit();
+}
+
+function rollbackVersion(data: string) {
+  try {
+    const record = JSON.parse(readFileSync(resolve(managedPaths(data).root, "engine", "current.json"), "utf8"));
+    if (typeof record.previous === "string" && /^[0-9][0-9a-z+.]{1,95}$/.test(record.previous)) return record.previous;
+  } catch {
+    /* No earlier engine has been installed. */
+  }
+  return "";
+}
+
+async function manage(install: Installation | null) {
+  if (installing || pairing || checking) throw new EngineError("E_SETUP_BUSY");
+  installing = true;
+  try {
+    const result = await changeEngine(app.getPath("userData"), install, (text) => tell("progress", text));
+    lastIssue = undefined;
+    return result;
+  } finally {
+    installing = false;
+  }
+}
+
+async function homeAction(action: string, value: string) {
+  const data = app.getPath("userData");
+  const managed = existsSync(managedPaths(data).receipt);
+  const override = process.env.CADFORAI_COMMAND !== undefined;
+  if (action === "state") {
+    const state = {
+      release: app.getVersion(),
+      ready: false,
+      create: false,
+      connection: "",
+      kit,
+      python,
+      managed,
+      override,
+      retry: projects.size > 0,
+      rollback: managed ? rollbackVersion(data) : "",
+      items: [] as Awaited<ReturnType<typeof recentProjects>>["items"],
+      projectsDir: "",
+    };
+    try {
+      const file = current();
+      state.ready = true;
+      state.connection = override
+        ? "Using CADFORAI_COMMAND. Remove this override and restart to change the pairing."
+        : (file === managedPaths(data).command ? "Managed installation · " : "Paired engine · ") + file;
+      try {
+        Object.assign(state, await recentProjects(data, file));
+        state.create = true;
+      } catch {
+        /* Old or unavailable engines can still be checked or replaced. */
+      }
+    } catch (error) {
+      const problem = diagnostic(error);
+      state.connection = problem.msg + ". " + problem.fix;
+    }
+    return state;
+  }
+  if (action === "folder" || action === "file") return choose(action === "folder");
+  if (action === "choose-engine") return (await chooseEngine()) ? "Engine paired." : "";
+  if (action === "check-engine") return check(true);
+  if (action === "copy-diagnostics") {
+    const last = lastIssue ? diagnostic(lastIssue).code : "none";
+    clipboard.writeText(
+      [
+        "CAD for AI " + app.getVersion(),
+        process.platform + " " + process.arch,
+        "Electron " + process.versions.electron,
+        "Managed launcher: " + managed,
+        "Explicit engine: " + override,
+        "Open projects: " + projects.size,
+        "Last issue: " + last,
+      ].join("\n"),
+    );
+    return "Diagnostics copied. Project paths and login codes are excluded.";
+  }
+  if (action === "retry") {
+    for (const project of projects.values()) project.retry();
+    return "Reconnecting project windows…";
+  }
+  if (action === "create" || action === "sample" || action === "recent") {
+    current();
+    open(action === "create" ? { create: value } : action === "sample" ? { sample: true } : { recent: value });
+    return "Opening project in a separate window…";
+  }
+  if (action === "choose-kit" || action === "choose-python") {
+    const folder = action === "choose-kit";
+    const selection = await dialog.showOpenDialog({
+      title: folder ? "Choose the folder containing cadforai-install.json" : "Choose a trusted Python interpreter",
+      properties: folder ? ["openDirectory"] : ["openFile"],
+    });
+    if (!selection.canceled) {
+      if (folder) kit = selection.filePaths[0];
+      else python = selection.filePaths[0];
+    }
+    return "";
+  }
+  if (action !== "install" && action !== "rollback") throw new EngineError("E_SETUP_MANIFEST");
+  if (override) throw new EngineError("E_ENGINE_OVERRIDE");
+  const install = action === "install" ? { folder: kit, checksum: value, python } : null;
+  const info = install ? readKit(kit, value) : null;
+  const version = info?.version || rollbackVersion(data);
+  if (!version) throw new EngineError("E_SETUP_ROLLBACK");
+  if (install && !managed && !python) throw new EngineError("E_SETUP_PLATFORM");
+  const review = await dialog.showMessageBox({
+    type: "question",
+    buttons: ["Cancel", install ? "Install and test" : "Test and restore"],
+    cancelId: 0,
+    defaultId: 0,
+    message: (install ? "Install engine " : "Restore engine ") + version + "?",
+    detail:
+      (info
+        ? kit +
+          "\nPython " +
+          info.python +
+          " · " +
+          (managed ? "stable launcher" : python) +
+          "\nSHA-256 " +
+          value +
+          "\n\n"
+        : "") +
+      "Run only code you trust. A successful test switches the engine for new windows and future AI sessions. Open projects keep their current engine.",
+  });
+  if (review.response !== 1) return "";
+  const result = await manage(install);
+  openDeferred();
+  return "Engine " + result.engine + " is ready. Restart your AI client and reopen existing projects to use it.";
 }
 
 function menu() {
@@ -232,8 +411,12 @@ function menu() {
     {
       label: "File",
       submenu: [
+        { id: "projects", label: "Projects and Recents…", accelerator: "CmdOrCtrl+Shift+P", click: () => showHome() },
+        { id: "new-project", label: "New Project…", accelerator: "CmdOrCtrl+N", click: () => showHome("new") },
         { label: "Open Folder…", accelerator: "CmdOrCtrl+Shift+O", click: () => void choose(true) },
         { label: "Open Model…", accelerator: "CmdOrCtrl+O", click: () => void choose(false) },
+        { type: "separator" },
+        { id: "setup", label: "Engine Setup and Recovery…", click: () => showHome("engine") },
         { id: "choose-engine", label: "Choose Engine…", click: () => void chooseEngine() },
         { id: "check-engine", label: "Check Engine", click: () => void check(true) },
         {
@@ -265,7 +448,34 @@ function menu() {
 const paths = process.argv.slice(1).filter((word) => !word.startsWith("-"));
 const arg = paths[process.defaultApp ? 1 : 0];
 const target = arg ? resolve(arg) : null;
-if (process.argv.includes("--check-engine")) {
+const option = (flag: string) => {
+  const index = process.argv.indexOf(flag);
+  return index < 0 ? "" : process.argv[index + 1] || "";
+};
+if (process.argv.includes("--setup-from") || process.argv.includes("--rollback-engine")) {
+  app.disableHardwareAcceleration();
+  app.commandLine.appendSwitch("disable-gpu-shader-disk-cache");
+  void app.whenReady().then(async () => {
+    let response: object,
+      status = 3;
+    try {
+      const rollback = process.argv.includes("--rollback-engine");
+      if (rollback && process.argv.includes("--setup-from")) throw new EngineError("E_SETUP_MANIFEST");
+      response = await manage(
+        rollback ? null : { folder: option("--setup-from"), checksum: option("--sha256"), python: option("--python") },
+      );
+      status = 0;
+    } catch (error) {
+      response = { ok: false, error: diagnostic(error) };
+    }
+    try {
+      writeSync(1, JSON.stringify(response) + "\n");
+    } catch {
+      /* no console */
+    }
+    app.exit(status);
+  });
+} else if (process.argv.includes("--check-engine")) {
   // This short-lived process never opens a renderer. Avoid racing a previous
   // check's Chromium shader cache on Windows when agents repeat the probe.
   app.disableHardwareAcceleration();
@@ -283,26 +493,33 @@ if (process.argv.includes("--check-engine")) {
   app.on("second-instance", (_event, _args, _cwd, data) => {
     const requested = (data as { target?: unknown })?.target;
     if (typeof requested === "string") open(requested);
-    else void choose(true);
+    else showHome();
   });
   app.on("window-all-closed", () => app.quit());
+  app.on("before-quit", (event) => {
+    if (installing) {
+      event.preventDefault();
+      tell("progress", "Please wait for the engine check before quitting.");
+    }
+  });
   app.once("will-quit", (event) => {
     if (!pending.size) return;
     event.preventDefault();
     void Promise.allSettled(pending).then(() => app.quit());
   });
   void app.whenReady().then(async () => {
+    registerHome(homeAction);
     menu();
+    const path = openFile ?? target;
     try {
       current();
     } catch (error) {
-      if (!(await chooseEngine(error))) {
-        app.quit();
-        return;
-      }
+      lastIssue = error;
+      afterSetup = path;
+      showHome("engine");
+      return;
     }
-    const path = openFile ?? target;
     if (path) open(path);
-    else void choose(true);
+    else showHome();
   });
 }

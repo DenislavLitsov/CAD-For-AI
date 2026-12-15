@@ -1,6 +1,7 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
+import { promisify } from "node:util";
 import { EngineError, engineFileError } from "./diagnostics";
 
 /** Use a fixed executable. Neither the selected project nor PATH participates in discovery. */
@@ -53,10 +54,80 @@ export function launchURL(line: string): URL {
   throw new EngineError("E_ENGINE_PROTOCOL");
 }
 
-export function start(target: string, cwd: string, executable: string) {
+export type Target = string | { create: string } | { sample: true } | { recent: string };
+const recentId = /^[a-f0-9]{32}$/;
+
+export function projectArgs(target: Target): string[] {
+  if (typeof target === "string" && isAbsolute(target)) return ["--", target];
+  if (typeof target === "object" && target) {
+    if ("sample" in target && target.sample === true) return ["--sample"];
+    if ("recent" in target && typeof target.recent === "string" && recentId.test(target.recent))
+      return ["--open-recent", target.recent];
+    if ("create" in target && typeof target.create === "string") {
+      const name = target.create.trim();
+      if (
+        name.length &&
+        name.length <= 80 &&
+        !/^[.]|[.]$|[\\/:*?"<>|\x00-\x1f]/.test(name) &&
+        !/^(?:aux|con|prn|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i.test(name)
+      )
+        return ["--new=" + name];
+    }
+  }
+  throw new EngineError("E_PROJECT_OPEN");
+}
+
+export type Recent = { id: string; path: string; name: string; available: boolean; pinned: boolean };
+export async function projects(cwd: string, executable: string): Promise<{ items: Recent[]; projectsDir: string }> {
+  const { stdout } = await promisify(execFile)(executable, ["view", "--recent", "--json"], {
+    cwd,
+    env: environment(),
+    shell: false,
+    windowsHide: true,
+    timeout: 15000,
+    maxBuffer: 512 * 1024,
+  });
+  const reply = JSON.parse(stdout);
+  if (
+    typeof reply?.projectsDir !== "string" ||
+    !isAbsolute(reply.projectsDir) ||
+    !Array.isArray(reply.items) ||
+    reply.items.length > 20
+  )
+    throw new EngineError("E_ENGINE_PROTOCOL");
+  return {
+    projectsDir: reply.projectsDir,
+    items: reply.items.map((row: Recent) => {
+      if (
+        typeof row?.id !== "string" ||
+        !recentId.test(row.id) ||
+        typeof row.path !== "string" ||
+        !isAbsolute(row.path) ||
+        typeof row.name !== "string"
+      )
+        throw new EngineError("E_ENGINE_PROTOCOL");
+      return {
+        id: row.id,
+        path: row.path,
+        name: row.name,
+        available: row.available === true,
+        pinned: row.pinned === true,
+      };
+    }),
+  };
+}
+
+/** Repeated failures stop at the fourth exit within a minute. */
+export function restartDelay(exits: number[], now = Date.now()) {
+  while (exits.length && now - exits[0] >= 60000) exits.shift();
+  if (exits.length >= 3) return undefined;
+  return 500 * 2 ** (exits.push(now) - 1);
+}
+
+export function start(target: Target, cwd: string, executable: string) {
   const child = spawn(
     executable,
-    ["view", "--port", "0", "--no-open", "--json", "--lifeline", "--app", "desktop", "--", target],
+    ["view", "--port", "0", "--no-open", "--json", "--lifeline", "--app", "desktop", ...projectArgs(target)],
     {
       shell: false,
       windowsHide: true,
@@ -79,8 +150,12 @@ export function start(target: string, cwd: string, executable: string) {
   }
   // An early engine exit can close its pipe before the parent finishes writing EOF.
   child.stdin.on("error", () => stop());
+  let project: string | undefined;
   const ready = new Promise<URL>((resolve, reject) => {
-    const timer = setTimeout(() => fail(new EngineError("E_ENGINE_TIMEOUT")), 15000);
+    const timer = setTimeout(
+      () => fail(new EngineError("E_ENGINE_TIMEOUT")),
+      typeof target === "object" && "sample" in target ? 120000 : 15000,
+    );
     function fail(error: EngineError) {
       clearTimeout(timer);
       child.stdout.off("data", onData);
@@ -101,7 +176,14 @@ export function start(target: string, cwd: string, executable: string) {
       child.stdout.off("data", onData);
       child.stdout.resume();
       try {
-        resolve(launchURL(text.slice(0, newline)));
+        const address = launchURL(text.slice(0, newline));
+        if (typeof target === "object") {
+          const path = JSON.parse(text.slice(0, newline)).project;
+          if (typeof path !== "string" || !isAbsolute(path) || path.includes("\0"))
+            throw new EngineError("E_ENGINE_PROTOCOL");
+          project = path;
+        }
+        resolve(address);
         child.off("close", onClose);
       } catch {
         // The CLI can emit a structured error in place of its startup record.
@@ -118,5 +200,12 @@ export function start(target: string, cwd: string, executable: string) {
     }
     child.stdout.on("data", onData);
   });
-  return { ready, closed, stop };
+  return {
+    ready,
+    closed,
+    stop,
+    get project() {
+      return project;
+    },
+  };
 }
