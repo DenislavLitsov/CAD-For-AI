@@ -95,12 +95,10 @@ def _latest(directory: Path):
 
 
 class RecentJobs:
-    """Refresh a bounded set of status files. Rescan the directory only when its membership changes."""
+    """Keep only the most recent folders and avoid reopening unchanged completed reports."""
 
     def __init__(self, state: Path):
         self.directory = state / "jobs"
-        self._stamp: tuple[int, int] | None = None
-        self._folders: list[Path] = []
         self._completed: dict[Path, tuple[tuple, dict]] = {}
         self.rows: list[dict] = []
 
@@ -110,23 +108,19 @@ class RecentJobs:
             info = _safe_info(directory)
             if not stat.S_ISDIR(info.st_mode) or directory.resolve() != directory:
                 raise ValueError("not a local jobs folder")
-            stamp = (info.st_ino, info.st_mtime_ns)
-            if stamp != self._stamp:
-                recent = heapq.nlargest(_LIMIT, _latest(directory))
-                self._folders = [directory / name for _, name in recent]
-                self._completed = {key: value for key, value in self._completed.items() if key in self._folders}
-                self._stamp = stamp
+            # Two additions can share one filesystem clock tick. A finishing job also
+            # changes its own folder without touching the parent jobs directory.
+            folders = [directory / name for _, name in heapq.nlargest(_LIMIT, _latest(directory))]
+            self._completed = {key: value for key, value in self._completed.items() if key in folders}
             now = time.time()
             rows = []
-            for folder in self._folders:
+            for folder in folders:
                 item = _summary(folder, self._completed)
                 if item is not None:
                     stale = item["state"] in ("running", "queued") and not -60 <= now - item["updated"] <= _STALE
                     rows.append({**item, "stale": stale})
             rows.sort(key=lambda row: (row["updated"], row["id"]), reverse=True)
         except (OSError, ValueError, RuntimeError):
-            self._stamp = None
-            self._folders = []
             self._completed.clear()
             rows = []
         if rows == self.rows:

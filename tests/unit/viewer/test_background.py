@@ -102,8 +102,14 @@ def test_only_latest_reports_are_shown(tmp_path):
     assert jobs.refresh()
     assert [row["id"] for row in jobs.rows] == [f"j:{i:08x}" for i in reversed(range(8, 24))]
     assert not jobs.refresh()
+    before = jobs.directory.stat()
     _write(tmp_path, 99)
+    os.utime(jobs.directory, ns=(before.st_atime_ns, before.st_mtime_ns))
     assert jobs.refresh() and jobs.rows[0]["id"] == "j:00000063"
+    # A previously old job can finish with the same parent directory timestamp.
+    changed = _write(tmp_path, 1, state="done", progress=1.0, updated=time.time() + 1)
+    os.utime(changed.parent, (time.time() + 1,) * 2)
+    assert jobs.refresh() and jobs.rows[0]["id"] == "j:00000001"
 
 
 def test_unchanged_finished_jobs_do_not_reopen_files_on_every_tick(tmp_path, monkeypatch):
