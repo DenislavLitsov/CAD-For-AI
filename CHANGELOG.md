@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `asm.sweep` results changed. Adjust linear sampling with `step_mm` and inspect actual step
+  sizes, the mesh clearance lower bound and unresolved intervals. The first detected contact
+  and a suspect interval include replayable poses. The local viewer opens these from Checks.
+
 - `report.diff` and `report.regress` example results changed to use freshly measured
   setup results. Structured descriptions expose a one-based `result_from` mapping.
 

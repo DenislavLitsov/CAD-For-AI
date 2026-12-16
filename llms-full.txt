@@ -31,7 +31,7 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Draw a measured dimension for the human | [`measure.distance` → `viewer.focus`](domains/viewer-follow.md#show-a-measured-distance) | two measured points, mm, uncertainty, pose, revision and queue status |
 | Check the resulting G-code | `gcode.read` → `gcode.stats` → `gcode.fill` | model alignment, layer coverage, extrusion, travel and retractions |
 | Compare actual toolpaths | `gcode.*` | same printer, material and area of interest |
-| Will it move freely? | `asm.mate`, `asm.pose`, `asm.interference` and `asm.sweep` | tested range, pair, overlap and pose |
+| Will it move freely? | `asm.mate`, `asm.pose`, `asm.interference` and [`asm.sweep`](domains/assemblies-and-calculators.md#decide-whether-the-sampling-resolves-the-clearance) | tested range, pair, sampled and lower-bound gaps, overlap, pose and unresolved intervals |
 | Find a parameter that passes | `design.search` or `design.sweep` | rerun the chosen point and a nearby case |
 | Diagnose a missing operation | `cadforai ops --planned`, `cadforai plugin index` | provider availability and trust |
 
@@ -48,6 +48,11 @@ to another operation or `viewer.focus`. Keep that string when sharing an exact r
 or raises on failure. Its `accuracy` dictionary describes the uncertainty of the measurement.
 For example, after a motion check read `sweep.unwrap().accuracy["abs_mm"]` and keep
 `sweep.verdict` and `sweep.data["at_pose"]` alongside it.
+If `unresolved_intervals` is positive, read `data.review_interval` at full precision.
+Use [the two recorded poses](domains/assemblies-and-calculators.md#recheck-an-unresolved-interval)
+as a shorter path with the same assembly and limits. Read `first_contact_pose` for the
+first contact and `at_pose` for the closest sampled pose. A zero sampled overlap alone
+cannot establish clearance.
 
 For a spacer, make a cylinder with `part.primitive` and give it a feature name such as
 `blank`. Drill `blank.top` with `part.hole`, `at_mm=[[0,0]]` and `diameter_mm=8`. Omit the
@@ -1458,6 +1463,14 @@ to the saved report. The letter chooses a finding within that report. In **Check
 reports show the closest pair, minimum gap, maximum overlap and number of poses when available.
 Use **Show this pose** to inspect the recorded position before changing a dimension.
 
+For a motion sweep, **Show first contact** opens the earliest detected touching position in
+travel order. **Show this pose** opens the closest measured position, which may have more
+overlap. The panel lists the actual largest joint steps and the lower bound on mesh separation.
+If any intervals remain unresolved, **Show interval start** and **Show interval end** let you
+inspect a pair that may come closer between samples. Ask your AI to
+[recheck the interval](domains/assemblies-and-calculators.md#recheck-an-unresolved-interval)
+on the same revision. A check can be incomplete even if every sampled pose has zero overlap.
+
 An exported PNG contains the rendered viewport at device resolution, including its camera,
 visibility, background and visible geometry. The viewer omits the surrounding HTML such as
 folder paths, sidebars, notes and the orientation cube. If clipboard access is unavailable,
@@ -2111,7 +2124,7 @@ asm.create(parts, joints=[], placements={}, couplings=[], materials={}) -> parts
 asm.interference(asm, pose={}, pairs=all, search_mm=2) -> min_gap_mm max_overlap_mm3 [stable]
 asm.mate(asm, a, b, kind, value_mm=None, value_deg=None, move=None) -> moved residual_mm [stable]
 asm.pose(asm, pose, merge=False) -> transforms [stable]
-asm.sweep(asm, joint=None, range_deg=None, range_mm=None, path=[], ...) -> poses min_gap_mm at_pose pair max_overlap_mm3 [beta]
+asm.sweep(asm, joint=None, range_deg=None, range_mm=None, ...) -> poses min_gap_mm unresolved_intervals at_pose pair max_overlap_mm3 [beta]
 calc.beam(case, length_mm, load_n=None, w_n_per_mm=None, e_mpa=None, material=default, ...) -> max_deflection_mm max_stress_mpa [stable]
 calc.bend_allowance(thickness_mm, radius_mm, angle_deg, k_factor) -> allowance_mm deduction_mm [stable]
 calc.bolt(size, pitch_mm=None, grade=8.8, torque_nmm=None, preload_n=None, k_factor=0.2, load_n=0) -> preload_n utilisation_ratio [beta]
@@ -2974,6 +2987,73 @@ detected contact. Extrema are sampled. A sweep can return `incomplete` when the 
 could hide a violation. This includes persistent contact between sliding faces. Narrow the range and check
 the suspect pair separately. The reported `at_pose` keeps the full joint readings for replay. If several
 poses have zero gap, the sweep selects the one with the largest measured overlap.
+
+### Decide whether the sampling resolves the clearance
+
+`step_deg` starts at 5° by default. `step_mm` starts at 1 mm and accepts lengths such as
+`"0.25mm"`. Both limits apply to all joints, including driven axes. The engine includes
+every keyframe and takes at least two steps per segment. It subdivides possible crossings
+even with `refine=False`. Refinement also searches local minima and bisects contact transitions.
+The cap is 20,000 evaluated poses. Split an oversized path or choose specific pairs on
+`E_TOO_LARGE`. A sampled pass applies to the selected geometry, path and requested checks.
+
+| Read this result | Use it to decide |
+| --- | --- |
+| `min_gap_mm`, `min_gap_lower_mm` | The first is the smallest gap found. The second bounds separation on the checked meshes between samples. A zero lower bound permits contact or overlap. Check `accuracy.abs_mm` for sampling and mesh tolerance. |
+| `max_step_deg`, `max_step_mm` | Largest actual angle or linear increment after subdivision. A geared output can set the limit. A missing unit means there was no joint of that kind. |
+| `max_relative_travel_mm` | Largest bound on relative point travel between neighbouring samples. A distant hinge can move a point much further than a short slide. |
+| `unresolved_intervals`, `review_interval` | Number of intervals where acceptable endpoints can hide a violation. If positive, start with the supplied pair and the two free-joint poses. Recheck the rest before drawing a conclusion about the full path. |
+| `first_contact_pose`, `first_contact_pair` | First sampled contact in travel order. Replay separately from `at_pose`, which can be deeper into a collision. If contact starts at the initial pose, first contact is that starting pose. |
+| `first_contact_mm`, `first_contact_deg`, `first_contact_path_ratio` | Position along the requested motion. A missing contact has no measured position. Path ratios use equal-duration intervals. |
+| `interference_range_mm`, `interference_range_deg` | First and last sampled overlap in traversal order. There can be clear stretches between them. The values decrease for a reverse stroke. |
+
+For the numeric bound, consider two neighbouring gaps `a` and `b`. If one part can move
+at most `d` mm relative to the other between those samples, the gap at any intermediate
+pose is at least `(a + b - d) / 2` mm. This follows by adding the two bounds from the
+endpoints. Common motion of both parts cancels. The engine takes the smallest bound
+over the path and clamps it to zero for the separation metric. A negative value before
+clamping can indicate unresolved overlap. Volume remains a sampled quantity.
+
+For one monotonic stroke, a contact that lasts **strictly longer** than the largest
+sample spacing of its coordinate must include a sample, subject to the geometric
+tolerance. Shorter events can be found through adaptive subdivision, but there is no
+universal smallest contact width. For example, a test with a 0.010 mm wide foot passing
+a 0.006 mm wide bump on a rail has a 0.016 mm overlap interval. A 0.125 mm grid misses
+the bump and returns `incomplete`. Reducing the initial step to 0.1 mm on that same
+sliding contact exposes the overlap. Recompute the actual spacing on every run.
+
+### Recheck an unresolved interval
+
+The following example uses a hinge with a persistent common edge. A finer check can
+still be incomplete. Use the actual returned values to replay poses. Displayed CLI
+numbers can be rounded, so read the full saved field with `cadforai show r:ID data.review_interval`
+or use the full Python result as below.
+
+```python
+from cad_for_ai import call
+
+rig = "fixture:asm_hinge"
+sweep = call("asm.sweep", asm=rig, joint="hinge", range_deg=[0, 90]).unwrap()
+assert sweep.verdict == "incomplete"
+window = sweep.data["review_interval"]
+pairs = [[name.removesuffix("/all") for name in window["pair"]]]
+local = call(
+    "asm.sweep",
+    asm=rig,
+    pairs=pairs,
+    path=[window["from_pose"], window["to_pose"]],
+    step_deg=0.1,
+    step_mm=0.1,
+).unwrap()
+print(local.verdict, local.data["min_gap_mm"], local.data["unresolved_intervals"])
+if "first_contact_pose" in local.data:
+    check = call("asm.interference", asm=rig, pose=local.data["first_contact_pose"], pairs=pairs).unwrap()
+    print(check.data["min_gap_mm"], check.data["max_overlap_mm3"])
+```
+
+In an existing project keep the same pinned assembly, original clearance threshold and
+other constraints when rechecking. A local pass covers only the new interval and pair.
+Report a known failure first, along with any unanswered intervals or failed extra checks.
 
 Try `cadforai asm.sweep asm=fixture:asm_hinge joint=hinge "range_deg=[0,90]"` to see an example of persistent
 contact. The CLI returns exit code 1 with an `incomplete` verdict even though the operation ran successfully.
@@ -8094,6 +8174,7 @@ The first example of each implementation runs in its own workspace. Expected val
 | [asm.pose](ops/asm.pose.md) | checked | `transforms[1].rotation_deg[1]` | -90 | -90.0 | 1e-08 |
 | [asm.pose](ops/asm.pose.md) | checked | `transforms[1].translation_mm[2]` | 30 | 30.0 | 1e-08 |
 | [asm.sweep](ops/asm.sweep.md) | checked | `first_contact_deg` | 0 | 0.0 | 1e-06 |
+| [asm.sweep](ops/asm.sweep.md) | checked | `max_step_deg` | 0.625 | 0.6250000000000078 | 1e-08 |
 | [asm.sweep](ops/asm.sweep.md) | checked | `min_gap_mm` | 0 | 0.0 | 1e-06 |
 | [calc.beam](ops/calc.beam.md) | checked | `max_deflection_mm` | 2 | 1.9999999999999998 | 1e-08 |
 | [calc.beam](ops/calc.beam.md) | checked | `max_stress_mpa` | 6 | 5.999999999999999 | 1e-08 |
@@ -8901,7 +8982,7 @@ Source document [ops/asm.sweep.md](https://raw.githubusercontent.com/DenislavLit
 
 Find the smallest gap over a joint range or a path of assembly poses.
 
-**Beta** · version 1.0.2
+**Beta** · version 1.1.0
 
 Accepted model kinds include asm.
 Read the measurements and findings in the result.
@@ -8920,6 +9001,7 @@ Read the measurements and findings in the result.
 | `min_gap_mm` | `float mm >=0 \| None` | `null` | optional required gap. |
 | `refine` | `bool` | `true` | refine local minima and first contact. |
 | `also` | `list[dict]` | `[]` | extra checks per pose, e.g. [{"op":"measure.mass","with":{"material":"material:pla"}}]. |
+| `step_mm` | `float mm >0` | `1.0` | maximum initial step for any linear joint, including driven axes. Defaults to 1 mm. |
 
 ## Results
 
@@ -8927,23 +9009,39 @@ Read the measurements and findings in the result.
 | --- | --- | --- | --- |
 | `poses` | count | scalar | poses evaluated |
 | `min_gap_mm` | mm | scalar | smallest measured gap |
+| `min_gap_lower_mm` | mm | scalar | lower bound on mesh separation over the entire path |
+| `max_step_deg` | deg | scalar | largest sampled angular increment including driven joints |
+| `max_step_mm` | mm | scalar | largest sampled linear increment including driven joints |
+| `max_relative_travel_mm` | mm | scalar | largest pair travel bound between adjacent samples |
+| `unresolved_intervals` | count | scalar | intervals with a possible hidden clearance violation |
+| `review_interval` | factor | map | free endpoint poses, path ratios, pair and travel bound to recheck |
 | `at_deg` | deg | scalar | revolute coordinate at minimum |
 | `at_mm` | mm | scalar | prismatic coordinate at minimum |
 | `at_path_ratio` | ratio | scalar | fraction of keyframe intervals at minimum |
 | `at_pose` | factor | map | free joint readings in degrees or mm at the minimum |
 | `pair` | ref | list | closest pair of part references |
 | `first_contact_deg` | deg | scalar | first touching or overlapping angle |
+| `first_contact_mm` | mm | scalar | first touching or overlapping linear position |
+| `first_contact_path_ratio` | ratio | scalar | first detected contact along the keyframe path |
+| `first_contact_pose` | factor | map | free joint readings at first detected contact |
+| `first_contact_pair` | ref | list | one touching or overlapping pair at first detected contact |
 | `max_overlap_mm3` | mm3 | scalar | largest sampled shared volume |
 | `interference_range_deg` | deg | list | first and last angles of sampled overlap |
+| `interference_range_mm` | mm | list | first and last linear positions of sampled overlap |
 | `also` | table | table | pose, op, verdict and summary of each additional check |
 
 ## Interpretation
 
-Sampled on meshes. Unresolved clearance gives incomplete. Replay at_pose with asm.interference.
+Sampled on meshes. Replay at_pose or first_contact_pose with asm.interference.
+Review unresolved_intervals and the weakest review_interval before accepting a clearance.
+An unresolved gap gives incomplete unless a check already failed. The zero lower bound
+includes touching and overlap. Narrow the path and reduce step_mm or step_deg to investigate.
 
 [Diagnostics](../errors.md) include `E_PARAM_MISSING`, `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_PARAM_TYPE`, `E_UNIT_DIMENSION`, `E_TOO_LARGE`.
 
 ## Example 1
+
+the shared edge remains in contact, so zero sampled overlap still leaves clearance unresolved
 
 Pass this object to the MCP tool `cad_call`. For `cadforai asm.sweep --json -` send just `params` on stdin.
 
@@ -8993,18 +9091,44 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       "hinge": 0
     },
     "first_contact_deg": 0,
+    "first_contact_pair": [
+      "base/all",
+      "lid/all"
+    ],
+    "first_contact_pose": {
+      "hinge": 0
+    },
     "interference_range_deg": null,
     "max_overlap_mm3": 0,
+    "max_relative_travel_mm": 0.529,
+    "max_step_deg": 0.63,
+    "min_gap_lower_mm": 0,
     "min_gap_mm": 0,
     "pair": [
       "base/all",
       "lid/all"
     ],
-    "poses": 145
+    "poses": 145,
+    "review_interval": {
+      "from_pose": {
+        "hinge": 0
+      },
+      "from_ratio": 0,
+      "pair": [
+        "base/all",
+        "lid/all"
+      ],
+      "to_pose": {
+        "hinge": 0.625
+      },
+      "to_ratio": 0.0069,
+      "travel_mm": 0.529
+    },
+    "unresolved_intervals": 144
   },
   "method": "sampled",
   "ok": true,
-  "op": "asm.sweep@1.0.2",
+  "op": "asm.sweep@1.1.0",
   "summary": "145 poses, min gap 0 mm, max overlap 0 mm3 (low resolution)",
   "verdict": "incomplete",
   "warn": [
@@ -9020,6 +9144,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | --- | --- | --- |
 | `min_gap_mm` | 0 | 1e-06 |
 | `first_contact_deg` | 0 | 1e-06 |
+| `max_step_deg` | 0.625 | 1e-08 |
 
 ## Example 2
 
@@ -9045,6 +9170,8 @@ Pass this object to the MCP tool `cad_call`. For `cadforai asm.sweep --json -` s
 | --- | --- | --- |
 | `at_mm` | 4 | 1e-06 |
 | `min_gap_mm` | 0.5 | 1e-06 |
+| `min_gap_lower_mm` | 0.5 | 1e-06 |
+| `unresolved_intervals` | 0 | 0 |
 
 ## Example 3
 
@@ -9090,6 +9217,8 @@ Pass this object to the MCP tool `cad_call`. For `cadforai asm.sweep --json -` s
 - [`tests/ops/asm/test_sweep.py::test_path`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
 - [`tests/ops/asm/test_sweep.py::test_slide_fixture_has_closed_form_gap_in_either_direction`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
 - [`tests/ops/asm/test_sweep.py::test_rotating_shared_edge_stays_in_contact`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
+- [`tests/ops/asm/test_sweep_resolution.py::test_coupled_contact_order_and_replay`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep_resolution.py)
+- [`tests/ops/asm/test_sweep_resolution.py::test_narrow_obstruction_on_touching_rail_requires_a_finer_linear_step`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep_resolution.py)
 
 [Related operations](../capabilities.md#asm) · [Agent guide](../agent-guide.md) · `cadforai describe asm.sweep --format json`
 

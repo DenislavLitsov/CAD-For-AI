@@ -409,6 +409,30 @@ def test_large_assembly_progressive_view_refines_and_reuses_the_final_display(ws
         assert api.request(first["index"]) == index
 
 
+def test_sweep_overlay_exposes_numeric_review_poses_for_the_checked_pair(ws, tmp_path):
+    ws.save(fixture_model("asm_hinge")[0], "rig", op="test", result=None)
+    sweep = call("asm.sweep", asm="rig@v1", joint="hinge", range_deg=[0, 90])
+    assert sweep.ok and sweep.verdict == "incomplete"
+    with viewer(tmp_path, ws.root) as api:
+        overlay = api.request("overlay?result=" + sweep.id)
+        contract = schema("overlay")
+        contract.validate(overlay)
+        assert overlay["first_contact_pose"] == {"hinge": 0}
+        assert overlay["first_contact_pair"] == ["base/all", "lid/all"]
+        assert overlay["max_step_deg"] == pytest.approx(0.625)
+        assert overlay["unresolved_intervals"] == overlay["poses"] - 1
+        interval = overlay["review_interval"]
+        assert interval["pair"] == overlay["first_contact_pair"]
+        assert interval["travel_mm"] == pytest.approx(overlay["max_relative_travel_mm"])
+        for key, angle in (("from_pose", 0), ("to_pose", 0.625)):
+            pose = interval[key]
+            assert pose == {"hinge": pytest.approx(angle)}
+            result = api.request("pose", {"model": "rig", "v": 1, "pose": pose})
+            assert result["values"]["hinge"] == pytest.approx(angle)
+        assert not contract.is_valid({**overlay, "first_contact_pose": {"hinge": True}})
+        assert not contract.is_valid({**overlay, "review_interval": {**interval, "from_pose": {"hinge": "bad"}}})
+
+
 def test_pose_overlay_and_annotations(ws, tmp_path):
     assembly()
     model = "assembly@v1"
@@ -425,6 +449,11 @@ def test_pose_overlay_and_annotations(ws, tmp_path):
         assert overlay["op"] == sweep.op and overlay["verdict"] == "fail"
         assert overlay["pair"] == ["base/all", "slide/all"]
         assert overlay["min_gap_mm"] == pytest.approx(3)
+        assert overlay["min_gap_lower_mm"] == pytest.approx(3)
+        assert overlay["max_step_mm"] <= 1
+        assert overlay["max_relative_travel_mm"] == pytest.approx(overlay["max_step_mm"])
+        assert overlay["unresolved_intervals"] == 0
+        assert "first_contact_pose" not in overlay and "review_interval" not in overlay
         assert overlay["max_overlap_mm3"] == 0 and overlay["poses"] >= 2
         assert overlay["checks"] == sweep.full["checks"]
         assert not schema("overlay").is_valid({**overlay, "pose": {"travel": True}})

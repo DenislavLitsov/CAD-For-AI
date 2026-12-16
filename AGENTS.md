@@ -14,7 +14,7 @@ account. A remote AI client can still send the context it reads to its provider.
 | Export STL or 3MF for printing | `io.write`, `io.read` | units, closed bodies, dimensions and volume of the reopened file |
 | Slice and check G-code | `slice.detect`, `slice.config`, `slice.run`, `gcode.read`, `gcode.stats`, `gcode.fill` | slicer and profile, toolpath, coverage, travel, retractions, low layers and verdict |
 | Find thin walls | `measure.thickness`, `check.fdm` | limit, location, method and profile |
-| Check moving parts | `asm.create`, `asm.mate`, `asm.interference`, `asm.sweep` | minimum gap, overlap volume, pair and replay pose |
+| Check moving parts | `asm.create`, `asm.mate`, `asm.interference`, `asm.sweep` | gap and lower bound, overlap, pair, first contact, replay pose and unresolved intervals |
 | Compare revisions | `model.diff`, `measure.deviation` | references, direction and deviation |
 | Size a joint | `std.hole_spec`, `std.lookup`, `fit.stackup` | source, tolerances, units and assumptions |
 | Identify what the person clicked | `viewer.selection`, `model.faces` | workspace, signed reference, age, version and assembly pose |

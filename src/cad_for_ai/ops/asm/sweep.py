@@ -8,14 +8,15 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import VERDICT_ORDER, Check, Result
-from cad_for_ai.core.types import Angle, AngleRange, AsmIn, LengthRange, NonNegLength, Pose
+from cad_for_ai.core.types import Angle, AngleRange, AsmIn, LengthRange, NonNegLength, Pose, PosLength
 from cad_for_ai.kernel.asm import AsmModel
 from cad_for_ai.lib.kin.sweep import (
     RESOLUTION,
     Sample,
     Scene,
-    gap_bound,
+    coverage,
     keyframes,
+    maximum_steps,
     motion_bounds,
     sample_motion,
     select_pairs,
@@ -57,19 +58,32 @@ def _extra(ctx: Ctx, asm: AsmModel, samples: list[Sample], calls: list[dict]) ->
 
 @op(
     "asm.sweep",
-    version="1.0.2",
+    version="1.1.0",
     accepts=("asm",),
     returns={
         "poses": Metric("count", "poses evaluated", priority=0),
         "min_gap_mm": Metric("mm", "smallest measured gap", priority=0),
+        "min_gap_lower_mm": Metric("mm", "lower bound on mesh separation over the entire path"),
+        "max_step_deg": Metric("deg", "largest sampled angular increment including driven joints"),
+        "max_step_mm": Metric("mm", "largest sampled linear increment including driven joints"),
+        "max_relative_travel_mm": Metric("mm", "largest pair travel bound between adjacent samples"),
+        "unresolved_intervals": Metric("count", "intervals with a possible hidden clearance violation", priority=0),
+        "review_interval": Metric(
+            "factor", "free endpoint poses, path ratios, pair and travel bound to recheck", "map"
+        ),
         "at_deg": Metric("deg", "revolute coordinate at minimum"),
         "at_mm": Metric("mm", "prismatic coordinate at minimum"),
         "at_path_ratio": Metric("ratio", "fraction of keyframe intervals at minimum"),
         "at_pose": Metric("factor", "free joint readings in degrees or mm at the minimum", "map", 0),
         "pair": Metric("ref", "closest pair of part references", "list", 0),
         "first_contact_deg": Metric("deg", "first touching or overlapping angle"),
+        "first_contact_mm": Metric("mm", "first touching or overlapping linear position"),
+        "first_contact_path_ratio": Metric("ratio", "first detected contact along the keyframe path"),
+        "first_contact_pose": Metric("factor", "free joint readings at first detected contact", "map"),
+        "first_contact_pair": Metric("ref", "one touching or overlapping pair at first detected contact", "list"),
         "max_overlap_mm3": Metric("mm3", "largest sampled shared volume", priority=0),
         "interference_range_deg": Metric("deg", "first and last angles of sampled overlap", "list"),
+        "interference_range_mm": Metric("mm", "first and last linear positions of sampled overlap", "list"),
         "also": Metric("table", "pose, op, verdict and summary of each additional check", "table"),
     },
     cost="slow",
@@ -85,6 +99,9 @@ def _extra(ctx: Ctx, asm: AsmModel, samples: list[Sample], calls: list[dict]) ->
         "assembly collision throughout travel",
         "moving parts",
         "range of motion",
+        "clearance lower bound",
+        "missed collisions",
+        "slide step",
     ),
     validated_by=(
         "tests/ops/asm/test_sweep.py::test_polygon_clearance",
@@ -92,15 +109,23 @@ def _extra(ctx: Ctx, asm: AsmModel, samples: list[Sample], calls: list[dict]) ->
         "tests/ops/asm/test_sweep.py::test_path",
         "tests/ops/asm/test_sweep.py::test_slide_fixture_has_closed_form_gap_in_either_direction",
         "tests/ops/asm/test_sweep.py::test_rotating_shared_edge_stays_in_contact",
+        "tests/ops/asm/test_sweep_resolution.py::test_coupled_contact_order_and_replay",
+        "tests/ops/asm/test_sweep_resolution.py::test_narrow_obstruction_on_touching_rail_requires_a_finer_linear_step",
     ),
     examples=[
         Example(
             {"asm": "fixture:asm_hinge", "joint": "hinge", "range_deg": [0, 90]},
-            expect={"min_gap_mm": (0, 1e-6), "first_contact_deg": (0, 1e-6)},
+            expect={"min_gap_mm": (0, 1e-6), "first_contact_deg": (0, 1e-6), "max_step_deg": (0.625, 1e-8)},
+            note="the shared edge remains in contact, so zero sampled overlap still leaves clearance unresolved",
         ),
         Example(
             {"asm": "fixture:asm_slide", "joint": "travel", "range_mm": [0, 4]},
-            expect={"at_mm": (4, 1e-6), "min_gap_mm": (0.5, 1e-6)},
+            expect={
+                "at_mm": (4, 1e-6),
+                "min_gap_mm": (0.5, 1e-6),
+                "min_gap_lower_mm": (0.5, 1e-6),
+                "unresolved_intervals": (0, 0),
+            },
             note="a 4 mm linear stroke closes a 4.5 mm gap to 0.5 mm",
         ),
         Example(
@@ -127,6 +152,7 @@ def sweep(
     min_gap_mm: NonNegLength | None = None,
     refine: bool = True,
     also: list[dict] = [],  # noqa: B006
+    step_mm: PosLength = 1.0,
 ) -> Result:
     """Find the smallest gap over a joint range or a path of assembly poses.
 
@@ -137,13 +163,17 @@ def sweep(
         range_mm: start and end travel, default to the joint range.
         path: two or more keyframes. Each interval has equal duration. Omitted joints start at home.
         step_deg: initial angular step, auto uses 5 degrees.
+        step_mm: maximum initial step for any linear joint, including driven axes. Defaults to 1 mm.
         pairs: auto skips rigid pairs. Or use all or explicit part pairs.
         min_gap_mm: optional required gap.
         refine: refine local minima and first contact.
         also: extra checks per pose, e.g. [{"op":"measure.mass","with":{"material":"material:pla"}}].
 
     Notes:
-        Sampled on meshes. Unresolved clearance gives incomplete. Replay at_pose with asm.interference.
+        Sampled on meshes. Replay at_pose or first_contact_pose with asm.interference.
+        Review unresolved_intervals and the weakest review_interval before accepting a clearance.
+        An unresolved gap gives incomplete unless a check already failed. The zero lower bound
+        includes touching and overlap. Narrow the path and reduce step_mm or step_deg to investigate.
     """
     model = ctx.load(asm, "asm")
     frames = keyframes(model, joint, range_deg, range_mm, path)
@@ -159,34 +189,55 @@ def sweep(
                 "E_PARAM_RANGE", "no relative motion", "select pairs=all to include rigid pairs", param="pairs"
             )
     scene = Scene(ctx, model, selected)
-    samples = sample_motion(ctx, scene, frames, bounds, step, refine, min_gap_mm or 0.0)
+    required = min_gap_mm or 0.0
+    samples = sample_motion(ctx, scene, frames, bounds, step, refine, required, step_mm)
     closest = min(samples, key=lambda s: (s.gap, -s.overlap))
-    lower = gap_bound(samples, bounds)
+    span = coverage(samples, bounds, required)
+    lower = span.lower
     contact = [s for s in samples if s.gap == 0]
     overlap = [s for s in contact if s.overlap > 0]
     peak = max(s.overlap for s in samples)
     data: dict[str, Any] = {
         "poses": len(samples),
         "min_gap_mm": closest.gap,
+        "min_gap_lower_mm": max(0.0, min(lower, closest.gap)),
+        **maximum_steps(model, frames, span.widest),
+        "max_relative_travel_mm": span.travel,
+        "unresolved_intervals": span.unresolved,
         "max_overlap_mm3": peak,
         "at_pose": closest.pose,
         "pair": [f"{p}/all" for p in closest.closest.pair],
     }
+    if span.review is not None:
+        start, end, pair, travel = span.review
+        data["review_interval"] = {
+            "from_pose": start.pose,
+            "to_pose": end.pose,
+            "from_ratio": start.t / (len(frames) - 1),
+            "to_ratio": end.t / (len(frames) - 1),
+            "pair": [f"{p}/all" for p in pair],
+            "travel_mm": travel,
+        }
+    if contact:
+        data["first_contact_pose"] = contact[0].pose
+        data["first_contact_pair"] = [f"{p}/all" for p in contact[0].closest.pair]
     if joint is None:
         data["at_path_ratio"] = closest.t / (len(frames) - 1)
+        data["first_contact_path_ratio"] = contact[0].t / (len(frames) - 1) if contact else None
     elif free_joints(model)[joint].unit == "deg":
         data["at_deg"] = closest.pose[joint]
         data["first_contact_deg"] = contact[0].pose[joint] if contact else None
         data["interference_range_deg"] = [overlap[0].pose[joint], overlap[-1].pose[joint]] if overlap else None
     else:
         data["at_mm"] = closest.pose[joint]
+        data["first_contact_mm"] = contact[0].pose[joint] if contact else None
+        data["interference_range_mm"] = [overlap[0].pose[joint], overlap[-1].pose[joint]] if overlap else None
     checks = [Check("asm.max_overlap_mm3", peak, 0, "<=", "mm3")]
     if min_gap_mm is not None:
         checks.append(Check("asm.min_gap_mm", closest.gap, min_gap_mm, ">=", "mm", near_policy="fail"))
     verdict = None
     if also:
         data["also"], verdict = _extra(ctx, model, samples, also)
-    required = min_gap_mm or 0.0
     if not peak and closest.gap >= required and lower < required and verdict != "fail":
         verdict = "incomplete"
         ctx.warn("W_LOW_RESOLUTION", "cannot rule out a clearance violation between samples; narrow the range")

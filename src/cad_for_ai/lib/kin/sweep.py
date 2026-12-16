@@ -289,17 +289,73 @@ def _too_many() -> CadError:
     return CadError("E_TOO_LARGE", f"sweep exceeds {MAX_POSES} poses", "split the range or select fewer pairs")
 
 
-def gap_bound(samples: list[Sample], bounds: list[dict[Pair, float]]) -> float:
-    """Conservative lower bound on the gap, possibly negative at unresolved contact.
+@dataclass(frozen=True)
+class Coverage:
+    """Motion remaining between samples, including the weakest undecided interval."""
+
+    lower: float
+    travel: float
+    widest: list[float]
+    unresolved: int
+    review: tuple[Sample, Sample, Pair, float] | None
+
+
+def coverage(samples: list[Sample], bounds: list[dict[Pair, float]], required: float) -> Coverage:
+    """Bound the mesh gap and retain one replayable interval instead of a table of every sample.
 
     For a gap g anywhere in an interval, the two endpoint gaps sum to at most
     2*g + relative travel. Every interval lies inside a single keyframe segment.
     """
-    return min(
-        (x.gap + y.gap - (b.t - a.t) * bounds[int(a.t)][x.pair]) / 2
-        for a, b in itertools.pairwise(samples)
-        for x, y in zip(a.values, b.values)
-    )
+    lowest = weakest = math.inf
+    widest = [0.0] * len(bounds)
+    maximum = 0.0
+    unresolved = 0
+    review = None
+    for a, b in itertools.pairwise(samples):
+        i = int(a.t)
+        dt = b.t - a.t
+        widest[i] = max(widest[i], dt)
+        pending = False
+        for x, y in zip(a.values, b.values):
+            travel = dt * bounds[i][x.pair]
+            maximum = max(maximum, travel)
+            lower = (x.gap + y.gap - travel) / 2
+            lowest = min(lowest, lower)
+            # A known violation is already demonstrated by an endpoint. Only
+            # count gaps that look acceptable at both ends but could dip below
+            # the threshold. Count each time interval once even for many pairs.
+            if lower < required <= min(x.gap, y.gap) and not (x.overlap or y.overlap):
+                pending = True
+                # Prefer the earliest of effectively tied intervals. Uniform
+                # subdivision of a contact can differ by one floating point bit.
+                if lower < weakest and not math.isclose(lower, weakest, rel_tol=1e-12, abs_tol=1e-14):
+                    weakest = lower
+                    review = a, b, x.pair, travel
+        unresolved += int(pending)
+    return Coverage(lowest, maximum, widest, unresolved, review)
+
+
+def gap_bound(samples: list[Sample], bounds: list[dict[Pair, float]]) -> float:
+    """Conservative mesh lower bound. Negative means possible interpenetration."""
+    return coverage(samples, bounds, 0.0).lower
+
+
+def maximum_steps(asm: AsmModel, frames: list[dict[str, float]], widest: list[float]) -> dict[str, float]:
+    """Largest final increment of any joint, including a driven or geared output.
+
+    Each joint varies linearly within a keyframe interval, so multiplying its
+    full change by the widest sampled fraction is sufficient for that segment.
+    """
+    steps: dict[str, float] = {}
+    values = (asm.joint_values(frame) for frame in frames)
+    for (a, b), width in zip(itertools.pairwise(values), widest):
+        for joint in asm.joints:
+            if joint.kind == "fixed":
+                continue
+            key = "max_step_" + joint.unit
+            delta = abs(b[joint.name] - a[joint.name]) * width
+            steps[key] = max(steps.get(key, 0.0), delta)
+    return steps
 
 
 def sample_motion(
@@ -310,6 +366,7 @@ def sample_motion(
     step: float,
     refine: bool,
     required: float,
+    step_mm: float = 1.0,
 ) -> list[Sample]:
     """Sample the path, subdivide possible crossings, refine local minima and contact boundaries."""
     cache: dict[float, Sample] = {}
@@ -358,7 +415,7 @@ def sample_motion(
     grid = [0.0]
     for i, (a, b) in enumerate(itertools.pairwise(frames)):
         q0, q1 = scene.asm.joint_values(a), scene.asm.joint_values(b)
-        steps = max(abs(q1[j.name] - q0[j.name]) / (step if j.unit == "deg" else 1.0) for j in scene.asm.joints)
+        steps = max(abs(q1[j.name] - q0[j.name]) / (step if j.unit == "deg" else step_mm) for j in scene.asm.joints)
         if not math.isfinite(steps) or len(grid) + max(2, math.ceil(steps)) > MAX_POSES:
             raise _too_many()
         count = max(2, math.ceil(steps))

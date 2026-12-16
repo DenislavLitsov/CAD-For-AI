@@ -28,6 +28,26 @@
     "max_overlap_mm3": {"type":"number","minimum":0},
     "poses": {"type":"integer","minimum":1},
     "first_contact_deg": {"type":"number"},
+    "first_contact_mm": {"type":"number"},
+    "first_contact_path_ratio": {"type":"number","minimum":0,"maximum":1},
+    "first_contact_pose": {"$ref":"#/$defs/replayPose"},
+    "first_contact_pair": {"$ref":"#/properties/pair"},
+    "min_gap_lower_mm": {"type":"number","minimum":0},
+    "max_step_deg": {"type":"number","minimum":0},
+    "max_step_mm": {"type":"number","minimum":0},
+    "max_relative_travel_mm": {"type":"number","minimum":0},
+    "unresolved_intervals": {"type":"integer","minimum":0},
+    "review_interval": {
+      "type":"object",
+      "properties":{
+        "from_pose": {"$ref":"#/$defs/replayPose"},
+        "to_pose": {"$ref":"#/$defs/replayPose"},
+        "pair": {"$ref":"#/properties/pair"},
+        "travel_mm": {"type":"number","minimum":0}
+      },
+      "required":["from_pose","to_pose","pair","travel_mm"],
+      "additionalProperties": false
+    },
     "checks": {"type": "array", "items": {"$ref": "#/$defs/check"}},
     "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}},
     "pose": {
@@ -40,6 +60,7 @@
   "if": {"properties": {"model": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}@v[0-9]+$"}}},
   "then": {"properties": {"pose": {"additionalProperties": {"type": "number"}}}},
   "$defs": {
+    "replayPose": {"type":"object","minProperties":1,"additionalProperties":{"type":"number"}},
     "vec3": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
     "check": {
       "type": "object",

@@ -235,6 +235,11 @@
         "actual": 0.0,
         "expected": 0
       },
+      "max_step_deg": {
+        "absolute_tolerance": 1e-08,
+        "actual": 0.6250000000000078,
+        "expected": 0.625
+      },
       "min_gap_mm": {
         "absolute_tolerance": 1e-06,
         "actual": 0.0,
@@ -270,18 +275,44 @@
           "hinge": 0
         },
         "first_contact_deg": 0,
+        "first_contact_pair": [
+          "base/all",
+          "lid/all"
+        ],
+        "first_contact_pose": {
+          "hinge": 0
+        },
         "interference_range_deg": null,
         "max_overlap_mm3": 0,
+        "max_relative_travel_mm": 0.529,
+        "max_step_deg": 0.63,
+        "min_gap_lower_mm": 0,
         "min_gap_mm": 0,
         "pair": [
           "base/all",
           "lid/all"
         ],
-        "poses": 145
+        "poses": 145,
+        "review_interval": {
+          "from_pose": {
+            "hinge": 0
+          },
+          "from_ratio": 0,
+          "pair": [
+            "base/all",
+            "lid/all"
+          ],
+          "to_pose": {
+            "hinge": 0.625
+          },
+          "to_ratio": 0.0069,
+          "travel_mm": 0.529
+        },
+        "unresolved_intervals": 144
       },
       "method": "sampled",
       "ok": true,
-      "op": "asm.sweep@1.0.2",
+      "op": "asm.sweep@1.1.0",
       "summary": "145 poses, min gap 0 mm, max overlap 0 mm3 (low resolution)",
       "verdict": "incomplete",
       "warn": [
@@ -291,7 +322,7 @@
         }
       ]
     },
-    "example_key": "53f84c48211a7ceb1a9209579b37a393f30479e398ec011b8bb6e46b7ad5890d"
+    "example_key": "3805318855d5ef577a72dc1523e19b08ef8ecde27b6013a26b091e9c08e4dacf"
   },
   "calc.beam": {
     "checks": {

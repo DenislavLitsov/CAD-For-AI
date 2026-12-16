@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "asm.sweep",
- "version": "1.0.2",
+ "version": "1.1.0",
  "examples": [
   {
    "params": {
@@ -14,12 +14,31 @@
    },
    "envelope": {
     "ok": true,
-    "op": "asm.sweep@1.0.2",
+    "op": "asm.sweep@1.1.0",
     "summary": "145 poses, min gap 0 mm, max overlap 0 mm3 (low resolution)",
     "verdict": "incomplete",
     "data": {
      "poses": 145,
      "min_gap_mm": 0,
+     "min_gap_lower_mm": 0,
+     "max_step_deg": 0.63,
+     "max_relative_travel_mm": 0.529,
+     "unresolved_intervals": 144,
+     "review_interval": {
+      "from_pose": {
+       "hinge": 0
+      },
+      "to_pose": {
+       "hinge": 0.625
+      },
+      "from_ratio": 0,
+      "to_ratio": 0.0069,
+      "pair": [
+       "base/all",
+       "lid/all"
+      ],
+      "travel_mm": 0.529
+     },
      "at_deg": 0,
      "at_pose": {
       "hinge": 0
@@ -29,6 +48,13 @@
       "lid/all"
      ],
      "first_contact_deg": 0,
+     "first_contact_pose": {
+      "hinge": 0
+     },
+     "first_contact_pair": [
+      "base/all",
+      "lid/all"
+     ],
      "max_overlap_mm3": 0,
      "interference_range_deg": null
     },
@@ -74,12 +100,16 @@
    },
    "envelope": {
     "ok": true,
-    "op": "asm.sweep@1.0.2",
+    "op": "asm.sweep@1.1.0",
     "summary": "5 poses, min gap 0.5 mm, max overlap 0 mm3",
     "verdict": "pass",
     "data": {
      "poses": 5,
      "min_gap_mm": 0.5,
+     "min_gap_lower_mm": 0.5,
+     "max_step_mm": 1,
+     "max_relative_travel_mm": 1,
+     "unresolved_intervals": 0,
      "at_mm": 4,
      "at_pose": {
       "travel": 4
@@ -88,7 +118,9 @@
       "slider/all",
       "stop/all"
      ],
-     "max_overlap_mm3": 0
+     "first_contact_mm": null,
+     "max_overlap_mm3": 0,
+     "interference_range_mm": null
     },
     "checks": {
      "cols": [
@@ -138,12 +170,16 @@
    },
    "envelope": {
     "ok": true,
-    "op": "asm.sweep@1.0.2",
+    "op": "asm.sweep@1.1.0",
     "summary": "5 poses, min gap 0.5 mm, max overlap 0 mm3",
     "verdict": "pass",
     "data": {
      "poses": 5,
      "min_gap_mm": 0.5,
+     "min_gap_lower_mm": 0.5,
+     "max_step_mm": 0.1,
+     "max_relative_travel_mm": 0.1,
+     "unresolved_intervals": 0,
      "at_path_ratio": 0.5,
      "at_pose": {
       "travel": 4
@@ -152,6 +188,7 @@
       "slider/all",
       "stop/all"
      ],
+     "first_contact_path_ratio": null,
      "max_overlap_mm3": 0,
      "also": {
       "cols": [

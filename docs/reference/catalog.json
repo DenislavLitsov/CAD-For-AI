@@ -120,13 +120,16 @@
         "keyframes",
         "assembly collision throughout travel",
         "moving parts",
-        "range of motion"
+        "range of motion",
+        "clearance lower bound",
+        "missed collisions",
+        "slide step"
       ],
       "name": "asm.sweep",
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.sweep.md",
       "requires": [],
-      "signature": "asm.sweep(asm, joint=None, range_deg=None, range_mm=None, path=[], ...) -> poses min_gap_mm at_pose pair max_overlap_mm3 [beta]",
+      "signature": "asm.sweep(asm, joint=None, range_deg=None, range_mm=None, ...) -> poses min_gap_mm unresolved_intervals at_pose pair max_overlap_mm3 [beta]",
       "stability": "beta",
       "summary": "Find the smallest gap over a joint range or a path of assembly poses."
     },

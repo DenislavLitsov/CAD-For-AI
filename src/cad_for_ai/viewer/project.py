@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -46,6 +47,62 @@ class _Display:
 
 def _present(path: Path) -> bool:
     return path.is_file() and not path.is_symlink() and path.resolve() == path
+
+
+def _motion_metrics(data: dict) -> dict:
+    """Keep replay buttons tied to well-formed measured poses, including older results."""
+
+    def number(x) -> bool:
+        return type(x) in (float, int) and -math.inf < x < math.inf
+
+    def pair(values) -> bool:
+        return isinstance(values, list) and len(values) == 2 and all(isinstance(item, str) for item in values)
+
+    def pose(values) -> bool:
+        return isinstance(values, dict) and bool(values) and all(number(x) for x in values.values())
+
+    out = {}
+    for key in (
+        "min_gap_mm",
+        "max_overlap_mm3",
+        "min_gap_lower_mm",
+        "max_step_deg",
+        "max_step_mm",
+        "max_relative_travel_mm",
+        "first_contact_deg",
+        "first_contact_mm",
+        "first_contact_path_ratio",
+    ):
+        if number(data.get(key)):
+            out[key] = data[key]
+    for key in ("poses", "unresolved_intervals"):
+        if type(data.get(key)) is int and data[key] >= int(key == "poses"):
+            out[key] = data[key]
+    if pair(data.get("pair")):
+        out["pair"] = data["pair"]
+    elif isinstance(data.get("pairs"), dict):
+        pairs = [
+            row
+            for row in data["pairs"].get("rows", [])
+            if isinstance(row, list) and len(row) == 4 and pair(row[:2]) and number(row[2]) and number(row[3])
+        ]
+        if pairs:
+            closest = min(pairs, key=lambda row: (row[2], -row[3]))
+            out["pair"] = [part + "/all" for part in closest[:2]]
+    if pose(data.get("first_contact_pose")) and pair(data.get("first_contact_pair")):
+        out.update(first_contact_pose=data["first_contact_pose"], first_contact_pair=data["first_contact_pair"])
+    window = data.get("review_interval")
+    if (
+        isinstance(window, dict)
+        and pose(window.get("from_pose"))
+        and pose(window.get("to_pose"))
+        and window["from_pose"].keys() == window["to_pose"].keys()
+        and pair(window.get("pair"))
+        and number(window.get("travel_mm"))
+        and window["travel_mm"] >= 0
+    ):
+        out["review_interval"] = {key: window[key] for key in ("from_pose", "to_pose", "pair", "travel_mm")}
+    return out
 
 
 def _stamp(path: Path) -> tuple:
@@ -786,23 +843,7 @@ class Project:
             if measured is not None:
                 model, measurements["dimension"] = measured
         if str(full.get("op", "")).split("@")[0] in ("asm.sweep", "asm.interference"):
-            for key in ("min_gap_mm", "max_overlap_mm3", "poses", "first_contact_deg"):
-                if type(data.get(key)) in (int, float):
-                    measurements[key] = data[key]
-            pair = data.get("pair")
-            if isinstance(pair, list) and len(pair) == 2 and all(isinstance(part, str) for part in pair):
-                measurements["pair"] = pair
-            elif isinstance(data.get("pairs"), dict):
-                pairs = [
-                    p
-                    for p in data["pairs"].get("rows", [])
-                    if isinstance(p, list)
-                    and len(p) == 4
-                    and all(isinstance(part, str) for part in p[:2])
-                    and type(p[2]) in (int, float)
-                ]
-                if pairs:
-                    measurements["pair"] = [part + "/all" for part in min(pairs, key=lambda p: p[2])[:2]]
+            measurements.update(_motion_metrics(data))
         pinned = re.fullmatch(r"([a-z][a-z0-9_-]{0,63})@v([0-9]+)", model) if isinstance(model, str) else None
         if pinned and isinstance(pose, dict) and any(isinstance(v, str) for v in pose.values()):
             target = {"model": pinned[1], "v": int(pinned[2]), "pose": pose}

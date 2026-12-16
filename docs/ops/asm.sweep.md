@@ -2,7 +2,7 @@
 
 Find the smallest gap over a joint range or a path of assembly poses.
 
-**Beta** · version 1.0.2
+**Beta** · version 1.1.0
 
 Accepted model kinds include asm.
 Read the measurements and findings in the result.
@@ -21,6 +21,7 @@ Read the measurements and findings in the result.
 | `min_gap_mm` | `float mm >=0 \| None` | `null` | optional required gap. |
 | `refine` | `bool` | `true` | refine local minima and first contact. |
 | `also` | `list[dict]` | `[]` | extra checks per pose, e.g. [{"op":"measure.mass","with":{"material":"material:pla"}}]. |
+| `step_mm` | `float mm >0` | `1.0` | maximum initial step for any linear joint, including driven axes. Defaults to 1 mm. |
 
 ## Results
 
@@ -28,23 +29,39 @@ Read the measurements and findings in the result.
 | --- | --- | --- | --- |
 | `poses` | count | scalar | poses evaluated |
 | `min_gap_mm` | mm | scalar | smallest measured gap |
+| `min_gap_lower_mm` | mm | scalar | lower bound on mesh separation over the entire path |
+| `max_step_deg` | deg | scalar | largest sampled angular increment including driven joints |
+| `max_step_mm` | mm | scalar | largest sampled linear increment including driven joints |
+| `max_relative_travel_mm` | mm | scalar | largest pair travel bound between adjacent samples |
+| `unresolved_intervals` | count | scalar | intervals with a possible hidden clearance violation |
+| `review_interval` | factor | map | free endpoint poses, path ratios, pair and travel bound to recheck |
 | `at_deg` | deg | scalar | revolute coordinate at minimum |
 | `at_mm` | mm | scalar | prismatic coordinate at minimum |
 | `at_path_ratio` | ratio | scalar | fraction of keyframe intervals at minimum |
 | `at_pose` | factor | map | free joint readings in degrees or mm at the minimum |
 | `pair` | ref | list | closest pair of part references |
 | `first_contact_deg` | deg | scalar | first touching or overlapping angle |
+| `first_contact_mm` | mm | scalar | first touching or overlapping linear position |
+| `first_contact_path_ratio` | ratio | scalar | first detected contact along the keyframe path |
+| `first_contact_pose` | factor | map | free joint readings at first detected contact |
+| `first_contact_pair` | ref | list | one touching or overlapping pair at first detected contact |
 | `max_overlap_mm3` | mm3 | scalar | largest sampled shared volume |
 | `interference_range_deg` | deg | list | first and last angles of sampled overlap |
+| `interference_range_mm` | mm | list | first and last linear positions of sampled overlap |
 | `also` | table | table | pose, op, verdict and summary of each additional check |
 
 ## Interpretation
 
-Sampled on meshes. Unresolved clearance gives incomplete. Replay at_pose with asm.interference.
+Sampled on meshes. Replay at_pose or first_contact_pose with asm.interference.
+Review unresolved_intervals and the weakest review_interval before accepting a clearance.
+An unresolved gap gives incomplete unless a check already failed. The zero lower bound
+includes touching and overlap. Narrow the path and reduce step_mm or step_deg to investigate.
 
 [Diagnostics](../errors.md) include `E_PARAM_MISSING`, `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_PARAM_TYPE`, `E_UNIT_DIMENSION`, `E_TOO_LARGE`.
 
 ## Example 1
+
+the shared edge remains in contact, so zero sampled overlap still leaves clearance unresolved
 
 Pass this object to the MCP tool `cad_call`. For `cadforai asm.sweep --json -` send just `params` on stdin.
 
@@ -94,18 +111,44 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       "hinge": 0
     },
     "first_contact_deg": 0,
+    "first_contact_pair": [
+      "base/all",
+      "lid/all"
+    ],
+    "first_contact_pose": {
+      "hinge": 0
+    },
     "interference_range_deg": null,
     "max_overlap_mm3": 0,
+    "max_relative_travel_mm": 0.529,
+    "max_step_deg": 0.63,
+    "min_gap_lower_mm": 0,
     "min_gap_mm": 0,
     "pair": [
       "base/all",
       "lid/all"
     ],
-    "poses": 145
+    "poses": 145,
+    "review_interval": {
+      "from_pose": {
+        "hinge": 0
+      },
+      "from_ratio": 0,
+      "pair": [
+        "base/all",
+        "lid/all"
+      ],
+      "to_pose": {
+        "hinge": 0.625
+      },
+      "to_ratio": 0.0069,
+      "travel_mm": 0.529
+    },
+    "unresolved_intervals": 144
   },
   "method": "sampled",
   "ok": true,
-  "op": "asm.sweep@1.0.2",
+  "op": "asm.sweep@1.1.0",
   "summary": "145 poses, min gap 0 mm, max overlap 0 mm3 (low resolution)",
   "verdict": "incomplete",
   "warn": [
@@ -121,6 +164,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | --- | --- | --- |
 | `min_gap_mm` | 0 | 1e-06 |
 | `first_contact_deg` | 0 | 1e-06 |
+| `max_step_deg` | 0.625 | 1e-08 |
 
 ## Example 2
 
@@ -146,6 +190,8 @@ Pass this object to the MCP tool `cad_call`. For `cadforai asm.sweep --json -` s
 | --- | --- | --- |
 | `at_mm` | 4 | 1e-06 |
 | `min_gap_mm` | 0.5 | 1e-06 |
+| `min_gap_lower_mm` | 0.5 | 1e-06 |
+| `unresolved_intervals` | 0 | 0 |
 
 ## Example 3
 
@@ -191,5 +237,7 @@ Pass this object to the MCP tool `cad_call`. For `cadforai asm.sweep --json -` s
 - [`tests/ops/asm/test_sweep.py::test_path`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
 - [`tests/ops/asm/test_sweep.py::test_slide_fixture_has_closed_form_gap_in_either_direction`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
 - [`tests/ops/asm/test_sweep.py::test_rotating_shared_edge_stays_in_contact`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
+- [`tests/ops/asm/test_sweep_resolution.py::test_coupled_contact_order_and_replay`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep_resolution.py)
+- [`tests/ops/asm/test_sweep_resolution.py::test_narrow_obstruction_on_touching_rail_requires_a_finer_linear_step`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep_resolution.py)
 
 [Related operations](../capabilities.md#asm) · [Agent guide](../agent-guide.md) · `cadforai describe asm.sweep --format json`

@@ -21,7 +21,7 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Draw a measured dimension for the human | [`measure.distance` → `viewer.focus`](domains/viewer-follow.md#show-a-measured-distance) | two measured points, mm, uncertainty, pose, revision and queue status |
 | Check the resulting G-code | `gcode.read` → `gcode.stats` → `gcode.fill` | model alignment, layer coverage, extrusion, travel and retractions |
 | Compare actual toolpaths | `gcode.*` | same printer, material and area of interest |
-| Will it move freely? | `asm.mate`, `asm.pose`, `asm.interference` and `asm.sweep` | tested range, pair, overlap and pose |
+| Will it move freely? | `asm.mate`, `asm.pose`, `asm.interference` and [`asm.sweep`](domains/assemblies-and-calculators.md#decide-whether-the-sampling-resolves-the-clearance) | tested range, pair, sampled and lower-bound gaps, overlap, pose and unresolved intervals |
 | Find a parameter that passes | `design.search` or `design.sweep` | rerun the chosen point and a nearby case |
 | Diagnose a missing operation | `cadforai ops --planned`, `cadforai plugin index` | provider availability and trust |
 
@@ -38,6 +38,11 @@ to another operation or `viewer.focus`. Keep that string when sharing an exact r
 or raises on failure. Its `accuracy` dictionary describes the uncertainty of the measurement.
 For example, after a motion check read `sweep.unwrap().accuracy["abs_mm"]` and keep
 `sweep.verdict` and `sweep.data["at_pose"]` alongside it.
+If `unresolved_intervals` is positive, read `data.review_interval` at full precision.
+Use [the two recorded poses](domains/assemblies-and-calculators.md#recheck-an-unresolved-interval)
+as a shorter path with the same assembly and limits. Read `first_contact_pose` for the
+first contact and `at_pose` for the closest sampled pose. A zero sampled overlap alone
+cannot establish clearance.
 
 For a spacer, make a cylinder with `part.primitive` and give it a feature name such as
 `blank`. Drill `blank.top` with `part.hole`, `at_mm=[[0,0]]` and `diameter_mm=8`. Omit the

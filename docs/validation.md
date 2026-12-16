@@ -15,6 +15,7 @@ The first example of each implementation runs in its own workspace. Expected val
 | [asm.pose](ops/asm.pose.md) | checked | `transforms[1].rotation_deg[1]` | -90 | -90.0 | 1e-08 |
 | [asm.pose](ops/asm.pose.md) | checked | `transforms[1].translation_mm[2]` | 30 | 30.0 | 1e-08 |
 | [asm.sweep](ops/asm.sweep.md) | checked | `first_contact_deg` | 0 | 0.0 | 1e-06 |
+| [asm.sweep](ops/asm.sweep.md) | checked | `max_step_deg` | 0.625 | 0.6250000000000078 | 1e-08 |
 | [asm.sweep](ops/asm.sweep.md) | checked | `min_gap_mm` | 0 | 0.0 | 1e-06 |
 | [calc.beam](ops/calc.beam.md) | checked | `max_deflection_mm` | 2 | 1.9999999999999998 | 1e-08 |
 | [calc.beam](ops/calc.beam.md) | checked | `max_stress_mpa` | 6 | 5.999999999999999 | 1e-08 |

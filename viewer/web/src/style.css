@@ -542,6 +542,18 @@ small {
 .inspector article p {
   white-space: pre-wrap;
 }
+.motion-interval {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--warn-text);
+  background: var(--accent-soft);
+  border-radius: 0 8px 8px 0;
+  overflow-wrap: anywhere;
+}
+.motion-interval button {
+  display: block;
+  width: 100%;
+}
 .inspector .reply {
   border-left: 2px solid var(--ai);
   padding-left: 10px;

@@ -111,6 +111,73 @@ could hide a violation. This includes persistent contact between sliding faces. 
 the suspect pair separately. The reported `at_pose` keeps the full joint readings for replay. If several
 poses have zero gap, the sweep selects the one with the largest measured overlap.
 
+### Decide whether the sampling resolves the clearance
+
+`step_deg` starts at 5° by default. `step_mm` starts at 1 mm and accepts lengths such as
+`"0.25mm"`. Both limits apply to all joints, including driven axes. The engine includes
+every keyframe and takes at least two steps per segment. It subdivides possible crossings
+even with `refine=False`. Refinement also searches local minima and bisects contact transitions.
+The cap is 20,000 evaluated poses. Split an oversized path or choose specific pairs on
+`E_TOO_LARGE`. A sampled pass applies to the selected geometry, path and requested checks.
+
+| Read this result | Use it to decide |
+| --- | --- |
+| `min_gap_mm`, `min_gap_lower_mm` | The first is the smallest gap found. The second bounds separation on the checked meshes between samples. A zero lower bound permits contact or overlap. Check `accuracy.abs_mm` for sampling and mesh tolerance. |
+| `max_step_deg`, `max_step_mm` | Largest actual angle or linear increment after subdivision. A geared output can set the limit. A missing unit means there was no joint of that kind. |
+| `max_relative_travel_mm` | Largest bound on relative point travel between neighbouring samples. A distant hinge can move a point much further than a short slide. |
+| `unresolved_intervals`, `review_interval` | Number of intervals where acceptable endpoints can hide a violation. If positive, start with the supplied pair and the two free-joint poses. Recheck the rest before drawing a conclusion about the full path. |
+| `first_contact_pose`, `first_contact_pair` | First sampled contact in travel order. Replay separately from `at_pose`, which can be deeper into a collision. If contact starts at the initial pose, first contact is that starting pose. |
+| `first_contact_mm`, `first_contact_deg`, `first_contact_path_ratio` | Position along the requested motion. A missing contact has no measured position. Path ratios use equal-duration intervals. |
+| `interference_range_mm`, `interference_range_deg` | First and last sampled overlap in traversal order. There can be clear stretches between them. The values decrease for a reverse stroke. |
+
+For the numeric bound, consider two neighbouring gaps `a` and `b`. If one part can move
+at most `d` mm relative to the other between those samples, the gap at any intermediate
+pose is at least `(a + b - d) / 2` mm. This follows by adding the two bounds from the
+endpoints. Common motion of both parts cancels. The engine takes the smallest bound
+over the path and clamps it to zero for the separation metric. A negative value before
+clamping can indicate unresolved overlap. Volume remains a sampled quantity.
+
+For one monotonic stroke, a contact that lasts **strictly longer** than the largest
+sample spacing of its coordinate must include a sample, subject to the geometric
+tolerance. Shorter events can be found through adaptive subdivision, but there is no
+universal smallest contact width. For example, a test with a 0.010 mm wide foot passing
+a 0.006 mm wide bump on a rail has a 0.016 mm overlap interval. A 0.125 mm grid misses
+the bump and returns `incomplete`. Reducing the initial step to 0.1 mm on that same
+sliding contact exposes the overlap. Recompute the actual spacing on every run.
+
+### Recheck an unresolved interval
+
+The following example uses a hinge with a persistent common edge. A finer check can
+still be incomplete. Use the actual returned values to replay poses. Displayed CLI
+numbers can be rounded, so read the full saved field with `cadforai show r:ID data.review_interval`
+or use the full Python result as below.
+
+```python
+from cad_for_ai import call
+
+rig = "fixture:asm_hinge"
+sweep = call("asm.sweep", asm=rig, joint="hinge", range_deg=[0, 90]).unwrap()
+assert sweep.verdict == "incomplete"
+window = sweep.data["review_interval"]
+pairs = [[name.removesuffix("/all") for name in window["pair"]]]
+local = call(
+    "asm.sweep",
+    asm=rig,
+    pairs=pairs,
+    path=[window["from_pose"], window["to_pose"]],
+    step_deg=0.1,
+    step_mm=0.1,
+).unwrap()
+print(local.verdict, local.data["min_gap_mm"], local.data["unresolved_intervals"])
+if "first_contact_pose" in local.data:
+    check = call("asm.interference", asm=rig, pose=local.data["first_contact_pose"], pairs=pairs).unwrap()
+    print(check.data["min_gap_mm"], check.data["max_overlap_mm3"])
+```
+
+In an existing project keep the same pinned assembly, original clearance threshold and
+other constraints when rechecking. A local pass covers only the new interval and pair.
+Report a known failure first, along with any unanswered intervals or failed extra checks.
+
 Try `cadforai asm.sweep asm=fixture:asm_hinge joint=hinge "range_deg=[0,90]"` to see an example of persistent
 contact. The CLI returns exit code 1 with an `incomplete` verdict even though the operation ran successfully.
 Both `asm.interference` and `asm.sweep` treat a positive gap within eight floating-point

@@ -579,6 +579,14 @@ to the saved report. The letter chooses a finding within that report. In **Check
 reports show the closest pair, minimum gap, maximum overlap and number of poses when available.
 Use **Show this pose** to inspect the recorded position before changing a dimension.
 
+For a motion sweep, **Show first contact** opens the earliest detected touching position in
+travel order. **Show this pose** opens the closest measured position, which may have more
+overlap. The panel lists the actual largest joint steps and the lower bound on mesh separation.
+If any intervals remain unresolved, **Show interval start** and **Show interval end** let you
+inspect a pair that may come closer between samples. Ask your AI to
+[recheck the interval](domains/assemblies-and-calculators.md#recheck-an-unresolved-interval)
+on the same revision. A check can be incomplete even if every sampled pose has zero overlap.
+
 An exported PNG contains the rendered viewport at device resolution, including its camera,
 visibility, background and visible geometry. The viewer omits the surrounding HTML such as
 folder paths, sidebars, notes and the orientation cube. If clipboard access is unavailable,

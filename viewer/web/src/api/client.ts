@@ -181,6 +181,16 @@ export type Overlay = {
   max_overlap_mm3?: number;
   poses?: number;
   first_contact_deg?: number;
+  first_contact_mm?: number;
+  first_contact_path_ratio?: number;
+  first_contact_pose?: Pose;
+  first_contact_pair?: [string, string];
+  min_gap_lower_mm?: number;
+  max_step_deg?: number;
+  max_step_mm?: number;
+  max_relative_travel_mm?: number;
+  unresolved_intervals?: number;
+  review_interval?: { from_pose: Pose; to_pose: Pose; pair: [string, string]; travel_mm: number };
   op: string;
   summary: string;
   model: string;

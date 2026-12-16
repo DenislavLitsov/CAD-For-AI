@@ -67,6 +67,7 @@ import { Progress } from "./Progress";
 import { bytes, type Transfer } from "./api/transfer";
 import { Comparison } from "./Comparison";
 import { SurfaceChecks } from "./SurfaceChecks";
+import { MotionReport } from "./MotionReport";
 import { BoxLimits, initialBox } from "./SectionBox";
 import type { Mapped } from "./viewport/surfaceMap";
 import { LiveChanges, SideBySide, type Pair, type Revisions } from "./SideBySide";
@@ -2949,27 +2950,22 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
                         </button>
                       </>
                     )}
-                    {overlay.pair && (
-                      <p>Closest parts · {overlay.pair.map((part) => part.replace(/\/all$/, "")).join(" / ")}</p>
-                    )}
-                    {overlay.min_gap_mm != null && <p>Minimum gap · {fmt(overlay.min_gap_mm)} mm</p>}
-                    {overlay.max_overlap_mm3 != null && (
-                      <p>Maximum overlap · {fmt(overlay.max_overlap_mm3)} mm³</p>
-                    )}
-                    {overlay.poses != null && <p>{overlay.poses.toLocaleString()} poses checked</p>}
-                    {overlay.first_contact_deg != null && <p>First contact · {fmt(overlay.first_contact_deg)}°</p>}
-                    {overlay.pose && Object.keys(overlay.pose).length > 0 && (
-                      <button
-                        className="primary"
-                        onClick={() => {
-                          if (!clear()) return;
-                          setPose(overlay.pose);
+                    {overlay.model === modelRef && !overlay.dimension && (
+                      <MotionReport
+                        report={overlay}
+                        replay={(nextPose) => {
+                          if (!index || !clear()) return;
+                          const hash = index.hash;
+                          setPose(nextPose);
                           setPlay(undefined);
+                          setHidden(new Set());
+                          setExplode(0);
                           setTab("Details");
+                          requestAnimationFrame(() => {
+                            if (last.current?.index.hash === hash) stage.current?.view("fit");
+                          });
                         }}
-                      >
-                        Show this pose
-                      </button>
+                      />
                     )}
                     {overlay.checks.map((c, i) => (
                       <p key={i}>

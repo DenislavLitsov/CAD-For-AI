@@ -96,6 +96,75 @@ test("ambient occlusion shades stationary recesses and preserves the geometry an
   assert.deepEqual(external,[]);
 });
 
+test(
+  "motion review opens the measured contact and both endpoints of an unresolved interval",
+  { timeout: 125000 },
+  async (t) => {
+    const { page, run, text, button, errors, external } = await openViewer(t);
+    await text("Watching");
+    const parts = { rail: "fixture:cube", slide: "fixture:cube" };
+    const slide = [
+      [1, 0, 0, 0],
+      [0, 1, 0, 0],
+      [0, 0, 1, 10],
+      [0, 0, 0, 1],
+    ];
+    const joints = [
+      { name: "travel", kind: "prismatic", parent: "rail", child: "slide", axis: "+x", range_mm: [0, 4] },
+    ];
+    assert.ok(
+      run(
+        "asm.create",
+        "parts=" + JSON.stringify(parts),
+        "placements=" + JSON.stringify({ slide }),
+        "joints=" + JSON.stringify(joints),
+        "save_as=rig",
+      ).ok,
+    );
+    const position = page.getByRole("slider", { name: "travel", exact: true });
+    await position.waitFor();
+    await position.press("End");
+    assert.equal(await position.inputValue(), "4");
+    let sweep;
+    try {
+      sweep = run("asm.sweep", "asm=rig@v1", "joint=travel", "step_mm=1");
+    } catch (error) {
+      // An incomplete clearance check has a nonzero CLI exit but a valid report.
+      assert.equal(error.status, 1);
+      sweep = JSON.parse(error.stdout);
+    }
+    assert.ok(sweep.ok);
+    assert.equal(sweep.verdict, "incomplete");
+    assert.equal(sweep.data.unresolved_intervals, 32);
+    const checks = page.getByRole("navigation").getByRole("button", { name: "Checks", exact: true });
+    await checks.click();
+    const report = page.getByRole("button", { name: /^asm\.sweep/ });
+    await report.click();
+    await text("32 unresolved intervals");
+    await text("Largest joint step · 0.125 mm");
+    await text("Contact pair · rail / slide");
+    const first = button("Show first contact");
+    await first.click();
+    assert.equal(await position.inputValue(), "0");
+    await checks.click();
+    await button("Show interval end").click();
+    assert.equal(await position.inputValue(), "0.125");
+    await checks.click();
+    await button("Show interval start").scrollIntoViewIfNeeded();
+    if (process.env.CADFORAI_SCREENSHOTS)
+      await page.screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, "motion-review.png") });
+    await button("Show interval start").click();
+    assert.equal(await position.inputValue(), "0");
+    await page.setViewportSize({ width: 390, height: 720 });
+    if (!(await checks.isVisible())) await button("Inspector").click();
+    await checks.click();
+    await button("Show interval end").click();
+    assert.equal(await position.inputValue(), "0.125");
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+  },
+);
+
 test("draft inspection uses pinned CAD face ranges and the same values as measure.draft",{timeout:120000},async t=>{
   const {page,button,canvas,save,run,text,errors,external}=await openViewer(t);
   await text("Watching");
