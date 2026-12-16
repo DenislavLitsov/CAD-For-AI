@@ -164,11 +164,19 @@ def test_agent_guide_through_mcp(ws):
             guide = doc.contents[0].text
             found = await client.call_tool("cad_find", {"query": "center of mass", "limit": 3})
             assert "measure.mass" in found.content[0].text
-            params = json.loads(re.search(r"```json\n(.*?)\n```", guide, re.DOTALL)[1])
+            # Use the workflow's heading. Other sections contain argument
+            # examples for tools with different inputs, including cad_show.
+            section = guide.split("## Same task in three interfaces", 1)[1].split("\n## ", 1)[0]
+            params = json.loads(re.search(r"```json\n(.*?)\n```", section, re.DOTALL)[1])
+            assert params["op"] == "measure.mass"
             desc = await client.call_tool("cad_describe", {"op": params["op"], "schema": True})
             assert "density_g_cm3" in desc.content[0].text
             reply = await client.call_tool("cad_call", params)
             result = json.loads(reply.content[0].text)
             assert result["ok"] and result["data"] == {"mass_g": 1.24}
+            saved = await client.call_tool("cad_show", {"ref": result["id"], "path": "data.com_mm.2"})
+            page = json.loads(saved.content[0].text)
+            assert page["page"] == 0 and page["pages"] == 1
+            assert json.loads(page["text"]) == pytest.approx(5.0)
 
     anyio.run(workflow)

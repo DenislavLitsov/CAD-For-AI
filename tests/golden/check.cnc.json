@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "check.cnc",
- "version": "1.1.0",
+ "version": "1.2.0",
  "examples": [
   {
    "params": {
@@ -9,7 +9,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "check.cnc@1.1.0",
+    "op": "check.cnc@1.2.0",
     "summary": "FAIL inaccessible 0 mm2; inner r 0 mm (min 1.5); pocket 5 x width; wall 10 mm",
     "verdict": "fail",
     "data": {
@@ -54,7 +54,10 @@
      "max_depth_width_ratio": 5,
      "thin_wall_min_mm": 10,
      "deep_holes": 0,
-     "nonstandard_drills": 0
+     "nonstandard_drills": 0,
+     "short_drills": 0,
+     "unlisted_drills": 0,
+     "unknown_reach": 0
     },
     "checks": {
      "cols": [
@@ -102,6 +105,13 @@
       ],
       [
        "cnc.nonstandard_drills",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "cnc.short_drills",
        "pass",
        0,
        0,
@@ -210,7 +220,10 @@
      "inaccessible_area_mm2": 1e-06,
      "min_inner_radius_mm": 0.005,
      "max_depth_width_ratio": 1e-06
-    }
+    },
+    "more": [
+     "data.drill_reach"
+    ]
    }
   },
   {
@@ -219,7 +232,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "check.cnc@1.1.0",
+    "op": "check.cnc@1.2.0",
     "summary": "FAIL inaccessible 1122 mm2; inner r 3 mm (min 1.5); wall 5 mm",
     "verdict": "fail",
     "data": {
@@ -264,7 +277,10 @@
      "max_depth_width_ratio": null,
      "thin_wall_min_mm": 5,
      "deep_holes": 0,
-     "nonstandard_drills": 0
+     "nonstandard_drills": 0,
+     "short_drills": 0,
+     "unlisted_drills": 0,
+     "unknown_reach": 0
     },
     "checks": {
      "cols": [
@@ -305,6 +321,13 @@
       ],
       [
        "cnc.nonstandard_drills",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "cnc.short_drills",
        "pass",
        0,
        0,
@@ -407,7 +430,145 @@
      "inaccessible_area_mm2": 17,
      "min_inner_radius_mm": 0.015,
      "max_depth_width_ratio": 1e-06
-    }
+    },
+    "more": [
+     "data.drill_reach"
+    ]
+   }
+  },
+  {
+   "params": {
+    "model": "fixture:plate_holes",
+    "tools": [
+     "tool:endmill_3",
+     "tool:drill_5"
+    ],
+    "require_drill_reach": true
+   },
+   "envelope": {
+    "ok": true,
+    "op": "check.cnc@1.2.0",
+    "summary": "PASS inaccessible 0 mm2; no inner corner; wall 5 mm",
+    "verdict": "pass",
+    "data": {
+     "machine": "machine:cnc_3axis_generic",
+     "travel_mm": [
+      500,
+      400,
+      400
+     ],
+     "fits_travel": true,
+     "setup_travel": {
+      "cols": [
+       "setup",
+       "direction",
+       "size_mm",
+       "fits_at_zero",
+       "turn_deg",
+       "fits"
+      ],
+      "rows": [
+       [
+        1,
+        [
+         0,
+         0,
+         -1
+        ],
+        [
+         80,
+         20,
+         5
+        ],
+        true,
+        0,
+        true
+       ]
+      ]
+     },
+     "inaccessible_area_mm2": 0,
+     "min_inner_radius_mm": null,
+     "tool_r_mm": 1.5,
+     "max_depth_width_ratio": null,
+     "thin_wall_min_mm": 5,
+     "deep_holes": 0,
+     "nonstandard_drills": 0,
+     "short_drills": 0,
+     "unlisted_drills": 0,
+     "unknown_reach": 0
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "cnc.inaccessible_area_mm2",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "cnc.thin_wall_min_mm",
+       "pass",
+       5,
+       0.8,
+       4.2
+      ],
+      [
+       "cnc.deep_holes",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "cnc.nonstandard_drills",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "cnc.short_drills",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "cnc.unlisted_drills",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "cnc.fits_travel",
+       "pass",
+       true,
+       true,
+       null
+      ]
+     ]
+    },
+    "method": "voxel",
+    "accuracy": {
+     "abs_mm": 0.2,
+     "voxel_mm": 0.4,
+     "thin_wall_min_mm": 0.001,
+     "inaccessible_area_mm2": 1e-06,
+     "min_inner_radius_mm": 0.001,
+     "max_depth_width_ratio": 1e-06
+    },
+    "more": [
+     "data.drill_reach"
+    ]
    }
   }
  ]

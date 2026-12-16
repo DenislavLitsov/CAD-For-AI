@@ -99,7 +99,32 @@ def test_narrow_neck() -> None:
     target = flat({"type": "polyline", "pts": points, "closed": True})
     report = call("check.laser", target=target)
     assert report.data["min_web_mm"] == pytest.approx(0.4, abs=0.001)
+    assert report.data["remaining_web_mm"] == pytest.approx(0.2, abs=0.001)
     assert report.verdict == "fail"
+
+
+@pytest.mark.parametrize("gap", [0.1999, 0.2, 0.2001, 0.8])
+def test_web_left_after_two_adjacent_cuts(gap):
+    a = {"type": "polyline", "pts": [[0, 0], [4, 0], [4, 6], [0, 6]], "closed": True}
+    b = {"type": "polyline", "pts": [[4 + gap, 0], [8 + gap, 0], [8 + gap, 6], [4 + gap, 6]], "closed": True}
+    with profile("cut2d", "web_only", {"kerf_mm": 0.2}) as cut:
+        result = call("check.laser", target=flat(a, b), cut2d=cut)
+    assert result.data["min_web_mm"] == pytest.approx(gap, abs=1e-8)
+    assert result.data["remaining_web_mm"] == pytest.approx(gap - 0.2, abs=1e-8)
+    assert result.verdict == ("pass" if gap > 0.2 else "fail")
+    consumed = [f for f in result.findings if f.code == "LASER_WEB_CONSUMED"]
+    assert bool(consumed) == (gap <= 0.2)
+    if consumed:
+        assert consumed[0].at is not None
+        assert consumed[0].value == pytest.approx(gap - 0.2, abs=1e-8)
+
+
+@pytest.mark.parametrize("key", ["thickness_mm", "min_hole_d_mm", "min_feature_mm", "min_web_mm", "pierce_s"])
+def test_negative_laser_profile_limits_do_not_pass(key):
+    with profile("cut2d", "invalid", {"kerf_mm": 0.1, key: -1}) as cut, pytest.raises(CadError) as fault:
+        call("check.laser", target=SQUARE, cut2d=cut)
+    assert fault.value.code == "E_PROFILE_INVALID"
+    assert key in fault.value.msg
 
 
 def test_caliper_width() -> None:

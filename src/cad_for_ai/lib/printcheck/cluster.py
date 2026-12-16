@@ -263,7 +263,12 @@ def num(x: float | None, digits: int = 3) -> str:
 
 
 def summary_line(
-    checks: Sequence[Any], findings: Sequence[Any], accuracy: Mapping[str, float], parts: Sequence[str]
+    checks: Sequence[Any],
+    findings: Sequence[Any],
+    accuracy: Mapping[str, float],
+    parts: Sequence[str],
+    *,
+    incomplete: bool = False,
 ) -> str:
     """The op's summary (section 9 rule 1): the verdict the runtime will derive (4.6 statuses of the checks with
     this accuracy, the findings' severities), then the key numbers `parts`, at most 160 characters."""
@@ -276,7 +281,7 @@ def summary_line(
         copy = dataclasses.replace(c)
         copy.status, copy.margin = check_status(copy, accuracy)  # type: ignore[assignment]
         done.append(copy)
-    verdict = derive_verdict(done, findings)
+    verdict = derive_verdict(done, findings, "incomplete" if incomplete else None)
     text = "; ".join(p for p in parts if p)
     return f"{verdict.upper() if verdict else ''} {text}".strip()[:160]
 

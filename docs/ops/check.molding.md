@@ -2,7 +2,7 @@
 
 Can it be injection moulded? Draft, undercuts, walls, thick zones, sharp corners.
 
-**Beta** · version 1.1.0
+**Beta** · version 1.2.0
 
 Accepted model kinds include mesh, brep.
 Read the measurements and findings in the result.
@@ -237,7 +237,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "voxel",
   "ok": true,
-  "op": "check.molding@1.1.0",
+  "op": "check.molding@1.2.0",
   "summary": "FAIL draft 975.7 mm2 under 1 deg; undercut 62.73 mm2; wall 5-5.03 mm",
   "verdict": "fail"
 }

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `check.sla` and `check.sls` results changed. Opening totals remain available.
+  The venting check now evaluates each chamber and reports its location.
+- `check.cnc` results changed. Compare actual hole depths against listed flute
+  lengths and optionally require matching drills. Missing hole data is explicit.
+- `check.sheet`, `check.laser` and `check.molding` results changed. Inspect the
+  controlling sheet dimension and the web remaining after kerf. Invalid limits
+  and missing sample evidence no longer produce a misleading pass.
+
 - `calc.bolt`, `calc.snap_fit` and `calc.plate` results changed. Check a range of
   nut factors, require a releasable latch and inspect limits on thin-plate estimates.
 - `calc.gear_pair` and `std.gear` results changed. Read the signed assembly ratio,

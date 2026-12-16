@@ -161,6 +161,12 @@ It ignores open arcs and rounded slot ends. A stock mismatch produces a separate
 `SHEET_THICKNESS` finding. The `sheet` field identifies the chosen stock profile or
 is null when using geometric defaults.
 
+`tightest_rule` and `tightest_margin_mm` identify the smallest signed margin among
+the dimensional feature rows. They are null when there are no applicable features.
+Check thickness and reliefs separately. Compare the model's `model_k_factor` to
+`profile_k_factor` before unfolding. Selecting a profile leaves the model unchanged.
+A profile neutral-axis fraction outside 0 through 1 is invalid.
+
 **2D cut inspection (beta).** `check.cut2d` is an alias for `check.laser`. Pass a sketch, flat drawing
 or solid. The operation picks the first nonempty layer among CUT, SECTION and VISIBLE. A solid defaults
 to the mid-plane of its thinnest bounding dimension, preferring Z for ties. Specify e.g. `plane=plane:z=1`
@@ -171,6 +177,14 @@ need attention. Repeated segments include reversed copies. Curves are sampled fo
 gap estimates. `min_feature_mm` measures whole outline widths. `min_web_mm` includes contour spacing
 and sampled narrow necks detected by shrinking a concave outline. These tests can miss local details
 and partial overlaps. A metric of `null` means there was no matching measurement.
+
+`remaining_web_mm` subtracts one full kerf from the minimum centre-line separation.
+Each facing cut removes half of a symmetric kerf. For example, 0.75 mm between
+paths and a 0.2 mm kerf leave an estimated 0.55 mm. A zero or negative estimate
+raises `LASER_WEB_CONSUMED`. Without a measurable web, the estimate stays null.
+This assumes the supplied centre lines are the final tool paths. Check the actual
+compensation and material behaviour before relying on that estimate. Negative
+cutting limits, nonpositive stock thickness and nonpositive speed are rejected.
 
 The generic `cut2d:co2_60w_generic` profile assumes a 0.2 mm kerf. Alternative planning profiles use
 `cut2d:co2_60w_acrylic_3mm`, `cut2d:co2_60w_plywood_3mm`, `cut2d:co2_60w_mdf_3mm` or

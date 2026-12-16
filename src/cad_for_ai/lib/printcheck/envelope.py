@@ -1,4 +1,4 @@
-"""Report printer capacity in the same orientation as the manufacturing checks."""
+"""Printer capacity and per-cavity outlet checks shared by resin and powder processes."""
 
 from __future__ import annotations
 
@@ -12,6 +12,8 @@ from cad_for_ai.core.result import Check, Finding
 if TYPE_CHECKING:
     from cad_for_ai.core.profiles import Profile
     from cad_for_ai.kernel.mesh import MeshModel
+    from cad_for_ai.lib.printcheck.cluster import LabelNamer
+    from cad_for_ai.lib.printcheck.sls import Cavities
 
 BED_METRICS = {
     "printer": Metric("ref", "effective printer profile"),
@@ -21,6 +23,63 @@ BED_METRICS = {
     "fits_bed_rotated_deg": Metric("deg", "suggested Z rotation in one-degree steps, null if no fit found"),
     "bed_excess_mm": Metric("mm", "largest dimension overshoot in the current orientation"),
 }
+
+
+CAVITY_METRICS = {
+    "cavities": Metric("count", "sealed voids and narrow regions included in the opening check"),
+    "min_holes_per_cavity": Metric(
+        "count", "fewest usable openings in one such region, null without cavities", priority=0
+    ),
+    "hole_limit_mm": Metric("mm", "minimum usable opening diameter from the printer profile"),
+    "cavity_details": Metric(
+        "table", "centres, volumes, trapped state, exit width, usable count and opening widths", "table", 2
+    ),
+}
+
+
+def cavity_review(
+    cav: Cavities, namer: LabelNamer, process: str, limit: float
+) -> tuple[dict, list[Check], list[Finding]]:
+    """Total openings on the model cannot vent a separate closed or single-exit chamber."""
+    minimum = cav.minimum_holes
+    data = {
+        "cavities": len(cav.regions),
+        "min_holes_per_cavity": minimum,
+        "hole_limit_mm": limit,
+        "cavity_details": cav.details(),
+    }
+    if minimum is None:
+        return data, [], []
+    purpose = "drain" if process == "sla" else "escape"
+    check = Check(
+        f"{process}.{purpose}_holes",
+        minimum,
+        2,
+        ">=",
+        sev="warn",
+        why=f"Fewest usable {purpose} holes in any cavity. Check for two per region.",
+    )
+    issues = []
+    for i, region in enumerate(cav.regions, 1):
+        if region.trapped or region.usable >= 2:
+            continue  # Trapped regions already have a separate, failing finding.
+        center = region.center
+        at = (center.x, center.y, center.z)
+        count = "one" if region.usable else "no"
+        label = "opening" if region.usable else "openings"
+        issues.append(
+            Finding(
+                f"{process.upper()}_{purpose.upper()}_COUNT",
+                "warn",
+                at=at,
+                ref=namer.name(at),
+                size=2 - region.usable,
+                value=region.usable,
+                limit=2,
+                hint=f"Cavity {i} has {count} usable {purpose} {label}. Check for two at least {limit:g} mm wide.",
+            )
+        )
+    return data, [check], issues
 
 
 def positive_dimensions(profile: Profile, keys: tuple[str, ...]) -> None:

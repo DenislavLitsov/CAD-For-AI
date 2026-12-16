@@ -11,6 +11,9 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Size, weight or material use from a STEP/STL | `io.read` → `measure.summary` → `measure.mass` | scale, closed bodies, density and units |
 | Parametric part with holes | `sketch.*` → `part.extrude` → `part.hole` → `io.write` | named faces, volume and reopened file |
 | Check a print before slicing | `check.fdm` and `measure.thickness` | printer profile, offending regions and thresholds |
+| Check hollow resin or powder parts | [`check.sla` or `check.sls`](domains/manufacturing-checks.md#inspect-each-chamber) | trapped volume, smallest opening count per cavity, limits and affected chamber |
+| Review available milling tools | [`check.cnc`](domains/manufacturing-checks.md#can-the-listed-drills-reach-the-measured-holes) with `require_drill_reach=true` | setup travel, reach margins, missing matches and unknown lengths |
+| Review a folded sheet or a laser blank | [`check.sheet`, `check.laser`](domains/fits-and-cutting.md#inspect-a-bent-sheet-and-the-flat-pattern) | smallest margin, remaining web, material thickness and profile |
 | Explain a coloured region in Print maps | `measure.thickness` with `sample_file=true` or `check.fdm` with `overhang_file=true` | source revision, settings, CSV coordinates, affected area and method accuracy |
 | Place parts on a print bed | [`print.plate`](domains/slicing.md#prepare-a-print-bed) → `slice.run` → `gcode.fill` | pinned plate, dimensions, minimum projected gap, edge margin and any conflicts |
 | Export an STL or 3MF for printing | `io.write` → `io.read` | units, extents, closed bodies, reopened volume and path |
@@ -44,45 +47,6 @@ Use [the two recorded poses](domains/assemblies-and-calculators.md#recheck-an-un
 as a shorter path with the same assembly and limits. Read `first_contact_pose` for the
 first contact and `at_pose` for the closest sampled pose. A zero sampled overlap alone
 cannot establish clearance.
-
-### Read exact numbers without rerunning the model
-
-The normal response rounds measurements for display. Full detail includes additional
-fields, still formatted for display. Use `cad_show` for the stored digits when comparing
-near a tolerance or passing a coordinate to another operation. Extra digits do not change
-the measurement's uncertainty.
-
-1. Keep the successful result's complete `id`, including `r:`. Use the same workspace.
-2. Read a path such as `data.volume_mm3`, `data.at_pose` or `data.point_a_mm.2` with
-   `cad_show`. Indices start at zero, so the last example selects Z. For tables,
-   read `data.fixture_reactions.cols` first and locate the column you need. The same
-   paths work in `cadforai show` and Python `show`.
-3. Each result page contains `ref`, `path`, zero-based `page`, `pages` and `text`.
-   Request additional pages of the same path up to `pages - 1`. Concatenate the
-   `text` values in order, then parse the combined JSON once. A missing path is an error.
-
-For example, after a [support reaction check](domains/finite-elements.md#audit-individual-loads-and-supports),
-the current `fixture_reactions` table has the reaction force vector at column 5.
-Use the following MCP arguments to read the first support's Z component.
-
-```json
-{"ref":"r:ID","path":"data.fixture_reactions.rows.0.5.2"}
-```
-
-In Python, this function handles both single values and long tables.
-
-```python
-import json
-from cad_for_ai import show
-
-
-def saved_value(result_id, path):
-    first = show(result_id, path)
-    chunks = [first["text"]]
-    for page in range(1, first["pages"]):
-        chunks.append(show(result_id, path, page)["text"])
-    return json.loads("".join(chunks))
-```
 
 ### Example of a measured spacer
 
@@ -137,6 +101,45 @@ For an STL include `units=mm` only after confirming the scale. Use `model=part` 
 `model=part@v1` for a saved revision, and `part::hole.wall[0]` for a named entity if `model.faces`
 reports that name. A raw face index belongs to a single geometry version. A fixture is test input,
 never the user's file.
+
+### Read exact numbers without rerunning the model
+
+The normal response rounds measurements for display. Full detail includes additional
+fields, still formatted for display. Use `cad_show` for the stored digits when comparing
+near a tolerance or passing a coordinate to another operation. Extra digits do not change
+the measurement's uncertainty.
+
+1. Keep the successful result's complete `id`, including `r:`. Use the same workspace.
+2. Read a path such as `data.volume_mm3`, `data.at_pose` or `data.point_a_mm.2` with
+   `cad_show`. Indices start at zero, so the last example selects Z. For tables,
+   read `data.fixture_reactions.cols` first and locate the column you need. The same
+   paths work in `cadforai show` and Python `show`.
+3. Each result page contains `ref`, `path`, zero-based `page`, `pages` and `text`.
+   Request additional pages of the same path up to `pages - 1`. Concatenate the
+   `text` values in order, then parse the combined JSON once. A missing path is an error.
+
+For example, after a [support reaction check](domains/finite-elements.md#audit-individual-loads-and-supports),
+the current `fixture_reactions` table has the reaction force vector at column 5.
+Use the following MCP arguments to read the first support's Z component.
+
+```json
+{"ref":"r:ID","path":"data.fixture_reactions.rows.0.5.2"}
+```
+
+In Python, this function handles both single values and long tables.
+
+```python
+import json
+from cad_for_ai import show
+
+
+def saved_value(result_id, path):
+    first = show(result_id, path)
+    chunks = [first["text"]]
+    for page in range(1, first["pages"]):
+        chunks.append(show(result_id, path, page)["text"])
+    return json.loads("".join(chunks))
+```
 
 ## Let an agent discover and verify a workflow
 

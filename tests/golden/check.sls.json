@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "check.sls",
- "version": "1.1.0",
+ "version": "1.2.0",
  "examples": [
   {
    "params": {
@@ -9,7 +9,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "check.sls@1.1.0",
+    "op": "check.sls@1.2.0",
     "summary": "FAIL trapped 0 mm3; wall 10 mm; clearance 0.3 mm; thickest 10 mm",
     "verdict": "fail",
     "data": {
@@ -27,6 +27,9 @@
      "fits_bed": true,
      "fits_bed_rotated_deg": 0,
      "bed_excess_mm": 0,
+     "cavities": 0,
+     "min_holes_per_cavity": null,
+     "hole_limit_mm": 5,
      "trapped_powder_volume_mm3": 0,
      "escape_holes": 0,
      "min_wall_mm": 10,
@@ -114,6 +117,9 @@
       "code": "W_CHECK_DEFAULT_PRINTER",
       "msg": "the default printer printer:fdm_generic_0.4 is a fdm printer; check.sls used printer:sls_generic_pa12"
      }
+    ],
+    "more": [
+     "data.cavity_details"
     ]
    }
   }

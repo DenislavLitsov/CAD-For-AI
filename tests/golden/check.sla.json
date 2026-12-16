@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "check.sla",
- "version": "1.1.0",
+ "version": "1.2.0",
  "examples": [
   {
    "params": {
@@ -9,8 +9,8 @@
    },
    "envelope": {
     "ok": true,
-    "op": "check.sla@1.1.0",
-    "summary": "FAIL islands 0; trapped 2136 mm3; drain holes 0; wall 2 mm; peel 113.3 mm2",
+    "op": "check.sla@1.2.0",
+    "summary": "FAIL islands 0; trapped 2136 mm3; drain holes 0, min 0 per cavity; wall 2 mm; peel 113.3 mm2",
     "verdict": "fail",
     "data": {
      "printer": "printer:sla_generic_msla",
@@ -27,6 +27,9 @@
      "fits_bed": true,
      "fits_bed_rotated_deg": 0,
      "bed_excess_mm": 0,
+     "cavities": 1,
+     "min_holes_per_cavity": 0,
+     "hole_limit_mm": 3.5,
      "islands": 0,
      "cups": 0,
      "trapped_volume_mm3": 2140,
@@ -130,6 +133,9 @@
       "code": "W_CHECK_DEFAULT_PRINTER",
       "msg": "the default printer printer:fdm_generic_0.4 is a fdm printer; check.sla used printer:sla_generic_msla"
      }
+    ],
+    "more": [
+     "data.cavity_details"
     ]
    }
   }

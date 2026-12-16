@@ -47,7 +47,7 @@ _RETURNS = {
 
 @op(
     "check.molding",
-    version="1.1.0",
+    version="1.2.0",
     returns=_RETURNS,
     accepts=("mesh", "brep"),
     cost="slow",
@@ -136,6 +136,11 @@ def molding(
         or thick_ratio <= 0
         or corner_ratio < 0
         or (specified is not None and specified <= 0)
+        or (
+            wall_basis == "profile"
+            and specified is not None
+            and (specified < min_wall or (max_wall is not None and specified > max_wall))
+        )
     ):
         raise CadError(
             "E_PROFILE_INVALID",
@@ -206,12 +211,24 @@ def molding(
     parts = [
         f"draft {num(below, 4)} mm2 under {m:g} deg",
         f"undercut {num(cut.area_mm2, 4)} mm2",
-        None if wall.min_mm is None else f"wall {num(wall.min_mm)}-{num(wall.max_mm)} mm",
+        None if wall.min_mm is None or wall.max_mm is None else f"wall {num(wall.min_mm)}-{num(wall.max_mm)} mm",
         f"sharp corners {len(corners)}" if corners else None,
         f"thick zones {len(thick)}" if thick else None,
     ]
-    summary = summary_line(checks, findings, accuracy, [x for x in parts if x])
-    return Result(data=data, checks=checks, findings=findings, method="voxel", accuracy=accuracy, summary=summary)
+    incomplete = wall.min_mm is None or wall.max_mm is None or (wall_basis == "measured" and median is None)
+    if incomplete:
+        ctx.warn("W_LOW_RESOLUTION", "Molding wall measurements are incomplete. Check the mesh and thin regions.")
+        parts.insert(0, "wall data incomplete")
+    summary = summary_line(checks, findings, accuracy, [x for x in parts if x], incomplete=incomplete)
+    return Result(
+        data=data,
+        checks=checks,
+        findings=findings,
+        method="voxel",
+        accuracy=accuracy,
+        summary=summary,
+        verdict="incomplete" if incomplete else None,
+    )
 
 
 def _checks(data: dict[str, Any], min_wall: float, max_wall: Any, max_ratio: Any) -> list[Check]:

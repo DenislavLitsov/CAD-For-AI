@@ -131,7 +131,9 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | --- | --- | --- |
 | `CNC_DEEP_HOLE` | ratio | a hole deeper than 10 x its diameter (size: depth / d) |
 | `CNC_DEEP_POCKET` | ratio | a pocket deeper than max_depth_width_ratio x its width |
+| `CNC_DRILL_REACH` | mm | hole depth beyond every matching drill's flute length |
 | `CNC_DRILL_SIZE` | mm | a hole of no standard or listed drill size (size: its diameter) |
+| `CNC_DRILL_UNLISTED` | count | required drill size is missing from the selected tools |
 | `CNC_INACCESSIBLE` | mm2 | surface no setup's tool reaches (undercut, or hidden under one) |
 | `CNC_INNER_RADIUS` | mm2 | material a tool of the corner limit leaves in a corner (per section) |
 | `CNC_THIN_WALL` | mm | a wall thinner than the machine's min_wall_mm (size: the shortfall) |
@@ -169,6 +171,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `LASER_SMALL_HOLE` | mm | Enlarge the opening or finish it separately. |
 | `LASER_THICKNESS` | mm | stock exceeds the selected process thickness limit |
 | `LASER_THIN_WEB` | mm | Increase spacing between contours. |
+| `LASER_WEB_CONSUMED` | count | the kerf consumes the entire web between paths |
 | `MOLD_DRAFT` | mm2 | area of a face drafted less than the limit against the pull |
 | `MOLD_SHARP_CORNER` | mm | an internal corner of radius under min_corner_r_ratio x wall |
 | `MOLD_THICK_ZONE` | mm | a section over max_thick_ratio x the nominal wall (sink marks) |
@@ -188,12 +191,14 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `SKETCH_SELF_INTERSECTION` | count | two outline entities cross or touch away from a shared end |
 | `SLA_BED_FIT` | mm | the model does not fit the build volume (size: the overshoot) |
 | `SLA_CUP` | mm3 | a cavity open downward that traps resin and sucks on every peel |
+| `SLA_DRAIN_COUNT` | count | missing usable openings in a drainable resin cavity |
 | `SLA_DRAIN_SMALL` | count | a drain hole smaller than min_drain_hole_mm (value: its width) |
 | `SLA_ISLAND` | mm2 | a layer piece that starts in mid-air (a local minimum): needs a support |
 | `SLA_THIN_WALL` | mm | a wall thinner than the printer's min_wall_mm |
 | `SLA_TRAPPED` | mm3 | resin in a void without a drain hole of min_drain_hole_mm |
 | `SLS_BED_FIT` | mm | the model does not fit the build volume (size: the overshoot) |
 | `SLS_CLEARANCE` | mm | bodies closer than the printer's min_clearance_mm (they sinter) |
+| `SLS_ESCAPE_COUNT` | count | missing usable openings in a powder cavity with an exit |
 | `SLS_ESCAPE_SMALL` | count | an escape hole under min_escape_hole_mm (value: its width) |
 | `SLS_THIN_WALL` | mm | a wall thinner than the printer's min_wall_mm |
 | `SLS_TRAPPED` | mm3 | powder in a void without an escape hole of min_escape_hole_mm |

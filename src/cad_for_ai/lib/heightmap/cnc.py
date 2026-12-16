@@ -55,6 +55,7 @@ __all__ = [
     "analyse_cnc",
     "corner_radius",
     "corners",
+    "drill_reach",
     "hole_report",
     "inner_radius",
     "is_standard_drill",
@@ -185,6 +186,21 @@ def tools_from_profiles(profiles: Sequence[tuple[str, Mapping[str, Any]]]) -> li
     out = []
     for ref, data in profiles:
         flute = data.get("flute_length_mm")
+        for key in ("d_mm", "flute_length_mm", "length_mm"):
+            size = data.get(key)
+            if size is None and key != "d_mm":
+                continue
+            if type(size) not in (int, float) or not math.isfinite(size) or size <= 0:
+                raise CadError(
+                    "E_PROFILE_INVALID", f"{ref} has invalid {key}.", "Use a positive length in mm.", param="tools"
+                )
+        if flute is not None and data.get("length_mm") is not None and flute > data["length_mm"]:
+            raise CadError(
+                "E_PROFILE_INVALID",
+                f"{ref} has flutes longer than the tool.",
+                "Check flute_length_mm and length_mm.",
+                param="tools",
+            )
         out.append(
             Tool(
                 ref=str(ref),
@@ -417,6 +433,41 @@ def pockets(stacks: Sequence[SetupStack]) -> list[Pocket]:
 # --- holes -------------------------------------------------------------------------------------------------------------
 
 
+def drill_reach(table: Mapping[str, Any], drills: Sequence[Tool]) -> dict[str, Any]:
+    """Compare recognised depths to the longest matching listed flute.
+
+    A known sufficient tool settles reach even when a second match omits its
+    length. A short known tool cannot rule out an unspecified alternative.
+    """
+    rows = []
+    for row in table["rows"]:
+        record = dict(zip(table["cols"], row))
+        d, depth = record.get("d_mm"), record.get("depth_mm")
+        matches = [t for t in drills if d is not None and abs(t.d_mm - d) <= DRILL_MATCH_MM + 1e-9]
+        best = max(matches, key=lambda t: t.flute_length_mm or 0, default=None)
+        length = best.flute_length_mm if best else None
+        margin = length - depth if length is not None and depth is not None else None
+        if margin is not None and abs(margin) < 1e-9:
+            margin = 0.0
+        if d is None:
+            status = "unknown_diameter"
+        elif not matches:
+            status = "unlisted"
+        elif depth is None:
+            status = "unknown_depth"
+        elif margin is not None and margin >= -1e-9:
+            status = "fits"
+        elif any(t.flute_length_mm is None for t in matches):
+            status = "unknown_length"
+        else:
+            status = "short"
+        rows.append([record.get("ref"), d, depth, best.ref if best else None, length, margin, status])
+    return {
+        "cols": ["ref", "d_mm", "depth_mm", "tool", "flute_length_mm", "margin_mm", "status"],
+        "rows": rows,
+    }
+
+
 def hole_report(table: Mapping[str, Any] | None, drills: Sequence[Tool]) -> dict[str, Any]:
     """Deep holes and holes of no standard or listed drill size from a measure.features holes table."""
     out: dict[str, Any] = {"holes": 0, "deep": [], "nonstandard": []}
@@ -440,7 +491,7 @@ def hole_report(table: Mapping[str, Any] | None, drills: Sequence[Tool]) -> dict
         item = {"ref": ref, "d_mm": d, "depth_mm": None if depth is None else float(depth)}
         if depth is not None and float(depth) > DEEP_HOLE_RATIO * d:
             out["deep"].append(item)
-        listed = any(abs(d - s) <= DRILL_MATCH_MM for s in sizes)
+        listed = any(abs(d - s) <= DRILL_MATCH_MM + 1e-9 for s in sizes)
         if not listed and not is_standard_drill(d) and d <= 20.0 + 1e-9:
             out["nonstandard"].append(item)
     return out

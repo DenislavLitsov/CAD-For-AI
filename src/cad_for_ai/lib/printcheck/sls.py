@@ -82,6 +82,20 @@ MAX_SPHERES = 20_000  # inscribed-sphere centres measured on the mesh
 
 
 @dataclass
+class Cavity:
+    """One sealed void or narrow watershed region and its direct openings to the exterior."""
+
+    center: Spot
+    openings: list[Spot]
+    exit_mm: float | None
+    trapped: bool
+
+    @property
+    def usable(self) -> int:
+        return sum(bool(hole.value) for hole in self.openings)
+
+
+@dataclass
 class Cavities:
     """Trapped air and the holes of the cavities on one voxel grid."""
 
@@ -90,9 +104,26 @@ class Cavities:
     trapped_bound_mm3: float = 0.0
     trapped: list[Spot] = field(default_factory=list)  # one per trapped cavity: size = volume (mm3), value = bound
     holes: list[Spot] = field(default_factory=list)  # one per hole: value 1 when big enough, 0 when too small
+    regions: list[Cavity] = field(default_factory=list)
     cavity_volume_mm3: float = 0.0  # cavities that count for the hole checks (sealed or narrow ways out)
     outside: Any = None  # bool grid: air connected to the border
     air: Any = None
+
+    @property
+    def minimum_holes(self) -> int | None:
+        return min((region.usable for region in self.regions), default=None)
+
+    def details(self) -> dict:
+        """One row per region, retaining small openings and distinguishing no path from zero width."""
+        rows = []
+        for i, region in enumerate(self.regions, 1):
+            s = region.center
+            widths = [h.data["d_mm"] for h in region.openings]
+            rows.append([i, [s.x, s.y, s.z], s.size, region.trapped, region.exit_mm, region.usable, widths])
+        return {
+            "cols": ["cavity", "center_mm", "volume_mm3", "trapped", "widest_exit_mm", "usable_holes", "openings_mm"],
+            "rows": rows,
+        }
 
 
 @dataclass
@@ -219,7 +250,9 @@ def cavities(grid: VoxelGrid, min_hole_mm: float) -> Cavities:
             continue
         bound = _surface_faces(comp) * vol / 2.0
         offset = tuple(s.start for s in sl)
-        out.trapped.append(_region_spot(grid, comp, offset, count * vol, value=bound, data={"sealed": True}))  # type: ignore[arg-type]
+        spot = _region_spot(grid, comp, offset, count * vol, value=bound, data={"sealed": True})  # type: ignore[arg-type]
+        out.trapped.append(spot)
+        out.regions.append(Cavity(spot, [], None, True))
         out.trapped_volume_mm3 += count * vol
         out.trapped_bound_mm3 += bound
         out.cavity_volume_mm3 += count * vol
@@ -265,12 +298,15 @@ def cavities(grid: VoxelGrid, min_hole_mm: float) -> Cavities:
         if way_out >= HOLE_SPAN * hole_min:
             continue  # an open pocket, not a cavity
         out.cavity_volume_mm3 += count * vol
-        out.holes += [spot for _, spot in holes_of.get(k, [])]
-        if way_out >= hole_min:
-            continue
-        bound = _surface_faces(region) * vol / 2.0
+        openings = [spot for _, spot in holes_of.get(k, [])]
+        out.holes.extend(openings)
+        trapped = way_out < hole_min
+        bound = _surface_faces(region) * vol / 2.0 if trapped else 0.0
         offset = tuple(s.start for s in sl)
         spot = _region_spot(grid, region, offset, count * vol, value=bound, data={"way_out_mm": way_out})  # type: ignore[arg-type]
+        out.regions.append(Cavity(spot, openings, way_out, trapped))
+        if not trapped:
+            continue
         out.trapped.append(spot)
         out.trapped_volume_mm3 += count * vol
         out.trapped_bound_mm3 += bound

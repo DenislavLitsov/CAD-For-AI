@@ -11,10 +11,17 @@ from cad_for_ai.core.types import MeshIn, ProfileRef
 from cad_for_ai.kernel.bed import BED_FIT_DOC
 from cad_for_ai.lib.printcheck import sls as lib
 from cad_for_ai.lib.printcheck.cluster import LabelNamer, Spot, cluster_spots, findings_from, num, summary_line
-from cad_for_ai.lib.printcheck.envelope import BED_METRICS, build_volume, positive_dimensions
+from cad_for_ai.lib.printcheck.envelope import (
+    BED_METRICS,
+    CAVITY_METRICS,
+    build_volume,
+    cavity_review,
+    positive_dimensions,
+)
 
 register_finding("SLS_TRAPPED", unit="mm3", doc="powder in a void without an escape hole of min_escape_hole_mm")
 register_finding("SLS_ESCAPE_SMALL", unit="count", doc="an escape hole under min_escape_hole_mm (value: its width)")
+register_finding("SLS_ESCAPE_COUNT", unit="count", doc="missing usable openings in a powder cavity with an exit")
 register_finding("SLS_THIN_WALL", unit="mm", doc="a wall thinner than the printer's min_wall_mm")
 register_finding("SLS_CLEARANCE", unit="mm", doc="bodies closer than the printer's min_clearance_mm (they sinter)")
 register_finding("SLS_BED_FIT", unit="mm", doc=BED_FIT_DOC)
@@ -22,9 +29,10 @@ register_finding("SLS_BED_FIT", unit="mm", doc=BED_FIT_DOC)
 
 @op(
     "check.sls",
-    version="1.1.0",
+    version="1.2.0",
     returns={
         **BED_METRICS,
+        **CAVITY_METRICS,
         "trapped_powder_volume_mm3": Metric("mm3", "powder in voids without a large enough escape hole", priority=0),
         "escape_holes": Metric("count", "holes of at least min_escape_hole_mm into cavities (sealed or narrow)"),
         "min_wall_mm": Metric("mm", "thinnest wall (exact rays across the walls)", priority=0),
@@ -35,12 +43,13 @@ register_finding("SLS_BED_FIT", unit="mm", doc=BED_FIT_DOC)
     cost="slow",
     stability="beta",
     errors=("W_CHECK_DEFAULT_PRINTER", "E_PROFILE_INVALID"),
-    findings=("SLS_BED_FIT", "SLS_TRAPPED", "SLS_ESCAPE_SMALL", "SLS_THIN_WALL", "SLS_CLEARANCE"),
+    findings=("SLS_BED_FIT", "SLS_TRAPPED", "SLS_ESCAPE_SMALL", "SLS_ESCAPE_COUNT", "SLS_THIN_WALL", "SLS_CLEARANCE"),
     keywords=("powder", "selective laser sintering", "pa12", "nylon", "escape hole", "clearance", "hollow"),
     validated_by=(
         "tests/ops/check/test_process_envelopes.py::test_print_size_and_rotation",
         "tests/ops/check/test_sls.py::test_hollow_sphere_traps_powder",
         "tests/ops/check/test_sls.py::test_escape_holes_release_it",
+        "tests/ops/check/test_cavity_outlets.py::test_holes_are_checked_on_each_chamber",
         "tests/ops/check/test_sls.py::test_parts_too_close_fail_the_clearance",
         "tests/ops/check/test_sls.py::test_walls_and_thick_sections",
     ),
@@ -54,9 +63,9 @@ def sls(ctx: Ctx, model: MeshIn, printer: ProfileRef = "printer:sls_generic_pa12
         printer: powder-bed profile with bed_mm, min_wall_mm, min_escape_hole_mm and min_clearance_mm.
 
     Notes:
-        Trapped powder: voids whose every way out is narrower than min_escape_hole_mm (voxels, +- voxel);
-        walls exact (rays), thick sections from inscribed spheres; clearance exact (min_gap). Beta: warping and
-        depowdering effort are not estimated.
+        A region without a wide enough path traps powder. Check cavity_details per region.
+        Hole width uncertainty is about one voxel. Walls use rays and inscribed spheres.
+        Warping and cleaning effort are not estimated.
     """
     source = ctx.load(model)
     mesh = ctx.load(source, "mesh")
@@ -85,8 +94,10 @@ def sls(ctx: Ctx, model: MeshIn, printer: ProfileRef = "printer:sls_generic_pa12
     clear, clear_spots = lib.body_clearance(mesh, search_mm=max(min_clear, 1e-6), check_cancel=ctx.check_cancel)
     namer = LabelNamer(mesh)
     good = [h for h in cav.holes if h.value]
+    regions, opening_checks, issues = cavity_review(cav, namer, "sls", min_hole)
     data = {
         **capacity,
+        **regions,
         "trapped_powder_volume_mm3": cav.trapped_volume_mm3,
         "escape_holes": len(good),
         "min_wall_mm": wall.min_mm,
@@ -98,9 +109,9 @@ def sls(ctx: Ctx, model: MeshIn, printer: ProfileRef = "printer:sls_generic_pa12
         checks.append(Check("sls.min_clearance_mm", clear, min_clear, ">=", unit="mm", tol=1e-6))
     if wall.min_mm is not None:
         checks.append(Check("sls.min_wall_mm", wall.min_mm, min_wall, ">=", unit="mm"))
-    if cav.cavity_volume_mm3 > 0:
-        checks.append(Check("sls.escape_holes", len(good), 2, ">=", sev="warn", why="two holes let powder out"))
+    checks.extend(opening_checks)
     findings = _findings(cav, wall, clear_spots, min_wall, min_clear, min_hole, namer)
+    findings.extend(issues)
     r = lib.round_up
     accuracy = {
         "fits_bed_rotated_deg": 1.0,
@@ -116,13 +127,25 @@ def sls(ctx: Ctx, model: MeshIn, printer: ProfileRef = "printer:sls_generic_pa12
     parts = [
         f"over bed by {num(capacity['bed_excess_mm'])} mm" if bed_issue else None,
         f"trapped {num(cav.trapped_volume_mm3, 4)} mm3",
-        f"escape holes {len(good)}" if cav.cavity_volume_mm3 > 0 else None,
+        f"escape holes {len(good)}, min {cav.minimum_holes} per cavity" if cav.regions else None,
         None if wall.min_mm is None else f"wall {num(wall.min_mm)} mm",
         None if clear is None else f"clearance {num(clear)} mm",
         None if wall.max_mm is None else f"thickest {num(wall.max_mm)} mm",
     ]
-    summary = summary_line(checks, findings, accuracy, [x for x in parts if x])
-    return Result(data=data, checks=checks, findings=findings, method="voxel", accuracy=accuracy, summary=summary)
+    incomplete = wall.min_mm is None
+    if incomplete:
+        ctx.warn("W_LOW_RESOLUTION", "No usable wall samples. Review the mesh and thin regions.")
+        parts.insert(0, "wall data incomplete")
+    summary = summary_line(checks, findings, accuracy, [x for x in parts if x], incomplete=incomplete)
+    return Result(
+        data=data,
+        checks=checks,
+        findings=findings,
+        method="voxel",
+        accuracy=accuracy,
+        summary=summary,
+        verdict="incomplete" if incomplete else None,
+    )
 
 
 def _findings(

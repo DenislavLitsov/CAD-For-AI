@@ -597,7 +597,7 @@
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.sla.md",
       "requires": [],
-      "signature": "check.sla(model, printer=printer:sla_generic_msla) -> verdict fits_bed islands cups trapped_volume_mm3 [beta]",
+      "signature": "check.sla(model, printer=printer:sla_generic_msla) -> verdict fits_bed min_holes_per_cavity islands cups trapped_volume_mm3 [beta]",
       "stability": "beta",
       "summary": "Resin print check: islands, suction cups, trapped resin, drain holes, walls, peel area."
     },
@@ -621,7 +621,7 @@
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.sls.md",
       "requires": [],
-      "signature": "check.sls(model, printer=printer:sls_generic_pa12) -> verdict fits_bed trapped_powder_volume_mm3 min_wall_mm min_clearance_mm [beta]",
+      "signature": "check.sls(model, ...) -> verdict fits_bed min_holes_per_cavity trapped_powder_volume_mm3 min_wall_mm min_clearance_mm [beta]",
       "stability": "beta",
       "summary": "Powder-bed print check: trapped powder, escape holes, walls, clearance, thick sections."
     },

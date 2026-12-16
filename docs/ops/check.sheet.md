@@ -2,7 +2,7 @@
 
 Check sheet bends, straight legs, hole spacing and unrelieved fold ends.
 
-**Beta** · version 1.1.0
+**Beta** · version 1.2.0
 
 Requires `brep`.
 
@@ -29,7 +29,16 @@ Read the measurements and findings in the result.
 | `min_hole_d_mm` | mm | scalar | smallest circular hole |
 | `missing_reliefs` | count | scalar | fold ends in material without relief |
 | `sheet` | ref | scalar | shop profile used, null for geometric defaults |
+| `model_k_factor` | factor | scalar | neutral axis fraction used by the model |
+| `profile_k_factor` | factor | scalar | selected shop neutral axis fraction, null when absent |
+| `tightest_rule` | str | scalar | dimensional rule with the least remaining margin, null without features |
+| `tightest_margin_mm` | mm | scalar | lowest actual minus limit across the dimensional feature rows |
 | `measurements` | table | table | per-feature measurements, limits, signed margins and locations |
+
+## Interpretation
+
+Tightest margin covers measured feature minimums. Check thickness and reliefs separately.
+Compare profile_k_factor against model_k_factor before using a flat pattern.
 
 [Diagnostics](../errors.md) include `E_KERNEL_MISMATCH`, `E_PROFILE_INVALID`, `E_GEOM_OP_FAILED`, `SHEET_BEND_RADIUS`, `SHEET_SHORT_FLANGE`, `SHEET_HOLE_BEND`, `SHEET_HOLE_EDGE`, `SHEET_SMALL_HOLE`, `SHEET_RELIEF`, `SHEET_THICKNESS`.
 
@@ -93,15 +102,19 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "min_hole_to_bend_mm": null,
     "min_hole_to_edge_mm": null,
     "missing_reliefs": 0,
+    "model_k_factor": 0.5,
+    "profile_k_factor": null,
     "sheet": null,
-    "thickness_mm": 2
+    "thickness_mm": 2,
+    "tightest_margin_mm": 0,
+    "tightest_rule": "min_bend_radius_mm"
   },
   "method": "exact_brep",
   "more": [
     "data.measurements"
   ],
   "ok": true,
-  "op": "check.sheet@1.1.0",
+  "op": "check.sheet@1.2.0",
   "summary": "2 mm sheet, bends 1, missing reliefs 0, failed limits 0",
   "verdict": "pass"
 }
@@ -118,5 +131,6 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/check/test_sheet.py::test_hole_to_bend`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sheet.py)
 - [`tests/ops/check/test_sheet.py::test_all_violating_openings_are_located`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sheet.py)
 - [`tests/ops/check/test_sheet.py::test_split_circle_and_slot_are_distinguished`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sheet.py)
+- [`tests/ops/check/test_sheet.py::test_invalid_neutral_axis_is_not_accepted`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sheet.py)
 
 [Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.sheet --format json`

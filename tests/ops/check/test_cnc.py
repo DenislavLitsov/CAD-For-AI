@@ -182,13 +182,16 @@ def test_holes_through_measure_features() -> None:
 
 def test_features_missing_warns() -> None:
     """When measure.features cannot run (E_NOT_IMPLEMENTED), the hole metrics are null and W_CHECK_NO_FEATURES is
-    warned; the rest of the check still runs."""
+    warned. The rest of the check still runs. Missing data cannot give an overall pass."""
 
     def missing(**params: Any) -> Any:
         raise CadError("E_NOT_IMPLEMENTED", "measure.features is planned", "install a provider")
 
     with stub_op("measure.features", fn=missing):
         env = envelope("check.cnc", model="fixture:pocket_block:depth_mm=30")
+        plain = call("check.cnc", model="fixture:cube")
+        assert plain.verdict == "incomplete" and plain.summary.startswith("INCOMPLETE")
+        assert plain.data["drill_reach"] is None and plain.data["short_drills"] is None
     assert env["data"]["deep_holes"] is None and env["data"]["nonstandard_drills"] is None
     assert any(w["code"] == "W_CHECK_NO_FEATURES" for w in env.get("warn", []))
 

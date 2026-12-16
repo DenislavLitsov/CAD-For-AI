@@ -27,7 +27,7 @@ register_finding("SHEET_THICKNESS", unit="mm", doc="difference between actual sh
 
 @op(
     "check.sheet",
-    version="1.1.0",
+    version="1.2.0",
     returns={
         "thickness_mm": Metric("mm", "sheet thickness", priority=0),
         "bends": Metric("count", "cylindrical bend faces", priority=0),
@@ -38,6 +38,10 @@ register_finding("SHEET_THICKNESS", unit="mm", doc="difference between actual sh
         "min_hole_d_mm": Metric("mm", "smallest circular hole"),
         "missing_reliefs": Metric("count", "fold ends in material without relief"),
         "sheet": Metric("ref", "shop profile used, null for geometric defaults"),
+        "model_k_factor": Metric("factor", "neutral axis fraction used by the model"),
+        "profile_k_factor": Metric("factor", "selected shop neutral axis fraction, null when absent"),
+        "tightest_rule": Metric("str", "dimensional rule with the least remaining margin, null without features"),
+        "tightest_margin_mm": Metric("mm", "lowest actual minus limit across the dimensional feature rows"),
         "measurements": Metric("table", "per-feature measurements, limits, signed margins and locations", "table", 2),
     },
     accepts=("brep",),
@@ -51,6 +55,7 @@ register_finding("SHEET_THICKNESS", unit="mm", doc="difference between actual sh
         "tests/ops/check/test_sheet.py::test_hole_to_bend",
         "tests/ops/check/test_sheet.py::test_all_violating_openings_are_located",
         "tests/ops/check/test_sheet.py::test_split_circle_and_slot_are_distinguished",
+        "tests/ops/check/test_sheet.py::test_invalid_neutral_axis_is_not_accepted",
     ),
     examples=[Example({"model": "fixture:part_sheet_l"}, expect={"bends": (1, 0), "min_bend_radius_mm": (2, 1e-6)})],
 )
@@ -60,6 +65,10 @@ def sheet(ctx: Ctx, model: BrepIn, sheet: ProfileRef | None = None) -> Result:
     Args:
         model: reference sheet from sheet.base, sheet.flange or sheet.from_solid.
         sheet: sheet profile with shop limits. Defaults use model thickness and measured radii.
+
+    Notes:
+        Tightest margin covers measured feature minimums. Check thickness and reliefs separately.
+        Compare profile_k_factor against model_k_factor before using a flat pattern.
     """
     part = ctx.load(model, "brep")
     if part.sheet is None:
@@ -78,6 +87,7 @@ def sheet(ctx: Ctx, model: BrepIn, sheet: ProfileRef | None = None) -> Result:
         if (
             profile.kind != "sheet"
             or profile["thickness_mm"] <= 0
+            or not 0 <= profile.get("k_factor", 0.5) <= 1
             or any(
                 float(profile.get(k, 0)) < 0 for k in (*_RULES, "bend_radius_mm", "relief_width_mm", "relief_depth_mm")
             )
@@ -85,7 +95,7 @@ def sheet(ctx: Ctx, model: BrepIn, sheet: ProfileRef | None = None) -> Result:
             raise CadError(
                 "E_PROFILE_INVALID",
                 "invalid sheet limits",
-                "use positive thickness and nonnegative rule dimensions",
+                "Use positive thickness, nonnegative rule dimensions and a k_factor between zero and one.",
                 param="sheet",
             )
         limits = dict(profile.data)
@@ -102,6 +112,7 @@ def sheet(ctx: Ctx, model: BrepIn, sheet: ProfileRef | None = None) -> Result:
             param="model",
         ) from exc
     data = {"thickness_mm": t, "bends": bends, "missing_reliefs": len(missing), "sheet": sheet}
+    data.update(model_k_factor=part.sheet.k_factor, profile_k_factor=limits.get("k_factor"))
     rows = []
     data["measurements"] = {"cols": ["metric", "value_mm", "limit_mm", "margin_mm", "ref", "at_mm"], "rows": rows}
     checks = [Check("sheet.missing_reliefs", len(missing), 0, "<=")]
@@ -162,6 +173,8 @@ def sheet(ctx: Ctx, model: BrepIn, sheet: ProfileRef | None = None) -> Result:
                     hint=hint,
                 )
             )
+    tightest = min(rows, key=lambda row: row[3], default=None)
+    data.update(tightest_rule=tightest[0] if tightest else None, tightest_margin_mm=tightest[3] if tightest else None)
     failed = sum(c.value < c.limit if c.cmp == ">=" else c.value != c.limit for c in checks)
     return Result(
         data=data,

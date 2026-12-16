@@ -25,6 +25,8 @@ register_finding("CNC_THIN_WALL", unit="mm", doc="a wall thinner than the machin
 register_finding("CNC_DEEP_HOLE", unit="ratio", doc="a hole deeper than 10 x its diameter (size: depth / d)")
 register_finding("CNC_DRILL_SIZE", unit="mm", doc="a hole of no standard or listed drill size (size: its diameter)")
 register_finding("CNC_TRAVEL", unit="mm", doc="a requested setup exceeds the machine travel in its reference frame")
+register_finding("CNC_DRILL_REACH", unit="mm", doc="hole depth beyond every matching drill's flute length")
+register_finding("CNC_DRILL_UNLISTED", unit="count", doc="required drill size is missing from the selected tools")
 register_error(
     "W_CHECK_NO_FEATURES",
     exit=0,
@@ -50,12 +52,16 @@ _RETURNS = {
     "thin_wall_min_mm": Metric("mm", "thinnest wall (exact rays across the walls)"),
     "deep_holes": Metric("count", "holes deeper than 10 x d (null: measure.features missing)"),
     "nonstandard_drills": Metric("count", "holes of no standard or listed drill size (null: as deep_holes)"),
+    "drill_reach": Metric("table", "per-hole diameter, depth, matching tool, flute, margin and status", "table", 2),
+    "short_drills": Metric("count", "holes deeper than every matching listed flute"),
+    "unlisted_drills": Metric("count", "recognised holes without a matching listed drill"),
+    "unknown_reach": Metric("count", "holes with insufficient data to establish drill reach"),
 }
 
 
 @op(
     "check.cnc",
-    version="1.1.0",
+    version="1.2.0",
     returns=_RETURNS,
     accepts=("mesh", "brep"),
     cost="slow",
@@ -69,6 +75,8 @@ _RETURNS = {
         "CNC_DEEP_HOLE",
         "CNC_DRILL_SIZE",
         "CNC_TRAVEL",
+        "CNC_DRILL_REACH",
+        "CNC_DRILL_UNLISTED",
     ),
     keywords=("machining", "milling", "3-axis", "undercut", "end mill", "inner radius", "pocket", "drill", "dfm"),
     validated_by=(
@@ -78,10 +86,21 @@ _RETURNS = {
         _T + "test_sharp_pocket_corners_against_a_4mm_tool",
         _T + "test_holes_through_measure_features",
         _T + "test_setup_travel_is_checked_in_each_spindle_frame",
+        "tests/ops/check/test_cnc_reach.py::test_drill_length_against_four_real_holes",
     ),
     examples=[
         Example({"model": "fixture:pocket_block"}, expect={"max_depth_width_ratio": (5.0, 1e-6)}),
         Example({"model": "fixture:t_slot"}, expect={"inaccessible_area_mm2": (1120.0, 20.0)}),
+        Example(
+            {"model": "fixture:plate_holes", "tools": ["tool:endmill_3", "tool:drill_5"], "require_drill_reach": True},
+            expect={
+                "short_drills": (0, 0),
+                "unlisted_drills": (0, 0),
+                "unknown_reach": (0, 0),
+                "drill_reach[0].depth_mm": (5, 1e-6),
+            },
+            note="Check the four 5 mm through holes against the selected drill's listed flute length.",
+        ),
     ],
 )
 def cnc(
@@ -90,6 +109,7 @@ def cnc(
     machine: ProfileRef = "machine:cnc_3axis_generic",
     setups: list[str] = ["-z"],  # noqa: B006 - the 8.11 signature; never mutated
     tools: list[ProfileRef] | None = None,
+    require_drill_reach: bool = False,
 ) -> Result:
     """Can it be milled on 3 axes? Access per setup, inner radii, pockets, walls, holes.
 
@@ -98,11 +118,12 @@ def cnc(
         machine: CNC machine profile.
         setups: tool directions, spindle to tip: -z (from above) ... or "0,0,-1".
         tools: tool profiles (default the machine's).
+        require_drill_reach: require a listed drill with sufficient flute length for each recognised hole.
 
     Notes:
         Inaccessible: surface no setup reaches (stock faces excluded). Corners: limit = max(smallest end mill,
-        machine min_inner_radius_mm). Travel checks each setup in one-degree steps. Holders, stock margins
-        and tool length require separate review. Holes come from measure.features.
+        machine min_inner_radius_mm). Drill reach compares one-sided depth with listed flute lengths.
+        Review holders, tip allowances, stock, alternative machining strategies and access separately.
     """
     source = ctx.load(model)
     mesh = ctx.load(source, "mesh")
@@ -131,6 +152,15 @@ def cnc(
             "(tilted access is check.cnc5, planned)",
         )
     dirs = lib.parse_setups(setups)
+    for key in ("min_wall_mm", "max_depth_width_ratio", "min_inner_radius_mm"):
+        value = prof.get(key)
+        if value is not None and (not np.isfinite(value) or value < 0 or (key != "min_inner_radius_mm" and value == 0)):
+            raise CadError(
+                "E_PROFILE_INVALID",
+                f"Invalid {key} in {machine}.",
+                "Use positive wall and depth limits and a nonnegative corner radius.",
+                param="machine",
+            )
     travel, oversize = lib.travel(mesh, dirs, prof.get("travel_mm"))
     tool_list = _tools(ctx, prof, tools)
     mills = [t for t in tool_list if t.type in lib.MILLING_TYPES]
@@ -158,6 +188,8 @@ def cnc(
     ctx.progress(0.8, "holes")
     drills = [t for t in tool_list if t.type == "drill"]
     holes = _holes(ctx, model, drills)
+    reach = None if holes is None else holes["reach"]
+    statuses = [] if reach is None else [row[-1] for row in reach["rows"]]
     data: dict[str, Any] = {
         "machine": machine,
         **travel,
@@ -168,6 +200,10 @@ def cnc(
         "thin_wall_min_mm": wall.min_mm,
         "deep_holes": None if holes is None else len(holes["deep"]),
         "nonstandard_drills": None if holes is None else len(holes["nonstandard"]),
+        "drill_reach": reach,
+        "short_drills": None if reach is None else statuses.count("short"),
+        "unlisted_drills": None if reach is None else statuses.count("unlisted"),
+        "unknown_reach": None if reach is None else sum(status.startswith("unknown_") for status in statuses),
     }
     r = walls_lib.round_up
     accuracy = {
@@ -181,6 +217,37 @@ def cnc(
     checks = _checks(data, accuracy, corner_limit, max_ratio, min_wall)
     namer = LabelNamer(mesh)
     findings = _findings(rep, wall, holes, mesh, namer, tool_r, corner_limit, max_ratio, min_wall, drills)
+    if reach is not None:
+        severity = "fail" if require_drill_reach else "warn"
+        checks.append(Check("cnc.short_drills", data["short_drills"], 0, "<=", sev=severity))
+        if require_drill_reach:
+            checks.append(Check("cnc.unlisted_drills", data["unlisted_drills"], 0, "<="))
+        for ref, d, depth, tool, length, margin, status in reach["rows"]:
+            if status == "short":
+                findings.append(
+                    Finding(
+                        "CNC_DRILL_REACH",
+                        severity,
+                        ref=ref,
+                        at=_face_at(mesh, ref),
+                        value=depth,
+                        limit=length,
+                        size=-margin,
+                        unit="mm",
+                        hint=f"{tool} has {length:g} mm of flute. Review {depth:g} mm depth and tip clearance."[:100],
+                    )
+                )
+            elif status == "unlisted" and require_drill_reach:
+                findings.append(
+                    Finding(
+                        "CNC_DRILL_UNLISTED",
+                        "fail",
+                        ref=ref,
+                        at=_face_at(mesh, ref),
+                        size=1,
+                        hint=f"No matching listed drill for the {d:g} mm hole. Review the tool list.",
+                    )
+                )
     if travel["fits_travel"] is not None:
         checks.append(
             Check(
@@ -213,8 +280,27 @@ def cnc(
         None if data["max_depth_width_ratio"] is None else f"pocket {num(data['max_depth_width_ratio'])} x width",
         None if wall.min_mm is None else f"wall {num(wall.min_mm)} mm",
     ]
-    summary = summary_line(checks, findings, accuracy, [p for p in parts if p])
-    return Result(data=data, checks=checks, findings=findings, method="voxel", accuracy=accuracy, summary=summary)
+    missing = []
+    if holes is None:
+        missing.append("holes")
+    elif require_drill_reach and data["unknown_reach"]:
+        missing.append("drill reach")
+        ctx.warn("W_ESTIMATE", "Drill reach needs known hole dimensions and matching tool flute lengths.")
+    if wall.min_mm is None:
+        missing.append("wall")
+        ctx.warn("W_LOW_RESOLUTION", "No usable wall samples. Review the mesh and thin regions.")
+    if missing:
+        parts.insert(0, "unchecked " + ", ".join(missing))
+    summary = summary_line(checks, findings, accuracy, [p for p in parts if p], incomplete=bool(missing))
+    return Result(
+        data=data,
+        checks=checks,
+        findings=findings,
+        method="voxel",
+        accuracy=accuracy,
+        summary=summary,
+        verdict="incomplete" if missing else None,
+    )
 
 
 def _tools(ctx: Ctx, prof: Any, tools: list[str] | None) -> list[lib.Tool]:
@@ -239,9 +325,13 @@ def _holes(ctx: Ctx, model: Any, drills: list[lib.Tool]) -> dict[str, Any] | Non
     except CadError as err:
         if err.code not in ("E_OP_UNKNOWN", "E_NOT_IMPLEMENTED", "E_DEP_MISSING", "E_KERNEL_MISMATCH"):
             raise
-        ctx.warn("W_CHECK_NO_FEATURES", f"check.cnc found no holes: {err.msg}"[:200])
+        ctx.warn("W_CHECK_NO_FEATURES", f"check.cnc could not inspect holes: {err.msg}"[:200])
         return None
-    return lib.hole_report(feats.data.get("holes"), drills)
+    table = feats.data.get("holes")
+    if not isinstance(table, dict) or not isinstance(table.get("rows"), list) or "d_mm" not in table.get("cols", []):
+        ctx.warn("W_CHECK_NO_FEATURES", "measure.features did not return a hole table.")
+        return None
+    return {**lib.hole_report(table, drills), "reach": lib.drill_reach(table, drills)}
 
 
 def _checks(

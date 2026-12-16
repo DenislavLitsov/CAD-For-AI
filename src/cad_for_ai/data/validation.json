@@ -841,6 +841,13 @@
             0
           ],
           [
+            "cnc.short_drills",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
             "cnc.fits_travel",
             "pass",
             true,
@@ -885,13 +892,16 @@
             ]
           ]
         },
+        "short_drills": 0,
         "thin_wall_min_mm": 10,
         "tool_r_mm": 1.5,
         "travel_mm": [
           500,
           400,
           400
-        ]
+        ],
+        "unknown_reach": 0,
+        "unlisted_drills": 0
       },
       "findings": {
         "n": 5,
@@ -980,12 +990,15 @@
         ]
       },
       "method": "voxel",
+      "more": [
+        "data.drill_reach"
+      ],
       "ok": true,
-      "op": "check.cnc@1.1.0",
+      "op": "check.cnc@1.2.0",
       "summary": "FAIL inaccessible 0 mm2; inner r 0 mm (min 1.5); pocket 5 x width; wall 10 mm",
       "verdict": "fail"
     },
-    "example_key": "f5996d0e92ab1b60b5922ae8d38681e6f5b921db29fb8dcdb589dbb29baac8f4"
+    "example_key": "448b1807b122c2e8b03e45bccd82d7a0f9d0217bce8292cf4ee0796f0a13e2e8"
   },
   "check.fdm": {
     "checks": {
@@ -1264,6 +1277,7 @@
         "min_web_mm": null,
         "open_contours": 0,
         "pierces": 1,
+        "remaining_web_mm": null,
         "size_mm": [
           50,
           50
@@ -1272,11 +1286,11 @@
       },
       "method": "estimate",
       "ok": true,
-      "op": "check.laser@1.1.0",
+      "op": "check.laser@1.2.0",
       "summary": "200 mm cut, 1 pierces, 0 open, 0 duplicates, 0 issues",
       "verdict": "pass"
     },
-    "example_key": "13fd8ede4fbac8a47ef2d3b37c0efd3755c38ad932369f78272bbfb505a17d57"
+    "example_key": "65284b23b4a0c81a7c8090b6b26b0f7def97a6f175e9297d4b3231abbf320bcb"
   },
   "check.molding": {
     "checks": {
@@ -1463,11 +1477,11 @@
       },
       "method": "voxel",
       "ok": true,
-      "op": "check.molding@1.1.0",
+      "op": "check.molding@1.2.0",
       "summary": "FAIL draft 975.7 mm2 under 1 deg; undercut 62.73 mm2; wall 5-5.03 mm",
       "verdict": "fail"
     },
-    "example_key": "a8d67edeb5605fc352f6ea2bd9031f69519f8bf50cf2cddb760f4534b8a32bf1"
+    "example_key": "67515858e8441d20997dafd183366a4e6baa2e23b13f3229a27d28a8fb5bad81"
   },
   "check.regress": {
     "checks": {},
@@ -1706,22 +1720,36 @@
         "min_hole_to_bend_mm": null,
         "min_hole_to_edge_mm": null,
         "missing_reliefs": 0,
+        "model_k_factor": 0.5,
+        "profile_k_factor": null,
         "sheet": null,
-        "thickness_mm": 2
+        "thickness_mm": 2,
+        "tightest_margin_mm": 0,
+        "tightest_rule": "min_bend_radius_mm"
       },
       "method": "exact_brep",
       "more": [
         "data.measurements"
       ],
       "ok": true,
-      "op": "check.sheet@1.1.0",
+      "op": "check.sheet@1.2.0",
       "summary": "2 mm sheet, bends 1, missing reliefs 0, failed limits 0",
       "verdict": "pass"
     },
-    "example_key": "69a95f45014708eb4cac2fddb7cedf9c737d7444301c2c2da991ba573e930e16"
+    "example_key": "a1dbd0ca894acd28e4d35ccaa1f115a6188859f9c4b358a6906f5d5ad61e1793"
   },
   "check.sla": {
     "checks": {
+      "cavities": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      },
+      "min_holes_per_cavity": {
+        "absolute_tolerance": 0,
+        "actual": 0,
+        "expected": 0
+      },
       "trapped_volume_mm3": {
         "absolute_tolerance": 110.0,
         "actual": 2136.25,
@@ -1797,11 +1825,14 @@
           80,
           160
         ],
+        "cavities": 1,
         "cups": 0,
         "drain_holes": 0,
         "fits_bed": true,
         "fits_bed_rotated_deg": 0,
+        "hole_limit_mm": 3.5,
         "islands": 0,
+        "min_holes_per_cavity": 0,
         "min_wall_mm": 1.996,
         "peel_area_max_mm2": 113.317,
         "printer": "printer:sla_generic_msla",
@@ -1842,9 +1873,12 @@
         ]
       },
       "method": "voxel",
+      "more": [
+        "data.cavity_details"
+      ],
       "ok": true,
-      "op": "check.sla@1.1.0",
-      "summary": "FAIL islands 0; trapped 2136 mm3; drain holes 0; wall 2 mm; peel 113.3 mm2",
+      "op": "check.sla@1.2.0",
+      "summary": "FAIL islands 0; trapped 2136 mm3; drain holes 0, min 0 per cavity; wall 2 mm; peel 113.3 mm2",
       "verdict": "fail",
       "warn": [
         {
@@ -1853,7 +1887,7 @@
         }
       ]
     },
-    "example_key": "1a0fe98e892547cc9dc4d29167d902eee6e4d715497d2178bdfbacc4d46f0620"
+    "example_key": "18da6d3bb979405ea7e6422270073b197a6b9d63a1596ed41b8aa29ed86f3691"
   },
   "check.sls": {
     "checks": {
@@ -1918,10 +1952,13 @@
           250,
           330
         ],
+        "cavities": 0,
         "escape_holes": 0,
         "fits_bed": true,
         "fits_bed_rotated_deg": 0,
+        "hole_limit_mm": 5,
         "min_clearance_mm": 0.3,
+        "min_holes_per_cavity": null,
         "min_wall_mm": 10,
         "printer": "printer:sls_generic_pa12",
         "size_mm": [
@@ -1961,8 +1998,11 @@
         ]
       },
       "method": "voxel",
+      "more": [
+        "data.cavity_details"
+      ],
       "ok": true,
-      "op": "check.sls@1.1.0",
+      "op": "check.sls@1.2.0",
       "summary": "FAIL trapped 0 mm3; wall 10 mm; clearance 0.3 mm; thickest 10 mm",
       "verdict": "fail",
       "warn": [
@@ -1972,7 +2012,7 @@
         }
       ]
     },
-    "example_key": "2e32796e7cb18d8078dafa0e9c71700931a41dbe917e9eb5d6949d200389c78a"
+    "example_key": "58d66dfd873414f4c2047b2806cc459ee94adb229032d17d9072e7eece2ed8ad"
   },
   "check.solid": {
     "checks": {

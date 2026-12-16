@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError, register_finding
 from cad_for_ai.core.op import Example, Metric, op
@@ -22,11 +24,12 @@ for _key, (_code, _hint) in _RULES.items():
     register_finding(_code, unit="mm" if _key.endswith("_mm") else "count", doc=_hint)
 register_finding("LASER_BED_FIT", unit="mm", doc="cut path extents exceed the selected cutting bed")
 register_finding("LASER_THICKNESS", unit="mm", doc="stock exceeds the selected process thickness limit")
+register_finding("LASER_WEB_CONSUMED", unit="count", doc="the kerf consumes the entire web between paths")
 
 
 @op(
     "check.laser",
-    version="1.1.0",
+    version="1.2.0",
     aliases=("check.cut2d",),
     returns={
         "open_contours": Metric("count", "unclosed paths", priority=0),
@@ -34,6 +37,7 @@ register_finding("LASER_THICKNESS", unit="mm", doc="stock exceeds the selected p
         "intersections": Metric("count", "self-crossings and touching paths"),
         "min_feature_mm": Metric("mm", "narrowest complete outline across flats"),
         "min_web_mm": Metric("mm", "minimum separation of distinct paths"),
+        "remaining_web_mm": Metric("mm", "signed web left after one full kerf, null without a measured gap"),
         "min_hole_d_mm": Metric("mm", "smallest opening across flats"),
         "kerf_mm": Metric("mm", "profile cut width"),
         "cut_length_mm": Metric("mm", "total path length, duplicates included", priority=0),
@@ -51,7 +55,7 @@ register_finding("LASER_THICKNESS", unit="mm", doc="stock exceeds the selected p
     accepts=("flat", "sketch", "brep", "mesh"),
     stability="beta",
     errors=("E_GEOM_EMPTY", "E_PROFILE_INVALID", "E_PARAM_CONFLICT", "W_ESTIMATE"),
-    findings=(*[code for code, hint in _RULES.values()], "LASER_BED_FIT", "LASER_THICKNESS"),
+    findings=(*[code for code, hint in _RULES.values()], "LASER_BED_FIT", "LASER_THICKNESS", "LASER_WEB_CONSUMED"),
     keywords=("laser cutting", "kerf", "plasma", "waterjet", "DXF", "closed contours", "pierces", "2D cutting"),
     validated_by=(
         "tests/ops/check/test_laser.py::test_square",
@@ -59,6 +63,8 @@ register_finding("LASER_THICKNESS", unit="mm", doc="stock exceeds the selected p
         "tests/ops/check/test_laser.py::test_section",
         "tests/ops/check/test_laser.py::test_cut_bed_checks_actual_arc_extrema",
         "tests/ops/check/test_laser.py::test_unknown_stock_cannot_pass_a_thickness_limit",
+        "tests/ops/check/test_laser.py::test_web_left_after_two_adjacent_cuts",
+        "tests/ops/check/test_laser.py::test_negative_laser_profile_limits_do_not_pass",
     ),
     examples=[
         Example(
@@ -84,7 +90,8 @@ def laser(
         plane: solid section, default midway across the thinnest bounding dimension.
 
     Notes:
-        Bed limits use path centre lines. Allow for kerf, clamps and the stock edge separately.
+        Bed limits use path centre lines. Remaining web assumes symmetric material removal and no further
+        path compensation. Allow for clamps and stock edges separately.
     """
     profile = ctx.profile(cut2d)
     if profile.kind != "cut2d":
@@ -102,6 +109,27 @@ def laser(
                 "select a cut2d profile for the chosen material",
                 param="cut2d",
             )
+    for key in (
+        "kerf_mm",
+        "min_feature_mm",
+        "min_hole_d_mm",
+        "min_web_mm",
+        "speed_mm_s",
+        "pierce_s",
+        "thickness_mm",
+        "max_thickness_mm",
+    ):
+        value = profile.get(key)
+        if value is None:
+            continue
+        positive = key in ("thickness_mm", "max_thickness_mm", "speed_mm_s")
+        if type(value) not in (float, int) or not math.isfinite(value) or value < 0 or (positive and value == 0):
+            raise CadError(
+                "E_PROFILE_INVALID",
+                f"Invalid {key} in {cut2d}.",
+                "Use positive stock dimensions and speed, and nonnegative path limits, kerf and pierce time.",
+                param="cut2d",
+            )
     drawing = lib.drawing(ctx, ctx.load(target), plane)
     data, spots = lib.analyze(drawing)
     footprint, over_at = lib.footprint(drawing, profile.get("bed_mm"))
@@ -109,14 +137,11 @@ def laser(
     kerf = float(profile["kerf_mm"])
     speed = profile.get("speed_mm_s")
     pierce_s = profile.get("pierce_s")
-    if kerf < 0 or (speed is not None and speed <= 0) or (pierce_s is not None and pierce_s < 0):
-        raise CadError(
-            "E_PROFILE_INVALID",
-            "invalid kerf, speed or pierce time",
-            "use positive speed and nonnegative kerf and pierce time",
-            param="cut2d",
-        )
-    data.update(kerf_mm=kerf, est_time_s=None)
+    # Each centre line removes half a kerf on the facing edge. Never turn
+    # a missing web measurement into a zero stock thickness.
+    gap = data["min_web_mm"]
+    remaining = None if gap is None else round(gap - kerf, 8)
+    data.update(kerf_mm=kerf, est_time_s=None, remaining_web_mm=remaining)
     if speed and pierce_s is not None:
         data["est_time_s"] = data["cut_length_mm"] / speed + data["pierces"] * pierce_s
     checks = []
@@ -143,13 +168,6 @@ def laser(
         )
     thickness = thickness_mm if thickness_mm is not None else drawing.thickness
     maximum = profile.get("max_thickness_mm")
-    if maximum is not None and maximum <= 0:
-        raise CadError(
-            "E_PROFILE_INVALID",
-            "Invalid maximum stock thickness.",
-            "Choose a positive max_thickness_mm.",
-            param="cut2d",
-        )
     data.update(stock_thickness_mm=thickness, max_thickness_mm=maximum)
     missing = maximum is not None and thickness is None
     if missing:
@@ -178,7 +196,9 @@ def laser(
         length = key.endswith("_mm")
         limit = max(kerf, float(profile.get(key, 0))) if length else 0
         at = spots[key][0] if spots[key] else None
-        bad = value < limit - 1e-8 if length else value > 0
+        if length:
+            value, limit = round(value, 8), round(limit, 8)
+        bad = value < limit if length else value > 0
         checks.append(
             Check(
                 "laser." + key,
@@ -203,6 +223,33 @@ def laser(
                     limit=limit,
                     unit="mm" if length else "count",
                     hint=hint,
+                )
+            )
+    if remaining is not None and kerf > 0:
+        at = spots["min_web_mm"][0] if spots["min_web_mm"] else None
+        checks.append(
+            Check(
+                "laser.remaining_web_mm",
+                remaining,
+                0,
+                ">",
+                unit="mm",
+                tol=0,
+                at=at,
+                why="Two opposing cuts must leave material between them.",
+            )
+        )
+        if remaining <= 0:
+            findings.append(
+                Finding(
+                    "LASER_WEB_CONSUMED",
+                    "fail",
+                    at=at,
+                    size=1,
+                    value=remaining,
+                    limit=0,
+                    unit="mm",
+                    hint="The estimated kerf leaves no web. Increase spacing and check compensation.",
                 )
             )
     return Result(

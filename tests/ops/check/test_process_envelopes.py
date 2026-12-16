@@ -71,6 +71,24 @@ def test_sls_clearance_is_not_clipped_to_a_fixed_query_radius(gap):
         assert close[0].value == pytest.approx(gap) and close[0].limit == 15
 
 
+@pytest.mark.parametrize("op", ["check.sla", "check.sls", "check.cnc", "check.molding"])
+def test_missing_wall_measurement_cannot_claim_a_pass(op, monkeypatch):
+    from cad_for_ai.lib.printcheck import sls
+
+    monkeypatch.setattr(sls, "walls", lambda grid, model: sls.Walls(grid.voxel_mm))
+    if op == "check.molding":
+        # A known draft failure takes precedence over unavailable wall data.
+        bad = call(op, model="fixture:cube:size_mm=3")
+        assert bad.verdict == "fail" and bad.data["area_below_draft_mm2"] > 0
+        with profile("molding", "no_draft", {"inherits": "generic_abs", "min_draft_deg": 0}) as selected:
+            result = call(op, model="fixture:cube:size_mm=3", molding=selected, min_draft_deg=0)
+    else:
+        result = call(op, model="fixture:cube:size_mm=3")
+    assert result.verdict == "incomplete" and result.summary.startswith("INCOMPLETE")
+    key = {"check.cnc": "thin_wall_min_mm", "check.molding": "wall_min_mm"}.get(op, "min_wall_mm")
+    assert result.data[key] is None
+
+
 def test_minimum_body_distance_handles_diagonal_and_nested_bounds():
     # The closest corners of the first two boxes are separated by a 12-16-20 triangle.
     first = m3d.Manifold.cube((2, 2, 2))

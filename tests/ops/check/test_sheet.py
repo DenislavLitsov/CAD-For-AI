@@ -123,6 +123,8 @@ def test_all_violating_openings_are_located():
     diameters = [r for r in measured["rows"] if r[0] == "min_hole_d_mm"]
     assert sorted(r[3] for r in diameters) == pytest.approx([-0.4, -0.2, 2])
     assert result.data["min_hole_d_mm"] == pytest.approx(0.6)
+    assert result.data["tightest_margin_mm"] == min(row[3] for row in measured["rows"])
+    assert result.data["tightest_rule"] == min(measured["rows"], key=lambda row: row[3])[0]
 
 
 @pytest.mark.parametrize("required", [15.999, 16.0, 16.001])
@@ -130,6 +132,8 @@ def test_sheet_profile_at_flange_limit(required):
     with profile("sheet", "flange_limit", {"inherits": "steel_2mm", "min_flange_mm": required}) as sheet:
         result = call("check.sheet", model="fixture:part_sheet_l", sheet=sheet)
     assert result.data["sheet"] == sheet
+    assert result.data["profile_k_factor"] == pytest.approx(0.325)
+    assert 0 <= result.data["model_k_factor"] <= 1
     assert result.data["min_flange_mm"] == pytest.approx(16)
     assert result.verdict == ("pass" if required <= 16 else "fail")
     assert bool([f for f in result.findings if f.code == "SHEET_SHORT_FLANGE"]) == (required > 16)
@@ -142,3 +146,13 @@ def test_sheet_thickness_mismatch_has_its_own_finding():
     with pytest.raises(CadError) as fault, profile("sheet", "zero", {"thickness_mm": 0}) as selected:
         call("check.sheet", model="fixture:part_sheet_l", sheet=selected)
     assert fault.value.code == "E_PROFILE_INVALID"
+
+
+@pytest.mark.parametrize("factor", [-0.1, 1.01])
+def test_invalid_neutral_axis_is_not_accepted(factor):
+    with (
+        profile("sheet", "bad_axis", {"thickness_mm": 2, "k_factor": factor}) as selected,
+        pytest.raises(CadError) as fault,
+    ):
+        call("check.sheet", model="fixture:part_sheet_l", sheet=selected)
+    assert fault.value.code == "E_PROFILE_INVALID" and fault.value.param == "sheet"

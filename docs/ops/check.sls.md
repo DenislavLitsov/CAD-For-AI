@@ -2,7 +2,7 @@
 
 Powder-bed print check: trapped powder, escape holes, walls, clearance, thick sections.
 
-**Beta** · version 1.1.0
+**Beta** · version 1.2.0
 
 Accepted model kinds include mesh, brep.
 Read the measurements and findings in the result.
@@ -24,6 +24,10 @@ Read the measurements and findings in the result.
 | `fits_bed` | bool | scalar | fits after translation in this orientation |
 | `fits_bed_rotated_deg` | deg | scalar | suggested Z rotation in one-degree steps, null if no fit found |
 | `bed_excess_mm` | mm | scalar | largest dimension overshoot in the current orientation |
+| `cavities` | count | scalar | sealed voids and narrow regions included in the opening check |
+| `min_holes_per_cavity` | count | scalar | fewest usable openings in one such region, null without cavities |
+| `hole_limit_mm` | mm | scalar | minimum usable opening diameter from the printer profile |
+| `cavity_details` | table | table | centres, volumes, trapped state, exit width, usable count and opening widths |
 | `trapped_powder_volume_mm3` | mm3 | scalar | powder in voids without a large enough escape hole |
 | `escape_holes` | count | scalar | holes of at least min_escape_hole_mm into cavities (sealed or narrow) |
 | `min_wall_mm` | mm | scalar | thinnest wall (exact rays across the walls) |
@@ -32,11 +36,11 @@ Read the measurements and findings in the result.
 
 ## Interpretation
 
-Trapped powder: voids whose every way out is narrower than min_escape_hole_mm (voxels, +- voxel);
-walls exact (rays), thick sections from inscribed spheres; clearance exact (min_gap). Beta: warping and
-depowdering effort are not estimated.
+A region without a wide enough path traps powder. Check cavity_details per region.
+Hole width uncertainty is about one voxel. Walls use rays and inscribed spheres.
+Warping and cleaning effort are not estimated.
 
-[Diagnostics](../errors.md) include `W_CHECK_DEFAULT_PRINTER`, `E_PROFILE_INVALID`, `SLS_BED_FIT`, `SLS_TRAPPED`, `SLS_ESCAPE_SMALL`, `SLS_THIN_WALL`, `SLS_CLEARANCE`.
+[Diagnostics](../errors.md) include `W_CHECK_DEFAULT_PRINTER`, `E_PROFILE_INVALID`, `SLS_BED_FIT`, `SLS_TRAPPED`, `SLS_ESCAPE_SMALL`, `SLS_ESCAPE_COUNT`, `SLS_THIN_WALL`, `SLS_CLEARANCE`.
 
 ## Example 1
 
@@ -109,10 +113,13 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       250,
       330
     ],
+    "cavities": 0,
     "escape_holes": 0,
     "fits_bed": true,
     "fits_bed_rotated_deg": 0,
+    "hole_limit_mm": 5,
     "min_clearance_mm": 0.3,
+    "min_holes_per_cavity": null,
     "min_wall_mm": 10,
     "printer": "printer:sls_generic_pa12",
     "size_mm": [
@@ -152,8 +159,11 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     ]
   },
   "method": "voxel",
+  "more": [
+    "data.cavity_details"
+  ],
   "ok": true,
-  "op": "check.sls@1.1.0",
+  "op": "check.sls@1.2.0",
   "summary": "FAIL trapped 0 mm3; wall 10 mm; clearance 0.3 mm; thickest 10 mm",
   "verdict": "fail",
   "warn": [
@@ -174,6 +184,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/check/test_process_envelopes.py::test_print_size_and_rotation`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_process_envelopes.py)
 - [`tests/ops/check/test_sls.py::test_hollow_sphere_traps_powder`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sls.py)
 - [`tests/ops/check/test_sls.py::test_escape_holes_release_it`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sls.py)
+- [`tests/ops/check/test_cavity_outlets.py::test_holes_are_checked_on_each_chamber`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_cavity_outlets.py)
 - [`tests/ops/check/test_sls.py::test_parts_too_close_fail_the_clearance`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sls.py)
 - [`tests/ops/check/test_sls.py::test_walls_and_thick_sections`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sls.py)
 

@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "check.molding",
- "version": "1.1.0",
+ "version": "1.2.0",
  "examples": [
   {
    "params": {
@@ -9,7 +9,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "check.molding@1.1.0",
+    "op": "check.molding@1.2.0",
     "summary": "FAIL draft 975.7 mm2 under 1 deg; undercut 62.73 mm2; wall 5-5.03 mm",
     "verdict": "fail",
     "data": {
@@ -196,7 +196,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "check.molding@1.1.0",
+    "op": "check.molding@1.2.0",
     "summary": "WARN draft 0 mm2 under 1 deg; undercut 0 mm2; wall 10-10 mm",
     "verdict": "warn",
     "data": {

@@ -52,6 +52,8 @@ The first example of each implementation runs in its own workspace. Expected val
 | [check.rules](ops/check.rules.md) | checked | `failed` | 0 | 0 | 0 |
 | [check.sheet](ops/check.sheet.md) | checked | `bends` | 1 | 1 | 0 |
 | [check.sheet](ops/check.sheet.md) | checked | `min_bend_radius_mm` | 2 | 2.0 | 1e-06 |
+| [check.sla](ops/check.sla.md) | checked | `cavities` | 1 | 1 | 0 |
+| [check.sla](ops/check.sla.md) | checked | `min_holes_per_cavity` | 0 | 0 | 0 |
 | [check.sla](ops/check.sla.md) | checked | `trapped_volume_mm3` | 2144.66 | 2136.25 | 110.0 |
 | [check.sls](ops/check.sls.md) | checked | `min_clearance_mm` | 0.3 | 0.3 | 1e-06 |
 | [check.solid](ops/check.solid.md) | checked | `bodies` | 1 | 1 | 0 |

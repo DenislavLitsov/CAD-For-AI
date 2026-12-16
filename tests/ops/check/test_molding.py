@@ -307,6 +307,18 @@ def test_invalid_molding_rules_are_rejected(overrides):
     assert fault.value.code == "E_PROFILE_INVALID"
 
 
+@pytest.mark.parametrize("nominal", [1.0, 3.6])
+def test_profile_basis_requires_a_target_within_its_own_limits(nominal):
+    from cad_for_ai.testing import profile
+
+    with (
+        profile("molding", "contradictory", {"inherits": "generic_abs", "nominal_wall_mm": nominal}) as selected,
+        pytest.raises(CadError) as fault,
+    ):
+        call("check.molding", model="fixture:cube", molding=selected, wall_basis="profile")
+    assert fault.value.code == "E_PROFILE_INVALID"
+
+
 def test_profile_basis_rejects_an_unspecified_nominal_wall():
     from cad_for_ai.testing import profile
 

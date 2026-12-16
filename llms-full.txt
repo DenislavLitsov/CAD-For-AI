@@ -21,6 +21,9 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Size, weight or material use from a STEP/STL | `io.read` → `measure.summary` → `measure.mass` | scale, closed bodies, density and units |
 | Parametric part with holes | `sketch.*` → `part.extrude` → `part.hole` → `io.write` | named faces, volume and reopened file |
 | Check a print before slicing | `check.fdm` and `measure.thickness` | printer profile, offending regions and thresholds |
+| Check hollow resin or powder parts | [`check.sla` or `check.sls`](domains/manufacturing-checks.md#inspect-each-chamber) | trapped volume, smallest opening count per cavity, limits and affected chamber |
+| Review available milling tools | [`check.cnc`](domains/manufacturing-checks.md#can-the-listed-drills-reach-the-measured-holes) with `require_drill_reach=true` | setup travel, reach margins, missing matches and unknown lengths |
+| Review a folded sheet or a laser blank | [`check.sheet`, `check.laser`](domains/fits-and-cutting.md#inspect-a-bent-sheet-and-the-flat-pattern) | smallest margin, remaining web, material thickness and profile |
 | Explain a coloured region in Print maps | `measure.thickness` with `sample_file=true` or `check.fdm` with `overhang_file=true` | source revision, settings, CSV coordinates, affected area and method accuracy |
 | Place parts on a print bed | [`print.plate`](domains/slicing.md#prepare-a-print-bed) → `slice.run` → `gcode.fill` | pinned plate, dimensions, minimum projected gap, edge margin and any conflicts |
 | Export an STL or 3MF for printing | `io.write` → `io.read` | units, extents, closed bodies, reopened volume and path |
@@ -54,45 +57,6 @@ Use [the two recorded poses](domains/assemblies-and-calculators.md#recheck-an-un
 as a shorter path with the same assembly and limits. Read `first_contact_pose` for the
 first contact and `at_pose` for the closest sampled pose. A zero sampled overlap alone
 cannot establish clearance.
-
-### Read exact numbers without rerunning the model
-
-The normal response rounds measurements for display. Full detail includes additional
-fields, still formatted for display. Use `cad_show` for the stored digits when comparing
-near a tolerance or passing a coordinate to another operation. Extra digits do not change
-the measurement's uncertainty.
-
-1. Keep the successful result's complete `id`, including `r:`. Use the same workspace.
-2. Read a path such as `data.volume_mm3`, `data.at_pose` or `data.point_a_mm.2` with
-   `cad_show`. Indices start at zero, so the last example selects Z. For tables,
-   read `data.fixture_reactions.cols` first and locate the column you need. The same
-   paths work in `cadforai show` and Python `show`.
-3. Each result page contains `ref`, `path`, zero-based `page`, `pages` and `text`.
-   Request additional pages of the same path up to `pages - 1`. Concatenate the
-   `text` values in order, then parse the combined JSON once. A missing path is an error.
-
-For example, after a [support reaction check](domains/finite-elements.md#audit-individual-loads-and-supports),
-the current `fixture_reactions` table has the reaction force vector at column 5.
-Use the following MCP arguments to read the first support's Z component.
-
-```json
-{"ref":"r:ID","path":"data.fixture_reactions.rows.0.5.2"}
-```
-
-In Python, this function handles both single values and long tables.
-
-```python
-import json
-from cad_for_ai import show
-
-
-def saved_value(result_id, path):
-    first = show(result_id, path)
-    chunks = [first["text"]]
-    for page in range(1, first["pages"]):
-        chunks.append(show(result_id, path, page)["text"])
-    return json.loads("".join(chunks))
-```
 
 ### Example of a measured spacer
 
@@ -147,6 +111,45 @@ For an STL include `units=mm` only after confirming the scale. Use `model=part` 
 `model=part@v1` for a saved revision, and `part::hole.wall[0]` for a named entity if `model.faces`
 reports that name. A raw face index belongs to a single geometry version. A fixture is test input,
 never the user's file.
+
+### Read exact numbers without rerunning the model
+
+The normal response rounds measurements for display. Full detail includes additional
+fields, still formatted for display. Use `cad_show` for the stored digits when comparing
+near a tolerance or passing a coordinate to another operation. Extra digits do not change
+the measurement's uncertainty.
+
+1. Keep the successful result's complete `id`, including `r:`. Use the same workspace.
+2. Read a path such as `data.volume_mm3`, `data.at_pose` or `data.point_a_mm.2` with
+   `cad_show`. Indices start at zero, so the last example selects Z. For tables,
+   read `data.fixture_reactions.cols` first and locate the column you need. The same
+   paths work in `cadforai show` and Python `show`.
+3. Each result page contains `ref`, `path`, zero-based `page`, `pages` and `text`.
+   Request additional pages of the same path up to `pages - 1`. Concatenate the
+   `text` values in order, then parse the combined JSON once. A missing path is an error.
+
+For example, after a [support reaction check](domains/finite-elements.md#audit-individual-loads-and-supports),
+the current `fixture_reactions` table has the reaction force vector at column 5.
+Use the following MCP arguments to read the first support's Z component.
+
+```json
+{"ref":"r:ID","path":"data.fixture_reactions.rows.0.5.2"}
+```
+
+In Python, this function handles both single values and long tables.
+
+```python
+import json
+from cad_for_ai import show
+
+
+def saved_value(result_id, path):
+    first = show(result_id, path)
+    chunks = [first["text"]]
+    for page in range(1, first["pages"]):
+        chunks.append(show(result_id, path, page)["text"])
+    return json.loads("".join(chunks))
+```
 
 ## Let an agent discover and verify a workflow
 
@@ -2194,8 +2197,8 @@ check.molding(model, pull=+z, parting=auto, ...) -> verdict area_below_draft_mm2
 check.regress(file=checks.cadforai.json, ids=None) -> verdict cases failed [stable]
 check.rules(model, pack, profile=None) -> verdict rules failed [stable]
 check.sheet(model, sheet=None) -> verdict thickness_mm bends min_bend_radius_mm [beta]
-check.sla(model, printer=printer:sla_generic_msla) -> verdict fits_bed islands cups trapped_volume_mm3 [beta]
-check.sls(model, printer=printer:sls_generic_pa12) -> verdict fits_bed trapped_powder_volume_mm3 min_wall_mm min_clearance_mm [beta]
+check.sla(model, printer=printer:sla_generic_msla) -> verdict fits_bed min_holes_per_cavity islands cups trapped_volume_mm3 [beta]
+check.sls(model, ...) -> verdict fits_bed min_holes_per_cavity trapped_powder_volume_mm3 min_wall_mm min_clearance_mm [beta]
 check.solid(model) -> verdict valid watertight bodies [stable]
 design.run(pipeline=None, steps=None, vars={}, only=None, from_step=None, baseline=None, ...) -> run steps failed vs_baseline [stable]
 design.search(pipeline, var, range, goal=boundary|min|max, constraint=None, objective=None, tol=0.01, max_evals=20) -> best value [stable]
@@ -4041,6 +4044,12 @@ It ignores open arcs and rounded slot ends. A stock mismatch produces a separate
 `SHEET_THICKNESS` finding. The `sheet` field identifies the chosen stock profile or
 is null when using geometric defaults.
 
+`tightest_rule` and `tightest_margin_mm` identify the smallest signed margin among
+the dimensional feature rows. They are null when there are no applicable features.
+Check thickness and reliefs separately. Compare the model's `model_k_factor` to
+`profile_k_factor` before unfolding. Selecting a profile leaves the model unchanged.
+A profile neutral-axis fraction outside 0 through 1 is invalid.
+
 **2D cut inspection (beta).** `check.cut2d` is an alias for `check.laser`. Pass a sketch, flat drawing
 or solid. The operation picks the first nonempty layer among CUT, SECTION and VISIBLE. A solid defaults
 to the mid-plane of its thinnest bounding dimension, preferring Z for ties. Specify e.g. `plane=plane:z=1`
@@ -4051,6 +4060,14 @@ need attention. Repeated segments include reversed copies. Curves are sampled fo
 gap estimates. `min_feature_mm` measures whole outline widths. `min_web_mm` includes contour spacing
 and sampled narrow necks detected by shrinking a concave outline. These tests can miss local details
 and partial overlaps. A metric of `null` means there was no matching measurement.
+
+`remaining_web_mm` subtracts one full kerf from the minimum centre-line separation.
+Each facing cut removes half of a symmetric kerf. For example, 0.75 mm between
+paths and a 0.2 mm kerf leave an estimated 0.55 mm. A zero or negative estimate
+raises `LASER_WEB_CONSUMED`. Without a measurable web, the estimate stays null.
+This assumes the supplied centre lines are the final tool paths. Check the actual
+compensation and material behaviour before relying on that estimate. Negative
+cutting limits, nonpositive stock thickness and nonpositive speed are rejected.
 
 The generic `cut2d:co2_60w_generic` profile assumes a 0.2 mm kerf. Alternative planning profiles use
 `cut2d:co2_60w_acrylic_3mm`, `cut2d:co2_60w_plywood_3mm`, `cut2d:co2_60w_mdf_3mm` or
@@ -4310,11 +4327,12 @@ check.fdm(model, printer=printer:fdm_generic_0.4, layer_plan="profile", overhang
        thin_under_2lines_mm2 sparse_core_area_mm2 predicted_fill_min_ratio bridge_max_span_mm z_gap_min_layers
        xy_gap_min_mm first_layer_contact_mm2 first_layer_gap_min_mm
 check.sla(model, printer=printer:sla_generic_msla) -> islands cups trapped_volume_mm3 drain_holes min_wall_mm
-    peel_area_max_mm2                                                                                      [beta]
+    peel_area_max_mm2 cavities min_holes_per_cavity hole_limit_mm cavity_details                            [beta]
 check.sls(model, printer=printer:sls_generic_pa12) -> trapped_powder_volume_mm3 escape_holes min_wall_mm
-    min_clearance_mm thick_section_max_mm                                                                  [beta]
-check.cnc(model, machine=machine:cnc_3axis_generic, setups=["-z"], tools=None) -> inaccessible_area_mm2
-    min_inner_radius_mm tool_r_mm max_depth_width_ratio thin_wall_min_mm deep_holes nonstandard_drills     [beta]
+    min_clearance_mm thick_section_max_mm cavities min_holes_per_cavity hole_limit_mm cavity_details       [beta]
+check.cnc(model, machine=machine:cnc_3axis_generic, setups=["-z"], tools=None, require_drill_reach=false)
+    -> inaccessible_area_mm2 min_inner_radius_mm tool_r_mm max_depth_width_ratio thin_wall_min_mm
+       deep_holes nonstandard_drills short_drills unlisted_drills unknown_reach drill_reach              [beta]
 check.molding(model, pull="+z", parting="auto", min_draft_deg=1, molding=molding:generic_abs)
     -> area_below_draft_mm2 undercut_area_mm2 wall_min_mm wall_max_mm wall_ratio sharp_internal_corners
        thick_zones                                                                                         [beta]
@@ -4376,6 +4394,32 @@ For example, the following two bodies are separated by 12 mm. A job profile requ
 For one body the value is null. Use the full-precision result for a very small margin.
 A clearance finding identifies the approximate region between the bodies' bounding boxes.
 
+### Inspect each chamber
+
+The resin and powder checks test the opening rule separately in each detected region.
+`drain_holes` and `escape_holes` are totals over the whole model. Check
+`min_holes_per_cavity` before using those totals. Two separate hollow chambers with
+one usable opening each have a total of two, but both still need review.
+
+| Result | Interpretation |
+| --- | --- |
+| `cavities=0`, `min_holes_per_cavity=null` | No sealed void or narrow chamber was identified at this voxel size. The opening rule has no applicable measurement. |
+| A trapped region | No sufficiently wide route to the exterior was found. Read the failing trapped-volume finding, even when other regions have many outlets. |
+| Fewer than two usable openings on a region with an exit | Review the warning `SLA_DRAIN_COUNT` or `SLS_ESCAPE_COUNT`. The point locates the region and its reference names a nearby surface. |
+| Two or more usable openings on every region | The opening-count check passes. Inspect cups, islands, wall thickness and other findings independently. |
+
+Use `cad_show` with `path="data.cavity_details"` for a table of region centres,
+estimated volumes, trapped flags, widest escape paths, counts and estimated opening
+diameters. The `sla.drain_holes` or `sls.escape_holes` check compares the **minimum**
+regional count with two. A sealed region has no measured exit width. The opening threshold
+is `hole_limit_mm` from the selected profile.
+
+Regions come from a voxel grid. Connected chambers can merge or split as resolution
+changes. Open pockets are excluded. Compare widths to the threshold with about a voxel
+of uncertainty, especially near the limit. The check does not simulate cleaning or
+resin flow. For a known sealed case, run `cadforai check.sla model=fixture:hollow_sphere`.
+Expect one cavity, zero qualifying openings and a failing trapped-volume check.
+
 ## Machine travel in each CNC setup
 
 `check.cnc` reads `travel_mm` from the selected machine profile. Look at
@@ -4396,8 +4440,44 @@ aligns with the machine's 10 mm travel direction. No in-plane turn resolves the
 6 mm excess. The result includes a `CNC_TRAVEL` finding for setup 2.
 
 These are geometric checks on the part. Allow separately for raw stock, fixturing,
-tool length, holder clearance and machine-specific motion restrictions. For a cutting
+tool projection, holder clearance and machine-specific motion restrictions. For a cutting
 bed and stock thickness, see [2D cut inspection](fits-and-cutting.md#cutting-bed-and-stock-limits).
+
+### Can the listed drills reach the measured holes?
+
+The standard-size test and the inventory check answer different questions. A
+standard diameter can be absent from a particular tool list. To require a listed
+match, send this example to `cad_call` in a scratch project.
+
+```json
+{
+  "op": "check.cnc",
+  "params": {
+    "model": "fixture:plate_holes",
+    "tools": ["tool:endmill_3", "tool:drill_5"],
+    "require_drill_reach": true
+  },
+  "detail": "full"
+}
+```
+
+Look for four holes with 5 mm diameter and 5 mm depth. Read `data.drill_reach`
+by column name. It selects the longest known flute among drills within 0.01 mm
+of the measured diameter. `margin_mm` is flute length minus hole depth. The example
+profile lists 52 mm of flute, leaving a 47 mm nominal difference.
+
+| Row status | How to interpret it |
+| --- | --- |
+| `fits` | At least one matching flute is as long as the measured hole depth. This comparison alone allows zero margin. |
+| `short` | Every listed match has a known, insufficient length. `short_drills` counts affected holes. This warns by default and fails when required. |
+| `unlisted` | No matching drill appears in the list. This contributes to `unlisted_drills` and fails when required. |
+| `unknown_length`, `unknown_depth`, `unknown_diameter` | The available information cannot decide. Check `unknown_reach`. A required check is incomplete unless a known failure takes priority. |
+
+If feature recognition is unavailable the hole results are null, with
+`W_CHECK_NO_FEATURES` and an incomplete result unless something else failed.
+Review access from the intended side, available projection, tool holders, tip
+allowances, through-hole clearance and alternative setups separately. The comparison
+uses the measured depth from one side. It makes no claim that a machining setup is ready.
 
 ## Choose the reference wall for molding
 
@@ -4427,11 +4507,17 @@ In this example the wall samples give a 4 mm median. The profile uses a 2.5 mm
 nominal, a thick-zone threshold of 5 mm and a minimum corner radius of 1.25 mm.
 Read `median_wall_mm`, `nominal_wall_mm`, `thick_limit_mm` and `corner_limit_mm`
 separately. A zero corner-radius ratio disables that rule. A measured run with
-no median reports `wall_basis="minimum"` and warns about the fallback.
+no median reports `wall_basis="minimum"` and warns about the fallback. The profile basis
+requires a nominal wall inside the profile's stated wall limits. Inconsistent limits
+give `E_PROFILE_INVALID`.
 The profile's absolute wall and draft checks still apply. The cube has vertical
 walls, so it can fail draft regardless of the thick-zone result.
 
 ## Reading results
+
+When a required wall measurement is unavailable in the resin, powder, milling or
+molding checks, the result stays incomplete unless another rule fails. Check the
+input mesh and resolution before interpreting a missing wall thickness.
 
 - Ids `fdm.*`, `cnc.*`, `mold.*` ...; codes `FDM_*`, `CNC_*`, `MOLD_*` ...: `size` in the code's unit, `value`
   and `limit` in `unit`. `fix`: FDM_Z_GAP a gap_mm, FDM_SPARSE_CORE a `solid_zone` intent, FDM_BED_FIT a turn.
@@ -6462,7 +6548,9 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | --- | --- | --- |
 | `CNC_DEEP_HOLE` | ratio | a hole deeper than 10 x its diameter (size: depth / d) |
 | `CNC_DEEP_POCKET` | ratio | a pocket deeper than max_depth_width_ratio x its width |
+| `CNC_DRILL_REACH` | mm | hole depth beyond every matching drill's flute length |
 | `CNC_DRILL_SIZE` | mm | a hole of no standard or listed drill size (size: its diameter) |
+| `CNC_DRILL_UNLISTED` | count | required drill size is missing from the selected tools |
 | `CNC_INACCESSIBLE` | mm2 | surface no setup's tool reaches (undercut, or hidden under one) |
 | `CNC_INNER_RADIUS` | mm2 | material a tool of the corner limit leaves in a corner (per section) |
 | `CNC_THIN_WALL` | mm | a wall thinner than the machine's min_wall_mm (size: the shortfall) |
@@ -6500,6 +6588,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `LASER_SMALL_HOLE` | mm | Enlarge the opening or finish it separately. |
 | `LASER_THICKNESS` | mm | stock exceeds the selected process thickness limit |
 | `LASER_THIN_WEB` | mm | Increase spacing between contours. |
+| `LASER_WEB_CONSUMED` | count | the kerf consumes the entire web between paths |
 | `MOLD_DRAFT` | mm2 | area of a face drafted less than the limit against the pull |
 | `MOLD_SHARP_CORNER` | mm | an internal corner of radius under min_corner_r_ratio x wall |
 | `MOLD_THICK_ZONE` | mm | a section over max_thick_ratio x the nominal wall (sink marks) |
@@ -6519,12 +6608,14 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `SKETCH_SELF_INTERSECTION` | count | two outline entities cross or touch away from a shared end |
 | `SLA_BED_FIT` | mm | the model does not fit the build volume (size: the overshoot) |
 | `SLA_CUP` | mm3 | a cavity open downward that traps resin and sucks on every peel |
+| `SLA_DRAIN_COUNT` | count | missing usable openings in a drainable resin cavity |
 | `SLA_DRAIN_SMALL` | count | a drain hole smaller than min_drain_hole_mm (value: its width) |
 | `SLA_ISLAND` | mm2 | a layer piece that starts in mid-air (a local minimum): needs a support |
 | `SLA_THIN_WALL` | mm | a wall thinner than the printer's min_wall_mm |
 | `SLA_TRAPPED` | mm3 | resin in a void without a drain hole of min_drain_hole_mm |
 | `SLS_BED_FIT` | mm | the model does not fit the build volume (size: the overshoot) |
 | `SLS_CLEARANCE` | mm | bodies closer than the printer's min_clearance_mm (they sinter) |
+| `SLS_ESCAPE_COUNT` | count | missing usable openings in a powder cavity with an exit |
 | `SLS_ESCAPE_SMALL` | count | an escape hole under min_escape_hole_mm (value: its width) |
 | `SLS_THIN_WALL` | mm | a wall thinner than the printer's min_wall_mm |
 | `SLS_TRAPPED` | mm3 | powder in a void without an escape hole of min_escape_hole_mm |
@@ -8432,6 +8523,8 @@ The first example of each implementation runs in its own workspace. Expected val
 | [check.rules](ops/check.rules.md) | checked | `failed` | 0 | 0 | 0 |
 | [check.sheet](ops/check.sheet.md) | checked | `bends` | 1 | 1 | 0 |
 | [check.sheet](ops/check.sheet.md) | checked | `min_bend_radius_mm` | 2 | 2.0 | 1e-06 |
+| [check.sla](ops/check.sla.md) | checked | `cavities` | 1 | 1 | 0 |
+| [check.sla](ops/check.sla.md) | checked | `min_holes_per_cavity` | 0 | 0 | 0 |
 | [check.sla](ops/check.sla.md) | checked | `trapped_volume_mm3` | 2144.66 | 2136.25 | 110.0 |
 | [check.sls](ops/check.sls.md) | checked | `min_clearance_mm` | 0.3 | 0.3 | 1e-06 |
 | [check.solid](ops/check.solid.md) | checked | `bodies` | 1 | 1 | 0 |
@@ -10776,7 +10869,7 @@ Source document [ops/check.cnc.md](https://raw.githubusercontent.com/DenislavLit
 
 Can it be milled on 3 axes? Access per setup, inner radii, pockets, walls, holes.
 
-**Beta** · version 1.1.0
+**Beta** · version 1.2.0
 
 Accepted model kinds include mesh, brep.
 Read the measurements and findings in the result.
@@ -10789,6 +10882,7 @@ Read the measurements and findings in the result.
 | `machine` | `ProfileRef` | `"machine:cnc_3axis_generic"` | CNC machine profile. |
 | `setups` | `list[str]` | `["-z"]` | tool directions, spindle to tip: -z (from above) ... or "0,0,-1". |
 | `tools` | `list[ProfileRef] \| None` | `null` | tool profiles (default the machine's). |
+| `require_drill_reach` | `bool` | `false` | require a listed drill with sufficient flute length for each recognised hole. |
 
 ## Results
 
@@ -10805,14 +10899,18 @@ Read the measurements and findings in the result.
 | `thin_wall_min_mm` | mm | scalar | thinnest wall (exact rays across the walls) |
 | `deep_holes` | count | scalar | holes deeper than 10 x d (null: measure.features missing) |
 | `nonstandard_drills` | count | scalar | holes of no standard or listed drill size (null: as deep_holes) |
+| `drill_reach` | table | table | per-hole diameter, depth, matching tool, flute, margin and status |
+| `short_drills` | count | scalar | holes deeper than every matching listed flute |
+| `unlisted_drills` | count | scalar | recognised holes without a matching listed drill |
+| `unknown_reach` | count | scalar | holes with insufficient data to establish drill reach |
 
 ## Interpretation
 
 Inaccessible: surface no setup reaches (stock faces excluded). Corners: limit = max(smallest end mill,
-machine min_inner_radius_mm). Travel checks each setup in one-degree steps. Holders, stock margins
-and tool length require separate review. Holes come from measure.features.
+machine min_inner_radius_mm). Drill reach compares one-sided depth with listed flute lengths.
+Review holders, tip allowances, stock, alternative machining strategies and access separately.
 
-[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PROFILE_INVALID`, `W_CHECK_NO_FEATURES`, `CNC_INACCESSIBLE`, `CNC_INNER_RADIUS`, `CNC_DEEP_POCKET`, `CNC_THIN_WALL`, `CNC_DEEP_HOLE`, `CNC_DRILL_SIZE`, `CNC_TRAVEL`.
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PROFILE_INVALID`, `W_CHECK_NO_FEATURES`, `CNC_INACCESSIBLE`, `CNC_INNER_RADIUS`, `CNC_DEEP_POCKET`, `CNC_THIN_WALL`, `CNC_DEEP_HOLE`, `CNC_DRILL_SIZE`, `CNC_TRAVEL`, `CNC_DRILL_REACH`, `CNC_DRILL_UNLISTED`.
 
 ## Example 1
 
@@ -10891,6 +10989,13 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
         0
       ],
       [
+        "cnc.short_drills",
+        "pass",
+        0,
+        0,
+        0
+      ],
+      [
         "cnc.fits_travel",
         "pass",
         true,
@@ -10935,13 +11040,16 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
         ]
       ]
     },
+    "short_drills": 0,
     "thin_wall_min_mm": 10,
     "tool_r_mm": 1.5,
     "travel_mm": [
       500,
       400,
       400
-    ]
+    ],
+    "unknown_reach": 0,
+    "unlisted_drills": 0
   },
   "findings": {
     "n": 5,
@@ -11030,8 +11138,11 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     ]
   },
   "method": "voxel",
+  "more": [
+    "data.drill_reach"
+  ],
   "ok": true,
-  "op": "check.cnc@1.1.0",
+  "op": "check.cnc@1.2.0",
   "summary": "FAIL inaccessible 0 mm2; inner r 0 mm (min 1.5); pocket 5 x width; wall 10 mm",
   "verdict": "fail"
 }
@@ -11058,6 +11169,33 @@ Pass this object to the MCP tool `cad_call`. For `cadforai check.cnc --json -` s
 | --- | --- | --- |
 | `inaccessible_area_mm2` | 1120.0 | 20.0 |
 
+## Example 3
+
+Check the four 5 mm through holes against the selected drill's listed flute length.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai check.cnc --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "check.cnc",
+  "params": {
+    "model": "fixture:plate_holes",
+    "require_drill_reach": true,
+    "tools": [
+      "tool:endmill_3",
+      "tool:drill_5"
+    ]
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `short_drills` | 0 | 0 |
+| `unlisted_drills` | 0 | 0 |
+| `unknown_reach` | 0 | 0 |
+| `drill_reach[0].depth_mm` | 5 | 1e-06 |
+
 ## Verification
 
 - [`tests/ops/check/test_cnc.py::test_thin_wall`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_cnc.py)
@@ -11066,6 +11204,7 @@ Pass this object to the MCP tool `cad_call`. For `cadforai check.cnc --json -` s
 - [`tests/ops/check/test_cnc.py::test_sharp_pocket_corners_against_a_4mm_tool`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_cnc.py)
 - [`tests/ops/check/test_cnc.py::test_holes_through_measure_features`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_cnc.py)
 - [`tests/ops/check/test_cnc.py::test_setup_travel_is_checked_in_each_spindle_frame`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_cnc.py)
+- [`tests/ops/check/test_cnc_reach.py::test_drill_length_against_four_real_holes`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_cnc_reach.py)
 
 [Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.cnc --format json`
 
@@ -11486,7 +11625,7 @@ Source document [ops/check.laser.md](https://raw.githubusercontent.com/DenislavL
 
 Check laser-cut contours, web spacing, kerf and estimated cutting time.
 
-**Beta** · version 1.1.0
+**Beta** · version 1.2.0
 
 Accepted model kinds include flat, sketch, brep, mesh.
 Read the measurements and findings in the result.
@@ -11510,6 +11649,7 @@ Read the measurements and findings in the result.
 | `intersections` | count | scalar | self-crossings and touching paths |
 | `min_feature_mm` | mm | scalar | narrowest complete outline across flats |
 | `min_web_mm` | mm | scalar | minimum separation of distinct paths |
+| `remaining_web_mm` | mm | scalar | signed web left after one full kerf, null without a measured gap |
 | `min_hole_d_mm` | mm | scalar | smallest opening across flats |
 | `kerf_mm` | mm | scalar | profile cut width |
 | `cut_length_mm` | mm | scalar | total path length, duplicates included |
@@ -11526,9 +11666,10 @@ Read the measurements and findings in the result.
 
 ## Interpretation
 
-Bed limits use path centre lines. Allow for kerf, clamps and the stock edge separately.
+Bed limits use path centre lines. Remaining web assumes symmetric material removal and no further
+path compensation. Allow for clamps and stock edges separately.
 
-[Diagnostics](../errors.md) include `E_GEOM_EMPTY`, `E_PROFILE_INVALID`, `E_PARAM_CONFLICT`, `W_ESTIMATE`, `LASER_OPEN`, `LASER_DUPLICATE`, `LASER_CROSSING`, `LASER_SMALL_FEATURE`, `LASER_THIN_WEB`, `LASER_SMALL_HOLE`, `LASER_BED_FIT`, `LASER_THICKNESS`.
+[Diagnostics](../errors.md) include `E_GEOM_EMPTY`, `E_PROFILE_INVALID`, `E_PARAM_CONFLICT`, `W_ESTIMATE`, `LASER_OPEN`, `LASER_DUPLICATE`, `LASER_CROSSING`, `LASER_SMALL_FEATURE`, `LASER_THIN_WEB`, `LASER_SMALL_HOLE`, `LASER_BED_FIT`, `LASER_THICKNESS`, `LASER_WEB_CONSUMED`.
 
 ## Example 1
 
@@ -11606,6 +11747,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "min_web_mm": null,
     "open_contours": 0,
     "pierces": 1,
+    "remaining_web_mm": null,
     "size_mm": [
       50,
       50
@@ -11614,7 +11756,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "estimate",
   "ok": true,
-  "op": "check.laser@1.1.0",
+  "op": "check.laser@1.2.0",
   "summary": "200 mm cut, 1 pierces, 0 open, 0 duplicates, 0 issues",
   "verdict": "pass"
 }
@@ -11632,6 +11774,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/check/test_laser.py::test_section`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_laser.py)
 - [`tests/ops/check/test_laser.py::test_cut_bed_checks_actual_arc_extrema`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_laser.py)
 - [`tests/ops/check/test_laser.py::test_unknown_stock_cannot_pass_a_thickness_limit`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_laser.py)
+- [`tests/ops/check/test_laser.py::test_web_left_after_two_adjacent_cuts`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_laser.py)
+- [`tests/ops/check/test_laser.py::test_negative_laser_profile_limits_do_not_pass`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_laser.py)
 
 [Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.laser --format json`
 
@@ -11643,7 +11787,7 @@ Source document [ops/check.molding.md](https://raw.githubusercontent.com/Denisla
 
 Can it be injection moulded? Draft, undercuts, walls, thick zones, sharp corners.
 
-**Beta** · version 1.1.0
+**Beta** · version 1.2.0
 
 Accepted model kinds include mesh, brep.
 Read the measurements and findings in the result.
@@ -11878,7 +12022,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "voxel",
   "ok": true,
-  "op": "check.molding@1.1.0",
+  "op": "check.molding@1.2.0",
   "summary": "FAIL draft 975.7 mm2 under 1 deg; undercut 62.73 mm2; wall 5-5.03 mm",
   "verdict": "fail"
 }
@@ -12218,7 +12362,7 @@ Source document [ops/check.sheet.md](https://raw.githubusercontent.com/DenislavL
 
 Check sheet bends, straight legs, hole spacing and unrelieved fold ends.
 
-**Beta** · version 1.1.0
+**Beta** · version 1.2.0
 
 Requires `brep`.
 
@@ -12245,7 +12389,16 @@ Read the measurements and findings in the result.
 | `min_hole_d_mm` | mm | scalar | smallest circular hole |
 | `missing_reliefs` | count | scalar | fold ends in material without relief |
 | `sheet` | ref | scalar | shop profile used, null for geometric defaults |
+| `model_k_factor` | factor | scalar | neutral axis fraction used by the model |
+| `profile_k_factor` | factor | scalar | selected shop neutral axis fraction, null when absent |
+| `tightest_rule` | str | scalar | dimensional rule with the least remaining margin, null without features |
+| `tightest_margin_mm` | mm | scalar | lowest actual minus limit across the dimensional feature rows |
 | `measurements` | table | table | per-feature measurements, limits, signed margins and locations |
+
+## Interpretation
+
+Tightest margin covers measured feature minimums. Check thickness and reliefs separately.
+Compare profile_k_factor against model_k_factor before using a flat pattern.
 
 [Diagnostics](../errors.md) include `E_KERNEL_MISMATCH`, `E_PROFILE_INVALID`, `E_GEOM_OP_FAILED`, `SHEET_BEND_RADIUS`, `SHEET_SHORT_FLANGE`, `SHEET_HOLE_BEND`, `SHEET_HOLE_EDGE`, `SHEET_SMALL_HOLE`, `SHEET_RELIEF`, `SHEET_THICKNESS`.
 
@@ -12309,15 +12462,19 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "min_hole_to_bend_mm": null,
     "min_hole_to_edge_mm": null,
     "missing_reliefs": 0,
+    "model_k_factor": 0.5,
+    "profile_k_factor": null,
     "sheet": null,
-    "thickness_mm": 2
+    "thickness_mm": 2,
+    "tightest_margin_mm": 0,
+    "tightest_rule": "min_bend_radius_mm"
   },
   "method": "exact_brep",
   "more": [
     "data.measurements"
   ],
   "ok": true,
-  "op": "check.sheet@1.1.0",
+  "op": "check.sheet@1.2.0",
   "summary": "2 mm sheet, bends 1, missing reliefs 0, failed limits 0",
   "verdict": "pass"
 }
@@ -12334,6 +12491,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/check/test_sheet.py::test_hole_to_bend`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sheet.py)
 - [`tests/ops/check/test_sheet.py::test_all_violating_openings_are_located`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sheet.py)
 - [`tests/ops/check/test_sheet.py::test_split_circle_and_slot_are_distinguished`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sheet.py)
+- [`tests/ops/check/test_sheet.py::test_invalid_neutral_axis_is_not_accepted`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sheet.py)
 
 [Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.sheet --format json`
 
@@ -12345,7 +12503,7 @@ Source document [ops/check.sla.md](https://raw.githubusercontent.com/DenislavLit
 
 Resin print check: islands, suction cups, trapped resin, drain holes, walls, peel area.
 
-**Beta** · version 1.1.0
+**Beta** · version 1.2.0
 
 Accepted model kinds include mesh, brep.
 Read the measurements and findings in the result.
@@ -12367,6 +12525,10 @@ Read the measurements and findings in the result.
 | `fits_bed` | bool | scalar | fits after translation in this orientation |
 | `fits_bed_rotated_deg` | deg | scalar | suggested Z rotation in one-degree steps, null if no fit found |
 | `bed_excess_mm` | mm | scalar | largest dimension overshoot in the current orientation |
+| `cavities` | count | scalar | sealed voids and narrow regions included in the opening check |
+| `min_holes_per_cavity` | count | scalar | fewest usable openings in one such region, null without cavities |
+| `hole_limit_mm` | mm | scalar | minimum usable opening diameter from the printer profile |
+| `cavity_details` | table | table | centres, volumes, trapped state, exit width, usable count and opening widths |
 | `islands` | count | scalar | places where a layer starts in mid-air (needs a support) |
 | `cups` | count | scalar | cavities open downward (suction, trapped resin) |
 | `trapped_volume_mm3` | mm3 | scalar | resin in voids without a large enough drain |
@@ -12376,10 +12538,11 @@ Read the measurements and findings in the result.
 
 ## Interpretation
 
-Islands from exact layer sections; cups, trapped resin and holes from voxels (hole widths +- voxel);
-walls exact (rays). Beta: supports and peel forces are not simulated.
+Layer sections identify islands. Voxel hole width uncertainty is about one voxel.
+Check the minimum per cavity and cavity_details. Wall rays are sampled.
+Supports and peel forces are not simulated.
 
-[Diagnostics](../errors.md) include `W_CHECK_DEFAULT_PRINTER`, `E_PROFILE_INVALID`, `SLA_BED_FIT`, `SLA_ISLAND`, `SLA_CUP`, `SLA_TRAPPED`, `SLA_DRAIN_SMALL`, `SLA_THIN_WALL`.
+[Diagnostics](../errors.md) include `W_CHECK_DEFAULT_PRINTER`, `E_PROFILE_INVALID`, `SLA_BED_FIT`, `SLA_ISLAND`, `SLA_CUP`, `SLA_TRAPPED`, `SLA_DRAIN_SMALL`, `SLA_DRAIN_COUNT`, `SLA_THIN_WALL`.
 
 ## Example 1
 
@@ -12466,11 +12629,14 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       80,
       160
     ],
+    "cavities": 1,
     "cups": 0,
     "drain_holes": 0,
     "fits_bed": true,
     "fits_bed_rotated_deg": 0,
+    "hole_limit_mm": 3.5,
     "islands": 0,
+    "min_holes_per_cavity": 0,
     "min_wall_mm": 1.996,
     "peel_area_max_mm2": 113.317,
     "printer": "printer:sla_generic_msla",
@@ -12511,9 +12677,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     ]
   },
   "method": "voxel",
+  "more": [
+    "data.cavity_details"
+  ],
   "ok": true,
-  "op": "check.sla@1.1.0",
-  "summary": "FAIL islands 0; trapped 2136 mm3; drain holes 0; wall 2 mm; peel 113.3 mm2",
+  "op": "check.sla@1.2.0",
+  "summary": "FAIL islands 0; trapped 2136 mm3; drain holes 0, min 0 per cavity; wall 2 mm; peel 113.3 mm2",
   "verdict": "fail",
   "warn": [
     {
@@ -12527,12 +12696,15 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | Expected metric | Value | Absolute tolerance |
 | --- | --- | --- |
 | `trapped_volume_mm3` | 2144.66 | 110.0 |
+| `cavities` | 1 | 0 |
+| `min_holes_per_cavity` | 0 | 0 |
 
 ## Verification
 
 - [`tests/ops/check/test_process_envelopes.py::test_print_size_and_rotation`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_process_envelopes.py)
 - [`tests/ops/check/test_sla.py::test_hollow_sphere_traps_its_void`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sla.py)
 - [`tests/ops/check/test_sla.py::test_two_drain_holes_drain_it`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sla.py)
+- [`tests/ops/check/test_cavity_outlets.py::test_holes_are_checked_on_each_chamber`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_cavity_outlets.py)
 - [`tests/ops/check/test_sla.py::test_upside_down_cup_is_a_cup`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sla.py)
 - [`tests/ops/check/test_sla.py::test_floating_sphere_is_an_island`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sla.py)
 - [`tests/ops/check/test_sla.py::test_peel_area_and_walls`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sla.py)
@@ -12547,7 +12719,7 @@ Source document [ops/check.sls.md](https://raw.githubusercontent.com/DenislavLit
 
 Powder-bed print check: trapped powder, escape holes, walls, clearance, thick sections.
 
-**Beta** · version 1.1.0
+**Beta** · version 1.2.0
 
 Accepted model kinds include mesh, brep.
 Read the measurements and findings in the result.
@@ -12569,6 +12741,10 @@ Read the measurements and findings in the result.
 | `fits_bed` | bool | scalar | fits after translation in this orientation |
 | `fits_bed_rotated_deg` | deg | scalar | suggested Z rotation in one-degree steps, null if no fit found |
 | `bed_excess_mm` | mm | scalar | largest dimension overshoot in the current orientation |
+| `cavities` | count | scalar | sealed voids and narrow regions included in the opening check |
+| `min_holes_per_cavity` | count | scalar | fewest usable openings in one such region, null without cavities |
+| `hole_limit_mm` | mm | scalar | minimum usable opening diameter from the printer profile |
+| `cavity_details` | table | table | centres, volumes, trapped state, exit width, usable count and opening widths |
 | `trapped_powder_volume_mm3` | mm3 | scalar | powder in voids without a large enough escape hole |
 | `escape_holes` | count | scalar | holes of at least min_escape_hole_mm into cavities (sealed or narrow) |
 | `min_wall_mm` | mm | scalar | thinnest wall (exact rays across the walls) |
@@ -12577,11 +12753,11 @@ Read the measurements and findings in the result.
 
 ## Interpretation
 
-Trapped powder: voids whose every way out is narrower than min_escape_hole_mm (voxels, +- voxel);
-walls exact (rays), thick sections from inscribed spheres; clearance exact (min_gap). Beta: warping and
-depowdering effort are not estimated.
+A region without a wide enough path traps powder. Check cavity_details per region.
+Hole width uncertainty is about one voxel. Walls use rays and inscribed spheres.
+Warping and cleaning effort are not estimated.
 
-[Diagnostics](../errors.md) include `W_CHECK_DEFAULT_PRINTER`, `E_PROFILE_INVALID`, `SLS_BED_FIT`, `SLS_TRAPPED`, `SLS_ESCAPE_SMALL`, `SLS_THIN_WALL`, `SLS_CLEARANCE`.
+[Diagnostics](../errors.md) include `W_CHECK_DEFAULT_PRINTER`, `E_PROFILE_INVALID`, `SLS_BED_FIT`, `SLS_TRAPPED`, `SLS_ESCAPE_SMALL`, `SLS_ESCAPE_COUNT`, `SLS_THIN_WALL`, `SLS_CLEARANCE`.
 
 ## Example 1
 
@@ -12654,10 +12830,13 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       250,
       330
     ],
+    "cavities": 0,
     "escape_holes": 0,
     "fits_bed": true,
     "fits_bed_rotated_deg": 0,
+    "hole_limit_mm": 5,
     "min_clearance_mm": 0.3,
+    "min_holes_per_cavity": null,
     "min_wall_mm": 10,
     "printer": "printer:sls_generic_pa12",
     "size_mm": [
@@ -12697,8 +12876,11 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     ]
   },
   "method": "voxel",
+  "more": [
+    "data.cavity_details"
+  ],
   "ok": true,
-  "op": "check.sls@1.1.0",
+  "op": "check.sls@1.2.0",
   "summary": "FAIL trapped 0 mm3; wall 10 mm; clearance 0.3 mm; thickest 10 mm",
   "verdict": "fail",
   "warn": [
@@ -12719,6 +12901,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/check/test_process_envelopes.py::test_print_size_and_rotation`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_process_envelopes.py)
 - [`tests/ops/check/test_sls.py::test_hollow_sphere_traps_powder`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sls.py)
 - [`tests/ops/check/test_sls.py::test_escape_holes_release_it`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sls.py)
+- [`tests/ops/check/test_cavity_outlets.py::test_holes_are_checked_on_each_chamber`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_cavity_outlets.py)
 - [`tests/ops/check/test_sls.py::test_parts_too_close_fail_the_clearance`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sls.py)
 - [`tests/ops/check/test_sls.py::test_walls_and_thick_sections`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sls.py)
 

@@ -2,7 +2,7 @@
 
 Can it be milled on 3 axes? Access per setup, inner radii, pockets, walls, holes.
 
-**Beta** · version 1.1.0
+**Beta** · version 1.2.0
 
 Accepted model kinds include mesh, brep.
 Read the measurements and findings in the result.
@@ -15,6 +15,7 @@ Read the measurements and findings in the result.
 | `machine` | `ProfileRef` | `"machine:cnc_3axis_generic"` | CNC machine profile. |
 | `setups` | `list[str]` | `["-z"]` | tool directions, spindle to tip: -z (from above) ... or "0,0,-1". |
 | `tools` | `list[ProfileRef] \| None` | `null` | tool profiles (default the machine's). |
+| `require_drill_reach` | `bool` | `false` | require a listed drill with sufficient flute length for each recognised hole. |
 
 ## Results
 
@@ -31,14 +32,18 @@ Read the measurements and findings in the result.
 | `thin_wall_min_mm` | mm | scalar | thinnest wall (exact rays across the walls) |
 | `deep_holes` | count | scalar | holes deeper than 10 x d (null: measure.features missing) |
 | `nonstandard_drills` | count | scalar | holes of no standard or listed drill size (null: as deep_holes) |
+| `drill_reach` | table | table | per-hole diameter, depth, matching tool, flute, margin and status |
+| `short_drills` | count | scalar | holes deeper than every matching listed flute |
+| `unlisted_drills` | count | scalar | recognised holes without a matching listed drill |
+| `unknown_reach` | count | scalar | holes with insufficient data to establish drill reach |
 
 ## Interpretation
 
 Inaccessible: surface no setup reaches (stock faces excluded). Corners: limit = max(smallest end mill,
-machine min_inner_radius_mm). Travel checks each setup in one-degree steps. Holders, stock margins
-and tool length require separate review. Holes come from measure.features.
+machine min_inner_radius_mm). Drill reach compares one-sided depth with listed flute lengths.
+Review holders, tip allowances, stock, alternative machining strategies and access separately.
 
-[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PROFILE_INVALID`, `W_CHECK_NO_FEATURES`, `CNC_INACCESSIBLE`, `CNC_INNER_RADIUS`, `CNC_DEEP_POCKET`, `CNC_THIN_WALL`, `CNC_DEEP_HOLE`, `CNC_DRILL_SIZE`, `CNC_TRAVEL`.
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PROFILE_INVALID`, `W_CHECK_NO_FEATURES`, `CNC_INACCESSIBLE`, `CNC_INNER_RADIUS`, `CNC_DEEP_POCKET`, `CNC_THIN_WALL`, `CNC_DEEP_HOLE`, `CNC_DRILL_SIZE`, `CNC_TRAVEL`, `CNC_DRILL_REACH`, `CNC_DRILL_UNLISTED`.
 
 ## Example 1
 
@@ -117,6 +122,13 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
         0
       ],
       [
+        "cnc.short_drills",
+        "pass",
+        0,
+        0,
+        0
+      ],
+      [
         "cnc.fits_travel",
         "pass",
         true,
@@ -161,13 +173,16 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
         ]
       ]
     },
+    "short_drills": 0,
     "thin_wall_min_mm": 10,
     "tool_r_mm": 1.5,
     "travel_mm": [
       500,
       400,
       400
-    ]
+    ],
+    "unknown_reach": 0,
+    "unlisted_drills": 0
   },
   "findings": {
     "n": 5,
@@ -256,8 +271,11 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     ]
   },
   "method": "voxel",
+  "more": [
+    "data.drill_reach"
+  ],
   "ok": true,
-  "op": "check.cnc@1.1.0",
+  "op": "check.cnc@1.2.0",
   "summary": "FAIL inaccessible 0 mm2; inner r 0 mm (min 1.5); pocket 5 x width; wall 10 mm",
   "verdict": "fail"
 }
@@ -284,6 +302,33 @@ Pass this object to the MCP tool `cad_call`. For `cadforai check.cnc --json -` s
 | --- | --- | --- |
 | `inaccessible_area_mm2` | 1120.0 | 20.0 |
 
+## Example 3
+
+Check the four 5 mm through holes against the selected drill's listed flute length.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai check.cnc --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "check.cnc",
+  "params": {
+    "model": "fixture:plate_holes",
+    "require_drill_reach": true,
+    "tools": [
+      "tool:endmill_3",
+      "tool:drill_5"
+    ]
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `short_drills` | 0 | 0 |
+| `unlisted_drills` | 0 | 0 |
+| `unknown_reach` | 0 | 0 |
+| `drill_reach[0].depth_mm` | 5 | 1e-06 |
+
 ## Verification
 
 - [`tests/ops/check/test_cnc.py::test_thin_wall`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_cnc.py)
@@ -292,5 +337,6 @@ Pass this object to the MCP tool `cad_call`. For `cadforai check.cnc --json -` s
 - [`tests/ops/check/test_cnc.py::test_sharp_pocket_corners_against_a_4mm_tool`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_cnc.py)
 - [`tests/ops/check/test_cnc.py::test_holes_through_measure_features`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_cnc.py)
 - [`tests/ops/check/test_cnc.py::test_setup_travel_is_checked_in_each_spindle_frame`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_cnc.py)
+- [`tests/ops/check/test_cnc_reach.py::test_drill_length_against_four_real_holes`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_cnc_reach.py)
 
 [Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.cnc --format json`

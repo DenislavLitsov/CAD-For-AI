@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "check.sheet",
- "version": "1.1.0",
+ "version": "1.2.0",
  "examples": [
   {
    "params": {
@@ -9,7 +9,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "check.sheet@1.1.0",
+    "op": "check.sheet@1.2.0",
     "summary": "2 mm sheet, bends 1, missing reliefs 0, failed limits 0",
     "verdict": "pass",
     "data": {
@@ -21,7 +21,11 @@
      "min_hole_to_edge_mm": null,
      "min_hole_d_mm": null,
      "missing_reliefs": 0,
-     "sheet": null
+     "sheet": null,
+     "model_k_factor": 0.5,
+     "profile_k_factor": null,
+     "tightest_rule": "min_bend_radius_mm",
+     "tightest_margin_mm": 0
     },
     "checks": {
      "cols": [
