@@ -37,7 +37,13 @@ _TABLES = ("kernels", "extras", "tools", "plugins")
         "tests/ops/meta/test_doctor.py::test_doctor_reports_this_process",
         "tests/ops/meta/test_doctor.py::test_doctor_lists_registered_tools",
     ),
-    examples=[Example({})],
+    examples=[
+        Example(
+            {},
+            expect={"workspace_default": (False, 0)},
+            note="Run inside an explicit project. Installed tools, versions and processor counts depend on the machine.",
+        )
+    ],
 )
 def doctor(ctx: Ctx) -> Result:
     """Report the environment: Python, kernels, extras, tools, CPUs, workspace and plugins.

@@ -31,7 +31,13 @@ from cad_for_ai.core.types import Range, Unit
         "tests/ops/ws/test_gc.py::test_gc_counts_what_eviction_frees",
         "tests/ops/ws/test_gc.py::test_gc_rejects_keeping_nothing",
     ),
-    examples=[Example({"keep_versions": 5})],
+    examples=[
+        Example(
+            {"keep_versions": 5},
+            expect={"versions_removed": (0, 0), "objects_removed": (0, 0), "cache_entries_evicted": (0, 0)},
+            note="Use a new empty workspace to verify the no-op case. This operation can delete history in a populated project.",
+        )
+    ],
 )
 def gc(
     ctx: Ctx,

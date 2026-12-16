@@ -14,17 +14,20 @@ from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Result
 
 _PATH_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)|\[(\d+)\]")
-_MISSING_EXITS = (4, 5)  # a missing dependency, tool or plugin, or a failed external tool: the row is skipped
+_MISSING_EXIT = 4  # uninstalled dependency, tool or plugin. Broken runs (exit 5) are failures.
+_LIVE_SLICERS = {"slice.detect", "slice.run"}
 
 
 @op(
     "meta.validation",
-    version="1.0.0",
+    version="1.1.0",
     returns={
         "stability": Metric("str", "planned, experimental, beta, stable or deprecated", priority=0),
         "validated_by": Metric("str", "the acceptance tests (pytest node ids)", shape="list"),
         "rows": Metric("table", "test, expected, actual, tol (absolute), status of each expectation", shape="table"),
         "failed": Metric("count", "rows whose actual value misses the expectation or errors", priority=0),
+        "evaluated": Metric("count", "expectations run, including failed attempts", priority=0),
+        "skipped": Metric("count", "expectations skipped for missing dependencies or disabled live probes", priority=0),
     },
     cost="slow",
     cacheable=False,
@@ -39,22 +42,22 @@ _MISSING_EXITS = (4, 5)  # a missing dependency, tool or plugin, or a failed ext
     examples=[
         Example(
             {"op": "meta.units"},
-            expect={"failed": (0.0, 0.0)},
+            expect={"failed": (0, 0), "evaluated": (3, 0), "skipped": (0, 0)},
             note="meta.units: 0.25 in = 6.35 mm, re-run within tolerance",
         )
     ],
 )
-def validation(ctx: Ctx, op: str) -> Result:
+def validation(ctx: Ctx, op: str, live_tools: bool = False) -> Result:
     """Show how an op is validated: stability, tests, examples re-run against expectations.
 
     Args:
         op: the op name, e.g. measure.mass.
+        live_tools: allow the slicer discovery and live slice examples to launch installed slicers.
 
     Notes:
-        Example rows re-run the op (cached runs are reused); a row whose op needs a missing tool is "skipped".
-        Paths index lists and tables by row (seams[0].count); expected text and lists compare equal.
-        The verdict judges re-run rows only: none (no expectation, all skipped) gives no verdict. Planned ops
-        list their acceptance cases with status "planned".
+        Each example runs in a fresh temporary project. Missing tools are skipped.
+        An external program failure counts as an error. No evaluated rows means no verdict.
+        Planned interfaces list their cases without running them.
     """
     from cad_for_ai.core.op import acceptance
     from cad_for_ai.core.registry import active
@@ -66,10 +69,17 @@ def validation(ctx: Ctx, op: str) -> Result:
             for path, (value, rel) in case.expect.items():
                 rows.append([f"case[{i}] {path}", value, None, _case_tol(value, rel), "planned"])
     else:
-        examples = [ex for ex in spec.examples if ex.expect]
-        for i, ex in enumerate(examples):
-            ctx.progress(i / max(1, len(examples)), f"{i}/{len(examples)} example")
-            rows += _example_rows(ctx, spec.name, i, ex)
+        for i, ex in enumerate(spec.examples):
+            if not ex.expect:
+                continue
+            ctx.progress(i / len(spec.examples), f"{i}/{len(spec.examples)} example")
+            if spec.name in _LIVE_SLICERS and not live_tools:
+                rows.extend(
+                    [f"example[{i}] {path}", value, "live_tools=false", tol, "skipped"]
+                    for path, (value, tol) in ex.expect.items()
+                )
+            else:
+                rows += _example_rows(ctx, spec.name, i, ex)
     failed = sum(1 for r in rows if r[4] in ("fail", "error"))
     ran = sum(1 for r in rows if r[4] in ("pass", "fail", "error"))
     skipped = sum(1 for r in rows if r[4] == "skipped")
@@ -80,6 +90,8 @@ def validation(ctx: Ctx, op: str) -> Result:
         "validated_by": list(spec.validated_by),
         "rows": {"cols": ["test", "expected", "actual", "tol", "status"], "rows": rows},
         "failed": failed,
+        "evaluated": ran,
+        "skipped": skipped,
     }
     passed = sum(1 for r in rows if r[4] == "pass")
     head = f"{spec.name} {spec.stability}: {len(spec.validated_by)} tests; "
@@ -88,24 +100,51 @@ def validation(ctx: Ctx, op: str) -> Result:
     elif not rows:
         summary = head + "no example carries expectations, nothing re-run"
     else:
-        summary = head + f"examples {passed}/{ran} pass" + (f", {skipped} skipped (missing tool)" if skipped else "")
-    return Result(data=data, checks=checks, summary=summary[:160], method="examples")
+        reason = "missing tool"
+        if spec.name in _LIVE_SLICERS and not live_tools:
+            reason = "set live_tools=true"
+        elif any(row[2] == "E_SCRIPTS_DISABLED" for row in rows if row[-1] == "skipped"):
+            reason = "scripts disabled"
+        summary = head + f"examples {passed}/{ran} pass" + (f", {skipped} skipped ({reason})" if skipped else "")
+    return Result(
+        data=data,
+        checks=checks,
+        summary=summary[:160],
+        method="examples",
+        verdict="incomplete" if ran and skipped else None,
+    )
 
 
 def _example_rows(ctx: Ctx, name: str, index: int, ex: Example) -> list[list[Any]]:
-    try:
-        if ex.setup:
-            from cad_for_ai.core.examples import prepared_workspace
-            from cad_for_ai.core.execute import CallOptions, execute
+    from cad_for_ai.core.examples import prepare_inputs, prepared_workspace
+    from cad_for_ai.core.execute import CallOptions, execute
+    from cad_for_ai.core.registry import active
 
-            with prepared_workspace(ex.setup, ex.params, ex.result_from) as (root, params):
-                ctx.check_cancel()
-                opts = CallOptions(workspace=root, cache=False, restricted=True)
-                result = execute(name, params, opts).unwrap()
-        else:
-            result = ctx.call(name, **dict(ex.params))
+    try:
+        # Even a one-line example can save models, collect garbage or read a
+        # user's selection. Never use the caller's workspace as the test fixture.
+        with prepared_workspace(ex.setup, ex.params, ex.result_from) as (root, params):
+            ctx.check_cancel()
+            prepare_inputs(name, params, root)
+            # Only bundled inline script examples may use the normal local
+            # policy, and only when the caller already permits scripts.
+            bundled_source = (
+                name == "model.script"
+                and ctx.settings.allow_scripts
+                and active().get(name).origin == "builtin"
+                and "source" in params
+                and not ex.setup
+            )
+            opts = CallOptions(
+                workspace=root,
+                cache=False,
+                restricted=None if bundled_source else True,
+                cancel_event=ctx.cancel_event,
+                timeout_s=ctx.remaining_s(),
+            )
+            result = execute(name, params, opts).unwrap()
     except CadError as err:
-        status = "skipped" if exit_for(err.code) in _MISSING_EXITS else "error"
+        status = "skipped" if exit_for(err.code) == _MISSING_EXIT else "error"
         return [[f"example[{index}] {path}", value, err.code, tol, status] for path, (value, tol) in ex.expect.items()]
     rows = []
     for path, (value, tol) in ex.expect.items():

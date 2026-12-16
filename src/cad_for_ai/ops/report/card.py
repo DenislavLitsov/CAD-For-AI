@@ -112,7 +112,13 @@ def _last_toolpath(ctx: Ctx, model_ref: Any, gcode: str | None) -> str | None:
         "tests/ops/report/test_card.py::test_groups_run_in_parallel",
         "tests/ops/report/test_card.py::test_motion_slice_strength_and_regressions",
     ),
-    examples=[Example({"model": "fixture:cube", "process": "fdm"}, note="incomplete: no toolpath (slice.run)")],
+    examples=[
+        Example(
+            {"model": "fixture:cube", "process": "fdm"},
+            expect={"checks_run": (4, 0), "groups[0].verdict": ("pass", 0), "incomplete[0].op": ("slice.run", 0)},
+            note="In a fresh project the solid passes but the report lacks toolpath and intent evidence.",
+        )
+    ],
 )
 def card(
     ctx: Ctx,

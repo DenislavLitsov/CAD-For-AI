@@ -1182,27 +1182,102 @@
     "example_key": "02efa965cb8bf8e33bf42d3aaaea775016304d059b2233c8f079a731788afa41"
   },
   "check.intent": {
-    "checks": {},
+    "checks": {
+      "failed": {
+        "absolute_tolerance": 0,
+        "actual": 0,
+        "expected": 0
+      },
+      "measured": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      },
+      "passed": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      },
+      "warned": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      }
+    },
     "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-06,
+        "rel": 1e-09
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "intent.bulk",
+            "warn",
+            2000,
+            1900,
+            -100
+          ]
+        ]
+      },
       "data": {
         "failed": 0,
+        "intents": {
+          "cols": [
+            "intent",
+            "kind",
+            "status",
+            "value",
+            "limit",
+            "op"
+          ],
+          "rows": [
+            [
+              "bulk",
+              "assert",
+              "warn",
+              2000,
+              1900,
+              "measure.summary"
+            ],
+            [
+              "spacing",
+              "clearance",
+              "pass",
+              0.5,
+              0.3,
+              "measure.clearance"
+            ],
+            [
+              "width",
+              "dimension",
+              "measured",
+              20.5,
+              null,
+              "measure.distance"
+            ]
+          ]
+        },
+        "measured": 1,
         "near": 0,
-        "passed": 0,
-        "unchecked": 0
+        "passed": 1,
+        "unchecked": 0,
+        "warned": 1
       },
-      "method": "analytic",
+      "method": "exact_mesh",
       "ok": true,
       "op": "check.intent@1.0.0",
-      "summary": "INCOMPLETE 0 intents (no intents)",
-      "verdict": "incomplete",
-      "warn": [
-        {
-          "code": "W_NO_INTENTS",
-          "msg": "the model has no intents (add them with model.intent)"
-        }
-      ]
+      "summary": "WARN 3 intents: 1 pass, 1 warn, 1 measured (bulk: 2000 mm3 vs 1900 mm3)",
+      "verdict": "warn"
     },
-    "example_key": "11b497fd63e50d647a523a6f56a971367c35c30cede2d359290ebc1c3c4f5d5f"
+    "example_key": "9a2abe051a748607432cc800ecaf0fcce597b2368608684db392d2cb167f522a"
   },
   "check.laser": {
     "checks": {
@@ -1484,8 +1559,47 @@
     "example_key": "67515858e8441d20997dafd183366a4e6baa2e23b13f3229a27d28a8fb5bad81"
   },
   "check.regress": {
-    "checks": {},
+    "checks": {
+      "cases[0].limit": {
+        "absolute_tolerance": 0,
+        "actual": 900,
+        "expected": 900
+      },
+      "cases[0].status": {
+        "absolute_tolerance": 0,
+        "actual": "pass",
+        "expected": "pass"
+      },
+      "cases[0].value": {
+        "absolute_tolerance": 1e-06,
+        "actual": 1000.0,
+        "expected": 1000
+      },
+      "failed": {
+        "absolute_tolerance": 0,
+        "actual": 0,
+        "expected": 0
+      }
+    },
     "envelope": {
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "regress.R-0001",
+            "pass",
+            1000,
+            900,
+            100
+          ]
+        ]
+      },
       "data": {
         "cases": {
           "cols": [
@@ -1494,16 +1608,24 @@
             "value",
             "limit"
           ],
-          "rows": []
+          "rows": [
+            [
+              "R-0001",
+              "pass",
+              1000,
+              900
+            ]
+          ]
         },
         "failed": 0
       },
       "method": "analytic",
       "ok": true,
       "op": "check.regress@1.0.0",
-      "summary": "no checks.cadforai.json: nothing to verify (report.regress writes cases)"
+      "summary": "1 cases: 1 pass",
+      "verdict": "pass"
     },
-    "example_key": "27845f3655f159ba2ad64ea2fd92f7a433b1b7d6c2489ac88bb9f96def008f2a"
+    "example_key": "236b2e0e0b6d80ed253628662cb6c6bb4bc2677efe7e2295e70403d6137d193d"
   },
   "check.rules": {
     "checks": {
@@ -2125,7 +2247,13 @@
     "example_key": "fcd9272fd556e8483aed8ea4b335ec14ed3de8e10eb7d179c65290447454703a"
   },
   "design.run": {
-    "checks": {},
+    "checks": {
+      "steps[0].status": {
+        "absolute_tolerance": 0,
+        "actual": "ok",
+        "expected": "ok"
+      }
+    },
     "envelope": {
       "data": {
         "steps": {
@@ -2154,7 +2282,7 @@
       "summary": "PASS 1 steps: 1 ok",
       "verdict": "pass"
     },
-    "example_key": "d5e55bb4d29f278dcb94da7f14683577aa1f00dc6969fa5e05fcd14b7cc9366e"
+    "example_key": "8f7b2707569db68d15602ee8d62907f883daa4a39c88ca465f2cdd3f4bb5c856"
   },
   "design.search": {
     "checks": {
@@ -4833,7 +4961,33 @@
     "example_key": "75d371cb9368a645d92581c6b0a2b9ecc2a75d2cd94cacd5aca23914b2352060"
   },
   "measure.symmetry": {
-    "checks": {},
+    "checks": {
+      "axes[0].order": {
+        "absolute_tolerance": 0,
+        "actual": 2,
+        "expected": 2
+      },
+      "axes[1].order": {
+        "absolute_tolerance": 0,
+        "actual": 2,
+        "expected": 2
+      },
+      "axes[2].order": {
+        "absolute_tolerance": 0,
+        "actual": 2,
+        "expected": 2
+      },
+      "planes[0].score_mm": {
+        "absolute_tolerance": 1e-07,
+        "actual": 3.552734431047099e-15,
+        "expected": 0
+      },
+      "planes[2].offset_mm": {
+        "absolute_tolerance": 1e-07,
+        "actual": 15.0,
+        "expected": 15
+      }
+    },
     "envelope": {
       "accuracy": {
         "abs_mm": 0.01
@@ -4929,7 +5083,7 @@
       "op": "measure.symmetry@1.0.0",
       "summary": "3 mirror planes, 3 axes (highest: 2-fold axis) through [0.0, 0.0, 15.0]"
     },
-    "example_key": "1a6d29e8a6a6b316de65b7592d7f7bbb22c26466da0879b44dc1e2f3308b34a5"
+    "example_key": "6598ead50e86f5bcd6007e3d2706d0ae8b401b98ad30693a8c537b2c1cf3aba2"
   },
   "measure.thickness": {
     "checks": {
@@ -5187,7 +5341,23 @@
     "example_key": "06ba7ba780cf5bdd135d81a86b0fdcdb445b0e7508593167502de18ffdcc0b91"
   },
   "mesh.hollow": {
-    "checks": {},
+    "checks": {
+      "cavity_mm3": {
+        "absolute_tolerance": 65,
+        "actual": 2129.718198372392,
+        "expected": 2144.66
+      },
+      "volume_mm3": {
+        "absolute_tolerance": 65,
+        "actual": 2045.797759574568,
+        "expected": 2044.13
+      },
+      "voxel_mm": {
+        "absolute_tolerance": 1e-08,
+        "actual": 0.5,
+        "expected": 0.5
+      }
+    },
     "envelope": {
       "accuracy": {
         "abs_mm": 0.25,
@@ -5206,7 +5376,7 @@
       "op": "mesh.hollow@1.0.0",
       "summary": "volume_mm3 2045.8, cavity_mm3 2129.72, voxel_mm 0.5"
     },
-    "example_key": "fbb5fbe1492c65bf0020189ac306a78f2a2259b91832b4f1ec48ac2f2b3de8a7"
+    "example_key": "f66b6a1f7d36d64bcc951727fe6cf6f6d6cbf44cdd6e025f91b8c7579b26d5a1"
   },
   "mesh.hull": {
     "checks": {
@@ -5285,7 +5455,18 @@
     "example_key": "742fa787969e2581a135753a5ee2eaccc0dc2761a808cedf470c8ba0fe3a4d24"
   },
   "mesh.offset": {
-    "checks": {},
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 17,
+        "actual": 1696.2368344952029,
+        "expected": 1698.43657
+      },
+      "voxel_mm": {
+        "absolute_tolerance": 1e-08,
+        "actual": 0.25,
+        "expected": 0.25
+      }
+    },
     "envelope": {
       "accuracy": {
         "abs_mm": 0.125,
@@ -5303,7 +5484,7 @@
       "op": "mesh.offset@1.0.0",
       "summary": "volume_mm3 1696.24, voxel_mm 0.25"
     },
-    "example_key": "5bc4417cd4aee970934b2fbdf4fef13cb66a65e069ea83f10ab7bb55c05a8475"
+    "example_key": "ff7b01d35bd0bdfd7d7edd4c3d36317183af645a5b3ed7ff261d5cc2d7861430"
   },
   "mesh.pattern": {
     "checks": {
@@ -5468,7 +5649,23 @@
     "example_key": "66772f57edffe63231e0fe0757299684c03bd8be7bbbb2831b42a73470cbd501"
   },
   "mesh.smooth": {
-    "checks": {},
+    "checks": {
+      "max_move_mm": {
+        "absolute_tolerance": 0.015,
+        "actual": 0.08033651297201914,
+        "expected": 0.08
+      },
+      "tris": {
+        "absolute_tolerance": 0,
+        "actual": 5040,
+        "expected": 5040
+      },
+      "volume_delta_pct": {
+        "absolute_tolerance": 0.3,
+        "actual": 0.17876422414480284,
+        "expected": 0
+      }
+    },
     "envelope": {
       "accuracy": {
         "rel": 1e-09
@@ -5505,7 +5702,7 @@
       "summary": "PASS mesh.volume_change_pct 0.18 pct",
       "verdict": "pass"
     },
-    "example_key": "cb6576c971d59a22225596e44b82356e5c6256027c6092ba644ba1c45c242fac"
+    "example_key": "e21d99143dc8da153fed4c2a1f003765c8bf1bbbc500527f0ec0a2936ea8c3eb"
   },
   "mesh.split": {
     "checks": {
@@ -5537,14 +5734,20 @@
     "example_key": "99ea455f3ef514dfc2a31fb4fc230e8d762df047c9fd0bccf640fac96a226ad5"
   },
   "meta.doctor": {
-    "checks": {},
+    "checks": {
+      "workspace_default": {
+        "absolute_tolerance": 0,
+        "actual": false,
+        "expected": false
+      }
+    },
     "envelope": {
       "data": {},
       "method": "environment",
       "ok": true,
       "op": "meta.doctor@1.0.0"
     },
-    "example_key": "68aa2d678f3deb5bf655859b2ded6318461dfb3f91cec0acd9c7d3dc69d82890"
+    "example_key": "8f005e295b67b3a0eb8362483acb4c3034d22f8860d44aab67e5704bd7e264da"
   },
   "meta.units": {
     "checks": {
@@ -5575,10 +5778,20 @@
   },
   "meta.validation": {
     "checks": {
+      "evaluated": {
+        "absolute_tolerance": 0,
+        "actual": 3,
+        "expected": 3
+      },
       "failed": {
-        "absolute_tolerance": 0.0,
+        "absolute_tolerance": 0,
         "actual": 0,
-        "expected": 0.0
+        "expected": 0
+      },
+      "skipped": {
+        "absolute_tolerance": 0,
+        "actual": 0,
+        "expected": 0
       }
     },
     "envelope": {
@@ -5601,6 +5814,7 @@
         ]
       },
       "data": {
+        "evaluated": 3,
         "failed": 0,
         "rows": {
           "cols": [
@@ -5617,9 +5831,24 @@
               6.35,
               1e-09,
               "pass"
+            ],
+            [
+              "example[1] canonical_unit",
+              "nmm",
+              "nmm",
+              0,
+              "pass"
+            ],
+            [
+              "example[1] dimension",
+              "torque",
+              "torque",
+              0,
+              "pass"
             ]
           ]
         },
+        "skipped": 0,
         "stability": "stable",
         "validated_by": [
           "tests/ops/meta/test_units.py::test_inch_to_mm",
@@ -5631,11 +5860,11 @@
       },
       "method": "examples",
       "ok": true,
-      "op": "meta.validation@1.0.0",
-      "summary": "meta.units stable: 5 tests; examples 1/1 pass",
+      "op": "meta.validation@1.1.0",
+      "summary": "meta.units stable: 5 tests; examples 3/3 pass",
       "verdict": "pass"
     },
-    "example_key": "2fbe67689fd30fa75af37539c779d37dad28f691ee30eaeb3608a98225bdf673"
+    "example_key": "3b4bc42fb4f6f94fb447cae18214a084de2207325ad7c98f8716b665aefe8217"
   },
   "model.align": {
     "checks": {
@@ -6064,17 +6293,49 @@
     "example_key": "39ade5f3e066b07f3a6b15e9aff7486363176bf11751b145dc720e2b11c7b168"
   },
   "model.history": {
-    "checks": {},
+    "checks": {
+      "versions[0].v": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      },
+      "versions[1].kind": {
+        "absolute_tolerance": 0,
+        "actual": "mesh",
+        "expected": "mesh"
+      },
+      "versions[1].v": {
+        "absolute_tolerance": 0,
+        "actual": 2,
+        "expected": 2
+      }
+    },
     "envelope": {
       "data": {},
       "ok": true,
       "op": "model.history@1.0.0",
-      "summary": "fixture:cube has no stored versions"
+      "summary": "post: 2 versions, latest v2 by mesh.primitive@1.0.0"
     },
-    "example_key": "faf67bd45b4202e109fe0521bb6a0785ae75de1320c6dffd63652dab6020d0f9"
+    "example_key": "616dc901356baab5104bbf1d8b8f72e44f73ae5984cfed95a2418d97fea7c2d2"
   },
   "model.info": {
-    "checks": {},
+    "checks": {
+      "kind": {
+        "absolute_tolerance": 0,
+        "actual": "mesh",
+        "expected": "mesh"
+      },
+      "names[0]": {
+        "absolute_tolerance": 0,
+        "actual": "cube.bottom",
+        "expected": "cube.bottom"
+      },
+      "units_source": {
+        "absolute_tolerance": 0,
+        "actual": "native",
+        "expected": "native"
+      }
+    },
     "envelope": {
       "data": {
         "hash": "004690d1",
@@ -6094,7 +6355,7 @@
       "op": "model.info@1.0.0",
       "summary": "cube: mesh, hash 004690d1, 6 names"
     },
-    "example_key": "de468d62d123d172f5dc458bd2e06d145ee7b581a55091bc025ef9d46fe0cf61"
+    "example_key": "0dc827402f8ab9b8bc49175ae6341d62e50d2a8775d446da45ef4f448f0d1b05"
   },
   "model.intent": {
     "checks": {
@@ -7346,7 +7607,23 @@
     "example_key": "f14edf5e09746921e90090c94857b7c1cc7ba298abbfd66ddc1fa2f5bdd07d46"
   },
   "report.card": {
-    "checks": {},
+    "checks": {
+      "checks_run": {
+        "absolute_tolerance": 0,
+        "actual": 4,
+        "expected": 4
+      },
+      "groups[0].verdict": {
+        "absolute_tolerance": 0,
+        "actual": "pass",
+        "expected": "pass"
+      },
+      "incomplete[0].op": {
+        "absolute_tolerance": 0,
+        "actual": "slice.run",
+        "expected": "slice.run"
+      }
+    },
     "envelope": {
       "data": {
         "checks_run": 4,
@@ -7413,7 +7690,7 @@
         }
       ]
     },
-    "example_key": "b56df719124403a49ae248b7417c2400a86c6d0e7a5a88464947357a560c1ba0"
+    "example_key": "a64d089c65829db618ed44162535ed70d119e7e8f5a5867524d82f821293a250"
   },
   "report.diff": {
     "checks": {
@@ -7526,7 +7803,23 @@
     "example_key": "61835af005fc2ae365dee5cebc2d554efcc1c693838c91b49f4beb5c1eaed3c6"
   },
   "sdf.lattice": {
-    "checks": {},
+    "checks": {
+      "solid_ratio": {
+        "absolute_tolerance": 0.01,
+        "actual": 0.31008678393651196,
+        "expected": 0.31
+      },
+      "volume_mm3": {
+        "absolute_tolerance": 40,
+        "actual": 3981.0255453581613,
+        "expected": 3981
+      },
+      "voxel_mm": {
+        "absolute_tolerance": 1e-08,
+        "actual": 0.5,
+        "expected": 0.5
+      }
+    },
     "envelope": {
       "accuracy": {
         "abs_mm": 0.25,
@@ -7545,7 +7838,7 @@
       "op": "sdf.lattice@1.0.0",
       "summary": "volume_mm3 3981.03, solid_ratio 0.3101, voxel_mm 0.5"
     },
-    "example_key": "31e811c11ec8d7d791f8c2820ce63af7c5123138968637f24aa7cc4d658c04f1"
+    "example_key": "a55ef47f18742480c60654efaf9f300be32741a338a94add813e39c661406201"
   },
   "sdf.sculpt": {
     "checks": {
@@ -7885,7 +8178,33 @@
     "example_key": "8b2517eda5896df734f48fa4903b52e8a85baa3eb8142c8ee2f279931cc79275"
   },
   "sketch.from_image": {
-    "checks": {},
+    "checks": {
+      "area_mm2": {
+        "absolute_tolerance": 0.25,
+        "actual": 4999.875,
+        "expected": 5000
+      },
+      "height_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 50.0,
+        "expected": 50
+      },
+      "holes": {
+        "absolute_tolerance": 0,
+        "actual": 0,
+        "expected": 0
+      },
+      "loops": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      },
+      "width_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 100.0,
+        "expected": 100
+      }
+    },
     "envelope": {
       "accuracy": {
         "abs_mm": 0.25
@@ -7905,7 +8224,7 @@
       "op": "sketch.from_image@1.1.0",
       "summary": "1 loop(s), 0 hole(s), area 4999.88 mm2, 100 x 50 mm"
     },
-    "example_key": "c5a71f4fc7e32c3b5494fc054d92500d731d5240bdb171277f3d3898a4dfe36f",
+    "example_key": "aea431ad2fbee83241f62e7ba8a2e2eba85c196534c3847cddff170b6abd9a07",
     "setup": "Use a 220 by 120 pixel white drawing.png with a black 200 by 100 pixel rectangle centered in it."
   },
   "sketch.from_section": {
@@ -8272,7 +8591,18 @@
     "example_key": "3d6e0760eac2e29105eb6d9e7fce0f17377efdfc58e20bc926ffbbbcb1f8c2c1"
   },
   "slice.detect": {
-    "checks": {},
+    "checks": {
+      "slicers[0].name": {
+        "absolute_tolerance": 0,
+        "actual": "orca",
+        "expected": "orca"
+      },
+      "slicers[1].name": {
+        "absolute_tolerance": 0,
+        "actual": "prusa",
+        "expected": "prusa"
+      }
+    },
     "envelope": {
       "accuracy": {
         "rel": 0
@@ -8282,10 +8612,21 @@
       "ok": true,
       "op": "slice.detect@1.0.0"
     },
-    "example_key": "a7625e5fcd458e073a53e8ade6832d2f0299a9e08ae5d3c57d5cbde4065aec40"
+    "example_key": "539a135da614018f522747244e2fe6e30cd5152d1391895ec7054d6d91761387"
   },
   "slice.run": {
-    "checks": {},
+    "checks": {
+      "effective_flow_ratio": {
+        "absolute_tolerance": 1e-06,
+        "actual": 1.0,
+        "expected": 1
+      },
+      "layers": {
+        "absolute_tolerance": 0,
+        "actual": 100,
+        "expected": 100
+      }
+    },
     "envelope": {
       "accuracy": {
         "abs_mm": 0.1,
@@ -8339,7 +8680,7 @@
       "op": "slice.run@1.0.0",
       "summary": "100 layers, 1h 15m, 9.94 g (orca 2.4.2)"
     },
-    "example_key": "622c6b53f0c2f01adfb4b0102c6406dcc57a9f15538066327b26d20a33f4f083"
+    "example_key": "169650b57c7a4d469d0201e95189223b525b780afa0c8565ef137b6a7654b47a"
   },
   "std.bearing": {
     "checks": {
@@ -8748,7 +9089,18 @@
     "example_key": "01f4f8cbe8a336a2e6fdf63d9495c5ef636fb702f396cfc3f5b0faf10cee6506"
   },
   "view.render": {
-    "checks": {},
+    "checks": {
+      "views[0]": {
+        "absolute_tolerance": 0,
+        "actual": "iso",
+        "expected": "iso"
+      },
+      "views[1]": {
+        "absolute_tolerance": 0,
+        "actual": "top",
+        "expected": "top"
+      }
+    },
     "envelope": {
       "data": {
         "views": [
@@ -8765,7 +9117,7 @@
       "op": "view.render@1.0.0",
       "summary": "2 PNG views iso, top at 128 px"
     },
-    "example_key": "0aebf498229e10a69b359fe5b67795d156ee064b951a24b6f9977faba7a34c8c"
+    "example_key": "5af21c85489bcab09b7325863987a172d0f47aab6c9f2c9e77914725ddeab129"
   },
   "viewer.focus": {
     "checks": {
@@ -8788,7 +9140,18 @@
     "example_key": "9a72311d517de0f9a7c28a60437d76539486be841455a5387a0b395a3d407974"
   },
   "viewer.notes": {
-    "checks": {},
+    "checks": {
+      "open_count": {
+        "absolute_tolerance": 0,
+        "actual": 0,
+        "expected": 0
+      },
+      "rev": {
+        "absolute_tolerance": 0,
+        "actual": 0,
+        "expected": 0
+      }
+    },
     "envelope": {
       "data": {
         "open_count": 0,
@@ -8798,10 +9161,26 @@
       "op": "viewer.notes@1.1.0",
       "summary": "0 open notes in the CAD_For_AI viewer"
     },
-    "example_key": "521c3f90319bc2125d3c1b36c0bad25cff06fc0032b7cd800acb2964212c446e"
+    "example_key": "1b5bdd4429a4fc2ba7052b44aa86c2fc47d7b51b79c1a7f016d446955ad64bf9"
   },
   "viewer.selection": {
-    "checks": {},
+    "checks": {
+      "active": {
+        "absolute_tolerance": 0,
+        "actual": false,
+        "expected": false
+      },
+      "latest": {
+        "absolute_tolerance": 0,
+        "actual": false,
+        "expected": false
+      },
+      "verified": {
+        "absolute_tolerance": 0,
+        "actual": false,
+        "expected": false
+      }
+    },
     "envelope": {
       "data": {
         "active": false,
@@ -8826,7 +9205,7 @@
       "op": "viewer.selection@1.0.0",
       "summary": "Nothing is selected in the CAD_For_AI viewer for this folder"
     },
-    "example_key": "df9888ef042d07597346e8f1faa3ac96d74f5cf2d3c0cd86f693fb7cdb6f6fd2"
+    "example_key": "32e5a2a4a1cd8df839d8908cbdc8c6e79dd6bd79524d21209c93c0f402aa3fb8"
   },
   "viewer.views": {
     "checks": {
@@ -8860,7 +9239,23 @@
     "example_key": "6dfd2ee4fe536e754007c07f7d70109943e7529bf86364d63d8d94ba29a1747d"
   },
   "ws.gc": {
-    "checks": {},
+    "checks": {
+      "cache_entries_evicted": {
+        "absolute_tolerance": 0,
+        "actual": 0,
+        "expected": 0
+      },
+      "objects_removed": {
+        "absolute_tolerance": 0,
+        "actual": 0,
+        "expected": 0
+      },
+      "versions_removed": {
+        "absolute_tolerance": 0,
+        "actual": 0,
+        "expected": 0
+      }
+    },
     "envelope": {
       "data": {
         "cache_entries_evicted": 0,
@@ -8873,36 +9268,63 @@
       "op": "ws.gc@1.0.0",
       "summary": "freed 0.000 MB: 0 objects, 0 versions, 0 cache entries"
     },
-    "example_key": "b2b07bd97f175f2da038c53dcecb4835349040132643d2098ef81322dfd66542"
+    "example_key": "03d127082749f408471bb0ccad7231ba4581d193341c6c6d3167660fcedc52f2"
   },
   "ws.info": {
-    "checks": {},
+    "checks": {
+      "default": {
+        "absolute_tolerance": 0,
+        "actual": false,
+        "expected": false
+      },
+      "models": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      },
+      "versions": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      }
+    },
     "envelope": {
       "data": {
         "default": false,
         "jobs_running": 0,
-        "models": 0,
-        "versions": 0
+        "models": 1,
+        "versions": 1
       },
       "method": "workspace",
       "ok": true,
       "op": "ws.info@1.0.0",
-      "summary": "workspace: 0 models, 0 versions, 0 jobs running"
+      "summary": "workspace: 1 models, 1 versions, 0 jobs running"
     },
-    "example_key": "deec04849945fdecf880dc5c69c40aca94de8dc8e15ee957c19511a14c22d42a"
+    "example_key": "cbabe4269616dd22ba391f0fb4bcffacf5dca29eeae4f78b88735e7d6ff2e3e6"
   },
   "ws.models": {
-    "checks": {},
+    "checks": {
+      "names": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      },
+      "versions": {
+        "absolute_tolerance": 0,
+        "actual": 2,
+        "expected": 2
+      }
+    },
     "envelope": {
       "data": {
-        "names": 0,
-        "versions": 0
+        "names": 1,
+        "versions": 2
       },
       "method": "workspace",
       "ok": true,
       "op": "ws.models@1.0.0",
-      "summary": "0 versions of 0 models"
+      "summary": "2 versions of 1 models (name block)"
     },
-    "example_key": "cfe6bb90f4a6921147b7895979441c3d0d24010d1139ed2e2e28b69072522bf1"
+    "example_key": "0d62234db5751a12f609b52d101eb6dd75c0c3d4e329ab6c18ed43f38a7b7ad5"
   }
 }

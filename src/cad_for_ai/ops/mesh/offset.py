@@ -48,7 +48,13 @@ def _mesh_l_bar(kernel: str, leg_mm: float = 20, t_mm: float = 6, h_mm: float = 
         "tests/ops/mesh/test_offset.py::test_cube_offset_matches_steiner_formula",
         "tests/ops/mesh/test_offset.py::test_inward_offset_and_names",
     ),
-    examples=[Example({"model": "fixture:cube", "distance_mm": 1, "voxel_mm": 0.25})],
+    examples=[
+        Example(
+            {"model": "fixture:cube", "distance_mm": 1, "voxel_mm": 0.25},
+            expect={"volume_mm3": (1698.43657, 17), "voxel_mm": (0.25, 1e-8)},
+            note="The ideal rounded cube has volume 1000 + 600 + 30 pi + 4 pi / 3 mm3. Allow about 1 percent.",
+        )
+    ],
 )
 def offset(ctx: Ctx, model: MeshIn, distance_mm: Length, voxel_mm: PosLength | None = None) -> Result:
     """Grow (distance > 0) or shrink (distance < 0) a closed mesh; outward edges become rounds.

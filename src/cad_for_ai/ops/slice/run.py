@@ -131,6 +131,7 @@ _TOOL_ERRORS = ("E_TOOL_FAILED", "E_TOOL_NO_OUTPUT", "E_TOOL_SUSPECT")
     examples=[
         Example(
             {"model": "fixture:cube:size_mm=20", "overrides": {"sparse_infill_density": "100%"}},
+            expect={"layers": (100, 0), "effective_flow_ratio": (1, 1e-6)},
             note="manual: needs OrcaSlicer 2.4 (a live slice); 20 mm cube at 0.2 mm -> 100 layers",
         )
     ],

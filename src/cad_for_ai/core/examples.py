@@ -11,6 +11,19 @@ from typing import Any
 from cad_for_ai.core.errors import CadError
 
 
+def prepare_inputs(name: str, params: Mapping[str, Any], workspace: Path) -> str:
+    """Create the documented tracing input in a fresh example workspace."""
+    if name != "sketch.from_image" or params.get("path") != "drawing.png":
+        return ""
+    from PIL import Image
+
+    image = Image.new("L", (220, 120), 255)
+    image.paste(0, (10, 10, 210, 110))
+    with (workspace / "drawing.png").open("xb") as stream:
+        image.save(stream, format="PNG")
+    return "Use a 220 by 120 pixel white drawing.png with a black 200 by 100 pixel rectangle centered in it."
+
+
 @contextmanager
 def prepared_workspace(
     setup: Sequence[Mapping[str, Any]], params: Mapping[str, Any], result_from: Mapping[str, int] | None = None

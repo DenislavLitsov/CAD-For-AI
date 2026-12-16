@@ -35,7 +35,10 @@ from cad_for_ai.core.types import ModelRef
         "tests/ops/model/test_info.py::test_assembly_parts",
     ),
     examples=[
-        Example({"model": "fixture:cube"}),
+        Example(
+            {"model": "fixture:cube"},
+            expect={"kind": ("mesh", 0), "units_source": ("native", 0), "names[0]": ("cube.bottom", 0)},
+        ),
         Example(
             {"model": "reviewed@v1"},
             setup=(

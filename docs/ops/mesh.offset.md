@@ -35,6 +35,8 @@ Offset faces keep the name of the face they came from; the rounds an outward off
 
 ## Example 1
 
+The ideal rounded cube has volume 1000 + 600 + 30 pi + 4 pi / 3 mm3. Allow about 1 percent.
+
 Pass this object to the MCP tool `cad_call`. For `cadforai mesh.offset --json -` send just `params` on stdin.
 
 ```json
@@ -69,6 +71,11 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "summary": "volume_mm3 1696.24, voxel_mm 0.25"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `volume_mm3` | 1698.43657 | 17 |
+| `voxel_mm` | 0.25 | 1e-08 |
 
 ## Verification
 

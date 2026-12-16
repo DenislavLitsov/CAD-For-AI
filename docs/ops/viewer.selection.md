@@ -32,6 +32,8 @@ Confirm unverified picks with the user. Cleared picks retain the last items.
 
 ## Example 1
 
+In a fresh workspace no face is selected. Never infer a human choice from this state.
+
 Pass this object to the MCP tool `cad_call`. For `cadforai viewer.selection --json -` send just `params` on stdin.
 
 ```json
@@ -69,6 +71,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "summary": "Nothing is selected in the CAD_For_AI viewer for this folder"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `active` | False | 0 |
+| `verified` | False | 0 |
+| `latest` | False | 0 |
 
 ## Verification
 

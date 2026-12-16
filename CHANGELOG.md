@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- `meta.validation` results changed. Replays use isolated projects and report
+  evaluated and skipped expectations. Installed tool failures are errors.
+  Slicer examples opt into live execution with `live_tools=true`.
+- `check.intent`, `check.regress` and `design.run` example results changed
+  to exercise passing and intentionally failing checks.
+- `model.history`, `ws.models` and `ws.info` example results changed to inspect
+  saved revisions. Every implementation has examples with expected results.
+  The catalog lists verification fields and replay commands.
+- Long default descriptions group arguments and retain metric names and notes.
+  Use `--examples` or `--schema` to see every parameter description.
+
 - `gen.enclosure` results changed. Sliding lids have a movable joint and screw lids
   report their hole pattern. The viewer groups newly generated construction steps.
 - `part.defeature` results changed. Simple imported holes with complete circular

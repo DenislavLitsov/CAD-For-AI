@@ -27,12 +27,48 @@ Sorted by name and version; hash is the first 8 hex digits of the content addres
 
 ## Example 1
 
+Two different heights under one name in a new project.
+
+Start in a fresh temporary workspace. Run each setup call below with `cad_call` in order. Check `ok` and wait for any job to finish before continuing.
+
+```json
+{
+  "op": "mesh.primitive",
+  "params": {
+    "save_as": "block",
+    "shape": "box",
+    "size_mm": [
+      10,
+      20,
+      30
+    ]
+  }
+}
+```
+
+```json
+{
+  "op": "mesh.primitive",
+  "params": {
+    "save_as": "block",
+    "shape": "box",
+    "size_mm": [
+      10,
+      20,
+      35
+    ]
+  }
+}
+```
+
 Pass this object to the MCP tool `cad_call`. For `cadforai ws.models --json -` send just `params` on stdin.
 
 ```json
 {
   "op": "ws.models",
-  "params": {}
+  "params": {
+    "name": "block"
+  }
 }
 ```
 
@@ -41,15 +77,20 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ```json
 {
   "data": {
-    "names": 0,
-    "versions": 0
+    "names": 1,
+    "versions": 2
   },
   "method": "workspace",
   "ok": true,
   "op": "ws.models@1.0.0",
-  "summary": "0 versions of 0 models"
+  "summary": "2 versions of 1 models (name block)"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `names` | 1 | 0 |
+| `versions` | 2 | 0 |
 
 ## Verification
 

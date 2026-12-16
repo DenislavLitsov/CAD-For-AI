@@ -67,7 +67,11 @@ class _Reading:
             expect={"canonical_value": (6.35, 1e-9)},
             note="0.25 x 25.4 = 6.35 mm",
         ),
-        Example({"value": "torque"}, note="the spellings of torque: N*mm Nmm N*m Nm lbf*in (internal nmm)"),
+        Example(
+            {"value": "torque"},
+            expect={"canonical_unit": ("nmm", 0), "dimension": ("torque", 0)},
+            note="the spellings of torque: N*mm Nmm N*m Nm lbf*in (internal nmm)",
+        ),
     ],
 )
 def units(value: str, to: str | None = None) -> Result:

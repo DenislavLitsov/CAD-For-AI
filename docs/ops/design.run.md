@@ -39,7 +39,7 @@ Failed assertions fail their step; op errors skip the dependents.
 
 ## Example 1
 
-one step making a 10 mm box (V = 1000 mm3)
+Build a 10 mm cube and check its volume against 1000 mm3 inside the pipeline.
 
 Pass this object to the MCP tool `cad_call`. For `cadforai design.run --json -` send just `params` on stdin.
 
@@ -49,6 +49,9 @@ Pass this object to the MCP tool `cad_call`. For `cadforai design.run --json -` 
   "params": {
     "steps": {
       "c": {
+        "assert": [
+          "volume_mm3 == 1000"
+        ],
         "op": "mesh.primitive",
         "with": {
           "shape": "box",
@@ -96,6 +99,10 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "verdict": "pass"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `steps[0].status` | ok | 0 |
 
 ## Example 2
 

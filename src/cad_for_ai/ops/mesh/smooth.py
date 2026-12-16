@@ -34,7 +34,13 @@ MAX_CHANGE_PCT = 2.0  # the check mesh.volume_change_pct warns above this volume
         "tests/ops/mesh/test_smooth.py::test_noisy_sphere_gets_rounder",
         "tests/ops/mesh/test_smooth.py::test_normals_method",
     ),
-    examples=[Example({"model": "fixture:sphere", "iterations": 5})],
+    examples=[
+        Example(
+            {"model": "fixture:sphere", "iterations": 5},
+            expect={"tris": (5040, 0), "max_move_mm": (0.08, 0.015), "volume_delta_pct": (0, 0.3)},
+            note="Smoothing keeps the triangle count. Compare movement and volume change for this fixture.",
+        )
+    ],
 )
 def smooth(
     ctx: Ctx,

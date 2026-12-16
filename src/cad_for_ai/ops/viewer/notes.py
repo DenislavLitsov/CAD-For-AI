@@ -61,7 +61,13 @@ from cad_for_ai.lib.viewer import receipts, store
         "tests/ops/viewer/test_notes.py::test_unsigned_note",
         "tests/ops/viewer/test_notes.py::test_conversation_and_guarded_answer",
     ),
-    examples=[Example({}, note="Lists existing open notes. The counts depend on the active workspace.")],
+    examples=[
+        Example(
+            {},
+            expect={"open_count": (0, 0), "rev": (0, 0)},
+            note="An empty project with no annotations has zero open notes at revision zero. Existing projects vary.",
+        )
+    ],
 )
 def notes(
     ctx: Ctx,

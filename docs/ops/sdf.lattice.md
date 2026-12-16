@@ -38,6 +38,8 @@ estimate A t / a (A = 3.09 gyroid, 2.35 Schwarz P, 3.84 diamond).
 
 ## Example 1
 
+Regression values for this lattice, skin and sampling grid. Different pitches change the result.
+
 Pass this object to the MCP tool `cad_call`. For `cadforai sdf.lattice --json -` send just `params` on stdin.
 
 ```json
@@ -74,6 +76,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "summary": "volume_mm3 3981.03, solid_ratio 0.3101, voxel_mm 0.5"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `solid_ratio` | 0.31 | 0.01 |
+| `volume_mm3` | 3981 | 40 |
+| `voxel_mm` | 0.5 | 1e-08 |
 
 ## Verification
 

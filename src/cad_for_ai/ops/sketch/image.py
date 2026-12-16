@@ -39,7 +39,19 @@ MinArea = Annotated[float, Unit("mm2"), Range(ge=0)]
         "tests/ops/sketch/test_from_image.py::test_min_area",
         "tests/ops/sketch/test_from_image.py::test_envelope_is_json",
     ),
-    examples=[Example({"path": "drawing.png", "mm_per_px": 0.5}, note="manual: needs an image file")],
+    examples=[
+        Example(
+            {"path": "drawing.png", "mm_per_px": 0.5},
+            expect={
+                "width_mm": (100, 1e-6),
+                "height_mm": (50, 1e-6),
+                "loops": (1, 0),
+                "holes": (0, 0),
+                "area_mm2": (5000, 0.25),
+            },
+            note="manual: a centred black rectangle of 200 by 100 pixels on a 220 by 120 white drawing.png",
+        )
+    ],
 )
 def from_image(
     ctx: Ctx,

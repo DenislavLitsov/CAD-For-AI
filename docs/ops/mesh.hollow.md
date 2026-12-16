@@ -36,6 +36,8 @@ faces are <feature>.inner. An enclosed cavity needs a drain hole for resin or po
 
 ## Example 1
 
+Compare with spheres of radii 10 and 8 mm. Allow 65 mm3 for mesh and voxel approximation.
+
 Pass this object to the MCP tool `cad_call`. For `cadforai mesh.hollow --json -` send just `params` on stdin.
 
 ```json
@@ -71,6 +73,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "summary": "volume_mm3 2045.8, cavity_mm3 2129.72, voxel_mm 0.5"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `cavity_mm3` | 2144.66 | 65 |
+| `volume_mm3` | 2044.13 | 65 |
+| `voxel_mm` | 0.5 | 1e-08 |
 
 ## Verification
 

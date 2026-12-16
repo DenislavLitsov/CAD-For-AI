@@ -8,6 +8,83 @@
    "envelope": {
     "ok": true,
     "op": "check.regress@1.0.0",
+    "summary": "1 cases: 1 pass",
+    "verdict": "pass",
+    "data": {
+     "cases": {
+      "cols": [
+       "id",
+       "status",
+       "value",
+       "limit"
+      ],
+      "rows": [
+       [
+        "R-0001",
+        "pass",
+        1000,
+        900
+       ]
+      ]
+     },
+     "failed": 0
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "regress.R-0001",
+       "pass",
+       1000,
+       900,
+       100
+      ]
+     ]
+    },
+    "method": "analytic"
+   },
+   "setup": [
+    {
+     "op": "design.run",
+     "params": {
+      "workers": 1,
+      "pipeline": {
+       "cadforai": 1,
+       "name": "volume_check",
+       "steps": {
+        "partsize": {
+         "op": "measure.summary",
+         "with": {
+          "model": "fixture:cube"
+         }
+        },
+        "recordcheck": {
+         "op": "report.regress",
+         "with": {
+          "from_result": "$partsize.id",
+          "asserts": [
+           "volume_mm3 >= 900"
+          ],
+          "title": "volume lower bound"
+         }
+        }
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "params": {},
+   "envelope": {
+    "ok": true,
+    "op": "check.regress@1.0.0",
     "summary": "no checks.cadforai.json: nothing to verify (report.regress writes cases)",
     "data": {
      "cases": {

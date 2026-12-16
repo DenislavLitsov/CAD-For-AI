@@ -27,7 +27,17 @@ from cad_for_ai.core.types import ModelRef
         "tests/ops/model/test_history.py::test_fixtures_and_files_have_none",
         "tests/ops/model/test_history.py::test_times_are_whole_seconds",
     ),
-    examples=[Example({"model": "fixture:cube"})],
+    examples=[
+        Example(
+            {"model": "post"},
+            setup=(
+                {"op": "mesh.primitive", "params": {"shape": "box", "size_mm": [10, 10, 20], "save_as": "post"}},
+                {"op": "mesh.primitive", "params": {"shape": "box", "size_mm": [10, 10, 25], "save_as": "post"}},
+            ),
+            expect={"versions[0].v": (1, 0), "versions[1].v": (2, 0), "versions[1].kind": ("mesh", 0)},
+            note="Use a fresh project. The second height creates a revision of the same model.",
+        )
+    ],
 )
 def history(ctx: Ctx, model: ModelRef) -> Result:
     """The stored versions of a workspace model, oldest first: version, hash, kind, op, result.

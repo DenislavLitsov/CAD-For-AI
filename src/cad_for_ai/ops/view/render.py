@@ -29,7 +29,13 @@ from cad_for_ai.lib.view.ascii import finding_marks
         "tests/ops/view/test_render.py::test_render_writes_pngs",
         "tests/ops/view/test_render.py::test_render_highlights_findings",
     ),
-    examples=[Example({"model": "fixture:cube", "views": ["iso", "top"], "size_px": 128})],
+    examples=[
+        Example(
+            {"model": "fixture:cube", "views": ["iso", "top"], "size_px": 128},
+            expect={"views[0]": ("iso", 0), "views[1]": ("top", 0)},
+            note="Render two PNGs at 128 pixels and check their named directions.",
+        )
+    ],
 )
 def render(
     ctx: Ctx,

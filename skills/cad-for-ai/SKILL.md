@@ -44,6 +44,11 @@ For MCP use `cad_find`, `cad_describe` and `cad_call`. A typical call takes
 If a job ID comes back, wait with `cad_job`. Use `cad_show` to inspect one stored value.
 Request `cad_describe` with `format="json"`, `schema=true` and `examples=true` for availability,
 input schema and expected outputs. Replay any setup calls in a fresh temporary workspace.
+Use `meta.validation` on a named operation and inspect `evaluated`, `skipped` and `failed`.
+The validation runner uses disposable projects. Enable `live_tools=true` only when testing
+installed slicers is intended. A passing example can demonstrate a correctly detected failure.
+For unrounded numbers ask `cad_show` for an exact path, such as `data.com_mm.2` for Z.
+Concatenate each page's `text` in order and decode the combined JSON once.
 Read `cadforai://docs/agent-guide` for references and recovery steps. CLI equivalents follow.
 
 ```sh
@@ -62,6 +67,10 @@ cadforai docs agent-guide
 The cube is 10 mm on each side, 1,000 mm³ and 1.24 g as solid PLA. For the user's model, pass the actual
 `models.out` from the producing call. Use versioned references across steps. Numbers use the suffix in
 the parameter name. Unit strings like `"1 in"` work on length parameters.
+
+For motion, inspect `unresolved_intervals`, the lower bound on gap and the first detected contact.
+For separate chambers, inspect `min_holes_per_cavity`. For a load analysis check actual nodes
+and sum individual fixture reactions, including any shared row. Keep assumptions explicit.
 
 Read `ok` before `data`, then inspect `verdict`, `warn`, `method` and `accuracy`. An operation can run
 successfully and find a failed requirement. On error read `error.code` and `error.fix`. Verify suggested

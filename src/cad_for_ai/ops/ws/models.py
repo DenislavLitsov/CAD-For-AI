@@ -28,7 +28,17 @@ _COLS = ("name", "v", "kind", "hash", "op", "time")
     errors=("E_PARAM_RANGE",),
     keywords=("models", "versions", "history", "list", "saved", "names", "workspace"),
     validated_by=("tests/ops/ws/test_models.py::test_models_lists_versions_in_order",),
-    examples=[Example({})],
+    examples=[
+        Example(
+            {"name": "block"},
+            setup=(
+                {"op": "mesh.primitive", "params": {"shape": "box", "size_mm": [10, 20, 30], "save_as": "block"}},
+                {"op": "mesh.primitive", "params": {"shape": "box", "size_mm": [10, 20, 35], "save_as": "block"}},
+            ),
+            expect={"names": (1, 0), "versions": (2, 0)},
+            note="Two different heights under one name in a new project.",
+        )
+    ],
 )
 def models(ctx: Ctx, name: str | None = None, kind: str | None = None) -> Result:
     """List the stored model versions, optionally of one name or model kind.

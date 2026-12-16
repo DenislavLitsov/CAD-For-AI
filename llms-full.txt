@@ -153,7 +153,10 @@ def saved_value(result_id, path):
 
 ## Let an agent discover and verify a workflow
 
-Use the default text description for one short example. For a programmatic client, pass the
+Use the default text description to see the inputs, result keys, limits and a first example.
+Large descriptions group required arguments and optional defaults to fit the discovery budget.
+Ask for `examples=true` or run `cadforai describe OP --examples` for the full parameter
+descriptions, error codes, setup calls and every example. For a programmatic client, pass the
 following arguments to the MCP tool `cad_describe`. The response is a single JSON object in
 the tool's text content. The equivalent CLI command is `cadforai describe design.run --format json`.
 
@@ -193,13 +196,47 @@ row's percentage change. Do not copy setup calls into an existing user project.
 
 For an automated check of these examples use
 `cad_call(op="meta.validation", params={"op":"design.run"})`.
-The validation runner builds each example with setup in its own temporary workspace.
+The validation runner runs each example in its own temporary workspace. Even examples
+without setup use a fresh directory, including cleanup, history, regression and viewer
+operations. The caller still receives the normal result record for `meta.validation`.
 The [baseline example](ops/design.run.md#example-2) starts with 1,000 mm³ and intentionally
 tests a larger 1,728 mm³ cube against a 1,200 mm³ limit. The pipeline returns `ok=true`
 and `verdict=fail`. Validation passes when it sees the expected failure and the 72.8% increase.
 The [revision example](ops/model.info.md#example-2) builds a tagged model and checks
 its version, selector and provenance. Always distinguish example results from measurements
 of the user's actual model.
+
+### Decide whether the example evidence is enough
+
+The [catalog](reference/catalog.json) has a `verification` object for each implementation.
+It lists the number of examples, fields measured for the first one, a CLI replay command
+and whether the example needs a live slicer. The [validation table](validation.md) contains
+recorded values and absolute tolerances. An installation can have different tools, plugins
+and permissions. Check `available` and `reason` on the actual client.
+
+1. Read `evaluated`, `failed`, `skipped` and `rows`. Rows represent individual expected
+   values. A single example can have several. A failed operation and a mismatched value
+   are both failures of the replay.
+2. No evaluated rows means there is no validation verdict. Some evaluated rows plus
+   skipped ones give `incomplete` unless one failed. Planned interfaces show acceptance
+   cases with status `planned`. An absent executable and a failed run of an installed
+   program are different outcomes.
+3. Use `live_tools=true` when you intend to launch installed slicers for `slice.detect`
+   and `slice.run`. Detection alone checks the adapter names. Look at each actual path
+   and version before claiming an installation is present. The slice example checks
+   100 layers and the effective flow ratio on the supplied 20 mm cube.
+4. The bundled script examples run only when the caller's existing policy permits
+   scripts. The image example generates its own calibration rectangle. Neither needs
+   a file in the user's project. Treat a replay using third-party code as execution
+   of that code. Review it before testing.
+
+For example, to check a local installation's published motion examples, call
+`cad_call` with the following arguments. Inspect the returned rows before using the
+same operations on the actual assembly.
+
+```json
+{"op":"meta.validation","params":{"op":"asm.sweep"},"detail":"full"}
+```
 
 ## Find an operation in the user's own words
 
@@ -2284,7 +2321,7 @@ mesh.smooth(model, iterations=5, keep=None, method=taubin|normals) -> volume_del
 mesh.split(model, plane=None, cutter=None) -> volumes_mm3 [stable]
 meta.doctor() -> python version cpus workspace [stable]
 meta.units(value, to=None) -> value value_text unit [stable]
-meta.validation(op) -> stability failed [stable]
+meta.validation(op, live_tools=False) -> stability failed evaluated skipped [stable]
 model.align(model, face, to=bed|xy|yz|xz, center=True) -> bbox_min_mm bbox_max_mm [stable]
 model.convert(model, to, tol_mm=None, angle_deg=None, method=faceted|primitives) -> volume_delta_pct max_dev_mm [stable]
 model.diff(a, b) -> d_volume_mm3 faces_added faces_removed faces_moved [stable]
@@ -2915,7 +2952,7 @@ cadforai view.ascii model=fixture:box view=top width=40
 ```text
 meta.doctor() -> python platform version kernels extras tools cpus workers workspace plugins cache_mb
 meta.units(value, to=None) -> value value_text unit canonical_value canonical_unit dimension
-meta.validation(op) -> stability validated_by rows(test expected actual tol status) failed
+meta.validation(op, live_tools=false) -> stability validated_by rows(test expected actual tol status) failed evaluated skipped
 ws.info() -> root default models versions results cache_mb jobs_running
 ws.models(name=None, kind=None) -> rows(name v kind hash op time) names versions
 ws.gc(keep_versions=5, max_cache_gb=None) -> freed_mb objects_removed versions_removed cache_entries_evicted
@@ -8594,7 +8631,9 @@ Source document [validation.md](https://raw.githubusercontent.com/DenislavLitsov
 
 # Example validation
 
-The first example of each implementation runs in its own workspace. Expected values are compared to full-precision outputs using absolute tolerances. A recorded run without numeric expectations demonstrates execution only. A successful call can still report a failed or incomplete design check.
+The first examples of 183 implemented operations have 346 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+
+Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
 | Operation | Execution | Metric | Expected | Measured | Tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -8638,11 +8677,17 @@ The first example of each implementation runs in its own workspace. Expected val
 | [calc.torsion](ops/calc.torsion.md) | checked | `twist_deg` | 0.736 | 0.7359521031271948 | 0.001 |
 | [check.cnc](ops/check.cnc.md) | checked | `max_depth_width_ratio` | 5.0 | 5.0 | 1e-06 |
 | [check.fdm](ops/check.fdm.md) | checked | `islands` | 1 | 1 | 0 |
-| [check.intent](ops/check.intent.md) | ran | — | — | — | — |
+| [check.intent](ops/check.intent.md) | checked | `failed` | 0 | 0 | 0 |
+| [check.intent](ops/check.intent.md) | checked | `measured` | 1 | 1 | 0 |
+| [check.intent](ops/check.intent.md) | checked | `passed` | 1 | 1 | 0 |
+| [check.intent](ops/check.intent.md) | checked | `warned` | 1 | 1 | 0 |
 | [check.laser](ops/check.laser.md) | checked | `cut_length_mm` | 200 | 200.0 | 1e-06 |
 | [check.laser](ops/check.laser.md) | checked | `kerf_mm` | 0.2 | 0.2 | 0 |
 | [check.molding](ops/check.molding.md) | checked | `undercut_area_mm2` | 62.731 | 62.73096981091879 | 0.001 |
-| [check.regress](ops/check.regress.md) | ran | — | — | — | — |
+| [check.regress](ops/check.regress.md) | checked | `cases[0].limit` | 900 | 900 | 0 |
+| [check.regress](ops/check.regress.md) | checked | `cases[0].status` | pass | pass | 0 |
+| [check.regress](ops/check.regress.md) | checked | `cases[0].value` | 1000 | 1000.0 | 1e-06 |
+| [check.regress](ops/check.regress.md) | checked | `failed` | 0 | 0 | 0 |
 | [check.rules](ops/check.rules.md) | checked | `failed` | 0 | 0 | 0 |
 | [check.sheet](ops/check.sheet.md) | checked | `bends` | 1 | 1 | 0 |
 | [check.sheet](ops/check.sheet.md) | checked | `min_bend_radius_mm` | 2 | 2.0 | 1e-06 |
@@ -8653,7 +8698,7 @@ The first example of each implementation runs in its own workspace. Expected val
 | [check.solid](ops/check.solid.md) | checked | `bodies` | 1 | 1 | 0 |
 | [check.solid](ops/check.solid.md) | checked | `open_edges` | 0 | 0 | 0 |
 | [check.solid](ops/check.solid.md) | checked | `slivers` | 0 | 0 | 0 |
-| [design.run](ops/design.run.md) | ran | — | — | — | — |
+| [design.run](ops/design.run.md) | checked | `steps[0].status` | ok | ok | 0 |
 | [design.search](ops/design.search.md) | checked | `best` | 20.0 | 20.0 | 0.01 |
 | [design.sweep](ops/design.sweep.md) | checked | `evaluations` | 2 | 2 | 0.0 |
 | [draw.dims](ops/draw.dims.md) | checked | `dims[0].value_mm` | 50.0 | 50.0 | 1e-06 |
@@ -8744,7 +8789,11 @@ The first example of each implementation runs in its own workspace. Expected val
 | [measure.summary](ops/measure.summary.md) | checked | `bodies` | 1 | 1 | 0 |
 | [measure.summary](ops/measure.summary.md) | checked | `genus` | 0 | 0 | 0 |
 | [measure.summary](ops/measure.summary.md) | checked | `volume_mm3` | 1000.0 | 1000.0 | 1e-06 |
-| [measure.symmetry](ops/measure.symmetry.md) | ran | — | — | — | — |
+| [measure.symmetry](ops/measure.symmetry.md) | checked | `axes[0].order` | 2 | 2 | 0 |
+| [measure.symmetry](ops/measure.symmetry.md) | checked | `axes[1].order` | 2 | 2 | 0 |
+| [measure.symmetry](ops/measure.symmetry.md) | checked | `axes[2].order` | 2 | 2 | 0 |
+| [measure.symmetry](ops/measure.symmetry.md) | checked | `planes[0].score_mm` | 0 | 3.552734431047099e-15 | 1e-07 |
+| [measure.symmetry](ops/measure.symmetry.md) | checked | `planes[2].offset_mm` | 15 | 15.0 | 1e-07 |
 | [measure.thickness](ops/measure.thickness.md) | checked | `min_mm` | 1.998096443 | 1.9980964431637125 | 1e-06 |
 | [measure.topology](ops/measure.topology.md) | checked | `bodies` | 1 | 1 | 0 |
 | [measure.topology](ops/measure.topology.md) | checked | `genus` | 1 | 1 | 0 |
@@ -8753,10 +8802,13 @@ The first example of each implementation runs in its own workspace. Expected val
 | [mesh.boolean](ops/mesh.boolean.md) | checked | `volume_mm3` | 717.7106358508654 | 717.7106358508654 | 1e-06 |
 | [mesh.decimate](ops/mesh.decimate.md) | checked | `tris_before` | 5040 | 5040 | 0 |
 | [mesh.extrude](ops/mesh.extrude.md) | checked | `volume_mm3` | 1000.0 | 1000.0 | 1e-06 |
-| [mesh.hollow](ops/mesh.hollow.md) | ran | — | — | — | — |
+| [mesh.hollow](ops/mesh.hollow.md) | checked | `cavity_mm3` | 2144.66 | 2129.718198372392 | 65 |
+| [mesh.hollow](ops/mesh.hollow.md) | checked | `volume_mm3` | 2044.13 | 2045.797759574568 | 65 |
+| [mesh.hollow](ops/mesh.hollow.md) | checked | `voxel_mm` | 0.5 | 0.5 | 1e-08 |
 | [mesh.hull](ops/mesh.hull.md) | checked | `volume_mm3` | 166.66666666666666 | 166.66666666666666 | 1e-06 |
 | [mesh.minkowski](ops/mesh.minkowski.md) | checked | `volume_mm3` | 1728.0 | 1728.0 | 1e-06 |
-| [mesh.offset](ops/mesh.offset.md) | ran | — | — | — | — |
+| [mesh.offset](ops/mesh.offset.md) | checked | `volume_mm3` | 1698.43657 | 1696.2368344952029 | 17 |
+| [mesh.offset](ops/mesh.offset.md) | checked | `voxel_mm` | 0.25 | 0.25 | 1e-08 |
 | [mesh.pattern](ops/mesh.pattern.md) | checked | `copies` | 3 | 3 | 0 |
 | [mesh.pattern](ops/mesh.pattern.md) | checked | `volume_mm3` | 3000.0 | 3000.0 | 1e-06 |
 | [mesh.primitive](ops/mesh.primitive.md) | checked | `volume_mm3` | 6000.0 | 6000.0 | 1e-06 |
@@ -8766,11 +8818,15 @@ The first example of each implementation runs in its own workspace. Expected val
 | [mesh.repair](ops/mesh.repair.md) | checked | `duplicates_removed` | 0 | 0 | 0 |
 | [mesh.repair](ops/mesh.repair.md) | checked | `holes_filled` | 1 | 1 | 0 |
 | [mesh.revolve](ops/mesh.revolve.md) | checked | `volume_mm3` | 4709.288964698503 | 4709.288964698503 | 1e-06 |
-| [mesh.smooth](ops/mesh.smooth.md) | ran | — | — | — | — |
+| [mesh.smooth](ops/mesh.smooth.md) | checked | `max_move_mm` | 0.08 | 0.08033651297201914 | 0.015 |
+| [mesh.smooth](ops/mesh.smooth.md) | checked | `tris` | 5040 | 5040 | 0 |
+| [mesh.smooth](ops/mesh.smooth.md) | checked | `volume_delta_pct` | 0 | 0.17876422414480284 | 0.3 |
 | [mesh.split](ops/mesh.split.md) | checked | `volumes_mm3[0]` | 500.0 | 499.99999999999994 | 1e-06 |
-| [meta.doctor](ops/meta.doctor.md) | ran | — | — | — | — |
+| [meta.doctor](ops/meta.doctor.md) | checked | `workspace_default` | False | False | 0 |
 | [meta.units](ops/meta.units.md) | checked | `canonical_value` | 6.35 | 6.35 | 1e-09 |
-| [meta.validation](ops/meta.validation.md) | checked | `failed` | 0.0 | 0 | 0.0 |
+| [meta.validation](ops/meta.validation.md) | checked | `evaluated` | 3 | 3 | 0 |
+| [meta.validation](ops/meta.validation.md) | checked | `failed` | 0 | 0 | 0 |
+| [meta.validation](ops/meta.validation.md) | checked | `skipped` | 0 | 0 | 0 |
 | [model.align](ops/model.align.md) | checked | `bbox_max_mm[2]` | 10.0 | 10.0 | 1e-09 |
 | [model.align](ops/model.align.md) | checked | `bbox_min_mm[2]` | 0.0 | 0.0 | 1e-09 |
 | [model.align](ops/model.align.md) | checked | `rotation_deg[1]` | 90.0 | 90.0 | 1e-09 |
@@ -8780,8 +8836,12 @@ The first example of each implementation runs in its own workspace. Expected val
 | [model.diff](ops/model.diff.md) | checked | `unchanged` | 0 | 0 | 0 |
 | [model.edges](ops/model.edges.md) | checked | `n` | 12 | 12 | 0 |
 | [model.faces](ops/model.faces.md) | checked | `n` | 6 | 6 | 0 |
-| [model.history](ops/model.history.md) | ran | — | — | — | — |
-| [model.info](ops/model.info.md) | ran | — | — | — | — |
+| [model.history](ops/model.history.md) | checked | `versions[0].v` | 1 | 1 | 0 |
+| [model.history](ops/model.history.md) | checked | `versions[1].kind` | mesh | mesh | 0 |
+| [model.history](ops/model.history.md) | checked | `versions[1].v` | 2 | 2 | 0 |
+| [model.info](ops/model.info.md) | checked | `kind` | mesh | mesh | 0 |
+| [model.info](ops/model.info.md) | checked | `names[0]` | cube.bottom | cube.bottom | 0 |
+| [model.info](ops/model.info.md) | checked | `units_source` | native | native | 0 |
 | [model.intent](ops/model.intent.md) | checked | `intents` | 1 | 1 | 0.0 |
 | [model.script](ops/model.script.md) | checked | `intents` | 1 | 1 | 0.0 |
 | [model.tag](ops/model.tag.md) | checked | `matched` | 1 | 1 | 0.0 |
@@ -8827,11 +8887,15 @@ The first example of each implementation runs in its own workspace. Expected val
 | [print.relieve_first_layer](ops/print.relieve_first_layer.md) | checked | `layers` | 2 | 2 | 0 |
 | [print.relieve_first_layer](ops/print.relieve_first_layer.md) | checked | `relieved_area_mm2` | 31.36 | 31.36000000000007 | 1e-06 |
 | [print.zones](ops/print.zones.md) | checked | `zones[0].volume_mm3` | 706.727 | 706.7272590230612 | 0.01 |
-| [report.card](ops/report.card.md) | ran | — | — | — | — |
+| [report.card](ops/report.card.md) | checked | `checks_run` | 4 | 4 | 0 |
+| [report.card](ops/report.card.md) | checked | `groups[0].verdict` | pass | pass | 0 |
+| [report.card](ops/report.card.md) | checked | `incomplete[0].op` | slice.run | slice.run | 0 |
 | [report.diff](ops/report.diff.md) | checked | `n_changed` | 7 | 7 | 0 |
 | [report.regress](ops/report.regress.md) | checked | `cases` | 1 | 1 | 0 |
 | [report.regress](ops/report.regress.md) | checked | `holds` | False | False | 0 |
-| [sdf.lattice](ops/sdf.lattice.md) | ran | — | — | — | — |
+| [sdf.lattice](ops/sdf.lattice.md) | checked | `solid_ratio` | 0.31 | 0.31008678393651196 | 0.01 |
+| [sdf.lattice](ops/sdf.lattice.md) | checked | `volume_mm3` | 3981 | 3981.0255453581613 | 40 |
+| [sdf.lattice](ops/sdf.lattice.md) | checked | `voxel_mm` | 0.5 | 0.5 | 1e-08 |
 | [sdf.sculpt](ops/sdf.sculpt.md) | checked | `bodies` | 1 | 1 | 0 |
 | [sheet.base](ops/sheet.base.md) | checked | `area_mm2` | 800.0 | 800.0 | 0.0001 |
 | [sheet.base](ops/sheet.base.md) | checked | `volume_mm3` | 1600.0 | 1599.9999999999995 | 0.001 |
@@ -8848,7 +8912,11 @@ The first example of each implementation runs in its own workspace. Expected val
 | [sketch.create](ops/sketch.create.md) | checked | `dof` | 0 | 0 | 0 |
 | [sketch.fillet](ops/sketch.fillet.md) | checked | `area_mm2` | 796.566 | 796.5663706143591 | 0.001 |
 | [sketch.fillet](ops/sketch.fillet.md) | checked | `filleted` | 4 | 4 | 0 |
-| [sketch.from_image](ops/sketch.from_image.md) | ran | — | — | — | — |
+| [sketch.from_image](ops/sketch.from_image.md) | checked | `area_mm2` | 5000 | 4999.875 | 0.25 |
+| [sketch.from_image](ops/sketch.from_image.md) | checked | `height_mm` | 50 | 50.0 | 1e-06 |
+| [sketch.from_image](ops/sketch.from_image.md) | checked | `holes` | 0 | 0 | 0 |
+| [sketch.from_image](ops/sketch.from_image.md) | checked | `loops` | 1 | 1 | 0 |
+| [sketch.from_image](ops/sketch.from_image.md) | checked | `width_mm` | 100 | 100.0 | 1e-06 |
 | [sketch.from_section](ops/sketch.from_section.md) | checked | `area_mm2` | 200.0 | 200.0 | 1e-06 |
 | [sketch.from_section](ops/sketch.from_section.md) | checked | `regions` | 1 | 1 | 0 |
 | [sketch.info](ops/sketch.info.md) | checked | `area_mm2` | 2321.46 | 2321.460183660255 | 0.001 |
@@ -8865,8 +8933,10 @@ The first example of each implementation runs in its own workspace. Expected val
 | [sketch.text](ops/sketch.text.md) | checked | `area_mm2` | 7.5854 | 7.585398163397448 | 0.001 |
 | [slice.config](ops/slice.config.md) | checked | `effective_flow_ratio` | 1.0 | 1.0 | 1e-09 |
 | [slice.config](ops/slice.config.md) | checked | `plate_offset_mm` | [0.0, 0.0] | [0.0, 0.0] | 1e-09 |
-| [slice.detect](ops/slice.detect.md) | ran | — | — | — | — |
-| [slice.run](ops/slice.run.md) | ran | — | — | — | — |
+| [slice.detect](ops/slice.detect.md) | checked | `slicers[0].name` | orca | orca | 0 |
+| [slice.detect](ops/slice.detect.md) | checked | `slicers[1].name` | prusa | prusa | 0 |
+| [slice.run](ops/slice.run.md) | checked | `effective_flow_ratio` | 1 | 1.0 | 1e-06 |
+| [slice.run](ops/slice.run.md) | checked | `layers` | 100 | 100 | 0 |
 | [std.bearing](ops/std.bearing.md) | checked | `d_mm` | 8 | 8.0 | 0 |
 | [std.bearing](ops/std.bearing.md) | checked | `outer_d_mm` | 22 | 22.0 | 0 |
 | [std.bearing](ops/std.bearing.md) | checked | `width_mm` | 7 | 7.0 | 0 |
@@ -8896,14 +8966,23 @@ The first example of each implementation runs in its own workspace. Expected val
 | [std.washer](ops/std.washer.md) | checked | `h_mm` | 1.6 | 1.6 | 0 |
 | [view.ascii](ops/view.ascii.md) | checked | `col_mm` | 1.0 | 1.0 | 1e-09 |
 | [view.ascii](ops/view.ascii.md) | checked | `row_mm` | 2.0 | 2.0 | 1e-09 |
-| [view.render](ops/view.render.md) | ran | — | — | — | — |
+| [view.render](ops/view.render.md) | checked | `views[0]` | iso | iso | 0 |
+| [view.render](ops/view.render.md) | checked | `views[1]` | top | top | 0 |
 | [viewer.focus](ops/viewer.focus.md) | checked | `ttl_s` | 300 | 300 | 0 |
-| [viewer.notes](ops/viewer.notes.md) | ran | — | — | — | — |
-| [viewer.selection](ops/viewer.selection.md) | ran | — | — | — | — |
+| [viewer.notes](ops/viewer.notes.md) | checked | `open_count` | 0 | 0 | 0 |
+| [viewer.notes](ops/viewer.notes.md) | checked | `rev` | 0 | 0 | 0 |
+| [viewer.selection](ops/viewer.selection.md) | checked | `active` | False | False | 0 |
+| [viewer.selection](ops/viewer.selection.md) | checked | `latest` | False | False | 0 |
+| [viewer.selection](ops/viewer.selection.md) | checked | `verified` | False | False | 0 |
 | [viewer.views](ops/viewer.views.md) | checked | `count` | 0 | 0 | 0 |
-| [ws.gc](ops/ws.gc.md) | ran | — | — | — | — |
-| [ws.info](ops/ws.info.md) | ran | — | — | — | — |
-| [ws.models](ops/ws.models.md) | ran | — | — | — | — |
+| [ws.gc](ops/ws.gc.md) | checked | `cache_entries_evicted` | 0 | 0 | 0 |
+| [ws.gc](ops/ws.gc.md) | checked | `objects_removed` | 0 | 0 | 0 |
+| [ws.gc](ops/ws.gc.md) | checked | `versions_removed` | 0 | 0 | 0 |
+| [ws.info](ops/ws.info.md) | checked | `default` | False | False | 0 |
+| [ws.info](ops/ws.info.md) | checked | `models` | 1 | 1 | 0 |
+| [ws.info](ops/ws.info.md) | checked | `versions` | 1 | 1 | 0 |
+| [ws.models](ops/ws.models.md) | checked | `names` | 1 | 1 | 0 |
+| [ws.models](ops/ws.models.md) | checked | `versions` | 2 | 2 | 0 |
 # Implemented operations
 
 ---
@@ -11666,45 +11745,6 @@ Incomplete when evidence is missing (no FE, no toolpath, an op not installed) or
 
 ## Example 1
 
-a model without intents: incomplete with W_NO_INTENTS
-
-Pass this object to the MCP tool `cad_call`. For `cadforai check.intent --json -` send just `params` on stdin.
-
-```json
-{
-  "op": "check.intent",
-  "params": {
-    "model": "fixture:cube"
-  }
-}
-```
-
-Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
-
-```json
-{
-  "data": {
-    "failed": 0,
-    "near": 0,
-    "passed": 0,
-    "unchecked": 0
-  },
-  "method": "analytic",
-  "ok": true,
-  "op": "check.intent@1.0.0",
-  "summary": "INCOMPLETE 0 intents (no intents)",
-  "verdict": "incomplete",
-  "warn": [
-    {
-      "code": "W_NO_INTENTS",
-      "msg": "the model has no intents (add them with model.intent)"
-    }
-  ]
-}
-```
-
-## Example 2
-
 the gap passes, the volume exceeds an advisory limit and the outside span has no nominal
 
 Pass this object to the MCP tool `cad_call`. For `cadforai check.intent --json -` send just `params` on stdin.
@@ -11718,11 +11758,109 @@ Pass this object to the MCP tool `cad_call`. For `cadforai check.intent --json -
 }
 ```
 
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 1e-06,
+    "rel": 1e-09
+  },
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "intent.bulk",
+        "warn",
+        2000,
+        1900,
+        -100
+      ]
+    ]
+  },
+  "data": {
+    "failed": 0,
+    "intents": {
+      "cols": [
+        "intent",
+        "kind",
+        "status",
+        "value",
+        "limit",
+        "op"
+      ],
+      "rows": [
+        [
+          "bulk",
+          "assert",
+          "warn",
+          2000,
+          1900,
+          "measure.summary"
+        ],
+        [
+          "spacing",
+          "clearance",
+          "pass",
+          0.5,
+          0.3,
+          "measure.clearance"
+        ],
+        [
+          "width",
+          "dimension",
+          "measured",
+          20.5,
+          null,
+          "measure.distance"
+        ]
+      ]
+    },
+    "measured": 1,
+    "near": 0,
+    "passed": 1,
+    "unchecked": 0,
+    "warned": 1
+  },
+  "method": "exact_mesh",
+  "ok": true,
+  "op": "check.intent@1.0.0",
+  "summary": "WARN 3 intents: 1 pass, 1 warn, 1 measured (bulk: 2000 mm3 vs 1900 mm3)",
+  "verdict": "warn"
+}
+```
+
 | Expected metric | Value | Absolute tolerance |
 | --- | --- | --- |
 | `passed` | 1 | 0 |
 | `warned` | 1 | 0 |
 | `measured` | 1 | 0 |
+| `failed` | 0 | 0 |
+
+## Example 2
+
+A model without intents is incomplete even when the number of failures is zero.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai check.intent --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "check.intent",
+  "params": {
+    "model": "fixture:cube"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `passed` | 0 | 0 |
 | `failed` | 0 | 0 |
 
 ## Verification
@@ -12219,7 +12357,40 @@ so a value inside the accuracy band on the failing side fails. Without the defau
 
 ## Example 1
 
-the workspace's checks.cadforai.json (none in a new workspace: 0 cases)
+In a new temporary project, record a volume threshold and verify it against the same cube.
+
+Start in a fresh temporary workspace. Run each setup call below with `cad_call` in order. Check `ok` and wait for any job to finish before continuing.
+
+```json
+{
+  "op": "design.run",
+  "params": {
+    "pipeline": {
+      "cadforai": 1,
+      "name": "volume_check",
+      "steps": {
+        "partsize": {
+          "op": "measure.summary",
+          "with": {
+            "model": "fixture:cube"
+          }
+        },
+        "recordcheck": {
+          "op": "report.regress",
+          "with": {
+            "asserts": [
+              "volume_mm3 >= 900"
+            ],
+            "from_result": "$partsize.id",
+            "title": "volume lower bound"
+          }
+        }
+      }
+    },
+    "workers": 1
+  }
+}
+```
 
 Pass this object to the MCP tool `cad_call`. For `cadforai check.regress --json -` send just `params` on stdin.
 
@@ -12234,6 +12405,24 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ```json
 {
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "regress.R-0001",
+        "pass",
+        1000,
+        900,
+        100
+      ]
+    ]
+  },
   "data": {
     "cases": {
       "cols": [
@@ -12242,16 +12431,48 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
         "value",
         "limit"
       ],
-      "rows": []
+      "rows": [
+        [
+          "R-0001",
+          "pass",
+          1000,
+          900
+        ]
+      ]
     },
     "failed": 0
   },
   "method": "analytic",
   "ok": true,
   "op": "check.regress@1.0.0",
-  "summary": "no checks.cadforai.json: nothing to verify (report.regress writes cases)"
+  "summary": "1 cases: 1 pass",
+  "verdict": "pass"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `cases[0].value` | 1000 | 1e-06 |
+| `cases[0].limit` | 900 | 0 |
+| `cases[0].status` | pass | 0 |
+| `failed` | 0 | 0 |
+
+## Example 2
+
+An empty project without a regression file reports zero failures and no cases.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai check.regress --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "check.regress",
+  "params": {}
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `failed` | 0 | 0 |
 
 ## Verification
 
@@ -13259,7 +13480,7 @@ Failed assertions fail their step; op errors skip the dependents.
 
 ## Example 1
 
-one step making a 10 mm box (V = 1000 mm3)
+Build a 10 mm cube and check its volume against 1000 mm3 inside the pipeline.
 
 Pass this object to the MCP tool `cad_call`. For `cadforai design.run --json -` send just `params` on stdin.
 
@@ -13269,6 +13490,9 @@ Pass this object to the MCP tool `cad_call`. For `cadforai design.run --json -` 
   "params": {
     "steps": {
       "c": {
+        "assert": [
+          "volume_mm3 == 1000"
+        ],
         "op": "mesh.primitive",
         "with": {
           "shape": "box",
@@ -13316,6 +13540,10 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "verdict": "pass"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `steps[0].status` | ok | 0 |
 
 ## Example 2
 
@@ -19690,6 +19918,14 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 }
 ```
 
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `axes[0].order` | 2 | 0 |
+| `axes[1].order` | 2 | 0 |
+| `axes[2].order` | 2 | 0 |
+| `planes[2].offset_mm` | 15 | 1e-07 |
+| `planes[0].score_mm` | 0 | 1e-07 |
+
 ## Verification
 
 - [`tests/ops/measure/test_symmetry.py::test_box_has_three_planes`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/measure/test_symmetry.py)
@@ -20459,6 +20695,8 @@ faces are <feature>.inner. An enclosed cavity needs a drain hole for resin or po
 
 ## Example 1
 
+Compare with spheres of radii 10 and 8 mm. Allow 65 mm3 for mesh and voxel approximation.
+
 Pass this object to the MCP tool `cad_call`. For `cadforai mesh.hollow --json -` send just `params` on stdin.
 
 ```json
@@ -20494,6 +20732,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "summary": "volume_mm3 2045.8, cavity_mm3 2129.72, voxel_mm 0.5"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `cavity_mm3` | 2144.66 | 65 |
+| `volume_mm3` | 2044.13 | 65 |
+| `voxel_mm` | 0.5 | 1e-08 |
 
 ## Verification
 
@@ -20786,6 +21030,8 @@ Offset faces keep the name of the face they came from; the rounds an outward off
 
 ## Example 1
 
+The ideal rounded cube has volume 1000 + 600 + 30 pi + 4 pi / 3 mm3. Allow about 1 percent.
+
 Pass this object to the MCP tool `cad_call`. For `cadforai mesh.offset --json -` send just `params` on stdin.
 
 ```json
@@ -20820,6 +21066,11 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "summary": "volume_mm3 1696.24, voxel_mm 0.25"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `volume_mm3` | 1698.43657 | 17 |
+| `voxel_mm` | 0.25 | 1e-08 |
 
 ## Verification
 
@@ -21396,6 +21647,8 @@ CAD meshes (few large triangles) collapse under Taubin; remesh them first (mesh.
 
 ## Example 1
 
+Smoothing keeps the triangle count. Compare movement and volume change for this fixture.
+
 Pass this object to the MCP tool `cad_call`. For `cadforai mesh.smooth --json -` send just `params` on stdin.
 
 ```json
@@ -21448,6 +21701,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "verdict": "pass"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `tris` | 5040 | 0 |
+| `max_move_mm` | 0.08 | 0.015 |
+| `volume_delta_pct` | 0 | 0.3 |
 
 ## Verification
 
@@ -21583,6 +21842,8 @@ Every metric is a machine fact (volatile); tools come from the registered tool a
 
 ## Example 1
 
+Run inside an explicit project. Installed tools, versions and processor counts depend on the machine.
+
 Pass this object to the MCP tool `cad_call`. For `cadforai meta.doctor --json -` send just `params` on stdin.
 
 ```json
@@ -21602,6 +21863,10 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "op": "meta.doctor@1.0.0"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `workspace_default` | False | 0 |
 
 ## Verification
 
@@ -21702,6 +21967,11 @@ Pass this object to the MCP tool `cad_call`. For `cadforai meta.units --json -` 
 }
 ```
 
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `canonical_unit` | nmm | 0 |
+| `dimension` | torque | 0 |
+
 ## Verification
 
 - [`tests/ops/meta/test_units.py::test_inch_to_mm`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/meta/test_units.py)
@@ -21720,13 +21990,14 @@ Source document [ops/meta.validation.md](https://raw.githubusercontent.com/Denis
 
 Show how an op is validated: stability, tests, examples re-run against expectations.
 
-**Stable** · version 1.0.0
+**Stable** · version 1.1.0
 
 ## Inputs
 
 | Parameter | Type and units | Default | Meaning |
 | --- | --- | --- | --- |
 | `op` | `str` | required | the op name, e.g. measure.mass. |
+| `live_tools` | `bool` | `false` | allow the slicer discovery and live slice examples to launch installed slicers. |
 
 ## Results
 
@@ -21736,13 +22007,14 @@ Show how an op is validated: stability, tests, examples re-run against expectati
 | `validated_by` | str | list | the acceptance tests (pytest node ids) |
 | `rows` | table | table | test, expected, actual, tol (absolute), status of each expectation |
 | `failed` | count | scalar | rows whose actual value misses the expectation or errors |
+| `evaluated` | count | scalar | expectations run, including failed attempts |
+| `skipped` | count | scalar | expectations skipped for missing dependencies or disabled live probes |
 
 ## Interpretation
 
-Example rows re-run the op (cached runs are reused); a row whose op needs a missing tool is "skipped".
-Paths index lists and tables by row (seams[0].count); expected text and lists compare equal.
-The verdict judges re-run rows only: none (no expectation, all skipped) gives no verdict. Planned ops
-list their acceptance cases with status "planned".
+Each example runs in a fresh temporary project. Missing tools are skipped.
+An external program failure counts as an error. No evaluated rows means no verdict.
+Planned interfaces list their cases without running them.
 
 [Diagnostics](../errors.md) include `E_OP_UNKNOWN`.
 
@@ -21784,6 +22056,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     ]
   },
   "data": {
+    "evaluated": 3,
     "failed": 0,
     "rows": {
       "cols": [
@@ -21800,9 +22073,24 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
           6.35,
           1e-09,
           "pass"
+        ],
+        [
+          "example[1] canonical_unit",
+          "nmm",
+          "nmm",
+          0,
+          "pass"
+        ],
+        [
+          "example[1] dimension",
+          "torque",
+          "torque",
+          0,
+          "pass"
         ]
       ]
     },
+    "skipped": 0,
     "stability": "stable",
     "validated_by": [
       "tests/ops/meta/test_units.py::test_inch_to_mm",
@@ -21814,15 +22102,17 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "examples",
   "ok": true,
-  "op": "meta.validation@1.0.0",
-  "summary": "meta.units stable: 5 tests; examples 1/1 pass",
+  "op": "meta.validation@1.1.0",
+  "summary": "meta.units stable: 5 tests; examples 3/3 pass",
   "verdict": "pass"
 }
 ```
 
 | Expected metric | Value | Absolute tolerance |
 | --- | --- | --- |
-| `failed` | 0.0 | 0.0 |
+| `failed` | 0 | 0 |
+| `evaluated` | 3 | 0 |
+| `skipped` | 0 | 0 |
 
 ## Verification
 
@@ -22618,13 +22908,47 @@ Refs to a version: name@vN or name@<hash8>; result is the r:ID of the call that 
 
 ## Example 1
 
+Use a fresh project. The second height creates a revision of the same model.
+
+Start in a fresh temporary workspace. Run each setup call below with `cad_call` in order. Check `ok` and wait for any job to finish before continuing.
+
+```json
+{
+  "op": "mesh.primitive",
+  "params": {
+    "save_as": "post",
+    "shape": "box",
+    "size_mm": [
+      10,
+      10,
+      20
+    ]
+  }
+}
+```
+
+```json
+{
+  "op": "mesh.primitive",
+  "params": {
+    "save_as": "post",
+    "shape": "box",
+    "size_mm": [
+      10,
+      10,
+      25
+    ]
+  }
+}
+```
+
 Pass this object to the MCP tool `cad_call`. For `cadforai model.history --json -` send just `params` on stdin.
 
 ```json
 {
   "op": "model.history",
   "params": {
-    "model": "fixture:cube"
+    "model": "post"
   }
 }
 ```
@@ -22636,9 +22960,15 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "data": {},
   "ok": true,
   "op": "model.history@1.0.0",
-  "summary": "fixture:cube has no stored versions"
+  "summary": "post: 2 versions, latest v2 by mesh.primitive@1.0.0"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `versions[0].v` | 1 | 0 |
+| `versions[1].v` | 2 | 0 |
+| `versions[1].kind` | mesh | 0 |
 
 ## Verification
 
@@ -22716,6 +23046,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "summary": "cube: mesh, hash 004690d1, 6 names"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `kind` | mesh | 0 |
+| `units_source` | native | 0 |
+| `names[0]` | cube.bottom | 0 |
 
 ## Example 2
 
@@ -26193,7 +26529,7 @@ Missing evidence, an op not installed or an unchecked intent is an incomplete ro
 
 ## Example 1
 
-incomplete: no toolpath (slice.run)
+In a fresh project the solid passes but the report lacks toolpath and intent evidence.
 
 Pass this object to the MCP tool `cad_call`. For `cadforai report.card --json -` send just `params` on stdin.
 
@@ -26277,6 +26613,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   ]
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `checks_run` | 4 | 0 |
+| `groups[0].verdict` | pass | 0 |
+| `incomplete[0].op` | slice.run | 0 |
 
 ## Verification
 
@@ -26598,6 +26940,8 @@ estimate A t / a (A = 3.09 gyroid, 2.35 Schwarz P, 3.84 diamond).
 
 ## Example 1
 
+Regression values for this lattice, skin and sampling grid. Different pitches change the result.
+
 Pass this object to the MCP tool `cad_call`. For `cadforai sdf.lattice --json -` send just `params` on stdin.
 
 ```json
@@ -26634,6 +26978,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "summary": "volume_mm3 3981.03, solid_ratio 0.3101, voxel_mm 0.5"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `solid_ratio` | 0.31 | 0.01 |
+| `volume_mm3` | 3981 | 40 |
+| `voxel_mm` | 0.5 | 1e-08 |
 
 ## Verification
 
@@ -27646,7 +27996,7 @@ Marching squares at the threshold: straight edges lie halfway between pixel cent
 
 ## Example 1
 
-manual: needs an image file
+manual: a centred black rectangle of 200 by 100 pixels on a 220 by 120 white drawing.png
 
 Use a 220 by 120 pixel white drawing.png with a black 200 by 100 pixel rectangle centered in it.
 
@@ -27685,6 +28035,14 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "summary": "1 loop(s), 0 hole(s), area 4999.88 mm2, 100 x 50 mm"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `width_mm` | 100 | 1e-06 |
+| `height_mm` | 50 | 1e-06 |
+| `loops` | 1 | 0 |
+| `holes` | 0 | 0 |
+| `area_mm2` | 5000 | 0.25 |
 
 ## Verification
 
@@ -28659,6 +29017,11 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 }
 ```
 
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `slicers[0].name` | orca | 0 |
+| `slicers[1].name` | prusa | 0 |
+
 ## Verification
 
 - [`tests/ops/slice/test_detect.py::test_found_slicer_version_from_probe_header`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_detect.py)
@@ -28796,6 +29159,11 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "summary": "100 layers, 1h 15m, 9.94 g (orca 2.4.2)"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `layers` | 100 | 0 |
+| `effective_flow_ratio` | 1 | 1e-06 |
 
 ## Verification
 
@@ -29972,6 +30340,8 @@ Parallel projection at the centre of the bounding box; the files are listed unde
 
 ## Example 1
 
+Render two PNGs at 128 pixels and check their named directions.
+
 Pass this object to the MCP tool `cad_call`. For `cadforai view.render --json -` send just `params` on stdin.
 
 ```json
@@ -30008,6 +30378,11 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "summary": "2 PNG views iso, top at 128 px"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `views[0]` | iso | 0 |
+| `views[1]` | top | 0 |
 
 ## Verification
 
@@ -30136,7 +30511,7 @@ Each response preserves earlier messages. On E_VIEW_STALE_REV read the pin again
 
 ## Example 1
 
-Lists existing open notes. The counts depend on the active workspace.
+An empty project with no annotations has zero open notes at revision zero. Existing projects vary.
 
 Pass this object to the MCP tool `cad_call`. For `cadforai viewer.notes --json -` send just `params` on stdin.
 
@@ -30160,6 +30535,11 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "summary": "0 open notes in the CAD_For_AI viewer"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `open_count` | 0 | 0 |
+| `rev` | 0 | 0 |
 
 ## Verification
 
@@ -30207,6 +30587,8 @@ Confirm unverified picks with the user. Cleared picks retain the last items.
 
 ## Example 1
 
+In a fresh workspace no face is selected. Never infer a human choice from this state.
+
 Pass this object to the MCP tool `cad_call`. For `cadforai viewer.selection --json -` send just `params` on stdin.
 
 ```json
@@ -30244,6 +30626,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "summary": "Nothing is selected in the CAD_For_AI viewer for this folder"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `active` | False | 0 |
+| `verified` | False | 0 |
+| `latest` | False | 0 |
 
 ## Verification
 
@@ -30370,6 +30758,8 @@ produced files and unnamed models; freed_mb counts both steps.
 
 ## Example 1
 
+Use a new empty workspace to verify the no-op case. This operation can delete history in a populated project.
+
 Pass this object to the MCP tool `cad_call`. For `cadforai ws.gc --json -` send just `params` on stdin.
 
 ```json
@@ -30397,6 +30787,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "summary": "freed 0.000 MB: 0 objects, 0 versions, 0 cache entries"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `versions_removed` | 0 | 0 |
+| `objects_removed` | 0 | 0 |
+| `cache_entries_evicted` | 0 | 0 |
 
 ## Verification
 
@@ -30438,6 +30834,25 @@ A server started in a root, home or system folder works in the per-user default 
 
 ## Example 1
 
+In a fresh explicit project, save one block and check the workspace totals.
+
+Start in a fresh temporary workspace. Run each setup call below with `cad_call` in order. Check `ok` and wait for any job to finish before continuing.
+
+```json
+{
+  "op": "mesh.primitive",
+  "params": {
+    "save_as": "block",
+    "shape": "box",
+    "size_mm": [
+      10,
+      20,
+      30
+    ]
+  }
+}
+```
+
 Pass this object to the MCP tool `cad_call`. For `cadforai ws.info --json -` send just `params` on stdin.
 
 ```json
@@ -30454,15 +30869,21 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "data": {
     "default": false,
     "jobs_running": 0,
-    "models": 0,
-    "versions": 0
+    "models": 1,
+    "versions": 1
   },
   "method": "workspace",
   "ok": true,
   "op": "ws.info@1.0.0",
-  "summary": "workspace: 0 models, 0 versions, 0 jobs running"
+  "summary": "workspace: 1 models, 1 versions, 0 jobs running"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `models` | 1 | 0 |
+| `versions` | 1 | 0 |
+| `default` | False | 0 |
 
 ## Verification
 
@@ -30503,12 +30924,48 @@ Sorted by name and version; hash is the first 8 hex digits of the content addres
 
 ## Example 1
 
+Two different heights under one name in a new project.
+
+Start in a fresh temporary workspace. Run each setup call below with `cad_call` in order. Check `ok` and wait for any job to finish before continuing.
+
+```json
+{
+  "op": "mesh.primitive",
+  "params": {
+    "save_as": "block",
+    "shape": "box",
+    "size_mm": [
+      10,
+      20,
+      30
+    ]
+  }
+}
+```
+
+```json
+{
+  "op": "mesh.primitive",
+  "params": {
+    "save_as": "block",
+    "shape": "box",
+    "size_mm": [
+      10,
+      20,
+      35
+    ]
+  }
+}
+```
+
 Pass this object to the MCP tool `cad_call`. For `cadforai ws.models --json -` send just `params` on stdin.
 
 ```json
 {
   "op": "ws.models",
-  "params": {}
+  "params": {
+    "name": "block"
+  }
 }
 ```
 
@@ -30517,15 +30974,20 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ```json
 {
   "data": {
-    "names": 0,
-    "versions": 0
+    "names": 1,
+    "versions": 2
   },
   "method": "workspace",
   "ok": true,
   "op": "ws.models@1.0.0",
-  "summary": "0 versions of 0 models"
+  "summary": "2 versions of 1 models (name block)"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `names` | 1 | 0 |
+| `versions` | 2 | 0 |
 
 ## Verification
 

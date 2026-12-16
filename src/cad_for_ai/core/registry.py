@@ -189,12 +189,15 @@ class Description:
 
         The type column is as wide as the widest type up to DESCRIBE_TYPE_WIDTH characters (a longer type overflows
         its own row only); example lines quote values for POSIX shells and PowerShell (_cli_word); the validated line
-        names the first test and how many more there are; --schema appends the parameters' JSON Schema."""
+        names the first test and how many more there are; --schema appends the parameters' JSON Schema.
+        For large descriptions only, the default text prioritises the call, result keys and limits.
+        Either explicit detail flag keeps the entire parameter table."""
         lines = [f"{self.name}@{self.version} {self.stability} - {self.summary}"]
         if self.implements:
             lines.append(f"implements  {self.implements}")
         if not self.available:
             lines.append(f"unavailable  {self.reason}")
+        header = list(lines)
         if self.params:
             w_name = max(len(p.name) for p in self.params)
             w_type = min(DESCRIBE_TYPE_WIDTH, max(len(p.type) for p in self.params))
@@ -212,6 +215,7 @@ class Description:
                 suffix = "{n,min,p05,p50,p95,max}" if metric.shape == "stats" else ""
                 keys.append(key + suffix)
             lines.append("returns  " + " ".join(keys))
+        outputs = lines[-1:] if self.returns else []
         tail = []
         if self.errors:
             tail.append("errors   " + " ".join(self.errors))
@@ -231,19 +235,52 @@ class Description:
             line = f"example  cadforai {self.name} {args}".rstrip()
             if ex.expect:
                 path, (value, _) = next(iter(ex.expect.items()))
-                line += f"   -> {path} {value:g}" if isinstance(value, (int, float)) else f"   -> {path} {value}"
+                shown_value = (
+                    str(value).lower()
+                    if isinstance(value, bool)
+                    else f"{value:g}"
+                    if isinstance(value, (int, float))
+                    else str(value)
+                )
+                line += f"   -> {path} {shown_value}"
             lines.append(line)
         if self.validated_by:
             more = len(self.validated_by) - 1
             lines.append("validated " + self.validated_by[0] + (f" (+{more} more)" if more else ""))
         if schema:
             lines.append("schema   " + json.dumps(plain_json(self.schema), separators=(",", ":"), sort_keys=False))
-        return "\n".join(lines)
+        text = "\n".join(lines)
+        if examples or schema:
+            return text
+        from cad_for_ai.core.render import estimate_tokens
+
+        if estimate_tokens(text) <= DESCRIBE_TOKENS:
+            return text
+        # Do not clip a command, lose an optional argument or imply that a
+        # setup-dependent example is runnable by itself. Keep availability,
+        # all output keys and the complete Notes section in every layout.
+        help_line = "full  --examples | examples=true"
+        usage = [line for line in lines if line.startswith("example  ")]
+        if self.examples and self.examples[0].setup:
+            usage = ["example  Run the setup calls first in a fresh project (see details)."]
+        required = [p for p in self.params if p.required]
+        optional = [p for p in self.params if not p.required]
+        args = (["required  " + " ".join(p.name + ":" + p.type for p in required)] if required else []) + (
+            ["optional  " + " ".join(p.name + "=" + _default_text(p.default) for p in optional)] if optional else []
+        )
+        notes = [line for line in tail if line.startswith("notes")]
+        validation = [line for line in lines if line.startswith("validated ")]
+        for extra in (tail + usage + validation, tail + usage, notes + usage, notes):
+            overview = "\n".join([*header, *args, *outputs, *extra, help_line])
+            if estimate_tokens(overview) <= DESCRIBE_TOKENS:
+                return overview
+        return overview
 
 
 # Widest type column of describe rows: a longer type (a long union) overflows its own row instead of padding every
 # row of the table (section 9 budget: describe <= 350 tokens).
 DESCRIBE_TYPE_WIDTH = 24
+DESCRIBE_TOKENS = 350
 
 
 def plain_json(value: Any) -> Any:

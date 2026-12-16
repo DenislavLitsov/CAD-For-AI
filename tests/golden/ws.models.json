@@ -4,17 +4,45 @@
  "version": "1.0.0",
  "examples": [
   {
-   "params": {},
+   "params": {
+    "name": "block"
+   },
    "envelope": {
     "ok": true,
     "op": "ws.models@1.0.0",
-    "summary": "0 versions of 0 models",
+    "summary": "2 versions of 1 models (name block)",
     "data": {
-     "names": 0,
-     "versions": 0
+     "names": 1,
+     "versions": 2
     },
     "method": "workspace"
-   }
+   },
+   "setup": [
+    {
+     "op": "mesh.primitive",
+     "params": {
+      "shape": "box",
+      "size_mm": [
+       10,
+       20,
+       30
+      ],
+      "save_as": "block"
+     }
+    },
+    {
+     "op": "mesh.primitive",
+     "params": {
+      "shape": "box",
+      "size_mm": [
+       10,
+       20,
+       35
+      ],
+      "save_as": "block"
+     }
+    }
+   ]
   }
  ]
 }

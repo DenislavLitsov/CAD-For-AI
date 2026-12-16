@@ -114,17 +114,36 @@ def planned(value_mm: PosLength) -> None:
     """
 
 
+@op("x.valtest.noassert", version="0.1.0", returns={"count": Metric("count", "one row")}, examples=[Example({})])
+def noassert() -> dict:
+    """Return one row without an expected value."""
+    return {"count": 1}
+
+
+@op(
+    "x.valtest.broken",
+    version="0.1.0",
+    returns={"count": Metric("count", "one row")},
+    examples=[Example({}, expect={"count": (1, 0)})],
+)
+def broken() -> dict:
+    """An installed tool that fails during validation."""
+    raise CadError("E_TOOL_FAILED", "The program failed.", "Read the tool log.")
+
+
 def test_examples_rerun_against_expectations() -> None:
-    """meta.units' example (0.25 in -> 6.35 mm) is re-run: one row, actual 6.35, pass; verdict pass."""
+    """Check a real length conversion and the canonical unit of torque."""
     env = envelope("meta.validation", op="meta.units")
     assert env["verdict"] == "pass"
     data = call("meta.validation", op="meta.units").data
     assert data["stability"] == "stable"
     assert "tests/ops/meta/test_units.py::test_inch_to_mm" in data["validated_by"]
     rows = data["rows"]["rows"]
-    assert len(rows) == 1 and rows[0][0] == "example[0] canonical_value"
+    assert len(rows) == 3 and rows[0][0] == "example[0] canonical_value"
     assert rows[0][2] == pytest.approx(6.35) and rows[0][4] == "pass"
     assert data["failed"] == 0
+    assert data["evaluated"] == 3 and data["skipped"] == 0
+    assert rows[1][2] == "nmm" and rows[2][2] == "torque"
 
 
 def test_prepared_examples_do_not_reuse_or_replace_caller_state(ws) -> None:
@@ -218,12 +237,88 @@ def test_missing_tool_rows_are_skipped() -> None:
 
 
 def test_nothing_to_rerun_gives_no_verdict() -> None:
-    """ws.info's example carries no expectation: no row is re-run, so meta.validation gives no check and no verdict
+    """The test plugin example carries no expectation: no row is re-run, so meta.validation gives no check and no verdict
     (never "pass") and says so."""
-    env = envelope("meta.validation", op="ws.info")
+    env = envelope("meta.validation", op="x.valtest.noassert")
     assert env["data"]["rows"]["rows"] == []
     assert "verdict" not in env and "checks" not in env
     assert "no example carries expectations" in env["summary"]
+
+
+def test_installed_tool_failure_is_not_skipped():
+    result = call("meta.validation", op="x.valtest.broken")
+    assert result.verdict == "fail"
+    assert result.data["failed"] == 1 and result.data["skipped"] == 0
+    assert result.data["rows"]["rows"][0][2:] == ["E_TOOL_FAILED", 0, "error"]
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_bundled_script_validation_respects_caller_policy(enabled, ws, monkeypatch):
+    monkeypatch.setenv("CADFORAI_ALLOW_SCRIPTS", "1" if enabled else "0")
+    response = call("meta.validation", op="model.script")
+    assert response.data["failed"] == 0 and not ws.names()
+    if enabled:
+        assert response.verdict == "pass"
+        assert response.data["evaluated"] == 2
+    else:
+        assert response.verdict is None
+        assert response.data["skipped"] == 2
+        assert "scripts disabled" in response.summary
+        assert all(row[2] == "E_SCRIPTS_DISABLED" for row in response.data["rows"]["rows"])
+
+
+@pytest.mark.parametrize("name", ["slice.run", "slice.detect"])
+def test_manual_slicer_examples_report_why_no_rows_ran(name):
+    result = call("meta.validation", op=name)
+    assert result.verdict is None
+    assert result.data["evaluated"] == 0 and result.data["skipped"] == 2
+    assert result.data["failed"] == 0
+    assert all(row[2] == "live_tools=false" and row[-1] == "skipped" for row in result.data["rows"]["rows"])
+
+
+def test_examples_never_use_the_callers_workspace_as_a_fixture(ws, monkeypatch):
+    from cad_for_ai.core.workspace import Workspace
+    from cad_for_ai.lib.viewer import store
+    from cad_for_ai.testing import fixture_model
+
+    block, _ = fixture_model("cube", size_mm=13)
+    ws.save(block, "block", op="test", result=None)
+    ws.save(block, "post", op="test", result=None)
+    store.update_notes(ws, "add", {"model": "block", "text": "Keep me", "ref": "cube.top"}, base_rev=0)
+    store.write_selection(
+        ws, {"model": "post", "items": [{"kind": "face", "ref": "cube.top", "at_mm": [0, 0, 13]}]}, base_rev=0
+    )
+    checks = ws.root / "checks.cadforai.json"
+    checks.write_bytes(b"existing regression data")
+    raster = ws.root / "drawing.png"
+    raster.write_bytes(b"existing image data")
+    kept = [checks, raster, ws.state / "names.json", ws.state / "viewer/selection.json", ws.state / "viewer/notes.json"]
+    before = [p.read_bytes() for p in kept]
+    collector = Workspace.gc
+    roots = []
+
+    def observe_gc(self, *args, **kwargs):
+        assert self.root != ws.root
+        roots.append(self.root)
+        return collector(self, *args, **kwargs)
+
+    monkeypatch.setattr(Workspace, "gc", observe_gc)
+    for name in (
+        "ws.gc",
+        "ws.info",
+        "ws.models",
+        "model.history",
+        "check.regress",
+        "mesh.primitive",
+        "viewer.notes",
+        "viewer.selection",
+        "sketch.from_image",
+    ):
+        outcome = call("meta.validation", op=name)
+        assert outcome.verdict == "pass", (name, outcome.data["rows"])
+        assert outcome.data["evaluated"] and not outcome.data["failed"] and not outcome.data["skipped"]
+        assert before == [p.read_bytes() for p in kept]
+    assert roots and all(not p.exists() for p in roots)
 
 
 def test_result_dependent_examples_leave_project_cases_untouched(ws) -> None:

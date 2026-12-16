@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "meta.validation",
- "version": "1.0.0",
+ "version": "1.1.0",
  "examples": [
   {
    "params": {
@@ -9,8 +9,8 @@
    },
    "envelope": {
     "ok": true,
-    "op": "meta.validation@1.0.0",
-    "summary": "meta.units stable: 5 tests; examples 1/1 pass",
+    "op": "meta.validation@1.1.0",
+    "summary": "meta.units stable: 5 tests; examples 3/3 pass",
     "verdict": "pass",
     "data": {
      "stability": "stable",
@@ -36,10 +36,26 @@
         6.35,
         1e-09,
         "pass"
+       ],
+       [
+        "example[1] canonical_unit",
+        "nmm",
+        "nmm",
+        0,
+        "pass"
+       ],
+       [
+        "example[1] dimension",
+        "torque",
+        "torque",
+        0,
+        "pass"
        ]
       ]
      },
-     "failed": 0
+     "failed": 0,
+     "evaluated": 3,
+     "skipped": 0
     },
     "checks": {
      "cols": [

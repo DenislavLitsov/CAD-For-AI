@@ -27,7 +27,13 @@ from cad_for_ai.lib.meshops import offset as off
         "tests/ops/mesh/test_hollow.py::test_sphere_cavity",
         "tests/ops/mesh/test_hollow.py::test_open_top_box",
     ),
-    examples=[Example({"model": "fixture:sphere", "wall_mm": 2, "voxel_mm": 0.5})],
+    examples=[
+        Example(
+            {"model": "fixture:sphere", "wall_mm": 2, "voxel_mm": 0.5},
+            expect={"cavity_mm3": (2144.66, 65), "volume_mm3": (2044.13, 65), "voxel_mm": (0.5, 1e-8)},
+            note="Compare with spheres of radii 10 and 8 mm. Allow 65 mm3 for mesh and voxel approximation.",
+        )
+    ],
 )
 def hollow(
     ctx: Ctx,

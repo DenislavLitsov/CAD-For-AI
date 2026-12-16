@@ -36,45 +36,6 @@ Incomplete when evidence is missing (no FE, no toolpath, an op not installed) or
 
 ## Example 1
 
-a model without intents: incomplete with W_NO_INTENTS
-
-Pass this object to the MCP tool `cad_call`. For `cadforai check.intent --json -` send just `params` on stdin.
-
-```json
-{
-  "op": "check.intent",
-  "params": {
-    "model": "fixture:cube"
-  }
-}
-```
-
-Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
-
-```json
-{
-  "data": {
-    "failed": 0,
-    "near": 0,
-    "passed": 0,
-    "unchecked": 0
-  },
-  "method": "analytic",
-  "ok": true,
-  "op": "check.intent@1.0.0",
-  "summary": "INCOMPLETE 0 intents (no intents)",
-  "verdict": "incomplete",
-  "warn": [
-    {
-      "code": "W_NO_INTENTS",
-      "msg": "the model has no intents (add them with model.intent)"
-    }
-  ]
-}
-```
-
-## Example 2
-
 the gap passes, the volume exceeds an advisory limit and the outside span has no nominal
 
 Pass this object to the MCP tool `cad_call`. For `cadforai check.intent --json -` send just `params` on stdin.
@@ -88,11 +49,109 @@ Pass this object to the MCP tool `cad_call`. For `cadforai check.intent --json -
 }
 ```
 
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 1e-06,
+    "rel": 1e-09
+  },
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "intent.bulk",
+        "warn",
+        2000,
+        1900,
+        -100
+      ]
+    ]
+  },
+  "data": {
+    "failed": 0,
+    "intents": {
+      "cols": [
+        "intent",
+        "kind",
+        "status",
+        "value",
+        "limit",
+        "op"
+      ],
+      "rows": [
+        [
+          "bulk",
+          "assert",
+          "warn",
+          2000,
+          1900,
+          "measure.summary"
+        ],
+        [
+          "spacing",
+          "clearance",
+          "pass",
+          0.5,
+          0.3,
+          "measure.clearance"
+        ],
+        [
+          "width",
+          "dimension",
+          "measured",
+          20.5,
+          null,
+          "measure.distance"
+        ]
+      ]
+    },
+    "measured": 1,
+    "near": 0,
+    "passed": 1,
+    "unchecked": 0,
+    "warned": 1
+  },
+  "method": "exact_mesh",
+  "ok": true,
+  "op": "check.intent@1.0.0",
+  "summary": "WARN 3 intents: 1 pass, 1 warn, 1 measured (bulk: 2000 mm3 vs 1900 mm3)",
+  "verdict": "warn"
+}
+```
+
 | Expected metric | Value | Absolute tolerance |
 | --- | --- | --- |
 | `passed` | 1 | 0 |
 | `warned` | 1 | 0 |
 | `measured` | 1 | 0 |
+| `failed` | 0 | 0 |
+
+## Example 2
+
+A model without intents is incomplete even when the number of failures is zero.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai check.intent --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "check.intent",
+  "params": {
+    "model": "fixture:cube"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `passed` | 0 | 0 |
 | `failed` | 0 | 0 |
 
 ## Verification

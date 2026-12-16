@@ -41,6 +41,13 @@ _TESTS = "tests/ops/measure/test_symmetry.py::"
     examples=[
         Example(
             {"model": "fixture:box"},
+            expect={
+                "axes[0].order": (2, 0),
+                "axes[1].order": (2, 0),
+                "axes[2].order": (2, 0),
+                "planes[2].offset_mm": (15, 1e-7),
+                "planes[0].score_mm": (0, 1e-7),
+            },
             note="a 10 x 20 x 30 box: three mirror planes and three 2-fold axes through its centre (0, 0, 15)",
         )
     ],

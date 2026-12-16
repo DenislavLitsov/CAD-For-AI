@@ -86,6 +86,11 @@ Pass this object to the MCP tool `cad_call`. For `cadforai meta.units --json -` 
 }
 ```
 
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `canonical_unit` | nmm | 0 |
+| `dimension` | torque | 0 |
+
 ## Verification
 
 - [`tests/ops/meta/test_units.py::test_inch_to_mm`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/meta/test_units.py)

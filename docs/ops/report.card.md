@@ -31,7 +31,7 @@ Missing evidence, an op not installed or an unchecked intent is an incomplete ro
 
 ## Example 1
 
-incomplete: no toolpath (slice.run)
+In a fresh project the solid passes but the report lacks toolpath and intent evidence.
 
 Pass this object to the MCP tool `cad_call`. For `cadforai report.card --json -` send just `params` on stdin.
 
@@ -115,6 +115,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   ]
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `checks_run` | 4 | 0 |
+| `groups[0].verdict` | pass | 0 |
+| `incomplete[0].op` | slice.run | 0 |
 
 ## Verification
 

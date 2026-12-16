@@ -42,6 +42,7 @@ _ALL = ("orca", "prusa")
     examples=[
         Example(
             {"slicer": "auto"},
+            expect={"slicers[0].name": ("orca", 0), "slicers[1].name": ("prusa", 0)},
             note="manual: probes every installed slicer (one small live slice each, then cached)",
         )
     ],

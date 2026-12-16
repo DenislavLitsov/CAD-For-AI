@@ -2,7 +2,9 @@
 
 import json
 import os
+import runpy
 import subprocess
+import sys
 import sysconfig
 from pathlib import Path
 
@@ -91,6 +93,14 @@ def test_catalog_is_complete_and_verified():
     assert live == set(results) == {name for name, entry in manifest.items() if entry.stability != "planned"}
     assert wanted == set(manifest) - live
     assert all(not manifest[name].available and manifest[name].provider is None for name in wanted)
+    for row in catalog["implemented"]:
+        evidence = row["verification"]
+        name = row["name"]
+        assert evidence["recorded_fields"] and set(evidence["recorded_fields"]) == set(results[name]["checks"])
+        assert evidence["live_tools"] == (name in {"slice.detect", "slice.run"})
+        assert ("live_tools=true" in evidence["replay"]) == evidence["live_tools"]
+        assert evidence["replay"].startswith(f"cadforai meta.validation op={name}")
+    assert all("verification" not in row for row in catalog["reserved"])
     for name in sorted(manifest):
         guide = read_doc(name)
         assert guide == (ROOT / f"docs/ops/{name}.md").read_text("utf8")
@@ -101,6 +111,64 @@ def test_catalog_is_complete_and_verified():
             assert "Reserved interface" in guide
     assert "E_REF_NOT_FOUND" in read_doc("design")
     assert "E_REF_NOT_FOUND" in read_doc("../design/roadmap")
+
+
+def test_all_builtin_descriptions_retain_their_arguments_limits_and_examples():
+    from cad_for_ai.core.registry import DESCRIBE_TOKENS, Registry, use_registry
+    from cad_for_ai.core.render import estimate_tokens
+
+    reg = Registry(plugins=False)
+    records = json.loads((ROOT / "docs/reference/catalog.json").read_text("utf8"))
+    with use_registry(reg):
+        for item in records["implemented"]:
+            desc = reg.describe(item["name"])
+            overview = desc.text()
+            detailed = desc.text(examples=True)
+            schema = desc.as_dict(schema=True, examples=True)
+            assert estimate_tokens(overview) <= DESCRIBE_TOKENS, desc.name
+            assert "example  cadforai " + desc.name in overview, desc.name
+            assert all(p.name in overview for p in desc.params)
+            assert all(p.doc in detailed for p in desc.params if p.doc)
+            assert set(schema["parameters"]["properties"]) >= {p.name for p in desc.params}
+            assert all(key in overview for key in desc.returns), desc.name
+            assert " ".join(desc.notes.split()) in overview, desc.name
+            assert all(ex.get("expect") for ex in schema["examples"])
+            assert item["verification"]["examples"] == len(schema["examples"])
+            if desc.examples[0].setup:
+                assert "fresh example workspace" in overview and "setup    cadforai " in overview
+            if detailed != overview and len(desc.examples) == 1:
+                assert "--examples" in overview
+
+
+def test_recorded_numbers_are_rechecked_and_the_snapshot_is_read_only(ws):
+    from cad_for_ai.core.registry import Registry
+
+    script = ROOT / "tools/record_examples.py"
+    snapshot = ROOT / "src/cad_for_ai/data/validation.json"
+    before = snapshot.read_bytes()
+    result = subprocess.run(
+        [sys.executable, str(script), "--check", "measure.mass", "ws.models", "slice.run"],
+        cwd=ws.root,
+        capture_output=True,
+        text=True,
+        timeout=90,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "2 examples" in result.stdout and "1 skipped" in result.stdout
+    assert not list(ws.root.glob("*.gcode")) and snapshot.read_bytes() == before
+    check = runpy.run_path(str(script))["verify_record"]
+    spec = Registry(plugins=False).get("measure.mass")
+    record = json.loads(before)[spec.name]
+    check(spec, record)
+    field = next(iter(record["checks"]))
+    value = record["checks"][field]
+    for mutation in ({"actual": None}, {"actual": True}, {"actual": 1e30}, {"absolute_tolerance": 1e50}):
+        changed = {**record, "checks": {**record["checks"], field: {**value, **mutation}}}
+        with pytest.raises(ValueError):
+            check(spec, changed)
+    with pytest.raises(ValueError):
+        check(spec, {**record, "checks": {}})
 
 
 def test_full_manual_contains_every_public_topic_once():

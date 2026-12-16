@@ -63,6 +63,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 }
 ```
 
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `kind` | mesh | 0 |
+| `units_source` | native | 0 |
+| `names[0]` | cube.bottom | 0 |
+
 ## Example 2
 
 read the pinned revision and verify both the new tag and its provenance

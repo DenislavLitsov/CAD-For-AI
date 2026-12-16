@@ -40,7 +40,7 @@ Marching squares at the threshold: straight edges lie halfway between pixel cent
 
 ## Example 1
 
-manual: needs an image file
+manual: a centred black rectangle of 200 by 100 pixels on a 220 by 120 white drawing.png
 
 Use a 220 by 120 pixel white drawing.png with a black 200 by 100 pixel rectangle centered in it.
 
@@ -79,6 +79,14 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "summary": "1 loop(s), 0 hole(s), area 4999.88 mm2, 100 x 50 mm"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `width_mm` | 100 | 1e-06 |
+| `height_mm` | 50 | 1e-06 |
+| `loops` | 1 | 0 |
+| `holes` | 0 | 0 |
+| `area_mm2` | 5000 | 0.25 |
 
 ## Verification
 

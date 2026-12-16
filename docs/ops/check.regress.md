@@ -28,7 +28,40 @@ so a value inside the accuracy band on the failing side fails. Without the defau
 
 ## Example 1
 
-the workspace's checks.cadforai.json (none in a new workspace: 0 cases)
+In a new temporary project, record a volume threshold and verify it against the same cube.
+
+Start in a fresh temporary workspace. Run each setup call below with `cad_call` in order. Check `ok` and wait for any job to finish before continuing.
+
+```json
+{
+  "op": "design.run",
+  "params": {
+    "pipeline": {
+      "cadforai": 1,
+      "name": "volume_check",
+      "steps": {
+        "partsize": {
+          "op": "measure.summary",
+          "with": {
+            "model": "fixture:cube"
+          }
+        },
+        "recordcheck": {
+          "op": "report.regress",
+          "with": {
+            "asserts": [
+              "volume_mm3 >= 900"
+            ],
+            "from_result": "$partsize.id",
+            "title": "volume lower bound"
+          }
+        }
+      }
+    },
+    "workers": 1
+  }
+}
+```
 
 Pass this object to the MCP tool `cad_call`. For `cadforai check.regress --json -` send just `params` on stdin.
 
@@ -43,6 +76,24 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ```json
 {
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "regress.R-0001",
+        "pass",
+        1000,
+        900,
+        100
+      ]
+    ]
+  },
   "data": {
     "cases": {
       "cols": [
@@ -51,16 +102,48 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
         "value",
         "limit"
       ],
-      "rows": []
+      "rows": [
+        [
+          "R-0001",
+          "pass",
+          1000,
+          900
+        ]
+      ]
     },
     "failed": 0
   },
   "method": "analytic",
   "ok": true,
   "op": "check.regress@1.0.0",
-  "summary": "no checks.cadforai.json: nothing to verify (report.regress writes cases)"
+  "summary": "1 cases: 1 pass",
+  "verdict": "pass"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `cases[0].value` | 1000 | 1e-06 |
+| `cases[0].limit` | 900 | 0 |
+| `cases[0].status` | pass | 0 |
+| `failed` | 0 | 0 |
+
+## Example 2
+
+An empty project without a regression file reports zero failures and no cases.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai check.regress --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "check.regress",
+  "params": {}
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `failed` | 0 | 0 |
 
 ## Verification
 

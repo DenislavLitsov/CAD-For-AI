@@ -55,7 +55,46 @@ def case_envelope(ctx: Ctx, op_name: str, params: dict[str, Any]) -> dict[str, A
         "tests/ops/check/test_regress.py::test_missing_default_file_is_empty",
         "tests/ops/check/test_regress.py::test_reverify_after_the_model_changed",
     ),
-    examples=[Example({}, note="the workspace's checks.cadforai.json (none in a new workspace: 0 cases)")],
+    examples=[
+        Example(
+            {},
+            setup=(
+                {
+                    "op": "design.run",
+                    "params": {
+                        "workers": 1,
+                        "pipeline": {
+                            "cadforai": 1,
+                            "name": "volume_check",
+                            "steps": {
+                                "partsize": {"op": "measure.summary", "with": {"model": "fixture:cube"}},
+                                "recordcheck": {
+                                    "op": "report.regress",
+                                    "with": {
+                                        "from_result": "$partsize.id",
+                                        "asserts": ["volume_mm3 >= 900"],
+                                        "title": "volume lower bound",
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            ),
+            expect={
+                "cases[0].value": (1000, 1e-6),
+                "cases[0].limit": (900, 0),
+                "cases[0].status": ("pass", 0),
+                "failed": (0, 0),
+            },
+            note="In a new temporary project, record a volume threshold and verify it against the same cube.",
+        ),
+        Example(
+            {},
+            expect={"failed": (0, 0)},
+            note="An empty project without a regression file reports zero failures and no cases.",
+        ),
+    ],
 )
 def regress(ctx: Ctx, file: FileIn = "checks.cadforai.json", ids: list[str] | None = None) -> Result:
     """Re-run the regression cases of checks.cadforai.json; near the limit fails by default.

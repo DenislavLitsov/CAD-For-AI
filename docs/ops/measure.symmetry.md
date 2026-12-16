@@ -145,6 +145,14 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 }
 ```
 
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `axes[0].order` | 2 | 0 |
+| `axes[1].order` | 2 | 0 |
+| `axes[2].order` | 2 | 0 |
+| `planes[2].offset_mm` | 15 | 1e-07 |
+| `planes[0].score_mm` | 0 | 1e-07 |
+
 ## Verification
 
 - [`tests/ops/measure/test_symmetry.py::test_box_has_three_planes`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/measure/test_symmetry.py)

@@ -59,11 +59,15 @@ def _part_in(asm: Any, model: Any, ref: str | None) -> str | None:
         "tests/ops/check/test_intent.py::test_kinds_keep_fixtures",
     ),
     examples=[
-        Example({"model": "fixture:cube"}, note="a model without intents: incomplete with W_NO_INTENTS"),
         Example(
             {"model": "fixture:review_pair"},
             expect={"passed": (1, 0), "warned": (1, 0), "measured": (1, 0), "failed": (0, 0)},
             note="the gap passes, the volume exceeds an advisory limit and the outside span has no nominal",
+        ),
+        Example(
+            {"model": "fixture:cube"},
+            expect={"passed": (0, 0), "failed": (0, 0)},
+            note="A model without intents is incomplete even when the number of failures is zero.",
         ),
     ],
 )

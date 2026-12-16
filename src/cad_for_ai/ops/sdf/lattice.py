@@ -32,7 +32,13 @@ from cad_for_ai.lib.sdf import lattice as lt
         "tests/ops/sdf/test_lattice.py::test_gyroid_solid_ratio",
         "tests/ops/sdf/test_lattice.py::test_skin_and_names",
     ),
-    examples=[Example({"model": "fixture:cube:size_mm=20", "cell_mm": 10, "wall_mm": 1, "voxel_mm": 0.5})],
+    examples=[
+        Example(
+            {"model": "fixture:cube:size_mm=20", "cell_mm": 10, "wall_mm": 1, "voxel_mm": 0.5},
+            expect={"solid_ratio": (0.31, 0.01), "volume_mm3": (3981, 40), "voxel_mm": (0.5, 1e-8)},
+            note="Regression values for this lattice, skin and sampling grid. Different pitches change the result.",
+        )
+    ],
 )
 def lattice(
     ctx: Ctx,

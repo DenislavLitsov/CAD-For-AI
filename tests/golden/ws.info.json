@@ -8,15 +8,29 @@
    "envelope": {
     "ok": true,
     "op": "ws.info@1.0.0",
-    "summary": "workspace: 0 models, 0 versions, 0 jobs running",
+    "summary": "workspace: 1 models, 1 versions, 0 jobs running",
     "data": {
      "default": false,
-     "models": 0,
-     "versions": 0,
+     "models": 1,
+     "versions": 1,
      "jobs_running": 0
     },
     "method": "workspace"
-   }
+   },
+   "setup": [
+    {
+     "op": "mesh.primitive",
+     "params": {
+      "shape": "box",
+      "size_mm": [
+       10,
+       20,
+       30
+      ],
+      "save_as": "block"
+     }
+    }
+   ]
   }
  ]
 }

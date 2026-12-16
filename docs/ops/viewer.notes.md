@@ -33,7 +33,7 @@ Each response preserves earlier messages. On E_VIEW_STALE_REV read the pin again
 
 ## Example 1
 
-Lists existing open notes. The counts depend on the active workspace.
+An empty project with no annotations has zero open notes at revision zero. Existing projects vary.
 
 Pass this object to the MCP tool `cad_call`. For `cadforai viewer.notes --json -` send just `params` on stdin.
 
@@ -57,6 +57,11 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "summary": "0 open notes in the CAD_For_AI viewer"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `open_count` | 0 | 0 |
+| `rev` | 0 | 0 |
 
 ## Verification
 

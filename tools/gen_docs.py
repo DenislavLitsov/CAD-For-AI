@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from build_site import check_text, navigation, page_paths, read_public, topic_map
-from record_examples import ROOT, SNAPSHOT, example_key
+from record_examples import ROOT, SNAPSHOT, verify_record
 
 from cad_for_ai.core import errors, schemas
 from cad_for_ai.core.op import acceptance
@@ -210,7 +210,9 @@ def build(reg: Registry) -> dict[str, str]:
     validation = [
         "# Example validation",
         "",
-        "The first example of each implementation runs in its own workspace. Expected values are compared to full-precision outputs using absolute tolerances. A recorded run without numeric expectations demonstrates execution only. A successful call can still report a failed or incomplete design check.",
+        f"The first examples of {len(results)} implemented operations have {sum(len(row['checks']) for row in results.values())} recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.",
+        "",
+        "Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.",
         "",
         "| Operation | Execution | Metric | Expected | Measured | Tolerance |",
         "| --- | --- | --- | --- | --- | --- |",
@@ -249,8 +251,8 @@ def build(reg: Registry) -> dict[str, str]:
         op = reg.get(n)
         desc = reg.describe(n)
         row = results.get(n)
-        if row and row["example_key"] != example_key(op):
-            raise ValueError(f"Re-run tools/record_examples.py {n} before building")
+        if row:
+            verify_record(op, row)
         pages[f"docs/ops/{n}.md"] = page(desc, op, row)
         catalog[n] = {
             "name": n,
@@ -268,9 +270,16 @@ def build(reg: Registry) -> dict[str, str]:
         if not row:
             wanted.append(f"- [`{n}`](../ops/{n}.md) — {entry.summary}")
             continue
+        if not row["checks"] or any(not item.expect for item in op.examples):
+            raise ValueError(f"{n}: add an explicit expectation to each runnable example")
+        catalog[n]["verification"] = {
+            "examples": len(op.examples),
+            "recorded_fields": list(row["checks"]),
+            "live_tools": n in {"slice.detect", "slice.run"},
+            "replay": f"cadforai meta.validation op={n}"
+            + (" live_tools=true" if n in {"slice.detect", "slice.run"} else ""),
+        }
         prefix = f"| [{n}](ops/{n}.md)"
-        if not row["checks"]:
-            validation.append(f"{prefix} | ran | — | — | — | — |")
         for path, comparison in row["checks"].items():
             validation.append(
                 f"{prefix} | checked | `{cell(path)}` | {cell(comparison['expected'])} | {cell(comparison['actual'])} | {comparison['absolute_tolerance']} |"

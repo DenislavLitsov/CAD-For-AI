@@ -24,7 +24,14 @@ from cad_for_ai.core.result import Result
     stability="stable",
     keywords=("workspace", "project", "folder", "where", "storage", "disk", "jobs"),
     validated_by=("tests/ops/ws/test_info.py::test_info_counts_models_and_versions",),
-    examples=[Example({})],
+    examples=[
+        Example(
+            {},
+            setup=({"op": "mesh.primitive", "params": {"shape": "box", "size_mm": [10, 20, 30], "save_as": "block"}},),
+            expect={"models": (1, 0), "versions": (1, 0), "default": (False, 0)},
+            note="In a fresh explicit project, save one block and check the workspace totals.",
+        )
+    ],
 )
 def info(ctx: Ctx) -> Result:
     """Describe the workspace: root, models, versions, stored results, cache size, running jobs.

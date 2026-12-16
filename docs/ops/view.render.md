@@ -33,6 +33,8 @@ Parallel projection at the centre of the bounding box; the files are listed unde
 
 ## Example 1
 
+Render two PNGs at 128 pixels and check their named directions.
+
 Pass this object to the MCP tool `cad_call`. For `cadforai view.render --json -` send just `params` on stdin.
 
 ```json
@@ -69,6 +71,11 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "summary": "2 PNG views iso, top at 128 px"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `views[0]` | iso | 0 |
+| `views[1]` | top | 0 |
 
 ## Verification
 

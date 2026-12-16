@@ -1,6 +1,8 @@
 # Example validation
 
-The first example of each implementation runs in its own workspace. Expected values are compared to full-precision outputs using absolute tolerances. A recorded run without numeric expectations demonstrates execution only. A successful call can still report a failed or incomplete design check.
+The first examples of 183 implemented operations have 346 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+
+Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
 | Operation | Execution | Metric | Expected | Measured | Tolerance |
 | --- | --- | --- | --- | --- | --- |
@@ -44,11 +46,17 @@ The first example of each implementation runs in its own workspace. Expected val
 | [calc.torsion](ops/calc.torsion.md) | checked | `twist_deg` | 0.736 | 0.7359521031271948 | 0.001 |
 | [check.cnc](ops/check.cnc.md) | checked | `max_depth_width_ratio` | 5.0 | 5.0 | 1e-06 |
 | [check.fdm](ops/check.fdm.md) | checked | `islands` | 1 | 1 | 0 |
-| [check.intent](ops/check.intent.md) | ran | — | — | — | — |
+| [check.intent](ops/check.intent.md) | checked | `failed` | 0 | 0 | 0 |
+| [check.intent](ops/check.intent.md) | checked | `measured` | 1 | 1 | 0 |
+| [check.intent](ops/check.intent.md) | checked | `passed` | 1 | 1 | 0 |
+| [check.intent](ops/check.intent.md) | checked | `warned` | 1 | 1 | 0 |
 | [check.laser](ops/check.laser.md) | checked | `cut_length_mm` | 200 | 200.0 | 1e-06 |
 | [check.laser](ops/check.laser.md) | checked | `kerf_mm` | 0.2 | 0.2 | 0 |
 | [check.molding](ops/check.molding.md) | checked | `undercut_area_mm2` | 62.731 | 62.73096981091879 | 0.001 |
-| [check.regress](ops/check.regress.md) | ran | — | — | — | — |
+| [check.regress](ops/check.regress.md) | checked | `cases[0].limit` | 900 | 900 | 0 |
+| [check.regress](ops/check.regress.md) | checked | `cases[0].status` | pass | pass | 0 |
+| [check.regress](ops/check.regress.md) | checked | `cases[0].value` | 1000 | 1000.0 | 1e-06 |
+| [check.regress](ops/check.regress.md) | checked | `failed` | 0 | 0 | 0 |
 | [check.rules](ops/check.rules.md) | checked | `failed` | 0 | 0 | 0 |
 | [check.sheet](ops/check.sheet.md) | checked | `bends` | 1 | 1 | 0 |
 | [check.sheet](ops/check.sheet.md) | checked | `min_bend_radius_mm` | 2 | 2.0 | 1e-06 |
@@ -59,7 +67,7 @@ The first example of each implementation runs in its own workspace. Expected val
 | [check.solid](ops/check.solid.md) | checked | `bodies` | 1 | 1 | 0 |
 | [check.solid](ops/check.solid.md) | checked | `open_edges` | 0 | 0 | 0 |
 | [check.solid](ops/check.solid.md) | checked | `slivers` | 0 | 0 | 0 |
-| [design.run](ops/design.run.md) | ran | — | — | — | — |
+| [design.run](ops/design.run.md) | checked | `steps[0].status` | ok | ok | 0 |
 | [design.search](ops/design.search.md) | checked | `best` | 20.0 | 20.0 | 0.01 |
 | [design.sweep](ops/design.sweep.md) | checked | `evaluations` | 2 | 2 | 0.0 |
 | [draw.dims](ops/draw.dims.md) | checked | `dims[0].value_mm` | 50.0 | 50.0 | 1e-06 |
@@ -150,7 +158,11 @@ The first example of each implementation runs in its own workspace. Expected val
 | [measure.summary](ops/measure.summary.md) | checked | `bodies` | 1 | 1 | 0 |
 | [measure.summary](ops/measure.summary.md) | checked | `genus` | 0 | 0 | 0 |
 | [measure.summary](ops/measure.summary.md) | checked | `volume_mm3` | 1000.0 | 1000.0 | 1e-06 |
-| [measure.symmetry](ops/measure.symmetry.md) | ran | — | — | — | — |
+| [measure.symmetry](ops/measure.symmetry.md) | checked | `axes[0].order` | 2 | 2 | 0 |
+| [measure.symmetry](ops/measure.symmetry.md) | checked | `axes[1].order` | 2 | 2 | 0 |
+| [measure.symmetry](ops/measure.symmetry.md) | checked | `axes[2].order` | 2 | 2 | 0 |
+| [measure.symmetry](ops/measure.symmetry.md) | checked | `planes[0].score_mm` | 0 | 3.552734431047099e-15 | 1e-07 |
+| [measure.symmetry](ops/measure.symmetry.md) | checked | `planes[2].offset_mm` | 15 | 15.0 | 1e-07 |
 | [measure.thickness](ops/measure.thickness.md) | checked | `min_mm` | 1.998096443 | 1.9980964431637125 | 1e-06 |
 | [measure.topology](ops/measure.topology.md) | checked | `bodies` | 1 | 1 | 0 |
 | [measure.topology](ops/measure.topology.md) | checked | `genus` | 1 | 1 | 0 |
@@ -159,10 +171,13 @@ The first example of each implementation runs in its own workspace. Expected val
 | [mesh.boolean](ops/mesh.boolean.md) | checked | `volume_mm3` | 717.7106358508654 | 717.7106358508654 | 1e-06 |
 | [mesh.decimate](ops/mesh.decimate.md) | checked | `tris_before` | 5040 | 5040 | 0 |
 | [mesh.extrude](ops/mesh.extrude.md) | checked | `volume_mm3` | 1000.0 | 1000.0 | 1e-06 |
-| [mesh.hollow](ops/mesh.hollow.md) | ran | — | — | — | — |
+| [mesh.hollow](ops/mesh.hollow.md) | checked | `cavity_mm3` | 2144.66 | 2129.718198372392 | 65 |
+| [mesh.hollow](ops/mesh.hollow.md) | checked | `volume_mm3` | 2044.13 | 2045.797759574568 | 65 |
+| [mesh.hollow](ops/mesh.hollow.md) | checked | `voxel_mm` | 0.5 | 0.5 | 1e-08 |
 | [mesh.hull](ops/mesh.hull.md) | checked | `volume_mm3` | 166.66666666666666 | 166.66666666666666 | 1e-06 |
 | [mesh.minkowski](ops/mesh.minkowski.md) | checked | `volume_mm3` | 1728.0 | 1728.0 | 1e-06 |
-| [mesh.offset](ops/mesh.offset.md) | ran | — | — | — | — |
+| [mesh.offset](ops/mesh.offset.md) | checked | `volume_mm3` | 1698.43657 | 1696.2368344952029 | 17 |
+| [mesh.offset](ops/mesh.offset.md) | checked | `voxel_mm` | 0.25 | 0.25 | 1e-08 |
 | [mesh.pattern](ops/mesh.pattern.md) | checked | `copies` | 3 | 3 | 0 |
 | [mesh.pattern](ops/mesh.pattern.md) | checked | `volume_mm3` | 3000.0 | 3000.0 | 1e-06 |
 | [mesh.primitive](ops/mesh.primitive.md) | checked | `volume_mm3` | 6000.0 | 6000.0 | 1e-06 |
@@ -172,11 +187,15 @@ The first example of each implementation runs in its own workspace. Expected val
 | [mesh.repair](ops/mesh.repair.md) | checked | `duplicates_removed` | 0 | 0 | 0 |
 | [mesh.repair](ops/mesh.repair.md) | checked | `holes_filled` | 1 | 1 | 0 |
 | [mesh.revolve](ops/mesh.revolve.md) | checked | `volume_mm3` | 4709.288964698503 | 4709.288964698503 | 1e-06 |
-| [mesh.smooth](ops/mesh.smooth.md) | ran | — | — | — | — |
+| [mesh.smooth](ops/mesh.smooth.md) | checked | `max_move_mm` | 0.08 | 0.08033651297201914 | 0.015 |
+| [mesh.smooth](ops/mesh.smooth.md) | checked | `tris` | 5040 | 5040 | 0 |
+| [mesh.smooth](ops/mesh.smooth.md) | checked | `volume_delta_pct` | 0 | 0.17876422414480284 | 0.3 |
 | [mesh.split](ops/mesh.split.md) | checked | `volumes_mm3[0]` | 500.0 | 499.99999999999994 | 1e-06 |
-| [meta.doctor](ops/meta.doctor.md) | ran | — | — | — | — |
+| [meta.doctor](ops/meta.doctor.md) | checked | `workspace_default` | False | False | 0 |
 | [meta.units](ops/meta.units.md) | checked | `canonical_value` | 6.35 | 6.35 | 1e-09 |
-| [meta.validation](ops/meta.validation.md) | checked | `failed` | 0.0 | 0 | 0.0 |
+| [meta.validation](ops/meta.validation.md) | checked | `evaluated` | 3 | 3 | 0 |
+| [meta.validation](ops/meta.validation.md) | checked | `failed` | 0 | 0 | 0 |
+| [meta.validation](ops/meta.validation.md) | checked | `skipped` | 0 | 0 | 0 |
 | [model.align](ops/model.align.md) | checked | `bbox_max_mm[2]` | 10.0 | 10.0 | 1e-09 |
 | [model.align](ops/model.align.md) | checked | `bbox_min_mm[2]` | 0.0 | 0.0 | 1e-09 |
 | [model.align](ops/model.align.md) | checked | `rotation_deg[1]` | 90.0 | 90.0 | 1e-09 |
@@ -186,8 +205,12 @@ The first example of each implementation runs in its own workspace. Expected val
 | [model.diff](ops/model.diff.md) | checked | `unchanged` | 0 | 0 | 0 |
 | [model.edges](ops/model.edges.md) | checked | `n` | 12 | 12 | 0 |
 | [model.faces](ops/model.faces.md) | checked | `n` | 6 | 6 | 0 |
-| [model.history](ops/model.history.md) | ran | — | — | — | — |
-| [model.info](ops/model.info.md) | ran | — | — | — | — |
+| [model.history](ops/model.history.md) | checked | `versions[0].v` | 1 | 1 | 0 |
+| [model.history](ops/model.history.md) | checked | `versions[1].kind` | mesh | mesh | 0 |
+| [model.history](ops/model.history.md) | checked | `versions[1].v` | 2 | 2 | 0 |
+| [model.info](ops/model.info.md) | checked | `kind` | mesh | mesh | 0 |
+| [model.info](ops/model.info.md) | checked | `names[0]` | cube.bottom | cube.bottom | 0 |
+| [model.info](ops/model.info.md) | checked | `units_source` | native | native | 0 |
 | [model.intent](ops/model.intent.md) | checked | `intents` | 1 | 1 | 0.0 |
 | [model.script](ops/model.script.md) | checked | `intents` | 1 | 1 | 0.0 |
 | [model.tag](ops/model.tag.md) | checked | `matched` | 1 | 1 | 0.0 |
@@ -233,11 +256,15 @@ The first example of each implementation runs in its own workspace. Expected val
 | [print.relieve_first_layer](ops/print.relieve_first_layer.md) | checked | `layers` | 2 | 2 | 0 |
 | [print.relieve_first_layer](ops/print.relieve_first_layer.md) | checked | `relieved_area_mm2` | 31.36 | 31.36000000000007 | 1e-06 |
 | [print.zones](ops/print.zones.md) | checked | `zones[0].volume_mm3` | 706.727 | 706.7272590230612 | 0.01 |
-| [report.card](ops/report.card.md) | ran | — | — | — | — |
+| [report.card](ops/report.card.md) | checked | `checks_run` | 4 | 4 | 0 |
+| [report.card](ops/report.card.md) | checked | `groups[0].verdict` | pass | pass | 0 |
+| [report.card](ops/report.card.md) | checked | `incomplete[0].op` | slice.run | slice.run | 0 |
 | [report.diff](ops/report.diff.md) | checked | `n_changed` | 7 | 7 | 0 |
 | [report.regress](ops/report.regress.md) | checked | `cases` | 1 | 1 | 0 |
 | [report.regress](ops/report.regress.md) | checked | `holds` | False | False | 0 |
-| [sdf.lattice](ops/sdf.lattice.md) | ran | — | — | — | — |
+| [sdf.lattice](ops/sdf.lattice.md) | checked | `solid_ratio` | 0.31 | 0.31008678393651196 | 0.01 |
+| [sdf.lattice](ops/sdf.lattice.md) | checked | `volume_mm3` | 3981 | 3981.0255453581613 | 40 |
+| [sdf.lattice](ops/sdf.lattice.md) | checked | `voxel_mm` | 0.5 | 0.5 | 1e-08 |
 | [sdf.sculpt](ops/sdf.sculpt.md) | checked | `bodies` | 1 | 1 | 0 |
 | [sheet.base](ops/sheet.base.md) | checked | `area_mm2` | 800.0 | 800.0 | 0.0001 |
 | [sheet.base](ops/sheet.base.md) | checked | `volume_mm3` | 1600.0 | 1599.9999999999995 | 0.001 |
@@ -254,7 +281,11 @@ The first example of each implementation runs in its own workspace. Expected val
 | [sketch.create](ops/sketch.create.md) | checked | `dof` | 0 | 0 | 0 |
 | [sketch.fillet](ops/sketch.fillet.md) | checked | `area_mm2` | 796.566 | 796.5663706143591 | 0.001 |
 | [sketch.fillet](ops/sketch.fillet.md) | checked | `filleted` | 4 | 4 | 0 |
-| [sketch.from_image](ops/sketch.from_image.md) | ran | — | — | — | — |
+| [sketch.from_image](ops/sketch.from_image.md) | checked | `area_mm2` | 5000 | 4999.875 | 0.25 |
+| [sketch.from_image](ops/sketch.from_image.md) | checked | `height_mm` | 50 | 50.0 | 1e-06 |
+| [sketch.from_image](ops/sketch.from_image.md) | checked | `holes` | 0 | 0 | 0 |
+| [sketch.from_image](ops/sketch.from_image.md) | checked | `loops` | 1 | 1 | 0 |
+| [sketch.from_image](ops/sketch.from_image.md) | checked | `width_mm` | 100 | 100.0 | 1e-06 |
 | [sketch.from_section](ops/sketch.from_section.md) | checked | `area_mm2` | 200.0 | 200.0 | 1e-06 |
 | [sketch.from_section](ops/sketch.from_section.md) | checked | `regions` | 1 | 1 | 0 |
 | [sketch.info](ops/sketch.info.md) | checked | `area_mm2` | 2321.46 | 2321.460183660255 | 0.001 |
@@ -271,8 +302,10 @@ The first example of each implementation runs in its own workspace. Expected val
 | [sketch.text](ops/sketch.text.md) | checked | `area_mm2` | 7.5854 | 7.585398163397448 | 0.001 |
 | [slice.config](ops/slice.config.md) | checked | `effective_flow_ratio` | 1.0 | 1.0 | 1e-09 |
 | [slice.config](ops/slice.config.md) | checked | `plate_offset_mm` | [0.0, 0.0] | [0.0, 0.0] | 1e-09 |
-| [slice.detect](ops/slice.detect.md) | ran | — | — | — | — |
-| [slice.run](ops/slice.run.md) | ran | — | — | — | — |
+| [slice.detect](ops/slice.detect.md) | checked | `slicers[0].name` | orca | orca | 0 |
+| [slice.detect](ops/slice.detect.md) | checked | `slicers[1].name` | prusa | prusa | 0 |
+| [slice.run](ops/slice.run.md) | checked | `effective_flow_ratio` | 1 | 1.0 | 1e-06 |
+| [slice.run](ops/slice.run.md) | checked | `layers` | 100 | 100 | 0 |
 | [std.bearing](ops/std.bearing.md) | checked | `d_mm` | 8 | 8.0 | 0 |
 | [std.bearing](ops/std.bearing.md) | checked | `outer_d_mm` | 22 | 22.0 | 0 |
 | [std.bearing](ops/std.bearing.md) | checked | `width_mm` | 7 | 7.0 | 0 |
@@ -302,11 +335,20 @@ The first example of each implementation runs in its own workspace. Expected val
 | [std.washer](ops/std.washer.md) | checked | `h_mm` | 1.6 | 1.6 | 0 |
 | [view.ascii](ops/view.ascii.md) | checked | `col_mm` | 1.0 | 1.0 | 1e-09 |
 | [view.ascii](ops/view.ascii.md) | checked | `row_mm` | 2.0 | 2.0 | 1e-09 |
-| [view.render](ops/view.render.md) | ran | — | — | — | — |
+| [view.render](ops/view.render.md) | checked | `views[0]` | iso | iso | 0 |
+| [view.render](ops/view.render.md) | checked | `views[1]` | top | top | 0 |
 | [viewer.focus](ops/viewer.focus.md) | checked | `ttl_s` | 300 | 300 | 0 |
-| [viewer.notes](ops/viewer.notes.md) | ran | — | — | — | — |
-| [viewer.selection](ops/viewer.selection.md) | ran | — | — | — | — |
+| [viewer.notes](ops/viewer.notes.md) | checked | `open_count` | 0 | 0 | 0 |
+| [viewer.notes](ops/viewer.notes.md) | checked | `rev` | 0 | 0 | 0 |
+| [viewer.selection](ops/viewer.selection.md) | checked | `active` | False | False | 0 |
+| [viewer.selection](ops/viewer.selection.md) | checked | `latest` | False | False | 0 |
+| [viewer.selection](ops/viewer.selection.md) | checked | `verified` | False | False | 0 |
 | [viewer.views](ops/viewer.views.md) | checked | `count` | 0 | 0 | 0 |
-| [ws.gc](ops/ws.gc.md) | ran | — | — | — | — |
-| [ws.info](ops/ws.info.md) | ran | — | — | — | — |
-| [ws.models](ops/ws.models.md) | ran | — | — | — | — |
+| [ws.gc](ops/ws.gc.md) | checked | `cache_entries_evicted` | 0 | 0 | 0 |
+| [ws.gc](ops/ws.gc.md) | checked | `objects_removed` | 0 | 0 | 0 |
+| [ws.gc](ops/ws.gc.md) | checked | `versions_removed` | 0 | 0 | 0 |
+| [ws.info](ops/ws.info.md) | checked | `default` | False | False | 0 |
+| [ws.info](ops/ws.info.md) | checked | `models` | 1 | 1 | 0 |
+| [ws.info](ops/ws.info.md) | checked | `versions` | 1 | 1 | 0 |
+| [ws.models](ops/ws.models.md) | checked | `names` | 1 | 1 | 0 |
+| [ws.models](ops/ws.models.md) | checked | `versions` | 2 | 2 | 0 |

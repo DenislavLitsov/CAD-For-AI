@@ -2,13 +2,14 @@
 
 Show how an op is validated: stability, tests, examples re-run against expectations.
 
-**Stable** · version 1.0.0
+**Stable** · version 1.1.0
 
 ## Inputs
 
 | Parameter | Type and units | Default | Meaning |
 | --- | --- | --- | --- |
 | `op` | `str` | required | the op name, e.g. measure.mass. |
+| `live_tools` | `bool` | `false` | allow the slicer discovery and live slice examples to launch installed slicers. |
 
 ## Results
 
@@ -18,13 +19,14 @@ Show how an op is validated: stability, tests, examples re-run against expectati
 | `validated_by` | str | list | the acceptance tests (pytest node ids) |
 | `rows` | table | table | test, expected, actual, tol (absolute), status of each expectation |
 | `failed` | count | scalar | rows whose actual value misses the expectation or errors |
+| `evaluated` | count | scalar | expectations run, including failed attempts |
+| `skipped` | count | scalar | expectations skipped for missing dependencies or disabled live probes |
 
 ## Interpretation
 
-Example rows re-run the op (cached runs are reused); a row whose op needs a missing tool is "skipped".
-Paths index lists and tables by row (seams[0].count); expected text and lists compare equal.
-The verdict judges re-run rows only: none (no expectation, all skipped) gives no verdict. Planned ops
-list their acceptance cases with status "planned".
+Each example runs in a fresh temporary project. Missing tools are skipped.
+An external program failure counts as an error. No evaluated rows means no verdict.
+Planned interfaces list their cases without running them.
 
 [Diagnostics](../errors.md) include `E_OP_UNKNOWN`.
 
@@ -66,6 +68,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     ]
   },
   "data": {
+    "evaluated": 3,
     "failed": 0,
     "rows": {
       "cols": [
@@ -82,9 +85,24 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
           6.35,
           1e-09,
           "pass"
+        ],
+        [
+          "example[1] canonical_unit",
+          "nmm",
+          "nmm",
+          0,
+          "pass"
+        ],
+        [
+          "example[1] dimension",
+          "torque",
+          "torque",
+          0,
+          "pass"
         ]
       ]
     },
+    "skipped": 0,
     "stability": "stable",
     "validated_by": [
       "tests/ops/meta/test_units.py::test_inch_to_mm",
@@ -96,15 +114,17 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "examples",
   "ok": true,
-  "op": "meta.validation@1.0.0",
-  "summary": "meta.units stable: 5 tests; examples 1/1 pass",
+  "op": "meta.validation@1.1.0",
+  "summary": "meta.units stable: 5 tests; examples 3/3 pass",
   "verdict": "pass"
 }
 ```
 
 | Expected metric | Value | Absolute tolerance |
 | --- | --- | --- |
-| `failed` | 0.0 | 0.0 |
+| `failed` | 0 | 0 |
+| `evaluated` | 3 | 0 |
+| `skipped` | 0 | 0 |
 
 ## Verification
 

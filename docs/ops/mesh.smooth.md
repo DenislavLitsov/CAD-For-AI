@@ -33,6 +33,8 @@ CAD meshes (few large triangles) collapse under Taubin; remesh them first (mesh.
 
 ## Example 1
 
+Smoothing keeps the triangle count. Compare movement and volume change for this fixture.
+
 Pass this object to the MCP tool `cad_call`. For `cadforai mesh.smooth --json -` send just `params` on stdin.
 
 ```json
@@ -85,6 +87,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "verdict": "pass"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `tris` | 5040 | 0 |
+| `max_move_mm` | 0.08 | 0.015 |
+| `volume_delta_pct` | 0 | 0.3 |
 
 ## Verification
 

@@ -143,7 +143,10 @@ def saved_value(result_id, path):
 
 ## Let an agent discover and verify a workflow
 
-Use the default text description for one short example. For a programmatic client, pass the
+Use the default text description to see the inputs, result keys, limits and a first example.
+Large descriptions group required arguments and optional defaults to fit the discovery budget.
+Ask for `examples=true` or run `cadforai describe OP --examples` for the full parameter
+descriptions, error codes, setup calls and every example. For a programmatic client, pass the
 following arguments to the MCP tool `cad_describe`. The response is a single JSON object in
 the tool's text content. The equivalent CLI command is `cadforai describe design.run --format json`.
 
@@ -183,13 +186,47 @@ row's percentage change. Do not copy setup calls into an existing user project.
 
 For an automated check of these examples use
 `cad_call(op="meta.validation", params={"op":"design.run"})`.
-The validation runner builds each example with setup in its own temporary workspace.
+The validation runner runs each example in its own temporary workspace. Even examples
+without setup use a fresh directory, including cleanup, history, regression and viewer
+operations. The caller still receives the normal result record for `meta.validation`.
 The [baseline example](ops/design.run.md#example-2) starts with 1,000 mm³ and intentionally
 tests a larger 1,728 mm³ cube against a 1,200 mm³ limit. The pipeline returns `ok=true`
 and `verdict=fail`. Validation passes when it sees the expected failure and the 72.8% increase.
 The [revision example](ops/model.info.md#example-2) builds a tagged model and checks
 its version, selector and provenance. Always distinguish example results from measurements
 of the user's actual model.
+
+### Decide whether the example evidence is enough
+
+The [catalog](reference/catalog.json) has a `verification` object for each implementation.
+It lists the number of examples, fields measured for the first one, a CLI replay command
+and whether the example needs a live slicer. The [validation table](validation.md) contains
+recorded values and absolute tolerances. An installation can have different tools, plugins
+and permissions. Check `available` and `reason` on the actual client.
+
+1. Read `evaluated`, `failed`, `skipped` and `rows`. Rows represent individual expected
+   values. A single example can have several. A failed operation and a mismatched value
+   are both failures of the replay.
+2. No evaluated rows means there is no validation verdict. Some evaluated rows plus
+   skipped ones give `incomplete` unless one failed. Planned interfaces show acceptance
+   cases with status `planned`. An absent executable and a failed run of an installed
+   program are different outcomes.
+3. Use `live_tools=true` when you intend to launch installed slicers for `slice.detect`
+   and `slice.run`. Detection alone checks the adapter names. Look at each actual path
+   and version before claiming an installation is present. The slice example checks
+   100 layers and the effective flow ratio on the supplied 20 mm cube.
+4. The bundled script examples run only when the caller's existing policy permits
+   scripts. The image example generates its own calibration rectangle. Neither needs
+   a file in the user's project. Treat a replay using third-party code as execution
+   of that code. Review it before testing.
+
+For example, to check a local installation's published motion examples, call
+`cad_call` with the following arguments. Inspect the returned rows before using the
+same operations on the actual assembly.
+
+```json
+{"op":"meta.validation","params":{"op":"asm.sweep"},"detail":"full"}
+```
 
 ## Find an operation in the user's own words
 

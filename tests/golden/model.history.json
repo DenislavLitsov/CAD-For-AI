@@ -5,14 +5,40 @@
  "examples": [
   {
    "params": {
-    "model": "fixture:cube"
+    "model": "post"
    },
    "envelope": {
     "ok": true,
     "op": "model.history@1.0.0",
-    "summary": "fixture:cube has no stored versions",
+    "summary": "post: 2 versions, latest v2 by mesh.primitive@1.0.0",
     "data": {}
-   }
+   },
+   "setup": [
+    {
+     "op": "mesh.primitive",
+     "params": {
+      "shape": "box",
+      "size_mm": [
+       10,
+       10,
+       20
+      ],
+      "save_as": "post"
+     }
+    },
+    {
+     "op": "mesh.primitive",
+     "params": {
+      "shape": "box",
+      "size_mm": [
+       10,
+       10,
+       25
+      ],
+      "save_as": "post"
+     }
+    }
+   ]
   }
  ]
 }

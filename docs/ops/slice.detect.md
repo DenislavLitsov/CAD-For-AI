@@ -54,6 +54,11 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 }
 ```
 
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `slicers[0].name` | orca | 0 |
+| `slicers[1].name` | prusa | 0 |
+
 ## Verification
 
 - [`tests/ops/slice/test_detect.py::test_found_slicer_version_from_probe_header`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_detect.py)

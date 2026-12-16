@@ -78,7 +78,13 @@ def _properties(ctx: Ctx, item: dict, pose: dict) -> tuple[str | None, float | N
         "tests/ops/viewer/test_selection.py::test_selection_and_clear",
         "tests/ops/viewer/test_selection.py::test_signed_pose",
     ),
-    examples=[Example({})],
+    examples=[
+        Example(
+            {},
+            expect={"active": (False, 0), "verified": (False, 0), "latest": (False, 0)},
+            note="In a fresh workspace no face is selected. Never infer a human choice from this state.",
+        )
+    ],
 )
 def selection(ctx: Ctx, max_items: Annotated[int, Range(ge=1, le=200)] = 20) -> Result:
     """Read what the user selected in the CAD_For_AI viewer at the saved pose.

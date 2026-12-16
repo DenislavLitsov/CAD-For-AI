@@ -10,7 +10,9 @@ from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.pipeline import composite as _composite  # noqa: F401 - installs the composite-op loader
 
-_EXAMPLE_STEPS = {"c": {"op": "mesh.primitive", "with": {"shape": "box", "size_mm": [10, 10, 10]}}}
+_EXAMPLE_STEPS = {
+    "c": {"op": "mesh.primitive", "with": {"shape": "box", "size_mm": [10, 10, 10]}, "assert": ["volume_mm3 == 1000"]}
+}
 
 
 def _size_example(model: str) -> dict[str, Any]:
@@ -63,7 +65,11 @@ def _size_example(model: str) -> dict[str, Any]:
         "tests/ops/design/test_run.py::test_unit_literal_assertion_and_dry_run",
     ),
     examples=[
-        Example({"steps": _EXAMPLE_STEPS}, note="one step making a 10 mm box (V = 1000 mm3)"),
+        Example(
+            {"steps": _EXAMPLE_STEPS},
+            expect={"steps[0].status": ("ok", 0)},
+            note="Build a 10 mm cube and check its volume against 1000 mm3 inside the pipeline.",
+        ),
         Example(
             {"pipeline": _size_example("fixture:cube:size_mm=12"), "baseline": "nominal", "workers": 1},
             setup=(

@@ -122,6 +122,11 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 }
 ```
 
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `layers` | 100 | 0 |
+| `effective_flow_ratio` | 1 | 1e-06 |
+
 ## Verification
 
 - [`tests/ops/slice/test_run.py::test_argv_and_project`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)

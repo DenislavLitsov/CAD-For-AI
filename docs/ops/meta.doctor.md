@@ -31,6 +31,8 @@ Every metric is a machine fact (volatile); tools come from the registered tool a
 
 ## Example 1
 
+Run inside an explicit project. Installed tools, versions and processor counts depend on the machine.
+
 Pass this object to the MCP tool `cad_call`. For `cadforai meta.doctor --json -` send just `params` on stdin.
 
 ```json
@@ -50,6 +52,10 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "op": "meta.doctor@1.0.0"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `workspace_default` | False | 0 |
 
 ## Verification
 

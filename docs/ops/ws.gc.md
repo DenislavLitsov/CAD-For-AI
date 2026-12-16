@@ -30,6 +30,8 @@ produced files and unnamed models; freed_mb counts both steps.
 
 ## Example 1
 
+Use a new empty workspace to verify the no-op case. This operation can delete history in a populated project.
+
 Pass this object to the MCP tool `cad_call`. For `cadforai ws.gc --json -` send just `params` on stdin.
 
 ```json
@@ -57,6 +59,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "summary": "freed 0.000 MB: 0 objects, 0 versions, 0 cache entries"
 }
 ```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `versions_removed` | 0 | 0 |
+| `objects_removed` | 0 | 0 |
+| `cache_entries_evicted` | 0 | 0 |
 
 ## Verification
 

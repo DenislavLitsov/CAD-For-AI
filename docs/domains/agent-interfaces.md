@@ -81,7 +81,7 @@ cadforai view.ascii model=fixture:box view=top width=40
 ```text
 meta.doctor() -> python platform version kernels extras tools cpus workers workspace plugins cache_mb
 meta.units(value, to=None) -> value value_text unit canonical_value canonical_unit dimension
-meta.validation(op) -> stability validated_by rows(test expected actual tol status) failed
+meta.validation(op, live_tools=false) -> stability validated_by rows(test expected actual tol status) failed evaluated skipped
 ws.info() -> root default models versions results cache_mb jobs_running
 ws.models(name=None, kind=None) -> rows(name v kind hash op time) names versions
 ws.gc(keep_versions=5, max_cache_gb=None) -> freed_mb objects_removed versions_removed cache_entries_evicted
