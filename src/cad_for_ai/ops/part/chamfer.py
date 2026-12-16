@@ -6,7 +6,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Angle, BrepIn, EdgeSel, PosLength
-from cad_for_ai.lib.part import features
 
 
 @op(
@@ -55,6 +54,8 @@ def chamfer(
         Roles bevel[<edge name>]. A failing distance raises E_GEOM_OP_FAILED, retry.distance_mm 0.95 x the
         largest that works (distance2_mm scaled alike).
     """
+    from cad_for_ai.lib.part import features
+
     base = features.load_brep(ctx, model)
     sel = features.selected(ctx, edges if edges != "all" else "edges(all)", base, "edge", "edges")
     out = features.chamfer(

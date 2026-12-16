@@ -7,10 +7,6 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import PlaneSpec, PosLength, SolidIn
-from cad_for_ai.kernel.flat import FlatModel
-from cad_for_ai.kernel.sections import planar_section
-from cad_for_ai.lib.sketch.entities import save_derived
-from cad_for_ai.lib.sketch.profiles import hatch_segments, section_entities, summarise
 
 
 @op(
@@ -46,6 +42,11 @@ def section(ctx: Ctx, model: SolidIn, plane: PlaneSpec, hatch_mm: PosLength = 2.
         plane: xy, yz, xz, plane:z=5 or plane(<planar face>); drawn in the plane's frame.
         hatch_mm: spacing of the hatch lines.
     """
+    from cad_for_ai.kernel.flat import FlatModel
+    from cad_for_ai.kernel.sections import planar_section
+    from cad_for_ai.lib.sketch.entities import save_derived
+    from cad_for_ai.lib.sketch.profiles import hatch_segments, section_entities, summarise
+
     solid = ctx.load(model)
     if solid.kind not in ("brep", "mesh"):
         raise CadError(

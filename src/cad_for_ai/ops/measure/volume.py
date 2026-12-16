@@ -6,7 +6,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import SolidIn
-from cad_for_ai.lib.measure import massprops, topology
 
 
 @op(
@@ -36,6 +35,8 @@ def volume(ctx: Ctx, model: SolidIn) -> Result:
     Args:
         model: a B-rep (sheet parts: their metal) or a mesh.
     """
+    from cad_for_ai.lib.measure import massprops, topology
+
     m = ctx.load(model)
     topology.warn_units(ctx, m)
     props = massprops.body_props(m)

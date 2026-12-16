@@ -6,7 +6,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Dir3, EntitySel
-from cad_for_ai.lib.measure import distance, massprops, topology
 
 
 @op(
@@ -46,6 +45,8 @@ def area(ctx: Ctx, target: EntitySel, projected: Dir3 | None = None) -> Result:
         Shadows of meshes are exact unions of the projected triangles; B-rep shadows are taken from the
         tessellation (accuracy key projected_area_mm2) unless a single planar face is measured.
     """
+    from cad_for_ai.lib.measure import distance, massprops, topology
+
     with distance.param_errors("target"):
         items = distance.items_of(ctx.entities(target))
     topology.warn_units(ctx, *{id(it.model): it.model for it in items}.values())

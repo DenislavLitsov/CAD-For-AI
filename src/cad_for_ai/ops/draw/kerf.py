@@ -9,10 +9,7 @@ from cad_for_ai.core.errors import CadError, register_error, register_finding
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Finding, Result
 from cad_for_ai.core.types import FlatIn, PosLength
-from cad_for_ai.kernel.flat import FlatModel
-from cad_for_ai.lib.draw.kerf import kerf_paths, open_contour_error, replace_layer
-from cad_for_ai.lib.sketch.entities import CODES, FINDINGS, model_layers, prims_to_entities
-from cad_for_ai.lib.sketch.profiles import regions_of
+from cad_for_ai.lib.sketch.diagnostics import CODES, FINDINGS
 
 _LAYER = re.compile(r"[A-Z][A-Za-z0-9_]*")
 register_error("W_SKETCH_POLYLINE", **CODES["W_SKETCH_POLYLINE"])
@@ -61,6 +58,11 @@ def kerf(ctx: Ctx, target: FlatIn, kerf_mm: PosLength, layer: str = "CUT") -> Re
         Each contour gets its own path: contours closer than the kerf overlap (SKETCH_KERF_GAP); a hole narrower
         than the kerf is left out (SKETCH_KERF_HOLE_LOST).
     """
+    from cad_for_ai.kernel.flat import FlatModel
+    from cad_for_ai.lib.draw.kerf import kerf_paths, open_contour_error, replace_layer
+    from cad_for_ai.lib.sketch.entities import model_layers, prims_to_entities
+    from cad_for_ai.lib.sketch.profiles import regions_of
+
     if not _LAYER.fullmatch(layer):
         raise CadError("E_PARAM_TYPE", f"layer {layer!r} is not a layer name", "use CUT", param="layer")
     model = ctx.load(target)

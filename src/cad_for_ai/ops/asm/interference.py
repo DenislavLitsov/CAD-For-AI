@@ -8,7 +8,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import AsmIn, Pose, PosLength
-from cad_for_ai.lib.kin.sweep import Scene, select_pairs
 
 
 @op(
@@ -49,6 +48,8 @@ def interference(
     Notes:
         B-rep parts are tessellated. Touching parts have zero gap and zero overlap.
     """
+    from cad_for_ai.lib.kin.sweep import Scene, select_pairs
+
     model = ctx.load(asm, "asm")
     scene = Scene(ctx, model, select_pairs(model, pairs), search_mm)
     values = scene.measure(pose)

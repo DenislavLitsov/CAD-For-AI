@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import math
+from typing import TYPE_CHECKING
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Dir3, EntitySel, Pose
-from cad_for_ai.lib.measure import distance as dist
-from cad_for_ai.lib.measure import topology
+
+if TYPE_CHECKING:
+    from cad_for_ai.lib.measure import distance as dist
 
 
 @op(
@@ -52,6 +54,9 @@ def angle(ctx: Ctx, a: EntitySel, b: Dir3 | EntitySel, pose: Pose = {}) -> Resul
         sign (0..90). A cylinder or cone face has one angle only against its axis direction (a 45 deg chamfer cone
         reads 45 against the face under it). Meshes use plane, cylinder and cone fits (fit_rms_mm).
     """
+    from cad_for_ai.lib.measure import distance as dist
+    from cad_for_ai.lib.measure import topology
+
     ia = _one(ctx, a, pose, "a")
     da = dist.direction_of(ia, "a")
     models = [ia.model]
@@ -85,6 +90,8 @@ def angle(ctx: Ctx, a: EntitySel, b: Dir3 | EntitySel, pose: Pose = {}) -> Resul
 
 
 def _one(ctx: Ctx, ref: str, pose: dict, param: str) -> dist.Item:
+    from cad_for_ai.lib.measure import distance as dist
+
     with dist.param_errors(param):
         items = dist.items_of(ctx.entities(ref, pose=pose), pose)
     if len(items) != 1:

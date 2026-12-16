@@ -10,8 +10,6 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import SolidIn
-from cad_for_ai.lib.measure import features as lf
-from cad_for_ai.lib.measure.deviation import sig2_up
 
 _TESTS = "tests/ops/measure/test_features.py::"
 _ONE = {
@@ -83,6 +81,9 @@ def features(ctx: Ctx, model: SolidIn, kinds: list[str] | str = "all") -> Result
         Chamfers: planar bevels of straight edges; width_mm is the setback (part.chamfer's distance_mm). Pockets:
         planar floors with concave walls. Bosses, ribs, slots and the mesh path are beta.
     """
+    from cad_for_ai.lib.measure import features as lf
+    from cad_for_ai.lib.measure.deviation import sig2_up
+
     wanted = _kinds(kinds)
     loaded = ctx.load(model)
     if loaded.kind == "brep":
@@ -122,6 +123,8 @@ def features(ctx: Ctx, model: SolidIn, kinds: list[str] | str = "all") -> Result
 def _kinds(kinds: Any) -> list[str]:
     """The requested kinds from "all", a list, "holes,fillets" or a JSON list whose quotes a shell stripped
     ("[holes,fillets]"); unknown kinds are E_PARAM_RANGE with the near misses as a retry."""
+    from cad_for_ai.lib.measure import features as lf
+
     if isinstance(kinds, str):
         text = kinds.strip()
         if text == "all":

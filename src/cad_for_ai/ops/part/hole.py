@@ -10,9 +10,7 @@ from cad_for_ai.core.errors import CadError, register_error
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Angle, BrepIn, OneFace, Point2, Point3, PosLength
-from cad_for_ai.kernel.drill import TIP_ANGLE_DEG
-from cad_for_ai.lib.part import failures, features
-from cad_for_ai.lib.part.frame import place_points
+from cad_for_ai.lib.part import failures
 
 for _code in ("W_PART_HOLE_BREAKOUT", "W_PART_COINCIDENT"):
     register_error(_code, **failures.WARNINGS[_code])
@@ -111,6 +109,10 @@ def hole(
         Frame: global X, Y on faces parallel to XY, else y up the slope. Roles wall[i] floor[i] tip[i]
         cbore_wall[i] cbore_floor[i] csk[i]. Warns when a hole breaks out of the face.
     """
+    from cad_for_ai.kernel.drill import TIP_ANGLE_DEG
+    from cad_for_ai.lib.part import features
+    from cad_for_ai.lib.part.frame import place_points
+
     base = features.load_brep(ctx, model)
     sel = features.selected(ctx, face, base, "face", "face", one=True)
     fid = sel.ids[0]
@@ -204,6 +206,8 @@ def _num(value: Any) -> float | None:
 def _warn_positions(ctx: Ctx, model: Any, face_id: int, points: Any, sizes: dict[str, Any], kind: str) -> None:
     """W_PART_HOLE_BREAKOUT for holes (with their counterbore or countersink) wider than twice their centre's
     distance to the face boundary; W_PART_COINCIDENT for repeated positions."""
+    from cad_for_ai.lib.part import features
+
     radius = 0.5 * float(sizes["diameter"])
     if kind == "cbore" and sizes["cbore_d"] is not None:
         radius = max(radius, 0.5 * float(sizes["cbore_d"]))

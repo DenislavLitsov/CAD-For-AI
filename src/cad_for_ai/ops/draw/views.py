@@ -9,10 +9,6 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import PosLength, SolidIn
-from cad_for_ai.kernel.flat import FlatModel
-from cad_for_ai.lib.draw.hlr import bbox_of, brep_view_edges, entity_length, layout, move_entity, view_frame
-from cad_for_ai.lib.draw.mesh_edges import PIECE_MM, mesh_view_edges
-from cad_for_ai.lib.sketch.entities import save_derived
 
 ViewName = Literal["front", "back", "top", "bottom", "left", "right", "iso"]
 
@@ -66,6 +62,11 @@ def views(
         scale: drawing scale (2 = twice the size).
         gap_mm: space between views on the drawing.
     """
+    from cad_for_ai.kernel.flat import FlatModel
+    from cad_for_ai.lib.draw.hlr import bbox_of, brep_view_edges, entity_length, layout, move_entity, view_frame
+    from cad_for_ai.lib.draw.mesh_edges import PIECE_MM, mesh_view_edges
+    from cad_for_ai.lib.sketch.entities import save_derived
+
     if not scale > 0:
         raise CadError("E_PARAM_RANGE", f"scale must be > 0, got {scale}", "pass a positive scale", param="scale")
     names = list(dict.fromkeys(views))

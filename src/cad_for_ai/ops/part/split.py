@@ -9,7 +9,6 @@ from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import BrepIn, PlaneSpec
 from cad_for_ai.core.units import format_number
-from cad_for_ai.lib.part import features
 
 
 @op(
@@ -46,6 +45,8 @@ def split(ctx: Ctx, model: BrepIn, plane: PlaneSpec, keep: Literal["both", "abov
     Notes:
         The new faces are <feature>.cut; other faces keep their names on both sides.
     """
+    from cad_for_ai.lib.part import features
+
     base = features.load_brep(ctx, model)
     origin, normal = features.plane_of(ctx, plane, base, "plane")
     parts = features.split(base, origin, normal, keep=keep, feature=ctx.feature, ctx=ctx)

@@ -3,32 +3,29 @@
 from __future__ import annotations
 
 import math
-from typing import Any, Literal
-
-import numpy as np
+from typing import TYPE_CHECKING, Any, Literal
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError, register_error
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Length, PosLength, SketchIn
-from cad_for_ai.kernel.sketch import SketchModel
-from cad_for_ai.lib.sketch.entities import CODES, FIXED, model_entities, named_points
-from cad_for_ai.lib.sketch.profiles import (
-    FilletFailure,
-    Region,
-    boolean_regions,
-    fillet_loops,
-    nest,
-    offset_regions,
-    regions_of,
-    regions_to_entities,
-)
+from cad_for_ai.lib.sketch.diagnostics import CODES
+
+if TYPE_CHECKING:
+    import numpy as np
+
+    from cad_for_ai.kernel.sketch import SketchModel
+    from cad_for_ai.lib.sketch.profiles import Region
 
 register_error("W_SKETCH_POLYLINE", **CODES["W_SKETCH_POLYLINE"])
 
 
 def _out(plane: Any, regions: list[Region], **meta: Any) -> SketchModel:
+    from cad_for_ai.kernel.sketch import SketchModel
+    from cad_for_ai.lib.sketch.entities import FIXED
+    from cad_for_ai.lib.sketch.profiles import regions_to_entities
+
     return SketchModel(plane=plane, entities=regions_to_entities(regions), solve=FIXED, meta=meta)
 
 
@@ -37,6 +34,9 @@ def _area(regions: list[Region]) -> float:
 
 
 def _profile_regions(model: Any, param: str = "sketch") -> tuple[list[Region], Any]:
+    from cad_for_ai.lib.sketch.entities import model_entities
+    from cad_for_ai.lib.sketch.profiles import regions_of
+
     ents, plane = model_entities(model)
     regions, graph = regions_of(ents)
     if not regions:
@@ -86,6 +86,8 @@ def offset(
         distance_mm: offset distance; > 0 grows the material, < 0 shrinks it (holes move the other way).
         join: corner joins where the outline opens: round (arc), miter (sharp; cut at 5 d if longer), square (cut at d).
     """
+    from cad_for_ai.lib.sketch.profiles import offset_regions
+
     model = ctx.load(sketch)
     regions, plane = _profile_regions(model)
     moved, exact = offset_regions(regions, distance_mm, join)
@@ -112,6 +114,8 @@ def offset(
 
 
 def _vertex_points(model: Any, vertices: list[str]) -> list[tuple[float, float]]:
+    from cad_for_ai.lib.sketch.entities import model_entities, named_points
+
     ents, _plane = model_entities(model)
     by_id = {str(e["id"]): e for e in ents}
     out = []
@@ -162,6 +166,8 @@ def fillet(ctx: Ctx, sketch: SketchIn, radius_mm: PosLength, vertices: list[str]
         radius_mm: fillet radius.
         vertices: all, or corners as named points: e0.p1 (the end of entity e0), a list or "e0.p1,e2.p0".
     """
+    from cad_for_ai.lib.sketch.profiles import FilletFailure, fillet_loops, nest
+
     model = ctx.load(sketch)
     regions, plane = _profile_regions(model)
     picked = None
@@ -200,6 +206,8 @@ def fillet(ctx: Ctx, sketch: SketchIn, radius_mm: PosLength, vertices: list[str]
 
 def _same_plane(pa: Any, pb: Any) -> np.ndarray | None:
     """A 3 x 3 map from b's plane coordinates (u, v, 1) to a's when both sketches lie on one plane, else None."""
+    import numpy as np
+
     oa, xa, na = (np.asarray(v, dtype=float) for v in pa)
     ob, xb, nb = (np.asarray(v, dtype=float) for v in pb)
     if abs(abs(float(na @ nb)) - 1.0) > 1e-9 or abs(float((ob - oa) @ na)) > 1e-9:
@@ -213,7 +221,10 @@ def _same_plane(pa: Any, pb: Any) -> np.ndarray | None:
 
 
 def _moved(regions: list[Region], m: np.ndarray) -> list[Region]:
+    import numpy as np
+
     from cad_for_ai.lib.sketch.entities import Prim
+    from cad_for_ai.lib.sketch.profiles import nest
 
     def tp(p: tuple[float, float]) -> tuple[float, float]:
         q = m @ np.array([p[0], p[1], 1.0])
@@ -263,6 +274,10 @@ def boolean(ctx: Ctx, a: SketchIn, b: SketchIn, op: Literal["union", "cut", "int
         b: second sketch, on the same plane (any in-plane frame).
         op: union, cut or intersect.
     """
+    import numpy as np
+
+    from cad_for_ai.lib.sketch.profiles import boolean_regions
+
     ma, mb = ctx.load(a), ctx.load(b)
     ra, plane_a = _profile_regions(ma, "a")
     rb, plane_b = _profile_regions(mb, "b")

@@ -7,8 +7,6 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import ModelRef, ProfileRef
-from cad_for_ai.kernel.asm import AsmModel, PartRef
-from cad_for_ai.lib.kin.tree import coupling_from_input, free_joints, joint_from_input, rigid_placement
 
 
 @op(
@@ -65,6 +63,9 @@ def create(
         couplings: driver, driven, ratio and optional offset in the driven joint's unit.
         materials: part to material profile for mass and bill of materials.
     """
+    from cad_for_ai.kernel.asm import AsmModel, PartRef
+    from cad_for_ai.lib.kin.tree import coupling_from_input, free_joints, joint_from_input, rigid_placement
+
     if not parts:
         raise CadError("E_PARAM_RANGE", "empty assembly", "supply at least one named part", param="parts")
     if extra := sorted(materials.keys() - parts.keys()):

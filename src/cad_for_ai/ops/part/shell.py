@@ -6,7 +6,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import BrepIn, FaceSel, PosLength
-from cad_for_ai.lib.part import features
 
 
 @op(
@@ -56,6 +55,8 @@ def shell(
         Roles inner[<face name>] for the inner wall offset from each face; the rim of an opened face keeps its
         name. min_wall_mm is the thickness the offset builds (corners are thicker).
     """
+    from cad_for_ai.lib.part import features
+
     base = features.load_brep(ctx, model)
     ids: list[int] = []
     if open_faces is not None:

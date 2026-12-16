@@ -15,15 +15,7 @@ from cad_for_ai.core.errors import CadError, register_finding
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Finding, Result
 from cad_for_ai.core.types import Angle, NonNegLength, PlaneSpec, Point2, PosLength
-from cad_for_ai.lib.sketch.entities import (
-    FINDINGS,
-    fixed_sketch,
-    rect_entities,
-    resolve_file,
-    slot_entities,
-    text_outlines,
-)
-from cad_for_ai.lib.sketch.profiles import summarise
+from cad_for_ai.lib.sketch.diagnostics import FINDINGS
 
 register_finding("SKETCH_SELF_INTERSECTION", **FINDINGS["SKETCH_SELF_INTERSECTION"])
 
@@ -72,6 +64,9 @@ def rect(
     Notes:
         Edge keys n e s w (lines) and ne nw se sw (corner arcs) name extruded sides: side[n], side[ne] ...
     """
+    from cad_for_ai.lib.sketch.entities import fixed_sketch, rect_entities
+    from cad_for_ai.lib.sketch.profiles import summarise
+
     cx, cy = float(center_mm[0]), float(center_mm[1])
     r = float(corner_r_mm)
     limit = min(w_mm, h_mm) / 2.0
@@ -113,6 +108,9 @@ def circle(ctx: Ctx, r_mm: PosLength, center_mm: Point2 = (0, 0), plane: PlaneSp
         center_mm: centre.
         plane: xy, yz, xz, plane:z=5 or <model>::plane(<face>) (origin: face centroid).
     """
+    from cad_for_ai.lib.sketch.entities import fixed_sketch
+    from cad_for_ai.lib.sketch.profiles import summarise
+
     ent = {"id": "e0", "type": "circle", "c": [float(center_mm[0]), float(center_mm[1])], "r": r_mm, "key": "c"}
     sketch = fixed_sketch(ctx, plane, [ent], param="r_mm")
     s = summarise(sketch.entities)
@@ -158,6 +156,9 @@ def polygon(ctx: Ctx, points_mm: list[Point2], closed: bool = True, plane: Plane
         Retraced edges count once and can make the fill ambiguous. Check SKETCH_SELF_INTERSECTION and split
         crossing outlines into simple loops before part.extrude.
     """
+    from cad_for_ai.lib.sketch.entities import fixed_sketch
+    from cad_for_ai.lib.sketch.profiles import summarise
+
     pts = [(float(p[0]), float(p[1])) for p in points_mm]
     need = 3 if closed else 2
     if len(pts) < need:
@@ -237,6 +238,9 @@ def slot(
     Notes:
         Edge keys s0 a0 s1 a1 (sides and end arcs) name extruded sides: side[s0], side[a0] ...
     """
+    from cad_for_ai.lib.sketch.entities import fixed_sketch, slot_entities
+    from cad_for_ai.lib.sketch.profiles import summarise
+
     if length_mm < width_mm - 1e-12:
         raise CadError(
             "E_PARAM_RANGE",
@@ -300,6 +304,8 @@ def text(ctx: Ctx, text: str, size_mm: PosLength, font: str = "default", plane: 
     Notes:
         Outline edges are lines, arcs and splines (fit points at tess_tol_mm); area_mm2 is the exact face area.
     """
+    from cad_for_ai.lib.sketch.entities import fixed_sketch, resolve_file, text_outlines
+
     ctx.require("brep")
     if not text.strip():
         raise CadError("E_PARAM_RANGE", "text is empty", "pass at least one visible character", param="text")

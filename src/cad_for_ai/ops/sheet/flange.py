@@ -8,8 +8,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Angle, BrepIn, EdgeSel, PosLength
-from cad_for_ai.lib.part import features
-from cad_for_ai.lib.sheet import ops as sheet_ops
 
 
 @op(
@@ -70,6 +68,9 @@ def flange(
         Roles bend[<edge>] flange[<edge>]; free edges <feature>.edge[tip|end_a|end_b]. L with outside legs a, b:
         base face a, length_mm b, material_outside.
     """
+    from cad_for_ai.lib.part import features
+    from cad_for_ai.lib.sheet import ops as sheet_ops
+
     base = sheet_ops.require_sheet(ctx.load(model, "brep"), model, ctx.op)
     sel = features.selected(ctx, edge, base, "edge", "edge")
     out, bends = sheet_ops.flange(

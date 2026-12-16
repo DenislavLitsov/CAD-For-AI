@@ -8,8 +8,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import EntitySel, Pose, PosLength
-from cad_for_ai.lib.measure.deviation import clearance as clearance_of
-from cad_for_ai.lib.measure.deviation import clearance_operand, is_brep_selection
 
 _TESTS = "tests/ops/measure/test_clearance.py::"
 
@@ -65,6 +63,9 @@ def clearance(ctx: Ctx, a: EntitySel, b: EntitySel, search_mm: PosLength = 5.0, 
         Two B-reps exact (BRepExtrema, common volume); else meshes (min_gap, closest pairs, crossings,
         intersection). Solids are volumes: 0 when they touch, cross or one lies inside the other.
     """
+    from cad_for_ai.lib.measure.deviation import clearance as clearance_of
+    from cad_for_ai.lib.measure.deviation import clearance_operand, is_brep_selection
+
     sel_a = ctx.entities(a, pose=pose or None)
     sel_b = ctx.entities(b, pose=pose or None)
     exact = is_brep_selection(sel_a) and is_brep_selection(sel_b)

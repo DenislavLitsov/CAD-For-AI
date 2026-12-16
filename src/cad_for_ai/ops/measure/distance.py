@@ -8,8 +8,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import EntitySel, Pose, PosLength
-from cad_for_ai.lib.measure import distance as dist
-from cad_for_ai.lib.measure import topology
 
 
 @op(
@@ -66,6 +64,9 @@ def distance(
         Models and parts are solids (no ref for one containing the other side), faces and edges surfaces. Exact on
         B-reps, sketches and constructs, polygon-exact on meshes, tess on tessellations.
     """
+    from cad_for_ai.lib.measure import distance as dist
+    from cad_for_ai.lib.measure import topology
+
     with dist.param_errors("a"):
         sa = dist.items_of(ctx.entities(a, pose=pose), pose)
     with dist.param_errors("b"):

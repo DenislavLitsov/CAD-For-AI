@@ -8,7 +8,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import ModelRef
-from cad_for_ai.lib.measure import topology
 
 _DEFAULT = "faces(all)"
 
@@ -71,6 +70,8 @@ def faces(ctx: Ctx, model: ModelRef, select: str = _DEFAULT, limit: int = 20) ->
 
 
 def _rows(ctx: Ctx, m: Any, select: str) -> list[list[Any]]:
+    from cad_for_ai.lib.measure import topology
+
     if m.kind in ("sketch", "flat"):
         sel = ctx.entities("entities(all)" if select == _DEFAULT else select, m)
         return topology.entity_rows(m, sel.ids, sel.names)

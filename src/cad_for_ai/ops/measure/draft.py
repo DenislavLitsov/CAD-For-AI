@@ -4,17 +4,16 @@ from __future__ import annotations
 
 import itertools
 import math
-from typing import Any
-
-import numpy as np
+from typing import TYPE_CHECKING, Any
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Angle, Dir3, SolidIn
-from cad_for_ai.lib.measure import draft as ld
-from cad_for_ai.lib.measure.deviation import sig2_up
+
+if TYPE_CHECKING:
+    import numpy as np
 
 _TESTS = "tests/ops/measure/test_draft.py::"
 
@@ -66,6 +65,9 @@ def draft(ctx: Ctx, model: SolidIn, pull: Dir3 = "+z", min_draft_deg: Angle = 1.
         Face ranges include critical points and edges (a curved face crossing the horizontal reads 0); areas are
         integrated on triangles. Mesh faces that fit no primitive use facet normals (method tess).
     """
+    from cad_for_ai.lib.measure import draft as ld
+    from cad_for_ai.lib.measure.deviation import sig2_up
+
     p = ld.as_direction(pull)
     if p is None:
         raise CadError("E_PARAM_RANGE", "pull must be a non-zero direction", "pass +z or [x, y, z]", param="pull")

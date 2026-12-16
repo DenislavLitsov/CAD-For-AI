@@ -6,8 +6,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import EntitySel
-from cad_for_ai.lib.measure import distance as dist
-from cad_for_ai.lib.measure import topology
 
 
 @op(
@@ -47,6 +45,9 @@ def radius(ctx: Ctx, entity: EntitySel) -> Result:
         Exact on B-reps (BRepAdaptor) and sketches; meshes fit a cylinder, cone, sphere or circle through the
         vertices (fit_rms_mm), which lie on the true surface, so a tessellated hole gives its radius.
     """
+    from cad_for_ai.lib.measure import distance as dist
+    from cad_for_ai.lib.measure import topology
+
     with dist.param_errors("entity"):
         items = dist.items_of(ctx.entities(entity))
     if len(items) != 1:

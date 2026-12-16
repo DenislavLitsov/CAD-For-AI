@@ -6,7 +6,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import ModelRef
-from cad_for_ai.lib.measure import topology
 
 
 @op(
@@ -58,6 +57,8 @@ def summary(ctx: Ctx, model: ModelRef) -> Result:
         meshes polygon-exact; open surfaces report watertight false and no volume, inside-out B-rep solids valid
         false and no volume. Models whose units were assumed on import warn W_UNITS_ASSUMED.
     """
+    from cad_for_ai.lib.measure import topology
+
     m = ctx.load(model)
     data, method, accuracy = topology.summary_of(m)
     topology.warn_units(ctx, m)

@@ -8,7 +8,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import ModelRef
-from cad_for_ai.lib.measure import topology
 
 _DEFAULT = "edges(all)"
 
@@ -46,6 +45,8 @@ def edges(ctx: Ctx, model: ModelRef, select: str = _DEFAULT, limit: int = 20) ->
         (0 = smooth); convex is true for outside corners, false for inside corners, null when smooth or mixed.
         Mesh edges are label-group boundaries: types from line and circle fits, angles from their triangles.
     """
+    from cad_for_ai.lib.measure import topology
+
     m = ctx.load(model)
     if m.kind not in ("brep", "mesh", "asm"):
         from cad_for_ai.core.errors import CadError

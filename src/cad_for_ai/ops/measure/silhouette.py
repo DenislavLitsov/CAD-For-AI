@@ -2,17 +2,16 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
-
-import numpy as np
+from typing import TYPE_CHECKING, Any, Literal
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import NonNegLength, SolidIn
-from cad_for_ai.lib.measure import silhouette as ls
-from cad_for_ai.lib.measure.deviation import sig2_up
+
+if TYPE_CHECKING:
+    import numpy as np
 
 _TESTS = "tests/ops/measure/test_silhouette.py::"
 
@@ -66,6 +65,11 @@ def silhouette(
         unsimplified outline. models.out: a sketch <model>-silhouette on the view plane through the origin
         (x_dir = image right, normal toward the viewer), a polyline per loop.
     """
+    import numpy as np
+
+    from cad_for_ai.lib.measure import silhouette as ls
+    from cad_for_ai.lib.measure.deviation import sig2_up
+
     loaded = ctx.load(model)
     if loaded.kind == "mesh":
         mesh, chord = loaded, 0.0

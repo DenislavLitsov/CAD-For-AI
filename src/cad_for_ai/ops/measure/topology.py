@@ -6,7 +6,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import SurfaceIn
-from cad_for_ai.lib.measure import topology as topo
 
 
 @op(
@@ -54,6 +53,8 @@ def topology(ctx: Ctx, model: SurfaceIn) -> Result:
         their edges and welded vertices (V - E + tris). genus = (2 shells - euler - boundary loops) / 2. Counts are
         exact; edges and vertices differ between a B-rep and its tessellation by nature.
     """
+    from cad_for_ai.lib.measure import topology as topo
+
     m = ctx.load(model)
     topo.warn_units(ctx, m)
     # counts are exact (section 4.6: tol 0); edges and vertices are representation-specific, so a crosscheck must

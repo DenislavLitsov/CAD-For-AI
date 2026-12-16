@@ -8,8 +8,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import BrepIn, EdgeSel, NonNegLength, PosLength
-from cad_for_ai.lib.part import features
-from cad_for_ai.lib.sheet import ops as sheet_ops
 
 
 @op(
@@ -68,6 +66,9 @@ def hem(
         Roles hem[<edge name>]. A flat hem folds about a 0.001 mm radius. A parameter the kind does not use:
         E_PARAM_CONFLICT.
     """
+    from cad_for_ai.lib.part import features
+    from cad_for_ai.lib.sheet import ops as sheet_ops
+
     base = sheet_ops.require_sheet(ctx.load(model, "brep"), model, ctx.op)
     sel = features.selected(ctx, edge, base, "edge", "edge")
     out, bends = sheet_ops.hem(

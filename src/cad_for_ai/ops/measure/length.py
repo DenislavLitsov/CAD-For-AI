@@ -6,7 +6,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import EntitySel
-from cad_for_ai.lib.measure import distance, massprops, topology
 
 
 @op(
@@ -44,6 +43,8 @@ def length(ctx: Ctx, entity: EntitySel) -> Result:
         the boundary is geometric: the seam of a periodic face does not count (a cylinder wall is its two rims);
         on mesh faces holes are told apart from the outer boundary on planar faces only.
     """
+    from cad_for_ai.lib.measure import distance, massprops, topology
+
     with distance.param_errors("entity"):
         items = distance.items_of(ctx.entities(entity))
         res = massprops.lengths(items)

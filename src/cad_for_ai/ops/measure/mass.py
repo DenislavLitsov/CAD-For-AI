@@ -4,13 +4,10 @@ from __future__ import annotations
 
 import math
 
-import numpy as np
-
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import AsmIn, Density, Pose, ProfileRef, SolidIn
-from cad_for_ai.lib.measure import massprops, topology
 
 
 @op(
@@ -93,6 +90,10 @@ def mass(
         Exact on B-reps, polygon-exact on meshes; parts combine by the parallel-axis theorem. Products of inertia
         are negative in the tensor, principal moments ascend, equal ones are listed in degenerate.
     """
+    import numpy as np
+
+    from cad_for_ai.lib.measure import massprops, topology
+
     m = ctx.load(model)
     topology.warn_units(ctx, m)
     resolve = massprops.density_resolver(ctx, material, density_g_cm3)

@@ -8,8 +8,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import PosLength, ProfileRef, Range, SketchIn
-from cad_for_ai.lib.part import features
-from cad_for_ai.lib.sheet import ops as sheet_ops
 
 KFactor = Annotated[float, Range(ge=0.0, le=1.0)]
 
@@ -64,6 +62,9 @@ def base(
         Explicit values override the profile; a defaulted K or radius warns W_ESTIMATE. Roles face; free edges
         <feature>.edge[<sketch edge key>] (sketch.rect: base.edge[e]).
     """
+    from cad_for_ai.lib.part import features
+    from cad_for_ai.lib.sheet import ops as sheet_ops
+
     sketch = features.as_sketch(ctx.load(profile))
     prof = ctx.profile(sheet) if sheet is not None else None
     params, assumed = sheet_ops.sheet_params(

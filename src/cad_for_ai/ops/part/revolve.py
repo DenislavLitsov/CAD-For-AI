@@ -9,7 +9,7 @@ from cad_for_ai.core.errors import register_error
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Angle, BrepIn, SketchIn
-from cad_for_ai.lib.part import failures, features
+from cad_for_ai.lib.part import failures
 
 register_error("W_PART_NO_EFFECT", **failures.WARNINGS["W_PART_NO_EFFECT"])
 
@@ -62,6 +62,8 @@ def revolve(
         Roles face[<sketch edge key>] for the faces each profile edge sweeps, start and end for partial turns. An
         axis across the sketch plane (an XY sketch about z) is E_PARAM_RANGE: sketch on xz or yz.
     """
+    from cad_for_ai.lib.part import features
+
     feature = ctx.feature
     sketch = features.as_sketch(ctx.load(profile))
     base = features.load_brep(ctx, model) if model is not None else None

@@ -4,15 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-import numpy as np
-
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import ModelRef
-from cad_for_ai.lib.measure import diff as ld
-from cad_for_ai.lib.measure.deviation import sig2_up
 
 _TESTS = "tests/ops/model/test_diff.py::"
 
@@ -65,6 +61,11 @@ def diff(ctx: Ctx, a: ModelRef, b: ModelRef) -> Result:
         moved: the surface itself moved (plane offset, axis line, centre), by d_mm; changed: same surface, other
         trim or size; B-reps exact, meshes compare label groups and their fits.
     """
+    import numpy as np
+
+    from cad_for_ai.lib.measure import diff as ld
+    from cad_for_ai.lib.measure.deviation import sig2_up
+
     ma, mb = ctx.load(a), ctx.load(b)
     for model, param in ((ma, "a"), (mb, "b")):
         if model.kind not in ("brep", "mesh"):

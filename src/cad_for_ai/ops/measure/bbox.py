@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-import numpy as np
-
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import ModelRef, Pose
-from cad_for_ai.lib.measure import massprops, obb, topology
 
 
 @op(
@@ -55,6 +52,10 @@ def bbox(ctx: Ctx, model: ModelRef, oriented: bool = False, pose: Pose = {}) -> 
         sizes; not always the minimum-volume box); B-reps pick the axes on their tessellation, extents exact.
         Axes match x, y, z: an axis-aligned part gets the identity and obb_size_mm = size_mm.
     """
+    import numpy as np
+
+    from cad_for_ai.lib.measure import massprops, obb, topology
+
     m = ctx.load(model)
     topology.warn_units(ctx, m)
     tol = float(getattr(ctx.settings, "tess_tol_mm", 0.01))

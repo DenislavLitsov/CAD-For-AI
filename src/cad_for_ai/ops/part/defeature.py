@@ -8,7 +8,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import BrepIn, FaceSel
-from cad_for_ai.lib.part import features, hole_groups
 
 
 @op(
@@ -59,6 +58,8 @@ def defeature(
         Check removed_refs, inferred_refs and neighbours. Imports require complete circular boundaries
         on one axis. Selecting just a floor with hole_policy=selected may open a through-hole.
     """
+    from cad_for_ai.lib.part import features, hole_groups
+
     base = features.load_brep(ctx, model)
     sel = features.selected(ctx, faces, base, "face", "faces")
     ids, near, inferred = hole_groups.removal_group(base, sel.ids, hole_policy)

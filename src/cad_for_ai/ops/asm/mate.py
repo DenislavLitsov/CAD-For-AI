@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Literal
-
-import numpy as np
+from typing import TYPE_CHECKING, Literal
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
@@ -14,9 +12,11 @@ from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.refs import parse_entity_ref, split_model
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Angle, AsmIn, EntitySel, Length
-from cad_for_ai.kernel.asm import AsmModel
-from cad_for_ai.kernel.select import entity_at
-from cad_for_ai.lib.kin.tree import rebase
+
+if TYPE_CHECKING:
+    import numpy as np
+
+    from cad_for_ai.kernel.asm import AsmModel
 
 
 @dataclass(frozen=True)
@@ -29,6 +29,10 @@ class _Frame:
 
 
 def _frame(ctx: Ctx, asm: AsmModel, ref: str, param: str) -> _Frame:
+    import numpy as np
+
+    from cad_for_ai.kernel.select import entity_at
+
     parsed = parse_entity_ref(ref)
     part = parsed.qual
     if not part:
@@ -68,6 +72,8 @@ def _frame(ctx: Ctx, asm: AsmModel, ref: str, param: str) -> _Frame:
 
 def _turn(source: np.ndarray, target: np.ndarray, radians: float = 0) -> np.ndarray:
     """Shortest rotation toward target, stopping radians short. A stable perpendicular resolves ties."""
+    import numpy as np
+
     axis = np.cross(source, target)
     sine = float(np.linalg.norm(axis))
     theta = math.atan2(sine, float(source @ target)) - radians
@@ -79,6 +85,8 @@ def _turn(source: np.ndarray, target: np.ndarray, radians: float = 0) -> np.ndar
 
 
 def _solve(fixed: _Frame, moving: _Frame, kind: str, gap: float, angle: float) -> tuple[np.ndarray, float, int]:
+    import numpy as np
+
     if fixed.kind != moving.kind or (fixed.kind == "point" and kind != "coincident"):
         raise CadError(
             "E_PARAM_TYPE",
@@ -185,6 +193,8 @@ def mate(
     Notes:
         Existing joints stay movable. No persistent constraint is added.
     """
+    from cad_for_ai.lib.kin.tree import rebase
+
     for name, val, required in (("value_mm", value_mm, "distance"), ("value_deg", value_deg, "angle")):
         if val is None and kind == required:
             raise CadError("E_PARAM_MISSING", f"{kind} needs {name}", f"pass {name}", param=name)

@@ -6,7 +6,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Angle, BrepIn, Dir3, FaceSel, PlaneSpec
-from cad_for_ai.lib.part import features
 
 
 @op(
@@ -52,6 +51,8 @@ def draft(
     Notes:
         Drafted faces keep their names. measure.draft on the result reads angle_deg on the drafted faces.
     """
+    from cad_for_ai.lib.part import features
+
     base = features.load_brep(ctx, model)
     sel = features.selected(ctx, faces, base, "face", "faces")
     plane = features.plane_of(ctx, neutral, base, "neutral") if neutral is not None else None

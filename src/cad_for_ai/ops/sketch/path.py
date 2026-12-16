@@ -9,8 +9,7 @@ from cad_for_ai.core.errors import CadError, register_finding
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import PlaneSpec
-from cad_for_ai.lib.sketch.entities import FINDINGS, fixed_sketch, sketch_findings
-from cad_for_ai.lib.sketch.profiles import summarise
+from cad_for_ai.lib.sketch.diagnostics import FINDINGS
 from cad_for_ai.lib.sketch.svgpath import parse_path
 
 for _code in ("SKETCH_OPEN_END", "SKETCH_BRANCH", "SKETCH_SELF_INTERSECTION"):
@@ -49,6 +48,9 @@ def path(ctx: Ctx, d: str, scale: float = 1.0, plane: PlaneSpec = "xy") -> Resul
     Notes:
         Circular arcs stay true arcs; Bezier curves and elliptical arcs become splines (tess_tol_mm).
     """
+    from cad_for_ai.lib.sketch.entities import fixed_sketch, sketch_findings
+    from cad_for_ai.lib.sketch.profiles import summarise
+
     if not (math.isfinite(scale) and scale != 0):
         raise CadError("E_PARAM_RANGE", f"scale must be finite and not 0, got {scale}", "pass scale=1", param="scale")
     tol = float(getattr(ctx.settings, "tess_tol_mm", 0.01))

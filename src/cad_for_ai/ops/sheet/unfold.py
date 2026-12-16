@@ -6,9 +6,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import BrepIn
-from cad_for_ai.lib.part import features
-from cad_for_ai.lib.sheet import flatten
-from cad_for_ai.lib.sheet import ops as sheet_ops
 
 
 @op(
@@ -46,6 +43,10 @@ def unfold(ctx: Ctx, model: BrepIn) -> Result:
         Bends develop at r + K t: BA = angle x (r + K t), BD = 2 (r + t) tan(angle / 2) - BA (null from 180 deg:
         hems, curls). A K-factor or radius that was defaulted warns W_ESTIMATE.
     """
+    from cad_for_ai.lib.part import features
+    from cad_for_ai.lib.sheet import flatten
+    from cad_for_ai.lib.sheet import ops as sheet_ops
+
     base = sheet_ops.require_sheet(ctx.load(model, "brep"), model, ctx.op)
     flat, data = flatten.unfold(base)
     assumed = list(base.meta.get(sheet_ops.ASSUMED_KEY) or [])

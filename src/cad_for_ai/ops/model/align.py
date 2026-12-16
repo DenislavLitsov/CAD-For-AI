@@ -4,14 +4,11 @@ from __future__ import annotations
 
 from typing import Literal
 
-import numpy as np
-
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError, register_error
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import ModelRef, OneFace
-from cad_for_ai.lib.meshops import pattern as tf
 
 register_error(
     "W_ALIGN_LIFTED",
@@ -72,6 +69,10 @@ def align(
         translation_mm reproduce the move with model.transform (rotate_deg, then translate_mm). to=bed lifts the
         model when part of it would lie below z = 0 (W_ALIGN_LIFTED); to=xy never lifts.
     """
+    import numpy as np
+
+    from cad_for_ai.lib.meshops import pattern as tf
+
     m = ctx.load(model)
     sel = ctx.entities(face, m, one=True)
     if sel.kind != "face" or len(sel.ids) != 1:

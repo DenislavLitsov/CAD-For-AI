@@ -3,18 +3,18 @@
 from __future__ import annotations
 
 import math
-from typing import Annotated, Any
-
-import numpy as np
+from typing import TYPE_CHECKING, Annotated, Any
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import EntitySel, Point3, Range
-from cad_for_ai.lib.measure import curvature as lc
-from cad_for_ai.lib.measure.deviation import sig2_up, weighted_quantile
-from cad_for_ai.lib.measure.thickness import cluster_cells
+
+if TYPE_CHECKING:
+    import numpy as np
+
+    from cad_for_ai.lib.measure import curvature as lc
 
 _TESTS = "tests/ops/measure/test_curvature.py::"
 
@@ -79,6 +79,11 @@ def curvature(
         + convex (boss), - concave (hole); k1 >= k2; without at_mm area-weighted medians. B-rep analytic faces
         exact; mesh faces fitting a primitive exact, others discrete (mean = sum / 2, W_ESTIMATE).
     """
+    import numpy as np
+
+    from cad_for_ai.lib.measure import curvature as lc
+    from cad_for_ai.lib.measure.deviation import sig2_up, weighted_quantile
+
     sel = ctx.entities(target)
     model, face_ids, frame, prefix = _faces_of(ctx, sel)
     median_abs = gauss_abs = 0.0
@@ -162,6 +167,10 @@ def _median(corner: np.ndarray, miss: np.ndarray, area: np.ndarray) -> tuple[flo
     triangles whose value range (widened by their interpolation miss) holds the median move it: each shifts the area
     below the median by about area x miss / range, against a density of area / range, so the median moves by at
     most their density-weighted miss, doubled here for safety."""
+    import numpy as np
+
+    from cad_for_ai.lib.measure import curvature as lc
+
     value = lc.linear_quantile(0.5, corner, area)
     lo, hi = corner.min(axis=1) - miss, corner.max(axis=1) + miss
     near = (lo <= value) & (value <= hi)
@@ -193,6 +202,8 @@ def _tessellation(ctx: Ctx, model: Any) -> Any:
 
 
 def _num(x: float) -> float | None:
+    import numpy as np
+
     return float(x) if np.isfinite(x) else None
 
 
@@ -202,6 +213,10 @@ def _clean(x: float, eps: float) -> float:
 
 def _faces_of(ctx: Ctx, sel: Any) -> tuple[Any, list[int], np.ndarray | None, str]:
     """(model, face ids or mesh labels, placement frame or None, part prefix) of a selection."""
+    import numpy as np
+
+    from cad_for_ai.lib.measure import curvature as lc
+
     if sel.kind == "part":
         asm = sel.model
         names = sorted(asm.parts)
@@ -238,6 +253,10 @@ def _spots(
     smp: lc.CurvatureSamples, pts: np.ndarray, name_of: Any, prefix: str, top_k: int, eps: float
 ) -> dict[str, Any]:
     """Clusters of the most curved samples (at least half the largest |k|), tightest radius first."""
+    import numpy as np
+
+    from cad_for_ai.lib.measure.thickness import cluster_cells
+
     kmax = np.maximum(np.abs(smp.k1), np.abs(smp.k2))
     if not len(kmax) or float(kmax.max()) <= eps:
         return {"n": 0, "top": []}

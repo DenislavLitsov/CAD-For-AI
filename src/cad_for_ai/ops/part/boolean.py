@@ -9,7 +9,7 @@ from cad_for_ai.core.errors import register_error
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import BrepIn
-from cad_for_ai.lib.part import failures, features
+from cad_for_ai.lib.part import failures
 
 register_error("W_PART_NO_EFFECT", **failures.WARNINGS["W_PART_NO_EFFECT"])
 
@@ -53,6 +53,8 @@ def boolean(ctx: Ctx, a: BrepIn, b: BrepIn | list[BrepIn], op: Literal["union", 
         Faces keep the names they had in a or b (several faces of one name are numbered ~k). A cut that splits a
         into pieces warns W_BODIES_CHANGED; one that changes no volume warns W_PART_NO_EFFECT.
     """
+    from cad_for_ai.lib.part import features
+
     first = features.load_brep(ctx, a, param="a")
     refs = b if isinstance(b, list) else [b]
     tools = [features.load_brep(ctx, r, param="b") for r in refs]

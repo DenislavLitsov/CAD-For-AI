@@ -9,7 +9,7 @@ from cad_for_ai.core.errors import register_error
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import BrepIn
-from cad_for_ai.lib.part import failures, features
+from cad_for_ai.lib.part import failures
 
 for _code in ("W_PART_NO_EFFECT", "W_PART_COINCIDENT"):
     register_error(_code, **failures.WARNINGS[_code])
@@ -78,6 +78,8 @@ def pattern(
     Notes:
         Roles: the tool face's role, key + copy index (cyl.wall -> <feature>.wall[2]; side[+x,2]).
     """
+    from cad_for_ai.lib.part import features
+
     base = features.load_brep(ctx, model)
     body = features.load_brep(ctx, tool, param="tool")
     copies = features.pattern_copies(

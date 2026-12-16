@@ -6,7 +6,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import BrepIn, Length
-from cad_for_ai.lib.part import features
 
 
 @op(
@@ -42,6 +41,8 @@ def offset(ctx: Ctx, model: BrepIn, distance_mm: Length) -> Result:
         Faces keep their names; growing adds the round joins blend[<edge name>] and blend[<vertex name>]. A box
         grown by r has V + A r + pi (a + b + c) r^2 + 4/3 pi r^3 (Steiner).
     """
+    from cad_for_ai.lib.part import features
+
     base = features.load_brep(ctx, model)
     out = features.offset(base, float(distance_mm), feature=ctx.feature, ctx=ctx)
     data = {"volume_mm3": features.volume_of(out.shape)}

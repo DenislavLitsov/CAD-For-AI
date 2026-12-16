@@ -178,6 +178,14 @@ def saved_value(result_id, path):
 
 ## Let an agent discover and verify a workflow
 
+Start with `cad_find` for a shortlist. Reuse a local MCP session when you can.
+The first request can build a catalog of operations and extensions. Once cached,
+the registry can return metadata for built-in sketch, part, sheet, drawing,
+assembly, measurement, model and generator operations before loading geometry.
+Use `cad_describe` to decide whether you have the right operation, inputs and
+dependencies. Requesting a fixture or doing the calculation can still load the
+geometry kernel. See [discovery timing](benchmark.md#measure-discovery-separately).
+
 Use the default text description to see the inputs, result keys, limits and a first example.
 Large descriptions group required arguments and optional defaults to fit the discovery budget.
 Ask for `examples=true` or run `cadforai describe OP --examples` for the full parameter

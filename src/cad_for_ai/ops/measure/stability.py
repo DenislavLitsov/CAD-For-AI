@@ -4,16 +4,10 @@ from __future__ import annotations
 
 import math
 
-import numpy as np
-
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import AsmIn, Density, Dir3, Pose, ProfileRef, SolidIn
-from cad_for_ai.lib.measure import distance, massprops, obb, topology
-from cad_for_ai.lib.measure.stability import CONTACT_TOL_MM
-from cad_for_ai.lib.measure.stability import brep_support as stand_support
-from cad_for_ai.lib.measure.stability import stability as stand
 
 
 @op(
@@ -69,6 +63,13 @@ def stability(
         sphere is a point: not stable, angle 0). tip_angle_deg = atan(COM to nearest support edge / COM height),
         negative once it tips.
     """
+    import numpy as np
+
+    from cad_for_ai.lib.measure import distance, massprops, obb, topology
+    from cad_for_ai.lib.measure.stability import CONTACT_TOL_MM
+    from cad_for_ai.lib.measure.stability import brep_support as stand_support
+    from cad_for_ai.lib.measure.stability import stability as stand
+
     m = ctx.load(model)
     topology.warn_units(ctx, m)
     up_v = distance.as_direction(up, "up")

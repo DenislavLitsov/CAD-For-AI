@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-import numpy as np
-
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import PlaneSpec, SolidIn
-from cad_for_ai.lib.measure import distance, massprops, sections, topology
 
 
 @op(
@@ -63,8 +60,11 @@ def section(ctx: Ctx, model: SolidIn, plane: PlaneSpec) -> Result:
         i2. A plane missing the solid is E_GEOM_EMPTY. models.section is a flat model (layer SECTION, plane
         coordinates; export with io.write).
     """
+    import numpy as np
+
     from cad_for_ai.kernel.flat import FlatModel
     from cad_for_ai.kernel.sections import planar_section
+    from cad_for_ai.lib.measure import distance, massprops, sections, topology
 
     m = ctx.load(model)
     topology.warn_units(ctx, m)
@@ -120,6 +120,10 @@ def section(ctx: Ctx, model: SolidIn, plane: PlaneSpec) -> Result:
 def _empty(m: object, plane: object, frame: tuple) -> CadError:
     """E_GEOM_EMPTY for a plane that misses the solid, naming the model's extent along the plane normal and, for a
     plane normal to a world axis, a retry plane through the middle of it."""
+    import numpy as np
+
+    from cad_for_ai.lib.measure import topology
+
     lo, hi = (np.asarray(v, dtype=float) for v in m.bbox())  # type: ignore[attr-defined]
     corners = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
     o, _x, n = (np.asarray(v, dtype=float) for v in frame)

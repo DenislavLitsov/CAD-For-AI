@@ -9,9 +9,6 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import FileIn, NonNegLength, PlaneSpec, Range, Unit
-from cad_for_ai.lib.sketch.entities import fixed_sketch, resolve_file
-from cad_for_ai.lib.sketch.image import grey_image, trace_image
-from cad_for_ai.lib.sketch.profiles import summarise
 
 PxSize = Annotated[float, Unit("mm_per_px"), Range(gt=0)]
 Threshold = Annotated[float, Range(gt=0, lt=1)]
@@ -78,6 +75,10 @@ def from_image(
         Marching squares at the threshold: straight edges lie halfway between pixel centres, square corners lose
         0.125 px2. The image's bottom-left corner is at (0, 0), +y up.
     """
+    from cad_for_ai.lib.sketch.entities import fixed_sketch, resolve_file
+    from cad_for_ai.lib.sketch.image import grey_image, trace_image
+    from cad_for_ai.lib.sketch.profiles import summarise
+
     file = resolve_file(ctx, path)
     grey = grey_image(file)
     tr = trace_image(grey, mm_per_px, threshold, invert, simplify_mm, min_area_mm2)

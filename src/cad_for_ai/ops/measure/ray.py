@@ -6,7 +6,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Dir3, Point3, PosLength, SolidIn
-from cad_for_ai.lib.measure import distance, massprops, topology
 
 
 @op(
@@ -47,6 +46,8 @@ def ray(ctx: Ctx, model: SolidIn, origin_mm: Point3, dir: Dir3, max_mm: PosLengt
         B-reps: IntCurvesFace_ShapeIntersector (exact); meshes: Manifold.ray_cast. A ray through an edge reports
         one hit. Hits alternate entering (normal against the ray) and leaving the material.
     """
+    from cad_for_ai.lib.measure import distance, massprops, topology
+
     m = ctx.load(model)
     topology.warn_units(ctx, m)
     d = distance.as_direction(dir, "dir")

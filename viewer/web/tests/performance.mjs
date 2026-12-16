@@ -85,6 +85,11 @@ async function orbit(page, x, y) {
 async function idle(page, browser) {
   const cpu = async () =>
     (await browser.send("SystemInfo.getProcessInfo")).processInfo.reduce((sum, p) => sum + p.cpuTime, 0);
+  // A slow comparison can finish well after the camera settles. It draws
+  // the changed faces once and clears them when the summary expires. Allow
+  // that real work to complete before sampling an untouched, static scene.
+  await page.getByRole("region", { name: "Recent changes" }).waitFor({ state: "detached", timeout: 120000 });
+  await twoFrames(page);
   await page.waitForFunction(() => {
     const last = window.cadFrames.at(-1) ?? 0;
     return performance.now() - last > 650;

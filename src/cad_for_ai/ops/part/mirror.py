@@ -6,7 +6,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import BrepIn, PlaneSpec
-from cad_for_ai.lib.part import features
 
 
 @op(
@@ -44,6 +43,8 @@ def mirror(ctx: Ctx, model: BrepIn, plane: PlaneSpec = "yz", keep_original: bool
         The image of face N is <feature>.mirror[N]; original faces keep their names, and a face merged with its
         image across the plane keeps the original's name.
     """
+    from cad_for_ai.lib.part import features
+
     base = features.load_brep(ctx, model)
     origin, normal = features.plane_of(ctx, plane, base, "plane")
     out = features.mirror(base, origin, normal, keep_original=keep_original, feature=ctx.feature, ctx=ctx)

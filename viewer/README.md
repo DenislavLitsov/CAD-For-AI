@@ -257,6 +257,9 @@ separately from the interval between CLI return and updated dimensions plus two 
 Then it creates spheres with 1,002,000 and 1,996,568 triangles and measures hover response,
 large-mesh draw intervals, idle draws and 24 revision switches. It checks the signed pick after
 the switches and asserts that already loaded geometry and completed picking indexes are reused.
+For the idle measurement, the test waits for the automatic revision comparison and its
+highlight to finish. It then requires two seconds with no large mesh draw. A comparison
+still pending after two minutes fails the run.
 
 Compare runs on the same renderer. Draw intervals record frames that issue a large WebGL draw.
 The test does not measure monitor presentation. The browser memory figures are samples across

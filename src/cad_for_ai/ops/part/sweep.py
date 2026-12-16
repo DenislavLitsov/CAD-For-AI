@@ -9,7 +9,7 @@ from cad_for_ai.core.errors import register_error
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import BrepIn, EntitySel, SketchIn
-from cad_for_ai.lib.part import failures, features
+from cad_for_ai.lib.part import failures
 
 for _code in ("W_PART_NO_EFFECT", "W_PART_PROFILE_OFF_PATH"):
     register_error(_code, **failures.WARNINGS[_code])
@@ -72,6 +72,8 @@ def sweep(
         Roles start, end, side[<sketch edge key>]. The profile is swept as placed: one far from the path's start
         warns W_PART_PROFILE_OFF_PATH.
     """
+    from cad_for_ai.lib.part import features
+
     feature = ctx.feature
     sketch = features.as_sketch(ctx.load(profile))
     base = features.load_brep(ctx, model) if model is not None else None

@@ -9,7 +9,6 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import NonNegLength, PosLength
-from cad_for_ai.kernel.sketch import SketchModel
 from cad_for_ai.lib.gen import bracket as lib
 
 _NO_HOLES = ("", "none", "null", "no", "0")
@@ -80,6 +79,8 @@ def bracket(
         Volume without fillet and holes: t w (a + b - t). Holes keep 1 mm to every edge. Steps save as
         <feature>_tmp_*.
     """
+    from cad_for_ai.kernel.sketch import SketchModel
+
     t, a, b, w = (float(v) for v in (thickness_mm, leg_a_mm, leg_b_mm, width_mm))
     size = None if holes is None or str(holes).strip().lower() in _NO_HOLES else str(holes).strip()
     f = float(fillet_mm or 0.0)

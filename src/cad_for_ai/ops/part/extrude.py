@@ -9,7 +9,7 @@ from cad_for_ai.core.errors import CadError, register_error
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Angle, BrepIn, Length, OneFace, SketchIn
-from cad_for_ai.lib.part import failures, features
+from cad_for_ai.lib.part import failures
 
 register_error("W_PART_NO_EFFECT", **failures.WARNINGS["W_PART_NO_EFFECT"])
 
@@ -78,6 +78,8 @@ def extrude(
     Notes:
         Roles start, end, side[<sketch edge key>] (sketch.rect: side[n|e|s|w]); model faces keep their names.
     """
+    from cad_for_ai.lib.part import features
+
     feature = ctx.feature
     sketch = features.as_sketch(ctx.load(profile))
     base = features.load_brep(ctx, model) if model is not None else None

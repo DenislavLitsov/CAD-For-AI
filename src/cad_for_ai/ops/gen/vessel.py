@@ -2,17 +2,16 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Angle, PosLength, Unit
-from cad_for_ai.kernel.layers import LayerPlan
-from cad_for_ai.kernel.mesh import MeshModel
-from cad_for_ai.kernel.names import NameTable
-from cad_for_ai.lib.vessel import ribbon
+
+if TYPE_CHECKING:
+    from cad_for_ai.lib.vessel import ribbon
 
 
 @op(
@@ -76,6 +75,11 @@ def vessel(
         e.g. "30 + 2*sin(radians(6*theta))"; rings offset +-wall/2 in their plane, one per layer; widths on exact
         slices; chords within 0.002 mm; capacity exact for the mesh.
     """
+    from cad_for_ai.kernel.layers import LayerPlan
+    from cad_for_ai.kernel.mesh import MeshModel
+    from cad_for_ai.kernel.names import NameTable
+    from cad_for_ai.lib.vessel import ribbon
+
     spec = ribbon.VesselSpec(
         height_mm=float(height_mm),
         wall_mm=float(wall_mm),
@@ -124,6 +128,8 @@ def vessel(
 
 def _radius(ctx: Ctx, value: Any) -> ribbon.RadiusFn:
     """The radius function; a plain quantity string ("30 mm", "3 cm") is read as a constant radius in mm."""
+    from cad_for_ai.lib.vessel import ribbon
+
     try:
         return ribbon.radius_function(value)
     except CadError as err:

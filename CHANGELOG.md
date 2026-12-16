@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Cached operation lookups defer geometry imports for assemblies, drawings, generators,
+  measurements, models, parts, sheet metal and sketches. The first discovery pass
+  still indexes the fixture providers. Existing operation names, parameters, examples
+  and result fields are unchanged.
+
 - Desktop 0.1.3 adapts the Projects and model windows to small displays at startup.
   Keyboard-only desktops can scroll menus to the last option. In short views the
   cube, toolbar and section controls leave the middle of the model open for picks.

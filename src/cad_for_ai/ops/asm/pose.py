@@ -3,17 +3,19 @@
 from __future__ import annotations
 
 import math
-
-import numpy as np
+from typing import TYPE_CHECKING
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import AsmIn, Pose
-from cad_for_ai.kernel.asm import AsmModel
-from cad_for_ai.kernel.model import Model, Provenance
-from cad_for_ai.lib.kin.tree import free_joints, rebase
+
+if TYPE_CHECKING:
+    import numpy as np
+
+    from cad_for_ai.kernel.asm import AsmModel
+    from cad_for_ai.kernel.model import Model
 
 
 def _xyz_deg(matrix: np.ndarray) -> list[float]:
@@ -30,6 +32,7 @@ def _xyz_deg(matrix: np.ndarray) -> list[float]:
 
 def _union(ctx: Ctx, assembly: AsmModel, placed: dict[str, np.ndarray]) -> Model:
     from cad_for_ai.kernel.convert import to_mesh
+    from cad_for_ai.kernel.model import Provenance
 
     meshes = []
     tess: dict[str, float] = {}
@@ -97,6 +100,8 @@ def pose(ctx: Ctx, asm: AsmIn, pose: Pose, merge: bool = False) -> Result:
         Omitted joints start at home. The new assembly opens in this pose and remains movable.
         To place each part, rotate about fixed x, y, z axes in order and then translate.
     """
+    from cad_for_ai.lib.kin.tree import free_joints, rebase
+
     assembly = ctx.load(asm, "asm")
     coordinates = dict(pose)
     for name, joint in free_joints(assembly).items():

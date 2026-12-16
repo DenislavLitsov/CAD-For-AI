@@ -9,10 +9,7 @@ from cad_for_ai.core.errors import CadError, register_error, register_finding
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import PlaneSpec
-from cad_for_ai.kernel.sketch import SketchModel
-from cad_for_ai.lib.sketch.entities import CODES, FINDINGS, normalise_entities, plane_frame_of, sketch_findings
-from cad_for_ai.lib.sketch.profiles import summarise
-from cad_for_ai.lib.sketch.solver import solve
+from cad_for_ai.lib.sketch.diagnostics import CODES, FINDINGS
 
 for _code in ("E_SKETCH_CONFLICT", "E_SKETCH_UNDER"):
     register_error(_code, **CODES[_code])
@@ -79,6 +76,11 @@ def create(
         require: well: E_SKETCH_UNDER if dof > 0.
 
     """
+    from cad_for_ai.kernel.sketch import SketchModel
+    from cad_for_ai.lib.sketch.entities import normalise_entities, plane_frame_of, sketch_findings
+    from cad_for_ai.lib.sketch.profiles import summarise
+    from cad_for_ai.lib.sketch.solver import solve
+
     ents = normalise_entities(entities)
     sol = solve(ents, constraints, dims)
     if require == "well" and sol.status == "under":

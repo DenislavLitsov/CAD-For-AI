@@ -198,6 +198,81 @@ def test_warm_manifest_lists_200_fake_ops_quickly_without_importing_them(tmp_pat
     assert min(timings) < 0.3, timings
 
 
+def test_geometry_descriptions_stay_light_and_fixtures_are_still_discoverable(tmp_path: Path) -> None:
+    """Cold discovery collects fixtures. A fresh reader loads geometry only when a fixture is requested."""
+    setup = """
+        import json, sys
+        from pathlib import Path
+        from cad_for_ai.core.registry import Registry, use_registry
+
+        reg = Registry(plugins=False, cache_dir=Path("cache"))
+    """
+    cold = _python(
+        setup
+        + """
+        with use_registry(reg):
+            manifest = reg.manifest()
+            print(json.dumps({"ops": sorted(manifest), "fixtures": reg.extension_keys("fixture"), "broken": reg.broken}))
+        """,
+        tmp_path,
+    )
+    assert cold["broken"] == {}
+    warm = _python(
+        setup
+        + """
+        with use_registry(reg):
+            manifest = reg.manifest()
+            domains = {"asm", "draw", "gen", "measure", "model", "part", "sheet", "sketch"}
+            targets = [name for name, spec in manifest.items()
+                       if spec.stability != "planned" and name.partition(".")[0] in domains]
+            loaded = [reg.get(name).name for name in targets]
+            libraries = sorted(set(sys.modules) & {"numpy", "manifold3d", "cad_for_ai.kernel"})
+            fixtures = reg.extension_keys("fixture")
+            owners = {name: reg.extension("fixture", name).module for name in
+                      ["part_plate", "part_sheet_l", "sketch_rect"]}
+            print(json.dumps({"ops": sorted(manifest), "loaded": loaded, "libraries": libraries,
+                              "fixtures": fixtures, "owners": owners}))
+        """,
+        tmp_path,
+    )
+    assert {
+        "part.fillet",
+        "sheet.flange",
+        "sheet.unfold",
+        "sketch.create",
+        "sketch.from_image",
+        "asm.interference",
+        "measure.summary",
+    } <= set(warm["loaded"])
+    assert warm["ops"] == cold["ops"]
+    assert warm["libraries"] == []
+    assert warm["fixtures"] == cold["fixtures"]
+    assert warm["owners"] == {
+        "part_plate": "cad_for_ai.lib.part.features",
+        "part_sheet_l": "cad_for_ai.lib.sheet.ops",
+        "sketch_rect": "cad_for_ai.lib.sketch.entities",
+    }
+
+
+def test_one_geometry_module_retains_its_package_fixtures(tmp_path: Path) -> None:
+    """Explicit module discovery must include the same fixture owner as a package scan."""
+    code = """
+        import json
+        from pathlib import Path
+        from cad_for_ai.core.registry import Registry, use_registry
+        reg = Registry(packages=("cad_for_ai.ops.sheet.unfold",), plugins=False, cache_dir=Path("cache"))
+        with use_registry(reg):
+            spec = reg.get("sheet.unfold")
+            owners = reg.extension_keys("fixture")
+            print(json.dumps({"name": spec.name, "fixtures": owners, "broken": reg.broken}))
+    """
+    for _ in range(2):
+        result = _python(code, tmp_path)
+        assert result["name"] == "sheet.unfold"
+        assert result["broken"] == {}
+        assert {"part_sheet_flat", "part_sheet_l"} <= set(result["fixtures"])
+
+
 def test_fresh_process_finds_extensions_by_importing_only_their_module(tmp_path: Path) -> None:
     package = f"fakeext_{uuid.uuid4().hex[:8]}"
     pkg = tmp_path / package

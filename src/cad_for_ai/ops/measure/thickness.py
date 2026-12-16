@@ -3,17 +3,18 @@
 from __future__ import annotations
 
 import io
-from typing import Annotated, Any, Literal
-
-import numpy as np
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import EntitySel, PosLength, Range, SolidIn
-from cad_for_ai.lib.measure import thickness as lt
-from cad_for_ai.lib.measure.deviation import Samples, SurfaceIndex, project_to_brep, sig2_up, surface_samples
+
+if TYPE_CHECKING:
+    import numpy as np
+
+    from cad_for_ai.lib.measure.deviation import Samples
 
 _TESTS = "tests/ops/measure/test_thickness.py::"
 
@@ -90,6 +91,11 @@ def thickness(
         top_k: thin spots listed.
         sample_file: save finite samples with coordinates, thickness and area weights to files.samples (CSV).
     """
+    import numpy as np
+
+    from cad_for_ai.lib.measure import thickness as lt
+    from cad_for_ai.lib.measure.deviation import SurfaceIndex, sig2_up
+
     loaded = ctx.load(model)
     mesh, brep, chord = _as_mesh(ctx, loaded)
     verts, tris, labels = mesh.arrays()
@@ -242,6 +248,10 @@ def _region_mask(
     ctx: Ctx, region: str | None, loaded: Any, mesh: Any, brep: Any, labels: np.ndarray
 ) -> np.ndarray | None:
     """Triangles of the region (faces or bodies), or None for the whole surface."""
+    import numpy as np
+
+    from cad_for_ai.lib.measure import thickness as lt
+
     if region is None:
         return None
     sel = ctx.entities(region, loaded)
@@ -261,6 +271,8 @@ def _region_mask(
 def _samples(
     mesh: Any, brep: Any, verts: np.ndarray, tris: np.ndarray, labels: np.ndarray, n: int, mask: np.ndarray | None
 ) -> Samples:
+    from cad_for_ai.lib.measure.deviation import Samples, project_to_brep, surface_samples
+
     smp = surface_samples(verts, tris, labels, n, mask=mask)
     if brep is not None and len(smp):
         pts, nrm, _ = project_to_brep(brep, smp.points, smp.normals, smp.labels)
@@ -270,6 +282,8 @@ def _samples(
 
 def _on_box_face(smp: Samples, lo: np.ndarray, hi: np.ndarray, tol: float) -> np.ndarray:
     """Samples on a bounding-box face whose normal points out of the box: no empty space in front of them."""
+    import numpy as np
+
     out = np.zeros(len(smp), dtype=bool)
     for axis in range(3):
         out |= (smp.points[:, axis] <= lo[axis] + tol) & (smp.normals[:, axis] < -0.5)

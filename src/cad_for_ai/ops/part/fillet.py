@@ -7,7 +7,7 @@ from cad_for_ai.core.errors import register_error
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import BrepIn, EdgeSel, PosLength
-from cad_for_ai.lib.part import failures, features
+from cad_for_ai.lib.part import failures
 
 register_error("W_PART_EDGES_SKIPPED", **failures.WARNINGS["W_PART_EDGES_SKIPPED"])
 
@@ -54,6 +54,8 @@ def fillet(ctx: Ctx, model: BrepIn, edges: EdgeSel, radius_mm: PosLength) -> Res
         their names. A radius that fails raises E_GEOM_OP_FAILED naming the edge, with retry.radius_mm = 0.95 x
         the largest radius that works; max_radius_mm reports that limit on success.
     """
+    from cad_for_ai.lib.part import features
+
     base = features.load_brep(ctx, model)
     sel = features.selected(ctx, edges if edges != "all" else "edges(all)", base, "edge", "edges")
     ids, skipped = features.blend_edges(base, list(sel.ids))

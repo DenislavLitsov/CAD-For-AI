@@ -4,17 +4,18 @@ from __future__ import annotations
 
 import io
 import math
-from typing import Annotated, Any, Literal
-
-import numpy as np
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError, register_error
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import GeomIn, Range
-from cad_for_ai.lib.measure import deviation as ld
-from cad_for_ai.lib.measure.thickness import cluster_cells
+
+if TYPE_CHECKING:
+    import numpy as np
+
+    from cad_for_ai.lib.measure import deviation as ld
 
 register_error(
     "W_DEVIATION_UNSIGNED",
@@ -93,6 +94,10 @@ def deviation(
         Maxima also read vertices; each declares its own accuracy. A cloud is read at its points.
         2D: overlap_ratio = area(a and b) / area(a or b).
     """
+    import numpy as np
+
+    from cad_for_ai.lib.measure import deviation as ld
+
     ma, mb = ctx.load(a), ctx.load(b)
     if (ma.kind in _2D) != (mb.kind in _2D):
         raise CadError(
@@ -153,6 +158,10 @@ def deviation(
 
 
 def _geom(ctx: Ctx, model: Any) -> ld.Geom:
+    import numpy as np
+
+    from cad_for_ai.lib.measure import deviation as ld
+
     kind = model.kind
     if kind == "pointcloud":
         if len(model.points) == 0:
@@ -190,6 +199,8 @@ def _geom(ctx: Ctx, model: Any) -> ld.Geom:
 
 def _overlap_3d(ga: ld.Geom, gb: ld.Geom, transform: np.ndarray) -> float | None:
     """Volume of a and b over volume of a or b when both are closed solids (b moved by the alignment)."""
+    import numpy as np
+
     if ga.solid is None or gb.solid is None:
         return None
     import manifold3d
@@ -205,6 +216,10 @@ def _overlap_3d(ga: ld.Geom, gb: ld.Geom, transform: np.ndarray) -> float | None
 
 def _worst(points: np.ndarray, dev: np.ndarray, labels: np.ndarray, ga: ld.Geom, p95: float) -> dict[str, Any]:
     """Clusters (2 mm) of b's samples whose |deviation| reaches max(p95, 1e-6 x size), largest first, top 5."""
+    import numpy as np
+
+    from cad_for_ai.lib.measure.thickness import cluster_cells
+
     absd = np.abs(dev)
     if not len(absd):
         return {"n": 0, "top": []}
@@ -226,6 +241,8 @@ def _worst(points: np.ndarray, dev: np.ndarray, labels: np.ndarray, ga: ld.Geom,
 
 def _signed_map(ctx: Ctx, points: np.ndarray, dev: np.ndarray) -> dict[str, str]:
     """files.signed_map: b's sample points and their deviations (npz); none in a Ctx without a workspace."""
+    import numpy as np
+
     buf = io.BytesIO()
     np.savez_compressed(buf, points_mm=np.asarray(points, dtype=np.float64), deviation_mm=np.asarray(dev))
     try:
@@ -253,6 +270,10 @@ def _region(model: Any) -> Any:
 
 
 def _outlines(ctx: Ctx, ma: Any, mb: Any, samples: int, align: str) -> Result:
+    import numpy as np
+
+    from cad_for_ai.lib.measure import deviation as ld
+
     if align != "none":
         raise CadError(
             "E_PARAM_RANGE",

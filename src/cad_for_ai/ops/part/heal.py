@@ -6,7 +6,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Result
 from cad_for_ai.core.types import BrepIn, PosLength
-from cad_for_ai.lib.part import features
 
 
 @op(
@@ -45,6 +44,8 @@ def heal(ctx: Ctx, model: BrepIn, tol_mm: PosLength = 0.001) -> Result:
         self-intersections), with a solid, no free edges and a positive volume; else the check solid.valid fails.
         Faces keep their names (after sewing: by fingerprint).
     """
+    from cad_for_ai.lib.part import features
+
     base = features.load_brep(ctx, model)
     out, stats = features.heal(base, float(tol_mm), feature=ctx.feature, ctx=ctx)
     check = Check("solid.valid", bool(stats["valid"]), True, "==", why="a valid closed solid after healing")

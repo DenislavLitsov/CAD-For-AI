@@ -8,8 +8,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import BrepIn, ProfileRef, Range
-from cad_for_ai.lib.part import features
-from cad_for_ai.lib.sheet import ops as sheet_ops
 
 KFactor = Annotated[float, Range(ge=0.0, le=1.0)]
 
@@ -55,6 +53,9 @@ def from_solid(
         sheet_shells finds the surfaces and thickness; the chosen one must thicken back into the solid, else
         E_GEOM_OP_FAILED (varying thickness). Faces keep their names; the bend radius is the inside one.
     """
+    from cad_for_ai.lib.part import features
+    from cad_for_ai.lib.sheet import ops as sheet_ops
+
     solid = features.load_brep(ctx, model)
     prof = ctx.profile(sheet) if sheet is not None else None
     k = k_factor

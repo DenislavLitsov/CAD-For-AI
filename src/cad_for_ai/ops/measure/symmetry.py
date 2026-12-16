@@ -4,15 +4,11 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-import numpy as np
-
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import PosLength, Range, SolidIn
-from cad_for_ai.lib.measure import symmetry as ls
-from cad_for_ai.lib.measure.deviation import sig2_up
 
 _TESTS = "tests/ops/measure/test_symmetry.py::"
 
@@ -70,6 +66,11 @@ def symmetry(
         moments, hull-face normals and their bisectors). score_mm is the largest distance from mirrored samples and
         vertices to the surface. Rotation order n: turns by k 2 pi / n (k = 1, 2, 4, ...) within tol_mm (n <= 360).
     """
+    import numpy as np
+
+    from cad_for_ai.lib.measure import symmetry as ls
+    from cad_for_ai.lib.measure.deviation import sig2_up
+
     loaded = ctx.load(model)
     if loaded.kind == "brep":
         from cad_for_ai.kernel import convert

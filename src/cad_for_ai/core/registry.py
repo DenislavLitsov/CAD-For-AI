@@ -665,6 +665,15 @@ class Registry:
                 continue
             for info in pkgutil.walk_packages(path, prefix=pkg + ".", onerror=lambda name: None):
                 names.append(info.name)
+        # A built-in package can supply fixtures in a separate library. The
+        # walk has already loaded the parents, even for single-module scans.
+        # Discover those extensions on a cold build only. A warm metadata
+        # lookup should not have to import a geometry library.
+        parents = dict.fromkeys(name.rpartition(".")[0] for name in names if name.startswith("cad_for_ai.ops."))
+        for parent in parents:
+            package = sys.modules.get(parent)
+            if package is not None:
+                names.extend(vars(package).get("EXTENSION_MODULES", ()))
         return names
 
     def _import(self, name: str) -> bool:

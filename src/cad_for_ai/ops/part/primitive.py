@@ -9,7 +9,6 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import NonNegLength, Point3, PosLength
-from cad_for_ai.lib.part import features
 
 SHAPE_PARAMS = {  # the size parameters each shape uses
     "box": ("size_mm",),
@@ -70,6 +69,8 @@ def primitive(
         Roles: box top bottom side[+x|-x|+y|-y]; cylinder, cone top bottom wall; sphere, torus surface. Sizes the
         shape does not use: E_PARAM_CONFLICT.
     """
+    from cad_for_ai.lib.part import features
+
     given = {"size_mm": size_mm, "r_mm": r_mm, "h_mm": h_mm, "r2_mm": r2_mm, "minor_r_mm": minor_r_mm}
     uses = SHAPE_PARAMS[shape]
     for name, value in given.items():

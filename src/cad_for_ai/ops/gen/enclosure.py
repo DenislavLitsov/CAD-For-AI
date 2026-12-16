@@ -2,20 +2,18 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
-
-import numpy as np
+from typing import TYPE_CHECKING, Any, Literal
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import NonNegLength, Point3, PosLength
-from cad_for_ai.kernel.asm import AsmModel, Joint, PartRef
-from cad_for_ai.kernel.model import Intent
-from cad_for_ai.kernel.sketch import SketchModel
-from cad_for_ai.lib.gen import enclosure as lib
-from cad_for_ai.lib.pip.fit import guaranteed_gap
+
+if TYPE_CHECKING:
+    from cad_for_ai.kernel.model import Intent
+    from cad_for_ai.kernel.sketch import SketchModel
+    from cad_for_ai.lib.gen import enclosure as lib
 
 SOURCE = "generator:gen.enclosure"
 
@@ -89,6 +87,11 @@ def enclosure(
         and _min_wall). Outer = inner + 2 wall (slide: z + wall/2 + clearance). Steps save as <feature>_tmp_*.
         For a sliding lid, pose lid_slide in mm or sweep it from zero to lid_travel_mm.
     """
+    import numpy as np
+
+    from cad_for_ai.kernel.asm import AsmModel, Joint, PartRef
+    from cad_for_ai.lib.gen import enclosure as lib
+
     ix, iy, iz = (float(v) for v in inner_mm)
     w, c = float(wall_mm), float(clearance_mm)
     feature = ctx.feature
@@ -251,6 +254,8 @@ def _outer_edges(box_feature: str, pairs: tuple[str, ...]) -> str:
 
 def _circle_on_x(centre: tuple[float, float, float], r: float) -> SketchModel:
     """A circle in the plane x = centre x (sketch u = y, v = z), extruded along +x."""
+    from cad_for_ai.kernel.sketch import SketchModel
+
     x, y, z = centre
     return SketchModel(
         plane=((x, 0.0, 0.0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0)),
@@ -260,6 +265,8 @@ def _circle_on_x(centre: tuple[float, float, float], r: float) -> SketchModel:
 
 def _rects(rects: Any, z: float) -> SketchModel:
     """Rectangles (x0, y0, x1, y1) as closed polylines in the plane at height z."""
+    from cad_for_ai.kernel.sketch import SketchModel
+
     entities = []
     for k, (x0, y0, x1, y1) in enumerate(rects):
         pts = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
@@ -269,6 +276,8 @@ def _rects(rects: Any, z: float) -> SketchModel:
 
 def _lid(step: Any, p: lib.EnclosurePlan, feature: str, fastener: str) -> tuple[Any, float]:
     """The lid in its print orientation (outer face on the bed, z 0..wall, the lip above) and its volume."""
+    from cad_for_ai.lib.gen import enclosure as lib
+
     w, c = p.wall, p.clearance
     ox, oy = p.outer[0], p.outer[1]
     if p.lid == "slide":
@@ -325,6 +334,9 @@ def _lid(step: Any, p: lib.EnclosurePlan, feature: str, fastener: str) -> tuple[
 
 
 def _intents(feature: str, p: lib.EnclosurePlan) -> list[Intent]:
+    from cad_for_ai.kernel.model import Intent
+    from cad_for_ai.lib.pip.fit import guaranteed_gap
+
     if p.lid == "slide":
         pair = ("lid/all", f"base/faces(of={feature}_groove)")
     else:

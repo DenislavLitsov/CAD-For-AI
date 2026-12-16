@@ -9,7 +9,7 @@ from cad_for_ai.core.errors import register_error
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import BrepIn, SketchIn
-from cad_for_ai.lib.part import failures, features
+from cad_for_ai.lib.part import failures
 
 register_error("W_PART_NO_EFFECT", **failures.WARNINGS["W_PART_NO_EFFECT"])
 
@@ -59,6 +59,8 @@ def loft(
     Notes:
         Roles start (first section), end (last section) and side[k], k = the edge index in the first profile.
     """
+    from cad_for_ai.lib.part import features
+
     feature = ctx.feature
     sketches = [features.as_sketch(ctx.load(p)) for p in profiles]
     base = features.load_brep(ctx, model) if model is not None else None

@@ -11,7 +11,6 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import BrepIn, OneFace, PosLength
-from cad_for_ai.lib.part import features
 
 _TAG_PREFIX = "thread_"
 MARGIN = 0.1  # the groove body reaches this fraction of the pitch past the hole wall or boss surface
@@ -82,6 +81,7 @@ def thread(
         volume within 2 %, else E_GEOM_OP_FAILED, retry modelled=false.
     """
     from cad_for_ai.kernel.model import Intent, raw_ref
+    from cad_for_ai.lib.part import features
 
     base = features.load_brep(ctx, model)
     sel = features.selected(ctx, face, base, "face", "face", one=True)
@@ -227,6 +227,8 @@ def _cut_groove(
     removes the screw-motion volume: length / pitch x A x 2 pi r_c (A, r_c: the profile part in the material)
     within SELF_CHECK_REL. Returns the model, threaded length and removed volume. E_GEOM_OP_FAILED when no
     candidate cuts cleanly (the OCCT boolean of a helical sweep is not always clean)."""
+    from cad_for_ai.lib.part import features
+
     area, rc = features.groove_in_material(pts, 0.5 * face_d, internal)
     before = features.volume_of(base.shape)
     seen = []
@@ -273,6 +275,8 @@ def _end_candidates(
     runs out into the air beyond an open end (a through hole, a free boss end) or stops short of a closed one (a
     shoulder, a hole floor), so the groove's end face never lies on or near a face of the part; a shorter thread
     stops at its length. The fallbacks stop up to 0.2 P short."""
+    from cad_for_ai.lib.part import features
+
     if abs(length - face_len) > 1e-6 * max(1.0, face_len):
         return (0.0, -0.1)
     eps = max(1e-3, 1e-4 * face_len)
@@ -283,5 +287,7 @@ def _end_candidates(
 
 def _trim(cutter: Any, end: Any, run: Any, feature: str) -> Any:
     """Cut the groove body off past the threaded length: everything beyond the plane at `end` along `run`."""
+    from cad_for_ai.lib.part import features
+
     tool = features.halfspace(end, run, cutter.bbox(), feature, "cap")
     return features.boolean(cutter, [tool], "cut", feature=feature)

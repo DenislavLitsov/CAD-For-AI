@@ -2,31 +2,23 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import VERDICT_ORDER, Check, Result
 from cad_for_ai.core.types import Angle, AngleRange, AsmIn, LengthRange, NonNegLength, Pose, PosLength
-from cad_for_ai.kernel.asm import AsmModel
-from cad_for_ai.lib.kin.sweep import (
-    RESOLUTION,
-    Sample,
-    Scene,
-    coverage,
-    keyframes,
-    maximum_steps,
-    motion_bounds,
-    sample_motion,
-    select_pairs,
-)
-from cad_for_ai.lib.kin.tree import free_joints, rebase
+
+if TYPE_CHECKING:
+    from cad_for_ai.kernel.asm import AsmModel
+    from cad_for_ai.lib.kin.sweep import Sample
 
 
 def _extra(ctx: Ctx, asm: AsmModel, samples: list[Sample], calls: list[dict]) -> tuple[dict, Any]:
     """Run analysis ops on the same poses. Preserve the worst verdict even if the table is truncated."""
     from cad_for_ai.core.registry import active
+    from cad_for_ai.lib.kin.tree import rebase
 
     plan = []
     for item in calls:
@@ -177,6 +169,18 @@ def sweep(
         An unresolved gap gives incomplete unless a check already failed. The zero lower bound
         includes touching and overlap. Narrow the path and reduce step_mm or step_deg to investigate.
     """
+    from cad_for_ai.lib.kin.sweep import (
+        RESOLUTION,
+        Scene,
+        coverage,
+        keyframes,
+        maximum_steps,
+        motion_bounds,
+        sample_motion,
+        select_pairs,
+    )
+    from cad_for_ai.lib.kin.tree import free_joints
+
     model = ctx.load(asm, "asm")
     frames = keyframes(model, joint, range_deg, range_mm, path)
     step = 5.0 if step_deg == "auto" else step_deg

@@ -9,9 +9,7 @@ from cad_for_ai.core.errors import CadError, register_finding
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import SketchIn
-from cad_for_ai.lib.sketch.entities import FINDINGS, model_entities, normalise_entities, sketch_findings
-from cad_for_ai.lib.sketch.profiles import min_feature, open_end_table, summarise
-from cad_for_ai.lib.sketch.solver import solve
+from cad_for_ai.lib.sketch.diagnostics import FINDINGS
 
 for _code in ("SKETCH_OPEN_END", "SKETCH_BRANCH", "SKETCH_SELF_INTERSECTION"):
     register_finding(_code, **FINDINGS[_code])
@@ -20,6 +18,9 @@ for _code in ("SKETCH_OPEN_END", "SKETCH_BRANCH", "SKETCH_SELF_INTERSECTION"):
 def _solve_state(model: Any) -> tuple[int | None, str | None]:
     """(dof, status) of a sketch: re-solved from its constraints, else its stored solve record, else every unknown
     free; (None, None) for flats."""
+    from cad_for_ai.lib.sketch.entities import normalise_entities
+    from cad_for_ai.lib.sketch.solver import solve
+
     if model.kind != "sketch":
         return None, None
     if model.constraints:
@@ -82,6 +83,9 @@ def info(ctx: Ctx, sketch: SketchIn) -> Result:
     Notes:
         min_feature_mm: rays along the outline normals to the facing side (within 45 deg), arcs at 0.001 mm.
     """
+    from cad_for_ai.lib.sketch.entities import model_entities, sketch_findings
+    from cad_for_ai.lib.sketch.profiles import min_feature, open_end_table, summarise
+
     model = ctx.load(sketch)
     ents, _plane = model_entities(model)
     s = summarise(ents)

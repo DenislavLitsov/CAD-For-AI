@@ -23,6 +23,30 @@ The first command runs all twelve workflows. The second runs two dimension-only 
 Standard output is one JSON object. The progress log goes to standard error. The process exits
 successfully only when all requested tasks meet their criteria.
 
+### Measure discovery separately
+
+Time a first catalog build, a metadata lookup and a geometry call separately.
+An initial `cadforai ops --all --format json` can include scanning extensions.
+Keep the same workspace, environment and plugin settings for subsequent calls.
+Use a fresh process for each timed lookup and compare the same output fields.
+For example, run each command five times and report the median elapsed time.
+
+```sh
+cadforai describe sheet.flange --format json --schema --examples
+cadforai describe sketch.from_image --format json --schema --examples
+cadforai describe measure.summary --format json --schema --examples
+cadforai describe meta.units --format json --schema --examples
+```
+
+The last command gives a control that requires no geometry. A fresh process still
+pays for Python startup, argument parsing and JSON serialization. An open MCP client
+can reuse its process. Neither timing measures a model provider's response time.
+
+The [registry tests](../tests/unit/core/test_registry.py) check that a fresh process
+can look up geometry metadata using an existing catalog, then load the registered
+fixtures. The [import tests](../tests/contract/test_imports.py) time individual modules
+in fresh interpreters. Run timing checks without concurrent rendering or package builds.
+
 ## Results by task
 
 Each task link opens its exact inputs, requested output fields and expected values. The third column

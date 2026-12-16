@@ -10,7 +10,6 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Angle, Angles3, Dir3, ModelRef, Point3
-from cad_for_ai.lib.meshops import pattern as tf
 
 
 @op(
@@ -64,6 +63,8 @@ def transform(
     Notes:
         Assemblies move rigidly; flat drawings and toolpaths stay in xy.
     """
+    from cad_for_ai.lib.meshops import pattern as tf
+
     m = ctx.load(model)
     m4 = tf.matrix(translate_mm, rotate_deg, axis, angle_deg, about_mm, scale, mirror)
     out = tf.apply(m, m4, feature=ctx.feature, ctx=ctx)

@@ -9,9 +9,6 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import FlatIn
-from cad_for_ai.kernel.flat import FlatModel
-from cad_for_ai.lib.draw.dims import dimension
-from cad_for_ai.lib.sketch.entities import model_layers
 
 
 @op(
@@ -47,6 +44,10 @@ def dims(ctx: Ctx, target: FlatIn, style: Literal["overall", "holes", "both"] = 
     Notes:
         Values are true sizes (drawing size / the views' scale); holes are circles or circular polygons.
     """
+    from cad_for_ai.kernel.flat import FlatModel
+    from cad_for_ai.lib.draw.dims import dimension
+    from cad_for_ai.lib.sketch.entities import model_layers
+
     model = ctx.load(target)
     layers = model_layers(model)
     scale = float(dict(model.meta).get("scale", 1.0)) if model.kind == "flat" else 1.0

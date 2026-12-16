@@ -6,7 +6,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Point3, SolidIn
-from cad_for_ai.lib.measure import distance, massprops, topology
 
 
 @op(
@@ -44,6 +43,8 @@ def point(ctx: Ctx, model: SolidIn, at_mm: Point3) -> Result:
         B-reps: BRepClass3d and BRepExtrema on the exact faces; meshes: winding number and exact point-triangle
         distances. A point on the surface (within 1e-9 x the model size) counts as inside.
     """
+    from cad_for_ai.lib.measure import distance, massprops, topology
+
     m = ctx.load(model)
     topology.warn_units(ctx, m)
     inside, dist, nearest, ref = distance.point_query(m, at_mm)

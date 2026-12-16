@@ -3,19 +3,18 @@
 from __future__ import annotations
 
 import math
-from typing import Any
-
-import numpy as np
+from typing import TYPE_CHECKING, Any
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Dir3, PosLength, SolidIn
-from cad_for_ai.lib.measure import capacity as lc
-from cad_for_ai.lib.measure.deviation import rotation_to, sig2_up, surface_samples
-from cad_for_ai.lib.measure.draft import as_direction
-from cad_for_ai.lib.measure.thickness import ray_thickness
+
+if TYPE_CHECKING:
+    import numpy as np
+
+    from cad_for_ai.lib.measure import capacity as lc
 
 _TESTS = "tests/ops/measure/test_capacity.py::"
 
@@ -65,6 +64,12 @@ def capacity(ctx: Ctx, model: SolidIn, up: Dir3 = "+z", voxel_mm: PosLength | No
         solid (leaks narrower than a voxel count), the first wins; the liquid volume is exact (B-reps:
         BRepAlgoAPI_Cut). Several basins fill to the first spill level. No basin found: method voxel.
     """
+    import numpy as np
+
+    from cad_for_ai.lib.measure import capacity as lc
+    from cad_for_ai.lib.measure.deviation import rotation_to, sig2_up
+    from cad_for_ai.lib.measure.draft import as_direction
+
     direction = as_direction(up)
     if direction is None:
         raise CadError("E_PARAM_RANGE", "up must be a non-zero direction", "pass +z or [x, y, z]", param="up")
@@ -140,6 +145,11 @@ def _fmt(p: list[float] | None) -> str:
 
 def _default_voxel(mesh: Any) -> float:
     """A quarter of the thinnest wall (1st percentile of inward-ray thickness on 3000 samples)."""
+    import numpy as np
+
+    from cad_for_ai.lib.measure.deviation import surface_samples
+    from cad_for_ai.lib.measure.thickness import ray_thickness
+
     verts, tris, labels = mesh.arrays()
     smp = surface_samples(verts, tris, labels, 3000)
     lo, hi = (np.asarray(c, dtype=np.float64) for c in mesh.bbox())
@@ -152,6 +162,10 @@ def _default_voxel(mesh: Any) -> float:
 
 def _bounded(ctx: Ctx, mesh: Any, voxel: float, given: bool) -> float:
     """The voxel, coarsened (with W_LOW_RESOLUTION) when the scan grid would exceed lc.MAX_SCAN_VOXELS cells."""
+    import numpy as np
+
+    from cad_for_ai.lib.measure import capacity as lc
+
     lo, hi = (np.asarray(c, dtype=np.float64) for c in mesh.bbox())
     cells = float(np.prod((hi - lo) / voxel + 4.0))
     if cells <= lc.MAX_SCAN_VOXELS:
@@ -166,8 +180,11 @@ def _bounded(ctx: Ctx, mesh: Any, voxel: float, given: bool) -> float:
 
 def _brep_volume(brep: Any, rot: np.ndarray, up_verts: np.ndarray, got: lc.Capacity, voxel: float) -> float | None:
     """The exact liquid volume on the B-rep (rotated so up is +z) at the spill height found on its tessellation."""
+    import numpy as np
     from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
     from OCP.gp import gp_Trsf
+
+    from cad_for_ai.lib.measure import capacity as lc
 
     trsf = gp_Trsf()
     r = rot

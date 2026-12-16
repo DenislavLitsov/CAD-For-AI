@@ -7,10 +7,6 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import PlaneSpec, SolidIn
-from cad_for_ai.kernel.sections import planar_section
-from cad_for_ai.kernel.sketch import SketchModel
-from cad_for_ai.lib.sketch.entities import FIXED, save_derived
-from cad_for_ai.lib.sketch.profiles import section_entities, summarise
 
 _SOLID_FIX = {
     "sketch": "extrude the sketch first (mesh.extrude or part.extrude)",
@@ -52,6 +48,11 @@ def from_section(ctx: Ctx, model: SolidIn, plane: PlaneSpec) -> Result:
         model: the solid (B-rep or mesh); the sketch is saved as <model>-sketch.
         plane: xy, yz, xz, plane:z=5 or plane(<planar face>) of the model.
     """
+    from cad_for_ai.kernel.sections import planar_section
+    from cad_for_ai.kernel.sketch import SketchModel
+    from cad_for_ai.lib.sketch.entities import FIXED, save_derived
+    from cad_for_ai.lib.sketch.profiles import section_entities, summarise
+
     solid = ctx.load(model)
     if solid.kind not in ("brep", "mesh"):
         raise CadError(
