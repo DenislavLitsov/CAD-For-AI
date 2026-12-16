@@ -61,13 +61,33 @@ def test_documentation_and_static_inventory(tmp_path, checker, wheel):
     write()
     verified = checker["verify"](destination)
     assert verified["pages"] == len(topics) and verified["assets"] == 4
+    assert verified["initial_js_bytes"] == len(pages[static + "assets/app.js"])
+    assert verified["font_bytes"] == 0
+    html = pages[static + "index.html"]
+    pages[static + "index.html"] += b'<link rel="modulepreload" href="/assets/chunk.js">'
+    chunk = static + "assets/chunk.js"
+    pages[chunk] = b" " * (1_500_000 - verified["initial_js_bytes"])
+    write()
+    assert checker["verify"](destination)["initial_js_bytes"] == 1_500_000
+    pages[chunk] += b" "
+    write()
+    with pytest.raises(ValueError, match="Initial viewer JavaScript"):
+        checker["verify"](destination)
+    pages[static + "index.html"] = html
+    del pages[chunk]
     pages[static + "assets/style.css"] = b"@font-face{src:url(/assets/font-normal.woff2)}"
     write()
     with pytest.raises(ValueError, match="asset list"):
         checker["verify"](destination)
     pages[static + "assets/font-normal.woff2"] = b"wOF2sample"
     write()
-    assert checker["verify"](destination)["assets"] == 5
+    with_font = checker["verify"](destination)
+    assert with_font["assets"] == 5 and with_font["font_bytes"] == 10
+    pages[static + "assets/font-normal.woff2"] = b"wOF2" + b"x" * 399997
+    write()
+    with pytest.raises(ValueError, match="oversized viewer fonts"):
+        checker["verify"](destination)
+    pages[static + "assets/font-normal.woff2"] = b"wOF2sample"
     schema = schemas + "viewer-api-1.json"
     saved = pages[schema]
     pages[schema] = b"{}"

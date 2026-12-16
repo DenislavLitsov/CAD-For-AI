@@ -2,8 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import { Activity, X } from "lucide-react";
 import { api, type BackgroundJob, type Selection, type Snapshot, type WorkspaceEvent } from "./api/client";
 import { currentReads, receiptDetail, ReceiptQueue, type Receipt } from "./receipts";
+import { trackRevision } from "./projectModels";
 
-type Row = { id: string; label: string; when: number; detail: string; running?: boolean; issue?: boolean };
+type Row = {
+  id: string;
+  label: string;
+  when: number;
+  detail: string;
+  running?: boolean;
+  issue?: boolean;
+  agent?: string;
+};
 type Update = { model: string; v: number; race: boolean };
 const messages: Record<string, string> = {
   "viewer.selection": "Reading selection",
@@ -15,6 +24,14 @@ const messages: Record<string, string> = {
   "io.read": "Importing geometry",
   "io.write": "Exporting model",
   "model.diff": "Comparing versions",
+  "part.fillet": "Rounding edges",
+  "part.primitive": "Building a solid",
+  "mesh.primitive": "Building a mesh",
+  "part.hole": "Cutting a hole",
+  "part.chamfer": "Beveling edges",
+  "part.extrude": "Extruding a profile",
+  "measure.distance": "Measuring distance",
+  "measure.thickness": "Checking wall thickness",
   "measure.mass": "Calculating mass",
   "check.fdm": "Checking printability",
   "slice.run": "Slicing",
@@ -26,6 +43,12 @@ const text = (value: unknown) => (typeof value === "string" ? value.slice(0, 128
 export function useActivity() {
   const [history, setHistory] = useState<Row[]>([]);
   const [update, setUpdate] = useState<Update>();
+  const notice = useRef<HTMLDivElement>(null);
+  const [unseen, setUnseen] = useState(new Map<string, number>());
+  const reviewed = (model: string, v: number) => {
+    setUnseen((old) => trackRevision(old, model, v, true));
+    setUpdate((old) => (old && !old.race && old.model === model && old.v === v ? undefined : old));
+  };
   const queue = useRef(new ReceiptQueue());
   const [receipts, setReceipts] = useState<Receipt[]>([]);
   const read = (snapshot: Snapshot | undefined, model: string, item?: Selection) =>
@@ -36,6 +59,8 @@ export function useActivity() {
     const actor = text(entry.by?.client) || text(entry.by?.via) || "Local workspace";
     if (entry.ev === "reset") {
       setReceipts([]);
+      setUnseen(new Map());
+      setUpdate(undefined);
       setHistory((rows) =>
         rows.map((row) => (row.running ? { ...row, running: false, detail: "Connection interrupted" } : row)),
       );
@@ -44,11 +69,18 @@ export function useActivity() {
     if (entry.ev === "trash" && typeof entry.name === "string" && typeof entry.trashed === "boolean") {
       const label = (entry.trashed ? "Moved to trash · " : "Restored · ") + text(entry.name);
       setHistory((rows) => [{ id: label + now, label, when: now, detail: actor }, ...rows].slice(0, 40));
-      if (entry.trashed) setUpdate((old) => (old?.model === entry.name ? undefined : old));
+      if (entry.trashed) {
+        const model = entry.name;
+        setUpdate((old) => (old?.model === model ? undefined : old));
+        setUnseen((old) => trackRevision(old, model));
+      }
     }
     if (entry.ev === "model" && typeof entry.name === "string" && Number.isSafeInteger(entry.v)) {
       const { name, v } = entry;
-      setUpdate({ model: name, v: v!, race: entry.race === true });
+      if (entry.by?.via !== "viewer" || entry.race) {
+        setUpdate({ model: name, v: v!, race: entry.race === true });
+        setUnseen((old) => trackRevision(old, name, v!));
+      }
       setHistory((rows) =>
         [{ id: name + "@v" + v, label: "Saved " + name + " v" + v, when: now, detail: actor }, ...rows].slice(
           0,
@@ -61,6 +93,7 @@ export function useActivity() {
     if (!op || !text(entry.call)) return;
     const id = text(entry.call);
     const running = entry.ev === "start";
+    const agent = entry.by?.via === "mcp" || entry.by?.via === "jsonl" ? actor : undefined;
     const issue = !running && entry.ok === false;
     const label = running
       ? Object.hasOwn(messages, op)
@@ -70,6 +103,8 @@ export function useActivity() {
     const elapsed = typeof entry.ms === "number" ? " · " + entry.ms.toLocaleString() + " ms" : "";
     let detail =
       actor + (running ? " · Running" : issue ? " · Failed " + text(entry.error) : " · Completed") + elapsed;
+    if (issue && entry.error === "Client disconnected")
+      detail = actor + " stopped before the operation finished";
     if (!running && !issue && /^j:[a-f0-9]{8,64}$/.test(text(entry.job)))
       detail = actor + " · Submitted " + entry.job + elapsed;
     if (confirmed.length) {
@@ -80,15 +115,25 @@ export function useActivity() {
         elapsed;
     }
     setHistory((rows) =>
-      [{ id, label, when: now, detail, running, issue }, ...rows.filter((row) => row.id !== id)].slice(0, 40),
+      [{ id, label, when: now, detail, running, issue, agent }, ...rows.filter((row) => row.id !== id)].slice(
+        0,
+        40,
+      ),
     );
   };
   useEffect(() => {
     if (!update || update.race) return;
-    const timer = setTimeout(() => setUpdate(undefined), 10000);
+    // Keep an action reachable while someone is reading it or tabbing between
+    // buttons. Do not have a previous timer dismiss an arriving replacement.
+    const expire = () => {
+      if (notice.current?.matches(":hover,:focus-within")) {
+        timer = setTimeout(expire, 1000);
+      } else setUpdate((old) => (old === update ? undefined : old));
+    };
+    let timer = setTimeout(expire, 10000);
     return () => clearTimeout(timer);
   }, [update]);
-  return { event, history, read, update, dismiss: () => setUpdate(undefined) };
+  return { event, history, read, update, unseen, reviewed, notice, dismiss: () => setUpdate(undefined) };
 }
 
 function active(job: BackgroundJob) {
@@ -203,24 +248,28 @@ export function ActivityLog({
       setExplanations((old) => ({ ...old, [op]: "No local description available." }));
     }
   };
-  const working = history.find((row) => row.running);
+  const working = history.find((row) => row.running && row.agent) ?? history.find((row) => row.running);
   const here = snapshot.ai.sessions.filter((s) => s.here).map((s) => s.name);
   const running = snapshot.background?.find(active);
   const recent = notice || running;
   const summary = recent && recent.op + " · " + jobState(recent);
-  const label = summary || working?.label || here.join(", ");
+  const live = working?.agent && working.agent + " · " + working.label;
+  const label = live || summary || working?.label || here.join(", ");
   return (
     <>
       <button
         className={
-          "activity-button" + (working || running || notice ? " working" : "") + (notice ? " notified" : "")
+          "activity-button" +
+          (working || running || notice ? " working" : "") +
+          (notice ? " notified" : "") +
+          (live ? " agent-working" : "")
         }
         onClick={() => {
           setNotice(undefined);
           dialog.current?.showModal();
         }}
         aria-label={label ? "Workspace activity · " + label : "Workspace activity"}
-        title={summary || working?.detail || "Workspace activity"}
+        title={live || summary || working?.detail || "Workspace activity"}
       >
         <Activity />
         <span>{label || "Activity"}</span>

@@ -157,6 +157,19 @@
 .activity-button.notified {
   box-shadow: inset 0 0 0 1px var(--accent-text);
 }
+.activity-button.agent-working {
+  box-shadow: inset 0 0 0 1px var(--accent-text);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .activity-button.agent-working svg {
+    animation: agent-pulse 1.4s ease-in-out infinite;
+  }
+}
+@keyframes agent-pulse {
+  50% {
+    transform: scale(1.13);
+  }
+}
 .job-announcement {
   position: absolute;
   width: 1px;
@@ -220,29 +233,90 @@
   text-align: left;
   word-break: break-word;
 }
-.change-notice {
+.unseen-revision {
+  color: var(--accent-text);
+  margin-left: 6px;
+}
+.review-notices {
   position: absolute;
   left: 12px;
-  top: 64px;
-  max-width: calc(100% - 155px);
+  top: 62px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100% - 132px);
+  max-height: calc(100% - 117px);
+  padding: 8px;
+  margin: -8px;
+  overflow: auto;
+  scrollbar-width: thin;
+  pointer-events: none;
+}
+.review-notices > .float {
+  flex: none;
+  pointer-events: auto;
+  max-width: 100%;
+  box-shadow: 0 2px 6px #10192a17;
+}
+.review-notices .change-notice {
+  flex-wrap: wrap;
+  justify-content: space-between;
   font-size: 13px;
-  padding-left: 10px;
+  padding-left: 11px;
+  gap: 4px 8px;
+}
+.review-notices .restore-view {
+  flex-wrap: nowrap;
+}
+.notice-actions,
+.notice-revision {
+  display: flex;
+  align-items: center;
+}
+.notice-actions {
+  flex-wrap: wrap;
+}
+.notice-revision {
+  flex: 1 1 130px;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
 }
 .change-notice span {
+  min-width: 0;
+  max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .change-notice button {
   color: var(--accent-text);
+  flex: none;
+  min-height: 30px;
+  padding: 5px 7px;
+}
+.change-notice svg {
+  width: 16px;
+  height: 16px;
 }
 @media (max-width: 560px) {
   .activity-button span {
     display: none;
   }
-  .change-notice {
+  .review-notices {
     left: 6px;
-    max-width: calc(100% - 108px);
+    top: 58px;
+  }
+  .review-notices .change-notice {
     font-size: 12px;
+  }
+}
+@media (max-width: 470px) {
+  .review-notices {
+    max-width: calc(100% - 102px);
   }
 }

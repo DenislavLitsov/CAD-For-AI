@@ -170,13 +170,18 @@ async function checkInstallerPayload({ archive, folder, resources }) {
   );
 }
 
+function checkSize(bytes, windowsInstaller) {
+  assert.ok(Number.isSafeInteger(bytes) && bytes > 1024 * 1024, "Unexpectedly small desktop package");
+  if (windowsInstaller) assert.ok(bytes <= 150_000_000, "Windows installer exceeds 150 MB");
+}
+
 async function checkArtifacts(installer, write = false) {
   const plan = layout(process.platform, process.arch, installer);
   const reports = [];
   if (installer && process.platform === "win32") await checkInstallerPayload(plan);
   for (const archive of plan.artifacts) {
     const bytes = statSync(archive).size;
-    assert.ok(bytes > 1024 * 1024, "Unexpectedly small desktop package");
+    checkSize(bytes, installer && process.platform === "win32");
     const digest = await verify({ ...plan, archive });
     const line = digest + "  " + basename(archive) + "\n";
     if (write) writeFileSync(archive + ".sha256", line);
@@ -200,7 +205,7 @@ async function build(installer) {
   await checkArtifacts(installer, true);
 }
 
-module.exports = { layout, options, verify, checkArtifacts };
+module.exports = { layout, options, verify, checkSize, checkArtifacts };
 const installer = process.argv.includes("--installer");
 if (require.main === module)
   (process.argv.includes("--verify") ? checkArtifacts(installer) : build(installer)).catch((error) => {

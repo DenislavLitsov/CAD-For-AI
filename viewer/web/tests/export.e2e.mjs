@@ -94,7 +94,10 @@ function square(frame, width, height) {
     if (red > 245 && blue > 245 && frame.data[4 * i + 1] < 10) magenta++;
   }
   assert.ok(right - left > 12 && Math.abs(right - left - (bottom - top)) < 3, "missing or distorted model");
-  assert.ok(Math.abs(right + left + 1 - width) < 3 && Math.abs(bottom + top + 1 - height) < 3, "model off center");
+  assert.ok(
+    Math.abs(right + left + 1 - width) < 3 && Math.abs(bottom + top + 1 - height) < 3,
+    "model off center",
+  );
   assert.equal(magenta, 0, "private page content leaked");
   assert.equal(frame.data[3], 255, "background is transparent");
 }
@@ -102,12 +105,9 @@ function square(frame, width, height) {
 function sameView(saved, copied) {
   square(copied, saved.width, saved.height);
   for (let i = 0; i < saved.data.length; i += 4) {
-    // Chromium can dither successive renders of the CSS gradient differently.
-    // Require identical foreground and alpha, including the red model's outline.
-    const background = saved.data[i + 2] > 220 && copied.data[i + 2] > 220;
     for (let channel = 0; channel < 4; channel++) {
       const difference = Math.abs(saved.data[i + channel] - copied.data[i + channel]);
-      if (difference > (background && channel < 3 ? 2 : 0)) {
+      if (difference) {
         assert.fail(
           "Clipboard and download differ at pixel " + i / 4 + ", channel " + channel + " by " + difference,
         );
@@ -139,10 +139,14 @@ test(
     const copy = page.getByRole("button", { name: "Copy image" });
     const status = (hasText) => page.getByRole("status").filter({ hasText }).waitFor();
     const settle = () =>
-      page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))));
+      page.evaluate(
+        () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))),
+      );
     const camera = () => page.evaluate(() => window.stage.cameraState());
     const thumb = async () =>
-      PNG.sync.read(Buffer.from((await page.evaluate(() => window.stage.thumbnail())).split(",")[1], "base64"));
+      PNG.sync.read(
+        Buffer.from((await page.evaluate(() => window.stage.thumbnail())).split(",")[1], "base64"),
+      );
     await save.click();
     await status("Show a model");
     assert.equal(await page.evaluate(() => window.stage.thumbnail()), undefined);
@@ -185,6 +189,58 @@ test(
     await status("Image copied.");
     const copied = await page.evaluate(() => window.image);
     sameView(frame, PNG.sync.read(Buffer.from(copied)));
+    // Try both accelerated and read-back-oriented 2D surfaces as might
+    // occur under memory pressure. Leave any explicit application choice alone.
+    const differences = await page.evaluate(async () => {
+      const original = HTMLCanvasElement.prototype.getContext;
+      const probe = document.createElement("canvas");
+      probe.width = window.stage.canvas.width;
+      probe.height = window.stage.canvas.height;
+      const pixels = probe.getContext("2d", { willReadFrequently: true });
+      const trials = [];
+      let first;
+      try {
+        for (const readback of [false, true, false, true]) {
+          HTMLCanvasElement.prototype.getContext = function (kind, attrs) {
+            return original.call(
+              this,
+              kind,
+              kind === "2d" ? { willReadFrequently: readback, ...attrs } : attrs,
+            );
+          };
+          const png = await createImageBitmap(await window.stage.png());
+          pixels.drawImage(png, 0, 0);
+          png.close();
+          const next = pixels.getImageData(0, 0, probe.width, probe.height).data;
+          if (!first) first = next;
+          let max = 0,
+            changed = 0,
+            sample;
+          for (let offset = 0; offset < next.length; offset += 4) {
+            let diff = 0;
+            for (let c = 0; c < 4; c++) diff = Math.max(diff, Math.abs(first[offset + c] - next[offset + c]));
+            if (diff > 0) changed++;
+            if (diff > max) {
+              max = diff;
+              sample = [
+                offset / 4,
+                Array.from(first.slice(offset, offset + 4)),
+                Array.from(next.slice(offset, offset + 4)),
+              ];
+            }
+          }
+          trials.push({ readback, max, changed, sample });
+        }
+      } finally {
+        HTMLCanvasElement.prototype.getContext = original;
+      }
+      return trials;
+    });
+    t.diagnostic("Repeated export differences " + JSON.stringify(differences));
+    assert.ok(
+      differences.every((d) => d.max === 0),
+      "unchanged snapshots must have identical pixels",
+    );
     await page.evaluate(() => {
       navigator.clipboard.write = async () => {
         throw new DOMException("refused", "NotAllowedError");

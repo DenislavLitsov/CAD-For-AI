@@ -48,7 +48,11 @@ class _GLB:
         return len(items) - 1
 
     def accessor(self, data: np.ndarray, *, index: bool = False, position: bool = False) -> int:
-        a = np.ascontiguousarray(data, dtype="<u4" if index else "<f4")
+        # glTF reserves the maximum unsigned value for primitive restart.
+        # A mesh can have many triangles but still reference few vertices.
+        compact = index and int(data.max(initial=0)) < 65535
+        dtype = ("<u2" if compact else "<u4") if index else "<f4"
+        a = np.ascontiguousarray(data, dtype=dtype)
         if not index and not np.isfinite(a).all():
             raise CadError("E_MODEL_INVALID", "non-finite display coordinate", "check the input scale and geometry")
         view = self.add(
@@ -56,9 +60,13 @@ class _GLB:
             {"buffer": 0, "byteOffset": len(self.binary), "byteLength": a.nbytes, "target": 34963 if index else 34962},
         )
         self.binary.extend(memoryview(a).cast("B"))
+        # Three 16-bit indices leave a two-byte gap for odd triangle counts.
+        # Align the next attribute and the BIN chunk without extending this view.
+        if compact:
+            self.binary.extend(b"\0" * (-a.nbytes % 4))
         accessor = {
             "bufferView": view,
-            "componentType": 5125 if index else 5126,
+            "componentType": (5123 if compact else 5125) if index else 5126,
             "count": len(a),
             "type": "SCALAR" if index else f"VEC{a.shape[1]}",
         }

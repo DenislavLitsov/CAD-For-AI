@@ -28,7 +28,7 @@ export function useReferences(stage: RefObject<Stage | null>, current?: string) 
     stage.current?.removeReference(id);
     setLayers((prev) => prev.filter((l) => l.id !== id));
   }
-  async function add(model: Saved) {
+  async function add(model: Saved, onFailure?: (message: string) => void) {
     const latest = model.versions.at(-1),
       view = stage.current;
     if (!view || !latest) return;
@@ -43,10 +43,13 @@ export function useReferences(stage: RefObject<Stage | null>, current?: string) 
       if (request.signal.aborted) return;
       if (index.hash !== latest.hash) throw Error("The reference changed. Reopen this revision.");
       await view.reference(id, index, glb, request.signal);
-      if (!request.signal.aborted) setLayers((prev) => prev.map((l) => (l.id === id ? { ...l, busy: false } : l)));
+      if (request.signal.aborted) return;
+      setLayers((prev) => prev.map((l) => (l.id === id ? { ...l, busy: false } : l)));
     } catch (e) {
       if (request.signal.aborted) return;
-      setError(e instanceof Error ? e.message : "Unable to show this reference.");
+      const message = e instanceof Error ? e.message : "Unable to show this reference.";
+      setError(message);
+      onFailure?.(message);
       remove(id);
     } finally {
       if (requests.current.get(id) === request) requests.current.delete(id);

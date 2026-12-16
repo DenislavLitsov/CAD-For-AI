@@ -167,6 +167,23 @@ loading label while the replacement arrives. Picking is paused during the swap. 
 again to share its location on the new version. An old signed selection refers to the version
 it was made on.
 
+If another model arrives, **Show** opens it as the main model. **Add to view** keeps your
+current model, selection and any unsaved note. It adds a translucent reference pinned to
+the revision named in the notice. The camera fits both models. Check **Project panel →
+Reference models** to hide or remove a reference. A later save leaves the reference on
+the original revision. The notice stays while it has keyboard focus or the pointer is
+over it. Otherwise it disappears after ten seconds. **New** or **Updated** remains beside
+the latest unseen save in the project panel for this tab, including after dismissal.
+Switching to that revision or displaying it as a reference clears the marker.
+
+If you pan away from all visible parts, choose **Fit** beside **Model out of view** or
+press **F**. A live revision can also move completely outside a manually adjusted view.
+The viewer leaves that camera in place until you choose a new view. An orientation
+chosen on the cube continues to fit the model. The hint uses each visible part's
+bounding box. A section cut, hidden parts or a large opening between faces within
+one bounding box can still leave an empty display. Check **Show all parts** and the
+section settings if fitting alone leaves the display empty.
+
 While a model opens, the viewer shows the current step and elapsed seconds. The transfer
 meter shows received bytes and a total when the engine supplies a length. It cannot
 predict how long geometry preparation will take.
@@ -724,6 +741,13 @@ their source, duration and completion status. Choose an operation name to see a 
 This panel also distinguishes following and pinned clients, shows script and plugin settings,
 and identifies project settings that deserve review. A sync-folder warning is a path-based hint.
 Keep one writer active when working in a shared sync folder.
+
+While a local MCP or JSONL call runs, the footer identifies the reported client and
+the current operation. On small screens use the activity icon to open the full list.
+The pulse respects reduced-motion settings. If the client disappears without a final
+event, the activity log can report the interruption. Check saved revisions and results
+before asking the agent to repeat work. A reported client name is a display label,
+so use the signed selection and the actual project path to verify the target of an edit.
 
 ### Track background jobs
 

@@ -1,9 +1,5 @@
 .live-diff {
-  position: absolute;
-  left: 12px;
-  top: 62px;
   width: max-content;
-  max-width: calc(100% - 152px);
   padding: 7px 8px 7px 12px;
   font-size: 12px;
   gap: 3px;
@@ -247,9 +243,6 @@ dialog.split-dialog {
     max-width: 31%;
   }
   .live-diff {
-    max-width: calc(100% - 112px);
-    left: 6px;
-    top: 58px;
     padding: 4px 6px;
   }
   .live-diff button {

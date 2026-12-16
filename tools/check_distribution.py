@@ -15,6 +15,8 @@ from build_site import CATALOG, ROOT, check_text, navigation, op_paths, page_pat
 
 TOPICS = "reference/topics.json"
 MAX_PAGE = 8 * 1024**2
+MAX_INITIAL_JS = 1_500_000
+MAX_VIEWER_FONTS = 400_000
 VIEWER_SCHEMAS = ("viewer-api-1.json", "viewer-index-1.json", "viewer-overlay-1.json")
 
 
@@ -130,6 +132,11 @@ def verify(path: Path) -> dict:
     assets = set(re.findall(r'(?:src|href)="/(assets/[\w.-]+)"', html))
     if not any(a.endswith(".js") for a in assets) or not any(a.endswith(".css") for a in assets):
         raise ValueError("Build the viewer before creating a distribution")
+    # Include every entry script and module preload. A picking worker discovered
+    # below is still required, but its code is only requested for pickable data.
+    initial_js = sum(len(entries.get(static + a, b"")) for a in assets if a.endswith(".js"))
+    if initial_js > MAX_INITIAL_JS:
+        raise ValueError(f"Initial viewer JavaScript exceeds {MAX_INITIAL_JS} bytes ({initial_js})")
     # Vite references separate module workers from the main JavaScript, not index.html.
     for asset in tuple(assets):
         if asset.endswith(".css"):
@@ -143,9 +150,17 @@ def verify(path: Path) -> dict:
     ):
         raise ValueError("Viewer asset list does not match its entry point")
     fonts = [entries[static + key] for key in assets if key.endswith(".woff2")]
-    if any(not body.startswith(b"wOF2") for body in fonts) or sum(map(len, fonts)) > 400_000:
+    font_bytes = sum(map(len, fonts))
+    if any(not body.startswith(b"wOF2") for body in fonts) or font_bytes > MAX_VIEWER_FONTS:
         raise ValueError("Invalid or oversized viewer fonts")
-    return {"archive": path.name, "pages": len(public), "assets": len(assets) + 1, "ok": True}
+    return {
+        "archive": path.name,
+        "pages": len(public),
+        "assets": len(assets) + 1,
+        "initial_js_bytes": initial_js,
+        "font_bytes": font_bytes,
+        "ok": True,
+    }
 
 
 def main():

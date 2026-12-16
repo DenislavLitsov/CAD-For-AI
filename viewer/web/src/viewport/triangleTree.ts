@@ -1,7 +1,7 @@
 // Morton-sorted triangles with a packed, complete bounding volume hierarchy.
 // The renderer keeps the original buffers and face numbering. Only the lookup
 // permutation and bounding boxes come back from the worker.
-export type Triangles = { positions: Float32Array; indices: Uint32Array };
+export type Triangles = { positions: Float32Array; indices: Uint16Array | Uint32Array };
 export type TriangleTree = { order: Uint32Array; bounds: Float32Array; leaf: number };
 export const LEAF_SIZE = 16;
 

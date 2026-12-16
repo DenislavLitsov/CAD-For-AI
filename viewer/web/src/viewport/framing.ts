@@ -1,6 +1,36 @@
 import * as T from "three";
+import type { Piece } from "./features.ts";
 
 type Shape = T.Mesh | T.LineSegments | T.Points;
+
+// A pan can leave the entire model out of view. Check individual posed bounds
+// so empty space between two distant parts cannot hide the recovery control.
+// The stage calls this once it stops drawing, without a timer or GPU readback.
+export class ViewCoverage {
+  private readonly matrix = new T.Matrix4();
+  private readonly frustum = new T.Frustum();
+  private readonly box = new T.Box3();
+
+  outside(camera: T.Camera, pieces: Pick<Piece, "object" | "mesh" | "lines" | "dots">[]) {
+    this.frustum.setFromProjectionMatrix(
+      this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    );
+    let present = false;
+    for (const piece of pieces) {
+      if (!piece.object.visible) continue;
+      for (const shape of [piece.mesh, piece.lines, piece.dots]) {
+        if (!shape?.visible) continue;
+        const geometry = shape.geometry;
+        if (!geometry.boundingBox) geometry.computeBoundingBox();
+        if (!geometry.boundingBox || geometry.boundingBox.isEmpty()) continue;
+        this.box.copy(geometry.boundingBox).applyMatrix4(shape.matrixWorld);
+        if (this.frustum.intersectsBox(this.box)) return false;
+        present = true;
+      }
+    }
+    return present;
+  }
+}
 
 // Iterate both projected axes together, in object-local coordinates. Identical
 // instances need only another 4x4 transform, never a projected copy of all

@@ -94,12 +94,51 @@ selects a known face, measures a distance through a separate MCP client, display
 endpoints over the local API and answers a note. The browser suite also drops the first
 read and then loses a response after a real save to check that no duplicate edit is sent.
 
+The [selected face exercise](../docs/domains/viewer-bridge.md#edit-a-selected-face-and-verify-the-revision)
+uses a real browser click and separate stdio MCP sessions in two temporary projects.
+Both have an identically named solid. The client matches the signed selection to the note,
+checks a single rectangular section, adds 0.2 mm and measures the saved result.
+The test checks the unchanged opposite face, the original revision, the untouched other
+project, the reply on screen and the stale-pick path. It then reads the guide over MCP
+and compares its requests with the calls just made. A scripted client makes these decisions.
+No external model account is required.
+
 The [Vite license output](https://vite.dev/config/build-options#build-license) collects the
 notices for bundled JavaScript dependencies during the build. The generated viewer links
 `assets/licenses.txt` and displays the file under **Third-party notices** in the keyboard guide.
 It also ships [Inter](https://fontsource.org/fonts/inter/use) and
 [Geist Mono](https://fontsource.org/fonts/geist-mono/use) as local variable fonts. The
 package checks walk font URLs in the built CSS and verify the referenced WOFF2 assets.
+
+### Check geometry, picking and package size
+
+The browser suite also runs `tests/scenes.e2e.mjs`. For a focused check, run
+`node --test tests/scenes.e2e.mjs` in `viewer/web`. It uses the Python interpreter
+beside `CADFORAI_COMMAND`, defaulting to the development environment. The full test
+requires the B-rep dependencies and `jsonschema`. All models are generated locally.
+The [Khronos validator](https://github.com/KhronosGroup/glTF-Validator/blob/main/node/README.md)
+reads the resulting bytes in the test process. It is a development dependency.
+
+The cases include a translated part, hinged assembly, bracket at two resolutions, dense
+and reduced meshes, a point cloud, colored and single-triangle surfaces, a sketch and
+a flat pattern. They cover both triangle index widths. Per the
+[glTF index rules](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#meshes-overview),
+the maximum unsigned value is reserved. The exporter switches from 16 to 32 bits at
+vertex index 65,535. The viewer sends a private copy to its picking worker and retains
+the original display buffers for shared instances and revision changes.
+
+Each display must have a valid [index](schemas/viewer-index-1.json), no glTF errors
+or warnings, and complete face ranges on every triangle instance. Truncated files and
+overlapping pick ranges must fail. The test reports file sizes and checks a maximum
+of 100 bytes per triangle on the representative scenes with at least 1,000 triangles.
+Tiny scenes carry fixed JSON and coordinate metadata. A one-triangle file can exceed
+1,000 bytes. Lines and point clouds have no triangle ratio.
+
+Run `python tools/check_distribution.py WHEEL SOURCE_ARCHIVE` from the repository root.
+The report includes the entry scripts and preloaded modules in bytes before compression,
+with a 1,500,000-byte limit. It also checks the worker file, the local font inventory
+and a 400,000-byte total for fonts. The desktop packaging check measures the 150 MB
+Windows installer separately from its optional offline CAD and Python packages.
 
 ### Accessibility, cross-browser and visual checks
 

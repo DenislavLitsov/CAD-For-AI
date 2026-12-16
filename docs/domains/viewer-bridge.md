@@ -71,6 +71,80 @@ A pick records the assembly frame at the instant of selection. A subsequent slid
 unchanged. Pass its `pose` to an operation accepting that parameter, such as `asm.interference`. A
 `W_REF_UNSTABLE` warning means you should recheck the referenced feature before editing.
 
+## Edit a selected face and verify the revision
+
+Use this reproducible exercise to test the complete trip from a human click to a measured
+reply. It uses a fresh writable project, an MCP client and the B-rep dependencies. The
+example changes a rectangular pad whose selected top is the only face on its plane.
+Choose an appropriate feature edit for other shapes. A plane can intersect several
+features or bodies, so extruding that entire section can change more than the chosen face.
+
+1. Open a new local project. Have the agent check `cad_show` with
+   `{"ref":"ws","path":"root"}` against the folder in the viewer. Use the same folder
+   for all the calls below. Two projects may both contain `pad@v1`.
+2. Ask the agent to create the test solid by passing this object to `cad_call`. Expect one
+   box centred on the origin, 22 × 18 × 8 mm and 3,168 mm³. Its reference is `pad@v1`.
+
+```json
+{"op":"part.primitive","params":{"shape":"box","size_mm":[22,18,8],"feature":"foundation","save_as":"pad"}}
+```
+
+3. In the viewer, click **Top** on the cube, then the middle of the pad. Choose **Add a
+   note** and save “Raise this face outward by 0.2 mm and check the new volume.” Ask the
+   agent to carry out that edit. You do not have to supply a face name.
+4. The agent calls `viewer.selection` and `viewer.notes` as shown above. Check the pick
+   is active, verified, recent, in the intended open workspace and on the latest revision.
+   Match the note and the selected face to the same pinned reference. Read the actual
+   strings from the returned rows. In this example the reference is
+   `pad@v1::foundation.top`. Keep the note's `id` and the response's `rev`. Stop if the
+   workspace or pick is stale, someone changed the note, or the feature is ambiguous.
+5. Verify the geometry and cut the section on the selected plane. Send each of the
+   following requests separately to `cad_call`.
+
+```json
+{"op":"model.faces","params":{"model":"pad@v1","select":"foundation.top"}}
+```
+
+```json
+{"op":"measure.summary","params":{"model":"pad@v1"}}
+```
+
+```json
+{"op":"sketch.from_section","params":{"model":"pad@v1","plane":"plane(foundation.top)","feature":"section","save_as":"profile"}}
+```
+
+For this pad, expect one planar face with direction `[0,0,1]`, area 396 mm², and a
+single section region of the same area with no holes. Check that the selected pad
+still matches `viewer.selection` and the note still matches `viewer.notes`.
+Use the returned `models.out` for `profile`. The value below assumes a fresh project.
+
+```json
+{"op":"part.extrude","params":{"model":"pad@v1","profile":"profile@v1","distance_mm":0.2,"op":"union","feature":"raise","save_as":"pad"}}
+```
+
+The outer `op` selects the operation. The inner `op` joins the new material to the pad.
+Inspect `models.out`. Check the actual new revision and keep the original version for comparison.
+
+```json
+{"op":"measure.summary","params":{"model":"pad@v2"}}
+```
+
+6. Verify one valid, closed body. The bottom remains at −4 mm. The top moves from 4 to
+   4.2 mm. The height is 8.2 mm and the volume is 3,247.2 mm³, an increase of
+   396 × 0.2 = 79.2 mm³. Read `data.bbox_max_mm.2` with `cad_show` on the measurement ID
+   if more digits are needed. Answer the original note with the new reference and those
+   results using `base_rev` and `done=false`. The human can inspect the change before
+   marking it done.
+7. With **Follow latest** on, the viewer updates to v2 and shows the reply at the
+   original v1 note. An old pick can still be signed. Check `latest` before using it again.
+   A new edit needs the intended current target. The original signed pick alone cannot
+   authorize repeating the operation.
+
+The [click test](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/viewer/web/tests/liveReview.mjs) and its
+[local MCP client](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/viewer/web/tests/selected_face.py) exercise this with two
+identically named parts in different disposable projects. They also check that the
+second project stays at v1 and the original selection becomes stale.
+
 ## Answer a note
 
 Read open notes first. The `open_count` metric is the number of open pins in the workspace. Each note row

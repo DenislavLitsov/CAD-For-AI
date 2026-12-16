@@ -10,7 +10,7 @@ import { displayPoint, pinLayout, spreadParts } from "../src/viewport/layout.ts"
 import { DetailHighlights } from "../src/viewport/highlights.ts";
 import { References } from "../src/viewport/references.ts";
 import { gridSpacing } from "../src/viewport/ground.ts";
-import { centerSilhouette } from "../src/viewport/framing.ts";
+import { centerSilhouette, ViewCoverage } from "../src/viewport/framing.ts";
 import { PlacementBounds, transformedBounds } from "../src/viewport/bounds.ts";
 import type { Face } from "../src/api/client.ts";
 
@@ -24,6 +24,45 @@ function index(geometry: T.BufferGeometry) {
 function pieceAt(name: string, object: T.Object3D): Piece {
   return { name, object, homeInverse: new T.Matrix4(), vertices: [], edges: [], faces: [], offset: new V() };
 }
+
+test("recovery appears only when all visible placed parts leave either camera", () => {
+  const coverage = new ViewCoverage();
+  for (const camera of [
+    new T.PerspectiveCamera(45, 1, 0.1, 100),
+    new T.OrthographicCamera(-4, 4, 4, -4, 0.1, 100),
+  ]) {
+    camera.position.z = 10;
+    camera.updateMatrixWorld();
+    const geometry = new T.BoxGeometry(1, 1, 1);
+    const pieces = [-20, 20].map((x) => {
+      const mesh = new T.Mesh(geometry);
+      const object = new T.Group();
+      object.add(mesh);
+      object.position.x = x;
+      object.updateMatrixWorld();
+      return { ...pieceAt("box", object), mesh };
+    });
+    assert.equal(coverage.outside(camera, []), false);
+    assert.equal(coverage.outside(camera, pieces), true, "the large empty gap is not geometry");
+    const first = pieces[0].object;
+    first.position.x = 4.2;
+    first.updateMatrixWorld();
+    assert.equal(coverage.outside(camera, pieces), false, "a partially visible edge is enough");
+    first.visible = false;
+    assert.equal(coverage.outside(camera, pieces), true);
+    pieces[1].object.visible = false;
+    assert.equal(coverage.outside(camera, pieces), false, "fit cannot recover a hidden model");
+    first.visible = true;
+    first.position.set(0, 0, 20);
+    first.updateMatrixWorld();
+    assert.equal(coverage.outside(camera, pieces), true, "behind the camera");
+    const dots = new T.Points(new T.BufferGeometry().setFromPoints([new V()]));
+    assert.equal(coverage.outside(camera, [{ object: dots, dots }]), false);
+    dots.position.y = -10;
+    dots.updateMatrixWorld();
+    assert.equal(coverage.outside(camera, [{ object: dots, dots }]), true);
+  }
+});
 
 test("posed limits use actual vertices of a rotated shape, including under BVH acceleration", () => {
   const mesh = new T.Mesh(new T.TorusGeometry(24, 5, 45, 95));

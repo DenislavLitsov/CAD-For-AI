@@ -209,6 +209,7 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
   const shortcut = (name: string, key: string) => (prefs.shortcuts ? name + " (" + key + ")" : name);
   const [selection, setSelection] = useState<Selection>();
   const [hover, setHover] = useState("");
+  const [outside, setOutside] = useState(false);
   const [flags, setFlags] = useState(defaults);
   const [shading, setShading] = useState(false);
   const [viewCapture, setViewCapture] = useState<Capture>();
@@ -456,6 +457,7 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
       stage.current = view;
       view.onBounds = (bounds, approximate) => setDimensions({ bounds, approximate });
       view.onHover = (name) => setHover(name ?? "");
+      view.onOutside = setOutside;
     } catch {
       setGraphicsUnavailable(true);
       void startup.catch((e) => setError(human(e))).finally(() => setBusy(""));
@@ -1707,44 +1709,71 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
   }
   const update = activity.update;
   useEffect(() => {
-    // A revision already shown in this tab should not be advertised again
-    // when the user subsequently previews another file.
-    if (update && !update.race && current?.name === update.model && v === update.v) activity.dismiss();
-  }, [update, current?.name, v]);
+    // A failed load, a pinned older version and an unrelated save must not
+    // clear the latest revision's marker. Check the installed display first.
+    if (!current || !v || !visible || index.hash !== activeVersion?.hash) return;
+    if (activity.unseen.get(current.name) === v) activity.reviewed(current.name, v);
+  }, [activity.unseen, current?.name, v, visible, index?.hash, activeVersion?.hash]);
+  useEffect(() => {
+    for (const [model, version] of activity.unseen) {
+      if (reference.layers.some((layer) => !layer.busy && !layer.hidden && layer.id === model + "@v" + version))
+        activity.reviewed(model, version);
+    }
+  }, [reference.layers, activity.unseen]);
   const latestElsewhere =
+    update && (current?.name !== update.model || v !== update.v || update.race)
+      ? snapshot?.models.find(
+          (m) => m.name === update.model && m.versions.at(-1)?.v === update.v && !isConstructionStep(m),
+        )
+      : undefined;
+  const canAddUpdate =
     update &&
-    snapshot?.models.some((m) => m.name === update.model && m.versions.at(-1)?.v === update.v && !isConstructionStep(m)) &&
-    (current?.name !== update.model || v !== update.v || update.race);
+    visible &&
+    current &&
+    current.name !== update.model &&
+    !update.race &&
+    !reference.layers.some((layer) => layer.id === update.model + "@v" + update.v);
   const client = snapshot?.ai.sessions.find((s) => s.here)?.name;
   const read = activity.read(snapshot, modelRef, selection);
   const steps = snapshot?.models.filter(isConstructionStep) ?? [];
   const models = snapshot?.models.filter((m) => !isConstructionStep(m)) ?? [];
-  const modelRow = (m: Saved) => (
-    <div className="model-row" key={m.name}>
-      <button
-        className={"row" + (current?.name === m.name ? " chosen" : "")}
-        onClick={() => choose({ model: m.name })}
-        title={m.name}
-      >
-        {m.kind === "asm" ? <Boxes /> : <Box />}
-        <span>
-          <b>{label(m.name)}</b>
-          <small>
-            {m.kind} · {m.versions.length} {m.versions.length === 1 ? "version" : "versions"}
-          </small>
-        </span>
-      </button>
-      {snapshot?.folder.writable && (
-        <RemoveButton
-          label={"Delete model " + m.name}
-          click={() => {
-            const latest = m.versions.at(-1)!;
-            changeModel({ action: "trash", name: m.name, v: latest.v, expected: latest.hash });
-          }}
-        />
-      )}
-    </div>
-  );
+  const modelRow = (m: Saved) => {
+    const pending = activity.unseen.get(m.name);
+    const status =
+      pending && pending === m.versions.at(-1)?.v ? (pending === 1 ? "New" : "Updated") : undefined;
+    return (
+      <div className="model-row" key={m.name}>
+        <button
+          className={"row" + (current?.name === m.name ? " chosen" : "")}
+          onClick={() => choose({ model: m.name })}
+          title={m.name}
+          aria-description={status && status + " · v" + pending}
+        >
+          {m.kind === "asm" ? <Boxes /> : <Box />}
+          <span>
+            <b>{label(m.name)}</b>
+            <small>
+              {m.kind} · {m.versions.length} {m.versions.length === 1 ? "version" : "versions"}
+              {status && (
+                <strong className="unseen-revision" aria-hidden="true">
+                  {status}
+                </strong>
+              )}
+            </small>
+          </span>
+        </button>
+        {snapshot?.folder.writable && (
+          <RemoveButton
+            label={"Delete model " + m.name}
+            click={() => {
+              const latest = m.versions.at(-1)!;
+              changeModel({ action: "trash", name: m.name, v: latest.v, expected: latest.hash });
+            }}
+          />
+        )}
+      </div>
+    );
+  };
   if (graphicsUnavailable) {
     return (
       <section role="alert" className="graphics-unavailable">
@@ -2168,14 +2197,6 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
               />
             </div>
           </div>
-          {recentChanges && visible && stage.current && recentChanges.after.hash === index.hash && (
-            <LiveChanges
-              revisions={recentChanges}
-              stage={stage.current}
-              split={setComparePair}
-              dismiss={() => setRecentChanges(undefined)}
-            />
-          )}
           {visible && (
             <>
               <div className="toolbar float" role="toolbar" aria-label="Model tools">
@@ -2379,20 +2400,47 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
               </div>
             )
           )}
-          {latestElsewhere && update && !error && !busy && (
-            <div role="status" className="change-notice float">
-              <span>
-                {update.race ? "Concurrent edit" : update.v === 1 ? "New" : "Updated"} · {update.model} v{update.v}
-              </span>
-              <button
-                onClick={() => {
-                  choose({ model: update.model });
-                  activity.dismiss();
-                }}
-              >
-                Show
-              </button>
-              <Button icon={<X />} name="Dismiss update" click={activity.dismiss} />
+          {!busy && (latestElsewhere || ((recentChanges || outside) && visible)) && (
+            <div className="review-notices">
+              {recentChanges && visible && stage.current && recentChanges.after.hash === index.hash && (
+                <LiveChanges
+                  revisions={recentChanges}
+                  stage={stage.current}
+                  split={setComparePair}
+                  dismiss={() => setRecentChanges(undefined)}
+                />
+              )}
+              {outside && visible && !error && (
+                <div className="change-notice restore-view float" role="status">
+                  <span>Model out of view</span>
+                  <button
+                    onClick={() => {
+                      stage.current?.view("fit");
+                      canvas.current?.focus({ preventScroll: true });
+                    }}
+                    aria-label="Bring model into view"
+                  >
+                    <Maximize /> Fit
+                  </button>
+                </div>
+              )}
+              {latestElsewhere && update && !error && (
+                <div role="status" className="change-notice float" ref={activity.notice}>
+                  <div className="notice-revision" title={update.model + "@v" + update.v}>
+                    <span>{update.race ? "Concurrent edit" : update.v === 1 ? "New" : "Updated"} · {update.model}</span>
+                    {" "}v{update.v}
+                  </div>
+                  <div className="notice-actions">
+                    <button onClick={() => choose({ model: update.model })}>Show</button>
+                    {canAddUpdate && (
+                      <button onClick={() => void reference.add(latestElsewhere, setError)}>
+                        Add to view
+                      </button>
+                    )}
+                    <Button icon={<X />} name="Dismiss update" click={activity.dismiss} />
+                  </div>
+                </div>
+              )}
             </div>
           )}
           <FocusCallout

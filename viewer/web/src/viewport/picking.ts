@@ -135,7 +135,10 @@ export class Picking {
       };
       function send(geo: BufferGeometry) {
         const positions = new Float32Array(geo.attributes.position.array);
-        const indices = new Uint32Array(geo.index!.array);
+        const source = geo.index!.array;
+        // Transfer a private copy. Detaching the GLB's own view would break
+        // the display, pick results and all revisions sharing that buffer.
+        const indices = source instanceof Uint16Array ? source.slice() : new Uint32Array(source);
         worker.postMessage({ positions, indices }, [positions.buffer, indices.buffer]);
       }
       worker.onmessage = ({ data }: MessageEvent<TriangleTree>) => {

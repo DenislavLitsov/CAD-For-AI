@@ -41,6 +41,37 @@ test("size, count and recency bound memory even when a key is replaced", () => {
   assert.equal(cache.get("D", "q"), "d");
 });
 
+test("the picking worker receives a private copy at the original index width", () => {
+  for (const ArrayType of [Uint16Array, Uint32Array]) {
+    const source = new ArrayType(3 * 8192);
+    source.set([0, 2, 1]);
+    const points = new Float32Array([0, 0, 0, 0, 1, 0, 1, 0, 0]);
+    const model = new Mesh(
+      new BufferGeometry()
+        .setIndex(new BufferAttribute(source, 1))
+        .setAttribute("position", new BufferAttribute(points, 3)),
+    );
+    let copy: { indices: Uint16Array | Uint32Array; positions: Float32Array } | undefined;
+    const picking = new Picking(
+      () =>
+        ({
+          terminate() {},
+          postMessage(data: unknown, transfer: ArrayBuffer[]) {
+            copy = structuredClone(data, { transfer }) as typeof copy;
+          },
+        }) as unknown as Worker,
+    );
+    picking.reset([model]);
+    assert.ok(copy);
+    assert.equal(copy.indices.constructor, ArrayType);
+    assert.equal(source.length, 3 * 8192);
+    assert.deepEqual(copy.indices, source);
+    assert.equal(points.length, 9);
+    assert.deepEqual(copy.positions, points);
+    picking.reset();
+  }
+});
+
 test("only completed trees for the same immutable buffers can be reused", () => {
   const workers: { terminate: () => void; postMessage: () => void; onmessage?: Function }[] = [];
   const picking = new Picking(() => {

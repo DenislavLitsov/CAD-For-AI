@@ -18,7 +18,7 @@ from cad_for_ai.kernel.sketch import SketchModel
 from cad_for_ai.kernel.surface import SurfaceModel
 from cad_for_ai.kernel.toolpath import COLUMNS, ToolpathModel
 from cad_for_ai.testing import call, fixture_model
-from cad_for_ai.viewer.display import export_model
+from cad_for_ai.viewer.display import _GLB, export_model
 
 
 class Scene:
@@ -43,10 +43,10 @@ class Scene:
     def array(self, number):
         acc = self.doc["accessors"][number]
         view = self.doc["bufferViews"][acc["bufferView"]]
-        dtype = {5125: "<u4", 5126: "<f4"}[acc["componentType"]]
+        dtype = np.dtype({5123: "<u2", 5125: "<u4", 5126: "<f4"}[acc["componentType"]])
         n = {"SCALAR": 1, "VEC3": 3, "VEC4": 4}[acc["type"]]
         size = n * acc["count"]
-        assert size * 4 == view["byteLength"]
+        assert size * dtype.itemsize == view["byteLength"]
         values = np.frombuffer(self.payload, dtype=dtype, count=size, offset=view["byteOffset"]).reshape(-1, n)
         if "min" in acc:
             assert values.min(axis=0).tolist() == acc["min"] and values.max(axis=0).tolist() == acc["max"]
@@ -62,10 +62,31 @@ class Scene:
         return [dict(zip(table["cols"], r, strict=True)) for r in table["rows"]]
 
 
+@pytest.mark.parametrize(
+    "largest,component,width", [(254, 5123, 2), (65534, 5123, 2), (65535, 5125, 4), (65536, 5125, 4)]
+)
+def test_index_width_preserves_restart_boundary_and_next_attribute(largest, component, width):
+    out = _GLB(np.zeros(3))
+    values = np.array([3, largest, 7], dtype=np.uint32)
+    i = out.accessor(values, index=True)
+    end = 3 * width
+    assert out.doc["accessors"][i]["componentType"] == component
+    assert out.doc["bufferViews"][0]["byteLength"] == end
+    assert len(out.binary) == (end + 3) // 4 * 4
+    assert out.binary[end:] == bytes(len(out.binary) - end)
+    assert np.array_equal(np.frombuffer(out.binary, dtype=f"<u{width}", count=3), values)
+    normal = np.array([[0, 0, 1]], dtype=float)
+    out.accessor(normal)
+    offset = out.doc["bufferViews"][1]["byteOffset"]
+    assert offset % 4 == 0 and offset >= end
+    assert np.array_equal(np.frombuffer(out.binary, dtype="<f4", count=3, offset=offset), normal[0])
+
+
 def test_face_ranges_and_normals():
     model, _ = fixture_model("cube")
     scene = Scene(model)
     prim = scene.primitive()
+    assert scene.doc["accessors"][prim["indices"]]["componentType"] == 5123
     idx = scene.array(prim["indices"]).reshape(-1, 3)
     coords = scene.array(prim["attributes"]["POSITION"])
     normals = scene.array(prim["attributes"]["NORMAL"])

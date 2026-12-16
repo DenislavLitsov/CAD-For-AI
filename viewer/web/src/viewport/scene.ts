@@ -3,7 +3,7 @@ import * as T from "three";
 import CameraControls from "camera-controls";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { ViewCube } from "../../../prototype/js/viewcube.js";
-import { centerSilhouette } from "./framing.ts";
+import { centerSilhouette, ViewCoverage } from "./framing.ts";
 import { PlacementBounds } from "./bounds.ts";
 import {
   records,
@@ -90,6 +90,9 @@ export class Stage {
   bounds = new T.Box3();
   private homeBounds = new T.Box3();
   private placements = new PlacementBounds();
+  private coverage = new ViewCoverage();
+  private outside = false;
+  onOutside: (outside: boolean) => void = () => {};
   private moved = false;
   onBounds: (bounds: number[], approximate: boolean) => void = () => {};
   flags = { ...defaults };
@@ -393,7 +396,14 @@ export class Stage {
       this.dirty = false;
     }
     if (moving || this.pendingHover || this.restoreAt || this.ground.pending) this.queueFrame();
-    if (!this.frame) this.last = 0;
+    if (!this.frame) {
+      this.last = 0;
+      const outside = this.focus.visible && this.coverage.outside(this.camera, this.pieces);
+      if (outside !== this.outside) {
+        this.outside = outside;
+        this.onOutside(outside);
+      }
+    }
   };
   resize() {
     const w = Math.max(1, this.wrap.clientWidth),
@@ -551,18 +561,10 @@ export class Stage {
     this.onBounds(this.posedBounds(), false);
     this.recolor();
     this.style(this.flags);
+    // Keep a deliberate pan or zoom on revision changes. When the geometry
+    // moves entirely outside that view, offer a fit without moving the camera.
     if (!keepView) this.view("iso", false);
     else if (this.snapped) this.view(this.snapped, false);
-    else {
-      // Keep a deliberate zoom unless the replacement geometry is completely off screen.
-      this.camera.updateMatrixWorld();
-      const projection = new T.Matrix4().multiplyMatrices(
-        this.camera.projectionMatrix,
-        this.camera.matrixWorldInverse,
-      );
-      if (!new T.Frustum().setFromProjectionMatrix(projection).intersectsBox(this.bounds))
-        this.view("fit", false);
-    }
   }
   posedBounds() {
     return [...this.bounds.min.toArray(), ...this.bounds.max.toArray()];
@@ -1129,7 +1131,10 @@ export class Stage {
     const output = document.createElement("canvas");
     output.width = width;
     output.height = height;
-    const ctx = output.getContext("2d", { alpha: false });
+    // Both PNG paths read the composed image back immediately. Prefer the
+    // same readback surface for every capture so the gradient does not switch
+    // dithering paths when the browser is busy. The live WebGL canvas is unchanged.
+    const ctx = output.getContext("2d", { alpha: false, willReadFrequently: true });
     if (!ctx) return;
 
     // Match .stage's 170-degree gradient underneath the transparent drawing buffer.

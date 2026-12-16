@@ -20,6 +20,7 @@ import { testBackgroundJobs } from "./background.mjs";
 import { testPerformance } from "./performance.mjs";
 import { testInstances } from "./instances.mjs";
 import { testAccessibility } from "./accessibility.mjs";
+import { testLiveReview } from "./liveReview.mjs";
 
 testKeyboardHelp(openViewer);
 testPrintPlate(openViewer);
@@ -30,6 +31,7 @@ testBackgroundJobs(openViewer);
 testPerformance(openViewer);
 testInstances(openViewer);
 testAccessibility(openViewer);
+testLiveReview(openViewer);
 
 test("ambient occlusion shades stationary recesses and preserves the geometry and selection", {timeout:140000}, async t=>{
   const {page,button,canvas,errors,external,sample}=await openViewer(t,false,()=>{

@@ -2,9 +2,20 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { command, launchURL, environment } = require("../out/main/engine");
 const { allowed, starting, failed } = require("../out/main/security");
+const { checkSize } = require("../scripts/package.cjs");
 
 const origin = "http://127.0.0.1:53212";
 const link = origin + "/?t=" + "a".repeat(43);
+
+test("the Windows installer budget applies to the installer, independently of the offline runtime", () => {
+  checkSize(150_000_000, true);
+  checkSize(150_000_001, false);
+  assert.throws(() => checkSize(150_000_001, true), /150 MB/);
+  for (const bad of [NaN, Infinity, -1, 0, 1024 * 1024]) {
+    assert.throws(() => checkSize(bad, true));
+    assert.throws(() => checkSize(bad, false));
+  }
+});
 
 test("only exact per-window HTTP origins and the two static shell pages pass", () => {
   for (const url of [link, origin + "/api/v1/session", origin + "/assets/index.js"]) {
