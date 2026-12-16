@@ -254,23 +254,31 @@ def test_geometry_descriptions_stay_light_and_fixtures_are_still_discoverable(tm
     }
 
 
-def test_one_geometry_module_retains_its_package_fixtures(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("module", "operation", "fixtures"),
+    [
+        ("sheet.unfold", "sheet.unfold", {"part_sheet_flat", "part_sheet_l"}),
+        ("part.fillet", "part.fillet", {"part_plate", "part_face"}),
+        ("sketch.image", "sketch.from_image", {"sketch_rect", "sketch_circle"}),
+    ],
+)
+def test_one_geometry_module_retains_its_package_fixtures(tmp_path: Path, module, operation, fixtures) -> None:
     """Explicit module discovery must include the same fixture owner as a package scan."""
-    code = """
+    code = f"""
         import json
         from pathlib import Path
         from cad_for_ai.core.registry import Registry, use_registry
-        reg = Registry(packages=("cad_for_ai.ops.sheet.unfold",), plugins=False, cache_dir=Path("cache"))
+        reg = Registry(packages=("cad_for_ai.ops.{module}",), plugins=False, cache_dir=Path("cache"))
         with use_registry(reg):
-            spec = reg.get("sheet.unfold")
+            spec = reg.get("{operation}")
             owners = reg.extension_keys("fixture")
-            print(json.dumps({"name": spec.name, "fixtures": owners, "broken": reg.broken}))
+            print(json.dumps(dict(name=spec.name, fixtures=owners, broken=reg.broken)))
     """
     for _ in range(2):
         result = _python(code, tmp_path)
-        assert result["name"] == "sheet.unfold"
+        assert result["name"] == operation
         assert result["broken"] == {}
-        assert {"part_sheet_flat", "part_sheet_l"} <= set(result["fixtures"])
+        assert fixtures <= set(result["fixtures"])
 
 
 def test_fresh_process_finds_extensions_by_importing_only_their_module(tmp_path: Path) -> None:

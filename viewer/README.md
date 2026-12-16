@@ -147,9 +147,20 @@ manual from the repository root with `python tools/build_site.py --output site`,
 run `npm --prefix viewer/web run test:manual`. For another output location, set
 `CADFORAI_DOCS_SITE` to its absolute path. Use only a trusted local build.
 
+The builder checks links on every manual page against the ZIP inventory, including
+section targets, local assets, Markdown downloads and search results. Both the header
+logo and the navigation drawer must return to the overview file. Directory links can
+open a folder listing when the reader uses the extracted manual. Links to external
+references still require a network connection. The build does not visit them.
+
+An agent reading the extracted folder can start with `llms.txt` and follow the
+local Markdown or JSON links. Use `reference/topics.json` for direct topic lookup
+or `llms-full.txt` for the whole manual. Resolve a relative link within a topic
+from the file in its source heading. The repository copies keep their online URLs.
+
 The test opens the same site directly from disk with networking disabled and over a
 temporary loopback server. Set `CADFORAI_CROSS_BROWSER=1` to include Firefox and
-WebKit after installing them. It checks search and top matches, Markdown downloads,
+WebKit after installing them. It checks both logos, search and top matches, Markdown downloads,
 a denied clipboard, command lookup, horizontal table scrolling and phone layouts.
 The accessibility scan uses loopback because browser file origins restrict reading
 linked stylesheets. A successful clipboard is simulated, leaving the real one alone.

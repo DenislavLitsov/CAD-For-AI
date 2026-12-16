@@ -20,11 +20,13 @@ import shutil
 import sys
 import tempfile
 import zipfile
+from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "https://github.com/DenislavLitsov/CAD-For-AI"
+RAW = "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main"
 CATALOG = "reference/catalog.json"
 AGENT_FILES = ("llms.txt", "llms-full.txt")
 CONCEPTS = """
@@ -151,6 +153,52 @@ def stage(root: Path, source: Path, nav: list) -> list[str]:
     index = json.dumps(topic_map(names), sort_keys=True, indent=2)
     (source / "reference/topics.json").write_text(index + "\n", encoding="utf-8", newline="\n")
     return names
+
+
+def write_agent_files(root: Path, site: Path, names: list[str]) -> None:
+    """Keep the repository's online index intact. Point the portable copy at its own files."""
+    prefix = re.escape(f"{RAW}/docs/")
+    available = {*names, CATALOG, "reference/topics.json"}
+
+    def local(match: re.Match) -> str:
+        target = match[1]
+        if target.partition("#")[0] not in available:
+            raise ValueError("Unpackaged document in the agent index")
+        return f"]({target})"
+
+    index = read_public(root, "llms.txt")
+    index = re.sub(r"\]\(" + prefix + r"([^)\s]+)\)", local, index)
+    title, _, rest = index.partition("\n")
+    index = (
+        f"{title}\n\n"
+        "Open the linked Markdown and JSON files relative to this folder. "
+        "Use the [full agent manual](llms-full.txt) for offline indexing. "
+        "The repository instructions and agent skill links require internet access.\n" + rest
+    )
+    (site / "llms.txt").write_text(index, encoding="utf-8", newline="\n")
+
+    # Only rewrite source headings. A code sample or an external reference in a topic must
+    # survive unchanged, even if it quotes a URL on the same host.
+    seen: set[str] = set()
+
+    def heading(match: re.Match) -> str:
+        name = match[1]
+        if name != match[2] or name not in available or name in seen:
+            raise ValueError("Invalid source heading in the full agent manual")
+        seen.add(name)
+        return f"Source document [{name}]({name})"
+
+    full = read_public(root, "llms-full.txt")
+    full = re.sub(r"(?m)^Source document \[([^\]]+)\]\(" + prefix + r"([^)\s]+)\)$", heading, full)
+    if seen != set(names):
+        raise ValueError("The full agent manual does not cover the packaged topics")
+    title, _, rest = full.partition("\n")
+    full = (
+        f"{title}\n\n"
+        "Each Source document link points to a file in this folder. Resolve relative links "
+        "inside a topic from its source file.\n" + rest
+    )
+    (site / "llms-full.txt").write_text(full, encoding="utf-8", newline="\n")
 
 
 def page_tools(name: str, topic: str, text: str) -> str:
@@ -288,7 +336,7 @@ def add_alternates(source: Path, site: Path, names: list[str]) -> None:
             shutil.copyfile(site / "sitemap.xml", sitemap)
 
 
-def verify(site: Path, names: list[str]) -> None:
+def verify(site: Path, names: list[str]) -> list[dict]:
     for path in site.rglob("*"):
         if path.suffix in {".html", ".md", ".json", ".txt", ".xml"}:
             check_text(path.relative_to(site).as_posix(), path.read_text(encoding="utf-8"))
@@ -303,6 +351,7 @@ def verify(site: Path, names: list[str]) -> None:
     offline_index = (site / "search/search_index.js").read_text(encoding="utf-8")
     if offline_index != "var __index=" + json.dumps(index, separators=(",", ":")) + ";\n":
         raise ValueError("Offline search does not match the public search index")
+    return index["docs"]
 
 
 def archive_files(site: Path, names: list[str]) -> list[str]:
@@ -322,6 +371,67 @@ def archive_files(site: Path, names: list[str]) -> list[str]:
             raise ValueError(f"Missing theme assets matching {pattern}")
         public.update(path.relative_to(site).as_posix() for path in files)
     return sorted(public)
+
+
+class PageLinks(HTMLParser):
+    """Collect actual elements only. The copyable Markdown in each page is escaped text."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.anchors: set[str] = set()
+        self.links: list[tuple[str, str]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        for key, value in attrs:
+            if not value:
+                continue
+            if key == "id" or (tag == "a" and key == "name"):
+                self.anchors.add(value)
+            if key in {"href", "src", "poster"} and tag in {"a", "link", "script", "img", "audio", "video", "source"}:
+                self.links.append((tag, value))
+
+
+def verify_navigation(site: Path, names: list[str], entries: list[dict]) -> None:
+    """Validate local navigation against the ZIP inventory, independent of the web server."""
+    inventory = {name for name in archive_files(site, names) if (site / name).is_file()}
+    pages: dict[str, PageLinks] = {}
+    for name in names:
+        page = PurePosixPath(name).with_suffix(".html").as_posix()
+        links = PageLinks()
+        links.feed(read_public(site, page))
+        links.close()
+        pages[page] = links
+
+    def check(origin: str, kind: str, href: str) -> None:
+        # A browser can open a directory listing for "." even if HTTP serves the home page.
+        # Resolve against the in-memory inventory. Never open a path supplied by a link.
+        source = "search" if kind == "search" else f"<{kind}>"
+        try:
+            url = urlsplit(href)
+        except ValueError:
+            raise ValueError(f"Malformed {source} link in {origin}") from None
+        if url.scheme or url.netloc:
+            if kind == "a" and url.scheme in {"http", "https", "mailto"}:
+                return
+            raise ValueError(f"Non-local {source} resource in {origin}")
+        path = unquote(url.path)
+        target = posixpath.normpath(posixpath.join(posixpath.dirname(origin), path)) if path else origin
+        directory = path and posixpath.basename(path) in {"", ".", ".."}
+        if target not in inventory or directory or (kind == "search" and target not in pages):
+            raise ValueError(f"Missing packaged {source} target in {origin}")
+        # A Markdown target in the agent index refers to a section of the matching page.
+        rendered = target.removesuffix(".md") + ".html" if target.endswith(".md") else target
+        if url.fragment and rendered in pages and unquote(url.fragment) not in pages[rendered].anchors:
+            raise ValueError(f"Missing {source} fragment in {origin}")
+
+    for page, links in pages.items():
+        for kind, href in links.links:
+            check(page, kind, href)
+    for href in re.findall(r"\]\(([^)\s]+)\)", read_public(site, "llms.txt")):
+        check("llms.txt", "a", href)
+    for entry in entries:
+        # Search locations are relative to the manual's home page.
+        check("index.html", "search", entry["location"])
 
 
 def new_archive(target: Path) -> None:
@@ -377,9 +487,9 @@ def build(output: Path | None, archive: Path | None = None) -> int:
         render(config)
         local_assets(site)
         add_alternates(source, site, names)
-        for name in AGENT_FILES:
-            (site / name).write_text(read_public(ROOT, name), encoding="utf-8", newline="\n")
-        verify(site, names)
+        write_agent_files(ROOT, site, names)
+        entries = verify(site, names)
+        verify_navigation(site, names, entries)
         if archive is not None:
             digest = archive_manual(site.resolve(), names, archive)
             print(f"Manual ZIP SHA-256 {digest}")

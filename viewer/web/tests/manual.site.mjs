@@ -187,6 +187,22 @@ for (const [type, offline] of modes) {
         source.split("/").at(-1),
       );
     };
+    const goHome = async ({ drawer = false, section } = {}) => {
+      const logo = page.locator(drawer ? "a.md-nav__button.md-logo" : "a.md-header__button.md-logo");
+      if (drawer) {
+        await page.locator('.md-header__button[for="__drawer"]').click();
+        // A guide opens its own section. Use its back arrow to reach the root menu.
+        if (section) await page.locator("label.md-nav__title").filter({ hasText: section }).click();
+        await logo.click({ trial: true });
+        await capture("navigation-" + page.viewportSize().width);
+      }
+      // Check the file target even over HTTP, where a directory link can appear to work.
+      assert.equal(await logo.evaluate((link) => link.href), base + "index.html");
+      await logo.click();
+      await page.waitForURL(base + "index.html");
+      await page.locator('.cad-page-tools[data-topic="overview"]').waitFor();
+      await limits();
+    };
     const search = async (term) => {
       if (page.viewportSize().width < 960) await page.locator('.md-header__button[for="__search"]').click();
       const input = page.getByRole("textbox", { name: "Search", exact: true });
@@ -260,6 +276,7 @@ for (const [type, offline] of modes) {
       });
       await button("Copy for AI").click();
       assert.ok(await fallback.isHidden());
+      await goHome();
       await page.setViewportSize({ width: 390, height: 720 });
       await limits();
       await search("viewer.focus");
@@ -274,6 +291,7 @@ for (const [type, offline] of modes) {
         await page.waitForFunction(() => document.querySelector(".md-typeset__scrollwrap").scrollLeft > 0);
       }
       violations.push(...((await audit("phone")) || []));
+      await goHome({ drawer: true });
       await page.setViewportSize({ width: 320, height: 500 });
       await page.goto(base + "agent-guide.html");
       await checkCopy("agent-guide");
@@ -285,6 +303,7 @@ for (const [type, offline] of modes) {
       const file = await download;
       assert.equal(file.suggestedFilename(), "agent-guide.md");
       assert.ok(readFileSync(await file.path(), "utf8") === read("agent-guide.md"));
+      await goHome({ drawer: true, section: "Start here" });
       assert.deepEqual(external, []);
       assert.deepEqual(errors, []);
       assert.deepEqual(

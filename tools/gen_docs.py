@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from build_site import check_text, navigation, page_paths, read_public, topic_map
+from build_site import RAW, check_text, navigation, page_paths, read_public, topic_map
 from record_examples import ROOT, SNAPSHOT, verify_record
 
 from cad_for_ai.core import errors, schemas
@@ -20,7 +20,6 @@ from cad_for_ai.core.op import acceptance
 from cad_for_ai.core.registry import Registry, plain_json, use_registry
 
 BASE = "https://github.com/DenislavLitsov/CAD-For-AI/blob/main"
-RAW = "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main"
 START = [
     "# CAD_For_AI",
     "",

@@ -88,6 +88,100 @@ def test_failed_search_verification_does_not_expose_input(tmp_path: Path) -> Non
         site["verify"](tmp_path, ["index.md"])
 
 
+@pytest.fixture
+def manual_pages(tmp_path: Path):
+    for path in (
+        "assets/stylesheets/main.test.css",
+        "assets/javascripts/bundle.test.js",
+        "assets/javascripts/workers/search.test.js",
+        "index.html",
+        "ops/demo.html",
+        "ops/demo.md",
+        "llms.txt",
+        "unlisted.html",
+    ):
+        dest = tmp_path / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text("", encoding="utf-8")
+    (tmp_path / "index.html").write_text(
+        '<h1 id="start">CAD</h1><a href="ops/demo.html#units-mm%C2%B3">Open</a>', encoding="utf-8"
+    )
+    (tmp_path / "ops/demo.html").write_text(
+        '<a href="../index.html#start">Home</a><h2 id="units-mm³">Volume</h2>'
+        '<a href="demo.md" download>Markdown</a><a href="#units-mm³">Section</a>'
+        '<link rel="stylesheet" href="../assets/stylesheets/main.test.css">'
+        '<a href="https://example.com/doc">Reference</a>'
+        '<template>&lt;a href="missing.html"&gt;Quoted example&lt;/a&gt;</template>',
+        encoding="utf-8",
+    )
+    return tmp_path.resolve(), ["index.md", "ops/demo.md"]
+
+
+def test_offline_navigation_resolves_sections_search_and_downloads(manual_pages):
+    (manual_pages[0] / "llms.txt").write_text("[Volume](ops/demo.md#units-mm%C2%B3)", encoding="utf-8")
+    site["verify_navigation"](*manual_pages, [{"location": "index.html"}, {"location": "ops/demo.html#units-mm³"}])
+
+
+@pytest.mark.parametrize(
+    "element",
+    [
+        '<a href="..">Home</a>',
+        '<a href=".">Folder</a>',
+        '<a href="../index.html/">Directory</a>',
+        '<a href="../index.html/%2e">Encoded directory</a>',
+        '<a href="https://[private-marker">Malformed URL</a>',
+        '<a href="../unlisted.html">Present in the build but omitted from the ZIP</a>',
+        '<a href="../index.html#unknown">Missing section</a>',
+        '<a href="private-marker.html">Broken</a>',
+        '<img src="../assets/cad.svg">',
+        '<script src="https://example.com/private-marker.js"></script>',
+    ],
+)
+def test_unusable_offline_link_fails_without_echoing_its_target(manual_pages, element):
+    page = manual_pages[0] / "ops/demo.html"
+    page.write_text(page.read_text(encoding="utf-8") + element, encoding="utf-8")
+    with pytest.raises(ValueError, match="ops/demo.html") as error:
+        site["verify_navigation"](*manual_pages, [])
+    assert "private-marker" not in str(error.value)
+
+
+def test_search_cannot_point_to_an_outdated_section(manual_pages):
+    with pytest.raises(ValueError, match="search fragment"):
+        site["verify_navigation"](*manual_pages, [{"location": "ops/demo.html#removed"}])
+
+
+def test_offline_agent_index_checks_markdown_fragments(manual_pages):
+    (manual_pages[0] / "llms.txt").write_text("[Broken](ops/demo.md#removed)", encoding="utf-8")
+    with pytest.raises(ValueError, match="fragment in llms.txt"):
+        site["verify_navigation"](*manual_pages, [])
+
+
+def test_portable_agent_references_are_local_without_rewriting_source_or_examples(tmp_path: Path):
+    raw = site["RAW"]
+    original = f"# Index\n\n[Mass]({raw}/docs/ops/demo.md#mass)\n[Skill]({raw}/skills/demo.md)\n"
+    heading = f"Source document [ops/demo.md]({raw}/docs/ops/demo.md)"
+    example = f"```text\n[Quoted]({raw}/docs/ops/demo.md)\n```"
+    full = f"# Full\n\n{heading}\n\n{example}\n"
+    (tmp_path / "llms.txt").write_text(original, encoding="utf-8")
+    (tmp_path / "llms-full.txt").write_text(full, encoding="utf-8")
+    output = tmp_path / "public"
+    output.mkdir()
+    site["write_agent_files"](tmp_path, output, ["ops/demo.md"])
+    short = (output / "llms.txt").read_text(encoding="utf-8")
+    assert "[Mass](ops/demo.md#mass)" in short and f"[Skill]({raw}/skills/demo.md)" in short
+    portable = (output / "llms-full.txt").read_text(encoding="utf-8")
+    assert "Source document [ops/demo.md](ops/demo.md)" in portable and example in portable
+    assert (tmp_path / "llms.txt").read_text(encoding="utf-8") == original
+    assert (tmp_path / "llms-full.txt").read_text(encoding="utf-8") == full
+    with pytest.raises(ValueError, match="Unpackaged document"):
+        site["write_agent_files"](tmp_path, output, ["other.md"])
+    with pytest.raises(ValueError, match="does not cover"):
+        site["write_agent_files"](tmp_path, output, ["ops/demo.md", "other.md"])
+    (tmp_path / "llms-full.txt").write_text(full + heading, encoding="utf-8")
+    with pytest.raises(ValueError, match="Invalid source heading"):
+        site["write_agent_files"](tmp_path, output, ["ops/demo.md"])
+
+
 def test_page_copy_only_includes_inert_public_text():
     original = '# Test\n\n</template><script>alert("unknown");</script>\n\nr:<id> &amp; a < b.\n'
     controls = site["page_tools"]("ops/test.md", "test", original)
@@ -213,6 +307,12 @@ def test_build_public_html_and_markdown(tmp_path: Path) -> None:
     assert 'href="assets/cad-manual.css"' in index
     assert "Copy for AI" in index and "Copy docs command" in index
     assert all((output / name).is_file() for name in ("llms.txt", "llms-full.txt", "reference/catalog.json"))
+    agent_index = (output / "llms.txt").read_text(encoding="utf-8")
+    assert "[Agent guide](agent-guide.md)" in agent_index
+    assert "[Operation catalog](reference/catalog.json)" in agent_index
+    assert f"{site['RAW']}/docs/" not in agent_index
+    full = (output / "llms-full.txt").read_text(encoding="utf-8")
+    assert "Source document [ops/gcode.fill.md](ops/gcode.fill.md)" in full
     assert not (output / "design").exists()
     search = json.loads((output / "search/search_index.json").read_text(encoding="utf-8"))
     offline = (output / "search/search_index.js").read_text(encoding="utf-8")

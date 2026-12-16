@@ -6,6 +6,9 @@ site_name: CAD_For_AI
 site_description: Build, measure and verify local CAD models with Python, the command line and MCP.
 strict: true
 use_directory_urls: false
+extra:
+  # Opening the manual from disk requires a file name for both home logos.
+  homepage: index.html
 not_in_nav: |
   /ops/*.md
 validation:

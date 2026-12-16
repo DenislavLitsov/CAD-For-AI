@@ -662,18 +662,15 @@ class Registry:
             path = getattr(module, "__path__", None)
             if path is None:
                 names.append(pkg)
+                # Scanning one built-in operation should discover the same fixture
+                # providers as walking its package. Keep package initializers empty.
+                if pkg.startswith("cad_for_ai.ops."):
+                    sibling = pkg.rpartition(".")[0] + "._extensions"
+                    if sibling != pkg and sibling not in names and importlib.util.find_spec(sibling) is not None:
+                        names.append(sibling)
                 continue
             for info in pkgutil.walk_packages(path, prefix=pkg + ".", onerror=lambda name: None):
                 names.append(info.name)
-        # A built-in package can supply fixtures in a separate library. The
-        # walk has already loaded the parents, even for single-module scans.
-        # Discover those extensions on a cold build only. A warm metadata
-        # lookup should not have to import a geometry library.
-        parents = dict.fromkeys(name.rpartition(".")[0] for name in names if name.startswith("cad_for_ai.ops."))
-        for parent in parents:
-            package = sys.modules.get(parent)
-            if package is not None:
-                names.extend(vars(package).get("EXTENSION_MODULES", ()))
         return names
 
     def _import(self, name: str) -> bool:
@@ -714,7 +711,13 @@ class Registry:
         self.plugin_records = []
         with use_registry(self):
             for name in self._walk():
-                self._import(name)
+                if not self._import(name):
+                    continue
+                # Load the owners only on a cold build. A cached description
+                # can import an operation without loading its geometry library.
+                if name.startswith("cad_for_ai.ops.") and name.endswith("._extensions"):
+                    for owner in vars(sys.modules[name]).get("EXTENSION_MODULES", ()):
+                        self._import(owner)
             if self.plugins:
                 self._load_plugins()
         self._build_loaded |= set(sys.modules) - before  # a provisional build's imports count for its redo
