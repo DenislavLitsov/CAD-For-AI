@@ -67,6 +67,18 @@ export function hydrateIcons(root = document) {
   for (const i of $$("i[data-lucide]", root)) i.replaceWith(icon(i.getAttribute("data-lucide")));
 }
 
+// The app mark: an isometric cube outline with one accent face.
+export function drawMark(svg) {
+  svg.replaceChildren();
+  const top = document.createElementNS(SVG_NS, "path");
+  top.setAttribute("d", "M12 2.6 20.2 7.3 12 12 3.8 7.3Z");
+  top.setAttribute("class", "m-top");
+  const outline = document.createElementNS(SVG_NS, "path");
+  outline.setAttribute("d", "M12 2.6 20.2 7.3V16.7L12 21.4 3.8 16.7V7.3Z M3.8 7.3 12 12 20.2 7.3 M12 12V21.4");
+  outline.setAttribute("class", "m-line");
+  svg.append(top, outline);
+}
+
 // --- numbers -------------------------------------------------------------------------------------------------
 export const SUP2 = "\u00b2";
 export const SUP3 = "\u00b3";

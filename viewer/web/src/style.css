@@ -299,6 +299,12 @@ header .brand,
   margin: 0 8px 0 2px;
   flex: none;
 }
+.brand svg {
+  color: var(--accent);
+  width: 23px;
+  height: 23px;
+  stroke-width: 2;
+}
 .tag {
   color: var(--text-2);
   background: var(--surface);
