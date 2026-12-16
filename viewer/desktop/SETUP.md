@@ -24,6 +24,15 @@ manifest checksum ready. The steps immediately below are for an existing engine.
 4. Choose a project directory or use **File → Open Model** to inspect a file without sharing
    notes. Use **File → Choose Engine** to change the pairing.
 
+### Linux window and graphics requirements
+
+The Linux desktop entry is `io.github.DenislavLitsov.CADForAI.desktop`. The app needs
+a working Chromium sandbox and WebGL 2. If the desktop environment cannot start the
+AppImage, use an approved installation or the local browser viewer. Keep the system's
+security policy in place. If the 3D view is unavailable, check the graphics driver or
+open a WebGL 2 capable browser. **File → Retry** reopens the project that received
+the menu action. Other open projects keep their sessions.
+
 ## Start a project or return to an existing one
 
 Open **File → Projects and Recents** with Ctrl+Shift+P or Cmd+Shift+P. **New project** (Ctrl+N

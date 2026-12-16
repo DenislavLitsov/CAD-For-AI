@@ -5,6 +5,7 @@ const { execFileSync } = require("node:child_process");
 const { readFileSync, writeFileSync, existsSync, rmSync, statSync, readdirSync } = require("node:fs");
 const { basename, join, relative, resolve } = require("node:path");
 const pkg = require("../package.json");
+const linux = require("./linux.cjs");
 
 const root = resolve(__dirname, "..");
 const output = (installer) => join(root, "out", installer ? "installer" : "package");
@@ -66,7 +67,7 @@ function options(installer = false) {
     targets: platform.createTarget(targets, Arch[process.arch]),
     publish: "never",
     config: {
-      appId: "dev.cad-for-ai.desktop",
+      appId: os === "linux" ? linux.desktopID : "dev.cad-for-ai.desktop",
       artifactName: installer ? basename(archive).replace(/\.[^.]+$/, ".${ext}") : basename(archive),
       directories: { output: relative(root, output(installer)), buildResources: "build" },
       electronDist: join(root, "node_modules", "electron", "dist"),
@@ -81,9 +82,10 @@ function options(installer = false) {
       ],
       publish: null,
       npmRebuild: false,
-      afterPack: async () => {
+      afterPack: async ({ appOutDir }) => {
         // electronDist points to a developer runtime, which can include Electron's welcome app.
         rmSync(join(resources, "default_app.asar"), { force: true });
+        if (os === "linux" && installer) linux.installEntry(appOutDir);
       },
       win: { icon: "build/icon.svg", signExecutable: false },
       nsis: {
@@ -100,12 +102,16 @@ function options(installer = false) {
       linux: {
         icon: "build/icon.svg",
         executableName: "cad-for-ai",
+        syncDesktopName: true,
         category: "Graphics",
         maintainer: "CAD_For_AI contributors",
         synopsis: "Local CAD viewer with Python and MCP integration",
       },
       ...(os === "linux" && installer
-        ? { deb: { artifactName: basename(artifacts[0]) }, appImage: { artifactName: basename(artifacts[1]) } }
+        ? {
+            deb: { artifactName: basename(artifacts[0]) },
+            appImage: { artifactName: basename(artifacts[1]), executableArgs: [] },
+          }
         : {}),
       extraMetadata: { homepage: "https://github.com/DenislavLitsov/CAD-For-AI" },
       electronFuses: {
@@ -149,7 +155,9 @@ async function verify({ binary, resources, archive } = layout()) {
   assert.ok(!existsSync(join(resources, "default_app.asar")));
   const entries = listPackage(asar).map((p) => p.replaceAll("\\", "/").replace(/^\//, ""));
   assert.deepEqual(entries.sort(), ["out", "out/main", "out/preload", "pages", ...allowed].sort());
-  assert.equal(JSON.parse(extractFile(asar, "package.json").toString()).version, pkg.version);
+  const metadata = JSON.parse(extractFile(asar, "package.json").toString());
+  assert.equal(metadata.version, pkg.version);
+  if (process.platform === "linux") assert.equal(metadata.desktopName, pkg.desktopName);
   return createHash("sha256").update(readFileSync(archive)).digest("hex");
 }
 
@@ -179,6 +187,7 @@ async function checkArtifacts(installer, write = false) {
   const plan = layout(process.platform, process.arch, installer);
   const reports = [];
   if (installer && process.platform === "win32") await checkInstallerPayload(plan);
+  if (installer && process.platform === "linux") await linux.verifyLinuxInstallers(plan);
   for (const archive of plan.artifacts) {
     const bytes = statSync(archive).size;
     checkSize(bytes, installer && process.platform === "win32");

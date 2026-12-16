@@ -16,6 +16,7 @@ const { _electron } = require("playwright");
 const { AxeBuilder } = require("@axe-core/playwright");
 const { command, environment } = require("../out/main/engine");
 const { fixture, fakeRuntime } = require("./kit.cjs");
+const { graphicsArgs } = require("./graphics.cjs");
 
 async function launch(t, broken = false, testEngine) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "cad-projects-")));
@@ -48,7 +49,7 @@ async function launch(t, broken = false, testEngine) {
   });
   app = await _electron.launch({
     executablePath: require("electron"),
-    args: ["--user-data-dir=" + storage, resolve(__dirname, "..")],
+    args: [...graphicsArgs(), "--user-data-dir=" + storage, resolve(__dirname, "..")],
     cwd: home,
     env,
     chromiumSandbox: true,
@@ -474,6 +475,20 @@ test(
     await page.locator("#recent button").filter({ hasText: "Gearbox" }).waitFor();
     assert.equal(app.windows().length, 3);
     assert.ok(existsSync(join(parent, "Gearbox")));
+    // The sample has just opened. The menu event still belongs to the first
+    // project even if the compositor has not sent a fresh focus notification.
+    const source = reopened.url();
+    const untouched = sample.url();
+    await app.evaluate(({ BrowserWindow, Menu }, source) => {
+      const owner = BrowserWindow.getAllWindows().find((win) => win.webContents.getURL() === source);
+      if (!owner) throw Error("Missing first project");
+      const item = Menu.getApplicationMenu().getMenuItemById("retry");
+      item.click(item, owner, {});
+    }, source);
+    await reopened.waitForURL((next) => next.protocol === "http:" && next.href !== source && !next.search);
+    await assert.rejects(fetch(source, { signal: AbortSignal.timeout(3000) }), TypeError);
+    assert.equal(sample.url(), untouched);
+    await sample.getByRole("slider", { name: "hinge", exact: true }).waitFor();
   },
 );
 

@@ -669,10 +669,11 @@ function menu() {
           id: "retry",
           label: "Retry",
           accelerator: "CmdOrCtrl+R",
-          click: () => {
-            for (const { window, retry } of projects.values()) {
-              if (window === BrowserWindow.getFocusedWindow()) retry();
-            }
+          click: (_item, focused) => {
+            // Some window managers transfer focus to the menu during activation.
+            const target = focused ?? BrowserWindow.getFocusedWindow();
+            const project = Array.from(projects.values()).find((row) => row.window === target);
+            project?.retry();
           },
         },
         { type: "separator" },

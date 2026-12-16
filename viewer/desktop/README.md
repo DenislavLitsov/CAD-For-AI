@@ -107,8 +107,9 @@ installed CAD engine offline.
 | Linux | `CAD_For_AI-<version>-linux-<arch>.tar.gz` | `cad-for-ai` |
 | macOS | `CAD_For_AI-<version>-mac-<arch>.zip` | `CAD for AI.app` |
 
-Build on x64 or arm64. These are unsigned development archives. Windows x64 has been exercised
-locally. Linux and macOS require host validation. An unsigned build may be blocked by the OS,
+Build on x64 or arm64. These are unsigned development archives. Windows x64 and a Linux
+x64 build in Ubuntu under WSL have been exercised locally. Native Linux desktop integration
+and macOS still require host validation. An unsigned build may be blocked by the OS,
 especially on Apple silicon. No code signing, publishing or automatic update step runs.
 
 Each archive has a sibling `.sha256` file. Packaging checks the included application file list
@@ -149,6 +150,37 @@ fuses, legal files and digests. On Windows it also reads the embedded NSIS paylo
 packager's 7-Zip tool, compares the full file list and verifies the exact application archive
 without running the installer. Never distribute builder logs, local staging directories, user
 profiles or development configuration.
+
+### Linux package verification
+
+Build both targets on Linux with `dpkg-deb` available. The [Linux package checks](scripts/linux.cjs)
+read the actual desktop entries from both packages, verify the executable arguments and icons,
+and compare the contents of the Electron archive with the staged app. The AppImage uses a
+small `AppRun` entry that forwards the original arguments to its own executable. It never
+changes the browser sandbox in response to host capabilities. The check compares that
+entry byte for byte with the intended script. Verify this again when updating the packager.
+
+The [Electron desktop name](https://www.electronjs.org/docs/latest/api/app#appsetdesktopnamename-linux)
+is `io.github.DenislavLitsov.CADForAI.desktop`. This is also the installed desktop filename.
+The window class and Wayland application ID use the same name without the suffix.
+
+After both `dist:local` and `dist:installer`, the following optional test exercises the
+commands from the extracted Debian package and AppImage in separate temporary profiles.
+Use only a trusted local build. The test runs the packaged binaries without registering
+the application, executing Debian maintainer scripts or making system-wide changes.
+
+```sh
+CADFORAI_TEST_LINUX_INSTALLERS=1 npm --prefix viewer/desktop run test:package
+```
+
+In a disposable graphical test session without a hardware WebGL 2 context, use
+`CADFORAI_TEST_SOFTWARE_GL=1 npm --prefix viewer/desktop run test:e2e`.
+This selects [Chromium's software OpenGL driver](https://chromium.googlesource.com/chromium/src/+/main/docs/gpu/swiftshader.md)
+only for the Playwright test application. Renderer sandboxing stays enabled. This exercises
+part selection, export, connection review, per-window retry and renderer recovery.
+It does not establish hardware rendering performance or change the graphics settings
+for users. Test native installation, removal, the machine's graphics driver, window grouping
+and portal behavior on a separate target system before distributing a build.
 
 ## Prepare a kit for a PC without Python
 

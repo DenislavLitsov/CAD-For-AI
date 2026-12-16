@@ -5,7 +5,8 @@
   "description": "Local CAD workspace viewer for people and AI agents",
   "author": "CAD_For_AI contributors",
   "license": "Apache-2.0",
-  "version": "0.1.1",
+  "version": "0.1.2",
+  "desktopName": "io.github.DenislavLitsov.CADForAI.desktop",
   "main": "out/main/main.js",
   "scripts": {
     "build": "tsc -p tsconfig.json",

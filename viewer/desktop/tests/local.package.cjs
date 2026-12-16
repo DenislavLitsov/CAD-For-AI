@@ -5,7 +5,7 @@ const { mkdtempSync, mkdirSync, rmSync, readFileSync, writeFileSync } = require(
 const { join, basename, relative } = require("node:path");
 const { tmpdir } = require("node:os");
 const { createHash } = require("node:crypto");
-const { verify, layout } = require("../scripts/package.cjs");
+const { verify, layout, checkArtifacts } = require("../scripts/package.cjs");
 const { environment, command } = require("../out/main/engine");
 
 test("package contains only the release entry points and the expected runtime safeguards", async () => {
@@ -24,6 +24,31 @@ test("archive extracts, opens the installed CAD engine and rejects changed pairi
   const root = process.platform === "linux" ? join(unpacked, basename(archive, ".tar.gz")) : unpacked;
   const binary = join(root, relative(folder, source));
   await verify({ binary, archive, resources: join(root, relative(folder, resources)) });
+  checkPairing(home, binary);
+});
+
+// Explicit opt-in runs only the outputs of a trusted local Linux build. The
+// desktop packages are extracted to temporary folders without registering them.
+if (process.platform === "linux" && process.env.CADFORAI_TEST_LINUX_INSTALLERS === "1") {
+  test("Debian and AppImage commands check their own private engine pairings", async (t) => {
+    await checkArtifacts(true);
+    const { artifacts } = layout("linux", process.arch, true);
+    for (const artifact of artifacts) {
+      const home = mkdtempSync(join(tmpdir(), "CAD package test "));
+      t.after(() => rmSync(home, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 }));
+      if (artifact.endsWith(".deb")) {
+        execFileSync("dpkg-deb", ["--extract", artifact, join(home, "debian")], { timeout: 90000 });
+        checkPairing(home, join(home, "debian", "opt", "CAD for AI", "cad-for-ai"));
+      } else {
+        assert.ok(artifact.endsWith(".AppImage"));
+        execFileSync(artifact, ["--appimage-extract"], { cwd: home, timeout: 90000, stdio: "ignore" });
+        checkPairing(home, join(home, "squashfs-root", "AppRun"));
+      }
+    }
+  });
+}
+
+function checkPairing(home, binary) {
   const storage = join(home, "browser");
   mkdirSync(storage);
   const env = {
@@ -75,4 +100,4 @@ test("archive extracts, opens the installed CAD engine and rejects changed pairi
   writeFileSync(pairing, JSON.stringify(record));
   check();
   assert.deepEqual(JSON.parse(readFileSync(pairing, "utf8")), record);
-});
+}

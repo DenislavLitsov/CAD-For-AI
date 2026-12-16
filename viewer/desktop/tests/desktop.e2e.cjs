@@ -8,6 +8,7 @@ const { tmpdir } = require("node:os");
 const { join, resolve } = require("node:path");
 const { _electron } = require("playwright");
 const { command, environment } = require("../out/main/engine");
+const { graphicsArgs } = require("./graphics.cjs");
 
 test(
   "desktop signs in, renders a solid, shares a pin and closes its loopback engine",
@@ -55,7 +56,7 @@ test(
     assert.equal(call("mesh.primitive", "shape=box", "size_mm=[10,20,30]", "feature=box", "--save", "sample").ok, true);
     app = await _electron.launch({
       executablePath,
-      args: ["--user-data-dir=" + storage, resolve(__dirname, ".."), project],
+      args: [...graphicsArgs(), "--user-data-dir=" + storage, resolve(__dirname, ".."), project],
       env,
       cwd: home,
       chromiumSandbox: true,
@@ -194,8 +195,8 @@ test(
 
     // Invoke the native File menu's retry action and check that its fresh login restores the model.
     await app.evaluate(({ BrowserWindow, Menu }) => {
-      BrowserWindow.getAllWindows()[0].focus();
-      Menu.getApplicationMenu().getMenuItemById("retry").click();
+      const item = Menu.getApplicationMenu().getMenuItemById("retry");
+      item.click(item, BrowserWindow.getAllWindows()[0], {});
     });
     await page.waitForURL((url) => url.protocol === "http:" && url.href !== address && !url.search);
     await canvas.waitFor();
