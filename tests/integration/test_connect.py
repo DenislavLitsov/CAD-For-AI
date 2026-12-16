@@ -46,6 +46,7 @@ def test_self_test_reads_back_real_measurements_without_following_or_registering
     assert report["engine"] and report["transport"] == "stdio" and report["elapsed_ms"] > 0
     assert report["operation"] == "measure.summary" and report["size_mm"] == [10, 10, 10]
     assert report["volume_mm3"] == 1000 and report["stored"] and report["watertight"]
+    assert report["verified_tools"] == 7 and report["pipeline"] == "pass"
     assert project.name not in result.stdout + result.stderr and "r:" not in result.stdout
     assert list(project.iterdir()) == [original] and original.read_text(encoding="utf-8") == "unchanged"
     after = _connect(tmp_path, "status", "codex")[1]

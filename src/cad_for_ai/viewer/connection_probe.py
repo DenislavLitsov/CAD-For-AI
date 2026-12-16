@@ -82,11 +82,16 @@ async def _exercise(client: Any, project: Path, report: dict) -> None:
     async def request(tool: str, **params):
         text = _text(await client.call_tool(tool, params))
         # A first response may have a workspace banner before the JSON.
-        return json.loads(text.splitlines()[-1])
+        response = json.loads(text.splitlines()[-1])
+        if tool in {"cad_call", "cad_run"} and "job" in response:
+            return await request("cad_job", job=response["job"], action="wait", timeout_s=30)
+        return response
 
     report["step"] = "workspace"
     workspace = await request("cad_show", ref="ws", path="root")
     _require(Path(json.loads(workspace["text"])) == project)
+    state = await request("cad_session")
+    _require(Path(state["workspace"]) == project)
 
     report["step"] = "discovery"
     search = await client.call_tool("cad_find", {"query": "measure the model", "limit": 3})
@@ -102,8 +107,6 @@ async def _exercise(client: Any, project: Path, report: dict) -> None:
         fields=["units", "size_mm", "volume_mm3", "bodies", "watertight"],
         wait_s=30,
     )
-    if "job" in answer:
-        answer = await request("cad_job", job=answer["job"], action="wait", timeout_s=30)
     _require(answer["ok"] is True and re.fullmatch(r"r:[a-f0-9]{8,64}", answer["id"]) is not None)
     data = answer["data"]
     _require(data["units"] == "mm" and data["size_mm"] == [10, 10, 10] and data["volume_mm3"] == 1000)
@@ -113,12 +116,21 @@ async def _exercise(client: Any, project: Path, report: dict) -> None:
     stored = await request("cad_show", ref=answer["id"], path="data.volume_mm3")
     _require(stored["ref"] == answer["id"] and stored["path"] == "data.volume_mm3" and stored["pages"] == 1)
     _require(json.loads(stored["text"]) == data["volume_mm3"])
+    report["step"] = "pipeline"
+    step = {"op": "measure.summary", "with": {"model": "fixture:cube"}, "assert": ["volume_mm3 == 1000"]}
+    pipeline = await request("cad_run", steps={"cube": step}, wait_s=30)
+    _require(pipeline["ok"] is True and pipeline["verdict"] == "pass")
+    report["step"] = "jobs"
+    jobs = await request("cad_job", action="list")
+    _require(jobs["cols"][:3] == ["job", "op", "state"] and isinstance(jobs["rows"], list))
     report.update(
         operation="measure.summary",
         size_mm=data["size_mm"],
         volume_mm3=data["volume_mm3"],
         watertight=True,
         stored=True,
+        pipeline="pass",
+        verified_tools=len(_REQUIRED),
     )
 
 
@@ -141,8 +153,12 @@ async def _session(report: dict, timeout_s: float, errors: TextIO) -> None:
 
 def run_check(*, timeout_s: float = 90) -> dict[str, Any]:
     """Return local evidence or a bounded error with recovery advice, even for an incomplete install."""
+    from cad_for_ai.mcp import dependency
+
     report: dict[str, Any] = {"ok": False, "engine": str(__version__), "transport": "stdio", "step": "dependencies"}
     start = time.monotonic()
+    if sdk := dependency.sdk_version():
+        report["sdk"] = sdk
     try:
         import anyio
 
@@ -150,8 +166,10 @@ def run_check(*, timeout_s: float = 90) -> dict[str, Any]:
             anyio.run(_session, report, timeout_s, errors)
     except Exception as exc:  # noqa: BLE001 - SDK task groups may contain private subprocess output
         step = report["step"]
+        msg = "Local MCP test failed during " + step + "."
         if step == "dependencies":
-            code, fix = "E_DEP_MISSING", "Install CAD_For_AI with the MCP extra or choose a complete offline package."
+            code = "E_DEP_MISSING"
+            report["dependency"], msg, fix = dependency.problem()
         elif isinstance(exc, TimeoutError):
             code, fix = "E_TIMEOUT", "Close other heavy CAD work and run the local MCP test again."
         else:
@@ -159,7 +177,7 @@ def run_check(*, timeout_s: float = 90) -> dict[str, Any]:
                 "E_TOOL_FAILED",
                 "Check the selected engine, then repair or replace it with a complete MCP installation.",
             )
-        report["error"] = {"code": code, "msg": "Local MCP test failed during " + step + ".", "fix": fix}
+        report["error"] = {"code": code, "msg": msg, "fix": fix}
     else:
         report.update(ok=True, step="complete")
     report["elapsed_ms"] = round((time.monotonic() - start) * 1000)

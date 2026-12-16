@@ -354,7 +354,7 @@ byId("local-slicers").ontoggle = () => {
   if (byId("local-slicers").open) void slicers();
 };
 
-let waiting;
+let waiting, clientStatus;
 function renderClient(info) {
   const client = byId("client").value;
   const connection = {
@@ -379,7 +379,7 @@ function renderClient(info) {
                 ? "The current settings differ from the default connection."
                 : info.entry === "managed"
                   ? "CAD connection saved. Python scripts are off."
-                  : "Ready for setup.";
+                  : null;
   const active = info.sessions.map((item) =>
     [
       item.folder === "here"
@@ -393,9 +393,8 @@ function renderClient(info) {
       .filter(Boolean)
       .join(" · "),
   );
-  byId("client-status").textContent = info.ready
-    ? [connection, description, ...active].join(" ")
-    : "This engine needs the MCP package. Install an engine with MCP support before connecting.";
+  clientStatus = { ready: info.ready, connection, description, active };
+  updateCheckStatus();
   byId("client-path").textContent = info.path;
   byId("client-add").hidden = !info.editable || !info.ready || info.entry === "managed" || info.scripts;
   byId("client-remove").hidden = !info.editable || info.entry === "missing";
@@ -418,8 +417,20 @@ function renderClient(info) {
   if (info.state === "connected") clearTimeout(waiting);
 }
 
+function updateCheckStatus() {
+  if (!clientStatus) return;
+  const { ready, connection, description, active } = clientStatus;
+  const next = byId("mcp-failure").textContent
+    ? "Check the local MCP error before connecting."
+    : "Ready for setup.";
+  byId("client-status").textContent = ready
+    ? [connection, description ?? next, ...active].join(" ")
+    : "This engine needs the MCP package. Install an engine with MCP support before connecting.";
+}
+
 function clearLocalCheck() {
   for (const id of ["mcp-proof", "mcp-failure", "copy-test-status"]) byId(id).textContent = "";
+  updateCheckStatus();
 }
 
 async function localCheck(copy) {
@@ -427,7 +438,7 @@ async function localCheck(copy) {
   busy = true;
   controls();
   const result = byId(copy ? "copy-test-status" : "mcp-proof");
-  const problem = byId("mcp-failure");
+  const problem = copy ? result : byId("mcp-failure");
   if (!copy) clearLocalCheck();
   problem.textContent = "";
   result.textContent = copy ? "" : "Starting local MCP and measuring the test cube…";
@@ -440,6 +451,7 @@ async function localCheck(copy) {
     problem.textContent = "The desktop service could not complete this check. Reopen Projects and try again.";
   } finally {
     busy = false;
+    updateCheckStatus();
     controls();
     (problem.textContent ? problem : result).scrollIntoView({ block: "nearest" });
   }
@@ -481,6 +493,7 @@ async function clientAction(action) {
     const reply = await api.run("ai-status", client);
     if (reply.ok) renderClient(reply.value);
     else {
+      clientStatus = undefined;
       byId("client-controls").hidden = true;
       byId("client-status").textContent = reply.message;
     }
@@ -495,6 +508,7 @@ async function clientAction(action) {
 }
 function clientChanged() {
   clearTimeout(waiting);
+  clientStatus = undefined;
   byId("client-status").textContent = "Checking local settings…";
   byId("client-controls").hidden = true;
   byId("client-policy").open = false;

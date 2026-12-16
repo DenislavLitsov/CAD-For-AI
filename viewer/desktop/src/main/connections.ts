@@ -5,7 +5,7 @@ import { isAbsolute, basename, normalize } from "node:path";
 import { lstatSync, realpathSync } from "node:fs";
 import { clipboard, dialog, shell } from "electron";
 import { environment } from "./engine";
-import { EngineError } from "./diagnostics";
+import { EngineError, mcpCheckError } from "./diagnostics";
 
 const execute = promisify(execFile);
 const names = new Map([
@@ -72,6 +72,8 @@ export async function connectAction(action: string, client: string, cwd: string,
         result.transport !== "stdio" ||
         !Number.isSafeInteger(result.tools) ||
         result.tools < 7 ||
+        ((result.verified_tools !== undefined || result.pipeline !== undefined) &&
+          (result.verified_tools !== 7 || result.pipeline !== "pass")) ||
         result.operation !== "measure.summary" ||
         result.watertight !== true ||
         result.volume_mm3 !== 1000 ||
@@ -84,14 +86,13 @@ export async function connectAction(action: string, client: string, cwd: string,
       return (
         "Local MCP test passed. " +
         result.tools +
-        " tools available. Cube 10 × 10 × 10 mm. Verified 1,000 mm³ from the saved result."
+        " tools available. Cube 10 × 10 × 10 mm. Verified 1,000 mm³ from the saved result." +
+        (result.verified_tools === 7 ? " All seven core tools and a checked pipeline passed." : "")
       );
     } catch (error) {
       if (error instanceof EngineError) throw error;
-      const exit = (error as { code?: number }).code;
-      if (exit === 4) throw new EngineError("E_CLIENT_MCP_MISSING");
-      if (exit === 6) throw new EngineError("E_ENGINE_TIMEOUT");
-      throw new EngineError("E_CLIENT_TEST");
+      if (current() !== executable) throw new EngineError("E_CLIENT_REVIEW");
+      throw mcpCheckError(error);
     }
   }
   if (action === "ai-managed" && client === "") {

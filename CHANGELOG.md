@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The MCP extra now selects SDK 1.21.1 or later below 3 and includes Tomli on Python 3.10.
+  Windows stdio on SDK 1.x can load the geometry libraries after repeated starts.
+  `cadforai connect self-test` verifies all seven tools, a measured cube, the stored result
+  and a pipeline assertion. It distinguishes missing dependencies from a failed SDK import.
+  The desktop keeps repair instructions visible while you copy the client test request.
+
 - `viewer.views` results changed. A signed bookmark can include the surface
   appearance, light angle, zebra density and ambient shading. Earlier bookmarks remain readable.
 

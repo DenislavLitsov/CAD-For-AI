@@ -48,8 +48,9 @@ The [setup guide](SETUP.md) covers missing executables, changed pairings and err
 ## Work with an agent
 
 Open **Connect an AI** on the Projects page for setup and a local activity check.
-**Test local MCP** verifies real measurement and stored result retrieval through the
-current installation's stdio launcher in a fresh temporary profile. **Copy test request**
+**Test local MCP** verifies all seven core tools, including real measurement, stored
+result retrieval and a checked pipeline through the current installation's stdio
+launcher in a fresh temporary profile. **Copy test request**
 provides a separate prompt for an external client. See the [test instructions](../../docs/connect.md#test-the-local-mcp-server).
 Select the client to review the intended file, registration command or application
 handoff. See [the setup and permissions guide](../../docs/connect.md#from-the-desktop-projects-page).
@@ -177,6 +178,14 @@ through the graphical setup.
 npm --prefix viewer/desktop test
 npm --prefix viewer/desktop run test:e2e
 ```
+
+To test recovery advice, set `CADFORAI_TEST_NO_MCP` to an absolute path to a separate
+trusted engine installed without the MCP extra. Set `CADFORAI_TEST_BROKEN_MCP` to a
+disposable test engine with a present but unloadable MCP installation. The corresponding
+end-to-end tests click **Test local MCP**, check the distinct repair messages, copy a
+test prompt and check the connection again. They verify the diagnostic stays visible and
+the client settings file stays byte-for-byte unchanged. These variables apply only to
+the test process. Keep the working desktop engine and personal client profiles separate.
 
 For an additional Windows test, build the local archive, then set
 `CADFORAI_TEST_BUNDLE` to an approved absolute wheel folder with a private runtime

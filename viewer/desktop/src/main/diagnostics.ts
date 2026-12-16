@@ -4,6 +4,10 @@ const fixes = {
     "This engine needs the MCP package",
     "Use a complete offline kit or install the MCP extra in the selected CAD environment. Then run Test local MCP again.",
   ],
+  E_CLIENT_MCP_LOAD: [
+    "The MCP package is installed but could not load",
+    "Repair the selected engine from a verified offline kit or update its MCP dependencies. Then run Test local MCP again.",
+  ],
   E_CLIENT_TEST: [
     "The local MCP check did not verify the sample",
     "Check the selected engine. Use a current kit with MCP support. This test leaves AI client settings unchanged.",
@@ -161,6 +165,27 @@ export function diagnostic(error: unknown) {
   const code = error instanceof EngineError ? error.code : "E_ENGINE_START";
   const [msg, fix] = fixes[code];
   return { code, msg, fix };
+}
+
+/** Only accept the known dependency classification. Never repeat a subprocess diagnostic. */
+export function mcpCheckError(error: unknown) {
+  const { code, stdout } = (error ?? {}) as { code?: number; stdout?: unknown };
+  if (code === 4) {
+    try {
+      const report = typeof stdout === "string" ? JSON.parse(stdout) : undefined;
+      if (
+        report?.ok === false &&
+        report.step === "dependencies" &&
+        report.dependency === "import_failed" &&
+        report.error?.code === "E_DEP_MISSING"
+      )
+        return new EngineError("E_CLIENT_MCP_LOAD");
+    } catch {
+      // Older engines only indicate a dependency problem by exit status.
+    }
+    return new EngineError("E_CLIENT_MCP_MISSING");
+  }
+  return new EngineError(code === 6 ? "E_ENGINE_TIMEOUT" : "E_CLIENT_TEST");
 }
 
 export function engineFileError(err: unknown) {

@@ -5,6 +5,7 @@ from __future__ import annotations
 import codecs
 import json
 import re
+from collections.abc import Callable
 from typing import Any
 
 from cad_for_ai.core.errors import CadError
@@ -32,6 +33,21 @@ def _nonfinite(_: str) -> None:
     raise invalid()
 
 
+def _toml_parser() -> Callable[[str], dict]:
+    try:
+        from tomllib import loads
+    except ModuleNotFoundError:
+        try:
+            from tomli import loads
+        except ImportError:
+            raise CadError(
+                "E_DEP_MISSING",
+                "Editing Codex settings needs a TOML parser.",
+                "Install the MCP extra or copy the output of cadforai connect setup codex manually.",
+            ) from None
+    return loads
+
+
 def parse(raw: bytes, toml: bool) -> dict:
     if len(raw) > LIMIT:
         raise invalid()
@@ -40,13 +56,9 @@ def parse(raw: bytes, toml: bool) -> dict:
         if not text.strip():
             return {}
         if toml:
-            import tomllib
-
-            obj = tomllib.loads(text)
+            obj = _toml_parser()(text)
         else:
             obj = json.loads(text, object_pairs_hook=_unique, parse_constant=_nonfinite)
-    except ImportError:
-        raise CadError("E_DEP_MISSING", "Editing TOML requires Python 3.11 or newer", "copy settings instead") from None
     except (ValueError, RecursionError, OverflowError):
         raise invalid() from None
     if not isinstance(obj, dict):
@@ -161,14 +173,14 @@ def toml_block(replacement: dict, newline: str) -> str:
     return newline.join(lines)
 
 
-def _toml(text: str, replacement: dict | None, newline: str, existing: bool) -> str:
+def _toml(text: str, replacement: dict | None, newline: str, previous: dict | None) -> str:
     block = toml_block(replacement, newline) if replacement is not None else ""
-    if not existing:
+    if previous is None:
         if not block:
             return text
         pad = newline if text and not text.endswith("\n") else ""
         return text + pad + block + (newline if not text or text.endswith("\n") else "")
-    import tomllib
+    loads = _toml_parser()
 
     # Only replace complete table sections. A bracket inside a multiline value is not a
     # table header: the preceding prefix would fail to parse as a standalone document.
@@ -178,8 +190,8 @@ def _toml(text: str, replacement: dict | None, newline: str, existing: bool) -> 
         if start is None and "mcp_servers" not in line[0]:
             continue
         try:
-            header = tomllib.loads(line[0].rstrip("\r"))
-            tomllib.loads(text[: line.start()])
+            header = loads(line[0].rstrip("\r"))
+            loads(text[: line.start()])
         except ValueError:
             continue
         if start is not None:
@@ -191,6 +203,25 @@ def _toml(text: str, replacement: dict | None, newline: str, existing: bool) -> 
         ranges.append((start, len(text)))
     if not ranges:
         raise invalid()
+    # Treat a generated entry and its env section as a single unit. Otherwise
+    # the blank line inside the block survives every edit as user whitespace.
+    # Only match a real table header found above, never a multiline string.
+    begin = ranges[0][0]
+    try:
+        generated = toml_block(previous, newline)
+    except (CadError, TypeError, ValueError, RecursionError):
+        # A manually created table can have valid TOML types our writer never emits.
+        generated = ""
+    if generated and text.startswith(generated, begin):
+        end = begin + len(generated)
+        if end == len(text):
+            # For a file without a final newline, insertion added one before the table.
+            if not block and text[:begin].endswith(newline):
+                begin -= len(newline)
+            return text[:begin] + block
+        if text.startswith(newline, end):
+            return text[:begin] + (block + newline if block else "") + text[end + len(newline) :]
+
     for begin, end in reversed(ranges):
         # Keep comments and spacing leading into the following application settings.
         lines = text[begin:end].splitlines(keepends=True)
@@ -216,7 +247,7 @@ def edit(raw: bytes, toml: bool, replacement: dict | None) -> bytes:
     text = raw.decode("utf-8-sig")
     newline = "\r\n" if "\r\n" in text else "\n"
     try:
-        changed = _toml(text, replacement, newline, previous is not None) if toml else _json(text, replacement, newline)
+        changed = _toml(text, replacement, newline, previous) if toml else _json(text, replacement, newline)
         result = (codecs.BOM_UTF8 if raw.startswith(codecs.BOM_UTF8) else b"") + changed.encode()
         actual = parse(result, toml)
     except (ValueError, TypeError, RecursionError):

@@ -24,6 +24,54 @@ def require(condition: object, message: str) -> None:
         raise RuntimeError(message)
 
 
+async def check_protocol(client, root: Path) -> dict:
+    """Prove that a new agent can discover, run and verify a workflow over either SDK generation."""
+    await client.initialize()
+    names = {tool.name for tool in (await client.list_tools()).tools}
+    expected = {"cad_find", "cad_describe", "cad_call", "cad_run", "cad_job", "cad_show", "cad_session"}
+    require(expected == names, "Unexpected initial MCP tool list")
+
+    async def text(name, **params):
+        response = await client.call_tool(name, params)
+        require(not getattr(response, "is_error", getattr(response, "isError", False)), f"{name} protocol error")
+        require(len(response.content) == 1 and response.content[0].type == "text", f"{name} content mismatch")
+        return response.content[0].text
+
+    async def request(name, **params):
+        result = json.loads(await text(name, **params))
+        if "job" in result:
+            result = json.loads(await text("cad_job", action="wait", job=result["job"], timeout_s=30))
+        return result
+
+    info = await request("cad_describe", op="gcode.fill", format="json", schema=True, examples=True)
+    require(info["available"] and info["examples"] and info["parameters"], "Missing MCP contract")
+    require("measure.mass(" in await text("cad_find", query="mass", limit=3), "MCP discovery failed")
+    env = await request("cad_call", op="measure.mass", params={"model": "block@v1", "material": "material:pla"})
+    require(env["ok"] and math.isclose(env["data"]["mass_g"], 7.44), "MCP project or mass mismatch")
+    saved = await request("cad_show", ref=env["id"], path="data.mass_g")
+    require(math.isclose(json.loads(saved["text"]), 7.44), "Wrong saved mass")
+    result = await client.read_resource("cadforai://ws/results/" + env["id"])
+    require(math.isclose(json.loads(result.contents[0].text)["data"]["mass_g"], 7.44), "Wrong resource")
+    guide = await client.read_resource("cadforai://docs/agent-guide")
+    require("cad_find" in guide.contents[0].text, "Missing agent guide")
+    prompt = await client.get_prompt("independent_review", {"model": "block@v1", "process": "fdm"})
+    require("block@v1" in prompt.messages[0].content.text, "Wrong review prompt")
+
+    step = {"op": "measure.summary", "with": {"model": "block@v1"}, "assert": ["volume_mm3 == 6000"]}
+    pipeline = await request("cad_run", steps={"block": step})
+    require(pipeline["ok"] and pipeline["verdict"] == "pass", "MCP pipeline failed")
+    require("job" in (await request("cad_job", action="list"))["cols"], "Missing job list")
+    state = await request("cad_session", expose=["meta.units"])
+    require(Path(state["workspace"]) == root and state["exposed"] == ["meta.units"], "Wrong MCP session")
+    expanded = {tool.name for tool in (await client.list_tools()).tools}
+    require(expanded == expected | {"meta_units"}, "Exposed tool missing from MCP listing")
+    converted = await request("meta_units", value="1 in")
+    require(converted["data"]["canonical_value"] == 25.4, "Wrong direct tool value")
+    typo = await request("meta_units", value="1 in", too="cm")
+    require(typo.get("error", {}).get("code") == "E_PARAM_UNKNOWN", "Direct tool silently ignored a misspelling")
+    return {"tools": len(names), "mass_g": env["data"]["mass_g"], "sdk": version("mcp"), "pipeline": "pass"}
+
+
 def session(root: Path, cli: Path) -> dict:
     """Discover the engine from a separate stdio process, with no paid or external AI service."""
     import anyio
@@ -35,22 +83,7 @@ def session(root: Path, cli: Path) -> dict:
     async def verify() -> dict:
         with anyio.fail_after(120):
             async with stdio_client(server) as channels, ClientSession(*channels) as client:
-                await client.initialize()
-                names = {tool.name for tool in (await client.list_tools()).tools}
-                expected = {"cad_find", "cad_describe", "cad_call", "cad_run", "cad_job", "cad_show", "cad_session"}
-                require(expected <= names, "Missing MCP tools")
-                info = await client.call_tool(
-                    "cad_describe", {"op": "gcode.fill", "format": "json", "schema": True, "examples": True}
-                )
-                spec = json.loads(info.content[0].text)
-                require(spec["available"] and spec["examples"] and spec["parameters"], "Missing MCP contract")
-                result = await client.call_tool(
-                    "cad_call",
-                    {"op": "measure.mass", "params": {"model": "block@v1", "material": "material:pla"}},
-                )
-                env = json.loads(result.content[0].text)
-                require(env["ok"] and math.isclose(env["data"]["mass_g"], 7.44), "MCP project or mass mismatch")
-                return {"tools": len(names), "mass_g": env["data"]["mass_g"], "sdk": version("mcp")}
+                return await check_protocol(client, root)
 
     return anyio.run(verify)
 
@@ -156,6 +189,16 @@ def check(root: Path, args: argparse.Namespace) -> dict:
     if brep:
         solid = op("part.primitive", shape="box", size_mm=[10, 20, 30], save_as="solid")["models"]["out"]
         formats["step"] = solid
+    if mcp:
+        # Exercise the optional TOML parser on 3.10 without reading settings files.
+        from cad_for_ai.viewer import connect, connect_edit
+
+        before = b"# preserve this text\r\n[profile]\r\nname='demo'\r\n"
+        fragment = connect_edit.entry(invoke("connect", "setup", "codex").encode(), True)
+        require(fragment == connect.settings("codex")["mcp_servers"]["cad-for-ai"], "Codex settings mismatch")
+        after = connect_edit.edit(before, True, fragment)
+        require(after.startswith(before) and connect_edit.entry(after, True) == fragment, "Codex insertion failed")
+        require(connect_edit.edit(after, True, None) == before, "Codex removal failed")
     volumes = {}
     for ext, ref in formats.items():
         path = op("io.write", model=ref, path="output." + ext, sidecar=False)["files"]["out"]

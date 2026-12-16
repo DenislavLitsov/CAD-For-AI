@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import re
@@ -122,7 +121,9 @@ def _session(row: dict, viewer: link.ViewerActive | None) -> dict[str, Any]:
 
 def status(client: str | None = None) -> dict[str, Any]:
     """Report observed MCP activity independently of whether a client may have saved a configuration."""
-    available = importlib.util.find_spec("mcp") is not None
+    from cad_for_ai.mcp import dependency
+
+    available = dependency.installed()
     sessions = link.sessions()
     viewer = link.viewer_active()
     rows = []

@@ -11,9 +11,12 @@ descriptor 1 points at stderr.
 
 from __future__ import annotations
 
+import contextlib
 import inspect
-from collections.abc import Callable, Mapping, Sequence
-from typing import Any
+import os
+import sys
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from typing import Any, TextIO
 
 __all__ = [
     "accept_extra_arguments",
@@ -301,6 +304,34 @@ def _lowlevel(server: Any) -> Any:
     return getattr(server, "_lowlevel_server", None) or server._mcp_server
 
 
+def _needs_private_stdin(server: Any, platform: str, stdin: Any) -> bool:
+    if platform != "win32" or generation(server) != 1:
+        return False
+    try:
+        return stdin.fileno() == 0
+    except (AttributeError, OSError, ValueError):
+        return False
+
+
+@contextlib.contextmanager
+def _isolated_stdin() -> Iterator[TextIO]:
+    """Keep the Windows SDK 1.x pipe reader off descriptor zero.
+
+    With a cached operation manifest, NumPy can first load on a worker while the
+    SDK is waiting for its next line. A blocked read on fd 0 can stall that native
+    import until the client disconnects. Use a private, non-inheritable copy and
+    give the rest of the process EOF. Restore fd 0 even if startup fails.
+    """
+    inherit = os.get_inheritable(0)
+    with os.fdopen(os.dup(0), encoding="utf-8", errors="replace") as wire:
+        with open(os.devnull, "rb") as empty:
+            os.dup2(empty.fileno(), 0, inheritable=inherit)
+        try:
+            yield wire
+        finally:
+            os.dup2(wire.fileno(), 0, inheritable=inherit)
+
+
 def run_stdio(server: Any, stdout: Any) -> None:
     """Serve on stdin and the given text stream (the real stdout kept by core.stdio.protect_stdout)."""
     import anyio
@@ -308,11 +339,18 @@ def run_stdio(server: Any, stdout: Any) -> None:
 
     low = _lowlevel(server)
 
-    async def main() -> None:
-        async with stdio_server(stdout=anyio.wrap_file(stdout)) as (read_stream, write_stream):
+    async def main(reader: TextIO | None) -> None:
+        streams = {"stdout": anyio.wrap_file(stdout)}
+        if reader is not None:
+            streams["stdin"] = anyio.wrap_file(reader)
+        async with stdio_server(**streams) as (read_stream, write_stream):
             await low.run(read_stream, write_stream, low.create_initialization_options())
 
-    anyio.run(main)
+    if _needs_private_stdin(server, sys.platform, sys.stdin):
+        with _isolated_stdin() as reader:
+            anyio.run(main, reader)
+    else:
+        anyio.run(main, None)
 
 
 def run_http(server: Any, *, host: str, port: int) -> None:

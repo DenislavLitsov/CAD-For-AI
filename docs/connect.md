@@ -33,20 +33,36 @@ settings. You can run it before deciding which AI app to connect.
 
 A successful JSON report contains `ok=true`, `step="complete"`, the engine version,
 transport, tool count, operation, `size_mm=[10,10,10]`, `volume_mm3=1000`,
-`watertight=true`, `stored=true` and elapsed milliseconds. The runner requires the
-seven core tools, checks the temporary workspace, searches for `measure.summary`,
-reads its schema, measures `fixture:cube` and retrieves the same volume by result ID.
+`watertight=true`, `stored=true`, `verified_tools=7`, `pipeline="pass"` and elapsed
+milliseconds. A standard numeric SDK version appears as `sdk` when available.
+
+The runner uses all seven tools. It compares the working directory from `cad_session`
+and `cad_show`, finds `measure.summary` with `cad_find`, reads its schema through
+`cad_describe`, calls `cad_call` on `fixture:cube` and retrieves the same volume by
+result ID. It uses `cad_run` to assert that the volume is 1,000 mm³ and checks the
+job list through `cad_job`. If a calculation returns a job, it waits for that job.
 The temporary ID and folder are omitted from the report. That result disappears with
 the temporary project. Running this diagnostic leaves the selected client's own
 connection status unchanged.
 
 | Observation | Next step |
 | --- | --- |
-| `E_DEP_MISSING` or exit 4 | Choose an engine with the MCP extra or a complete offline kit. |
+| `E_DEP_MISSING`, exit 4, `dependency="missing"` | Choose an engine with the MCP extra or a complete offline kit. |
+| `E_DEP_MISSING`, exit 4, `dependency="import_failed"` | This engine has MCP but could not load its dependencies. Repair the installation or update its MCP extra, then repeat the test. |
 | `E_TIMEOUT` or exit 6 | Wait for other heavy local CAD work to finish and try again. |
 | `E_TOOL_FAILED` or exit 5 | Check `step` for the failed stage. Run **File → Check Engine**, then verify or repair the local engine. |
 | Server check passes, client still waiting | Confirm that your app has the intended entry, restart it and start a fresh conversation. |
 | Client can measure the cube, but cannot see a pick | Check the active folder and run the [selection and note exercise](domains/viewer-bridge.md#edit-a-selected-face-and-verify-the-revision). |
+
+The optional extra selects `mcp>=1.21.1,<3`. In an isolated checkout, repeat
+`uv pip install -e ".[mcp]"` in the same environment as the selected `cadforai` command.
+The [SDK's 1.21.1 release](https://github.com/modelcontextprotocol/python-sdk/releases/tag/v1.21.1)
+changed how tool signatures are read. The installation tests reproduced a dependency
+import failure on 1.21.0 with Pydantic 2.14.4. The same test environment loaded 1.21.1.
+The bundled Windows preview uses its own verified dependencies. Use **Repair** or a
+fresh kit for that engine. Leave the client settings alone while repairing the engine.
+`connect status` reports package presence and client activity. Use the self-test to
+verify that the actual tools can start and run.
 
 **Copy test request** copies a fixed prompt for the selected AI client. It contains no
 project paths, credentials or expected answer. Paste it yourself to check whether the
@@ -250,7 +266,7 @@ or editor configurations described above.
 | --- | --- |
 | Claude Desktop | Prefer the [desktop extension](#package-a-local-claude-desktop-extension). For the JSON fallback, quit the app fully before `add` or `remove`. The process check needs `psutil`. The file resolver considers the conventional roaming location and Windows packaged app locations, using recent MCP log timestamps to distinguish them. Review the chosen path. |
 | Claude Code | `add` and `remove` invoke [Claude Code's own CLI](https://code.claude.com/docs/en/mcp) with user scope. The tool checks the entry with `claude mcp get cad-for-ai`. It never rewrites Claude Code's user file directly. Undo an addition with `remove`, or add the server again after removal. |
-| Codex | Edits the `mcp_servers.cad-for-ai` tables in the user configuration under `CODEX_HOME` or the default `.codex` directory. Python 3.11 or later is required for validated TOML edits. On Python 3.10, use `setup codex` and copy the settings. |
+| Codex | Edits the `mcp_servers.cad-for-ai` tables in the user configuration under `CODEX_HOME` or the default `.codex` directory. Python 3.11 and later use the standard TOML parser. On Python 3.10 the MCP extra installs Tomli. Without a parser, copy the output of `cadforai connect setup codex` manually. |
 | VS Code and Copilot CLI | Both managed targets share the [Copilot user configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) under `COPILOT_HOME` or `.copilot`. Choose one ID and keep using that ID for recovery. Removing the shared entry affects both clients. Manual `setup vscode` uses the editor's separate `servers` format. |
 | Grok Build / Cursor | Edits the user-level `.cursor/mcp.json` server map. A preview also provides a local client installation link. |
 | Gemini CLI | Edits the user-level `.gemini/settings.json` server map. |

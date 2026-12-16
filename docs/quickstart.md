@@ -75,8 +75,14 @@ python -I tools/check_install.py
 The check uses an isolated project and temporary client profile. It reads the bundled
 manual, checks the viewer, creates a 10 × 20 × 30 mm block and verifies 6,000 mm³ and
 7.44 g at the bundled PLA density. It reopens STL and 3MF, plus STEP when the B-rep
-kernel is installed. With the MCP extra it also starts a local stdio client, checks the
-tool list, retrieves an operation schema and measures the same saved block.
+kernel is installed. With the MCP extra it starts a local stdio client using the installed
+command after the operation catalog has been populated. It exercises all seven tools,
+reads a manual topic, retrieves an operation schema, measures the same block, checks
+the result resource against the expected mass, obtains a review prompt and runs a volume
+assertion. It then exposes one direct unit conversion and checks both a successful
+conversion and the response to a misspelling. This extra tool lives only in that session.
+The same check inserts the generated Codex entry into an in-memory TOML example, removes
+it and verifies that the original bytes survived. It never edits your settings.
 
 Use `--version VERSION` for a specific package version. Add `--expect-mcp` or
 `--no-expect-mcp` to verify the dependency choice. The corresponding kernel checks are

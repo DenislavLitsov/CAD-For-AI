@@ -95,7 +95,6 @@ def test_preserve_json(home, client, before):
     assert path.read_bytes() == before
 
 
-@pytest.mark.skipif(sys.version_info < (3, 11), reason="TOML editing requires tomllib")
 @pytest.mark.parametrize(
     "before",
     [
@@ -110,7 +109,7 @@ def test_preserve_json(home, client, before):
     ],
 )
 def test_preserve_toml(home, before, monkeypatch):
-    import tomllib
+    tomllib = pytest.importorskip("tomli" if sys.version_info < (3, 11) else "tomllib")
 
     path = home / ".codex/config.toml"
     path.write_bytes(before)
@@ -122,6 +121,53 @@ def test_preserve_toml(home, before, monkeypatch):
     assert tomllib.loads(after.decode("utf-8-sig"))["mcp_servers"]["cad-for-ai"]["command"] == executable
     connect.apply("codex", "remove")
     assert path.read_bytes() == before
+
+
+def test_missing_parser_never_writes_or_replaces_codex_settings(home, monkeypatch):
+    from cad_for_ai.viewer import connect_edit
+
+    path = home / ".codex/config.toml"
+    original = b"# keep me\n[custom]\nname = 'private'\n"
+    path.write_bytes(original)
+    monkeypatch.setitem(sys.modules, "tomllib", None)
+    monkeypatch.setitem(sys.modules, "tomli", None)
+    with pytest.raises(CadError) as failure:
+        connect.apply("codex", "add")
+    assert failure.value.code == "E_DEP_MISSING" and "setup codex" in failure.value.fix
+    assert path.read_bytes() == original and not connect.backups("codex")
+    assert "private" not in str(failure.value)
+    assert connect_edit.parse(b'{"mcpServers":{}}', False) == {"mcpServers": {}}
+    assert "mcp_servers.cad-for-ai" in connect.setup("codex")
+
+
+@pytest.mark.parametrize(
+    "before",
+    [b"", b"# comment\n", b"a=1\r\n", b"a=1", b"# settings\n\n", codecs.BOM_UTF8 + b"title = 'there'\r\n"],
+)
+def test_generated_toml_replacement_does_not_accumulate_separator_lines(before):
+    from cad_for_ai.viewer import connect_edit
+
+    original = {"command": "tool", "args": ["serve", "mcp"], "env": {"test": "off"}}
+    changed = {**original, "env": {"test": "on"}}
+    inserted = connect_edit.edit(before, True, original)
+    toggled = inserted
+    for _ in range(4):
+        toggled = connect_edit.edit(toggled, True, changed)
+        toggled = connect_edit.edit(toggled, True, original)
+        assert toggled == inserted
+    assert connect_edit.edit(toggled, True, None) == before
+
+
+@pytest.mark.parametrize("nl", [b"\n", b"\r\n"])
+def test_codex_removal_after_an_independent_edit_preserves_the_new_bytes(home, nl):
+    path = home / ".codex/config.toml"
+    original = b"# before" + nl + b"colour = 'blue'" + nl
+    path.write_bytes(original)
+    connect.apply("codex", "add")
+    suffix = nl + b"# later change" + nl + b"[mcp_servers.other]" + nl + b"command = 'tool'" + nl
+    path.write_bytes(path.read_bytes() + suffix)
+    connect.apply("codex", "remove")
+    assert path.read_bytes() == original + suffix
 
 
 @pytest.mark.parametrize(

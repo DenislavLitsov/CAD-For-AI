@@ -355,6 +355,16 @@ def http_switches(*, allow_scripts: bool, allow_plugins: bool) -> None:
         os.environ["CADFORAI_ALLOW_PLUGINS"] = "0"
 
 
+def _client_gone(error: BaseException) -> bool:
+    """An SDK can finish a reply after EOF inside one or more task groups."""
+    import anyio
+
+    if isinstance(error, (BrokenPipeError, ConnectionResetError, anyio.BrokenResourceError, anyio.ClosedResourceError)):
+        return True
+    errors = getattr(error, "exceptions", ())
+    return isinstance(errors, tuple) and bool(errors) and all(_client_gone(exc) for exc in errors)
+
+
 def serve(
     *,
     transport: str = "stdio",
@@ -369,6 +379,7 @@ def serve(
     from cad_for_ai.cli.format import error_envelope, exit_code, format_envelope, write_line
     from cad_for_ai.core.errors import CadError
     from cad_for_ai.core.stdio import protect_stdout
+    from cad_for_ai.mcp import compat, dependency
     from cad_for_ai.serve.session import HTTP_TRANSPORTS, AgentSession
 
     out = stdout if stdout is not None else protect_stdout()
@@ -381,29 +392,27 @@ def serve(
         allow_scripts=True if allow_scripts else (False if http else None),
         allow_plugins=True if allow_plugins else (False if http else None),
     )
-    try:
-        session.start()
-        server = build_server(session, expose=expose)
-    except ImportError as exc:
-        err = CadError(
-            "E_DEP_MISSING", f"the MCP server needs the mcp package ({exc})", 'pip install "cad-for-ai[mcp]"'
-        )
-        env = error_envelope("serve mcp", err)
-        write_line(format_envelope(env))
-        return exit_code(env)
-    except CadError as err:
-        env = error_envelope("serve mcp", err)
-        write_line(format_envelope(env))
-        return exit_code(env)
-    from cad_for_ai.mcp import compat
+    with contextlib.closing(session):
+        try:
+            session.start()
+            server = build_server(session, expose=expose)
+        except (ImportError, CadError) as exc:
+            if isinstance(exc, ImportError):
+                _, msg, fix = dependency.problem()
+                exc = CadError("E_DEP_MISSING", msg, fix)
+            env = error_envelope("serve mcp", exc)
+            write_line(format_envelope(env))
+            return exit_code(env)
 
-    try:
-        if http:
-            compat.run_http(server, host="127.0.0.1", port=int(port))
-        else:
-            compat.run_stdio(server, out)
-    except KeyboardInterrupt:
-        pass
-    finally:
-        session.close()
+        try:
+            if http:
+                compat.run_http(server, host="127.0.0.1", port=int(port))
+            else:
+                compat.run_stdio(server, out)
+        except KeyboardInterrupt:
+            pass
+        except Exception as exc:
+            # Never write an ordinary CLI error envelope onto a closed MCP stream.
+            if http or not _client_gone(exc):
+                raise
     return 0

@@ -3,6 +3,25 @@ const assert = require("node:assert/strict");
 const { command, launchURL, environment } = require("../out/main/engine");
 const { allowed, starting, failed } = require("../out/main/security");
 const { checkSize } = require("../scripts/package.cjs");
+const { diagnostic, mcpCheckError } = require("../out/main/diagnostics");
+
+test("MCP repair advice distinguishes a broken SDK and never copies engine error text", () => {
+  const data = {
+    ok: false,
+    step: "dependencies",
+    dependency: "import_failed",
+    error: { code: "E_DEP_MISSING", msg: "private details" },
+  };
+  const problem = (code, stdout) => diagnostic(mcpCheckError({ code, stdout }));
+  const failed = problem(4, JSON.stringify(data));
+  assert.equal(failed.code, "E_CLIENT_MCP_LOAD");
+  assert.match(failed.fix, /Repair/);
+  assert.ok(!JSON.stringify(failed).includes("private details"));
+  for (const stdout of [undefined, "{", JSON.stringify({ ...data, step: "tools" }), "private details"])
+    assert.equal(problem(4, stdout).code, "E_CLIENT_MCP_MISSING");
+  assert.equal(problem(6, JSON.stringify(data)).code, "E_ENGINE_TIMEOUT");
+  assert.equal(problem(5, JSON.stringify(data)).code, "E_CLIENT_TEST");
+});
 
 const origin = "http://127.0.0.1:53212";
 const link = origin + "/?t=" + "a".repeat(43);

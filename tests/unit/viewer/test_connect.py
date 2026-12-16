@@ -53,9 +53,7 @@ def test_settings_are_actionable_and_read_only(client, tmp_path, monkeypatch, ca
 
 
 def test_native_codex_toml(monkeypatch, capfd):
-    if sys.version_info < (3, 11):
-        pytest.skip("TOML parser requires Python 3.11")
-    import tomllib
+    tomllib = pytest.importorskip("tomli" if sys.version_info < (3, 11) else "tomllib")
 
     exe = "Tools for AI\\O’Neil 🛠\\cadforai.exe"
     monkeypatch.setattr(connect, "_launcher", lambda: (exe, ["serve", "mcp"]))
@@ -84,7 +82,9 @@ def test_presence_and_redaction(tmp_path, monkeypatch, capfd):
         "plugins": False,
     }
     monkeypatch.setattr(link, "sessions", lambda: [record, {**record, "transport": "jsonl", "last_call": now}])
-    monkeypatch.setattr(connect.importlib.util, "find_spec", lambda name: object())
+    from cad_for_ai.mcp import dependency
+
+    monkeypatch.setattr(dependency, "installed", lambda: True)
     code, text = cli(capfd, "check", "generic")
     assert code == 1
     (row,) = json.loads(text)["clients"]
@@ -98,7 +98,7 @@ def test_presence_and_redaction(tmp_path, monkeypatch, capfd):
     assert session["viewer_folder"] and session["scripts"] and not session["workspace_plugins"]
     record.update(workspace=str(tmp_path / "other"))
     assert not connect.status("generic")["clients"][0]["sessions"][0]["viewer_folder"]
-    monkeypatch.setattr(connect.importlib.util, "find_spec", lambda name: None)
+    monkeypatch.setattr(dependency, "installed", lambda: False)
     code, text = cli(capfd, "check", "vscode")
     assert code == 4 and json.loads(text)["clients"][0]["state"] == "not_seen"
 

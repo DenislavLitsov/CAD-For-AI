@@ -32,6 +32,9 @@ class Client:
         if name == "cad_show" and args["ref"] == "ws":
             assert args["path"] == "root"
             return answer({"text": json.dumps("/elsewhere" if self.change == "folder" else "/temporary")})
+        if name == "cad_session":
+            assert args == {}
+            return answer({"workspace": "/other" if self.change == "session" else "/temporary"})
         if name == "cad_find":
             assert args["limit"] == 3
             return answer("other()" if self.change == "search" else "measure.summary(model)")
@@ -47,6 +50,17 @@ class Client:
         if name == "cad_show":
             assert args == {"ref": "r:01234567", "path": "data.volume_mm3"}
             return answer({**args, "pages": 1, "text": "1001" if self.change == "stored" else "1000"})
+        if name == "cad_run":
+            assert args["steps"]["cube"]["assert"] == ["volume_mm3 == 1000"]
+            if self.change == "delayed_pipeline":
+                return answer({"job": "j:bacabaca"})
+            return answer({"ok": True, "verdict": "fail" if self.change == "pipeline" else "pass"})
+        if name == "cad_job" and args["action"] == "list":
+            return answer({"cols": ["job", "op", "state"], "rows": {} if self.change == "jobs" else []})
+        if name == "cad_job" and self.change == "delayed_pipeline":
+            assert args["action"] == "wait" and args["job"] == "j:bacabaca"
+            self.polls += 1
+            return answer({"ok": True, "verdict": "pass"})
         if name == "cad_call":
             assert args["op"] == "measure.summary" and args["params"] == {"model": "fixture:cube"}
             if self.change == "delayed":
@@ -73,6 +87,7 @@ class Client:
     [
         ("listing", "tools"),
         ("folder", "workspace"),
+        ("session", "workspace"),
         ("error", "workspace"),
         ("availability", "discovery"),
         ("search", "discovery"),
@@ -83,6 +98,8 @@ class Client:
         ("body", "measurement"),
         ("id", "measurement"),
         ("stored", "stored_result"),
+        ("pipeline", "pipeline"),
+        ("jobs", "jobs"),
     ],
 )
 def test_bad_proof_stops_at_its_stage(change, step):
@@ -92,12 +109,14 @@ def test_bad_proof_stops_at_its_stage(change, step):
     assert report["step"] == step and "stored" not in report
 
 
-def test_a_deferred_result_is_polled_once():
-    client = Client("delayed")
+@pytest.mark.parametrize("change", ["delayed", "delayed_pipeline"])
+def test_a_deferred_result_is_polled_once(change):
+    client = Client(change)
     report = {}
     asyncio.run(check._exercise(client, Path("/temporary"), report))
     assert client.polls == 1 and report["volume_mm3"] == 1000 and report["tools"] == 7
     assert report["stored"] and "r:01234567" not in str(report)
+    assert report["verified_tools"] == 7 and report["pipeline"] == "pass"
 
 
 def test_temporary_environment_does_not_inherit_the_project_or_executable_settings(tmp_path, monkeypatch):
@@ -132,3 +151,22 @@ def test_failed_checks_do_not_echo_subprocess_output_or_paths(monkeypatch, phase
     assert not proof["ok"] and proof["step"] == phase
     assert proof["error"]["code"] == code and proof["error"]["fix"]
     assert "confidential" not in str(proof)
+
+
+@pytest.mark.parametrize("present", [False, True])
+def test_unavailable_sdk_distinguishes_missing_from_broken(present, monkeypatch):
+    from cad_for_ai.mcp import dependency
+
+    async def failed(*args):
+        raise ImportError("private path and client details")
+
+    monkeypatch.setattr(check, "_session", failed)
+    monkeypatch.setattr(dependency, "installed", lambda: present)
+    monkeypatch.setattr(dependency, "version", lambda _: "1.21.0" if present else "1.21.0+private")
+    proof = check.run_check()
+    assert not proof["ok"] and proof["step"] == "dependencies"
+    assert proof["error"]["code"] == "E_DEP_MISSING"
+    assert proof["dependency"] == ("import_failed" if present else "missing")
+    assert proof.get("sdk") == ("1.21.0" if present else None)
+    assert ("Repair" in proof["error"]["fix"]) == present
+    assert "private" not in str(proof)

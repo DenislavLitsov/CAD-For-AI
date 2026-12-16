@@ -17,7 +17,7 @@ const { AxeBuilder } = require("@axe-core/playwright");
 const { command, environment } = require("../out/main/engine");
 const { fixture, fakeRuntime } = require("./kit.cjs");
 
-async function launch(t, broken = false) {
+async function launch(t, broken = false, testEngine) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "cad-projects-")));
   const storage = join(home, "browser");
   mkdirSync(storage);
@@ -35,7 +35,7 @@ async function launch(t, broken = false) {
     XDG_CONFIG_HOME: join(home, "config"),
     XDG_DATA_HOME: join(home, "data"),
     XDG_STATE_HOME: join(home, "state"),
-    ...(!broken && { CADFORAI_COMMAND: command() }),
+    ...(!broken && { CADFORAI_COMMAND: testEngine ? command({ CADFORAI_COMMAND: testEngine }) : command() }),
   };
   delete env.FLATPAK_ID;
   let app;
@@ -125,6 +125,58 @@ test(
     );
   },
 );
+
+// These optional engines live in disposable environments. They never replace the paired engine.
+for (const [condition, executable, expected] of [
+  ["absent", process.env.CADFORAI_TEST_NO_MCP, "E_CLIENT_MCP_MISSING"],
+  ["incompatible", process.env.CADFORAI_TEST_BROKEN_MCP, "E_CLIENT_MCP_LOAD"],
+]) {
+  if (!executable) continue;
+  test(
+    "local MCP diagnostics for " + condition + " dependencies survive copying and rechecking",
+    { timeout: 125000 },
+    async (t) => {
+      const { app, page, home } = await launch(t, false, executable);
+      // Exercise JSON even on a minimal engine installed without the optional TOML parser.
+      const filename = join(home, ".copilot", "mcp-config.json");
+      mkdirSync(join(home, ".copilot"), { recursive: true });
+      const original = '{"mcpServers":{}}\n';
+      writeFileSync(filename, original);
+      await app.evaluate(({ BrowserWindow, clipboard }) => {
+        BrowserWindow.getAllWindows()[0].setSize(650, 540);
+        clipboard.writeText = () => {};
+      });
+      const button = (name) => page.getByRole("button", { name, exact: true });
+      const status = page.locator("#client-status");
+      const error = page.locator("#mcp-failure");
+      await page.getByText("Connect an AI", { exact: true }).click();
+      await page.locator("#client-controls").waitFor();
+      await page.getByLabel("AI client", { exact: true }).selectOption("vscode");
+      await page.locator("#client-path").filter({ hasText: "mcp-config.json" }).waitFor();
+      await status.filter({ hasText: /Ready for setup|needs the MCP package/ }).waitFor();
+      await button("Test local MCP").click();
+      await error.filter({ hasText: expected }).waitFor({ timeout: 95000 });
+      const message = await error.innerText();
+      assert.match(message, /offline kit/);
+      assert.ok(!message.includes(home) && !message.includes(executable));
+      assert.doesNotMatch(await status.innerText(), /Ready for setup/);
+      assert.equal(await page.locator("#mcp-proof").innerText(), "");
+      await button("Copy test request").click();
+      await page.getByText(/Test request copied/).waitFor();
+      await button("Check connection").click();
+      await page.waitForFunction(() => !document.getElementById("test-local").disabled);
+      assert.equal(await error.innerText(), message);
+      assert.doesNotMatch(await status.innerText(), /Ready for setup/);
+      assert.equal(readFileSync(filename, "utf8"), original);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      if (process.env.CADFORAI_SCREENSHOTS)
+        await page.screenshot({
+          path: join(process.env.CADFORAI_SCREENSHOTS, "local-mcp-" + condition + ".png"),
+          fullPage: true,
+        });
+    },
+  );
+}
 
 test(
   "native AI setup preserves unrelated settings, reviews permissions and hands off only approved links",

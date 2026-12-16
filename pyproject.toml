@@ -32,7 +32,8 @@ dependencies = [
 
 [project.optional-dependencies]
 brep = ["build123d>=0.14,<0.16"]
-mcp = ["mcp>=1.10,<3", "pyyaml>=6"]
+# Earlier FastMCP versions import a private Pydantic helper removed in recent releases.
+mcp = ["mcp>=1.21.1,<3", "pyyaml>=6", "tomli>=2; python_version < '3.11'"]
 render = ["pyvista>=0.44"]
 yaml = ["pyyaml>=6"]
 affinity = ["psutil>=5.9"]
