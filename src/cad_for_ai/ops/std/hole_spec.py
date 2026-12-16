@@ -27,7 +27,15 @@ from cad_for_ai.lib.std.tables import dimensions
     cost="instant",
     stability="stable",
     errors=("E_PARAM_RANGE", "E_SCHEMA_INVALID"),
-    keywords=("clearance hole", "tap drill size", "counterbored hole", "countersink", "heat-set insert", "ISO 273"),
+    keywords=(
+        "clearance hole",
+        "screw shank",
+        "tap drill size",
+        "counterbored hole",
+        "countersink",
+        "heat-set insert",
+        "ISO 273",
+    ),
     validated_by=(
         "tests/ops/std/test_hole_spec.py::test_clearance_series",
         "tests/ops/std/test_hole_spec.py::test_tap_drills",

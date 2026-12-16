@@ -32,8 +32,8 @@ TOOLS: Mapping[str, str] = MappingProxyType(
         ),
         "cad_call": (
             "Run one op ('op1,op2' runs several on shared params; 'op1.k' sets k for one). Returns the compact JSON "
-            "envelope, or {job} after wait_s seconds. detail: summary|normal|full; fields: envelope paths to keep; "
-            "since: an earlier r:ID, returns only changes."
+            "envelope or {job} after wait_s seconds. detail=summary|normal|full. Select paths in fields, e.g. "
+            "com_mm.2 or checks.rows.0.value. Use since=r:ID for changes."
         ),
         "cad_run": (
             "Run a pipeline (file path, inline YAML/JSON text, or a steps mapping) in parallel with assertions; vars "
@@ -41,7 +41,7 @@ TOOLS: Mapping[str, str] = MappingProxyType(
         ),
         "cad_job": "Job control: status | wait | result | cancel | list.",
         "cad_show": (
-            "Read exact r:ID fields (data.min_mm or checks.rows.0.2), j:ID, a model "
+            "Read exact r:ID fields (data.min_mm or checks.rows.0.value), j:ID, a model "
             "(info|faces|edges|tags|intents|history) or 'ws'. Join page text in order and decode JSON."
         ),
         "cad_session": (

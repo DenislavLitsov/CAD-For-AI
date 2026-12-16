@@ -131,6 +131,11 @@ def test_show_long_table_preserves_all_pages_and_can_read_an_individual_cell(ws)
     assert json.loads("".join(parts)) == table
     last = cad.show(rid, "data.applied.rows.399.1.2")
     assert last["pages"] == 1 and json.loads(last["text"]) == rows[399][1][2]
+    named = cad.show(rid, "data.applied.rows.399.force_n.2")
+    assert named["text"] == last["text"]
+    for path in ("rows.400.force_n", "rows.0.wrong", "rows.1.force_n.3", "rows.force_n.1"):
+        with pytest.raises(CadError, match="E_REF_NOT_FOUND"):
+            cad.show(rid, "data.applied." + path)
 
 
 def test_show_pages_the_full_result(reg: Registry) -> None:

@@ -101,6 +101,8 @@ def _extra(ctx: Ctx, asm: AsmModel, samples: list[Sample], calls: list[dict]) ->
         "range of motion",
         "clearance lower bound",
         "missed collisions",
+        "prismatic slider",
+        "minimum gap over stroke",
         "slide step",
     ),
     validated_by=(

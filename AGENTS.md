@@ -60,10 +60,10 @@ does not authorize changing application settings or enabling executable content.
   `name::feature.face` for a named face and `assembly::part/feature.face` for an assembly feature.
 - Inspect `ok` separately from `verdict`. A completed check can fail or be incomplete. Never treat missing
   data as a zero. Report assumptions, warnings, accuracy and the input revision with measurements.
-- Prefer `--fields` or `--detail summary` for follow-ups. Retrieve one full-precision field with
-`cadforai show r:ID data.mass_g`. [Retrieve one table cell or coordinate](docs/agent-guide.md#read-exact-numbers-without-rerunning-the-model)
-with zero-based indices such as `data.point_a_mm.2`. Join the page text before decoding JSON.
-Use `design.run` for repeatable workflows.
+- Prefer `--fields` or `--detail summary` for follow-ups. [Select a component or cell](docs/agent-guide.md#request-one-component-or-a-table-cell)
+  with `com_mm.2` or `checks.rows.0.value`. A partial array keeps the original index as a JSON key.
+  [Retrieve stored digits](docs/agent-guide.md#read-exact-numbers-without-rerunning-the-model)
+  with `cadforai show r:ID data.mass_g`. Join page text before decoding JSON. Use `design.run` for repeatable workflows.
 - On errors, read `error.code` and `error.fix`. Apply a retry only if it preserves the user's intent.
   If a result contains a job ID, wait for that job instead of submitting another copy.
 

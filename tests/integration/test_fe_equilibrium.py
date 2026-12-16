@@ -64,6 +64,25 @@ def test_cantilever_field_cli(ws):
     assert data["applied_moment_nmm"] == pytest.approx([0, 500, 0], abs=1e-9)
     assert data["reaction_moment_nmm"] == pytest.approx([0, -500, 0], abs=1e-6)
     assert data["strain_energy_nmm"] == pytest.approx(5.67876, rel=1e-4)
+    path = "data.fixture_reactions.rows.0.moment_nmm.1"
+    subset = subprocess.run(
+        [*command[:-2], "--fields", f"{path},reaction_force_n.2"],
+        cwd=ws.root,
+        input=json.dumps(BEAM),
+        text=True,
+        capture_output=True,
+        timeout=100,
+        check=True,
+    )
+    selected = json.loads(subset.stdout)
+    assert selected["data"] == {
+        "fixture_reactions": {"rows": {"0": {"moment_nmm": {"1": -500}}}},
+        "reaction_force_n": {"2": 10},
+    }
+    drill = subprocess.run(
+        [str(CLI), "show", selected["id"], path], cwd=ws.root, text=True, capture_output=True, timeout=100, check=True
+    )
+    assert json.loads(json.loads(drill.stdout)["text"]) == data["fixture_reactions"]["rows"][0][6][1]
 
 
 @pytest.mark.mcp
@@ -100,6 +119,17 @@ def test_couple_field_mcp(ws):
             component = "data.fixture_reactions.rows.0.6.1"
             shown = await client.call_tool("cad_show", {"ref": result["id"], "path": component})
             assert json.loads(json.loads(shown.content[0].text)["text"]) == data["fixture_reactions"]["rows"][0][6][1]
+            named = component.replace(".6.", ".moment_nmm.")
+            by_name = await client.call_tool("cad_show", {"ref": result["id"], "path": named})
+            assert json.loads(by_name.content[0].text)["text"] == json.loads(shown.content[0].text)["text"]
+            selection = await client.call_tool(
+                "cad_call",
+                {"op": "fe.voxel_static", "params": params, "fields": [named, "applied_moment_nmm.1"], "wait_s": 90},
+            )
+            assert json.loads(selection.content[0].text)["data"] == {
+                "fixture_reactions": {"rows": {"0": {"moment_nmm": {"1": -100}}}},
+                "applied_moment_nmm": {"1": 100},
+            }
             sources = data["load_resultants"]
             force = sources["cols"].index("force_n")
             assert [r[force] for r in sources["rows"]] == [[10, 0, 0], [-10, 0, 0]]

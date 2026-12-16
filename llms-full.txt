@@ -112,6 +112,30 @@ For an STL include `units=mm` only after confirming the scale. Use `model=part` 
 reports that name. A raw face index belongs to a single geometry version. A fixture is test input,
 never the user's file.
 
+### Request one component or a table cell
+
+Use the same dotted path for `fields` in Python or MCP and `--fields` in the CLI.
+An index starts at zero. In a table, follow `rows` with the row number and the exact
+column name. The last index in `fixture_reactions.rows.0.force_n.2` selects the first
+support's force along Z. Check the row's `ref` and any shared constraints before
+attributing a force to a support. Include `verdict` and the relevant warnings and checks
+when the result will inform a decision.
+
+Try a component on a new cube without creating a file. This request to `cad_call` asks
+for mass and the Z coordinate of the centre of mass.
+
+```json
+{"op":"measure.mass","params":{"model":"fixture:cube","material":"material:pla"},"fields":["mass_g","com_mm.2"]}
+```
+
+The `data` object is `{"mass_g":1.24,"com_mm":{"2":5}}`. A selected component uses its
+original index as a JSON key, so dropping X and Y never renumbers Z. Requesting the
+parent `com_mm` returns the whole vector, even if you also asked for a component.
+The same rule applies to tables and rows. If column names repeat, select the numeric
+column index instead. A missing path is omitted from a projection. Treat a missing
+field as unknown and use `cad_show` to investigate. Critical warning codes remain
+visible with a projection.
+
 ### Read exact numbers without rerunning the model
 
 The normal response rounds measurements for display. Full detail includes additional
@@ -122,7 +146,7 @@ the measurement's uncertainty.
 1. Keep the successful result's complete `id`, including `r:`. Use the same workspace.
 2. Read a path such as `data.volume_mm3`, `data.at_pose` or `data.point_a_mm.2` with
    `cad_show`. Indices start at zero, so the last example selects Z. For tables,
-   read `data.fixture_reactions.cols` first and locate the column you need. The same
+   name the column or read `data.fixture_reactions.cols` and locate its index. The same
    paths work in `cadforai show` and Python `show`.
 3. Each result page contains `ref`, `path`, zero-based `page`, `pages` and `text`.
    Request additional pages of the same path up to `pages - 1`. Concatenate the
@@ -130,7 +154,11 @@ the measurement's uncertainty.
 
 For example, after a [support reaction check](domains/finite-elements.md#audit-individual-loads-and-supports),
 the current `fixture_reactions` table has the reaction force vector at column 5.
-Use the following MCP arguments to read the first support's Z component.
+Both MCP calls below read the first support's Z component. Prefer the name in reusable code.
+
+```json
+{"ref":"r:ID","path":"data.fixture_reactions.rows.0.force_n.2"}
+```
 
 ```json
 {"ref":"r:ID","path":"data.fixture_reactions.rows.0.5.2"}
@@ -382,7 +410,9 @@ If a human points at a model or asks about a note, start with the
 [interactive viewer](viewer.md) and [selection and note examples](domains/viewer-bridge.md).
 Check the selected version, signature, pose and age before changing geometry. Follow the
 [workspace guide](domains/viewer-follow.md) to stay in the intended project. Use
-[the assembly recipe](recipes/gearbox_motion.md) for an executable workflow and the [benchmark](benchmark.md) for reproducible task costs.
+[the assembly recipe](recipes/gearbox_motion.md) for an executable workflow and the
+[benchmarks](benchmark.md) for measured reply sizes, operation search and an independent check
+of 38 quantities and decisions.
 
 If a person switches projects, recheck the workspace before making a change. With MCP, call
 `cad_show` using `{"ref":"ws","path":"root"}`, compare the root with the folder in
@@ -2413,11 +2443,12 @@ Source document [benchmark.md](https://raw.githubusercontent.com/DenislavLitsov/
 # Agent benchmark for CAD measurements and design checks
 
 **12 of 12 tasks returned the expected answers in 19 CLI calls.** Those calls returned an estimated
-**676 output tokens** in one local run on Windows with Python 3.14 and B-rep support, December 15, 2026.
+**676 output tokens** in one local run on Windows with Python 3.14 and B-rep support, December 16, 2026.
 
 This benchmark measures the result size of scripted requests. Each request already knows the operation
 and the fields needed for the decision. It does not measure a model's ability to discover a tool, select
-the right operation, plan a workflow or interpret the result.
+the right operation, plan a workflow or interpret the result. A [second set](#independent-calculations-for-a-second-set-of-tasks)
+compares 38 results against a standalone script. Both sets include an [operation search check](#can-an-agent-find-the-right-operation).
 
 ## Reproduce the measurements
 
@@ -2478,8 +2509,9 @@ or design intents, so an unconditional pass would be wrong.
   task's workspace. The STEP inspection writes and reopens a real file without its sidecar.
   A separate scan task imports nine XYZ points in the model's frame and checks their signed deviation.
 - The counts exclude requests, tool descriptions, file contents, reasoning, prompts and model-specific
-  tokenization. They cannot predict subscription consumption. No external AI or ad hoc script comparison
-  was run, so these results establish no percentage savings in cost or time.
+  tokenization. They cannot predict subscription consumption. The [CLI and Python comparison](../tools/bench_compare.md)
+  uses the same CAD engine for these twelve cases. Both methods executed 19 operations.
+  The Python wrapper returned one reply per task in 12 round trips and an estimated 392 output tokens.
 
 ## Check for regressions
 
@@ -2496,6 +2528,109 @@ Review `over_budget` if any workflow uses more than 110% of its prior output-tok
 The comparison is per task, so smaller responses on one workflow do not hide growth on another.
 If the inputs or fields change, record a new baseline. The [integration tests](../tests/integration/test_agent_bench.py)
 exercise the runner and the growth threshold.
+
+## Independent calculations for a second set of tasks
+
+A separate [set of twelve cases](../bench/independent/cases.json) checks whether CAD results
+agree with calculations made without the CAD engine. Use this set to audit a result, decide
+which method applies to a similar problem, or test whether a smaller reply still includes
+the evidence you need. Run it from a development checkout with B-rep support.
+
+```sh
+python tools/bench_reference.py
+python tools/bench_reference.py offset_stl supports travel --output reference-run.json
+```
+
+The [runner](../tools/bench_reference.py) makes fresh workspaces. It gives the same file
+bytes or dimensions to both implementations, alternating which runs first. The
+[reference program](../bench/independent/solve.py) runs in a separate Python process with
+`-I -S` and uses only the standard library. The runner copies the program into its input
+directory. Its JSON request contains only the case name and inputs. For the translated STL,
+the program has to read the coordinates from the file. Neither process receives expected
+answers. The reference code and the CAD workflows are public and written for these cases.
+
+Both implementations must return every requested quantity. Each quantity must agree with
+the expected answer and with the other implementation to the same absolute tolerance.
+Boolean decisions must agree exactly. If a case fails, the process exits with a nonzero
+status and suppresses aggregate cost comparisons. Inspect `tasks[].fields`, `cli_error`,
+`independent_error` and `comparison_error` for evidence. A failed engineering check can
+still be a correct measurement, as in the offset fit.
+
+### Results and assumptions
+
+**All 38 comparisons passed** on Windows with Python 3.14 on December 16, 2026.
+The last two columns estimate the output tokens returned to the caller, including
+intermediate references for the CLI. The reference emits only the requested answers.
+
+| Case | Independent calculation and observed CAD result | CLI | Script |
+| --- | --- | ---: | ---: |
+| `offset_stl` | Signed tetrahedral volumes and first moments of a binary STL. 180 mm³, 0.414 g, centre at (6, 0.25, 7.5) mm. | 57 | 24 |
+| `ring` | Difference of two regular 48-sided polygons times height. 4,510.99 mm³ and 5.052 g. | 29 | 17 |
+| `perforated_plate` | Subtract the through-hole volume and first moments. 5,988.67 mm³, centre at (−0.546, 0.252) mm in the plate plane. | 80 | 25 |
+| `slide` | Two axis-aligned cubes approach monotonically. Minimum gap 1.75 mm at 6.75 mm displacement, zero overlap. | 60 | 14 |
+| `stack` | Signed nominal lengths with independent symmetric variation in quadrature. 29.6 mm nominal, 29.256 to 29.944 mm. | 33 | 22 |
+| `offset_fit` | Diametral gap 0.018 mm. With variation and parallel offset the radial bounds are 0.003 to 0.015 mm. The 0.004 mm minimum fails by 0.001 mm. | 53 | 47 |
+| `bend` | Neutral-axis arc 2.985 mm. Two outer setbacks less the arc give 1.346 mm deduction. | 33 | 20 |
+| `supports` | Force and moment equilibrium under a uniform pressure and a point load. The voxel solution gives 16.4 N left and 11.6 N right. | 67 | 9 |
+| `spring` | Linear close-coiled spring with two inactive end turns. 4.1016 N/mm, 16.41 N and 10.5 mm to solid height. | 40 | 19 |
+| `gears` | External spur pair with a 20° pressure angle. 45 mm spacing, −0.6667 coupling, 21.84 N radial and 63.85 N normal. | 46 | 34 |
+| `blank` | 210 mm perimeter, one pierce. 21.3 s at 10 mm/s plus 0.3 s piercing, excluding repositioning. | 33 | 13 |
+| `travel` | Parse [absolute linear moves](../bench/independent/travel.gcode). Two deposited layers, two retractions and 18 mm of travel including 1 mm vertically. | 70 | 13 |
+| **12 cases** | **38 matching values and decisions** | **601** | **257** |
+
+For `supports` the CLI requests two [named force components](agent-guide.md#request-one-component-or-a-table-cell),
+convergence and the count of shared constrained components. The same check using the
+full reaction table returned 151 estimated tokens. With the two paths it returned 67.
+The solver still computes and stores the complete table. Read it when auditing a new
+support layout or identifying which support carries which load.
+
+### What the scripts measure
+
+| Measurement | CLI | Standalone script |
+| --- | ---: | ---: |
+| Accepted cases | 12 | 12 |
+| External requests | 17 | 12 |
+| Retries | 0 | 0 |
+| Bytes in JSON requests | 1,758 | 1,211 |
+| Bytes in operation names and comma-separated field selectors outside JSON | 889 | 0 |
+| Bytes in JSON replies | 2,076 | 879 |
+
+The script already contains 6,492 bytes of task-specific Python with LF line endings.
+It is convenient for repeated calculations under these exact assumptions. It has no
+general STEP reader, CAD construction history, joint solver, mesher or manufacturing
+profile library. For example, the reference checks the vertical forces by equilibrium.
+It cannot recover stresses or displacements. Use CAD_For_AI when an agent must work on
+actual geometry, retain a model, change parameters, verify a revision or inspect a wider
+set of cases. The synthetic G-code fixture is for measurement only.
+
+The counts omit executable names, shell flags, fixture bytes, prompts and the work of
+writing either workflow. No retries are attempted. `elapsed_ms` includes process startup
+and local computation. Hardware, load, caches and interpreter versions affect it.
+Run repeated trials on the same idle machine before drawing timing conclusions. The
+runner also records fingerprints for cases, normalized text sources, supplied inputs,
+the catalog and the report. Use a fresh `--output` filename. Existing reports are
+preserved. See the [integration tests](../tests/integration/test_agent_reference.py)
+for the digest check, deliberate input failures and tolerance boundaries.
+
+## Can an agent find the right operation?
+
+Both [comparison tools](../tools/bench_compare.md) run a separate search using the
+request text alone. The comparison counts a hit if the designated operation occurs
+in the first three results. The control orders operations by the number of shared
+words. Both use the same local catalog. For the independent set the target is the
+final CLI operation. For the original set it is the designated decision step.
+
+| Public query set | Registry hits | Word overlap hits | Distinct workflow steps retrieved by the registry |
+| --- | ---: | ---: | ---: |
+| Original task titles | 12 of 12 | 9 of 12 | 15 of 19 |
+| Independent calculation requests | 12 of 12 | 10 of 12 | 15 of 17 |
+
+The second set initially found 9 of 12 target operations. Adding vocabulary for
+centroids, solid volume and slider motion improved these public regressions. The
+top three still omit `part.primitive` for the drilled plate and `asm.create` for the
+slider. Use a second search for setup steps and inspect their examples. The queries
+are known to the developers. A blind study of how people or independent AI clients
+choose tools would require new prompts and recorded decisions.
 
 ---
 
@@ -3795,6 +3930,19 @@ to read one force component or decode a long report.
 Both tables have `cols` and `rows`. Read the zero-based `index`, the target `ref`,
 `force_n` and `moment_nmm` for each entry. Moments use the same `balance_origin_mm`
 as the total. Retrieve those coordinates before comparing moments across grids.
+
+To keep a response small, request only the relevant components and supporting evidence.
+For example, use the following `fields` with `cad_call` to get the first support's identity
+and vertical force. The corresponding CLI option is a comma-separated `--fields` list.
+
+```json
+["verdict","converged","shared_fixture_dofs","fixture_reactions.rows.0.ref","fixture_reactions.rows.0.force_n.2"]
+```
+
+Read the selected force from `data.fixture_reactions.rows["0"].force_n["2"]`. In a
+full table, read the corresponding entry from an array using its `cols` header. Use
+`cad_show` with `data.fixture_reactions.rows.0.force_n.2` for the stored digits.
+See [component selection](../agent-guide.md#request-one-component-or-a-table-cell).
 
 - `load_resultants` lists each load before combining opposing components. `held_ratio`
   is the fraction of the sum of absolute force components applied directly to constrained

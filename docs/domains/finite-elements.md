@@ -124,6 +124,19 @@ Both tables have `cols` and `rows`. Read the zero-based `index`, the target `ref
 `force_n` and `moment_nmm` for each entry. Moments use the same `balance_origin_mm`
 as the total. Retrieve those coordinates before comparing moments across grids.
 
+To keep a response small, request only the relevant components and supporting evidence.
+For example, use the following `fields` with `cad_call` to get the first support's identity
+and vertical force. The corresponding CLI option is a comma-separated `--fields` list.
+
+```json
+["verdict","converged","shared_fixture_dofs","fixture_reactions.rows.0.ref","fixture_reactions.rows.0.force_n.2"]
+```
+
+Read the selected force from `data.fixture_reactions.rows["0"].force_n["2"]`. In a
+full table, read the corresponding entry from an array using its `cols` header. Use
+`cad_show` with `data.fixture_reactions.rows.0.force_n.2` for the stored digits.
+See [component selection](../agent-guide.md#request-one-component-or-a-table-cell).
+
 - `load_resultants` lists each load before combining opposing components. `held_ratio`
   is the fraction of the sum of absolute force components applied directly to constrained
   components. A zero load has no fraction. Pressure acts on the selected voxel faces.

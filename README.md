@@ -174,9 +174,12 @@ hands back short, exact answers:
 - **Exact, so nothing is guessed.** Volumes, clearances, wall thickness and fits come from the geometry kernels with
   their stated accuracy. The AI does not estimate from an image or write and debug its own geometry code.
 
-The [local benchmark](docs/benchmark.md) runs 12 tasks through the installed command and verifies
-the numerical results. It reports the CLI calls and estimates returned text volume. It excludes
-model reasoning and input tokens. It does not measure a specific AI provider's bill or weekly limits.
+The [local benchmarks](docs/benchmark.md) verify 12 workflows through the installed command
+and check 38 results on a second set of 12 tasks against a standalone Python script.
+They report reply sizes, request counts and search results. They cannot predict an AI
+provider's bill or weekly limit. For example, an agent can request just the first support's
+vertical force with `fixture_reactions.rows.0.force_n.2`, then use the saved result ID
+to [inspect the full table](docs/agent-guide.md#request-one-component-or-a-table-cell).
 
 ## Missing a calculation? Your AI can add it
 

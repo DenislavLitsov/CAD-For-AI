@@ -4,6 +4,14 @@ Use this companion to [the CLI benchmark](../docs/benchmark.md) to compare two w
 tasks. It also measures how often operation search retrieves a workflow step from the task title.
 Everything runs locally. No account, external model, slicer executable or paid service is required.
 
+For an [independent calculation](../docs/benchmark.md#independent-calculations-for-a-second-set-of-tasks)
+use `python tools/bench_reference.py`. That runner uses a separate set of dimensions,
+an STL and a synthetic G-code file. It checks each result against both a predeclared
+expectation and a program that uses only the Python standard library. The `search_at_3`
+scores have the same meaning in both runners. The independent set designates the last
+operation in each executed workflow as the target. For an ASCII-only report the digest
+verification below works for both tools. Use `ensure_ascii=True` for `bench_reference.py`.
+
 ## Run from the repository root
 
 Use an environment with the installed `cadforai` command and the same Python package. Install the B-rep

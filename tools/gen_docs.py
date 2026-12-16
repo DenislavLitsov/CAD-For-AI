@@ -41,7 +41,7 @@ START = [
     f"- [Offline topics]({RAW}/docs/reference/topics.json) — CLI and MCP topic names mapped to Markdown files",
     f"- [Capabilities]({RAW}/docs/capabilities.md) — domains and implemented operations",
     f"- [Validation]({RAW}/docs/validation.md) — recorded example checks",
-    f"- [Agent benchmark]({RAW}/docs/benchmark.md) — measured responses and reproducible workflows",
+    f"- [Agent benchmark]({RAW}/docs/benchmark.md) — search, response sizes and 38 results checked against independent calculations",
     f"- [Errors]({RAW}/docs/errors.md) — codes, exit status and recovery",
 ]
 

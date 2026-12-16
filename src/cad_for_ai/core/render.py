@@ -34,6 +34,7 @@ __all__ = [
     "SUMMARY_MAX_CHARS",
     "dumps",
     "estimate_tokens",
+    "lookup_path",
     "render",
     "render_dict",
     "render_text",
@@ -749,41 +750,64 @@ def _changed(full: Mapping[str, Any], since: Mapping[str, Any]) -> dict[str, Any
     return changed or {"unchanged": True}
 
 
-def _get_path(env: Mapping[str, Any], path: str) -> tuple[bool, Any]:
-    node: Any = env
-    for part in path.split("."):
+def lookup_path(node: Any, path: str) -> tuple[bool, Any]:
+    """Read a public envelope path. On failure return the last valid container for diagnostics.
+
+    Both fields and show use zero-based indices. Within a table row a unique column name can
+    replace its index. Keep the header only for the two steps from rows to a cell so a nested
+    vector or an unrelated list cannot inherit the row's aliases.
+    """
+    header = columns = None
+    for part in path.split(".") if path else ():
         if isinstance(node, Mapping) and part in node:
+            header = node.get("cols") if part == "rows" else None
+            columns = None
             node = node[part]
+        elif isinstance(node, (list, tuple)):
+            if part.isascii() and part.isdecimal() and len(part) <= 10:
+                index = int(part)
+            elif isinstance(columns, (list, tuple)) and columns.count(part) == 1:
+                index = columns.index(part)
+            else:
+                return False, node
+            if index >= len(node):
+                return False, node
+            node = node[index]
+            columns, header = header, None
         else:
-            return False, None
+            return False, node
     return True, node
 
 
-def _set_path(out: dict[str, Any], path: str, value: Any) -> None:
-    parts = path.split(".")
-    node = out
-    for part in parts[:-1]:
-        node = node.setdefault(part, {})
-    node[parts[-1]] = value
+def _selection(values: Mapping[str, Any]) -> dict[str, Any]:
+    """Use literal index keys for partial arrays. A complete parent always keeps its original shape."""
+    picked: dict[str, Any] = {}
+    for path, value in values.items():
+        parts = path.split(".")
+        if any(".".join(parts[:end]) in values for end in range(1, len(parts))):
+            continue
+        node = picked
+        for part in parts[:-1]:
+            node = node.setdefault(part, {})
+        node[parts[-1]] = value
+    return picked
 
 
 def _project(full: Mapping[str, Any], fields: Sequence[str]) -> dict[str, Any]:
     env, _ = _assemble(full, "full")
     out: dict[str, Any] = {"ok": env["ok"], "op": env["op"], "id": env["id"]}
-    picked: dict[str, Any] = {}
+    selected: dict[str, Any] = {}
     for path in fields:
         path = path.strip()
         if not path:
             continue
-        found, value = _get_path(env, path)
-        if not found and "." in path and not path.startswith(("data.", "meta.")):
-            found, value = _get_path(env, "data." + path)
-            path = "data." + path if found else path
-        if not found and "." not in path and path not in ENVELOPE_KEYS:
-            found, value = _get_path(env, "data." + path)
-            path = "data." + path if found else path
+        found, value = lookup_path(env, path)
+        if not found and not path.startswith(("data.", "meta.")) and path not in ENVELOPE_KEYS:
+            path = "data." + path
+            found, value = lookup_path(env, path)
         if found:
-            _set_path(picked, path, value)
+            selected[path] = value
+    picked = _selection(selected)
     for key in ENVELOPE_KEYS:
         if key in picked:
             out[key] = picked[key]

@@ -47,7 +47,9 @@ input schema and expected outputs. Replay any setup calls in a fresh temporary w
 Use `meta.validation` on a named operation and inspect `evaluated`, `skipped` and `failed`.
 The validation runner uses disposable projects. Enable `live_tools=true` only when testing
 installed slicers is intended. A passing example can demonstrate a correctly detected failure.
-For unrounded numbers ask `cad_show` for an exact path, such as `data.com_mm.2` for Z.
+Use `fields=["com_mm.2"]` for a single displayed component. A partial array keeps the
+original index as a JSON key. For unrounded numbers ask `cad_show` for an exact path,
+such as `data.com_mm.2` for Z or `checks.rows.0.value` for the first check's value.
 Concatenate each page's `text` in order and decode the combined JSON once.
 Read `cadforai://docs/agent-guide` for references and recovery steps. CLI equivalents follow.
 

@@ -102,6 +102,30 @@ For an STL include `units=mm` only after confirming the scale. Use `model=part` 
 reports that name. A raw face index belongs to a single geometry version. A fixture is test input,
 never the user's file.
 
+### Request one component or a table cell
+
+Use the same dotted path for `fields` in Python or MCP and `--fields` in the CLI.
+An index starts at zero. In a table, follow `rows` with the row number and the exact
+column name. The last index in `fixture_reactions.rows.0.force_n.2` selects the first
+support's force along Z. Check the row's `ref` and any shared constraints before
+attributing a force to a support. Include `verdict` and the relevant warnings and checks
+when the result will inform a decision.
+
+Try a component on a new cube without creating a file. This request to `cad_call` asks
+for mass and the Z coordinate of the centre of mass.
+
+```json
+{"op":"measure.mass","params":{"model":"fixture:cube","material":"material:pla"},"fields":["mass_g","com_mm.2"]}
+```
+
+The `data` object is `{"mass_g":1.24,"com_mm":{"2":5}}`. A selected component uses its
+original index as a JSON key, so dropping X and Y never renumbers Z. Requesting the
+parent `com_mm` returns the whole vector, even if you also asked for a component.
+The same rule applies to tables and rows. If column names repeat, select the numeric
+column index instead. A missing path is omitted from a projection. Treat a missing
+field as unknown and use `cad_show` to investigate. Critical warning codes remain
+visible with a projection.
+
 ### Read exact numbers without rerunning the model
 
 The normal response rounds measurements for display. Full detail includes additional
@@ -112,7 +136,7 @@ the measurement's uncertainty.
 1. Keep the successful result's complete `id`, including `r:`. Use the same workspace.
 2. Read a path such as `data.volume_mm3`, `data.at_pose` or `data.point_a_mm.2` with
    `cad_show`. Indices start at zero, so the last example selects Z. For tables,
-   read `data.fixture_reactions.cols` first and locate the column you need. The same
+   name the column or read `data.fixture_reactions.cols` and locate its index. The same
    paths work in `cadforai show` and Python `show`.
 3. Each result page contains `ref`, `path`, zero-based `page`, `pages` and `text`.
    Request additional pages of the same path up to `pages - 1`. Concatenate the
@@ -120,7 +144,11 @@ the measurement's uncertainty.
 
 For example, after a [support reaction check](domains/finite-elements.md#audit-individual-loads-and-supports),
 the current `fixture_reactions` table has the reaction force vector at column 5.
-Use the following MCP arguments to read the first support's Z component.
+Both MCP calls below read the first support's Z component. Prefer the name in reusable code.
+
+```json
+{"ref":"r:ID","path":"data.fixture_reactions.rows.0.force_n.2"}
+```
 
 ```json
 {"ref":"r:ID","path":"data.fixture_reactions.rows.0.5.2"}
@@ -372,7 +400,9 @@ If a human points at a model or asks about a note, start with the
 [interactive viewer](viewer.md) and [selection and note examples](domains/viewer-bridge.md).
 Check the selected version, signature, pose and age before changing geometry. Follow the
 [workspace guide](domains/viewer-follow.md) to stay in the intended project. Use
-[the assembly recipe](recipes/gearbox_motion.md) for an executable workflow and the [benchmark](benchmark.md) for reproducible task costs.
+[the assembly recipe](recipes/gearbox_motion.md) for an executable workflow and the
+[benchmarks](benchmark.md) for measured reply sizes, operation search and an independent check
+of 38 quantities and decisions.
 
 If a person switches projects, recheck the workspace before making a change. With MCP, call
 `cad_show` using `{"ref":"ws","path":"root"}`, compare the root with the folder in

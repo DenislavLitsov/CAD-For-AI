@@ -1,0 +1,314 @@
+{
+  "offset_stl": {
+    "request": "Read a translated binary STL. Return volume, solid mass and the centre of mass in its file coordinates.",
+    "inputs": {
+      "origin": [
+        3,
+        -2,
+        5
+      ],
+      "legs": [
+        12,
+        9,
+        10
+      ],
+      "density_g_cm3": 2.3
+    },
+    "expect": {
+      "volume_mm3": [
+        180,
+        0.001
+      ],
+      "mass_g": [
+        0.414,
+        0.00051
+      ],
+      "x_mm": [
+        6,
+        0.001
+      ],
+      "y_mm": [
+        0.25,
+        0.001
+      ],
+      "z_mm": [
+        7.5,
+        0.001
+      ]
+    }
+  },
+  "ring": {
+    "request": "Mass and volume of a polygonal tube with matching regular inner and outer rings.",
+    "inputs": {
+      "outer_d_mm": 24,
+      "inner_d_mm": 16,
+      "height_mm": 18,
+      "segments": 48,
+      "density_g_cm3": 1.12
+    },
+    "expect": {
+      "volume_mm3": [
+        4510.985203124982,
+        0.0051
+      ],
+      "mass_g": [
+        5.0523034275,
+        0.00051
+      ]
+    }
+  },
+  "perforated_plate": {
+    "request": "How far does the centroid move when a circular hole is cut through an off-centre position?",
+    "inputs": {
+      "width_mm": 48,
+      "depth_mm": 26,
+      "thickness_mm": 5,
+      "hole_mm": 8,
+      "center_mm": [
+        13,
+        -6
+      ]
+    },
+    "expect": {
+      "volume_mm3": [
+        5988.672587712817,
+        0.0051
+      ],
+      "x_mm": [
+        -0.5455727145,
+        0.00051
+      ],
+      "y_mm": [
+        0.2518027913,
+        0.00051
+      ]
+    }
+  },
+  "slide": {
+    "request": "Find the minimum gap and corresponding slider displacement during a closing stroke.",
+    "inputs": {
+      "fixed_mm": 14,
+      "moving_mm": 6,
+      "axis_spacing_mm": 18.5,
+      "stroke_mm": 6.75
+    },
+    "expect": {
+      "gap_mm": [
+        1.75,
+        0.00051
+      ],
+      "at_mm": [
+        6.75,
+        0.00051
+      ],
+      "overlap_mm3": [
+        0,
+        1e-8
+      ]
+    }
+  },
+  "stack": {
+    "request": "Calculate the nominal length and independent RSS limits for a signed dimension chain.",
+    "inputs": {
+      "terms_mm": [
+        [
+          65,
+          0.28
+        ],
+        [
+          -31,
+          0.12
+        ],
+        [
+          -4.4,
+          0.16
+        ]
+      ]
+    },
+    "expect": {
+      "nominal_mm": [
+        29.6,
+        0.00051
+      ],
+      "min_mm": [
+        29.2559069893,
+        0.00051
+      ],
+      "max_mm": [
+        29.9440930107,
+        0.00051
+      ]
+    }
+  },
+  "offset_fit": {
+    "request": "Check a requested radial gap with signed diameter variation and a parallel shaft offset.",
+    "inputs": {
+      "hole_mm": 10.009,
+      "shaft_mm": 9.991,
+      "hole_variation_mm": 0.002,
+      "shaft_variation_mm": 0.001,
+      "offset_mm": 0.0045,
+      "required_mm": 0.004,
+      "nominal_mm": 10
+    },
+    "expect": {
+      "diametral_mm": [
+        0.018,
+        0.00051
+      ],
+      "radial_min_mm": [
+        0.003,
+        0.00051
+      ],
+      "radial_max_mm": [
+        0.015,
+        0.00051
+      ],
+      "margin_mm": [
+        -0.001,
+        0.00051
+      ],
+      "meets_gap": false
+    }
+  },
+  "bend": {
+    "request": "Compute the neutral arc allowance and outside deduction for a single bend.",
+    "inputs": {
+      "thickness_mm": 1.5,
+      "radius_mm": 2.25,
+      "angle_deg": 60,
+      "k_factor": 0.4
+    },
+    "expect": {
+      "allowance_mm": [
+        2.9845130209,
+        0.00051
+      ],
+      "deduction_mm": [
+        1.345613998,
+        0.00051
+      ]
+    }
+  },
+  "supports": {
+    "request": "Split a distributed load and an offset downward point load between two vertical end supports.",
+    "inputs": {
+      "length_mm": 40,
+      "width_mm": 8,
+      "height_mm": 4,
+      "pressure_mpa": 0.05,
+      "point_n": 12,
+      "from_center_mm": -8,
+      "voxel_mm": 2
+    },
+    "expect": {
+      "left_n": [
+        16.4,
+        0.0051
+      ],
+      "right_n": [
+        11.6,
+        0.0051
+      ]
+    }
+  },
+  "spring": {
+    "request": "Find the linear rate, force and remaining travel of a closed ground spring at a specified compression.",
+    "inputs": {
+      "wire_d_mm": 1.5,
+      "mean_d_mm": 12,
+      "turns": 7,
+      "free_mm": 28,
+      "compression_mm": 4,
+      "shear_mpa": 78400
+    },
+    "expect": {
+      "rate_n_per_mm": [
+        4.1015625,
+        0.0051
+      ],
+      "force_n": [
+        16.40625,
+        0.0051
+      ],
+      "remaining_mm": [
+        10.5,
+        0.00051
+      ]
+    }
+  },
+  "gears": {
+    "request": "Find the shaft spacing, signed angular ratio and nominal force components for external spur gears.",
+    "inputs": {
+      "module_mm": 1.5,
+      "teeth": [
+        24,
+        36
+      ],
+      "pressure_deg": 20,
+      "width_mm": 7,
+      "torque_nmm": 1080
+    },
+    "expect": {
+      "spacing_mm": [
+        45,
+        0.00051
+      ],
+      "coupling_ratio": [
+        -0.6666666667,
+        0.00051
+      ],
+      "radial_n": [
+        21.838214056,
+        0.0051
+      ],
+      "normal_n": [
+        63.85066635,
+        0.0051
+      ]
+    }
+  },
+  "blank": {
+    "request": "Find the perimeter, pierces and cut time for a rectangular outline without repositioning.",
+    "inputs": {
+      "width_mm": 83,
+      "height_mm": 22,
+      "speed_mm_s": 10,
+      "pierce_s": 0.3
+    },
+    "expect": {
+      "length_mm": [
+        210,
+        0.00051
+      ],
+      "pierces": [
+        1,
+        0
+      ],
+      "time_s": [
+        21.3,
+        0.051
+      ]
+    }
+  },
+  "travel": {
+    "request": "Count printed layers, retractions and travel in a small absolute-position text toolpath.",
+    "inputs": {
+      "file": "travel.gcode"
+    },
+    "expect": {
+      "layers": [
+        2,
+        0
+      ],
+      "retractions": [
+        2,
+        0
+      ],
+      "travel_m": [
+        0.018,
+        0.0000001
+      ]
+    }
+  }
+}

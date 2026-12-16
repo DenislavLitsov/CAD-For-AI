@@ -17,7 +17,7 @@
 - [Offline topics](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/reference/topics.json) — CLI and MCP topic names mapped to Markdown files
 - [Capabilities](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/capabilities.md) — domains and implemented operations
 - [Validation](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/validation.md) — recorded example checks
-- [Agent benchmark](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/benchmark.md) — measured responses and reproducible workflows
+- [Agent benchmark](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/benchmark.md) — search, response sizes and 38 results checked against independent calculations
 - [Errors](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/errors.md) — codes, exit status and recovery
 
 ## Concepts

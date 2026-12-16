@@ -244,6 +244,40 @@ def test_fields_projection_keeps_trust_critical_codes() -> None:
     }
 
 
+def test_select_vector_and_named_table_cells_in_display_units() -> None:
+    rows = [[10, [2, 4, 8.00612]], [11, [-1, -3, -5]]]
+    table = {"cols": ["i", "force_n"], "rows": rows}
+    full = _full(data={"com_mm": [0.23, -2, 3.45678], "applied": table, "faces": {"2": "edge"}})
+    fields = ["com_mm.2", "data.applied.rows.0.force_n.2", "applied.rows.1.1.0", "faces.2"]
+    result = json.loads(render(full, fields=fields))
+    assert result["data"] == {
+        "com_mm": {"2": 3.457},
+        "applied": {"rows": {"0": {"force_n": {"2": 8.01}}, "1": {"1": {"0": -1}}}},
+        "faces": {"2": "edge"},
+    }
+    assert rows[0][1][2] == 8.00612
+
+
+@pytest.mark.parametrize("parent", ["data", "data.t", "data.t.rows", "data.t.rows.0", "data.t.rows.0.point_mm"])
+def test_whole_requested_parent_wins_in_either_order(parent) -> None:
+    cell = "data.t.rows.0.point_mm.1"
+    full = _full(data={"t": {"cols": ["point_mm"], "rows": [[[9, 8, 7]], [[3, 2, 1]]]}, "other": 2})
+    for fields in ([cell, parent], [parent, cell], [parent, parent, cell]):
+        assert render(full, fields=fields) == render(full, fields=[parent])
+
+
+def test_invalid_and_ambiguous_occurrences_never_return_a_neighbour() -> None:
+    full = _full(
+        data={"a": [1.32], "t": {"cols": ["id", "id"], "rows": [[101, 102]]}, "attr": "abc"},
+        key="internal",
+        params={"password": "unavailable"},
+    )
+    fields = ["a.-1", "a.1", "a.²", "a." + "0" * 8000, "attr.0", "t.rows.0.id", "key", "params.password"]
+    result = json.loads(render(full, fields=fields))
+    assert set(result) == {"ok", "op", "id"}
+    assert json.loads(render(full, fields=["t.rows.0.1"]))["data"]["t"]["rows"]["0"]["1"] == 102
+
+
 def test_meta_rules() -> None:
     full = _full(meta={"v": 1, "ms": 31, "cached": True, "converted": ["t_mm: 1 in -> 25.4"]})
     for detail in ("summary", "normal", "full"):

@@ -95,14 +95,18 @@ def words(text: str) -> set[str]:
 
 def discovery(task: dict, registry: Registry, catalog: dict) -> dict:
     """Only the query is available to either ranking. Score one key operation per workflow."""
-    query = task["title"]
+    key = KEY_STEPS.get(task["id"], task["steps"][0]["id"])
+    target = next(step["op"] for step in task["steps"] if step["id"] == key)
+    workflow = list(dict.fromkeys(step["op"] for step in task["steps"]))
+    return rank_workflow(task["title"], registry, catalog, workflow, target)
+
+
+def rank_workflow(query: str, registry: Registry, catalog: dict, workflow: list[str], target: str) -> dict:
+    """Run two searches on the same plain text. Targets only enter the scoring record."""
     terms = words(query)
     scores = {e.name: len(terms & words(" ".join([e.name, e.summary, *e.keywords]))) for e in catalog.values()}
     lexical = sorted((name for name, score in scores.items() if score), key=lambda name: (-scores[name], name))[:3]
     ranked = [e.name for e in registry.find(query, limit=3)]
-    key = KEY_STEPS.get(task["id"], task["steps"][0]["id"])
-    target = next(step["op"] for step in task["steps"] if step["id"] == key)
-    workflow = list(dict.fromkeys(step["op"] for step in task["steps"]))
     return {"query": query, "target": target, "workflow": workflow, "registry": ranked, "word_overlap": lexical}
 
 

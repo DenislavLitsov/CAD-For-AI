@@ -309,7 +309,8 @@ def show(ref: str, path: str = "", page: int = 0) -> dict[str, Any]:
 
     - r:ID [path]: the stored full-precision envelope, or the value at path ("data.min_mm"), in 4,000-character
       pages: {"ref", "path", "page", "pages", "text"}. Use numeric path components as zero-based
-      indices into vectors and rows (for example "checks.rows.0.2"). Concatenate text before decoding JSON.
+      indices into vectors and rows. A column can also be named ("checks.rows.0.value").
+      Concatenate text before decoding JSON.
     - ws [path]: the workspace report (root, default, models, versions, results, cache_mb, jobs_running), paged
       the same way; a path picks one key.
     - j:ID: the job's status as a dict; path "result": the final envelope as a dict once the job has ended.
@@ -336,27 +337,18 @@ def show(ref: str, path: str = "", page: int = 0) -> dict[str, Any]:
 
 def _drill(node: Any, sub: str, ref: str, example: str) -> Any:
     from cad_for_ai.core.errors import CadError
+    from cad_for_ai.core.render import lookup_path
 
-    for part in sub.split(".") if sub else ():
-        if isinstance(node, Mapping) and part in node:
-            node = node[part]
-        elif (
-            isinstance(node, (list, tuple))
-            and part.isascii()
-            and part.isdecimal()
-            and len(part) <= 10
-            and int(part) < len(node)
-        ):
-            node = node[int(part)]
-        else:
-            raise CadError(
-                "E_REF_NOT_FOUND",
-                f"{ref} has no path {sub!r}",
-                f"use a path listed in allowed, e.g. {example}",
-                param="path",
-                allowed=sorted(node) if isinstance(node, Mapping) else None,
-            )
-    return node
+    found, value = lookup_path(node, sub)
+    if not found:
+        raise CadError(
+            "E_REF_NOT_FOUND",
+            f"{ref} has no path {sub!r}",
+            f"use a path listed in allowed, e.g. {example}",
+            param="path",
+            allowed=sorted(value) if isinstance(value, Mapping) else None,
+        )
+    return value
 
 
 def _page(ref: str, sub: str, page: int, text: str) -> dict[str, Any]:

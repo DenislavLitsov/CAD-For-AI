@@ -168,6 +168,8 @@
         "range of motion",
         "clearance lower bound",
         "missed collisions",
+        "prismatic slider",
+        "minimum gap over stroke",
         "slide step"
       ],
       "name": "asm.sweep",
@@ -2278,7 +2280,11 @@
         "weight",
         "density",
         "centre of gravity",
+        "center of gravity",
         "center of mass",
+        "mesh centroid",
+        "solid volume",
+        "balance point",
         "moment of inertia",
         "cog",
         "bom",
@@ -5282,6 +5288,7 @@
       "domain": "Standard parts",
       "keywords": [
         "clearance hole",
+        "screw shank",
         "tap drill size",
         "counterbored hole",
         "countersink",

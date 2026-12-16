@@ -217,7 +217,7 @@ def add_call_flags(p: argparse.ArgumentParser) -> None:
     """Add the call flags listed above to a parser."""
     p.add_argument("--json", metavar="FILE", help="read the params object from FILE, or from stdin with -")
     p.add_argument("--detail", choices=("summary", "normal", "full"), help="envelope detail (default normal)")
-    p.add_argument("--fields", metavar="A,B", help="return only these envelope paths")
+    p.add_argument("--fields", metavar="A,B", help="select paths such as com_mm.2 or checks.rows.0.value")
     p.add_argument("--since", metavar="R:ID", help="return only what changed since an earlier result")
     p.add_argument("--budget", metavar="TOKENS", type=int, help="token budget of the envelope (default 600)")
     p.add_argument("--format", choices=("json", "text"), default="json", help="output format")

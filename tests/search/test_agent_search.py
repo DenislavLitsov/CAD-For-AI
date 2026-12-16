@@ -48,6 +48,9 @@ TASKS = (
     ("weight", "measure.mass"),
     ("how much does that assembly weigh?", "asm.bom"),
     ("measure center of gravity", "measure.mass"),
+    ("measure centre of gravity", "measure.mass"),
+    ("mesh centroid and solid volume", "measure.mass"),
+    ("minimum gap throughout the slider stroke", "asm.sweep"),
     ("mating faces", "asm.mate"),
     ("will my parts fit together?", "measure.clearance"),
     ("choose an interference fit", "fit.suggest"),
@@ -140,6 +143,8 @@ def test_cli_ops_matches_task_queries(ws):
         "the face I clicked",
         "respond to pins",
         "inspect new 3D files",
+        "measure center of gravity",
+        "minimum gap throughout the slider stroke",
         "W_UNITS_ASSUMED",
         "скільки важить ця деталь",
         "¿Cuánto pesa la pieza?",
@@ -154,6 +159,14 @@ def test_cli_ops_matches_task_queries(ws):
         )
         (item,) = json.loads(result.stdout)
         assert item["name"] == expected and item["sig"].startswith(expected + "(")
+    screw = subprocess.run(
+        [str(CLI), "ops", "Will this screw fit through the hole?", "--limit", "3", "--format", "json"],
+        cwd=ws.root,
+        capture_output=True,
+        check=True,
+        timeout=120,
+    )
+    assert "std.hole_spec" in {item["name"] for item in json.loads(screw.stdout)}
 
 
 @pytest.mark.integration
@@ -173,6 +186,8 @@ def test_mcp_find_speaks_the_same_vocabulary(ws):
                 hit = await client.call_tool("cad_find", {"query": query, "limit": 1})
                 first = hit.content[0].text.splitlines()[-1]
                 assert first.startswith(expected + "("), (query, expected, first)
+            screw = await client.call_tool("cad_find", {"query": "Will this screw fit through the hole?", "limit": 3})
+            assert "std.hole_spec(" in screw.content[0].text
             miss = await client.call_tool("cad_find", {"query": "W_UNKNOWN_VIEWER_CODE"})
             assert miss.content[0].text.startswith("no op matches")
 

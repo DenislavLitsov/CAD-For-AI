@@ -178,5 +178,9 @@ def test_agent_guide_through_mcp(ws):
             page = json.loads(saved.content[0].text)
             assert page["page"] == 0 and page["pages"] == 1
             assert json.loads(page["text"]) == pytest.approx(5.0)
+            sample = guide.split("### Request one component or a table cell", 1)[1].split("\n### ", 1)[0]
+            picks = json.loads(re.search(r"```json\n(.*?)\n```", sample, re.DOTALL)[1])
+            projection = await client.call_tool("cad_call", picks)
+            assert json.loads(projection.content[0].text)["data"] == {"mass_g": 1.24, "com_mm": {"2": 5}}
 
     anyio.run(workflow)
