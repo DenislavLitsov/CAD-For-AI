@@ -42,6 +42,7 @@ _ERRORS = ("E_PARAM_RANGE", "E_SCHEMA_INVALID", "E_DEP_MISSING", "E_TOO_LARGE", 
     validated_by=(
         "tests/ops/std/test_screw.py::test_cap",
         "tests/ops/std/test_screw.py::test_real_helix",
+        "tests/integration/test_imported_mesh_limits.py::test_reopened_screw_and_thread_follow_a_pitch_per_turn",
         "tests/ops/std/test_screw.py::test_custom_table",
         "tests/ops/std/test_screw.py::test_cosmetic_thread_face_ends_at_the_partial_thread_boundary",
     ),

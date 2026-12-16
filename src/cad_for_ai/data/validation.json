@@ -2661,6 +2661,7 @@
         ]
       },
       "data": {
+        "axis_offset_mm": 0,
         "basis": "fit",
         "clearance_mm": 0.008,
         "clearance_range_mm": [
@@ -2672,6 +2673,7 @@
           10,
           10.015
         ],
+        "hole_margin_mm": 0,
         "hole_ok": true,
         "hole_range_mm": [
           10,
@@ -2682,11 +2684,17 @@
           10
         ],
         "nominal_mm": 10,
+        "radial_gap_range_mm": [
+          0.004,
+          0.004
+        ],
+        "radial_margin_mm": null,
         "shaft_d_mm": 9.992,
         "shaft_limits_mm": [
           9.986,
           9.995
         ],
+        "shaft_margin_mm": 0.003,
         "shaft_ok": true,
         "shaft_range_mm": [
           9.992,
@@ -2699,7 +2707,7 @@
       },
       "method": "estimate",
       "ok": true,
-      "op": "fit.check@1.1.0",
+      "op": "fit.check@1.2.0",
       "summary": "10 H7/g6 fitted gap 0.008 mm, hole ok, shaft ok (estimate)",
       "verdict": "pass",
       "warn": [
@@ -2713,7 +2721,7 @@
         }
       ]
     },
-    "example_key": "6b60b5a7aed484d644db841b72cb06fee11090ed965735721ef780bf6d0f685b"
+    "example_key": "56e37c18fe80fe7f13fd87420b9576a4a54d52223c0df924faa7ab692521536d"
   },
   "fit.iso286": {
     "checks": {
@@ -3636,6 +3644,7 @@
         "base_volume_mm3": 10271.45,
         "lid_engagement_mm": 0.3,
         "lid_gap_mm": 0.2,
+        "lid_travel_mm": null,
         "lid_volume_mm3": 4904.15,
         "outer_mm": [
           54,
@@ -3651,11 +3660,14 @@
         "lid": "enclosure1-lid@v1",
         "out": "enclosure1@v1"
       },
+      "more": [
+        "data.fastener_pattern"
+      ],
       "ok": true,
-      "op": "gen.enclosure@1.1.0",
+      "op": "gen.enclosure@1.2.0",
       "summary": "snap enclosure, outer 54 x 34 x 24 mm, wall 2, 15.18 cm3"
     },
-    "example_key": "040279947b7a37b9638d02e24ff746251946082eac9756434d29549f1d27492a"
+    "example_key": "b40f0d8107ddfbf60adad898c3a358d084dc7c0ae95bad9dceaeb149be36e76d"
   },
   "gen.vessel": {
     "checks": {
@@ -5236,7 +5248,18 @@
       },
       "data": {
         "area_mm2": 864,
+        "bbox_max_mm": [
+          6,
+          6,
+          12
+        ],
+        "bbox_min_mm": [
+          -6,
+          -6,
+          0
+        ],
         "bodies": 1,
+        "body_pairs": 1,
         "size_mm": [
           12,
           12,
@@ -5250,7 +5273,7 @@
         "out": "minkowski1@v1"
       },
       "ok": true,
-      "op": "mesh.minkowski@1.1.0",
+      "op": "mesh.minkowski@1.2.0",
       "summary": "volume_mm3 1728, area_mm2 864, size_mm (12, 12, 12)",
       "warn": [
         {
@@ -5259,7 +5282,7 @@
         }
       ]
     },
-    "example_key": "99d15691ba559d6987e4262cbb4812b25c25f71a0d562e481bf12ec9a42acf70"
+    "example_key": "742fa787969e2581a135753a5ee2eaccc0dc2761a808cedf470c8ba0fe3a4d24"
   },
   "mesh.offset": {
     "checks": {},
@@ -5365,7 +5388,9 @@
       },
       "data": {
         "area_delta_mm2": 0,
+        "growth_ratio": 64,
         "max_edge_mm": 1.768,
+        "triangle_limit": 5000000,
         "tris": 768,
         "tris_before": 12,
         "volume_delta_mm3": 0
@@ -5375,10 +5400,10 @@
         "out": "cube@v1"
       },
       "ok": true,
-      "op": "mesh.remesh@0.10.0",
+      "op": "mesh.remesh@0.11.0",
       "summary": "tris 768, max_edge_mm 1.768, tris_before 12"
     },
-    "example_key": "3fb3e577cf70727a442f4ff2b44e2b973ebcac9d205da18580f32e44d54305c7"
+    "example_key": "097a1b27cbeb219fd4a7d50a5a55bef5442b29a0438cd1fcfe1ae6419433e0e2"
   },
   "mesh.repair": {
     "checks": {
@@ -6250,6 +6275,7 @@
       "data": {
         "added_refs": [],
         "faces_removed": 4,
+        "inferred_refs": [],
         "neighbours": {
           "cols": [
             "ref",
@@ -6296,10 +6322,10 @@
         "out": "bracket@v1"
       },
       "ok": true,
-      "op": "part.defeature@1.1.0",
+      "op": "part.defeature@1.2.0",
       "summary": "faces_removed 4, volume_mm3 18571.68, volume_change_mm3 27.47"
     },
-    "example_key": "53f374bf507855af1077bbf92b50bd0d4b749d2821a33aaf2fb650a817781ed9"
+    "example_key": "cd565d373e9038235811d6665b9e86c45eed79433135d78a75baa7a3df70987c"
   },
   "part.draft": {
     "checks": {

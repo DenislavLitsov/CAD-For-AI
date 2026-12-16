@@ -109,6 +109,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ## Verification
 
+- [`tests/integration/test_imported_features.py::test_rotated_imported_tap_retains_the_entry_and_thread_volume`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_imported_features.py)
 - [`tests/ops/part/test_thread.py::test_cosmetic_thread_takes_d_and_pitch_from_std_thread`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_thread.py)
 - [`tests/ops/part/test_thread.py::test_cosmetic_thread_tag_and_intent_survive_later_ops`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_thread.py)
 - [`tests/ops/part/test_thread.py::test_wrong_hole_size_and_flat_face_are_rejected`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_thread.py)

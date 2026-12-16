@@ -143,6 +143,8 @@ def test_intermediates_save_as_tmp(ws: Any) -> None:
     outputs = {"box1", "box1-base", "box1-lid"}
     assert outputs <= names
     assert all(n.startswith("box1_tmp_") for n in names - outputs) and len(names - outputs) >= 8
+    for name in names:
+        assert bool(ws.names()[name][-1].get("intermediate")) == (name not in outputs)
 
 
 def test_plans_and_errors() -> None:

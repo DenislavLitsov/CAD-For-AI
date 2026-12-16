@@ -15,13 +15,13 @@ mesh.primitive(shape=box|cylinder|sphere|cone|torus|capsule, size_mm, r_mm, h_mm
 mesh.extrude(profile, height_mm, twist_deg=0, scale_top=(1,1), divisions=0)
 mesh.revolve(profile, angle_deg=360, segments)
 mesh.boolean(a, b | [b...], op=union|cut|intersect, expect_bodies) -> volume_mm3 bodies slivers_removed
-mesh.hull(models, points_mm); mesh.minkowski(a, b) (beta, heavy)
+mesh.hull(models, points_mm), mesh.minkowski(a, b, max_body_pairs=None) (beta, heavy)
 mesh.offset(model, distance_mm, voxel_mm); mesh.hollow(model, wall_mm, voxel_mm, open_faces)
 mesh.split(model, plane | cutter) -> volumes_mm3                     models above+below or inside+outside
 mesh.pattern(model, linear={n, step_mm, dir} | polar={n, angle_deg, axis, center_mm})
 mesh.repair(model, max_hole_mm, voxel_fallback=true) -> holes_filled duplicates_removed watertight volume_delta_pct
 mesh.decimate(model, tol_mm | target_tris) -> tris_before tris_after hausdorff_mm
-mesh.remesh(model, edge_mm)                                          beta: splits edges only
+mesh.remesh(model, edge_mm, triangle_limit=None)                      beta: splits edges only
 mesh.smooth(model, iterations=5, keep, method=taubin|normals) -> volume_delta_pct max_move_mm
 mesh.bodies(model, action=list|split|keep_largest|drop_small, min_volume_mm3=0.01) -> bodies kept kept_ids
 sdf.sculpt(parts, voxel_mm=0.25, mirror_y=false, bounds_mm)
@@ -99,6 +99,13 @@ would exceed it, `E_TOO_LARGE` suggests a conservative value for uniform subdivi
 When the input already exceeds the budget, increasing the target length cannot
 remove triangles. Consider `mesh.decimate` on a separate revision and check deviation.
 
+To limit just one operation, set `triangle_limit`. The effective value is the
+smaller of that limit and `settings.max_tris`. For example, a 10 mm cube
+remeshed at a 4 mm edge target with a limit of 200 returns 192 triangles.
+Check `growth_ratio`, the maximum edge and the signed changes in area and
+volume. A larger `edge_mm` changes the requested resolution. Review that
+trade-off before applying a suggested retry.
+
 ## Combine disconnected or concave solids
 
 The Minkowski sum uses both models' actual coordinates. Translating one operand
@@ -118,6 +125,14 @@ contributes to the reported volume. Inspect `bodies`, `size_mm`, `area_mm2` and
 `tris` before using the result. Select new faces after `W_NAMES_RESET`. The
 operation can report progress and check cancellation between component pairs.
 Wait for any returned job ID with `cad_job` before dereferencing `models.out`.
+
+Use `max_body_pairs` to bound the number of input body combinations. Six
+separate bodies in each input give 36 pairs. A limit of 35 returns
+`E_TOO_LARGE` before starting the sums. Inspect `mesh.bodies` on both
+inputs before choosing a subset. The output body count can be smaller
+after union. Read `body_pairs`, `bbox_min_mm` and `bbox_max_mm` to verify
+the requested workload and final placement. The pair limit cannot bound
+the cost of an individual concave pair.
 
 ## Limits
 

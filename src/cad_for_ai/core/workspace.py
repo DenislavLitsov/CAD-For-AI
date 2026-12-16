@@ -1411,6 +1411,7 @@ class Workspace:
                     "op": op,
                     "parent": parent,
                     "result": result,
+                    **({"intermediate": True} if getattr(ctx, "intermediate", False) is True else {}),
                     "time": round(time.time(), 3),
                 }
             )
@@ -1462,6 +1463,7 @@ class Workspace:
                     "op": entry.get("op"),
                     "parent": entry.get("parent"),
                     "result": result if result is not None else entry.get("result"),
+                    **({"intermediate": True} if entry.get("intermediate") is True else {}),
                     "time": round(time.time(), 3),
                 }
             )

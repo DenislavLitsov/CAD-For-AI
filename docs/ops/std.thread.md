@@ -97,5 +97,6 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/std/test_thread.py::test_thread_volume`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_thread.py)
 - [`tests/ops/std/test_thread.py::test_brep_thread`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_thread.py)
 - [`tests/ops/std/test_thread.py::test_thread_pair_follows_screw_motion`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_thread.py)
+- [`tests/integration/test_imported_mesh_limits.py::test_reopened_screw_and_thread_follow_a_pitch_per_turn`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_imported_mesh_limits.py)
 
 [Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.thread --format json`

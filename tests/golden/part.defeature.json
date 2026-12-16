@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "part.defeature",
- "version": "1.1.0",
+ "version": "1.2.0",
  "examples": [
   {
    "params": {
@@ -10,7 +10,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "part.defeature@1.1.0",
+    "op": "part.defeature@1.2.0",
     "summary": "faces_removed 4, volume_mm3 18571.68, volume_change_mm3 27.47",
     "data": {
      "faces_removed": 4,
@@ -23,6 +23,7 @@
       "round.blend[plate.side[s]^plate.side[w]]"
      ],
      "added_refs": [],
+     "inferred_refs": [],
      "neighbours": {
       "cols": [
        "ref",

@@ -89,6 +89,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 - [`tests/ops/std/test_screw.py::test_cap`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_screw.py)
 - [`tests/ops/std/test_screw.py::test_real_helix`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_screw.py)
+- [`tests/integration/test_imported_mesh_limits.py::test_reopened_screw_and_thread_follow_a_pitch_per_turn`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_imported_mesh_limits.py)
 - [`tests/ops/std/test_screw.py::test_custom_table`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_screw.py)
 - [`tests/ops/std/test_screw.py::test_cosmetic_thread_face_ends_at_the_partial_thread_boundary`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_screw.py)
 

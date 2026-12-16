@@ -858,7 +858,10 @@
         "diameter tolerance",
         "ISO 286",
         "facet",
-        "manufacturing variation"
+        "manufacturing variation",
+        "axis offset",
+        "radial clearance",
+        "eccentricity"
       ],
       "name": "fit.check",
       "produces": null,
@@ -2091,7 +2094,7 @@
       "produces": "mesh",
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.minkowski.md",
       "requires": [],
-      "signature": "mesh.minkowski(a, b) -> volume_mm3 [beta]",
+      "signature": "mesh.minkowski(a, b, max_body_pairs=None) -> volume_mm3 [beta]",
       "stability": "beta",
       "summary": "The Minkowski sum of two meshes (every point of a plus every point of b)."
     },
@@ -2187,7 +2190,7 @@
       "produces": "mesh",
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.remesh.md",
       "requires": [],
-      "signature": "mesh.remesh(model, edge_mm) -> tris max_edge_mm [beta]",
+      "signature": "mesh.remesh(model, edge_mm, triangle_limit=None) -> tris max_edge_mm [beta]",
       "stability": "beta",
       "summary": "Split a mesh's edges until none is longer than edge_mm (shape, labels and channels kept)."
     },

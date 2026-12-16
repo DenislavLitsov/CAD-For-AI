@@ -275,6 +275,7 @@ class Ctx:
         self.params = dict(params or {})
         self.opts = opts
         self.depth = depth
+        self.intermediate = False  # generator construction step, never inferred from a user's name alone
         self.warnings: list[dict[str, Any]] = []
         self.deps: dict[str, str] = {}  # cache dependencies: "profile:<ref>", "table:<name>", "op:<name>" -> digest
         self.produced: dict[str, Any] = {}  # role -> Model saved through ctx.save

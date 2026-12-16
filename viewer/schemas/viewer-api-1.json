@@ -188,6 +188,19 @@
                 "type": "null"
               }
             ]
+          },
+          "intermediate": {
+            "type": "boolean"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [

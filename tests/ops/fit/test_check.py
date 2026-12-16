@@ -116,6 +116,50 @@ def test_exact() -> None:
     assert exact.data["shaft_surface_mm"] == pytest.approx([9.992, 9.992])
 
 
+@pytest.mark.parametrize(
+    "offset,expected", [(0, "pass"), (0.004, "pass"), (0.005, "warn"), (0.006, "fail"), (0.010, "fail")]
+)
+def test_radial_clearance_consumes_the_full_axis_offset(offset, expected):
+    case = {
+        "hole": "fixture:tube:id_mm=10.008::tube.inner",
+        "shaft": "fixture:cylinder:r_mm=4.995::cylinder.wall",
+        "nominal_mm": 10,
+        "axis_offset_mm": offset,
+    }
+    sizes = call("fit.check", **case)
+    assert sizes.verdict == "pass" and sizes.data["radial_margin_mm"] is None
+    result = call("fit.check", **case, min_radial_gap_mm="4 um")
+    assert result.verdict == expected
+    assert all(result.data[k + "_ok"] for k in ("hole", "shaft"))
+    assert result.data["hole_margin_mm"] == pytest.approx(0.007)
+    assert result.data["shaft_margin_mm"] == pytest.approx(0.004)
+    assert result.data["clearance_mm"] == pytest.approx(0.018)
+    assert result.data["clearance_range_mm"] == pytest.approx([0.018, 0.018])
+    assert result.data["radial_gap_range_mm"] == pytest.approx([0.009 - offset, 0.009 + offset])
+    assert result.data["radial_margin_mm"] == pytest.approx(0.005 - offset, abs=1e-10)
+    assert result.checks[-1].id == "fit.radial_margin_mm"
+
+
+def test_radial_allowance_does_not_double_count_diameter_variation():
+    result = call(
+        "fit.check",
+        hole="fixture:tube:id_mm=10.008,segments=256::tube.inner",
+        shaft="fixture:cylinder:r_mm=4.995,segments=256::cylinder.wall",
+        nominal_mm=10,
+        hole_variation_mm="3 um",
+        shaft_variation_mm="2 um",
+        axis_offset_mm="4 um",
+        basis="surface",
+        min_radial_gap_mm="2 um",
+    )
+    ratio = math.cos(math.pi / 256)
+    low = (10.008 * ratio - 0.003 - 9.990 - 0.002) / 2 - 0.004
+    high = (10.008 + 0.003 - 9.990 * ratio + 0.002) / 2 + 0.004
+    assert result.data["radial_gap_range_mm"] == pytest.approx([low, high], abs=1e-9)
+    assert result.data["radial_margin_mm"] == pytest.approx(low - 0.002, abs=1e-9)
+    assert result.verdict == "pass"
+
+
 def test_inference() -> None:
     data = envelope("fit.check", hole=HOLE, shaft=SHAFT)
     assert data["data"]["nominal_mm"] == 10

@@ -2,7 +2,7 @@
 
 Box and lid around an inner space: screwed (corner posts), snapped (bead) or sliding lid.
 
-**Beta** · version 1.1.0
+**Beta** · version 1.2.0
 
 Requires `brep`.
 
@@ -31,6 +31,8 @@ Output model kind is `brep`.
 | `lid_gap_mm` | mm | scalar | designed gap between the lid's lip (or plate) and the base |
 | `lid_engagement_mm` | mm | scalar | snap bead or slide rail engagement per side, null for screws |
 | `tap_depth_mm` | mm | scalar | cylindrical depth before the drill point, null without posts |
+| `fastener_pattern` | table | table | post entry in assembly coordinates, tap drill and lid clearance |
+| `lid_travel_mm` | mm | scalar | full slide stroke in +X, null for a fastened or snap lid |
 | `base_min_wall_mm` | mm | scalar | thinnest designed wall behind base features |
 | `base_volume_mm3` | mm3 | scalar | material volume of the base |
 | `lid_volume_mm3` | mm3 | scalar | material volume of the separate lid |
@@ -39,6 +41,7 @@ Output model kind is `brep`.
 
 models.base, models.lid (printed outer face down) and models.out (assembly; intents <feature>_clearance
 and _min_wall). Outer = inner + 2 wall (slide: z + wall/2 + clearance). Steps save as <feature>_tmp_*.
+For a sliding lid, pose lid_slide in mm or sweep it from zero to lid_travel_mm.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`.
 
@@ -74,6 +77,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "base_volume_mm3": 10271.45,
     "lid_engagement_mm": 0.3,
     "lid_gap_mm": 0.2,
+    "lid_travel_mm": null,
     "lid_volume_mm3": 4904.15,
     "outer_mm": [
       54,
@@ -89,8 +93,11 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "lid": "enclosure1-lid@v1",
     "out": "enclosure1@v1"
   },
+  "more": [
+    "data.fastener_pattern"
+  ],
   "ok": true,
-  "op": "gen.enclosure@1.1.0",
+  "op": "gen.enclosure@1.2.0",
   "summary": "snap enclosure, outer 54 x 34 x 24 mm, wall 2, 15.18 cm3"
 }
 ```
@@ -101,6 +108,31 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | `outer_mm[1]` | 34.0 | 1e-09 |
 | `outer_mm[2]` | 24.0 | 1e-09 |
 
+## Example 2
+
+Move the lid_slide joint from 0 to 52 mm to withdraw this lid through the open end.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai gen.enclosure --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "gen.enclosure",
+  "params": {
+    "inner_mm": [
+      50,
+      30,
+      20
+    ],
+    "lid": "slide"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `lid_travel_mm` | 52 | 1e-08 |
+| `lid_gap_mm` | 0.2 | 1e-08 |
+
 ## Verification
 
 - [`tests/ops/gen/test_enclosure.py::test_screw_enclosure_calls`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_enclosure.py)
@@ -108,5 +140,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/gen/test_enclosure.py::test_plans_and_errors`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_enclosure.py)
 - [`tests/ops/gen/test_enclosure.py::test_intermediates_save_as_tmp`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_enclosure.py)
 - [`tests/ops/gen/test_enclosure.py::test_lid_engagement_and_drill_point_limits`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_enclosure.py)
+- [`tests/integration/test_generated_mechanisms.py::test_slide_withdrawal_and_pinned_replay`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_generated_mechanisms.py)
+- [`tests/integration/test_generated_mechanisms.py::test_screw_pattern_aligns_with_both_reopened_parts`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_generated_mechanisms.py)
 
 [Related operations](../capabilities.md#gen) · [Agent guide](../agent-guide.md) · `cadforai describe gen.enclosure --format json`

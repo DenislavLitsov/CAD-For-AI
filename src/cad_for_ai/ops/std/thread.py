@@ -36,6 +36,7 @@ from cad_for_ai.lib.std import threads
         "tests/ops/std/test_thread.py::test_thread_volume",
         "tests/ops/std/test_thread.py::test_brep_thread",
         "tests/ops/std/test_thread.py::test_thread_pair_follows_screw_motion",
+        "tests/integration/test_imported_mesh_limits.py::test_reopened_screw_and_thread_follow_a_pitch_per_turn",
     ),
     examples=[
         Example(

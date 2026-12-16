@@ -74,6 +74,43 @@ angles or heights. This range cannot determine the actual assembled gap, alignme
 surface texture, temperature response or physical process variation. Use assembly checks
 for placement and measured production data for manufacturing decisions.
 
+### Check an allowance for parallel axes
+
+`hole_margin_mm` and `shaft_margin_mm` are the smallest signed distances to the
+diameter limits. A negative margin indicates an overrun. A passing pair of size
+checks can still leave too little room for a displaced shaft.
+
+Use `axis_offset_mm` for a known bound on the separation of two parallel axes.
+This is a radial distance. The default is zero. The calculation halves the two
+diametral clearance limits, then subtracts the full offset from the lower bound
+and adds it to the upper bound. Use `basis="surface"` when the entire faceted
+surface matters. Inspect `radial_gap_range_mm` alongside the original diametral
+`clearance_range_mm`.
+
+To require a minimum radial gap, pass `min_radial_gap_mm`. The following example
+uses the fitted diameters. Send it to `cad_call` in a scratch workspace.
+
+```json
+{
+  "op":"fit.check",
+  "params":{
+    "hole":"fixture:tube:id_mm=10.008::tube.inner",
+    "shaft":"fixture:cylinder:r_mm=4.995::cylinder.wall",
+    "nominal_mm":10,
+    "axis_offset_mm":0.006,
+    "min_radial_gap_mm":0.004
+  }
+}
+```
+
+The fitted diameter difference is 0.018 mm. Half of that is 9 µm. Allowing
+6 µm of offset leaves 3 µm on the narrow side. The two size checks pass, but
+`radial_margin_mm` is −0.001 mm and the clearance requirement fails. With no
+radial requirement only the diameter checks determine the verdict. An offset
+allowance does not measure actual axes, tilt, wear or assembly contact. Use
+`measure.distance` on positioned surfaces and `asm.interference` to check the
+placed geometry. Retrieve small values at full precision with `cad_show`.
+
 ### Fit table sources
 
 Numbers come from [ISO 286-1:2010 and its corrigendum](https://www.iso.org/standard/45975.html)

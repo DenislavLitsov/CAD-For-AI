@@ -44,6 +44,7 @@ CLOSED_END = (-0.1, -0.05, -0.2)  # stop short of a shoulder or a hole floor
     errors=("E_PARAM_TYPE", "E_PARAM_RANGE", "E_GEOM_OP_FAILED"),
     keywords=("tap", "screw thread", "metric thread", "cosmetic thread", "helix"),
     validated_by=(
+        "tests/integration/test_imported_features.py::test_rotated_imported_tap_retains_the_entry_and_thread_volume",
         "tests/ops/part/test_thread.py::test_cosmetic_thread_takes_d_and_pitch_from_std_thread",
         "tests/ops/part/test_thread.py::test_cosmetic_thread_tag_and_intent_survive_later_ops",
         "tests/ops/part/test_thread.py::test_wrong_hole_size_and_flat_face_are_rejected",

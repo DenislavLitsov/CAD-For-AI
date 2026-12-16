@@ -89,6 +89,39 @@ Place the parts on a bed using `print.plate` or the viewer's **Prepare** action.
 | Snap | `lid_engagement_mm` is the 0.5 mm bead radius less `clearance_mm`. The bead must extend past the inner wall. |
 | Slide | Engagement on each side equals half the wall thickness less the clearance. The slot must also leave room for the floor and part of the track. |
 
+For screw lids, `data.fastener_pattern` lists each entry point on the base in
+assembly coordinates, the tap drill diameter and the clearance diameter in the
+lid. The lid is stored in its print orientation. Apply its assembly placement
+before comparing hole axes. Read `tap_depth_mm` separately from the tip length.
+
+### Replay a sliding lid
+
+The sliding assembly has one prismatic joint named `lid_slide`. At zero the
+plate is seated. Increasing the reading moves the lid through the +X opening.
+At `lid_travel_mm` its trailing edge has cleared the outer face by the requested
+clearance. The screw and snap variants have no free slide joint.
+
+```python
+from cad_for_ai import call
+
+box = call("gen.enclosure", inner_mm=[50, 30, 20], lid="slide", clearance_mm=0.2, save_as="case")
+end = box.unwrap().data["lid_travel_mm"]
+assert end == 52
+assembly = box.models["out"]
+for position in (0, end / 2, end):
+    run = call("asm.interference", asm=assembly, pose={"lid_slide": position}).unwrap()
+    assert run.data["max_overlap_mm3"] == 0
+    print(position, run.data["min_gap_mm"])
+travel = call("asm.sweep", asm=assembly, joint="lid_slide", min_gap_mm=0.1, refine=False)
+print(travel.verdict, travel.data["min_gap_mm"], travel.data["unresolved_intervals"])
+```
+
+Use a new project for this example. The nominal minimum gap is 0.2 mm.
+Check the sampling bounds, warnings and measured pose before reporting the
+result. This describes rigid movement of the generated geometry. Printing,
+friction and physical tolerances require separate tests. In the viewer, choose
+the assembly under **Models** and use **Details → Motion → lid slide**.
+
 For a snap enclosure with 2 mm walls and 0.2 mm clearance, expect 0.3 mm engagement per side
 and 1.5 mm behind each groove. These are geometric values. They cannot establish snap force,
 friction, fatigue life or production variation. Check `base_volume_mm3 + lid_volume_mm3`

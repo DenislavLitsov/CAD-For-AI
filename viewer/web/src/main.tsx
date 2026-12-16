@@ -76,6 +76,7 @@ import { SaveVersion } from "./SaveVersion";
 import { ConnectClient } from "./ConnectClient";
 import { ViewerSessions } from "./ViewerSessions";
 import { RevisionGallery } from "./RevisionGallery";
+import { isConstructionStep, mainModel } from "./projectModels";
 import { NewProjectCopy, Projects } from "./Projects";
 import { ActivityLog, useActivity } from "./Activity";
 import { AskAI, Faces, StarterPrompts, validPoint } from "./Review";
@@ -478,7 +479,7 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
           .catch(() => {});
         revision.current = initial.selection.rev;
         setBusy("");
-        const model = initial.models.slice().sort((a, b) => b.versions.at(-1)!.time - a.versions.at(-1)!.time)[0];
+        const model = mainModel(initial.models);
         if (model) setTarget({ model: model.name });
         else if (initial.files.length === 1)
           setTarget({
@@ -562,7 +563,10 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
     return () => clearTimeout(timer);
   }, [index, canPreview]);
   useEffect(() => {
-    if (snapshot && !busy && !target && snapshot.models.length) choose({ model: snapshot.models[0].name });
+    if (snapshot && !busy && !target && snapshot.models.length) {
+      const first = mainModel(snapshot.models);
+      if (first) choose({ model: first.name });
+    }
   }, [snapshot, target, busy]);
   // Trash can change in another tab. Never leave the deleted mesh or its actions active.
   useEffect(() => {
@@ -1709,10 +1713,38 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
   }, [update, current?.name, v]);
   const latestElsewhere =
     update &&
-    snapshot?.models.some((m) => m.name === update.model && m.versions.at(-1)?.v === update.v) &&
+    snapshot?.models.some((m) => m.name === update.model && m.versions.at(-1)?.v === update.v && !isConstructionStep(m)) &&
     (current?.name !== update.model || v !== update.v || update.race);
   const client = snapshot?.ai.sessions.find((s) => s.here)?.name;
   const read = activity.read(snapshot, modelRef, selection);
+  const steps = snapshot?.models.filter(isConstructionStep) ?? [];
+  const models = snapshot?.models.filter((m) => !isConstructionStep(m)) ?? [];
+  const modelRow = (m: Saved) => (
+    <div className="model-row" key={m.name}>
+      <button
+        className={"row" + (current?.name === m.name ? " chosen" : "")}
+        onClick={() => choose({ model: m.name })}
+        title={m.name}
+      >
+        {m.kind === "asm" ? <Boxes /> : <Box />}
+        <span>
+          <b>{label(m.name)}</b>
+          <small>
+            {m.kind} · {m.versions.length} {m.versions.length === 1 ? "version" : "versions"}
+          </small>
+        </span>
+      </button>
+      {snapshot?.folder.writable && (
+        <RemoveButton
+          label={"Delete model " + m.name}
+          click={() => {
+            const latest = m.versions.at(-1)!;
+            changeModel({ action: "trash", name: m.name, v: latest.v, expected: latest.hash });
+          }}
+        />
+      )}
+    </div>
+  );
   if (graphicsUnavailable) {
     return (
       <section role="alert" className="graphics-unavailable">
@@ -1890,33 +1922,16 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
               <h2>Project</h2> <Button name="Close project" icon={<X />} click={() => setLeft(false)} />
             </div>
             <h3>
-              Models <small>{snapshot?.models.length || 0}</small>
+              Models <small>{models.length}</small>
             </h3>
-            {snapshot?.models.map((m) => (
-              <div className="model-row" key={m.name}>
-                <button
-                  className={"row" + (current?.name === m.name ? " chosen" : "")}
-                  onClick={() => choose({ model: m.name })}
-                >
-                  {m.kind === "asm" ? <Boxes /> : <Box />}
-                  <span>
-                    <b>{label(m.name)}</b>
-                    <small>
-                      {m.kind} · {m.versions.length} {m.versions.length === 1 ? "version" : "versions"}
-                    </small>
-                  </span>
-                </button>
-                {snapshot.folder.writable && (
-                  <RemoveButton
-                    label={"Delete model " + m.name}
-                    click={() => {
-                      const latest = m.versions.at(-1)!;
-                      changeModel({ action: "trash", name: m.name, v: latest.v, expected: latest.hash });
-                    }}
-                  />
-                )}
-              </div>
-            ))}
+            {models.map(modelRow)}
+            {steps.length > 0 && (
+              <details className="model-trash construction-steps">
+                <summary>Construction steps ({steps.length})</summary>
+                <p>Intermediate shapes saved by the generator. Select one to inspect its history.</p>
+                {steps.map(modelRow)}
+              </details>
+            )}
             {!!snapshot?.trash?.length && (
               <details className="model-trash">
                 <summary>

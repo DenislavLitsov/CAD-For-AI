@@ -75,13 +75,37 @@ to `cad_call` after confirming the revision and the additional faces.
 ```
 
 Completion follows adjacent indexed wall, floor, tip, counterbore and countersink
-faces from the same feature. It cannot infer a group from an unnamed import.
+faces from the same feature. On a STEP import without those names, the operation
+can also recognise simple complete circular boundaries on a common axis.
 `hole_policy="selected"` explicitly allows editing just the given faces. Removing
 only the bottom face can extend a blind opening all the way through the part.
-Read `removed_refs` and `added_refs` against the input version. The `neighbours` table
+Read `removed_refs`, `added_refs` and `inferred_refs` against the input version.
+`inferred_refs` lists the faces identified from geometry. The `neighbours` table
 reports which adjacent names still exist. Use `model.faces` to verify their geometry
 on the output. Filling a hole should increase volume. Reopen any exported STEP file
 and check the body count, volume and the features that should remain.
+
+### Work with imported holes
+
+1. Use `io.read` with `as_kind="brep"` for a single STEP component when its placement
+   should be applied to editable geometry. A file can represent a rotated part as one
+   assembly occurrence. Preserve a separate assembly import when placements or multiple
+   instances matter.
+2. Read `measure.features` with `kinds=["holes"]` and inspect the diameter, depth and
+   wall reference. Use the actual reference from that revision. A possible thread size
+   in the table cannot establish the design intent.
+3. Before removing a blind cavity, keep the default `hole_policy="require_all"`.
+   Review any omitted faces in the conflict response. After confirming the intended
+   group, pass `hole_policy="complete"` with the selected wall and a separate output
+   name. Check all `inferred_refs`, the volume change and the holes still present.
+4. On an ambiguous or interrupted boundary, inspect the faces explicitly. Automatic
+   completion only accepts full coaxial circular boundaries, planar disks or concentric
+   shoulders, and one or two openings into exterior planes. Neighbouring holes that
+   share an exterior face are separate. A failed operation leaves the input intact.
+
+The [round-trip tests](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_imported_features.py) build independent
+STEP solids without project metadata. They check separate adjacent holes, rotated blind
+threads, countersinks, counterbores and an intersecting-bore rejection.
 
 ## Sheet metal
 

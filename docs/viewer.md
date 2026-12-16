@@ -237,6 +237,20 @@ to check the closed assembly. Use the revision shown in your viewer. An older fo
 has only a virtual pivot. **Projects → Try the sample project** creates a fresh five-part assembly
 without changing earlier projects.
 
+### Inspect generated parts
+
+The project panel groups new intermediate models saved by part generators under
+**Construction steps**. Expand the group to inspect an earlier shape, then
+choose the finished assembly to return to its motion controls. The grouping
+keeps every saved revision and does not rely on a filename alone. Models from
+older projects without this metadata remain visible as before.
+
+For a [sliding enclosure](domains/print-in-place-and-generators.md#replay-a-sliding-lid)
+select the assembly and use **Details → Motion**. Drag **lid slide** or press
+**Play** to withdraw the lid. **Reset pose** closes it. Use **Fit model** if
+the withdrawn lid extends beyond the current frame. The base and lid remain
+separate outputs for export and print-bed preparation.
+
 The sample uses `calc.gear_pair` for the 27 mm spacing and −0.5 coupling. Its two
 `std.gear` meshes request a 0.0001 mm interpolation target on the tooth flanks so
 the sample opens quickly. The normal generator default remains 0.000001 mm. These

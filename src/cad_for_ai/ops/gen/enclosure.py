@@ -11,7 +11,7 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import NonNegLength, Point3, PosLength
-from cad_for_ai.kernel.asm import AsmModel, PartRef
+from cad_for_ai.kernel.asm import AsmModel, Joint, PartRef
 from cad_for_ai.kernel.model import Intent
 from cad_for_ai.kernel.sketch import SketchModel
 from cad_for_ai.lib.gen import enclosure as lib
@@ -22,7 +22,7 @@ SOURCE = "generator:gen.enclosure"
 
 @op(
     "gen.enclosure",
-    version="1.1.0",
+    version="1.2.0",
     produces="brep",
     requires=("brep",),
     returns={
@@ -31,6 +31,10 @@ SOURCE = "generator:gen.enclosure"
         "lid_gap_mm": Metric("mm", "designed gap between the lid's lip (or plate) and the base", priority=1),
         "lid_engagement_mm": Metric("mm", "snap bead or slide rail engagement per side, null for screws"),
         "tap_depth_mm": Metric("mm", "cylindrical depth before the drill point, null without posts"),
+        "fastener_pattern": Metric(
+            "table", "post entry in assembly coordinates, tap drill and lid clearance", "table", 2
+        ),
+        "lid_travel_mm": Metric("mm", "full slide stroke in +X, null for a fastened or snap lid"),
         "base_min_wall_mm": Metric("mm", "thinnest designed wall behind base features"),
         "base_volume_mm3": Metric("mm3", "material volume of the base"),
         "lid_volume_mm3": Metric("mm3", "material volume of the separate lid"),
@@ -45,13 +49,20 @@ SOURCE = "generator:gen.enclosure"
         "tests/ops/gen/test_enclosure.py::test_plans_and_errors",
         "tests/ops/gen/test_enclosure.py::test_intermediates_save_as_tmp",
         "tests/ops/gen/test_enclosure.py::test_lid_engagement_and_drill_point_limits",
+        "tests/integration/test_generated_mechanisms.py::test_slide_withdrawal_and_pinned_replay",
+        "tests/integration/test_generated_mechanisms.py::test_screw_pattern_aligns_with_both_reopened_parts",
     ),
     examples=[
         Example(
             {"inner_mm": [50, 30, 20], "lid": "snap"},
             expect={"outer_mm[0]": (54.0, 1e-9), "outer_mm[1]": (34.0, 1e-9), "outer_mm[2]": (24.0, 1e-9)},
             note="inner 50 x 30 x 20 with 2 mm walls: outer 54 x 34 x 24, the lid snapped on",
-        )
+        ),
+        Example(
+            {"inner_mm": [50, 30, 20], "lid": "slide"},
+            expect={"lid_travel_mm": (52, 1e-8), "lid_gap_mm": (0.2, 1e-8)},
+            note="Move the lid_slide joint from 0 to 52 mm to withdraw this lid through the open end.",
+        ),
     ],
 )
 def enclosure(
@@ -76,6 +87,7 @@ def enclosure(
     Notes:
         models.base, models.lid (printed outer face down) and models.out (assembly; intents <feature>_clearance
         and _min_wall). Outer = inner + 2 wall (slide: z + wall/2 + clearance). Steps save as <feature>_tmp_*.
+        For a sliding lid, pose lid_slide in mm or sweep it from zero to lid_travel_mm.
     """
     ix, iy, iz = (float(v) for v in inner_mm)
     w, c = float(wall_mm), float(clearance_mm)
@@ -188,12 +200,20 @@ def enclosure(
     base_m = ctx.load(base, "brep") if isinstance(base, str) else base
     lid_m = ctx.load(lid_model, "brep") if isinstance(lid_model, str) else lid_model
     place = np.asarray(p.lid_place, dtype=np.float64)
+    joints = ()
+    travel = None
+    if p.lid == "slide":
+        # The plate starts at X = wall + clearance. At full travel its
+        # trailing edge has cleared the +X door by that same clearance.
+        travel = ox - w
+        joints = (Joint("lid_slide", "prismatic", "base", "lid", (w + c, oy / 2, p.lid_z), (1, 0, 0), (0, travel)),)
     asm = AsmModel(
         parts={
             "base": PartRef(base_m.version_hash(), f"{feature}-base"),
             "lid": PartRef(lid_m.version_hash(), f"{feature}-lid"),
         },
         placements={"lid": place},
+        joints=joints,
         intents=tuple(_intents(feature, p)),
     ).with_parts({"base": base_m, "lid": lid_m})
     outer = [float(v) for v in p.outer]
@@ -204,6 +224,11 @@ def enclosure(
             "lid_gap_mm": c,
             "lid_engagement_mm": p.engagement,
             "tap_depth_mm": p.tap_depth,
+            "lid_travel_mm": travel,
+            "fastener_pattern": {
+                "cols": ["at_mm", "tap_d_mm", "clearance_d_mm"],
+                "rows": [[[x, y, p.base_h], tap, clearance_drill] for x, y in p.posts],
+            },
             "base_min_wall_mm": p.thinnest_wall,
             "base_volume_mm3": base_v,
             "lid_volume_mm3": lid_v,

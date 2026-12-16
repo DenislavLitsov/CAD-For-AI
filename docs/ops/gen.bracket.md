@@ -97,6 +97,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ## Verification
 
+- [`tests/integration/test_generated_mechanisms.py::test_reopened_bracket_bores_intersect_planned_hole_centres`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_generated_mechanisms.py)
 - [`tests/ops/gen/test_bracket.py::test_l_bracket_calls_and_volume`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_bracket.py)
 - [`tests/ops/gen/test_bracket.py::test_t_and_corner_plans`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_bracket.py)
 - [`tests/ops/gen/test_bracket.py::test_holes_must_fit`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_bracket.py)

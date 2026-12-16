@@ -155,14 +155,14 @@ def _retry(longest: float, count: int, limit: int) -> CadError:
     if count > limit:
         return CadError(
             "E_TOO_LARGE",
-            f"the source already has {count} triangles, more than settings.max_tris {limit}",
+            f"the source already has {count} triangles, more than the effective triangle limit {limit}",
             "use mesh.decimate first or inspect a smaller source",
             param="model",
         )
     edge = _safe_edge(longest, count, limit)
     return CadError(
         "E_TOO_LARGE",
-        f"refinement would exceed settings.max_tris {limit}",
+        f"refinement would exceed the effective triangle limit {limit}",
         f"try edge_mm >= {edge:g} for a subdivision within the triangle limit",
         param="edge_mm",
         retry={"edge_mm": edge},

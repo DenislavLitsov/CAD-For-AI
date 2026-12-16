@@ -47,7 +47,7 @@ def _measure(ctx: Ctx, selector: str, role: str) -> _Wall:
 
 @op(
     "fit.check",
-    version="1.1.0",
+    version="1.2.0",
     returns={
         "hole_d_mm": Metric("mm", "measured hole diameter"),
         "shaft_d_mm": Metric("mm", "measured shaft diameter"),
@@ -63,6 +63,11 @@ def _measure(ctx: Ctx, selector: str, role: str) -> _Wall:
         "hole_range_mm": Metric("mm", "hole range checked, including supplied variation", "vec2"),
         "shaft_range_mm": Metric("mm", "shaft range checked, including supplied variation", "vec2"),
         "clearance_range_mm": Metric("mm", "conservative diametral difference for the checked ranges", "vec2", 0),
+        "hole_margin_mm": Metric("mm", "least signed distance of the hole range from either diameter limit"),
+        "shaft_margin_mm": Metric("mm", "least signed distance of the shaft range from either diameter limit"),
+        "axis_offset_mm": Metric("mm", "supplied upper bound on parallel-axis offset"),
+        "radial_gap_range_mm": Metric("mm", "signed radial gap bounds including the offset allowance", "vec2"),
+        "radial_margin_mm": Metric("mm", "lower radial bound minus requested clearance, null without a requirement"),
     },
     stability="beta",
     errors=("E_PARAM_RANGE", "E_PARAM_TYPE", "W_ESTIMATE"),
@@ -74,11 +79,17 @@ def _measure(ctx: Ctx, selector: str, role: str) -> _Wall:
         "ISO 286",
         "facet",
         "manufacturing variation",
+        "axis offset",
+        "radial clearance",
+        "eccentricity",
     ),
     validated_by=(
         "tests/ops/fit/test_check.py::test_conforming",
         "tests/ops/fit/test_check.py::test_polygon_envelope",
         "tests/ops/fit/test_check.py::test_variation_at_limits",
+        "tests/ops/fit/test_check.py::test_radial_clearance_consumes_the_full_axis_offset",
+        "tests/ops/fit/test_check.py::test_radial_allowance_does_not_double_count_diameter_variation",
+        "tests/integration/test_imported_features.py::test_imported_fit_lower_bound_matches_nearest_brep_points",
     ),
     examples=[
         Example(
@@ -101,6 +112,21 @@ def _measure(ctx: Ctx, selector: str, role: str) -> _Wall:
             expect={"clearance_mm": (0.018, 1e-7), "clearance_range_mm[0]": (0.0122464, 1e-6)},
             note="apply independent diameter variation to the faceted wall range",
         ),
+        Example(
+            {
+                "hole": "fixture:tube:id_mm=10.008::tube.inner",
+                "shaft": "fixture:cylinder:r_mm=4.995::cylinder.wall",
+                "nominal_mm": 10,
+                "axis_offset_mm": 0.006,
+                "min_radial_gap_mm": 0.004,
+            },
+            expect={
+                "clearance_mm": (0.018, 1e-8),
+                "radial_gap_range_mm[0]": (0.003, 1e-8),
+                "radial_margin_mm": (-0.001, 1e-8),
+            },
+            note="Both fitted diameters meet their limits, but the offset leaves less than the required radial gap.",
+        ),
     ],
 )
 def check(
@@ -112,6 +138,8 @@ def check(
     basis: Literal["fit", "surface"] = "fit",
     hole_variation_mm: NonNegLength = 0.0,
     shaft_variation_mm: NonNegLength = 0.0,
+    axis_offset_mm: NonNegLength = 0.0,
+    min_radial_gap_mm: NonNegLength | None = None,
 ) -> Result:
     """Check two cylindrical diameters against an ISO 286 fit.
 
@@ -123,9 +151,12 @@ def check(
         basis: fit uses fitted diameters. Surface checks twice the radial extrema on each selected wall.
         hole_variation_mm: symmetric change in hole diameter, each way.
         shaft_variation_mm: symmetric change in shaft diameter, each way.
+        axis_offset_mm: maximum radial separation of parallel axes. A supplied allowance, not measured placement.
+        min_radial_gap_mm: optionally require this much clearance after size variation and offset.
 
     Notes:
-        Checks size only. Use nominal_mm from the drawing. clearance_mm always describes the fitted cylinders.
+        Use nominal_mm from the drawing. clearance_mm always describes the fitted cylinders.
+        Check actual placement separately. With no radial requirement only the size checks determine the verdict.
     """
     if fit.count("/") != 1:
         raise CadError("E_PARAM_RANGE", "expected a hole/shaft pair", "use fit=H7/g6", param="fit")
@@ -158,6 +189,7 @@ def check(
         data[key + "_surface_mm"] = list(wall.span)
         data[key + "_range_mm"] = [lower, upper]
         data[key + "_ok"] = ok
+        data[key + "_margin_mm"] = min(lower - lo, hi - upper)
         checks.append(Check("fit." + key + "_ok", ok, True, "==", why=f"{lo:.10g} to {hi:.10g} mm"))
         if (
             basis == "fit"
@@ -171,11 +203,40 @@ def check(
     h0, h1 = data["hole_range_mm"]
     s0, s1 = data["shaft_range_mm"]
     data["clearance_range_mm"] = [h0 - s1, h1 - s0]
+    # Diameter uncertainties affect both opposite faces. A centre offset
+    # consumes its full radial amount on the narrow side.
+    near, far = (h0 - s1) / 2 - axis_offset_mm, (h1 - s0) / 2 + axis_offset_mm
+    data["axis_offset_mm"] = axis_offset_mm
+    data["radial_gap_range_mm"] = [near, far]
+    data["radial_margin_mm"] = None
+    if min_radial_gap_mm is not None:
+        margin = near - min_radial_gap_mm
+        # A boundary constructed from two nearly equal diameters can differ
+        # from a stated nominal gap by a few floating-point steps.
+        if abs(margin) < 1e-12:
+            margin = 0.0
+            near = min_radial_gap_mm
+            data["radial_gap_range_mm"] = [near, max(far, near)]
+        data["radial_margin_mm"] = margin
+        checks.append(
+            Check(
+                "fit.radial_margin_mm",
+                margin,
+                0,
+                ">=",
+                unit="mm",
+                near_policy="fail",
+                tol=(bore.residual + pin.residual) / 2,
+                why="minimum radial gap after size variation and axis offset",
+            )
+        )
     detail = (
         f"{basis} range {h0 - s1:.7g} to {h1 - s0:.7g} mm"
         if basis == "surface" or hole_variation_mm or shaft_variation_mm
         else f"fitted gap {h - s:.7g} mm"
     )
+    if min_radial_gap_mm is not None or axis_offset_mm:
+        detail += f", radial min {near:.7g} mm"
     return Result(
         data=data,
         checks=checks,

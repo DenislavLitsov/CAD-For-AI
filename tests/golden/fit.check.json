@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "fit.check",
- "version": "1.1.0",
+ "version": "1.2.0",
  "examples": [
   {
    "params": {
@@ -11,7 +11,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "fit.check@1.1.0",
+    "op": "fit.check@1.2.0",
     "summary": "10 H7/g6 fitted gap 0.008 mm, hole ok, shaft ok (estimate)",
     "verdict": "pass",
     "data": {
@@ -49,7 +49,15 @@
      "clearance_range_mm": [
       0.008,
       0.008
-     ]
+     ],
+     "hole_margin_mm": 0,
+     "shaft_margin_mm": 0.003,
+     "axis_offset_mm": 0,
+     "radial_gap_range_mm": [
+      0.004,
+      0.004
+     ],
+     "radial_margin_mm": null
     },
     "checks": {
      "cols": [
@@ -103,7 +111,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "fit.check@1.1.0",
+    "op": "fit.check@1.2.0",
     "summary": "10 H7/g6 surface range 0.01224642 to 0.02375223 mm, hole ok, shaft ok",
     "verdict": "pass",
     "data": {
@@ -141,7 +149,15 @@
      "clearance_range_mm": [
       0.012,
       0.024
-     ]
+     ],
+     "hole_margin_mm": 0.004,
+     "shaft_margin_mm": 0.001,
+     "axis_offset_mm": 0,
+     "radial_gap_range_mm": [
+      0.006,
+      0.012
+     ],
+     "radial_margin_mm": null
     },
     "checks": {
      "cols": [
@@ -172,6 +188,112 @@
     "accuracy": {
      "abs_mm": 2e-09
     }
+   }
+  },
+  {
+   "params": {
+    "hole": "fixture:tube:id_mm=10.008::tube.inner",
+    "shaft": "fixture:cylinder:r_mm=4.995::cylinder.wall",
+    "nominal_mm": 10,
+    "axis_offset_mm": 0.006,
+    "min_radial_gap_mm": 0.004
+   },
+   "envelope": {
+    "ok": true,
+    "op": "fit.check@1.2.0",
+    "summary": "10 H7/g6 fitted gap 0.018 mm, radial min 0.003 mm, hole ok, shaft ok (estimate)",
+    "verdict": "fail",
+    "data": {
+     "hole_d_mm": 10.008,
+     "shaft_d_mm": 9.99,
+     "nominal_mm": 10,
+     "hole_ok": true,
+     "shaft_ok": true,
+     "clearance_mm": 0.018,
+     "basis": "fit",
+     "hole_limits_mm": [
+      10,
+      10.015
+     ],
+     "shaft_limits_mm": [
+      9.986,
+      9.995
+     ],
+     "hole_surface_mm": [
+      9.998,
+      10.008
+     ],
+     "shaft_surface_mm": [
+      9.972,
+      9.99
+     ],
+     "hole_range_mm": [
+      10.008,
+      10.008
+     ],
+     "shaft_range_mm": [
+      9.99,
+      9.99
+     ],
+     "clearance_range_mm": [
+      0.018,
+      0.018
+     ],
+     "hole_margin_mm": 0.007,
+     "shaft_margin_mm": 0.004,
+     "axis_offset_mm": 0.006,
+     "radial_gap_range_mm": [
+      0.003,
+      0.015
+     ],
+     "radial_margin_mm": -0.001
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "fit.hole_ok",
+       "pass",
+       true,
+       true,
+       null
+      ],
+      [
+       "fit.shaft_ok",
+       "pass",
+       true,
+       true,
+       null
+      ],
+      [
+       "fit.radial_margin_mm",
+       "fail",
+       -0.001,
+       0,
+       -0.001
+      ]
+     ]
+    },
+    "method": "estimate",
+    "accuracy": {
+     "abs_mm": 2e-09
+    },
+    "warn": [
+     {
+      "code": "W_ESTIMATE",
+      "msg": "The fitted hole passes but its facets cross a size limit. Check basis=surface."
+     },
+     {
+      "code": "W_ESTIMATE",
+      "msg": "The fitted shaft passes but its facets cross a size limit. Check basis=surface."
+     }
+    ]
    }
   }
  ]

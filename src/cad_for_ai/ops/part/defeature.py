@@ -13,13 +13,14 @@ from cad_for_ai.lib.part import features, hole_groups
 
 @op(
     "part.defeature",
-    version="1.1.0",
+    version="1.2.0",
     returns={
         "faces_removed": Metric("count", "faces removed", priority=0),
         "volume_mm3": Metric("mm3", "volume after defeaturing", priority=0),
         "volume_change_mm3": Metric("mm3", "volume after minus volume before"),
         "removed_refs": Metric("ref", "input face references removed", "list"),
         "added_refs": Metric("ref", "extra hole references included by explicit completion", "list"),
+        "inferred_refs": Metric("ref", "hole members verified from circular topology on an unnamed import", "list"),
         "neighbours": Metric(
             "table", "original adjacent references and whether the same name is still present", "table"
         ),
@@ -35,6 +36,7 @@ from cad_for_ai.lib.part import features, hole_groups
         "tests/ops/part/test_defeature.py::test_removing_the_hole_and_names",
         "tests/ops/part/test_defeature.py::test_removing_a_face_that_closes_nothing_fails",
         "tests/ops/part/test_defeature.py::test_blind_hole_requires_explicit_completion",
+        "tests/integration/test_imported_features.py::test_imported_hole_is_completed_without_filling_neighbour",
     ),
     examples=[
         Example(
@@ -51,15 +53,15 @@ def defeature(
     Args:
         model: the solid.
         faces: the faces to remove: names, a selector such as faces(of=round), or refs from measure.features rows.
-        hole_policy: require every related hole face, complete an indexed hole, or edit only selected faces.
+        hole_policy: require every related hole face, complete the recognised hole, or edit only selected faces.
 
     Notes:
-        Check removed_refs and neighbours after editing. Hole completion follows connected, named faces from
-        one indexed hole. Selecting just a floor with hole_policy=selected may open a through-hole.
+        Check removed_refs, inferred_refs and neighbours. Imports require complete circular boundaries
+        on one axis. Selecting just a floor with hole_policy=selected may open a through-hole.
     """
     base = features.load_brep(ctx, model)
     sel = features.selected(ctx, faces, base, "face", "faces")
-    ids, near = hole_groups.removal_group(base, sel.ids, hole_policy)
+    ids, near, inferred = hole_groups.removal_group(base, sel.ids, hole_policy)
     out = features.defeature(base, ids, feature=ctx.feature, ctx=ctx)
     before = features.volume_of(base.shape)
     after = features.volume_of(out.shape)
@@ -72,6 +74,7 @@ def defeature(
         "volume_change_mm3": after - before,
         "removed_refs": sorted(refs),
         "added_refs": sorted(ref for ref, i in zip(refs, ids) if i not in original),
+        "inferred_refs": sorted(hole_groups.face_name(base, i) for i in inferred),
         "neighbours": {
             "cols": ["ref", "name_retained"],
             "rows": sorted([hole_groups.face_name(base, i), base.names.name(i) in remaining] for i in near),

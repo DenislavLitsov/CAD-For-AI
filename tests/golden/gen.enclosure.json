@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "gen.enclosure",
- "version": "1.1.0",
+ "version": "1.2.0",
  "examples": [
   {
    "params": {
@@ -14,7 +14,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "gen.enclosure@1.1.0",
+    "op": "gen.enclosure@1.2.0",
     "summary": "snap enclosure, outer 54 x 34 x 24 mm, wall 2, 15.18 cm3",
     "data": {
      "outer_mm": [
@@ -26,6 +26,7 @@
      "lid_gap_mm": 0.2,
      "lid_engagement_mm": 0.3,
      "tap_depth_mm": null,
+     "lid_travel_mm": null,
      "base_min_wall_mm": 1.5,
      "base_volume_mm3": 10271.45,
      "lid_volume_mm3": 4904.15
@@ -38,7 +39,52 @@
     "method": "exact_brep",
     "accuracy": {
      "rel": 1e-06
-    }
+    },
+    "more": [
+     "data.fastener_pattern"
+    ]
+   }
+  },
+  {
+   "params": {
+    "inner_mm": [
+     50,
+     30,
+     20
+    ],
+    "lid": "slide"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "gen.enclosure@1.2.0",
+    "summary": "slide enclosure, outer 54 x 34 x 25.2 mm, wall 2, 14.24 cm3",
+    "data": {
+     "outer_mm": [
+      54,
+      34,
+      25.2
+     ],
+     "volume_mm3": 14240.09,
+     "lid_gap_mm": 0.2,
+     "lid_engagement_mm": 0.8,
+     "tap_depth_mm": null,
+     "lid_travel_mm": 52,
+     "base_min_wall_mm": 1,
+     "base_volume_mm3": 10966.33,
+     "lid_volume_mm3": 3273.76
+    },
+    "models": {
+     "base": "enclosure1-base@v2",
+     "lid": "enclosure1-lid@v2",
+     "out": "enclosure1@v2"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    },
+    "more": [
+     "data.fastener_pattern"
+    ]
    }
   }
  ]

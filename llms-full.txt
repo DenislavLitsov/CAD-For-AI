@@ -1166,6 +1166,20 @@ to check the closed assembly. Use the revision shown in your viewer. An older fo
 has only a virtual pivot. **Projects → Try the sample project** creates a fresh five-part assembly
 without changing earlier projects.
 
+### Inspect generated parts
+
+The project panel groups new intermediate models saved by part generators under
+**Construction steps**. Expand the group to inspect an earlier shape, then
+choose the finished assembly to return to its motion controls. The grouping
+keeps every saved revision and does not rely on a filename alone. Models from
+older projects without this metadata remain visible as before.
+
+For a [sliding enclosure](domains/print-in-place-and-generators.md#replay-a-sliding-lid)
+select the assembly and use **Details → Motion**. Drag **lid slide** or press
+**Play** to withdraw the lid. **Reset pose** closes it. Use **Fit model** if
+the withdrawn lid extends beyond the current frame. The base and lid remain
+separate outputs for export and print-bed preparation.
+
 The sample uses `calc.gear_pair` for the 27 mm spacing and −0.5 coupling. Its two
 `std.gear` meshes request a 0.0001 mm interpolation target on the tooth flanks so
 the sample opens quickly. The normal generator default remains 0.000001 mm. These
@@ -2259,11 +2273,11 @@ mesh.decimate(model, tol_mm=None, target_tris=None) -> tris_before tris_after ha
 mesh.extrude(profile, height_mm, twist_deg=0, scale_top=[1,1], divisions=0) -> volume_mm3 [stable]
 mesh.hollow(model, wall_mm, voxel_mm=None, open_faces=None) -> volume_mm3 cavity_mm3 [stable]
 mesh.hull(models=None, points_mm=None) -> volume_mm3 [stable]
-mesh.minkowski(a, b) -> volume_mm3 [beta]
+mesh.minkowski(a, b, max_body_pairs=None) -> volume_mm3 [beta]
 mesh.offset(model, distance_mm, voxel_mm=None) -> volume_mm3 [stable]
 mesh.pattern(model, linear=None, polar=None) -> copies volume_mm3 [stable]
 mesh.primitive(shape, size_mm=None, r_mm=None, h_mm=None, r2_mm=None, minor_r_mm=None, segments=None, center=True) -> volume_mm3 [stable]
-mesh.remesh(model, edge_mm) -> tris max_edge_mm [beta]
+mesh.remesh(model, edge_mm, triangle_limit=None) -> tris max_edge_mm [beta]
 mesh.repair(model, max_hole_mm=None, voxel_fallback=True) -> holes_filled duplicates_removed watertight voxel_remeshed [stable]
 mesh.revolve(profile, angle_deg=360, segments=None) -> volume_mm3 [stable]
 mesh.smooth(model, iterations=5, keep=None, method=taubin|normals) -> volume_delta_pct max_move_mm [stable]
@@ -3957,6 +3971,43 @@ angles or heights. This range cannot determine the actual assembled gap, alignme
 surface texture, temperature response or physical process variation. Use assembly checks
 for placement and measured production data for manufacturing decisions.
 
+### Check an allowance for parallel axes
+
+`hole_margin_mm` and `shaft_margin_mm` are the smallest signed distances to the
+diameter limits. A negative margin indicates an overrun. A passing pair of size
+checks can still leave too little room for a displaced shaft.
+
+Use `axis_offset_mm` for a known bound on the separation of two parallel axes.
+This is a radial distance. The default is zero. The calculation halves the two
+diametral clearance limits, then subtracts the full offset from the lower bound
+and adds it to the upper bound. Use `basis="surface"` when the entire faceted
+surface matters. Inspect `radial_gap_range_mm` alongside the original diametral
+`clearance_range_mm`.
+
+To require a minimum radial gap, pass `min_radial_gap_mm`. The following example
+uses the fitted diameters. Send it to `cad_call` in a scratch workspace.
+
+```json
+{
+  "op":"fit.check",
+  "params":{
+    "hole":"fixture:tube:id_mm=10.008::tube.inner",
+    "shaft":"fixture:cylinder:r_mm=4.995::cylinder.wall",
+    "nominal_mm":10,
+    "axis_offset_mm":0.006,
+    "min_radial_gap_mm":0.004
+  }
+}
+```
+
+The fitted diameter difference is 0.018 mm. Half of that is 9 µm. Allowing
+6 µm of offset leaves 3 µm on the narrow side. The two size checks pass, but
+`radial_margin_mm` is −0.001 mm and the clearance requirement fails. With no
+radial requirement only the diameter checks determine the verdict. An offset
+allowance does not measure actual axes, tilt, wear or assembly contact. Use
+`measure.distance` on positioned surfaces and `asm.interference` to check the
+placed geometry. Retrieve small values at full precision with `cad_show`.
+
 ### Fit table sources
 
 Numbers come from [ISO 286-1:2010 and its corrigendum](https://www.iso.org/standard/45975.html)
@@ -4764,13 +4815,13 @@ mesh.primitive(shape=box|cylinder|sphere|cone|torus|capsule, size_mm, r_mm, h_mm
 mesh.extrude(profile, height_mm, twist_deg=0, scale_top=(1,1), divisions=0)
 mesh.revolve(profile, angle_deg=360, segments)
 mesh.boolean(a, b | [b...], op=union|cut|intersect, expect_bodies) -> volume_mm3 bodies slivers_removed
-mesh.hull(models, points_mm); mesh.minkowski(a, b) (beta, heavy)
+mesh.hull(models, points_mm), mesh.minkowski(a, b, max_body_pairs=None) (beta, heavy)
 mesh.offset(model, distance_mm, voxel_mm); mesh.hollow(model, wall_mm, voxel_mm, open_faces)
 mesh.split(model, plane | cutter) -> volumes_mm3                     models above+below or inside+outside
 mesh.pattern(model, linear={n, step_mm, dir} | polar={n, angle_deg, axis, center_mm})
 mesh.repair(model, max_hole_mm, voxel_fallback=true) -> holes_filled duplicates_removed watertight volume_delta_pct
 mesh.decimate(model, tol_mm | target_tris) -> tris_before tris_after hausdorff_mm
-mesh.remesh(model, edge_mm)                                          beta: splits edges only
+mesh.remesh(model, edge_mm, triangle_limit=None)                      beta: splits edges only
 mesh.smooth(model, iterations=5, keep, method=taubin|normals) -> volume_delta_pct max_move_mm
 mesh.bodies(model, action=list|split|keep_largest|drop_small, min_volume_mm3=0.01) -> bodies kept kept_ids
 sdf.sculpt(parts, voxel_mm=0.25, mirror_y=false, bounds_mm)
@@ -4848,6 +4899,13 @@ would exceed it, `E_TOO_LARGE` suggests a conservative value for uniform subdivi
 When the input already exceeds the budget, increasing the target length cannot
 remove triangles. Consider `mesh.decimate` on a separate revision and check deviation.
 
+To limit just one operation, set `triangle_limit`. The effective value is the
+smaller of that limit and `settings.max_tris`. For example, a 10 mm cube
+remeshed at a 4 mm edge target with a limit of 200 returns 192 triangles.
+Check `growth_ratio`, the maximum edge and the signed changes in area and
+volume. A larger `edge_mm` changes the requested resolution. Review that
+trade-off before applying a suggested retry.
+
 ## Combine disconnected or concave solids
 
 The Minkowski sum uses both models' actual coordinates. Translating one operand
@@ -4867,6 +4925,14 @@ contributes to the reported volume. Inspect `bodies`, `size_mm`, `area_mm2` and
 `tris` before using the result. Select new faces after `W_NAMES_RESET`. The
 operation can report progress and check cancellation between component pairs.
 Wait for any returned job ID with `cad_job` before dereferencing `models.out`.
+
+Use `max_body_pairs` to bound the number of input body combinations. Six
+separate bodies in each input give 36 pairs. A limit of 35 returns
+`E_TOO_LARGE` before starting the sums. Inspect `mesh.bodies` on both
+inputs before choosing a subset. The output body count can be smaller
+after union. Read `body_pairs`, `bbox_min_mm` and `bbox_max_mm` to verify
+the requested workload and final placement. The pair limit cannot bound
+the cost of an individual concave pair.
 
 ## Limits
 
@@ -4957,13 +5023,37 @@ to `cad_call` after confirming the revision and the additional faces.
 ```
 
 Completion follows adjacent indexed wall, floor, tip, counterbore and countersink
-faces from the same feature. It cannot infer a group from an unnamed import.
+faces from the same feature. On a STEP import without those names, the operation
+can also recognise simple complete circular boundaries on a common axis.
 `hole_policy="selected"` explicitly allows editing just the given faces. Removing
 only the bottom face can extend a blind opening all the way through the part.
-Read `removed_refs` and `added_refs` against the input version. The `neighbours` table
+Read `removed_refs`, `added_refs` and `inferred_refs` against the input version.
+`inferred_refs` lists the faces identified from geometry. The `neighbours` table
 reports which adjacent names still exist. Use `model.faces` to verify their geometry
 on the output. Filling a hole should increase volume. Reopen any exported STEP file
 and check the body count, volume and the features that should remain.
+
+### Work with imported holes
+
+1. Use `io.read` with `as_kind="brep"` for a single STEP component when its placement
+   should be applied to editable geometry. A file can represent a rotated part as one
+   assembly occurrence. Preserve a separate assembly import when placements or multiple
+   instances matter.
+2. Read `measure.features` with `kinds=["holes"]` and inspect the diameter, depth and
+   wall reference. Use the actual reference from that revision. A possible thread size
+   in the table cannot establish the design intent.
+3. Before removing a blind cavity, keep the default `hole_policy="require_all"`.
+   Review any omitted faces in the conflict response. After confirming the intended
+   group, pass `hole_policy="complete"` with the selected wall and a separate output
+   name. Check all `inferred_refs`, the volume change and the holes still present.
+4. On an ambiguous or interrupted boundary, inspect the faces explicitly. Automatic
+   completion only accepts full coaxial circular boundaries, planar disks or concentric
+   shoulders, and one or two openings into exterior planes. Neighbouring holes that
+   share an exterior face are separate. A failed operation leaves the input intact.
+
+The [round-trip tests](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_imported_features.py) build independent
+STEP solids without project metadata. They check separate adjacent holes, rotated blind
+threads, countersinks, counterbores and an intersecting-bore rejection.
 
 ## Sheet metal
 
@@ -5296,6 +5386,39 @@ Place the parts on a bed using `print.plate` or the viewer's **Prepare** action.
 | Screw | `tap_depth_mm` gives the cylindrical depth. The conical drill point also needs space above the floor. The generator checks both this space and the clearance holes in the lid. It requires space for at least 1 mm of cylindrical depth. Select an actual fastener and check thread engagement separately. |
 | Snap | `lid_engagement_mm` is the 0.5 mm bead radius less `clearance_mm`. The bead must extend past the inner wall. |
 | Slide | Engagement on each side equals half the wall thickness less the clearance. The slot must also leave room for the floor and part of the track. |
+
+For screw lids, `data.fastener_pattern` lists each entry point on the base in
+assembly coordinates, the tap drill diameter and the clearance diameter in the
+lid. The lid is stored in its print orientation. Apply its assembly placement
+before comparing hole axes. Read `tap_depth_mm` separately from the tip length.
+
+### Replay a sliding lid
+
+The sliding assembly has one prismatic joint named `lid_slide`. At zero the
+plate is seated. Increasing the reading moves the lid through the +X opening.
+At `lid_travel_mm` its trailing edge has cleared the outer face by the requested
+clearance. The screw and snap variants have no free slide joint.
+
+```python
+from cad_for_ai import call
+
+box = call("gen.enclosure", inner_mm=[50, 30, 20], lid="slide", clearance_mm=0.2, save_as="case")
+end = box.unwrap().data["lid_travel_mm"]
+assert end == 52
+assembly = box.models["out"]
+for position in (0, end / 2, end):
+    run = call("asm.interference", asm=assembly, pose={"lid_slide": position}).unwrap()
+    assert run.data["max_overlap_mm3"] == 0
+    print(position, run.data["min_gap_mm"])
+travel = call("asm.sweep", asm=assembly, joint="lid_slide", min_gap_mm=0.1, refine=False)
+print(travel.verdict, travel.data["min_gap_mm"], travel.data["unresolved_intervals"])
+```
+
+Use a new project for this example. The nominal minimum gap is 0.2 mm.
+Check the sampling bounds, warnings and measured pose before reporting the
+result. This describes rigid movement of the generated geometry. Printing,
+friction and physical tolerances require separate tests. In the viewer, choose
+the assembly under **Models** and use **Details → Motion → lid slide**.
 
 For a snap enclosure with 2 mm walls and 0.2 mm clearance, expect 0.3 mm engagement per side
 and 1.5 mm behind each groove. These are geometric values. They cannot establish snap force,
@@ -14212,7 +14335,7 @@ Source document [ops/fit.check.md](https://raw.githubusercontent.com/DenislavLit
 
 Check two cylindrical diameters against an ISO 286 fit.
 
-**Beta** · version 1.1.0
+**Beta** · version 1.2.0
 
 ## Inputs
 
@@ -14225,6 +14348,8 @@ Check two cylindrical diameters against an ISO 286 fit.
 | `basis` | `fit\|surface` | `"fit"` | fit uses fitted diameters. Surface checks twice the radial extrema on each selected wall. |
 | `hole_variation_mm` | `float mm >=0` | `0.0` | symmetric change in hole diameter, each way. |
 | `shaft_variation_mm` | `float mm >=0` | `0.0` | symmetric change in shaft diameter, each way. |
+| `axis_offset_mm` | `float mm >=0` | `0.0` | maximum radial separation of parallel axes. A supplied allowance, not measured placement. |
+| `min_radial_gap_mm` | `float mm >=0 \| None` | `null` | optionally require this much clearance after size variation and offset. |
 
 ## Results
 
@@ -14244,10 +14369,16 @@ Check two cylindrical diameters against an ISO 286 fit.
 | `hole_range_mm` | mm | vec2 | hole range checked, including supplied variation |
 | `shaft_range_mm` | mm | vec2 | shaft range checked, including supplied variation |
 | `clearance_range_mm` | mm | vec2 | conservative diametral difference for the checked ranges |
+| `hole_margin_mm` | mm | scalar | least signed distance of the hole range from either diameter limit |
+| `shaft_margin_mm` | mm | scalar | least signed distance of the shaft range from either diameter limit |
+| `axis_offset_mm` | mm | scalar | supplied upper bound on parallel-axis offset |
+| `radial_gap_range_mm` | mm | vec2 | signed radial gap bounds including the offset allowance |
+| `radial_margin_mm` | mm | scalar | lower radial bound minus requested clearance, null without a requirement |
 
 ## Interpretation
 
-Checks size only. Use nominal_mm from the drawing. clearance_mm always describes the fitted cylinders.
+Use nominal_mm from the drawing. clearance_mm always describes the fitted cylinders.
+Check actual placement separately. With no radial requirement only the size checks determine the verdict.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `W_ESTIMATE`.
 
@@ -14299,6 +14430,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     ]
   },
   "data": {
+    "axis_offset_mm": 0,
     "basis": "fit",
     "clearance_mm": 0.008,
     "clearance_range_mm": [
@@ -14310,6 +14442,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       10,
       10.015
     ],
+    "hole_margin_mm": 0,
     "hole_ok": true,
     "hole_range_mm": [
       10,
@@ -14320,11 +14453,17 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       10
     ],
     "nominal_mm": 10,
+    "radial_gap_range_mm": [
+      0.004,
+      0.004
+    ],
+    "radial_margin_mm": null,
     "shaft_d_mm": 9.992,
     "shaft_limits_mm": [
       9.986,
       9.995
     ],
+    "shaft_margin_mm": 0.003,
     "shaft_ok": true,
     "shaft_range_mm": [
       9.992,
@@ -14337,7 +14476,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "estimate",
   "ok": true,
-  "op": "fit.check@1.1.0",
+  "op": "fit.check@1.2.0",
   "summary": "10 H7/g6 fitted gap 0.008 mm, hole ok, shaft ok (estimate)",
   "verdict": "pass",
   "warn": [
@@ -14382,11 +14521,39 @@ Pass this object to the MCP tool `cad_call`. For `cadforai fit.check --json -` s
 | `clearance_mm` | 0.018 | 1e-07 |
 | `clearance_range_mm[0]` | 0.0122464 | 1e-06 |
 
+## Example 3
+
+Both fitted diameters meet their limits, but the offset leaves less than the required radial gap.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai fit.check --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "fit.check",
+  "params": {
+    "axis_offset_mm": 0.006,
+    "hole": "fixture:tube:id_mm=10.008::tube.inner",
+    "min_radial_gap_mm": 0.004,
+    "nominal_mm": 10,
+    "shaft": "fixture:cylinder:r_mm=4.995::cylinder.wall"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `clearance_mm` | 0.018 | 1e-08 |
+| `radial_gap_range_mm[0]` | 0.003 | 1e-08 |
+| `radial_margin_mm` | -0.001 | 1e-08 |
+
 ## Verification
 
 - [`tests/ops/fit/test_check.py::test_conforming`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fit/test_check.py)
 - [`tests/ops/fit/test_check.py::test_polygon_envelope`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fit/test_check.py)
 - [`tests/ops/fit/test_check.py::test_variation_at_limits`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fit/test_check.py)
+- [`tests/ops/fit/test_check.py::test_radial_clearance_consumes_the_full_axis_offset`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fit/test_check.py)
+- [`tests/ops/fit/test_check.py::test_radial_allowance_does_not_double_count_diameter_variation`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fit/test_check.py)
+- [`tests/integration/test_imported_features.py::test_imported_fit_lower_bound_matches_nearest_brep_points`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_imported_features.py)
 
 [Related operations](../capabilities.md#fit) · [Agent guide](../agent-guide.md) · `cadforai describe fit.check --format json`
 
@@ -16249,6 +16416,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ## Verification
 
+- [`tests/integration/test_generated_mechanisms.py::test_reopened_bracket_bores_intersect_planned_hole_centres`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_generated_mechanisms.py)
 - [`tests/ops/gen/test_bracket.py::test_l_bracket_calls_and_volume`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_bracket.py)
 - [`tests/ops/gen/test_bracket.py::test_t_and_corner_plans`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_bracket.py)
 - [`tests/ops/gen/test_bracket.py::test_holes_must_fit`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_bracket.py)
@@ -16265,7 +16433,7 @@ Source document [ops/gen.enclosure.md](https://raw.githubusercontent.com/Denisla
 
 Box and lid around an inner space: screwed (corner posts), snapped (bead) or sliding lid.
 
-**Beta** · version 1.1.0
+**Beta** · version 1.2.0
 
 Requires `brep`.
 
@@ -16294,6 +16462,8 @@ Output model kind is `brep`.
 | `lid_gap_mm` | mm | scalar | designed gap between the lid's lip (or plate) and the base |
 | `lid_engagement_mm` | mm | scalar | snap bead or slide rail engagement per side, null for screws |
 | `tap_depth_mm` | mm | scalar | cylindrical depth before the drill point, null without posts |
+| `fastener_pattern` | table | table | post entry in assembly coordinates, tap drill and lid clearance |
+| `lid_travel_mm` | mm | scalar | full slide stroke in +X, null for a fastened or snap lid |
 | `base_min_wall_mm` | mm | scalar | thinnest designed wall behind base features |
 | `base_volume_mm3` | mm3 | scalar | material volume of the base |
 | `lid_volume_mm3` | mm3 | scalar | material volume of the separate lid |
@@ -16302,6 +16472,7 @@ Output model kind is `brep`.
 
 models.base, models.lid (printed outer face down) and models.out (assembly; intents <feature>_clearance
 and _min_wall). Outer = inner + 2 wall (slide: z + wall/2 + clearance). Steps save as <feature>_tmp_*.
+For a sliding lid, pose lid_slide in mm or sweep it from zero to lid_travel_mm.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`.
 
@@ -16337,6 +16508,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "base_volume_mm3": 10271.45,
     "lid_engagement_mm": 0.3,
     "lid_gap_mm": 0.2,
+    "lid_travel_mm": null,
     "lid_volume_mm3": 4904.15,
     "outer_mm": [
       54,
@@ -16352,8 +16524,11 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "lid": "enclosure1-lid@v1",
     "out": "enclosure1@v1"
   },
+  "more": [
+    "data.fastener_pattern"
+  ],
   "ok": true,
-  "op": "gen.enclosure@1.1.0",
+  "op": "gen.enclosure@1.2.0",
   "summary": "snap enclosure, outer 54 x 34 x 24 mm, wall 2, 15.18 cm3"
 }
 ```
@@ -16364,6 +16539,31 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | `outer_mm[1]` | 34.0 | 1e-09 |
 | `outer_mm[2]` | 24.0 | 1e-09 |
 
+## Example 2
+
+Move the lid_slide joint from 0 to 52 mm to withdraw this lid through the open end.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai gen.enclosure --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "gen.enclosure",
+  "params": {
+    "inner_mm": [
+      50,
+      30,
+      20
+    ],
+    "lid": "slide"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `lid_travel_mm` | 52 | 1e-08 |
+| `lid_gap_mm` | 0.2 | 1e-08 |
+
 ## Verification
 
 - [`tests/ops/gen/test_enclosure.py::test_screw_enclosure_calls`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_enclosure.py)
@@ -16371,6 +16571,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/gen/test_enclosure.py::test_plans_and_errors`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_enclosure.py)
 - [`tests/ops/gen/test_enclosure.py::test_intermediates_save_as_tmp`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_enclosure.py)
 - [`tests/ops/gen/test_enclosure.py::test_lid_engagement_and_drill_point_limits`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_enclosure.py)
+- [`tests/integration/test_generated_mechanisms.py::test_slide_withdrawal_and_pinned_replay`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_generated_mechanisms.py)
+- [`tests/integration/test_generated_mechanisms.py::test_screw_pattern_aligns_with_both_reopened_parts`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_generated_mechanisms.py)
 
 [Related operations](../capabilities.md#gen) · [Agent guide](../agent-guide.md) · `cadforai describe gen.enclosure --format json`
 
@@ -20410,7 +20612,7 @@ Source document [ops/mesh.minkowski.md](https://raw.githubusercontent.com/Denisl
 
 The Minkowski sum of two meshes (every point of a plus every point of b).
 
-**Beta** · version 1.1.0
+**Beta** · version 1.2.0
 
 Accepted model kinds include mesh, brep.
 Output model kind is `mesh`.
@@ -20421,6 +20623,7 @@ Output model kind is `mesh`.
 | --- | --- | --- | --- |
 | `a` | `MeshIn` | required | the first mesh (B-reps are tessellated). |
 | `b` | `MeshIn` | required | the second mesh; its origin is the reference point (centre a sphere on the origin to round a). |
+| `max_body_pairs` | `int >=1 \| None` | `null` | optional maximum product of the two input body counts, checked before the sum. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -20431,6 +20634,9 @@ Output model kind is `mesh`.
 | `volume_mm3` | mm3 | scalar | volume of the Minkowski sum |
 | `area_mm2` | mm2 | scalar | surface area of the result |
 | `size_mm` | mm | vec3 | bounding box extents of the result |
+| `bbox_min_mm` | mm | vec3 | minimum corner in model coordinates |
+| `bbox_max_mm` | mm | vec3 | maximum corner in model coordinates |
+| `body_pairs` | count | scalar | number of input body combinations before union |
 | `bodies` | count | scalar | connected bodies after overlaps are united |
 | `tris` | count | scalar | output triangles |
 
@@ -20440,7 +20646,7 @@ Works on the supplied tessellations. Labels reset to <feature>.surface with W_NA
 Disconnected solids are combined in pairs before union. Concave inputs can be slow. For a ball,
 mesh.offset is often faster.
 
-[Diagnostics](../errors.md) include `E_TOO_LARGE`, `E_GEOM_OP_FAILED`, `W_NAMES_RESET`.
+[Diagnostics](../errors.md) include `E_TOO_LARGE`, `E_GEOM_OP_FAILED`, `E_PARAM_RANGE`, `W_NAMES_RESET`.
 
 ## Example 1
 
@@ -20465,7 +20671,18 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "data": {
     "area_mm2": 864,
+    "bbox_max_mm": [
+      6,
+      6,
+      12
+    ],
+    "bbox_min_mm": [
+      -6,
+      -6,
+      0
+    ],
     "bodies": 1,
+    "body_pairs": 1,
     "size_mm": [
       12,
       12,
@@ -20479,7 +20696,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "minkowski1@v1"
   },
   "ok": true,
-  "op": "mesh.minkowski@1.1.0",
+  "op": "mesh.minkowski@1.2.0",
   "summary": "volume_mm3 1728, area_mm2 864, size_mm (12, 12, 12)",
   "warn": [
     {
@@ -20505,7 +20722,8 @@ Pass this object to the MCP tool `cad_call`. For `cadforai mesh.minkowski --json
   "op": "mesh.minkowski",
   "params": {
     "a": "fixture:two_boxes:gap_mm=3",
-    "b": "fixture:cube:size_mm=1"
+    "b": "fixture:cube:size_mm=1",
+    "max_body_pairs": 2
   }
 }
 ```
@@ -20513,6 +20731,7 @@ Pass this object to the MCP tool `cad_call`. For `cadforai mesh.minkowski --json
 | Expected metric | Value | Absolute tolerance |
 | --- | --- | --- |
 | `bodies` | 2 | 0 |
+| `body_pairs` | 2 | 0 |
 | `volume_mm3` | 2662.0 | 1e-06 |
 
 ## Verification
@@ -20521,6 +20740,8 @@ Pass this object to the MCP tool `cad_call`. For `cadforai mesh.minkowski --json
 - [`tests/ops/mesh/test_minkowski.py::test_cube_plus_sphere_is_the_rounded_cube`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_minkowski.py)
 - [`tests/ops/mesh/test_minkowski.py::test_concave_sum_preserves_the_missing_corner`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_minkowski.py)
 - [`tests/ops/mesh/test_minkowski.py::test_distributed_sum_unites_overlap`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_minkowski.py)
+- [`tests/integration/test_imported_mesh_limits.py::test_minkowski_stl_void_orientation_and_world_offsets`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_imported_mesh_limits.py)
+- [`tests/integration/test_imported_mesh_limits.py::test_reject_large_body_product_before_any_native_sum`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_imported_mesh_limits.py)
 
 [Related operations](../capabilities.md#mesh) · [Agent guide](../agent-guide.md) · `cadforai describe mesh.minkowski --format json`
 
@@ -20824,7 +21045,7 @@ Source document [ops/mesh.remesh.md](https://raw.githubusercontent.com/DenislavL
 
 Split a mesh's edges until none is longer than edge_mm (shape, labels and channels kept).
 
-**Beta** · version 0.10.0
+**Beta** · version 0.11.0
 
 Accepted model kinds include mesh, brep.
 Output model kind is `mesh`.
@@ -20835,6 +21056,7 @@ Output model kind is `mesh`.
 | --- | --- | --- | --- |
 | `model` | `MeshIn` | required | the mesh (B-reps are tessellated). |
 | `edge_mm` | `float mm >0` | required | longest edge allowed. |
+| `triangle_limit` | `int >=1 \| None` | `null` | optional per-call maximum count. Cannot raise settings.max_tris. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -20845,6 +21067,8 @@ Output model kind is `mesh`.
 | `tris` | count | scalar | triangles of the result |
 | `max_edge_mm` | mm | scalar | longest edge of the result |
 | `tris_before` | count | scalar | input triangle count |
+| `triangle_limit` | count | scalar | effective cap for input and subdivision passes |
+| `growth_ratio` | ratio | scalar | final triangles divided by the input count |
 | `volume_delta_mm3` | mm3 | scalar | signed output minus input volume |
 | `area_delta_mm2` | mm2 | scalar | signed output minus input surface area |
 
@@ -20854,7 +21078,7 @@ Planar subdivision preserves the input shape. Regular faces use equal divisions.
 edge bisection. Short edges stay in place without relaxation. The triangle limit is checked before
 each pass. E_TOO_LARGE suggests a conservative edge_mm when uniform subdivision can fit.
 
-[Diagnostics](../errors.md) include `E_GEOM_OP_FAILED`, `E_TOO_LARGE`.
+[Diagnostics](../errors.md) include `E_GEOM_OP_FAILED`, `E_TOO_LARGE`, `E_PARAM_RANGE`.
 
 ## Example 1
 
@@ -20879,7 +21103,9 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "data": {
     "area_delta_mm2": 0,
+    "growth_ratio": 64,
     "max_edge_mm": 1.768,
+    "triangle_limit": 5000000,
     "tris": 768,
     "tris_before": 12,
     "volume_delta_mm3": 0
@@ -20889,7 +21115,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "cube@v1"
   },
   "ok": true,
-  "op": "mesh.remesh@0.10.0",
+  "op": "mesh.remesh@0.11.0",
   "summary": "tris 768, max_edge_mm 1.768, tris_before 12"
 }
 ```
@@ -20900,11 +21126,35 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | `max_edge_mm` | 1.767766953 | 1e-08 |
 | `volume_delta_mm3` | 0 | 1e-08 |
 
+## Example 2
+
+Bound the mesh size for this call without changing project settings.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai mesh.remesh --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "mesh.remesh",
+  "params": {
+    "edge_mm": 4,
+    "model": "fixture:cube",
+    "triangle_limit": 200
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `tris` | 192 | 0 |
+| `growth_ratio` | 16 | 0 |
+| `triangle_limit` | 200 | 0 |
+
 ## Verification
 
 - [`tests/ops/mesh/test_remesh.py::test_edges_within_length_and_shape_kept`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_remesh.py)
 - [`tests/ops/mesh/test_remesh.py::test_budget_is_checked_before_each_split`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_remesh.py)
 - [`tests/ops/mesh/test_remesh.py::test_adaptive_channel_seams`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_remesh.py)
+- [`tests/integration/test_imported_mesh_limits.py::test_remesh_reopened_thin_walls_and_separate_bodies`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_imported_mesh_limits.py)
 
 [Related operations](../capabilities.md#mesh) · [Agent guide](../agent-guide.md) · `cadforai describe mesh.remesh --format json`
 
@@ -23150,7 +23400,7 @@ Source document [ops/part.defeature.md](https://raw.githubusercontent.com/Denisl
 
 Remove feature faces (blends, chamfers, holes, bosses); the neighbours close the gap.
 
-**Beta** · version 1.1.0
+**Beta** · version 1.2.0
 
 Requires `brep`.
 
@@ -23163,7 +23413,7 @@ Output model kind is `brep`.
 | --- | --- | --- | --- |
 | `model` | `BrepIn` | required | the solid. |
 | `faces` | `FaceSel` | required | the faces to remove: names, a selector such as faces(of=round), or refs from measure.features rows. |
-| `hole_policy` | `require_all\|complete\|selected` | `"require_all"` | require every related hole face, complete an indexed hole, or edit only selected faces. |
+| `hole_policy` | `require_all\|complete\|selected` | `"require_all"` | require every related hole face, complete the recognised hole, or edit only selected faces. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -23176,12 +23426,13 @@ Output model kind is `brep`.
 | `volume_change_mm3` | mm3 | scalar | volume after minus volume before |
 | `removed_refs` | ref | list | input face references removed |
 | `added_refs` | ref | list | extra hole references included by explicit completion |
+| `inferred_refs` | ref | list | hole members verified from circular topology on an unnamed import |
 | `neighbours` | table | table | original adjacent references and whether the same name is still present |
 
 ## Interpretation
 
-Check removed_refs and neighbours after editing. Hole completion follows connected, named faces from
-one indexed hole. Selecting just a floor with hole_policy=selected may open a through-hole.
+Check removed_refs, inferred_refs and neighbours. Imports require complete circular boundaries
+on one axis. Selecting just a floor with hole_policy=selected may open a through-hole.
 
 [Diagnostics](../errors.md) include `E_GEOM_OP_FAILED`, `E_PARAM_TYPE`, `E_REF_NOT_FOUND`, `E_PARAM_CONFLICT`.
 
@@ -23209,6 +23460,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "data": {
     "added_refs": [],
     "faces_removed": 4,
+    "inferred_refs": [],
     "neighbours": {
       "cols": [
         "ref",
@@ -23255,7 +23507,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "bracket@v1"
   },
   "ok": true,
-  "op": "part.defeature@1.1.0",
+  "op": "part.defeature@1.2.0",
   "summary": "faces_removed 4, volume_mm3 18571.68, volume_change_mm3 27.47"
 }
 ```
@@ -23270,6 +23522,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/part/test_defeature.py::test_removing_the_hole_and_names`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_defeature.py)
 - [`tests/ops/part/test_defeature.py::test_removing_a_face_that_closes_nothing_fails`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_defeature.py)
 - [`tests/ops/part/test_defeature.py::test_blind_hole_requires_explicit_completion`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_defeature.py)
+- [`tests/integration/test_imported_features.py::test_imported_hole_is_completed_without_filling_neighbour`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_imported_features.py)
 
 [Related operations](../capabilities.md#part) · [Agent guide](../agent-guide.md) · `cadforai describe part.defeature --format json`
 
@@ -24716,6 +24969,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ## Verification
 
+- [`tests/integration/test_imported_features.py::test_rotated_imported_tap_retains_the_entry_and_thread_volume`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_imported_features.py)
 - [`tests/ops/part/test_thread.py::test_cosmetic_thread_takes_d_and_pitch_from_std_thread`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_thread.py)
 - [`tests/ops/part/test_thread.py::test_cosmetic_thread_tag_and_intent_survive_later_ops`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_thread.py)
 - [`tests/ops/part/test_thread.py::test_wrong_hole_size_and_flat_face_are_rejected`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_thread.py)
@@ -29248,6 +29502,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 - [`tests/ops/std/test_screw.py::test_cap`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_screw.py)
 - [`tests/ops/std/test_screw.py::test_real_helix`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_screw.py)
+- [`tests/integration/test_imported_mesh_limits.py::test_reopened_screw_and_thread_follow_a_pitch_per_turn`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_imported_mesh_limits.py)
 - [`tests/ops/std/test_screw.py::test_custom_table`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_screw.py)
 - [`tests/ops/std/test_screw.py::test_cosmetic_thread_face_ends_at_the_partial_thread_boundary`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_screw.py)
 
@@ -29489,6 +29744,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/std/test_thread.py::test_thread_volume`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_thread.py)
 - [`tests/ops/std/test_thread.py::test_brep_thread`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_thread.py)
 - [`tests/ops/std/test_thread.py::test_thread_pair_follows_screw_motion`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_thread.py)
+- [`tests/integration/test_imported_mesh_limits.py::test_reopened_screw_and_thread_follow_a_pitch_per_turn`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_imported_mesh_limits.py)
 
 [Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.thread --format json`
 

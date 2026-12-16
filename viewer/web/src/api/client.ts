@@ -11,6 +11,8 @@ export type Version = {
   kind: string;
   op: string;
   time: number;
+  intermediate?: boolean;
+  result?: string | null;
 };
 export type Saved = { name: string; kind: string; versions: Version[] };
 export type Trashed = Pick<Version, "v" | "hash" | "kind"> & { name: string };

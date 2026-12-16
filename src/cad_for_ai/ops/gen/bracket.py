@@ -31,6 +31,7 @@ _NO_HOLES = ("", "none", "null", "no", "0")
     errors=("E_PARAM_RANGE",),
     keywords=("angle bracket", "l bracket", "t bracket", "corner bracket", "gusset", "mounting", "shelf bracket"),
     validated_by=(
+        "tests/integration/test_generated_mechanisms.py::test_reopened_bracket_bores_intersect_planned_hole_centres",
         "tests/ops/gen/test_bracket.py::test_l_bracket_calls_and_volume",
         "tests/ops/gen/test_bracket.py::test_t_and_corner_plans",
         "tests/ops/gen/test_bracket.py::test_holes_must_fit",

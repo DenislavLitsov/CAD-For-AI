@@ -139,7 +139,15 @@ def schemas():
             mouse=choice("orbit", "pan", "middle"),
         ),
         "Version": obj(
-            "v hash kind", v=VERSION, hash=HASH, kind=STR, time=FLOAT, op=maybe(STR), parent_v=maybe(VERSION)
+            "v hash kind",
+            v=VERSION,
+            hash=HASH,
+            kind=STR,
+            time=FLOAT,
+            op=maybe(STR),
+            parent_v=maybe(VERSION),
+            intermediate=BOOL,
+            result=maybe(STR),
         ),
         "Saved": obj(
             "model v hash",

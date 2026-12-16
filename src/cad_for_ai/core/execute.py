@@ -1441,6 +1441,10 @@ def _run_resolved(
         pinned=resolved.pinned,
         defaulted=keyed.defaulted,
     )
+    # Generators request a nested save under their own feature prefix. Only
+    # these records may be grouped as steps in the viewer. Keep user-supplied
+    # look-alike names visible and preserve the original revision history.
+    ctx.intermediate = bool(parent is not None and save_as and save_as.startswith(parent.feature + "_tmp_"))
     # 6 cache lookup
     found = _cache_lookup(spec, key, opts, ws) if cache_ok else None
     if found is not None:

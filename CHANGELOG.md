@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- `gen.enclosure` results changed. Sliding lids have a movable joint and screw lids
+  report their hole pattern. The viewer groups newly generated construction steps.
+- `part.defeature` results changed. Simple imported holes with complete circular
+  boundaries can be reviewed and filled together. Inspect `inferred_refs`.
+- `fit.check` results changed. Check a parallel-axis offset and an optional radial
+  clearance requirement independently of the size limits.
+- `mesh.remesh` and `mesh.minkowski` results changed. Limit subdivisions and
+  body combinations per call and check growth and placement before export.
+
 - `check.sla` and `check.sls` results changed. Opening totals remain available.
   The venting check now evaluates each chamber and reports its location.
 - `check.cnc` results changed. Compare actual hole depths against listed flute
