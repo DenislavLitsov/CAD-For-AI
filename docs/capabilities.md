@@ -307,7 +307,7 @@ Meta and workspace · 3 operations
 
 Meta and workspace · 4 operations
 
-- [`viewer.focus`](ops/viewer.focus.md) (stable) — Point out a model, face or finding in the local viewer. The user chooses Show or Dismiss.
+- [`viewer.focus`](ops/viewer.focus.md) (stable) — Show a pinned model, face, finding or measured distance in the local viewer.
 - [`viewer.notes`](ops/viewer.notes.md) (stable) — Read or answer notes in the CAD_For_AI viewer for this workspace.
 - [`viewer.selection`](ops/viewer.selection.md) (stable) — Read what the user selected in the CAD_For_AI viewer at the saved pose.
 - [`viewer.views`](ops/viewer.views.md) (stable) — List saved camera views and assembly poses, or read a verified view by ID.

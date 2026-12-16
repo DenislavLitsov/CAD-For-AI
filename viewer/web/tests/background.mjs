@@ -34,8 +34,9 @@ export function testBackgroundJobs(openViewer) {
           }),
         );
       report("queued", 0);
-      const activity = button("Workspace activity");
+      const activity = page.getByRole("button", { name: /^Workspace activity/ });
       await page.locator(".activity-button").filter({ hasText: "Queued" }).waitFor();
+      assert.match(await activity.getAttribute("aria-label"), /Queued/);
       await activity.click();
       const dialog = page.getByRole("dialog", { name: "Workspace activity" });
       const jobs = dialog.getByRole("region", { name: "Recent background jobs" });

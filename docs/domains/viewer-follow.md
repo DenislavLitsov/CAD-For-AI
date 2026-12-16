@@ -130,11 +130,42 @@ selector. If the checked revision is unavailable, confirm which revision to insp
 - `shown=true` means a viewer was open on that project when the request was queued. Only the human can
   confirm they saw it. If the viewer was closed, opening the same project within five minutes can still
   show the callout.
-- **Show** opens the pinned revision and focuses the requested location. **Dismiss** leaves the camera
-  alone. Neither action overwrites the human's saved `viewer.selection`. The user can choose **Follow latest**
-  to return to the newest version.
+- **Show** opens the pinned revision and focuses the requested location. **Dismiss** closes the card.
+  Neither action overwrites the human's saved `viewer.selection`. The person can opt into
+  **Follow AI camera** for new camera requests on the same revision and pose. Reports still require
+  **Show**. Use **Follow latest** to return to the newest version.
 - Keep the plain text brief and free of secrets. It is stored as project data. The five-minute limit
   controls visibility, so do not assume the text has been erased when the card disappears.
+
+## Show a measured distance
+
+After creating the 8 mm foot above, call `cad_call` with each of the following objects in turn.
+Use the actual pinned revision and features returned by the model. For an assembly use two
+references such as `rig@v1::lid/lid.top` and `rig@v1::base/base.top` and put any nondefault
+joint positions in `pose` on the **measurement**.
+
+```json
+{"op":"measure.distance","params":{"a":"foot@v1::foot.top","b":"foot@v1::foot.bottom","mode":"min"}}
+```
+
+Check `ok`, `method`, `accuracy`, `data.distance_mm`, `data.point_a_mm` and `data.point_b_mm`.
+The foot's planes should be 8 mm apart. Put the complete returned `id`, including `r:`, in
+`result` below. The viewer reads the saved endpoints at full precision.
+
+```json
+{"op":"viewer.focus","params":{"result":"r:ID","text":"Here is the distance between the top and bottom faces."}}
+```
+
+The viewer offers **Show** and can replay the dimension from **Checks**. Pass the result ID
+alone or with a short message. Omit `finding`, `target` and `pose`. The result pins the
+revision, endpoints and pose. Report the measured value, uncertainty, method and revision to the
+person even when the viewer is closed. `queued` only confirms that the request was saved.
+
+A minimum or maximum needs one common saved coordinate system. One endpoint can be an
+explicit point in that system. A distance between two unrelated models, two bare points
+or a lower bound from `search_mm` cannot be drawn. On `E_REF_STALE`, check whether a
+revision disappeared or a search limit prevented a measurement. Recompute without the
+limit when appropriate. For different parts, measure them in a shared assembly.
 
 ## Work from a saved camera and pose
 

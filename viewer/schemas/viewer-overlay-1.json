@@ -13,6 +13,18 @@
     "summary": {"type": ["string", "null"]},
     "pair": {"type":"array","minItems":2,"maxItems":2,"items":{"type":"string"}},
     "min_gap_mm": {"type":"number","minimum":0},
+    "dimension": {
+      "type": "object",
+      "required": ["a_mm", "b_mm", "distance_mm", "mode"],
+      "properties": {
+        "a_mm": {"$ref": "#/$defs/vec3"},
+        "b_mm": {"$ref": "#/$defs/vec3"},
+        "distance_mm": {"type":"number","minimum":0},
+        "abs_mm": {"type":"number","minimum":0},
+        "mode": {"enum":["min","max"]}
+      },
+      "additionalProperties": false
+    },
     "max_overlap_mm3": {"type":"number","minimum":0},
     "poses": {"type":"integer","minimum":1},
     "first_contact_deg": {"type":"number"},

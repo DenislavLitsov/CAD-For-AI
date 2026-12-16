@@ -779,6 +779,12 @@ class Project:
         data = full.get("data") or {}
         pose = data.get("at_pose", inputs.get("pose", {}))
         measurements = {}
+        if str(full.get("op", "")).split("@")[0] == "measure.distance":
+            from cad_for_ai.lib.viewer.focus import dimension
+
+            measured = dimension(full)
+            if measured is not None:
+                model, measurements["dimension"] = measured
         if str(full.get("op", "")).split("@")[0] in ("asm.sweep", "asm.interference"):
             for key in ("min_gap_mm", "max_overlap_mm3", "poses", "first_contact_deg"):
                 if type(data.get(key)) in (int, float):

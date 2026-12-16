@@ -150,6 +150,12 @@ Before saving a change, call `cad_show` with `{"ref":"ws","path":"root"}` and co
 to the folder the person chose. Read `viewer.selection` and `viewer.notes` again in that folder.
 Two distinct projects can both contain a model called `plate@v1`.
 
+If a sync client changes a note, selection or saved view while you save, the viewer checks
+the current document again before replacing it. On a conflict, copy any unsaved text, reload
+and review the other edit. Keep a synced project open for editing on one computer at a time.
+Offline copies can diverge even when their revision numbers match. The viewer cannot merge them.
+If the disk fills up, free space and reopen the project to check the last saved revision.
+
 The browser asks before abandoning an unfinished note. If a new model revision arrives while
 you type, the note stays attached to the version you were reviewing. Save it before choosing
 **Follow latest**. While you drag the camera or a joint, model swaps wait for the pointer release.
@@ -401,6 +407,13 @@ The arrows and revision menu let you inspect an exact version. **Follow latest**
 most recent save. A selection on an older version keeps that explicit version. Reselect the face
 on the new geometry before applying an edit to it.
 
+With two or more versions, choose **Revision previews** beside the arrows or find it in
+the command palette. The viewer loads six previews at a time, newest first. Each picture
+fits its own model. Use **Compare** for changes at the same scale. The gallery holds its
+place if another save arrives. Close and reopen it to refresh the list. Selecting a
+thumbnail pins that revision. If a thumbnail cannot load, the revision number still works
+as long as that revision is available.
+
 To return to older geometry, select an earlier version, choose **Restore as new revision** in
 **Details** and confirm **Restore revision**. The project keeps the intervening versions and
 notes. The viewer rejects the request if the latest revision changed during review. Restoring
@@ -541,10 +554,23 @@ draft before leaving. If a replacement fails to load, the last usable revision r
 on screen. **Retry update** requests the replacement again.
 
 An agent can send a [five-minute callout](domains/viewer-follow.md) with `viewer.focus`.
-Choose **Show** to review the pinned face or finding, or **Dismiss** to leave your view as is.
+Choose **Show** to review the pinned face, dimension or finding, or **Dismiss** to close the card.
 Showing it does not identify it as a new human selection. A retrieval label indicates that a
 local operation fetched the matching version of a selection, note or excerpt. It cannot confirm
 that the agent understood or resolved a concern.
+
+To see an exact pair of measured points, ask your AI to
+[show a measured distance](domains/viewer-follow.md#show-a-measured-distance). **Show** returns
+to the measured pose and frames both endpoints. **Checks → Show dimension** replays it. The
+panel includes the operation's uncertainty when available. Moving a joint, isolating a part
+or exploding the assembly clears the dimension. The number refers to the measured pose.
+
+**Project panel → AI workspace → Follow AI camera** starts off. Enable it in the active AI
+project to let new face, point and saved camera requests orient this tab. The revision,
+assembly pose and human selection stay yours. Requests that arrive while editing a note,
+dragging, playing motion, using a cut or working in a dialog wait for an explicit **Show**.
+Reports, other poses and other revisions also require **Show**. **Stop following** on the
+card or the checkbox turns this off. Changing revisions or the active project resets it.
 
 Selecting a finding in a writable project also sends its report ID, letter, diagnostic code and
 available location to the local workspace. Ask the agent to read `viewer.selection` and check
@@ -773,6 +799,11 @@ requested action and supply the CAD results directly. The viewer's loopback API 
 building a local inspection interface or checking that it agrees with the CAD kernel. Start the
 service with `cadforai view FOLDER --json --lifeline`. Keep the child process and its stdin open.
 
+The browser retries a failed JSON read once after a transport error. It leaves cancellations,
+HTTP errors and failed edits to the caller. A dropped response to a save can mean the server
+already committed it. Reload the affected list and compare the saved state before trying
+again. On `E_VIEW_STALE_REV`, review the current document before using its new `base_rev`.
+
 The URL in the startup record belongs to this process. A browser can consume it directly.
 For an independent client, use its `http://127.0.0.1:PORT` origin and exchange the one-time
 `t` query value exactly once. Send a JSON object with the field `code` to
@@ -847,7 +878,7 @@ the feature. A model in the workspace uses its saved name and version instead.
 | `POST measure` | Supply one or two local face references and an optional pose. Retrieve source properties, nearest points, distance and any defined angle. |
 | `POST section` | Supply `axis`, `level_mm` and an optional pose. Read the loops in world mm and the reported aggregation before using the area. |
 | `POST compare` | Supply `model`, `v` and the other revision in `against`. Validate both returned hashes. |
-| `GET overlay?result=r:ID` | Read the report and pose for the pinned model that generated it. Use the actual result ID. |
+| `GET overlay?result=r:ID` | Read the report and pose for the pinned model that generated it. A drawable distance includes `dimension.a_mm`, `b_mm`, `distance_mm`, `mode` and, when available, `abs_mm`. Use the actual result ID. |
 | `GET connect`, `GET diagnostics` | Read observed local client activity or plain-text diagnostics. A client with no recent activity may still be configured. |
 | `GET explain?op=asm.pose` or `GET explain?code=E_PARAM_RANGE` | Read a local description of an operation, diagnostic or registered finding. |
 | `POST connect/CLIENT` | `{"action":"preview"}` returns the settings fragment. If `canManage` is true, `{"action":"plan","change":"add"}` or `"remove"` previews the effect. After the person reviews a permitted change, submit only its `action` and matching `revision`. A stale preview needs a fresh review. Follow the [connection guide](connect.md) for recovery. |

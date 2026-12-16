@@ -63,16 +63,28 @@ def test_engine_to_mcp_and_back(ws: Workspace) -> None:
                 async with stdio_client(mcp) as channels, ClientSession(*channels) as client:
                     await client.initialize()
 
-                    async def call(op: str, **params) -> dict:
+                    async def envelope(op: str, **params) -> dict:
                         reply = await client.call_tool("cad_call", {"op": op, "params": params, "wait_s": 60})
                         env = json.loads(reply.content[0].text)
                         assert env["ok"], env
-                        return env["data"]
+                        return env
+
+                    async def call(op: str, **params) -> dict:
+                        return (await envelope(op, **params))["data"]
 
                     pick = await call("viewer.selection")
                     assert pick["verified"] and pick["viewer"] == "open"
                     row = pick["items"]["rows"][0]
                     assert row[1] == "block@v1::cube.top" and row[4] == 100
+                    distance = await envelope("measure.distance", a=row[1], b="block@v1::cube.bottom")
+                    assert distance["data"]["distance_mm"] == pytest.approx(10)
+                    issued = await call("viewer.focus", result=distance["id"], text="Height of the selected block")
+                    assert issued["queued"] and issued["model"] == "block@v1"
+                    item = send("GET", "state")["focus"]
+                    assert item["dimension"]["distance_mm"] == pytest.approx(10)
+                    assert send("GET", "overlay?result=" + distance["id"])["dimension"] == item["dimension"]
+                    assert (await call("viewer.selection"))["items"]["rows"] == pick["items"]["rows"]
+                    assert send("POST", "focus/dismiss", {"id": item["id"]})["dismissed"]
                     pins = await call("viewer.notes")
                     assert pins["notes"]["rows"][0][0] == nid
                     edited = await call(

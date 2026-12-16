@@ -120,6 +120,55 @@ def _target(ctx: Ctx, model: str, selector: str, pose: dict) -> dict:
     return {**record, "at_mm": _point(list(at))}
 
 
+def dimension(full: dict) -> tuple[str, dict] | None:
+    """Extract a drawable distance from a result in one pinned coordinate system.
+
+    The label is measured from the reported points. A lower bound, a cross-model
+    result or an incomplete point pair cannot supply a dimension in this view.
+    """
+    if str(full.get("op", "")).partition("@")[0] != "measure.distance" or full.get("ok") is not True:
+        return None
+    inputs, data = full.get("inputs"), full.get("data")
+    if not isinstance(inputs, dict) or not isinstance(data, dict):
+        return None
+    revisions = set()
+    for key in ("a", "b"):
+        value = inputs.get(key)
+        if not isinstance(value, str) or len(value) > 2048:
+            return None
+        qualifier, local, _ = split_model(value)
+        if qualifier is None and local.startswith("point(") and local.endswith(")"):
+            continue
+        name = qualifier if qualifier is not None else local
+        if not _PIN.fullmatch(name):
+            return None
+        revisions.add(name)
+    if len(revisions) != 1 or full.get("method") == "estimate":
+        return None
+    try:
+        first = _point(data.get("point_a_mm"))
+        second = _point(data.get("point_b_mm"))
+        number = data.get("distance_mm")
+        if type(number) not in (int, float) or not math.isfinite(number) or number < 0:
+            return None
+        if not math.isclose(math.dist(first, second), number, abs_tol=1e-7, rel_tol=1e-7):
+            return None
+        # Leave headroom for camera transforms in single-precision WebGL buffers.
+        if any(abs(x) > 1e30 for x in first + second):
+            return None
+    except (CadError, ValueError, TypeError, OverflowError):
+        return None
+    mode = inputs.get("mode", "min")
+    if mode not in ("min", "max"):
+        return None
+    measure = {"a_mm": first, "b_mm": second, "distance_mm": number, "mode": mode}
+    error = full.get("accuracy")
+    tolerance = error.get("abs_mm") if isinstance(error, dict) else None
+    if type(tolerance) in (float, int) and 0 <= tolerance < math.inf:
+        measure["abs_mm"] = tolerance
+    return revisions.pop(), measure
+
+
 def _from_report(ws: Workspace, result: str, finding: str | None) -> tuple[str, dict, dict]:
     full, digest = _report(ws, result)
     inputs = full.get("inputs")
@@ -127,10 +176,21 @@ def _from_report(ws: Workspace, result: str, finding: str | None) -> tuple[str, 
     if not isinstance(inputs, dict) or not isinstance(data, dict):
         raise CadError("E_SCHEMA_INVALID", "Invalid report.", "Run the check again.")
     pinned = inputs.get("model") or inputs.get("asm")
+    measured = dimension(full)
+    if measured is not None:
+        pinned = measured[0]
+    elif str(full.get("op", "")).partition("@")[0] == "measure.distance":
+        raise CadError(
+            "E_REF_STALE",
+            "The distance needs two measured endpoints in one saved revision.",
+            "Run measure.distance on two features of the same pinned model without a search limit.",
+        )
     if not isinstance(pinned, str) or not _PIN.fullmatch(pinned):
         raise CadError("E_REF_STALE", "The report has no pinned model.", "Run the check on a saved model revision.")
     pose = data.get("at_pose", inputs.get("pose", {})) or {}
     info: dict = {"result": result, "report_hash": digest}
+    if measured is not None:
+        info["dimension"] = measured[1]
     if finding is not None:
         row = _finding(full, finding)
         info["finding"] = finding
@@ -184,6 +244,12 @@ def publish(
                 "Omit pose and choose either a finding or an entity.",
             )
         pinned, pose, extra = _from_report(ws, result, finding)
+        if selector and "dimension" in extra:
+            raise CadError(
+                "E_PARAM_CONFLICT",
+                "The distance already defines both endpoints.",
+                "Use the result ID alone or with its model revision.",
+            )
         if model and str(_pin(ws, model)) != pinned:
             raise CadError(
                 "E_REF_STALE", "The report belongs to a different revision.", "Use the report's pinned model."
@@ -264,10 +330,21 @@ def dismiss(ws: Workspace, event_id: str) -> dict:
     """A delayed click must not remove a newer request from a different agent."""
     if not isinstance(event_id, str) or not _ID.fullmatch(event_id):
         raise ValueError("Choose the current callout.")
-    with ws.lock():
+
+    class Replaced(Exception):
+        pass
+
+    def still_current() -> None:
+        ws._check_location()
         item = current(ws)
         if item is None or item["id"] != event_id:
+            raise Replaced
+
+    with ws.lock():
+        try:
+            still_current()
+            atomic_write(_record(ws), b"{}", before_replace=still_current)
+        except Replaced:
             return {"dismissed": False}
-        atomic_write(_record(ws), b"{}")
         ws.append_event({"ev": "focus", "id": event_id})
         return {"dismissed": True}

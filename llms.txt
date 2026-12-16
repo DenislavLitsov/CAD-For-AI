@@ -347,7 +347,7 @@
 
 ## Meta and workspace
 
-- [viewer.focus](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/viewer.focus.md) — stable. Point out a model, face or finding in the local viewer. The user chooses Show or Dismiss.
+- [viewer.focus](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/viewer.focus.md) — stable. Show a pinned model, face, finding or measured distance in the local viewer.
 - [viewer.notes](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/viewer.notes.md) — stable. Read or answer notes in the CAD_For_AI viewer for this workspace.
 - [viewer.selection](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/viewer.selection.md) — stable. Read what the user selected in the CAD_For_AI viewer at the saved pose.
 - [viewer.views](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/viewer.views.md) — stable. List saved camera views and assembly poses, or read a verified view by ID.

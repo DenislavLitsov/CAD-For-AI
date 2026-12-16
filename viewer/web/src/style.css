@@ -532,10 +532,12 @@ small {
 }
 .inspector article button {
   font-size: 13px;
-  color: var(--accent-text);
   text-align: left;
   max-width: 100%;
   overflow-wrap: anywhere;
+}
+.inspector article button:not(.primary) {
+  color: var(--accent-text);
 }
 .inspector article p {
   white-space: pre-wrap;

@@ -18,6 +18,7 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Read a selected face or review pin | `viewer.selection` or `viewer.notes` | verified version, pose, reference, age and conversation. Use `ids` for full messages and pass `rev` as `base_rev` when answering. |
 | Check a person's saved pose | [`viewer.views`](domains/viewer-follow.md#work-from-a-saved-camera-and-pose) → `asm.interference` | pinned assembly, free joint values, pair and clearance |
 | Show a human exactly where a check failed | [`viewer.focus`](domains/viewer-follow.md) | pinned target or result ID and finding letter, queue status and expiry |
+| Draw a measured dimension for the human | [`measure.distance` → `viewer.focus`](domains/viewer-follow.md#show-a-measured-distance) | two measured points, mm, uncertainty, pose, revision and queue status |
 | Check the resulting G-code | `gcode.read` → `gcode.stats` → `gcode.fill` | model alignment, layer coverage, extrusion, travel and retractions |
 | Compare actual toolpaths | `gcode.*` | same printer, material and area of interest |
 | Will it move freely? | `asm.mate`, `asm.pose`, `asm.interference` and `asm.sweep` | tested range, pair, overlap and pose |

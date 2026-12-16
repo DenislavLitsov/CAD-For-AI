@@ -4,6 +4,49 @@ import { join } from "node:path";
 import { PNG } from "pngjs";
 
 export function testSavedViews(openViewer) {
+  test("a dropped view read recovers once and a lost save response never repeats the edit", async (t) => {
+    const { page, button, save, run, text, errors, external } = await openViewer(t);
+    await text("Watching");
+    save(8);
+    await text("8 mm");
+    const dialog = page.getByRole("dialog", { name: "Saved views" });
+    const route = "**/api/v1/views";
+    let reads = 0, writes = 0;
+    await page.route(route, async (intercept) => {
+      if (intercept.request().method() === "GET") {
+        if (++reads === 1) return intercept.abort("connectionreset");
+        return intercept.continue();
+      }
+      writes++;
+      const result = await intercept.fetch();
+      assert.equal(result.status(), 200);
+      return intercept.abort("connectionreset");
+    });
+    await button("Saved views").click();
+    await text("No views saved in this project.");
+    assert.equal(reads, 2);
+    await dialog.getByLabel("View name").fill("Save once");
+    await button("Save view").click();
+    await dialog.getByRole("alert").filter({ hasText: "Check the current state" }).waitFor();
+    await dialog.getByText("Save once", { exact: true }).waitFor();
+    assert.equal(writes, 1);
+    assert.equal(reads, 3);
+    assert.equal(run("viewer.views").data.count, 1);
+    await button("Close saved views").click();
+    await page.unroute(route);
+    let rejected = 0;
+    await page.route(route, (intercept) => {
+      rejected++;
+      return intercept.fulfill({ status: 409, json: { error: { msg: "Refresh required" } } });
+    });
+    await button("Saved views").click();
+    await dialog.getByRole("alert").filter({ hasText: "Refresh required" }).waitFor();
+    assert.equal(rejected, 1);
+    await button("Close saved views").click();
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+  });
+
   test(
     "saved camera views restore the signed revision, pose, display and zoom with explicit consent",
     { timeout: 155000 },

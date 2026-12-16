@@ -6,12 +6,11 @@ import json
 import math
 import re
 import secrets
-import stat
 from typing import Any
 
 from cad_for_ai.core import link
 from cad_for_ai.core.errors import CadError
-from cad_for_ai.core.workspace import Workspace, read_record
+from cad_for_ai.core.workspace import Workspace, parse_record
 from cad_for_ai.lib.viewer import store
 from cad_for_ai.lib.viewer.focus import _folder
 
@@ -21,13 +20,10 @@ _ID = re.compile(r"view:[0-9a-f]{16}")
 _BOOL = {"edges", "xray", "grid", "flip", "section"}
 
 
-def _load(ws: Workspace) -> dict:
-    path = store._path(ws, "views")
+def _load(ws: Workspace) -> tuple[dict, bytes | None]:
     try:
-        info = path.lstat()
-        if path.resolve() != path.absolute() or not stat.S_ISREG(info.st_mode) or info.st_size > _MAX_BYTES:
-            raise ValueError
-        data = read_record(path)
+        source = store._source(ws, "views", _MAX_BYTES)
+        data = parse_record(source)
         if (
             not isinstance(data, dict)
             or data.get("cadforai") != 1
@@ -48,9 +44,9 @@ def _load(ws: Workspace) -> dict:
                 raise ValueError
             keys.add(row["id"])
         json.dumps(data, allow_nan=False)
-        return data
+        return data, source
     except FileNotFoundError:
-        return {"cadforai": 1, "rev": 0, "views": []}
+        return {"cadforai": 1, "rev": 0, "views": []}, None
     except (ValueError, TypeError, RecursionError) as exc:
         raise CadError(
             "E_SCHEMA_INVALID",
@@ -84,7 +80,7 @@ def _public(ws: Workspace, data: dict) -> dict:
 
 
 def read(ws: Workspace) -> dict:
-    return _public(ws, _load(ws))
+    return _public(ws, _load(ws)[0])
 
 
 def lookup(ws: Workspace, view_id: str, *, state: dict | None = None) -> dict:
@@ -172,7 +168,7 @@ def _validated(ws: Workspace, values: dict[str, Any]) -> dict:
 def change(ws: Workspace, action: str, values: dict, *, base_rev: int) -> dict:
     ws.ensure()
     with ws.lock():
-        data = _load(ws)
+        data, source = _load(ws)
         store._check_revision("views", data, base_rev)
         entries = data["views"]
         folder = _folder(ws)
@@ -195,5 +191,5 @@ def change(ws: Workspace, action: str, values: dict, *, base_rev: int) -> dict:
         data["rev"] += 1
         if len(json.dumps(data, ensure_ascii=True, allow_nan=False)) > _MAX_BYTES:
             raise CadError("E_TOO_LARGE", "The saved views exceed 1 MiB.", "Remove views with long part lists.")
-        store._write(ws, "views", data)
+        store._write(ws, "views", data, source)
         return _public(ws, data)

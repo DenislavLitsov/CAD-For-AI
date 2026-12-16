@@ -7,7 +7,7 @@ import { visualReview } from "./visual.mjs";
 export function testAccessibility(openViewer) {
   for (const colorScheme of ["light", "dark"]) {
     test("accessibility review in " + colorScheme + " mode", { timeout: 175000 }, async (t) => {
-      const { page, button, canvas, save, errors, external, text, root } = await openViewer(
+      const { page, button, canvas, save, run, errors, external, text, root } = await openViewer(
         t,
         false,
         undefined,
@@ -63,6 +63,7 @@ export function testAccessibility(openViewer) {
         await page.keyboard.press("Escape");
         await button("Saved views").click();
         await page.getByLabel("View name").fill("Overview");
+        await text("No views saved in this project.");
         await visuals.scene("camera");
         await button("Close saved views").click();
         await button("Orthographic projection").click();
@@ -135,6 +136,21 @@ export function testAccessibility(openViewer) {
       await button("Save note").click();
       await page.getByText("Check this face.", { exact: true }).first().waitFor();
       await visuals?.scene("saved-note");
+      const measured = run("measure.distance", "a=foot@v1::foot.top", "b=foot@v1::foot.bottom");
+      assert.ok(measured.ok && run("viewer.focus", "result=" + measured.id).ok);
+      const card = page.getByRole("region", { name: "AI callout" });
+      await card.getByText(measured.id, { exact: true }).waitFor();
+      await inspect("callout");
+      await card.getByRole("button", { name: "Show", exact: true }).click();
+      await card.waitFor({ state: "hidden" });
+      await button("Show dimension").waitFor();
+      await page.locator(".viewport-distance").waitFor();
+      await inspect("dimension");
+      save(11);
+      await button("Revision previews").click();
+      await page.locator(".revision-gallery img").nth(1).waitFor();
+      await inspect("revisions");
+      await button("Close revision previews").click();
       await page.setViewportSize({ width: 390, height: 780 });
       await page.emulateMedia({ contrast: "more", reducedMotion: "reduce" });
       await inspect("compact");

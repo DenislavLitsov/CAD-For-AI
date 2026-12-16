@@ -166,8 +166,16 @@ export type Joint = {
   ratio: number | null;
   offset: number | null;
 };
+export type ReportDistance = {
+  a_mm: Vec;
+  b_mm: Vec;
+  distance_mm: number;
+  abs_mm?: number;
+  mode: "min" | "max";
+};
 export type Overlay = {
   result: string;
+  dimension?: ReportDistance;
   pair?: [string, string];
   min_gap_mm?: number;
   max_overlap_mm3?: number;
@@ -221,13 +229,25 @@ async function call(path: string, init: RequestInit = {}) {
 
 export async function api<T>(route: string, data?: unknown, signal?: AbortSignal): Promise<T> {
   const hasBody = data !== undefined;
-  const response = await call(prefix + route, {
+  const init: RequestInit = {
     method: hasBody ? (["selection", "prefs", "thumbnail"].includes(route) ? "PUT" : "POST") : "GET",
     signal,
     headers: hasBody ? { "Content-Type": "application/json" } : {},
     body: hasBody ? JSON.stringify(data) : undefined,
-  });
-  return response.json();
+  };
+  const read = async (): Promise<T> => (await call(prefix + route, init)).json();
+  try {
+    return await read();
+  } catch (error) {
+    // Fetch signals a lost connection with TypeError. An edit may already
+    // have committed when its reply is lost. Never resubmit it on this path.
+    if (!(error instanceof TypeError) || signal?.aborted) throw error;
+    if (hasBody)
+      throw Error("The viewer lost the response. Check the current state before repeating this action.");
+    // One fresh connection for a read only. Keep the original credentials
+    // and cancellation signal. HTTP errors and invalid JSON do not retry.
+    return read();
+  }
 }
 
 export async function connect() {

@@ -960,6 +960,39 @@ export class Stage {
     return true;
   }
 
+  clearDistance() {
+    if (this.marked.points.length === 2 || (this.marked.points.length && !this.marked.refs.length))
+      this.mark([]);
+  }
+  showDistance(a: Vec, b: Vec) {
+    // Keep both reported endpoints in frame, even when looking directly along
+    // the dimension. The world coordinates do not depend on display tessellation.
+    const first = new V(...a),
+      second = new V(...b);
+    const segment = second.clone().sub(first);
+    const dir = this.camera.getWorldDirection(new V()).negate();
+    if (segment.lengthSq() > 1e-18) {
+      segment.normalize();
+      if (Math.abs(dir.dot(segment)) > 0.94) {
+        dir.set(1, -1, 0.85);
+        dir.addScaledVector(segment, -segment.dot(dir));
+        if (dir.lengthSq() < 1e-6) dir.crossVectors(z, segment);
+        dir.normalize();
+      }
+    }
+    if (Math.abs(dir.dot(z)) > 0.99999) dir.set(0, -0.0001, Math.sign(dir.z)).normalize();
+    const box = this.bounds.clone().expandByPoint(first).expandByPoint(second);
+    const radius = Math.max(0.001, box.getSize(new V()).length() * 0.5);
+    const half = (radius * 1.14) / Math.min(1, this.perspective.aspect);
+    const center = box.getCenter(new V());
+    const eye = center.clone().addScaledVector(dir, half / Math.tan(Math.PI / 12) + radius);
+    const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.manualOrbit();
+    this.mark([a, b]);
+    void this.ctl.setLookAt(...eye.toArray(), ...center.toArray(), smooth);
+    if (this.camera === this.ortho) void this.ctl.zoomTo(50 / half, smooth);
+    this.invalidate();
+  }
   private frameFace(face: ReturnType<typeof locateFace>) {
     const center = face.bounds.getCenter(new V());
     const dir =
@@ -1038,7 +1071,7 @@ export class Stage {
     for (const p of displayed) {
       const dot = new T.Mesh(
         new T.SphereGeometry(r || 0.1, 16, 12),
-        new T.MeshBasicMaterial({ color: 0xf26924, depthTest: false }),
+        new T.MeshBasicMaterial({ color: 0xf26924, depthTest: false, depthWrite: false, transparent: true }),
       );
       dot.position.fromArray(p);
       dot.renderOrder = 10;
@@ -1047,7 +1080,7 @@ export class Stage {
     if (displayed.length === 2) {
       const line = new T.Line(
         new T.BufferGeometry().setFromPoints(displayed.map((p) => new V(...p))),
-        new T.LineBasicMaterial({ color: 0xd85418, depthTest: false }),
+        new T.LineBasicMaterial({ color: 0xd85418, depthTest: false, depthWrite: false, transparent: true }),
       );
       line.renderOrder = 9;
       this.marker.add(line);

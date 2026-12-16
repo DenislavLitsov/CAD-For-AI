@@ -239,7 +239,12 @@ def _finite(value: str) -> float:
 
 def read_record(path: Path) -> Any:
     """Read a record that must round-trip through the viewer's strict JSON wire format."""
-    return json.loads(read_bytes(path), parse_float=_finite, parse_constant=_finite)
+    return parse_record(read_bytes(path))
+
+
+def parse_record(data: bytes) -> Any:
+    """Parse the same strict JSON from an already captured revision."""
+    return json.loads(data, parse_float=_finite, parse_constant=_finite)
 
 
 def _json_default(value: Any) -> Any:
@@ -818,6 +823,7 @@ class Workspace:
         for directory, names in (
             (self.state, r"(?:names|workspace|baselines)"),
             (self.state / "index", r"imports"),
+            (self.state / "viewer", r"(?:notes|selection|views|focus)"),
         ):
             if directory.is_symlink() or (hasattr(directory, "is_junction") and directory.is_junction()):
                 continue

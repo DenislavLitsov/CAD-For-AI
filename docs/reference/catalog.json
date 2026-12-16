@@ -4004,7 +4004,9 @@
         "show a finding",
         "point back",
         "show in viewer",
-        "show saved view"
+        "show saved view",
+        "show measured distance",
+        "dimension endpoints"
       ],
       "name": "viewer.focus",
       "produces": null,
@@ -4012,7 +4014,7 @@
       "requires": [],
       "signature": "viewer.focus(target=, result=None, finding=None, text=, pose=None, view_id=None) -> model queued [stable]",
       "stability": "stable",
-      "summary": "Point out a model, face or finding in the local viewer. The user chooses Show or Dismiss."
+      "summary": "Show a pinned model, face, finding or measured distance in the local viewer."
     },
     {
       "accepts": [],

@@ -58,6 +58,59 @@ def test_point_and_assembly_pose(ws):
     assert not call("viewer.focus", target="block", pose={"hinge": 3}).ok
 
 
+def test_distance_callout_keeps_both_endpoints_on_the_measured_revision(ws):
+    original = _block(ws)
+    measured = call("measure.distance", a="block::cube.top", b="block::cube.bottom")
+    assert measured.ok
+    _block(ws, 12)
+    result = call("viewer.focus", result=measured.id, text="Check the original height")
+    assert result.ok and result.data["model"] == "block@v1"
+    item = focus.current(ws)
+    assert item["hash"] == original.hash and item["v"] == 1
+    line = item["dimension"]
+    assert line["distance_mm"] == pytest.approx(10)
+    assert line["a_mm"][2] == pytest.approx(10) and line["b_mm"][2] == pytest.approx(0)
+    assert line["mode"] == "min" and line["abs_mm"] >= 0
+    assert call("viewer.focus", target="block@v2", result=measured.id).error.code == "E_REF_STALE"
+    assert call("viewer.focus", target="block@v1::cube.top", result=measured.id).error.code == "E_PARAM_CONFLICT"
+    assert focus.current(ws)["id"] == item["id"]
+    path = ws.result_path(measured.id)
+    full = json.loads(path.read_bytes())
+    full["data"]["point_b_mm"] = [1, 1, 1]
+    path.write_text(json.dumps(full), encoding="utf-8")
+    assert focus.current(ws) is None
+    assert call("viewer.focus", result=measured.id).error.code == "E_REF_STALE"
+
+
+def test_distance_callout_preserves_assembly_pose(ws):
+    ws.save(fixture_model("asm_hinge")[0], "rig", op="test", result=None)
+    measured = call("measure.distance", a="rig::lid/lid.top", b="rig::base/base.top", pose={"hinge": 45})
+    assert measured.ok and call("viewer.focus", result=measured.id).ok
+    item = focus.current(ws)
+    assert item["pose"] == {"hinge": pytest.approx(45)}
+    # The viewer uses the stored full result, even if the agent display rounds coordinates.
+    assert item["dimension"]["distance_mm"] == measured.full["data"]["distance_mm"]
+    for key in ("a", "b"):
+        assert item["dimension"][key + "_mm"] == measured.full["data"]["point_" + key + "_mm"]
+
+
+def test_reject_distance_without_a_single_reference_frame_or_both_points(ws):
+    _block(ws)
+    ws.save(fixture_model("cube", size_mm=20)[0], "other", op="test", result=None)
+    for args in [
+        {"a": "block::cube.top", "b": "other::cube.bottom"},
+        {"a": "point(0,0,0)", "b": "point(0,0,3)"},
+        {"a": "block::cube.top", "b": "block::cube.bottom", "search_mm": 1},
+    ]:
+        measured = call("measure.distance", **args)
+        assert measured.ok
+        assert call("viewer.focus", result=measured.id).error.code == "E_REF_STALE"
+    assert focus.current(ws) is None
+    measured = call("measure.distance", a="block::cube.top", b="point(0,0,0)", mode="max")
+    assert measured.ok and call("viewer.focus", result=measured.id).ok
+    assert focus.current(ws)["dimension"]["mode"] == "max"
+
+
 def test_report_finding(ws):
     model = fixture_model("chamfer_block", angle_deg=40, segments=64)[0]
     ws.save(model, "part", op="test", result=None)

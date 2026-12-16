@@ -81,6 +81,19 @@ Chromium on other systems. Install the latter with `npx playwright install chrom
 It checks model updates, revision pinning, AI replies, section menus, compact layouts and a real STL
 import. The [desktop tests](desktop) require the desktop dependencies as well.
 
+For save and recovery testing, run the following from the repository root.
+
+```sh
+python -m pytest tests/ops/viewer/test_document_recovery.py tests/unit/core/test_ws_recovery.py
+python -m pytest -m integration tests/integration/test_viewer_bridge.py tests/integration/test_viewer_protocol.py
+```
+
+The recovery cases use temporary projects. They interrupt actual writers before and after
+publishing, inject full-disk errors, and replace documents during a sharing retry. The bridge
+selects a known face, measures a distance through a separate MCP client, displays its
+endpoints over the local API and answers a note. The browser suite also drops the first
+read and then loses a response after a real save to check that no duplicate edit is sent.
+
 The [Vite license output](https://vite.dev/config/build-options#build-license) collects the
 notices for bundled JavaScript dependencies during the build. The generated viewer links
 `assets/licenses.txt` and displays the file under **Third-party notices** in the keyboard guide.
@@ -125,6 +138,9 @@ Remove-Item Env:CADFORAI_VISUAL, Env:CADFORAI_VISUAL_SET
 Set `CADFORAI_SCREENSHOTS` to an existing private directory for diagnostic images and
 changed accessibility trees. Recording refuses to overwrite an existing reference.
 If a difference is intentional, assign a new name and review that set separately.
+Project paths and generated IDs vary by run. Compare their surrounding layout and verify the
+displayed result ID against the actual measurement before capturing the callout. Include
+the dimension and version gallery in both themes. Diagnostic screenshots can contain local paths.
 
 The browser suite measures launch to the first service response, sample click to the visible
 hinge control and CLI return to updated dimensions plus two browser frames. It exercises a

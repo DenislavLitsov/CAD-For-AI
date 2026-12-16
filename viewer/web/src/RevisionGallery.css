@@ -1,0 +1,80 @@
+dialog.revision-gallery[open] {
+  width: min(820px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 24px);
+}
+.revision-gallery .panel-title {
+  padding: 10px 14px;
+}
+.revision-gallery h2 {
+  font-size: 17px;
+}
+.gallery-body {
+  padding: 14px 16px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.gallery-body p {
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.gallery-body p[role] {
+  color: var(--warn-text);
+}
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(204px, 100%), 1fr));
+  gap: 12px;
+}
+.gallery-grid button {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  display: block;
+  padding: 0;
+  overflow: hidden;
+}
+.gallery-grid button[aria-current] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.revision-image {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  max-height: 170px;
+  aspect-ratio: 5 / 3;
+  width: 100%;
+  color: var(--text-2);
+  background: linear-gradient(170deg, var(--canvas-top), var(--canvas-bottom));
+}
+.revision-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.revision-caption,
+.gallery-pages {
+  padding: 10px;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.revision-caption > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gallery-pages {
+  flex: none;
+  justify-content: space-between;
+  border-top: 1px solid var(--border);
+}

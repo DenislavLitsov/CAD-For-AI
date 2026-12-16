@@ -208,6 +208,7 @@ export function ActivityLog({
   const running = snapshot.background?.find(active);
   const recent = notice || running;
   const summary = recent && recent.op + " · " + jobState(recent);
+  const label = summary || working?.label || here.join(", ");
   return (
     <>
       <button
@@ -218,11 +219,11 @@ export function ActivityLog({
           setNotice(undefined);
           dialog.current?.showModal();
         }}
-        aria-label="Workspace activity"
+        aria-label={label ? "Workspace activity · " + label : "Workspace activity"}
         title={summary || working?.detail || "Workspace activity"}
       >
         <Activity />
-        <span>{summary || working?.label || here.join(", ") || "Activity"}</span>
+        <span>{label || "Activity"}</span>
       </button>
       <span className="job-announcement" role="status">
         {notice && notice.op + " · " + jobState(notice)}

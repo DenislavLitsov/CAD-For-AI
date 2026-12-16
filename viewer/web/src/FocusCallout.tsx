@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Focus } from "lucide-react";
-import { api, type Pose, type Vec } from "./api/client";
+import { api, type Pose, type Vec, type ReportDistance, type Snapshot } from "./api/client";
 import type { BookmarkView } from "./SavedViews";
 import "./FocusCallout.css";
 
@@ -17,15 +17,17 @@ export type FocusItem = {
   text: string;
   expires: number;
   view?: BookmarkView;
+  dimension?: ReportDistance;
 };
 
 type Props = {
   item?: FocusItem | null;
   writable: boolean;
   show: (item: FocusItem) => boolean | Promise<boolean>;
+  stopFollowing?: () => void;
 };
 
-export function FocusCallout({ item, writable, show }: Props) {
+export function FocusCallout({ item, writable, show, stopFollowing }: Props) {
   const [hidden, setHidden] = useState("");
   const [pending, setPending] = useState("");
   const [failure, setFailure] = useState("");
@@ -51,6 +53,11 @@ export function FocusCallout({ item, writable, show }: Props) {
       if (open && callout.view) {
         const fresh = await api<BookmarkView>("views?id=" + encodeURIComponent(callout.view.id));
         if (active.current !== callout.id || fresh.hash !== callout.hash) return;
+      }
+      if (open && callout.result) {
+        const fresh = await api<Snapshot>("state");
+        if (active.current !== callout.id || fresh.focus?.id !== callout.id)
+          throw Error("The referenced result changed or expired. Ask the AI to check it again.");
       }
       if (open && !(await show(callout))) return;
       if (writable) await api("focus/dismiss", { id: callout.id });
@@ -78,8 +85,14 @@ export function FocusCallout({ item, writable, show }: Props) {
         )}
         {item.result && (
           <p>
-            {item.result}
+            <span className="focus-result">{item.result}</span>
             {item.finding && " · Finding " + item.finding}
+          </p>
+        )}
+        {item.dimension && (
+          <p>
+            {item.dimension.mode === "min" ? "Minimum" : "Maximum"} distance ·{" "}
+            {item.dimension.distance_mm.toLocaleString("en-US", { maximumSignificantDigits: 8 })} mm
           </p>
         )}
         {item.text && (
@@ -96,6 +109,11 @@ export function FocusCallout({ item, writable, show }: Props) {
         <button type="button" disabled={busy} onClick={() => void act(item, false)}>
           Dismiss
         </button>
+        {stopFollowing && (
+          <button type="button" onClick={stopFollowing}>
+            Stop following
+          </button>
+        )}
       </div>
     </section>
   );

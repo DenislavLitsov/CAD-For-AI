@@ -96,7 +96,11 @@ export class Labels {
     if (points.length !== 2 || display.length !== 2) return;
     const p = new Vector3(...points[0]),
       q = new Vector3(...points[1]);
-    this.measurement.textContent = p.distanceTo(q).toLocaleString("en-US", { maximumFractionDigits: 4 }) + " mm";
+    const distance = p.distanceTo(q);
+    this.measurement.textContent =
+      (distance > 0 && distance < 0.0001
+        ? distance.toPrecision(4)
+        : distance.toLocaleString("en-US", { maximumFractionDigits: 4 })) + " mm";
     this.anchor = p.fromArray(display[0]).lerp(q.fromArray(display[1]), 0.5);
   }
   update(camera: Camera, visible: boolean, position: (pin: Pin) => Vector3 | undefined, clip?: Clip) {

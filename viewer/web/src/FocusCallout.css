@@ -49,6 +49,7 @@
 .focus-actions {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 .focus-actions .primary {

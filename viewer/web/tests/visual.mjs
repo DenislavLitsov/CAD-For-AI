@@ -34,13 +34,14 @@ export function visualReview(page, root, theme) {
         animations: "disabled",
         caret: "hide",
         style:
-          ".projects-path, .browser .path, .session-body small, .connect-client bdi, .connect-client textarea { visibility:hidden !important; }",
+          ".projects-path, #project-location bdi, .browser .path, .session-body small, .connect-client bdi, .connect-client textarea, .focus-result { visibility:hidden !important; }",
       });
       const ui = (await page.locator("body").ariaSnapshot())
         .replaceAll(root.replaceAll("\\", "/"), "<test-root>")
         .replaceAll(root.replaceAll("\\", "\\\\"), "<test-root>")
         .replaceAll(root, "<test-root>")
         .replace(/cad-web-[A-Za-z0-9]{6}/g, "cad-web-temp")
+        .replace(/\br:[a-f0-9]{8,64}\b/g, "r:<result-id>")
         .replace(/\b[a-f0-9]{16,64}\b/g, "<id>")
         .replace(/0\.1\.0\.dev[\w.+-]+/g, "<version>")
         .replace(/\d+(\.\d+)?\s*ms\b/g, "<ms>");

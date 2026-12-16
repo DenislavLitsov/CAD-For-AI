@@ -1511,7 +1511,7 @@ test(
     await button("Show all parts (4 hidden)").waitFor();
     assert.equal(await filter.inputValue(), "part");
     assert.equal(await spread.inputValue(), "0.01");
-    await button("Workspace activity").click();
+    await page.getByRole("button", { name: /^Workspace activity/ }).click();
     const activity = page.getByRole("dialog", { name: "Workspace activity" });
     await activity.getByText("Saved gearbox v2", { exact: true }).waitFor();
     await activity.getByText("asm.pose", { exact: true }).waitFor();
@@ -1902,6 +1902,212 @@ test(
     await text("Read-only preview");
     await projects.click();
     await text("Projects you open will appear here.");
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+  },
+);
+
+test(
+  "revision previews keep their pinned thumbnails across live saves and preserve drafts",
+  { timeout: 155000 },
+  async (t) => {
+    const { page, button, canvas, save, run, text, external, errors } = await openViewer(t);
+    const gallery = page.getByRole("dialog", { name: "Revision previews" });
+    await text("Watching");
+    for (const height of [3, 5, 7, 9, 11, 13, 15]) save(height);
+    await text("15 mm");
+    const picker = button("Revision previews");
+    await picker.click();
+    await gallery.locator("img").nth(5).waitFor();
+    assert.equal(await gallery.locator("img").count(), 6);
+    assert.equal(new Set(await gallery.locator("img").evaluateAll((els) => els.map((el) => el.src))).size, 6);
+    const selected = gallery.locator("[aria-current=true]");
+    assert.ok((await selected.innerText()).includes("v7"));
+    for (const [width, height] of [
+      [1280, 780],
+      [720, 800],
+      [320, 520],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await button("Older revisions").click({ trial: true });
+      assert.ok(
+        await gallery.evaluate(
+          (el) =>
+            el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().bottom <= innerHeight + 1,
+        ),
+      );
+      if (process.env.CADFORAI_SCREENSHOTS)
+        await page.screenshot({
+          path: join(process.env.CADFORAI_SCREENSHOTS, "revisions-" + width + ".png"),
+        });
+    }
+    await button("Older revisions").click();
+    await gallery.locator("img").first().waitFor();
+    const first = gallery.getByRole("button", { name: /^v1\b/ });
+    await first.waitFor();
+    save(17);
+    await gallery.getByText(/^History changed/).waitFor();
+    assert.equal(await gallery.locator("img").count(), 1);
+    assert.ok(!run("viewer.selection").data.active);
+    await first.click();
+    await gallery.waitFor({ state: "hidden" });
+    await page.setViewportSize({ width: 1280, height: 780 });
+    await text("3 mm");
+    assert.equal(await page.getByLabel("Model revision").inputValue(), "1");
+    await canvas.click();
+    await button("Add a note").click();
+    await page.getByLabel("Note text").fill("Do not drop my note");
+    await picker.click();
+    await button("Newer revisions").click();
+    await gallery.locator("img").nth(5).waitFor();
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await gallery.getByRole("button", { name: /^v8\b/ }).click();
+    assert.ok(await gallery.isVisible());
+    await button("Close revision previews").click();
+    assert.equal(await page.getByLabel("Note text").inputValue(), "Do not drop my note");
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+  },
+);
+
+test(
+  "agent distance callouts replay measured endpoints without publishing a human pick",
+  { timeout: 110000 },
+  async (t) => {
+    const { page, button, canvas, save, run, errors, external, text } = await openViewer(t);
+    await text("Watching");
+    save(8);
+    await text("8 mm");
+    const card = page.getByRole("region", { name: "AI callout" });
+    const label = page.locator(".viewport-distance");
+    await button("Fit model to top view").click();
+    const pick = page.waitForResponse((r) => r.url().endsWith("/api/v1/selection"));
+    await canvas.click();
+    assert.equal((await pick).status(), 200);
+    const original = run("viewer.selection").data;
+    assert.ok(original.verified && original.active);
+    const distance = run("measure.distance", "a=foot@v1::foot.top", "b=foot@v1::foot.bottom");
+    assert.ok(distance.ok && distance.data.distance_mm === 8);
+    assert.ok(run("viewer.focus", "result=" + distance.id, "text=The measured wall height").ok);
+    await card.getByText("Minimum distance · 8 mm", { exact: true }).waitFor();
+    assert.equal(await label.isVisible(), false);
+    await card.getByRole("button", { name: "Show", exact: true }).click();
+    await card.waitFor({ state: "hidden" });
+    await label.filter({ hasText: "8 mm" }).waitFor();
+    await button("Show dimension").waitFor();
+    assert.equal((await label.textContent()).trim(), "8 mm");
+    const after = run("viewer.selection").data;
+    assert.equal(after.active, true);
+    assert.equal(after.model, original.model);
+    assert.deepEqual(after.items.rows, original.items.rows);
+    if (process.env.CADFORAI_SCREENSHOTS)
+      await page.screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, "agent-distance.png") });
+    await page.keyboard.press("Escape");
+    await button("Show dimension").click();
+    await label.waitFor();
+    save(12);
+    await button("Follow latest").click();
+    await label.waitFor({ state: "hidden" });
+    await button("Details").click();
+    await text("12 mm");
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+  },
+);
+
+test(
+  "posed distances reset on hinge motion, isolation and exploded views",
+  { timeout: 115000 },
+  async (t) => {
+    const { page, sample, button, run, errors, external } = await openViewer(t);
+    await sample();
+    const measured = run(
+      "measure.distance",
+      "a=gearbox@v1::lid/lid.top",
+      "b=gearbox@v1::base/base.top",
+      'pose={"hinge":30}',
+    );
+    assert.ok(measured.ok && measured.data.distance_mm > 0);
+    assert.ok(run("viewer.focus", "result=" + measured.id).ok);
+    const card = page.getByRole("region", { name: "AI callout" });
+    const label = page.locator(".viewport-distance");
+    const hinge = page.getByRole("slider", { name: "hinge", exact: true });
+    const explode = page.getByRole("slider", { name: "Explode", exact: true });
+    await card.getByRole("button", { name: "Show", exact: true }).click();
+    await label.waitFor();
+    await button("Details").click();
+    assert.equal(await hinge.inputValue(), "30");
+    await hinge.press("End");
+    assert.equal(await hinge.inputValue(), "110");
+    await label.waitFor({ state: "hidden" });
+    await page.getByRole("navigation").getByRole("button", { name: "Checks", exact: true }).click();
+    await button("Show dimension").click();
+    await label.waitFor();
+    await button("Isolate base").click();
+    await label.waitFor({ state: "hidden" });
+    await button("Show dimension").click();
+    await label.waitFor();
+    await explode.press("End");
+    await label.waitFor({ state: "hidden" });
+    await button("Show dimension").click();
+    await label.waitFor();
+    assert.equal(await explode.inputValue(), "0");
+    await button("Details").click();
+    assert.equal(await hinge.inputValue(), "30");
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+  },
+);
+
+test(
+  "camera following is opt in, bound to one revision and never changes the human selection",
+  { timeout: 115000 },
+  async (t) => {
+    const { page, button, canvas, save, run, text, errors, external } = await openViewer(t);
+    await text("Watching");
+    save(8);
+    await text("8 mm");
+    const checkbox = page.getByRole("checkbox", { name: "Follow AI camera" });
+    const card = page.getByRole("region", { name: "AI callout" });
+    const face = page.getByRole("button", { name: "Fit model to top view", exact: true });
+    const direction = () => face.evaluate((el) => getComputedStyle(el.closest(".vc-face")).transform);
+    const send = async (name, msg) => {
+      assert.ok(run("viewer.focus", "target=foot@v1::foot." + name, "text=" + msg).ok);
+      await card.getByText(msg, { exact: true }).waitFor();
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    };
+    assert.ok(!(await checkbox.isChecked()));
+    const original = await direction();
+    await send("top", "Wait for consent");
+    assert.equal(await direction(), original);
+    await checkbox.check();
+    assert.equal(await direction(), original);
+    await send("top", "Frame the top face");
+    assert.notEqual(await direction(), original);
+    assert.equal(run("viewer.selection").data.active, false);
+    await card.getByRole("button", { name: "Stop following" }).click();
+    assert.ok(!(await checkbox.isChecked()));
+    await card.getByRole("button", { name: "Dismiss" }).click();
+    await checkbox.check();
+    const picked = page.waitForResponse((r) => r.url().endsWith("/api/v1/selection"));
+    await canvas.click();
+    await picked;
+    await button("Add a note").click();
+    await page.getByLabel("Note text").fill("Preserve the draft");
+    const kept = await direction();
+    await send("bottom", "Do not interrupt");
+    assert.equal(await direction(), kept);
+    assert.equal(await page.getByLabel("Note text").inputValue(), "Preserve the draft");
+    await page.getByLabel("Note text").fill("");
+    await card.getByRole("button", { name: "Dismiss" }).click();
+    await button("Details").click();
+    save(12);
+    await text("12 mm");
+    assert.ok(!(await checkbox.isChecked()));
+    await checkbox.check();
+    await send("top", "Look at v1");
+    await text("12 mm");
+    assert.equal(await page.getByLabel("Model revision").inputValue(), "2");
     assert.deepEqual(errors, []);
     assert.deepEqual(external, []);
   },

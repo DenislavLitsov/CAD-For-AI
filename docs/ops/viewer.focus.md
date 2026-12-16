@@ -1,6 +1,6 @@
 # viewer.focus
 
-Point out a model, face or finding in the local viewer. The user chooses Show or Dismiss.
+Show a pinned model, face, finding or measured distance in the local viewer.
 
 **Stable** · version 1.0.0
 
@@ -9,7 +9,7 @@ Point out a model, face or finding in the local viewer. The user chooses Show or
 | Parameter | Type and units | Default | Meaning |
 | --- | --- | --- | --- |
 | `target` | `str` | `""` | saved model or entity such as bracket@v1::hole.wall[0]. |
-| `result` | `ResultRef \| None` | `null` | saved check's r:ID. Uses the checked revision and pose. |
+| `result` | `ResultRef \| None` | `null` | saved check or measure.distance r:ID. Uses the measured revision and pose. |
 | `finding` | `str \| None` | `null` | report letter, starting at A. |
 | `text` | `str` | `""` | optional plain text, up to 2000 characters. |
 | `pose` | `dict[str, float \| str] \| None` | `null` | free joint positions for an assembly target without a report. |
@@ -28,7 +28,10 @@ Point out a model, face or finding in the local viewer. The user chooses Show or
 ## Interpretation
 
 No arguments checks status. Each request replaces the last and expires after five minutes.
-This never changes the human selection or moves the camera automatically.
+For a dimension, pass only the distance result and optional text. Both endpoints must
+share one saved model revision. Search bounds cannot be displayed as measurements.
+The user can choose Show or Dismiss. Camera following is opt-in and excludes reports.
+A request never replaces the human selection or confirms that the person saw it.
 
 [Diagnostics](../errors.md) include `E_REF_NOT_FOUND`, `E_REF_AMBIGUOUS`, `E_REF_STALE`, `E_REF_SYNTAX`, `E_PARAM_TYPE`, `E_PARAM_MISSING`, `E_PARAM_CONFLICT`, `E_PARAM_UNKNOWN`, `E_PARAM_RANGE`, `E_KERNEL_MISMATCH`, `E_SCHEMA_INVALID`, `E_TOO_LARGE`, `E_PATH_OUTSIDE`, `W_VIEWER_ELSEWHERE`.
 
@@ -68,5 +71,6 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 - [`tests/ops/viewer/test_focus.py::test_face_and_dismiss`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/viewer/test_focus.py)
 - [`tests/ops/viewer/test_focus.py::test_report_finding`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/viewer/test_focus.py)
+- [`tests/ops/viewer/test_focus.py::test_distance_callout_keeps_both_endpoints_on_the_measured_revision`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/viewer/test_focus.py)
 
 [Related operations](../capabilities.md#viewer) · [Agent guide](../agent-guide.md) · `cadforai describe viewer.focus --format json`

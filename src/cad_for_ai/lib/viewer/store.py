@@ -14,7 +14,7 @@ from typing import Any
 
 from cad_for_ai.core import link
 from cad_for_ai.core.errors import CadError, register_error
-from cad_for_ai.core.workspace import Workspace, atomic_write, read_record
+from cad_for_ai.core.workspace import Workspace, atomic_write, parse_record, read_bytes
 
 register_error(
     "E_VIEW_STALE_REV", exit=3, fix="reload and retry the edit", doc="the viewer document changed concurrently"
@@ -64,13 +64,22 @@ def _path(ws: Workspace, kind: str) -> Path:
     return path
 
 
-def _read(ws: Workspace, kind: str) -> dict[str, Any]:
+def _source(ws: Workspace, kind: str, limit: int = _MAX_DOCUMENT) -> bytes:
+    """Capture precisely the bytes being edited, including unrecognized fields."""
     path = _path(ws, kind)
+    info = path.lstat()
+    if path.resolve() != path.absolute() or not stat.S_ISREG(info.st_mode) or info.st_size > limit:
+        raise ValueError("invalid file or size")
+    data = read_bytes(path)
+    if len(data) > limit:
+        raise ValueError("invalid file size")
+    return data
+
+
+def _read(ws: Workspace, kind: str) -> tuple[dict[str, Any], bytes | None]:
     try:
-        info = path.lstat()
-        if not stat.S_ISREG(info.st_mode) or info.st_size > _MAX_DOCUMENT:
-            raise ValueError("invalid file or size")
-        result = read_record(path)
+        source = _source(ws, kind)
+        result = parse_record(source)
         if (
             not isinstance(result, dict)
             or result.get("cadforai") != 1
@@ -91,11 +100,11 @@ def _read(ws: Workspace, kind: str) -> dict[str, Any]:
                 raise ValueError("invalid note model")
             if type(result.get("next_no")) is not int or result["next_no"] < 1:
                 raise ValueError("invalid note numbering")
-        return result
+        return result, source
     except FileNotFoundError:
         if kind == "notes":
-            return {"cadforai": 1, "rev": 0, "notes": [], "next_no": 1}
-        return {"cadforai": 1, "rev": 0, "items": [], "active": False}
+            return {"cadforai": 1, "rev": 0, "notes": [], "next_no": 1}, None
+        return {"cadforai": 1, "rev": 0, "items": [], "active": False}, None
     except (ValueError, RecursionError) as exc:
         raise CadError(
             "E_SCHEMA_INVALID",
@@ -145,19 +154,39 @@ def _public_notes(ws: Workspace, record: dict) -> dict:
 
 def read_selection(ws: Workspace) -> dict:
     """The most recent saved selection, including its active and verification flags."""
-    return _public(_read(ws, "selection"))
+    return _public(_read(ws, "selection")[0])
 
 
 def read_notes(ws: Workspace) -> dict:
     """Every visible note and its verification flag, in display number order."""
-    return _public_notes(ws, _read(ws, "notes"))
+    return _public_notes(ws, _read(ws, "notes")[0])
 
 
-def _write(ws: Workspace, kind: str, record: dict) -> None:
+def _write(ws: Workspace, kind: str, record: dict, source: bytes | None) -> None:
     data = json.dumps(record, ensure_ascii=True, separators=(",", ":"), allow_nan=False).encode("ascii")
     if len(data) > _MAX_DOCUMENT:
         raise CadError("E_TOO_LARGE", "viewer data exceeds 16 MiB", "reduce the selection or remove old pins")
-    atomic_write(_path(ws, kind), data)
+
+    def unchanged() -> None:
+        # A sync client can replace a document even while we hold workspace.lock.
+        # Recheck on every retry, including when a second writer used the same rev.
+        ws._check_location()
+        try:
+            if source == _source(ws, kind):
+                return
+        except FileNotFoundError:
+            if source is None:
+                return
+        except ValueError:
+            pass
+        raise CadError(
+            "E_VIEW_STALE_REV",
+            f"The {kind} document changed during the edit.",
+            "Reload and review the current revision before repeating the change.",
+            param="base_rev",
+        )
+
+    atomic_write(_path(ws, kind), data, before_replace=unchanged)
     ws.append_event({"ev": kind, "rev": record["rev"]})
 
 
@@ -285,7 +314,7 @@ def write_selection(ws: Workspace, payload: Mapping[str, Any], *, base_rev: int)
     """Publish a signed pick. Clearing keeps the last verified pick for an agent asking about it."""
     ws.ensure()
     with ws.lock():
-        current = _read(ws, "selection")
+        current, source = _read(ws, "selection")
         _check_revision("selection", current, base_rev)
         active = payload.get("active", True)
         if not isinstance(active, bool):
@@ -302,7 +331,7 @@ def write_selection(ws: Workspace, payload: Mapping[str, Any], *, base_rev: int)
             fields = current if link.verify(current) else {"items": []}
         record = {**fields, "cadforai": 1, "rev": base_rev + 1, "active": active, "t": round(time.time(), 3)}
         record["sig"] = link.sign(record)
-        _write(ws, "selection", record)
+        _write(ws, "selection", record, source)
     return _public(record)
 
 
@@ -355,9 +384,9 @@ def _check_verified(note: dict) -> None:
         )
 
 
-def _save_notes(ws: Workspace, record: dict) -> dict:
+def _save_notes(ws: Workspace, record: dict, source: bytes | None) -> dict:
     record["rev"] += 1
-    _write(ws, "notes", record)
+    _write(ws, "notes", record, source)
     return _public_notes(ws, record)
 
 
@@ -379,7 +408,7 @@ class DeletedNotes:
         self._entries[token] = (ws.root, time.monotonic() + UNDO_SECONDS, dict(note))
         return {"token": token, "no": note["no"], "expires": time.time() + UNDO_SECONDS}
 
-    def restore(self, ws: Workspace, record: dict, payload: Mapping[str, Any]) -> dict:
+    def restore(self, ws: Workspace, record: dict, payload: Mapping[str, Any], source: bytes | None) -> dict:
         self._expire()
         token = payload.get("token")
         if set(payload) != {"token"} or not isinstance(token, str) or not re.fullmatch(r"[a-f0-9]{32}", token):
@@ -410,7 +439,7 @@ class DeletedNotes:
             len(record["notes"]),
         )
         record["notes"].insert(index, note)
-        result = _save_notes(ws, record)
+        result = _save_notes(ws, record, source)
         del self._entries[token]
         return result
 
@@ -421,12 +450,12 @@ def update_notes(
     """Edit a user annotation at one revision. Only explicit adoption may sign unverified text."""
     ws.ensure()
     with ws.lock():
-        record = _read(ws, "notes")
+        record, source = _read(ws, "notes")
         _check_revision("notes", record, base_rev)
         notes = record["notes"]
         now = round(time.time(), 3)
         if action == "undo-delete" and undo is not None:
-            return undo.restore(ws, record, payload)
+            return undo.restore(ws, record, payload, source)
         if action == "add":
             if len(notes) >= MAX_NOTES:
                 archived = ws.trashed_names()
@@ -458,7 +487,7 @@ def update_notes(
             note = find_note(ws, record, _text(payload.get("id"), "id", 10))
             if action == "delete":
                 notes.remove(note)
-                updated = _save_notes(ws, record)
+                updated = _save_notes(ws, record, source)
                 if undo is not None and link.verify(note):
                     updated["undo"] = undo.remember(ws, note)
                 return updated
@@ -503,7 +532,7 @@ def update_notes(
                     raise _bad("action", "choose add, edit, comment, done, reopen, adopt or delete")
         note["t"] = now
         note["sig"] = link.sign(note)
-        return _save_notes(ws, record)
+        return _save_notes(ws, record, source)
 
 
 def answer_notes(ws: Workspace, ids: Sequence[str], reply: str, done: bool, *, base_rev: int | None = None) -> dict:
@@ -511,7 +540,7 @@ def answer_notes(ws: Workspace, ids: Sequence[str], reply: str, done: bool, *, b
     text = _text(reply, "reply")
     ws.ensure()
     with ws.lock():
-        record = _read(ws, "notes")
+        record, source = _read(ws, "notes")
         if base_rev is not None:
             _check_revision("notes", record, base_rev)
         targets = [find_note(ws, record, nid) for nid in dict.fromkeys(ids)]
@@ -533,4 +562,4 @@ def answer_notes(ws: Workspace, ids: Sequence[str], reply: str, done: bool, *, b
                 t_done=now if done else None,
             )
             note["sig"] = link.sign(note)
-        return _save_notes(ws, record)
+        return _save_notes(ws, record, source)

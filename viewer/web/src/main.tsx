@@ -20,6 +20,7 @@ import {
   FolderKanban,
   FolderOpen,
   Grid3X3,
+  Images,
   House,
   Layers,
   LayoutGrid,
@@ -49,6 +50,7 @@ import {
   records,
   upload,
   type Selection,
+  type Saved,
   type Prefs,
   type MousePreset,
   type Snapshot,
@@ -72,6 +74,7 @@ import { FaceAnalysis, SectionAnalysis } from "./Inspection";
 import { SaveVersion } from "./SaveVersion";
 import { ConnectClient } from "./ConnectClient";
 import { ViewerSessions } from "./ViewerSessions";
+import { RevisionGallery } from "./RevisionGallery";
 import { NewProjectCopy, Projects } from "./Projects";
 import { ActivityLog, useActivity } from "./Activity";
 import { AskAI, Faces, StarterPrompts, validPoint } from "./Review";
@@ -194,6 +197,7 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
   const [right, setRight] = useState(innerWidth > 830);
   const [tab, setTab] = useState<Panel>("Details");
   const [projects, setProjects] = useState(false);
+  const [gallery, setGallery] = useState<Saved>();
   const [prefs, setPrefs] = useState<Prefs>({
     theme: "system",
     shortcuts: true,
@@ -251,6 +255,8 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
   const editing = useRef<{ model: string; v: number } | null>(null);
   const pendingNote = useRef<Note | null>(null);
   const pendingFocus = useRef<FocusItem | null>(null);
+  const [followingCamera, setFollowingCamera] = useState(false);
+  const seenCallout = useRef("");
   const inspector = useRef<HTMLElement>(null);
   const stage = useRef<Stage | null>(null),
     canvas = useRef<HTMLCanvasElement>(null),
@@ -338,8 +344,58 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
   const results = [...(snapshot?.results || [])]
     .reverse()
     .filter(
-      (row) => current && Object.values(row.inputs ?? {}).includes(modelRef) && !row.op?.startsWith("viewer."),
+      (row) =>
+        current &&
+        !row.op?.startsWith("viewer.") &&
+        Object.values(row.inputs ?? {}).some(
+          (input) =>
+            input === modelRef ||
+            (row.op?.startsWith("measure.distance") &&
+              typeof input === "string" &&
+              input.startsWith(modelRef + "::")),
+        ),
     );
+  // Follow is a per-revision, per-tab choice. Observe each signed request only
+  // once so a blocked move cannot surprise the user after a dialog closes.
+  useEffect(() => {
+    setFollowingCamera(false);
+  }, [modelRef, activeVersion?.hash, snapshot?.inst, snapshot?.ai.active]);
+  useEffect(() => {
+    const item = snapshot?.focus;
+    if (!item || seenCallout.current === item.id) return;
+    seenCallout.current = item.id;
+    const view = stage.current;
+    if (
+      !followingCamera ||
+      !linked ||
+      !view ||
+      document.hidden ||
+      !snapshot?.ai.active ||
+      item.model !== current?.name ||
+      item.v !== v ||
+      item.hash !== index?.hash ||
+      item.expires * 1000 <= Date.now() ||
+      item.result ||
+      dirty ||
+      savingNote ||
+      play ||
+      tool !== "select" ||
+      flags.section ||
+      explode ||
+      hidden.size ||
+      pointers.current.size ||
+      document.querySelector("dialog[open]") ||
+      document.activeElement?.matches("textarea, input:not([type=checkbox]), select") ||
+      Object.keys({ ...pose, ...item.pose }).some((name) => pose[name] !== item.pose[name])
+    )
+      return;
+    if (item.view) {
+      view.restoreCamera(item.view.camera);
+      setOrtho(item.view.camera.ortho);
+    } else if (item.ref && view.focusFace(item.ref)) {
+      return;
+    } else if (validPoint(item.at_mm)) view.flyTo(item.at_mm, item.ref);
+  }, [snapshot?.focus?.id]);
   const refresh = async () => {
     const id = ++latestState.current;
     const state = await api<Snapshot>("state");
@@ -355,8 +411,13 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
       setTarget((old) => (old && "model" in old && !old.v ? pin : old));
     setSnapshot(state);
   };
+  function openGallery() {
+    setPlay(undefined);
+    setGallery(current);
+  }
+
   function choose(next: Target) {
-    if (!beforeLeave()) return;
+    if (!beforeLeave()) return false;
     stopReading();
     pendingFocus.current = null;
     setFailedUpdate(undefined);
@@ -367,6 +428,7 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
     setTarget(next);
     setTab("Details");
     if (innerWidth <= 1100) setLeft(false);
+    return true;
   }
   useEffect(() => {
     const narrow = matchMedia("(max-width:1100px)");
@@ -790,6 +852,13 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
     setTool("select");
     return true;
   };
+  // Neither a pair of mesh picks nor a reported dimension has a position
+  // in an exploded view. A single annotation can still follow its own part.
+  const clearDistance = () => {
+    setMeasuredFaces([]);
+    setPoints([]);
+    stage.current?.clearDistance();
+  };
   const activate = (next: Tool) => {
     if (!clear()) return;
     setTool(next);
@@ -844,6 +913,7 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
       if (innerWidth > 830) setRight(true);
       return;
     }
+    stage.current?.clearDistance();
     setSelection(hit);
     setPickedFinding(undefined);
     stage.current?.select(hit.ref);
@@ -1172,6 +1242,10 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
     setPose(item.pose);
     setHidden(new Set(item.view?.hidden ?? []));
     setExplode(item.view?.explode ?? 0);
+    if (item.dimension) {
+      setFlags((f) => ({ ...f, section: false }));
+      setSectionStats(false);
+    }
     if (item.view) {
       setFlags(item.view.flags);
       setSectionStats(false);
@@ -1190,6 +1264,10 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
       )
         return;
       view.select(item.ref);
+      if (item.dimension) {
+        view.showDistance(item.dimension.a_mm, item.dimension.b_mm);
+        return;
+      }
       view.mark(validPoint(item.at_mm) ? [item.at_mm] : [], item.ref ? [item.ref] : []);
       if (item.view) {
         view.restoreCamera(item.view.camera);
@@ -1198,6 +1276,24 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
       if (item.ref && view.focusFace(item.ref)) return;
       if (validPoint(item.at_mm)) view.flyTo(item.at_mm, item.ref);
       else view.view("fit");
+    });
+  }
+  function replayDistance(report: Overlay) {
+    const measured = report.dimension;
+    if (!measured || !index || report.model !== modelRef || !beforeLeave()) return;
+    const hash = index.hash;
+    setPlay(undefined);
+    setPose(report.pose || {});
+    setExplode(0);
+    setHidden(new Set());
+    setFlags((f) => ({ ...f, section: false }));
+    setSectionStats(false);
+    setTool("select");
+    setMeasuredFaces([]);
+    setPoints([]);
+    requestAnimationFrame(() => {
+      if (last.current?.index.hash !== hash) return;
+      stage.current?.showDistance(measured.a_mm, measured.b_mm);
     });
   }
   async function loadReport(id: string, fromCallout = false) {
@@ -1376,6 +1472,8 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
       add("Home view", () => stage.current?.view("iso"), "View", "0", "isometric");
       add(focusMode ? "Exit focus mode" : "Focus mode", toggleFocus, "View", "Z", "full screen");
       if (current) add("Saved views", openViews, "View", "V", "bookmark pose camera");
+      if (current && versions.length > 1)
+        add("Revision previews", openGallery, "Review", undefined, "history thumbnails gallery");
       add(ortho ? "Perspective projection" : "Orthographic projection", project, "View", "5");
       if (canPrepare)
         add(
@@ -1756,6 +1854,15 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
       {changeRequest && (
         <ChangeDialog request={changeRequest} close={() => setChangeRequest(undefined)} changed={changed} />
       )}
+      {gallery && (
+        <RevisionGallery
+          initial={gallery}
+          active={gallery.name === current?.name ? v : undefined}
+          latest={snapshot?.models.find((row) => row.name === gallery.name)}
+          close={() => setGallery(undefined)}
+          pick={(revision) => choose({ model: gallery.name, v: revision.v })}
+        />
+      )}
       {projects && snapshot?.projectsEnabled && (
         <Projects
           close={() => setProjects(false)}
@@ -1860,6 +1967,7 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
                         const s = new Set(hidden);
                         if (s.has(p.name)) s.delete(p.name);
                         else s.add(p.name);
+                        clearDistance();
                         setHidden(s);
                       }}
                     >
@@ -1870,6 +1978,7 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
                       title={"Isolate " + p.name}
                       aria-label={"Isolate " + p.name}
                       onClick={() => {
+                        clearDistance();
                         setHidden(new Set(parts.filter((row) => row.name !== p.name).map((row) => row.name)));
                       }}
                     >
@@ -1916,7 +2025,10 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
                     step=".01"
                     value={explode}
                     aria-label="Explode"
-                    onChange={(e) => setExplode(+e.target.value)}
+                    onChange={(e) => {
+                      clearDistance();
+                      setExplode(+e.target.value);
+                    }}
                   />
                 </label>
               </>
@@ -1942,6 +2054,19 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
                 <h3>AI workspace</h3>
                 <ConnectClient />
                 {snapshot.folder.writable && <ViewerSessions stopped={stopped} protectDraft={dirty || savingNote} />}
+                {linked && snapshot.ai.active && (
+                  <label className="shade-control" title="Follow new camera requests for this revision and pose only">
+                    <input
+                      type="checkbox"
+                      checked={followingCamera}
+                      onChange={(e) => setFollowingCamera(e.target.checked)}
+                    />
+                    Follow AI camera
+                  </label>
+                )}
+                {followingCamera && (
+                  <p>Only new camera requests for the current revision and pose can move this view.</p>
+                )}
                 {!snapshot.folder.writable && (
                   <p>Settings preview only. Open a writable project to connect an AI.</p>
                 )}
@@ -2147,6 +2272,7 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
               {tool === "measure" && <output className="reading float">{tip}</output>}
               {current && versions.length > 1 && (
                 <div className="timeline float">
+                  <Button name="Revision previews" icon={<Images />} click={openGallery} />
                   <Button
                     name="Previous revision"
                     disabled={versionPos <= 0}
@@ -2253,7 +2379,12 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
               <Button icon={<X />} name="Dismiss update" click={activity.dismiss} />
             </div>
           )}
-          <FocusCallout item={snapshot?.focus} writable={!!snapshot?.folder.writable} show={showFocus} />
+          <FocusCallout
+            item={snapshot?.focus}
+            writable={!!snapshot?.folder.writable}
+            show={showFocus}
+            stopFollowing={followingCamera ? () => setFollowingCamera(false) : undefined}
+          />
           {error && (
             <div className="alert float" role="alert">
               <CircleAlert />
@@ -2786,7 +2917,7 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
             {tab === "Checks" && (
               <>
                 <h3>Reports for this version</h3>
-                {!results.length && (
+                {!results.length && !overlay && (
                   <p>
                     Run a check or measurement with your AI or the CLI on this saved model. Results appear here.
                   </p>
@@ -2806,6 +2937,18 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
                   <article>
                     <b>{overlay.op}</b>
                     <p>{overlay.summary}</p>
+                    {overlay.dimension && overlay.model === modelRef && (
+                      <>
+                        <p>
+                          {overlay.dimension.mode === "min" ? "Minimum" : "Maximum"} distance ·{" "}
+                          {overlay.dimension.distance_mm.toLocaleString("en-US", { maximumSignificantDigits: 8 })} mm
+                          {overlay.dimension.abs_mm != null && " ± " + overlay.dimension.abs_mm + " mm"}
+                        </p>
+                        <button className="primary" onClick={() => replayDistance(overlay)}>
+                          Show dimension
+                        </button>
+                      </>
+                    )}
                     {overlay.pair && (
                       <p>Closest parts · {overlay.pair.map((part) => part.replace(/\/all$/, "")).join(" / ")}</p>
                     )}

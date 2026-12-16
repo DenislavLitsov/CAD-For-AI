@@ -294,6 +294,13 @@ def test_display_selection_notes_and_pose_contract(local, ws):
     assert report.ok
     overlay = get("overlay?result=" + report.id)
     assert overlay["result"] == report.id and overlay["model"] == "sample@v1"
+    with in_process():
+        length = call("measure.distance", a="sample::cube.top", b="sample::cube.bottom", workspace=ws.root)
+        assert length.ok and call("viewer.focus", result=length.id, workspace=ws.root).ok
+    dimension = get("overlay?result=" + length.id)
+    assert dimension["model"] == "sample@v1"
+    assert dimension["dimension"]["distance_mm"] == pytest.approx(10)
+    assert get("state")["focus"]["dimension"] == dimension["dimension"]
     mapped = get("surface-map", {**src, "expected": h.hash, "mode": "thickness", "limit_mm": 1.0, "samples": 2000})
     assert mapped["hash"] == h.hash and mapped["data"]["sampled"] > 0
     draft = get("surface-map", {**src, "expected": h.hash, "mode": "draft", "pull": "-z", "min_draft_deg": 2})

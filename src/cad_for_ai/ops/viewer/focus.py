@@ -48,10 +48,13 @@ from cad_for_ai.lib.viewer import presence
         "point back",
         "show in viewer",
         "show saved view",
+        "show measured distance",
+        "dimension endpoints",
     ),
     validated_by=(
         "tests/ops/viewer/test_focus.py::test_face_and_dismiss",
         "tests/ops/viewer/test_focus.py::test_report_finding",
+        "tests/ops/viewer/test_focus.py::test_distance_callout_keeps_both_endpoints_on_the_measured_revision",
     ),
     examples=[
         Example(
@@ -68,11 +71,11 @@ def focus(
     pose: Pose | None = None,
     view_id: str | None = None,
 ) -> Result:
-    """Point out a model, face or finding in the local viewer. The user chooses Show or Dismiss.
+    """Show a pinned model, face, finding or measured distance in the local viewer.
 
     Args:
         target: saved model or entity such as bracket@v1::hole.wall[0].
-        result: saved check's r:ID. Uses the checked revision and pose.
+        result: saved check or measure.distance r:ID. Uses the measured revision and pose.
         finding: report letter, starting at A.
         text: optional plain text, up to 2000 characters.
         pose: free joint positions for an assembly target without a report.
@@ -80,7 +83,10 @@ def focus(
 
     Notes:
         No arguments checks status. Each request replaces the last and expires after five minutes.
-        This never changes the human selection or moves the camera automatically.
+        For a dimension, pass only the distance result and optional text. Both endpoints must
+        share one saved model revision. Search bounds cannot be displayed as measurements.
+        The user can choose Show or Dismiss. Camera following is opt-in and excludes reports.
+        A request never replaces the human selection or confirms that the person saw it.
     """
     ws = ctx.workspace
     model = None
