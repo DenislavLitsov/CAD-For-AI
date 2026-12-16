@@ -706,6 +706,21 @@ class ModelHandle:
 # the workspace
 
 
+@dataclass
+class _ModelBatch:
+    """Private to the writer holding workspace.lock. Existing history rows stay immutable."""
+
+    names: dict[str, list[dict[str, Any]]]
+    changes: list[tuple[str, list[dict[str, Any]], int | None, Any]] = field(default_factory=list)
+
+    def add(self, name: str, entry: dict[str, Any], *, race: int | None = None, ctx: Any = None) -> None:
+        # Copy only the affected list. Two roles can resolve to the same name and
+        # each notification must describe the version that role actually wrote.
+        versions = [*self.names.get(name, []), entry]
+        self.names[name] = versions
+        self.changes.append((name, versions, race, ctx))
+
+
 class Workspace:
     """One workspace root and its .cadforai/ runtime state (layout in section 4.11)."""
 
@@ -723,6 +738,7 @@ class Workspace:
         self._event_tail: tuple[int, int, int] | None = None
         self._memo_guard = threading.RLock()
         self._names_memo: tuple[Any, dict[str, list[dict[str, Any]]]] | None = None
+        self._model_batch: _ModelBatch | None = None
         self._models: OrderedDict[str, Model] = OrderedDict()
 
     def __repr__(self) -> str:
@@ -976,12 +992,17 @@ class Workspace:
             self._names_memo = (key, data)
             return data
 
-    def _edit_names(self) -> tuple[dict[str, list[dict[str, Any]]], tuple[int, int, int] | None]:
-        """The snapshot to edit and the file identity it came from. Caller holds workspace.lock."""
+    def _name_snapshot(self) -> tuple[dict[str, list[dict[str, Any]]], tuple[int, int, int] | None]:
+        """The read-only histories and matching file identity. Caller holds workspace.lock."""
         with self._memo_guard:
             names = self._names()
             assert self._names_memo is not None
-            return copy.deepcopy(names), self._names_memo[0]
+            return names, self._names_memo[0]
+
+    def _edit_names(self) -> tuple[dict[str, list[dict[str, Any]]], tuple[int, int, int] | None]:
+        """A writable copy for operations that change existing history entries."""
+        names, key = self._name_snapshot()
+        return copy.deepcopy(names), key
 
     def _commit_names(self, names: dict[str, list[dict[str, Any]]], expected: tuple[int, int, int] | None) -> None:
         path = self.state / "names.json"
@@ -1013,15 +1034,50 @@ class Workspace:
         return {name for name, entries in self._names().items() if _trashed(entries)}
 
     @contextlib.contextmanager
+    def _model_writes(self) -> Iterator[_ModelBatch]:
+        """Publish the complete output set once, then notify readers in save order."""
+        with self.lock():
+            # A save or renewal inside saving_names joins the outer writer. The
+            # lock is reentrant. Readers of _names() never consult this draft.
+            if self._model_batch is not None:
+                yield self._model_batch
+                return
+            names, prior_key = self._name_snapshot()
+            batch = _ModelBatch(dict(names))
+            self._model_batch = batch
+            try:
+                yield batch
+            finally:
+                self._model_batch = None
+            if not batch.changes:
+                return
+            self._commit_names(batch.names, prior_key)
+            for name, entries, race, ctx in batch.changes:
+                self._model_event(name, entries, race=race is not None)
+                if race is not None:
+                    retry = {"model": f"{name}@v{race}"}
+                    latest, v = entries[-2]["v"], entries[-1]["v"]
+                    _warn(
+                        ctx,
+                        "W_VERSION_RACE",
+                        f"{name} moved to v{latest} while this op read v{race}; saved as {name}@v{v} from v{race} "
+                        f"(retry {json.dumps(retry, separators=(',', ':'))} pins the version read)",
+                        retry=retry,
+                    )
+
+    @contextlib.contextmanager
     def saving_names(self, targets: list[str]) -> Iterator[None]:
-        """Check all output names together before publishing any role in a multi-model result."""
+        """Preflight all roles and publish their versions in one atomic history replacement.
+
+        Immutable object files can be written earlier. If a later save fails,
+        those unreferenced objects remain eligible for normal garbage collection.
+        """
         if len(targets) < 2:
             yield
             return
-        with self.lock():
-            names = self._names()
+        with self._model_writes() as batch:
             for name in targets:
-                _check_not_trashed(name, names.get(name, []))
+                _check_not_trashed(name, batch.names.get(name, []))
             yield
 
     def set_trashed(self, name: str, *, v: int, expected: str, trashed: bool) -> bool:
@@ -1390,11 +1446,10 @@ class Workspace:
         _check_name(name)
         h = self.store_object(model)
         race: int | None = None
-        with self.lock():
+        with self._model_writes() as batch:
             if not self.has_object(h):  # a concurrent gc removed an old, then unnamed, copy meanwhile
                 model.save(self.object_stem(h))
-            names, prior_key = self._edit_names()
-            entries = names.setdefault(name, [])
+            entries = batch.names.get(name, [])
             _check_not_trashed(name, entries)
             if entries and entries[-1].get("hash") == h:
                 e = entries[-1]
@@ -1403,7 +1458,8 @@ class Workspace:
                 read = [int(e["v"]) for e in entries if e.get("hash") == parent]
                 race = max(read) if read else None
             v = int(entries[-1]["v"]) + 1 if entries else 1
-            entries.append(
+            batch.add(
+                name,
                 {
                     "v": v,
                     "hash": h,
@@ -1413,49 +1469,53 @@ class Workspace:
                     "result": result,
                     **({"intermediate": True} if getattr(ctx, "intermediate", False) is True else {}),
                     "time": round(time.time(), 3),
-                }
-            )
-            self._commit_names(names, prior_key)
-            latest = int(entries[-2]["v"]) if len(entries) > 1 else 0
-            self._model_event(name, entries, race=race is not None)
-        if race is not None:
-            retry = {"model": f"{name}@v{race}"}
-            _warn(
-                ctx,
-                "W_VERSION_RACE",
-                f"{name} moved to v{latest} while this op read v{race}; saved as {name}@v{v} from v{race} "
-                f"(retry {json.dumps(retry, separators=(',', ':'))} pins the version read)",
-                retry=retry,
+                },
+                race=race,
+                ctx=ctx,
             )
         return ModelHandle(name, v, h, model.kind, self.object_stem(h))
 
-    def renew_name(self, ref: str, *, result: str | None = None) -> str:
+    def renew_name(self, ref: str, *, result: str | None = None, expected_hash: str | None = None) -> str:
         """Make the name of a version ref "name@vN" point at that version's object again, as saving the same model
         would (a cache hit names what a fresh run names, 4.12): when the name's latest version holds another
         object, a new version with vN's object is added (kind, op and parent copied, `result` the hit's id).
         Returns the ref of the version now holding the object (unchanged when the name still points at it); refs of
-        another form, unknown names and versions are returned as given."""
+        another form, unknown names and versions are returned as given. A verified cache binding must still
+        match the version in the snapshot used for the write."""
         match = re.fullmatch(r"([a-z][a-z0-9_-]{0,63})@v(\d+)", ref) if isinstance(ref, str) else None
         if match is None:
             return ref
         name, wanted = match.group(1), int(match.group(2))
-        current = self._names().get(name) or []
-        _check_not_trashed(name, current)
-        version = [e for e in current if int(e.get("v", -1)) == wanted]
-        if not version or current[-1].get("hash") == version[-1].get("hash"):
-            return f"{name}@v{int(current[-1]['v'])}" if version else ref  # the usual hit: nothing to write
-        with self.lock():
-            names, prior_key = self._edit_names()
-            entries = names.get(name) or []
+
+        def find_version(entries: list[dict[str, Any]]) -> dict[str, Any] | None:
+            entry = next((e for e in reversed(entries) if e["v"] == wanted), None)
+            if expected_hash is not None and (
+                entry is None or entry["hash"] != expected_hash or not self.has_object(expected_hash)
+            ):
+                raise CadError(
+                    "E_MODEL_LOAD",
+                    f"Model data changed after checking cached version {ref}",
+                    "Check the restored project and its versions before retrying.",
+                )
+            return entry
+
+        if self._model_batch is None:  # single-output cache hits usually need no write lock
+            current = self._names().get(name) or []
+            _check_not_trashed(name, current)
+            version = find_version(current)
+            if version is None or current[-1]["hash"] == version["hash"]:
+                return f"{name}@v{int(current[-1]['v'])}" if version is not None else ref
+        with self._model_writes() as batch:
+            entries = batch.names.get(name) or []
             _check_not_trashed(name, entries)
-            found = [e for e in entries if int(e.get("v", -1)) == wanted]
-            if not found or not self.has_object(str(found[-1].get("hash", ""))):
+            entry = find_version(entries)
+            if entry is None or (expected_hash is None and not self.has_object(entry["hash"])):
                 return ref
-            entry = found[-1]
             if entries[-1].get("hash") == entry.get("hash"):
                 return f"{name}@v{int(entries[-1]['v'])}"
             v = int(entries[-1]["v"]) + 1
-            entries.append(
+            batch.add(
+                name,
                 {
                     "v": v,
                     "hash": entry["hash"],
@@ -1465,10 +1525,8 @@ class Workspace:
                     "result": result if result is not None else entry.get("result"),
                     **({"intermediate": True} if entry.get("intermediate") is True else {}),
                     "time": round(time.time(), 3),
-                }
+                },
             )
-            self._commit_names(names, prior_key)
-            self._model_event(name, entries)
         return f"{name}@v{v}"
 
     # -- results, runs, baselines, scripts --------------------------------------------------------------------------

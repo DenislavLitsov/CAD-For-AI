@@ -131,6 +131,19 @@ def test_missing_objects_and_results_drop_entries(ws: Workspace) -> None:
     assert ws.cache.get("d" * 64) is None  # its stored result does not exist
 
 
+def test_output_versions_accept_only_pinned_local_names(ws: Workspace, monkeypatch) -> None:
+    model, _ = fixture_model("cube")
+    handle = ws.save(model, "kept", op="example", result=None)
+    rid = "r:0000cccc"
+    ws.store_result(rid, {"ok": True, "id": rid})
+    assert ws.cache.invalid(rid, {}, {f"version:{handle}": handle.hash}) is None
+    for ref in ("kept@v2", "missing@v1"):
+        assert ws.cache.invalid(rid, {}, {f"version:{ref}": handle.hash}) is not None
+    monkeypatch.setattr(Workspace, "resolve", lambda *args: pytest.fail("invalid output reached the resolver"))
+    for ref in ("kept", "kept@latest", "kept@v0", "folder/body.stl", "fixture:cube", "r:0000cccc"):
+        assert ws.cache.invalid(rid, {}, {f"version:{ref}": handle.hash}) is not None
+
+
 def test_lru_eviction_keeps_named_objects(ws: Workspace) -> None:
     named, _ = fixture_model("cube", size_mm=10)
     unnamed, _ = fixture_model("cube", size_mm=12)

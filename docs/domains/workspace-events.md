@@ -58,6 +58,38 @@ result ID, optional error code and a stale flag. The viewer reads status files o
 and keeps its most recent 16 job folders. This event is specific to the viewer.
 Use `cad_job` with `action="wait"` and the same job ID to retrieve the actual result.
 
+## Read related outputs together
+
+A single operation can return several saved models. For instance, `mesh.split` can
+return `models.above` and `models.below`. A sliding `gen.enclosure` returns the
+assembly in `models.out` as well as a base and lid. The runtime publishes the final
+output names together in one replacement of the local version list. A reader can
+refresh that list at the first output notification and see the completed group.
+This also applies to a multipart `model.script` result and to versions renewed on a
+cache hit. Each changed name still has its own event. Reusing an unchanged version
+can leave its previous result ID in the history and generates no new model event.
+
+Use the returned `models` mapping to identify the exact revisions. For example, in
+a fresh workspace call `mesh.split` on `fixture:cube` with `save_as=sections`.
+
+| Plane in successive calls | Above and below versions | Volumes in mm³ |
+| --- | --- | --- |
+| `plane:z=4` | `sections-above@v1`, `sections-below@v1` | 600 and 400 |
+| `plane:z=7` | `sections-above@v2`, `sections-below@v2` | 300 and 700 |
+| `plane:z=4` again, with a cache hit | `sections-above@v3`, `sections-below@v3` | 600 and 400 |
+
+New cache entries record which geometry belongs to each saved output version.
+If you restore a different history or remove old geometry, the next request can
+recompute the outputs even when some of the original files remain. If the project
+changes during publication, inspect the latest versions and the error before
+retrying. A matching version number alone cannot verify a restored project.
+
+If publication fails, the writer leaves the previous saved names intact.
+Another process can still publish its own changes. Separate calls,
+nested generator steps, explicit plugin saves, files and the final result record
+have their own lifetimes. Wait for call completion or the job result before reading
+the report. Always recheck the selected version before an edit.
+
 ## In-memory inputs
 
 Passing a live Python model directly to an operation records its content identity as

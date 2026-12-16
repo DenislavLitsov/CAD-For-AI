@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Related output versions become visible together, including on cache hits and
+  for multipart scripts. An empty viewer now opens a newly generated sliding
+  enclosure with its motion controls even when the parts take time to save.
+  New cache entries check the geometry bound to each saved revision after a
+  project restore or cleanup.
+
 - Revision controls stay readable beside the inspector in narrow windows. Long
   dropdown menus on supported desktops keep the focused option in view. Keyboard
   navigation inside an open list leaves the current model and print bed unchanged

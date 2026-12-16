@@ -273,6 +273,36 @@ def test_local_history_and_thumbnail_contract(local, ws):
     assert ws.root.is_dir()
 
 
+@pytest.mark.brep
+def test_first_enclosure_notification_already_exposes_the_complete_assembly(local, ws, monkeypatch):
+    """Make the viewer read at the first event, before the writer can notify the other roles."""
+    from cad_for_ai.core.workspace import Workspace
+
+    local.login()
+    received = []
+    notify = Workspace._model_event
+
+    def observe(self, name, entries, **kwargs):
+        notify(self, name, entries, **kwargs)
+        if name.startswith("sliding") and not received:
+            received.append(local.request("state")["models"])
+
+    monkeypatch.setattr(Workspace, "_model_event", observe)
+    with in_process():
+        made = call("gen.enclosure", inner_mm=[50, 30, 20], lid="slide", save_as="sliding", workspace=ws.root)
+    assert made.ok, made.error
+    (snapshot,) = received
+    visible = {m["name"]: m["versions"][-1] for m in snapshot if not m["versions"][-1].get("intermediate")}
+    assert set(visible) == {"sliding", "sliding-lid", "sliding-base"}
+    assert {row["result"] for row in visible.values()} == {made.id}
+    assert visible["sliding"]["kind"] == "asm"
+    capture = local.request("view", {"model": "sliding", "v": visible["sliding"]["v"]})
+    assert capture["hash"] == visible["sliding"]["hash"]
+    table = local.request(capture["index"].removeprefix("/api/v1/"), action="blob/{name}")["joints"]
+    (joint,) = [dict(zip(table["cols"], row, strict=True)) for row in table["rows"]]
+    assert joint["name"] == "lid_slide" and joint["range"] == [0, 52]
+
+
 def test_display_selection_notes_and_pose_contract(local, ws):
     get = local.request
     local.login()

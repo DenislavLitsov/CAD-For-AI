@@ -203,6 +203,79 @@ def build(wall_mm, gap_mm):
     }
 
 
+_ASSEMBLY = """
+import manifold3d as m3d
+from cad_for_ai.script import intent
+
+def build():
+    intent("clearance", ["top", "bottom"], min_gap_mm=0.1)
+    return {
+        "bottom": m3d.Manifold.cube((10, 10, 2)),
+        "top": m3d.Manifold.cube((10, 10, 1)).translate((0, 0, 3)),
+    }
+"""
+
+
+@pytest.mark.parametrize("use_stem", [True, False])
+def test_assembled_script_publishes_all_three_names_at_once(ws, monkeypatch, use_stem):
+    from cad_for_ai.core.workspace import Workspace
+    from cad_for_ai.testing import envelope
+
+    (ws.root / "sample.py").write_text(_ASSEMBLY, encoding="utf-8")
+    base = "sample" if use_stem else "my-part"
+    args = {"script": "sample.py"} if use_stem else {"source": _ASSEMBLY, "save_as": base}
+    seen = []
+    notify = Workspace._model_event
+
+    def watch(self, name, entries, **kwargs):
+        seen.append(set(Workspace(self.root).names()))
+        notify(self, name, entries, **kwargs)
+
+    monkeypatch.setattr(Workspace, "_model_event", watch)
+    result = envelope("model.script", **args)
+    assert result["ok"], result
+    assert seen == [{base, base + "-top", base + "-bottom"}] * 3
+    assert result["models"]["out"] == base + "@v1"
+    assembled = Workspace(ws.root).load(base)
+    for role in ("top", "bottom"):
+        assert assembled.parts[role].source == result["models"][role] == f"{base}-{role}@v1"
+        assert assembled.parts[role].hash == ws.resolve(result["models"][role]).hash
+    cached = envelope("model.script", **args)
+    assert cached["ok"] and cached["meta"]["cached"]
+    assert cached["models"] == result["models"] and len(seen) == 3
+
+
+def test_script_rejects_bad_target_without_leaving_named_parts(ws):
+    bad = _ASSEMBLY.replace('["top", "bottom"]', '["missing/all", "bottom"]')
+    with pytest.raises(CadError) as error:
+        call("model.script", source=bad, save_as="reject")
+    assert error.value.code == "E_REF_NOT_FOUND"
+    assert ws.names() == {}
+
+
+def test_cached_script_cannot_return_a_collected_assembly(ws):
+    """Explicit saves return pinned strings. The cache must still track the underlying geometry."""
+    from cad_for_ai.testing import envelope, fixture_model
+
+    (ws.root / "sample.py").write_text(_ASSEMBLY, encoding="utf-8")
+    first = envelope("model.script", script="sample.py")
+    assert first["ok"]
+    original = ws.resolve("sample").hash
+    replacement = fixture_model("cube")[0]
+    for name in ("sample", "sample-top", "sample-bottom"):
+        ws.save(replacement, name, op="example", result=None)
+    ws.gc(keep_versions=1, grace_s=0)
+    assert not ws.has_object(original)
+    repeated = envelope("model.script", script="sample.py")
+    assert repeated["ok"] and not repeated["meta"].get("cached")
+    assert repeated["models"] == {
+        "out": "sample@v3",
+        "top": "sample-top@v3",
+        "bottom": "sample-bottom@v3",
+    }
+    assert set(ws.load("sample").parts) == {"top", "bottom"}
+
+
 def test_imported_workspace_module_is_a_cache_dependency(ws: Any) -> None:
     """The cache key covers the workspace modules a script imports (8.15, AST scan): a second identical call is a
     hit; editing dims.py (SIZE 10 -> 12) makes the next call a miss with V = 12^3 = 1728 mm3."""

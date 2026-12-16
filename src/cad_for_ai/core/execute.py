@@ -822,7 +822,7 @@ def _cache_lookup(spec: OpSpec, key: str, opts: CallOptions, ws: Workspace) -> t
     return full, hit
 
 
-def _renew_names(full: dict[str, Any], ws: Workspace, rid: str) -> dict[str, Any]:
+def _renew_names(full: dict[str, Any], ws: Workspace, hit: Hit) -> dict[str, Any]:
     """A cache hit names its produced models as a fresh run would (save_as, default names; core issue PIPE-2): each
     "name@vN" whose name has moved to another object since gets a new version holding vN's object
     (Workspace.renew_name), and the served envelope names that version. The stored result is left as it is."""
@@ -834,10 +834,17 @@ def _renew_names(full: dict[str, Any], ws: Workspace, rid: str) -> dict[str, Any
     with ws.saving_names(targets):
         for role, ref in models.items():
             try:
-                renewed[role] = ws.renew_name(ref, result=rid) if isinstance(ref, str) else ref
-            except (CadError, OSError) as exc:  # a locked or unreadable names.json leaves the stored ref
-                if isinstance(exc, CadError) and exc.code == "E_PARAM_CONFLICT":
-                    # A cached write cannot reuse a reserved name that a fresh save would reject.
+                renewed[role] = (
+                    ws.renew_name(ref, result=hit.rid, expected_hash=hit.outputs.get(f"version:{ref}"))
+                    if isinstance(ref, str)
+                    else ref
+                )
+            except (CadError, OSError) as exc:
+                # Abort a group before its history can commit with missing roles.
+                # Never report a reserved name or a conflicting version as valid.
+                if len(targets) > 1 or (
+                    isinstance(exc, CadError) and exc.code in {"E_PARAM_CONFLICT", "E_MODEL_LOAD", "E_WS_GONE"}
+                ):
                     raise
                 renewed[role] = ref
     if renewed == dict(models):
@@ -1449,7 +1456,7 @@ def _run_resolved(
     found = _cache_lookup(spec, key, opts, ws) if cache_ok else None
     if found is not None:
         full, hit = found
-        full = _renew_names(full, ws, hit.rid)
+        full = _renew_names(full, ws, hit)
         load = parent is not None  # nested callers get Model objects; top-level results load them on access
         result = _result_from_full(full, ws, load_models=load)
         _bind_models(result, ws)
@@ -1876,6 +1883,10 @@ def _full(run: _Run, opts: CallOptions) -> dict[str, Any]:
         for role, model in result.models.items():
             if isinstance(model, str):
                 models[role] = model
+                # ctx.save returns a pinned string. Its object still belongs to
+                # this call, so a collected part must invalidate the cache too.
+                if role in ctx.saved and str(ctx.saved[role]) == model:
+                    run.handles[role] = ctx.saved[role]
             elif role in ctx.saved:
                 run.handles[role] = ctx.saved[role]
                 models[role] = str(ctx.saved[role])
@@ -1944,6 +1955,8 @@ def _store(run: _Run, full: Mapping[str, Any]) -> None:
         size += ws.result_path(run.rid).stat().st_size
     for handle in run.handles.values():
         outputs[f"model:{handle.hash}"] = handle.hash
+        if handle.name is not None and handle.version is not None:
+            outputs[f"version:{handle}"] = handle.hash
         stem = handle.path
         for f in stem.parent.glob(stem.name + ".*"):
             with contextlib.suppress(OSError):

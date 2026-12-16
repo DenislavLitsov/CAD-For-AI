@@ -267,6 +267,12 @@ choose the finished assembly to return to its motion controls. The grouping
 keeps every saved revision and does not rely on a filename alone. Models from
 older projects without this metadata remain visible as before.
 
+When a generator creates the first models in an empty project, the viewer can open
+the finished assembly directly. It receives the base, lid and assembly names together.
+If you are already reviewing a model, your current selection stays in place. Choose
+the new assembly under **Models** to inspect its joints. See
+[related output versions](domains/workspace-events.md#read-related-outputs-together).
+
 For a [sliding enclosure](domains/print-in-place-and-generators.md#replay-a-sliding-lid)
 select the assembly and use **Details → Motion**. Drag **lid slide** or press
 **Play** to withdraw the lid. **Reset pose** closes it. Use **Fit model** if

@@ -15,7 +15,8 @@ drops the entry. Dependency keys: "profile:<kind>:<id>", "table:<name>" and "<ar
 "op:<name>@<version>" (nested ops), "file:<path>" (input files; workspace-relative POSIX or absolute; the digest
 ABSENT records a file that did not exist, so creating it later invalidates the entry: file_dep) and
 "tool_data:<tool>" (a ToolAdapter's data file given by path, core.tools). Any other key cannot be re-validated, so
-an entry recording one is never served. Output keys: "model:<hash>" and "file:<workspace-relative path>".
+an entry recording one is never served. Output keys: "model:<hash>", "version:<name>@v<N>" and
+"file:<workspace-relative path>". The version binding catches a restored history even if the blobs survived.
 
 settings.cache_gb bounds the cache: `cadforai ws gc` evicts down to it, and the runtime checks it after storing a
 result (at most once a minute per workspace and process; `evict` first compares the recorded total with the limit).
@@ -27,6 +28,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -361,6 +363,14 @@ class Cache:
             if kind == "model":
                 if not ws.has_object(rest):
                     return f"model object {rest[:12]} is gone"
+            elif kind == "version":
+                if not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}@v[1-9][0-9]{0,18}", rest):
+                    return "invalid output version"
+                try:
+                    if ws.resolve(rest).hash != digest:
+                        return f"output version {rest} changed"
+                except (CadError, OSError):
+                    return f"output version {rest} is unavailable"
             elif kind == "file":
                 path = ws.root / rest if not os.path.isabs(rest) else Path(rest)
                 try:

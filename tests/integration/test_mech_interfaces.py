@@ -57,6 +57,21 @@ async def _exercise(call: Callable[..., Awaitable[dict]]) -> None:
     assert hole["data"]["tap_drill_mm"] == 5
 
 
+async def _check_multi_output_replay(call: Callable[..., Awaitable[dict]]) -> None:
+    """Restore both heads from cache and verify the old, intermediate and new pinned revisions."""
+    params = {"model": "fixture:cube", "plane": "plane:z=4", "save_as": "sections"}
+    first = await call("mesh.split", **params)
+    changed = await call("mesh.split", **{**params, "plane": "plane:z=7"})
+    replayed = await call("mesh.split", **params)
+    assert replayed["meta"]["cached"] and replayed["id"] == first["id"]
+    for role, original, edited in (("above", 600, 300), ("below", 400, 700)):
+        for version, reply, volume in [(1, first, original), (2, changed, edited), (3, replayed, original)]:
+            ref = reply["models"][role]
+            assert ref == f"sections-{role}@v{version}"
+            measured = await call("measure.mass", model=ref, material="material:pla")
+            assert measured["data"]["volume_mm3"] == pytest.approx(volume)
+
+
 def test_assembly_cli(ws: Any) -> None:
     """Each call starts a new process and reopens models saved by earlier calls."""
 
@@ -77,6 +92,7 @@ def test_assembly_cli(ws: Any) -> None:
         return env
 
     asyncio.run(_exercise(call))
+    asyncio.run(_check_multi_output_replay(call))
 
 
 @pytest.mark.mcp
@@ -100,6 +116,7 @@ def test_assembly_mcp_stdio(ws: Any) -> None:
                 return env
 
             await _exercise(call)
+            await _check_multi_output_replay(call)
 
     anyio.run(main)
 

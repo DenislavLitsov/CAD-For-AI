@@ -113,6 +113,12 @@ For an STL include `units=mm` only after confirming the scale. Use `model=part` 
 reports that name. A raw face index belongs to a single geometry version. A fixture is test input,
 never the user's file.
 
+Keep the complete `models` mapping when a tool returns multiple outputs. Use
+`gen.enclosure`'s `models.out` to check motion and `models.base` or `models.lid` to
+export a part. With a plane cut, `mesh.split` returns `models.above` and `models.below`.
+Use the references from the current reply even on a cache hit. See
+[how the workspace publishes related outputs](domains/workspace-events.md#read-related-outputs-together).
+
 ### Request one component or a table cell
 
 Use the same dotted path for `fields` in Python or MCP and `--fields` in the CLI.
@@ -1381,6 +1387,12 @@ The project panel groups new intermediate models saved by part generators under
 choose the finished assembly to return to its motion controls. The grouping
 keeps every saved revision and does not rely on a filename alone. Models from
 older projects without this metadata remain visible as before.
+
+When a generator creates the first models in an empty project, the viewer can open
+the finished assembly directly. It receives the base, lid and assembly names together.
+If you are already reviewing a model, your current selection stays in place. Choose
+the new assembly under **Models** to inspect its joints. See
+[related output versions](domains/workspace-events.md#read-related-outputs-together).
 
 For a [sliding enclosure](domains/print-in-place-and-generators.md#replay-a-sliding-lid)
 select the assembly and use **Details → Motion**. Drag **lid slide** or press
@@ -7059,6 +7071,38 @@ contains the job ID, operation, state, update time, optional progress fraction, 
 result ID, optional error code and a stale flag. The viewer reads status files only
 and keeps its most recent 16 job folders. This event is specific to the viewer.
 Use `cad_job` with `action="wait"` and the same job ID to retrieve the actual result.
+
+## Read related outputs together
+
+A single operation can return several saved models. For instance, `mesh.split` can
+return `models.above` and `models.below`. A sliding `gen.enclosure` returns the
+assembly in `models.out` as well as a base and lid. The runtime publishes the final
+output names together in one replacement of the local version list. A reader can
+refresh that list at the first output notification and see the completed group.
+This also applies to a multipart `model.script` result and to versions renewed on a
+cache hit. Each changed name still has its own event. Reusing an unchanged version
+can leave its previous result ID in the history and generates no new model event.
+
+Use the returned `models` mapping to identify the exact revisions. For example, in
+a fresh workspace call `mesh.split` on `fixture:cube` with `save_as=sections`.
+
+| Plane in successive calls | Above and below versions | Volumes in mm³ |
+| --- | --- | --- |
+| `plane:z=4` | `sections-above@v1`, `sections-below@v1` | 600 and 400 |
+| `plane:z=7` | `sections-above@v2`, `sections-below@v2` | 300 and 700 |
+| `plane:z=4` again, with a cache hit | `sections-above@v3`, `sections-below@v3` | 600 and 400 |
+
+New cache entries record which geometry belongs to each saved output version.
+If you restore a different history or remove old geometry, the next request can
+recompute the outputs even when some of the original files remain. If the project
+changes during publication, inspect the latest versions and the error before
+retrying. A matching version number alone cannot verify a restored project.
+
+If publication fails, the writer leaves the previous saved names intact.
+Another process can still publish its own changes. Separate calls,
+nested generator steps, explicit plugin saves, files and the final result record
+have their own lifetimes. Wait for call completion or the job result before reading
+the report. Always recheck the selected version before an edit.
 
 ## In-memory inputs
 

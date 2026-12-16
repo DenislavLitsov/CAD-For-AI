@@ -103,6 +103,12 @@ For an STL include `units=mm` only after confirming the scale. Use `model=part` 
 reports that name. A raw face index belongs to a single geometry version. A fixture is test input,
 never the user's file.
 
+Keep the complete `models` mapping when a tool returns multiple outputs. Use
+`gen.enclosure`'s `models.out` to check motion and `models.base` or `models.lid` to
+export a part. With a plane cut, `mesh.split` returns `models.above` and `models.below`.
+Use the references from the current reply even on a cache hit. See
+[how the workspace publishes related outputs](domains/workspace-events.md#read-related-outputs-together).
+
 ### Request one component or a table cell
 
 Use the same dotted path for `fields` in Python or MCP and `--fields` in the CLI.

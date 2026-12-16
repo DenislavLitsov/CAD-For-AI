@@ -163,24 +163,31 @@ def script(
         _check_targets(ctx, out, intents, names)
         produced_out: Any = ctx.save(out, "out", name=base) if named else out
         return Result(data=data, models={"out": produced_out}, method=method)
+    from cad_for_ai.core.workspace import sanitize_name
     from cad_for_ai.kernel.asm import AsmModel, PartRef
 
-    refs: dict[str, Any] = {}
     asm_tags: dict[str, str] = {}
     for name, model in models.items():
-        ref = ctx.save(model, role=name, name=f"{base}-{name}" if named else None)
-        refs[name] = PartRef(hash=model.version_hash(), source=ref)
         for tag, selector in model.tags.items():
             key = tag if tag not in asm_tags else f"{name}_{tag}"
             asm_tags[key] = f"{name}/{selector}"
     for tag, selector in (result.get("selector_tags") or {}).items():
         asm_tags.setdefault(tag, selector)
         tag_count += 1
-    asm = AsmModel(parts=refs, tags=asm_tags, intents=intents, provenance=provenance).with_parts(models)
-    _check_targets(ctx, asm, intents, names)
     data["tags"] = tag_count
+    # PartRef needs the actual pinned version, including any deduplication.
+    # Keep these names private until the assembly and all its targets are valid.
+    targets = {name: sanitize_name(f"{base}-{name}") for name in models}
+    with ws.saving_names([*targets.values(), base]):
+        refs = {}
+        for name, model in models.items():
+            ref = ctx.save(model, role=name, name=targets[name])
+            refs[name] = PartRef(hash=model.version_hash(), source=ref)
+        asm = AsmModel(parts=refs, tags=asm_tags, intents=intents, provenance=provenance).with_parts(models)
+        _check_targets(ctx, asm, intents, names)
+        out_ref = ctx.save(asm, "out", name=base)
     produced: dict[str, Any] = {name: str(part.source) for name, part in refs.items()}
-    produced["out"] = ctx.save(asm, "out", name=base) if named else asm
+    produced["out"] = out_ref if named else asm
     return Result(data=data, models=produced, method=method)
 
 
