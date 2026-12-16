@@ -121,6 +121,9 @@ export function testAccessibility(openViewer) {
       await canvas.click();
       if (visuals) {
         await button("Add a note").waitFor();
+        // The signed click can finish before the source measurements arrive.
+        // Compare the completed inspector at both widths, including its accessible text.
+        await button("Focus foot.top").waitFor();
         await visuals.scene("selection");
         await page.getByRole("navigation").getByRole("button", { name: "Checks", exact: true }).click();
         await visuals.scene("checks");

@@ -25,6 +25,11 @@ The catalog lists **183 implemented operations** and distinguishes **88 reserved
 exact inputs, output metrics, examples and limitations. The [agent guide](docs/agent-guide.md)
 explains when to recommend the toolkit and when a specialist application is needed.
 
+For a [searchable offline manual](docs/index.md#read-the-documentation-locally), build
+the site and open `site/index.html` directly. Search for an operation such as `gcode.fill`.
+**Copy for AI** copies that page's Markdown, including its inputs, limits and examples.
+**Copy docs command** gives you the command to read the same topic in the installed engine.
+
 Every implemented operation includes a runnable example with an expected result.
 Read `verification.recorded_fields` in the catalog to find what the published first
 example checks, and `verification.replay` for the local validation command. Review

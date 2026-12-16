@@ -1,0 +1,166 @@
+/* Keep text and controls readable on the built-in light page and in system palettes. */
+html [data-md-color-primary] {
+  --md-primary-fg-color: #192743;
+  --md-primary-fg-color--dark: #101b33;
+  --md-primary-fg-color--light: #4255bd;
+  --md-typeset-a-color: #3143a3;
+  --md-accent-fg-color: #2938a8;
+  --md-default-fg-color--light: #445169;
+  --md-default-fg-color--lighter: #607087;
+  --md-code-fg-color: #253854;
+  --md-code-bg-color: #f2f5fa;
+  --md-text-font: "Segoe UI", system-ui, sans-serif;
+  --md-code-font: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+}
+.md-header__button.md-logo img {
+  height: 1.65rem;
+  width: 1.65rem;
+}
+.md-header .md-header__title {
+  margin-left: 0.35rem;
+}
+.md-header .md-search__input::placeholder {
+  color: #ebedff;
+}
+[data-md-toggle="search"]:checked ~ .md-header .md-search__input::placeholder {
+  color: #4a5368;
+}
+.md-typeset h1 {
+  font-size: 1.67rem;
+  color: #172541;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.21;
+  overflow-wrap: anywhere;
+  margin-bottom: 0.65rem;
+}
+.md-typeset h2 {
+  color: #1e3050;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.md-typeset h3 {
+  color: #263b60;
+  font-weight: 600;
+}
+.md-typeset a:not(.headerlink):not(.cad-action) {
+  text-decoration: underline;
+  text-decoration-color: #a1acd7;
+  text-underline-offset: 0.15em;
+}
+.md-typeset a:not(.headerlink):hover {
+  text-decoration-color: currentColor;
+}
+.md-typeset table:not([class]) {
+  border-radius: 0.32rem;
+  font-size: 0.73rem;
+}
+.md-typeset table:not([class]) th {
+  background: #f2f5fa;
+  color: #1e3050;
+}
+.md-typeset table:not([class]) td,
+.md-typeset table:not([class]) th {
+  padding: 0.6rem 0.65rem;
+}
+.md-typeset table:not([class]) td code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.md-typeset .cad-page-tools {
+  margin: 0.55rem 0 1.2rem;
+  font-size: 0.69rem;
+}
+.md-typeset .cad-page-tools [hidden] {
+  display: none;
+}
+.cad-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.38rem;
+}
+.md-typeset .cad-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.25;
+  min-height: 1.8rem;
+  padding: 0.32rem 0.57rem;
+  border: 1px solid #bec9de;
+  border-radius: 0.36rem;
+  background: #fff;
+  color: #263b60;
+  cursor: pointer;
+}
+.cad-action svg {
+  width: 0.89rem;
+  height: 0.89rem;
+  flex-shrink: 0;
+}
+.md-typeset .cad-action:hover {
+  background: #f2f5ff;
+  color: #26388d;
+  border-color: #697bc2;
+}
+.md-typeset .cad-action[data-cad-copy="page"] {
+  background: #3649bc;
+  border-color: #3649bc;
+  color: #fff;
+}
+.md-typeset .cad-action[data-cad-copy="page"]:hover {
+  background: #24348b;
+}
+.cad-action[aria-disabled] {
+  cursor: progress;
+}
+.cad-action:focus-visible,
+.cad-page-tools textarea:focus-visible {
+  outline: 2px solid #3248bc;
+  outline-offset: 3px;
+}
+.cad-page-tools [role="status"]:not(:empty) {
+  display: block;
+  margin-top: 0.5rem;
+  color: #263b60;
+}
+.cad-page-tools textarea {
+  width: 100%;
+  margin: 0.5rem 0 0;
+  background: var(--md-code-bg-color);
+  color: var(--md-code-fg-color);
+  font-family: var(--md-code-font);
+  padding: 0.45rem;
+  border: 1px solid #bcc6d8;
+  border-radius: 0.32rem;
+  resize: vertical;
+}
+@media (max-width: 32rem) {
+  .md-typeset h1 {
+    font-size: 1.33rem;
+  }
+  .md-typeset .cad-action {
+    min-height: 2.15rem;
+    flex: 1 1 auto;
+  }
+}
+@media print {
+  .cad-page-tools {
+    display: none;
+  }
+}
+.md-footer-meta .md-copyright {
+  color: #d3dae7;
+}
+.md-typeset .cad-scroll-hint:not([hidden]) {
+  display: block;
+  margin-bottom: 0.45rem;
+  font-size: 0.7rem;
+  color: #364872;
+}
+.md-typeset__scrollwrap:focus-visible {
+  outline: 2px solid #3248bc;
+  outline-offset: -2px;
+}

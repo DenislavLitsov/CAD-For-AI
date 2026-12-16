@@ -142,6 +142,18 @@ Windows installer separately from its optional offline CAD and Python packages.
 
 ### Accessibility, cross-browser and visual checks
 
+The manual has a separate [browser exercise](web/tests/manual.site.mjs). Build a fresh
+manual from the repository root with `python tools/build_site.py --output site`, then
+run `npm --prefix viewer/web run test:manual`. For another output location, set
+`CADFORAI_DOCS_SITE` to its absolute path. Use only a trusted local build.
+
+The test opens the same site directly from disk with networking disabled and over a
+temporary loopback server. Set `CADFORAI_CROSS_BROWSER=1` to include Firefox and
+WebKit after installing them. It checks search and top matches, Markdown downloads,
+a denied clipboard, command lookup, horizontal table scrolling and phone layouts.
+The accessibility scan uses loopback because browser file origins restrict reading
+linked stylesheets. A successful clipboard is simulated, leaving the real one alone.
+
 The [surface tests](web/tests/appearance.mjs) rotate studio lights and count stripe
 transitions on real rendered pixels. They test section clipping, X-ray, restoring a
 signed view and preserving the user's preferred lighting during camera following.

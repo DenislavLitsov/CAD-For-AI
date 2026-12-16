@@ -9,7 +9,9 @@ the public page list for this build.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
+import io
 import json
 import logging
 import posixpath
@@ -17,6 +19,7 @@ import re
 import shutil
 import sys
 import tempfile
+import zipfile
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote
 
@@ -150,14 +153,121 @@ def stage(root: Path, source: Path, nav: list) -> list[str]:
     return names
 
 
+def page_tools(name: str, topic: str, text: str) -> str:
+    """Keep the original Markdown out of the DOM's visible text and the search index."""
+    data = html.escape(text, quote=False)
+    filename = html.escape(PurePosixPath(name).name, quote=True)
+    return f"""
+<div class="cad-page-tools" data-topic="{html.escape(topic, quote=True)}">
+  <div class="cad-actions" role="group" aria-label="Page actions">
+    <button class="cad-action" type="button" data-cad-copy="page" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <rect x="8" y="8" width="13" height="13" rx="2"/><path d="M5 16a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2"/>
+      </svg>Copy for AI
+    </button>
+    <a class="cad-action" href="{filename}" download>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
+      </svg>Download Markdown
+    </a>
+    <button class="cad-action" type="button" data-cad-copy="command" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <path d="m3 5 7 7-7 7m10 0h8"/>
+      </svg>Copy docs command
+    </button>
+  </div>
+  <span role="status" aria-live="polite"></span>
+  <textarea readonly rows="5" hidden></textarea>
+  <template data-cad-source>{data}</template>
+</div>"""
+
+
+# Short task phrases help people who have not yet learned the operation names.
+# Keep aliases out of the copyable page and retain the original search result titles.
+SEARCH_TERMS = {
+    "quickstart.html": [
+        "install",
+        "installation",
+        "setup",
+        "first steps",
+        "how to install",
+        "offline setup",
+        "first install",
+    ],
+    "connect.html": ["MCP setup", "connect AI", "client settings", "test MCP"],
+    "viewer.html": ["open model", "review part", "3D viewer", "rotate model"],
+    "agent-guide.html": ["agent", "workflow", "MCP tools", "tool discovery"],
+    "domains/assemblies-and-calculators.html": ["assemble", "parts", "make an assembly"],
+    "domains/gcode-twin.html": ["check G-code", "check gcode", "inspect gcode", "missing layers"],
+    "domains/slicing.html": ["slice", "PLA", "nozzle", "slicing", "OrcaSlicer", "PrusaSlicer"],
+    "domains/io.html": ["STL", "STEP", "3MF", "open file", "convert model"],
+    "ops/print.plate.html": ["print bed", "print a bed", "arrange parts", "print layout"],
+    "ops/measure.thickness.html": ["thin walls", "wall thickness"],
+    "ops/model.diff.html": ["compare revisions", "what changed"],
+    "ops/asm.sweep.html": ["collision", "moving joint"],
+    "ops/std.gear.html": ["spur gears", "printed gears"],
+    "ops/io.read.html": ["STL", "STEP", "3MF", "open file", "import file"],
+    "ops/gcode.fill.html": ["check gcode", "check G-code", "missing layers", "under extrusion", "check fill"],
+    "ops/io.write.html": ["export STL", "export STEP", "export 3MF"],
+}
+
+
+def rank_search(index: dict, catalog: dict) -> None:
+    """Prefer operation titles for exact lookups while keeping guides in the results."""
+    titles = {f"ops/{item['name']}.html": 3 for item in catalog["implemented"]}
+    titles.update({f"ops/{item['name']}.html": 2 for item in catalog["reserved"]})
+    titles.update({"quickstart.html": 3, "connect.html": 2})
+    # Material normally weights tags more than headings. Task synonyms are
+    # secondary here, so a literal operation title should still win.
+    fields = index["config"]["fields"]
+    fields["tags"]["boost"] = fields["title"]["boost"] * 0.4
+    for row in index["docs"]:
+        location = row["location"]
+        if location in titles:
+            row["boost"] = titles[location]
+        if location in SEARCH_TERMS:
+            row["tags"] = list(dict.fromkeys([*row.get("tags", []), *SEARCH_TERMS[location]]))
+
+
+def local_assets(site: Path) -> None:
+    """Prepare Material's search index and English worker for a browser without a web server."""
+    search = site / "search"
+    index_path = search / "search_index.json"
+    index = json.loads(index_path.read_text(encoding="utf-8"))
+    workers = list((site / "assets/javascripts/workers").glob("search*.js"))
+    if len(workers) != 1 or index.get("config", {}).get("lang") != ["en"]:
+        raise ValueError("Check the offline worker and language assets for this theme")
+    rank_search(index, json.loads((site / CATALOG).read_text(encoding="utf-8")))
+    serialized = json.dumps(index, ensure_ascii=False, separators=(",", ":"))
+    check_text("search/search_index.json", serialized)
+    index_path.write_text(serialized, encoding="utf-8", newline="\n")
+    worker = workers[0].read_text(encoding="utf-8")
+    script = read_public(ROOT, "tools/manual/search.js")
+    if script.count("__BUNDLED_WORKER__") != 1:
+        raise ValueError("Missing or repeated offline worker placeholder")
+    assets = {
+        "search/offline.js": script.replace("__BUNDLED_WORKER__", json.dumps(worker)),
+        "search/search_index.js": "var __index=" + json.dumps(index, separators=(",", ":")) + ";\n",
+        "assets/cad-manual.css": read_public(ROOT, "tools/manual/manual.css"),
+        "assets/cad-page.js": read_public(ROOT, "tools/manual/page.js"),
+    }
+    for path, content in assets.items():
+        check_text(path, content)
+        (site / path).write_text(content, encoding="utf-8", newline="\n")
+
+
 def add_alternates(source: Path, site: Path, names: list[str]) -> None:
+    topics = {path: topic for topic, path in topic_map(names).items()}
     for name in names:
         page = (site / name).with_suffix(".html")
         content = page.read_text(encoding="utf-8")
-        if "</head>" not in content:
-            raise ValueError(f"Missing page head for {name}")
+        if "</head>" not in content or "</h1>" not in content or '<script id="__config"' not in content:
+            raise ValueError(f"Unexpected manual template for {name}")
+        root = "../" * (len(PurePosixPath(name).parts) - 1)
         twin = PurePosixPath(name).name
         link = f'<link rel="alternate" type="text/markdown" href="{twin}">'
+        link += f'\n<link rel="stylesheet" href="{root}assets/cad-manual.css">'
+        link += f'\n<script src="{root}assets/cad-page.js" defer></script>'
         if name == "index.md":
             link += f'\n<script type="application/ld+json">{json.dumps(SOFTWARE)}</script>'
         content = content.replace("</head>", link + "\n</head>", 1)
@@ -165,8 +275,12 @@ def add_alternates(source: Path, site: Path, names: list[str]) -> None:
             # GitHub requires escaped pipes even in code spans in tables. Python-Markdown
             # instead keeps that escape visible. Only normalize rendered operation cells.
             content = re.sub(r"<td><code>[^<]+</code></td>", lambda cell: cell[0].replace(r"\|", "|"), content)
-        download = f'<p><a href="{twin}" download>Download this page as Markdown</a></p>'
-        page.write_text(content.replace("</article>", download + "\n</article>", 1), encoding="utf-8", newline="\n")
+        # Material reads __config when its main script runs, so load the local
+        # worker URL after that JSON and before the theme's JavaScript.
+        end = content.index("</script>", content.index('<script id="__config"')) + len("</script>")
+        content = content[:end] + f'\n<script src="{root}search/offline.js"></script>' + content[end:]
+        actions = page_tools(name, topics[name], (source / name).read_text(encoding="utf-8"))
+        page.write_text(content.replace("</h1>", "</h1>" + actions, 1), encoding="utf-8", newline="\n")
         shutil.copyfile(source / name, site / name)
         # Material checks for a sitemap beside every alternate, including Markdown copies.
         sitemap = page.parent / "sitemap.xml"
@@ -186,24 +300,89 @@ def verify(site: Path, names: list[str]) -> None:
             f"Search index differs from public pages ({len(expected - indexed)} missing, "
             f"{len(indexed - expected)} unexpected)"
         )
+    offline_index = (site / "search/search_index.js").read_text(encoding="utf-8")
+    if offline_index != "var __index=" + json.dumps(index, separators=(",", ":")) + ";\n":
+        raise ValueError("Offline search does not match the public search index")
 
 
-def build(output: Path | None) -> int:
+def archive_files(site: Path, names: list[str]) -> list[str]:
+    """Include the English manual, its machine-readable sources and only the runtime assets it uses."""
+    public = {*names, *AGENT_FILES, CATALOG, "reference/topics.json", "404.html"}
+    public.update(PurePosixPath(name).with_suffix(".html").as_posix() for name in names)
+    public.update({"search/search_index.json", "search/search_index.js", "search/offline.js"})
+    public.update({"assets/cad.svg", "assets/cad-page.js", "assets/cad-manual.css", "sitemap.xml"})
+    public.update(str(PurePosixPath(name).with_name("sitemap.xml")) for name in names)
+    for pattern in (
+        "assets/stylesheets/*.css",
+        "assets/javascripts/bundle*.js",
+        "assets/javascripts/workers/search*.js",
+    ):
+        files = list(site.glob(pattern))
+        if not files:
+            raise ValueError(f"Missing theme assets matching {pattern}")
+        public.update(path.relative_to(site).as_posix() for path in files)
+    return sorted(public)
+
+
+def new_archive(target: Path) -> None:
+    if target.suffix.lower() != ".zip" or target.exists() or target.is_symlink():
+        raise ValueError("Choose a new .zip file for the manual")
+
+
+def archive_manual(site: Path, names: list[str], target: Path) -> str:
+    """Write a new ZIP only after checking every input and testing the compressed contents."""
+    from importlib.metadata import distribution
+
+    new_archive(target)
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+        for path in archive_files(site, names):
+            bundle.writestr(path, read_public(site, path))
+        for path in ("LICENSE", "NOTICE"):
+            bundle.writestr(path, read_public(ROOT, path))
+        for name in ("mkdocs", "mkdocs-material"):
+            package = distribution(name)
+            license_text = package.read_text("licenses/LICENSE") or package.read_text("LICENSE")
+            if not license_text:
+                raise ValueError(f"Missing license for {name}")
+            bundle.writestr(f"licenses/{name}.txt", license_text)
+    with zipfile.ZipFile(data) as check:
+        if check.testzip() is not None:
+            raise ValueError("Offline manual ZIP failed verification")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with target.open("xb") as output:
+            output.write(data.getbuffer())
+    except FileExistsError:
+        raise ValueError("Choose a new .zip file for the manual") from None
+    return hashlib.sha256(data.getbuffer()).hexdigest()
+
+
+def build(output: Path | None, archive: Path | None = None) -> int:
     from mkdocs.commands.build import build as render
     from mkdocs.config import load_config
 
     if output is not None and output.exists() and (not output.is_dir() or any(output.iterdir())):
         raise ValueError("Choose an empty output directory to avoid overwriting or mixing files")
+    if archive is not None:
+        new_archive(archive)
     with tempfile.TemporaryDirectory(prefix="cadforai-docs-") as work:
         source, site = Path(work) / "public", Path(work) / "site"
         nav = navigation()
         names = stage(ROOT, source, nav)
+        (source / "assets").mkdir()
+        logo = read_public(ROOT, "viewer/desktop/build/icon.svg")
+        (source / "assets/cad.svg").write_text(logo, encoding="utf-8", newline="\n")
         config = load_config(config_file=str(ROOT / "mkdocs.yml"), docs_dir=str(source), site_dir=str(site), nav=nav)
         render(config)
+        local_assets(site)
         add_alternates(source, site, names)
         for name in AGENT_FILES:
             (site / name).write_text(read_public(ROOT, name), encoding="utf-8", newline="\n")
         verify(site, names)
+        if archive is not None:
+            digest = archive_manual(site.resolve(), names, archive)
+            print(f"Manual ZIP SHA-256 {digest}")
         if output is not None:
             shutil.copytree(site, output, dirs_exist_ok=True)
         return len(names)
@@ -213,16 +392,20 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="Validate a temporary build only")
+    mode.add_argument("--archive", type=Path, help="Build and verify a new standalone .zip file")
     mode.add_argument("--output", type=Path, default=ROOT / "site", help="Empty destination directory")
     args = parser.parse_args()
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
     try:
-        count = build(None if args.check else args.output)
+        count = build(None if args.check or args.archive else args.output, args.archive)
     except ImportError as exc:
         print(f'Install the docs dependencies with uv pip install -e ".[docs]" ({exc.name})', file=sys.stderr)
         return 2
     except ValueError as exc:
         print(exc, file=sys.stderr)
+        return 1
+    except OSError as exc:
+        print(f"Cannot build the manual ({type(exc).__name__}). Check permissions and free space.", file=sys.stderr)
         return 1
     print(f"Verified {count} HTML pages, Markdown copies, operation catalog and local search.")
     return 0

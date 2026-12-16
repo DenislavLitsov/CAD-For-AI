@@ -7,7 +7,8 @@
     "build": "tsc --noEmit && vite build",
     "dev": "vite build --watch --outDir dist",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
-    "test:e2e": "node --test tests/*.e2e.mjs"
+    "test:e2e": "node --test tests/*.e2e.mjs",
+    "test:manual": "node --test tests/manual.site.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist-mono": "5.3.1",

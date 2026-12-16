@@ -546,6 +546,35 @@ development environment active. Use an empty destination directory.
 ```sh
 uv pip install -e ".[docs]"
 python tools/build_site.py --output site
+```
+
+Open `site/index.html` directly in a browser. Keep the whole directory together when
+moving it. Search, page navigation and downloads work without an internet connection.
+Links to the repository and third-party references still require access to those sites.
+
+To make a portable ZIP instead, choose a new file and run
+`python tools/build_site.py --archive dist/cad-manual.zip`. Extract the ZIP into
+its own folder and open `index.html`. The builder verifies the archive and prints
+its SHA-256 digest. The ZIP includes the public Markdown, catalog, search assets,
+license notices and agent guides. It does not collect workspaces or client settings.
+
+Try searching for `gcode.fill`. On the operation page, read the required model and
+toolpath inputs and check which layers contribute to the minimum. The controls below
+the page title let you share that exact topic with another person or an AI.
+
+| Action | What you get |
+| --- | --- |
+| **Copy for AI** | The full public page as Markdown, including examples, units and limitations. Paste it into the client you choose. |
+| **Download Markdown** | A local copy of the same text. Use this to attach one topic to a conversation. |
+| **Copy docs command** | The installed CLI lookup, for example `cadforai docs gcode.fill`. You can give that command to an agent with local access. |
+
+If clipboard access is unavailable, the page selects the text for manual copying.
+These controls do not contact an AI service or execute a command. Review the copied
+text and any project details you intend to add before sending it.
+
+To serve the same folder over local HTTP, use the following command.
+
+```sh
 python -m http.server 8000 --bind 127.0.0.1 --directory site
 ```
 

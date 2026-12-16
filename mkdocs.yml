@@ -16,6 +16,8 @@ validation:
 theme:
   name: material
   font: false
+  logo: assets/cad.svg
+  favicon: assets/cad.svg
   palette:
     primary: teal
     accent: indigo
