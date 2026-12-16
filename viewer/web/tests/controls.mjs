@@ -11,8 +11,28 @@ const compactToWide = [
   [1920, 1080],
   [2055, 1402],
 ];
+const shortLayouts = [
+  [320, 360],
+  [320, 420],
+  [360, 420],
+  [390, 400],
+  [440, 400],
+  [464, 398],
+  [466, 398],
+  [470, 398],
+  [471, 398],
+  [480, 398],
+  [512, 414],
+  [524, 416],
+  [524, 476],
+  [578, 400],
+  [599, 390],
+  [640, 452],
+  [744, 532],
+];
 const revisionLayouts = [
   ...compactToWide,
+  ...shortLayouts,
   [320, 480],
   [470, 660],
   [480, 640],
@@ -91,6 +111,36 @@ function checkControl(state, description) {
   if (state.options !== undefined) assert.ok(state.options > 0 && state.longest <= state.screen, summary);
 }
 
+async function checkStage(page, tag) {
+  const issues = await page.locator(".stage").evaluate((stage) => {
+    const box = stage.getBoundingClientRect();
+    const issues = [];
+    for (const control of stage.querySelectorAll(
+      ".toolbar button:enabled, .orientation .float button:enabled, .cut :is(button,input,select):enabled",
+    )) {
+      const b = control.getBoundingClientRect();
+      const shown =
+        b.left >= box.left - 1 &&
+        b.right <= box.right + 1 &&
+        b.top >= box.top - 1 &&
+        b.bottom <= box.bottom + 1;
+      if (
+        !shown ||
+        ![0.1, 0.5, 0.9].every((f) =>
+          control.contains(document.elementFromPoint(b.x + b.width * f, b.y + b.height / 2)),
+        )
+      )
+        issues.push(control.getAttribute("aria-label") || control.textContent);
+    }
+    const view = stage.querySelector('canvas[aria-label="3D model"]');
+    const b = view.getBoundingClientRect();
+    if (document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) !== view)
+      issues.push("centre of model");
+    return issues;
+  });
+  assert.deepEqual(issues, [], tag + " " + JSON.stringify(issues));
+}
+
 // Platform popups live outside the document. For a browser-drawn list we can
 // also check the actual option at the pointer, without scrolling it ourselves.
 async function checkMenu(field, end = false) {
@@ -100,7 +150,8 @@ async function checkMenu(field, end = false) {
       open: el.matches(":open"),
       anchored: getComputedStyle(el).appearance === "base-select",
       supported:
-        matchMedia("(pointer: fine) and (forced-colors: none)").matches &&
+        !matchMedia("(pointer: coarse)").matches &&
+        !matchMedia("(forced-colors: active)").matches &&
         CSS.supports(
           "(appearance: base-select) and selector(select::picker(select)) and (width: anchor-size(width))",
         ),
@@ -166,6 +217,7 @@ export function testControls(openViewer, browsers) {
             await ready(page);
             const tag = [type.name(), pin ? "pinned" : "latest", width, height].join("-");
             if (width === 320 || width === 600 || width === 1100) await shot(page, tag);
+            await checkStage(page, tag);
             const state = await inspect(revision);
             checkControl(state, tag);
             assert.ok(state.indicatorClear, tag + " " + JSON.stringify(state));
@@ -234,6 +286,60 @@ export function testControls(openViewer, browsers) {
       },
     );
   }
+
+  test(
+    "short windows keep cube, section controls and the middle of the model reachable",
+    { timeout: 125000 },
+    async (t) => {
+      const { page, button, save, text, errors, external } = await openViewer(t);
+      await text("Watching");
+      save(8);
+      await text("8 mm");
+      save(11);
+      await text("11 mm");
+      await button("Previous revision").click();
+      await text("8 mm");
+      await button("Section (S)").click();
+      const axis = page.getByLabel("Section axis", { exact: true });
+      for (const choice of ["z", "box"]) {
+        await axis.selectOption(choice);
+        if (choice === "box") await text("Section box");
+        for (const [width, height] of shortLayouts) {
+          await page.setViewportSize({ width, height });
+          await ready(page);
+          const tag = [choice, width, height].join("-");
+          if (width === 320 || width === 480) await shot(page, "section-" + tag);
+          await checkStage(page, tag);
+          checkControl(await inspect(axis), tag);
+          checkControl(await inspect(button("Follow latest")), tag);
+        }
+      }
+      await page.setViewportSize({ width: 320, height: 360 });
+      await button("Adjust limits").click();
+      const min = page.getByLabel("X minimum in mm", { exact: true });
+      await min.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await ready(page);
+      checkControl(await inspect(min), "inspector under a short section");
+      await button("Reset box").click();
+      await button("Close section").click();
+      for (const name of ["Edges (E)", "Grid (G)"]) {
+        const toggle = button(name);
+        const before = await toggle.getAttribute("aria-pressed");
+        await toggle.click();
+        assert.notEqual(await toggle.getAttribute("aria-pressed"), before);
+      }
+      await page.getByRole("toolbar").getByRole("button", { name: "Checks", exact: true }).click();
+      assert.equal(
+        await page
+          .getByRole("navigation")
+          .getByRole("button", { name: "Checks", exact: true })
+          .getAttribute("aria-pressed"),
+        "true",
+      );
+      assert.deepEqual(errors, []);
+      assert.deepEqual(external, []);
+    },
+  );
 
   test(
     "dialog and inspector dropdowns stay reachable in narrow and wide layouts",

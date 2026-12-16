@@ -1,0 +1,18 @@
+[
+  "out/main/connections.js",
+  "out/main/diagnostics.js",
+  "out/main/engine.js",
+  "out/main/home.js",
+  "out/main/main.js",
+  "out/main/offline.js",
+  "out/main/runtime.js",
+  "out/main/security.js",
+  "out/main/setup.js",
+  "out/main/slicers.js",
+  "out/main/windowSize.js",
+  "out/preload/home.js",
+  "pages/home.js",
+  "pages/index.html",
+  "pages/home.css",
+  "package.json"
+]

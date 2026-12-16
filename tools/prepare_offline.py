@@ -239,6 +239,24 @@ def host_arch() -> str:
     return {"amd64": "x64", "x86_64": "x64", "aarch64": "arm64"}.get(cpu, cpu)
 
 
+def _app_file(data: bytes, start: int, files: dict, name: str) -> bytes:
+    """Verify one reviewed in-archive file without extracting or executing application code."""
+    problem = f"Missing or invalid desktop file {name}"
+    item = {"files": files}
+    for part in name.split("/"):
+        entries = item.get("files")
+        require(isinstance(entries, dict) and isinstance(entries.get(part), dict), problem)
+        item = entries[part]
+        require("link" not in item and not item.get("unpacked"), problem)
+    position, size, integrity = item.get("offset"), item.get("size"), item.get("integrity")
+    require(isinstance(position, str) and position.isascii() and position.isdecimal() and len(position) <= 8, problem)
+    offset = start + int(position)
+    require(type(size) is int and size > 0 and offset + size <= len(data), problem)
+    body = data[offset : offset + size]
+    require(isinstance(integrity, dict) and integrity.get("hash") == hashlib.sha256(body).hexdigest(), problem)
+    return body
+
+
 def desktop_info(desktop: Path, installer: Path) -> str:
     match = DESKTOP.fullmatch(desktop.name)
     if not match or installer.name != desktop.with_suffix(".exe").name or match[2] != host_arch():
@@ -273,19 +291,26 @@ def desktop_info(desktop: Path, installer: Path) -> str:
         # Inspect the packaged app metadata in place. No renderer or installation executable runs.
         require(archive.getinfo("resources/app.asar").file_size < 8 * 1024**2, "Oversized application archive")
         data = archive.read("resources/app.asar")
+        require(len(data) >= 16, "Incomplete desktop header")
         _, block, _, length = struct.unpack_from("<IIII", data)
-        files = json.loads(data[16 : 16 + length])["files"]
-        item = files["package.json"]
-        offset = 8 + block + int(item["offset"])
-        body = data[offset : offset + item["size"]]
-        require(hashlib.sha256(body).hexdigest() == item["integrity"]["hash"], "Application metadata checksum mismatch")
-        app = json.loads(body)
+        start = 8 + block
+        require(16 + length <= start < len(data), "Invalid desktop header")
+        index = json.loads(data[16 : 16 + length])
+        require(isinstance(index, dict) and isinstance(index.get("files"), dict), "Invalid desktop file index")
+        files = index["files"]
+        app = json.loads(_app_file(data, start, files, "package.json"))
         require(
-            app["name"] == "cad-for-ai-desktop"
-            and app["version"] == match[1]
-            and "offline.js" in files["out"]["files"]["main"]["files"],
-            "Unexpected desktop version or missing offline setup",
+            isinstance(app, dict) and app.get("name") == "cad-for-ai-desktop" and app.get("version") == match[1],
+            "Unexpected desktop version",
         )
+        if Version(match[1]) >= Version("0.1.3"):
+            require(app.get("main") == "out/main/main.js", "Unexpected desktop entry point")
+            allowlist = _TOOLS.parent / "viewer/desktop/scripts/package-files.json"
+            for name in json.loads(allowlist.read_bytes()):
+                _app_file(data, start, files, name)
+        else:
+            # Earlier kits only committed to the offline setup entry point.
+            require("offline.js" in files["out"]["files"]["main"]["files"], "Missing offline setup")
     return match[1]
 
 

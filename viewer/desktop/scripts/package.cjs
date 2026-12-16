@@ -9,15 +9,17 @@ const linux = require("./linux.cjs");
 
 const root = resolve(__dirname, "..");
 const output = (installer) => join(root, "out", installer ? "installer" : "package");
-const main = ["connections", "diagnostics", "engine", "home", "main", "offline", "runtime", "security", "setup", "slicers"];
-const allowed = [
-  ...main.map((name) => "out/main/" + name + ".js"),
-  "out/preload/home.js",
-  "pages/home.js",
-  "pages/index.html",
-  "pages/home.css",
-  "package.json",
-];
+const allowed = require("./package-files.json");
+
+// The build and the archive check use the same explicit list. Check it
+// independently against the source tree before accepting an incomplete app.
+function checkModules(sources = readdirSync(join(root, "src"), { recursive: true })) {
+  const compiled = sources
+    .filter((name) => name.endsWith(".ts") && !name.endsWith(".d.ts"))
+    .map((name) => "out/" + name.replaceAll("\\", "/").replace(/\.ts$/, ".js"));
+  const included = allowed.filter((name) => name.startsWith("out/"));
+  assert.deepEqual(compiled.sort(), included.sort(), "Review the desktop package module list");
+}
 const targets = {
   win32: { name: "win", folder: "win", binary: "CAD for AI.exe" },
   linux: { name: "linux", folder: "linux", binary: "cad-for-ai" },
@@ -128,6 +130,7 @@ function options(installer = false) {
 }
 
 async function verify({ binary, resources, archive } = layout()) {
+  checkModules();
   const { getCurrentFuseWire, FuseV1Options: key, FuseState } = await import("@electron/fuses");
   const { listPackage, extractFile } = await import("@electron/asar");
   for (const file of [
@@ -155,6 +158,11 @@ async function verify({ binary, resources, archive } = layout()) {
   assert.ok(!existsSync(join(resources, "default_app.asar")));
   const entries = listPackage(asar).map((p) => p.replaceAll("\\", "/").replace(/^\//, ""));
   assert.deepEqual(entries.sort(), ["out", "out/main", "out/preload", "pages", ...allowed].sort());
+  for (const file of allowed) {
+    if (file === "package.json") continue; // electron-builder rewrites package metadata.
+    const bytes = extractFile(asar, join(...file.split("/")));
+    assert.ok(bytes.equals(readFileSync(join(root, file))), "Stale application file " + file);
+  }
   const metadata = JSON.parse(extractFile(asar, "package.json").toString());
   assert.equal(metadata.version, pkg.version);
   if (process.platform === "linux") assert.equal(metadata.desktopName, pkg.desktopName);
@@ -204,6 +212,7 @@ async function checkArtifacts(installer, write = false) {
 }
 
 async function build(installer) {
+  checkModules();
   process.env.USE_HARD_LINKS = "false";
   for (const name of Object.keys(process.env)) {
     if (/^(?:CSC_|WIN_CSC_|APPLE_|GH_TOKEN$|GITHUB_TOKEN$)/i.test(name)) delete process.env[name];
@@ -214,7 +223,7 @@ async function build(installer) {
   await checkArtifacts(installer, true);
 }
 
-module.exports = { layout, options, verify, checkSize, checkArtifacts };
+module.exports = { layout, options, verify, checkSize, checkModules, checkArtifacts };
 const installer = process.argv.includes("--installer");
 if (require.main === module)
   (process.argv.includes("--verify") ? checkArtifacts(installer) : build(installer)).catch((error) => {

@@ -17,6 +17,7 @@ const { AxeBuilder } = require("@axe-core/playwright");
 const { command, environment } = require("../out/main/engine");
 const { fixture, fakeRuntime } = require("./kit.cjs");
 const { graphicsArgs } = require("./graphics.cjs");
+const { checkCompact } = require("./compact.cjs");
 
 async function launch(t, broken = false, testEngine) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "cad-projects-")));
@@ -419,9 +420,16 @@ async function open(app, button) {
   await project.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\/$/, { timeout: 120000 });
   assert.equal(await project.evaluate(() => typeof window.cadforaiDesktop), "undefined");
   assert.equal(await project.evaluate(() => typeof window.require), "undefined");
-  await project.getByText("Watching", { exact: true }).waitFor();
+  // The compact header hides connection text, while the actual status still changes.
+  await project.getByText("Watching", { exact: true }).waitFor({
+    state: await project.evaluate(() => innerWidth <= 830) ? "attached" : "visible",
+  });
   return project;
 }
+
+test("compact desktop keeps setup, project actions and last options reachable", { timeout: 155000 }, async (t) => {
+  await checkCompact(t, await launch(t), open);
+});
 
 test(
   "desktop creates, recovers, reopens and samples projects in an isolated profile",

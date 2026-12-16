@@ -58,22 +58,48 @@ def wheel(
     return path
 
 
-def native(folder: Path):
-    desktop = folder / "CAD_For_AI-0.1.0-win-x64.zip"
+def _app_archive(version: str, fault: str = "") -> bytes:
+    app = {"version": version, "name": "cad-for-ai-desktop", "main": "out/main/main.js"}
+    files = {}
+    data = bytearray()
+    if version == "0.1.0":
+        paths = ["package.json", "out/main/offline.js"]
+    else:
+        paths = json.loads(
+            (Path(__file__).resolve().parents[2] / "viewer/desktop/scripts/package-files.json").read_bytes()
+        )
+    for path in paths:
+        helper = path == "out/main/windowSize.js"
+        if helper and fault == "missing":
+            continue
+        parts = path.split("/")
+        tree = files
+        for folder in parts[:-1]:
+            tree = tree.setdefault(folder, {"files": {}})["files"]
+        body = json.dumps(app).encode() if path == "package.json" else path.encode()
+        item = {"size": len(body), "offset": str(len(data)), "integrity": {"hash": sha(body)}}
+        if helper and fault == "offset":
+            item["offset"] = "-4"
+        if helper and fault == "unpacked":
+            item["unpacked"] = True
+        if helper and fault == "link":
+            item["link"] = "out/main/main.js"
+        tree[parts[-1]] = item
+        data.extend(b"x" * len(body) if helper and fault == "bytes" else body)
+    index = json.dumps({"files": files}).encode()
+    block = len(index) + 8 + int(fault == "header") * len(data)
+    return struct.pack("<IIII", 4, block, len(index) + 4, len(index)) + index + data
+
+
+def native(folder: Path, version: str = "0.1.0", fault: str = ""):
+    desktop = folder / f"CAD_For_AI-{version}-win-x64.zip"
     installer = desktop.with_suffix(".exe")
     installer.write_bytes(b"MZ...NullsoftInst")
     # Minimal headers identify the expected CPU and packaged app. These bytes cannot execute.
     header = b"MZ".ljust(60, b"\0") + struct.pack("<I", 64) + b"PE\0\0" + struct.pack("<H", 0x8664)
-    app = b'{"version":"0.1.0","name":"cad-for-ai-desktop"}'
-    files = {
-        "package.json": {"size": len(app), "offset": "0", "integrity": {"hash": sha(app)}},
-        "out": {"files": {"main": {"files": {"offline.js": {}}}}},
-    }
-    index = json.dumps({"files": files}).encode()
-    archive = struct.pack("<IIII", 4, len(index) + 8, len(index) + 4, len(index)) + index + app
     with zipfile.ZipFile(desktop, "w") as package:
         package.writestr("CAD for AI.exe", header)
-        package.writestr("resources/app.asar", archive)
+        package.writestr("resources/app.asar", _app_archive(version, fault))
         for key in ["legal/LICENSE", "legal/NOTICE", "SETUP.md"]:
             package.writestr("resources/" + key, b"fixture")
     for path in [desktop, installer]:
@@ -112,6 +138,20 @@ def bundle(monkeypatch, tmp_path):
         "dest": tmp_path / "private build",
         "wheelhouse_sha256": digest,
     }
+
+
+def test_current_desktop_verifies_all_modules_without_launching_an_installer(bundle, tmp_path):
+    tool, _ = bundle
+    files = native(tmp_path, "0.1.3")
+    assert tool.desktop_info(*files) == "0.1.3"
+
+
+@pytest.mark.parametrize("fault", ["missing", "bytes", "unpacked", "offset", "link", "header"])
+def test_incomplete_desktop_is_rejected_even_with_matching_archive_digests(bundle, tmp_path, fault):
+    tool, _ = bundle
+    files = native(tmp_path, "0.1.3", fault)
+    with pytest.raises(ValueError, match="header" if fault == "header" else "windowSize"):
+        tool.desktop_info(*files)
 
 
 def _python_tree(source: Path) -> Path:

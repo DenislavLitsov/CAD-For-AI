@@ -421,6 +421,14 @@ Use **Details → Save PNG** for a visual handoff when requested. For a numerica
 operation, inputs, reported units, method and model version. Keep private folders, recent project
 lists, thumbnails and access links out of prompts and public reports.
 
+For a compact visual check, call [`view.ascii`](ops/view.ascii.md) with the pinned
+model and pose. For generated PNGs, check `cad_describe(op="view.render", format="json")`
+on the connected engine. The standard desktop kit omits optional PyVista. If available,
+[`view.render`](ops/view.render.md) writes one image per requested direction.
+Use `inline=true` only when the MCP client needs image content. An assembly is rendered
+in its home pose. For the person's current camera and motion settings use the viewer's
+**Save PNG**. Keep the revision and the numeric measurement alongside the image.
+
 For a live session, distinguish three things before editing. The viewer can display a temporary file,
 a saved model following its latest revision, or a pinned older version. Only a saved model in the same
 workspace has a named revision that the viewer can follow. Read the selected version, make the

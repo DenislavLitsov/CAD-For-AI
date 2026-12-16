@@ -519,6 +519,11 @@ byId("clients").ontoggle = () => {
   else clearTimeout(waiting);
 };
 byId("client").onchange = clientChanged;
+byId("client").onkeydown = (event) => {
+  // Keep the browser from applying Undo in a previously focused project field.
+  if (event.target instanceof HTMLOptionElement && (event.ctrlKey || event.metaKey) && !event.altKey &&
+      /^[zy]$/i.test(event.key)) event.preventDefault();
+};
 for (const button of document.querySelectorAll("[data-client]")) {
   button.onclick = () => void clientAction(button.dataset.client);
 }

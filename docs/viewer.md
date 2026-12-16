@@ -137,9 +137,15 @@ six faces, twelve edges and eight corners. Select a direction and choose **Fit v
 the cube focused, use the arrow keys to reach an edge or corner and press Enter to fit the model.
 
 In a short window, open **Model orientation** and use **End** to reach the last corner.
-Press **Enter** to choose it, then **Fit view**. In the desktop app a long list scrolls
-inside the window. **Escape** closes the open list and returns focus to its control.
-Touch input, high-contrast settings or a different browser can use the system menu instead.
+Press **Enter** to choose it, then **Fit view**. On a desktop with a mouse or keyboard,
+long lists scroll inside the window. **Escape** closes the open list and returns focus to
+its control. Touch input, high-contrast settings or a different browser can use the system menu.
+
+The desktop app sizes **Projects** and model windows for the available screen before
+opening them. You can place the viewer beside an AI client. On a small display, scroll
+**Details** to see fields below the tabs. When the model area is short, the section
+controls move to the left and the view buttons stay beside the model tools. Use
+**Focus mode** to inspect geometry without the panels. Press **Escape** to return.
 
 ### What a switch means to an AI
 
@@ -651,6 +657,12 @@ folder paths, sidebars, notes and the orientation cube. If clipboard access is u
 use **Save PNG**. Review the image before sharing. A visible part can itself be confidential.
 For an AI that needs dimensions, provide the workspace, version, pose and a measurement from
 the original geometry. A screenshot alone cannot establish scale or tolerance.
+
+**Save PNG** uses the viewer. The optional [`view.render`](ops/view.render.md) operation
+uses PyVista to generate specified directions for an agent. The standard offline kit
+provides [`view.ascii`](ops/view.ascii.md) for text previews. For scripted PNGs in a
+separate development checkout, run `uv pip install -e ".[mcp,render]"` and check
+`cadforai describe view.render --format json` in that environment.
 
 ### Inspect surface reflections
 

@@ -2301,8 +2301,8 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
                   </select>
                   {flags.box ? (
                     <>
-                      <button onClick={editBox}>Adjust limits</button>
-                      <button onClick={() => setFlags({ ...flags, box: initialBox })}>Reset box</button>
+                      <button className="adjust-limits" onClick={editBox}>Adjust limits</button>
+                      <button className="reset-box" onClick={() => setFlags({ ...flags, box: initialBox })}>Reset box</button>
                     </>
                   ) : (
                     <>

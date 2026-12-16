@@ -136,6 +136,11 @@ The last command returns `data.mass_g` of **1.24** for a solid 10 mm cube. Use
 `cadforai init --agents` installs a short, updateable guide for agents. See the [quickstart](docs/quickstart.md)
 to build a model and verify its volume after exporting to STL.
 
+For a quick text preview try [`view.ascii`](docs/ops/view.ascii.md). The interactive
+viewer can **Save PNG** without a separate renderer. To generate PNGs directly from
+Python, the CLI or MCP, install `uv pip install -e ".[mcp,render]"` in your development
+environment and check [`view.render`](docs/ops/view.render.md) for availability.
+
 ## Bring your own AI
 
 Use any client that supports a local MCP stdio server, shell commands or Python. CAD_For_AI runs

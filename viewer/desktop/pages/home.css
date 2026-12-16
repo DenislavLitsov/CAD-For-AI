@@ -188,6 +188,7 @@ form {
 }
 #client {
   min-width: 0;
+  width: 15rem;
   max-width: 100%;
   padding: 9px;
   border: 1px solid var(--edge);
@@ -195,6 +196,38 @@ form {
   background: var(--card);
   color: var(--ink);
   font: inherit;
+}
+@media (pointer: fine) and (forced-colors: none), (pointer: none) and (forced-colors: none) {
+  @supports (appearance: base-select) and selector(select::picker(select)) {
+    #client,
+    #client::picker(select) {
+      appearance: base-select;
+    }
+    #client::picker(select) {
+      background: var(--card);
+      color: var(--ink);
+      border: 1px solid var(--control);
+      border-radius: 9px;
+      padding: 3px;
+      max-height: min(calc(50dvh - 26px), 344px);
+      overscroll-behavior: contain;
+      box-shadow: 0 5px 18px rgb(0 0 0 / 16%);
+    }
+    #client option {
+      border-radius: 5px;
+      padding: 6px 8px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    #client option:hover,
+    #client option:checked {
+      color: var(--brand);
+      background: var(--hover);
+    }
+    #client option:focus-visible {
+      outline-offset: -3px;
+    }
+  }
 }
 #client-status {
   margin: 12px 0 6px;
@@ -428,6 +461,52 @@ li bdi {
 li small {
   margin-left: auto;
   flex: none;
+}
+@media (max-width: 550px) {
+  header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding: 10px 14px;
+    gap: 1px 9px;
+  }
+  header svg {
+    grid-row: span 2;
+  }
+  header button {
+    grid-area: 1 / 3 / 3;
+  }
+  main {
+    margin: 18px auto 28px;
+  }
+  #engine,
+  #slicers,
+  #connections,
+  form {
+    padding: 14px;
+  }
+  button {
+    max-width: 100%;
+    padding-inline: 11px;
+    overflow-wrap: anywhere;
+  }
+  #new-project .file {
+    flex-wrap: wrap;
+  }
+  #name {
+    flex: 1 1 100%;
+  }
+  #setup-steps {
+    grid-template-columns: 1fr;
+  }
+  #clients .actions > label {
+    flex-basis: 100%;
+  }
+  #client {
+    width: 100%;
+  }
+  #client-policy button + button {
+    margin-top: 8px;
+  }
 }
 [hidden] {
   display: none !important;

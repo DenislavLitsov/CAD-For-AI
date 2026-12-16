@@ -1,11 +1,12 @@
 /** The packaged picker has a dedicated ephemeral session and a narrow, origin-checked bridge. */
-import { BrowserWindow, ipcMain, session } from "electron";
+import { BrowserWindow, ipcMain, screen, session } from "electron";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { guardWindow } from "./security";
 import { diagnostic } from "./diagnostics";
 import { connectionActions } from "./connections";
+import { windowSize } from "./windowSize";
 
 const origin = "cadforai://shell/";
 export const homeUrl = origin + "projects";
@@ -102,10 +103,7 @@ export function showHome(panel: "new" | "engine" | "refresh" = "refresh") {
   });
   const window = (picker = new BrowserWindow({
     title: "CAD for AI · Projects",
-    width: 990,
-    height: 735,
-    minWidth: 650,
-    minHeight: 530,
+    ...windowSize("projects", screen.getPrimaryDisplay().workAreaSize),
     backgroundColor: "#f6f7fb",
     webPreferences: {
       session: local,

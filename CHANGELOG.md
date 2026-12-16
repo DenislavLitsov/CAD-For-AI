@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Desktop 0.1.3 adapts the Projects and model windows to small displays at startup.
+  Keyboard-only desktops can scroll menus to the last option. In short views the
+  cube, toolbar and section controls leave the middle of the model open for picks.
+
 - Related output versions become visible together, including on cache hits and
   for multipart scripts. An empty viewer now opens a newly generated sliding
   enclosure with its motion controls even when the parts take time to save.

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, Menu, protocol, session } from "electron";
+import { app, BrowserWindow, clipboard, dialog, Menu, protocol, screen, session } from "electron";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, writeSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
@@ -10,6 +10,7 @@ import { checkEngine, expectedName, guidance, pair, selected } from "./setup";
 import { diagnostic, EngineError } from "./diagnostics";
 import { registerHome, showHome, tell } from "./home";
 import { connectionActions, connectAction } from "./connections";
+import { windowSize } from "./windowSize";
 import {
   changeEngine,
   inspectKit,
@@ -242,10 +243,7 @@ function open(target: Target) {
   );
   const win = new BrowserWindow({
     title: "CAD for AI",
-    width: 1400,
-    height: 900,
-    minWidth: 700,
-    minHeight: 540,
+    ...windowSize("model", screen.getPrimaryDisplay().workAreaSize),
     backgroundColor: "#f3f5f8",
     webPreferences: {
       session: local,

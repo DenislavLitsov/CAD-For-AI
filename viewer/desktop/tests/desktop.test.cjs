@@ -2,8 +2,41 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { command, launchURL, environment } = require("../out/main/engine");
 const { allowed, starting, failed } = require("../out/main/security");
-const { checkSize } = require("../scripts/package.cjs");
+const { checkSize, checkModules } = require("../scripts/package.cjs");
 const { diagnostic, mcpCheckError } = require("../out/main/diagnostics");
+const { windowSize } = require("../out/main/windowSize");
+
+test("the packaged module list must match the main process and preload sources", () => {
+  const { readdirSync } = require("node:fs");
+  const { join } = require("node:path");
+  const sources = readdirSync(join(__dirname, "../src"), { recursive: true });
+  checkModules();
+  checkModules([...sources, "ambient.d.ts"]);
+  assert.throws(() => checkModules([...sources, "main/new-feature.ts"]), /module list/);
+  assert.throws(() => checkModules(sources.filter((name) => !name.endsWith("windowSize.ts"))), /module list/);
+});
+
+test("both desktop windows fit small work areas before the native frame is added", () => {
+  for (const view of ["projects", "model"]) {
+    for (const [width, height] of [[640, 480], [744, 560], [1024, 640], [1280, 720], [1920, 1080]]) {
+      const size = windowSize(view, { width, height });
+      assert.ok(size.minWidth > 0 && size.minWidth <= size.width);
+      assert.ok(size.minHeight > 0 && size.minHeight <= size.height);
+      assert.ok(size.width + 32 <= width && size.height + 80 <= height);
+      assert.ok(size.minHeight + 44 < height);
+      assert.ok(Object.values(size).every(Number.isInteger));
+    }
+  }
+});
+
+test("the preferred size is preserved on roomy displays and invalid metrics do not yield a zero window", () => {
+  for (const area of [{ width: 2560, height: 1440 }, { width: 0, height: NaN }]) {
+    const model = windowSize("model", area);
+    const home = windowSize("projects", area);
+    assert.deepEqual([model.width, model.height], [1400, 900]);
+    assert.deepEqual([home.width, home.height], [990, 735]);
+  }
+});
 
 test("MCP repair advice distinguishes a broken SDK and never copies engine error text", () => {
   const data = {

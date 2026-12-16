@@ -28,6 +28,12 @@ your AI. **Try sample gearbox** creates a separate demonstration project ready t
 **Recent projects** shares the viewer's per-user history of project folders, including pins.
 Each recent project is rechecked by its signed history ID before a window can open it.
 
+Projects and model windows use the primary display's [work area](https://www.electronjs.org/docs/latest/api/screen)
+at startup, with room for borders, title bar and menus. You can resize a window to
+review a model beside another application. In narrow windows the project name uses
+its own row and the setup steps stack vertically. Scroll the inspector to reach its
+controls. **Focus mode** gives the model the full window. Press **Escape** to return.
+
 ```sh
 npm --prefix viewer/desktop start -- "/absolute/path/to/project"
 npm --prefix viewer/desktop start -- "/absolute/path/to/part.stl"
@@ -145,8 +151,12 @@ npm --prefix viewer/desktop run test:installer
 
 Build and test on each target host. These packages contain the viewer shell and setup guide.
 Engine setup is a separate, local action. The build emits a SHA-256 file for each artifact and
-`SHA256SUMS.txt` for the group. Verification rechecks the application allowlist, native executable
-fuses, legal files and digests. On Windows it also reads the embedded NSIS payload with the
+`SHA256SUMS.txt` for the group. The [file list](scripts/package-files.json) specifies the runtime
+modules, local pages and metadata. When adding a main process or preload module, update that list.
+The build checks it against the TypeScript sources and compares the packed code and pages with
+the compiled files. The offline kit verifier checks each required file's bounds and SHA-256 in
+desktop 0.1.3 and newer. It can still read older packages. Verification also checks the native
+executable fuses, legal files and digests. On Windows it reads the embedded NSIS payload with the
 packager's 7-Zip tool, compares the full file list and verifies the exact application archive
 without running the installer. Never distribute builder logs, local staging directories, user
 profiles or development configuration.
@@ -241,6 +251,13 @@ The Projects tests also create and reopen a real workspace, force the renderer t
 recovery to the same folder and load the sample assembly. They check malformed setup data at the
 minimum window size, reject invalid project names and verify a saved model PNG without modifying
 the system clipboard. Only the test's private directory receives output.
+
+The [compact desktop test](tests/compact.cjs) opens both windows, checks project creation
+and engine setup, navigates the last AI client, saves two actual revisions, checks the
+last cube direction, undoes a print-bed move and reaches 100% infill. Run it on a small
+display as well as a large one. A [Wayland compositor](https://www.electronjs.org/docs/latest/api/browser-window)
+can restrict resizing. Check the logged content and work-area dimensions in
+device-independent pixels. The initial window must fit before any test resizes it.
 
 After `dist:local`, exercise a complete managed install and rollback with two independently approved
 wheelhouses. Supply the following environment variables, then run `npm --prefix viewer/desktop run test:setup`.
