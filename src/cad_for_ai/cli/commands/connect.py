@@ -32,6 +32,9 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("client", nargs="?", help="client ID from cadforai connect list")
     p.add_argument("--format", choices=("native", "json"), help="setup only, defaults to the client's format")
     p.add_argument("--json", action="store_true", help="machine-readable output, including Codex setup")
+    p.add_argument(
+        "--engine-only", action="store_true", help="self-test this engine directly before launcher activation"
+    )
     p.add_argument("--dry-run", action="store_true", help="preview the requested change without writing")
     p.add_argument("--allow-scripts", action="store_true", help="allow model.script for this client (add with --yes)")
     p.add_argument("--yes", action="store_true", help="confirm a reviewed replacement, restore or script policy")
@@ -45,6 +48,8 @@ def run(args: argparse.Namespace) -> int:
     from cad_for_ai.core.stdio import protect_stdout
     from cad_for_ai.viewer import connect
 
+    if args.engine_only and args.action != "self-test":
+        raise UsageError("--engine-only applies to connect self-test")
     if args.client is not None and args.client not in connect.CLIENTS:
         raise UsageError("unknown MCP client", fix="choose a client ID from cadforai connect list", param="client")
     if args.action not in ("list", "detect", "status", "self-test") and not args.client:
@@ -69,7 +74,7 @@ def run(args: argparse.Namespace) -> int:
 
         if args.client or args.yes:
             raise UsageError("connect self-test takes no client or settings approval")
-        proof = run_check()
+        proof = run_check(engine_only=args.engine_only)
         write_line(dumps_line(proof))
         return 0 if proof["ok"] else exit_for(proof["error"]["code"])
     if args.action == "list":

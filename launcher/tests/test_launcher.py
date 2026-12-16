@@ -90,6 +90,69 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(result.stderr.decode().strip(), launcher.MISSING)
         self.assertLess(elapsed, 1.0)
 
+    def test_stdio_startup_error_matches_only_the_first_request_id(self):
+        for token, method in ((0, "initialize"), ("test α", "tools/list"), (-14, "tools/call")):
+            request = {"jsonrpc": "2.0", "id": token, "method": method, "params": {"private": "do-not-copy"}}
+            line = (json.dumps(request) + "\r\n").encode()
+            result = self.invoke("serve", "mcp", "--transport", "stdio", data=line + line)
+            self.assertEqual(result.returncode, 3)
+            reply = json.loads(result.stdout)
+            self.assertEqual(reply["jsonrpc"], "2.0")
+            self.assertEqual(reply["id"], token)
+            self.assertEqual(reply["error"], {"code": 41001, "message": launcher.MISSING, "data": {"action": "setup"}})
+            self.assertNotIn(b"do-not-copy", result.stdout + result.stderr)
+            self.assertNotIn(str(self.temp).encode(), result.stdout + result.stderr)
+        self.record.write_bytes(b"corrupt")
+        result = self.invoke("serve", "mcp", data=line)
+        self.assertEqual(json.loads(result.stdout)["error"]["data"], {"action": "repair"})
+        for args in (["serve", "jsonl"], ["serve", "mcp", "--transport=http"], ["serve", "mcp", "--help"], []):
+            self.assertEqual(self.invoke(*args, data=line).stdout, b"")
+
+    def test_invalid_or_incomplete_frames_do_not_elicit_responses(self):
+        from cadforai_launcher import response
+
+        valid = {"jsonrpc": "2.0", "method": "initialize", "id": 0}
+        frames = [
+            b"not-json\n",
+            b"[]\n",
+            b"\xff\n",
+            b"{}\n",
+            json.dumps(valid).encode(),
+            b'{"jsonrpc":"2.0","method":"initialize","id":0,"id":1}\n',
+            b'{"jsonrpc":"2.0","method":"initialize","id":0,"params":NaN}\n',
+            b'{"jsonrpc":"2.0","method":"initialize"}\n',
+            b"[" * 4000 + b"]" * 4000 + b"\n",
+        ]
+        for bad in [{"id": x} for x in (None, True, 1.5, 2**53, "a" * 257, {})] + [
+            {"method": False},
+            {"jsonrpc": "1.0"},
+            {"result": {}},
+            {"error": {}},
+            {"params": "a" * 262144},
+        ]:
+            frames.append((json.dumps({**valid, **bad}) + "\n").encode())
+        for frame in frames:
+            self.assertIsNone(response.reply(frame, "message", "setup"))
+        self.assertFalse(response.stdio(["serve", "mcp", "--transport", "streamable-http"]))
+
+    def test_missing_engine_does_not_wait_forever_for_input(self):
+        with subprocess.Popen(
+            [*self.command, "serve", "mcp"],
+            cwd=self.temp,
+            env=self.env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        ) as process:
+            try:
+                process.stdin.write(b'{"jsonrpc":')
+                process.stdin.flush()
+                self.assertEqual(process.wait(timeout=4), 3)
+                self.assertFalse(process.stdout.read())
+            finally:
+                if process.poll() is None:
+                    process.kill()
+
     def test_interrupted_repair_blocks_dispatch(self):
         self.engine("raise AssertionError()")
         marker = self.record.parent / launcher.REPAIR_MARKER

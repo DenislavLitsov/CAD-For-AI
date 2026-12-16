@@ -56,6 +56,18 @@ atomically. A missing engine or invalid record produces a short message on stand
 error and exit code 3. Reopen or repair the desktop setup if this occurs. A system
 policy may block an executable. Use a package permitted by the system administrator.
 
+As of 0.1.5, if `serve mcp` cannot start the engine, the launcher can also send the
+requesting client a [JSON-RPC error](https://modelcontextprotocol.io/specification/2026-07-28/basic#errors).
+Application code `41001` carries a short message and `error.data.action` of `setup`,
+`repair` or `permissions`. A successful dispatch passes the original streams through
+untouched. The failure path gives a piped client up to half a second to supply a
+newline-terminated request up to 256 KiB. It accepts a string ID up to 256 characters
+or an integer within the exact JavaScript range. It answers a first request and can
+also answer `initialize` directly after `server/discover` for clients negotiating
+automatically. It omits request parameters and local paths. Notifications, terminals
+and other transports receive no protocol response. Ordinary diagnostics go to standard
+error, in line with [MCP stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports#stdio).
+
 New records also hold the executable digest in `sha256` and the prior digest in
 `previous_sha256`. The launcher verifies the selected executable before handing it
 arguments, and the manager checks the previous command before a rollback. A legacy
@@ -233,6 +245,16 @@ you only need the viewer and command line.
 
 Each command prints JSON. A successful command exits 0. A rejected installation
 or failed check exits 3. Argument errors exit 2.
+
+With `--with-mcp`, version 0.1.5 checks the new installation's own MCP tools before
+switching versions. This also applies during an approved repair. An engine that advertises
+`mcp_probe=1` in its viewer self-test must pass `connect self-test --engine-only` from
+the same installation. The reported engine version, seven working tools, volume,
+dimensions, stored result and pipeline verdict are checked. A successful install or
+repair reports `mcp_verified=true` only after this verification. An older engine
+without `mcp_probe` keeps its viewer-only check and reports `mcp_verified=false`.
+An unknown probe version fails the check. The user can test the stable client command
+after selection with `cadforai connect self-test`.
 
 | Action | What it verifies or changes |
 | --- | --- |

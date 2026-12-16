@@ -96,6 +96,7 @@ def self_test(static: Path) -> dict:
                 return {
                     "ok": True,
                     **hello,
+                    "mcp_probe": 1,
                     "kind": result["kind"],
                     "faces": faces,
                     "edges": edges,

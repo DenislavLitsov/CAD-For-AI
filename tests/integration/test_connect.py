@@ -47,11 +47,28 @@ def test_self_test_reads_back_real_measurements_without_following_or_registering
     assert report["operation"] == "measure.summary" and report["size_mm"] == [10, 10, 10]
     assert report["volume_mm3"] == 1000 and report["stored"] and report["watertight"]
     assert report["verified_tools"] == 7 and report["pipeline"] == "pass"
+    assert report["target"] == "launcher"
     assert project.name not in result.stdout + result.stderr and "r:" not in result.stdout
     assert list(project.iterdir()) == [original] and original.read_text(encoding="utf-8") == "unchanged"
     after = _connect(tmp_path, "status", "codex")[1]
     assert after["viewer_active"] and after["clients"] == before["clients"]
     assert not link.sessions()
+
+
+@pytest.mark.mcp
+def test_candidate_self_test_runs_the_exact_engine_before_selection(tmp_path):
+    pytest.importorskip("mcp")
+    _, report = _connect(tmp_path, "self-test", "--engine-only")
+    assert report["ok"] and report["target"] == "engine"
+    assert report["verified_tools"] == 7 and report["stored"] and report["volume_mm3"] == 1000
+    result = subprocess.run(
+        [str(CLI), "connect", "setup", "codex", "--engine-only"],
+        cwd=tmp_path,
+        capture_output=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 2 and "--engine-only" in result.stdout.decode("utf8")
 
 
 @pytest.mark.parametrize(

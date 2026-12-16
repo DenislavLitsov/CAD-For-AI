@@ -717,6 +717,12 @@ fresh kit for that engine. Leave the client settings alone while repairing the e
 `connect status` reports package presence and client activity. Use the self-test to
 verify that the actual tools can start and run.
 
+A normal self-test reports `target="launcher"`. This checks the command a client will use.
+During an installation, `cadforai connect self-test --engine-only` instead starts the
+engine that received the command and reports `target="engine"`. An upgrade can therefore
+test a new engine while the launcher still points to the previous one. After the switch,
+repeat the ordinary test to check the full route from the stable command.
+
 **Copy test request** copies a fixed prompt for the selected AI client. It contains no
 project paths, credentials or expected answer. Paste it yourself to check whether the
 client can actually use the tools. Compare the returned numbers with the reference
@@ -948,6 +954,24 @@ To review a client-specific Python script permission, run
 to run Python code on your computer, use the same command with `--yes` in
 place of `--dry-run`. A plain `add cursor` returns the entry to the default
 permissions. Workspace trust rules can further restrict execution.
+
+### Recover from a launcher setup error
+
+The managed launcher from 0.1.5 and the Claude Desktop extension from 1.1.0 can return
+application error `41001` to an MCP client when they cannot start the engine. A client
+can also see a short diagnostic on standard error and exit status 3. Check
+`error.data.action` before retrying.
+
+| Action | Human step |
+| --- | --- |
+| `setup` | Open **CAD for AI → Engine setup** and choose a trusted local installation. |
+| `repair` | Verify or repair the selected engine. If the extension points to a missing executable, rebuild it after setup. |
+| `permissions` | Check application permissions with the administrator and use an approved installation. |
+
+After recovery, run **Test local MCP** and restart the AI client. An agent should report
+the requested action and wait for the user to finish setup. It cannot infer that the
+project is missing or that the user wants a different engine. These diagnostics do not
+grant permission to change client settings, trust a project or enable scripts.
 
 ### Package a local Claude Desktop extension
 

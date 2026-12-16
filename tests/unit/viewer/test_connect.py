@@ -67,6 +67,24 @@ def test_launcher_uses_current_environment(monkeypatch, tmp_path):
     assert exe == sys.executable and args == ["-I", "-m", "cad_for_ai", "serve", "mcp"]
 
 
+def test_candidate_command_does_not_redirect_to_an_old_or_interrupted_launcher(tmp_path, monkeypatch):
+    import os
+
+    root = tmp_path / "Desktop"
+    scripts = root / "engine" / "new" / "venv" / ("Scripts" if os.name == "nt" else "bin")
+    command = scripts / ("cadforai.exe" if os.name == "nt" else "cadforai")
+    stable = root / "launcher" / "venv" / scripts.name / command.name
+    for path in (command, stable):
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"fixture")
+        path.chmod(0o700)
+    (root / "engine/current.json").write_text('{"version":"old"}', encoding="utf-8")
+    (root / "engine/.repair.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(connect.sysconfig, "get_path", lambda name: str(scripts))
+    assert connect._launcher() == (str(stable), ["serve", "mcp"])
+    assert connect._launcher(managed=False) == (str(command), ["serve", "mcp"])
+
+
 def test_presence_and_redaction(tmp_path, monkeypatch, capfd):
     now = time.time()
     active = link.ViewerActive(tmp_path, 1, "id", "example", "1", now)

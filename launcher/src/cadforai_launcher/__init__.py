@@ -98,4 +98,10 @@ def main() -> int:
             else ("The CAD engine could not start. Check the installation and application permissions.")
         )
     print(message, file=sys.stderr)
+    if sys.argv[1:3] == ["serve", "mcp"]:
+        from . import response
+
+        if response.stdio(sys.argv[1:]):
+            action = "setup" if message == MISSING else "repair" if message == INVALID else "permissions"
+            response.report(message, action)
     return 3

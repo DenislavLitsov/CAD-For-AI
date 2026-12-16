@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Launcher 0.1.5 verifies the candidate's MCP tools before activation on supported
+  installations and repairs. `connect self-test --engine-only` tests that engine directly.
+  The managed command and Claude Desktop extension 1.1.0 can report setup error 41001
+  to the requesting client even when the engine cannot start.
+
 - The MCP extra now selects SDK 1.21.1 or later below 3 and includes Tomli on Python 3.10.
   Windows stdio on SDK 1.x can load the geometry libraries after repeated starts.
   `cadforai connect self-test` verifies all seven tools, a measured cube, the stored result

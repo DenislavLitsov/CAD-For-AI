@@ -127,6 +127,13 @@ unchanged or **Upgrade launcher and install** to continue. Setup verifies both i
 files and their receipt before moving the old launcher to `desktop/launcher-backup-<id>`.
 The new environment uses the original command paths. Client settings and projects stay in place.
 
+Launcher 0.1.5 also verifies MCP before it selects a new or repaired engine when that
+engine supports the direct test. It starts the candidate in a temporary project and
+checks the seven tools, a measured cube, the stored value and a repeatable pipeline.
+An earlier engine cannot supply a passing result on behalf of its replacement. Older
+kits without the direct test retain their original viewer check. After setup, use
+**Projects → Connect an AI → Test local MCP** to verify the selected launcher.
+
 On failure, setup tries to restore the previous launcher. If a lock prevents recovery or setup was
 interrupted, stop all CAD processes and preserve the launcher, backup and any `launcher-failed-<id>`
 directories. Verify the backup receipt against the previous trusted hashes. With the application

@@ -134,7 +134,7 @@ def repair(
             target.mkdir(mode=0o700)
             created = _identity(target)
             manager._prepare(work, target / "venv", wheel, with_mcp)
-            manager._probe(work, manager._command(engine, version), version)
+            verified = manager._probe(work, manager._command(engine, version), version, with_mcp=with_mcp)
             record_install(target)
             if _identity(target) != created or not (target / RECEIPT).is_file():
                 raise ValueError("The replacement could not be verified")
@@ -151,4 +151,4 @@ def repair(
             marker.unlink()
             raise
         marker.unlink()
-        return {**plan, "dry_run": False, "backup": backup.name}
+        return {**plan, "dry_run": False, "backup": backup.name, "mcp_verified": verified is True}

@@ -50,12 +50,12 @@ def clients() -> list[dict[str, str]]:
     ]
 
 
-def _launcher() -> tuple[str, list[str]]:
+def _launcher(*, managed: bool = True) -> tuple[str, list[str]]:
     """Use only the current installation. Looking up cadforai on PATH can select another environment."""
     scripts = Path(sysconfig.get_path("scripts"))
     entry = scripts / ("cadforai.exe" if os.name == "nt" else "cadforai")
     env = scripts.parent
-    if env.name == "venv" and env.parent.parent.name == "engine":
+    if managed and env.name == "venv" and env.parent.parent.name == "engine":
         desktop = env.parent.parent.parent
         stable = desktop / "launcher" / "venv" / scripts.name / entry.name
         if (desktop / "engine/current.json").is_file() and stable.is_file() and os.access(stable, os.X_OK):

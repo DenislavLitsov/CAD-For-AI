@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from cad_for_ai import __version__
-from cad_for_ai.viewer.connect import SERVER, settings
+from cad_for_ai.viewer.connect import SERVER, _launcher, settings
 
 _REQUIRED = frozenset({"cad_find", "cad_describe", "cad_call", "cad_run", "cad_job", "cad_show", "cad_session"})
 
@@ -141,6 +141,10 @@ async def _session(report: dict, timeout_s: float, errors: TextIO) -> None:
 
     report["step"] = "launcher"
     entry = settings("generic")["mcpServers"][SERVER]
+    if report.get("target") == "engine":
+        # A managed upgrade hasn't activated the candidate yet. The stable
+        # launcher can still point at an earlier version or be paused for repair.
+        entry["command"], entry["args"] = _launcher(managed=False)
     with tempfile.TemporaryDirectory(prefix="cad-mcp-test-") as directory:
         env = _environment(Path(directory), entry)
         project = Path(env["CADFORAI_WORKSPACE"])
@@ -151,11 +155,12 @@ async def _session(report: dict, timeout_s: float, errors: TextIO) -> None:
                 report["step"] = "shutdown"
 
 
-def run_check(*, timeout_s: float = 90) -> dict[str, Any]:
+def run_check(*, timeout_s: float = 90, engine_only: bool = False) -> dict[str, Any]:
     """Return local evidence or a bounded error with recovery advice, even for an incomplete install."""
     from cad_for_ai.mcp import dependency
 
     report: dict[str, Any] = {"ok": False, "engine": str(__version__), "transport": "stdio", "step": "dependencies"}
+    report["target"] = "engine" if engine_only else "launcher"
     start = time.monotonic()
     if sdk := dependency.sdk_version():
         report["sdk"] = sdk

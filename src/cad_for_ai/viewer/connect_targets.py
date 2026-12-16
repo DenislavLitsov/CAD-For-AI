@@ -152,29 +152,75 @@ def install_url(client: str, server: dict) -> str | None:
     return None
 
 
-_NODE = """'use strict';
+_NODE = r"""'use strict';
 const { spawn } = require('node:child_process');
 const command = process.env.CADFORAI_COMMAND;
-if (!command) {
-  console.error('Install CAD_For_AI and rebuild this extension.');
-  process.exit(3);
-}
-const child = spawn(command, ['serve', 'mcp'], {
-  shell: false,
-  windowsHide: true,
-  stdio: 'inherit',
-  env: {
-    ...process.env,
-    CADFORAI_ALLOW_PLUGINS: '0',
-    CADFORAI_ALLOW_SCRIPTS: process.env.CADFORAI_ALLOW_SCRIPTS === 'true' ? '1' : '0'
-  }
-});
-for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal));
-child.on('error', () => {
-  console.error('Cannot start CAD_For_AI. Check the engine installation.');
+
+function failed(message, action) {
   process.exitCode = 3;
-});
-child.on('exit', code => { process.exitCode = code ?? 1; });
+  console.error(message);
+  if (process.stdin.isTTY) return;
+  const chunks = [];
+  let length = 0;
+  let fallback = false;
+  // Only an absent or unstartable command uses this reader. Successful
+  // engines inherit the original pipes and own the entire conversation.
+  const timer = setTimeout(finish, 500);
+  function finish() {
+    clearTimeout(timer);
+    process.stdin.destroy();
+  }
+  process.stdout.on('error', finish);
+  process.stdin.on('error', finish).on('end', finish).on('data', read);
+  function read(chunk) {
+    const end = chunk.indexOf(10);
+    const data = end < 0 ? chunk : chunk.subarray(0, end);
+    length += data.length;
+    if (length >= 256 * 1024) return finish();
+    chunks.push(data);
+    if (end < 0) return;
+    try {
+      const request = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
+      const id = request?.id;
+      if (request?.jsonrpc !== '2.0' || typeof request.method !== 'string' || !request.method ||
+          'result' in request || 'error' in request ||
+          (fallback && request.method !== 'initialize') ||
+          !(Number.isSafeInteger(id) || (typeof id === 'string' && Array.from(id).length <= 256))) return finish();
+      const error = { code: 41001, message, data: { action } };
+      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, error }) + '\n');
+      if (request.method === 'server/discover') {
+        // Auto-negotiating clients can follow a failed probe with initialize.
+        fallback = true;
+        length = 0;
+        chunks.length = 0;
+        if (end + 1 < chunk.length) read(chunk.subarray(end + 1));
+        return;
+      }
+    } catch { /* No complete MCP request to answer. */ }
+    finish();
+  }
+}
+
+if (!command || !require('node:path').isAbsolute(command)) {
+  failed('Set up CAD_For_AI in the desktop app and rebuild this extension.', 'setup');
+} else {
+  const child = spawn(command, ['serve', 'mcp'], {
+    shell: false,
+    windowsHide: true,
+    stdio: 'inherit',
+    env: {
+      ...process.env,
+      CADFORAI_ALLOW_PLUGINS: '0',
+      CADFORAI_ALLOW_SCRIPTS: process.env.CADFORAI_ALLOW_SCRIPTS === 'true' ? '1' : '0'
+    }
+  });
+  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal));
+  child.once('error', () => {
+    if (child.pid === undefined)
+      failed('Cannot start CAD_For_AI. Check the engine installation and rebuild this extension.', 'repair');
+  });
+  child.on('exit', code => { process.exitCode = code ?? 1; });
+}
 """
 
 
@@ -184,7 +230,7 @@ def desktop_bundle(executable: str) -> bytes:
         "manifest_version": "0.3",
         "name": SERVER,
         "display_name": "CAD_For_AI",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "description": "Open local CAD files, measure geometry and review viewer selections.",
         "author": {"name": "CAD_For_AI contributors"},
         "server": {

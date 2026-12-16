@@ -347,7 +347,8 @@ def _prepare(work: Path, env: Path, wheel: Path, with_mcp: bool) -> None:
     _execute(work, [*pip, "check"], "Installed dependency check", 90)
 
 
-def _probe(work: Path, command: Path, version: str) -> None:
+def _probe(work: Path, command: Path, version: str, *, with_mcp: bool = False) -> bool:
+    """Verify the candidate before activation. Return true only for a complete MCP proof."""
     if not command.is_file():
         raise ValueError("Selected CAD executable is missing")
     output = _execute(work, [str(command), "view", "--self-test"], "Viewer self-test", 60)
@@ -358,6 +359,33 @@ def _probe(work: Path, command: Path, version: str) -> None:
         raise ValueError("Viewer self-test reported a different engine version")
     if type(result.get("protocol")) is not int or result["protocol"] != VIEWER_PROTOCOL:
         raise ValueError("Viewer self-test did not confirm the desktop protocol")
+    if not with_mcp or "mcp_probe" not in result:
+        # Earlier kits did not implement the direct probe. They keep the
+        # existing viewer check and must not report successful MCP verification.
+        return False
+    if type(result["mcp_probe"]) is not int or result["mcp_probe"] != 1:
+        raise ValueError("Unrecognized MCP self-test protocol")
+    output = _execute(work, [str(command), "connect", "self-test", "--engine-only"], "MCP self-test", 125)
+    proof = json.loads(output)
+    if not (
+        isinstance(proof, dict)
+        and proof.get("ok") is True
+        and proof.get("engine") == version
+        and proof.get("step") == "complete"
+        and proof.get("target") == "engine"
+        and proof.get("transport") == "stdio"
+        and type(proof.get("tools")) is int
+        and proof["tools"] >= 7
+        and proof.get("verified_tools") == 7
+        and proof.get("operation") == "measure.summary"
+        and proof.get("watertight") is True
+        and proof.get("stored") is True
+        and proof.get("size_mm") == [10, 10, 10]
+        and proof.get("volume_mm3") == 1000
+        and proof.get("pipeline") == "pass"
+    ):
+        raise ValueError("MCP self-test did not confirm the candidate engine and its measured cube")
+    return True
 
 
 def _launcher_receipt(root: Path) -> str | None:
@@ -477,7 +505,9 @@ def change(
                     # Console scripts embed the absolute venv path. Build at its final location,
                     # then only the small selection record needs to be replaced atomically.
                     _prepare(work, target / "venv", wheel, with_mcp)
-                _probe(work, _command(engine, version), version)
+                verified = _probe(work, _command(engine, version), version, with_mcp=with_mcp)
+                if with_mcp:
+                    summary["mcp_verified"] = verified is True
                 if created:
                     from .cleanup import record_install
 

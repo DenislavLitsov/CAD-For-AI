@@ -193,6 +193,102 @@ class ManagerTests(unittest.TestCase):
             with patch.object(manager, "_execute", return_value=reply), self.assertRaisesRegex(ValueError, "protocol"):
                 manager._probe(self.work, executable, "2.0")
 
+    def test_candidate_self_test_must_use_the_new_engine_and_read_back_the_correct_volume(self):
+        executable = self.work / "stub"
+        executable.touch()
+        reply = {"ok": True, "engine": "2.0", "protocol": 1, "mcp_probe": 1}
+        proof = {
+            "ok": True,
+            "engine": "2.0",
+            "step": "complete",
+            "target": "engine",
+            "transport": "stdio",
+            "tools": 7,
+            "verified_tools": 7,
+            "operation": "measure.summary",
+            "watertight": True,
+            "stored": True,
+            "size_mm": [10, 10, 10],
+            "volume_mm3": 1000,
+            "pipeline": "pass",
+        }
+        with patch.object(manager, "_execute", side_effect=[json.dumps(reply), json.dumps(proof)]) as run:
+            self.assertTrue(manager._probe(self.work, executable, "2.0", with_mcp=True))
+            self.assertEqual(run.call_args.args[1], [str(executable), "connect", "self-test", "--engine-only"])
+        for key, wrong in (
+            *((name, None) for name in proof),
+            ("engine", "1.0"),
+            ("target", "launcher"),
+            ("volume_mm3", 999),
+            ("tools", 6),
+            ("stored", 1),
+            ("size_mm", [12, 10, 10]),
+            ("verified_tools", 6),
+            ("pipeline", "fail"),
+        ):
+            bad = {**proof, key: wrong}
+            with (
+                self.subTest(field=key, wrong=wrong),
+                patch.object(manager, "_execute", side_effect=[json.dumps(reply), json.dumps(bad)]),
+                self.assertRaisesRegex(ValueError, "MCP self-test"),
+            ):
+                manager._probe(self.work, executable, "2.0", with_mcp=True)
+
+    def test_older_kits_and_viewer_only_installs_do_not_claim_mcp_verification(self):
+        command = self.work / "engine"
+        command.touch()
+        viewer = {"ok": True, "engine": "2.0", "protocol": 1}
+        for with_mcp, info in [(True, viewer), (False, {**viewer, "mcp_probe": 1})]:
+            with patch.object(manager, "_execute", return_value=json.dumps(info)) as run:
+                self.assertFalse(manager._probe(self.work, command, "2.0", with_mcp=with_mcp))
+                self.assertEqual(run.call_count, 1)
+        for invalid in [True, None, "1", 2]:
+            with (
+                patch.object(manager, "_execute", return_value=json.dumps({**viewer, "mcp_probe": invalid})),
+                self.assertRaisesRegex(ValueError, "MCP self-test protocol"),
+            ):
+                manager._probe(self.work, command, "2.0", with_mcp=True)
+
+    def test_bad_mcp_proof_rejects_an_upgrade_and_restores_an_interrupted_repair(self):
+        self._installed()
+        original = self.pointer.read_bytes()
+        installed = manager._command(self.engine, "3.0")
+
+        def prepare(work, env, wheel, with_mcp):
+            self.assertTrue(with_mcp)
+            command = manager._command(self.engine, env.parent.name)
+            command.parent.mkdir(parents=True)
+            command.write_bytes(b"candidate")
+
+        def execute(work, argv, stage, timeout):
+            self.assertEqual(self.pointer.read_bytes(), original)
+            self.assertEqual(Path(argv[0]).read_bytes(), b"candidate")
+            if argv[1] == "view":
+                version = Path(argv[0]).parents[2].name
+                return json.dumps({"ok": True, "engine": version, "protocol": 1, "mcp_probe": 1}).encode()
+            self.assertEqual(argv[1:], ["connect", "self-test", "--engine-only"])
+            return b'{"ok":false,"error":{"msg":"private path"}}'
+
+        wheel(self.wheels, "4.0")
+        with (
+            patch.object(manager, "_prepare", side_effect=prepare),
+            patch.object(manager, "_execute", side_effect=execute),
+        ):
+            result = self.install("4.0", "--with-mcp", status=3)
+            self.assertIn("MCP self-test", result["error"])
+            self.assertFalse((self.engine / "4.0").exists())
+            self.assertEqual(self.pointer.read_bytes(), original)
+            installed.write_bytes(b"damaged")
+            args = [*self.repair_kit(), "--with-mcp"]
+            approval = self.cli("repair", *args, "--dry-run")["approve_sha256"]
+            repair = self.cli("repair", *args, "--approve", approval, status=3)
+            self.assertIn("MCP self-test", repair["error"])
+            self.assertNotIn("private path", str(result) + str(repair))
+            self.assertEqual(installed.read_bytes(), b"damaged")
+            self.assertEqual(self.pointer.read_bytes(), original)
+            self.assertFalse((self.engine / launcher.REPAIR_MARKER).exists())
+            self.assertEqual(manager._command(self.engine, "2.0").read_bytes(), b"2.0")
+
     def _installed(self):
         def prepare(work, env, wheel, with_mcp):
             command = manager._command(self.engine, env.parent.name)
@@ -242,6 +338,7 @@ class ManagerTests(unittest.TestCase):
         with patch.object(manager, "_prepare", side_effect=prepare), patch.object(manager, "_probe") as probe:
             applied = self.cli("repair", *args, "--with-mcp", "--approve", review["approve_sha256"])
             self.assertEqual(probe.call_args.args[1:], (command, "3.0"))
+            self.assertEqual(probe.call_args.kwargs, {"with_mcp": True})
             self.assertEqual(command.read_bytes(), b"new")
             self.assertEqual((self.engine / applied["backup"] / "original/venv/pyvenv.cfg").read_bytes(), b"test")
             updated = json.loads(self.pointer.read_bytes())
