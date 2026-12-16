@@ -8,7 +8,7 @@ export type Pin = {
   label: string;
   at_mm: Vec;
   ref?: string | null;
-  kind: "note" | "finding";
+  kind: "note" | "finding" | "peak";
   title?: string;
   severity?: string;
 };

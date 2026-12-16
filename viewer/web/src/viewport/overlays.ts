@@ -86,7 +86,11 @@ export class Labels {
       stem.classList.toggle("danger", /^(?:fail|error|critical)$/i.test(pin.severity ?? ""));
       button.textContent = pin.label;
       button.title =
-        (pin.kind === "finding" ? "Finding " : "Note ") + pin.label + (pin.title ? " · " + pin.title : "");
+        pin.kind === "peak"
+          ? "Centre field peak · " + pin.title
+          : (pin.kind === "finding" ? "Finding " : "Note ") +
+            pin.label +
+            (pin.title ? " · " + pin.title : "");
       button.setAttribute("aria-label", button.title);
     }
   }
@@ -119,7 +123,8 @@ export class Labels {
         at.project(camera);
         const x = ((at.x + 1) * w) / 2,
           y = ((1 - at.y) * h) / 2;
-        const slots = Math.max(Math.abs(at.x), Math.abs(at.y), Math.abs(at.z)) <= 1 ? layout(x, y) : undefined;
+        const slots =
+          Math.max(Math.abs(at.x), Math.abs(at.y), Math.abs(at.z)) <= 1 ? layout(x, y) : undefined;
         stem.hidden = !slots;
         if (!slots) continue;
         const dx = slots[0] - x,
@@ -133,7 +138,11 @@ export class Labels {
     if (!this.anchor) return;
     const pos = this.anchor.clone().project(camera);
     this.measurement.hidden =
-      !visible || !kept(clip, this.anchor) || Math.abs(pos.z) > 1 || Math.abs(pos.x) > 1 || Math.abs(pos.y) > 1;
+      !visible ||
+      !kept(clip, this.anchor) ||
+      Math.abs(pos.z) > 1 ||
+      Math.abs(pos.x) > 1 ||
+      Math.abs(pos.y) > 1;
     if (this.measurement.hidden) return;
     const radius = this.measurement.offsetWidth / 2 + 6;
     this.measurement.style.left = Math.max(radius, Math.min(w - radius, ((pos.x + 1) * w) / 2)) + "px";

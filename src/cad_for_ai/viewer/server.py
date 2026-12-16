@@ -495,6 +495,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(self.server.open_project(data))
             if route in ("pose", "motion", "props", "compare", "measure", "section", "surface-map"):
                 return self._json(project.inspect(route, data, connection=self.connection))
+            if route == "field":
+                return self._json(project.field(data))
             if route.startswith("connect/"):
                 from cad_for_ai.viewer import connect
 

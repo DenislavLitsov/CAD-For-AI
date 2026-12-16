@@ -104,6 +104,75 @@ Load this numerical file with `numpy.load(path, allow_pickle=False)`. To recover
 moment, subtract `balance_origin_mm` from each position, take its cross product with
 the corresponding force and sum those vectors. Use `cad_show` for unrounded results.
 
+## Review the solution on a saved model
+
+Use a fresh project for this test. Send the following two requests to `cad_call` through
+MCP. Start with a solid 40 × 8 × 6 mm beam. Pass the returned `models.out` as `model`
+in the second request. Keep the job ID if the solver needs longer, then use `cad_job`
+to wait for that job.
+
+```json
+{"op":"mesh.primitive","params":{"shape":"box","size_mm":[40,8,6],"feature":"beam","save_as":"beam"}}
+```
+
+```json
+{
+  "op": "fe.voxel_static",
+  "params": {
+    "model": "beam@v1",
+    "voxel_mm": 2,
+    "material": "material:pla",
+    "fixtures": ["beam.side[-x]"],
+    "loads": [{"at":"beam.side[+x]","force_n":[0,0,-12]}]
+  }
+}
+```
+
+On this grid the 240 elements have 420 nodes. Expect a maximum von Mises stress of
+about 8.91 MPa near the held end and a maximum displacement of about 0.506 mm at the
+other end. The support makes this a poor model for an absolute peak stress. The
+reference computation reports `W_LOW_RESOLUTION`, with `accuracy.stress_rel=0.5`
+and `accuracy.rel=0.1` for displacement. These are estimates from the model. A physical test would need its own
+uncertainty analysis. For a different load or mesh, report the actual
+verdict and accuracy returned by the solver.
+
+In the same project open **Checks → fe.voxel_static → Show solver field**.
+See [how the controls and peak marker work](../viewer.md#review-stress-and-displacement).
+For an agent, use `cad_show` on the solver's result ID and ask for
+`data.max_von_mises_mpa`, `data.max_disp_mm`, `data.fixture_reactions` and `accuracy`.
+Check convergence, the selected material, load transfer, voxel spacing and any warning
+before using a number. The displayed peak is the maximum of the selected quantity.
+Another stress measure, including interlayer tension, can control the verdict.
+
+### Sample file for humans and agents
+
+`fe.voxel_static` 1.4 adds `files.field_samples` for fields registered to model
+coordinates. The existing `files.field` NPZ is still the complete numerical solution.
+The JSON sample file identifies the source geometry by `hash`, the result by `result`,
+and the field by `mode`, `voxel_mm` and `part`. An assembly solution covers one part
+placed at its home pose. Printed solutions require voxels registered to the model.
+The browser displays only results tied to an exact saved revision.
+
+| Column | Meaning |
+| --- | --- |
+| `node` | Zero-based row in the complete node arrays |
+| `x_mm`, `y_mm`, `z_mm` | Original model coordinates, before displacement |
+| `von_mises_mpa` | Equivalent stress at this solver node, in MPa |
+| `displacement_mm` | Magnitude of the three displacement components, in mm |
+
+Read `cols` before using `rows`. Up to 8,192 nodes, every solver node is included.
+Larger solves use one reproducible sample from each of 8,188 intervals in node order
+plus the minimum and maximum of each quantity. Duplicate node IDs are removed, so
+`len(rows)` can be slightly below the limit. The `nodes` field always counts the entire
+solution. The sample preserves the ranges but can miss local detail. Do not integrate
+loads or estimate the volume of a high-stress region by counting these points.
+
+The file checksum covers the remaining JSON fields in sorted compact ASCII form.
+It detects accidental changes. A person able to replace a project can also replace a
+checksum. Treat imported reports as project data and rerun the analysis when the
+source is uncertain. Older reports retain their numerical results. Run a fresh solve
+to generate the new table.
+
 ## Audit individual loads and supports
 
 Use the full result when choosing between support layouts. The two tables can also be

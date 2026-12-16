@@ -2,6 +2,7 @@ import * as T from "three";
 import { planes, type Clip } from "./clipping.ts";
 import type { Vec } from "../api/client.ts";
 import { dispose } from "./references.ts";
+import type { FieldPlot } from "./field.ts";
 
 type Meta = {
   hash: string;
@@ -69,16 +70,33 @@ export function layerAreas(triangles: Triangle[]) {
   return [...rows].sort(([i], [j]) => i - j);
 }
 
+// Solver samples are nodes, not filled square cells. A small reusable texture
+// keeps their circular footprint independent of zoom and device resolution.
+function nodeSprite() {
+  const size = 32;
+  const bytes = new Uint8Array(size * size * 4).fill(255);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const r = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2);
+      bytes[(y * size + x) * 4 + 3] = 255 * Math.max(0, Math.min(1, (size / 2 - r) / 3));
+    }
+  const texture = new T.DataTexture(bytes, size, size);
+  texture.magFilter = texture.minFilter = T.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 /** Unpickable, world-space evidence. Leave the CAD material and identity buffers alone. */
 export class SurfaceMap {
   readonly group = new T.Group();
   private readonly layerRanges = new Map<number, [number, number]>();
   private material?: T.PointsMaterial | T.MeshBasicMaterial;
   private geometry?: T.BufferGeometry;
-  private active?: Mapped;
+  private active?: Mapped | FieldPlot;
   private clip?: Clip;
   clear() {
     this.active = undefined;
+    this.material?.map?.dispose();
     this.material = undefined;
     this.geometry = undefined;
     this.layerRanges.clear();
@@ -105,6 +123,15 @@ export class SurfaceMap {
     this.material.clippingPlanes = planes(plane);
     if (changed) this.material.needsUpdate = true;
   }
+  field(plot: FieldPlot, through: boolean) {
+    if (plot !== this.active) {
+      this.clear();
+      this.points(plot.xyz, plot.rgb, plot.shown > 4000 ? 4 : plot.shown > 1000 ? 6 : 8, true);
+      this.active = plot;
+    }
+    if (this.material) this.material.depthTest = !through;
+    this.section(this.clip);
+  }
   private walls(report: WallMap) {
     const pts = report.data.points;
     const xyz = new Float32Array(pts.length * 3);
@@ -115,12 +142,16 @@ export class SurfaceMap {
       xyz.set([x, y, z], i * 3);
       c.setHex(wallColor(mm, limit)).toArray(colors, i * 3);
     });
+    this.points(xyz, colors, pts.length > 10000 ? 3.5 : 5);
+  }
+  private points(xyz: Float32Array, colors: Float32Array, size: number, round = false) {
     const geom = new T.BufferGeometry();
     geom.setAttribute("position", new T.BufferAttribute(xyz, 3));
     geom.setAttribute("color", new T.BufferAttribute(colors, 3));
     const mat = new T.PointsMaterial({
+      map: round ? nodeSprite() : null,
       vertexColors: true,
-      size: pts.length > 10000 ? 3.5 : 5,
+      size,
       sizeAttenuation: false,
       transparent: true,
       opacity: 0.9,

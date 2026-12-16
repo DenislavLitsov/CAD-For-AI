@@ -26,9 +26,19 @@ def audit(ws, result):
     assert result["ok"] and result["data"]["converged"]
     record = ws.result(result["id"])
     exact = record["data"]
+    assert result["files"]["field_samples"] == record["files"]["field_samples"]
+    samples = json.loads((ws.root / result["files"]["field_samples"]).read_bytes())
+    assert samples["result"] == result["id"] and samples["cadforai_field"] == 1
+    table = np.asarray(samples["rows"])
+    assert table[:, 4].max() == exact["max_von_mises_mpa"]
+    assert table[:, 5].max() == exact["max_disp_mm"]
     path = (ws.root / record["files"]["field"]).resolve()
     assert path.is_relative_to(ws.root.resolve())
     with np.load(path, allow_pickle=False) as archive:
+        chosen = table[:, 0].astype(int)
+        np.testing.assert_allclose(table[:, 1:4], archive["node_xyz"][chosen], atol=1e-6)
+        np.testing.assert_allclose(table[:, 4], archive["von_mises_mpa"][chosen], rtol=1e-6)
+        np.testing.assert_allclose(table[:, 5], np.linalg.norm(archive["u_mm"][chosen], axis=1), rtol=1e-6, atol=1e-13)
         ids = archive["boundary_nodes"]
         coords = archive["boundary_xyz_mm"]
         assert len(ids) < len(archive["node_xyz"])
@@ -97,6 +107,14 @@ def test_couple_field_mcp(ws):
     async def workflow():
         async with stdio_client(server) as streams, ClientSession(*streams) as client:
             await client.initialize()
+            spec = await client.call_tool(
+                "cad_describe",
+                {"op": "fe.voxel_static", "format": "json", "schema": True, "examples": True},
+            )
+            desc = json.loads(spec.content[0].text)
+            assert "files.field_samples" in desc["returns"]["max_von_mises_mpa"]["doc"]
+            assert "files.field" in desc["returns"]["max_disp_mm"]["doc"]
+            assert "undeformed node" in desc["examples"][0]["note"]
             params = {
                 **BEAM,
                 "loads": [{"at": "box.top", "force_n": [10, 0, 0]}, {"at": "box.bottom", "force_n": [-10, 0, 0]}],

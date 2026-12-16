@@ -36,6 +36,7 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Compare actual toolpaths | `gcode.*` | same printer, material and area of interest |
 | Will it move freely? | `asm.mate`, `asm.pose`, `asm.interference` and [`asm.sweep`](domains/assemblies-and-calculators.md#decide-whether-the-sampling-resolves-the-clearance) | tested range, pair, sampled and lower-bound gaps, overlap, pose and unresolved intervals |
 | Where does the load go? | [`fe.voxel_static`](domains/finite-elements.md#audit-individual-loads-and-supports), then `cad_show` | actual nodes, individual forces, shared constraints, moments about a common origin, grid sensitivity and assumptions |
+| Show stress and displacement on the part | [`fe.voxel_static`](domains/finite-elements.md#review-the-solution-on-a-saved-model) → [Checks](viewer.md#review-stress-and-displacement) | pinned revision, peak node and coordinates, unit, voxel size, accuracy, sampling and limitations |
 | Find a parameter that passes | `design.search` or `design.sweep` | rerun the chosen point and a nearby case |
 | Diagnose a missing operation | `cadforai ops --planned`, `cadforai plugin index` | provider availability and trust |
 
@@ -471,6 +472,7 @@ The [local viewer](viewer.md#export-or-slice-a-model) offers the same export for
 | What does this STEP part weigh? | [Inspect a solid](recipes/inspect_step.md) | Dimensions, closed bodies, volume, density and mass |
 | How can I make a part from a drawing? | [Trace a sketch](recipes/sketch_from_image.md) and [make a bracket](recipes/bracket_cnc.md) | Scale, closed profile and reopened geometry |
 | Which bearing, bolt or thread fits? | [Select standard parts](recipes/std_parts.md) and [check a joint](recipes/bolt_fit.md) | Nominal size, limits and load assumptions |
+| Where does the model bend under a load? | [Run a beam example](domains/finite-elements.md#review-the-solution-on-a-saved-model) and [inspect the solver field](viewer.md#review-stress-and-displacement) | Model version, loads, constraints, peaks, spacing and uncertainty |
 | Will the tolerances add up? | [Evaluate a stack](recipes/stackup.md) | Minimum and maximum gap, distribution assumptions and main contributors |
 | Will a mechanism bind? | [Move a hinge](recipes/pip_hinge.md) or [a gear train](recipes/gearbox_motion.md) | Joint range, minimum separation and replay pose |
 | Can this shape be fabricated? | [Unfold sheet metal](recipes/sheet_bracket_dxf.md), [check a cut](recipes/laser_box.md), [review a mold](recipes/molding_review.md) | Rule profile, offending geometry, dimensions and export files |
@@ -1746,6 +1748,39 @@ supplies the pinned model and the same [measure.draft](ops/measure.draft.md) par
 For example, the 10 × 20 × 30 mm box in that operation's example has 1,800 mm² below a
 1° minimum for a +Z pull. Use the reported method and uncertainty for your own part.
 
+### Review stress and displacement
+
+Open a saved model that has a [voxel analysis](domains/finite-elements.md#review-the-solution-on-a-saved-model)
+on the current revision. Under **Checks** select its **fe.voxel_static** report.
+Match the result ID to the one your agent measured if several load cases are available.
+Choose **Show solver field**. The map uses saved numerical results. It does not start
+a new solve or change the model.
+
+- **Quantity** switches between von Mises stress in MPa and displacement magnitude in mm.
+  Each dot marks an actual solver node at its undeformed position. The colour scale runs
+  from zero to the selected peak. Red means a high value relative to this result. A
+  different grid, load or result can have a different scale.
+- **P** marks a peak of the current quantity. Click it or choose **Centre peak** to
+  move the camera there. Changing the quantity moves the marker to its own peak.
+  A field with all zeros has no peak marker. The displayed node number and XYZ coordinates
+  let you check the location numerically.
+- **Show from** filters by a percentage of the maximum value. At 100% only peak samples
+  remain. **Show through solid** includes interior points behind the visible surface.
+  Section cuts also filter the points. The numeric range and count still describe
+  the saved samples before camera occlusion or clipping.
+- **Copy field request** prepares a question for the AI with the result, pinned
+  revision, metric and location. The human's selection is preserved. To send a question,
+  paste the request into the client you use.
+- **Clear solver field** restores the original finding markers. Leaving Checks or loading
+  a different revision also clears the display. For an assembly use the home pose, stop
+  playback and restore all parts without explosion. The field covers only the named part.
+
+Check the relative band and warnings in the panel. Very small displacements can have
+large relative uncertainty. Support and point-load peaks can grow as the grid gets
+finer. A field uses at most 8,192 actual nodes and preserves both extrema. The colour
+map cannot establish physical suitability. If the file is absent, damaged or belongs
+to another revision, rerun the solve on the intended version.
+
 ### Measure on the original model
 
 Select a named face on a mesh or B-rep. **Source geometry** shows its available direction, reference
@@ -1969,6 +2004,7 @@ the feature. A model in the workspace uses its saved name and version instead.
 | `POST section` | Supply `axis`, `level_mm` and an optional pose. Read the loops in world mm and the reported aggregation before using the area. |
 | `POST compare` | Supply `model`, `v` and the other revision in `against`. Validate both returned hashes. |
 | `GET overlay?result=r:ID` | Read the report and pose for the pinned model that generated it. A drawable distance includes `dimension.a_mm`, `b_mm`, `distance_mm`, `mode` and, when available, `abs_mm`. Use the actual result ID. |
+| `POST field` | Send `model`, positive integer `v`, displayed `expected` hash and `result` ID. Returns only the [verified sample table](domains/finite-elements.md#sample-file-for-humans-and-agents), revision, voxel spacing, mode, part, verdict, accuracy and warning codes. A file preview cannot request a workspace field. |
 | `GET connect`, `GET diagnostics` | Read observed local client activity or plain-text diagnostics. A client with no recent activity may still be configured. |
 | `GET explain?op=asm.pose` or `GET explain?code=E_PARAM_RANGE` | Read a local description of an operation, diagnostic or registered finding. |
 | `POST connect/CLIENT` | `{"action":"preview"}` returns the settings fragment. If `canManage` is true, `{"action":"plan","change":"add"}` or `"remove"` previews the effect. After the person reviews a permitted change, submit only its `action` and matching `revision`. A stale preview needs a fresh review. Follow the [connection guide](connect.md) for recovery. |
@@ -3976,6 +4012,75 @@ give positions and displacements, `fixed_dofs` identifies held components and
 Load this numerical file with `numpy.load(path, allow_pickle=False)`. To recover a
 moment, subtract `balance_origin_mm` from each position, take its cross product with
 the corresponding force and sum those vectors. Use `cad_show` for unrounded results.
+
+## Review the solution on a saved model
+
+Use a fresh project for this test. Send the following two requests to `cad_call` through
+MCP. Start with a solid 40 × 8 × 6 mm beam. Pass the returned `models.out` as `model`
+in the second request. Keep the job ID if the solver needs longer, then use `cad_job`
+to wait for that job.
+
+```json
+{"op":"mesh.primitive","params":{"shape":"box","size_mm":[40,8,6],"feature":"beam","save_as":"beam"}}
+```
+
+```json
+{
+  "op": "fe.voxel_static",
+  "params": {
+    "model": "beam@v1",
+    "voxel_mm": 2,
+    "material": "material:pla",
+    "fixtures": ["beam.side[-x]"],
+    "loads": [{"at":"beam.side[+x]","force_n":[0,0,-12]}]
+  }
+}
+```
+
+On this grid the 240 elements have 420 nodes. Expect a maximum von Mises stress of
+about 8.91 MPa near the held end and a maximum displacement of about 0.506 mm at the
+other end. The support makes this a poor model for an absolute peak stress. The
+reference computation reports `W_LOW_RESOLUTION`, with `accuracy.stress_rel=0.5`
+and `accuracy.rel=0.1` for displacement. These are estimates from the model. A physical test would need its own
+uncertainty analysis. For a different load or mesh, report the actual
+verdict and accuracy returned by the solver.
+
+In the same project open **Checks → fe.voxel_static → Show solver field**.
+See [how the controls and peak marker work](../viewer.md#review-stress-and-displacement).
+For an agent, use `cad_show` on the solver's result ID and ask for
+`data.max_von_mises_mpa`, `data.max_disp_mm`, `data.fixture_reactions` and `accuracy`.
+Check convergence, the selected material, load transfer, voxel spacing and any warning
+before using a number. The displayed peak is the maximum of the selected quantity.
+Another stress measure, including interlayer tension, can control the verdict.
+
+### Sample file for humans and agents
+
+`fe.voxel_static` 1.4 adds `files.field_samples` for fields registered to model
+coordinates. The existing `files.field` NPZ is still the complete numerical solution.
+The JSON sample file identifies the source geometry by `hash`, the result by `result`,
+and the field by `mode`, `voxel_mm` and `part`. An assembly solution covers one part
+placed at its home pose. Printed solutions require voxels registered to the model.
+The browser displays only results tied to an exact saved revision.
+
+| Column | Meaning |
+| --- | --- |
+| `node` | Zero-based row in the complete node arrays |
+| `x_mm`, `y_mm`, `z_mm` | Original model coordinates, before displacement |
+| `von_mises_mpa` | Equivalent stress at this solver node, in MPa |
+| `displacement_mm` | Magnitude of the three displacement components, in mm |
+
+Read `cols` before using `rows`. Up to 8,192 nodes, every solver node is included.
+Larger solves use one reproducible sample from each of 8,188 intervals in node order
+plus the minimum and maximum of each quantity. Duplicate node IDs are removed, so
+`len(rows)` can be slightly below the limit. The `nodes` field always counts the entire
+solution. The sample preserves the ranges but can miss local detail. Do not integrate
+loads or estimate the volume of a high-stress region by counting these points.
+
+The file checksum covers the remaining JSON fields in sorted compact ASCII form.
+It detects accidental changes. A person able to replace a project can also replace a
+checksum. Treat imported reports as project data and rerun the analysis when the
+source is uncertain. Older reports retain their numerical results. Run a fresh solve
+to generate the new table.
 
 ## Audit individual loads and supports
 
@@ -14595,7 +14700,7 @@ Source document [ops/fe.voxel_static.md](https://raw.githubusercontent.com/Denis
 
 Static stress, deflection and safety factor of a part on voxels (model or printed beads).
 
-**Beta** · version 1.3.0
+**Beta** · version 1.4.0
 
 Accepted model kinds include brep, mesh, asm.
 Read the measurements and findings in the result.
@@ -14622,9 +14727,9 @@ Read the measurements and findings in the result.
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
 | `safety_factor` | factor | scalar | 1 / utilisation_ratio |
-| `max_disp_mm` | mm | scalar | largest displacement magnitude of a node |
+| `max_disp_mm` | mm | scalar | largest displacement magnitude of a node. Read all vectors from files.field. |
 | `max_disp_ratio` | ratio | scalar | largest displacement divided by the largest model extent |
-| `max_von_mises_mpa` | mpa | scalar | largest von Mises stress (surface patches) |
+| `max_von_mises_mpa` | mpa | scalar | largest von Mises stress (surface patches). See files.field_samples for registered node positions and values. |
 | `stiffness_n_per_mm` | n_per_mm | scalar | \|F\|^2 / (f . u): net load over the deflection along it |
 | `utilisation_ratio` | ratio | scalar | max(von Mises / yield, interlayer tension / bond strength) |
 | `max_interlayer_tension_mpa` | mpa | scalar | largest tension across print layers (sigma_zz >= 0) |
@@ -14657,7 +14762,7 @@ Use full detail for fixture_reactions and load_resultants. A shared row counts o
 
 ## Example 1
 
-cantilever 100 x 10 x 10, PLA E 3500 MPa, 10 N at the tip: F L^3 / (3 E I) = 1.143 mm
+For a 100 x 10 x 10 mm PLA cantilever with E = 3500 MPa and 10 N at the tip, F L^3 / (3 E I) = 1.143 mm. files.field_samples gives undeformed node positions, von Mises stress and displacement magnitudes. Use files.field for the complete solution. Sample colors cannot establish a safety margin.
 
 Pass this object to the MCP tool `cad_call`. For `cadforai fe.voxel_static --json -` send just `params` on stdin.
 
@@ -14760,7 +14865,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "voxel_mm": 2.5
   },
   "files": {
-    "field": ".cadforai/out/r-<id>-fe_field.npz"
+    "field": ".cadforai/out/r-<id>-fe_field.npz",
+    "field_samples": ".cadforai/out/r-<id>-fe_nodes.json"
   },
   "findings": {
     "n": 1,
@@ -14797,7 +14903,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "data.load_resultants"
   ],
   "ok": true,
-  "op": "fe.voxel_static@1.3.0",
+  "op": "fe.voxel_static@1.4.0",
   "summary": "PASS SF 9.75 at box.top; max disp 1.139 mm (low resolution, estimate)",
   "verdict": "pass",
   "warn": [

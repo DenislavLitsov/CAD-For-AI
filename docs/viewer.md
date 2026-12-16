@@ -708,6 +708,39 @@ supplies the pinned model and the same [measure.draft](ops/measure.draft.md) par
 For example, the 10 × 20 × 30 mm box in that operation's example has 1,800 mm² below a
 1° minimum for a +Z pull. Use the reported method and uncertainty for your own part.
 
+### Review stress and displacement
+
+Open a saved model that has a [voxel analysis](domains/finite-elements.md#review-the-solution-on-a-saved-model)
+on the current revision. Under **Checks** select its **fe.voxel_static** report.
+Match the result ID to the one your agent measured if several load cases are available.
+Choose **Show solver field**. The map uses saved numerical results. It does not start
+a new solve or change the model.
+
+- **Quantity** switches between von Mises stress in MPa and displacement magnitude in mm.
+  Each dot marks an actual solver node at its undeformed position. The colour scale runs
+  from zero to the selected peak. Red means a high value relative to this result. A
+  different grid, load or result can have a different scale.
+- **P** marks a peak of the current quantity. Click it or choose **Centre peak** to
+  move the camera there. Changing the quantity moves the marker to its own peak.
+  A field with all zeros has no peak marker. The displayed node number and XYZ coordinates
+  let you check the location numerically.
+- **Show from** filters by a percentage of the maximum value. At 100% only peak samples
+  remain. **Show through solid** includes interior points behind the visible surface.
+  Section cuts also filter the points. The numeric range and count still describe
+  the saved samples before camera occlusion or clipping.
+- **Copy field request** prepares a question for the AI with the result, pinned
+  revision, metric and location. The human's selection is preserved. To send a question,
+  paste the request into the client you use.
+- **Clear solver field** restores the original finding markers. Leaving Checks or loading
+  a different revision also clears the display. For an assembly use the home pose, stop
+  playback and restore all parts without explosion. The field covers only the named part.
+
+Check the relative band and warnings in the panel. Very small displacements can have
+large relative uncertainty. Support and point-load peaks can grow as the grid gets
+finer. A field uses at most 8,192 actual nodes and preserves both extrema. The colour
+map cannot establish physical suitability. If the file is absent, damaged or belongs
+to another revision, rerun the solve on the intended version.
+
 ### Measure on the original model
 
 Select a named face on a mesh or B-rep. **Source geometry** shows its available direction, reference
@@ -931,6 +964,7 @@ the feature. A model in the workspace uses its saved name and version instead.
 | `POST section` | Supply `axis`, `level_mm` and an optional pose. Read the loops in world mm and the reported aggregation before using the area. |
 | `POST compare` | Supply `model`, `v` and the other revision in `against`. Validate both returned hashes. |
 | `GET overlay?result=r:ID` | Read the report and pose for the pinned model that generated it. A drawable distance includes `dimension.a_mm`, `b_mm`, `distance_mm`, `mode` and, when available, `abs_mm`. Use the actual result ID. |
+| `POST field` | Send `model`, positive integer `v`, displayed `expected` hash and `result` ID. Returns only the [verified sample table](domains/finite-elements.md#sample-file-for-humans-and-agents), revision, voxel spacing, mode, part, verdict, accuracy and warning codes. A file preview cannot request a workspace field. |
 | `GET connect`, `GET diagnostics` | Read observed local client activity or plain-text diagnostics. A client with no recent activity may still be configured. |
 | `GET explain?op=asm.pose` or `GET explain?code=E_PARAM_RANGE` | Read a local description of an operation, diagnostic or registered finding. |
 | `POST connect/CLIENT` | `{"action":"preview"}` returns the settings fragment. If `canManage` is true, `{"action":"plan","change":"add"}` or `"remove"` previews the effect. After the person reviews a permitted change, submit only its `action` and matching `revision`. A stale preview needs a fresh review. Follow the [connection guide](connect.md) for recovery. |

@@ -67,6 +67,7 @@ import { Progress } from "./Progress";
 import { bytes, type Transfer } from "./api/transfer";
 import { Comparison } from "./Comparison";
 import { SurfaceChecks } from "./SurfaceChecks";
+import { SolverField } from "./SolverField";
 import { MotionReport } from "./MotionReport";
 import { BoxLimits, initialBox } from "./SectionBox";
 import type { Mapped } from "./viewport/surfaceMap";
@@ -2991,7 +2992,8 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
                     <span>
                       {r.op.split("@")[0]}
                       <small>
-                        {r.verdict ?? "Measured"} · {r.findings} findings
+                        {r.verdict ?? "Measured"} · {r.findings} {r.findings === 1 ? "finding" : "findings"}
+                        {r.op.startsWith("fe.voxel_static@") && " · " + r.id}
                       </small>
                     </span>
                     <ChevronDown />
@@ -3001,6 +3003,33 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
                   <article>
                     <b>{overlay.op}</b>
                     <p>{overlay.summary}</p>
+                    {typeof overlay.op === "string" &&
+                      overlay.op.startsWith("fe.voxel_static@") &&
+                      overlay.model === modelRef &&
+                      visible &&
+                      current &&
+                      v &&
+                      stage.current && (
+                        <SolverField
+                          key={JSON.stringify([overlay.result, modelRef, index.hash])}
+                          stage={stage.current}
+                          model={current.name}
+                          v={v}
+                          hash={index.hash}
+                          result={overlay.result}
+                          parts={parts.map((p) => p.name)}
+                          blocked={
+                            !!play ||
+                            !!explode ||
+                            !!hidden.size ||
+                            joints.some(
+                              (j) => !j.driver && Math.abs((pose[j.name] ?? j.home) - j.home) > 1e-8,
+                            )
+                          }
+                          section={flags.section}
+                          copy={copy}
+                        />
+                      )}
                     {overlay.dimension && overlay.model === modelRef && (
                       <>
                         <p>

@@ -19,6 +19,7 @@ The [local viewer](viewer.md#export-or-slice-a-model) offers the same export for
 | What does this STEP part weigh? | [Inspect a solid](recipes/inspect_step.md) | Dimensions, closed bodies, volume, density and mass |
 | How can I make a part from a drawing? | [Trace a sketch](recipes/sketch_from_image.md) and [make a bracket](recipes/bracket_cnc.md) | Scale, closed profile and reopened geometry |
 | Which bearing, bolt or thread fits? | [Select standard parts](recipes/std_parts.md) and [check a joint](recipes/bolt_fit.md) | Nominal size, limits and load assumptions |
+| Where does the model bend under a load? | [Run a beam example](domains/finite-elements.md#review-the-solution-on-a-saved-model) and [inspect the solver field](viewer.md#review-stress-and-displacement) | Model version, loads, constraints, peaks, spacing and uncertainty |
 | Will the tolerances add up? | [Evaluate a stack](recipes/stackup.md) | Minimum and maximum gap, distribution assumptions and main contributors |
 | Will a mechanism bind? | [Move a hinge](recipes/pip_hinge.md) or [a gear train](recipes/gearbox_motion.md) | Joint range, minimum separation and replay pose |
 | Can this shape be fabricated? | [Unfold sheet metal](recipes/sheet_bracket_dxf.md), [check a cut](recipes/laser_box.md), [review a mold](recipes/molding_review.md) | Rule profile, offending geometry, dimensions and export files |

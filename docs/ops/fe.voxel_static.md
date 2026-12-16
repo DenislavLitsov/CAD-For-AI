@@ -2,7 +2,7 @@
 
 Static stress, deflection and safety factor of a part on voxels (model or printed beads).
 
-**Beta** · version 1.3.0
+**Beta** · version 1.4.0
 
 Accepted model kinds include brep, mesh, asm.
 Read the measurements and findings in the result.
@@ -29,9 +29,9 @@ Read the measurements and findings in the result.
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
 | `safety_factor` | factor | scalar | 1 / utilisation_ratio |
-| `max_disp_mm` | mm | scalar | largest displacement magnitude of a node |
+| `max_disp_mm` | mm | scalar | largest displacement magnitude of a node. Read all vectors from files.field. |
 | `max_disp_ratio` | ratio | scalar | largest displacement divided by the largest model extent |
-| `max_von_mises_mpa` | mpa | scalar | largest von Mises stress (surface patches) |
+| `max_von_mises_mpa` | mpa | scalar | largest von Mises stress (surface patches). See files.field_samples for registered node positions and values. |
 | `stiffness_n_per_mm` | n_per_mm | scalar | \|F\|^2 / (f . u): net load over the deflection along it |
 | `utilisation_ratio` | ratio | scalar | max(von Mises / yield, interlayer tension / bond strength) |
 | `max_interlayer_tension_mpa` | mpa | scalar | largest tension across print layers (sigma_zz >= 0) |
@@ -64,7 +64,7 @@ Use full detail for fixture_reactions and load_resultants. A shared row counts o
 
 ## Example 1
 
-cantilever 100 x 10 x 10, PLA E 3500 MPa, 10 N at the tip: F L^3 / (3 E I) = 1.143 mm
+For a 100 x 10 x 10 mm PLA cantilever with E = 3500 MPa and 10 N at the tip, F L^3 / (3 E I) = 1.143 mm. files.field_samples gives undeformed node positions, von Mises stress and displacement magnitudes. Use files.field for the complete solution. Sample colors cannot establish a safety margin.
 
 Pass this object to the MCP tool `cad_call`. For `cadforai fe.voxel_static --json -` send just `params` on stdin.
 
@@ -167,7 +167,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "voxel_mm": 2.5
   },
   "files": {
-    "field": ".cadforai/out/r-<id>-fe_field.npz"
+    "field": ".cadforai/out/r-<id>-fe_field.npz",
+    "field_samples": ".cadforai/out/r-<id>-fe_nodes.json"
   },
   "findings": {
     "n": 1,
@@ -204,7 +205,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "data.load_resultants"
   ],
   "ok": true,
-  "op": "fe.voxel_static@1.3.0",
+  "op": "fe.voxel_static@1.4.0",
   "summary": "PASS SF 9.75 at box.top; max disp 1.139 mm (low resolution, estimate)",
   "verdict": "pass",
   "warn": [

@@ -744,6 +744,36 @@ def document():
         obj("earlier current data", earlier=HASH, current=HASH, data=MAP, method=maybe(STR), accuracy=maybe(MAP)),
         body=exact(model=ID, v=VERSION, against=VERSION),
     )
+    nonnegative = {"type": "number", "minimum": 0}
+    field_row = {
+        "type": "array",
+        "prefixItems": [COUNT, FLOAT, FLOAT, FLOAT, nonnegative, nonnegative],
+        "minItems": 6,
+        "maxItems": 6,
+    }
+    add(
+        "post",
+        "field",
+        "inspectSolvedField",
+        "Read bounded samples of stress and displacement on an exact saved model revision",
+        exact(
+            result=RESULT,
+            model=STR,
+            hash=HASH,
+            mode=choice("model", "printed"),
+            part=maybe(ID),
+            nodes=VERSION,
+            voxel_mm={"type": "number", "exclusiveMinimum": 0},
+            cols=const(["node", "x_mm", "y_mm", "z_mm", "von_mises_mpa", "displacement_mm"]),
+            rows=array(field_row, 1, 8192),
+            accuracy=obj(
+                "rel stress_rel", closed=True, rel=nonnegative, stress_rel=nonnegative, stress_sensitivity=nonnegative
+            ),
+            verdict=choice("pass", "warn", "fail", "incomplete"),
+            warnings=array(STR),
+        ),
+        body=exact(model=ID, v=VERSION, expected=HASH, result=RESULT),
+    )
     pose_reply = obj(
         "parts placements matrices values",
         parts=array(STR),

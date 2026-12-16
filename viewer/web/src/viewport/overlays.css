@@ -50,6 +50,12 @@
 .viewport-pin.danger {
   --badge-color: #ab1e35;
 }
+.viewport-pin.peak {
+  --badge-color: #a91434;
+}
+.viewport-pin.peak button {
+  border-radius: 50% 50% 50% 4px;
+}
 .viewport-pin::before,
 .viewport-pin::after {
   content: "";

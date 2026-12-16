@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `fe.voxel_static` results changed. Registered solutions include
+  `files.field_samples` with undeformed coordinates, von Mises stress and
+  displacement magnitude. The complete numerical archive remains in `files.field`.
+  The viewer can display the samples on the saved revision in **Checks**.
+
 - `meta.validation` results changed. Replays use isolated projects and report
   evaluated and skipped expectations. Installed tool failures are errors.
   Slicer examples opt into live execution with `live_tools=true`.

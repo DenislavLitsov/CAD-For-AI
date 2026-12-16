@@ -68,12 +68,18 @@ _PRINTED_EXTRA_MM = 0.6  # labels reach this much further in printed mode (beads
 
 @op(
     "fe.voxel_static",
-    version="1.3.0",
+    version="1.4.0",
     returns={
         "safety_factor": Metric("factor", "1 / utilisation_ratio", priority=0),
-        "max_disp_mm": Metric("mm", "largest displacement magnitude of a node", priority=0),
+        "max_disp_mm": Metric(
+            "mm", "largest displacement magnitude of a node. Read all vectors from files.field.", priority=0
+        ),
         "max_disp_ratio": Metric("ratio", "largest displacement divided by the largest model extent"),
-        "max_von_mises_mpa": Metric("mpa", "largest von Mises stress (surface patches)", priority=0),
+        "max_von_mises_mpa": Metric(
+            "mpa",
+            "largest von Mises stress (surface patches). See files.field_samples for registered node positions and values.",
+            priority=0,
+        ),
         "stiffness_n_per_mm": Metric("n_per_mm", "|F|^2 / (f . u): net load over the deflection along it"),
         "utilisation_ratio": Metric("ratio", "max(von Mises / yield, interlayer tension / bond strength)"),
         "max_interlayer_tension_mpa": Metric("mpa", "largest tension across print layers (sigma_zz >= 0)"),
@@ -170,7 +176,12 @@ _PRINTED_EXTRA_MM = 0.6  # labels reach this much further in printed mode (beads
                 "reaction_balance_ratio": (0, 1e-6),
                 "moment_balance_ratio": (0, 1e-6),
             },
-            note="cantilever 100 x 10 x 10, PLA E 3500 MPa, 10 N at the tip: F L^3 / (3 E I) = 1.143 mm",
+            note=(
+                "For a 100 x 10 x 10 mm PLA cantilever with E = 3500 MPa and 10 N at the tip, "
+                "F L^3 / (3 E I) = 1.143 mm. files.field_samples gives undeformed node positions, "
+                "von Mises stress and displacement magnitudes. Use files.field for the complete solution. "
+                "Sample colors cannot establish a safety margin."
+            ),
         )
     ],
 )
@@ -415,6 +426,8 @@ def voxel_static(
     )
     return _results(
         ctx,
+        source=loaded,
+        registered=mode == "model" or isinstance(model, str),
         mesh=mesh,
         mat=mat,
         mode=mode,
@@ -1084,6 +1097,24 @@ def _results(ctx: Ctx, **kw: Any) -> Result:
     files: dict[str, str] = {}
     try:
         files["field"] = ctx.artifact("fe_field", _field_npz(fem, u, vm, sig, f, react, kw["fixed"]), ext="npz")
+        # A printed field without registration uses toolpath coordinates and
+        # cannot safely be overlaid on this model.
+        if kw["registered"]:
+            from cad_for_ai.lib.fe.field_samples import samples
+
+            source = kw["source"]
+            points = samples(
+                fem.node_xyz,
+                vm,
+                disp,
+                result=ctx.rid,
+                source_hash=source.version_hash(),
+                kind=source.kind,
+                part=kw["part_qual"],
+                mode=mode,
+                voxel_mm=v,
+            )
+            files["field_samples"] = ctx.artifact("fe_nodes", points)
     except NotImplementedError:
         pass
     raw = {

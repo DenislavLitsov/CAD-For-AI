@@ -38,6 +38,7 @@ import { Ambient } from "./ambient.ts";
 import { References, dispose } from "./references.ts";
 import { Labels } from "./overlays.ts";
 import { SurfaceMap, draftBand, draftPalette, type Mapped, type DraftMap } from "./surfaceMap";
+import type { FieldPlot } from "./field.ts";
 
 CameraControls.install({ THREE: T });
 const V = T.Vector3;
@@ -133,6 +134,9 @@ export class Stage {
   private snapped?: Vec;
   private marker = new T.Group();
   private readonly analysis = new SurfaceMap();
+  private ordinaryPins: Pin[] = [];
+  private peak?: Pin;
+  private fieldShown = false;
   private sectionLoops = new T.Group();
   private ghost = new T.Group();
   private comparisonFaces = new Map<string, { piece: Piece; face: Face }>();
@@ -157,7 +161,7 @@ export class Stage {
     this.renderer.localClippingEnabled = true;
     this.renderer.setPixelRatio(this.nativeRatio);
     this.labels = new Labels(this.wrap);
-    this.labels.onPin = (pin) => this.onPin(pin);
+    this.labels.onPin = (pin) => (pin.kind === "peak" ? this.flyTo(pin.at_mm) : this.onPin(pin));
     this.ground.theme(getComputedStyle(this.wrap));
     this.theme = new MutationObserver(() => {
       this.ground.theme(getComputedStyle(this.wrap));
@@ -1046,8 +1050,29 @@ export class Stage {
     if (previous || this.draftColors.size) this.recolor();
     else this.invalidate();
   }
+  solverField(plot?: FieldPlot, through = true) {
+    this.fieldShown = !!plot;
+    if (plot) this.analysis.field(plot, through);
+    else this.analysis.clear();
+    this.peak =
+      plot && plot.max > 0
+        ? {
+            kind: "peak",
+            id: "field-peak",
+            label: "P",
+            at_mm: plot.at,
+            title:
+              (plot.quantity === "stress" ? "Von Mises stress" : "Displacement") + " · node " + plot.peak,
+          }
+        : undefined;
+    this.pins(this.ordinaryPins);
+  }
   pins(rows: Pin[]) {
-    this.labels.setPins(rows);
+    this.ordinaryPins = rows;
+    // A governing stress finding need not coincide with a displacement peak.
+    // Never let its pin stand in for the quantity the person is reading.
+    const allowed = this.fieldShown ? rows.filter((pin) => pin.kind === "note") : rows;
+    this.labels.setPins(this.peak ? [this.peak, ...allowed] : allowed);
     this.invalidate();
   }
   private clipMarkers() {
@@ -1312,6 +1337,7 @@ export class Stage {
     this.canvas.removeEventListener("pointerdown", this.panMode, true);
     this.picking.reset();
     this.caps.dispose();
+    this.analysis.clear();
     this.highlights.reset();
     this.references.clear();
     this.labels.dispose();

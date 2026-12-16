@@ -142,6 +142,13 @@ Windows installer separately from its optional offline CAD and Python packages.
 
 ### Accessibility, cross-browser and visual checks
 
+The [solver field tests](web/tests/solverField.mjs) exercise real analyses, including a
+jointed assembly. They count rendered sample pixels independently of the peak label,
+switch quantities, filter by the peak, preserve the original pick, reject a mismatched
+response, cancel a delayed request, and verify that changing revision clears the display.
+The [protocol tests](../tests/integration/test_viewer_protocol.py) compare the actual
+sample coordinates and values against the recorded arrays on small and reduced grids.
+
 The normal browser suite includes light and dark [axe scans](https://playwright.dev/docs/accessibility-testing)
 on model, workspace, connection, inspection and print screens. A serious or critical violation
 fails the run. Review any remaining findings. A passing automated scan still needs keyboard

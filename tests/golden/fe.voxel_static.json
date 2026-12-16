@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "fe.voxel_static",
- "version": "1.3.0",
+ "version": "1.4.0",
  "examples": [
   {
    "params": {
@@ -24,7 +24,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "fe.voxel_static@1.3.0",
+    "op": "fe.voxel_static@1.4.0",
     "summary": "PASS SF 9.75 at box.top; max disp 1.139 mm (low resolution, estimate)",
     "verdict": "pass",
     "data": {
@@ -121,7 +121,8 @@
      ]
     },
     "files": {
-     "field": ".cadforai/out/r-<id>-fe_field.npz"
+     "field": ".cadforai/out/r-<id>-fe_field.npz",
+     "field_samples": ".cadforai/out/r-<id>-fe_nodes.json"
     },
     "method": "voxel",
     "accuracy": {

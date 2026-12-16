@@ -17,6 +17,7 @@ account. A remote AI client can still send the context it reads to its provider.
 | Check moving parts | `asm.create`, `asm.mate`, `asm.interference`, `asm.sweep` | gap and lower bound, overlap, pair, first contact, replay pose and unresolved intervals |
 | Compare revisions | `model.diff`, `measure.deviation` | references, direction and deviation |
 | Size a joint | `std.hole_spec`, `std.lookup`, `fit.stackup` | source, tolerances, units and assumptions |
+| Inspect stress and deflection | `fe.voxel_static`, then `cad_show` | pinned revision, supports, forces, voxel size, convergence, peak node, relative accuracy and limitations |
 | Check a shaft with an offset allowance | `fit.check` with `axis_offset_mm` and `min_radial_gap_mm` | diameter limits, basis, signed margins and radial gap range |
 | Build a sliding enclosure | `gen.enclosure` with `lid="slide"`, `asm.sweep` on `lid_slide` | assembly and both printable references, stroke, minimum gap, pose and unresolved intervals |
 | Audit loads and supports | `fe.voxel_static`, then `cad_show` on `data.fixture_reactions` and `data.load_resultants` | node offsets, shared constraints, force and moment balance, grid sensitivity and warnings |

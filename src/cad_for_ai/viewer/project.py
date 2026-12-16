@@ -20,7 +20,7 @@ from pathlib import Path
 from cad_for_ai import __version__
 from cad_for_ai.core import link
 from cad_for_ai.core.errors import CadError
-from cad_for_ai.core.workspace import Workspace, _unsuitable
+from cad_for_ai.core.workspace import ModelHandle, Workspace, _unsuitable
 from cad_for_ai.viewer.background import RecentJobs
 from cad_for_ai.viewer.jobs import ViewerError, Worker, WorkQueue
 from cad_for_ai.viewer.toolpath_review import Reviews
@@ -523,6 +523,10 @@ class Project:
             if not _present(path) or path.suffix.lower() not in FORMATS:
                 raise ViewerError(404, "E_REF_NOT_FOUND", "File no longer available.")
             return (name, *_stamp(path)), {"file": str(path)}
+        handle = self._saved_handle(args)
+        return (handle.hash,), {"hash": handle.hash}
+
+    def _saved_handle(self, args: dict) -> ModelHandle:
         name = args.get("model")
         v = args.get("v")
         if not isinstance(name, str) or not _NAME.fullmatch(name) or type(v) is not int or v < 1 or self.file:
@@ -530,7 +534,7 @@ class Project:
         handle = self.ws.resolve(f"{name}@v{v}")
         if not _HASH.fullmatch(handle.hash):
             raise ValueError("Invalid model identity.")
-        return (handle.hash,), {"hash": handle.hash}
+        return handle
 
     def _cached(self, key: tuple) -> dict | None:
         with self._display_lock:
@@ -826,6 +830,21 @@ class Project:
             self._uploading -= 1
             self.uploads[token] = dest
         return {"file": token, "name": Path(filename).name}
+
+    def field(self, args: dict) -> dict:
+        from cad_for_ai.viewer.field import read_field
+
+        if self.home or self.file or set(args) != {"model", "v", "expected", "result"}:
+            raise ValueError("Choose a saved project model, revision and FE result.")
+        expected, result = args["expected"], args["result"]
+        if not isinstance(result, str) or not _RESULT.fullmatch(result):
+            raise ValueError("Choose a valid FE result ID.")
+        if not isinstance(expected, str) or not _HASH.fullmatch(expected):
+            raise ValueError("A displayed geometry hash is required.")
+        handle = self._saved_handle(args)
+        if handle.hash != expected:
+            raise ViewerError(409, "E_VIEW_STALE_REV", "The model changed. Reload this revision.")
+        return read_field(self.ws, result, str(handle), expected, handle.kind)
 
     def overlay(self, rid: str) -> dict:
         if not _RESULT.fullmatch(rid) or not _present(self.ws.result_path(rid)):

@@ -63,7 +63,7 @@ def test_contract_is_current_local_and_complete():
             for section in [operation.get("requestBody", {}), operation["responses"]["200"]]:
                 for item in section.get("content", {}).values():
                     validator.check_schema(item["schema"])
-    assert len(names) >= 59
+    assert len(names) >= 60
 
     def refs(value):
         if isinstance(value, dict):
@@ -364,6 +364,132 @@ def test_display_selection_notes_and_pose_contract(local, ws):
     assert get("motion?model=hinge@v1&joint=hinge&from=0&to=35&n=3")["values"] == motion["values"]
     removed = get("remove-part", {"name": "hinge", "v": 1, "expected": saved.hash, "part": "lid"})
     assert removed["v"] == 2 and removed["removedJoints"] == ["hinge"]
+
+
+def test_solver_fields_preserve_real_nodes_and_reject_other_revisions(local, ws):
+    import numpy as np
+
+    local.login()
+    with in_process():
+        source = call("mesh.primitive", shape="box", size_mm=[40, 8, 6], feature="beam", save_as="beam")
+        assert source.ok
+        solve = call(
+            "fe.voxel_static",
+            model="beam",
+            voxel_mm=2,
+            material="material:pla",
+            fixtures=["beam.side[-x]"],
+            loads=[{"at": "beam.side[+x]", "force_n": [0, 0, -12]}],
+        )
+        assert solve.ok
+        changed = call("mesh.primitive", shape="box", size_mm=[55, 8, 6], feature="beam", save_as="beam")
+        assert changed.ok
+    original = ws.resolve("beam@v1")
+    payload = {"result": solve.id, "model": "beam", "v": 1, "expected": original.hash}
+    assert local.request("field", payload, auth=False, status=401) == "E_VIEW_SESSION"
+    assert local.request("field", {**payload, "path": "other"}, status=400) == "E_VIEW_INPUT"
+    assert local.request("field", {**payload, "result": "unavailable"}, status=400) == "E_VIEW_INPUT"
+    assert local.request("field", {**payload, "result": source.id}, status=422) == "E_MODEL_INVALID"
+    assert local.request("field", {**payload, "v": 2}, status=409) == "E_VIEW_STALE_REV"
+    assert (
+        local.request("field", {**payload, "v": 2, "expected": ws.resolve("beam@v2").hash}, status=409)
+        == "E_VIEW_STALE_REV"
+    )
+    report = ws.result(solve.id)
+    data = local.request("field", payload)
+    assert data["hash"] == original.hash and data["model"] == "beam@v1" and data["part"] is None
+    assert data["nodes"] == len(data["rows"]) == 420 and data["mode"] == "model"
+    assert data["voxel_mm"] == 2 and data["verdict"] == report["verdict"]
+    assert data["accuracy"]["stress_rel"] == report["accuracy"]["stress_rel"]
+    assert "W_LOW_RESOLUTION" in data["warnings"]
+    rows = np.asarray(data["rows"])
+    assert np.array_equal(rows[:, 0], np.arange(420))
+    with np.load(ws.root / report["files"]["field"], allow_pickle=False) as archive:
+        np.testing.assert_allclose(rows[:, 1:4], archive["node_xyz"], atol=1e-6)
+        np.testing.assert_allclose(rows[:, 4], archive["von_mises_mpa"], rtol=1e-6)
+        np.testing.assert_allclose(rows[:, 5], np.linalg.norm(archive["u_mm"], axis=1), rtol=1e-6)
+    assert rows[:, 4].max() == pytest.approx(8.91055782, rel=1e-4)
+    assert rows[:, 5].max() == pytest.approx(0.50596935, rel=1e-4)
+    assert not ({"inputs", "files", "params", "path", "key"} & data.keys())
+    # The viewer needs only the bounded numerical table. Removing the full
+    # audit archive from this temporary fixture cannot change its display.
+    (ws.root / report["files"]["field"]).unlink()
+    assert local.request("field", payload) == data
+    table = ws.root / report["files"]["field_samples"]
+    saved = table.read_bytes()
+    table.write_bytes(saved.replace(b'"nodes":420', b'"nodes":421'))
+    assert local.request("field", payload, status=422) == "E_MODEL_INVALID"
+    table.unlink()
+    assert local.request("field", payload, status=404) == "E_REF_NOT_FOUND"
+
+
+@pytest.mark.parametrize("kernel", [pytest.param("brep", marks=pytest.mark.brep), "mesh"])
+def test_field_origin_and_ranges_on_pinned_geometry(local, ws, kernel):
+    import numpy as np
+
+    local.login()
+    with in_process():
+        source = call(
+            "part.primitive" if kernel == "brep" else "mesh.primitive",
+            shape="box",
+            size_mm=[18, 10, 8],
+            feature="testpad",
+            save_as="testpad",
+        )
+        ref = source.models["out"]
+        target = call("model.transform", model=ref, translate_mm=[121, -52, 36], save_as="moved").models["out"]
+        applied = call(
+            "fe.voxel_static",
+            model=target,
+            voxel_mm=2,
+            material="material:pla",
+            fixtures=["testpad.side[-x]"],
+            loads=[{"at": "testpad.side[+x]", "force_n": [0, 0, -0.5]}],
+        )
+        assert applied.ok
+    handle = ws.resolve(target)
+    assert handle.kind == kernel
+    payload = {"result": applied.id, "model": "moved", "v": 1, "expected": handle.hash}
+    field = local.request("field", payload)
+    points = np.array(field["rows"])
+    assert np.mean(points[:, 1:3], axis=0) == pytest.approx([121, -52], abs=1e-5)
+    assert points[:, 4].max() == ws.result(applied.id)["data"]["max_von_mises_mpa"]
+    assert points[:, 5].max() == ws.result(applied.id)["data"]["max_disp_mm"]
+
+
+@pytest.mark.parametrize("width", [4, 6])
+def test_printed_field_replays_registered_voxels_on_the_saved_model(local, ws, width):
+    import numpy as np
+
+    local.login()
+    model = ws.save(fixture_model("box", x_mm=width, y_mm=width, z_mm=2)[0], "coupon", op="test", result=None)
+    with in_process():
+        outcome = call(
+            "fe.voxel_static",
+            model=str(model),
+            mode="printed",
+            toolpath=f"fixture:gcode_box:x_mm={width},y_mm={width},z_mm=2",
+            material="material:pla",
+            voxel_mm=0.2,
+            fixtures=["box.bottom"],
+            loads=[{"at": "box.top", "force_n": [0, 0, 1]}],
+        )
+    assert outcome.ok, outcome.error
+    result = local.request("field", {"model": "coupon", "v": 1, "expected": model.hash, "result": outcome.id})
+    assert result["mode"] == "printed" and result["part"] is None
+    nodes = np.array(result["rows"])
+    expected_nodes = (5 * width + 1) ** 2 * 11
+    assert result["nodes"] == expected_nodes
+    if width == 4:
+        assert len(nodes) == 4851
+    else:
+        assert 8188 <= len(nodes) <= 8192 < expected_nodes
+    with np.load(ws.root / ws.result(outcome.id)["files"]["field"], allow_pickle=False) as archive:
+        ids = nodes[:, 0].astype(int)
+        np.testing.assert_allclose(nodes[:, 1:4], archive["node_xyz"][ids], atol=1e-6)
+        np.testing.assert_allclose(nodes[:, 4], archive["von_mises_mpa"][ids], rtol=1e-6)
+        assert np.min(nodes[:, 1:4], axis=0) == pytest.approx([-width / 2, -width / 2, 0], abs=0.201)
+        assert np.max(nodes[:, 1:4], axis=0) == pytest.approx([width / 2, width / 2, 2], abs=0.201)
 
 
 def test_plates_downloads_and_history_contract(local, ws):

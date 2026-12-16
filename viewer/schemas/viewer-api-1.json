@@ -4451,6 +4451,200 @@
         }
       }
     },
+    "/field": {
+      "post": {
+        "operationId": "inspectSolvedField",
+        "summary": "Read bounded samples of stress and displacement on an exact saved model revision",
+        "responses": {
+          "200": {
+            "description": "Completed locally",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "string",
+                      "pattern": "^r:[a-f0-9]{8,64}$"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "hash": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "mode": {
+                      "enum": [
+                        "model",
+                        "printed"
+                      ]
+                    },
+                    "part": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "nodes": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "voxel_mm": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "cols": {
+                      "const": [
+                        "node",
+                        "x_mm",
+                        "y_mm",
+                        "z_mm",
+                        "von_mises_mpa",
+                        "displacement_mm"
+                      ]
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "prefixItems": [
+                          {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        ],
+                        "minItems": 6,
+                        "maxItems": 6
+                      },
+                      "minItems": 1,
+                      "maxItems": 8192
+                    },
+                    "accuracy": {
+                      "type": "object",
+                      "properties": {
+                        "rel": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "stress_rel": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "stress_sensitivity": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "rel",
+                        "stress_rel"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "verdict": {
+                      "enum": [
+                        "pass",
+                        "warn",
+                        "fail",
+                        "incomplete"
+                      ]
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 0
+                    }
+                  },
+                  "required": [
+                    "result",
+                    "model",
+                    "hash",
+                    "mode",
+                    "part",
+                    "nodes",
+                    "voxel_mm",
+                    "cols",
+                    "rows",
+                    "accuracy",
+                    "verdict",
+                    "warnings"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+                  },
+                  "v": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "expected": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "result": {
+                    "type": "string",
+                    "pattern": "^r:[a-f0-9]{8,64}$"
+                  }
+                },
+                "required": [
+                  "model",
+                  "v",
+                  "expected",
+                  "result"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
     "/pose": {
       "post": {
         "operationId": "postPose",
