@@ -2,7 +2,7 @@
 
 Estimate small deflections and bending stress under uniform plate pressure.
 
-**Beta** · version 1.1.0
+**Beta** · version 1.2.0
 
 ## Inputs
 
@@ -24,10 +24,15 @@ Estimate small deflections and bending stress under uniform plate pressure.
 | `max_deflection_mm` | mm | scalar | center deflection magnitude |
 | `max_stress_mpa` | mpa | scalar | peak surface bending stress magnitude |
 | `solution` | enum | scalar | levy series, roark table interpolation or kirchhoff circular solution |
+| `deflection_ratio` | ratio | scalar | centre displacement / thickness |
+| `thickness_ratio` | ratio | scalar | thickness / shorter span or full diameter |
+| `large_deflection` | bool | scalar | displacement exceeds half the plate thickness |
+| `thick_plate` | bool | scalar | thickness exceeds a tenth of the reference span |
 
 ## Interpretation
 
 Uniform pressure on thin plates. Fixed rectangles use interpolated Roark coefficients.
+Deflection above half the thickness or thickness above a tenth of span gives incomplete.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_PARAM_MISSING`.
 
@@ -54,13 +59,17 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ```json
 {
   "data": {
+    "deflection_ratio": 0.0396,
+    "large_deflection": false,
     "max_deflection_mm": 0.079,
     "max_stress_mpa": 7.18,
-    "solution": "levy"
+    "solution": "levy",
+    "thick_plate": false,
+    "thickness_ratio": 0.02
   },
   "method": "estimate",
   "ok": true,
-  "op": "calc.plate@1.1.0",
+  "op": "calc.plate@1.2.0",
   "summary": "max_deflection_mm 0.079, max_stress_mpa 7.18, solution levy"
 }
 ```
@@ -100,5 +109,6 @@ Pass this object to the MCP tool `cad_call`. For `cadforai calc.plate --json -` 
 - [`tests/ops/calc/test_sections.py::test_plate`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_sections.py)
 - [`tests/ops/calc/test_reference_models.py::test_supported_rectangle_against_navier`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_reference_models.py)
 - [`tests/ops/calc/test_reference_models.py::test_circular_stress_from_edge_conditions`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_reference_models.py)
+- [`tests/ops/calc/test_mechanical_envelopes.py::test_thin_plate_assumptions_follow_the_short_span_or_diameter`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_mechanical_envelopes.py)
 
 [Related operations](../capabilities.md#calc) · [Agent guide](../agent-guide.md) · `cadforai describe calc.plate --format json`

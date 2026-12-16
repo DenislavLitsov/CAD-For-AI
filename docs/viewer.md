@@ -237,6 +237,12 @@ to check the closed assembly. Use the revision shown in your viewer. An older fo
 has only a virtual pivot. **Projects → Try the sample project** creates a fresh five-part assembly
 without changing earlier projects.
 
+The sample uses `calc.gear_pair` for the 27 mm spacing and −0.5 coupling. Its two
+`std.gear` meshes request a 0.0001 mm interpolation target on the tooth flanks so
+the sample opens quickly. The normal generator default remains 0.000001 mm. These
+are interpolation targets for ideal geometry. See [standard parts](domains/standard-parts-and-fits.md#gears-and-springs)
+for limits and the geometry settings.
+
 ## Prepare a print bed
 
 Open a saved solid or assembly in a writable project. Choose **Prepare** beside **Export**

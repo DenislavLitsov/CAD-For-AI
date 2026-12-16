@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "calc.bolt",
- "version": "1.1.0",
+ "version": "1.2.0",
  "examples": [
   {
    "params": {
@@ -10,7 +10,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "calc.bolt@1.1.0",
+    "op": "calc.bolt@1.2.0",
     "summary": "PASS calc.utilisation_ratio 0.714 ratio",
     "verdict": "pass",
     "data": {
@@ -53,7 +53,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "calc.bolt@1.1.0",
+    "op": "calc.bolt@1.2.0",
     "summary": "FAIL calc.utilisation_ratio 1.0361 ratio > 1 ratio",
     "verdict": "fail",
     "data": {
@@ -81,6 +81,68 @@
        1.0361,
        1,
        -0.0361
+      ]
+     ]
+    },
+    "method": "estimate"
+   }
+  },
+  {
+   "params": {
+    "size": "M6",
+    "torque_nmm": 9000,
+    "k_factor_range": [
+     0.12,
+     0.25
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "calc.bolt@1.2.0",
+    "summary": "FAIL calc.worst_utilisation_ratio 1.071 ratio > 1 ratio, calc.utilisation_ratio 0.6426 ratio",
+    "verdict": "fail",
+    "data": {
+     "stress_area_mm2": 20.123,
+     "preload_n": 7500,
+     "torque_nmm": 9000,
+     "proof_load_n": 11671.56,
+     "proof_stress_mpa": 580,
+     "axial_stress_mpa": 372.7,
+     "proof_margin_n": 4171.56,
+     "utilisation_ratio": 0.6426,
+     "preload_range_n": [
+      6000,
+      12500
+     ],
+     "torque_range_nmm": [
+      9000,
+      9000
+     ],
+     "worst_utilisation_ratio": 1.071,
+     "min_proof_margin_n": -828.44
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "calc.utilisation_ratio",
+       "pass",
+       0.6426,
+       1,
+       0.3574
+      ],
+      [
+       "calc.worst_utilisation_ratio",
+       "fail",
+       1.071,
+       1,
+       -0.071
       ]
      ]
     },

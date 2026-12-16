@@ -15,17 +15,22 @@ from cad_for_ai.lib.calc.gears import contact_ratio, lewis_factor
 
 @op(
     "calc.gear_pair",
-    version="1.1.0",
+    version="1.2.0",
     cost="instant",
     stability="beta",
     returns={
         "center_distance_mm": Metric("mm", "shaft spacing", priority=0),
         "ratio": Metric("factor", "teeth_2 / teeth_1"),
+        "coupling_ratio": Metric("ratio", "signed output angle divided by input angle for parallel joint axes"),
         "contact_ratio": Metric("ratio", "transverse contact ratio", priority=0),
+        "base_pitch_mm": Metric("mm", "motion along the line of action per tooth"),
+        "contact_path_mm": Metric("mm", "ideal length of the path of contact"),
         "pitch_d1_mm": Metric("mm", "gear one pitch diameter"),
         "pitch_d2_mm": Metric("mm", "gear two pitch diameter"),
         "lewis_stress_mpa": Metric("mpa", "larger tooth bending stress, null without torque"),
         "tangential_force_n": Metric("n", "pitch line force magnitude, null without torque"),
+        "radial_force_n": Metric("n", "separating force magnitude, null without torque"),
+        "normal_force_n": Metric("n", "force magnitude along the line of action, null without torque"),
         "gear_stresses_mpa": Metric(
             "mpa", "Lewis stresses of gear one and gear two in input order, null without torque", "vec2"
         ),
@@ -36,11 +41,17 @@ from cad_for_ai.lib.calc.gears import contact_ratio, lewis_factor
     validated_by=(
         "tests/ops/calc/test_mechanical.py::test_spur_pair",
         "tests/ops/calc/test_reference_models.py::test_base_pitch_and_contact_path",
+        "tests/ops/calc/test_mechanical_envelopes.py::test_gear_envelope_drives_the_actual_pair",
     ),
     examples=[
         Example(
             {"module_mm": 2, "teeth_1": 20, "teeth_2": 40, "width_mm": 10, "torque_nmm": 1000},
-            expect={"center_distance_mm": (60, 1e-8), "contact_ratio": (1.6352, 0.0001)},
+            expect={
+                "center_distance_mm": (60, 1e-8),
+                "contact_ratio": (1.6352, 0.0001),
+                "coupling_ratio": (-0.5, 1e-10),
+                "tangential_force_n": (50, 1e-10),
+            },
         )
     ],
 )
@@ -65,6 +76,7 @@ def gear_pair(
 
     Notes:
         Static Lewis bending only. Actual tooth shape, dynamic loads and fatigue require separate checks.
+        Use coupling_ratio with asm.create when both joint axes point in the same direction.
     """
     require(teeth_1 >= 3, "teeth_1", ">= 3")
     require(teeth_2 >= 3, "teeth_2", ">= 3")
@@ -75,9 +87,12 @@ def gear_pair(
         center = (d1 + d2) / 2
         ratio = teeth_2 / teeth_1
         contact = contact_ratio(teeth_1, teeth_2, angle)
-        check_finite(d1, d2, center, ratio, contact)
+        coupling = -teeth_1 / teeth_2
+        base_pitch = math.pi * module_mm * math.cos(angle)
+        path = contact * base_pitch
+        check_finite(d1, d2, center, ratio, coupling, contact, base_pitch, path)
     small = min(teeth_1, teeth_2)
-    stress = tangential = stresses = None
+    stress = tangential = radial = normal = stresses = None
     if torque_nmm is not None:
         if not math.isclose(pressure_deg, 20, rel_tol=1e-10) or small < 12:
             raise CadError(
@@ -88,8 +103,10 @@ def gear_pair(
             )
         with numeric_range():
             tangential = 2 * abs(torque_nmm) / d1
+            radial = tangential * math.tan(angle)
+            normal = math.hypot(tangential, radial)
             stresses = [tangential / (width_mm * module_mm * lewis_factor(n)) for n in (teeth_1, teeth_2)]
-            check_finite(width_mm * module_mm, tangential, *stresses)
+            check_finite(width_mm * module_mm, tangential, radial, normal, *stresses)
         stress = max(stresses)
     # sin(30 degrees) can round just below 1/2, putting eight teeth on the
     # wrong side of an exact equality. Ignore only arithmetic noise at 2.
@@ -100,11 +117,16 @@ def gear_pair(
         data={
             "center_distance_mm": center,
             "ratio": ratio,
+            "coupling_ratio": coupling,
             "contact_ratio": contact,
+            "base_pitch_mm": base_pitch,
+            "contact_path_mm": path,
             "pitch_d1_mm": d1,
             "pitch_d2_mm": d2,
             "lewis_stress_mpa": stress,
             "tangential_force_n": tangential,
+            "radial_force_n": radial,
+            "normal_force_n": normal,
             "gear_stresses_mpa": stresses,
             "undercut_risk": undercut,
         },

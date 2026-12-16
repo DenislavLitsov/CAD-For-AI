@@ -96,6 +96,7 @@ def test_clearance_over_full_hinge_and_drive_ranges(gearbox):
     radii = {}
     outlines = {}
     heights = []
+    assert sum(gearbox.part_model(k).tris() for k in ("pinion", "wheel")) < 50000
     for name in ("pinion", "wheel"):
         joint = next(joint for joint in gearbox.joints if joint.child == name)
         assert joint.parent == "base" and joint.axis == pytest.approx([0, 0, 1])

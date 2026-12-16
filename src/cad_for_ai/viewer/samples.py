@@ -96,8 +96,11 @@ def _gearbox(scratch: Path) -> AsmModel:
     from cad_for_ai import call
     from cad_for_ai.kernel.asm import Joint
 
+    def run(op, **params):
+        return call(op, workspace=scratch, cache=False, **params).unwrap()
+
     def geometry(op, **params):
-        return call(op, workspace=scratch, cache=False, **params).unwrap().models["out"]
+        return run(op, **params).models["out"]
 
     def transform(x=0.0, z=0.0, phase=0.0):
         c, s = math.cos(phase), math.sin(phase)
@@ -116,9 +119,19 @@ def _gearbox(scratch: Path) -> AsmModel:
     joints = [hinge, Joint("pin_mount", "fixed", "base", "hinge_pin", pivot, hinge.axis)]
     # Pitch diameters are 18 and 36 mm. Separate centres by 27 mm and phase the
     # wheel by half a tooth. One full turn of the input produces half a reverse turn.
-    for part, drive, teeth, x, phase in (("pinion", "input", 18, -18, 0), ("wheel", "output", 36, 9, math.pi / 36)):
+    first, second = 18, 36
+    sizes = {"module_mm": 1, "width_mm": 4}
+    pair = run("calc.gear_pair", teeth_1=first, teeth_2=second, **sizes).data
+    left = -pair["pitch_d2_mm"] / 2
+    right = left + pair["center_distance_mm"]
+    for part, drive, teeth, x, phase in (
+        ("pinion", "input", first, left, 0),
+        ("wheel", "output", second, right, math.pi / second),
+    ):
+        # A 0.1 micrometre flank target keeps the demo light while preserving
+        # the gear clearance. User-created gears retain their default precision.
         models[part] = geometry(
-            "std.gear", module_mm=1, teeth=teeth, width_mm=4, bore_mm=5, backlash_mm=0.15, feature=part
+            "std.gear", **sizes, teeth=teeth, bore_mm=5, backlash_mm=0.15, flank_tol_mm=0.0001, feature=part
         )
         low, _ = models[part].bbox()
         placement[part] = transform(x, 3 - float(low[2]), phase)
@@ -129,22 +142,32 @@ def _gearbox(scratch: Path) -> AsmModel:
         materials={name: "material:pla" for name in models},
         placements={name: matrix.tolist() for name, matrix in placement.items()},
         joints=[joint.to_dict() for joint in joints],
-        couplings=[{"driver": "input", "driven": "output", "ratio": -0.5}],
+        couplings=[{"driver": "input", "driven": "output", "ratio": pair["coupling_ratio"]}],
     )
 
 
 def create_sample(ws: Workspace, scratch: Path) -> dict:
     """Build the demonstration in the isolated geometry worker, then save named versions."""
+    from concurrent.futures import ThreadPoolExecutor
     from importlib.util import find_spec
 
-    from cad_for_ai.testing import fixture_model
+    # Register the common kernel and fixture definitions before starting either
+    # geometry path. A cold Python process must not import both trees at once.
+    from cad_for_ai.kernel.fixtures import get_fixture
 
     if ws.names(include_trashed=True):
         raise ValueError("Choose an empty workspace for the example.")
-    rig = _gearbox(scratch)
-    first, _ = fixture_model("plate_holes", d_mm=5)
-    second, _ = fixture_model("plate_holes", d_mm=6)
-    bracket = fixture_model("bracket", kernel="brep")[0] if find_spec("build123d") else None
+    # Loading the B-rep kernel for the bracket dominates a cold start. Its
+    # construction is independent of the mesh assembly and uses no workspace.
+    # Join it before publishing any part of the project, even on failure.
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="sample-bracket") as pool:
+        part = (
+            pool.submit(get_fixture, "bracket", kernel="brep") if find_spec("build123d") and find_spec("OCP") else None
+        )
+        rig = _gearbox(scratch)
+        first, _ = get_fixture("plate_holes", d_mm=5)
+        second, _ = get_fixture("plate_holes", d_mm=6)
+        bracket = part.result()[0] if part else None
     with ws.lock():
         if ws.names(include_trashed=True):
             raise ValueError("A model was saved while preparing this example. Start in an empty project.")

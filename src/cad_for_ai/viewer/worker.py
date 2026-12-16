@@ -210,7 +210,9 @@ def dispatch(request: dict[str, Any]) -> dict[str, Any]:
 
             # A first launch has no catalog cache. The sample uses the same typed operations
             # as MCP, but does not need to discover unrelated CAD providers before it opens.
-            modules = tuple("cad_for_ai.ops." + name for name in ("mesh.primitive", "std.gear", "asm.create"))
+            modules = tuple(
+                "cad_for_ai.ops." + name for name in ("mesh.primitive", "std.gear", "calc.gear_pair", "asm.create")
+            )
             with use_registry(Registry(packages=modules, plugins=False, cache_dir=Path(temp))):
                 return create_sample(ws, Path(temp))
         if job == "self-test":

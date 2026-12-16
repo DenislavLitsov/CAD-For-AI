@@ -58,6 +58,15 @@ result ID, optional error code and a stale flag. The viewer reads status files o
 and keeps its most recent 16 job folders. This event is specific to the viewer.
 Use `cad_job` with `action="wait"` and the same job ID to retrieve the actual result.
 
+## In-memory inputs
+
+Passing a live Python model directly to an operation records its content identity as
+`model:<hash>` in stored parameters. This also applies to models nested in part lists
+or assembly mappings. Geometry arrays, temporary kernel objects and model metadata
+stay out of those parameters. The digest identifies the input. Save the model first
+and pass its pinned revision if an agent or viewer needs to reopen it by name.
+This change applies to new records. Existing workspaces and caches are left intact.
+
 ## Recover after a gap
 
 - Read complete newline-terminated records and retain an unfinished final line until the next read.

@@ -37,7 +37,7 @@ def main():
                 "range_deg": [-180, 180],
             }
         )
-    coupling = {"driver": "input", "driven": "output", "ratio": -z1 / z2}
+    coupling = {"driver": "input", "driven": "output", "ratio": pair.data["coupling_ratio"]}
     rig = (
         call("asm.create", parts=parts, joints=joints, placements=placements, couplings=[coupling])
         .unwrap()
@@ -71,6 +71,9 @@ def main():
         "end_deg": rotations,
         "verdict": run.verdict,
         "min_gap_mm": run.data["min_gap_mm"],
+        "min_gap_lower_mm": run.data["min_gap_lower_mm"],
+        "unresolved_intervals": run.data["unresolved_intervals"],
+        "max_step_deg": run.data["max_step_deg"],
         "max_overlap_mm3": run.data["max_overlap_mm3"],
         "poses": run.data["poses"],
         "uncertainty_mm": run.accuracy["abs_mm"],

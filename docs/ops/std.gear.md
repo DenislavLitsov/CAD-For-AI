@@ -2,7 +2,7 @@
 
 Extrude a spur gear or matching rack with ideal flanks and sharp roots.
 
-**Beta** · version 1.1.0
+**Beta** · version 1.2.0
 
 Creates geometry from input parameters.
 Output model kind is `any`.
@@ -20,6 +20,7 @@ Output model kind is `any`.
 | `backlash_mm` | `float mm >=0` | `0` | pitch thickness removed from this gear. |
 | `bore_mm` | `float mm >=0` | `0` | spur shaft hole diameter. |
 | `kernel` | `mesh\|brep` | `"mesh"` | triangle mesh or B-rep. |
+| `flank_tol_mm` | `float mm >0 \| None` | `null` | mesh spur flank interpolation target. Defaults to 0.000001 mm, capped by the mesh tolerance. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -37,6 +38,10 @@ Output model kind is `any`.
 | `base_pitch_mm` | mm | scalar | pitch along the line of action |
 | `tip_width_mm` | mm | scalar | tooth width across the rack tip or arc length at the spur tip |
 | `root_gap_mm` | mm | scalar | space between teeth at the root, measured along the rack or root circle |
+
+## Interpretation
+
+Read accuracy.flank_tol_mm for the spur target. The tip, root and bore use the overall tolerance.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_TOO_LARGE`, `E_DEP_MISSING`, `E_GEOM_OP_FAILED`.
 
@@ -58,7 +63,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ```json
 {
   "accuracy": {
-    "abs_mm": 0.01
+    "abs_mm": 0.01,
+    "flank_tol_mm": 1e-06
   },
   "data": {
     "base_d_mm": 37.588,
@@ -76,7 +82,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "gear1@v1"
   },
   "ok": true,
-  "op": "std.gear@1.1.0",
+  "op": "std.gear@1.2.0",
   "summary": "spur, 20 teeth, module 2 mm, pitch 6.28319 mm"
 }
 ```
@@ -106,10 +112,34 @@ Pass this object to the MCP tool `cad_call`. For `cadforai std.gear --json -` se
 | --- | --- | --- |
 | `length_mm` | 15.708 | 0.001 |
 
+## Example 3
+
+A demonstration gear with a lighter mesh and the same nominal diameters.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai std.gear --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "std.gear",
+  "params": {
+    "bore_mm": 5,
+    "flank_tol_mm": 0.0001,
+    "module_mm": 1,
+    "teeth": 36
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `pitch_d_mm` | 36 | 0 |
+| `tip_d_mm` | 38 | 0 |
+
 ## Verification
 
 - [`tests/ops/std/test_gear.py::test_spur`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_gear.py)
 - [`tests/ops/std/test_gear.py::test_rack`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_gear.py)
 - [`tests/ops/std/test_gear.py::test_mating_pair_rolls_without_overlap`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_gear.py)
+- [`tests/ops/std/test_gear.py::test_spur_flank_sampling_bound`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_gear.py)
 
 [Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.gear --format json`

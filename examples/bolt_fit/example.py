@@ -9,7 +9,9 @@ from cad_for_ai import call, session
 def main():
     session(Path.cwd())
     # Example inputs for comparing alternatives. Set torque, nut factor and loads from your application.
-    bolt = call("calc.bolt", size="M6", grade="8.8", torque_nmm=10000, k_factor=0.2).unwrap()
+    bolt = call(
+        "calc.bolt", size="M6", grade="8.8", torque_nmm=10000, k_factor=0.2, k_factor_range=[0.12, 0.25]
+    ).unwrap()
     bearing = call("std.bearing", designation="608", kernel="mesh").unwrap()
     diameter = bearing.data["outer_d_mm"]
     fit = call("fit.iso286", nominal_mm=diameter, hole="H7", shaft="g6").unwrap()
@@ -19,6 +21,7 @@ def main():
         "files": [],
         "data": {
             "bolt": bolt.data,
+            "bolt_verdict": bolt.verdict,
             "bearing_od_mm": diameter,
             "fit": {
                 k: fit.data[k]

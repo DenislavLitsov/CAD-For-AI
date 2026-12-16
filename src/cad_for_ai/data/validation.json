@@ -428,11 +428,11 @@
       },
       "method": "estimate",
       "ok": true,
-      "op": "calc.bolt@1.1.0",
+      "op": "calc.bolt@1.2.0",
       "summary": "PASS calc.utilisation_ratio 0.714 ratio",
       "verdict": "pass"
     },
-    "example_key": "2ea484de3989a255b6d4301e94d06ccaa53b3ba738a130fa2608853221a7f5a9"
+    "example_key": "12e7b0465edc24950c9be4e67ff0bc25635b9d8ac3bc4178be50e72aa1bbfc61"
   },
   "calc.column": {
     "checks": {
@@ -489,29 +489,44 @@
         "absolute_tolerance": 0.0001,
         "actual": 1.6351859635714607,
         "expected": 1.6352
+      },
+      "coupling_ratio": {
+        "absolute_tolerance": 1e-10,
+        "actual": -0.5,
+        "expected": -0.5
+      },
+      "tangential_force_n": {
+        "absolute_tolerance": 1e-10,
+        "actual": 50.0,
+        "expected": 50
       }
     },
     "envelope": {
       "data": {
+        "base_pitch_mm": 5.904,
         "center_distance_mm": 60,
+        "contact_path_mm": 9.655,
         "contact_ratio": 1.6352,
+        "coupling_ratio": -0.5,
         "gear_stresses_mpa": [
           7.76,
           6.42
         ],
         "lewis_stress_mpa": 7.76,
+        "normal_force_n": 53.21,
         "pitch_d1_mm": 40,
         "pitch_d2_mm": 80,
+        "radial_force_n": 18.2,
         "ratio": 2,
         "tangential_force_n": 50,
         "undercut_risk": false
       },
       "method": "estimate",
       "ok": true,
-      "op": "calc.gear_pair@1.1.0",
+      "op": "calc.gear_pair@1.2.0",
       "summary": "center_distance_mm 60, contact_ratio 1.6352, ratio 2"
     },
-    "example_key": "473cdc87d4a09c6848227e62d25dc78ebf82277df3eee28245937461f2a7e8f5"
+    "example_key": "c605ba38d7ae0fcd5df108b17d01fb51111ed5d7a19ce6ad06551bf75ff85b64"
   },
   "calc.plate": {
     "checks": {
@@ -528,16 +543,20 @@
     },
     "envelope": {
       "data": {
+        "deflection_ratio": 0.0396,
+        "large_deflection": false,
         "max_deflection_mm": 0.079,
         "max_stress_mpa": 7.18,
-        "solution": "levy"
+        "solution": "levy",
+        "thick_plate": false,
+        "thickness_ratio": 0.02
       },
       "method": "estimate",
       "ok": true,
-      "op": "calc.plate@1.1.0",
+      "op": "calc.plate@1.2.0",
       "summary": "max_deflection_mm 0.079, max_stress_mpa 7.18, solution levy"
     },
-    "example_key": "f3afd45271dadf7e790f9c7262f7b7db9d6e3c8a9dd12eb9803ccefb8e363dea"
+    "example_key": "4aaed5ebf77b388c3b2be529570d479ed029ae281718c4524ca791a80bf67682"
   },
   "calc.press_fit": {
     "checks": {
@@ -644,19 +663,22 @@
         "deflection_force_n": 3.33,
         "deflection_mm": 1.34,
         "entry_locked": false,
+        "entry_margin_deg": 43.3,
+        "locking_angle_deg": 73.3,
         "mating_force_n": 3.54,
         "release_locked": true,
+        "release_margin_deg": -16.7,
         "remaining_deflection_mm": 0,
         "separation_force_n": null,
         "strain_pct": 2
       },
       "method": "estimate",
       "ok": true,
-      "op": "calc.snap_fit@1.1.0",
+      "op": "calc.snap_fit@1.2.0",
       "summary": "PASS calc.strain_pct 2 pct, calc.mating_possible True",
       "verdict": "pass"
     },
-    "example_key": "3dcec3f458bc1bad432245cb2808a4cabfa707f9440250f704e3033d6ea4ff39"
+    "example_key": "80cb7608987ae641f32b36576871b2fd04ec06d9f0aa62c9a13164f85e5f4b41"
   },
   "calc.spring": {
     "checks": {
@@ -678,16 +700,20 @@
       "data": {
         "index_ratio": 10,
         "rate_n_per_mm": 0.9912,
+        "remaining_travel_mm": 8,
         "solid_length_mm": 12,
         "stress_at_solid_mpa": 231.18,
-        "wahl_ratio": 1.1448
+        "wahl_ratio": 1.1448,
+        "working_force_n": 0,
+        "working_length_mm": 20,
+        "working_stress_mpa": 0
       },
       "method": "analytic",
       "ok": true,
-      "op": "calc.spring@1.0.0",
-      "summary": "rate_n_per_mm 0.9912, stress_at_solid_mpa 231.18, solid_length_mm 12"
+      "op": "calc.spring@1.1.0",
+      "summary": "rate_n_per_mm 0.9912, stress_at_solid_mpa 231.18, working_force_n 0"
     },
-    "example_key": "d9ddd2bce24ea46c58882a6278fe93846a6750630dde1ff1ebd77bd058fa412c"
+    "example_key": "ccf1f6dc4e65b65da975a546129e2eec760feac518d54dcf97046b0619c4aac4"
   },
   "calc.thermal_expansion": {
     "checks": {
@@ -8314,7 +8340,8 @@
     },
     "envelope": {
       "accuracy": {
-        "abs_mm": 0.01
+        "abs_mm": 0.01,
+        "flank_tol_mm": 1e-06
       },
       "data": {
         "base_d_mm": 37.588,
@@ -8332,10 +8359,10 @@
         "out": "gear1@v1"
       },
       "ok": true,
-      "op": "std.gear@1.1.0",
+      "op": "std.gear@1.2.0",
       "summary": "spur, 20 teeth, module 2 mm, pitch 6.28319 mm"
     },
-    "example_key": "dd68ec0b15bcc616ae2ce07f9f8b4b923071ce25d87f21e75a6d407c87d18aa9"
+    "example_key": "ad1b3fde3e2819cf40d7d9e94693e24fb989846ed086b578776c4a705843bbb5"
   },
   "std.hole_spec": {
     "checks": {
@@ -8488,6 +8515,11 @@
         "absolute_tolerance": 0,
         "actual": 12.0,
         "expected": 12
+      },
+      "working_length_mm": {
+        "absolute_tolerance": 0,
+        "actual": 20.0,
+        "expected": 20
       }
     },
     "envelope": {
@@ -8500,19 +8532,21 @@
         "inner_d_mm": 9,
         "outer_d_mm": 11,
         "pitch_mm": 1.8,
+        "remaining_travel_mm": 8,
         "solid_length_mm": 12,
         "total_coils": 12,
-        "travel_mm": 8
+        "travel_mm": 8,
+        "working_length_mm": 20
       },
       "method": "tess",
       "models": {
         "out": "spring1@v1"
       },
       "ok": true,
-      "op": "std.spring@1.1.0",
+      "op": "std.spring@1.2.0",
       "summary": "12 turns, 1.8 mm pitch, 20 mm free, 12 mm solid"
     },
-    "example_key": "5007bf24541e6ad59fa77145a3da0871d0c4a51ed558fe8b4c0cb9ea224ff0f4"
+    "example_key": "29d36160d0cce8d9a6b3ebec590499472f4ee9f2025d59c98883c877a555f582"
   },
   "std.thread": {
     "checks": {

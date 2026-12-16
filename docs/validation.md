@@ -27,6 +27,8 @@ The first example of each implementation runs in its own workspace. Expected val
 | [calc.expr](ops/calc.expr.md) | checked | `value` | 26 | 26.0 | 1e-08 |
 | [calc.gear_pair](ops/calc.gear_pair.md) | checked | `center_distance_mm` | 60 | 60.0 | 1e-08 |
 | [calc.gear_pair](ops/calc.gear_pair.md) | checked | `contact_ratio` | 1.6352 | 1.6351859635714607 | 0.0001 |
+| [calc.gear_pair](ops/calc.gear_pair.md) | checked | `coupling_ratio` | -0.5 | -0.5 | 1e-10 |
+| [calc.gear_pair](ops/calc.gear_pair.md) | checked | `tangential_force_n` | 50 | 50.0 | 1e-10 |
 | [calc.plate](ops/calc.plate.md) | checked | `max_deflection_mm` | 0.07921588 | 0.07921587688316346 | 1e-07 |
 | [calc.plate](ops/calc.plate.md) | checked | `max_stress_mpa` | 7.182957 | 7.182956944947594 | 1e-06 |
 | [calc.press_fit](ops/calc.press_fit.md) | checked | `pressure_mpa` | 78.75 | 78.75 | 1e-08 |
@@ -287,6 +289,7 @@ The first example of each implementation runs in its own workspace. Expected val
 | [std.spring](ops/std.spring.md) | checked | `pitch_mm` | 1.8 | 1.8 | 1e-06 |
 | [std.spring](ops/std.spring.md) | checked | `solid_length_mm` | 12 | 12.0 | 0 |
 | [std.spring](ops/std.spring.md) | checked | `total_coils` | 12 | 12.0 | 0 |
+| [std.spring](ops/std.spring.md) | checked | `working_length_mm` | 20 | 20.0 | 0 |
 | [std.thread](ops/std.thread.md) | checked | `d1_mm` | 4.917 | 4.917468245269452 | 0.0005 |
 | [std.thread](ops/std.thread.md) | checked | `d2_mm` | 5.35 | 5.350480947161671 | 0.0005 |
 | [std.thread](ops/std.thread.md) | checked | `d3_mm` | 4.773 | 4.773130677972045 | 0.0005 |

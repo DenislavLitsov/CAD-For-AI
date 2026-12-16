@@ -6,6 +6,7 @@ import math
 from typing import Literal
 
 from cad_for_ai.core.ctx import Ctx
+from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Angle, NonNegLength, PosLength
@@ -14,7 +15,7 @@ from cad_for_ai.lib.std import gears
 
 @op(
     "std.gear",
-    version="1.1.0",
+    version="1.2.0",
     produces="any",
     cost="slow",
     stability="beta",
@@ -36,6 +37,7 @@ from cad_for_ai.lib.std import gears
         "tests/ops/std/test_gear.py::test_spur",
         "tests/ops/std/test_gear.py::test_rack",
         "tests/ops/std/test_gear.py::test_mating_pair_rolls_without_overlap",
+        "tests/ops/std/test_gear.py::test_spur_flank_sampling_bound",
     ),
     examples=[
         Example(
@@ -43,6 +45,11 @@ from cad_for_ai.lib.std import gears
             expect={"pitch_d_mm": (40, 0), "tip_d_mm": (44, 0), "root_d_mm": (35, 0), "base_d_mm": (37.5877, 0.0001)},
         ),
         Example({"kind": "rack", "teeth": 5}, expect={"length_mm": (15.708, 0.001)}),
+        Example(
+            {"teeth": 36, "module_mm": 1, "bore_mm": 5, "flank_tol_mm": 0.0001},
+            expect={"pitch_d_mm": (36, 0), "tip_d_mm": (38, 0)},
+            note="A demonstration gear with a lighter mesh and the same nominal diameters.",
+        ),
     ],
 )
 def gear(
@@ -56,6 +63,7 @@ def gear(
     backlash_mm: NonNegLength = 0,
     bore_mm: NonNegLength = 0,
     kernel: Literal["mesh", "brep"] = "mesh",
+    flank_tol_mm: PosLength | None = None,
 ) -> Result:
     """Extrude a spur gear or matching rack with ideal flanks and sharp roots.
 
@@ -69,16 +77,30 @@ def gear(
         backlash_mm: pitch thickness removed from this gear.
         bore_mm: spur shaft hole diameter.
         kernel: triangle mesh or B-rep.
+        flank_tol_mm: mesh spur flank interpolation target. Defaults to 0.000001 mm, capped by the mesh tolerance.
+
+    Notes:
+        Read accuracy.flank_tol_mm for the spur target. The tip, root and bore use the overall tolerance.
     """
     rack = kind == "rack"
     g = gears.Gear.make(module_mm, teeth, pressure_deg, profile_shift, backlash_mm, bore_mm, rack)
-    model, tol = gears.solid(ctx, g, width_mm, bore_mm, rack, kernel)
+    if flank_tol_mm is not None and (rack or kernel != "mesh"):
+        raise CadError(
+            "E_PARAM_CONFLICT",
+            "flank_tol_mm applies only to a mesh spur gear.",
+            "Omit flank_tol_mm for racks and B-reps.",
+            param="flank_tol_mm",
+        )
+    flank = gears.FLANK_TOL_MM if flank_tol_mm is None else float(flank_tol_mm)
+    model, tol = gears.solid(ctx, g, width_mm, bore_mm, rack, kernel, flank)
     data = {"tooth_thickness_mm": g.thickness, "pitch_mm": g.pitch, "base_pitch_mm": g.pitch * math.cos(g.pressure)}
+    accuracy = {"abs_mm": tol}
     if rack:
         data["length_mm"] = g.pitch * teeth
         tip, root = g.rack_widths()
         data.update(tip_width_mm=2 * tip, root_gap_mm=g.pitch - 2 * root)
     else:
+        accuracy["flank_tol_mm"] = min(flank, tol)
         start, end = g.range()
         data.update(
             tip_width_mm=2 * g.tip * g.half_angle(end),
@@ -89,6 +111,6 @@ def gear(
         data=data,
         models={"out": model},
         method="tess" if kernel == "mesh" else "exact_brep",
-        accuracy={"abs_mm": tol},
+        accuracy=accuracy,
         summary=f"{kind}, {teeth} teeth, module {module_mm:g} mm, pitch {g.pitch:g} mm",
     )

@@ -15,13 +15,17 @@ from cad_for_ai.lib.calc.plates import circle_coefficients, rectangle_coefficien
 
 @op(
     "calc.plate",
-    version="1.1.0",
+    version="1.2.0",
     cost="instant",
     stability="beta",
     returns={
         "max_deflection_mm": Metric("mm", "center deflection magnitude", priority=0),
         "max_stress_mpa": Metric("mpa", "peak surface bending stress magnitude", priority=0),
         "solution": Metric("enum", "levy series, roark table interpolation or kirchhoff circular solution"),
+        "deflection_ratio": Metric("ratio", "centre displacement / thickness"),
+        "thickness_ratio": Metric("ratio", "thickness / shorter span or full diameter"),
+        "large_deflection": Metric("bool", "displacement exceeds half the plate thickness"),
+        "thick_plate": Metric("bool", "thickness exceeds a tenth of the reference span"),
     },
     keywords=("uniform pressure", "plate bending", "Roark", "clamped plate", "simply supported plate"),
     errors=("E_PARAM_RANGE", "E_PARAM_CONFLICT", "E_PARAM_MISSING"),
@@ -29,6 +33,7 @@ from cad_for_ai.lib.calc.plates import circle_coefficients, rectangle_coefficien
         "tests/ops/calc/test_sections.py::test_plate",
         "tests/ops/calc/test_reference_models.py::test_supported_rectangle_against_navier",
         "tests/ops/calc/test_reference_models.py::test_circular_stress_from_edge_conditions",
+        "tests/ops/calc/test_mechanical_envelopes.py::test_thin_plate_assumptions_follow_the_short_span_or_diameter",
     ),
     examples=[
         Example(
@@ -67,6 +72,7 @@ def plate(
 
     Notes:
         Uniform pressure on thin plates. Fixed rectangles use interpolated Roark coefficients.
+        Deflection above half the thickness or thickness above a tenth of span gives incomplete.
     """
     require(-1 < poisson_ratio < 0.5, "poisson_ratio", "between -1 and 0.5 (exclusive)")
     positive("e_mpa", e_mpa)
@@ -98,11 +104,23 @@ def plate(
     with numeric_range():
         stress_scale = abs(pressure_mpa) * (span / t_mm) ** 2
         displacement = alpha * stress_scale * span**2 / (e_mpa * t_mm)
-        check_finite(displacement, beta * stress_scale, e_mpa * t_mm)
-    if displacement > t_mm / 2 or t_mm > (span if rect else 2 * span) / 10:
+        deflection_ratio = displacement / t_mm
+        thickness_ratio = t_mm / span if rect else (t_mm / span) / 2
+        check_finite(displacement, beta * stress_scale, e_mpa * t_mm, deflection_ratio, thickness_ratio)
+    large, thick = deflection_ratio > 0.5, thickness_ratio > 0.1
+    if large or thick:
         ctx.warn("W_ESTIMATE", "Large displacement or thick plate. Verify thin-plate assumptions before use.")
     return Result(
-        data={"max_deflection_mm": displacement, "max_stress_mpa": beta * stress_scale, "solution": solution},
+        data={
+            "max_deflection_mm": displacement,
+            "max_stress_mpa": beta * stress_scale,
+            "solution": solution,
+            "deflection_ratio": deflection_ratio,
+            "thickness_ratio": thickness_ratio,
+            "large_deflection": large,
+            "thick_plate": thick,
+        },
+        verdict="incomplete" if large or thick else None,
         method="estimate" if rect else "analytic",
         accuracy={} if rect else {"rel": 1e-10},
     )

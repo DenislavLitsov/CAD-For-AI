@@ -176,7 +176,7 @@ Standard parts · 9 operations
 - [`std.lookup`](ops/std.lookup.md) (stable) — Get sourced dimensions or properties without constructing a model.
 - [`std.nut`](ops/std.nut.md) (stable) — Make a sharp-corner hex nut with a cosmetic nominal bore on +Z.
 - [`std.screw`](ops/std.screw.md) (beta) — Make a metric screw with its tip at z=0 and head along +Z.
-- [`std.spring`](ops/std.spring.md) (beta) — Make a compression spring at free length along +Z. Use calc.spring for rate.
+- [`std.spring`](ops/std.spring.md) (beta) — Make a free or compressed spring along +Z. Use calc.spring for rate and load.
 - [`std.thread`](ops/std.thread.md) (beta) — Make a right-hand metric thread or bore cutter along +Z and return its basic diameters.
 - [`std.washer`](ops/std.washer.md) (stable) — Make a normal-series metric washer on +Z with its flat bottom at z=0.
 

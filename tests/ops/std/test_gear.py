@@ -10,6 +10,43 @@ from cad_for_ai.lib.std.gears import Gear
 from cad_for_ai.testing import call
 
 
+@pytest.mark.parametrize("target", [1e-6, 0.00005, 0.0001, 0.5])
+def test_spur_flank_sampling_bound(target):
+    # Recover the sampled flank of tooth zero from the actual mesh. Evaluate
+    # the analytic involute independently at each intervening parameter midpoint.
+    result = call("std.gear", module_mm=1, teeth=36, width_mm=4, bore_mm=5, flank_tol_mm=target)
+    effective = min(target, result.accuracy["abs_mm"])
+    assert result.accuracy["flank_tol_mm"] == pytest.approx(effective)
+    model = result.models["out"]
+    xy = np.unique(model.arrays()[0][:, :2], axis=0)
+    radius = np.linalg.norm(xy, axis=1)
+    angle = np.arctan2(xy[:, 1], xy[:, 0])
+    pressure = math.radians(20)
+    base = 18 * math.cos(pressure)
+    section = xy[(radius > base + 1e-6) & (radius < 19 - 1e-6) & (angle > 0) & (angle < math.pi / 36)]
+    section = section[np.argsort(np.linalg.norm(section, axis=1))]
+    assert len(section) > 2
+    params = np.sqrt((np.linalg.norm(section, axis=1) / base) ** 2 - 1)
+    half = (params[:-1] + params[1:]) / 2
+    ideal = math.pi / 72 + math.tan(pressure) - pressure - half + np.arctan(half)
+    points = base * np.hypot(1, half)[:, None] * np.column_stack([np.cos(ideal), np.sin(ideal)])
+    midpoints = (section[:-1] + section[1:]) / 2
+    assert np.linalg.norm(points - midpoints, axis=1).max() <= effective + 1e-8
+    if target == 0.0001:
+        assert model.tris() < 30000
+    if target == 1e-6:
+        default = call("std.gear", module_mm=1, teeth=36, width_mm=4, bore_mm=5)
+        assert default.models["out"].version_hash() == model.version_hash()
+
+
+def test_flank_setting_cannot_change_a_rack_or_an_exact_gear():
+    for params in ({"kernel": "brep"}, {"kind": "rack"}):
+        with pytest.raises(CadError, match="E_PARAM_CONFLICT"):
+            call("std.gear", flank_tol_mm=0.005, **params)
+    with pytest.raises(CadError, match="E_TOO_LARGE"):
+        call("std.gear", flank_tol_mm=1e-320)
+
+
 def test_spur() -> None:
     result = call("std.gear", module_mm=2)
     expected = {

@@ -165,6 +165,15 @@ For a simply supported circular plate with ν below −1/3, the circumferential 
 at the rim exceeds the central value. These tests check the equations. Real supports, local
 concentrations and nonlinear deformation can change the peak stress.
 
+### Check the plate assumptions
+
+Read `deflection_ratio` (displacement divided by thickness) and `thickness_ratio`
+(thickness divided by the shorter rectangular span or circular diameter). The flags
+`large_deflection` above 0.5 and `thick_plate` above 0.1 identify which assumption the
+input exceeded. Either flag makes the estimate `incomplete`. These screening limits
+belong to this calculator. A small arithmetic error bound on an analytic solution
+does not validate the physical model. Check the boundary conditions and loading.
+
 ## Joints, fits and torque
 
 ```python
@@ -196,6 +205,10 @@ assert isclose(joint.data["pressure_mpa"], 78.75)
   this friction model. The default 90° release ramp locks. A locked entry or excessive strain fails a check.
   Read `entry_locked` and `release_locked` separately. The signed `remaining_deflection_mm` is the
   allowed travel minus the evaluated travel. A negative value means the strain limit was exceeded.
+  For a removable clip pass `require_release=true`. A self-locking return angle then fails
+  `calc.release_possible`. `locking_angle_deg` gives the threshold. `entry_margin_deg` and
+  `release_margin_deg` subtract each supplied ramp angle from it. Check the lock flags at
+  the boundary because display rounding can hide a small difference.
   This estimate assumes a slender arm and small displacement. If travel or thickness reaches the
   arm length, the operation reports a warning and an incomplete verdict unless a check already fails.
 - **Bolt.** Pass exactly one of `torque_nmm` or `preload_n`. Supply the nut factor for the actual finish and
@@ -209,6 +222,34 @@ assert isclose(joint.data["pressure_mpa"], 78.75)
   [Lamé fit model](https://www.faculty.fairfield.edu/wdornfeld/ME311/MEEG3311MachineDesignNotes08.pdf#page=11)
   assumes smooth, open-ended, elastic cylinders with uniform contact. Check stresses against actual yield
   data. Holding force and torque are separate friction limits, each with the other load absent.
+
+### Vary the nut factor
+
+Provide `k_factor_range=[low,high]` enclosing the nominal `k_factor` to test sensitivity
+to the assumed factor. Use a range established for the actual joint when available.
+
+- With a specified torque, less friction in this model gives a higher preload.
+  `preload_range_n` returns the minimum first. `worst_utilisation_ratio` uses the
+  largest preload plus `load_n`. The worst-case check can fail while the nominal
+  check passes. Inspect `min_proof_margin_n` and the overall verdict.
+- With a specified preload, the preload stays fixed and `torque_range_nmm` gives the
+  corresponding range of torque estimates. Load, grade and pitch stay the same.
+- Omitting the range keeps the single nominal calculation. No unspecified uncertainty
+  is inferred. This models variation in K only and supplies no tightening procedure.
+
+This example deliberately crosses the proof limit at one end of the range.
+
+```python
+from math import isclose
+from cad_for_ai import call
+
+trial = call("calc.bolt", size="M6", torque_nmm=9000, k_factor=0.2, k_factor_range=[0.12, 0.25])
+report = trial.unwrap()
+low, high = report.data["preload_range_n"]
+assert isclose(low, 6000) and isclose(high, 12500)
+assert report.data["proof_margin_n"] > 0 > report.data["min_proof_margin_n"]
+assert trial.verdict == "fail"
+```
 
 ## Gears and springs
 
@@ -225,8 +266,10 @@ assert isclose(spring.data["rate_n_per_mm"], 0.99125)
 ```
 
 The external spur pair uses unshifted full-depth teeth. `ratio` is the driven tooth count divided by the driver
-tooth count. An external pair with gear one as the driver uses `-1 / ratio` for the
-[assembly coupling](assemblies-and-calculators.md). Contact ratio follows the
+tooth count. For parallel joint axes pointing the same way, feed `coupling_ratio`
+directly to the [assembly coupling](assemblies-and-calculators.md). It equals
+`-1 / ratio`. For example, an 18-tooth pinion and a 36-tooth wheel give a ratio
+of 2 and a coupling of −0.5. Both signs matter. Contact ratio follows the
 [path of contact divided by base pitch](https://ntrs.nasa.gov/api/citations/19830011874/downloads/19830011874.pdf#page=9).
 For a torque applied to gear one, the larger nominal root stress comes from the smaller tooth count, using
 [20° Lewis factors](https://rbb.union.edu/courses/MER419/content/data/Lectures/MER419%20L20%20Spur%20Gear%20Fatigue.pdf#page=2)
@@ -234,8 +277,11 @@ interpolated by tooth count up to 400, then by inverse count to the rack value. 
 teeth per gear and omits dynamic loading, fatigue and stress concentrations.
 
 `gear_stresses_mpa` lists the two stresses in input order. `lewis_stress_mpa` is their maximum.
-`tangential_force_n` is the magnitude at the pitch line. Without torque these three fields are
-null. `undercut_risk` compares the smaller tooth count against the ideal full-depth limit.
+`tangential_force_n` is the magnitude at the pitch line. `radial_force_n` is the separating
+component and `normal_force_n` the resultant along the ideal line of action. All three are
+magnitudes. Without torque, the forces and stresses are null. `contact_path_mm` divided
+by `base_pitch_mm` gives the ideal contact ratio. Match the latter length to the base pitch
+from both generated `std.gear` solids. `undercut_risk` compares the smaller tooth count against the ideal full-depth limit.
 Under that condition, inspect the actual generated teeth before relying on the estimate.
 
 For compression springs, enter the wire centerline diameter and active turns. The
@@ -243,6 +289,27 @@ For compression springs, enter the wire centerline diameter and active turns. Th
 Add 2 to the active turns for `closed_ground`, 3 for `closed` or 1 for `open`, then multiply by wire diameter.
 `stress_at_solid_mpa` is the Wahl-corrected shear at coil bind. Verify the stress and operating travel separately.
 If a material lacks a shear modulus, the calculator uses E / (2 (1 + ν)) for an isotropic material.
+
+### Check an installed spring
+
+Set `compression_mm` to the amount of travel already used. Both operations accept this
+setting, with zero as the default. Keep the original free height in `free_length_mm`.
+`calc.spring` evaluates ideal linear force and Wahl-corrected shear up to theoretical
+coil bind. `std.spring` requires a positive gap above bind so adjacent turns remain
+separate. It builds a fixed-diameter envelope without solving contact or deformation.
+
+```python
+from math import isclose
+from cad_for_ai import call
+
+geometry = dict(wire_d_mm=1, mean_d_mm=10, active_coils=10, free_length_mm=20, compression_mm=3)
+case = call("calc.spring", g_mpa=79300, **geometry).unwrap().data
+shape = call("std.spring", **geometry).unwrap()
+assert case["working_length_mm"] == shape.data["working_length_mm"] == 17
+assert case["remaining_travel_mm"] == 5
+assert isclose(case["working_force_n"], 2.97375)
+print(case["working_stress_mpa"], shape.data["outer_d_mm"])
+```
 
 ## Bends, temperature and formulas
 

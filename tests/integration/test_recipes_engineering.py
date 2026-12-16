@@ -95,6 +95,9 @@ def test_gearbox_motion(tmp_path):
     assert d["max_overlap_mm3"] == 0
     assert d["min_gap_mm"] == pytest.approx(d["replayed_gap_mm"], abs=1e-6)
     assert d["min_gap_mm"] > 0.05 and d["verdict"] in ("pass", "warn")
+    assert 0.05 <= d["min_gap_lower_mm"] <= d["min_gap_mm"]
+    assert d["unresolved_intervals"] == 0
+    assert d["max_step_deg"] <= 0.5 + 1e-12
 
 
 def test_bolt_fit(tmp_path):
@@ -102,6 +105,9 @@ def test_bolt_fit(tmp_path):
     assert d["bearing_od_mm"] == 22
     assert d["fit"]["clearance_min_mm"] == 0.007 and d["fit"]["clearance_max_mm"] == 0.041
     assert d["bolt"]["preload_n"] == pytest.approx(10000 / (0.2 * 6))
+    assert d["bolt"]["preload_range_n"] == pytest.approx([10000 / (0.25 * 6), 10000 / (0.12 * 6)])
+    assert d["bolt"]["proof_margin_n"] > 0 > d["bolt"]["min_proof_margin_n"]
+    assert d["bolt_verdict"] == "fail"
 
 
 def test_stackup(tmp_path):

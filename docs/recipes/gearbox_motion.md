@@ -35,7 +35,7 @@ module. `std.gear` makes the two gears with 0.15 mm pitch-circle thinning per ge
 `model.convert` creates preview meshes with 0.02 mm chord tolerance. The wheel starts half a tooth
 pitch out of phase at +5°. Both axes point along +Z.
 
-`asm.create` adds two revolute joints with `ratio=-18/36` and `asm.mate` places the bottom face
+`asm.create` uses the calculator's signed `coupling_ratio` of −18/36. `asm.mate` places the bottom face
 of each gear 1 mm above the base. These mates set the home placements. They do not constrain
 the subsequent joint rotations.
 
@@ -47,6 +47,9 @@ the subsequent joint rotations.
 - Expect a sampled minimum near 0.141 mm and zero overlap. The quick screen uses `refine=False`.
   The example names the sweep's `accuracy.abs_mm` field `uncertainty_mm`. Report this absolute
   uncertainty with `verdict`. A warning means the tolerance band matters.
+- Check `min_gap_lower_mm` against the requested clearance and read `unresolved_intervals`
+  and `max_step_deg`. Follow the [interval guide](../domains/assemblies-and-calculators.md#recheck-an-unresolved-interval)
+  when the samples cannot rule out a violation.
 - The script passes `at_pose` unchanged to `asm.interference` and compares `replayed_gap_mm`.
   Only the free joint appears in `at_pose`. For more precision enable refinement and reduce
   tessellation tolerance.

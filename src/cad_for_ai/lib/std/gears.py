@@ -124,12 +124,15 @@ class Gear:
     def flank(self, t: float, axis: float, side: int) -> tuple[float, float]:
         return _xy(self.base * math.hypot(1, t), axis + side * self.half_angle(t))
 
-    def mesh_outline(self, tol: float, point_limit: int) -> list[tuple[float, float]]:
+    def mesh_outline(self, tol: float, point_limit: int, flank_tol: float = FLANK_TOL_MM) -> list[tuple[float, float]]:
         """CCW teeth. The norm of the second derivative in t equals radius, bounded by tip."""
         lo, hi = self.range()
         start, end = self.half_angle(lo), self.half_angle(hi)
         pitch = math.tau / self.teeth
-        n = math.ceil((hi - lo) * math.sqrt(self.tip / (8 * min(FLANK_TOL_MM, tol))))
+        length_bound = (hi - lo) * math.sqrt(self.tip / (8 * min(flank_tol, tol)))
+        if not math.isfinite(length_bound) or length_bound > point_limit:
+            raise _large()
+        n = max(1, math.ceil(length_bound))
         tip_n = math.ceil(2 * end * math.sqrt(self.tip / (8 * tol)))
         gap_n = math.ceil((pitch - 2 * start) * math.sqrt(self.root / (8 * tol)))
         # Keep the arcs nondegenerate even at a very coarse tessellation setting.
@@ -204,7 +207,9 @@ class Gear:
         return bd.Wire(edges)
 
 
-def solid(ctx: Ctx, g: Gear, width: float, bore: float, rack: bool, kernel: str) -> tuple[Any, float]:
+def solid(
+    ctx: Ctx, g: Gear, width: float, bore: float, rack: bool, kernel: str, flank_tol: float = FLANK_TOL_MM
+) -> tuple[Any, float]:
     if kernel == "brep":
         ctx.require("brep")
         import build123d as bd
@@ -237,7 +242,7 @@ def solid(ctx: Ctx, g: Gear, width: float, bore: float, rack: bool, kernel: str)
     limit = int(ctx.settings.max_tris) // 4
     if 4 * g.teeth + 4 > limit:
         raise _large()
-    pts = g.rack() if rack else g.mesh_outline(tol, limit)
+    pts = g.rack() if rack else g.mesh_outline(tol, limit, flank_tol)
     outline = md.CrossSection([pts])
     if bore:
         n = max(32, 4 * math.ceil(math.pi * math.sqrt(bore / (16 * tol))))

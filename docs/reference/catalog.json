@@ -188,7 +188,7 @@
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.bolt.md",
       "requires": [],
-      "signature": "calc.bolt(size, pitch_mm=None, grade=8.8, torque_nmm=None, preload_n=None, k_factor=0.2, load_n=0) -> preload_n utilisation_ratio [beta]",
+      "signature": "calc.bolt(size, pitch_mm=None, grade=8.8, torque_nmm=None, ...) -> preload_n utilisation_ratio worst_utilisation_ratio [beta]",
       "stability": "beta",
       "summary": "Estimate metric bolt preload and axial proof utilisation with T = K F d."
     },
@@ -341,7 +341,7 @@
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.spring.md",
       "requires": [],
-      "signature": "calc.spring(wire_d_mm, mean_d_mm, active_coils, free_length_mm, g_mpa=None, ...) -> rate_n_per_mm stress_at_solid_mpa [stable]",
+      "signature": "calc.spring(wire_d_mm, mean_d_mm, active_coils, free_length_mm, ...) -> rate_n_per_mm stress_at_solid_mpa working_force_n [stable]",
       "stability": "stable",
       "summary": "Estimate linear rate and Wahl-corrected shear for a compression spring."
     },
@@ -3886,15 +3886,16 @@
         "helix",
         "coil spring",
         "ground ends",
-        "wire"
+        "wire",
+        "installed height"
       ],
       "name": "std.spring",
       "produces": "any",
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.spring.md",
       "requires": [],
-      "signature": "std.spring(wire_d_mm, mean_d_mm, free_length_mm, active_coils, ...) -> solid_length_mm pitch_mm total_coils [beta]",
+      "signature": "std.spring(wire_d_mm, mean_d_mm, free_length_mm, active_coils, ...) -> solid_length_mm pitch_mm total_coils working_length_mm [beta]",
       "stability": "beta",
-      "summary": "Make a compression spring at free length along +Z. Use calc.spring for rate."
+      "summary": "Make a free or compressed spring along +Z. Use calc.spring for rate and load."
     },
     {
       "accepts": [],

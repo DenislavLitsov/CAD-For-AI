@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- `calc.bolt`, `calc.snap_fit` and `calc.plate` results changed. Check a range of
+  nut factors, require a releasable latch and inspect limits on thin-plate estimates.
+- `calc.gear_pair` and `std.gear` results changed. Read the signed assembly ratio,
+  forces and path of contact. The viewer's sample requests a lighter tooth mesh.
+  The default gear generator retains its original precision.
+- `calc.spring` and `std.spring` results changed. Use `compression_mm` to evaluate
+  force, stress and working height, then build the corresponding installed geometry.
+- Stored parameters now use content hashes for direct Python model inputs. This avoids
+  duplicating geometry caches when measuring models or building assemblies.
+
 - Fixed precision loss in `cad_show`, `cadforai show` and Python `show`. They preserve
   the stored numbers in measurements, checks and findings. Dot paths also accept zero-based
   vector and row indices. Motion replay retains full joint readings in regular responses.

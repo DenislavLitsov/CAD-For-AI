@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "calc.snap_fit",
- "version": "1.1.0",
+ "version": "1.2.0",
  "examples": [
   {
    "params": {
@@ -13,7 +13,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "calc.snap_fit@1.1.0",
+    "op": "calc.snap_fit@1.2.0",
     "summary": "PASS calc.strain_pct 2 pct, calc.mating_possible True",
     "verdict": "pass",
     "data": {
@@ -25,7 +25,10 @@
      "deflection_mm": 1.34,
      "remaining_deflection_mm": 0,
      "entry_locked": false,
-     "release_locked": true
+     "release_locked": true,
+     "locking_angle_deg": 73.3,
+     "entry_margin_deg": 43.3,
+     "release_margin_deg": -16.7
     },
     "checks": {
      "cols": [
@@ -47,6 +50,71 @@
        "calc.mating_possible",
        "pass",
        true,
+       true,
+       null
+      ]
+     ]
+    },
+    "method": "estimate"
+   }
+  },
+  {
+   "params": {
+    "length_mm": 10,
+    "thickness_mm": 1,
+    "width_mm": 5,
+    "strain_limit_pct": 2,
+    "e_mpa": 2000,
+    "return_angle_deg": 45,
+    "require_release": true,
+    "friction_ratio": 1
+   },
+   "envelope": {
+    "ok": true,
+    "op": "calc.snap_fit@1.2.0",
+    "summary": "FAIL calc.release_possible False != True, calc.strain_pct 2 pct, calc.mating_possible True",
+    "verdict": "fail",
+    "data": {
+     "allowed_deflection_mm": 1.34,
+     "strain_pct": 2,
+     "deflection_force_n": 3.33,
+     "mating_force_n": 12.44,
+     "separation_force_n": null,
+     "deflection_mm": 1.34,
+     "remaining_deflection_mm": 0,
+     "entry_locked": false,
+     "release_locked": true,
+     "locking_angle_deg": 45,
+     "entry_margin_deg": 15,
+     "release_margin_deg": 0
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "calc.strain_pct",
+       "pass",
+       2,
+       2,
+       0
+      ],
+      [
+       "calc.mating_possible",
+       "pass",
+       true,
+       true,
+       null
+      ],
+      [
+       "calc.release_possible",
+       "fail",
+       false,
        true,
        null
       ]

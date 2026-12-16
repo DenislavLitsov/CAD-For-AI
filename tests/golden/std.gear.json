@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "std.gear",
- "version": "1.1.0",
+ "version": "1.2.0",
  "examples": [
   {
    "params": {
@@ -9,7 +9,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "std.gear@1.1.0",
+    "op": "std.gear@1.2.0",
     "summary": "spur, 20 teeth, module 2 mm, pitch 6.28319 mm",
     "data": {
      "pitch_d_mm": 40,
@@ -27,7 +27,8 @@
     },
     "method": "tess",
     "accuracy": {
-     "abs_mm": 0.01
+     "abs_mm": 0.01,
+     "flank_tol_mm": 1e-06
     }
    }
   },
@@ -38,7 +39,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "std.gear@1.1.0",
+    "op": "std.gear@1.2.0",
     "summary": "rack, 5 teeth, module 1 mm, pitch 3.14159 mm",
     "data": {
      "tooth_thickness_mm": 1.571,
@@ -54,6 +55,38 @@
     "method": "tess",
     "accuracy": {
      "abs_mm": 0.01
+    }
+   }
+  },
+  {
+   "params": {
+    "teeth": 36,
+    "module_mm": 1,
+    "bore_mm": 5,
+    "flank_tol_mm": 0.0001
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.gear@1.2.0",
+    "summary": "spur, 36 teeth, module 1 mm, pitch 3.14159 mm",
+    "data": {
+     "pitch_d_mm": 36,
+     "tip_d_mm": 38,
+     "root_d_mm": 33.5,
+     "base_d_mm": 33.829,
+     "tooth_thickness_mm": 1.571,
+     "pitch_mm": 3.142,
+     "base_pitch_mm": 2.952,
+     "tip_width_mm": 0.753,
+     "root_gap_mm": 0.962
+    },
+    "models": {
+     "out": "gear1@v3"
+    },
+    "method": "tess",
+    "accuracy": {
+     "abs_mm": 0.01,
+     "flank_tol_mm": 0.0001
     }
    }
   }

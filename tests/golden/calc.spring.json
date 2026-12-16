@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "calc.spring",
- "version": "1.0.0",
+ "version": "1.1.0",
  "examples": [
   {
    "params": {
@@ -13,14 +13,48 @@
    },
    "envelope": {
     "ok": true,
-    "op": "calc.spring@1.0.0",
-    "summary": "rate_n_per_mm 0.9912, stress_at_solid_mpa 231.18, solid_length_mm 12",
+    "op": "calc.spring@1.1.0",
+    "summary": "rate_n_per_mm 0.9912, stress_at_solid_mpa 231.18, working_force_n 0",
     "data": {
      "rate_n_per_mm": 0.9912,
      "solid_length_mm": 12,
      "index_ratio": 10,
      "wahl_ratio": 1.1448,
-     "stress_at_solid_mpa": 231.18
+     "stress_at_solid_mpa": 231.18,
+     "working_length_mm": 20,
+     "remaining_travel_mm": 8,
+     "working_force_n": 0,
+     "working_stress_mpa": 0
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 1e-10
+    }
+   }
+  },
+  {
+   "params": {
+    "wire_d_mm": 1,
+    "mean_d_mm": 10,
+    "active_coils": 10,
+    "free_length_mm": 20,
+    "g_mpa": 79300,
+    "compression_mm": 3
+   },
+   "envelope": {
+    "ok": true,
+    "op": "calc.spring@1.1.0",
+    "summary": "rate_n_per_mm 0.9912, stress_at_solid_mpa 231.18, working_force_n 2.97",
+    "data": {
+     "rate_n_per_mm": 0.9912,
+     "solid_length_mm": 12,
+     "index_ratio": 10,
+     "wahl_ratio": 1.1448,
+     "stress_at_solid_mpa": 231.18,
+     "working_length_mm": 17,
+     "remaining_travel_mm": 5,
+     "working_force_n": 2.97,
+     "working_stress_mpa": 86.69
     },
     "method": "analytic",
     "accuracy": {

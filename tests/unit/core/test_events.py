@@ -210,6 +210,32 @@ def test_stored_inputs_keep_versions_out_of_envelopes(ws: Workspace, tmp_path: P
     }
 
 
+def test_in_memory_geometry_is_represented_by_content_identity(ws: Workspace) -> None:
+    from cad_for_ai.core.execute import in_process
+
+    block = _cube(10).evolve(meta={"source": "unrelated-private-source", "samples": list(range(10000))})
+    # Populate the model's internal caches before it crosses the result boundary.
+    block.arrays()
+    with in_process():
+        direct = call("measure.summary", model=block, cache=False)
+        nested = call("asm.create", parts={"left": block, "right": _cube(12)}, cache=False)
+    for env in (direct, nested):
+        assert env.ok, env.error
+        raw = ws.result_path(env.id).read_bytes()
+        assert len(raw) < 16000
+        assert b"unrelated-private-source" not in raw and b"_cache" not in raw
+        stored = json.loads(raw)
+        assert stored["inputs"] == stored["params"]
+    assert direct.full["params"]["model"] == "model:" + block.version_hash()
+    assert nested.full["params"]["parts"] == {
+        "left": "model:" + block.version_hash(),
+        "right": "model:" + _cube(12).version_hash(),
+    }
+    assembly = ws.load(nested.models["out"])
+    assert assembly.part_model("left").version_hash() == block.version_hash()
+    assert assembly.part_model("right").version_hash() == _cube(12).version_hash()
+
+
 def test_only_model_refs_are_emitted(ws: Workspace) -> None:
     ws.save(_cube(10), "block", op="test", result=None)
     made = call("asm.create", parts={"base": "block", "lid": "fixture:cube"}, save_as="assembly")

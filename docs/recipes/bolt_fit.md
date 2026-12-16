@@ -33,6 +33,10 @@ cadforai fit.iso286 nominal_mm=22 hole=H7 shaft=g6
 The bolt example assumes a grade 8.8 coarse-thread M6 bolt and nut factor 0.2.
 An illustrative torque of 10,000 N·mm gives about 8,333 N preload from `T / (K d)`.
 Look at the tensile stress area, proof load and utilization returned in `data.bolt`.
+The example also supplies illustrative nut factors from 0.12 to 0.25, giving roughly
+6,667 to 13,889 N at the same torque. The nominal check passes but the highest preload
+exceeds proof. `data.bolt_verdict` is therefore `fail` even though the example ran
+successfully. Read [the sensitivity example](../domains/calculators.md#vary-the-nut-factor).
 These estimates are sensitive to friction. The example is not a torque specification or a
 check of the assembled joint's strength. Obtain joint-specific limits and account for loads
 and installation scatter.

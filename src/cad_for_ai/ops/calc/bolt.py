@@ -41,7 +41,7 @@ def _number(row: dict, key: str, source: str) -> float:
 
 @op(
     "calc.bolt",
-    version="1.1.0",
+    version="1.2.0",
     cost="instant",
     stability="beta",
     returns={
@@ -53,6 +53,10 @@ def _number(row: dict, key: str, source: str) -> float:
         "axial_stress_mpa": Metric("mpa", "preload plus the assigned axial load divided by tensile area"),
         "proof_margin_n": Metric("n", "proof load less preload and the assigned additional tension"),
         "utilisation_ratio": Metric("ratio", "preload plus axial load / proof", priority=0),
+        "preload_range_n": Metric("n", "least and greatest preload across the requested nut factors", "vec2"),
+        "torque_range_nmm": Metric("nmm", "least and greatest torque across the requested nut factors", "vec2"),
+        "worst_utilisation_ratio": Metric("ratio", "greatest tension / proof across the nut factor range", priority=0),
+        "min_proof_margin_n": Metric("n", "smallest axial proof margin across the requested nut factors"),
     },
     keywords=("metric screw", "nut factor", "bolt preload", "bolt tensile proof load", "tightening torque", "fastener"),
     errors=("E_PARAM_MISSING", "E_PARAM_RANGE", "E_PARAM_CONFLICT", "E_SCHEMA_INVALID"),
@@ -61,6 +65,7 @@ def _number(row: dict, key: str, source: str) -> float:
         "tests/ops/calc/test_mechanical.py::test_bolt",
         "tests/ops/calc/test_mechanical.py::test_bolt_table_override",
         "tests/ops/calc/test_reference_models.py::test_bolt_at_proof_limit",
+        "tests/ops/calc/test_mechanical_envelopes.py::test_nut_factor_range_matches_actual_fastener_and_independent_cases",
     ),
     examples=[
         Example(
@@ -71,6 +76,11 @@ def _number(row: dict, key: str, source: str) -> float:
             {"size": "M8", "preload_n": 12000, "load_n": 10000, "grade": "8.8"},
             expect={"torque_nmm": (19200, 1e-6), "proof_stress_mpa": (580, 0)},
             note="The assigned bolt tension exceeds the proof load. Inspect the negative proof margin.",
+        ),
+        Example(
+            {"size": "M6", "torque_nmm": 9000, "k_factor_range": [0.12, 0.25]},
+            expect={"preload_n": (7500, 1e-8), "preload_range_n[0]": (6000, 1e-8), "preload_range_n[1]": (12500, 1e-8)},
+            note="At fixed torque the low nut factor can exceed proof despite an acceptable nominal load.",
         ),
     ],
 )
@@ -83,6 +93,7 @@ def bolt(
     preload_n: Force | None = None,
     k_factor: float = 0.2,
     load_n: Force = 0,
+    k_factor_range: tuple[float, float] | None = None,
 ) -> Result:
     """Estimate metric bolt preload and axial proof utilisation with T = K F d.
 
@@ -94,11 +105,15 @@ def bolt(
         preload_n: target preload instead of torque.
         k_factor: nut factor for these surfaces.
         load_n: additional axial tension assigned to the bolt.
+        k_factor_range: optional low and high nut factors enclosing k_factor. The supplied torque or preload stays fixed.
 
     Notes:
-        Static axial estimate. It omits torsion, joint stiffness, fatigue and scatter in the nut factor.
+        Static axial estimate. It omits torsion, joint stiffness and fatigue. Supply a range to check nut factor variation.
     """
     positive("k_factor", k_factor)
+    if k_factor_range is not None:
+        low, high = k_factor_range
+        require(0 < low <= k_factor <= high < math.inf, "k_factor_range", "0 < low <= k_factor <= high")
     require(load_n >= 0, "load_n", ">= 0")
     if torque_nmm is None and preload_n is None:
         raise CadError(
@@ -138,6 +153,8 @@ def bolt(
         raise CadError("E_PARAM_RANGE", "9.8 is limited to 16 mm", "use a supported grade", param="grade")
     proof = _number(_row(ctx, "bolt_grades", grade, "grade"), "proof_mpa", "bolt_grades")
     # Tensile diameter is the mean of ISO basic pitch and root diameters.
+    fixed_torque = torque_nmm is not None
+    bounds = {}
     with numeric_range():
         area = math.pi * (d - 13 * math.sqrt(3) / 24 * pitch) ** 2 / 4
         capacity = area * proof
@@ -151,6 +168,27 @@ def bolt(
         tension = preload + load_n
         usage = tension / capacity
         check_finite(area, capacity, k_factor * d, torque_nmm, preload, usage, tension / area)
+        if k_factor_range is not None:
+            low, high = k_factor_range
+            check_finite(low * d, high * d)
+            if fixed_torque:
+                # F = T/(Kd) is decreasing in K for a nonnegative fixed torque.
+                minimum, maximum = torque_nmm / (high * d), torque_nmm / (low * d)
+                torques = [torque_nmm, torque_nmm]
+            else:
+                minimum = maximum = preload
+                torques = [low * d * preload, high * d * preload]
+            worst = (maximum + load_n) / capacity
+            check_finite(minimum, maximum, *torques, worst, capacity - (maximum + load_n))
+            bounds = {
+                "preload_range_n": [minimum, maximum],
+                "torque_range_nmm": torques,
+                "worst_utilisation_ratio": worst,
+                "min_proof_margin_n": capacity - (maximum + load_n),
+            }
+    checks = [Check("calc.utilisation_ratio", usage, 1, unit="ratio")]
+    if k_factor_range is not None:
+        checks.append(Check("calc.worst_utilisation_ratio", bounds["worst_utilisation_ratio"], 1, unit="ratio"))
     return Result(
         data={
             "stress_area_mm2": area,
@@ -161,7 +199,8 @@ def bolt(
             "axial_stress_mpa": tension / area,
             "proof_margin_n": capacity - tension,
             "utilisation_ratio": usage,
+            **bounds,
         },
-        checks=[Check("calc.utilisation_ratio", usage, 1, unit="ratio")],
+        checks=checks,
         method="estimate",
     )

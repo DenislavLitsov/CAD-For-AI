@@ -416,7 +416,13 @@ def _jsonable(value: Any) -> Any:
     if mod == "numpy" or mod.startswith("numpy."):
         return _jsonable(value.tolist())
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
-        return {f.name: _jsonable(getattr(value, f.name)) for f in dataclasses.fields(value)}
+        from cad_for_ai.core.schema import _is_model
+
+        # Kernel models are dataclasses too. Their transient arrays, geometry
+        # caches and source metadata are not public parameters. Store the same
+        # compact identity used when resolving direct and nested cache inputs.
+        if not _is_model(value):
+            return {f.name: _jsonable(getattr(value, f.name)) for f in dataclasses.fields(value)}
     version_hash = getattr(value, "version_hash", None)
     if callable(version_hash):
         try:

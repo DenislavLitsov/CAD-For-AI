@@ -2,7 +2,7 @@
 
 Estimate metric bolt preload and axial proof utilisation with T = K F d.
 
-**Beta** · version 1.1.0
+**Beta** · version 1.2.0
 
 ## Inputs
 
@@ -15,6 +15,7 @@ Estimate metric bolt preload and axial proof utilisation with T = K F d.
 | `preload_n` | `float n \| None` | `null` | target preload instead of torque. |
 | `k_factor` | `float` | `0.2` | nut factor for these surfaces. |
 | `load_n` | `float n` | `0` | additional axial tension assigned to the bolt. |
+| `k_factor_range` | `tuple[float, float] \| None` | `null` | optional low and high nut factors enclosing k_factor. The supplied torque or preload stays fixed. |
 
 Choose at most one of `preload_n`, `torque_nmm`.
 
@@ -30,10 +31,14 @@ Choose at most one of `preload_n`, `torque_nmm`.
 | `axial_stress_mpa` | mpa | scalar | preload plus the assigned axial load divided by tensile area |
 | `proof_margin_n` | n | scalar | proof load less preload and the assigned additional tension |
 | `utilisation_ratio` | ratio | scalar | preload plus axial load / proof |
+| `preload_range_n` | n | vec2 | least and greatest preload across the requested nut factors |
+| `torque_range_nmm` | nmm | vec2 | least and greatest torque across the requested nut factors |
+| `worst_utilisation_ratio` | ratio | scalar | greatest tension / proof across the nut factor range |
+| `min_proof_margin_n` | n | scalar | smallest axial proof margin across the requested nut factors |
 
 ## Interpretation
 
-Static axial estimate. It omits torsion, joint stiffness, fatigue and scatter in the nut factor.
+Static axial estimate. It omits torsion, joint stiffness and fatigue. Supply a range to check nut factor variation.
 
 [Diagnostics](../errors.md) include `E_PARAM_MISSING`, `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_SCHEMA_INVALID`.
 
@@ -85,7 +90,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "estimate",
   "ok": true,
-  "op": "calc.bolt@1.1.0",
+  "op": "calc.bolt@1.2.0",
   "summary": "PASS calc.utilisation_ratio 0.714 ratio",
   "verdict": "pass"
 }
@@ -119,10 +124,37 @@ Pass this object to the MCP tool `cad_call`. For `cadforai calc.bolt --json -` s
 | `torque_nmm` | 19200 | 1e-06 |
 | `proof_stress_mpa` | 580 | 0 |
 
+## Example 3
+
+At fixed torque the low nut factor can exceed proof despite an acceptable nominal load.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai calc.bolt --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "calc.bolt",
+  "params": {
+    "k_factor_range": [
+      0.12,
+      0.25
+    ],
+    "size": "M6",
+    "torque_nmm": 9000
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `preload_n` | 7500 | 1e-08 |
+| `preload_range_n[0]` | 6000 | 1e-08 |
+| `preload_range_n[1]` | 12500 | 1e-08 |
+
 ## Verification
 
 - [`tests/ops/calc/test_mechanical.py::test_bolt`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_mechanical.py)
 - [`tests/ops/calc/test_mechanical.py::test_bolt_table_override`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_mechanical.py)
 - [`tests/ops/calc/test_reference_models.py::test_bolt_at_proof_limit`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_reference_models.py)
+- [`tests/ops/calc/test_mechanical_envelopes.py::test_nut_factor_range_matches_actual_fastener_and_independent_cases`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_mechanical_envelopes.py)
 
 [Related operations](../capabilities.md#calc) · [Agent guide](../agent-guide.md) · `cadforai describe calc.bolt --format json`

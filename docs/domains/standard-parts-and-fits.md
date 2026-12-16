@@ -142,7 +142,10 @@ Both generators are in beta and default to mesh. Set `kernel=brep` for spline ge
 - The example spur has 40 mm pitch, 44 mm tip, 35 mm root and 37.588 mm base diameters.
   [Involute tooth thickness](https://www.tec-science.com/mechanical-power-transmission/involute-gear/calculation-of-involute-gears/)
   includes profile shift. `backlash_mm` subtracts thickness on this gear alone. The flanks use a
-  0.000001 mm interpolation target. The mesh root and tip arcs use the configured tessellation tolerance.
+  0.000001 mm interpolation target by default. For a lighter mesh spur gear, set
+  `flank_tol_mm` explicitly. The engine caps it at the configured mesh tolerance.
+  Read the effective target in `accuracy.flank_tol_mm`. The mesh root and tip arcs
+  use the configured tessellation tolerance. Racks and B-reps do not take this override.
   Roots extend radially below the base circle. Cutter fillets and undercut are omitted, so check the
   assembled gears for collisions. The rack runs along +X, with its pitch line at y=0 and teeth facing +Y.
   Compare `base_pitch_mm` across a mating pair. The `tip_width_mm` and `root_gap_mm`
@@ -157,6 +160,10 @@ Both generators are in beta and default to mesh. Set `kernel=brep` for spline ge
   pitch remains available as `pitch_mm`. Check the radial envelope with `outer_d_mm`
   and `inner_d_mm` and compare the available `travel_mm` with the required compression.
   The free length refers to the distance between ground end planes when the ends are ground.
+  To model an installed spring, supply the same `compression_mm` to both
+  [spring operations](calculators.md#check-an-installed-spring). Compare the measured
+  height to `working_length_mm` and inspect `remaining_travel_mm` before using it
+  in an assembly. `travel_mm` always refers to the total stroke from free height.
 
 ## What the regression tests cover
 
