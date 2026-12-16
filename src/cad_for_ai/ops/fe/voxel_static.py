@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import math
-from typing import Annotated, Any, Literal
-
-import numpy as np
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError, register_error, register_finding
@@ -13,6 +11,9 @@ from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Finding, Result, apply_status, check_status, derive_verdict
 from cad_for_ai.core.types import EntitySel, NonNegLength, PosLength, ProfileRef, Range, Ref, ToolpathIn, Unit
 from cad_for_ai.core.units import register_unit
+
+if TYPE_CHECKING:
+    import numpy as np
 
 __all__ = ["voxel_static"]
 
@@ -220,6 +221,8 @@ def voxel_static(
         Estimates: compare variants. Supports, point loads, sharp inner corners are singular.
         Use full detail for fixture_reactions and load_resultants. A shared row counts overlapping constraints once.
     """
+    import numpy as np
+
     from cad_for_ai.lib.fe import boundaries
     from cad_for_ai.lib.fe import loads as fe_loads
     from cad_for_ai.lib.fe import materials as fe_mat
@@ -506,6 +509,8 @@ def _ref_part(ref: str, parts: Any) -> str | None:
 
 def _asm_part(ctx: Ctx, asm: Any, fixtures: list[Any], loads: list[Any], from_intents: bool) -> tuple[Any, ...]:
     """The one part every ref names (<part>/<selector>), placed at the assembly's home pose, and the refs local to it."""
+    import numpy as np
+
     from cad_for_ai.lib.fe.loads import Fixture, Load
 
     parts = list(asm.parts)
@@ -551,6 +556,8 @@ def _smallest_gap(bodies: list[Any], search_mm: float) -> float | None:
 def _check_fused(fem: Any, body_vox: np.ndarray, bodies: list[Any], mesh: Any, v: float) -> None:
     """E_FE_DISCONNECTED when separate bodies of the model (a gap between them) became one voxel body: closer than
     a voxel, they would carry load across the gap."""
+    import numpy as np
+
     ijk = fem.elem_ijk
     owner = body_vox[ijk[:, 0], ijk[:, 1], ijk[:, 2]]
     ok = owner >= 0
@@ -582,6 +589,8 @@ def _check_fused(fem: Any, body_vox: np.ndarray, bodies: list[Any], mesh: Any, v
 
 def _body_label(body: Any) -> str:
     """'<feature>.*' of the most common face feature of a body (its face names), else 'unnamed'."""
+    import numpy as np
+
     names = [str(n) for n in body.names.names()]
     if not names:
         return "unnamed"
@@ -592,6 +601,8 @@ def _body_label(body: Any) -> str:
 
 def _printed_grid(ctx: Ctx, model: Any, toolpath: Any, v: float) -> Any:
     """The FE grid from gcode.voxelize (region <model>::all registers the beads to the model frame)."""
+    import numpy as np
+
     from cad_for_ai.lib.fe.grid import FeGrid
     from cad_for_ai.lib.fe.materials import DIR_BINS
 
@@ -646,6 +657,8 @@ def _attr(obj: Any, key: str, default: Any = None) -> Any:
 def _read_npz(ctx: Ctx, path: str) -> dict[str, Any]:
     from pathlib import Path
 
+    import numpy as np
+
     p = Path(path)
     if not p.is_absolute():
         p = Path(ctx.workspace.root) / p
@@ -655,6 +668,8 @@ def _read_npz(ctx: Ctx, path: str) -> dict[str, Any]:
 
 def _homogenise(ctx: Ctx, grid: Any) -> None:
     """Material 1 (homogenised infill) for voxels deeper than the default printer's shells; material 0 the shells."""
+    import numpy as np
+
     from cad_for_ai.lib.fe.grid import shell_core
 
     printer = ctx.profile(str(ctx.settings.defaults.get("printer", "printer:fdm_generic_0.4")))
@@ -732,6 +747,8 @@ def _place(
     body_vox: np.ndarray | None,
 ) -> tuple[Any, ...]:
     """Quads, labels and targets; unloaded, unheld debris bodies (< 1 % of the voxels) are removed once."""
+    import numpy as np
+
     from cad_for_ai.lib.fe import loads as fe_loads
     from cad_for_ai.lib.fe.grid import build_mesh, exposed_quads
 
@@ -779,6 +796,8 @@ def _load_vector(
 ) -> tuple[np.ndarray, dict]:
     """The load vector; E_PARAM_RANGE for zero loads, E_PARAM_CONFLICT when every load acts on held DOFs, and a
     warning naming each load with more than 10 % of it on held DOFs (the supports take that part directly)."""
+    import numpy as np
+
     from cad_for_ai.lib.fe import boundaries
     from cad_for_ai.lib.fe.loads import load_vector
 
@@ -823,6 +842,8 @@ _FREE = ("translation along x", "translation along y", "translation along z")
 def _check_bodies(fem: Any, fixed: np.ndarray, f: np.ndarray, labels: np.ndarray, quads: Any, mesh: Any) -> None:
     """E_FE_DISCONNECTED for every body whose fixtures leave a rigid-body motion free (none, a point, a line or a
     roller in one direction), naming the bodies and their free motions."""
+    import numpy as np
+
     node_comp = np.zeros(fem.n_nodes, dtype=np.int64)
     node_comp[fem.conn.reshape(-1)] = np.repeat(fem.comp, 8)
     fixed3 = fixed.reshape(-1, 3)
@@ -894,6 +915,8 @@ def _check_bodies(fem: Any, fixed: np.ndarray, f: np.ndarray, labels: np.ndarray
 
 def _free_motions(vectors: np.ndarray) -> list[str]:
     """Words for the free rigid motions (columns of 6-vectors: translations x y z, rotations about x y z)."""
+    import numpy as np
+
     out = []
     for col in np.asarray(vectors).T:
         k = int(np.argmax(np.abs(col)))
@@ -905,6 +928,8 @@ def _free_motions(vectors: np.ndarray) -> list[str]:
 
 
 def _body_name(labels: np.ndarray, mesh: Any) -> str:
+    import numpy as np
+
     lab = labels[labels >= 0]
     if len(lab) == 0:
         return "body"
@@ -918,6 +943,8 @@ def _body_name(labels: np.ndarray, mesh: Any) -> str:
 
 
 def _results(ctx: Ctx, **kw: Any) -> Result:
+    import numpy as np
+
     from cad_for_ai.lib.fe import loads as fe_loads
     from cad_for_ai.lib.fe import recover
 
@@ -1153,6 +1180,8 @@ def _results(ctx: Ctx, **kw: Any) -> Result:
 
 def _yield_limits(fem: Any, grid: Any, mat: Any) -> tuple[np.ndarray, np.ndarray]:
     """(strength scale per node (homogenised infill voxels), yield stress per node)."""
+    import numpy as np
+
     ratio = getattr(grid, "infill_ratio", None)
     node_scale = np.ones(fem.n_nodes)
     if ratio is not None:
@@ -1175,6 +1204,8 @@ def _face_patch_radii(
     """label -> the least patch radius of its surface nodes (mm): a tenth of the face's radius of curvature - the
     fitted radius of cylinders, cones and spheres, else the local curvature at the face's most stressed node;
     planes none."""
+    import numpy as np
+
     from cad_for_ai.lib.fe import recover
 
     out: dict[int, float] = {}
@@ -1206,6 +1237,8 @@ def _qualify(ref: str | None, part: str | None) -> str | None:
 
 
 def _near(p: np.ndarray, pts: np.ndarray, dist: float) -> bool:
+    import numpy as np
+
     if len(pts) == 0:
         return False
     return bool(np.min(np.linalg.norm(pts - p, axis=1)) <= dist)
@@ -1244,6 +1277,8 @@ def _singular_reason(
 def _bond_edge(grid: Any, at: np.ndarray) -> bool:
     """True when a layer interface through `at` bonds only part of the voxel columns within 2 voxels (a crack-like
     edge between bonded and unbonded columns)."""
+    import numpy as np
+
     v = float(grid.voxel_mm)
     occ = np.asarray(grid.occ, dtype=bool)
     k = round((float(at[2]) - float(grid.origin_mm[2])) / v)
@@ -1260,6 +1295,8 @@ def _bond_edge(grid: Any, at: np.ndarray) -> bool:
 
 def _interlayer_nodes(fem: Any, grid: Any, mode: str) -> np.ndarray | None:
     """Nodes on print-layer interfaces (printed mode); None: every node (model mode, z is the build direction)."""
+    import numpy as np
+
     if mode != "printed" or grid.z_layer is None:
         return None
     zl = np.asarray(grid.z_layer)
@@ -1277,6 +1314,8 @@ def _spot_face(
     """The labelled face at a hotspot and its radius there: among the faces of the 8 nearest voxel faces, the one
     with the smallest radius (the fitted radius of a cylinder, cone or sphere face, else the local curvature of its
     surface samples; None: flat), else the nearest face."""
+    import numpy as np
+
     from cad_for_ai.lib.fe.recover import local_radius
 
     if tree is None:
@@ -1317,6 +1356,8 @@ def _sensitivity(
 ) -> float | None:
     """The peak von Mises near the main hotspot with 1.5 x the patch radius over the reported one (1: flat field;
     well below 1: a steep peak the averaging cuts)."""
+    import numpy as np
+
     from cad_for_ai.lib.fe import recover
 
     if peak <= 0:
@@ -1335,6 +1376,8 @@ def _displacement_rel(ctx: Ctx, kw: dict, fem: Any, grid: Any, mode: str, mat: A
     length^3, so rel >= 3 % + 4 x (thickness error of the thinnest walls + largest extent error), and >= 3 x the
     voxel over model volume error. Fewer than 4 voxels through the thinnest wall: rel >= 10 %. Point, vertex and edge
     loads and supports dent the surface by 2 (1 - nu^2) F / (pi a E) (a = v / 2), which depends on the voxel."""
+    import numpy as np
+
     from cad_for_ai.lib.fe.grid import voxel_wall_ratio
 
     wall = float(kw["wall"])
@@ -1380,6 +1423,8 @@ def _displacement_rel(ctx: Ctx, kw: dict, fem: Any, grid: Any, mode: str, mat: A
 def _point_dent(kw: dict, fem: Any, mat: Any, v: float) -> float:
     """Local displacement of the largest concentrated (node-only) load or support force: Boussinesq's uniform
     pressure on a circle of radius a = v / 2 at its centre, 2 (1 - nu^2) F / (pi a E)."""
+    import numpy as np
+
     forces = []
     f3 = np.asarray(kw["f"]).reshape(-1, 3)
     r3 = np.asarray(kw["react"]).reshape(-1, 3)
@@ -1399,6 +1444,8 @@ def _field_npz(
     fem: Any, u: np.ndarray, vm: np.ndarray, sig: np.ndarray, forces: np.ndarray, react: np.ndarray, fixed: np.ndarray
 ) -> bytes:
     import io
+
+    import numpy as np
 
     # Keep double precision for equilibrium audits. Only loaded or supported
     # nodes need these arrays. The existing display fields stay unchanged.

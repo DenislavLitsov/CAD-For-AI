@@ -14,13 +14,11 @@ from __future__ import annotations
 import math
 from typing import Literal
 
-import numpy as np
-
 from cad_for_ai.core.ctx import Ctx
+from cad_for_ai.core.extensions import fixture
 from cad_for_ai.core.op import Case, Metric, interface
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import FaceSel, FileIn, FileOut, OneFace, PosLength, ProfileRef, SolidIn, ToolpathIn
-from cad_for_ai.kernel.fixtures import fixture, sagitta_segments
 from cad_for_ai.plugins import index as _index  # noqa: F401 - registers the plugin-index-1 schema
 from cad_for_ai.plugins import scaffold as _scaffold  # noqa: F401 - registers E_SCAFFOLD_EXISTS
 
@@ -33,6 +31,7 @@ def _drill_plate(kernel: str, n: int = 4, d_mm: float = 5, t_mm: float = 10) -> 
     import manifold3d as m3d
 
     from cad_for_ai.core.errors import CadError
+    from cad_for_ai.kernel.fixtures import sagitta_segments
     from cad_for_ai.kernel.mesh import MeshModel
     from cad_for_ai.kernel.names import NameTable
 
@@ -70,6 +69,8 @@ def _drill_plate(kernel: str, n: int = 4, d_mm: float = 5, t_mm: float = 10) -> 
 def _cnc_square(kernel: str, side_mm: float = 10, feed_mm_s: float = 10) -> tuple[object, dict[str, float]]:
     """A CNC toolpath of three cutting moves from the origin along three sides of a square: (0, 0) -> (s, 0) ->
     (s, s) -> (0, s) at z = 0 and feed f: cut length 3 s, time 3 s / f."""
+    import numpy as np
+
     from cad_for_ai.core.errors import CadError
     from cad_for_ai.kernel.toolpath import CNC_COLUMNS, COLUMNS, ToolpathModel
 

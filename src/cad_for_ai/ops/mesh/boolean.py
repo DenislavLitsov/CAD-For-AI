@@ -8,7 +8,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import MeshIn
-from cad_for_ai.lib.meshops import labels as lab
 
 
 @op(
@@ -57,6 +56,8 @@ def boolean(
         Bodies below 0.001 mm3 are removed (W_SLIVERS_REMOVED). A name held by several operands becomes pieces
         <name>~1, ~2 (centroid x, y, z); pass feature= per operand to keep names apart.
     """
+    from cad_for_ai.lib.meshops import labels as lab
+
     first = ctx.load(a, "mesh")
     others = [ctx.load(x, "mesh") for x in (b if isinstance(b, list) else [b])]
     start = len(ctx.warnings)

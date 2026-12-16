@@ -199,7 +199,7 @@ def test_warm_manifest_lists_200_fake_ops_quickly_without_importing_them(tmp_pat
 
 
 def test_geometry_descriptions_stay_light_and_fixtures_are_still_discoverable(tmp_path: Path) -> None:
-    """Cold discovery collects fixtures. A fresh reader loads geometry only when a fixture is requested."""
+    """Every built-in description, including reserved signatures, works before loading geometry."""
     setup = """
         import json, sys
         from pathlib import Path
@@ -222,16 +222,12 @@ def test_geometry_descriptions_stay_light_and_fixtures_are_still_discoverable(tm
         + """
         with use_registry(reg):
             manifest = reg.manifest()
-            domains = {"asm", "draw", "gen", "measure", "model", "part", "sheet", "sketch"}
-            targets = [name for name, spec in manifest.items()
-                       if spec.stability != "planned" and name.partition(".")[0] in domains]
-            loaded = [reg.get(name).name for name in targets]
+            loaded = [reg.describe(name).name for name in sorted(manifest)]
             libraries = sorted(set(sys.modules) & {"numpy", "manifold3d", "cad_for_ai.kernel"})
             fixtures = reg.extension_keys("fixture")
             owners = {name: reg.extension("fixture", name).module for name in
-                      ["part_plate", "part_sheet_l", "sketch_rect"]}
-            print(json.dumps({"ops": sorted(manifest), "loaded": loaded, "libraries": libraries,
-                              "fixtures": fixtures, "owners": owners}))
+                      ["part_plate", "part_sheet_l", "sketch_rect", "gcode_box", "draft_box", "neck", "mesh_profile"]}
+            print(json.dumps({"loaded": loaded, "libraries": libraries, "fixtures": fixtures, "owners": owners}))
         """,
         tmp_path,
     )
@@ -243,15 +239,83 @@ def test_geometry_descriptions_stay_light_and_fixtures_are_still_discoverable(tm
         "sketch.from_image",
         "asm.interference",
         "measure.summary",
+        "io.read",
+        "io.write",
+        "check.fdm",
+        "print.orient",
+        "gcode.fill",
+        "mesh.repair",
+        "fe.voxel_static",
+        "view.render",
+        "asm.solve",
     } <= set(warm["loaded"])
-    assert warm["ops"] == cold["ops"]
+    assert warm["loaded"] == cold["ops"]
     assert warm["libraries"] == []
     assert warm["fixtures"] == cold["fixtures"]
     assert warm["owners"] == {
         "part_plate": "cad_for_ai.lib.part.features",
         "part_sheet_l": "cad_for_ai.lib.sheet.ops",
         "sketch_rect": "cad_for_ai.lib.sketch.entities",
+        "gcode_box": "cad_for_ai.lib.gcode.synth",
+        "draft_box": "cad_for_ai.lib.heightmap.molding",
+        "neck": "cad_for_ai.lib.printcheck.sparse",
+        "mesh_profile": "cad_for_ai.ops.mesh.extrude",
     }
+
+
+def test_fixture_metadata_is_shared_with_the_kernel_and_plugin_api(tmp_path: Path) -> None:
+    """A factory can register before the kernel loads. Both APIs still use one store."""
+    result = _python(
+        """
+        import json, sys
+        from cad_for_ai.core.extensions import FIXTURES, FixtureSpec, fixture, lookup_extension
+        import cad_for_ai.ops.mesh.extrude
+        spec = FIXTURES["mesh_profile"]
+        assert spec is lookup_extension("fixture", "mesh_profile")
+        assert "cad_for_ai.kernel" not in sys.modules and "numpy" not in sys.modules
+        from cad_for_ai.kernel import fixtures
+        from cad_for_ai.plugin import fixture as plugin_fixture
+        assert fixture is plugin_fixture is fixtures.fixture
+        assert FixtureSpec is fixtures.FixtureSpec and FIXTURES is fixtures.FIXTURES
+        model, _ = fixtures.get_fixture("mesh_profile")
+        print(json.dumps({"kind": model.kind, "owner": spec.module}))
+        """,
+        tmp_path,
+    )
+    assert result == {"kind": "sketch", "owner": "cad_for_ai.ops.mesh.extrude"}
+
+
+def test_single_io_operation_discovers_file_handlers_with_a_fresh_cache_reader(tmp_path: Path) -> None:
+    code = """
+        import json
+        from pathlib import Path
+        from cad_for_ai.core.registry import Registry, use_registry
+        reg = Registry(packages=("cad_for_ai.ops.io.read",), plugins=False, cache_dir=Path("cache"))
+        with use_registry(reg):
+            reg.manifest()
+            reader = reg.extension("reader", ".3mf")
+            writer = reg.extension("writer", "step")
+            print(json.dumps({"read": reader.fmt, "write": writer.fmt, "broken": reg.broken}))
+    """
+    for _ in range(2):
+        assert _python(code, tmp_path) == {"read": "3mf", "write": "step", "broken": {}}
+
+
+def test_gcode_codes_and_reader_resolve_from_their_actual_owners(tmp_path: Path) -> None:
+    code = """
+        import json
+        from pathlib import Path
+        from cad_for_ai.core.registry import Registry, use_registry
+        reg = Registry(packages=("cad_for_ai.ops.gcode.fill",), plugins=False, cache_dir=Path("cache"))
+        with use_registry(reg):
+            reg.manifest()
+            keys = ("GCODE_LOW_FILL", "GCODE_SEAM_MOVED", "GCODE_BARE_SPOT", "GCODE_UNSUPPORTED")
+            assert all(reg.extension("code", name) is not None for name in keys)
+            assert callable(reg.extension("reader", ".gcode").func)
+            print(json.dumps({"broken": reg.broken, "fixture": reg.extension("fixture", "gcode_joint").module}))
+    """
+    for _ in range(2):
+        assert _python(code, tmp_path) == {"broken": {}, "fixture": "cad_for_ai.lib.gcode.synth"}
 
 
 @pytest.mark.parametrize(
@@ -260,6 +324,8 @@ def test_geometry_descriptions_stay_light_and_fixtures_are_still_discoverable(tm
         ("sheet.unfold", "sheet.unfold", {"part_sheet_flat", "part_sheet_l"}),
         ("part.fillet", "part.fillet", {"part_plate", "part_face"}),
         ("sketch.image", "sketch.from_image", {"sketch_rect", "sketch_circle"}),
+        ("check.fdm", "check.fdm", {"draft_box", "t_slot", "neck", "t_bar"}),
+        ("gcode.fill", "gcode.fill", {"gcode_box", "gcode_joint"}),
     ],
 )
 def test_one_geometry_module_retains_its_package_fixtures(tmp_path: Path, module, operation, fixtures) -> None:

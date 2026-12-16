@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 import math
-
-import numpy as np
+from typing import TYPE_CHECKING
 
 from cad_for_ai.core.ctx import Ctx
-from cad_for_ai.core.errors import register_finding
+from cad_for_ai.core.errors import BED_FIT_DOC, register_finding
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Finding, Result
 from cad_for_ai.core.types import Angle, MeshIn, Point2, ProfileRef
-from cad_for_ai.kernel.bed import BED_FIT_DOC
-from cad_for_ai.lib.prep import place as lib
+
+if TYPE_CHECKING:
+    from cad_for_ai.lib.prep import place as lib
 
 # <PROCESS>_BED_FIT, like the check id <process>.fits_bed: the same code and text as check.fdm's FDM_BED_FIT (one
 # code per concept; registering identical values again is a no-op)
@@ -69,6 +69,10 @@ def place(
         box inside the bed rectangle and the height within the build height. When it does not fit, <PROCESS>_BED_FIT
         carries the fix: a rotate_deg that fits, or at_mm back to the bed centre.
     """
+    import numpy as np
+
+    from cad_for_ai.lib.prep import place as lib
+
     mesh = ctx.load(model, "mesh")
     prof = ctx.profile(printer)
     bed = prof["bed_mm"]

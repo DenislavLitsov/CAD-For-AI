@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import contextlib
 from collections import Counter
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Result
 from cad_for_ai.core.types import AsmIn, MeshIn, Ratio, ToolpathIn
-from cad_for_ai.lib.gcode.fill import FillLayer, features_known, fill_findings, fill_layers
-from cad_for_ai.lib.gcode.register import check_residual, load_mesh, load_toolpath, register, warn_registration
+
+if TYPE_CHECKING:
+    from cad_for_ai.lib.gcode.fill import FillLayer
 
 __all__ = ["fill"]
 
@@ -81,6 +82,9 @@ def fill(ctx: Ctx, toolpath: ToolpathIn, model: MeshIn | AsmIn, min_ratio: Ratio
         Reasons: first_layer, shell, narrow (under two line widths). files.per_layer: every layer, with exclusion
         reasons. Verdict incomplete when no layer contributes to the minimum. Missing layers count as zero fill.
     """
+    from cad_for_ai.lib.gcode.fill import features_known, fill_findings, fill_layers
+    from cad_for_ai.lib.gcode.register import check_residual, load_mesh, load_toolpath, register, warn_registration
+
     tp = load_toolpath(ctx, toolpath)
     source = ctx.load(model)
     if source.kind == "asm":

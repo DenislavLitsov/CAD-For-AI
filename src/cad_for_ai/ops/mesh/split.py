@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
-import numpy as np
+from typing import TYPE_CHECKING
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import MeshIn, PlaneSpec
-from cad_for_ai.kernel.sections import plane_frame
-from cad_for_ai.lib.meshops import labels as lab
+
+if TYPE_CHECKING:
+    import numpy as np
 
 
 @op(
@@ -49,6 +50,11 @@ def split(ctx: Ctx, model: MeshIn, plane: PlaneSpec | None = None, cutter: MeshI
         <feature>.cut (cutter faces are renamed so), every other name is kept. A side with nothing on it is
         E_GEOM_EMPTY (an axis plane outside the model gets a retry through the model's middle).
     """
+    import numpy as np
+
+    from cad_for_ai.kernel.sections import plane_frame
+    from cad_for_ai.lib.meshops import labels as lab
+
     mesh = ctx.load(model, "mesh")
     feature = ctx.feature
     if plane is None and cutter is None:
@@ -97,6 +103,8 @@ def split(ctx: Ctx, model: MeshIn, plane: PlaneSpec | None = None, cutter: MeshI
 def _plane_misses(mesh: object, n: np.ndarray, offset: float, msg: str) -> CadError:
     """E_GEOM_EMPTY on plane: where the model lies along the plane normal, and a retry through its middle when the
     plane is an axis plane (plane:x / y / z)."""
+    import numpy as np
+
     verts, _, _ = mesh.arrays()  # type: ignore[attr-defined]
     along = np.asarray(verts, dtype=np.float64) @ n
     lo, hi = float(along.min()), float(along.max())

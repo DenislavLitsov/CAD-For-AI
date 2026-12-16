@@ -3,19 +3,18 @@
 from __future__ import annotations
 
 import re
-from typing import Any
-
-import numpy as np
+from typing import TYPE_CHECKING, Any
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import MeshIn, NonNegLength, ProfileRef
-from cad_for_ai.kernel.asm import AsmModel, PartRef
-from cad_for_ai.kernel.bed import bed_fit
-from cad_for_ai.lib.prep import arrange as lib
-from cad_for_ai.lib.prep.place import bed_size, plate_matrix
+
+if TYPE_CHECKING:
+    import numpy as np
+
+    from cad_for_ai.kernel.asm import AsmModel
 
 COLS = ["model", "plate", "x_mm", "y_mm", "rotation_deg"]
 _WORD = re.compile(r"[^a-z0-9_]+")
@@ -74,6 +73,11 @@ def arrange(
         convention). models.plate<k>: assembly of plate k's parts (lowest points on z = 0), intents and tags lifted
         part-qualified (part/target).
     """
+    import numpy as np
+
+    from cad_for_ai.lib.prep import arrange as lib
+    from cad_for_ai.lib.prep.place import bed_size, plate_matrix
+
     if not models:
         raise CadError("E_PARAM_RANGE", "print.arrange needs at least one model", "pass models=[...]", param="models")
     prof = ctx.profile(printer)
@@ -155,6 +159,8 @@ def _part_names(models: list[Any]) -> list[str]:
 
 def _plate_asm(parts: dict[str, tuple[Any, np.ndarray]]) -> AsmModel:
     """Place one plate's components. The runtime lifts their tags and intents."""
+    from cad_for_ai.kernel.asm import AsmModel, PartRef
+
     return AsmModel(
         parts={name: PartRef(mesh.version_hash(), name) for name, (mesh, _) in parts.items()},
         placements={name: m4 for name, (_, m4) in parts.items()},
@@ -165,6 +171,8 @@ def _too_large(
     name: str, i: int, verts: np.ndarray, w: float, d: float, bx: float, by: float, rotate: bool
 ) -> CadError:
     """E_PARAM_RANGE for a part whose bounding rectangle fits neither way; names a z turn that fits when one does."""
+    from cad_for_ai.kernel.bed import bed_fit
+
     if not rotate and d <= bx and w <= by:
         return CadError(
             "E_PARAM_RANGE",

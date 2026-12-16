@@ -8,15 +8,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import MeshIn, PosLength, ToolpathIn
-from cad_for_ai.lib.gcode.register import (
-    accuracy_of,
-    check_residual,
-    load_mesh,
-    load_toolpath,
-    register,
-    warn_registration,
-)
-from cad_for_ai.lib.gcode.seams import seam_check, seam_report
 
 __all__ = ["seams"]
 
@@ -63,6 +54,16 @@ def seams(ctx: Ctx, toolpath: ToolpathIn, model: MeshIn, near_mm: PosLength = 0.
         A seam is the start of a continuous path that prints outer wall, mapped to the wall faces of its layer's
         outline. With no_seam intents the check gcode.seams_on_tagged_faces <= 0 warns.
     """
+    from cad_for_ai.lib.gcode.register import (
+        accuracy_of,
+        check_residual,
+        load_mesh,
+        load_toolpath,
+        register,
+        warn_registration,
+    )
+    from cad_for_ai.lib.gcode.seams import seam_check, seam_report
+
     tp = load_toolpath(ctx, toolpath)
     mesh = load_mesh(ctx, model)
     reg = register(tp, mesh)

@@ -179,12 +179,18 @@ def saved_value(result_id, path):
 ## Let an agent discover and verify a workflow
 
 Start with `cad_find` for a shortlist. Reuse a local MCP session when you can.
-The first request can build a catalog of operations and extensions. Once cached,
-the registry can return metadata for built-in sketch, part, sheet, drawing,
-assembly, measurement, model and generator operations before loading geometry.
+The first request can build a catalog of operations and extensions. With a matching
+cache, a fresh registry can describe every built-in operation and reserved interface
+before importing NumPy or the geometry kernel. This includes file exchange, printing,
+G-code checks, manufacturing and simulation. Initial discovery, model access, plugins
+and calculations can still load these libraries.
+
 Use `cad_describe` to decide whether you have the right operation, inputs and
-dependencies. Requesting a fixture or doing the calculation can still load the
-geometry kernel. See [discovery timing](benchmark.md#measure-discovery-separately).
+dependencies. For example, inspect `print.orient` for orientation candidates and
+`print.place` for a bed placement. Check `available` and `reason` on this machine
+before using either operation. A description for a reserved interface can be read
+without a provider. Executing it requires one. See
+[discovery timing](benchmark.md#measure-discovery-separately).
 
 Use the default text description to see the inputs, result keys, limits and a first example.
 Large descriptions group required arguments and optional defaults to fit the discovery budget.

@@ -32,6 +32,8 @@ if TYPE_CHECKING:
 
 __all__ = [
     "EXTENSION_KINDS",
+    "FIXTURES",
+    "FixtureSpec",
     "OpLoader",
     "Plugin",
     "ReaderSpec",
@@ -42,6 +44,7 @@ __all__ = [
     "Zone",
     "extension_owner",
     "extension_records",
+    "fixture",
     "forget_extension",
     "lookup_extension",
     "reader",
@@ -95,6 +98,55 @@ def record_extension(kind: str, key: str, value: Any, *, module: str | None = No
         owner = _caller_module(2)
     with _LOCK:
         _STORE[kind][key] = (value, owner)
+
+
+# Declaring a factory needs no geometry. kernel.fixtures re-exports these
+# objects and supplies the actual model builders when someone requests one.
+_FIXTURE_NAME = re.compile(r"[a-z][a-z0-9_]*")
+
+
+@dataclass(frozen=True)
+class FixtureSpec:
+    """A registered fixture (what `Registry.extension("fixture", name)` returns)."""
+
+    name: str
+    kernels: tuple[str, ...]
+    func: Callable[..., Any]  # F(kernel: str, **params) -> (Model, exact: dict[str, float])
+    module: str
+
+
+FIXTURES: dict[str, FixtureSpec] = {}
+
+
+def fixture(name: str, *, kernels: Sequence[str] = ("mesh", "brep")) -> Callable[[F], F]:
+    """Register F(kernel: str, **params) -> (Model, exact: dict[str, float]) as fixture `name`, registered through
+    the extension index (4.4); exact holds volume_mm3, area_mm2 and others where meaningful.
+
+    The default kernel is the first of `kernels` that is "mesh", else the first one. Registering the same function
+    again is a no-op and a module may replace its own fixture; another module taking the name raises ValueError."""
+    problems = []
+    if not isinstance(name, str) or not _FIXTURE_NAME.fullmatch(name):
+        problems.append("the name must match [a-z][a-z0-9_]*")
+    kernels = tuple(kernels)
+    if not kernels or any(not isinstance(k, str) or not _FIXTURE_NAME.fullmatch(k) for k in kernels):
+        problems.append("kernels must be model kind names such as 'mesh' and 'brep'")
+    if problems:
+        raise ValueError(f"fixture({name!r}): " + "; ".join(problems))
+    module = str(sys._getframe(1).f_globals.get("__name__", ""))
+
+    def register(func: F) -> F:
+        if not callable(func):
+            raise TypeError(f"fixture({name!r}) decorates a callable")
+        spec = FixtureSpec(name=name, kernels=kernels, func=func, module=module)
+        with _LOCK:
+            old = FIXTURES.get(name)
+            if old is not None and old.module != module:
+                raise ValueError(f"fixture {name!r} is already registered by {old.module!r}")
+            FIXTURES[name] = spec
+            record_extension("fixture", name, spec, module=module)
+        return func
+
+    return register
 
 
 def lookup_extension(kind: str, key: str) -> Any | None:

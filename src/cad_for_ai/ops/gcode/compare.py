@@ -4,19 +4,16 @@
 from __future__ import annotations
 
 import contextlib
-from typing import Any
-
-import numpy as np
+from typing import TYPE_CHECKING, Any
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import register_error
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Finding, Result
 from cad_for_ai.core.types import MeshIn, PathLength, Percent, ToolpathIn
-from cad_for_ai.lib.gcode.compare import SEAM_MOVED_MM
-from cad_for_ai.lib.gcode.compare import compare as compare_toolpaths
-from cad_for_ai.lib.gcode.register import load_mesh, load_toolpath, register
-from cad_for_ai.lib.gcode.seams import face_name, wall_faces_near
+
+if TYPE_CHECKING:
+    import numpy as np
 
 __all__ = ["compare"]
 
@@ -99,6 +96,11 @@ def compare(
     Notes:
         Model frame via plate transforms; unchanged: same outer walls.
     """
+    from cad_for_ai.lib.gcode.compare import SEAM_MOVED_MM
+    from cad_for_ai.lib.gcode.compare import compare as compare_toolpaths
+    from cad_for_ai.lib.gcode.register import load_mesh, load_toolpath, register
+    from cad_for_ai.lib.gcode.seams import face_name, wall_faces_near
+
     ta = load_toolpath(ctx, a, "a")
     tb = load_toolpath(ctx, b, "b")
     cmp = compare_toolpaths(ta, tb)

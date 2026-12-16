@@ -8,15 +8,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Result
 from cad_for_ai.core.types import MeshIn, ToolpathIn
-from cad_for_ai.lib.gcode.register import (
-    RESIDUAL_LIMIT_MM,
-    accuracy_of,
-    load_mesh,
-    load_toolpath,
-    register,
-    summary_of,
-    warn_registration,
-)
 
 __all__ = ["register_op"]
 
@@ -66,6 +57,16 @@ def register_op(ctx: Ctx, toolpath: ToolpathIn, model: MeshIn) -> Result:
         outline inset by w/2. Offsets: the print against its placement (hidden plate offsets show); round
         outlines: turn unknown (abs_deg 180). Twin ops raise over 0.05 mm.
     """
+    from cad_for_ai.lib.gcode.register import (
+        RESIDUAL_LIMIT_MM,
+        accuracy_of,
+        load_mesh,
+        load_toolpath,
+        register,
+        summary_of,
+        warn_registration,
+    )
+
     tp = load_toolpath(ctx, toolpath)
     mesh = load_mesh(ctx, model)
     reg = register(tp, mesh)

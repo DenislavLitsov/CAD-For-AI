@@ -5,18 +5,17 @@ from __future__ import annotations
 
 import io
 import math
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 from cad_for_ai.core.ctx import Ctx
-from cad_for_ai.core.errors import CadError, register_finding
+from cad_for_ai.core.errors import BED_FIT_DOC, CadError, register_finding
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Finding, Result
 from cad_for_ai.core.types import EntitySel, MeshIn, PosLength, ProfileRef, Range, Unit
-from cad_for_ai.kernel.bed import BED_FIT_DOC
-from cad_for_ai.lib.printcheck import fdm as lib
-from cad_for_ai.lib.printcheck.cluster import LabelNamer, Place, Spot, cluster_spots, findings_from, num, summary_line
-from cad_for_ai.lib.printcheck.sls import process_profile, round_up
-from cad_for_ai.lib.printcheck.sparse import neck_direction
+
+if TYPE_CHECKING:
+    from cad_for_ai.lib.printcheck import fdm as lib
+    from cad_for_ai.lib.printcheck.cluster import LabelNamer, Place
 
 OverhangDeg = Annotated[float, Unit("deg"), Range(ge=0, le=90)]
 ShareRatio = Annotated[float, Unit("ratio"), Range(ge=0, le=1)]
@@ -139,6 +138,10 @@ def fdm(
         place: drop it onto the bed (z = 0) first.
         overhang_file: save projected overhang triangles by layer in files.overhang (CSV).
     """
+    from cad_for_ai.lib.printcheck import fdm as lib
+    from cad_for_ai.lib.printcheck.cluster import LabelNamer, cluster_spots, summary_line
+    from cad_for_ai.lib.printcheck.sls import process_profile, round_up
+
     source = ctx.load(model)
     mesh = ctx.load(source, "mesh")
     printer, prof = process_profile(
@@ -205,6 +208,8 @@ def fdm(
 
 
 def _parts(data: dict[str, Any]) -> list[str]:
+    from cad_for_ai.lib.printcheck.cluster import num
+
     parts = [
         f"islands {data['islands']}",
         f"overhang {num(data['overhang_mm2'], 4)} mm2",
@@ -224,6 +229,8 @@ def _parts(data: dict[str, Any]) -> list[str]:
 def _rules(
     prof: Any, overhang_deg: float, z_gap_layers: int, bridge_max_mm: float | None, share: float
 ) -> lib.FdmRules:
+    from cad_for_ai.lib.printcheck import fdm as lib
+
     data = prof.data
     infill = data.get("infill") or {}
     bed = prof["bed_mm"]
@@ -270,6 +277,8 @@ def _plan(ctx: Ctx, prof: Any, layer_plan: str) -> Any:
 
 def _between(ctx: Ctx, mesh: Any, between: list[str]) -> list[set[int]]:
     """Each `between` target as the set of bodies it selects (faces select the bodies that carry them)."""
+    from cad_for_ai.lib.printcheck import fdm as lib
+
     labels = lib.body_labels(mesh)
     out: list[set[int]] = []
     for target in between:
@@ -290,6 +299,8 @@ def _between(ctx: Ctx, mesh: Any, between: list[str]) -> list[set[int]]:
 
 
 def _findings(rep: lib.FdmReport, islands: list[Place], rules: lib.FdmRules, namer: LabelNamer) -> list[Finding]:
+    from cad_for_ai.lib.printcheck.cluster import Spot, cluster_spots, findings_from
+
     out: list[Finding] = []
     out += findings_from(
         islands,
@@ -415,6 +426,8 @@ def _findings(rep: lib.FdmReport, islands: list[Place], rules: lib.FdmRules, nam
 
 
 def _gap_findings(gaps: list[dict[str, Any]], rules: lib.FdmRules, namer: LabelNamer) -> list[Finding]:
+    from cad_for_ai.lib.printcheck.cluster import Spot, cluster_spots, findings_from
+
     spots = [
         Spot(
             g["at"][0],
@@ -455,6 +468,8 @@ def _gap_findings(gaps: list[dict[str, Any]], rules: lib.FdmRules, namer: LabelN
 
 
 def _zone_fix(place: Place, ref: str | None, rules: lib.FdmRules) -> dict[str, Any] | None:
+    from cad_for_ai.lib.printcheck.sparse import neck_direction
+
     if not ref:
         return None
     direction = neck_direction(place.spots)

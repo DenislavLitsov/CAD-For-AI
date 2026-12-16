@@ -20,7 +20,6 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import FileIn
-from cad_for_ai.lib.formats import dxf, meshfmt, pointcloud, scad, sidecar, step, svg, threemf  # noqa: F401 - readers
 
 __all__ = ["read"]
 
@@ -235,6 +234,8 @@ def read(
         heal: run mesh.repair.
         params: OpenSCAD -D.
     """
+    from cad_for_ai.lib.formats import meshfmt, sidecar
+
     if path is None and content is None:
         raise CadError(
             "E_PARAM_MISSING",

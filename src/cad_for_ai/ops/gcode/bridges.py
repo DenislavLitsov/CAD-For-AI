@@ -2,16 +2,10 @@
 
 from __future__ import annotations
 
-import numpy as np
-
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Finding, Result
 from cad_for_ai.core.types import MeshIn, ToolpathIn
-from cad_for_ai.lib.gcode.beads import beads_of
-from cad_for_ai.lib.gcode.bridges import MIN_STRETCH_MM, unsupported
-from cad_for_ai.lib.gcode.register import check_residual, load_mesh, load_toolpath, register, warn_registration
-from cad_for_ai.lib.gcode.seams import face_name, faces_near
 
 __all__ = ["bridges"]
 
@@ -56,6 +50,13 @@ def bridges(ctx: Ctx, toolpath: ToolpathIn, model: MeshIn | None = None) -> Resu
         A bead point is carried when a bead of the layer below overlaps it by a quarter of its width; sparse
         infill, ironing and support are not tested. Anchored stretches (bridges) are info, free ones warn.
     """
+    import numpy as np
+
+    from cad_for_ai.lib.gcode.beads import beads_of
+    from cad_for_ai.lib.gcode.bridges import MIN_STRETCH_MM, unsupported
+    from cad_for_ai.lib.gcode.register import check_residual, load_mesh, load_toolpath, register, warn_registration
+    from cad_for_ai.lib.gcode.seams import face_name, faces_near
+
     tp = load_toolpath(ctx, toolpath)
     cols = tp.cols
     ext = (np.asarray(cols["kind"]) == 1) & (np.asarray(cols["layer"]) >= 0) & (np.asarray(cols["e_mm3"]) > 0)

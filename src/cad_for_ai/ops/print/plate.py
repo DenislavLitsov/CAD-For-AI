@@ -6,8 +6,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Result
 from cad_for_ai.core.types import ModelRef, NonNegLength, PosLength, ProfileRef
-from cad_for_ai.kernel.plate import Bed
-from cad_for_ai.lib.prep.plate import build_plate, edit_settings
 
 _TESTS = "tests/ops/print/test_plate.py::"
 
@@ -82,6 +80,9 @@ def plate(
         Assembly parts use their local frames. A planar face can face down, then turn about Z.
         Inspect ready before slicing models.out. Checks concern geometry, excluding supports and travel.
     """
+    from cad_for_ai.kernel.plate import Bed
+    from cad_for_ai.lib.prep.plate import build_plate, edit_settings
+
     bed = Bed.create(bed_mm if bed_mm is not None else ctx.profile(printer)["bed_mm"], gap_mm, edge_mm)
     assembly, layout = build_plate(
         {name: ctx.load(ref) for name, ref in models.items()},

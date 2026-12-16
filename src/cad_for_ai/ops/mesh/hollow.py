@@ -6,7 +6,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import FaceSel, MeshIn, PosLength
-from cad_for_ai.lib.meshops import offset as off
 
 
 @op(
@@ -55,6 +54,8 @@ def hollow(
         voxel/2) and cut from the model with an exact boolean, so the outer faces keep their names and the cavity
         faces are <feature>.inner. An enclosed cavity needs a drain hole for resin or powder processes.
     """
+    from cad_for_ai.lib.meshops import offset as off
+
     mesh = ctx.load(model, "mesh")
     lo, hi = mesh.bbox()
     v = float(voxel_mm) if voxel_mm is not None else off.auto_voxel(lo, hi)

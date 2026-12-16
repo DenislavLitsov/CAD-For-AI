@@ -19,7 +19,6 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import FileIn
-from cad_for_ai.lib.formats import dxf, meshfmt, pointcloud, scad, step, svg, threemf  # noqa: F401 - readers
 
 __all__ = ["info"]
 
@@ -37,27 +36,33 @@ _LINE_DXF = (
     "0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n0\n20\n0\n30\n0\n11\n10\n21\n0\n31\n0\n0\nENDSEC\n0\nEOF\n"
 )
 
-_HEADERS: dict[str, Callable[[Path], dict[str, Any]]] = {
-    "stl": lambda p: meshfmt.info_mesh(p, "stl"),
-    "obj": lambda p: meshfmt.info_mesh(p, "obj"),
-    "ply": lambda p: meshfmt.info_mesh(p, "ply"),
-    "off": lambda p: meshfmt.info_mesh(p, "off"),
-    "glb": lambda p: meshfmt.info_mesh(p, "glb"),
-    "gltf": lambda p: meshfmt.info_mesh(p, "gltf"),
-    "3mf": threemf.info_3mf,
-    "xyz": pointcloud.info_points,
-    "pts": pointcloud.info_points,
-    "step": step.info_step,
-    "iges": step.info_iges,
-    "brep": step.info_brep,
-    "dxf": dxf.info_dxf,
-    "svg": svg.info_svg,
-    "scad": lambda p: {"units_declared": None},
-}
+
+def _headers() -> dict[str, Callable[[Path], dict[str, Any]]]:
+    from cad_for_ai.lib.formats import dxf, meshfmt, pointcloud, step, svg, threemf
+
+    return {
+        "stl": lambda p: meshfmt.info_mesh(p, "stl"),
+        "obj": lambda p: meshfmt.info_mesh(p, "obj"),
+        "ply": lambda p: meshfmt.info_mesh(p, "ply"),
+        "off": lambda p: meshfmt.info_mesh(p, "off"),
+        "glb": lambda p: meshfmt.info_mesh(p, "glb"),
+        "gltf": lambda p: meshfmt.info_mesh(p, "gltf"),
+        "3mf": threemf.info_3mf,
+        "xyz": pointcloud.info_points,
+        "pts": pointcloud.info_points,
+        "step": step.info_step,
+        "iges": step.info_iges,
+        "brep": step.info_brep,
+        "dxf": dxf.info_dxf,
+        "svg": svg.info_svg,
+        "scad": lambda p: {"units_declared": None},
+    }
 
 
 def _by_reading(ctx: Ctx, spec: Any, path: Path) -> dict[str, Any]:
     """A format without a header reader: read it and count what the model holds."""
+    from cad_for_ai.lib.formats import meshfmt
+
     model = spec.func(path, units=None, ctx=ctx)
     stats = meshfmt.model_stats(model)
     return {
@@ -133,6 +138,8 @@ def info(
         format: format name or extension when the extension does not say it.
         encoding: text, or base64 for binary content.
     """
+    from cad_for_ai.lib.formats import meshfmt
+
     if path is None and content is None:
         raise CadError(
             "E_PARAM_MISSING",
@@ -156,7 +163,7 @@ def info(
     else:
         file, fmt_name = meshfmt.inline_file(ctx, str(content), encoding, format)
         spec = meshfmt.find_extension("reader", fmt_name, None)
-    header = _HEADERS.get(spec.fmt)
+    header = _headers().get(spec.fmt)
     try:
         try:
             found = header(file) if header is not None else _by_reading(ctx, spec, file)

@@ -6,7 +6,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Point3, PosLength
-from cad_for_ai.lib.sdf import sculpt as sc
 
 
 @op(
@@ -57,6 +56,8 @@ def sculpt(
     Notes:
         blend_mm: fillet size where a part meets the field so far. Faces <feature>.part[<id>]; meta.sdf_program.
     """
+    from cad_for_ai.lib.sdf import sculpt as sc
+
     ctx.progress(0.05, "field")
     out = sc.sculpt(parts, float(voxel_mm), feature=ctx.feature, mirror_y=mirror_y, bounds_mm=bounds_mm, ctx=ctx)
     return Result(

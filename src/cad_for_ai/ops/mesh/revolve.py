@@ -9,7 +9,6 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Angle, SketchIn
-from cad_for_ai.lib.meshops import labels as lab
 
 
 @op(
@@ -51,6 +50,8 @@ def revolve(ctx: Ctx, profile: SketchIn, angle_deg: Angle = 360, segments: int |
         Roles: face[<sketch edge key>] for the surface each profile entity sweeps; start and end caps for a
         partial turn. Polygon-exact volume: n sin(2 pi/n) Int_P r dA (Pappus on the inscribed n-gon).
     """
+    from cad_for_ai.lib.meshops import labels as lab
+
     if segments is not None and segments < 3:
         raise CadError(
             "E_PARAM_RANGE", f"segments must be >= 3, not {segments}", "pass segments >= 3", param="segments"

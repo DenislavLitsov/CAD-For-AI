@@ -9,7 +9,6 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Result
 from cad_for_ai.core.types import FaceSel, MeshIn
-from cad_for_ai.lib.meshops import smooth as sm
 
 MAX_CHANGE_PCT = 2.0  # the check mesh.volume_change_pct warns above this volume change
 
@@ -62,6 +61,8 @@ def smooth(
         Labels, UV and colour channels and materials are kept. Check mesh.volume_change_pct warns above 2 %: coarse
         CAD meshes (few large triangles) collapse under Taubin; remesh them first (mesh.remesh) or pin faces (keep).
     """
+    from cad_for_ai.lib.meshops import smooth as sm
+
     if iterations < 0:
         raise CadError("E_PARAM_RANGE", "iterations must be >= 0", "pass iterations >= 0", param="iterations")
     mesh = ctx.load(model, "mesh")

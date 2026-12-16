@@ -8,7 +8,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import MeshIn, PosLength, Range
-from cad_for_ai.lib.meshops import smooth as sm
 
 
 @op(
@@ -62,6 +61,8 @@ def remesh(
         edge bisection. Short edges stay in place without relaxation. The triangle limit is checked before
         each pass. E_TOO_LARGE suggests a conservative edge_mm when uniform subdivision can fit.
     """
+    from cad_for_ai.lib.meshops import smooth as sm
+
     mesh = ctx.load(model, "mesh")
     limit = int(ctx.settings.max_tris)
     if triangle_limit is not None:

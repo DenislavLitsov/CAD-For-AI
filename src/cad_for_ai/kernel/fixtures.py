@@ -36,15 +36,14 @@ import difflib
 import inspect
 import math
 import re
-import sys
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.extensions import FIXTURES, FixtureSpec, fixture
 
 if TYPE_CHECKING:
     from cad_for_ai.kernel.brep import BrepModel, FaceOrigin
@@ -53,7 +52,6 @@ if TYPE_CHECKING:
 
 __all__ = ["BASE_FIXTURES", "FIXTURES", "FixtureSpec", "fixture", "fixture_names", "get_fixture", "sagitta_segments"]
 
-F = TypeVar("F", bound=Callable[..., Any])
 
 # The base fixtures of WP-core with their default parameters (bracket: a 60 x 40 x 8 plate centred at the origin,
 # a d10 through hole at x = 15, r2 fillets on the four vertical edges; B-rep only; V 18544.2124 mm3, 11 faces,
@@ -77,53 +75,6 @@ BASE_FIXTURES: Mapping[str, Mapping[str, Any]] = MappingProxyType(
 )
 
 TESS_TOL_MM = 0.01  # settings.tess_tol_mm default (section 4.13)
-_NAME_RE = re.compile(r"[a-z][a-z0-9_]*")
-_KERNELS = ("mesh", "brep")
-
-
-@dataclass(frozen=True)
-class FixtureSpec:
-    """A registered fixture (what `Registry.extension("fixture", name)` returns)."""
-
-    name: str
-    kernels: tuple[str, ...]
-    func: Callable[..., Any]  # F(kernel: str, **params) -> (Model, exact: dict[str, float])
-    module: str
-
-
-FIXTURES: dict[str, FixtureSpec] = {}
-
-
-def fixture(name: str, *, kernels: Sequence[str] = ("mesh", "brep")) -> Callable[[F], F]:
-    """Register F(kernel: str, **params) -> (Model, exact: dict[str, float]) as fixture `name`, registered through
-    the extension index (4.4); exact holds volume_mm3, area_mm2 and others where meaningful.
-
-    The default kernel is the first of `kernels` that is "mesh", else the first one. Registering the same function
-    again is a no-op and a module may replace its own fixture; another module taking the name raises ValueError."""
-    problems = []
-    if not isinstance(name, str) or not _NAME_RE.fullmatch(name):
-        problems.append("the name must match [a-z][a-z0-9_]*")
-    kernels = tuple(kernels)
-    if not kernels or any(not isinstance(k, str) or not _NAME_RE.fullmatch(k) for k in kernels):
-        problems.append("kernels must be model kind names such as 'mesh' and 'brep'")
-    if problems:
-        raise ValueError(f"fixture({name!r}): " + "; ".join(problems))
-    module = str(sys._getframe(1).f_globals.get("__name__", ""))
-
-    def register(func: F) -> F:
-        if not callable(func):
-            raise TypeError(f"fixture({name!r}) decorates a callable")
-        spec = FixtureSpec(name=name, kernels=kernels, func=func, module=module)
-        old = FIXTURES.get(name)
-        if old is not None and old.module != module:
-            raise ValueError(f"fixture {name!r} is already registered by {old.module!r}")
-        FIXTURES[name] = spec
-        from cad_for_ai.core.extensions import record_extension
-
-        record_extension("fixture", name, spec, module=module)
-        return func
-
-    return register
 
 
 def fixture_names() -> list[str]:

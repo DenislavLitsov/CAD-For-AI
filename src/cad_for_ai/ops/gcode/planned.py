@@ -7,7 +7,6 @@ from typing import Any
 
 from cad_for_ai.core.op import Case, Metric, interface
 from cad_for_ai.core.types import PosLength, ToolpathIn
-from cad_for_ai.lib.gcode import synth  # noqa: F401 - registers fixture:gcode_square_loop (the case's input)
 
 
 @interface(

@@ -8,10 +8,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Lengths
-from cad_for_ai.kernel.mesh import MeshModel
-from cad_for_ai.kernel.names import NameTable
-from cad_for_ai.lib.pip import fit as lib
-from cad_for_ai.lib.pip import hinge as hinge_lib
 
 COLS = ["fit_mm", "gap_mm", "x_mm"]
 
@@ -60,6 +56,11 @@ def fit_gauge(
         between the sample's two parts (polygon-exact construction: it equals the label). Print it with the
         printer's settings; the smallest sample that moves freely is the fit to use (fit.pip_radial_mm and others).
     """
+    from cad_for_ai.kernel.mesh import MeshModel
+    from cad_for_ai.kernel.names import NameTable
+    from cad_for_ai.lib.pip import fit as lib
+    from cad_for_ai.lib.pip import hinge as hinge_lib
+
     names: dict[int, str] = {}
     feature = ctx.feature
     solid, samples = lib.gauge(fits_mm, str(kind), names, feature, hinge_builder=hinge_lib.gauge_samples)

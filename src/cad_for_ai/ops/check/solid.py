@@ -10,8 +10,6 @@ from cad_for_ai.core.errors import CadError, register_finding
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Finding, Result
 from cad_for_ai.core.types import SurfaceIn
-from cad_for_ai.lib.printcheck import solid as lib
-from cad_for_ai.lib.printcheck.cluster import cluster_spots, findings_from, summary_line
 
 register_finding("SOLID_OPEN_EDGES", unit="count", doc="edges used by one triangle only: the surface has holes")
 register_finding("SOLID_NONMANIFOLD", unit="count", doc="edges shared by more than two triangles")
@@ -92,6 +90,9 @@ def solid(ctx: Ctx, model: SurfaceIn) -> Result:
         also makes its edges non-manifold. Slivers are regions thinner than 0.01 mm (inward rays from every
         triangle), for closed meshes only. Degenerate triangles warn; they do not make it invalid.
     """
+    from cad_for_ai.lib.printcheck import solid as lib
+    from cad_for_ai.lib.printcheck.cluster import cluster_spots, findings_from, summary_line
+
     m = ctx.load(model)
     kind = getattr(m, "kind", None)
     if kind == "brep":
@@ -231,6 +232,9 @@ def _checks(data: dict[str, Any], flipped: int, why: str | None) -> list[Check]:
 
 
 def _brep(ctx: Ctx, m: Any) -> Result:
+    from cad_for_ai.lib.printcheck import solid as lib
+    from cad_for_ai.lib.printcheck.cluster import cluster_spots, findings_from, summary_line
+
     findings: list[Finding] = list(m.check())
     shape = m.solid() if getattr(m, "sheet", None) is not None else m.shape
     topo = lib.brep_topology(shape)

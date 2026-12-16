@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
-
-import numpy as np
+from typing import TYPE_CHECKING, Annotated, Any
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import ModelRef, Range, ResultRef
-from cad_for_ai.lib.view import render as rv
-from cad_for_ai.lib.view.ascii import finding_marks
+
+if TYPE_CHECKING:
+    import numpy as np
+
+    from cad_for_ai.lib.view import render as rv
 
 
 @op(
@@ -57,6 +58,8 @@ def render(
     Notes:
         Parallel projection at the centre of the bounding box; the files are listed under files.<view>.
     """
+    from cad_for_ai.lib.view import render as rv
+
     del inline  # read by the MCP server, which returns the PNG files as images
     unknown = [v for v in views if v not in rv.VIEWS]
     if unknown or not views:
@@ -92,12 +95,16 @@ def render(
 def _marks(ctx: Ctx, highlight: str | None) -> list[tuple[str, tuple[float, float, float]]]:
     """(letter, at) of the first five findings of `highlight` with a position, lettered A..E by their place among
     its findings (as view.ascii letters them)."""
+    from cad_for_ai.lib.view.ascii import finding_marks
+
     if not highlight:
         return []
     return [(str(m.letter), m.at) for m in finding_marks(ctx.workspace, highlight, "highlight")]
 
 
 def _add_solid(ctx: Ctx, scene: rv.Scene, model: Any, m4: np.ndarray | None = None) -> None:
+    import numpy as np
+
     if model.kind == "brep":
         lo, hi = model.bbox()
         tol = max(
@@ -124,6 +131,10 @@ def _add_solid(ctx: Ctx, scene: rv.Scene, model: Any, m4: np.ndarray | None = No
 
 
 def _fill(ctx: Ctx, scene: rv.Scene, model: Any) -> None:
+    import numpy as np
+
+    from cad_for_ai.lib.view import render as rv
+
     kind = model.kind
     if kind in ("mesh", "brep", "surface"):
         _add_solid(ctx, scene, model)

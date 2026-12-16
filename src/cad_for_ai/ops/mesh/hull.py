@@ -4,16 +4,11 @@ from __future__ import annotations
 
 import math
 
-import manifold3d
-import numpy as np
-
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import MeshIn, Point3
-from cad_for_ai.kernel import guards
-from cad_for_ai.kernel.mesh import MeshModel
 
 
 @op(
@@ -49,6 +44,12 @@ def hull(ctx: Ctx, models: list[MeshIn] | None = None, points_mm: list[Point3] |
         warned when the inputs had names. The hull of tessellated input is exact for that tessellation; against the
         ideal shapes it is short by at most the inputs' sagitta.
     """
+    import manifold3d
+    import numpy as np
+
+    from cad_for_ai.kernel import guards
+    from cad_for_ai.kernel.mesh import MeshModel
+
     meshes = [ctx.load(m, "mesh") for m in (models or [])]
     pts = np.asarray(points_mm or [], dtype=np.float64).reshape(-1, 3)
     if not meshes and len(pts) < 4:

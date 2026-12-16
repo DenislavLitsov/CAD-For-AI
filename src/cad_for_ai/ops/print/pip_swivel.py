@@ -3,19 +3,16 @@
 from __future__ import annotations
 
 import math
-from typing import Any
-
-import numpy as np
+from typing import TYPE_CHECKING, Any
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Angle, Point3, PosLength, ProfileRef
-from cad_for_ai.kernel.mesh import MeshModel
-from cad_for_ai.kernel.model import Intent
-from cad_for_ai.kernel.names import NameTable
-from cad_for_ai.lib.pip import swivel as lib
-from cad_for_ai.lib.pip.fit import Fit, guaranteed_gap
+
+if TYPE_CHECKING:
+    from cad_for_ai.kernel.mesh import MeshModel
+    from cad_for_ai.kernel.model import Intent
 
 SOURCE = "generator:print.pip_swivel"
 
@@ -77,6 +74,13 @@ def pip_swivel(
         part = (body - cut_<p>) + add_<p>; models.out carries the intents. A scale too small for the fits is
         E_PARAM_RANGE (retry: the least scale).
     """
+    import numpy as np
+
+    from cad_for_ai.kernel.mesh import MeshModel
+    from cad_for_ai.kernel.names import NameTable
+    from cad_for_ai.lib.pip import swivel as lib
+    from cad_for_ai.lib.pip.fit import Fit, guaranteed_gap
+
     prof = ctx.profile(printer)
     fit = Fit.from_printer(prof, fit_radial_mm, fit_face_mm, None)
     stop = lib.DEFAULT_STOP_DEG if stop_deg is None else float(stop_deg)
@@ -142,6 +146,8 @@ def pip_swivel(
 
 
 def _intents(feature: str, min_gap: float, stop: float, direction: list[float], reach: float) -> list[Intent]:
+    from cad_for_ai.kernel.model import Intent
+
     pin, cavity = f"{feature}.pin", f"{feature}.cavity"
     return [
         Intent(

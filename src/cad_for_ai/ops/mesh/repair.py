@@ -4,14 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-import numpy as np
-
 from cad_for_ai.core.ctx import Ctx
+from cad_for_ai.core.extensions import fixture
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import PosLength, SurfaceIn
-from cad_for_ai.kernel.fixtures import fixture
-from cad_for_ai.lib.meshops import repair as rp
 
 
 @fixture("mesh_open_cube", kernels=("surface",))
@@ -30,6 +27,8 @@ def _mesh_open_cube(
     texture coordinates and two materials (top: "red", others: "grey"). The repaired solid is the cube, V = size^3,
     except with a fin and missing top triangles: the fin's free edges then join the hole's loop, the filling closes
     over the fin and no exact volume is given."""
+    import numpy as np
+
     from cad_for_ai.kernel.fixtures import get_fixture
     from cad_for_ai.kernel.mesh import Material
 
@@ -114,6 +113,8 @@ def repair(ctx: Ctx, model: SurfaceIn, max_hole_mm: PosLength | None = None, vox
     Notes:
         Fills are named <feature>.fill and take their neighbours' material and UVs; other names are kept.
     """
+    from cad_for_ai.lib.meshops import repair as rp
+
     start = len(ctx.warnings)
     src = ctx.load(model)
     if src.kind == "brep":

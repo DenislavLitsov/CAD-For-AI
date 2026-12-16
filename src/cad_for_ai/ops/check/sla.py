@@ -3,17 +3,13 @@ thinnest wall and the largest peel area."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from cad_for_ai.core.ctx import Ctx
-from cad_for_ai.core.errors import register_finding
+from cad_for_ai.core.errors import BED_FIT_DOC, register_finding
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Finding, Result
 from cad_for_ai.core.types import MeshIn, ProfileRef
-from cad_for_ai.kernel.bed import BED_FIT_DOC
-from cad_for_ai.lib.printcheck import sla as lib
-from cad_for_ai.lib.printcheck import sls as vox
-from cad_for_ai.lib.printcheck.cluster import LabelNamer, Spot, cluster_spots, findings_from, num, summary_line
 from cad_for_ai.lib.printcheck.envelope import (
     BED_METRICS,
     CAVITY_METRICS,
@@ -21,6 +17,10 @@ from cad_for_ai.lib.printcheck.envelope import (
     cavity_review,
     positive_dimensions,
 )
+
+if TYPE_CHECKING:
+    from cad_for_ai.lib.printcheck import sls as vox
+    from cad_for_ai.lib.printcheck.cluster import LabelNamer, Spot
 
 register_finding(
     "SLA_ISLAND", unit="mm2", doc="a layer piece that starts in mid-air (a local minimum): needs a support"
@@ -89,6 +89,9 @@ def sla(ctx: Ctx, model: MeshIn, printer: ProfileRef = "printer:sla_generic_msla
         Supports and peel forces are not simulated.
     """
     from cad_for_ai.kernel.layers import LayerPlan
+    from cad_for_ai.lib.printcheck import sla as lib
+    from cad_for_ai.lib.printcheck import sls as vox
+    from cad_for_ai.lib.printcheck.cluster import LabelNamer, cluster_spots, num, summary_line
 
     source = ctx.load(model)
     mesh = ctx.load(source, "mesh")
@@ -182,6 +185,9 @@ def _findings(
     min_drain: float,
     namer: LabelNamer,
 ) -> list[Finding]:
+    from cad_for_ai.lib.printcheck import sls as vox
+    from cad_for_ai.lib.printcheck.cluster import Spot, cluster_spots, findings_from
+
     out = findings_from(islands, "SLA_ISLAND", "fail", namer=namer, hint="local minimum: add a support")
     out += findings_from(
         cluster_spots(cav.trapped),

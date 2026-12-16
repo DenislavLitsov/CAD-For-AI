@@ -5,9 +5,9 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
+from cad_for_ai.core.extensions import fixture
 from cad_for_ai.core.op import Case, Metric, interface
 from cad_for_ai.core.types import MeshIn, PosLength
-from cad_for_ai.kernel.fixtures import fixture
 
 
 @fixture("mesh_cube_shifted", kernels=("mesh",))

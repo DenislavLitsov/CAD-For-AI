@@ -18,6 +18,7 @@ from typing import Any
 from cad_for_ai.core.extensions import record_extension
 
 __all__ = [
+    "BED_FIT_DOC",
     "CODES",
     "ERROR_EXITS",
     "EXIT_MEANINGS",
@@ -34,6 +35,9 @@ __all__ = [
     "registered_by",
     "wrap",
 ]
+
+# Shared finding text for placement and manufacturing checks.
+BED_FIT_DOC = "the model does not fit the build volume (size: the overshoot)"
 
 # CLI exit codes (section 5.1); E_* codes use 2-7 or 10, warnings 0.
 EXIT_MEANINGS: Mapping[int, str] = MappingProxyType(

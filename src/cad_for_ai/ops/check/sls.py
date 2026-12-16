@@ -3,14 +3,13 @@ and the thickest section."""
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from cad_for_ai.core.ctx import Ctx
-from cad_for_ai.core.errors import CadError, register_finding
+from cad_for_ai.core.errors import BED_FIT_DOC, CadError, register_finding
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Finding, Result
 from cad_for_ai.core.types import MeshIn, ProfileRef
-from cad_for_ai.kernel.bed import BED_FIT_DOC
-from cad_for_ai.lib.printcheck import sls as lib
-from cad_for_ai.lib.printcheck.cluster import LabelNamer, Spot, cluster_spots, findings_from, num, summary_line
 from cad_for_ai.lib.printcheck.envelope import (
     BED_METRICS,
     CAVITY_METRICS,
@@ -18,6 +17,10 @@ from cad_for_ai.lib.printcheck.envelope import (
     cavity_review,
     positive_dimensions,
 )
+
+if TYPE_CHECKING:
+    from cad_for_ai.lib.printcheck import sls as lib
+    from cad_for_ai.lib.printcheck.cluster import LabelNamer, Spot
 
 register_finding("SLS_TRAPPED", unit="mm3", doc="powder in a void without an escape hole of min_escape_hole_mm")
 register_finding("SLS_ESCAPE_SMALL", unit="count", doc="an escape hole under min_escape_hole_mm (value: its width)")
@@ -67,6 +70,9 @@ def sls(ctx: Ctx, model: MeshIn, printer: ProfileRef = "printer:sls_generic_pa12
         Hole width uncertainty is about one voxel. Walls use rays and inscribed spheres.
         Warping and cleaning effort are not estimated.
     """
+    from cad_for_ai.lib.printcheck import sls as lib
+    from cad_for_ai.lib.printcheck.cluster import LabelNamer, num, summary_line
+
     source = ctx.load(model)
     mesh = ctx.load(source, "mesh")
     printer, prof = lib.process_profile(ctx, printer, "sls", "printer:sls_generic_pa12", "check.sls")
@@ -157,6 +163,9 @@ def _findings(
     min_hole: float,
     namer: LabelNamer,
 ) -> list[Finding]:
+    from cad_for_ai.lib.printcheck import sls as lib
+    from cad_for_ai.lib.printcheck.cluster import Spot, cluster_spots, findings_from
+
     out = findings_from(
         cluster_spots(cav.trapped),
         "SLS_TRAPPED",

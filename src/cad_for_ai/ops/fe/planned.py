@@ -6,11 +6,9 @@ from __future__ import annotations
 
 from typing import Any
 
-import numpy as np
-
+from cad_for_ai.core.extensions import fixture
 from cad_for_ai.core.op import Case, Metric, interface
 from cad_for_ai.core.types import AngleRange, AsmIn, PosLength, ProfileRef, SolidIn
-from cad_for_ai.kernel.fixtures import fixture
 
 _CANTILEVER = "fixture:box:x_mm=100,y_mm=10,z_mm=10"
 _TIP_LOAD = [{"at": "box.side[+x]", "force_n": [0, 0, -10]}]
@@ -21,6 +19,8 @@ def _fe_spin_beam(kernel: str, length_mm: float = 100.0, side_mm: float = 10.0) 
     """An assembly of a base block and a square beam (length_mm x side_mm x side_mm along +x from the base) on the
     revolute joint "spin" about the beam's own axis (0..360 deg). exact: second moment side^4 / 12 in every
     direction, so a tip load keeps the same deflection at every angle."""
+    import numpy as np
+
     from cad_for_ai.kernel.asm import AsmModel, Joint, PartRef
     from cad_for_ai.kernel.fixtures import get_fixture
 

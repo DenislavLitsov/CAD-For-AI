@@ -9,7 +9,6 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import ToolpathIn
-from cad_for_ai.lib.gcode.compare import toolpath_stats
 
 __all__ = ["stats"]
 
@@ -55,6 +54,8 @@ def stats(ctx: Ctx, toolpath: ToolpathIn) -> Result:
         Per-feature times are feed-rate times (length / feed, no acceleration); time_s is the slicer's own
         estimate when the file has one.
     """
+    from cad_for_ai.lib.gcode.compare import toolpath_stats
+
     tp = ctx.load(toolpath, "toolpath")
     if getattr(tp, "kind", None) != "toolpath":
         raise CadError("E_KERNEL_MISMATCH", "gcode.stats reads toolpaths", "pass a toolpath", param="toolpath")

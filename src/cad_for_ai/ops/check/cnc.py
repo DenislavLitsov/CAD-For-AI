@@ -3,18 +3,18 @@ depth/width, thin walls and drilled holes."""
 
 from __future__ import annotations
 
-from typing import Any
-
-import numpy as np
+from typing import TYPE_CHECKING, Any
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError, register_error, register_finding
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Finding, Result
 from cad_for_ai.core.types import ProfileRef, SolidIn
-from cad_for_ai.lib.heightmap import cnc as lib
-from cad_for_ai.lib.printcheck import sls as walls_lib
-from cad_for_ai.lib.printcheck.cluster import LabelNamer, Place, Spot, cluster_spots, findings_from, num, summary_line
+
+if TYPE_CHECKING:
+    from cad_for_ai.lib.heightmap import cnc as lib
+    from cad_for_ai.lib.printcheck import sls as walls_lib
+    from cad_for_ai.lib.printcheck.cluster import LabelNamer, Place, Spot
 
 register_finding("CNC_INACCESSIBLE", unit="mm2", doc="surface no setup's tool reaches (undercut, or hidden under one)")
 register_finding(
@@ -125,6 +125,12 @@ def cnc(
         machine min_inner_radius_mm). Drill reach compares one-sided depth with listed flute lengths.
         Review holders, tip allowances, stock, alternative machining strategies and access separately.
     """
+    import numpy as np
+
+    from cad_for_ai.lib.heightmap import cnc as lib
+    from cad_for_ai.lib.printcheck import sls as walls_lib
+    from cad_for_ai.lib.printcheck.cluster import LabelNamer, num, summary_line
+
     source = ctx.load(model)
     mesh = ctx.load(source, "mesh")
     prof = ctx.profile(machine)
@@ -304,6 +310,8 @@ def cnc(
 
 
 def _tools(ctx: Ctx, prof: Any, tools: list[str] | None) -> list[lib.Tool]:
+    from cad_for_ai.lib.heightmap import cnc as lib
+
     refs = list(tools) if tools is not None else list(prof.data.get("tools") or [])
     pairs = []
     for ref in refs:
@@ -320,6 +328,8 @@ def _tools(ctx: Ctx, prof: Any, tools: list[str] | None) -> list[lib.Tool]:
 
 
 def _holes(ctx: Ctx, model: Any, drills: list[lib.Tool]) -> dict[str, Any] | None:
+    from cad_for_ai.lib.heightmap import cnc as lib
+
     try:
         feats = ctx.call("measure.features", model=model, kinds=["holes"])
     except CadError as err:
@@ -390,6 +400,8 @@ def _label_ref(mesh: Any) -> Any:
 
 
 def _face_at(mesh: Any, ref: Any) -> tuple[float, float, float] | None:
+    import numpy as np
+
     if not ref:
         return None
     try:
@@ -408,6 +420,8 @@ def _face_at(mesh: Any, ref: Any) -> tuple[float, float, float] | None:
 
 def _per_face(spots: list[Spot]) -> list[Place]:
     """Places clustered within each face label separately (a finding names one face), largest first."""
+    from cad_for_ai.lib.printcheck.cluster import cluster_spots
+
     groups: dict[int, list[Spot]] = {}
     for s in spots:
         groups.setdefault(int(s.data.get("label", 0) or 0), []).append(s)
@@ -428,6 +442,10 @@ def _findings(
     min_wall: float,
     drills: list[lib.Tool],
 ) -> list[Finding]:
+    from cad_for_ai.lib.heightmap import cnc as lib
+    from cad_for_ai.lib.printcheck import sls as walls_lib
+    from cad_for_ai.lib.printcheck.cluster import Spot, cluster_spots, findings_from
+
     out = findings_from(
         _per_face(rep.spots["inaccessible"]),
         "CNC_INACCESSIBLE",
@@ -490,6 +508,8 @@ def _findings(
 
 
 def _hole_findings(holes: dict[str, Any], mesh: Any, drills: list[lib.Tool]) -> list[Finding]:
+    from cad_for_ai.lib.heightmap import cnc as lib
+
     out: list[Finding] = []
     for item in holes["deep"]:
         ratio = item["depth_mm"] / item["d_mm"]

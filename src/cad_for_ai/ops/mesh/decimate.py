@@ -9,7 +9,6 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import PosLength, SurfaceIn
-from cad_for_ai.lib.meshops import decimate as dec
 
 
 @op(
@@ -47,6 +46,8 @@ def decimate(ctx: Ctx, model: SurfaceIn, tol_mm: PosLength | None = None, target
     Notes:
         Labels, UVs, colours and materials are kept. hausdorff_mm is measured on 20k samples a side.
     """
+    from cad_for_ai.lib.meshops import decimate as dec
+
     if tol_mm is None and target_tris is None:
         raise CadError(
             "E_PARAM_MISSING", "pass tol_mm or target_tris", "tol_mm=0.05 keeps within 0.05 mm", retry={"tol_mm": 0.05}

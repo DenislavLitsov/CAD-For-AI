@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
+from cad_for_ai.core.extensions import fixture
 from cad_for_ai.core.op import Case, Metric, interface
 from cad_for_ai.core.types import AsmIn, Dir3, ModelRef, Point3
-from cad_for_ai.kernel.fixtures import fixture, get_fixture
 
 
 @fixture("asm_four_bar", kernels=("asm",))
@@ -15,6 +15,7 @@ def _four_bar(kernel: str) -> tuple[Any, dict[str, float]]:
     import numpy as np
 
     from cad_for_ai.kernel.asm import AsmModel, Joint, PartRef
+    from cad_for_ai.kernel.fixtures import get_fixture
 
     models, placements = {}, {}
     for name, start, length in (("ground", 0, 120), ("crank", 0, 40), ("coupler", 40, 100), ("rocker", 120, 80)):
@@ -36,6 +37,8 @@ def _four_bar(kernel: str) -> tuple[Any, dict[str, float]]:
 @fixture("asm_eccentric_cam", kernels=("mesh",))
 def _eccentric_cam(kernel: str) -> tuple[Any, dict[str, float]]:
     """Cam of radius 20 rotating about +z through the origin. At home the flat +x follower has its least lift."""
+    from cad_for_ai.kernel.fixtures import get_fixture
+
     cam, _ = get_fixture("cylinder", r_mm=20, h_mm=5, segments=128)
     return cam.translate((-5, 0, 0)), {"lift_max_mm": 10.0}
 
@@ -43,6 +46,8 @@ def _eccentric_cam(kernel: str) -> tuple[Any, dict[str, float]]:
 @fixture("asm_free_lid", kernels=("asm",))
 def _free_lid(kernel: str) -> tuple[Any, dict[str, float]]:
     """The two parts of asm_hinge at home without the hinge, ready for a new joint."""
+    from cad_for_ai.kernel.fixtures import get_fixture
+
     assembly, exact = get_fixture("asm_hinge")
     return assembly.evolve(joints=()), dict(exact)
 

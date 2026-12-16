@@ -9,8 +9,6 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import MeshIn, ProfileRef
-from cad_for_ai.kernel.layers import LayerPlan
-from cad_for_ai.lib.prep import orient as lib
 
 COLS = ["rotation_deg", "overhang_mm2", "support_est_mm3", "height_mm", "bed_contact_mm2", "islands"]
 
@@ -67,6 +65,9 @@ def orient(
         material or bed below it. Rank: least support, then overhang, islands, height, largest bed contact.
         rotation_deg is model.transform's rotate_deg; print.place then puts the turned part on the bed.
     """
+    from cad_for_ai.kernel.layers import LayerPlan
+    from cad_for_ai.lib.prep import orient as lib
+
     if top_k < 1:
         raise CadError(
             "E_PARAM_RANGE", f"top_k must be >= 1, not {top_k}", "pass top_k=3", param="top_k", retry={"top_k": 3}

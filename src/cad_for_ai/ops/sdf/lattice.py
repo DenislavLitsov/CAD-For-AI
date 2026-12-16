@@ -9,8 +9,6 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import MeshIn, NonNegLength, PosLength
-from cad_for_ai.lib.meshops.offset import auto_voxel
-from cad_for_ai.lib.sdf import lattice as lt
 
 
 @op(
@@ -64,6 +62,9 @@ def lattice(
         the outside keeps its names; void surfaces are <feature>.lattice. solid_ratio approaches the thin-wall
         estimate A t / a (A = 3.09 gyroid, 2.35 Schwarz P, 3.84 diamond).
     """
+    from cad_for_ai.lib.meshops.offset import auto_voxel
+    from cad_for_ai.lib.sdf import lattice as lt
+
     if wall_mm >= cell_mm / 2:
         raise CadError(
             "E_PARAM_RANGE",

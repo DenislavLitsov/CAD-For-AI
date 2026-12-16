@@ -14,13 +14,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-import numpy as np
-
 from cad_for_ai.core.errors import register_finding
-from cad_for_ai.lib.gcode.beads import Beads, sample_points, segment_distance, to_shapely
 
 if TYPE_CHECKING:
     from cad_for_ai.kernel.mesh import MeshModel
+    from cad_for_ai.lib.gcode.beads import Beads
 
 __all__ = ["PairGap", "body_names", "gap_findings", "pair_gaps"]
 
@@ -59,8 +57,11 @@ def body_names(bodies: list[MeshModel]) -> list[str]:
 def pair_gaps(beads: Beads, mesh: MeshModel, *, reach_mm: float | None = None) -> tuple[list[PairGap], list[str]]:
     """Per body pair, the smallest bead gap over the layers (pairs with no beads within reach are left out);
     also returns the body names."""
+    import numpy as np
     import shapely
     from scipy.spatial import cKDTree
+
+    from cad_for_ai.lib.gcode.beads import sample_points, segment_distance, to_shapely
 
     bodies = mesh.decompose()
     names = body_names(bodies)

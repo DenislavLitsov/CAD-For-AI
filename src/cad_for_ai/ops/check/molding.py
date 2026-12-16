@@ -3,19 +3,20 @@ thickness and its spread, thick zones and sharp internal corners."""
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal
-
-import numpy as np
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError, register_finding
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Finding, Result
 from cad_for_ai.core.types import Dir3, ProfileRef, Range, SolidIn, Unit
-from cad_for_ai.lib.heightmap import molding as lib
-from cad_for_ai.lib.heightmap import visibility as vis
-from cad_for_ai.lib.printcheck import sls as walls_lib
-from cad_for_ai.lib.printcheck.cluster import LabelNamer, Place, Spot, cluster_spots, findings_from, num, summary_line
+
+if TYPE_CHECKING:
+    import numpy as np
+
+    from cad_for_ai.lib.heightmap import molding as lib
+    from cad_for_ai.lib.printcheck import sls as walls_lib
+    from cad_for_ai.lib.printcheck.cluster import LabelNamer, Place, Spot
 
 register_finding("MOLD_DRAFT", unit="mm2", doc="area of a face drafted less than the limit against the pull")
 register_finding("MOLD_UNDERCUT", unit="mm2", doc="surface neither mould half releases (needs a side action)")
@@ -101,6 +102,13 @@ def molding(
         Draft from measure.draft; undercut = surface neither half releases. Beta: no flow or cooling; fillets
         are found on labelled meshes and B-reps only.
     """
+    import numpy as np
+
+    from cad_for_ai.lib.heightmap import molding as lib
+    from cad_for_ai.lib.heightmap import visibility as vis
+    from cad_for_ai.lib.printcheck import sls as walls_lib
+    from cad_for_ai.lib.printcheck.cluster import LabelNamer, cluster_spots, num, summary_line
+
     source = ctx.load(model)
     mesh = ctx.load(source, "mesh")
     prof = ctx.profile(molding)
@@ -285,6 +293,8 @@ def _face_ids(mesh: Any, ref: str) -> list[int]:
 
 
 def _face_at(mesh: Any, ids: list[int]) -> tuple[float, float, float] | None:
+    import numpy as np
+
     if not ids:
         return None
     verts, tris, labels = mesh.arrays()
@@ -299,6 +309,8 @@ def _draft_findings(faces: Any, m: float, mesh: Any, pull: np.ndarray, total: fl
     """One MOLD_DRAFT per face with area below the limit: the faces whose draft range (measure.draft) reaches
     under it, sized by their facet area with |draft| below the limit, scaled so the findings add up to
     area_below_draft_mm2 (faces whose range spans 0, such as a sphere, keep only their band near the parting)."""
+    from cad_for_ai.lib.heightmap import molding as lib
+
     if not faces or total <= 0:
         return []
     cols = list(faces.get("cols") or [])
@@ -347,6 +359,9 @@ def _findings(
     corners: list[Spot],
     namer: LabelNamer,
 ) -> list[Finding]:
+    from cad_for_ai.lib.printcheck import sls as walls_lib
+    from cad_for_ai.lib.printcheck.cluster import Spot, cluster_spots, findings_from
+
     out = findings_from(
         cluster_spots(cut.spots),
         "MOLD_UNDERCUT",
@@ -383,6 +398,8 @@ def _findings(
 
 
 def _thick_findings(thick: list[Place], ratio: float, nominal: float, namer: LabelNamer) -> list[Finding]:
+    from cad_for_ai.lib.printcheck.cluster import findings_from
+
     return findings_from(
         thick,
         "MOLD_THICK_ZONE",

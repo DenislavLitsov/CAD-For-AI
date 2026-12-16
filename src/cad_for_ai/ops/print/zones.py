@@ -3,18 +3,16 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Literal
-
-import numpy as np
+from typing import TYPE_CHECKING, Any, Literal
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError, register_error
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import ModelRef, NonNegLength, PosLength, ProfileRef
-from cad_for_ai.kernel.layers import LayerPlan
-from cad_for_ai.kernel.mesh import MeshModel
-from cad_for_ai.lib.pip import zones as lib
+
+if TYPE_CHECKING:
+    import numpy as np
 
 register_error(
     "W_PRINT_NO_ZONES",
@@ -78,6 +76,11 @@ def zones(
         A zone = hull of its region per face group grown reach_mm + grow_mm all round (gcode.coverage measures
         the material within reach_mm); auto zones grow the flagged neck's layers. direction_deg: infill angle.
     """
+    import numpy as np
+
+    from cad_for_ai.kernel.mesh import MeshModel
+    from cad_for_ai.lib.pip import zones as lib
+
     if tags and source != "tags":
         raise CadError(
             "E_PARAM_CONFLICT",
@@ -166,6 +169,8 @@ def zones(
 def _band(specs: list[dict[str, Any]], grow: float) -> float:
     """How far a zone may reach beyond reach + grow (the icosphere's growth, 1 / ICO_INRADIUS - 1 of it), rounded up
     to two significant digits."""
+    from cad_for_ai.lib.pip import zones as lib
+
     reach = max((float(s["reach"]) for s in specs), default=0.0)
     return lib.round_up((reach + grow) * (1.0 / lib.ICO_INRADIUS - 1.0) + 1e-6)
 
@@ -187,6 +192,8 @@ def _unique(name: str, taken: set[str]) -> str:
 
 
 def _intent_specs(mesh: Any, reach_mm: float) -> list[dict[str, Any]]:
+    from cad_for_ai.lib.pip import zones as lib
+
     out = []
     for intent in mesh.intents:
         if intent.kind != "solid_zone":
@@ -209,6 +216,10 @@ def _target_groups(
 ) -> tuple[list[np.ndarray], list[int]]:
     """Point groups of a face selector or tag on the mesh (connected face groups, or whole bodies) and the face
     labels selected; a target that selects nothing names `param` (tags, or model for an intent's targets)."""
+    import numpy as np
+
+    from cad_for_ai.lib.pip import zones as lib
+
     try:
         sel = ctx.entities(target, mesh)
     except CadError as err:
@@ -243,6 +254,10 @@ def _target_groups(
 def _fitted_axis(mesh: Any, face_ids: list[int], groups: list[np.ndarray]) -> np.ndarray:
     """The load direction when none is given: the common axis of the selected cylindrical or conical faces (neck
     walls, parallel holes), else the principal axis of the largest point group."""
+    import numpy as np
+
+    from cad_for_ai.lib.pip import zones as lib
+
     axes = []
     for label in face_ids[:64]:
         props = mesh.face_props(label)
@@ -254,6 +269,8 @@ def _fitted_axis(mesh: Any, face_ids: list[int], groups: list[np.ndarray]) -> np
 
 
 def _z_major(d: np.ndarray) -> np.ndarray:
+    import numpy as np
+
     d = d / np.linalg.norm(d)
     for c in (d[2], d[0], d[1]):
         if abs(c) > 1e-12:
@@ -263,6 +280,11 @@ def _z_major(d: np.ndarray) -> np.ndarray:
 
 def _auto_specs(ctx: Ctx, model: Any, mesh: Any, printer: str, reach_mm: float) -> list[dict[str, Any]]:
     """One zone per FDM_SPARSE_CORE finding of check.fdm: the flagged neck's layer sections."""
+    import numpy as np
+
+    from cad_for_ai.kernel.layers import LayerPlan
+    from cad_for_ai.lib.pip import zones as lib
+
     res = ctx.call("check.fdm", model=model, printer=printer)
     cores = [f for f in res.findings if f.code == "FDM_SPARSE_CORE"]
     if not cores:
@@ -317,6 +339,8 @@ def _extent_centre(extent: Any) -> tuple[float, float, float] | None:
 
 def _extent_axis(extent: Any) -> np.ndarray:
     """The longest side of a finding's extent as the neck axis; +z without one."""
+    import numpy as np
+
     if extent is None:
         return np.array([0.0, 0.0, 1.0])
     e = np.asarray([float(v) for v in extent])

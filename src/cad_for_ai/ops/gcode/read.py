@@ -4,18 +4,16 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Any, Literal
-
-import numpy as np
+from typing import TYPE_CHECKING, Any, Literal
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import FileIn
-from cad_for_ai.lib.gcode import synth  # noqa: F401 - registers the toolpath fixtures (fixture:gcode_box, ...)
-from cad_for_ai.lib.gcode.beads import object_mask, turns_about_z_only
-from cad_for_ai.lib.gcode.parse import parse_text, read_gcode
+
+if TYPE_CHECKING:
+    import numpy as np
 
 __all__ = ["read"]
 
@@ -78,6 +76,8 @@ def read(
     Notes:
         width_mm from volume: w = A/h + h(1 - pi/4). Saved as <stem>-toolpath; a .gcode path is a toolpath too.
     """
+    from cad_for_ai.lib.gcode.parse import parse_text, read_gcode
+
     if path is None and content is None:
         raise CadError("E_PARAM_MISSING", "gcode.read needs path or content", "pass path=<file.gcode>", param="path")
     transform = _transform(plate_transform)
@@ -149,6 +149,10 @@ def _bead_bounds(tp: Any) -> tuple[list[float], list[float]]:
     """Corners of the object's beads (plate frame): centre lines grown by w / 2 in x and y, z from the bottom of
     the lowest bead (nozzle height - layer height) to the highest nozzle height. Without object extrusions: the
     extent of every move."""
+    import numpy as np
+
+    from cad_for_ai.lib.gcode.beads import object_mask
+
     mask = object_mask(tp)
     c = tp.cols
     if not mask.any():
@@ -167,6 +171,10 @@ def _bead_bounds(tp: Any) -> tuple[list[float], list[float]]:
 
 
 def _transform(value: Any) -> np.ndarray | None:
+    import numpy as np
+
+    from cad_for_ai.lib.gcode.beads import turns_about_z_only
+
     if value is None:
         return None
     try:

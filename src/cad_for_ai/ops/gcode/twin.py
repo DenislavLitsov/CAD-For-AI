@@ -10,20 +10,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Finding, Result
 from cad_for_ai.core.types import MeshIn, ToolpathIn
-from cad_for_ai.lib.gcode.beads import beads_of
-from cad_for_ai.lib.gcode.coverage import cover_zone, resolve_zones, zone_checks, zone_tol
-from cad_for_ai.lib.gcode.fill import features_known, fill_findings, fill_layers
-from cad_for_ai.lib.gcode.gaps import gap_findings, pair_gaps
-from cad_for_ai.lib.gcode.register import (
-    RESIDUAL_LIMIT_MM,
-    accuracy_of,
-    check_residual,
-    load_mesh,
-    load_toolpath,
-    register,
-    warn_registration,
-)
-from cad_for_ai.lib.gcode.seams import seam_check, seam_report
 
 __all__ = ["twin"]
 
@@ -93,6 +79,21 @@ def twin(
         One registration (E_TWIN_REGISTRATION over 0.05 mm), then gcode.fill (min ratio 0.95), gcode.coverage
         per zone, gcode.gaps (0.25 mm) and gcode.seams (0.8 mm) on it; their checks and findings together.
     """
+    from cad_for_ai.lib.gcode.beads import beads_of
+    from cad_for_ai.lib.gcode.coverage import cover_zone, resolve_zones, zone_checks, zone_tol
+    from cad_for_ai.lib.gcode.fill import features_known, fill_findings, fill_layers
+    from cad_for_ai.lib.gcode.gaps import gap_findings, pair_gaps
+    from cad_for_ai.lib.gcode.register import (
+        RESIDUAL_LIMIT_MM,
+        accuracy_of,
+        check_residual,
+        load_mesh,
+        load_toolpath,
+        register,
+        warn_registration,
+    )
+    from cad_for_ai.lib.gcode.seams import seam_check, seam_report
+
     tp = load_toolpath(ctx, toolpath)
     mesh = load_mesh(ctx, model)
     if zones == "intents" and not any(i.kind == "solid_zone" for i in getattr(mesh, "intents", ())):

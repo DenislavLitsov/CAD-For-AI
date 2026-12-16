@@ -9,8 +9,6 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import MeshIn
-from cad_for_ai.lib.meshops import labels as lab
-from cad_for_ai.lib.meshops import pattern as pat
 
 
 @op(
@@ -52,6 +50,9 @@ def pattern(ctx: Ctx, model: MeshIn, linear: dict | None = None, polar: dict | N
         pat.side[+x,2]), with their own feature first in the key when the model has several (pat.top[boss,1]).
         Overlapping copies merge (manifold3d union); separate ones stay separate bodies.
     """
+    from cad_for_ai.lib.meshops import labels as lab
+    from cad_for_ai.lib.meshops import pattern as pat
+
     if linear is None and polar is None:
         raise CadError("E_PARAM_MISSING", "pass linear or polar", "linear={'n': 3, 'step_mm': 10}", param="linear")
     spec: dict[str, Any] = dict(linear if linear is not None else polar)  # type: ignore[arg-type]

@@ -19,8 +19,6 @@ from cad_for_ai.core.errors import CadError, register_error
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Angle, FileOut, ModelRef, PosLength
-from cad_for_ai.lib.formats import dxf, meshfmt, pointcloud, scad, step, svg, threemf  # noqa: F401 - writers
-from cad_for_ai.lib.formats import sidecar as records
 
 __all__ = ["write"]
 
@@ -73,11 +71,15 @@ def _warn_mismatch(ctx: Ctx, spec: Any, target: Path, format: str | None) -> Non
 
 def _shell_surface(model: Any, tol_mm: float, angle_deg: float) -> Any:
     """The reference shell of a sheet-metal B-rep as a surface (sheet="shell" for mesh formats)."""
+    from cad_for_ai.lib.formats import step
+
     return step.shell_surface(model, tol_mm, angle_deg)
 
 
 def _accepted(ctx: Ctx, model: Any, spec: Any, tol_mm: float, angle_deg: float, sheet: str) -> tuple[Any, str, dict]:
     """(model of a kind the writer accepts, method, accuracy)."""
+    from cad_for_ai.lib.formats import meshfmt
+
     kind = model.kind
     exact = {"mesh": "exact_mesh", "surface": "exact_mesh", "pointcloud": "exact_mesh", "brep": "exact_brep"}
     if kind in spec.accepts:
@@ -180,6 +182,9 @@ def write(
         sidecar: write <file>.cadforai.json.
         sheet: sheet parts: solid or shell.
     """
+    from cad_for_ai.lib.formats import meshfmt
+    from cad_for_ai.lib.formats import sidecar as records
+
     target, rel = _target(ctx, path)
     spec = meshfmt.find_extension("writer", format, target)
     _warn_mismatch(ctx, spec, target, format)

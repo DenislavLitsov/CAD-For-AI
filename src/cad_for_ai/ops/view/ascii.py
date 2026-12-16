@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal
-
-import numpy as np
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError, register_error
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import AsmIn, Length, Pose, Range, ResultRef, SketchIn, SurfaceIn
-from cad_for_ai.lib.view import ascii as av
+
+if TYPE_CHECKING:
+    import numpy as np
+
+    from cad_for_ai.lib.view import ascii as av
 
 ViewName = Literal["top", "bottom", "front", "back", "left", "right"]
 
@@ -76,6 +78,8 @@ def ascii_view(
     Notes:
         A cell is drawn when half its 4 x 4 samples are covered; thinner parts show one cell wide.
     """
+    from cad_for_ai.lib.view import ascii as av
+
     loaded = ctx.load(model)
     marks = _marks(ctx, mark)
     kind = loaded.kind
@@ -122,10 +126,14 @@ def ascii_view(
 
 def _marks(ctx: Ctx, mark: str | None) -> list[av.Mark]:
     """The first five findings of result `mark` with a position, lettered A..E by their place among its findings."""
+    from cad_for_ai.lib.view import ascii as av
+
     return av.finding_marks(ctx.workspace, mark, "mark") if mark else []
 
 
 def _triangles(manifold: Any) -> np.ndarray:
+    import numpy as np
+
     mesh = manifold.to_mesh64()
     verts = np.asarray(mesh.vert_properties, dtype=float)[:, :3]
     tris = np.asarray(mesh.tri_verts, dtype=np.int64)
@@ -134,6 +142,8 @@ def _triangles(manifold: Any) -> np.ndarray:
 
 def _manifold_of(ctx: Ctx, model: Any) -> Any:
     """The manifold of a mesh, or of a B-rep tessellated at a view tolerance (1e-3 x its diagonal)."""
+    import numpy as np
+
     if model.kind == "mesh":
         return model.manifold
     if model.kind == "brep":
@@ -158,6 +168,10 @@ def _solid(
     section_mm: float | None,
     pose: dict[str, Any],
 ) -> av.AsciiView:
+    import numpy as np
+
+    from cad_for_ai.lib.view import ascii as av
+
     view = av.VIEWS[view_name]
     index, sign = view.w
     clip_w = None if section_mm is None else sign * float(section_mm)
@@ -206,6 +220,10 @@ def _solid(
 
 
 def _outline(model: Any, width: int, marks: list[av.Mark]) -> av.AsciiView:
+    import numpy as np
+
+    from cad_for_ai.lib.view import ascii as av
+
     if model.kind == "sketch":
         lo, hi = model.bbox()
         step = max(float(np.linalg.norm(np.subtract(hi, lo))), 1.0) / 2000.0

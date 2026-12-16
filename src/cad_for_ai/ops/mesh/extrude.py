@@ -7,11 +7,10 @@ from typing import Any
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.extensions import fixture
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Angle, PosLength, SketchIn
-from cad_for_ai.kernel.fixtures import fixture
-from cad_for_ai.lib.meshops import labels as lab
 
 
 @fixture("mesh_profile", kernels=("sketch", "flat"))
@@ -95,6 +94,8 @@ def extrude(
         Roles start, end, side[<sketch edge key>] (sketch.rect: side[n] ...). Without a twist the volume is
         polygon-exact.
     """
+    from cad_for_ai.lib.meshops import labels as lab
+
     model = ctx.load(profile)
     tol = float(getattr(ctx.settings, "tess_tol_mm", 0.01))
     sx, sy = (float(s) for s in scale_top)

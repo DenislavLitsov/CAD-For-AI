@@ -7,11 +7,10 @@ from typing import Any
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.extensions import fixture
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Length, MeshIn, PosLength
-from cad_for_ai.kernel.fixtures import fixture
-from cad_for_ai.lib.meshops import offset as off
 
 
 @fixture("mesh_l_bar", kernels=("mesh",))
@@ -70,6 +69,8 @@ def offset(ctx: Ctx, model: MeshIn, distance_mm: Length, voxel_mm: PosLength | N
         Offset faces keep the name of the face they came from; the rounds an outward offset creates are
         <feature>.round.
     """
+    from cad_for_ai.lib.meshops import offset as off
+
     mesh = ctx.load(model, "mesh")
     lo, hi = mesh.bbox()
     v = float(voxel_mm) if voxel_mm is not None else off.auto_voxel(lo, hi, reach_mm=abs(float(distance_mm)))

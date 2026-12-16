@@ -2,18 +2,16 @@
 
 from __future__ import annotations
 
-from typing import Any
-
-import numpy as np
+from typing import TYPE_CHECKING, Any
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import EntitySel, PosLength, ToolpathIn
-from cad_for_ai.lib.gcode.beads import beads_of, plate_to_model, raster_section
-from cad_for_ai.lib.gcode.register import check_residual, load_toolpath, register, warn_registration
-from cad_for_ai.lib.gcode.voxelize import footprint_ratio, volume_of, voxelize_beads
+
+if TYPE_CHECKING:
+    import numpy as np
 
 __all__ = ["voxelize"]
 
@@ -64,6 +62,12 @@ def voxelize(ctx: Ctx, toolpath: ToolpathIn, voxel_mm: PosLength = 0.1, region: 
         (12 x 15 deg, 255 empty), z_layer, origin_mm, voxel_mm, frame. No region: the recorded model frame,
         filled_ratio against each slice's outline.
     """
+    import numpy as np
+
+    from cad_for_ai.lib.gcode.beads import beads_of, plate_to_model, raster_section
+    from cad_for_ai.lib.gcode.register import check_residual, load_toolpath, register, warn_registration
+    from cad_for_ai.lib.gcode.voxelize import footprint_ratio, volume_of, voxelize_beads
+
     tp = load_toolpath(ctx, toolpath)
     beads = beads_of(tp)
     if len(beads) == 0:
@@ -128,6 +132,8 @@ def voxelize(ctx: Ctx, toolpath: ToolpathIn, voxel_mm: PosLength = 0.1, region: 
 
 def _selection_bounds(sel: Any, mesh: Any, v: float) -> tuple[np.ndarray, np.ndarray]:
     """Bounding box (model frame) of the selected faces or bodies, one voxel wider; the whole model otherwise."""
+    import numpy as np
+
     verts, tris, labels = mesh.arrays()
     verts = np.asarray(verts, dtype=np.float64)
     pts = verts

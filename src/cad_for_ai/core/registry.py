@@ -662,8 +662,8 @@ class Registry:
             path = getattr(module, "__path__", None)
             if path is None:
                 names.append(pkg)
-                # Scanning one built-in operation should discover the same fixture
-                # providers as walking its package. Keep package initializers empty.
+                # Scanning one built-in operation should discover the same extension
+                # owners as walking its package. Keep package initializers empty.
                 if pkg.startswith("cad_for_ai.ops."):
                     sibling = pkg.rpartition(".")[0] + "._extensions"
                     if sibling != pkg and sibling not in names and importlib.util.find_spec(sibling) is not None:

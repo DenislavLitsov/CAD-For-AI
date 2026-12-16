@@ -7,9 +7,6 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import MeshIn, PosLength, ProfileRef
-from cad_for_ai.kernel.layers import LayerPlan
-from cad_for_ai.kernel.mesh import MeshModel
-from cad_for_ai.lib.pip import relieve as lib
 
 
 @op(
@@ -60,6 +57,10 @@ def relieve_first_layer(
         mitred; holes grow by the same amount. The cut faces are named <feature>.relief. An inset that removes a
         whole layer outline is E_PARAM_RANGE.
     """
+    from cad_for_ai.kernel.layers import LayerPlan
+    from cad_for_ai.kernel.mesh import MeshModel
+    from cad_for_ai.lib.pip import relieve as lib
+
     mesh = ctx.load(model, "mesh")
     inset = float(depth_mm) if inset_mm is None else float(inset_mm)
     plan = LayerPlan.from_profile(ctx.profile(printer))

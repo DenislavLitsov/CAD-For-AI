@@ -6,10 +6,10 @@
   Existing projects keep their geometry. Assembly bounds follow the placed geometry
   of rotated parts, so a reopened gearbox reports the same size as its measurements.
 
-- Cached operation lookups defer geometry imports for assemblies, drawings, generators,
-  measurements, models, parts, sheet metal and sketches. The first discovery pass
-  still indexes the fixture providers. Existing operation names, parameters, examples
-  and result fields are unchanged.
+- Cached descriptions of all built-in operations and reserved interfaces can load
+  before NumPy or the geometry engine. Initial discovery still indexes file readers,
+  writers, fixtures and diagnostic codes. Existing operation names, parameters,
+  examples and result fields are unchanged.
 
 - Desktop 0.1.3 adapts the Projects and model windows to small displays at startup.
   Keyboard-only desktops can scroll menus to the last option. In short views the

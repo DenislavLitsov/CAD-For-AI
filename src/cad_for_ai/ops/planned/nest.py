@@ -8,10 +8,10 @@ from __future__ import annotations
 import math
 
 from cad_for_ai.core.ctx import Ctx
+from cad_for_ai.core.extensions import fixture
 from cad_for_ai.core.op import Case, Metric, interface
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import ModelRef, NonNegLength, Point2
-from cad_for_ai.kernel.fixtures import fixture
 
 
 @fixture("right_wedge", kernels=("mesh",))

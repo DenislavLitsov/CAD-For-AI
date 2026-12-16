@@ -12,15 +12,12 @@ from __future__ import annotations
 import math
 from typing import Any
 
-import manifold3d
-
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.extensions import fixture
 from cad_for_ai.core.op import Case, Metric, interface
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Angle, Dir3, MeshIn, NonNegLength, Point2, PosLength, ProfileRef, SolidIn
-from cad_for_ai.kernel.fixtures import fixture, sagitta_segments
-from cad_for_ai.lib.heightmap import cnc as _cnc  # noqa: F401 - registers fixture:t_slot (the cnc5 case)
 
 
 @fixture("cube_on_plate", kernels=("mesh",))
@@ -29,6 +26,8 @@ def _cube_on_plate(
 ) -> tuple[Any, dict[str, float]]:
     """A cube (cube.*) standing on the middle of a square plate (plate.*) on z = 0: V = P^2 t + c^3. The largest
     inscribed sphere sits at the cube's centre (0, 0, t + c / 2) with radius c / 2; the plate's walls are t."""
+    import manifold3d
+
     from cad_for_ai.kernel.mesh import MeshModel
 
     c, p, t = float(cube_mm), float(plate_mm), float(plate_t_mm)
@@ -50,6 +49,9 @@ def _stepped_shaft(
 ) -> tuple[Any, dict[str, float]]:
     """A shaft along z from z = 0: d1 x l1 (big.*), then d2 x l2 (small.*), n-gons with n = sagitta_segments of each
     radius. Turnable about z with max_d = d1; V = l1 P(d1) + l2 P(d2) with P the n-gon areas."""
+    import manifold3d
+
+    from cad_for_ai.kernel.fixtures import sagitta_segments
     from cad_for_ai.kernel.mesh import MeshModel
 
     d1, l1, d2, l2 = (float(v) for v in (d1_mm, l1_mm, d2_mm, l2_mm))
@@ -79,6 +81,8 @@ def _t_joint(
 ) -> tuple[Any, dict[str, float]]:
     """Two plates t thick, 40 deep: a base (base.*) of width base_mm on z = 0 and a web (web.*) standing on its middle
     gap_mm above it (the root gap of a T-joint before welding): two bodies, root gap = gap_mm."""
+    import manifold3d
+
     from cad_for_ai.kernel.mesh import MeshModel
 
     b, w, t, g = (float(v) for v in (base_mm, web_mm, t_mm, gap_mm))

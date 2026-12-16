@@ -9,7 +9,6 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import MeshIn, Volume
-from cad_for_ai.lib.meshops import labels as lab
 
 MAX_PARTS = 20  # split returns at most this many models (each is one more entry in the envelope)
 
@@ -56,6 +55,8 @@ def bodies(
         volume), the order kernel.select's bodies(...) and voxel regions use. Kept bodies are joined exactly
         (no boolean, so none is dropped as a sliver).
     """
+    from cad_for_ai.lib.meshops import labels as lab
+
     mesh = ctx.load(model, "mesh")
     parts = mesh.decompose()  # type: ignore[attr-defined]
     rows: list[dict[str, Any]] = []

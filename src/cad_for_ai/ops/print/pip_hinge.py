@@ -4,20 +4,17 @@
 from __future__ import annotations
 
 import math
-from typing import Any
-
-import numpy as np
+from typing import TYPE_CHECKING, Any
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError, register_error
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Angle, Dir3, Point3, PosLength, ProfileRef
-from cad_for_ai.kernel.mesh import MeshModel
-from cad_for_ai.kernel.model import Intent
-from cad_for_ai.kernel.names import NameTable
-from cad_for_ai.lib.pip import hinge as lib
-from cad_for_ai.lib.pip.fit import Fit, guaranteed_gap
+
+if TYPE_CHECKING:
+    from cad_for_ai.kernel.mesh import MeshModel
+    from cad_for_ai.kernel.model import Intent
 
 register_error(
     "W_PRINT_PIP_OVERHANG",
@@ -107,6 +104,13 @@ def pip_hinge(
         start_mm: along axis from origin_mm, default last end. p = (body - cut_p) + add_p; intents on out.
         stop_deg > 0: a's body on +w = z x axis.
     """
+    import numpy as np
+
+    from cad_for_ai.kernel.mesh import MeshModel
+    from cad_for_ai.kernel.names import NameTable
+    from cad_for_ai.lib.pip import hinge as lib
+    from cad_for_ai.lib.pip.fit import Fit, guaranteed_gap
+
     prof = ctx.profile(printer)
     fit = Fit.from_printer(prof, fit_radial_mm, fit_face_mm, fit_bridge_mm)
     nozzle = float(prof.get("nozzle_mm") or 0.4)
@@ -186,6 +190,8 @@ def pip_hinge(
 
 
 def _intents(feature: str, min_gap: float, axis: list[float], stop: float | None, lo: float, hi: float) -> list[Intent]:
+    from cad_for_ai.kernel.model import Intent
+
     pin, pocket = f"{feature}.pin", f"{feature}.pocket"
     clearance: dict[str, Any] = {"min_gap_mm": float(min_gap)}
     if stop is not None:

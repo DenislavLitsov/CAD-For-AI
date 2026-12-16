@@ -10,10 +10,10 @@ import math
 from typing import Literal
 
 from cad_for_ai.core.ctx import Ctx
+from cad_for_ai.core.extensions import fixture
 from cad_for_ai.core.op import Case, Metric, interface
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import CloudIn, SolidIn
-from cad_for_ai.kernel.fixtures import fixture
 
 
 @fixture("box_cloud", kernels=("pointcloud",))

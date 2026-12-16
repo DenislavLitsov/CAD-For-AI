@@ -5,14 +5,11 @@ from __future__ import annotations
 import math
 from typing import Literal
 
-import numpy as np
-
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import NonNegLength, Point3, PosLength
-from cad_for_ai.lib.meshops import labels as lab
 
 _NEEDS = {
     "box": ("size_mm",),
@@ -98,6 +95,10 @@ def primitive(
     Notes:
         Roles as part.primitive; polygon-exact volumes.
     """
+    import numpy as np
+
+    from cad_for_ai.lib.meshops import labels as lab
+
     given = {
         "size_mm": size_mm,
         "r_mm": r_mm,
@@ -211,6 +212,8 @@ def _deviation(shape: str, dims: dict, n: int, n_minor: int | None, big: float) 
 
 def _largest_segments(shape: str, dims: dict, n: int, limit: int) -> int:
     """The largest segment count (<= n; segments also sets a torus tube) that stays within `limit` triangles."""
+    from cad_for_ai.lib.meshops import labels as lab
+
     lo, hi = 3, max(3, int(n))
     while lo < hi:
         mid = (lo + hi + 1) // 2

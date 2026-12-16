@@ -6,9 +6,7 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import MeshIn, NonNegLength, ToolpathIn
-from cad_for_ai.lib.gcode.beads import beads_of
 from cad_for_ai.lib.gcode.gaps import gap_findings, pair_gaps
-from cad_for_ai.lib.gcode.register import check_residual, load_mesh, load_toolpath, register, warn_registration
 
 __all__ = ["gap_findings", "gaps"]
 
@@ -56,6 +54,9 @@ def gaps(ctx: Ctx, toolpath: ToolpathIn, model: MeshIn, min_gap_mm: NonNegLength
         Beads belong to the body whose section is nearest; gap = segment distance - (w_a + w_b)/2 with w from
         the extruded volume (a slicer's ;WIDTH can claim a gap the plastic closes). gap <= 0: fused.
     """
+    from cad_for_ai.lib.gcode.beads import beads_of
+    from cad_for_ai.lib.gcode.register import check_residual, load_mesh, load_toolpath, register, warn_registration
+
     tp = load_toolpath(ctx, toolpath)
     mesh = load_mesh(ctx, model)
     reg = register(tp, mesh)

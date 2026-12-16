@@ -9,7 +9,6 @@ from cad_for_ai.core.errors import CadError, register_finding
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Finding, Result
 from cad_for_ai.core.types import FlatIn, PlaneSpec, PosLength, ProfileRef, SolidIn
-from cad_for_ai.lib.rules2d import laser_rules as lib
 
 _RULES = {
     "open_contours": ("LASER_OPEN", "Close the path at the loose endpoint."),
@@ -93,6 +92,8 @@ def laser(
         Bed limits use path centre lines. Remaining web assumes symmetric material removal and no further
         path compensation. Allow for clamps and stock edges separately.
     """
+    from cad_for_ai.lib.rules2d import laser_rules as lib
+
     profile = ctx.profile(cut2d)
     if profile.kind != "cut2d":
         raise CadError("E_PROFILE_INVALID", "expected a cut2d profile", "use cut2d:co2_60w_generic", param="cut2d")

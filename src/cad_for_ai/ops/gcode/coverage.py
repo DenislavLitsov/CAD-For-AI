@@ -8,9 +8,6 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Dir3, MeshIn, Range, ToolpathIn, Unit
-from cad_for_ai.lib.gcode.beads import beads_of
-from cad_for_ai.lib.gcode.coverage import PITCH_MM, cover_zone, resolve_zones, zone_checks, zone_tol
-from cad_for_ai.lib.gcode.register import check_residual, load_mesh, load_toolpath, register, warn_registration
 
 __all__ = ["coverage"]
 
@@ -75,6 +72,10 @@ def coverage(
     Notes:
         Limits from the intents (fill 0.9, along 0.7); unprinted layers fill 0.
     """
+    from cad_for_ai.lib.gcode.beads import beads_of
+    from cad_for_ai.lib.gcode.coverage import PITCH_MM, cover_zone, resolve_zones, zone_checks, zone_tol
+    from cad_for_ai.lib.gcode.register import check_residual, load_mesh, load_toolpath, register, warn_registration
+
     tp = load_toolpath(ctx, toolpath)
     mesh = load_mesh(ctx, model)
     found = resolve_zones(ctx, mesh, zones, load_dir)

@@ -35,6 +35,10 @@ For example, run each command five times and report the median elapsed time.
 cadforai describe sheet.flange --format json --schema --examples
 cadforai describe sketch.from_image --format json --schema --examples
 cadforai describe measure.summary --format json --schema --examples
+cadforai describe print.orient --format json --schema --examples
+cadforai describe io.read --format json --schema --examples
+cadforai describe check.fdm --format json --schema --examples
+cadforai describe gcode.fill --format json --schema --examples
 cadforai describe meta.units --format json --schema --examples
 ```
 
@@ -43,8 +47,10 @@ pays for Python startup, argument parsing and JSON serialization. An open MCP cl
 can reuse its process. Neither timing measures a model provider's response time.
 
 The [registry tests](../tests/unit/core/test_registry.py) check that a fresh process
-can look up geometry metadata using an existing catalog, then load the registered
-fixtures. The [import tests](../tests/contract/test_imports.py) time individual modules
+can describe the entire built-in catalog using an existing cache before loading the
+geometry engine. They also check fixture registration, G-code diagnostic codes and
+file handlers after discovery. A normal plugin or client process can already have
+loaded these dependencies. The [import tests](../tests/contract/test_imports.py) time individual modules
 in fresh interpreters. Run timing checks without concurrent rendering or package builds.
 
 ## Results by task
