@@ -23,6 +23,7 @@ import { testAccessibility } from "./accessibility.mjs";
 import { testLiveReview } from "./liveReview.mjs";
 import { testFields } from "./solverField.mjs";
 import { testAppearance } from "./appearance.mjs";
+import { testControls } from "./controls.mjs";
 
 testKeyboardHelp(openViewer);
 testPrintPlate(openViewer);
@@ -36,6 +37,7 @@ testAccessibility(openViewer);
 testLiveReview(openViewer);
 testFields(openViewer);
 testAppearance(openViewer);
+testControls(openViewer, process.env.CADFORAI_CROSS_BROWSER === "1" ? [chromium, firefox, webkit] : [chromium]);
 
 test("ambient occlusion shades stationary recesses and preserves the geometry and selection", {timeout:140000}, async t=>{
   const {page,button,canvas,errors,external,sample}=await openViewer(t,false,()=>{

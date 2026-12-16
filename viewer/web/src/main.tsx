@@ -1008,8 +1008,15 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
   }, [target, index, busy]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (document.querySelector("dialog[open]")) return;
       if (e.defaultPrevented || e.isComposing) return;
+      // An anchored picker sends keys from the option itself. Let it handle
+      // type-ahead and Escape. Browser undo can otherwise change the previous
+      // input and steal focus, even while a dialog's list is open.
+      if (e.target instanceof Element && e.target.closest("option, optgroup")) {
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[zy]$/i.test(e.key)) e.preventDefault();
+        return;
+      }
+      if (document.querySelector("dialog[open]")) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !e.altKey) {
         e.preventDefault();
         setPlay(undefined);
@@ -1460,6 +1467,8 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
   const selectedRef = selection?.ref && (linked ? modelRef + "::" : "") + selection.ref;
   const versions = current?.versions ?? [];
   const versionPos = versions.findIndex((row) => row.v === v);
+  const revisionLabel = (row: Saved["versions"][number]) =>
+    ("v" + row.v + " " + (row.op?.split("@")[0] ?? "")).trim();
   const visible = !!index && !busy;
   const printable = visible && !!source && ["mesh", "brep", "asm", "surface"].includes(index.kind);
   const canPrepare = printable && linked && !!source && "model" in source;
@@ -2343,17 +2352,21 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
                       })
                     }
                   />
-                  <select
-                    aria-label="Model revision"
-                    value={v}
-                    onChange={(e) => choose({ model: current.name, v: +e.target.value })}
-                  >
-                    {versions.map((r) => (
-                      <option key={r.v} value={r.v}>
-                        v{r.v} {r.op?.split("@")[0]}
-                      </option>
-                    ))}
-                  </select>
+                  <span className="revision-picker">
+                    <select
+                      aria-label="Model revision"
+                      title={activeVersion && revisionLabel(activeVersion)}
+                      value={v}
+                      onChange={(e) => choose({ model: current.name, v: +e.target.value })}
+                    >
+                      {versions.map((r) => (
+                        <option key={r.v} value={r.v}>
+                          {revisionLabel(r)}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown aria-hidden="true" size={13} />
+                  </span>
                   <Button
                     name="Next revision"
                     disabled={versionPos >= versions.length - 1}
@@ -2366,7 +2379,9 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
                     }
                   />
                   {target && "model" in target && target.v && (
-                    <button onClick={() => choose({ model: current.name })}>Follow latest</button>
+                    <button className="follow-latest" onClick={() => choose({ model: current.name })}>
+                      Follow latest
+                    </button>
                   )}
                 </div>
               )}

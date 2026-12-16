@@ -36,6 +36,37 @@ export type StartPlate = { source: Pin; index: Index; selected?: string };
 export type Destination = "show" | "slice" | "export";
 export const maxItems = 128;
 
+// Keep the opening layout distinct from the oldest remaining undo entry.
+// After 51 edits, undoing the last 50 still leaves an unsaved change.
+const historyLimit = 50;
+export type PlateHistory = { past: Draft[]; future: Draft[]; truncated: boolean };
+export function newPlateHistory(): PlateHistory {
+  return { past: [], future: [], truncated: false };
+}
+export function recordEdit(history: PlateHistory, draft: Draft): PlateHistory {
+  return {
+    past: [...history.past.slice(1 - historyLimit), draft],
+    future: [],
+    truncated: history.truncated || history.past.length >= historyLimit,
+  };
+}
+export function stepHistory(history: PlateHistory, draft: Draft, forward = false) {
+  const { past, future } = history;
+  const next = (forward ? future : past).at(-1);
+  if (!next) return;
+  return {
+    draft: next,
+    history: {
+      past: forward ? [...past, draft] : past.slice(0, -1),
+      future: forward ? future.slice(0, -1) : [...future, draft],
+      truncated: history.truncated,
+    },
+  };
+}
+export function unsavedPlate(history: PlateHistory, initialName: string, name: string) {
+  return history.truncated || history.past.length > 0 || name !== initialName;
+}
+
 export function nextName(label: string, used: Set<string>) {
   let root = label
     .toLowerCase()

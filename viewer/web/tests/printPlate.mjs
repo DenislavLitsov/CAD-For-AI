@@ -41,6 +41,56 @@ function plateControls(page) {
 
 export function testPrintPlate(openViewer) {
   test(
+    "print bed warns for redo and renamed plates but closes cleanly after undo",
+    { timeout: 80000 },
+    async (t) => {
+      const { page, button, save, text, errors, external } = await openViewer(t);
+      const c = plateControls(page);
+      const prompts = [];
+      page.on("dialog", async (dialog) => {
+        prompts.push([dialog.type(), dialog.message()]);
+        await dialog.dismiss();
+      });
+      await text("Watching");
+      save(8);
+      await text("8 mm");
+      await button("Prepare print bed").click();
+      await c.check();
+      const position = c.field("X centre in mm");
+      const name = c.field("Plate name");
+      const original = await name.inputValue();
+      const close = c.button("Close print bed");
+      const undo = c.button("Undo plate edit");
+      const expected = ["confirm", "Discard your unsaved print layout?"];
+      await position.fill("80");
+      await c.check();
+      await close.click();
+      assert.deepEqual(prompts, [expected]);
+      assert.equal(await position.inputValue(), "80");
+      await undo.click();
+      await c.check();
+      await c.button("Redo plate edit").click();
+      await c.check();
+      await close.click();
+      assert.deepEqual(prompts, [expected, expected]);
+      await name.fill("renamed_plate");
+      await undo.click();
+      await c.check();
+      assert.ok(await undo.isDisabled());
+      assert.equal(await position.inputValue(), "110");
+      assert.equal(await name.inputValue(), "renamed_plate");
+      await close.click();
+      assert.deepEqual(prompts, [expected, expected, expected]);
+      await name.fill(original);
+      await close.click();
+      await c.dialog.waitFor({ state: "hidden" });
+      assert.equal(prompts.length, 3);
+      assert.deepEqual(errors, []);
+      assert.deepEqual(external, []);
+    },
+  );
+
+  test(
     "named project printer is reviewed, reused, matched to the saved bed and checked before slicing",
     { timeout: 155000 },
     async (t) => {

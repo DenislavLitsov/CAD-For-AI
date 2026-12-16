@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Revision controls stay readable beside the inspector in narrow windows. Long
+  dropdown menus on supported desktops keep the focused option in view. Keyboard
+  navigation inside an open list leaves the current model and print bed unchanged
+  until you choose an option. Undoing all print-bed changes back to the opening layout
+  now clears the discard prompt unless the plate name also changed.
+
 - Launcher 0.1.5 verifies the candidate's MCP tools before activation on supported
   installations and repairs. `connect self-test --engine-only` tests that engine directly.
   The managed command and Claude Desktop extension 1.1.0 can report setup error 41001

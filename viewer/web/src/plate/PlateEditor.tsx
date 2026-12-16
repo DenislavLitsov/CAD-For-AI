@@ -32,10 +32,14 @@ import {
   instances,
   manualFallback,
   maxItems,
+  newPlateHistory,
   nextName,
   opened,
+  recordEdit,
   rounded,
   stale,
+  stepHistory,
+  unsavedPlate,
   validDraft,
   type Checked,
   type Destination,
@@ -216,7 +220,8 @@ export function PlateEditor({ start, models, dark, readOnly, close, saved }: Pro
   const activeModel = models.find((m) => m.name === source.model);
   const latest = activeModel?.versions.at(-1)?.v === source.v;
   const suggested = nextName(source.model + "_plate", new Set(models.map((m) => m.name)));
-  const [name, setName] = useState(editing && latest ? source.model : suggested);
+  const [initialName, setInitialName] = useState(editing && latest ? source.model : suggested);
+  const [name, setName] = useState(initialName);
   const [payload, setPayload] = useState<Draft>();
   const [current, setCurrent] = useState<Current>();
   const [shown, setShown] = useState<Checked>();
@@ -227,13 +232,12 @@ export function PlateEditor({ start, models, dark, readOnly, close, saved }: Pro
   const [saving, setSaving] = useState(false);
   const [printers, setPrinters] = useState<PrinterPreset[]>([]);
   const [preferred, setPreferred] = useState("");
-  const [dirty, setDirty] = useState(false);
+  const [history, setHistory] = useState(newPlateHistory);
+  const dirty = unsavedPlate(history, initialName, name);
   const [error, setError] = useState("");
   const [checkingError, setCheckingError] = useState("");
   const [drag, setDrag] = useState("");
   const [retry, setRetry] = useState(0);
-  const past = useRef<Draft[]>([]);
-  const future = useRef<Draft[]>([]);
   const scene = useRef<PlateScene | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -268,9 +272,7 @@ export function PlateEditor({ start, models, dark, readOnly, close, saved }: Pro
   const ready = !!(loaded && check.ready && !missing && !saving && !readOnly && !nameIssue && !checkingError);
   function update(next: Draft, focus?: string) {
     if (saving || !draft) return;
-    past.current = [...past.current.slice(-49), draft];
-    future.current = [];
-    setDirty(true);
+    setHistory((previous) => recordEdit(previous, draft));
     setError("");
     setCheckingError("");
     setLaying(false);
@@ -278,12 +280,11 @@ export function PlateEditor({ start, models, dark, readOnly, close, saved }: Pro
     setPayload(next);
   }
   function undo(forward = false) {
-    const from = forward ? future : past,
-      to = forward ? past : future;
-    if (!from.current.length || !draft || saving) return;
-    to.current.push(draft);
-    setPayload(from.current.pop()!);
-    setDirty(true);
+    if (!draft || saving) return;
+    const next = stepHistory(history, draft, forward);
+    if (!next) return;
+    setHistory(next.history);
+    setPayload(next.draft);
     setError("");
     setCheckingError("");
     setLaying(false);
@@ -340,7 +341,8 @@ export function PlateEditor({ start, models, dark, readOnly, close, saved }: Pro
     setError("");
     try {
       const reply = await api<SavedPlate>("plate/save", { ...payload, name, base, reviewed: check.hash });
-      setDirty(false);
+      setInitialName(name);
+      setHistory(newPlateHistory());
       saved(reply, to, check, printer?.id);
     } catch (e) {
       setError(message(e));
@@ -484,7 +486,7 @@ export function PlateEditor({ start, models, dark, readOnly, close, saved }: Pro
         if (
           (e.ctrlKey || e.metaKey) &&
           e.key.toLowerCase() === "z" &&
-          !/INPUT|SELECT/.test((e.target as HTMLElement).tagName)
+          !(e.target as Element).closest("input, select")
         ) {
           e.preventDefault();
           undo(e.shiftKey);
@@ -498,10 +500,10 @@ export function PlateEditor({ start, models, dark, readOnly, close, saved }: Pro
           {source.model} · v{source.v}
         </span>
         <div className="grow" />
-        <Icon text="Undo plate edit" disabled={!past.current.length || saving} click={() => undo()}>
+        <Icon text="Undo plate edit" disabled={!history.past.length || saving} click={() => undo()}>
           <Undo2 />
         </Icon>
-        <Icon text="Redo plate edit" disabled={!future.current.length || saving} click={() => undo(true)}>
+        <Icon text="Redo plate edit" disabled={!history.future.length || saving} click={() => undo(true)}>
           <Redo2 />
         </Icon>
         <Icon text="Close print bed" disabled={saving} click={cancel}>
@@ -858,7 +860,6 @@ export function PlateEditor({ start, models, dark, readOnly, close, saved }: Pro
             onChange={(e) => {
               setName(e.target.value);
               setError("");
-              setDirty(true);
             }}
             disabled={saving}
           />

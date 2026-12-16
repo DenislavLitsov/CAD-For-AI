@@ -136,6 +136,11 @@ Choose **Shortcuts** or press **?** for the keyboard guide. **Model orientation*
 six faces, twelve edges and eight corners. Select a direction and choose **Fit view**. With
 the cube focused, use the arrow keys to reach an edge or corner and press Enter to fit the model.
 
+In a short window, open **Model orientation** and use **End** to reach the last corner.
+Press **Enter** to choose it, then **Fit view**. In the desktop app a long list scrolls
+inside the window. **Escape** closes the open list and returns focus to its control.
+Touch input, high-contrast settings or a different browser can use the system menu instead.
+
 ### What a switch means to an AI
 
 One browser service has one active project. After a successful switch, the switching tab reloads
@@ -292,8 +297,11 @@ The print bed uses the same checked layout as the [MCP plate workflow](domains/s
    The lowest point on the part always drops to Z zero. Inspect adhesion and support needs
    independently, especially if a part rests on an edge or a curved surface.
 4. Choose **Add part** to include another saved revision or an individual component. You can
-   duplicate an item, remove it from this layout or use Undo and Redo. A newly added item
-   starts at the centre until you move it or choose **Auto-arrange**.
+   duplicate an item or remove it from this layout. A newly added item starts at the centre
+   until you move it or choose **Auto-arrange**. **Undo plate edit** and **Redo plate edit**
+   cover the last 50 layout changes. The plate name is separate. If you undo every change
+   back to the opening layout and restore the original name, you can close without a discard
+   prompt. If older changes have left the undo history, the prompt stays.
 5. Check the build volume, part gap and edge margin. Use **New printer** to save a
    [named project profile](domains/slicing.md#save-a-project-printer-for-the-viewer-and-mcp)
    that a connected AI can select. The dashed line marks the edge margin.
@@ -440,9 +448,14 @@ cadforai view .
 ```
 
 Select the saved model under **Models**. Each new save under the same name creates a revision.
-The arrows and revision menu let you inspect an exact version. **Follow latest** returns to the
-most recent save. A selection on an older version keeps that explicit version. Reselect the face
-on the new geometry before applying an edit to it.
+The timeline shows the revision and the operation that created it. Use **Previous revision**
+or **Next revision**, or choose a version from the list. For a long operation name, open
+the list or hover over the selected version for the full label.
+
+Choose **Follow latest** to return to the newest version and resume live changes. On a
+narrow model area this button moves below the selector so it stays usable with **Details**
+open. A selection on an older version keeps that explicit version. Reselect the face on
+the new geometry before applying an edit to it.
 
 With two or more versions, choose **Revision previews** beside the arrows or find it in
 the command palette. The viewer loads six previews at a time, newest first. Each picture

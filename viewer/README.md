@@ -167,6 +167,22 @@ checks emulate system palettes, inspect keyboard focus and the view cube, and me
 the foreground and background pixels in individual labels. Checking computed CSS alone
 can miss a browser painting a solid rectangle over the text.
 
+The [control layout tests](web/tests/controls.mjs) check 17 window sizes with both the
+latest and a pinned revision. They measure the selected text and its arrow, check for
+overlapping controls and click through revision changes with the inspector open.
+The dropdown checks cover 238 combinations of settings and window sizes in slice,
+print bed, printer, shortcuts, section view, inspector and AI connection. In Chromium
+they scroll each control into view, measure the options and click every enabled menu.
+They check that the list opens and Escape returns focus without changing the selection.
+They also choose new values by mouse and keyboard and verify the resulting state.
+
+On supported desktops the [browser's anchored picker](https://developer.mozilla.org/en-US/docs/Learn_web_development/Extensions/Forms/Customizable_select)
+keeps the active option in the viewport. In a short landscape window the tests press
+**End** and check both the top and bottom of the last enabled option, including the last
+of the 26 cube directions. Set `CADFORAI_SCREENSHOTS` to capture open menus at 320 and
+660 pixels. Touch input, forced colours and browsers without this feature use platform
+menus. Check those on each supported desktop when testing a release.
+
 The [solver field tests](web/tests/solverField.mjs) exercise real analyses, including a
 jointed assembly. They count rendered sample pixels independently of the peak label,
 switch quantities, filter by the peak, preserve the original pick, reject a mismatched
@@ -187,7 +203,7 @@ and personal data alone.
 ```powershell
 npx playwright install firefox webkit
 $env:CADFORAI_CROSS_BROWSER = '1'
-node --test --test-name-pattern="cross-browser smoke" tests/viewer.e2e.mjs
+node --test --test-name-pattern="cross-browser smoke|revision controls keep|dialog and inspector dropdowns" tests/viewer.e2e.mjs
 ```
 
 For visual regression checks, capture a **new** local reference set under
