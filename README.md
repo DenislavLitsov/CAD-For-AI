@@ -1,8 +1,8 @@
 # CAD for AI
 
-Describe a mechanical part to your AI agent, preview the design in 3D and ask for changes.
-CAD for AI gives your agent open-source tools to build parametric parts and assemblies,
-check dimensions and export STEP, STL or 3MF files on your computer.
+**CAD for AI is an open-source toolkit for industrial design and mechanical engineering.**
+Describe a product to your AI agent, explore variations in 3D and ask for changes to individual
+parts or assemblies. Build parametric models locally and export STEP, DXF, STL or 3MF files.
 
 **Start here** · [Install and build your first part](docs/quickstart.md) ·
 [Connect an AI agent](docs/connect.md) · [Design an L bracket](docs/recipes/bracket_cnc.md) ·
@@ -16,10 +16,10 @@ check dimensions and export STEP, STL or 3MF files on your computer.
 (`cad_for_ai`, distribution `cad-for-ai`). Your agent can read measurements in structured
 JSON with units and accuracy, then reuse model references to revise the design.
 
-**3D printing through MCP.** An AI agent can export STL or 3MF, slice a part locally with
-OrcaSlicer or PrusaSlicer, and check the resulting G-code against the model. It can report
-print time, filament use, travel, retractions and layers with too little extrusion.
-[Try the complete MCP workflow](docs/agent-guide.md#export-stl-slice-and-check-g-code-over-mcp).
+**Design for manufacturing.** [Check CNC tool access](docs/recipes/cnc_pocket.md),
+[unfold sheet metal to DXF](docs/recipes/sheet_bracket_dxf.md),
+[review draft angles for injection molding](docs/recipes/molding_review.md) or
+[prepare a 3D print](docs/agent-guide.md#export-stl-slice-and-check-g-code-over-mcp).
 
 **Development checkout.** Install from source. Interfaces can still change before release.
 
@@ -50,19 +50,40 @@ projects. It cannot certify a user's part, printer calibration or manufacturing 
 
 | What the user needs | How an agent can help |
 | --- | --- |
-| Inspect a STEP, STL or 3MF file | Read the file, check scale and closed bodies, compute dimensions, volume and mass. |
 | Generate parametric CAD | Create sketches and solids, identify faces by name, export STEP, STL, 3MF, DXF or glTF. |
-| Prepare a 3D print | Export and reopen the mesh, slice with a local slicer, check G-code fill and compare toolpaths. |
+| Explore enclosure designs | [Create a housing](docs/ops/gen.enclosure.md) with a sliding, snap-fit or screw-fastened lid and inspect the base and lid separately. |
 | Check whether parts collide | Place parts, set joint limits, measure clearances and replay the closest pose. |
+| Inspect a STEP, STL or 3MF file | Read the file, check scale and closed bodies, compute dimensions, volume and mass. |
 | Review a manufacturing process | Check FDM, CNC or molding constraints, then inspect findings and compare revisions. |
+| Prepare a 3D print | Export and reopen the mesh, slice with a local slicer, check G-code fill and compare toolpaths. |
 | Automate a design decision | Search parameter ranges, record assertions and reproduce an accepted design. |
 | Discuss a face or joint with a person | Read a signed selection or note from the local viewer and return an answer tied to its exact revision. |
 | Size a mechanical component | Look up standard dimensions, calculate fits, evaluate a tolerance stack or estimate loads with documented assumptions. |
 | Review stress and deflection | Run [voxel finite elements](docs/domains/finite-elements.md#review-the-solution-on-a-saved-model) on a saved part, inspect load transfer and [show the peak in the viewer](docs/viewer.md#review-stress-and-displacement). Report the grid, uncertainty and assumptions. |
 
+## Design and revise a product enclosure
+
+With an [AI agent connected](docs/connect.md), start with the space the product needs.
+
+> Design an electronics enclosure with a sliding lid, 70 × 42 × 20 mm of internal space
+> and 2 mm walls. Show me the assembly and save the base and lid as separate STEP files.
+
+Then ask for a design variation while keeping the mating surfaces unchanged.
+
+> Keep the base and the lid edges unchanged. Cut seven rounded vents into the lid in a
+> sound-wave pattern. Show me both versions and check the clearance as the lid slides.
+
+The [enclosure generator](docs/ops/gen.enclosure.md) creates the first assembly.
+The agent can use [slot sketches](docs/ops/sketch.slot.md) and
+[extruded cuts](docs/ops/part.extrude.md) for the vents. Keep the
+[`lid_slide` joint](docs/domains/print-in-place-and-generators.md#replay-a-sliding-lid)
+in the revised assembly. Ask the agent to [check the full stroke](docs/ops/asm.sweep.md)
+and report the minimum gap, its lower bound and any unresolved intervals.
+
 ## Ask an AI to prepare a print
 
-With the [MCP server connected](docs/connect.md), try asking your agent the following.
+With the [MCP server connected](docs/connect.md), an agent can export STL or 3MF,
+slice a part locally with OrcaSlicer or PrusaSlicer and check the G-code against the model.
 
 > Export my bracket to STL in millimeters, reopen it and verify its dimensions. Slice it with
 > OrcaSlicer and check the G-code against the model. Give me the STL and G-code paths, the slicer
