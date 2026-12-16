@@ -88,8 +88,34 @@ def _hinged_plates(
     return {"base": base, "lid": lid, "hinge_pin": MeshModel.from_manifold(pin, feature="hinge_pin")}
 
 
+def _gear_post(part: str, x: float, base_top: float, gear_bottom: float, gear_top: float, bore: float) -> MeshModel:
+    """Turn a shoulder and a chamfered axle as one solid on the gear's joint axis."""
+    from manifold3d import CrossSection, Manifold
+
+    from cad_for_ai.kernel.mesh import MeshModel
+
+    shaft = bore / 2 - 0.30
+    seat = gear_bottom - 0.25
+    # Embed the foot in the plate. The upper bevel is entirely above the running
+    # surface. The gear can be lifted off with the lid open, without a separate cap.
+    profile = CrossSection(
+        [
+            (0, base_top - 0.5),
+            (4, base_top - 0.5),
+            (4, seat - 0.25),
+            (3.75, seat),
+            (shaft, seat),
+            (shaft, gear_top + 0.2),
+            (shaft - 0.3, gear_top + 0.5),
+            (0, gear_top + 0.5),
+        ]
+    )
+    post = Manifold.revolve(profile, quality=64).translate((x, 0, 0))
+    return MeshModel.from_manifold(post, feature=f"{part}_axle", role="post")
+
+
 def _gearbox(scratch: Path) -> AsmModel:
-    """Build the sample with the mechanical pin and the revolute joint on the same axis."""
+    """Align the hinge pin and both fixed gear axles with their revolute joints."""
 
     import numpy as np
 
@@ -124,6 +150,10 @@ def _gearbox(scratch: Path) -> AsmModel:
     pair = run("calc.gear_pair", teeth_1=first, teeth_2=second, **sizes).data
     left = -pair["pitch_d2_mm"] / 2
     right = left + pair["center_distance_mm"]
+    base_top = float(base.bbox()[1][2])
+    gear_bottom = base_top + 1
+    bore = 5.0
+    posts = []
     for part, drive, teeth, x, phase in (
         ("pinion", "input", first, left, 0),
         ("wheel", "output", second, right, math.pi / second),
@@ -131,11 +161,14 @@ def _gearbox(scratch: Path) -> AsmModel:
         # A 0.1 micrometre flank target keeps the demo light while preserving
         # the gear clearance. User-created gears retain their default precision.
         models[part] = geometry(
-            "std.gear", **sizes, teeth=teeth, bore_mm=5, backlash_mm=0.15, flank_tol_mm=0.0001, feature=part
+            "std.gear", **sizes, teeth=teeth, bore_mm=bore, backlash_mm=0.15, flank_tol_mm=0.0001, feature=part
         )
-        low, _ = models[part].bbox()
-        placement[part] = transform(x, 3 - float(low[2]), phase)
+        low, high = models[part].bbox()
+        gear_top = gear_bottom + float(high[2] - low[2])
+        posts.append(_gear_post(part, x, base_top, gear_bottom, gear_top, bore))
+        placement[part] = transform(x, gear_bottom - float(low[2]), phase)
         joints.append(Joint(drive, "revolute", "base", part, (x, 0, 0), (0, 0, 1), (-180, 180)))
+    models["base"] = models["base"].boolean(posts, "union", feature="gear_mount", expect_bodies=1)
     return geometry(
         "asm.create",
         parts=models,

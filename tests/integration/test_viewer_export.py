@@ -199,6 +199,39 @@ def test_sample_has_saved_revisions_and_coupled_motion(ws, tmp_path):
     assert ws.resolve("gearbox@v1").hash == result["hash"]
 
 
+def test_sample_3mf_preserves_gear_supports_bounds_and_motion(ws, tmp_path):
+    with viewer(tmp_path, ws.root) as api:
+        api.request("project", {"sample": True})
+
+    def run(op, **params):
+        return call(op, workspace=ws.root, **params).unwrap()
+
+    original = "gearbox@v1"
+    home = run("measure.summary", model=original).data
+    run("io.write", model=original, path="gears.3mf")
+    read = run("io.read", path="gears.3mf", save_as="reopened").data
+    assert read["kind"] == "asm" and read["restored"] == "embedded"
+    assert read["bodies"] == 5
+    assert read["volume_mm3"] == pytest.approx(home["volume_mm3"], rel=1e-6)
+    assert read["bbox_min_mm"] == pytest.approx(home["bbox_min_mm"], abs=1e-5)
+    assert read["bbox_max_mm"] == pytest.approx(home["bbox_max_mm"], abs=1e-5)
+    model = "reopened@v1"
+    assert run("measure.summary", model=model).data["watertight"]
+    for part, x in (("pinion", -18), ("wheel", 9)):
+        ref = f"base/{part}_axle.post"
+        face = run("model.faces", model=model, select=ref).data
+        assert face["n"] == 1
+        row = face["faces"]["rows"][0]
+        assert row[0] == ref and row[3][:2] == pytest.approx([x, 0], abs=1e-5)
+    for hinge, drive in ((0, 0), (65, 90), (110, -175)):
+        check = run("asm.interference", asm=model, pose={"hinge": hinge, "input": drive}).data
+        assert check["max_overlap_mm3"] == pytest.approx(0, abs=1e-7)
+        assert check["min_gap_mm"] > 0
+        gaps = {(a, b): gap for a, b, gap, _ in check["pairs"]["rows"]}
+        for part in ("pinion", "wheel"):
+            assert gaps["base", part] == pytest.approx(0.25, abs=1e-5)
+
+
 def test_local_diagnostics_and_noninteractive_trust(ws, tmp_path):
     from cad_for_ai.core import link
 

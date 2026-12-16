@@ -25,6 +25,11 @@ io.info(path | content, format=None, encoding=text|base64)
   sent as text gets a `retry`. Over `settings.max_inline_mb`: `E_TOO_LARGE`.
 - The format comes from `format=`, else the extension (`io.write` warns `W_IO_FORMAT_MISMATCH` when they differ).
   `parts/bracket.step` is saved as model `bracket`.
+- For assemblies, `bbox_min_mm` and `bbox_max_mm` bound the placed geometry at the saved
+  home pose. Subtract the minimum from the maximum component by component to get X, Y and Z
+  extents in millimetres. Check the reopened reference with `measure.summary` or
+  `measure.bbox`. A temporary pose in the viewer can give a different size. Use
+  `measure.bbox` with that pose to compare the same joint positions.
 - `heal=true` sends a surface (or each surface part of an asm) through `mesh.repair` before `as_kind`; `healed` is
   true and `method`/`accuracy` are the repair's (a voxel rebuild warns `W_ESTIMATE`). `params`: OpenSCAD `-D`.
 - `layers={"OLD": "NEW"}` renames DXF/SVG layers (`""` drops one; an unknown key is `E_PARAM_RANGE`).

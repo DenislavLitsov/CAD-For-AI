@@ -470,6 +470,38 @@ def test_heal_reports_a_voxel_rebuild(tmp_path: Path) -> None:
     assert exact["method"] == "exact_mesh" and "warn" not in exact and exact["data"]["healed"] is True
 
 
+@pytest.mark.parametrize("open_part", [False, True])
+def test_rotated_assembly_import_bounds_the_geometry_and_agrees_with_measurement(tmp_path: Path, open_part) -> None:
+    """The first tetrahedron's four transformed y values are -2, 4, 2 and -2.
+    Its empty local (10, 5) corner would reach y=8. A second instance fixes the outer x and lower y limits.
+    """
+    vertices = [(0, 0, 0), (10, 0, 0), (0, 5, 0), (0, 0, 2)]
+    triangles = [(0, 2, 1), (0, 1, 3), (0, 3, 2), (1, 2, 3)]
+    if open_part:
+        triangles.pop()
+    vs = "".join(f'<vertex x="{x}" y="{y}" z="{z}"/>' for x, y, z in vertices)
+    ts = "".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in triangles)
+    source = tmp_path / "tilted.3mf"
+    with zipfile.ZipFile(source, "w") as archive:
+        archive.writestr(
+            "3D/3dmodel.model",
+            f'<model unit="millimeter" xmlns="{CORE}"><resources><object id="1" type="model"><mesh>'
+            f"<vertices>{vs}</vertices><triangles>{ts}</triangles></mesh></object></resources><build>"
+            '<item objectid="1" transform="0.8 0.6 0 -0.6 0.8 0 0 0 1 1 -2 3"/>'
+            '<item objectid="1" transform="1 0 0 0 1 0 0 0 1 20 -12 -6"/></build></model>',
+        )
+    read = call("io.read", path=source.as_posix(), save_as="placed")
+    assert read.data["kind"] == "asm"
+    assert read.data["bbox_min_mm"] == pytest.approx([-2, -12, -6])
+    assert read.data["bbox_max_mm"] == pytest.approx([30, 4, 5])
+    summary = call("measure.summary", model="placed@v1").data
+    bounds = call("measure.bbox", model="placed@v1").data
+    for key in ("min_mm", "max_mm"):
+        assert read.data["bbox_" + key] == pytest.approx(summary["bbox_" + key])
+        assert read.data["bbox_" + key] == pytest.approx(bounds[key])
+    assert summary["size_mm"] == pytest.approx([32, 16, 11])
+
+
 def _3mf_two_items(target: Path, open_second: bool) -> None:
     """A 3MF (zipfile + text, an independent writer) of two unit cubes as two build items, x 0 and x 5 (mm); the
     second loses its top face when open_second."""

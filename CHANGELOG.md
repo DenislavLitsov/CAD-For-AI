@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- New gearbox samples have two fixed gear posts with shoulders and named surfaces.
+  Existing projects keep their geometry. Assembly bounds follow the placed geometry
+  of rotated parts, so a reopened gearbox reports the same size as its measurements.
+
 - Cached operation lookups defer geometry imports for assemblies, drawings, generators,
   measurements, models, parts, sheet metal and sketches. The first discovery pass
   still indexes the fixture providers. Existing operation names, parameters, examples

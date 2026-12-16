@@ -60,6 +60,7 @@ __all__ = [
     "edge_polyline",
     "face_centroid",
     "face_props",
+    "placed_shape",
     "unwrap_shape",
 ]
 
@@ -643,6 +644,19 @@ def _read_file(path: Path) -> bytes:
             time.sleep(delay)
             delay = min(delay * 2.0, 1.0)
     raise AssertionError("unreachable")  # pragma: no cover
+
+
+def placed_shape(shape: Any, frame: np.ndarray | None) -> Any:
+    """Apply a rigid placement without copying the underlying shape or losing partner identity."""
+    if frame is None or np.array_equal(frame, np.eye(4)):
+        return shape
+    from OCP.gp import gp_Trsf
+    from OCP.TopLoc import TopLoc_Location
+
+    m = np.asarray(frame, dtype=float)
+    transform = gp_Trsf()
+    transform.SetValues(*[float(m[r, c]) for r in range(3) for c in range(4)])
+    return shape.Moved(TopLoc_Location(transform))
 
 
 def _bbox(shape: Any) -> tuple[Vec3, Vec3]:

@@ -18,6 +18,7 @@ workspace (E_MODEL_LOAD when neither has it).
 from __future__ import annotations
 
 import dataclasses
+import itertools
 import json
 import math
 import re
@@ -37,6 +38,36 @@ __all__ = ["AsmModel", "Coupling", "Joint", "PartRef"]
 
 _PART_RE = re.compile(r"[a-z][a-z0-9_]*")
 _FIX_TREE = "every part has at most one parent joint and the joints form a tree"
+
+
+def _placed_bounds(part: Any, frame: np.ndarray) -> np.ndarray:
+    """Bounds of the placed geometry. Rotating a local box also rotates its empty corners."""
+    rotation, offset = frame[:3, :3], frame[:3, 3]
+    if np.array_equal(rotation, np.eye(3)):
+        return np.asarray(part.bbox(), dtype=float) + offset
+    if part.kind == "mesh":
+        placed = part.manifold.transform(np.ascontiguousarray(frame[:3]))
+        return np.asarray(placed.bounding_box(), dtype=float).reshape(2, 3)
+    if part.kind == "brep":
+        from cad_for_ai.kernel.brep import _bbox, placed_shape
+
+        return np.asarray(_bbox(placed_shape(part.solid(), frame)))
+    if part.kind == "surface":
+        points = part.verts
+    elif part.kind == "pointcloud":
+        points = part.points
+    else:
+        # Keep a conservative box for other representations supplied by extensions.
+        points = list(itertools.product(*zip(*part.bbox())))
+    if not len(points):
+        raise CadError("E_GEOM_EMPTY", "the assembly part has no points", "load a non-empty part")
+    # Keep temporary storage bounded even for a large imported scan.
+    low, high = np.full(3, np.inf), np.full(3, -np.inf)
+    for start in range(0, len(points), 65536):
+        placed = np.asarray(points[start : start + 65536], dtype=float) @ rotation.T
+        low = np.minimum(low, placed.min(axis=0))
+        high = np.maximum(high, placed.max(axis=0))
+    return np.stack((low, high)) + offset
 
 
 @dataclass(frozen=True)
@@ -437,19 +468,12 @@ class AsmModel(Model):
         return h
 
     def bbox(self, values: Mapping[str, float | str] | None = None) -> tuple[Vec3, Vec3]:
-        """(min corner, max corner) in mm at the home pose (or at `values`): the part boxes' corners placed."""
+        """World bounds in mm of the parts at home or at the supplied joint values."""
         placed = self.pose(values or {})
-        corners = []
-        for name, m in placed.items():
-            lo, hi = self.part_model(name).bbox()
-            for x in (lo[0], hi[0]):
-                for y in (lo[1], hi[1]):
-                    for z in (lo[2], hi[2]):
-                        corners.append(m[:3, :3] @ np.array([x, y, z]) + m[:3, 3])
-        if not corners:
+        if not placed:
             return (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)
-        c = np.array(corners)
-        return _t3(c.min(axis=0)), _t3(c.max(axis=0))
+        boxes = np.stack([_placed_bounds(self.part_model(name), frame) for name, frame in placed.items()])
+        return _t3(boxes[:, 0].min(axis=0)), _t3(boxes[:, 1].max(axis=0))
 
     def save(self, stem: Path) -> list[Path]:
         """<stem>.json + <stem>.meta.json, atomic."""

@@ -729,22 +729,11 @@ def _whole(model: Any, frame: np.ndarray | None, prefix: str) -> list[Item]:
 # --- B-rep helpers ---------------------------------------------------------------------------------------------------
 
 
-def _gp_trsf(frame: np.ndarray) -> Any:
-    from OCP.gp import gp_Trsf
-
-    m = np.asarray(frame, dtype=float)
-    t = gp_Trsf()
-    t.SetValues(*[float(m[r, c]) for r in range(3) for c in range(4)])
-    return t
-
-
 def moved(shape: Any, frame: np.ndarray | None) -> Any:
-    """A shape placed by a rigid 4x4 frame (TopLoc_Location; the TShape is shared, so IsPartner still matches)."""
-    if frame is None or np.allclose(np.asarray(frame, dtype=float), np.eye(4), atol=0.0, rtol=0.0):
-        return shape
-    from OCP.TopLoc import TopLoc_Location
+    """Place a shape with the same rigid frame as an assembly part."""
+    from cad_for_ai.kernel.brep import placed_shape
 
-    return shape.Moved(TopLoc_Location(_gp_trsf(frame)))
+    return placed_shape(shape, frame)
 
 
 def _brep_bodies(model: Any) -> list[Any]:

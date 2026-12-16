@@ -1664,6 +1664,84 @@ test(
   },
 );
 
+test("the sample gears rotate on selectable posts that belong to the base", { timeout: 90000 }, async (t) => {
+  const { page, button, canvas, sample, run, errors, external } = await openViewer(t);
+  await sample();
+  await button("lid").click();
+  await button("Grid (G)").click();
+  await button("Orthographic projection").click();
+  await button("Fit model to top view").click();
+  await page.waitForFunction(() => {
+    const shown = [...document.querySelectorAll(".vc-cell.center")].filter(
+      (el) => getComputedStyle(el).visibility === "visible",
+    );
+    return shown.length === 1 && shown[0].dataset.key === "0,0,1";
+  });
+  const shot = async (label) => {
+    await page.mouse.move(2, 2);
+    const bytes = await canvas.screenshot({
+      path: process.env.CADFORAI_SCREENSHOTS && join(process.env.CADFORAI_SCREENSHOTS, label + ".png"),
+    });
+    return PNG.sync.read(bytes);
+  };
+  const mounted = await shot("gears-mounted");
+  const driver = page.getByRole("spinbutton", { name: "input position" });
+  await driver.fill("90");
+  await driver.press("Enter");
+  assert.equal(await page.getByRole("slider", { name: "input", exact: true }).inputValue(), "90");
+  const turned = await shot("gears-turned");
+  await button("pinion").click();
+  const wheel = await shot("gears-wheel");
+  await button("wheel").click();
+  const posts = await shot("gears-posts");
+  // Find each gear in the rendered image by hiding just that gear. Click
+  // the exposed post through the bore with both gears visible again.
+  const bounds = await canvas.boundingBox();
+  const centre = (before, after) => {
+    let sx = 0, sy = 0, pixels = 0, motion = 0;
+    for (let i = 0; i < before.data.length; i += 4) {
+      if (Math.abs(before.data[i] - after.data[i]) < 15 && Math.abs(before.data[i + 2] - after.data[i + 2]) < 15)
+        continue;
+      sx += (i / 4) % before.width;
+      sy += Math.floor(i / 4 / before.width);
+      pixels++;
+      if (Math.abs(turned.data[i] - mounted.data[i]) > 25) motion++;
+    }
+    assert.ok(pixels > 1000 && motion > 100, "each gear must be visible and turn");
+    return { x: sx / pixels * bounds.width / before.width, y: sy / pixels * bounds.height / before.height };
+  };
+  const positions = { pinion: centre(turned, wheel), wheel: centre(wheel, posts) };
+  await button("pinion").click();
+  await button("wheel").click();
+  await page.getByLabel("Selection filter").selectOption("face");
+  for (const gear of ["pinion", "wheel"]) {
+    const ref = "base/" + gear + "_axle.post";
+    const saved = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/v1/selection") &&
+        r.request().method() === "PUT" &&
+        r.request().postDataJSON().items?.[0]?.kind === "face",
+    );
+    await canvas.click({ position: positions[gear] });
+    assert.equal((await saved).status(), 200);
+    const pinned = "gearbox@v1::" + ref;
+    await page.getByText(pinned, { exact: true }).waitFor();
+    const pick = run("viewer.selection").data;
+    assert.ok(pick.active && pick.verified && pick.latest);
+    assert.equal(pick.items.rows[0][1], pinned);
+    assert.equal(pick.pose.input, 90);
+  }
+  await page.getByText(/Browse faces \(/).click();
+  await page.getByLabel("Filter faces").fill("_axle");
+  const faces = page.getByRole("list", { name: "Named faces" });
+  assert.equal(await faces.getByRole("listitem").count(), 2);
+  await button("Focus on base/wheel_axle.post").click();
+  if (process.env.CADFORAI_SCREENSHOTS)
+    await page.screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, "gears-wheel-post.png") });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(external, []);
+});
+
 test("the sample lid swings about a visible stationary hinge pin", { timeout: 90000 }, async (t) => {
   const { page, button, canvas, errors, external, sample } = await openViewer(t);
   await sample();

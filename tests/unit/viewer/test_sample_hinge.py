@@ -8,7 +8,7 @@ from pathlib import Path
 import manifold3d as m3d
 import numpy as np
 import pytest
-from shapely import Polygon
+from shapely import Point, Polygon
 from shapely.affinity import affine_transform
 
 from cad_for_ai.core.execute import in_process
@@ -71,10 +71,62 @@ def test_captive_pin_and_three_knuckles(gearbox):
             assert np.dot(shaft.normal, bore.normal) < -0.98
 
 
+@pytest.mark.parametrize(("part", "x"), [("pinion", -18.0), ("wheel", 9.0)])
+def test_gear_runs_on_a_fixed_post_with_a_seat_and_an_open_top(gearbox, part, x):
+    closed = gearbox.pose({"hinge": 0})
+    base = gearbox.part_model("base").manifold.transform(closed["base"][:3])
+    lid = gearbox.part_model("lid").manifold.transform(closed["lid"][:3])
+    assert len(base.decompose()) == 1
+    joint = next(joint for joint in gearbox.joints if joint.child == part)
+    assert joint.origin_mm == pytest.approx((x, 0, 0))
+
+    def levels(body, dx):
+        hits = body.ray_cast((x + dx, 0.08, -5), (x + dx, 0.08, 12))
+        return [hit.position[2] for hit in hits]
+
+    # Each post grows continuously from the plate. Its tip clears the closed
+    # lid by 0.5 mm and the step below the running face leaves 0.25 mm.
+    assert levels(base, 0.18) == pytest.approx([-2, 7.5])
+    assert levels(base, 3.5) == pytest.approx([-2, 2.75])
+    assert levels(base, 4.5) == pytest.approx([-2, 2])
+    assert levels(lid, 0.18) == pytest.approx([8, 10])
+    for drive in (-180, -47, 0, 90, 180):
+        pose = gearbox.pose({"input": drive})
+        assert np.allclose(pose["base"], closed["base"])
+        gear = gearbox.part_model(part).manifold.transform(pose[part][:3])
+        assert levels(gear, 3.5) == pytest.approx([3, 7])
+        assert levels(gear, 0.18) == []
+        assert base.min_gap(gear, 1) == pytest.approx(0.25, abs=0.005)
+        for z in (3.01, 5, 6.99):
+            center = np.array([x, 0, z])
+            for angle in 0.07 + np.arange(12) * math.pi / 6:
+                end = center + 3.5 * np.array([math.cos(angle), math.sin(angle), 0])
+                post = base.ray_cast(center, end)[0]
+                bore = gear.ray_cast(center, end)[0]
+                assert math.dist(center, post.position) == pytest.approx(2.2, abs=0.005)
+                assert math.dist(center, bore.position) == pytest.approx(2.5, abs=0.005)
+                assert np.dot(post.normal, bore.normal) < -0.98
+
+
+def test_gearbox_bounds_follow_the_moving_surfaces(gearbox):
+    vertices = {part: gearbox.part_model(part).arrays()[0] for part in gearbox.parts}
+    for hinge, drive in ((0, 0), (12, -42), (65, 0), (80, 120), (110, 180)):
+        values = {"hinge": hinge, "input": drive}
+        points = np.vstack(
+            [vertices[part] @ frame[:3, :3].T + frame[:3, 3] for part, frame in gearbox.pose(values).items()]
+        )
+        lo, hi = gearbox.bbox(values)
+        assert lo == pytest.approx(points.min(axis=0), abs=1e-8)
+        assert hi == pytest.approx(points.max(axis=0), abs=1e-8)
+
+
 def _outline(gear):
-    # Project the full tooth flanks, filling the bore conservatively. Bound the
-    # simplification error before using the smaller polygon for the motion sweep.
-    full = max(map(Polygon, gear.project().to_polygons()), key=lambda p: p.area)
+    # The full projection, including the bore, must have exactly two contours.
+    # The inner one bounds the empty core common to every rotation.
+    full, bore = sorted(map(Polygon, gear.project().to_polygons()), key=lambda p: -p.area)
+    assert bore.contains(Point(0, 0)) and bore.boundary.distance(Point(0, 0)) > 2.49
+    assert full.contains(bore)
+    # Bound simplification error before using the smaller polygon for the motion sweep.
     outline = full.simplify(0.001)
     assert outline.buffer(0.002).covers(full)
     return outline
@@ -90,8 +142,8 @@ def test_clearance_over_full_hinge_and_drive_ranges(gearbox):
     stationary = {p: parts[p].transform(closed[p][:3]) for p in ("base", "hinge_pin")}
     assert stationary["base"].min_gap(stationary["hinge_pin"], 0.5) == pytest.approx(0.3, abs=0.01)
 
-    # Each gear's complete sweep fits in a box around its fixed Z axis. Checking
-    # these boxes against the housing covers every combination of drive and lid.
+    # Bound every possible drive angle by a box minus the proven open core.
+    # A polygonal cut inside the clearance circle gives a conservative envelope.
     obstacles = stationary.copy()
     radii = {}
     outlines = {}
@@ -107,11 +159,13 @@ def test_clearance_over_full_hinge_and_drive_ranges(gearbox):
         r = radii[name] = np.linalg.norm(vertices[:, :2], axis=1).max()
         lo, hi = np.asarray(gearbox.part_model(name).bbox())[:, 2] + matrix[2, 3]
         heights.append((lo, hi))
-        envelope = m3d.Manifold.cube((2 * r, 2 * r, hi - lo), center=True).translate((*matrix[:2, 3], (lo + hi) / 2))
-        for part, solid in stationary.items():
-            assert solid.min_gap(envelope, 0.2) > 0, (part, name)
-        obstacles[name] = envelope
         outlines[name] = _outline(parts[name])
+        box = m3d.Manifold.cube((2 * r, 2 * r, hi - lo), center=True)
+        core = m3d.Manifold.cylinder(hi - lo + 2, 2.49, quality=64, center=True)
+        envelope = (box - core).translate((*matrix[:2, 3], (lo + hi) / 2))
+        for part, solid in stationary.items():
+            assert solid.min_gap(envelope, 0.25) > 0.20, (part, name)
+        obstacles[name] = envelope
     assert max(lo for lo, _ in heights) < min(hi for _, hi in heights)
 
     # The worst displacement to the nearest sample is at most the maximum

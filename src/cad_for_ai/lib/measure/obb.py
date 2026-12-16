@@ -244,19 +244,16 @@ def exact_box(shape: Any, axes: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     of orthonormal `axes` (BRepBndLib.AddOptimal on the shape turned into that frame, no triangulation)."""
     from OCP.Bnd import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
-    from OCP.TopLoc import TopLoc_Location
 
-    from cad_for_ai.lib.measure.distance import _gp_trsf
+    from cad_for_ai.kernel.brep import placed_shape
 
     rot = np.asarray(axes, dtype=float).reshape(3, 3).copy()
     flip = float(np.linalg.det(rot)) < 0
     if flip:  # a location must be a rotation: turn by the right-handed frame, extents are the same
         rot[2] = -rot[2]
-    moved = shape
-    if not np.allclose(rot, np.eye(3), atol=0.0, rtol=0.0):
-        m = np.eye(4)
-        m[:3, :3] = rot
-        moved = shape.Moved(TopLoc_Location(_gp_trsf(m)))
+    m = np.eye(4)
+    m[:3, :3] = rot
+    moved = placed_shape(shape, m)
     box = Bnd_Box()
     BRepBndLib.AddOptimal_s(moved, box, False, False)
     lo, hi = box.CornerMin(), box.CornerMax()

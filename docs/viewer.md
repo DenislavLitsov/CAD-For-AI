@@ -250,7 +250,10 @@ that workspace. It refuses to modify a project that already has saved models.
    around the stationary **hinge_pin**. In the front view, toggle **hinge_pin** in the project
    panel to reveal the aligned bores. Switch it back on and use **Reset pose** to return to 65°.
    Play **input** to drive the 18-tooth pinion. The 36-tooth wheel turns in the opposite direction
-   at half the speed. Use the project panel to hide the lid.
+   at half the speed. Hide the lid and choose the top view. Each gear turns around a post
+   on the base. Click the centre of either bore to select the fixed axle. Hide **pinion**
+   and **wheel** to see the posts and their shoulders. To find them by name, open
+   **Browse faces** and filter for `_axle`. Restore all parts before reviewing a motion.
 2. Select **plate**. Compare its two revisions with 5 mm and 6 mm through holes. Pick a
    hole wall and read the measured diameter and fit residual.
 3. If the B-rep kernel is installed, select **bracket**. Section at Z = 4 mm and choose
@@ -259,11 +262,31 @@ that workspace. It refuses to modify a project that already has saved models.
    `cadforai model.diff a=plate@v1 b=plate@v2`. An agent can read the same models by name.
 
 The hinge has a 3 mm pin, 3.6 mm bores and a nominal 0.4 mm gap between neighboring knuckles.
+The two 4.4 mm posts are part of the base. Each 5 mm gear bore has 0.30 mm nominal radial
+clearance. The home pose leaves 0.25 mm above each shoulder and 0.50 mm from the axle tips
+to the closed lid. The posts have a lead-in bevel and no retaining heads. With the lid fully
+open, the gears can lift off. The viewer shows prescribed joint motion and does not simulate
+gravity or bearing wear.
 These are example dimensions. Check the manufacturing process and tolerances before printing.
 Use `cadforai asm.interference asm=gearbox@v1 pose='{"hinge":0}'` in PowerShell or a POSIX shell
 to check the closed assembly. Use the revision shown in your viewer. An older four-part sample
-has only a virtual pivot. **Projects → Try the sample project** creates a fresh five-part assembly
-without changing earlier projects.
+has only a virtual pivot. An earlier five-part sample can have the hinge without the gear posts.
+**Projects → Try the sample project** creates a fresh five-part assembly without changing
+earlier projects.
+
+An agent can inspect the same two faces and check the moving parts with the following
+calls in the new sample project. Use the version in the viewer. The Python, CLI and
+MCP interfaces use the same operation names and parameters.
+
+```sh
+cadforai model.faces model=gearbox@v1 select=base/pinion_axle.post
+cadforai model.faces model=gearbox@v1 select=base/wheel_axle.post
+cadforai asm.interference asm=gearbox@v1 pose='{"hinge":0,"input":90}' pairs='[["base","pinion"],["base","wheel"]]'
+```
+
+In the last call, expect 0.25 mm minimum separation and zero overlap for the requested
+pairs. The smallest separation across **all** pairs is different because the gear teeth
+are closer together. One pose cannot establish clearance over an entire motion.
 
 ### Inspect generated parts
 

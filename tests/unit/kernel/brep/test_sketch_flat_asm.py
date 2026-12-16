@@ -277,6 +277,49 @@ def test_assembly_storage_and_bbox(tmp_path: Path) -> None:
     )
 
 
+def test_rotated_scan_includes_the_last_chunk_and_empty_geometry_keeps_its_error() -> None:
+    from cad_for_ai.kernel.asm import AsmModel, PartRef
+    from cad_for_ai.kernel.pointcloud import PointCloudModel
+    from cad_for_ai.kernel.surface import SurfaceModel
+
+    def assembly(part):
+        frame = np.array([[0.8, -0.6, 0, 10], [0.6, 0.8, 0, 3], [0, 0, 1, 0], [0, 0, 0, 1]])
+        return AsmModel(parts={"scan": PartRef(part.version_hash(), "scan")}, placements={"scan": frame}).with_parts(
+            {"scan": part}
+        )
+
+    points = np.zeros((65537, 3))
+    points[0] = [10, 0, 0]
+    points[-1] = [0, 5, 1]
+    lo, hi = assembly(PointCloudModel(points=points)).bbox()
+    assert lo == pytest.approx((7, 3, 0))
+    assert hi == pytest.approx((18, 9, 1))
+    empty = points[:0]
+    for part in (PointCloudModel(points=empty), SurfaceModel(verts=empty, tris=np.empty((0, 3), dtype=np.uint32))):
+        with pytest.raises(CadError) as err:
+            assembly(part).bbox()
+        assert err.value.code == "E_GEOM_EMPTY"
+
+
+@pytest.mark.brep
+def test_rotated_cylinder_has_no_empty_corner_allowance() -> None:
+    """A circular profile stays 10 mm across when spun about its own axis."""
+    from cad_for_ai.kernel.asm import AsmModel, PartRef
+    from cad_for_ai.kernel.fixtures import get_fixture
+
+    cylinder, _ = get_fixture("cylinder", kernel="brep")
+    frame = np.array([[0.8, -0.6, 0, 12], [0.6, 0.8, 0, -4], [0, 0, 1, 3], [0, 0, 0, 1]])
+    assembly = AsmModel(
+        parts={"rotor": PartRef(cylinder.version_hash(), "rotor")},
+        placements={"rotor": frame},
+    ).with_parts({"rotor": cylinder})
+    lo, hi = assembly.bbox()
+    assert lo == pytest.approx((7, -9, 3), abs=1e-6)
+    assert hi == pytest.approx((17, 1, 23), abs=1e-6)
+    # Measuring the placed shape must leave the reusable source at its own origin.
+    assert cylinder.bbox()[0] == pytest.approx((-5, -5, 0), abs=1e-6)
+
+
 def test_attached_parts_survive_evolve_and_missing_parts_are_model_load_errors() -> None:
     """Part models attached with with_parts() stay attached in every evolve() copy (kernel.carry makes one), so
     bbox and part-qualified selection keep working: a 10 mm cube and the cylinder r 5 h 20 span (-5, -5, 0) to
