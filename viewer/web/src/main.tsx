@@ -105,6 +105,7 @@ type Target = { model: string; v?: number } | { file: string; name: string };
 type Tool = "select" | "measure" | "pin";
 type Panel = "Details" | "Notes" | "Checks";
 const systemTheme = matchMedia("(prefers-color-scheme: dark)");
+const brandIcon = new URL("../../prototype/assets/icon.svg", import.meta.url).href;
 const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 4 });
 const label = (s: string) => s.replaceAll("_", " ");
 function findingLetter(i: number): string {
@@ -1838,7 +1839,7 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
     >
       <header>
         <span className="brand">
-          <Box /> <b>CAD_For_AI</b>
+          <img src={brandIcon} alt="" width="23" height="23" /> <b>CAD_For_AI</b>
         </span>
         <Button
           name="Project panel"

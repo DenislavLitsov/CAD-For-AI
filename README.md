@@ -1,4 +1,4 @@
-# CAD_For_AI
+# <img src="viewer/desktop/build/icon.svg" width="44" height="44" align="absmiddle" alt=""> CAD_For_AI
 
 CAD tools **Made for AI** agents. Build a parametric part, measure a
 STEP or STL file, check manufacturing constraints or test moving assemblies. Use a local MCP server, the `cadforai` CLI or Python

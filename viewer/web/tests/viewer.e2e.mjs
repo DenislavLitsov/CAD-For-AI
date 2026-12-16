@@ -39,6 +39,31 @@ testFields(openViewer);
 testAppearance(openViewer);
 testControls(openViewer, process.env.CADFORAI_CROSS_BROWSER === "1" ? [chromium, firefox, webkit] : [chromium]);
 
+test("the viewer loads its local favicon and the split-cube mark stays legible in both themes", async (t) => {
+  const { page, button, errors, external } = await openViewer(t);
+  const mark = page.locator("header .brand img");
+  await mark.waitFor();
+  await mark.evaluate((img) => img.decode());
+  await page.locator('link[rel="icon"]').evaluate(async (link) => {
+    const favicon = new Image();
+    favicon.src = link.href;
+    await favicon.decode();
+  });
+  for (const theme of ["light", "dark"]) {
+    if (theme === "dark") await button("Dark theme").click();
+    await page.locator(`html[data-theme="${theme}"]`).waitFor();
+    const shot = await mark.screenshot(
+      process.env.CADFORAI_SCREENSHOTS ? { path: join(process.env.CADFORAI_SCREENSHOTS, `brand-${theme}.png`) } : {},
+    );
+    const { width, height, data } = PNG.sync.read(shot);
+    // Sample the middle of the indigo (left) face, away from antialiased edges.
+    const i = 4 * (Math.floor(height * 0.6) * width + Math.floor(width * 0.35));
+    assert.ok(data[i + 2] > 200 && data[i] < 130, `indigo face in ${theme} mode`);
+  }
+  assert.deepEqual(errors, []);
+  assert.deepEqual(external, []);
+});
+
 test("ambient occlusion shades stationary recesses and preserves the geometry and selection", {timeout:140000}, async t=>{
   const {page,button,canvas,errors,external,sample}=await openViewer(t,false,()=>{
     window.draws=0;

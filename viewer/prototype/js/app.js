@@ -1,7 +1,7 @@
 // CAD_For_AI viewer prototype: Home, the viewer and Connect your AI. Simulated engine and AI; real geometry.
 
 import {
-  $, $$, h, put, clear, icon, hydrateIcons, drawMark, n, unit, vec, ago, middleTruncate, copyText, installTooltips,
+  $, $$, h, put, clear, icon, hydrateIcons, n, unit, vec, ago, middleTruncate, copyText, installTooltips,
   toast, popover, closePopover, sheet, SUP2, SUP3, TIMES, ARROW, DOT, DEG, DIAM,
 } from "./util.js";
 import {
@@ -62,7 +62,6 @@ const appLabel = () => (lastApp() ? lastApp().label : "your AI app");
 
 // --- boot ---------------------------------------------------------------------------------------------------------------
 function boot() {
-  for (const svg of $$("svg[data-mark]")) drawMark(svg);
   drawDropArt($("svg[data-dz-art]"));
   hydrateIcons();
   installTooltips();
