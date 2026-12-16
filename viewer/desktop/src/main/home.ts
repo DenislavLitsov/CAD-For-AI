@@ -66,7 +66,7 @@ export function registerHome(run: (action: string, value: string) => Promise<unk
       return { ok: true, value: await run(action, value) };
     } catch (error) {
       const issue = diagnostic(error);
-      return { ok: false, message: issue.msg + ". " + issue.fix + " (" + issue.code + ")" };
+      return { ok: false, code: issue.code, message: issue.msg + ". " + issue.fix + " (" + issue.code + ")" };
     } finally {
       if (action !== "state") busy = false;
     }

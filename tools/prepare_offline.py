@@ -290,6 +290,19 @@ def desktop_info(desktop: Path, installer: Path) -> str:
 
 
 def instructions(record: dict) -> str:
+    # Checks authenticate these exact guide bytes too. Retain the original
+    # steps for a kit produced with the 0.1.0 desktop shell.
+    guided = Version(record["desktop_version"]) >= Version("0.1.1")
+    open_setup = "Open Engine setup and expand Install or upgrade from an offline package."
+    check_client = ""
+    if guided:
+        open_setup = """Choose Set up from offline kit. If you have an engine already,
+   open Engine setup and expand Install or upgrade from an offline package."""
+        check_client = """6. Optional. Open Connect an AI and choose Test local MCP. The local
+   check should verify a 10 mm cube and 1,000 cubic millimetres. To check a
+   configured AI client, use Copy test request and paste it into that client.
+
+"""
     requirements = f"""You need Python {record["python"]} for Windows
    {record["arch"]} with venv and ensurepip and at least 3 GB of free space."""
     selection = f"""For first setup, choose your trusted
@@ -312,7 +325,7 @@ Start here
    Open CAD for AI.exe inside it. Alternatively, for a per-user installation
    use {record["installer"]}. Choose only one.
 
-3. Open Engine setup and expand Install or upgrade from an offline package.
+3. {open_setup}
    Choose the folder named offline. {selection}
 
 4. Ask the sender to confirm this SHA-256 separately. A value from this
@@ -326,7 +339,7 @@ Start here
    open your own model. Existing projects and AI clients need a restart
    to use a changed engine. Your AI client settings stay unchanged.
 
-For help use File > Check Engine or File > Engine Setup and Recovery.
+{check_client}For help use File > Check Engine or File > Engine Setup and Recovery.
 After an upgrade, Restore engine tests the previous version before switching.
 """
 

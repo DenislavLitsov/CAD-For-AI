@@ -20,6 +20,8 @@ const names = new Map([
 ]);
 
 export const connectionActions = new Set([
+  "ai-self-test",
+  "ai-copy-test",
   "ai-managed",
   "ai-status",
   "ai-add",
@@ -42,6 +44,56 @@ function safePath(value: unknown): value is string {
 
 /** A file picker or a model attribute must never become part of the command line. */
 export async function connectAction(action: string, client: string, cwd: string, current: () => string) {
+  if (action === "ai-copy-test" || action === "ai-self-test") {
+    if (client !== "") throw new EngineError("E_CLIENT_SETTINGS");
+    if (action === "ai-copy-test") {
+      clipboard.writeText(
+        "Use CAD_For_AI through MCP. Discover the measurement tools, run measure.summary on fixture:cube " +
+          "and return the operation, dimensions, volume and result ID. Read back data.volume_mm3 with " +
+          "cad_show on that ID. Stop if the tool is unavailable. Leave project geometry and settings unchanged.",
+      );
+      return "Test request copied. Paste it into a new conversation in your AI client.";
+    }
+    const executable = current();
+    try {
+      const { stdout } = await execute(executable, ["connect", "self-test"], {
+        cwd,
+        env: environment(),
+        shell: false,
+        windowsHide: true,
+        timeout: 125000,
+        maxBuffer: 64 * 1024,
+      });
+      if (current() !== executable) throw new EngineError("E_CLIENT_REVIEW");
+      const result = JSON.parse(stdout);
+      if (
+        result?.ok !== true ||
+        result.step !== "complete" ||
+        result.transport !== "stdio" ||
+        !Number.isSafeInteger(result.tools) ||
+        result.tools < 7 ||
+        result.operation !== "measure.summary" ||
+        result.watertight !== true ||
+        result.volume_mm3 !== 1000 ||
+        !Array.isArray(result.size_mm) ||
+        result.size_mm.length !== 3 ||
+        !result.size_mm.every((size: unknown) => size === 10) ||
+        result.stored !== true
+      )
+        throw new EngineError("E_CLIENT_TEST");
+      return (
+        "Local MCP test passed. " +
+        result.tools +
+        " tools available. Cube 10 × 10 × 10 mm. Verified 1,000 mm³ from the saved result."
+      );
+    } catch (error) {
+      if (error instanceof EngineError) throw error;
+      const exit = (error as { code?: number }).code;
+      if (exit === 4) throw new EngineError("E_CLIENT_MCP_MISSING");
+      if (exit === 6) throw new EngineError("E_ENGINE_TIMEOUT");
+      throw new EngineError("E_CLIENT_TEST");
+    }
+  }
   if (action === "ai-managed" && client === "") {
     try {
       const { stdout } = await execute(current(), ["connect", "detect"], {
@@ -57,7 +109,12 @@ export async function connectAction(action: string, client: string, cwd: string,
       const matches: string[] = [];
       const paths = new Set<string>();
       for (const row of rows) {
-        if (row?.matches_launcher !== true || !safePath(row.path) || !names.has(row.client) || paths.has(row.path))
+        if (
+          row?.matches_launcher !== true ||
+          !safePath(row.path) ||
+          !names.has(row.client) ||
+          paths.has(row.path)
+        )
           continue;
         paths.add(row.path);
         matches.push(row.client);
@@ -138,11 +195,18 @@ export async function connectAction(action: string, client: string, cwd: string,
         recognized &&
         entry.installed === true &&
         (entry.method === "cli" || entry.entry_state === "missing" || entry.matches_launcher === true),
-      sessions: row.sessions.map((session: { scripts?: boolean; mode?: string; viewer_folder?: boolean }) => ({
-        scripts: session.scripts === true,
-        folder: session.viewer_folder === true ? "here" : session.viewer_folder === false ? "elsewhere" : "unknown",
-        mode: session.mode === "pinned" ? "pinned" : session.mode === "follow" ? "following" : "other",
-      })),
+      sessions: row.sessions.map(
+        (session: { scripts?: boolean; mode?: string; viewer_folder?: boolean }) => ({
+          scripts: session.scripts === true,
+          folder:
+            session.viewer_folder === true
+              ? "here"
+              : session.viewer_folder === false
+                ? "elsewhere"
+                : "unknown",
+          mode: session.mode === "pinned" ? "pinned" : session.mode === "follow" ? "following" : "other",
+        }),
+      ),
     };
   }
   if (action === "ai-copy") {
@@ -229,7 +293,9 @@ export async function connectAction(action: string, client: string, cwd: string,
     )
       throw new EngineError("E_CLIENT_REVIEW");
     if (plan.change === "unchanged")
-      return adding ? "This connection already matches. Check the client after restart." : "No entry to remove.";
+      return adding
+        ? "This connection already matches. Check the client after restart."
+        : "No entry to remove.";
     if (!["add", "replace", "remove"].includes(plan.change)) throw new EngineError("E_CLIENT_REVIEW");
     flags.push("--expected-revision", plan.revision);
   }

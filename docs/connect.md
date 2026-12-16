@@ -15,6 +15,46 @@ Generate settings on the machine that runs the client. The setup fragment
 includes the absolute launcher path on that computer. Keep local paths,
 client settings files and backups private.
 
+## Test the local MCP server
+
+From **Projects → Connect an AI**, choose **Test local MCP**. A local client starts
+the same stdio launcher that this installation would offer a new client. You can run
+the check in a terminal too.
+
+```sh
+cadforai connect self-test
+```
+
+This checks the server without an AI account. It needs the MCP dependencies in the
+selected installation. It creates a temporary profile and project, turns off project
+plugins and scripts in the child process, and closes the client and server when the
+test ends. It does not open a user's project or execute an entry from a client's
+settings. You can run it before deciding which AI app to connect.
+
+A successful JSON report contains `ok=true`, `step="complete"`, the engine version,
+transport, tool count, operation, `size_mm=[10,10,10]`, `volume_mm3=1000`,
+`watertight=true`, `stored=true` and elapsed milliseconds. The runner requires the
+seven core tools, checks the temporary workspace, searches for `measure.summary`,
+reads its schema, measures `fixture:cube` and retrieves the same volume by result ID.
+The temporary ID and folder are omitted from the report. That result disappears with
+the temporary project. Running this diagnostic leaves the selected client's own
+connection status unchanged.
+
+| Observation | Next step |
+| --- | --- |
+| `E_DEP_MISSING` or exit 4 | Choose an engine with the MCP extra or a complete offline kit. |
+| `E_TIMEOUT` or exit 6 | Wait for other heavy local CAD work to finish and try again. |
+| `E_TOOL_FAILED` or exit 5 | Check `step` for the failed stage. Run **File → Check Engine**, then verify or repair the local engine. |
+| Server check passes, client still waiting | Confirm that your app has the intended entry, restart it and start a fresh conversation. |
+| Client can measure the cube, but cannot see a pick | Check the active folder and run the [selection and note exercise](domains/viewer-bridge.md#edit-a-selected-face-and-verify-the-revision). |
+
+**Copy test request** copies a fixed prompt for the selected AI client. It contains no
+project paths, credentials or expected answer. Paste it yourself to check whether the
+client can actually use the tools. Compare the returned numbers with the reference
+above and check `cadforai connect status`. Asking an external provider can consume
+that provider's usage. The local self-test alone cannot determine what a separate
+client has installed, launched or selected.
+
 ## Tested client versions
 
 These Windows checks used disposable profiles and local commands on 15 December 2026.

@@ -143,6 +143,9 @@ availability, parameters, metrics, setup calls and expected numbers. Try
 The example compares a 12 mm cube with a 10 mm baseline and catches a 72.8% increase in volume.
 It runs in a temporary project and leaves existing baselines untouched.
 
+Run [`cadforai connect self-test`](docs/connect.md#test-the-local-mcp-server) to start the
+local MCP server in a temporary project and verify a measured cube. The desktop equivalent is
+**Projects → Connect an AI → Test local MCP**. This works without a model account.
 Run `cadforai connect list` for client IDs. Use `cadforai connect setup codex` to generate a
 local configuration fragment or `cadforai connect status` to inspect recent server activity.
 These commands leave your client settings unchanged.

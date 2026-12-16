@@ -5,6 +5,7 @@
   --ink: #192136;
   --muted: #525f75;
   --edge: #d7dce7;
+  --control: #848fa4;
   --brand: #484fca;
   --hover: #eef0ff;
   --warning: #a23d10;
@@ -21,6 +22,7 @@
     --ink: #eef0fe;
     --muted: #bbc3d7;
     --edge: #384258;
+    --control: #74839f;
     --brand: #a6abff;
     --hover: #2a324f;
     --warning: #ffa982;
@@ -92,7 +94,7 @@ h2 {
 button,
 input {
   font: inherit;
-  border: 1px solid var(--edge);
+  border: 1px solid var(--control);
   border-radius: 8px;
   background: var(--card);
   padding: 9px 14px;
@@ -207,6 +209,25 @@ form {
 #clients p {
   margin-block: 9px;
 }
+.mcp-test {
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  padding: 12px 15px;
+  margin-top: 14px;
+}
+.mcp-test .actions {
+  margin-top: 8px;
+}
+#mcp-proof,
+#copy-test-status {
+  color: var(--brand);
+}
+#mcp-failure {
+  color: var(--warning);
+}
+.mcp-test p:empty {
+  display: none;
+}
 #clients button {
   margin: 0;
 }
@@ -235,6 +256,103 @@ details {
   box-sizing: border-box;
   margin: 8px 0 0;
   font-family: monospace;
+}
+#first-run {
+  margin-top: 6px;
+}
+#setup-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  counter-reset: step;
+  padding: 0;
+  margin: 14px 0;
+  gap: 6px;
+  color: var(--muted);
+}
+#setup-steps li {
+  counter-increment: step;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.3;
+  padding: 7px 8px;
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+}
+#setup-steps li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 23px;
+  height: 23px;
+  border: 1px solid var(--control);
+  border-radius: 50%;
+}
+#setup-steps [aria-current] {
+  background: var(--hover);
+  color: var(--brand);
+}
+#setup-steps [aria-current]::before {
+  background: #484fca;
+  color: white;
+  border-color: #484fca;
+}
+#setup-steps .checked::before {
+  content: "✓";
+  color: var(--brand);
+  border-color: var(--brand);
+}
+#checksum-hint {
+  display: block;
+  margin-top: 5px;
+  font-size: 13px;
+}
+#checksum[aria-invalid="true"] {
+  border-color: var(--warning);
+}
+#checksum[aria-invalid="true"] + #checksum-hint {
+  color: var(--warning);
+}
+#setup-progress {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--hover);
+  scroll-margin-block: 12px;
+}
+.progress-label {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+#elapsed {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+#package {
+  scroll-margin-block-start: 10px;
+}
+@media (max-width: 700px) {
+  #engine {
+    padding: 14px 16px;
+  }
+  #setup-steps li {
+    font-size: 12px;
+    padding: 5px;
+  }
+  #engine .file {
+    flex-wrap: wrap;
+  }
+  #engine .file bdi,
+  #engine .file small {
+    flex: 1 1 210px;
+  }
 }
 #requirements {
   margin-block: 12px;

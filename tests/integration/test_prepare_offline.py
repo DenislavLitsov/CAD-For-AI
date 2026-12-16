@@ -203,6 +203,12 @@ def test_build_and_verify_reproducibly(bundle, tmp_path, monkeypatch, capsys):
         "support",
     ]
     assert result["manifest_sha256"] in (dest / "START-HERE.txt").read_text(encoding="utf-8")
+    legacy = tool.instructions(result)
+    assert "Open Engine setup and expand" in legacy and "Test local MCP" not in legacy
+    for version in ("0.1.1", "0.1.10"):
+        guided = tool.instructions({**result, "desktop_version": version})
+        assert "Set up from offline kit" in guided and "Test local MCP" in guided
+        assert "Copy test request" in guided and guided.count(result["manifest_sha256"]) == 1
     for file in ("START-HERE.txt", "release.json", "SHA256SUMS.txt"):
         assert str(tmp_path).encode() not in (dest / file).read_bytes()
     with pytest.raises(ValueError, match="preserved"):

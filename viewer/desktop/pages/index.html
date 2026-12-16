@@ -23,21 +23,31 @@
       <section id="engine" hidden aria-labelledby="setup-title">
         <h2 id="setup-title">Local CAD engine</h2>
         <p id="connection"></p>
+        <p id="first-run" hidden>
+          With a Windows kit, select its <b>offline</b> folder. If you already have
+          <b>cadforai</b> installed, choose that engine instead.
+        </p>
         <div class="actions">
+          <button id="start-package" class="primary" aria-controls="package" hidden>Set up from offline kit</button>
           <button data-action="choose-engine">Choose engine…</button>
           <button data-action="check-engine" data-engine>Check engine</button>
           <button data-action="copy-diagnostics">Copy diagnostics</button>
           <button data-action="retry" id="retry" hidden>Reconnect windows</button>
           <button data-action="rollback" id="rollback" hidden>Restore previous engine…</button>
         </div>
-        <details>
+        <details id="package">
           <summary>Install or upgrade from an offline package</summary>
+          <ol id="setup-steps" aria-label="Offline setup steps">
+            <li>Choose folder</li>
+            <li>Check package</li>
+            <li>Review installation</li>
+          </ol>
           <p>
-            Ask your provider for the checksum through a separate trusted channel. Installing Python packages runs
-            code with your permissions.
+            Confirm the checksum with the sender separately. Installation runs code with your permissions.
+            Checking the package first tells you whether it includes Python.
           </p>
           <div class="file">
-            <button data-action="choose-kit">Choose wheel folder…</button><bdi id="kit" dir="ltr"></bdi>
+            <button id="choose-kit" data-action="choose-kit">Choose wheel folder…</button><bdi id="kit" dir="ltr"></bdi>
           </div>
           <label for="checksum">SHA-256 of cadforai-install.json</label>
           <input
@@ -46,7 +56,9 @@
             maxlength="128"
             spellcheck="false"
             autocomplete="off"
+            aria-describedby="checksum-hint"
           />
+          <small id="checksum-hint" role="status" aria-atomic="true"></small>
           <div class="file">
             <button id="inspect" data-action="inspect-kit">Check requirements</button>
             <small>Verify the package and disk space without running Python.</small>
@@ -66,7 +78,14 @@
           </div>
           <button id="install" class="primary" data-action="install">Review installation…</button>
         </details>
-        <progress hidden aria-label="Installing engine"></progress>
+        <div id="setup-progress" hidden>
+          <div class="progress-label">
+            <strong id="phase" role="status" aria-atomic="true"></strong>
+            <span id="elapsed" aria-live="off"></span>
+          </div>
+          <progress aria-label="Current setup step"></progress>
+          <small>Keep this window open. The progress bar shows the current step.</small>
+        </div>
         <details id="older" hidden>
           <summary>Manage older engines</summary>
           <p>Close project windows and AI clients first. Current and rollback versions stay protected.
@@ -101,7 +120,18 @@
       <section id="connections" hidden aria-labelledby="connection-title">
         <details id="clients">
           <summary id="connection-title">Connect an AI</summary>
-          <p>Optional. Keep using the viewer on its own or connect an AI client to your local CAD engine.</p>
+          <p>Optional. You can use the viewer on its own.</p>
+          <div class="mcp-test">
+            <strong>Check the local tools</strong>
+            <p>A temporary project tests a known cube through the local MCP server. This works without an AI account.</p>
+            <div class="actions">
+              <button id="test-local" data-engine>Test local MCP</button>
+              <button id="copy-test" data-engine>Copy test request</button>
+            </div>
+            <p id="mcp-proof" role="status" aria-atomic="true"></p>
+            <p id="mcp-failure" role="alert"></p>
+            <p id="copy-test-status" role="status"></p>
+          </div>
           <div class="actions">
             <label for="client">AI client</label>
             <select id="client">
@@ -127,8 +157,9 @@
               <button id="client-remove" data-client="ai-remove">Review removal…</button>
             </div>
             <p id="client-restart"></p>
-            <p>Try asking your AI to run <code>measure.summary</code> on <code>fixture:cube</code>.
-              Expect 10 × 10 × 10 mm and 1,000 mm³. An active connection alone cannot confirm the answer.</p>
+            <p>To check the client itself, paste the test request into your AI.
+              Expect <code>measure.summary</code> on <code>fixture:cube</code>, 10 × 10 × 10 mm,
+              1,000 mm³ and a result ID. Check recent activity in that client.</p>
             <details id="client-policy">
               <summary>Script permissions</summary>
               <p>Keep scripts off unless you have reviewed the Python code. A script can run with your

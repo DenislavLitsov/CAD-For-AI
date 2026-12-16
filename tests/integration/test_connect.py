@@ -25,6 +25,46 @@ def _connect(cwd: Path, *args):
 
 
 @pytest.mark.mcp
+def test_self_test_reads_back_real_measurements_without_following_or_registering(tmp_path, monkeypatch):
+    pytest.importorskip("mcp")
+    project = tmp_path / "Confidential exterior"
+    project.mkdir()
+    original = project / "untouched.txt"
+    original.write_text("unchanged", encoding="utf-8")
+    monkeypatch.setenv("CADFORAI_WORKSPACE", str(project))
+    monkeypatch.setenv("CADFORAI_CLIENT", "codex")
+    monkeypatch.setenv("CADFORAI_ALLOW_PLUGINS", "1")
+    monkeypatch.setenv("CADFORAI_ALLOW_SCRIPTS", "1")
+    assert link.write_active(project, pid=1, inst="local", app="test", version="1", take=True)
+    before = _connect(tmp_path, "status", "codex")[1]
+    result = subprocess.run(
+        [str(CLI), "connect", "self-test"], cwd=project, capture_output=True, encoding="utf-8", timeout=125, check=False
+    )
+    assert result.returncode == 0 and len(result.stdout.splitlines()) == 1, (result.stdout, result.stderr)
+    report = json.loads(result.stdout)
+    assert report["ok"] and report["step"] == "complete" and report["tools"] == 7
+    assert report["engine"] and report["transport"] == "stdio" and report["elapsed_ms"] > 0
+    assert report["operation"] == "measure.summary" and report["size_mm"] == [10, 10, 10]
+    assert report["volume_mm3"] == 1000 and report["stored"] and report["watertight"]
+    assert project.name not in result.stdout + result.stderr and "r:" not in result.stdout
+    assert list(project.iterdir()) == [original] and original.read_text(encoding="utf-8") == "unchanged"
+    after = _connect(tmp_path, "status", "codex")[1]
+    assert after["viewer_active"] and after["clients"] == before["clients"]
+    assert not link.sessions()
+
+
+@pytest.mark.parametrize(
+    "extra", ["codex", "--yes", "--dry-run", "--allow-scripts", "--backup=private", "--format=native"]
+)
+def test_self_test_never_combines_with_connection_changes(tmp_path, extra):
+    result = subprocess.run(
+        [str(CLI), "connect", "self-test", extra], cwd=tmp_path, capture_output=True, timeout=35, check=False
+    )
+    assert result.returncode == 2
+    assert "private" not in result.stdout.decode("utf8")
+
+
+@pytest.mark.mcp
 def test_desktop_setup_and_activity(tmp_path, monkeypatch):
     pytest.importorskip("mcp")
     import anyio

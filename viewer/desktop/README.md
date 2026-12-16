@@ -48,6 +48,9 @@ The [setup guide](SETUP.md) covers missing executables, changed pairings and err
 ## Work with an agent
 
 Open **Connect an AI** on the Projects page for setup and a local activity check.
+**Test local MCP** verifies real measurement and stored result retrieval through the
+current installation's stdio launcher in a fresh temporary profile. **Copy test request**
+provides a separate prompt for an external client. See the [test instructions](../../docs/connect.md#test-the-local-mcp-server).
 Select the client to review the intended file, registration command or application
 handoff. See [the setup and permissions guide](../../docs/connect.md#from-the-desktop-projects-page).
 For a project you reviewed, **File → Review Folder Trust** can grant or remove trust for

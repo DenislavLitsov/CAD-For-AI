@@ -52,7 +52,8 @@ let afterSetup: string | null = null;
 let kit = "";
 let python = "";
 let suggestedPython: string | undefined;
-let lastIssue: unknown;
+// Diagnostics can outlive a project or setup dialog. Keep only the public code.
+let lastIssue: EngineError["code"] | undefined;
 
 function openDeferred() {
   const path = afterSetup;
@@ -104,6 +105,7 @@ async function chooseEngine(reason?: unknown): Promise<boolean> {
         await pair(app.getPath("userData"), file);
       } catch (error) {
         const issue = diagnostic(error);
+        lastIssue = issue.code;
         const retry = await dialog.showMessageBox({
           type: "error",
           message: issue.msg,
@@ -115,6 +117,7 @@ async function chooseEngine(reason?: unknown): Promise<boolean> {
         if (retry.response === 1) continue;
         return false;
       }
+      lastIssue = undefined;
       for (const project of projects.values()) project.retry();
       openDeferred();
       tell("refresh");
@@ -135,6 +138,7 @@ async function check(showDialog: boolean) {
         (engine) => ({ ok: true as const, engine, protocol: 1 }),
         (error) => ({ ok: false as const, error: diagnostic(error) }),
       );
+    lastIssue = report.ok ? undefined : report.error.code;
     const message = report.ok ? "The local CAD engine is ready" : report.error.msg;
     const detail = report.ok
       ? "Version " + report.engine + " opened a temporary STL and exported all four triangles offline."
@@ -306,7 +310,8 @@ function open(target: Target) {
     void connect().catch((error) => {
       if (generation === attempt && !win.isDestroyed()) {
         origin = null;
-        lastIssue = issue = error;
+        lastIssue = diagnostic(error).code;
+        issue = error;
         void win.loadURL(failed).catch(() => win.close());
       }
     });
@@ -442,7 +447,7 @@ async function homeAction(action: string, value: string) {
   if (action === "choose-engine") return (await chooseEngine()) ? "Engine paired." : "";
   if (action === "check-engine") return check(true);
   if (action === "copy-diagnostics") {
-    const last = lastIssue ? diagnostic(lastIssue).code : "none";
+    const last = lastIssue ?? "none";
     clipboard.writeText(
       [
         "CAD for AI " + app.getVersion(),
@@ -756,13 +761,20 @@ if (process.argv.includes("--setup-from") || process.argv.includes("--rollback-e
     void Promise.allSettled(pending).then(() => app.quit());
   });
   void app.whenReady().then(async () => {
-    registerHome(homeAction);
+    registerHome(async (action, value) => {
+      try {
+        return await homeAction(action, value);
+      } catch (error) {
+        lastIssue = diagnostic(error).code;
+        throw error;
+      }
+    });
     menu();
     const path = openFile ?? target;
     try {
       current();
     } catch (error) {
-      lastIssue = error;
+      lastIssue = diagnostic(error).code;
       afterSetup = path;
       showHome("engine");
       return;

@@ -34,7 +34,7 @@ START = [
     f"- [3D printing over MCP]({RAW}/docs/agent-guide.md#export-stl-slice-and-check-g-code-over-mcp) — export STL or 3MF, slice with OrcaSlicer or PrusaSlicer and check G-code against CAD",
     f"- [Work with a person in the local viewer]({RAW}/docs/domains/viewer-follow.md) — read signed selections and notes, or point out a face or finding with viewer.focus",
     f"- [Interactive viewer]({RAW}/docs/viewer.md) — view geometry and work with an agent",
-    f"- [Connect an AI client]({RAW}/docs/connect.md) — generate MCP settings and verify local activity",
+    f"- [Connect an AI client]({RAW}/docs/connect.md) — test the local MCP server, generate settings and verify client activity",
     f"- [Repository instructions]({RAW}/AGENTS.md) — use and extend the package",
     f"- [Agent skill]({RAW}/skills/cad-for-ai/SKILL.md) — optional project instructions",
     f"- [Operation catalog]({RAW}/docs/reference/catalog.json) — JSON names, status, keywords and interfaces",

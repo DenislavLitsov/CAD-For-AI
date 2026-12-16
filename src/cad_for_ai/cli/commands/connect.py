@@ -15,6 +15,7 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
         choices=(
             "list",
             "setup",
+            "self-test",
             "status",
             "check",
             "detect",
@@ -46,7 +47,7 @@ def run(args: argparse.Namespace) -> int:
 
     if args.client is not None and args.client not in connect.CLIENTS:
         raise UsageError("unknown MCP client", fix="choose a client ID from cadforai connect list", param="client")
-    if args.action not in ("list", "detect", "status") and not args.client:
+    if args.action not in ("list", "detect", "status", "self-test") and not args.client:
         raise UsageError(
             f"connect {args.action} requires a client", fix="choose a client ID from cadforai connect list"
         )
@@ -62,6 +63,15 @@ def run(args: argparse.Namespace) -> int:
         raise UsageError("--expected-revision applies to a reviewed file change")
     if args.dry_run and args.action not in ("preview", "add", "remove", "restore", "restore-file", "bundle"):
         raise UsageError("--dry-run requires an action that can change settings")
+    if args.action == "self-test":
+        from cad_for_ai.core.errors import exit_for
+        from cad_for_ai.viewer.connection_probe import run_check
+
+        if args.client or args.yes:
+            raise UsageError("connect self-test takes no client or settings approval")
+        proof = run_check()
+        write_line(dumps_line(proof))
+        return 0 if proof["ok"] else exit_for(proof["error"]["code"])
     if args.action == "list":
         if args.client:
             raise UsageError("connect list takes no client ID")

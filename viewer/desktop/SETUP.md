@@ -5,6 +5,13 @@ This preview contains the CAD for AI desktop application. It needs a local insta
 geometry, supported file formats and the interface. You can pair an existing installation or
 install an engine privately from a verified wheel folder. The app never downloads updates.
 
+If you have the Windows kit with an `offline` folder, start with
+[the offline steps](#install-or-upgrade-from-an-offline-package). The app can copy its
+own Python runtime when the kit includes one. Keep the sender's separately confirmed
+manifest checksum ready. The steps immediately below are for an existing engine.
+
+## Pair an installed engine
+
 1. For a portable archive, extract the entire archive into one folder. Keep the executable beside
    its resources. For a native package, use your OS installation flow only if you trust its source.
 2. Launch **CAD for AI**. On the first screen choose **Choose Engine**. Select your existing
@@ -42,12 +49,16 @@ Installing Python packages runs code with your account's permissions. A checksum
 establish who supplied that code. Keep the package on a local disk outside any project, without
 links or redirected folders. Allow at least 2 GB plus the wheel folder size on the destination disk.
 
-1. Open **File → Engine Setup and Recovery** and expand **Install or upgrade from an offline package**.
+1. Choose **Set up from offline kit**. If an engine is already paired, open
+   **File → Engine Setup and Recovery** and expand **Install or upgrade from an offline package**.
    Remove any `CADFORAI_COMMAND` override and restart first.
 2. Select **Choose wheel folder**. Paste the 64 hexadecimal characters of the manifest checksum
    supplied separately by your provider. Choose **Check requirements**. This compares the manifest
    and wheel hashes, operating system, CPU and available space without installing anything. Check
-   the engine version and Python requirement it shows. Editing the checksum clears this result.
+   the engine version and Python requirement it shows. The step indicator guides you from the
+   folder through verification to review. Editing the checksum or failing a second inspection
+   clears the previous result. If the check fails, restore the complete original package or
+   choose a trusted replacement and run the check again.
 3. If you see **Includes Python**, review the interpreter version and continue to step 4.
    The Windows kit copies a private runtime into this app's data folder at first setup or when
    replacing the launcher. No separate Python installation or PATH change is needed. It leaves
@@ -69,6 +80,20 @@ The launcher has its own environment. Each engine has a separate versioned envir
 the active version checks that installation. Selecting the previous version tests and restores the
 local copy. Keep the underlying Python installed. For a private runtime, keep the corresponding
 `desktop/python-*` directory. Moving or removing it can disable the AI launcher and its engines.
+
+### Track setup and check the tools
+
+The progress bar describes the current step. Elapsed time continues while the app is
+waiting for a local choice or testing an installation. Leave the Projects window open.
+Cancelling the native installation review leaves the engine unchanged. If a check fails,
+**Copy diagnostics** includes the latest error code without the package digest or path.
+
+Once setup reports that the engine is ready, select **Try sample gearbox**. Move the hinge
+and check that the lid turns around its pin. Then use **Projects → Connect an AI →
+Test local MCP**. Look for seven tools and a 10 × 10 × 10 mm cube with a verified
+1,000 mm³ volume. This runs locally in a temporary project. For a separate client,
+choose **Copy test request** and paste it into that client. The local check leaves
+client settings alone. No AI account is needed to use the viewer.
 
 ### Recognize a package with Python included
 

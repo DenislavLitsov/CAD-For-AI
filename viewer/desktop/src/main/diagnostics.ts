@@ -1,5 +1,13 @@
 /** These messages cross process boundaries. Never include a path, login link or exception text. */
 const fixes = {
+  E_CLIENT_MCP_MISSING: [
+    "This engine needs the MCP package",
+    "Use a complete offline kit or install the MCP extra in the selected CAD environment. Then run Test local MCP again.",
+  ],
+  E_CLIENT_TEST: [
+    "The local MCP check did not verify the sample",
+    "Check the selected engine. Use a current kit with MCP support. This test leaves AI client settings unchanged.",
+  ],
   E_SLICER_FILE: [
     "This file is not a supported local slicer",
     "Choose a regular application file on a local disk. On Windows choose orca-slicer.exe or prusa-slicer-console.exe.",

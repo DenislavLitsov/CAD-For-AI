@@ -4,6 +4,8 @@ const byId = (id) => document.getElementById(id);
 let state;
 let busy = false;
 let bundled = false;
+let inspection = "unchecked";
+let progressTimer;
 let generation = 0;
 const notice = (text) => {
   byId("notice").textContent = text;
@@ -24,8 +26,44 @@ function creation(visible) {
   else byId("new").focus();
 }
 
+function setupSteps() {
+  const field = byId("checksum");
+  const value = field.value.trim();
+  const invalid = !!value && !/^[a-f0-9]+$/i.test(value);
+  const valid = !!state?.kit && !invalid && value.length === 64;
+  const step = !state?.kit ? 1 : inspection === "checked" && valid ? 3 : 2;
+  const hint = byId("checksum-hint");
+  const message = invalid
+    ? "Use only digits 0–9 and the letters A–F. Leave out the file name."
+    : value.length > 64
+      ? "The checksum is too long. Paste only the 64 characters."
+      : !state?.kit
+        ? "First select the folder containing cadforai-install.json."
+        : !value
+          ? "Paste the 64 characters you confirmed with the sender."
+          : !valid
+            ? value.length + " of 64 characters. Paste the complete checksum."
+            : inspection === "failed"
+              ? "The package check failed. Correct the problem and check again."
+              : inspection === "checked"
+                ? state.managed || bundled || state.python
+                  ? "Package checked. Review the engine and Python versions below."
+                  : "Package checked. Choose the matching local Python shown below."
+                : "64 characters. Choose Check requirements to verify the files.";
+  if (hint.textContent !== message) hint.textContent = message;
+  field.setAttribute("aria-invalid", String(invalid || (!!value && value.length !== 64)));
+  byId("setup-steps").lastElementChild.textContent =
+    step === 3 && !state?.managed && !bundled && !state?.python ? "Choose Python" : "Review installation";
+  Array.from(byId("setup-steps").children).forEach((el, i) => {
+    if (i + 1 === step) el.setAttribute("aria-current", "step");
+    else el.removeAttribute("aria-current");
+    el.classList.toggle("checked", i + 1 < step);
+  });
+  return valid;
+}
+
 function controls() {
-  const valid = state?.kit && /^[a-f0-9]{64}$/i.test(byId("checksum").value.trim());
+  const valid = setupSteps();
   byId("checksum").disabled = busy;
   byId("client").disabled = busy;
   for (const button of document.querySelectorAll("button")) {
@@ -34,14 +72,54 @@ function controls() {
       (button.hasAttribute("data-client") && !state?.ready) ||
       (button.hasAttribute("data-engine") && !state?.ready) ||
       (["inspect", "repair"].includes(button.id) && !valid) ||
-      (button.id === "install" && !(valid && (state?.managed || state?.python || bundled))) ||
+      (button.id === "install" &&
+        (inspection === "failed" || !(valid && (state?.managed || state?.python || bundled)))) ||
       (["sample", "new"].includes(button.id) && !state?.create) ||
-      (!!state?.override && ["choose-engine", "rollback", "install", "repair"].includes(button.dataset.action)) ||
+      (!!state?.override &&
+        ["choose-engine", "rollback", "install", "repair"].includes(button.dataset.action)) ||
       button.classList.contains("missing");
   }
 }
 
+function progress(text) {
+  const status = byId("setup-progress");
+  const bar = status.querySelector("progress");
+  const percent = /(\d+)%$/.exec(text);
+  if (percent) bar.value = Number(percent[1]) / 100;
+  else bar.removeAttribute("value");
+  byId("phase").textContent = text;
+  if (progressTimer !== undefined) return;
+  status.hidden = false;
+  const start = performance.now();
+  const tick = () => {
+    const seconds = Math.floor((performance.now() - start) / 1000);
+    byId("elapsed").textContent =
+      Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0") + " elapsed";
+  };
+  tick();
+  progressTimer = setInterval(tick, 1000);
+  status.scrollIntoView({ block: "nearest" });
+}
+
+function endProgress() {
+  clearInterval(progressTimer);
+  progressTimer = undefined;
+  byId("setup-progress").hidden = true;
+  byId("elapsed").textContent = "";
+  byId("phase").textContent = "";
+}
+
+function resetInspection(next = "unchecked") {
+  inspection = next;
+  bundled = false;
+  byId("requirements").hidden = true;
+  byId("repair-row").hidden = true;
+  byId("interpreter").hidden = !!state?.managed;
+  for (const id of ["verified", "space", "runtime", "suggestion"]) byId(id).textContent = "";
+}
+
 function showRequirements(result) {
+  inspection = "checked";
   bundled = !!result.runtime && !state?.python;
   byId("interpreter").hidden = state?.managed || bundled;
   const mib = (bytes) => Math.ceil(bytes / 2 ** 20).toLocaleString() + " MiB";
@@ -79,7 +157,11 @@ async function refresh(request) {
   const tick = ++generation;
   const result = await api.run("state");
   if (tick !== generation || !result.ok) return;
+  if (state?.connection !== result.value.connection) clearLocalCheck();
   state = result.value;
+  const setup = !state.ready && !state.override;
+  byId("first-run").hidden = !setup;
+  byId("start-package").hidden = !setup;
   byId("connections").hidden = !state.ready;
   byId("slicers").hidden = !state.ready;
   byId("older").hidden = !state.canArchive;
@@ -129,27 +211,44 @@ async function refresh(request) {
 
 async function run(action, value = "") {
   if (busy) return;
+  if (action === "inspect-kit") resetInspection();
   busy = true;
   controls();
   byId("warning").textContent = "";
   notice("");
-  const progress = byId("engine").querySelector("progress");
-  if (["inspect-kit", "install", "repair", "rollback", "choose-engine"].includes(action))
-    byId("requirements").hidden = true;
+  const steps = {
+    "inspect-kit": "Checking local package…",
+    "check-engine": "Testing the local engine…",
+    "choose-engine": "Waiting for engine selection…",
+    install: "Reviewing installation…",
+    repair: "Reviewing repair…",
+    rollback: "Reviewing the previous engine…",
+  };
+  if (Object.hasOwn(steps, action)) progress(steps[action]);
+  let nextFocus;
   try {
     const response = await api.run(action, value);
     if (!response.ok) {
+      if (
+        action === "inspect-kit" ||
+        (["install", "repair"].includes(action) && response.code === "E_SETUP_MANIFEST")
+      )
+        resetInspection("failed");
       byId("warning").textContent = response.message;
       byId("warning").scrollIntoView({ block: "nearest" });
     } else {
       if (action === "choose-kit" && response.value === "selected") {
-        bundled = false;
+        resetInspection();
         byId("checksum").value = "";
-        byId("requirements").hidden = true;
       }
       if (action === "inspect-kit") {
         notice("");
         showRequirements(response.value);
+        nextFocus = !byId("repair-row").hidden
+          ? byId("repair")
+          : state.managed || state.python || bundled
+            ? byId("install")
+            : document.querySelector('[data-action="choose-python"]');
       } else if (response.value !== "selected") notice(response.value || "");
       if (action === "create") {
         creation(false);
@@ -157,18 +256,35 @@ async function run(action, value = "") {
       }
     }
     if (action !== "inspect-kit") await refresh();
+    if (action === "choose-kit" && response.ok && response.value === "selected") {
+      nextFocus = byId("checksum");
+    }
+    if (response.ok && response.value && ["install", "choose-engine", "rollback", "repair"].includes(action))
+      clearLocalCheck();
+    if (response.ok && response.value && ["install", "choose-engine", "rollback"].includes(action)) {
+      resetInspection();
+      byId("package").open = false;
+      byId("notice").scrollIntoView({ block: "nearest" });
+    }
     if (action === "repair" && response.ok) byId("notice").scrollIntoView({ block: "nearest" });
   } catch {
+    if (action === "inspect-kit") resetInspection("failed");
     byId("warning").textContent =
       "The desktop service could not complete this action. Reopen Projects and try again.";
   } finally {
     busy = false;
-    progress.hidden = true;
+    endProgress();
     controls();
+    if (nextFocus && !nextFocus.disabled && byId("package").open) nextFocus.focus();
   }
 }
 
 byId("manage").onclick = () => panel(byId("engine").hidden);
+byId("start-package").onclick = () => {
+  byId("package").open = true;
+  byId("choose-kit").focus();
+  byId("package").scrollIntoView({ block: "start" });
+};
 
 function slicerCard(item) {
   const card = document.createElement("section");
@@ -288,14 +404,48 @@ function renderClient(info) {
   byId("client-policy").querySelector('[data-client="ai-scripts"]').hidden = info.scripts;
   byId("client-policy").querySelector('[data-client="ai-add"]').hidden = !info.scripts;
   byId("client-bundle").hidden = !info.ready || client !== "claude-desktop";
-  byId("client-link").hidden = !info.ready || info.entry === "managed" || !["cursor", "vscode"].includes(client);
+  byId("client-link").hidden =
+    !info.ready || info.entry === "managed" || !["cursor", "vscode"].includes(client);
   byId("client-restart").textContent =
     info.restart +
-    (client === "claude-desktop" ? " Choose the extension or the settings file to avoid duplicate entries." : "") +
-    (["vscode", "copilot-cli"].includes(client) ? " The file entry is shared with VS Code and Copilot CLI." : "");
+    (client === "claude-desktop"
+      ? " Choose the extension or the settings file to avoid duplicate entries."
+      : "") +
+    (["vscode", "copilot-cli"].includes(client)
+      ? " The file entry is shared with VS Code and Copilot CLI."
+      : "");
   byId("client-controls").hidden = false;
   if (info.state === "connected") clearTimeout(waiting);
 }
+
+function clearLocalCheck() {
+  for (const id of ["mcp-proof", "mcp-failure", "copy-test-status"]) byId(id).textContent = "";
+}
+
+async function localCheck(copy) {
+  if (busy || !state?.ready) return;
+  busy = true;
+  controls();
+  const result = byId(copy ? "copy-test-status" : "mcp-proof");
+  const problem = byId("mcp-failure");
+  if (!copy) clearLocalCheck();
+  problem.textContent = "";
+  result.textContent = copy ? "" : "Starting local MCP and measuring the test cube…";
+  try {
+    const response = await api.run(copy ? "ai-copy-test" : "ai-self-test");
+    result.textContent = response.ok ? response.value : "";
+    if (!response.ok) problem.textContent = response.message;
+  } catch {
+    result.textContent = "";
+    problem.textContent = "The desktop service could not complete this check. Reopen Projects and try again.";
+  } finally {
+    busy = false;
+    controls();
+    (problem.textContent ? problem : result).scrollIntoView({ block: "nearest" });
+  }
+}
+byId("test-local").onclick = () => void localCheck(false);
+byId("copy-test").onclick = () => void localCheck(true);
 
 async function clientAction(action) {
   if (busy || !state?.ready) return;
@@ -453,9 +603,7 @@ byId("new-project").onsubmit = (event) => {
   void run("create", byId("name").value);
 };
 byId("checksum").oninput = () => {
-  bundled = false;
-  byId("interpreter").hidden = state?.managed;
-  byId("requirements").hidden = true;
+  resetInspection();
   controls();
 };
 for (const button of document.querySelectorAll("[data-action]")) {
@@ -467,12 +615,8 @@ for (const button of document.querySelectorAll("[data-action]")) {
 }
 api.listen((kind, text) => {
   if (kind === "progress") {
-    notice(text);
-    const progress = byId("engine").querySelector("progress");
-    progress.hidden = false;
-    const percent = /(\d+)%$/.exec(text);
-    if (percent) progress.value = Number(percent[1]) / 100;
-    else progress.removeAttribute("value");
+    if (busy && progressTimer !== undefined) progress(text);
+    else notice(text);
   } else if (!busy) void refresh(kind);
 });
 controls();
