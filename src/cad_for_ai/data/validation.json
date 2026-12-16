@@ -9234,10 +9234,10 @@
         }
       },
       "ok": true,
-      "op": "viewer.views@1.0.0",
+      "op": "viewer.views@1.1.0",
       "summary": "0 saved views, 0 unverified records excluded"
     },
-    "example_key": "6dfd2ee4fe536e754007c07f7d70109943e7529bf86364d63d8d94ba29a1747d"
+    "example_key": "49d573a1b7c00e3dc2138a507a1c3c3b37f9e367f3a0c0cc5b303784bca9815e"
   },
   "ws.gc": {
     "checks": {

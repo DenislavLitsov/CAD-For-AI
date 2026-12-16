@@ -87,6 +87,12 @@ LOCATION = {"ref": maybe(STR), "at_mm": maybe(XYZ), "normal": maybe(XYZ)}
 CAMERA = {"eye_mm": XYZ, "target_mm": XYZ, "up": XYZ, "ortho": BOOL, "fov_deg": FLOAT, "zoom": FLOAT}
 FLAGS = dict.fromkeys(("edges", "xray", "grid", "flip", "section"), BOOL)
 FLAGS.update(axis=choice("x", "y", "z"), level=RATIO)
+APPEARANCE = exact(
+    mode=choice("cad", "studio", "zebra"),
+    angle={"type": "integer", "minimum": -180, "maximum": 180},
+    stripes={"type": "integer", "minimum": 3, "maximum": 24},
+    ambient=BOOL,
+)
 VIEW_FIELDS = {
     **IDENTITY,
     "label": {"type": "string", "minLength": 1, "maxLength": 80},
@@ -300,11 +306,23 @@ def schemas():
             exact(**BASE, action=const("undo-delete"), token=STR),
         ),
         "Bookmark": obj(
-            "id label model v hash pose camera flags hidden explode available", id=VIEW, **VIEW_FIELDS, available=BOOL
+            "id label model v hash pose camera flags hidden explode available",
+            id=VIEW,
+            **VIEW_FIELDS,
+            appearance=APPEARANCE,
+            available=BOOL,
         ),
         "Views": obj("rev views ignored", rev=COUNT, views=array(ref("Bookmark")), ignored=COUNT),
         "ViewChange": either(
-            exact(**BASE, action=const("save"), **VIEW_FIELDS), exact(**BASE, action=const("delete"), id=VIEW)
+            obj(
+                "base_rev action " + " ".join(VIEW_FIELDS),
+                closed=True,
+                **BASE,
+                action=const("save"),
+                **VIEW_FIELDS,
+                appearance=APPEARANCE,
+            ),
+            exact(**BASE, action=const("delete"), id=VIEW),
         ),
         "PlateItem": obj(
             "id source",

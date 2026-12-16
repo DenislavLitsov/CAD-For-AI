@@ -142,6 +142,19 @@ Windows installer separately from its optional offline CAD and Python packages.
 
 ### Accessibility, cross-browser and visual checks
 
+The [surface tests](web/tests/appearance.mjs) rotate studio lights and count stripe
+transitions on real rendered pixels. They test section clipping, X-ray, restoring a
+signed view and preserving the user's preferred lighting during camera following.
+They compare all six principal face picks in both projections against the selected
+CAD reference, pick coordinates and changed pixels. The optional lighting uses
+[material compilation](https://threejs.org/docs/pages/Material.html#onBeforeCompile)
+with a shared control per viewport. Recheck the shader hook after upgrading Three.js.
+
+The [forced colours](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/forced-colors)
+checks emulate system palettes, inspect keyboard focus and the view cube, and measure
+the foreground and background pixels in individual labels. Checking computed CSS alone
+can miss a browser painting a solid rectangle over the text.
+
 The [solver field tests](web/tests/solverField.mjs) exercise real analyses, including a
 jointed assembly. They count rendered sample pixels independently of the peak label,
 switch quantities, filter by the peak, preserve the original pick, reject a mismatched

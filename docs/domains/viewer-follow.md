@@ -187,6 +187,15 @@ a clearance measurement. If the bookmark is unavailable, restore the intended re
 ask which other saved state to use. A view callout takes only `view_id` and optional text.
 Deletion or loss of the underlying revision invalidates a pending view callout.
 
+When present, `data.view.appearance` records the [surface lighting](../viewer.md#inspect-surface-reflections).
+For example, `{"mode":"zebra","angle":25,"stripes":8,"ambient":true}` requests reflected
+stripes. The angle is an integer in degrees from −180 to 180. Stripe density is an
+integer from 3 to 24. Mode is `cad`, `studio` or `zebra`. The ambient switch records the
+user's preference even when stripes temporarily suspend it. Older views omit this object
+and open with CAD shading and ambient occlusion off. Automatic camera following leaves
+lighting alone. **Open view** and **Show** restore it. A reflection uses the displayed
+mesh normals. Use the original geometry to establish dimensions or verify a design claim.
+
 ## Agent response rules
 
 - Read `meta.workspace` on the first envelope and after a change. For text responses, read the leading

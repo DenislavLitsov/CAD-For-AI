@@ -545,6 +545,7 @@ only for that window.
 | Section | Press **S**, choose X, Y or Z, adjust the position, then **Flip** to see the other half. Caps show cut material. A point on a cap is a display location and has no original CAD face. |
 | Section box | Press **S** and choose **Box**, or search for **Section box** in the command palette. **Adjust limits** opens six sliders and coordinate fields in Details. Enter millimetres and press Enter. **Reset box** returns to the central 70% of each axis. **Full size** restores the outer faces. |
 | Visibility | **X** toggles X-ray, **E** edges and **G** the grid. A reduced mesh may omit precise face information. |
+| Reflections | Under **Details → Surface**, choose **Studio lighting** or **Zebra stripes**. Rotate the light or the model to inspect a transition between faces. |
 | Motion | Enter a joint position under **Details**, press Enter, or use the slider. Min and Max jump to the ends. Arrow keys move by one unit and Shift multiplies the step by ten. Play, pause or reset. Driven values follow the displayed ratio. |
 | Parts | Click a part to toggle it or choose **Only** to isolate it. **Show all parts** restores the assembly. Explode separates instances for inspection without saving a new pose. |
 | Reports | Open **Checks** and select a result for the displayed revision. Use **Show this pose** when the result recorded a joint position. |
@@ -554,7 +555,8 @@ only for that window.
 For extra depth cues, choose **Details → Ambient occlusion**, or search for that name
 in the command palette. When the model stops moving, nearby visible surfaces darken
 recesses. The effect uses the current camera and can miss occluded surfaces. It pauses
-in X-ray, section, exploded, reference and comparison views and during surface analysis.
+in X-ray, section, exploded, reference and comparison views, during surface analysis
+and while zebra stripes are visible.
 This optional lighting does not change dimensions, exports or selection. It starts off.
 
 Switch panels with the header buttons on small screens. Escape clears the tool. A missing property
@@ -631,6 +633,30 @@ use **Save PNG**. Review the image before sharing. A visible part can itself be 
 For an AI that needs dimensions, provide the workspace, version, pose and a measurement from
 the original geometry. A screenshot alone cannot establish scale or tolerance.
 
+### Inspect surface reflections
+
+Open a mesh, solid, surface or assembly and choose **Details → Surface**. You can also
+search for any of the three modes in the command palette.
+
+1. Choose **Studio lighting** to see a soft highlight move over curves and edges.
+   Adjust **Light angle** from −180° to 180°. For a useful comparison, leave the
+   camera still and move the highlight across the join between two surfaces.
+2. Choose **Zebra stripes** and start with a low **Stripe density**. Orbit until a
+   stripe crosses the join. Increase the density from 3 toward 24 to see finer changes.
+   Use the arrow keys to adjust either slider. Home and End go to its limits.
+3. Use **Reset appearance** to return to **CAD shading**, 25° and density 8. Choosing
+   **CAD shading** in the list keeps the last angle and density for the next inspection.
+   The independent **Ambient occlusion** setting resumes when stripes disappear.
+
+The bands use the surface normals of the displayed triangles. A change in the bands
+can come from the shape, a coarse mesh or a change in how the normals were calculated.
+Check the source geometry before deciding that a join needs work. These reflections
+cannot certify curvature continuity, tolerances or the finish of a printed part.
+
+X-ray, comparison overlays and analysis maps temporarily take precedence over the lights.
+You can still select faces, use a section and save a PNG with the lighting in view.
+Changing the lights leaves dimensions, CAD files, print exports and toolpaths unchanged.
+
 ### Inspect print maps
 
 In **Details → Print maps** choose **Wall thickness** or **Layer overhangs**, then **Calculate map**.
@@ -660,7 +686,8 @@ are opt-in. The viewer's analysis runs in temporary storage and does not change 
 
 On a saved project model, choose the bookmark beneath the view cube or press **V**.
 This pauses motion and captures the model revision, camera, projection, zoom, joint values,
-hidden components, explode fraction, grid, edges, X-ray and section settings. Box limits are
+hidden components, explode fraction, grid, edges, X-ray, section settings, surface mode,
+light angle, stripe density and ambient occlusion. Box limits are
 saved as fractions of the posed model bounds. A pick on a hatched cap reports a point at
 the cut, even if the whole box lies inside the solid. Clipping changes the display only.
 Model measurements, saved geometry, exports and slicing still use the full source. Enter a name
@@ -672,7 +699,10 @@ Choose **Open view** to return to the recorded revision. A view stays attached t
 geometry if someone saves a newer version. If you change window size or panel widths, the
 visible area can change. **Copy for AI** prepares a prompt with the view ID. The agent can
 read [`viewer.views`](ops/viewer.views.md) and suggest the view using `viewer.focus`.
-You still choose whether to show it. Replaying a view never invents a new human selection.
+Choose **Show** to apply the recorded display settings. Even with **Follow AI camera**
+enabled, a camera move alone keeps your lighting. Opening a bookmark created before
+lighting was recorded restores CAD shading with ambient occlusion off. Replaying a view
+never invents a new human selection.
 
 Views from Trash reappear when you restore their model. A bookmark is not a geometry backup.
 If the underlying revision is removed by garbage collection, the view is marked unavailable.

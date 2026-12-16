@@ -1676,6 +1676,38 @@
             "minimum": 0,
             "maximum": 1
           },
+          "appearance": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "enum": [
+                  "cad",
+                  "studio",
+                  "zebra"
+                ]
+              },
+              "angle": {
+                "type": "integer",
+                "minimum": -180,
+                "maximum": 180
+              },
+              "stripes": {
+                "type": "integer",
+                "minimum": 3,
+                "maximum": 24
+              },
+              "ambient": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "mode",
+              "angle",
+              "stripes",
+              "ambient"
+            ],
+            "additionalProperties": false
+          },
           "available": {
             "type": "boolean"
           }
@@ -1865,6 +1897,38 @@
                 "type": "number",
                 "minimum": 0,
                 "maximum": 1
+              },
+              "appearance": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "enum": [
+                      "cad",
+                      "studio",
+                      "zebra"
+                    ]
+                  },
+                  "angle": {
+                    "type": "integer",
+                    "minimum": -180,
+                    "maximum": 180
+                  },
+                  "stripes": {
+                    "type": "integer",
+                    "minimum": 3,
+                    "maximum": 24
+                  },
+                  "ambient": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "mode",
+                  "angle",
+                  "stripes",
+                  "ambient"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [

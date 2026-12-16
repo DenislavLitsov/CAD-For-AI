@@ -329,6 +329,7 @@ def test_display_selection_notes_and_pose_contract(local, ws):
         "action": "save",
         "base_rev": 0,
         "label": "Interior",
+        "appearance": {"mode": "studio", "angle": -45, "stripes": 12, "ambient": True},
         "camera": {
             "eye_mm": [120, -160, 80],
             "target_mm": [0, 0, 2],
@@ -352,6 +353,7 @@ def test_display_selection_notes_and_pose_contract(local, ws):
         },
     }
     view = get("views", bookmark)["views"][0]
+    assert view["appearance"] == bookmark["appearance"]
     assert get("views?id=" + view["id"]) == view
     assert get("views", {"action": "delete", "id": view["id"], "base_rev": 1})["views"] == []
     assert get("state")["notes"] == revived

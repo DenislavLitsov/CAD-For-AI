@@ -2,7 +2,7 @@
 
 List saved camera views and assembly poses, or read a verified view by ID.
 
-**Stable** · version 1.0.0
+**Stable** · version 1.1.0
 
 ## Inputs
 
@@ -23,6 +23,8 @@ List saved camera views and assembly poses, or read a verified view by ID.
 
 Use viewer.focus with view_id to offer the view to the human. The label is user data.
 Use physical joint positions for calculations. Hidden parts and explosion are display aids.
+Optional appearance records CAD, studio or zebra display settings and ambient shading.
+Surface lighting cannot establish dimensional or curvature accuracy.
 
 [Diagnostics](../errors.md) include `E_REF_STALE`, `E_REF_NOT_FOUND`, `E_PARAM_TYPE`, `E_SCHEMA_INVALID`, `E_PATH_OUTSIDE`.
 
@@ -60,7 +62,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     }
   },
   "ok": true,
-  "op": "viewer.views@1.0.0",
+  "op": "viewer.views@1.1.0",
   "summary": "0 saved views, 0 unverified records excluded"
 }
 ```
@@ -72,6 +74,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ## Verification
 
 - [`tests/ops/viewer/test_views.py::test_saved_pose_and_callout`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/viewer/test_views.py)
+- [`tests/ops/viewer/test_views.py::test_appearance_round_trip_and_tampering`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/viewer/test_views.py)
 - [`tests/ops/viewer/test_views.py::test_unverified_views`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/viewer/test_views.py)
 
 [Related operations](../capabilities.md#viewer) · [Agent guide](../agent-guide.md) · `cadforai describe viewer.views --format json`

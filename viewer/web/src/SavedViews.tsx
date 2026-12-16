@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Bookmark, Check, Copy, Save, Trash2, X } from "lucide-react";
 import { api, type Pose } from "./api/client";
 import type { Flags, Stage } from "./viewport/scene";
+import { appearances, type Appearance } from "./viewport/appearance";
 import "./SavedViews.css";
 
 export type Capture = {
@@ -13,15 +14,23 @@ export type Capture = {
   hidden: string[];
   explode: number;
   flags: Flags;
+  appearance?: Appearance & { ambient: boolean };
 };
 export type BookmarkView = Capture & { id: string; label: string; available: boolean };
 type State = { views: BookmarkView[]; rev: number; ignored: number };
-type Props = { capture: Capture; writable: boolean; show: (item: BookmarkView) => boolean; close: () => void };
+type Props = {
+  capture: Capture;
+  writable: boolean;
+  show: (item: BookmarkView) => boolean;
+  close: () => void;
+};
 
 const human = (e: unknown) => (e instanceof Error ? e.message : "Saved view unavailable.");
 function details(row: Capture) {
   return [
     row.camera.ortho ? "Orthographic" : "Perspective",
+    ...(row.appearance && row.appearance.mode !== "cad" ? [appearances[row.appearance.mode]] : []),
+    ...(row.appearance?.ambient ? ["Ambient occlusion"] : []),
     ...Object.entries(row.pose).map(([k, v]) => k + " " + Number(v.toFixed(3))),
     ...(row.flags.section ? [row.flags.box ? "Section box" : "Section " + row.flags.axis.toUpperCase()] : []),
     ...(row.hidden.length ? [row.hidden.length + " hidden"] : []),
@@ -154,8 +163,8 @@ export function SavedViews({ capture, writable, show, close }: Props) {
               </button>
             </div>
             <small>
-              Stores the camera, joint positions, visible parts and display settings for this revision. The model
-              stays unchanged.
+              Stores the camera, joint positions, visible parts and display settings for this revision. The
+              model stays unchanged.
             </small>
           </form>
         )}
@@ -179,7 +188,11 @@ export function SavedViews({ capture, writable, show, close }: Props) {
               <small>{view.id}</small>
               {!view.available && <p className="warning">This revision is unavailable.</p>}
               <div>
-                <button className="soft" disabled={busy || !view.available} onClick={() => void restore(view)}>
+                <button
+                  className="soft"
+                  disabled={busy || !view.available}
+                  onClick={() => void restore(view)}
+                >
                   Open view
                 </button>
                 <button disabled={busy || !view.available} onClick={() => void copy(view)}>

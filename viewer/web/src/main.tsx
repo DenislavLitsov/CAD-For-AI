@@ -68,6 +68,8 @@ import { bytes, type Transfer } from "./api/transfer";
 import { Comparison } from "./Comparison";
 import { SurfaceChecks } from "./SurfaceChecks";
 import { SolverField } from "./SolverField";
+import { SurfaceAppearance } from "./SurfaceAppearance";
+import { original as originalAppearance, appearances, type Appearance } from "./viewport/appearance";
 import { MotionReport } from "./MotionReport";
 import { BoxLimits, initialBox } from "./SectionBox";
 import type { Mapped } from "./viewport/surfaceMap";
@@ -97,6 +99,7 @@ import "@fontsource-variable/inter";
 import "@fontsource-variable/geist-mono";
 import "../../prototype/css/tokens.css";
 import "./style.css";
+import "./Contrast.css";
 
 type Target = { model: string; v?: number } | { file: string; name: string };
 type Tool = "select" | "measure" | "pin";
@@ -213,6 +216,7 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
   const [outside, setOutside] = useState(false);
   const [flags, setFlags] = useState(defaults);
   const [shading, setShading] = useState(false);
+  const [appearance, setAppearance] = useState<Appearance>(originalAppearance);
   const [viewCapture, setViewCapture] = useState<Capture>();
   const [focusMode, setFocusMode] = useState(false);
   const [palette, setPalette] = useState(false);
@@ -814,6 +818,9 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
     stage.current?.shade(shading);
   }, [shading]);
   useEffect(() => {
+    stage.current?.appearance(appearance);
+  }, [appearance]);
+  useEffect(() => {
     if (!index) return;
     try {
       stage.current?.place(pose, explode, hidden);
@@ -965,6 +972,7 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
       hidden: [...hidden],
       explode,
       flags,
+      appearance: { ...appearance, ambient: shading },
       camera: stage.current.cameraState(),
     });
   }
@@ -1256,6 +1264,9 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
     }
     if (item.view) {
       setFlags(item.view.flags);
+      const { ambient, ...surface } = item.view.appearance ?? { ...originalAppearance, ambient: false };
+      setAppearance(surface);
+      setShading(ambient);
       setSectionStats(false);
       setOrtho(item.view.camera.ortho);
       setOverlay(undefined);
@@ -1527,7 +1538,7 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
           shortcut,
         );
       }
-      if (index && ["asm", "mesh", "brep", "surface"].includes(index.kind))
+      if (index && ["asm", "mesh", "brep", "surface"].includes(index.kind)) {
         add(
           (shading ? "Hide" : "Show") + " ambient occlusion",
           () => setShading(!shading),
@@ -1535,6 +1546,16 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
           undefined,
           "shade recesses shadows lighting",
         );
+        for (const mode of ["cad", "studio", "zebra"] as const) {
+          add(
+            appearances[mode],
+            () => setAppearance((current) => ({ ...current, mode })),
+            "Inspect",
+            undefined,
+            "surface appearance reflection lighting",
+          );
+        }
+      }
       if (linked)
         add(
           "Pin note",
@@ -2569,10 +2590,13 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
                   <dd>{fmt(index.tess.tris)}</dd>
                 </dl>
                 {["asm", "mesh", "brep", "surface"].includes(index.kind) && (
-                  <label className="shade-control" title="Shade nearby surfaces when the model is still">
-                    <input type="checkbox" checked={shading} onChange={(e) => setShading(e.target.checked)} />
-                    Ambient occlusion
-                  </label>
+                  <>
+                    <SurfaceAppearance value={appearance} change={setAppearance} xray={flags.xray} />
+                    <label className="shade-control" title="Shade nearby surfaces when the model is still">
+                      <input type="checkbox" checked={shading} onChange={(e) => setShading(e.target.checked)} />
+                      Ambient occlusion
+                    </label>
+                  </>
                 )}
                 {canMap && source && stage.current && (
                   <SurfaceChecks

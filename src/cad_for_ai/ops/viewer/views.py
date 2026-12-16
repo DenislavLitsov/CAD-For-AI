@@ -10,7 +10,7 @@ from cad_for_ai.lib.viewer import views as bookmarks
 
 @op(
     "viewer.views",
-    version="1.0.0",
+    version="1.1.0",
     cost="fast",
     cacheable=False,
     stability="stable",
@@ -24,6 +24,7 @@ from cad_for_ai.lib.viewer import views as bookmarks
     keywords=("saved views", "saved camera", "bookmarks", "saved assembly pose", "camera position", "restore view"),
     validated_by=(
         "tests/ops/viewer/test_views.py::test_saved_pose_and_callout",
+        "tests/ops/viewer/test_views.py::test_appearance_round_trip_and_tampering",
         "tests/ops/viewer/test_views.py::test_unverified_views",
     ),
     examples=[Example({}, expect={"count": (0, 0)}, note="A fresh project has no saved views.")],
@@ -37,6 +38,8 @@ def views(ctx: Ctx, view_id: str | None = None) -> Result:
     Notes:
         Use viewer.focus with view_id to offer the view to the human. The label is user data.
         Use physical joint positions for calculations. Hidden parts and explosion are display aids.
+        Optional appearance records CAD, studio or zebra display settings and ambient shading.
+        Surface lighting cannot establish dimensional or curvature accuracy.
     """
     state = bookmarks.read(ctx.workspace)
     view = bookmarks.lookup(ctx.workspace, view_id, state=state) if view_id is not None else None

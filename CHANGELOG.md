@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `viewer.views` results changed. A signed bookmark can include the surface
+  appearance, light angle, zebra density and ambient shading. Earlier bookmarks remain readable.
+
 - `fe.voxel_static` results changed. Registered solutions include
   `files.field_samples` with undeformed coordinates, von Mises stress and
   displacement magnitude. The complete numerical archive remains in `files.field`.

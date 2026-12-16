@@ -75,6 +75,8 @@ def _public(ws: Workspace, data: dict) -> dict:
         visible.append(
             {k: row[k] for k in ("id", "label", "model", "v", "hash", "pose", "camera", "flags", "hidden", "explode")}
         )
+        if "appearance" in row:
+            visible[-1]["appearance"] = row["appearance"]
         visible[-1]["available"] = live and ws.has_object(row["hash"])
     return {"rev": data["rev"], "views": visible, "ignored": ignored}
 
@@ -103,7 +105,7 @@ def lookup(ws: Workspace, view_id: str, *, state: dict | None = None) -> dict:
 
 
 def _validated(ws: Workspace, values: dict[str, Any]) -> dict:
-    if set(values) != {"label", "model", "v", "hash", "pose", "camera", "flags", "hidden", "explode"}:
+    if set(values) - {"appearance"} != {"label", "model", "v", "hash", "pose", "camera", "flags", "hidden", "explode"}:
         raise store._bad("view", "Supply the pinned model, name, pose, display options and camera.")
     label = store._text(values["label"], "label", 80).strip()
     if any(ord(c) < 32 for c in label):
@@ -162,7 +164,27 @@ def _validated(ws: Workspace, values: dict[str, Any]) -> dict:
         asm = ws.load_object(context["hash"])
         if set(hidden) - asm.parts.keys() or not asm.parts.keys() - set(hidden):
             raise store._bad("hidden", "Leave at least one named component visible.")
-    return {**context, "label": label, "flags": flags, "hidden": sorted(set(hidden)), "explode": explode}
+    # Keep optional display settings outside the legacy flags. Earlier readers
+    # can open these records without accepting extra section or camera fields.
+    saved = {**context, "label": label, "flags": flags, "hidden": sorted(set(hidden)), "explode": explode}
+    if "appearance" in values:
+        look = values["appearance"]
+        if (
+            not isinstance(look, dict)
+            or set(look) != {"mode", "angle", "stripes", "ambient"}
+            or look["mode"] not in ("cad", "studio", "zebra")
+            or type(look["angle"]) is not int
+            or not -180 <= look["angle"] <= 180
+            or type(look["stripes"]) is not int
+            or not 3 <= look["stripes"] <= 24
+            or type(look["ambient"]) is not bool
+        ):
+            raise store._bad(
+                "appearance",
+                "Choose CAD, studio or zebra, an angle from -180 to 180, 3 to 24 bands and an ambient switch.",
+            )
+        saved["appearance"] = dict(look)
+    return saved
 
 
 def change(ws: Workspace, action: str, values: dict, *, base_rev: int) -> dict:

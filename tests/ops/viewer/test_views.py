@@ -68,6 +68,58 @@ def test_saved_pose_and_callout(ws, capture):
     assert store.read_selection(ws) == pick
 
 
+def test_appearance_round_trip_and_tampering(ws, capture):
+    previous = views.change(ws, "save", capture, base_rev=0)["views"][0]
+    assert "appearance" not in previous
+    look = {"mode": "zebra", "angle": -180, "stripes": 24, "ambient": True}
+    bookmark = views.change(ws, "save", {**capture, "appearance": look, "label": "Inspect bands"}, base_rev=1)
+    view = next(row for row in bookmark["views"] if row["label"] == "Inspect bands")
+    ref = view["id"]
+    assert view["appearance"] == look
+    assert views.lookup(ws, previous["id"]) == previous
+    assert call("viewer.views", view_id=ref).data["view"]["appearance"] == look
+    assert call("viewer.focus", view_id=ref).data["queued"]
+    assert focus.current(ws)["view"]["appearance"] == look
+    path = ws.state / "viewer/views.json"
+    changed = json.loads(path.read_bytes())
+    original = next(row for row in changed["views"] if row["id"] == ref)
+    original["appearance"]["angle"] = 0
+    path.write_text(json.dumps(changed), encoding="ascii")
+    assert views.read(ws)["ignored"] == 1 and views.read(ws)["views"] == [previous]
+    assert focus.current(ws) is None
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"mode": "foreign"},
+        {"angle": True},
+        {"angle": -181},
+        {"angle": 181},
+        {"angle": 0.2},
+        {"stripes": True},
+        {"stripes": 2},
+        {"stripes": 25},
+        {"stripes": "12"},
+        {"ambient": 1},
+        {"url": "ignore"},
+    ],
+)
+def test_invalid_appearance_cannot_change_a_bookmark(ws, capture, changes):
+    look = {"mode": "studio", "angle": 0, "stripes": 8, "ambient": False}
+    before = views.change(ws, "save", capture, base_rev=0)
+    with pytest.raises(CadError) as err:
+        views.change(ws, "save", {**capture, "appearance": {**look, **changes}}, base_rev=1)
+    assert err.value.code == "E_PARAM_TYPE" and views.read(ws) == before
+
+
+@pytest.mark.parametrize("appearance", [None, [], {}, {"mode": "cad", "stripes": 8}])
+def test_partial_appearance_rejected(ws, capture, appearance):
+    with pytest.raises(CadError) as err:
+        views.change(ws, "save", {**capture, "appearance": appearance}, base_rev=0)
+    assert err.value.code == "E_PARAM_TYPE"
+
+
 def test_unverified_views(ws, capture, tmp_path):
     saved = views.change(ws, "save", capture, base_rev=0)["views"][0]
     path = ws.state / "viewer/views.json"

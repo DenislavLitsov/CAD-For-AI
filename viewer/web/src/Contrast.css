@@ -1,0 +1,78 @@
+/* System palettes replace box shadows and transparent borders. Keep control
+   state and focus distinct without altering the WebGL model or numeric legends. */
+@media (forced-colors: active) {
+  button:disabled {
+    color: GrayText;
+    opacity: 1;
+  }
+  .stage canvas:focus-visible {
+    outline: 3px solid Highlight;
+    outline-offset: -4px;
+  }
+  .stage .vc .vc-face {
+    background: Canvas;
+    outline: 2px solid CanvasText;
+    outline-offset: -1px;
+  }
+  .stage .vc .vc-cell.on,
+  .stage .vc .vc-cell:focus-visible {
+    forced-color-adjust: none;
+    color: HighlightText;
+    background: Highlight;
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  button[aria-pressed="true"],
+  button.active,
+  button.chosen,
+  button[aria-selected="true"],
+  .inspector nav button[aria-pressed="true"] {
+    /* Chromium can add a Canvas backplate behind HighlightText. Keep the
+       system's own paired colours on this control and all of its text. */
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+  button[aria-pressed="true"] :is(span, b, small, strong),
+  button.chosen :is(span, b, small, strong),
+  button[aria-selected="true"] :is(span, b, small, strong) {
+    color: HighlightText !important;
+  }
+  .inspector nav button:not([aria-pressed="true"]) {
+    border-bottom-color: Canvas;
+  }
+  .stage .viewport-pin button {
+    border: 2px solid ButtonText;
+  }
+  .stage .viewport-pin::before,
+  .stage .viewport-pin::after {
+    background: CanvasText;
+  }
+  button.primary:not(:disabled),
+  .activity-button.working {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  button:not(.vc-cell):focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  summary:focus-visible,
+  textarea:focus-visible,
+  .activity-button:focus-visible {
+    outline: 2px dashed Highlight;
+    outline-offset: 1px;
+  }
+  .stage .viewport-label,
+  .stage .float,
+  dialog {
+    border: 1px solid CanvasText;
+  }
+  .field-spectrum,
+  .map-scale i,
+  .layer-legend i {
+    forced-color-adjust: none;
+    outline: 1px solid CanvasText;
+  }
+}

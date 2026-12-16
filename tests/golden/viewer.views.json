@@ -1,13 +1,13 @@
 {
  "cadforai": 1,
  "op": "viewer.views",
- "version": "1.0.0",
+ "version": "1.1.0",
  "examples": [
   {
    "params": {},
    "envelope": {
     "ok": true,
-    "op": "viewer.views@1.0.0",
+    "op": "viewer.views@1.1.0",
     "summary": "0 saved views, 0 unverified records excluded",
     "data": {
      "count": 0,

@@ -35,6 +35,7 @@ import { planes, type Extents, type Clip } from "./clipping.ts";
 import { DetailHighlights } from "./highlights.ts";
 import { Ground } from "./ground.ts";
 import { Ambient } from "./ambient.ts";
+import { SurfaceLighting, type Appearance } from "./appearance.ts";
 import { References, dispose } from "./references.ts";
 import { Labels } from "./overlays.ts";
 import { SurfaceMap, draftBand, draftPalette, type Mapped, type DraftMap } from "./surfaceMap";
@@ -99,6 +100,7 @@ export class Stage {
   flags = { ...defaults };
   private ground = new Ground();
   private ambient = new Ambient(() => this.invalidate());
+  private lighting = new SurfaceLighting();
   private shading = false;
   private theme: MutationObserver;
   axisPlane = new T.Plane();
@@ -328,7 +330,23 @@ export class Stage {
     this.shading = enabled;
     this.invalidate();
   }
+  appearance(options: Appearance) {
+    if (this.lighting.configure(options)) {
+      for (const piece of this.pieces) {
+        const base = piece.mesh?.material;
+        if (Array.isArray(base) && base.length >= 3 && base[0] instanceof T.MeshStandardMaterial)
+          this.lighting.install(base as T.MeshStandardMaterial[]);
+      }
+    }
+    this.invalidate();
+  }
   private drawModel() {
+    const zebra = this.lighting.prepare(
+      this.flags.xray ||
+        !!this.ghost.children.length ||
+        !!this.analysis.group.children.length ||
+        !!this.draftColors.size,
+    );
     this.renderer.render(this.scene, this.camera);
     this.ambient.draw(
       this.renderer,
@@ -336,6 +354,7 @@ export class Stage {
       this.ground,
       this.bounds,
       this.shading &&
+        !zebra &&
         !this.flags.section &&
         !this.flags.xray &&
         !this.exploded &&
@@ -534,6 +553,7 @@ export class Stage {
             o.material[0].color.set(0xffffff);
             o.material[0].vertexColors = true;
           }
+          this.lighting.install(o.material);
           piece.mesh = o;
         } else if (o instanceof T.LineSegments) {
           piece.lines = o;

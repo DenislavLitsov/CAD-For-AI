@@ -1,0 +1,48 @@
+.surface-appearance {
+  font-size: 13px;
+  margin: 0 0 5px;
+}
+.surface-appearance label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px;
+  gap: 6px;
+}
+.surface-appearance label span {
+  font-variant-numeric: tabular-nums;
+}
+.surface-appearance select {
+  width: min(62%, 156px);
+  max-width: none;
+  min-width: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  padding: 7px;
+  background: var(--surface-2);
+}
+.light-controls {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  margin-top: 7px;
+}
+.light-controls input[type="range"] {
+  width: 100%;
+  margin: 0 0 4px;
+  min-height: 28px;
+  cursor: pointer;
+}
+.light-controls p {
+  margin: 0 0 6px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-2);
+}
+.light-controls button {
+  width: 100%;
+  min-height: 30px;
+  padding: 6px;
+  font-size: 13px;
+}
