@@ -67,6 +67,9 @@ The first example of each implementation runs in its own workspace. Expected val
 | [draw.views](ops/draw.views.md) | checked | `views[0].height_mm` | 30.0 | 30.0 | 1e-06 |
 | [draw.views](ops/draw.views.md) | checked | `views[0].width_mm` | 10.0 | 10.0 | 1e-06 |
 | [fe.voxel_static](ops/fe.voxel_static.md) | checked | `max_disp_mm` | 1.143 | 1.1389832967960836 | 0.04 |
+| [fe.voxel_static](ops/fe.voxel_static.md) | checked | `moment_balance_ratio` | 0 | 1.1840172542553401e-11 | 1e-06 |
+| [fe.voxel_static](ops/fe.voxel_static.md) | checked | `reaction_balance_ratio` | 0 | 5.543323057556208e-11 | 1e-06 |
+| [fe.voxel_static](ops/fe.voxel_static.md) | checked | `shared_fixture_dofs` | 0 | 0 | 0 |
 | [fe.voxel_static](ops/fe.voxel_static.md) | checked | `stiffness_n_per_mm` | 8.75 | 8.804741239582892 | 0.3 |
 | [fit.check](ops/fit.check.md) | checked | `clearance_mm` | 0.008 | 0.007999999999999119 | 1e-06 |
 | [fit.iso286](ops/fit.iso286.md) | checked | `clearance_max_mm` | 0.041 | 0.041 | 1e-12 |

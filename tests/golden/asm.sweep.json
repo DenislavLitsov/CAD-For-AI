@@ -32,12 +32,12 @@
        "hinge": 0.625
       },
       "from_ratio": 0,
-      "to_ratio": 0.0069,
+      "to_ratio": 0.006944444444444444,
       "pair": [
        "base/all",
        "lid/all"
       ],
-      "travel_mm": 0.529
+      "travel_mm": 0.5285581832067339
      },
      "at_deg": 0,
      "at_pose": {

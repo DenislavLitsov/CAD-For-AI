@@ -11,11 +11,13 @@ printed beads (weak layers): weakest places, a safety factor and how far to trus
 
 ```
 fe.voxel_static(model, fixtures=[], loads=[], mode=model|printed, toolpath=None, material=material:pla,
-                voxel_mm=None, infill=solid|homogenised, avg_radius_vox=1.0, max_dofs=1500000, from_intents=true)
+                voxel_mm=None, infill=solid|homogenised, avg_radius_vox=1.0, max_dofs=1500000, from_intents=true,
+                max_snap_mm=None)
   -> safety_factor max_disp_mm max_von_mises_mpa stiffness_n_per_mm utilisation_ratio max_interlayer_tension_mpa
      reaction_balance_ratio moment_balance_ratio dofs iterations converged
      applied_force_n reaction_force_n applied_moment_nmm reaction_moment_nmm
      balance_origin_mm balance_span_mm force_scale_n strain_energy_nmm voxel_mm elements
+     fixture_reactions load_resultants shared_fixture_dofs max_point_snap_mm max_disp_ratio
      check fe.safety_factor >= 1, findings FE_HOTSPOT
   fixture = ref (x, y, z held) | {"at": ref, "dofs": "z"} (roller, symmetry plane)
   load = {"at": ref, "force_n": [x, y, z]} (total) | {"at": ref, "pressure_mpa": p}
@@ -50,7 +52,9 @@ each names one part (`lid/hinge1.pin`), solved alone at the home pose. Without f
   whole, else more (`W_LOW_RESOLUTION` says why). `accuracy.stress_sensitivity`: the peak with a 1.5 x patch over
   the reported one.
 - Model mode with FDM data: z is the print direction (summary `(interlayer)` when that governs).
-- `W_FE_LARGE_DISPLACEMENT`: moved over 5 % of its size; the linear result is only qualitative.
+- `max_disp_ratio` compares the largest node displacement to the largest model extent.
+  Above 0.05 the engine raises `W_FE_LARGE_DISPLACEMENT` and returns `incomplete` unless a
+  check already failed. The linear result is only qualitative in this range.
 - `W_ESTIMATE` always: compare variants (wall, rib, orientation), do not trust one number.
 
 ## Verify the reactions
@@ -99,6 +103,85 @@ give positions and displacements, `fixed_dofs` identifies held components and
 Load this numerical file with `numpy.load(path, allow_pickle=False)`. To recover a
 moment, subtract `balance_origin_mm` from each position, take its cross product with
 the corresponding force and sum those vectors. Use `cad_show` for unrounded results.
+
+## Audit individual loads and supports
+
+Use the full result when choosing between support layouts. The two tables can also be
+retrieved independently through MCP. Call `cad_show` once for each field using the same
+saved result ID. These reads do not solve the model again.
+Follow the [page and index instructions](../agent-guide.md#read-exact-numbers-without-rerunning-the-model)
+to read one force component or decode a long report.
+
+```json
+{"ref":"r:ID","path":"data.fixture_reactions"}
+```
+
+```json
+{"ref":"r:ID","path":"data.load_resultants"}
+```
+
+Both tables have `cols` and `rows`. Read the zero-based `index`, the target `ref`,
+`force_n` and `moment_nmm` for each entry. Moments use the same `balance_origin_mm`
+as the total. Retrieve those coordinates before comparing moments across grids.
+
+- `load_resultants` lists each load before combining opposing components. `held_ratio`
+  is the fraction of the sum of absolute force components applied directly to constrained
+  components. A zero load has no fraction. Pressure acts on the selected voxel faces.
+- `fixture_reactions` assigns each constrained component to exactly one row.
+  Different directions on the same node are independent. If multiple fixtures hold the
+  same node in the same direction, its individual load split is unknown. A final row
+  with null `index` and `ref` contains those reactions once. Include this row when summing.
+  `counted_dofs` counts the components attributed to the row. Each fixture's
+  `shared_dofs` counts its excluded components. The unique total is `shared_fixture_dofs`.
+- `snap_mm` measures the largest offset between a requested point or vertex and its
+  selected surface node. `node_mm` gives the actual coordinates when the selection
+  maps to one node. For distributed faces these fields are null. `max_point_snap_mm`
+  is the largest such offset across the solve, or null if none applied.
+
+Point and vertex loads and supports select the nearest surface node. The default limit
+is 1.5 voxel edges, plus 0.6 mm in printed mode. Set `max_snap_mm=0` for a point known to
+coincide with a node. On `E_REF_NOT_FOUND`, check units, the part coordinate system,
+the surface and the voxel spacing. Increasing the limit can change the load arm. A
+deliberate override beyond the default distance adds an estimate warning. Check the
+reported location before using the result. Prefer a face when the load is distributed.
+
+### Check a reaction split independently
+
+This example puts a 40 N distributed load and an 8 N point load on a 40 mm span.
+The point is 30 mm from the left support. Taking moments about that support gives a
+right reaction of `(40 × 20 + 8 × 30) / 40 = 26` N and a left reaction of 22 N.
+The two extra in-plane restraints remove rigid motion. This checks force transfer.
+The local stress at the point load remains sensitive to grid spacing.
+
+```python
+from math import isclose
+from cad_for_ai import call
+
+case = {
+    "model": "fixture:box:x_mm=40,y_mm=8,z_mm=4",
+    "fixtures": [
+        {"at": "box.side[-x]", "dofs": "z"},
+        {"at": "box.side[+x]", "dofs": "z"},
+        {"at": "point(-20,-4,0)", "dofs": "xy"},
+        {"at": "point(20,-4,0)", "dofs": "y"},
+    ],
+    "loads": [
+        {"at": "box.top", "pressure_mpa": 0.125},
+        {"at": "point(10,0,4)", "force_n": [0, 0, -8]},
+    ],
+    "max_snap_mm": 0,
+}
+for pitch in (2, 1):
+    reply = call("fe.voxel_static", voxel_mm=pitch, **case)
+    data = reply.unwrap().data
+    table = data["fixture_reactions"]
+    force = table["cols"].index("force_n")
+    left, right = (row[force][2] for row in table["rows"][:2])
+    assert isclose(left, 22, abs_tol=1e-5) and isclose(right, 26, abs_tol=1e-5)
+    assert data["shared_fixture_dofs"] == 0
+    assert data["moment_balance_ratio"] < 1e-6
+    print(pitch, left, right, reply.verdict, data["max_point_snap_mm"])
+```
 
 ## Check grid sensitivity
 

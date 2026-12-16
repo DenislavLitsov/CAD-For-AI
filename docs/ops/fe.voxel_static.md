@@ -2,7 +2,7 @@
 
 Static stress, deflection and safety factor of a part on voxels (model or printed beads).
 
-**Beta** · version 1.2.0
+**Beta** · version 1.3.0
 
 Accepted model kinds include brep, mesh, asm.
 Read the measurements and findings in the result.
@@ -22,6 +22,7 @@ Read the measurements and findings in the result.
 | `avg_radius_vox` | `float vox >0` | `1.0` | patch radius of peak stresses (voxels). |
 | `max_dofs` | `int` | `1500000` | DOF cap (about 1 KB each). |
 | `from_intents` | `bool` | `true` | use intents when not given. |
+| `max_snap_mm` | `float mm >=0 \| None` | `null` | largest point or vertex offset to a voxel surface node. Default 1.5 voxel edges, plus 0.6 mm in printed mode. |
 
 ## Results
 
@@ -29,6 +30,7 @@ Read the measurements and findings in the result.
 | --- | --- | --- | --- |
 | `safety_factor` | factor | scalar | 1 / utilisation_ratio |
 | `max_disp_mm` | mm | scalar | largest displacement magnitude of a node |
+| `max_disp_ratio` | ratio | scalar | largest displacement divided by the largest model extent |
 | `max_von_mises_mpa` | mpa | scalar | largest von Mises stress (surface patches) |
 | `stiffness_n_per_mm` | n_per_mm | scalar | \|F\|^2 / (f . u): net load over the deflection along it |
 | `utilisation_ratio` | ratio | scalar | max(von Mises / yield, interlayer tension / bond strength) |
@@ -40,6 +42,10 @@ Read the measurements and findings in the result.
 | `balance_origin_mm` | mm | vec3 | centre of the node bounds used for both moments |
 | `applied_moment_nmm` | nmm | vec3 | net applied moment about balance_origin_mm |
 | `reaction_moment_nmm` | nmm | vec3 | net support moment about balance_origin_mm |
+| `fixture_reactions` | table | table | per-support reactions, moments and shared constraints |
+| `load_resultants` | table | table | per-load applied force, moment and directly supported share |
+| `shared_fixture_dofs` | count | scalar | constrained components shared by two or more fixtures |
+| `max_point_snap_mm` | mm | scalar | largest point or vertex distance to a selected surface node |
 | `force_scale_n` | n | scalar | sum of nodal force magnitudes for normalising residuals |
 | `balance_span_mm` | mm | scalar | largest extent of the finite element node bounds |
 | `strain_energy_nmm` | nmm | scalar | elastic energy for a linear ramp from zero load |
@@ -52,8 +58,9 @@ Read the measurements and findings in the result.
 ## Interpretation
 
 Estimates: compare variants. Supports, point loads, sharp inner corners are singular.
+Use full detail for fixture_reactions and load_resultants. A shared row counts overlapping constraints once.
 
-[Diagnostics](../errors.md) include `E_FE_DISCONNECTED`, `E_FE_NOT_CONVERGED`, `E_FE_EQUILIBRIUM`, `E_TOO_LARGE`, `E_PARAM_MISSING`, `E_PARAM_CONFLICT`, `E_TWIN_REGISTRATION`, `FE_HOTSPOT`.
+[Diagnostics](../errors.md) include `E_FE_DISCONNECTED`, `E_FE_NOT_CONVERGED`, `E_FE_EQUILIBRIUM`, `E_TOO_LARGE`, `E_PARAM_MISSING`, `E_PARAM_CONFLICT`, `E_REF_NOT_FOUND`, `E_TWIN_REGISTRATION`, `FE_HOTSPOT`.
 
 ## Example 1
 
@@ -136,7 +143,9 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "force_scale_n": 10,
     "iterations": 0,
     "max_disp_mm": 1.139,
+    "max_disp_ratio": 0.0114,
     "max_interlayer_tension_mpa": 2.47,
+    "max_point_snap_mm": null,
     "max_von_mises_mpa": 5.64,
     "moment_balance_ratio": 0,
     "reaction_balance_ratio": 0,
@@ -151,6 +160,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       0
     ],
     "safety_factor": 9.745,
+    "shared_fixture_dofs": 0,
     "stiffness_n_per_mm": 8.8,
     "strain_energy_nmm": 5.68,
     "utilisation_ratio": 0.1026,
@@ -189,8 +199,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     ]
   },
   "method": "voxel",
+  "more": [
+    "data.fixture_reactions",
+    "data.load_resultants"
+  ],
   "ok": true,
-  "op": "fe.voxel_static@1.2.0",
+  "op": "fe.voxel_static@1.3.0",
   "summary": "PASS SF 9.75 at box.top; max disp 1.139 mm (low resolution, estimate)",
   "verdict": "pass",
   "warn": [
@@ -210,6 +224,9 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | --- | --- | --- |
 | `max_disp_mm` | 1.143 | 0.04 |
 | `stiffness_n_per_mm` | 8.75 | 0.3 |
+| `shared_fixture_dofs` | 0 | 0 |
+| `reaction_balance_ratio` | 0 | 1e-06 |
+| `moment_balance_ratio` | 0 | 1e-06 |
 
 ## Verification
 
@@ -223,6 +240,9 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/fe/test_voxel_static.py::test_printed_half_overlapping_layers_series_springs`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
 - [`tests/ops/fe/test_voxel_static.py::test_printed_hollow_neck_area_ratio`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
 - [`tests/ops/fe/test_voxel_static.py::test_reactions_balance`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
+- [`tests/ops/fe/test_supports.py::test_two_supports_match_force_and_lever_balance`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_supports.py)
+- [`tests/ops/fe/test_supports.py::test_overlapping_constraints_report_ambiguous_reactions_only_once`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_supports.py)
+- [`tests/ops/fe/test_supports.py::test_distant_coordinate_rejected_instead_of_snap_to_an_unrelated_corner`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_supports.py)
 - [`tests/ops/fe/test_voxel_static.py::test_couple_and_nearly_opposed_loads`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
 - [`tests/ops/fe/test_voxel_static.py::test_cantilever_grid_refinement_and_load_scaling`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
 - [`tests/ops/fe/test_voxel_static.py::test_unfixed_body_raises_disconnected`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)

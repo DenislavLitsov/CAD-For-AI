@@ -834,7 +834,10 @@
         "break",
         "hold",
         "safety factor",
-        "layer adhesion"
+        "layer adhesion",
+        "support reactions",
+        "load placement",
+        "moment balance"
       ],
       "name": "fe.voxel_static",
       "produces": null,

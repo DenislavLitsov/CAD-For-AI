@@ -308,7 +308,8 @@ def show(ref: str, path: str = "", page: int = 0) -> dict[str, Any]:
     """Drill into r:ID, j:ID, a model name or "ws" (the CLI's `show` and MCP cad_show answer the same).
 
     - r:ID [path]: the stored full-precision envelope, or the value at path ("data.min_mm"), in 4,000-character
-      pages: {"ref", "path", "page", "pages", "text"}.
+      pages: {"ref", "path", "page", "pages", "text"}. Use numeric path components as zero-based
+      indices into vectors and rows (for example "checks.rows.0.2"). Concatenate text before decoding JSON.
     - ws [path]: the workspace report (root, default, models, versions, results, cache_mb, jobs_running), paged
       the same way; a path picks one key.
     - j:ID: the job's status as a dict; path "result": the final envelope as a dict once the job has ended.
@@ -317,14 +318,14 @@ def show(ref: str, path: str = "", page: int = 0) -> dict[str, Any]:
     Unknown refs and paths raise CadError (E_REF_NOT_FOUND, E_PARAM_TYPE); a page out of range E_PARAM_RANGE."""
     from cad_for_ai.core import execute
     from cad_for_ai.core.errors import CadError
-    from cad_for_ai.core.render import dumps, render_dict
+    from cad_for_ai.core.render import dumps, stored_envelope
 
     if not isinstance(ref, str) or not ref.strip():
         raise CadError("E_REF_SYNTAX", "show needs a ref: r:ID, j:ID, a model name or ws", "pass a ref", param="ref")
     if ref.startswith("r:"):
         full = execute._load_result(ref.split(".")[0], execute.CallOptions())
         sub = path or (ref.split(".", 1)[1] if "." in ref else "")
-        return _page(ref, sub, page, dumps(_drill(render_dict(full, detail="full"), sub, ref, "data.min_mm")))
+        return _page(ref, sub, page, dumps(_drill(stored_envelope(full), sub, ref, "data.min_mm")))
     if ref.startswith("j:"):
         return _show_job(ref, path)
     ws = _workspace()
@@ -339,6 +340,14 @@ def _drill(node: Any, sub: str, ref: str, example: str) -> Any:
     for part in sub.split(".") if sub else ():
         if isinstance(node, Mapping) and part in node:
             node = node[part]
+        elif (
+            isinstance(node, (list, tuple))
+            and part.isascii()
+            and part.isdecimal()
+            and len(part) <= 10
+            and int(part) < len(node)
+        ):
+            node = node[int(part)]
         else:
             raise CadError(
                 "E_REF_NOT_FOUND",

@@ -38,6 +38,7 @@ __all__ = [
     "render_dict",
     "render_text",
     "round_value",
+    "stored_envelope",
     "to_table",
 ]
 
@@ -342,7 +343,11 @@ def _data(full: Mapping[str, Any], detail: str) -> tuple[dict[str, Any], list[st
             continue
         # A sweep pose is a reusable input. Rounding can move a joint past its limit, and the keys
         # are user-defined joint names even when they happen to end in a unit suffix.
-        if key == "at_pose" and str(full.get("op", "")).partition("@")[0] == "asm.sweep" and isinstance(value, Mapping):
+        if (
+            key in {"at_pose", "first_contact_pose", "review_interval"}
+            and str(full.get("op", "")).partition("@")[0] == "asm.sweep"
+            and isinstance(value, Mapping)
+        ):
             shown[key] = dict(value)
             continue
         unit = meta.get("unit") if isinstance(meta.get("unit"), str) else None
@@ -363,7 +368,7 @@ def _check_row(c: Mapping[str, Any], accuracy: Mapping[str, Any], size: Any) -> 
     ]
 
 
-def _finding(f: Mapping[str, Any], size: Any) -> dict[str, Any]:
+def _finding(f: Mapping[str, Any], size: Any, *, exact: bool = False) -> dict[str, Any]:
     from cad_for_ai.core.errors import FINDINGS
 
     out: dict[str, Any] = {}
@@ -372,6 +377,9 @@ def _finding(f: Mapping[str, Any], size: Any) -> dict[str, Any]:
     for key in FINDING_KEYS:
         value = f.get(key)
         if value is None or (key == "count" and value == 1):
+            continue
+        if exact:
+            out[key] = value
             continue
         if key in ("at", "extent"):
             value = round_value(key, value, size_mm=size)
@@ -444,7 +452,7 @@ def _error(full: Mapping[str, Any]) -> dict[str, Any] | None:
     return out
 
 
-def _assemble(full: Mapping[str, Any], detail: str) -> tuple[dict[str, Any], list[str]]:
+def _assemble(full: Mapping[str, Any], detail: str, *, exact: bool = False) -> tuple[dict[str, Any], list[str]]:
     """The envelope at `detail` before budgets and projections, plus the paths hidden by priority."""
     env: dict[str, Any] = {"ok": bool(full.get("ok", False)), "op": full.get("op", ""), "id": full.get("id", "")}
     accuracy = full.get("accuracy") or {}
@@ -469,15 +477,21 @@ def _assemble(full: Mapping[str, Any], detail: str) -> tuple[dict[str, Any], lis
         if (full.get("meta") or {}).get("cached"):
             env["meta"] = {"cached": True}
         return env, hidden
-    data, hidden = _data(full, detail)
+    if exact:
+        data = _tables(full.get("data") or {})
+    else:
+        data, hidden = _data(full, detail)
     if data:
         env["data"] = data
     if checks:
-        env["checks"] = {"cols": list(CHECK_COLS), "rows": [_check_row(c, accuracy, size) for c in checks]}
+        env["checks"] = {
+            "cols": list(CHECK_COLS),
+            "rows": [[c.get(k) for k in CHECK_COLS] if exact else _check_row(c, accuracy, size) for c in checks],
+        }
     findings = list(full.get("findings") or ())
     if findings:
         shown = findings if detail == "full" else findings[: _FINDINGS_SHOWN[0]]
-        env["findings"] = {"n": len(findings), "top": [_finding(f, size) for f in shown]}
+        env["findings"] = {"n": len(findings), "top": [_finding(f, size, exact=exact) for f in shown]}
     for key in ("models", "files"):
         value = full.get(key)
         if value:
@@ -493,6 +507,16 @@ def _assemble(full: Mapping[str, Any], detail: str) -> tuple[dict[str, Any], lis
         env["error"] = error
     env["meta"] = _meta(full, detail)
     return env, hidden
+
+
+def stored_envelope(full: Mapping[str, Any]) -> dict[str, Any]:
+    """Public show response with the usual table shapes and the original measured numbers.
+
+    Full display detail includes more fields but still rounds them. A drill-down
+    reads the saved numbers without exposing cache keys, script inputs or internal metadata.
+    """
+    env, _ = _assemble(full, "full", exact=True)
+    return _ordered(env)
 
 
 def _ordered(env: Mapping[str, Any]) -> dict[str, Any]:

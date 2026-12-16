@@ -41,8 +41,8 @@ TOOLS: Mapping[str, str] = MappingProxyType(
         ),
         "cad_job": "Job control: status | wait | result | cancel | list.",
         "cad_show": (
-            "Drill into r:ID (path e.g. data.min_mm), j:ID, a model (path: info|faces|edges|tags|intents|history) or "
-            "'ws'; 4,000-char pages."
+            "Read exact r:ID fields (data.min_mm or checks.rows.0.2), j:ID, a model "
+            "(info|faces|edges|tags|intents|history) or 'ws'. Join page text in order and decode JSON."
         ),
         "cad_session": (
             "Show or set the workspace (its path is always shown) and default params; expose lists ops to add as "

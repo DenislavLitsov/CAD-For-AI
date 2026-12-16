@@ -206,6 +206,11 @@ def test_show_ws_config_and_profile_in_process(
     code, out = _run(capfd, "show", rid, "data.length_mm")
     page = json.loads(out)
     assert code == 0 and page["text"] == "4" and page["pages"] == 1
+    code, out = _run(capfd, "x.clitest.echo", "value_mm=4.12345678901234", "--plugin", str(cli_plugin))
+    result = json.loads(out)
+    assert code == 0 and result["data"]["length_mm"] != 4.12345678901234
+    code, out = _run(capfd, "show", result["id"], "data.length_mm")
+    assert code == 0 and json.loads(json.loads(out)["text"]) == 4.12345678901234
     code, out = _run(capfd, "show", "ws")
     assert code == 0 and json.loads(json.loads(out)["text"])["root"] == cli_ws.as_posix()
     code, out = _run(capfd, "show", "j:0123abcd")

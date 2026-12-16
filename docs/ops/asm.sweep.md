@@ -141,8 +141,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       "to_pose": {
         "hinge": 0.625
       },
-      "to_ratio": 0.0069,
-      "travel_mm": 0.529
+      "to_ratio": 0.006944444444444444,
+      "travel_mm": 0.5285581832067339
     },
     "unresolved_intervals": 144
   },

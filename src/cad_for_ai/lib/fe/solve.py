@@ -71,12 +71,17 @@ class Equilibrium:
         return max(self.force_error, self.moment_error)
 
 
-def equilibrium(node_xyz: np.ndarray, f: np.ndarray, reactions: np.ndarray) -> Equilibrium:
+def equilibrium(
+    node_xyz: np.ndarray,
+    f: np.ndarray,
+    reactions: np.ndarray,
+    *,
+    frame: tuple[np.ndarray, float] | None = None,
+) -> Equilibrium:
     """Check translation and rotation without dividing by the resultant of an opposing load pair."""
-    low = node_xyz.min(axis=0)
-    span = node_xyz.max(axis=0) - low
-    origin = low + span / 2
-    length = float(span.max())
+    from cad_for_ai.lib.fe.boundaries import grid_frame
+
+    origin, length = grid_frame(node_xyz) if frame is None else frame
 
     def resultant(vector: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
         # Work only on loaded or constrained nodes, including loads on held DOFs.

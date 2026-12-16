@@ -17,6 +17,7 @@ account. A remote AI client can still send the context it reads to its provider.
 | Check moving parts | `asm.create`, `asm.mate`, `asm.interference`, `asm.sweep` | gap and lower bound, overlap, pair, first contact, replay pose and unresolved intervals |
 | Compare revisions | `model.diff`, `measure.deviation` | references, direction and deviation |
 | Size a joint | `std.hole_spec`, `std.lookup`, `fit.stackup` | source, tolerances, units and assumptions |
+| Audit loads and supports | `fe.voxel_static`, then `cad_show` on `data.fixture_reactions` and `data.load_resultants` | node offsets, shared constraints, force and moment balance, grid sensitivity and warnings |
 | Identify what the person clicked | `viewer.selection`, `model.faces` | workspace, signed reference, age, version and assembly pose |
 | Reply to a review note | `viewer.notes`, then the measurement or check the note requires | note ID, verified result and version reviewed |
 | Show the human a face or finding | `viewer.focus` with a pinned target or result and letter | queued status, revision and expiry |
@@ -56,7 +57,9 @@ does not authorize changing application settings or enabling executable content.
 - Inspect `ok` separately from `verdict`. A completed check can fail or be incomplete. Never treat missing
   data as a zero. Report assumptions, warnings, accuracy and the input revision with measurements.
 - Prefer `--fields` or `--detail summary` for follow-ups. Retrieve one full-precision field with
-  `cadforai show r:ID data.mass_g`. Use `design.run` for repeatable workflows.
+`cadforai show r:ID data.mass_g`. [Retrieve one table cell or coordinate](docs/agent-guide.md#read-exact-numbers-without-rerunning-the-model)
+with zero-based indices such as `data.point_a_mm.2`. Join the page text before decoding JSON.
+Use `design.run` for repeatable workflows.
 - On errors, read `error.code` and `error.fix`. Apply a retry only if it preserves the user's intent.
   If a result contains a job ID, wait for that job instead of submitting another copy.
 

@@ -64,6 +64,41 @@ def _full(**extra: Any) -> dict[str, Any]:
     return full
 
 
+def test_exact_result_keeps_nested_tables_checks_and_locations_without_private_fields() -> None:
+    from cad_for_ai.core.render import stored_envelope
+
+    number = 1.23456789123456
+    rows = [{"height_mm": number + i} for i in range(3)]
+    raw = _full(
+        data={"items": rows, "tiny_mm": 1.2e-15},
+        size_mm=100,
+        key="internal",
+        params={"source": "not for display"},
+        checks=[
+            {"id": "test.height_mm", "unit": "mm", "status": "pass", "value": number, "limit": 2, "margin": 2 - number}
+        ],
+        findings=[{"code": "EXAMPLE", "at": [0, 0, number], "unit": "mm", "value": number, "internal": "private"}],
+    )
+    usual = json.loads(render(raw, detail="full"))
+    assert usual["data"]["tiny_mm"] == 0
+    full = stored_envelope(raw)
+    assert full["data"]["tiny_mm"] == 1.2e-15
+    assert full["data"]["items"] == {"cols": ["height_mm"], "rows": [[number + i] for i in range(3)]}
+    assert full["checks"]["rows"][0][2:] == [number, 2, 2 - number]
+    assert full["findings"]["top"] == [{"code": "EXAMPLE", "at": [0, 0, number], "unit": "mm", "value": number}]
+    assert not full.keys() & {"key", "metrics", "size_mm", "params"}
+
+
+def test_replayable_motion_poses_are_safe_even_with_unit_like_joint_names() -> None:
+    pose = {"small_mm": 1.2e-11, "turn_deg": 1.234567898765}
+    raw = _full(
+        op="asm.sweep@1.1.0",
+        size_mm=500,
+        data={"at_pose": pose, "first_contact_pose": pose, "review_interval": {"from_pose": pose, "to_pose": pose}},
+    )
+    assert json.loads(render(raw))["data"] == raw["data"]
+
+
 def test_key_order_and_omission_of_empty_keys() -> None:
     text = render(_full(data={"b_mm": 2.0, "a_mm": 1.0}, method="analytic", accuracy={"abs_mm": 0.01}))
     env = json.loads(text)

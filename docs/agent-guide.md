@@ -22,6 +22,7 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Check the resulting G-code | `gcode.read` → `gcode.stats` → `gcode.fill` | model alignment, layer coverage, extrusion, travel and retractions |
 | Compare actual toolpaths | `gcode.*` | same printer, material and area of interest |
 | Will it move freely? | `asm.mate`, `asm.pose`, `asm.interference` and [`asm.sweep`](domains/assemblies-and-calculators.md#decide-whether-the-sampling-resolves-the-clearance) | tested range, pair, sampled and lower-bound gaps, overlap, pose and unresolved intervals |
+| Where does the load go? | [`fe.voxel_static`](domains/finite-elements.md#audit-individual-loads-and-supports), then `cad_show` | actual nodes, individual forces, shared constraints, moments about a common origin, grid sensitivity and assumptions |
 | Find a parameter that passes | `design.search` or `design.sweep` | rerun the chosen point and a nearby case |
 | Diagnose a missing operation | `cadforai ops --planned`, `cadforai plugin index` | provider availability and trust |
 
@@ -43,6 +44,47 @@ Use [the two recorded poses](domains/assemblies-and-calculators.md#recheck-an-un
 as a shorter path with the same assembly and limits. Read `first_contact_pose` for the
 first contact and `at_pose` for the closest sampled pose. A zero sampled overlap alone
 cannot establish clearance.
+
+### Read exact numbers without rerunning the model
+
+The normal response rounds measurements for display. Full detail includes additional
+fields, still formatted for display. Use `cad_show` for the stored digits when comparing
+near a tolerance or passing a coordinate to another operation. Extra digits do not change
+the measurement's uncertainty.
+
+1. Keep the successful result's complete `id`, including `r:`. Use the same workspace.
+2. Read a path such as `data.volume_mm3`, `data.at_pose` or `data.point_a_mm.2` with
+   `cad_show`. Indices start at zero, so the last example selects Z. For tables,
+   read `data.fixture_reactions.cols` first and locate the column you need. The same
+   paths work in `cadforai show` and Python `show`.
+3. Each result page contains `ref`, `path`, zero-based `page`, `pages` and `text`.
+   Request additional pages of the same path up to `pages - 1`. Concatenate the
+   `text` values in order, then parse the combined JSON once. A missing path is an error.
+
+For example, after a [support reaction check](domains/finite-elements.md#audit-individual-loads-and-supports),
+the current `fixture_reactions` table has the reaction force vector at column 5.
+Use the following MCP arguments to read the first support's Z component.
+
+```json
+{"ref":"r:ID","path":"data.fixture_reactions.rows.0.5.2"}
+```
+
+In Python, this function handles both single values and long tables.
+
+```python
+import json
+from cad_for_ai import show
+
+
+def saved_value(result_id, path):
+    first = show(result_id, path)
+    chunks = [first["text"]]
+    for page in range(1, first["pages"]):
+        chunks.append(show(result_id, path, page)["text"])
+    return json.loads("".join(chunks))
+```
+
+### Example of a measured spacer
 
 For a spacer, make a cylinder with `part.primitive` and give it a feature name such as
 `blank`. Drill `blank.top` with `part.hole`, `at_mm=[[0,0]]` and `diameter_mm=8`. Omit the

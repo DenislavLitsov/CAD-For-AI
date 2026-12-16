@@ -339,6 +339,30 @@ class Target:
     nodes: np.ndarray  # node ids
     ref: str
     concentrated: bool = False
+    snap_mm: float | None = None  # largest distance from a requested point or vertex to its surface node
+
+
+def _nearest_nodes(xyz: np.ndarray, pts: np.ndarray) -> tuple[np.ndarray, float]:
+    """Find closest surface nodes without a dense vertex by surface distance matrix.
+
+    Surface node IDs are sorted. For equally near nodes, keep the first one
+    as in the direct, single-point search (also relevant at layer boundaries).
+    """
+    if len(pts) == 1:
+        distance = np.linalg.norm(xyz - pts[0], axis=1)
+        i = int(np.argmin(distance))
+        return np.array([i]), float(distance[i])
+    from scipy.spatial import cKDTree
+
+    tree = cKDTree(xyz)
+    distance, indices = tree.query(pts, k=2)
+    nearest = indices[:, 0].copy()
+    for i in np.flatnonzero(distance[:, 0] == distance[:, 1]):
+        radius = np.nextafter(distance[i, 0], np.inf)
+        ties = np.sort(tree.query_ball_point(pts[i], radius))
+        if len(ties):
+            nearest[i] = ties[np.argmin(np.linalg.norm(xyz[ties] - pts[i], axis=1))]
+    return nearest, float(distance[:, 0].max())
 
 
 def resolve_target(
@@ -362,6 +386,7 @@ def resolve_target(
     q = np.zeros(0, dtype=np.int64)
     nodes = np.zeros(0, dtype=np.int64)
     concentrated = False
+    snap = None
     if kind == "face":
         q = np.flatnonzero(np.isin(quad_labels, np.asarray(selection.ids, dtype=np.int64)))
     elif kind in ("body", "part"):
@@ -378,10 +403,10 @@ def resolve_target(
             pts = np.asarray([selection.geometry["at_mm"]], dtype=np.float64)
         else:
             pts = _vertex_points(selection, mesh)
-        if len(surface_nodes):
+        if len(surface_nodes) and len(pts):
             xyz = fem.node_xyz[surface_nodes]
-            d = np.linalg.norm(xyz[None, :, :] - pts[:, None, :], axis=2)
-            nodes = surface_nodes[np.unique(np.argmin(d, axis=1))]
+            indices, snap = _nearest_nodes(xyz, pts)
+            nodes = surface_nodes[np.unique(indices)]
     elif kind == "edge":
         concentrated = True
         polys = mesh.edge_names()
@@ -408,7 +433,7 @@ def resolve_target(
         )
     if len(q):
         nodes = np.unique(quads.nodes[q].reshape(-1))
-    return Target(quads=q, nodes=nodes, ref=ref, concentrated=concentrated)
+    return Target(quads=q, nodes=nodes, ref=ref, concentrated=concentrated, snap_mm=snap)
 
 
 def _vertex_points(selection: Any, mesh: Any) -> np.ndarray:

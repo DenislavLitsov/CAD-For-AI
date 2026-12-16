@@ -45,6 +45,10 @@ def audit(ws, result):
             vector = np.cross(coords - exact["balance_origin_mm"], array).sum(axis=0)
             np.testing.assert_allclose(vector, exact[key + "_moment_nmm"], atol=1e-9)
             np.testing.assert_allclose(array.sum(axis=0), exact[key + "_force_n"], atol=1e-9)
+            table = exact["fixture_reactions" if key == "reaction" else "load_resultants"]
+            rows = [dict(zip(table["cols"], row, strict=True)) for row in table["rows"]]
+            np.testing.assert_allclose(np.sum([r["moment_nmm"] for r in rows], axis=0), vector, atol=1e-9)
+            np.testing.assert_allclose(np.sum([r["force_n"] for r in rows], axis=0), array.sum(axis=0), atol=1e-9)
         assert exact["moment_balance_ratio"] < 1e-6
         assert exact["reaction_balance_ratio"] < 1e-6
         assert exact["elements"] == len(archive["conn"])
@@ -81,11 +85,28 @@ def test_couple_field_mcp(ws):
             reply = await client.call_tool(
                 "cad_call", {"op": "fe.voxel_static", "params": params, "detail": "full", "wait_s": 90}
             )
-            data = audit(ws, json.loads(reply.content[0].text))
+            result = json.loads(reply.content[0].text)
+            data = audit(ws, result)
             assert data["applied_force_n"] == pytest.approx([0, 0, 0], abs=1e-10)
             assert data["applied_moment_nmm"] == pytest.approx([0, 100, 0], abs=1e-9)
             assert data["reaction_moment_nmm"] == pytest.approx([0, -100, 0], abs=1e-6)
             assert data.get("stiffness_n_per_mm") is None
             assert data["strain_energy_nmm"] > 0
+            for table in ("fixture_reactions", "load_resultants"):
+                shown = await client.call_tool("cad_show", {"ref": result["id"], "path": "data." + table})
+                page = json.loads(shown.content[0].text)
+                assert page["page"] == 0 and page["pages"] == 1
+                assert json.loads(page["text"]) == data[table]
+            component = "data.fixture_reactions.rows.0.6.1"
+            shown = await client.call_tool("cad_show", {"ref": result["id"], "path": component})
+            assert json.loads(json.loads(shown.content[0].text)["text"]) == data["fixture_reactions"]["rows"][0][6][1]
+            sources = data["load_resultants"]
+            force = sources["cols"].index("force_n")
+            assert [r[force] for r in sources["rows"]] == [[10, 0, 0], [-10, 0, 0]]
+            point = {**BEAM, "loads": [{"at": "point(450,0,10)", "force_n": [0, 0, -10]}]}
+            rejected = await client.call_tool("cad_call", {"op": "fe.voxel_static", "params": point, "wait_s": 90})
+            error = json.loads(rejected.content[0].text)
+            assert not error["ok"] and error["error"]["code"] == "E_REF_NOT_FOUND"
+            assert error["error"]["param"] == "loads"
 
     anyio.run(workflow)

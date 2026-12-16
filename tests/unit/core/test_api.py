@@ -107,6 +107,32 @@ def test_ops_proxy_carries_the_real_signature(reg: Registry) -> None:
     assert isinstance(cad.ops, cad.OpsProxy)
 
 
+def test_show_reads_stored_digits_and_zero_based_indices(reg: Registry) -> None:
+    env = cad.call("calc.fakeadd", a_mm=0.23456789012345)
+    exact = env.unwrap().data["sum_mm"]
+    assert env.data["sum_mm"] != exact
+    for query in [(env.id, "data.sum_mm"), (env.id + ".data.sum_mm",)]:
+        assert json.loads(cad.show(*query)["text"]) == exact
+    assert json.loads(cad.show(env.id)["text"])["data"]["sum_mm"] == exact
+    assert json.loads(cad.show(env.id, "data.big.12")["text"]) == 12
+    for path in ("data.big.-1", "data.big.20", "data.big.x", "data.big." + "1" * 10000, "op.2", "metrics", "key"):
+        with pytest.raises(CadError, match="E_REF_NOT_FOUND"):
+            cad.show(env.id, path)
+
+
+def test_show_long_table_preserves_all_pages_and_can_read_an_individual_cell(ws) -> None:
+    rid = "r:feedff01"
+    rows = [[i, [i / 317, i / 11, 1e-14 * i]] for i in range(400)]
+    table = {"cols": ["i", "force_n"], "rows": rows}
+    ws.store_result(rid, {"ok": True, "op": "test.values", "id": rid, "data": {"applied": table}})
+    first = cad.show(rid, "data.applied")
+    assert first["pages"] > 2 and len(first["text"]) == 4000
+    parts = [cad.show(rid, "data.applied", i)["text"] for i in range(first["pages"])]
+    assert json.loads("".join(parts)) == table
+    last = cad.show(rid, "data.applied.rows.399.1.2")
+    assert last["pages"] == 1 and json.loads(last["text"]) == rows[399][1][2]
+
+
 def test_show_pages_the_full_result(reg: Registry) -> None:
     env = cad.call("calc.fakeadd", a_mm=1)
     page = cad.show(env.id)

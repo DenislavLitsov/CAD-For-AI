@@ -331,8 +331,9 @@ def test_balanced_forces_cannot_hide_a_spurious_moment(mat: str, monkeypatch) ->
     assert err.value.code == "E_FE_EQUILIBRIUM" and "moment imbalance" in err.value.msg
 
 
-def test_safety_factor_does_not_round_across_a_limit(mat: str) -> None:
-    def bend(force: float):
+@pytest.mark.parametrize("modulus,large", [(E, True), (10 * E, False)])
+def test_safety_factor_does_not_round_across_a_limit(modulus: float, large: bool) -> None:
+    def bend(force: float, mat: str):
         return call(
             "fe.voxel_static",
             model=BEAM,
@@ -342,13 +343,17 @@ def test_safety_factor_does_not_round_across_a_limit(mat: str) -> None:
             loads=[{"at": "box.side[+x]", "force_n": [0, 0, -force]}],
         )
 
-    limit = 10 * bend(10).data["safety_factor"]
-    for scale, check, verdict in [(1 - 2e-7, "near", "warn"), (1 + 2e-7, "fail", "fail")]:
-        result = bend(limit * scale)
-        assert result.data["safety_factor"] == pytest.approx(1 / scale, abs=1e-8)
-        assert result.checks[0].value == result.data["safety_factor"]
-        assert result.checks[0].status == check
-        assert result.verdict == verdict and result.findings[0].sev == verdict
+    with profile("material", "fe_limit", {**MATERIAL, "e_mpa": modulus}) as mat:
+        # Same load and yield limit, but only the stiffer bar remains within
+        # the small-displacement assumption close to the stress limit.
+        limit = 10 * bend(10, mat).data["safety_factor"]
+        for scale, check, severity in [(1 - 2e-7, "near", "warn"), (1 + 2e-7, "fail", "fail")]:
+            result = bend(limit * scale, mat)
+            assert (result.data["max_disp_ratio"] > 0.05) == large
+            assert result.data["safety_factor"] == pytest.approx(1 / scale, abs=1e-8)
+            assert result.checks[0].value == result.data["safety_factor"]
+            assert result.checks[0].status == check and result.findings[0].sev == severity
+            assert result.verdict == ("incomplete" if large and check == "near" else severity)
 
 
 def test_safety_factor_check_and_its_negative_control(mat: str) -> None:
@@ -362,6 +367,7 @@ def test_safety_factor_check_and_its_negative_control(mat: str) -> None:
     assert ok.data["safety_factor"] == pytest.approx(1 / ok.data["utilisation_ratio"])
     bad = call("fe.voxel_static", loads=[{"at": "box.side[+x]", "force_n": [0, 0, -200]}], **args)
     assert bad.checks[0].status == "fail" and bad.data["safety_factor"] < 1.0
+    assert bad.data["max_disp_ratio"] > 0.05 and bad.verdict == "fail"
     assert bad.findings[0].code == "FE_HOTSPOT" and bad.findings[0].sev == "fail"
     assert "support" in (bad.findings[0].hint or "") and bad.accuracy["stress_rel"] == 0.5
     below = call("fe.voxel_static", loads=[{"at": "box.side[+x]", "force_n": [0, 0, -98]}], **args)
@@ -650,9 +656,12 @@ def test_large_displacement_warns(mat: str) -> None:
     with profile("material", "fe_soft", soft) as ref:
         env = envelope("fe.voxel_static", model=BEAM, material=ref, **args)
     assert env["data"]["max_disp_mm"] > 100 and "large displacement" in env["summary"]
+    assert env["verdict"] == "incomplete" and env["summary"].startswith("INCOMPLETE")
+    assert env["data"]["max_disp_ratio"] > 1
     assert "W_FE_LARGE_DISPLACEMENT" in [w["code"] for w in env["warn"]]
     ok = envelope("fe.voxel_static", model=BEAM, material=mat, **args)
     assert "W_FE_LARGE_DISPLACEMENT" not in [w["code"] for w in ok["warn"]]
+    assert ok["verdict"] == "pass" and ok["data"]["max_disp_ratio"] < 0.05
     assert "print direction" in " ".join(w["msg"] for w in ok["warn"] if w["code"] == "W_ESTIMATE")
 
 

@@ -11,7 +11,7 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError, register_error, register_finding
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Finding, Result, apply_status, check_status, derive_verdict
-from cad_for_ai.core.types import EntitySel, PosLength, ProfileRef, Range, Ref, ToolpathIn, Unit
+from cad_for_ai.core.types import EntitySel, NonNegLength, PosLength, ProfileRef, Range, Ref, ToolpathIn, Unit
 from cad_for_ai.core.units import register_unit
 
 __all__ = ["voxel_static"]
@@ -68,10 +68,11 @@ _PRINTED_EXTRA_MM = 0.6  # labels reach this much further in printed mode (beads
 
 @op(
     "fe.voxel_static",
-    version="1.2.0",
+    version="1.3.0",
     returns={
         "safety_factor": Metric("factor", "1 / utilisation_ratio", priority=0),
         "max_disp_mm": Metric("mm", "largest displacement magnitude of a node", priority=0),
+        "max_disp_ratio": Metric("ratio", "largest displacement divided by the largest model extent"),
         "max_von_mises_mpa": Metric("mpa", "largest von Mises stress (surface patches)", priority=0),
         "stiffness_n_per_mm": Metric("n_per_mm", "|F|^2 / (f . u): net load over the deflection along it"),
         "utilisation_ratio": Metric("ratio", "max(von Mises / yield, interlayer tension / bond strength)"),
@@ -83,6 +84,10 @@ _PRINTED_EXTRA_MM = 0.6  # labels reach this much further in printed mode (beads
         "balance_origin_mm": Metric("mm", "centre of the node bounds used for both moments", "vec3"),
         "applied_moment_nmm": Metric("nmm", "net applied moment about balance_origin_mm", "vec3"),
         "reaction_moment_nmm": Metric("nmm", "net support moment about balance_origin_mm", "vec3"),
+        "fixture_reactions": Metric("table", "per-support reactions, moments and shared constraints", "table", 2),
+        "load_resultants": Metric("table", "per-load applied force, moment and directly supported share", "table", 2),
+        "shared_fixture_dofs": Metric("count", "constrained components shared by two or more fixtures"),
+        "max_point_snap_mm": Metric("mm", "largest point or vertex distance to a selected surface node"),
         "force_scale_n": Metric("n", "sum of nodal force magnitudes for normalising residuals"),
         "balance_span_mm": Metric("mm", "largest extent of the finite element node bounds"),
         "strain_energy_nmm": Metric("nmm", "elastic energy for a linear ramp from zero load"),
@@ -103,6 +108,7 @@ _PRINTED_EXTRA_MM = 0.6  # labels reach this much further in printed mode (beads
         "E_TOO_LARGE",
         "E_PARAM_MISSING",
         "E_PARAM_CONFLICT",
+        "E_REF_NOT_FOUND",
         "E_TWIN_REGISTRATION",
     ),
     findings=("FE_HOTSPOT",),
@@ -125,6 +131,9 @@ _PRINTED_EXTRA_MM = 0.6  # labels reach this much further in printed mode (beads
         "hold",
         "safety factor",
         "layer adhesion",
+        "support reactions",
+        "load placement",
+        "moment balance",
     ),
     validated_by=(
         _TESTS + "test_axial_bar",
@@ -137,6 +146,9 @@ _PRINTED_EXTRA_MM = 0.6  # labels reach this much further in printed mode (beads
         _TESTS + "test_printed_half_overlapping_layers_series_springs",
         _TESTS + "test_printed_hollow_neck_area_ratio",
         _TESTS + "test_reactions_balance",
+        "tests/ops/fe/test_supports.py::test_two_supports_match_force_and_lever_balance",
+        "tests/ops/fe/test_supports.py::test_overlapping_constraints_report_ambiguous_reactions_only_once",
+        "tests/ops/fe/test_supports.py::test_distant_coordinate_rejected_instead_of_snap_to_an_unrelated_corner",
         _TESTS + "test_couple_and_nearly_opposed_loads",
         _TESTS + "test_cantilever_grid_refinement_and_load_scaling",
         _TESTS + "test_unfixed_body_raises_disconnected",
@@ -151,7 +163,13 @@ _PRINTED_EXTRA_MM = 0.6  # labels reach this much further in printed mode (beads
                 "fixtures": ["box.side[-x]"],
                 "loads": [{"at": "box.side[+x]", "force_n": [0, 0, -10]}],
             },
-            expect={"max_disp_mm": (1.143, 0.04), "stiffness_n_per_mm": (8.75, 0.3)},
+            expect={
+                "max_disp_mm": (1.143, 0.04),
+                "stiffness_n_per_mm": (8.75, 0.3),
+                "shared_fixture_dofs": (0, 0),
+                "reaction_balance_ratio": (0, 1e-6),
+                "moment_balance_ratio": (0, 1e-6),
+            },
             note="cantilever 100 x 10 x 10, PLA E 3500 MPa, 10 N at the tip: F L^3 / (3 E I) = 1.143 mm",
         )
     ],
@@ -169,6 +187,7 @@ def voxel_static(
     avg_radius_vox: VoxRadius = 1.0,
     max_dofs: int = 1500000,
     from_intents: bool = True,
+    max_snap_mm: NonNegLength | None = None,
 ) -> Result:
     """Static stress, deflection and safety factor of a part on voxels (model or printed beads).
 
@@ -184,10 +203,13 @@ def voxel_static(
         avg_radius_vox: patch radius of peak stresses (voxels).
         max_dofs: DOF cap (about 1 KB each).
         from_intents: use intents when not given.
+        max_snap_mm: largest point or vertex offset to a voxel surface node. Default 1.5 voxel edges, plus 0.6 mm in printed mode.
 
     Notes:
         Estimates: compare variants. Supports, point loads, sharp inner corners are singular.
+        Use full detail for fixture_reactions and load_resultants. A shared row counts overlapping constraints once.
     """
+    from cad_for_ai.lib.fe import boundaries
     from cad_for_ai.lib.fe import loads as fe_loads
     from cad_for_ai.lib.fe import materials as fe_mat
     from cad_for_ai.lib.fe.assemble import assemble
@@ -339,8 +361,17 @@ def voxel_static(
     fem, quads, labels, fix_targets, load_targets, dropped = _place(
         ctx, fem, grid, mesh, index, d_max, fixture_specs, load_specs, body_vox
     )
+    limit = d_max if max_snap_mm is None else float(max_snap_mm)
+    offsets = [
+        boundaries.validate_snaps([t for t, _ in targets], param, limit)
+        for targets, param in ((fix_targets, "fixtures"), (load_targets, "loads"))
+    ]
+    snap = max((x for x in offsets if x is not None), default=None)
+    if snap is not None and snap > d_max:
+        ctx.warn("W_ESTIMATE", f"A boundary point moved {snap:.6g} mm to the grid. Check the reported node before use.")
     fixed = fe_loads.apply_fixtures(fem, fix_targets)
-    f = _load_vector(ctx, fem, quads, load_targets, fixed)
+    frame = boundaries.grid_frame(fem.node_xyz)
+    f, applied = _load_vector(ctx, fem, quads, load_targets, fixed, part_qual, frame[0])
     _check_bodies(fem, fixed, f, labels, quads, mesh)
     if dropped:
         ctx.warn("W_ESTIMATE", f"{dropped} unloaded, unheld voxel islands (< 1 % of the volume) left out")
@@ -362,13 +393,13 @@ def voxel_static(
         )
     iterations = sol.iterations
     react = reactions(k, sol.u, f, fixed)
-    balance = equilibrium(fem.node_xyz, f, react)
+    balance = equilibrium(fem.node_xyz, f, react, frame=frame)
     if balance.worst > _BALANCE_LIMIT and sol.method == "pcg":
         # polish from the converged result; its own convergence does not matter, the balance does
         sol = solve(k, f, fixed, rtol=1e-11, x0=sol.u, max_iter=max(500, max_iterations(fem.dofs) // 5))
         iterations += sol.iterations
         react = reactions(k, sol.u, f, fixed)
-        balance = equilibrium(fem.node_xyz, f, react)
+        balance = equilibrium(fem.node_xyz, f, react, frame=frame)
     if balance.worst > _BALANCE_LIMIT:
         raise CadError(
             "E_FE_EQUILIBRIUM",
@@ -379,6 +410,9 @@ def voxel_static(
     ctx.progress(0.9, "stresses")
 
     # -- results -------------------------------------------------------------------------------------------------------
+    reactions_table, shared_dofs = boundaries.supports(
+        fix_targets, [_qualify(t.ref, part_qual) or t.ref for t, _ in fix_targets], fem.node_xyz, react, balance.origin
+    )
     return _results(
         ctx,
         mesh=mesh,
@@ -394,6 +428,10 @@ def voxel_static(
         fixed=fixed,
         react=react,
         balance=balance,
+        reactions_table=reactions_table,
+        shared_dofs=shared_dofs,
+        snap=snap,
+        applied=applied,
         iterations=iterations,
         avg_radius_vox=float(avg_radius_vox),
         wall=wall,
@@ -723,18 +761,24 @@ def _target(selections: dict, param: str, at: str, on: tuple, body_vox: np.ndarr
     )
 
 
-def _load_vector(ctx: Ctx, fem: Any, quads: Any, load_targets: list[Any], fixed: np.ndarray) -> np.ndarray:
+def _load_vector(
+    ctx: Ctx, fem: Any, quads: Any, load_targets: list[Any], fixed: np.ndarray, part: str | None, origin: np.ndarray
+) -> tuple[np.ndarray, dict]:
     """The load vector; E_PARAM_RANGE for zero loads, E_PARAM_CONFLICT when every load acts on held DOFs, and a
     warning naming each load with more than 10 % of it on held DOFs (the supports take that part directly)."""
+    from cad_for_ai.lib.fe import boundaries
     from cad_for_ai.lib.fe.loads import load_vector
 
     f = np.zeros(fem.dofs)
+    rows = []
     held_share: list[tuple[int, str, float]] = []
     for i, (t, load) in enumerate(load_targets):
         fi = load_vector(fem, quads, t, load)
         total = float(np.abs(fi).sum())
-        if total > 0:
-            held_share.append((i, t.ref, float(np.abs(fi[fixed]).sum()) / total))
+        share = float(np.abs(fi[fixed]).sum()) / total if total > 0 else None
+        if share is not None:
+            held_share.append((i, t.ref, share))
+        rows.append(boundaries.applied_row(i, _qualify(t.ref, part) or t.ref, t, fem.node_xyz, fi, origin, share))
         f += fi
     total = float(np.abs(f).sum())
     if total == 0.0:
@@ -757,7 +801,7 @@ def _load_vector(ctx: Ctx, fem: Any, quads: Any, load_targets: list[Any], fixed:
             ctx.warn(
                 "W_ESTIMATE", f"loads[{i}] ({ref}): {100 * share:.0f} % of it acts on held DOFs (the supports take it)"
             )
-    return f
+    return f, boundaries.load_table(rows)
 
 
 _FREE = ("translation along x", "translation along y", "translation along z")
@@ -972,7 +1016,9 @@ def _results(ctx: Ctx, **kw: Any) -> Result:
     if mode == "model" and bond is not None:
         est_note += "; model z taken as the print direction (interlayer term)"
     ctx.warn("W_ESTIMATE", est_note)
-    if max_disp > _LARGE_DISP * float(kw["extent"].max()):
+    displacement_ratio = max_disp / float(kw["extent"].max())
+    large_displacement = displacement_ratio > _LARGE_DISP
+    if large_displacement:
         ctx.warn(
             "W_FE_LARGE_DISPLACEMENT",
             f"max displacement {max_disp:.4g} mm is over 5 % of the part's size {float(kw['extent'].max()):.4g} mm: "
@@ -997,7 +1043,7 @@ def _results(ctx: Ctx, **kw: Any) -> Result:
         )
     for c in checks:
         apply_status(c)
-    verdict = derive_verdict(checks, findings)
+    verdict = derive_verdict(checks, findings, "incomplete" if large_displacement else None)
     accuracy: dict[str, float] = {"rel": round(rel, 4), "voxel_mm": round(v, 6), "stress_rel": stress_rel}
     if sens is not None:
         accuracy["stress_sensitivity"] = round(sens, 3)
@@ -1005,6 +1051,7 @@ def _results(ctx: Ctx, **kw: Any) -> Result:
     data: dict[str, Any] = {
         "safety_factor": safety,
         "max_disp_mm": max_disp,
+        "max_disp_ratio": displacement_ratio,
         "max_von_mises_mpa": float(vm.max()) if len(vm) else 0.0,
         "stiffness_n_per_mm": stiff,
         "utilisation_ratio": utilisation,
@@ -1016,6 +1063,10 @@ def _results(ctx: Ctx, **kw: Any) -> Result:
         "balance_origin_mm": balance.origin.tolist(),
         "applied_moment_nmm": balance.applied_moment.tolist(),
         "reaction_moment_nmm": balance.reaction_moment.tolist(),
+        "fixture_reactions": kw["reactions_table"],
+        "load_resultants": kw["applied"],
+        "shared_fixture_dofs": kw["shared_dofs"],
+        "max_point_snap_mm": kw["snap"],
         "force_scale_n": balance.force_scale,
         "balance_span_mm": balance.span,
         "strain_energy_nmm": 0.5 * float(np.dot(f, u)),
@@ -1062,6 +1113,7 @@ def _results(ctx: Ctx, **kw: Any) -> Result:
         findings=findings,
         files=files,
         method="voxel",
+        verdict=verdict,
         accuracy=accuracy,
         summary=summary[:150],
         raw=raw,

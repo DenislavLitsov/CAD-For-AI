@@ -32,6 +32,7 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Check the resulting G-code | `gcode.read` → `gcode.stats` → `gcode.fill` | model alignment, layer coverage, extrusion, travel and retractions |
 | Compare actual toolpaths | `gcode.*` | same printer, material and area of interest |
 | Will it move freely? | `asm.mate`, `asm.pose`, `asm.interference` and [`asm.sweep`](domains/assemblies-and-calculators.md#decide-whether-the-sampling-resolves-the-clearance) | tested range, pair, sampled and lower-bound gaps, overlap, pose and unresolved intervals |
+| Where does the load go? | [`fe.voxel_static`](domains/finite-elements.md#audit-individual-loads-and-supports), then `cad_show` | actual nodes, individual forces, shared constraints, moments about a common origin, grid sensitivity and assumptions |
 | Find a parameter that passes | `design.search` or `design.sweep` | rerun the chosen point and a nearby case |
 | Diagnose a missing operation | `cadforai ops --planned`, `cadforai plugin index` | provider availability and trust |
 
@@ -53,6 +54,47 @@ Use [the two recorded poses](domains/assemblies-and-calculators.md#recheck-an-un
 as a shorter path with the same assembly and limits. Read `first_contact_pose` for the
 first contact and `at_pose` for the closest sampled pose. A zero sampled overlap alone
 cannot establish clearance.
+
+### Read exact numbers without rerunning the model
+
+The normal response rounds measurements for display. Full detail includes additional
+fields, still formatted for display. Use `cad_show` for the stored digits when comparing
+near a tolerance or passing a coordinate to another operation. Extra digits do not change
+the measurement's uncertainty.
+
+1. Keep the successful result's complete `id`, including `r:`. Use the same workspace.
+2. Read a path such as `data.volume_mm3`, `data.at_pose` or `data.point_a_mm.2` with
+   `cad_show`. Indices start at zero, so the last example selects Z. For tables,
+   read `data.fixture_reactions.cols` first and locate the column you need. The same
+   paths work in `cadforai show` and Python `show`.
+3. Each result page contains `ref`, `path`, zero-based `page`, `pages` and `text`.
+   Request additional pages of the same path up to `pages - 1`. Concatenate the
+   `text` values in order, then parse the combined JSON once. A missing path is an error.
+
+For example, after a [support reaction check](domains/finite-elements.md#audit-individual-loads-and-supports),
+the current `fixture_reactions` table has the reaction force vector at column 5.
+Use the following MCP arguments to read the first support's Z component.
+
+```json
+{"ref":"r:ID","path":"data.fixture_reactions.rows.0.5.2"}
+```
+
+In Python, this function handles both single values and long tables.
+
+```python
+import json
+from cad_for_ai import show
+
+
+def saved_value(result_id, path):
+    first = show(result_id, path)
+    chunks = [first["text"]]
+    for page in range(1, first["pages"]):
+        chunks.append(show(result_id, path, page)["text"])
+    return json.loads("".join(chunks))
+```
+
+### Example of a measured spacer
 
 For a spacer, make a cylinder with `part.primitive` and give it a feature name such as
 `blank`. Drill `blank.top` with `part.hole`, `at_mm=[[0,0]]` and `diameter_mm=8`. Omit the
@@ -3514,11 +3556,13 @@ printed beads (weak layers): weakest places, a safety factor and how far to trus
 
 ```
 fe.voxel_static(model, fixtures=[], loads=[], mode=model|printed, toolpath=None, material=material:pla,
-                voxel_mm=None, infill=solid|homogenised, avg_radius_vox=1.0, max_dofs=1500000, from_intents=true)
+                voxel_mm=None, infill=solid|homogenised, avg_radius_vox=1.0, max_dofs=1500000, from_intents=true,
+                max_snap_mm=None)
   -> safety_factor max_disp_mm max_von_mises_mpa stiffness_n_per_mm utilisation_ratio max_interlayer_tension_mpa
      reaction_balance_ratio moment_balance_ratio dofs iterations converged
      applied_force_n reaction_force_n applied_moment_nmm reaction_moment_nmm
      balance_origin_mm balance_span_mm force_scale_n strain_energy_nmm voxel_mm elements
+     fixture_reactions load_resultants shared_fixture_dofs max_point_snap_mm max_disp_ratio
      check fe.safety_factor >= 1, findings FE_HOTSPOT
   fixture = ref (x, y, z held) | {"at": ref, "dofs": "z"} (roller, symmetry plane)
   load = {"at": ref, "force_n": [x, y, z]} (total) | {"at": ref, "pressure_mpa": p}
@@ -3553,7 +3597,9 @@ each names one part (`lid/hinge1.pin`), solved alone at the home pose. Without f
   whole, else more (`W_LOW_RESOLUTION` says why). `accuracy.stress_sensitivity`: the peak with a 1.5 x patch over
   the reported one.
 - Model mode with FDM data: z is the print direction (summary `(interlayer)` when that governs).
-- `W_FE_LARGE_DISPLACEMENT`: moved over 5 % of its size; the linear result is only qualitative.
+- `max_disp_ratio` compares the largest node displacement to the largest model extent.
+  Above 0.05 the engine raises `W_FE_LARGE_DISPLACEMENT` and returns `incomplete` unless a
+  check already failed. The linear result is only qualitative in this range.
 - `W_ESTIMATE` always: compare variants (wall, rib, orientation), do not trust one number.
 
 ## Verify the reactions
@@ -3602,6 +3648,85 @@ give positions and displacements, `fixed_dofs` identifies held components and
 Load this numerical file with `numpy.load(path, allow_pickle=False)`. To recover a
 moment, subtract `balance_origin_mm` from each position, take its cross product with
 the corresponding force and sum those vectors. Use `cad_show` for unrounded results.
+
+## Audit individual loads and supports
+
+Use the full result when choosing between support layouts. The two tables can also be
+retrieved independently through MCP. Call `cad_show` once for each field using the same
+saved result ID. These reads do not solve the model again.
+Follow the [page and index instructions](../agent-guide.md#read-exact-numbers-without-rerunning-the-model)
+to read one force component or decode a long report.
+
+```json
+{"ref":"r:ID","path":"data.fixture_reactions"}
+```
+
+```json
+{"ref":"r:ID","path":"data.load_resultants"}
+```
+
+Both tables have `cols` and `rows`. Read the zero-based `index`, the target `ref`,
+`force_n` and `moment_nmm` for each entry. Moments use the same `balance_origin_mm`
+as the total. Retrieve those coordinates before comparing moments across grids.
+
+- `load_resultants` lists each load before combining opposing components. `held_ratio`
+  is the fraction of the sum of absolute force components applied directly to constrained
+  components. A zero load has no fraction. Pressure acts on the selected voxel faces.
+- `fixture_reactions` assigns each constrained component to exactly one row.
+  Different directions on the same node are independent. If multiple fixtures hold the
+  same node in the same direction, its individual load split is unknown. A final row
+  with null `index` and `ref` contains those reactions once. Include this row when summing.
+  `counted_dofs` counts the components attributed to the row. Each fixture's
+  `shared_dofs` counts its excluded components. The unique total is `shared_fixture_dofs`.
+- `snap_mm` measures the largest offset between a requested point or vertex and its
+  selected surface node. `node_mm` gives the actual coordinates when the selection
+  maps to one node. For distributed faces these fields are null. `max_point_snap_mm`
+  is the largest such offset across the solve, or null if none applied.
+
+Point and vertex loads and supports select the nearest surface node. The default limit
+is 1.5 voxel edges, plus 0.6 mm in printed mode. Set `max_snap_mm=0` for a point known to
+coincide with a node. On `E_REF_NOT_FOUND`, check units, the part coordinate system,
+the surface and the voxel spacing. Increasing the limit can change the load arm. A
+deliberate override beyond the default distance adds an estimate warning. Check the
+reported location before using the result. Prefer a face when the load is distributed.
+
+### Check a reaction split independently
+
+This example puts a 40 N distributed load and an 8 N point load on a 40 mm span.
+The point is 30 mm from the left support. Taking moments about that support gives a
+right reaction of `(40 × 20 + 8 × 30) / 40 = 26` N and a left reaction of 22 N.
+The two extra in-plane restraints remove rigid motion. This checks force transfer.
+The local stress at the point load remains sensitive to grid spacing.
+
+```python
+from math import isclose
+from cad_for_ai import call
+
+case = {
+    "model": "fixture:box:x_mm=40,y_mm=8,z_mm=4",
+    "fixtures": [
+        {"at": "box.side[-x]", "dofs": "z"},
+        {"at": "box.side[+x]", "dofs": "z"},
+        {"at": "point(-20,-4,0)", "dofs": "xy"},
+        {"at": "point(20,-4,0)", "dofs": "y"},
+    ],
+    "loads": [
+        {"at": "box.top", "pressure_mpa": 0.125},
+        {"at": "point(10,0,4)", "force_n": [0, 0, -8]},
+    ],
+    "max_snap_mm": 0,
+}
+for pitch in (2, 1):
+    reply = call("fe.voxel_static", voxel_mm=pitch, **case)
+    data = reply.unwrap().data
+    table = data["fixture_reactions"]
+    force = table["cols"].index("force_n")
+    left, right = (row[force][2] for row in table["rows"][:2])
+    assert isclose(left, 22, abs_tol=1e-5) and isclose(right, 26, abs_tol=1e-5)
+    assert data["shared_fixture_dofs"] == 0
+    assert data["moment_balance_ratio"] < 1e-6
+    print(pitch, left, right, reply.verdict, data["max_point_snap_mm"])
+```
 
 ## Check grid sensitivity
 
@@ -8226,6 +8351,9 @@ The first example of each implementation runs in its own workspace. Expected val
 | [draw.views](ops/draw.views.md) | checked | `views[0].height_mm` | 30.0 | 30.0 | 1e-06 |
 | [draw.views](ops/draw.views.md) | checked | `views[0].width_mm` | 10.0 | 10.0 | 1e-06 |
 | [fe.voxel_static](ops/fe.voxel_static.md) | checked | `max_disp_mm` | 1.143 | 1.1389832967960836 | 0.04 |
+| [fe.voxel_static](ops/fe.voxel_static.md) | checked | `moment_balance_ratio` | 0 | 1.1840172542553401e-11 | 1e-06 |
+| [fe.voxel_static](ops/fe.voxel_static.md) | checked | `reaction_balance_ratio` | 0 | 5.543323057556208e-11 | 1e-06 |
+| [fe.voxel_static](ops/fe.voxel_static.md) | checked | `shared_fixture_dofs` | 0 | 0 | 0 |
 | [fe.voxel_static](ops/fe.voxel_static.md) | checked | `stiffness_n_per_mm` | 8.75 | 8.804741239582892 | 0.3 |
 | [fit.check](ops/fit.check.md) | checked | `clearance_mm` | 0.008 | 0.007999999999999119 | 1e-06 |
 | [fit.iso286](ops/fit.iso286.md) | checked | `clearance_max_mm` | 0.041 | 0.041 | 1e-12 |
@@ -9121,8 +9249,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       "to_pose": {
         "hinge": 0.625
       },
-      "to_ratio": 0.0069,
-      "travel_mm": 0.529
+      "to_ratio": 0.006944444444444444,
+      "travel_mm": 0.5285581832067339
     },
     "unresolved_intervals": 144
   },
@@ -13419,7 +13547,7 @@ Source document [ops/fe.voxel_static.md](https://raw.githubusercontent.com/Denis
 
 Static stress, deflection and safety factor of a part on voxels (model or printed beads).
 
-**Beta** · version 1.2.0
+**Beta** · version 1.3.0
 
 Accepted model kinds include brep, mesh, asm.
 Read the measurements and findings in the result.
@@ -13439,6 +13567,7 @@ Read the measurements and findings in the result.
 | `avg_radius_vox` | `float vox >0` | `1.0` | patch radius of peak stresses (voxels). |
 | `max_dofs` | `int` | `1500000` | DOF cap (about 1 KB each). |
 | `from_intents` | `bool` | `true` | use intents when not given. |
+| `max_snap_mm` | `float mm >=0 \| None` | `null` | largest point or vertex offset to a voxel surface node. Default 1.5 voxel edges, plus 0.6 mm in printed mode. |
 
 ## Results
 
@@ -13446,6 +13575,7 @@ Read the measurements and findings in the result.
 | --- | --- | --- | --- |
 | `safety_factor` | factor | scalar | 1 / utilisation_ratio |
 | `max_disp_mm` | mm | scalar | largest displacement magnitude of a node |
+| `max_disp_ratio` | ratio | scalar | largest displacement divided by the largest model extent |
 | `max_von_mises_mpa` | mpa | scalar | largest von Mises stress (surface patches) |
 | `stiffness_n_per_mm` | n_per_mm | scalar | \|F\|^2 / (f . u): net load over the deflection along it |
 | `utilisation_ratio` | ratio | scalar | max(von Mises / yield, interlayer tension / bond strength) |
@@ -13457,6 +13587,10 @@ Read the measurements and findings in the result.
 | `balance_origin_mm` | mm | vec3 | centre of the node bounds used for both moments |
 | `applied_moment_nmm` | nmm | vec3 | net applied moment about balance_origin_mm |
 | `reaction_moment_nmm` | nmm | vec3 | net support moment about balance_origin_mm |
+| `fixture_reactions` | table | table | per-support reactions, moments and shared constraints |
+| `load_resultants` | table | table | per-load applied force, moment and directly supported share |
+| `shared_fixture_dofs` | count | scalar | constrained components shared by two or more fixtures |
+| `max_point_snap_mm` | mm | scalar | largest point or vertex distance to a selected surface node |
 | `force_scale_n` | n | scalar | sum of nodal force magnitudes for normalising residuals |
 | `balance_span_mm` | mm | scalar | largest extent of the finite element node bounds |
 | `strain_energy_nmm` | nmm | scalar | elastic energy for a linear ramp from zero load |
@@ -13469,8 +13603,9 @@ Read the measurements and findings in the result.
 ## Interpretation
 
 Estimates: compare variants. Supports, point loads, sharp inner corners are singular.
+Use full detail for fixture_reactions and load_resultants. A shared row counts overlapping constraints once.
 
-[Diagnostics](../errors.md) include `E_FE_DISCONNECTED`, `E_FE_NOT_CONVERGED`, `E_FE_EQUILIBRIUM`, `E_TOO_LARGE`, `E_PARAM_MISSING`, `E_PARAM_CONFLICT`, `E_TWIN_REGISTRATION`, `FE_HOTSPOT`.
+[Diagnostics](../errors.md) include `E_FE_DISCONNECTED`, `E_FE_NOT_CONVERGED`, `E_FE_EQUILIBRIUM`, `E_TOO_LARGE`, `E_PARAM_MISSING`, `E_PARAM_CONFLICT`, `E_REF_NOT_FOUND`, `E_TWIN_REGISTRATION`, `FE_HOTSPOT`.
 
 ## Example 1
 
@@ -13553,7 +13688,9 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "force_scale_n": 10,
     "iterations": 0,
     "max_disp_mm": 1.139,
+    "max_disp_ratio": 0.0114,
     "max_interlayer_tension_mpa": 2.47,
+    "max_point_snap_mm": null,
     "max_von_mises_mpa": 5.64,
     "moment_balance_ratio": 0,
     "reaction_balance_ratio": 0,
@@ -13568,6 +13705,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       0
     ],
     "safety_factor": 9.745,
+    "shared_fixture_dofs": 0,
     "stiffness_n_per_mm": 8.8,
     "strain_energy_nmm": 5.68,
     "utilisation_ratio": 0.1026,
@@ -13606,8 +13744,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     ]
   },
   "method": "voxel",
+  "more": [
+    "data.fixture_reactions",
+    "data.load_resultants"
+  ],
   "ok": true,
-  "op": "fe.voxel_static@1.2.0",
+  "op": "fe.voxel_static@1.3.0",
   "summary": "PASS SF 9.75 at box.top; max disp 1.139 mm (low resolution, estimate)",
   "verdict": "pass",
   "warn": [
@@ -13627,6 +13769,9 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | --- | --- | --- |
 | `max_disp_mm` | 1.143 | 0.04 |
 | `stiffness_n_per_mm` | 8.75 | 0.3 |
+| `shared_fixture_dofs` | 0 | 0 |
+| `reaction_balance_ratio` | 0 | 1e-06 |
+| `moment_balance_ratio` | 0 | 1e-06 |
 
 ## Verification
 
@@ -13640,6 +13785,9 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/fe/test_voxel_static.py::test_printed_half_overlapping_layers_series_springs`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
 - [`tests/ops/fe/test_voxel_static.py::test_printed_hollow_neck_area_ratio`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
 - [`tests/ops/fe/test_voxel_static.py::test_reactions_balance`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
+- [`tests/ops/fe/test_supports.py::test_two_supports_match_force_and_lever_balance`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_supports.py)
+- [`tests/ops/fe/test_supports.py::test_overlapping_constraints_report_ambiguous_reactions_only_once`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_supports.py)
+- [`tests/ops/fe/test_supports.py::test_distant_coordinate_rejected_instead_of_snap_to_an_unrelated_corner`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_supports.py)
 - [`tests/ops/fe/test_voxel_static.py::test_couple_and_nearly_opposed_loads`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
 - [`tests/ops/fe/test_voxel_static.py::test_cantilever_grid_refinement_and_load_scaling`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
 - [`tests/ops/fe/test_voxel_static.py::test_unfixed_body_raises_disconnected`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)

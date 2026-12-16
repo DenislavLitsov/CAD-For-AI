@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Fixed precision loss in `cad_show`, `cadforai show` and Python `show`. They preserve
+  the stored numbers in measurements, checks and findings. Dot paths also accept zero-based
+  vector and row indices. Motion replay retains full joint readings in regular responses.
+
+- `fe.voxel_static` results changed. Individual loads and fixture reactions now include
+  force and moment vectors, point offsets and shared constraints. Distant point and
+  vertex selections are rejected by default. A large displacement leaves a linear
+  check incomplete unless a check already failed.
+
 - `asm.sweep` results changed. Adjust linear sampling with `step_mm` and inspect actual step
   sizes, the mesh clearance lower bound and unresolved intervals. The first detected contact
   and a suspect interval include replayable poses. The local viewer opens these from Checks.
