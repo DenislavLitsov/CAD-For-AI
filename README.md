@@ -1,9 +1,20 @@
-# CAD_For_AI
+# CAD for AI
 
-CAD tools **Made for AI** agents. Build a parametric part, measure a
-STEP or STL file, check manufacturing constraints or test moving assemblies. Use a local MCP server, the `cadforai` CLI or Python
-(`cad_for_ai`, distribution `cad-for-ai`). Get structured JSON with units, accuracy and references
-you can pass to the next operation.
+Describe a mechanical part to your AI agent, preview the design in 3D and ask for changes.
+CAD for AI gives your agent open-source tools to build parametric parts and assemblies,
+check dimensions and export STEP, STL or 3MF files on your computer.
+
+**Start here** · [Install and build your first part](docs/quickstart.md) ·
+[Connect an AI agent](docs/connect.md) · [Design an L bracket](docs/recipes/bracket_cnc.md) ·
+[Open the viewer](docs/viewer.md)
+
+**Community** · [Share designs on Reddit](https://www.reddit.com/r/CADforAI/) ·
+[CAD for AI on YouTube](https://www.youtube.com/@CADforAI) ·
+[Follow updates on X](https://x.com/CADforAI)
+
+**Made for AI agents.** Use the local MCP server, the `cadforai` CLI or Python
+(`cad_for_ai`, distribution `cad-for-ai`). Your agent can read measurements in structured
+JSON with units and accuracy, then reuse model references to revise the design.
 
 **3D printing through MCP.** An AI agent can export STL or 3MF, slice a part locally with
 OrcaSlicer or PrusaSlicer, and check the resulting G-code against the model. It can report
@@ -12,9 +23,8 @@ print time, filament use, travel, retractions and layers with too little extrusi
 
 **Development checkout.** Install from source. Interfaces can still change before release.
 
-**Start here** · [Agent guide](docs/agent-guide.md) · [Ten-command quickstart](docs/quickstart.md) ·
-[Connect an AI client](docs/connect.md) · [MCP tools](docs/domains/agent-interfaces.md) · [Agent skill](skills/cad-for-ai/SKILL.md) ·
-[Interactive viewer](docs/viewer.md) · [Documentation home](docs/index.md) · [Plugins](docs/plugins)
+**Documentation** · [Overview](docs/index.md) · [Agent guide](docs/agent-guide.md) ·
+[MCP tools](docs/domains/agent-interfaces.md) · [Agent skill](skills/cad-for-ai/SKILL.md) · [Plugins](docs/plugins)
 
 **For agents and tool builders** · [llms.txt](llms.txt) · [Capabilities](docs/capabilities.md) ·
 [Machine-readable catalog](docs/reference/catalog.json) · [Example validation](docs/validation.md) ·
@@ -36,7 +46,7 @@ example checks, and `verification.replay` for the local validation command. Revi
 its requirements before running. A replay checks the examples in disposable
 projects. It cannot certify a user's part, printer calibration or manufacturing process.
 
-## Is CAD_For_AI right for this task?
+## Is CAD for AI right for this task?
 
 | What the user needs | How an agent can help |
 | --- | --- |
@@ -143,7 +153,7 @@ environment and check [`view.render`](docs/ops/view.render.md) for availability.
 
 ## Bring your own AI
 
-Use any client that supports a local MCP stdio server, shell commands or Python. CAD_For_AI runs
+Use any client that supports a local MCP stdio server, shell commands or Python. CAD for AI runs
 geometry and calculations on your computer, without requiring an account. Your chosen AI client
 controls which files, inputs and results it sends to an AI service.
 
