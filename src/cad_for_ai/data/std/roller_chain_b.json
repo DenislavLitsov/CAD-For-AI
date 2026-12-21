@@ -1,0 +1,13 @@
+{
+  "source": "Renold transmission chain catalogue and Rexton British series roller chain dimensions",
+  "url": "https://www.renold.com/media/4092276/transmission-chain-catalogue-renold-uk.pdf",
+  "references": ["https://rextonchain.com/products/roller-chains/"],
+  "cols": ["designation", "pitch_mm", "roller_d_mm", "inner_width_mm", "source"],
+  "rows": [
+    ["06B", 9.525, 6.35, 5.72, "Renold transmission chain catalogue"],
+    ["08B", 12.7, 8.51, 7.75, "Renold transmission chain catalogue"],
+    ["10B", 15.875, 10.16, 9.65, "Renold transmission chain catalogue"],
+    ["12B", 19.05, 12.07, 11.68, "Rexton British series roller chain dimensions"],
+    ["16B", 25.4, 15.88, 17.02, "Rexton British series roller chain dimensions"]
+  ]
+}

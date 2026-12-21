@@ -1,0 +1,37 @@
+{
+ "cadforai": 1,
+ "op": "std.gear_bevel",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "module_mm": 2,
+    "teeth": 20,
+    "mate_teeth": 40
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.gear_bevel@1.0.0",
+    "summary": "pitch_d_mm 40, pitch_angle_deg 26.57, mate_angle_deg 63.43",
+    "data": {
+     "pitch_d_mm": 40,
+     "pitch_angle_deg": 26.57,
+     "mate_angle_deg": 63.43,
+     "cone_distance_mm": 44.721,
+     "small_pitch_d_mm": 31.056,
+     "axial_width_mm": 8.944,
+     "root_d_mm": 35.528,
+     "tip_d_mm": 43.578,
+     "volume_mm3": 8725.91
+    },
+    "models": {
+     "out": "gear_bevel1@v1"
+    },
+    "method": "back_cone",
+    "accuracy": {
+     "abs_mm": 0.01
+    }
+   }
+  }
+ ]
+}

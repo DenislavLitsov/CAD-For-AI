@@ -463,7 +463,10 @@
         "pinion",
         "speed ratio",
         "Lewis form factor",
-        "base pitch"
+        "base pitch",
+        "gear centre distance",
+        "gear center distance",
+        "shaft spacing"
       ],
       "name": "calc.gear_pair",
       "produces": null,
@@ -5864,6 +5867,62 @@
     },
     {
       "accepts": [],
+      "describe": "cadforai describe std.gear_bevel --format json",
+      "domain": "Standard parts",
+      "keywords": [
+        "straight bevel gear",
+        "miter gear",
+        "pitch cone",
+        "shaft angle",
+        "gear pair"
+      ],
+      "name": "std.gear_bevel",
+      "produces": "mesh",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.gear_bevel.md",
+      "requires": [],
+      "signature": "std.gear_bevel(module_mm, teeth, mate_teeth, shaft_angle_deg=90, width_mm=10, bore_mm=0) -> pitch_d_mm pitch_angle_deg [stable]",
+      "stability": "stable",
+      "summary": "Make one bevel gear for a specified shaft angle and mating gear.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "pitch_angle_deg",
+          "pitch_d_mm"
+        ],
+        "replay": "cadforai meta.validation op=std.gear_bevel"
+      }
+    },
+    {
+      "accepts": [],
+      "describe": "cadforai describe std.gear_helical --format json",
+      "domain": "Standard parts",
+      "keywords": [
+        "helical gear",
+        "involute",
+        "normal pitch",
+        "helix angle",
+        "signed lead",
+        "left hand"
+      ],
+      "name": "std.gear_helical",
+      "produces": "any",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.gear_helical.md",
+      "requires": [],
+      "signature": "std.gear_helical(module_mm, teeth, helix_deg, width_mm, pressure_deg=20, kernel=mesh|brep, bore_mm=0) -> pitch_d_mm [stable]",
+      "stability": "stable",
+      "summary": "Make a helical gear from its normal module and helix angle.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "pitch_d_mm"
+        ],
+        "replay": "cadforai meta.validation op=std.gear_helical"
+      }
+    },
+    {
+      "accepts": [],
       "describe": "cadforai describe std.hole_spec --format json",
       "domain": "Standard parts",
       "keywords": [
@@ -5950,6 +6009,36 @@
     },
     {
       "accepts": [],
+      "describe": "cadforai describe std.pulley --format json",
+      "domain": "Standard parts",
+      "keywords": [
+        "timing pulley",
+        "belt drive",
+        "synchronous pulley",
+        "GT2",
+        "2GT",
+        "3GT",
+        "2MR",
+        "3MR"
+      ],
+      "name": "std.pulley",
+      "produces": "mesh",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.pulley.md",
+      "requires": [],
+      "signature": "std.pulley(profile=GT2, teeth=20, width_mm=6, bore_mm=5) -> pitch_d_mm [stable]",
+      "stability": "stable",
+      "summary": "Make a synchronous belt pulley with a round bore.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "pitch_d_mm"
+        ],
+        "replay": "cadforai meta.validation op=std.pulley"
+      }
+    },
+    {
+      "accepts": [],
       "describe": "cadforai describe std.screw --format json",
       "domain": "Standard parts",
       "keywords": [
@@ -6012,6 +6101,36 @@
     },
     {
       "accepts": [],
+      "describe": "cadforai describe std.sprocket --format json",
+      "domain": "Standard parts",
+      "keywords": [
+        "roller chain sprocket",
+        "chain wheel",
+        "06B",
+        "08B",
+        "10B",
+        "12B",
+        "16B",
+        "simplex"
+      ],
+      "name": "std.sprocket",
+      "produces": "mesh",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.sprocket.md",
+      "requires": [],
+      "signature": "std.sprocket(chain=08B, teeth=20, bore_mm=0, width_mm=None) -> pitch_d_mm [stable]",
+      "stability": "stable",
+      "summary": "Make a roller-chain sprocket from a chain designation.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "pitch_d_mm"
+        ],
+        "replay": "cadforai meta.validation op=std.sprocket"
+      }
+    },
+    {
+      "accepts": [],
       "describe": "cadforai describe std.thread --format json",
       "domain": "Standard parts",
       "keywords": [
@@ -6070,6 +6189,35 @@
           "h_mm"
         ],
         "replay": "cadforai meta.validation op=std.washer"
+      }
+    },
+    {
+      "accepts": [],
+      "describe": "cadforai describe std.worm --format json",
+      "domain": "Standard parts",
+      "keywords": [
+        "worm gear",
+        "lead angle",
+        "speed reduction",
+        "gear ratio",
+        "axial pitch"
+      ],
+      "name": "std.worm",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.worm.md",
+      "requires": [],
+      "signature": "std.worm(module_mm, starts, d_mm, wheel_teeth) -> lead_angle_deg ratio [stable]",
+      "stability": "stable",
+      "summary": "Calculate the lead and reduction ratio of a worm and wheel.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "lead_angle_deg",
+          "lead_mm",
+          "ratio"
+        ],
+        "replay": "cadforai meta.validation op=std.worm"
       }
     },
     {
@@ -7164,32 +7312,6 @@
     },
     {
       "accepts": [],
-      "describe": "cadforai describe std.gear_bevel --format json",
-      "domain": "Standard parts",
-      "keywords": [],
-      "name": "std.gear_bevel",
-      "produces": "mesh",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.gear_bevel.md",
-      "requires": [],
-      "signature": "std.gear_bevel(module_mm, teeth, mate_teeth, shaft_angle_deg=90, width_mm=10) -> pitch_d_mm pitch_angle_deg [planned]",
-      "stability": "planned",
-      "summary": "Make one bevel gear for a specified shaft angle and mating gear (planned)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe std.gear_helical --format json",
-      "domain": "Standard parts",
-      "keywords": [],
-      "name": "std.gear_helical",
-      "produces": "any",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.gear_helical.md",
-      "requires": [],
-      "signature": "std.gear_helical(module_mm, teeth, helix_deg, width_mm, pressure_deg=20, kernel=mesh|brep) -> pitch_d_mm [planned]",
-      "stability": "planned",
-      "summary": "Make a helical gear from its normal module and helix angle (planned)."
-    },
-    {
-      "accepts": [],
       "describe": "cadforai describe std.key --format json",
       "domain": "Standard parts",
       "keywords": [],
@@ -7229,19 +7351,6 @@
     },
     {
       "accepts": [],
-      "describe": "cadforai describe std.pulley --format json",
-      "domain": "Standard parts",
-      "keywords": [],
-      "name": "std.pulley",
-      "produces": "mesh",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.pulley.md",
-      "requires": [],
-      "signature": "std.pulley(profile=GT2, teeth=20, width_mm=6, bore_mm=5) -> pitch_d_mm [planned]",
-      "stability": "planned",
-      "summary": "Make a synchronous belt pulley with a round bore (planned)."
-    },
-    {
-      "accepts": [],
       "describe": "cadforai describe std.retaining_ring --format json",
       "domain": "Standard parts",
       "keywords": [],
@@ -7252,19 +7361,6 @@
       "signature": "std.retaining_ring(standard=DIN471, d_mm=10) -> groove_d_mm thickness_mm [planned]",
       "stability": "planned",
       "summary": "Make a retaining ring and return the shaft groove dimensions (planned)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe std.sprocket --format json",
-      "domain": "Standard parts",
-      "keywords": [],
-      "name": "std.sprocket",
-      "produces": "mesh",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.sprocket.md",
-      "requires": [],
-      "signature": "std.sprocket(chain=08B, teeth=20) -> pitch_d_mm [planned]",
-      "stability": "planned",
-      "summary": "Make a roller-chain sprocket from a chain designation (planned)."
     },
     {
       "accepts": [],
@@ -7291,19 +7387,6 @@
       "signature": "std.unc(size=1/4-20, length_mm=20, kernel=mesh|brep) -> d_mm pitch_mm [planned]",
       "stability": "planned",
       "summary": "Make a Unified National Coarse thread and report the dimensions in mm (planned)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe std.worm --format json",
-      "domain": "Standard parts",
-      "keywords": [],
-      "name": "std.worm",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.worm.md",
-      "requires": [],
-      "signature": "std.worm(module_mm, starts, d_mm, wheel_teeth) -> lead_angle_deg ratio [planned]",
-      "stability": "planned",
-      "summary": "Calculate the lead and reduction ratio of a worm and wheel (planned)."
     },
     {
       "accepts": [

@@ -9732,6 +9732,76 @@
     },
     "example_key": "3ac53756177b84662d4c30748f35a0617fd29145278db7e4b4d035418a8dfe38"
   },
+  "std.gear_bevel": {
+    "checks": {
+      "pitch_angle_deg": {
+        "absolute_tolerance": 2.6565051177e-05,
+        "actual": 26.56505117707799,
+        "expected": 26.565051177
+      },
+      "pitch_d_mm": {
+        "absolute_tolerance": 3.9999999999999996e-05,
+        "actual": 40.0,
+        "expected": 40
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.01
+      },
+      "data": {
+        "axial_width_mm": 8.944,
+        "cone_distance_mm": 44.721,
+        "mate_angle_deg": 63.43,
+        "pitch_angle_deg": 26.57,
+        "pitch_d_mm": 40,
+        "root_d_mm": 35.528,
+        "small_pitch_d_mm": 31.056,
+        "tip_d_mm": 43.578,
+        "volume_mm3": 8725.91
+      },
+      "method": "back_cone",
+      "models": {
+        "out": "gear_bevel1@v1"
+      },
+      "ok": true,
+      "op": "std.gear_bevel@1.0.0",
+      "summary": "pitch_d_mm 40, pitch_angle_deg 26.57, mate_angle_deg 63.43"
+    },
+    "example_key": "835215048f8d3842e499556dab99ebcc02e98380f6bec3798ab08cfabb40db00"
+  },
+  "std.gear_helical": {
+    "checks": {
+      "pitch_d_mm": {
+        "absolute_tolerance": 4.2567110899e-05,
+        "actual": 42.56711089903648,
+        "expected": 42.567110899
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.01
+      },
+      "data": {
+        "lead_mm": 367.416,
+        "pitch_d_mm": 42.567,
+        "root_d_mm": 37.567,
+        "tip_d_mm": 46.567,
+        "transverse_module_mm": 2.128,
+        "transverse_pressure_deg": 21.17,
+        "twist_deg": 9.8,
+        "volume_mm3": 13934.73
+      },
+      "method": "tess",
+      "models": {
+        "out": "gear_helical1@v1"
+      },
+      "ok": true,
+      "op": "std.gear_helical@1.0.0",
+      "summary": "pitch_d_mm 42.567, lead_mm 367.416, transverse_module_mm 2.128"
+    },
+    "example_key": "13c460418663ed6ab5e5421f3cee9a354fc558438192c04619562d3bf34e9a45"
+  },
   "std.hole_spec": {
     "checks": {
       "diameter_mm": {
@@ -9822,6 +9892,37 @@
       "summary": "ISO4032 M6 hex nut, 10 mm across flats, steel 2.38 g"
     },
     "example_key": "80142fbee87acba8cf95dadb923f71032bd57091504c5667d3a81b9868c9f73f"
+  },
+  "std.pulley": {
+    "checks": {
+      "pitch_d_mm": {
+        "absolute_tolerance": 1.2732395447399999e-05,
+        "actual": 12.732395447351628,
+        "expected": 12.7323954474
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.01
+      },
+      "data": {
+        "outside_d_mm": 12.224,
+        "pitch_d_mm": 12.732,
+        "pitch_mm": 2,
+        "profile_name": "2GT",
+        "root_d_mm": 10.724,
+        "source": "EDPT 2GT pulley dimension table",
+        "volume_mm3": 526.89
+      },
+      "method": "pulley_envelope",
+      "models": {
+        "out": "pulley1@v1"
+      },
+      "ok": true,
+      "op": "std.pulley@1.0.0",
+      "summary": "pitch_d_mm 12.732, pitch_mm 2, outside_d_mm 12.224"
+    },
+    "example_key": "afc9c7171e65e4f9449297122bcb127c4075c8b0766928fa160af7203a009a23"
   },
   "std.screw": {
     "checks": {
@@ -9919,6 +10020,39 @@
     },
     "example_key": "d0c8f40003d8fc490314a99cbf9a8cbd9a2436b16e7bc3e07472a07f0ee68398"
   },
+  "std.sprocket": {
+    "checks": {
+      "pitch_d_mm": {
+        "absolute_tolerance": 8.1184155913e-05,
+        "actual": 81.1841559130457,
+        "expected": 81.184155913
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.01
+      },
+      "data": {
+        "outside_d_mm": 86.47,
+        "pitch_d_mm": 81.184,
+        "pitch_mm": 12.7,
+        "roller_d_mm": 8.51,
+        "root_d_mm": 72.589,
+        "seat_r_mm": 4.298,
+        "source": "Renold transmission chain catalogue",
+        "volume_mm3": 33196.76,
+        "width_mm": 6.975
+      },
+      "method": "roller_seat",
+      "models": {
+        "out": "sprocket1@v1"
+      },
+      "ok": true,
+      "op": "std.sprocket@1.0.0",
+      "summary": "pitch_d_mm 81.184, pitch_mm 12.7, roller_d_mm 8.51"
+    },
+    "example_key": "25728f81e088d4a58c49abad0c79a4c16d5af7a772e864610863623a6d308115"
+  },
   "std.thread": {
     "checks": {
       "d1_mm": {
@@ -10011,6 +10145,42 @@
       "summary": "ISO7089 M6 washer, 6.4 mm ID x 12 mm OD x 1.6 mm"
     },
     "example_key": "0256c2cc8ee3834cac0927867f3dd77d32c690588620ab2db9328efb1ab4bd33"
+  },
+  "std.worm": {
+    "checks": {
+      "lead_angle_deg": {
+        "absolute_tolerance": 5.7105931375e-06,
+        "actual": 5.710593137499642,
+        "expected": 5.7105931375
+      },
+      "lead_mm": {
+        "absolute_tolerance": 6.28318530718e-06,
+        "actual": 6.283185307179586,
+        "expected": 6.28318530718
+      },
+      "ratio": {
+        "absolute_tolerance": 0,
+        "actual": 30.0,
+        "expected": 30
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-12
+      },
+      "data": {
+        "axial_pitch_mm": 6.283,
+        "lead_angle_deg": 5.71,
+        "lead_mm": 6.283,
+        "ratio": 30,
+        "wheel_pitch_d_mm": 60
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "std.worm@1.0.0",
+      "summary": "lead_angle_deg 5.71, ratio 30, lead_mm 6.283"
+    },
+    "example_key": "cd0a4853696f093af6a5b139b463e2a36a1983d88b6e3fc1a3dd1242ffa08723"
   },
   "view.ascii": {
     "checks": {

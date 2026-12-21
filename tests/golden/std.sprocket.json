@@ -1,0 +1,36 @@
+{
+ "cadforai": 1,
+ "op": "std.sprocket",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "chain": "08B",
+    "teeth": 20
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.sprocket@1.0.0",
+    "summary": "pitch_d_mm 81.184, pitch_mm 12.7, roller_d_mm 8.51",
+    "data": {
+     "pitch_d_mm": 81.184,
+     "pitch_mm": 12.7,
+     "roller_d_mm": 8.51,
+     "seat_r_mm": 4.298,
+     "outside_d_mm": 86.47,
+     "root_d_mm": 72.589,
+     "width_mm": 6.975,
+     "source": "Renold transmission chain catalogue",
+     "volume_mm3": 33196.76
+    },
+    "models": {
+     "out": "sprocket1@v1"
+    },
+    "method": "roller_seat",
+    "accuracy": {
+     "abs_mm": 0.01
+    }
+   }
+  }
+ ]
+}

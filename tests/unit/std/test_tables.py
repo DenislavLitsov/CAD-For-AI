@@ -25,6 +25,8 @@ from cad_for_ai.lib.std.tables import table_schema
         "iso7089",
         "iso7090",
         "bearings_ball",
+        "timing_pulleys",
+        "roller_chain_b",
         "bolt_grades",
         "sheet_gauges",
     ],

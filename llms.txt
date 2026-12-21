@@ -254,13 +254,18 @@
 
 - [std.bearing](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.bearing.md) — stable. Build a deep-groove bearing envelope and look up its catalogue mass and load ratings.
 - [std.gear](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.gear.md) — stable. Extrude a spur gear or matching rack with ideal flanks and sharp roots.
+- [std.gear_bevel](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.gear_bevel.md) — stable. Make one bevel gear for a specified shaft angle and mating gear.
+- [std.gear_helical](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.gear_helical.md) — stable. Make a helical gear from its normal module and helix angle.
 - [std.hole_spec](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.hole_spec.md) — stable. Look up a metric screw hole or insert pocket.
 - [std.lookup](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.lookup.md) — stable. Get sourced dimensions or properties without constructing a model.
 - [std.nut](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.nut.md) — stable. Make a sharp-corner hex nut with a cosmetic nominal bore on +Z.
+- [std.pulley](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.pulley.md) — stable. Make a synchronous belt pulley with a round bore.
 - [std.screw](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.screw.md) — stable. Make a metric screw with its tip at z=0 and head along +Z.
 - [std.spring](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.spring.md) — stable. Make a free or compressed spring along +Z. Use calc.spring for rate and load.
+- [std.sprocket](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.sprocket.md) — stable. Make a roller-chain sprocket from a chain designation.
 - [std.thread](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.thread.md) — stable. Make a metric thread or bore cutter along +Z and return diameters and signed lead.
 - [std.washer](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.washer.md) — stable. Make a normal-series metric washer on +Z with its flat bottom at z=0.
+- [std.worm](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.worm.md) — stable. Calculate the lead and reduction ratio of a worm and wheel.
 
 ## Fits and tolerances
 

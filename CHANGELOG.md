@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add bevel and helical gears, synchronous pulleys, roller-chain sprockets and worm ratio calculations.
+  Belt and chain tables are searchable with `std.lookup`.
+
 - Solve linkage closures, compute point velocities and sample cam followers.
   Assemblies and the viewer now accept ball, planar and cylindrical joints.
   Each axis retains its own absolute reading when a pose is saved.

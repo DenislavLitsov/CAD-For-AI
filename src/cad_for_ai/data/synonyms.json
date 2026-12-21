@@ -116,6 +116,8 @@
  },
  "synonyms": {
   "balance point": ["center of mass", "centroid"],
+  "centre distance": ["shaft spacing"],
+  "center distance": ["shaft spacing"],
   "moving components": ["assembly interference", "clearance sweep"],
   "revolving joint": ["revolute hinge"],
   "moving parts": ["assembly interference", "clearance sweep"],

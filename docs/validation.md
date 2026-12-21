@@ -1,6 +1,6 @@
 # Example validation
 
-The first examples of 202 implemented operations have 383 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 207 implemented operations have 391 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -350,11 +350,15 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [std.gear](ops/std.gear.md) | checked | `pitch_d_mm` | 40 | 40.0 | 0 |
 | [std.gear](ops/std.gear.md) | checked | `root_d_mm` | 35 | 35.0 | 0 |
 | [std.gear](ops/std.gear.md) | checked | `tip_d_mm` | 44 | 44.0 | 0 |
+| [std.gear_bevel](ops/std.gear_bevel.md) | checked | `pitch_angle_deg` | 26.565051177 | 26.56505117707799 | 2.6565051177e-05 |
+| [std.gear_bevel](ops/std.gear_bevel.md) | checked | `pitch_d_mm` | 40 | 40.0 | 3.9999999999999996e-05 |
+| [std.gear_helical](ops/std.gear_helical.md) | checked | `pitch_d_mm` | 42.567110899 | 42.56711089903648 | 4.2567110899e-05 |
 | [std.hole_spec](ops/std.hole_spec.md) | checked | `diameter_mm` | 9 | 9.0 | 0 |
 | [std.lookup](ops/std.lookup.md) | checked | `row.head_d_mm` | 7 | 7 | 0 |
 | [std.nut](ops/std.nut.md) | checked | `e_mm` | 11.05 | 11.05 | 0 |
 | [std.nut](ops/std.nut.md) | checked | `m_mm` | 5.2 | 5.2 | 0 |
 | [std.nut](ops/std.nut.md) | checked | `s_mm` | 10 | 10.0 | 0 |
+| [std.pulley](ops/std.pulley.md) | checked | `pitch_d_mm` | 12.7323954474 | 12.732395447351628 | 1.2732395447399999e-05 |
 | [std.screw](ops/std.screw.md) | checked | `drive_s_mm` | 3 | 3.0 | 0 |
 | [std.screw](ops/std.screw.md) | checked | `head_d_mm` | 7 | 7.0 | 0 |
 | [std.screw](ops/std.screw.md) | checked | `head_h_mm` | 4 | 4.0 | 0 |
@@ -362,6 +366,7 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [std.spring](ops/std.spring.md) | checked | `solid_length_mm` | 12 | 12.0 | 0 |
 | [std.spring](ops/std.spring.md) | checked | `total_coils` | 12 | 12.0 | 0 |
 | [std.spring](ops/std.spring.md) | checked | `working_length_mm` | 20 | 20.0 | 0 |
+| [std.sprocket](ops/std.sprocket.md) | checked | `pitch_d_mm` | 81.184155913 | 81.1841559130457 | 8.1184155913e-05 |
 | [std.thread](ops/std.thread.md) | checked | `d1_mm` | 4.917 | 4.917468245269452 | 0.0005 |
 | [std.thread](ops/std.thread.md) | checked | `d2_mm` | 5.35 | 5.350480947161671 | 0.0005 |
 | [std.thread](ops/std.thread.md) | checked | `d3_mm` | 4.773 | 4.773130677972045 | 0.0005 |
@@ -370,6 +375,9 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [std.washer](ops/std.washer.md) | checked | `d1_mm` | 6.4 | 6.4 | 0 |
 | [std.washer](ops/std.washer.md) | checked | `d2_mm` | 12 | 12.0 | 0 |
 | [std.washer](ops/std.washer.md) | checked | `h_mm` | 1.6 | 1.6 | 0 |
+| [std.worm](ops/std.worm.md) | checked | `lead_angle_deg` | 5.7105931375 | 5.710593137499642 | 5.7105931375e-06 |
+| [std.worm](ops/std.worm.md) | checked | `lead_mm` | 6.28318530718 | 6.283185307179586 | 6.28318530718e-06 |
+| [std.worm](ops/std.worm.md) | checked | `ratio` | 30 | 30.0 | 0 |
 | [view.ascii](ops/view.ascii.md) | checked | `col_mm` | 1.0 | 1.0 | 1e-09 |
 | [view.ascii](ops/view.ascii.md) | checked | `row_mm` | 2.0 | 2.0 | 1e-09 |
 | [view.render](ops/view.render.md) | checked | `views[0]` | iso | iso | 0 |

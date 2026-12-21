@@ -194,6 +194,72 @@ Both generators default to mesh. Set `kernel=brep` for spline geometry.
   The model holds the mean diameter fixed. Verify actual coil contact, buckling
   and fatigue separately.
 
+## Bevel and helical gears
+
+[std.gear_bevel](../ops/std.gear_bevel.md) makes one straight bevel gear. Enter the
+module at the large end, both tooth counts, included shaft angle, face width along
+the pitch cone and optional bore. Swap the tooth counts for the mating piece.
+
+```sh
+cadforai std.gear_bevel module_mm=2 teeth=20 mate_teeth=40 width_mm=10 bore_mm=6 save_as=pinion
+cadforai std.gear_bevel module_mm=2 teeth=40 mate_teeth=20 width_mm=10 bore_mm=10 save_as=wheel
+```
+
+The two reference diameters are 40 and 80 mm. The cone angles are approximately
+26.565° and 63.435° and both cone distances are 44.721 mm. The mesh uses a 20°
+virtual spur profile on the back cone with straight generators and flat end faces.
+The face width must leave a positive small end with room for the bore. Use these
+parts for layout and interference review. A generated cutter, fillet, tooth contact
+and loading analysis remain separate manufacturing decisions.
+
+[std.gear_helical](../ops/std.gear_helical.md) uses the normal module and normal pressure
+angle. Compare with the [KG technical reference](https://www.kggear.co.jp/en/wp-content/themes/bizvektor-global-edition/pdf/TechnicalData_KGSTOCKGEARS.pdf)
+when converting between normal and transverse dimensions. Dividing the normal module
+by the cosine of the helix angle gives the transverse module. Multiplying by the
+tooth count gives the pitch diameter.
+
+```sh
+cadforai std.gear_helical module_mm=2 teeth=20 helix_deg=-20 width_mm=10 bore_mm=6 kernel=brep save_as=driven
+cadforai io.write model=driven@v1 path=driven.step
+cadforai io.read path=driven.step save_as=reopened
+cadforai measure.summary model=reopened@v1
+```
+
+The example has pitch diameter 42.567 mm and twist −9.798°. The signed lead is
+the axial distance for one complete turn. A straight tooth has no finite lead.
+The B-rep sweeps the involute around a helical guide. The mesh joins sampled
+sections. Both use a sharp root extension. Inspect `check.solid` warnings on the
+actual export. Its thin-region test also samples triangles at slanted B-rep ends.
+A watertight STEP result alone does not clear a tessellation warning.
+
+## Timing belts, roller chains and worms
+
+| Need | Operation and inputs | What to check |
+|---|---|---|
+| Belt pitch circle | `std.pulley profile=GT2 teeth=20 width_mm=6 bore_mm=5` | 2 mm pitch × 20 / π gives 12.732 mm. The land diameter is 12.224 mm. |
+| Chain roller centres | `std.sprocket chain=08B teeth=20 bore_mm=10` | 12.7 mm / sin(π / 20) gives 81.184 mm. Check the roller seat and width between inner plates. |
+| Worm reduction | `std.worm module_mm=2 starts=1 d_mm=20 wheel_teeth=30` | 6.283 mm lead, 5.711° lead angle and 30 to 1 reduction. This is a calculation with no geometry. |
+
+[std.pulley](../ops/std.pulley.md) accepts 2GT (also GT2 and 2MR) and 3GT (also 3MR).
+The [2GT dimensions](https://edpt.com.tw/big5/upfiles/shop/files/2GT2.pdf)
+and [3GT dimensions](https://uk.misumi-ec.com/pdf/fa/2014/P1_1383-1384_F19_EN.pdf)
+set the pitch, radial offset and groove depth. The smooth groove is an approximation
+for space planning. Request the manufacturer's tooth drawing before making a production pulley.
+Use `std.lookup table=timing_pulleys` to see the inputs.
+
+[std.sprocket](../ops/std.sprocket.md) uses the chain pitch as a chord.
+The `roller_chain_b` table covers simplex 06B, 08B, 10B, 12B and 16B
+from the [Renold catalogue](https://www.renold.com/media/4092276/transmission-chain-catalogue-renold-uk.pdf)
+and [British-series dimensions](https://rextonchain.com/products/roller-chains/).
+The model joins a roller seat to tangent flank arcs and a circular tip land,
+using the [chain drive geometry ranges](https://uomustansiriyah.edu.iq/media/lectures/5/5_2019_01_01%2102_50_38_PM.pdf#page=13).
+The chosen face width defaults to 90% of the inner link width. Check side clearance,
+runout and wear allowance for the real chain.
+
+[std.worm](../ops/std.worm.md) multiplies the axial pitch by the number of starts.
+Use the axial module of the worm. The speed ratio is wheel teeth divided by starts.
+Efficiency, self-locking and load capacity require additional evidence.
+
 ## What the regression tests cover
 
 The range tests build all 41 screw table entries as meshes and compare their measured

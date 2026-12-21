@@ -7,6 +7,11 @@ Engineering correctness and an independent AI's decision to invoke a tool need s
 from cad_for_ai.core.registry import Registry
 
 PROMPTS = {
+    "make a bevel gear": {"std.gear_bevel"},
+    "helical gear with a shaft bore": {"std.gear_helical"},
+    "GT2 timing pulley": {"std.pulley"},
+    "size a roller chain sprocket": {"std.sprocket"},
+    "worm gear reduction": {"std.worm"},
     "solve a closed four bar linkage": {"asm.solve"},
     "add a planar joint": {"asm.add_joint"},
     "how fast is a moving point on a rocker": {"asm.velocity"},

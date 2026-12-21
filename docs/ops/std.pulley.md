@@ -1,8 +1,8 @@
 # std.pulley
 
-Make a synchronous belt pulley with a round bore (planned).
+Make a synchronous belt pulley with a round bore.
 
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
+**Stable** · version 1.0.0
 
 Creates geometry from input parameters.
 Output model kind is `mesh`.
@@ -23,21 +23,29 @@ Output model kind is `mesh`.
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
 | `pitch_d_mm` | mm | scalar | diameter of the belt pitch circle |
+| `pitch_mm` | mm | scalar | belt tooth spacing |
+| `outside_d_mm` | mm | scalar | pulley land diameter |
+| `root_d_mm` | mm | scalar | groove bottom diameter |
+| `profile_name` | str | scalar | normalized belt profile |
+| `source` | str | scalar | pitch and depth reference |
+| `volume_mm3` | mm3 | scalar | pulley volume |
 
-## Acceptance cases
+## Interpretation
 
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
+GT2 means 2GT. Also accepts 3GT. Pitch, outside and root dimensions follow the cited table.
+The smooth grooves approximate tooth space for layout. Check the supplier profile before production.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_SCHEMA_INVALID`, `E_TOO_LARGE`, `E_GEOM_OP_FAILED`.
+
+## Example 1
 
 20 pitches of 2 mm give circumference 40 mm and diameter 40 / pi mm
 
+Pass this object to the MCP tool `cad_call`. For `cadforai std.pulley --json -` send just `params` on stdin.
+
 ```json
 {
-  "expect": {
-    "pitch_d_mm": [
-      12.7323954474,
-      1e-06
-    ]
-  },
+  "op": "std.pulley",
   "params": {
     "profile": "GT2",
     "teeth": 20
@@ -45,4 +53,39 @@ Each case gives input parameters and expected values with relative tolerances. A
 }
 ```
 
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe std.pulley --format json`
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 0.01
+  },
+  "data": {
+    "outside_d_mm": 12.224,
+    "pitch_d_mm": 12.732,
+    "pitch_mm": 2,
+    "profile_name": "2GT",
+    "root_d_mm": 10.724,
+    "source": "EDPT 2GT pulley dimension table",
+    "volume_mm3": 526.89
+  },
+  "method": "pulley_envelope",
+  "models": {
+    "out": "pulley1@v1"
+  },
+  "ok": true,
+  "op": "std.pulley@1.0.0",
+  "summary": "pitch_d_mm 12.732, pitch_mm 2, outside_d_mm 12.224"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `pitch_d_mm` | 12.7323954474 | 1.2732395447399999e-05 |
+
+## Verification
+
+- [`tests/ops/std/test_transmission.py::test_timing_pulley`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_transmission.py)
+- [`tests/ops/std/test_transmission.py::test_invalid`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_transmission.py)
+
+[Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.pulley --format json`

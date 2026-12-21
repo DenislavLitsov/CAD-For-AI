@@ -5,7 +5,10 @@ import math
 import pytest
 
 from cad_for_ai.core.op import acceptance
-from cad_for_ai.ops.std import planned  # noqa: F401 - register interfaces
+from cad_for_ai.ops.std import (
+    planned,  # noqa: F401 - register interfaces
+    transmission,  # noqa: F401
+)
 
 
 def test_gear_geometry() -> None:

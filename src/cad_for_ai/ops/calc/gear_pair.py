@@ -41,7 +41,17 @@ from cad_for_ai.lib.calc.gears import contact_ratio, lewis_factor
         "torque_margin_nmm": Metric("nmm", "lower input torque limit minus applied magnitude", priority=0),
         "contact_margin_ratio": Metric("ratio", "contact ratio minus requested minimum"),
     },
-    keywords=("involute", "spur gears", "pinion", "speed ratio", "Lewis form factor", "base pitch"),
+    keywords=(
+        "involute",
+        "spur gears",
+        "pinion",
+        "speed ratio",
+        "Lewis form factor",
+        "base pitch",
+        "gear centre distance",
+        "gear center distance",
+        "shaft spacing",
+    ),
     errors=("E_PARAM_RANGE", "E_PARAM_CONFLICT"),
     validated_by=(
         "tests/ops/calc/test_mechanical.py::test_spur_pair",

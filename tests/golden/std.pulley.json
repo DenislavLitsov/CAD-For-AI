@@ -1,0 +1,34 @@
+{
+ "cadforai": 1,
+ "op": "std.pulley",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "profile": "GT2",
+    "teeth": 20
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.pulley@1.0.0",
+    "summary": "pitch_d_mm 12.732, pitch_mm 2, outside_d_mm 12.224",
+    "data": {
+     "pitch_d_mm": 12.732,
+     "pitch_mm": 2,
+     "outside_d_mm": 12.224,
+     "root_d_mm": 10.724,
+     "profile_name": "2GT",
+     "source": "EDPT 2GT pulley dimension table",
+     "volume_mm3": 526.89
+    },
+    "models": {
+     "out": "pulley1@v1"
+    },
+    "method": "pulley_envelope",
+    "accuracy": {
+     "abs_mm": 0.01
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,31 @@
+{
+ "cadforai": 1,
+ "op": "std.worm",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "module_mm": 2,
+    "starts": 1,
+    "d_mm": 20,
+    "wheel_teeth": 30
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.worm@1.0.0",
+    "summary": "lead_angle_deg 5.71, ratio 30, lead_mm 6.283",
+    "data": {
+     "lead_angle_deg": 5.71,
+     "ratio": 30,
+     "lead_mm": 6.283,
+     "axial_pitch_mm": 6.283,
+     "wheel_pitch_d_mm": 60
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 1e-12
+    }
+   }
+  }
+ ]
+}

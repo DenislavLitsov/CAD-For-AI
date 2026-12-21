@@ -1,0 +1,10 @@
+{
+  "source": "EDPT 2GT pulley dimension table and MISUMI 3GT pulley standard tooth profile",
+  "url": "https://edpt.com.tw/big5/upfiles/shop/files/2GT2.pdf",
+  "references": ["https://uk.misumi-ec.com/pdf/fa/2014/P1_1383-1384_F19_EN.pdf"],
+  "cols": ["designation", "pitch_mm", "pitch_offset_mm", "depth_mm", "source"],
+  "rows": [
+    ["2GT", 2, 0.254, 0.75, "EDPT 2GT pulley dimension table"],
+    ["3GT", 3, 0.381, 1.14, "MISUMI 3GT pulley standard tooth profile"]
+  ]
+}
