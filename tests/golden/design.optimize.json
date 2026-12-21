@@ -1,0 +1,197 @@
+{
+ "cadforai": 1,
+ "op": "design.optimize",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "pipeline": "{\"cadforai\": 1, \"name\": \"cantilever\", \"vars\": {\"h_mm\": 10}, \"steps\": {\"beam\": {\"op\": \"calc.beam\", \"with\": {\"case\": \"cantilever_end\", \"length_mm\": 100, \"load_n\": 10, \"e_mpa\": 2000, \"i_mm4\": \"=vars.h_mm ** 4 / 12\", \"c_mm\": \"=vars.h_mm / 2\"}}}}",
+    "vars": {
+     "h_mm": [
+      1.0,
+      20.0
+     ]
+    },
+    "objective": "vars.h_mm ** 2",
+    "constraints": [
+     "beam.max_deflection_mm <= 2"
+    ],
+    "max_evals": 50
+   },
+   "envelope": {
+    "ok": true,
+    "op": "design.optimize@1.0.0",
+    "summary": "20 evaluations, 11 feasible, 0 unknown, best objective 100 (estimate)",
+    "verdict": "pass",
+    "data": {
+     "converged": true,
+     "feasible_count": 11,
+     "unknown_count": 0,
+     "search_method": "enumeration",
+     "best": {
+      "h_mm": 10
+     },
+     "value": 100,
+     "evaluations": {
+      "cols": [
+       "h_mm",
+       "objective",
+       "feasible",
+       "verdict",
+       "error"
+      ],
+      "rows": [
+       [
+        1,
+        1,
+        false,
+        "pass",
+        null
+       ],
+       [
+        2,
+        4,
+        false,
+        "pass",
+        null
+       ],
+       [
+        3,
+        9,
+        false,
+        "pass",
+        null
+       ],
+       [
+        4,
+        16,
+        false,
+        "pass",
+        null
+       ],
+       [
+        5,
+        25,
+        false,
+        "pass",
+        null
+       ],
+       [
+        6,
+        36,
+        false,
+        "pass",
+        null
+       ],
+       [
+        7,
+        49,
+        false,
+        "pass",
+        null
+       ],
+       [
+        8,
+        64,
+        false,
+        "pass",
+        null
+       ],
+       [
+        9,
+        81,
+        false,
+        "pass",
+        null
+       ],
+       [
+        10,
+        100,
+        true,
+        "pass",
+        null
+       ],
+       [
+        11,
+        121,
+        true,
+        "pass",
+        null
+       ],
+       [
+        12,
+        144,
+        true,
+        "pass",
+        null
+       ],
+       [
+        13,
+        169,
+        true,
+        "pass",
+        null
+       ],
+       [
+        14,
+        196,
+        true,
+        "pass",
+        null
+       ],
+       [
+        15,
+        225,
+        true,
+        "pass",
+        null
+       ],
+       [
+        16,
+        256,
+        true,
+        "pass",
+        null
+       ],
+       [
+        17,
+        289,
+        true,
+        "pass",
+        null
+       ],
+       [
+        18,
+        324,
+        true,
+        "pass",
+        null
+       ],
+       [
+        19,
+        361,
+        true,
+        "pass",
+        null
+       ],
+       [
+        20,
+        400,
+        true,
+        "pass",
+        null
+       ]
+      ]
+     }
+    },
+    "method": "analytic",
+    "warn": [
+     {
+      "code": "W_ESTIMATE",
+      "msg": "steps beam: Deflection exceeds 10% of span. Verify with a large-deflection mo..."
+     }
+    ]
+   }
+  }
+ ]
+}

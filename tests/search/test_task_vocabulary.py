@@ -7,6 +7,9 @@ Engineering correctness and an independent AI's decision to invoke a tool need s
 from cad_for_ai.core.registry import Registry
 
 PROMPTS = {
+    "optimize multiple design variables with constraints": {"design.optimize"},
+    "parameter tuning nelder mead": {"opt.parameters"},
+    "make the part lighter and keep it stiff": {"opt.topology"},
     "tetrahedral FEA displacement": {"fe.tet_static"},
     "natural frequencies of a bracket": {"fe.modal"},
     "temperature field and heat flux": {"fe.thermal"},

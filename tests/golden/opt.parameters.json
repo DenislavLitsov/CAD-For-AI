@@ -1,0 +1,41 @@
+{
+ "cadforai": 1,
+ "op": "opt.parameters",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "pipeline": "{\"cadforai\":1,\"name\":\"bowl\",\"vars\":{\"x\":0},\"steps\":{\"f\":{\"op\":\"calc.expr\",\"with\":{\"expr\":\"(x-3)**2\",\"vars\":{\"x\":\"=vars.x\"}}}}}",
+    "vars": {
+     "x": [
+      0,
+      10
+     ]
+    },
+    "objective": "steps.f.data.value",
+    "method": "nelder_mead"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "opt.parameters@1.0.0",
+    "summary": "11 evaluations, 11 feasible, 0 unknown, best objective 0",
+    "verdict": "pass",
+    "data": {
+     "converged": true,
+     "feasible_count": 11,
+     "unknown_count": 0,
+     "search_method": "enumeration",
+     "best": {
+      "x": 3
+     },
+     "value": 0,
+     "evaluations": 11
+    },
+    "files": {
+     "history": ".cadforai/out/r-<id>-evaluations.json"
+    },
+    "method": "analytic"
+   }
+  }
+ ]
+}

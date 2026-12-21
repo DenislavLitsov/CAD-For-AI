@@ -27,7 +27,6 @@ These interfaces have examples and acceptance conditions. A provider must implem
 - [`cost.cnc`](../ops/cost.cnc.md) — Cost of a CNC job: setup plus machining time.
 - [`cost.fdm`](../ops/cost.fdm.md) — Cost of an FDM print: filament by mass plus printer time.
 - [`cost.sheet`](../ops/cost.sheet.md) — Cost of a sheet part: blank material by mass plus cut length.
-- [`design.optimize`](../ops/design.optimize.md) — Minimise an objective over several pipeline vars subject to constraints.
 - [`draw.auto_dims`](../ops/draw.auto_dims.md) — Dimension a drawing from the model's defining features (sizes, holes, positions).
 - [`draw.gdt`](../ops/draw.gdt.md) — Add geometric tolerance frames (ISO 1101) for named model faces to a drawing.
 - [`draw.pdf`](../ops/draw.pdf.md) — Write a drawing as a vector PDF.
@@ -42,8 +41,6 @@ These interfaces have examples and acceptance conditions. A provider must implem
 - [`mold.split`](../ops/mold.split.md) — Split a mould block into core and cavity around a part along the pull direction.
 - [`nest.rect`](../ops/nest.rect.md) — Nest parts by their bounding rectangles on sheets (guillotine or shelf packing).
 - [`nest.true_shape`](../ops/nest.true_shape.md) — Nest parts by their true outlines on sheets, trying several rotations.
-- [`opt.parameters`](../ops/opt.parameters.md) — Minimise an objective of a pipeline over its variables.
-- [`opt.topology`](../ops/opt.topology.md) — Topology optimisation of a design space under loads at a target volume ratio.
 - [`route.pipe`](../ops/route.pipe.md) — A pipe along a polyline with circular bends at the corners.
 - [`scan.register`](../ops/scan.register.md) — Register a point cloud to a model with a rigid transform (initial alignment, then ICP).
 - [`sheet.form_tool`](../ops/sheet.form_tool.md) — Press a forming tool (dimple, louver, emboss) into a sheet face at positions (planned).

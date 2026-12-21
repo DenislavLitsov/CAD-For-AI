@@ -1,6 +1,6 @@
 # Example validation
 
-The first examples of 223 implemented operations have 419 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 226 implemented operations have 423 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -82,6 +82,7 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [check.solid](ops/check.solid.md) | checked | `bodies` | 1 | 1 | 0 |
 | [check.solid](ops/check.solid.md) | checked | `open_edges` | 0 | 0 | 0 |
 | [check.solid](ops/check.solid.md) | checked | `slivers` | 0 | 0 | 0 |
+| [design.optimize](ops/design.optimize.md) | checked | `best.h_mm` | 10.0 | 10 | 0.01 |
 | [design.run](ops/design.run.md) | checked | `steps[0].status` | ok | ok | 0 |
 | [design.search](ops/design.search.md) | checked | `best` | 20.0 | 20.0 | 0.01 |
 | [design.sweep](ops/design.sweep.md) | checked | `evaluations` | 2 | 2 | 0.0 |
@@ -253,6 +254,9 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [model.tag](ops/model.tag.md) | checked | `matched` | 1 | 1 | 0.0 |
 | [model.transform](ops/model.transform.md) | checked | `bbox_max_mm[0]` | 10.0 | 10.0 | 1e-09 |
 | [model.transform](ops/model.transform.md) | checked | `bbox_min_mm[0]` | 0.0 | 0.0 | 1e-09 |
+| [opt.parameters](ops/opt.parameters.md) | checked | `best.x` | 3 | 3 | 0.01 |
+| [opt.parameters](ops/opt.parameters.md) | checked | `value` | 0 | 0.0 | 0.001 |
+| [opt.topology](ops/opt.topology.md) | checked | `volume_ratio` | 0.4 | 0.4 | 0.004 |
 | [part.boolean](ops/part.boolean.md) | checked | `volume_mm3` | 5623.008881 | 5623.008881569224 | 0.001 |
 | [part.chamfer](ops/part.chamfer.md) | checked | `volume_mm3` | 5985.0 | 5985.0 | 0.001 |
 | [part.defeature](ops/part.defeature.md) | checked | `volume_mm3` | 18571.681469 | 18571.68146928204 | 0.001 |

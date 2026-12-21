@@ -40,6 +40,8 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Check the loaded part through a joint range | [`fe.positions`](domains/finite-elements.md#compare-several-joint-angles) | part-qualified faces, frame of the load, sampled angles and minimum safety factor |
 | Show stress and displacement on the part | [`fe.voxel_static`](domains/finite-elements.md#review-the-solution-on-a-saved-model) → [Checks](viewer.md#review-stress-and-displacement) | pinned revision, peak node and coordinates, unit, voxel size, accuracy, sampling and limitations |
 | Find a parameter that passes | `design.search` or `design.sweep` | rerun the chosen point and a nearby case |
+| Minimize mass with constraints | [`design.optimize` or `opt.parameters`](domains/pipelines-and-intent.md#choose-several-dimensions-under-constraints) | evaluated winner, bounds, integer choices, feasibility and unknown runs |
+| Reduce material while retaining stiffness | [`opt.topology`](domains/finite-elements.md#reduce-material-under-load) → `fe.voxel_static` | protected faces, volume, compliance after projection and mesh sensitivity |
 | Diagnose a missing operation | `cadforai ops --planned`, `cadforai plugin index` | provider availability and trust |
 
 For an interactive sketching session a dedicated CAD editor may suit the user better. For a quick

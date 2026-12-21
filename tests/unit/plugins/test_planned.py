@@ -1,7 +1,4 @@
-"""The 28 reserved contracts of the purely planned namespaces (cam nest arch asset scan frame route mold flatten
-opt cost ecad): each is an @interface with its signature, metrics and an analytic case that validates; calling one
-gives E_NOT_IMPLEMENTED (exit 7) with the exact scaffold command; `--planned` lists them; and the fixtures and case
-files their cases use exist with exact values."""
+"""Compatibility with the 28 original extension contracts, including their executable cases."""
 
 from __future__ import annotations
 
@@ -14,6 +11,7 @@ import numpy as np
 import pytest
 
 from cad_for_ai.core.op import acceptance
+from cad_for_ai.core.registry import active
 from cad_for_ai.plugins import contract
 from cad_for_ai.testing import approx, fixture_model, polygon
 
@@ -31,16 +29,25 @@ def _mine() -> list[dict]:
 
 
 RESERVED = [r["name"] for r in _mine()]
+IMPLEMENTED = {"opt"}
+BUILTIN = [name for name in RESERVED if name.split(".")[0] in IMPLEMENTED]
+PENDING = sorted(set(RESERVED) - set(BUILTIN))
 for _module in MODULES:
-    importlib.import_module(f"cad_for_ai.ops.planned.{_module}")
+    if _module not in IMPLEMENTED:
+        importlib.import_module(f"cad_for_ai.ops.planned.{_module}")
+for _name in BUILTIN:
+    active().get(_name)
 
 
 def test_the_28_contracts_of_work_packages_are_declared() -> None:
-    """work_packages.json lists 28 reserved contracts for WP-plugins; every one is registered as planned in the
-    module of its namespace."""
+    """Each contract belongs to its original namespace."""
     assert len(RESERVED) == 28
     for name in RESERVED:
         spec = contract.spec_of(name)
+        if name in BUILTIN:
+            assert spec.stability == "stable", name
+            assert spec.module.startswith(f"cad_for_ai.ops.{name.split('.')[0]}.")
+            continue
         assert spec.stability == "planned", name
         assert spec.module == f"cad_for_ai.ops.planned.{name.split('.')[0]}"
 
@@ -56,7 +63,7 @@ def test_contract_passes_the_kit(name: str) -> None:
     assert cases and all(c.derivation.strip() and c.expect for c in cases)
 
 
-@pytest.mark.parametrize("name", RESERVED)
+@pytest.mark.parametrize("name", PENDING)
 def test_calling_gives_e_not_implemented_with_the_scaffold_command(name: str) -> None:
     """The first case's params pass validation, and the call ends in E_NOT_IMPLEMENTED (exit 7) whose fix starts
     with `cadforai plugin new x.<you> --implements <name>`."""
@@ -70,12 +77,12 @@ def test_calling_gives_e_not_implemented_with_the_scaffold_command(name: str) ->
 
 
 def test_listed_with_planned() -> None:
-    """Registry.find(planned=True) (cadforai ops --planned) lists every contract; the default listing does not."""
-    from cad_for_ai.core.registry import active
+    """Ordinary search exposes all shipped providers."""
 
     planned = {e.name for e in active().find("", planned=True, limit=10_000)}
     default = {e.name for e in active().find("", limit=10_000)}
-    assert set(RESERVED) <= planned and not set(RESERVED) & default
+    assert set(RESERVED) <= planned and not set(PENDING) & default
+    assert set(BUILTIN) <= default
 
 
 def test_signatures_follow_the_reserved_list() -> None:
@@ -210,11 +217,11 @@ def test_case_files_exist_and_hold_the_case_inputs() -> None:
 def test_every_reserved_contract_of_section_2_1_has_a_case() -> None:
     """On the merged tree all 88 reserved contracts of work_packages.json are registered as planned (or have a
     provider) and each has >= 1 acceptance case."""
-    from cad_for_ai.core.registry import active
 
     data = json.loads((ROOT / "docs" / "design" / "work_packages.json").read_text(encoding="utf-8"))
     names = [r["name"] for p in data["packages"] for r in p.get("reserved") or ()]
     assert len(names) == 88
-    active().manifest()
+    for name in names:
+        active().get(name)
     missing = [n for n in names if not acceptance(n)]
     assert missing == []

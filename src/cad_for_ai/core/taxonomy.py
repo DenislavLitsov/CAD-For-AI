@@ -144,7 +144,7 @@ TAXONOMY: tuple[NamespaceRow, ...] = (
     NamespaceRow("route", "Pipe, hose and cable routing", "pipe routes with bends", "planned"),
     NamespaceRow("mold", "Mould tooling", "core and cavity splits", "planned"),
     NamespaceRow("flatten", "Developable surfaces, packaging", "flattening developable surfaces", "planned"),
-    NamespaceRow("opt", "Optimisation", "topology and parameter optimization", "planned"),
+    NamespaceRow("opt", "Optimisation", "topology and parameter optimization", "ship"),
     NamespaceRow("cost", "Cost", "cost estimates for FDM, CNC and sheet-metal parts", "planned"),
     NamespaceRow("ecad", "Electronics enclosures", "board outlines from KiCad and IDF files", "planned"),
 )

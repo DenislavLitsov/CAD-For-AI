@@ -427,6 +427,49 @@ Displacement approaches the beam reference in this example. A peak at the clamp 
 remain sensitive to the grid. A successful solve and small residuals establish numerical
 equilibrium only. Material choice, real boundary conditions and print quality need their own evidence.
 
+## Reduce material under load
+
+[opt.topology](../ops/opt.topology.md) distributes a material budget in one connected
+solid. This MCP parameter object keeps 40% of a 100 × 20 × 10 mm cantilever.
+
+```json
+{
+  "model": "fixture:box:x_mm=100,y_mm=20,z_mm=10",
+  "fixtures": ["faces(min=x)"],
+  "loads": [{"faces":"faces(max=x)", "force_n":[0,0,-100]}],
+  "material": "material:steel_generic",
+  "volume_ratio": 0.4,
+  "voxel_mm": 2.5,
+  "iterations": 70
+}
+```
+
+The 1,280-cell grid leaves 512 cells, including the 64 cells touching the two
+selected faces. The output is a closed voxel mesh. Keep its `models.out` reference
+and check `volume_ratio`, `compliance_j`, `initial_compliance_j` and `converged`.
+Lower compliance means a stiffer response for the same forces and supports.
+Run `fe.voxel_static` on that reference with the same material, grid, fixture and
+load using `at` for the loaded face. Twice the strain energy in N·mm divided by
+1,000 should reproduce the reported compliance in joules on this example.
+Then check the result with a finer grid and the intended manufacturing process.
+
+The solver uses a cubic density penalty, a sensitivity filter with a 1.5-cell
+radius and a volume multiplier update. See the [SIMP method and optimality
+criteria](https://www.topopt.mek.dtu.dk/-/media/subsites/topopt/apps/dokumenter-og-filer-til-apps/topopt88.pdf).
+It compares connected projections every ten updates and at the final update.
+The chosen `selected_iteration` minimizes the re-solved compliance among valid
+projections. `converged` describes the relaxed density update, whose largest
+change must fall below 0.01. `files.distribution` is a NumPy archive with
+the cell indices, origin, voxel size, selected densities, protected cells,
+kept cells, nodes and displacements. Only nodes on kept cells are active.
+
+The grid is limited to 4,096 occupied elements. Whole cells approximate
+the boundary and the target volume. Check thin features and mating faces,
+especially for curved designs. An infeasible budget, disconnected grid or
+non-manifold projection can require a different voxel size or more material.
+This is a linear elastic concept study. It does not impose stress,
+overhang, minimum wall, fatigue or machining constraints.
+
 ## How it works
 
 - **Voxels.** Solid when the centre is inside. Default edge = thinnest wall / 6, at most half the gap between bodies,

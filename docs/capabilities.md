@@ -2,7 +2,7 @@
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**223 implemented operations** and [48 reserved interfaces](plugins/wanted.md).
+**226 implemented operations** and [45 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -306,8 +306,9 @@ Finite elements · 6 operations
 
 ## design
 
-Design exploration · 3 operations
+Design exploration · 4 operations
 
+- [`design.optimize`](ops/design.optimize.md) (stable) — Minimise an objective over several pipeline vars subject to constraints.
 - [`design.run`](ops/design.run.md) (stable) — Run a pipeline of op steps (assertions, foreach, matrix, baseline).
 - [`design.search`](ops/design.search.md) (stable) — Search a pipeline var: constraint boundary, minimum or maximum.
 - [`design.sweep`](ops/design.sweep.md) (stable) — Run a pipeline at every grid point of its vars in parallel and tabulate metrics.
@@ -351,3 +352,10 @@ Meta and workspace · 4 operations
 - [`viewer.notes`](ops/viewer.notes.md) (stable) — Read or answer notes in the CAD_For_AI viewer for this workspace.
 - [`viewer.selection`](ops/viewer.selection.md) (stable) — Read what the user selected in the CAD_For_AI viewer at the saved pose.
 - [`viewer.views`](ops/viewer.views.md) (stable) — List saved camera views and assembly poses, or read a verified view by ID.
+
+## opt
+
+Optimisation · 2 operations
+
+- [`opt.parameters`](ops/opt.parameters.md) (stable) — Minimise an objective of a pipeline over its variables.
+- [`opt.topology`](ops/opt.topology.md) (stable) — Topology optimisation of a design space under loads at a target volume ratio.

@@ -30,6 +30,53 @@ design.search(pipeline, var, range, goal=boundary|min|max, constraint=None, obje
 - `baseline: last` compares with the previous run (`vs_baseline`: the 10 largest changes).
 - Sweep points run in parallel; search bisects (`boundary`) or uses golden section (`min`, `max`).
 
+## Choose several dimensions under constraints
+
+Use [design.optimize](../ops/design.optimize.md) when a fixed set of input bounds and
+inequalities describes the design. This example minimizes the area of a square section
+with a deflection limit. Pass this object as the parameters of `cad_call` for `design.optimize`.
+
+```json
+{
+  "pipeline": {
+    "cadforai": 1,
+    "name": "cantilever",
+    "vars": {"h_mm": 10},
+    "steps": {
+      "beam": {
+        "op": "calc.beam",
+        "with": {
+          "case": "cantilever_end", "length_mm": 100, "load_n": 10, "e_mpa": 2000,
+          "i_mm4": "=vars.h_mm ** 4 / 12", "c_mm": "=vars.h_mm / 2"
+        }
+      }
+    }
+  },
+  "vars": {"h_mm": [1, 20]},
+  "objective": "vars.h_mm ** 2",
+  "constraints": ["beam.max_deflection_mm <= 2"],
+  "max_evals": 50
+}
+```
+
+The integer default searches whole millimetres. All 20 sections fit the budget.
+The best feasible height is 10 mm, with 100 mm² area and 2 mm predicted deflection.
+Use `integer_vars=[]` for continuous dimensions or list just the discrete variables.
+Bounds include both endpoints. Up to 32 variables and 3–1000 distinct evaluations
+are accepted. Each evaluation runs the pipeline, so use a separate workspace for
+pipelines that write files. Rerun the selected variables to save the intended model.
+
+For an unconstrained objective with bounds, [opt.parameters](../ops/opt.parameters.md)
+offers Nelder–Mead or COBYLA. Its `evaluations` is a count and `files.history` contains
+the table. Both operations accept an inline pipeline, JSON text or a workspace file.
+Write `steps.beam.data.max_deflection_mm` or `beam.max_deflection_mm` in expressions.
+
+Check `search_method`, `converged`, `feasible_count` and `unknown_count`. A failed
+evaluation has unknown feasibility and cannot win. A search with no feasible result
+reports `incomplete` and a null best point. If every trial errors, inspect the first
+error and run one point with `design.run`. Local searches can miss a better solution.
+Only a completed, error-free enumeration covers an entire finite grid.
+
 ## Intents
 
 ```
@@ -112,5 +159,5 @@ or fail (regression cases: fail). Aggregates report the least exact `method` of 
 
 ## Limits
 
-No `design.optimize` yet. A search varies one var and assumes one transition or one minimum; a run that errors is
-unknown (`W_RUNS_ERRORED`). FE load cases lie in one part.
+`design.search` varies one variable and assumes one transition or one minimum.
+A run that errors is unknown (`W_RUNS_ERRORED`). FE load cases lie in one part.

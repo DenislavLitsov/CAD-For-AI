@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Optimize bounded design variables with constraints and an evaluation history.
+  Distribute material on a voxel grid and verify the stiffness of the exported solid.
+
 - `fe.tet_static`, `fe.modal`, `fe.thermal` and `fe.buckling` results changed.
   Quadratic solid analyses now include full field data and bounded, revision-specific
   samples for the local viewer. `fe.positions` compares voxel solves across a joint range.

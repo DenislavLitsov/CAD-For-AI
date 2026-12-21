@@ -1163,6 +1163,33 @@
     },
     {
       "accepts": [],
+      "describe": "cadforai describe design.optimize --format json",
+      "domain": "Design exploration",
+      "keywords": [
+        "constrained optimization",
+        "minimum mass",
+        "design space",
+        "pipeline variables",
+        "COBYLA"
+      ],
+      "name": "design.optimize",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/design.optimize.md",
+      "requires": [],
+      "signature": "design.optimize(pipeline, vars, objective, ...) -> converged feasible_count unknown_count search_method best value evaluations [stable]",
+      "stability": "stable",
+      "summary": "Minimise an objective over several pipeline vars subject to constraints.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "best.h_mm"
+        ],
+        "replay": "cadforai meta.validation op=design.optimize"
+      }
+    },
+    {
+      "accepts": [],
       "describe": "cadforai describe design.run --format json",
       "domain": "Design exploration",
       "keywords": [
@@ -4213,6 +4240,67 @@
           "bbox_min_mm[0]"
         ],
         "replay": "cadforai meta.validation op=model.transform"
+      }
+    },
+    {
+      "accepts": [],
+      "describe": "cadforai describe opt.parameters --format json",
+      "domain": "Optimisation",
+      "keywords": [
+        "parameter tuning",
+        "search variables",
+        "Nelder Mead",
+        "COBYLA",
+        "minimize objective"
+      ],
+      "name": "opt.parameters",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/opt.parameters.md",
+      "requires": [],
+      "signature": "opt.parameters(pipeline, vars, objective, method=nelder_mead|cobyla, max_evals=80, integer_vars=None) -> best value [stable]",
+      "stability": "stable",
+      "summary": "Minimise an objective of a pipeline over its variables.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "best.x",
+          "value"
+        ],
+        "replay": "cadforai meta.validation op=opt.parameters"
+      }
+    },
+    {
+      "accepts": [
+        "mesh",
+        "brep"
+      ],
+      "describe": "cadforai describe opt.topology --format json",
+      "domain": "Optimisation",
+      "keywords": [
+        "topology optimization",
+        "lightweight",
+        "lighter",
+        "stiff",
+        "material removal",
+        "minimum compliance",
+        "SIMP",
+        "load path"
+      ],
+      "name": "opt.topology",
+      "produces": "mesh",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/opt.topology.md",
+      "requires": [],
+      "signature": "opt.topology(model, fixtures, loads, volume_ratio, material, voxel_mm=None, iterations=70) -> volume_ratio [stable]",
+      "stability": "stable",
+      "summary": "Topology optimisation of a design space under loads at a target volume ratio.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "volume_ratio"
+        ],
+        "replay": "cadforai meta.validation op=opt.topology"
       }
     },
     {
@@ -7338,19 +7426,6 @@
     },
     {
       "accepts": [],
-      "describe": "cadforai describe design.optimize --format json",
-      "domain": "Design exploration",
-      "keywords": [],
-      "name": "design.optimize",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/design.optimize.md",
-      "requires": [],
-      "signature": "design.optimize(pipeline, vars, objective, constraints=[], max_evals=50) -> best value evaluations [planned]",
-      "stability": "planned",
-      "summary": "Minimise an objective over several pipeline vars subject to constraints."
-    },
-    {
-      "accepts": [],
       "describe": "cadforai describe draw.auto_dims --format json",
       "domain": "2D drawings, DXF/SVG for laser/CNC",
       "keywords": [],
@@ -7533,32 +7608,6 @@
       "signature": "nest.true_shape(parts, sheet_mm, gap_mm=0, rotations=4) -> placed sheets [planned]",
       "stability": "planned",
       "summary": "Nest parts by their true outlines on sheets, trying several rotations."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe opt.parameters --format json",
-      "domain": "Optimisation",
-      "keywords": [],
-      "name": "opt.parameters",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/opt.parameters.md",
-      "requires": [],
-      "signature": "opt.parameters(pipeline, vars, objective, method=nelder_mead|cobyla) -> best value [planned]",
-      "stability": "planned",
-      "summary": "Minimise an objective of a pipeline over its variables."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe opt.topology --format json",
-      "domain": "Optimisation",
-      "keywords": [],
-      "name": "opt.topology",
-      "produces": "mesh",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/opt.topology.md",
-      "requires": [],
-      "signature": "opt.topology(model, fixtures, loads, volume_ratio, material) -> volume_ratio [planned]",
-      "stability": "planned",
-      "summary": "Topology optimisation of a design space under loads at a target volume ratio."
     },
     {
       "accepts": [],

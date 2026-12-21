@@ -358,6 +358,7 @@
 
 ## Design exploration
 
+- [design.optimize](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/design.optimize.md) — stable. Minimise an objective over several pipeline vars subject to constraints.
 - [design.run](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/design.run.md) — stable. Run a pipeline of op steps (assertions, foreach, matrix, baseline).
 - [design.search](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/design.search.md) — stable. Search a pipeline var: constraint boundary, minimum or maximum.
 - [design.sweep](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/design.sweep.md) — stable. Run a pipeline at every grid point of its vars in parallel and tabulate metrics.
@@ -391,6 +392,11 @@
 - [viewer.notes](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/viewer.notes.md) — stable. Read or answer notes in the CAD_For_AI viewer for this workspace.
 - [viewer.selection](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/viewer.selection.md) — stable. Read what the user selected in the CAD_For_AI viewer at the saved pose.
 - [viewer.views](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/viewer.views.md) — stable. List saved camera views and assembly poses, or read a verified view by ID.
+
+## Optimisation
+
+- [opt.parameters](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/opt.parameters.md) — stable. Minimise an objective of a pipeline over its variables.
+- [opt.topology](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/opt.topology.md) — stable. Topology optimisation of a design space under loads at a target volume ratio.
 
 ## Extensions
 

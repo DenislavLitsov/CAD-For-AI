@@ -2698,6 +2698,190 @@
     },
     "example_key": "fcd9272fd556e8483aed8ea4b335ec14ed3de8e10eb7d179c65290447454703a"
   },
+  "design.optimize": {
+    "checks": {
+      "best.h_mm": {
+        "absolute_tolerance": 0.01,
+        "actual": 10,
+        "expected": 10.0
+      }
+    },
+    "envelope": {
+      "data": {
+        "best": {
+          "h_mm": 10
+        },
+        "converged": true,
+        "evaluations": {
+          "cols": [
+            "h_mm",
+            "objective",
+            "feasible",
+            "verdict",
+            "error"
+          ],
+          "rows": [
+            [
+              1,
+              1,
+              false,
+              "pass",
+              null
+            ],
+            [
+              2,
+              4,
+              false,
+              "pass",
+              null
+            ],
+            [
+              3,
+              9,
+              false,
+              "pass",
+              null
+            ],
+            [
+              4,
+              16,
+              false,
+              "pass",
+              null
+            ],
+            [
+              5,
+              25,
+              false,
+              "pass",
+              null
+            ],
+            [
+              6,
+              36,
+              false,
+              "pass",
+              null
+            ],
+            [
+              7,
+              49,
+              false,
+              "pass",
+              null
+            ],
+            [
+              8,
+              64,
+              false,
+              "pass",
+              null
+            ],
+            [
+              9,
+              81,
+              false,
+              "pass",
+              null
+            ],
+            [
+              10,
+              100,
+              true,
+              "pass",
+              null
+            ],
+            [
+              11,
+              121,
+              true,
+              "pass",
+              null
+            ],
+            [
+              12,
+              144,
+              true,
+              "pass",
+              null
+            ],
+            [
+              13,
+              169,
+              true,
+              "pass",
+              null
+            ],
+            [
+              14,
+              196,
+              true,
+              "pass",
+              null
+            ],
+            [
+              15,
+              225,
+              true,
+              "pass",
+              null
+            ],
+            [
+              16,
+              256,
+              true,
+              "pass",
+              null
+            ],
+            [
+              17,
+              289,
+              true,
+              "pass",
+              null
+            ],
+            [
+              18,
+              324,
+              true,
+              "pass",
+              null
+            ],
+            [
+              19,
+              361,
+              true,
+              "pass",
+              null
+            ],
+            [
+              20,
+              400,
+              true,
+              "pass",
+              null
+            ]
+          ]
+        },
+        "feasible_count": 11,
+        "search_method": "enumeration",
+        "unknown_count": 0,
+        "value": 100
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "design.optimize@1.0.0",
+      "summary": "20 evaluations, 11 feasible, 0 unknown, best objective 100 (estimate)",
+      "verdict": "pass",
+      "warn": [
+        {
+          "code": "W_ESTIMATE",
+          "msg": "steps beam: Deflection exceeds 10% of span. Verify with a large-deflection mo..."
+        }
+      ]
+    },
+    "example_key": "4cbfb32e77fe8a77dfb0b9a014d3f411796c68aeff9bf1c7bd999db64444d95f"
+  },
   "design.run": {
     "checks": {
       "steps[0].status": {
@@ -7524,6 +7708,474 @@
       "summary": "bbox_min_mm (0, -5, 0), bbox_max_mm (10, 5, 10)"
     },
     "example_key": "e404376615c7a18451f09cbde6d539b2de03aa22db6c0a09222b34c3c5cd9ac0"
+  },
+  "opt.parameters": {
+    "checks": {
+      "best.x": {
+        "absolute_tolerance": 0.01,
+        "actual": 3,
+        "expected": 3
+      },
+      "value": {
+        "absolute_tolerance": 0.001,
+        "actual": 0.0,
+        "expected": 0
+      }
+    },
+    "envelope": {
+      "data": {
+        "best": {
+          "x": 3
+        },
+        "converged": true,
+        "evaluations": 11,
+        "feasible_count": 11,
+        "search_method": "enumeration",
+        "unknown_count": 0,
+        "value": 0
+      },
+      "files": {
+        "history": ".cadforai/out/r-<id>-evaluations.json"
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "opt.parameters@1.0.0",
+      "summary": "11 evaluations, 11 feasible, 0 unknown, best objective 0",
+      "verdict": "pass"
+    },
+    "example_key": "abdc172ff197f4bae80249ad8fcbfa932d973bc9faa868580afe0ef29b6d8aee"
+  },
+  "opt.topology": {
+    "checks": {
+      "volume_ratio": {
+        "absolute_tolerance": 0.004,
+        "actual": 0.4,
+        "expected": 0.4
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "voxel_mm": 2.5
+      },
+      "data": {
+        "cells": 1280,
+        "compliance_j": 0.017,
+        "converged": true,
+        "history": {
+          "cols": [
+            "iteration",
+            "compliance_j",
+            "density_ratio",
+            "max_change"
+          ],
+          "rows": [
+            [
+              1,
+              0.176,
+              0.4,
+              0.2
+            ],
+            [
+              2,
+              0.091,
+              0.4,
+              0.2
+            ],
+            [
+              3,
+              0.059,
+              0.4,
+              0.1989
+            ],
+            [
+              4,
+              0.051,
+              0.4,
+              0.1703
+            ],
+            [
+              5,
+              0.049,
+              0.4,
+              0.1637
+            ],
+            [
+              6,
+              0.048,
+              0.4,
+              0.2
+            ],
+            [
+              7,
+              0.047,
+              0.4,
+              0.1669
+            ],
+            [
+              8,
+              0.044,
+              0.4,
+              0.2
+            ],
+            [
+              9,
+              0.041,
+              0.4,
+              0.1835
+            ],
+            [
+              10,
+              0.037,
+              0.4,
+              0.2
+            ],
+            [
+              11,
+              0.033,
+              0.4,
+              0.2
+            ],
+            [
+              12,
+              0.029,
+              0.4,
+              0.2
+            ],
+            [
+              13,
+              0.026,
+              0.4,
+              0.2
+            ],
+            [
+              14,
+              0.024,
+              0.4,
+              0.1581
+            ],
+            [
+              15,
+              0.023,
+              0.4,
+              0.1445
+            ],
+            [
+              16,
+              0.023,
+              0.4,
+              0.1086
+            ],
+            [
+              17,
+              0.022,
+              0.4,
+              0.08537
+            ],
+            [
+              18,
+              0.022,
+              0.4,
+              0.0675
+            ],
+            [
+              19,
+              0.022,
+              0.4,
+              0.06157
+            ],
+            [
+              20,
+              0.022,
+              0.4,
+              0.05823
+            ],
+            [
+              21,
+              0.022,
+              0.4,
+              0.05993
+            ],
+            [
+              22,
+              0.022,
+              0.4,
+              0.06203
+            ],
+            [
+              23,
+              0.022,
+              0.4,
+              0.06021
+            ],
+            [
+              24,
+              0.022,
+              0.4,
+              0.06469
+            ],
+            [
+              25,
+              0.022,
+              0.4,
+              0.06412
+            ],
+            [
+              26,
+              0.022,
+              0.4,
+              0.06897
+            ],
+            [
+              27,
+              0.022,
+              0.4,
+              0.07064
+            ],
+            [
+              28,
+              0.021,
+              0.4,
+              0.07094
+            ],
+            [
+              29,
+              0.021,
+              0.4,
+              0.07078
+            ],
+            [
+              30,
+              0.021,
+              0.4,
+              0.06935
+            ],
+            [
+              31,
+              0.021,
+              0.4,
+              0.06991
+            ],
+            [
+              32,
+              0.021,
+              0.4,
+              0.07115
+            ],
+            [
+              33,
+              0.021,
+              0.4,
+              0.06953
+            ],
+            [
+              34,
+              0.021,
+              0.4,
+              0.06977
+            ],
+            [
+              35,
+              0.021,
+              0.4,
+              0.06903
+            ],
+            [
+              36,
+              0.021,
+              0.4,
+              0.06755
+            ],
+            [
+              37,
+              0.021,
+              0.4,
+              0.0679
+            ],
+            [
+              38,
+              0.021,
+              0.4,
+              0.06617
+            ],
+            [
+              39,
+              0.021,
+              0.4,
+              0.06662
+            ],
+            [
+              40,
+              0.021,
+              0.4,
+              0.06526
+            ],
+            [
+              41,
+              0.021,
+              0.4,
+              0.06557
+            ],
+            [
+              42,
+              0.021,
+              0.4,
+              0.0646
+            ],
+            [
+              43,
+              0.021,
+              0.4,
+              0.06491
+            ],
+            [
+              44,
+              0.021,
+              0.4,
+              0.06551
+            ],
+            [
+              45,
+              0.021,
+              0.4,
+              0.06603
+            ],
+            [
+              46,
+              0.021,
+              0.4,
+              0.06758
+            ],
+            [
+              47,
+              0.021,
+              0.4,
+              0.07094
+            ],
+            [
+              48,
+              0.021,
+              0.4,
+              0.07565
+            ],
+            [
+              49,
+              0.021,
+              0.4,
+              0.08349
+            ],
+            [
+              50,
+              0.02,
+              0.4,
+              0.09284
+            ],
+            [
+              51,
+              0.02,
+              0.4,
+              0.103
+            ],
+            [
+              52,
+              0.02,
+              0.4,
+              0.06917
+            ],
+            [
+              53,
+              0.02,
+              0.4,
+              0.06198
+            ],
+            [
+              54,
+              0.02,
+              0.4,
+              0.04987
+            ],
+            [
+              55,
+              0.02,
+              0.4,
+              0.04061
+            ],
+            [
+              56,
+              0.02,
+              0.4,
+              0.03446
+            ],
+            [
+              57,
+              0.02,
+              0.4,
+              0.02918
+            ],
+            [
+              58,
+              0.02,
+              0.4,
+              0.02481
+            ],
+            [
+              59,
+              0.02,
+              0.4,
+              0.02119
+            ],
+            [
+              60,
+              0.02,
+              0.4,
+              0.01799
+            ],
+            [
+              61,
+              0.02,
+              0.4,
+              0.01516
+            ],
+            [
+              62,
+              0.02,
+              0.4,
+              0.01271
+            ],
+            [
+              63,
+              0.02,
+              0.4,
+              0.0106
+            ],
+            [
+              64,
+              0.02,
+              0.4,
+              0.008816
+            ]
+          ]
+        },
+        "initial_compliance_j": 0.009,
+        "iterations": 64,
+        "kept_cells": 512,
+        "preserved_cells": 64,
+        "selected_iteration": 40,
+        "target_ratio": 0.4,
+        "volume_ratio": 0.4,
+        "voxel_mm": 2.5
+      },
+      "files": {
+        "distribution": ".cadforai/out/r-<id>-distribution.npz"
+      },
+      "method": "simp",
+      "models": {
+        "out": "box@v1"
+      },
+      "ok": true,
+      "op": "opt.topology@1.0.0",
+      "summary": "volume_ratio 0.4, target_ratio 0.4, compliance_j 0.017"
+    },
+    "example_key": "3e25978bab3905602e64b322626072ddd18d40a96392af73b7a7d468c2bf1f69"
   },
   "part.boolean": {
     "checks": {

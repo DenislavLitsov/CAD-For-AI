@@ -50,6 +50,8 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Check the loaded part through a joint range | [`fe.positions`](domains/finite-elements.md#compare-several-joint-angles) | part-qualified faces, frame of the load, sampled angles and minimum safety factor |
 | Show stress and displacement on the part | [`fe.voxel_static`](domains/finite-elements.md#review-the-solution-on-a-saved-model) → [Checks](viewer.md#review-stress-and-displacement) | pinned revision, peak node and coordinates, unit, voxel size, accuracy, sampling and limitations |
 | Find a parameter that passes | `design.search` or `design.sweep` | rerun the chosen point and a nearby case |
+| Minimize mass with constraints | [`design.optimize` or `opt.parameters`](domains/pipelines-and-intent.md#choose-several-dimensions-under-constraints) | evaluated winner, bounds, integer choices, feasibility and unknown runs |
+| Reduce material while retaining stiffness | [`opt.topology`](domains/finite-elements.md#reduce-material-under-load) → `fe.voxel_static` | protected faces, volume, compliance after projection and mesh sensitivity |
 | Diagnose a missing operation | `cadforai ops --planned`, `cadforai plugin index` | provider availability and trust |
 
 For an interactive sketching session a dedicated CAD editor may suit the user better. For a quick
@@ -2290,7 +2292,7 @@ Source document [capabilities.md](https://raw.githubusercontent.com/DenislavLits
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**223 implemented operations** and [48 reserved interfaces](plugins/wanted.md).
+**226 implemented operations** and [45 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -2594,8 +2596,9 @@ Finite elements · 6 operations
 
 ## design
 
-Design exploration · 3 operations
+Design exploration · 4 operations
 
+- [`design.optimize`](ops/design.optimize.md) (stable) — Minimise an objective over several pipeline vars subject to constraints.
 - [`design.run`](ops/design.run.md) (stable) — Run a pipeline of op steps (assertions, foreach, matrix, baseline).
 - [`design.search`](ops/design.search.md) (stable) — Search a pipeline var: constraint boundary, minimum or maximum.
 - [`design.sweep`](ops/design.sweep.md) (stable) — Run a pipeline at every grid point of its vars in parallel and tabulate metrics.
@@ -2639,6 +2642,13 @@ Meta and workspace · 4 operations
 - [`viewer.notes`](ops/viewer.notes.md) (stable) — Read or answer notes in the CAD_For_AI viewer for this workspace.
 - [`viewer.selection`](ops/viewer.selection.md) (stable) — Read what the user selected in the CAD_For_AI viewer at the saved pose.
 - [`viewer.views`](ops/viewer.views.md) (stable) — List saved camera views and assembly poses, or read a verified view by ID.
+
+## opt
+
+Optimisation · 2 operations
+
+- [`opt.parameters`](ops/opt.parameters.md) (stable) — Minimise an objective of a pipeline over its variables.
+- [`opt.topology`](ops/opt.topology.md) (stable) — Topology optimisation of a design space under loads at a target volume ratio.
 ## Implemented operation signatures
 
 ```text
@@ -2680,6 +2690,7 @@ check.sheet(model, sheet=None, shop_k_factor=None, allowance_tolerance_mm=None) 
 check.sla(model, printer=printer:sla_generic_msla, ...) -> verdict fits_bed min_holes_per_cavity islands cups trapped_volume_mm3 [stable]
 check.sls(model, ...) -> verdict fits_bed min_holes_per_cavity trapped_powder_volume_mm3 min_wall_mm min_clearance_mm [stable]
 check.solid(model) -> verdict valid watertight bodies [stable]
+design.optimize(pipeline, vars, objective, ...) -> converged feasible_count unknown_count search_method best value evaluations [stable]
 design.run(pipeline=None, steps=None, vars={}, only=None, from_step=None, baseline=None, ...) -> run steps failed vs_baseline [stable]
 design.search(pipeline, var, range, goal=boundary|min|max, constraint=None, objective=None, tol=0.01, max_evals=20) -> best value [stable]
 design.sweep(pipeline, grid, metrics) -> rows evaluations [stable]
@@ -2774,6 +2785,8 @@ model.intent(model, kind, targets, params={}, id=None, why=, near_policy=None) -
 model.script(script=None, source=None, params={}, entry=build) -> parts [stable]
 model.tag(model, name, select) -> matched [stable]
 model.transform(model, translate_mm=[0,0,0], rotate_deg=[0,0,0], axis=None, angle_deg=0, ...) -> bbox_min_mm bbox_max_mm [stable]
+opt.parameters(pipeline, vars, objective, method=nelder_mead|cobyla, max_evals=80, integer_vars=None) -> best value [stable]
+opt.topology(model, fixtures, loads, volume_ratio, material, voxel_mm=None, iterations=70) -> volume_ratio [stable]
 part.boolean(a, b, op) -> volume_mm3 bodies [stable]
 part.chamfer(model, edges, distance_mm, distance2_mm=None, angle_deg=None) -> volume_mm3 [stable]
 part.defeature(model, faces, hole_policy=require_all|complete|selected, audit_material=False, ...) -> faces_removed volume_mm3 [stable]
@@ -4883,6 +4896,49 @@ Displacement approaches the beam reference in this example. A peak at the clamp 
 remain sensitive to the grid. A successful solve and small residuals establish numerical
 equilibrium only. Material choice, real boundary conditions and print quality need their own evidence.
 
+## Reduce material under load
+
+[opt.topology](../ops/opt.topology.md) distributes a material budget in one connected
+solid. This MCP parameter object keeps 40% of a 100 × 20 × 10 mm cantilever.
+
+```json
+{
+  "model": "fixture:box:x_mm=100,y_mm=20,z_mm=10",
+  "fixtures": ["faces(min=x)"],
+  "loads": [{"faces":"faces(max=x)", "force_n":[0,0,-100]}],
+  "material": "material:steel_generic",
+  "volume_ratio": 0.4,
+  "voxel_mm": 2.5,
+  "iterations": 70
+}
+```
+
+The 1,280-cell grid leaves 512 cells, including the 64 cells touching the two
+selected faces. The output is a closed voxel mesh. Keep its `models.out` reference
+and check `volume_ratio`, `compliance_j`, `initial_compliance_j` and `converged`.
+Lower compliance means a stiffer response for the same forces and supports.
+Run `fe.voxel_static` on that reference with the same material, grid, fixture and
+load using `at` for the loaded face. Twice the strain energy in N·mm divided by
+1,000 should reproduce the reported compliance in joules on this example.
+Then check the result with a finer grid and the intended manufacturing process.
+
+The solver uses a cubic density penalty, a sensitivity filter with a 1.5-cell
+radius and a volume multiplier update. See the [SIMP method and optimality
+criteria](https://www.topopt.mek.dtu.dk/-/media/subsites/topopt/apps/dokumenter-og-filer-til-apps/topopt88.pdf).
+It compares connected projections every ten updates and at the final update.
+The chosen `selected_iteration` minimizes the re-solved compliance among valid
+projections. `converged` describes the relaxed density update, whose largest
+change must fall below 0.01. `files.distribution` is a NumPy archive with
+the cell indices, origin, voxel size, selected densities, protected cells,
+kept cells, nodes and displacements. Only nodes on kept cells are active.
+
+The grid is limited to 4,096 occupied elements. Whole cells approximate
+the boundary and the target volume. Check thin features and mating faces,
+especially for curved designs. An infeasible budget, disconnected grid or
+non-manifold projection can require a different voxel size or more material.
+This is a linear elastic concept study. It does not impose stress,
+overhang, minimum wall, fatigue or machining constraints.
+
 ## How it works
 
 - **Voxels.** Solid when the centre is inside. Default edge = thinnest wall / 6, at most half the gap between bodies,
@@ -6414,6 +6470,53 @@ design.search(pipeline, var, range, goal=boundary|min|max, constraint=None, obje
 - `baseline: last` compares with the previous run (`vs_baseline`: the 10 largest changes).
 - Sweep points run in parallel; search bisects (`boundary`) or uses golden section (`min`, `max`).
 
+## Choose several dimensions under constraints
+
+Use [design.optimize](../ops/design.optimize.md) when a fixed set of input bounds and
+inequalities describes the design. This example minimizes the area of a square section
+with a deflection limit. Pass this object as the parameters of `cad_call` for `design.optimize`.
+
+```json
+{
+  "pipeline": {
+    "cadforai": 1,
+    "name": "cantilever",
+    "vars": {"h_mm": 10},
+    "steps": {
+      "beam": {
+        "op": "calc.beam",
+        "with": {
+          "case": "cantilever_end", "length_mm": 100, "load_n": 10, "e_mpa": 2000,
+          "i_mm4": "=vars.h_mm ** 4 / 12", "c_mm": "=vars.h_mm / 2"
+        }
+      }
+    }
+  },
+  "vars": {"h_mm": [1, 20]},
+  "objective": "vars.h_mm ** 2",
+  "constraints": ["beam.max_deflection_mm <= 2"],
+  "max_evals": 50
+}
+```
+
+The integer default searches whole millimetres. All 20 sections fit the budget.
+The best feasible height is 10 mm, with 100 mm² area and 2 mm predicted deflection.
+Use `integer_vars=[]` for continuous dimensions or list just the discrete variables.
+Bounds include both endpoints. Up to 32 variables and 3–1000 distinct evaluations
+are accepted. Each evaluation runs the pipeline, so use a separate workspace for
+pipelines that write files. Rerun the selected variables to save the intended model.
+
+For an unconstrained objective with bounds, [opt.parameters](../ops/opt.parameters.md)
+offers Nelder–Mead or COBYLA. Its `evaluations` is a count and `files.history` contains
+the table. Both operations accept an inline pipeline, JSON text or a workspace file.
+Write `steps.beam.data.max_deflection_mm` or `beam.max_deflection_mm` in expressions.
+
+Check `search_method`, `converged`, `feasible_count` and `unknown_count`. A failed
+evaluation has unknown feasibility and cannot win. A search with no feasible result
+reports `incomplete` and a null best point. If every trial errors, inspect the first
+error and run one point with `design.run`. Local searches can miss a better solution.
+Only a completed, error-free enumeration covers an entire finite grid.
+
 ## Intents
 
 ```
@@ -6496,8 +6599,8 @@ or fail (regression cases: fail). Aggregates report the least exact `method` of 
 
 ## Limits
 
-No `design.optimize` yet. A search varies one var and assumes one transition or one minimum; a run that errors is
-unknown (`W_RUNS_ERRORED`). FE load cases lie in one part.
+`design.search` varies one variable and assumes one transition or one minimum.
+A run that errors is unknown (`W_RUNS_ERRORED`). FE load cases lie in one part.
 
 ---
 
@@ -10415,7 +10518,7 @@ Source document [validation.md](https://raw.githubusercontent.com/DenislavLitsov
 
 # Example validation
 
-The first examples of 223 implemented operations have 419 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 226 implemented operations have 423 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -10497,6 +10600,7 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [check.solid](ops/check.solid.md) | checked | `bodies` | 1 | 1 | 0 |
 | [check.solid](ops/check.solid.md) | checked | `open_edges` | 0 | 0 | 0 |
 | [check.solid](ops/check.solid.md) | checked | `slivers` | 0 | 0 | 0 |
+| [design.optimize](ops/design.optimize.md) | checked | `best.h_mm` | 10.0 | 10 | 0.01 |
 | [design.run](ops/design.run.md) | checked | `steps[0].status` | ok | ok | 0 |
 | [design.search](ops/design.search.md) | checked | `best` | 20.0 | 20.0 | 0.01 |
 | [design.sweep](ops/design.sweep.md) | checked | `evaluations` | 2 | 2 | 0.0 |
@@ -10668,6 +10772,9 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [model.tag](ops/model.tag.md) | checked | `matched` | 1 | 1 | 0.0 |
 | [model.transform](ops/model.transform.md) | checked | `bbox_max_mm[0]` | 10.0 | 10.0 | 1e-09 |
 | [model.transform](ops/model.transform.md) | checked | `bbox_min_mm[0]` | 0.0 | 0.0 | 1e-09 |
+| [opt.parameters](ops/opt.parameters.md) | checked | `best.x` | 3 | 3 | 0.01 |
+| [opt.parameters](ops/opt.parameters.md) | checked | `value` | 0 | 0.0 | 0.001 |
+| [opt.topology](ops/opt.topology.md) | checked | `volume_ratio` | 0.4 | 0.4 | 0.004 |
 | [part.boolean](ops/part.boolean.md) | checked | `volume_mm3` | 5623.008881 | 5623.008881569224 | 0.001 |
 | [part.chamfer](ops/part.chamfer.md) | checked | `volume_mm3` | 5985.0 | 5985.0 | 0.001 |
 | [part.defeature](ops/part.defeature.md) | checked | `volume_mm3` | 18571.681469 | 18571.68146928204 | 0.001 |
@@ -16714,6 +16821,262 @@ Pass this object to the MCP tool `cad_call`. For `cadforai check.solid --json -`
 - [`tests/ops/check/test_solid.py::test_invalid_input_never_passes`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_solid.py)
 
 [Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.solid --format json`
+
+---
+
+Source document [ops/design.optimize.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/design.optimize.md)
+
+# design.optimize
+
+Minimise an objective over several pipeline vars subject to constraints.
+
+**Stable** · version 1.0.0
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `pipeline` | `str \| dict` | required | a workspace pipeline file, object or JSON text. |
+| `vars` | `dict` | required | var -> [low, high] bounds of the design vars. |
+| `objective` | `str` | required | an expression over one run to minimise, e.g. "mass.mass_g" or "vars.h_mm ** 2". |
+| `constraints` | `list[str]` | `[]` | expressions that must hold, e.g. "beam.max_deflection_mm <= 2". |
+| `max_evals` | `int` | `50` | the most pipeline runs. |
+| `integer_vars` | `list[str] \| None` | `null` | variables restricted to integers. Defaults to integer pipeline values, [] forces continuous search. |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `converged` | bool | scalar | whether the search completed its stopping rule with a known feasible result |
+| `feasible_count` | count | scalar | number of feasible designs evaluated |
+| `unknown_count` | count | scalar | runs with missing or errored evidence |
+| `search_method` | str | scalar | search method actually used |
+| `best` | factor | map | the vars at the optimum, var -> value |
+| `value` | factor | scalar | the objective at the optimum |
+| `evaluations` | table | table | every run: <vars> objective feasible |
+
+## Interpretation
+
+Bounds are inclusive. Uses COBYLA with a memo of actual runs. Small integer grids are enumerated.
+Only feasible evaluated points can win. Check converged and unknown_count. No global optimum is guaranteed.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_PIPELINE_INVALID`, `E_EXPR_INVALID`, `E_TOO_LARGE`, `W_RUNS_ERRORED`.
+
+## Example 1
+
+square section mass ~ h^2; F L^3 / (3 E h^4/12) = 2 with L100, E2000, F10 -> h^4 = 1e4, h 10
+
+Pass this object to the MCP tool `cad_call`. For `cadforai design.optimize --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "design.optimize",
+  "params": {
+    "constraints": [
+      "beam.max_deflection_mm <= 2"
+    ],
+    "max_evals": 50,
+    "objective": "vars.h_mm ** 2",
+    "pipeline": "{\"cadforai\": 1, \"name\": \"cantilever\", \"vars\": {\"h_mm\": 10}, \"steps\": {\"beam\": {\"op\": \"calc.beam\", \"with\": {\"case\": \"cantilever_end\", \"length_mm\": 100, \"load_n\": 10, \"e_mpa\": 2000, \"i_mm4\": \"=vars.h_mm ** 4 / 12\", \"c_mm\": \"=vars.h_mm / 2\"}}}}",
+    "vars": {
+      "h_mm": [
+        1.0,
+        20.0
+      ]
+    }
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "data": {
+    "best": {
+      "h_mm": 10
+    },
+    "converged": true,
+    "evaluations": {
+      "cols": [
+        "h_mm",
+        "objective",
+        "feasible",
+        "verdict",
+        "error"
+      ],
+      "rows": [
+        [
+          1,
+          1,
+          false,
+          "pass",
+          null
+        ],
+        [
+          2,
+          4,
+          false,
+          "pass",
+          null
+        ],
+        [
+          3,
+          9,
+          false,
+          "pass",
+          null
+        ],
+        [
+          4,
+          16,
+          false,
+          "pass",
+          null
+        ],
+        [
+          5,
+          25,
+          false,
+          "pass",
+          null
+        ],
+        [
+          6,
+          36,
+          false,
+          "pass",
+          null
+        ],
+        [
+          7,
+          49,
+          false,
+          "pass",
+          null
+        ],
+        [
+          8,
+          64,
+          false,
+          "pass",
+          null
+        ],
+        [
+          9,
+          81,
+          false,
+          "pass",
+          null
+        ],
+        [
+          10,
+          100,
+          true,
+          "pass",
+          null
+        ],
+        [
+          11,
+          121,
+          true,
+          "pass",
+          null
+        ],
+        [
+          12,
+          144,
+          true,
+          "pass",
+          null
+        ],
+        [
+          13,
+          169,
+          true,
+          "pass",
+          null
+        ],
+        [
+          14,
+          196,
+          true,
+          "pass",
+          null
+        ],
+        [
+          15,
+          225,
+          true,
+          "pass",
+          null
+        ],
+        [
+          16,
+          256,
+          true,
+          "pass",
+          null
+        ],
+        [
+          17,
+          289,
+          true,
+          "pass",
+          null
+        ],
+        [
+          18,
+          324,
+          true,
+          "pass",
+          null
+        ],
+        [
+          19,
+          361,
+          true,
+          "pass",
+          null
+        ],
+        [
+          20,
+          400,
+          true,
+          "pass",
+          null
+        ]
+      ]
+    },
+    "feasible_count": 11,
+    "search_method": "enumeration",
+    "unknown_count": 0,
+    "value": 100
+  },
+  "method": "analytic",
+  "ok": true,
+  "op": "design.optimize@1.0.0",
+  "summary": "20 evaluations, 11 feasible, 0 unknown, best objective 100 (estimate)",
+  "verdict": "pass",
+  "warn": [
+    {
+      "code": "W_ESTIMATE",
+      "msg": "steps beam: Deflection exceeds 10% of span. Verify with a large-deflection mo..."
+    }
+  ]
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `best.h_mm` | 10.0 | 0.01 |
+
+## Verification
+
+- [`tests/ops/design/test_optimization.py::test_constrained`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/design/test_optimization.py)
+- [`tests/ops/design/test_optimization.py::test_errors_and_budget`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/design/test_optimization.py)
+
+[Related operations](../capabilities.md#design) · [Agent guide](../agent-guide.md) · `cadforai describe design.optimize --format json`
 
 ---
 
@@ -28444,6 +28807,626 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ---
 
+Source document [ops/opt.parameters.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/opt.parameters.md)
+
+# opt.parameters
+
+Minimise an objective of a pipeline over its variables.
+
+**Stable** · version 1.0.0
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `pipeline` | `str \| dict` | required | workspace pipeline file, object or JSON text. |
+| `vars` | `dict` | required | variable -> [low, high] bounds. |
+| `objective` | `str` | required | expression over the run (steps.<id>.data.<metric>, vars.<x>) to minimise. |
+| `method` | `nelder_mead\|cobyla` | `"nelder_mead"` | nelder_mead or cobyla. |
+| `max_evals` | `int` | `80` | maximum number of distinct runs. |
+| `integer_vars` | `list[str] \| None` | `null` | variables restricted to integers. Defaults to integer pipeline values, [] forces continuous search. |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `converged` | bool | scalar | whether the search completed its stopping rule with a known feasible result |
+| `feasible_count` | count | scalar | number of feasible designs evaluated |
+| `unknown_count` | count | scalar | runs with missing or errored evidence |
+| `search_method` | str | scalar | search method actually used |
+| `best` | factor | map | best value of each variable |
+| `value` | factor | scalar | objective at the best point |
+| `evaluations` | count | scalar | pipeline runs |
+
+## Interpretation
+
+Accepts a workspace pipeline or inline JSON. The compact result links to files.history for all trials.
+Use design.optimize for additional constraints. A local search may miss better regions.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_PIPELINE_INVALID`, `E_EXPR_INVALID`, `E_TOO_LARGE`, `W_RUNS_ERRORED`.
+
+## Example 1
+
+Integer x from 0 to 10. The minimum of (x - 3)^2 is zero at 3.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai opt.parameters --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "opt.parameters",
+  "params": {
+    "method": "nelder_mead",
+    "objective": "steps.f.data.value",
+    "pipeline": "{\"cadforai\":1,\"name\":\"bowl\",\"vars\":{\"x\":0},\"steps\":{\"f\":{\"op\":\"calc.expr\",\"with\":{\"expr\":\"(x-3)**2\",\"vars\":{\"x\":\"=vars.x\"}}}}}",
+    "vars": {
+      "x": [
+        0,
+        10
+      ]
+    }
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "data": {
+    "best": {
+      "x": 3
+    },
+    "converged": true,
+    "evaluations": 11,
+    "feasible_count": 11,
+    "search_method": "enumeration",
+    "unknown_count": 0,
+    "value": 0
+  },
+  "files": {
+    "history": ".cadforai/out/r-<id>-evaluations.json"
+  },
+  "method": "analytic",
+  "ok": true,
+  "op": "opt.parameters@1.0.0",
+  "summary": "11 evaluations, 11 feasible, 0 unknown, best objective 0",
+  "verdict": "pass"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `best.x` | 3 | 0.01 |
+| `value` | 0 | 0.001 |
+
+## Verification
+
+- [`tests/ops/design/test_optimization.py::test_parameter_methods`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/design/test_optimization.py)
+- [`tests/ops/design/test_optimization.py::test_original_file_case`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/design/test_optimization.py)
+
+[Related operations](../capabilities.md#opt) · [Agent guide](../agent-guide.md) · `cadforai describe opt.parameters --format json`
+
+---
+
+Source document [ops/opt.topology.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/opt.topology.md)
+
+# opt.topology
+
+Topology optimisation of a design space under loads at a target volume ratio.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include mesh, brep.
+Output model kind is `mesh`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `SolidIn` | required | the design space. |
+| `fixtures` | `list[str]` | required | faces held fixed (selectors). |
+| `loads` | `list[dict]` | required | loads as {"faces": selector, "force_n": [x, y, z]}. |
+| `volume_ratio` | `float ratio` | required | target volume over the design space volume. |
+| `material` | `ProfileRef` | required | material profile (e_mpa, poisson_ratio). |
+| `voxel_mm` | `float mm >0 \| None` | `null` | edge of the design cells. Default uses the part size. |
+| `iterations` | `int` | `70` | maximum density updates. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `initial_compliance_j` | j | scalar | compliance of the unsimplified solid |
+| `voxel_mm` | mm | scalar | cell size |
+| `kept_cells` | count | scalar | retained cells |
+| `cells` | count | scalar | design space cells |
+| `preserved_cells` | count | scalar | frozen load and fixture cells |
+| `selected_iteration` | count | scalar | density update with the stiffest verified projection |
+| `iterations` | count | scalar | density iterations run |
+| `history` | table | table | iteration, relaxed compliance, volume share and largest update |
+| `target_ratio` | ratio | scalar | requested material fraction |
+| `converged` | bool | scalar | whether the density change reached tolerance |
+| `volume_ratio` | ratio | scalar | volume of the result over the design space |
+| `compliance_j` | j | scalar | compliance (work of the loads) of the result |
+
+## Interpretation
+
+A filtered density solve proposes a connected voxel design with retained fixture and load cells.
+Compliance is re-solved after conversion to solid cells. Recheck the exported shape on a finer grid.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_PARAM_MISSING`, `E_PROFILE_INVALID`, `E_TOO_LARGE`, `E_GEOM_OP_FAILED`, `E_REF_NOT_FOUND`, `E_MODEL_INVALID`, `W_ESTIMATE`.
+
+## Example 1
+
+a cantilever block optimised at volume ratio 0.4 meets the volume constraint: 0.4 +- 1 %
+
+Pass this object to the MCP tool `cad_call`. For `cadforai opt.topology --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "opt.topology",
+  "params": {
+    "fixtures": [
+      "faces(min=x)"
+    ],
+    "loads": [
+      {
+        "faces": "faces(max=x)",
+        "force_n": [
+          0,
+          0,
+          -100
+        ]
+      }
+    ],
+    "material": "material:steel_generic",
+    "model": "fixture:box:x_mm=100,y_mm=20,z_mm=10",
+    "volume_ratio": 0.4
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "voxel_mm": 2.5
+  },
+  "data": {
+    "cells": 1280,
+    "compliance_j": 0.017,
+    "converged": true,
+    "history": {
+      "cols": [
+        "iteration",
+        "compliance_j",
+        "density_ratio",
+        "max_change"
+      ],
+      "rows": [
+        [
+          1,
+          0.176,
+          0.4,
+          0.2
+        ],
+        [
+          2,
+          0.091,
+          0.4,
+          0.2
+        ],
+        [
+          3,
+          0.059,
+          0.4,
+          0.1989
+        ],
+        [
+          4,
+          0.051,
+          0.4,
+          0.1703
+        ],
+        [
+          5,
+          0.049,
+          0.4,
+          0.1637
+        ],
+        [
+          6,
+          0.048,
+          0.4,
+          0.2
+        ],
+        [
+          7,
+          0.047,
+          0.4,
+          0.1669
+        ],
+        [
+          8,
+          0.044,
+          0.4,
+          0.2
+        ],
+        [
+          9,
+          0.041,
+          0.4,
+          0.1835
+        ],
+        [
+          10,
+          0.037,
+          0.4,
+          0.2
+        ],
+        [
+          11,
+          0.033,
+          0.4,
+          0.2
+        ],
+        [
+          12,
+          0.029,
+          0.4,
+          0.2
+        ],
+        [
+          13,
+          0.026,
+          0.4,
+          0.2
+        ],
+        [
+          14,
+          0.024,
+          0.4,
+          0.1581
+        ],
+        [
+          15,
+          0.023,
+          0.4,
+          0.1445
+        ],
+        [
+          16,
+          0.023,
+          0.4,
+          0.1086
+        ],
+        [
+          17,
+          0.022,
+          0.4,
+          0.08537
+        ],
+        [
+          18,
+          0.022,
+          0.4,
+          0.0675
+        ],
+        [
+          19,
+          0.022,
+          0.4,
+          0.06157
+        ],
+        [
+          20,
+          0.022,
+          0.4,
+          0.05823
+        ],
+        [
+          21,
+          0.022,
+          0.4,
+          0.05993
+        ],
+        [
+          22,
+          0.022,
+          0.4,
+          0.06203
+        ],
+        [
+          23,
+          0.022,
+          0.4,
+          0.06021
+        ],
+        [
+          24,
+          0.022,
+          0.4,
+          0.06469
+        ],
+        [
+          25,
+          0.022,
+          0.4,
+          0.06412
+        ],
+        [
+          26,
+          0.022,
+          0.4,
+          0.06897
+        ],
+        [
+          27,
+          0.022,
+          0.4,
+          0.07064
+        ],
+        [
+          28,
+          0.021,
+          0.4,
+          0.07094
+        ],
+        [
+          29,
+          0.021,
+          0.4,
+          0.07078
+        ],
+        [
+          30,
+          0.021,
+          0.4,
+          0.06935
+        ],
+        [
+          31,
+          0.021,
+          0.4,
+          0.06991
+        ],
+        [
+          32,
+          0.021,
+          0.4,
+          0.07115
+        ],
+        [
+          33,
+          0.021,
+          0.4,
+          0.06953
+        ],
+        [
+          34,
+          0.021,
+          0.4,
+          0.06977
+        ],
+        [
+          35,
+          0.021,
+          0.4,
+          0.06903
+        ],
+        [
+          36,
+          0.021,
+          0.4,
+          0.06755
+        ],
+        [
+          37,
+          0.021,
+          0.4,
+          0.0679
+        ],
+        [
+          38,
+          0.021,
+          0.4,
+          0.06617
+        ],
+        [
+          39,
+          0.021,
+          0.4,
+          0.06662
+        ],
+        [
+          40,
+          0.021,
+          0.4,
+          0.06526
+        ],
+        [
+          41,
+          0.021,
+          0.4,
+          0.06557
+        ],
+        [
+          42,
+          0.021,
+          0.4,
+          0.0646
+        ],
+        [
+          43,
+          0.021,
+          0.4,
+          0.06491
+        ],
+        [
+          44,
+          0.021,
+          0.4,
+          0.06551
+        ],
+        [
+          45,
+          0.021,
+          0.4,
+          0.06603
+        ],
+        [
+          46,
+          0.021,
+          0.4,
+          0.06758
+        ],
+        [
+          47,
+          0.021,
+          0.4,
+          0.07094
+        ],
+        [
+          48,
+          0.021,
+          0.4,
+          0.07565
+        ],
+        [
+          49,
+          0.021,
+          0.4,
+          0.08349
+        ],
+        [
+          50,
+          0.02,
+          0.4,
+          0.09284
+        ],
+        [
+          51,
+          0.02,
+          0.4,
+          0.103
+        ],
+        [
+          52,
+          0.02,
+          0.4,
+          0.06917
+        ],
+        [
+          53,
+          0.02,
+          0.4,
+          0.06198
+        ],
+        [
+          54,
+          0.02,
+          0.4,
+          0.04987
+        ],
+        [
+          55,
+          0.02,
+          0.4,
+          0.04061
+        ],
+        [
+          56,
+          0.02,
+          0.4,
+          0.03446
+        ],
+        [
+          57,
+          0.02,
+          0.4,
+          0.02918
+        ],
+        [
+          58,
+          0.02,
+          0.4,
+          0.02481
+        ],
+        [
+          59,
+          0.02,
+          0.4,
+          0.02119
+        ],
+        [
+          60,
+          0.02,
+          0.4,
+          0.01799
+        ],
+        [
+          61,
+          0.02,
+          0.4,
+          0.01516
+        ],
+        [
+          62,
+          0.02,
+          0.4,
+          0.01271
+        ],
+        [
+          63,
+          0.02,
+          0.4,
+          0.0106
+        ],
+        [
+          64,
+          0.02,
+          0.4,
+          0.008816
+        ]
+      ]
+    },
+    "initial_compliance_j": 0.009,
+    "iterations": 64,
+    "kept_cells": 512,
+    "preserved_cells": 64,
+    "selected_iteration": 40,
+    "target_ratio": 0.4,
+    "volume_ratio": 0.4,
+    "voxel_mm": 2.5
+  },
+  "files": {
+    "distribution": ".cadforai/out/r-<id>-distribution.npz"
+  },
+  "method": "simp",
+  "models": {
+    "out": "box@v1"
+  },
+  "ok": true,
+  "op": "opt.topology@1.0.0",
+  "summary": "volume_ratio 0.4, target_ratio 0.4, compliance_j 0.017"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `volume_ratio` | 0.4 | 0.004 |
+
+## Verification
+
+- [`tests/ops/opt/test_topology.py::test_volume_budget`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/opt/test_topology.py)
+- [`tests/ops/opt/test_topology.py::test_topology_inputs`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/opt/test_topology.py)
+
+[Related operations](../capabilities.md#opt) · [Agent guide](../agent-guide.md) · `cadforai describe opt.topology --format json`
+
+---
+
 Source document [ops/part.boolean.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.boolean.md)
 
 # part.boolean
@@ -38145,7 +39128,6 @@ These interfaces have examples and acceptance conditions. A provider must implem
 - [`cost.cnc`](../ops/cost.cnc.md) — Cost of a CNC job: setup plus machining time.
 - [`cost.fdm`](../ops/cost.fdm.md) — Cost of an FDM print: filament by mass plus printer time.
 - [`cost.sheet`](../ops/cost.sheet.md) — Cost of a sheet part: blank material by mass plus cut length.
-- [`design.optimize`](../ops/design.optimize.md) — Minimise an objective over several pipeline vars subject to constraints.
 - [`draw.auto_dims`](../ops/draw.auto_dims.md) — Dimension a drawing from the model's defining features (sizes, holes, positions).
 - [`draw.gdt`](../ops/draw.gdt.md) — Add geometric tolerance frames (ISO 1101) for named model faces to a drawing.
 - [`draw.pdf`](../ops/draw.pdf.md) — Write a drawing as a vector PDF.
@@ -38160,8 +39142,6 @@ These interfaces have examples and acceptance conditions. A provider must implem
 - [`mold.split`](../ops/mold.split.md) — Split a mould block into core and cavity around a part along the pull direction.
 - [`nest.rect`](../ops/nest.rect.md) — Nest parts by their bounding rectangles on sheets (guillotine or shelf packing).
 - [`nest.true_shape`](../ops/nest.true_shape.md) — Nest parts by their true outlines on sheets, trying several rotations.
-- [`opt.parameters`](../ops/opt.parameters.md) — Minimise an objective of a pipeline over its variables.
-- [`opt.topology`](../ops/opt.topology.md) — Topology optimisation of a design space under loads at a target volume ratio.
 - [`route.pipe`](../ops/route.pipe.md) — A pipe along a polyline with circular bends at the corners.
 - [`scan.register`](../ops/scan.register.md) — Register a point cloud to a model with a rigid transform (initial alignment, then ICP).
 - [`sheet.form_tool`](../ops/sheet.form_tool.md) — Press a forming tool (dimple, louver, emboss) into a sheet face at positions (planned).
@@ -39755,67 +40735,6 @@ a 1 kg blank at 2 per kg plus 1.5 m of cut at 1 per m: 1 x 2 + 1.5 x 1 = 3.5
 
 ---
 
-Source document [ops/design.optimize.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/design.optimize.md)
-
-# design.optimize
-
-Minimise an objective over several pipeline vars subject to constraints.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `pipeline` | `str` | required | a *.cadforai.json\|yaml file of the workspace, or the pipeline as JSON text. |
-| `vars` | `dict` | required | var -> [low, high] bounds of the design vars. |
-| `objective` | `str` | required | an expression over one run to minimise, e.g. "mass.mass_g" or "vars.h_mm ** 2". |
-| `constraints` | `list[str]` | `[]` | expressions that must hold, e.g. "beam.max_deflection_mm <= 2". |
-| `max_evals` | `int` | `50` | the most pipeline runs. |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `best` | factor | map | the vars at the optimum, var -> value |
-| `value` | factor | scalar | the objective at the optimum |
-| `evaluations` | table | table | every run: <vars> objective feasible |
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-square section mass ~ h^2; F L^3 / (3 E h^4/12) = 2 with L100, E2000, F10 -> h^4 = 1e4, h 10
-
-```json
-{
-  "expect": {
-    "best.h_mm": [
-      10.0,
-      0.001
-    ]
-  },
-  "params": {
-    "constraints": [
-      "beam.max_deflection_mm <= 2"
-    ],
-    "max_evals": 50,
-    "objective": "vars.h_mm ** 2",
-    "pipeline": "{\"cadforai\": 1, \"name\": \"cantilever\", \"vars\": {\"h_mm\": 10}, \"steps\": {\"beam\": {\"op\": \"calc.beam\", \"with\": {\"case\": \"cantilever_end\", \"length_mm\": 100, \"load_n\": 10, \"e_mpa\": 2000, \"i_mm4\": \"=vars.h_mm ** 4 / 12\", \"c_mm\": \"=vars.h_mm / 2\"}}}}",
-    "vars": {
-      "h_mm": [
-        1.0,
-        20.0
-      ]
-    }
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe design.optimize --format json`
-
----
-
 Source document [ops/draw.auto_dims.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/draw.auto_dims.md)
 
 # draw.auto_dims
@@ -40741,140 +41660,6 @@ Each case gives input parameters and expected values with relative tolerances. A
 ```
 
 [Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe nest.true_shape --format json`
-
----
-
-Source document [ops/opt.parameters.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/opt.parameters.md)
-
-# opt.parameters
-
-Minimise an objective of a pipeline over its variables.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `pipeline` | `str` | required | the pipeline file whose vars are optimised. |
-| `vars` | `dict` | required | variable -> [low, high] bounds. |
-| `objective` | `str` | required | expression over the run (steps.<id>.data.<metric>, vars.<x>) to minimise. |
-| `method` | `nelder_mead\|cobyla` | `"nelder_mead"` | nelder_mead or cobyla. |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `best` | factor | map | best value of each variable |
-| `value` | factor | scalar | objective at the best point |
-| `evaluations` | count | scalar | pipeline runs |
-
-## Interpretation
-
-Reserved contract.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-minimise (x - 3)^2 over [0, 10]: the analytic minimum is x = 3 (+- 0.01)
-
-```json
-{
-  "expect": {
-    "best.x": [
-      3.0,
-      0.0033333333333333335
-    ]
-  },
-  "params": {
-    "method": "nelder_mead",
-    "objective": "steps.f.data.value",
-    "pipeline": "opt_quadratic.cadforai.json",
-    "vars": {
-      "x": [
-        0,
-        10
-      ]
-    }
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe opt.parameters --format json`
-
----
-
-Source document [ops/opt.topology.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/opt.topology.md)
-
-# opt.topology
-
-Topology optimisation of a design space under loads at a target volume ratio.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `mesh`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `model` | `SolidIn` | required | the design space. |
-| `fixtures` | `list[str]` | required | faces held fixed (selectors). |
-| `loads` | `list[dict]` | required | loads as {"faces": selector, "force_n": [x, y, z]}. |
-| `volume_ratio` | `float ratio` | required | target volume over the design space volume. |
-| `material` | `ProfileRef` | required | material profile (e_mpa, poisson_ratio). |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `volume_ratio` | ratio | scalar | volume of the result over the design space |
-| `compliance_j` | j | scalar | compliance (work of the loads) of the result |
-
-## Interpretation
-
-Produces the optimised mesh. Reserved contract.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-a cantilever block optimised at volume ratio 0.4 meets the volume constraint: 0.4 +- 1 %
-
-```json
-{
-  "expect": {
-    "volume_ratio": [
-      0.4,
-      0.01
-    ]
-  },
-  "params": {
-    "fixtures": [
-      "faces(min=x)"
-    ],
-    "loads": [
-      {
-        "faces": "faces(max=x)",
-        "force_n": [
-          0,
-          0,
-          -100
-        ]
-      }
-    ],
-    "material": "material:steel_generic",
-    "model": "fixture:box:x_mm=100,y_mm=20,z_mm=10",
-    "volume_ratio": 0.4
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe opt.topology --format json`
 
 ---
 
