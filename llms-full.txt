@@ -43,6 +43,7 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Show a human exactly where a check failed | [`viewer.focus`](domains/viewer-follow.md) | pinned target or result ID and finding letter, queue status and expiry |
 | Draw a measured dimension for the human | [`measure.distance` → `viewer.focus`](domains/viewer-follow.md#show-a-measured-distance) | two measured points, mm, uncertainty, pose, revision and queue status |
 | Check the resulting G-code | `gcode.read` → `gcode.stats` → `gcode.fill` | model alignment, layer coverage, extrusion, travel and retractions |
+| Price a print, machining job or cut blank | [`cost.fdm`, `cost.cnc`, `cost.sheet`](domains/manufacturing-costs.md) | currency, rates, source of mass, time or cutting length, and omitted costs |
 | Compare actual toolpaths | `gcode.*` | same printer, material and area of interest |
 | Will it move freely? | `asm.mate`, `asm.pose`, `asm.interference` and [`asm.sweep`](domains/assemblies-and-calculators.md#decide-whether-the-sampling-resolves-the-clearance) | tested range, pair, sampled and lower-bound gaps, overlap, pose and unresolved intervals |
 | Where does the load go? | [`fe.voxel_static`](domains/finite-elements.md#audit-individual-loads-and-supports), then `cad_show` | actual nodes, individual forces, shared constraints, moments about a common origin, grid sensitivity and assumptions |
@@ -2294,7 +2295,7 @@ Source document [capabilities.md](https://raw.githubusercontent.com/DenislavLits
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**232 implemented operations** and [39 reserved interfaces](plugins/wanted.md).
+**235 implemented operations** and [36 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -2657,6 +2658,14 @@ Optimisation · 2 operations
 
 - [`opt.parameters`](ops/opt.parameters.md) (stable) — Minimise an objective of a pipeline over its variables.
 - [`opt.topology`](ops/opt.topology.md) (stable) — Topology optimisation of a design space under loads at a target volume ratio.
+
+## cost
+
+Cost · 3 operations
+
+- [`cost.cnc`](ops/cost.cnc.md) (stable) — Cost of a CNC job: setup plus machining time.
+- [`cost.fdm`](ops/cost.fdm.md) (stable) — Cost of an FDM print: filament by mass plus printer time.
+- [`cost.sheet`](ops/cost.sheet.md) (stable) — Cost of a sheet part: blank material by mass plus cut length.
 ## Implemented operation signatures
 
 ```text
@@ -2698,6 +2707,9 @@ check.sheet(model, sheet=None, shop_k_factor=None, allowance_tolerance_mm=None) 
 check.sla(model, printer=printer:sla_generic_msla, ...) -> verdict fits_bed min_holes_per_cavity islands cups trapped_volume_mm3 [stable]
 check.sls(model, ...) -> verdict fits_bed min_holes_per_cavity trapped_powder_volume_mm3 min_wall_mm min_clearance_mm [stable]
 check.solid(model) -> verdict valid watertight bodies [stable]
+cost.cnc(model, machine, rate_money_per_h, setup_money, time_h=None, stock_extra_mm=1, feed_mm_s=None, ...) -> cost_money time_h [stable]
+cost.fdm(model, printer, material, price_money_per_kg, rate_money_per_h, mass_g=None, time_h=None, ...) -> cost_money mass_g time_h [stable]
+cost.sheet(model, sheet, price_money_per_kg, cut_money_per_m, mass_g=None, cut_length_m=None) -> cost_money mass_g cut_length_m [stable]
 design.optimize(pipeline, vars, objective, ...) -> converged feasible_count unknown_count search_method best value evaluations [stable]
 design.run(pipeline=None, steps=None, vars={}, only=None, from_step=None, baseline=None, ...) -> run steps failed vs_baseline [stable]
 design.search(pipeline, var, range, goal=boundary|min|max, constraint=None, objective=None, tol=0.01, max_evals=20) -> best value [stable]
@@ -5852,6 +5864,108 @@ input mesh and resolution before interpreting a missing wall thickness.
 
 ---
 
+Source document [domains/manufacturing-costs.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/manufacturing-costs.md)
+
+# Estimate manufacturing costs
+
+Use these operations for a breakdown in the workspace currency. The caller
+supplies prices and rates. There are no market prices or exchange rates in
+the calculation. The examples below use illustrative prices.
+
+| Process | Cost equation | Supply when known |
+|---|---|---|
+| [FDM](../ops/cost.fdm.md) | kilograms of filament × price per kg + hours × printer rate | `mass_g`, `time_h` or `toolpath` |
+| [CNC](../ops/cost.cnc.md) | fixed setup + hours × machine rate | `time_h` |
+| [Sheet metal](../ops/cost.sheet.md) | kilograms of blank × price per kg + cut metres × price per metre | `mass_g`, `cut_length_m` |
+
+Read `data.cost_money`, `currency`, the component charges, `estimated` and
+the `basis` table. Derived quantities trigger `W_ESTIMATE`. A supplied
+quantity remains authoritative when the other input needs an estimate.
+The operation cannot verify the provenance of a supplied amount. A time
+copied from a slicer still has the slicer's uncertainty.
+
+Use numeric rates in the configured currency. For example, 25 in
+`price_money_per_kg` means 25 currency units per kilogram. The default
+currency is USD. Money labels with another currency are rejected. Zero is
+an explicit value. Omit an unknown quantity. The response rounds currency
+amounts for display. Retrieve exact digits with `cad_show` or
+`cadforai show r:ID data.cost_money` before summing several parts.
+
+## Price an FDM job
+
+Run `slice.run` on a pinned revision and use its `models.toolpath`. For
+existing G-code use [gcode.read](../ops/gcode.read.md). Verify the file,
+material and revision yourself. A toolpath can contain several instances
+or different models. Its full job is charged at the single supplied
+material density and price. Inspect [gcode.stats](../ops/gcode.stats.md)
+for material by feature and time. Then send these parameters to
+`cost.fdm`, substituting your actual references and rates.
+
+```json
+{
+  "model": "part@v3",
+  "printer": "printer:fdm_generic_0.4",
+  "material": "material:pla",
+  "price_money_per_kg": 25,
+  "rate_money_per_h": 1,
+  "toolpath": "job@v1"
+}
+```
+
+All extruded feature volumes, including support, contribute to the mass.
+The time comes from the slicer estimate or feed moves in the job. Supply
+one of `mass_g` or `time_h` to replace the corresponding input. With both
+known, omit `toolpath`. A 100 g job taking two hours at these rates costs
+2.50 + 2.00 = 4.50.
+
+For an early comparison, omit the toolpath too. The geometry estimate
+samples horizontal layer midpoints in the supplied print orientation.
+Walls use the outer and inner line widths. An inner region receives sparse
+infill only where the adjacent roof and floor layers cover it. The estimate
+omits supports, skirts, purge and waste. Missing time uses deposited volume
+divided by `flow_mm3_s` with an additional fraction `overhead_ratio`.
+The illustrative defaults are 5 mm³/s and 0.25. Replace them with values
+measured on similar jobs. Use a slicer for large or complex meshes.
+
+## Price machining time
+
+Run `cost.cnc` with measured or CAM-derived time when available.
+
+```json
+{
+  "model": "fixture:cube", "machine": "machine:cnc_3axis_generic",
+  "setup_money": 10, "rate_money_per_h": 60, "time_h": "120 min"
+}
+```
+
+This returns 130. Omitting `time_h` uses an approximate milling model.
+The bounding box grows by `stock_extra_mm` on each side. The removed
+volume divided by `cut_width_mm × cut_depth_mm` gives the roughing
+distance. Surface area divided by `finish_step_mm` estimates a finishing
+distance. Divide their sum by the assumed feed. The default feed is a
+quarter of the machine profile's feed. These inputs are placeholders for
+cost comparisons. They do not specify operating settings. The estimate
+excludes rapid moves, tool changes, workholding, material and labor.
+
+## Price an unfolded blank
+
+```json
+{
+  "model": "fixture:part_sheet_l", "sheet": "sheet:al5052_2mm",
+  "price_money_per_kg": 20, "cut_money_per_m": 2
+}
+```
+
+For missing quantities, `cost.sheet` recognizes an ordinary solid with
+`sheet.from_solid` as needed, checks its thickness and uses
+[sheet.unfold](../ops/sheet.unfold.md). Net flat area × sheet thickness ×
+density gives the material mass after conversion to grams. The cut length
+includes hole perimeters and excludes bend lines. Account separately for
+stock waste, kerf, piercing, lead-ins, forming and finishing. For stock
+purchased by gross area, supply its allocated mass directly.
+
+---
+
 Source document [domains/measurement-advanced.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/measurement-advanced.md)
 
 ---
@@ -8881,7 +8995,7 @@ def face(ctx: Ctx, model: SolidIn, tool: ProfileRef, stepover_mm: PosLength, dep
 
 The body is never run. The kit checks an interface like an op (spec, schema) plus its cases: >= 1, every path a
 declared metric, a finite number to match, params valid for the signature, registered fixtures, a derivation.
-Namespaces with no built-in ops: `cam nest arch asset scan frame route mold flatten opt cost ecad`.
+See the [generated list of interfaces](wanted.md) for the current catalog.
 
 ---
 
@@ -10620,7 +10734,7 @@ Source document [validation.md](https://raw.githubusercontent.com/DenislavLitsov
 
 # Example validation
 
-The first examples of 232 implemented operations have 440 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 235 implemented operations have 448 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -10702,6 +10816,14 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [check.solid](ops/check.solid.md) | checked | `bodies` | 1 | 1 | 0 |
 | [check.solid](ops/check.solid.md) | checked | `open_edges` | 0 | 0 | 0 |
 | [check.solid](ops/check.solid.md) | checked | `slivers` | 0 | 0 | 0 |
+| [cost.cnc](ops/cost.cnc.md) | checked | `cost_money` | 130.0 | 130.0 | 1.3e-07 |
+| [cost.cnc](ops/cost.cnc.md) | checked | `time_h` | 2.0 | 2.0 | 2e-09 |
+| [cost.fdm](ops/cost.fdm.md) | checked | `cost_money` | 4.5 | 4.5 | 4.500000000000001e-09 |
+| [cost.fdm](ops/cost.fdm.md) | checked | `mass_g` | 100.0 | 100.0 | 1.0000000000000001e-07 |
+| [cost.fdm](ops/cost.fdm.md) | checked | `time_h` | 2.0 | 2.0 | 2e-09 |
+| [cost.sheet](ops/cost.sheet.md) | checked | `cost_money` | 3.5 | 3.5 | 3.5000000000000003e-09 |
+| [cost.sheet](ops/cost.sheet.md) | checked | `cut_length_m` | 1.5 | 1.5 | 1.5000000000000002e-09 |
+| [cost.sheet](ops/cost.sheet.md) | checked | `mass_g` | 1000.0 | 1000.0 | 1.0000000000000002e-06 |
 | [design.optimize](ops/design.optimize.md) | checked | `best.h_mm` | 10.0 | 10 | 0.01 |
 | [design.run](ops/design.run.md) | checked | `steps[0].status` | ok | ok | 0 |
 | [design.search](ops/design.search.md) | checked | `best` | 20.0 | 20.0 | 0.01 |
@@ -16940,6 +17062,373 @@ Pass this object to the MCP tool `cad_call`. For `cadforai check.solid --json -`
 - [`tests/ops/check/test_solid.py::test_invalid_input_never_passes`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_solid.py)
 
 [Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.solid --format json`
+
+---
+
+Source document [ops/cost.cnc.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cost.cnc.md)
+
+# cost.cnc
+
+Cost of a CNC job: setup plus machining time.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include mesh, brep.
+Read the measurements and findings in the result.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `SolidIn` | required | the part. |
+| `machine` | `ProfileRef` | required | machine profile. |
+| `rate_money_per_h` | `float money_per_h` | required | machine rate. |
+| `setup_money` | `float money` | required | fixed setup cost. |
+| `time_h` | `float h \| None` | `null` | machining time when known (from a toolpath); else estimated. |
+| `stock_extra_mm` | `float mm >=0` | `1.0` | allowance on each side of the bounding stock. |
+| `feed_mm_s` | `float mm_s \| None` | `null` | mean estimating feed. Default one quarter of machine feed. |
+| `cut_width_mm` | `float mm >0` | `2.0` | effective engagement width. |
+| `cut_depth_mm` | `float mm >0` | `1.0` | effective depth per roughing pass. |
+| `finish_step_mm` | `float mm >0` | `2.0` | spacing between assumed finishing paths. |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `currency` | str | scalar | configured three-letter currency |
+| `estimated` | bool | scalar | at least one derived quantity |
+| `basis` | table | table | quantity and its source |
+| `setup_money` | money | scalar | fixed setup cost |
+| `machine_money` | money | scalar | cycle time cost |
+| `stock_mm3` | mm3 | scalar | assumed stock volume |
+| `stock_extra_mm` | mm | scalar | allowance per side |
+| `removed_mm3` | mm3 | scalar | estimated removed volume |
+| `rough_path_mm` | mm | scalar | estimated cutting distance for roughing |
+| `finish_path_mm` | mm | scalar | estimated finishing distance |
+| `feed_mm_s` | mm_s | scalar | mean estimating feed |
+| `cut_width_mm` | mm | scalar | effective engagement width |
+| `cut_depth_mm` | mm | scalar | depth per roughing pass |
+| `finish_step_mm` | mm | scalar | spacing of finishing passes |
+| `cost_money` | money | scalar | setup plus machine time |
+| `time_h` | h | scalar | machining time |
+
+## Interpretation
+
+Estimates roughing from a bounding box plus stock and finishing from surface area. Defaults are illustrative.
+Supply time_h for a measured cycle. No rapid, change, material or labor costs are added.
+Derived quantities warn W_ESTIMATE. Prices use the configured currency.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PROFILE_INVALID`, `E_KERNEL_MISMATCH`, `E_MODEL_INVALID`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_GEOM_OP_FAILED`, `E_PARAM_CONFLICT`, `W_ESTIMATE`.
+
+## Example 1
+
+a 2 h job at 60 per h plus 10 setup: 2 x 60 + 10 = 130
+
+Pass this object to the MCP tool `cad_call`. For `cadforai cost.cnc --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "cost.cnc",
+  "params": {
+    "machine": "machine:cnc_3axis_generic",
+    "model": "fixture:cube",
+    "rate_money_per_h": 60,
+    "setup_money": 10,
+    "time_h": 2
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "data": {
+    "basis": {
+      "cols": [
+        "quantity",
+        "source"
+      ],
+      "rows": [
+        [
+          "time_h",
+          "supplied"
+        ]
+      ]
+    },
+    "cost_money": 130,
+    "currency": "USD",
+    "estimated": false,
+    "machine_money": 120,
+    "setup_money": 10,
+    "time_h": 2
+  },
+  "method": "analytic",
+  "ok": true,
+  "op": "cost.cnc@1.0.0",
+  "summary": "USD 130 using supplied quantities",
+  "verdict": "pass"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `cost_money` | 130.0 | 1.3e-07 |
+| `time_h` | 2.0 | 2e-09 |
+
+## Verification
+
+- [`tests/ops/cost/test_manufacturing.py::test_supplied`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/cost/test_manufacturing.py)
+- [`tests/ops/cost/test_manufacturing.py::test_cnc`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/cost/test_manufacturing.py)
+
+[Related operations](../capabilities.md#cost) · [Agent guide](../agent-guide.md) · `cadforai describe cost.cnc --format json`
+
+---
+
+Source document [ops/cost.fdm.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cost.fdm.md)
+
+# cost.fdm
+
+Cost of an FDM print: filament by mass plus printer time.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include mesh, brep, toolpath.
+Read the measurements and findings in the result.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `MeshIn` | required | the part. |
+| `printer` | `ProfileRef` | required | printer profile. |
+| `material` | `ProfileRef` | required | material profile (density_g_cm3). |
+| `price_money_per_kg` | `float money_per_kg` | required | filament price. |
+| `rate_money_per_h` | `float money_per_h` | required | machine rate. |
+| `mass_g` | `float g \| None` | `null` | printed mass when known (from a slice); else estimated. |
+| `time_h` | `float h \| None` | `null` | print time when known (from a slice); else estimated. |
+| `flow_mm3_s` | `float mm3_s` | `5.0` | mean deposition rate for estimating time. |
+| `overhead_ratio` | `float ratio` | `0.25` | additional time divided by extrusion time. |
+| `toolpath` | `ToolpathIn \| None` | `null` | whole print job from slice.run or gcode.read. Explicit mass or time takes precedence. |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `currency` | str | scalar | configured three-letter currency |
+| `estimated` | bool | scalar | at least one derived quantity |
+| `basis` | table | table | quantity and its source |
+| `material_money` | money | scalar | filament cost |
+| `machine_money` | money | scalar | printer time cost |
+| `deposited_mm3` | mm3 | scalar | volume of printed material used for an estimate |
+| `layers` | count | scalar | sections sampled |
+| `layer_mm` | mm | scalar | printer layer height |
+| `density_g_cm3` | g_cm3 | scalar | material density |
+| `flow_mm3_s` | mm3_s | scalar | assumed extrusion flow |
+| `overhead_ratio` | ratio | scalar | time overhead fraction |
+| `cost_money` | money | scalar | material plus machine time |
+| `mass_g` | g | scalar | printed mass |
+| `time_h` | h | scalar | print time |
+
+## Interpretation
+
+A toolpath supplies whole-job G-code extrusion and time estimates for missing inputs. Verify its revision.
+Without a toolpath, missing mass uses horizontal sections, perimeter walls, top and bottom skins and profile infill.
+Missing time uses deposited volume divided by flow, plus overhead. Supports and waste are excluded.
+Derived quantities warn W_ESTIMATE. Prices use the configured currency.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PROFILE_INVALID`, `E_KERNEL_MISMATCH`, `E_MODEL_INVALID`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_GEOM_OP_FAILED`, `E_PARAM_CONFLICT`, `W_ESTIMATE`.
+
+## Example 1
+
+100 g at 25 per kg plus 2 h at 1 per h: 0.1 x 25 + 2 x 1 = 4.5
+
+Pass this object to the MCP tool `cad_call`. For `cadforai cost.fdm --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "cost.fdm",
+  "params": {
+    "mass_g": 100,
+    "material": "material:pla",
+    "model": "fixture:cube",
+    "price_money_per_kg": 25,
+    "printer": "printer:fdm_generic_0.4",
+    "rate_money_per_h": 1,
+    "time_h": 2
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "data": {
+    "basis": {
+      "cols": [
+        "quantity",
+        "source"
+      ],
+      "rows": [
+        [
+          "mass_g",
+          "supplied"
+        ],
+        [
+          "time_h",
+          "supplied"
+        ]
+      ]
+    },
+    "cost_money": 4.5,
+    "currency": "USD",
+    "estimated": false,
+    "machine_money": 2,
+    "mass_g": 100,
+    "material_money": 2.5,
+    "time_h": 2
+  },
+  "method": "analytic",
+  "ok": true,
+  "op": "cost.fdm@1.0.0",
+  "summary": "USD 4.5 using supplied quantities",
+  "verdict": "pass"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `cost_money` | 4.5 | 4.500000000000001e-09 |
+| `mass_g` | 100.0 | 1.0000000000000001e-07 |
+| `time_h` | 2.0 | 2e-09 |
+
+## Verification
+
+- [`tests/ops/cost/test_manufacturing.py::test_supplied`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/cost/test_manufacturing.py)
+- [`tests/ops/cost/test_manufacturing.py::test_fdm`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/cost/test_manufacturing.py)
+
+[Related operations](../capabilities.md#cost) · [Agent guide](../agent-guide.md) · `cadforai describe cost.fdm --format json`
+
+---
+
+Source document [ops/cost.sheet.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cost.sheet.md)
+
+# cost.sheet
+
+Cost of a sheet part: blank material by mass plus cut length.
+
+**Stable** · version 1.0.0
+
+Requires `brep`.
+
+Accepted model kinds include brep.
+Read the measurements and findings in the result.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `BrepIn` | required | the sheet part. |
+| `sheet` | `ProfileRef` | required | sheet profile (thickness_mm, material). |
+| `price_money_per_kg` | `float money_per_kg` | required | sheet price. |
+| `cut_money_per_m` | `float money_per_m` | required | cutting price per metre of cut. |
+| `mass_g` | `float g \| None` | `null` | blank mass when known; else from the flat pattern and the sheet's material. |
+| `cut_length_m` | `float m \| None` | `null` | cut length when known; else from the flat pattern's outlines. |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `currency` | str | scalar | configured three-letter currency |
+| `estimated` | bool | scalar | at least one derived quantity |
+| `basis` | table | table | quantity and its source |
+| `material_money` | money | scalar | sheet material cost |
+| `cutting_money` | money | scalar | cut path cost |
+| `blank_area_mm2` | mm2 | scalar | net flat area |
+| `thickness_mm` | mm | scalar | sheet thickness |
+| `density_g_cm3` | g_cm3 | scalar | material density |
+| `cost_money` | money | scalar | blank material plus cutting |
+| `mass_g` | g | scalar | blank mass |
+| `cut_length_m` | m | scalar | cut path length |
+
+## Interpretation
+
+Uses sheet.from_solid if needed and sheet.unfold to estimate missing net mass or cut length.
+Only CUT paths are charged. Piercing and purchased stock scrap need separate allowances.
+Derived quantities warn W_ESTIMATE. Prices use the configured currency.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PROFILE_INVALID`, `E_KERNEL_MISMATCH`, `E_MODEL_INVALID`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_GEOM_OP_FAILED`, `E_PARAM_CONFLICT`, `W_ESTIMATE`.
+
+## Example 1
+
+a 1 kg blank at 2 per kg plus 1.5 m of cut at 1 per m: 1 x 2 + 1.5 x 1 = 3.5
+
+Pass this object to the MCP tool `cad_call`. For `cadforai cost.sheet --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "cost.sheet",
+  "params": {
+    "cut_length_m": 1.5,
+    "cut_money_per_m": 1,
+    "mass_g": 1000,
+    "model": "fixture:box:x_mm=100,y_mm=100,z_mm=1,kernel=brep",
+    "price_money_per_kg": 2,
+    "sheet": "sheet:steel_1mm"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "data": {
+    "basis": {
+      "cols": [
+        "quantity",
+        "source"
+      ],
+      "rows": [
+        [
+          "mass_g",
+          "supplied"
+        ],
+        [
+          "cut_length_m",
+          "supplied"
+        ]
+      ]
+    },
+    "cost_money": 3.5,
+    "currency": "USD",
+    "cut_length_m": 1.5,
+    "cutting_money": 1.5,
+    "estimated": false,
+    "mass_g": 1000,
+    "material_money": 2
+  },
+  "method": "analytic",
+  "ok": true,
+  "op": "cost.sheet@1.0.0",
+  "summary": "USD 3.5 using supplied quantities",
+  "verdict": "pass"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `cost_money` | 3.5 | 3.5000000000000003e-09 |
+| `mass_g` | 1000.0 | 1.0000000000000002e-06 |
+| `cut_length_m` | 1.5 | 1.5000000000000002e-09 |
+
+## Verification
+
+- [`tests/ops/cost/test_manufacturing.py::test_supplied`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/cost/test_manufacturing.py)
+- [`tests/ops/cost/test_manufacturing.py::test_sheet`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/cost/test_manufacturing.py)
+
+[Related operations](../capabilities.md#cost) · [Agent guide](../agent-guide.md) · `cadforai describe cost.sheet --format json`
 
 ---
 
@@ -39955,9 +40444,6 @@ These interfaces have examples and acceptance conditions. A provider must implem
 - [`check.thermoform`](../ops/check.thermoform.md) — Vacuum-forming check: areal draw ratio against the blank and the thinnest formed wall.
 - [`check.turning`](../ops/check.turning.md) — Lathe check: is it a solid of revolution about the axis, its stock diameter, undercuts.
 - [`check.weld`](../ops/check.weld.md) — Weld preparation check: root gaps of the listed welds and torch access.
-- [`cost.cnc`](../ops/cost.cnc.md) — Cost of a CNC job: setup plus machining time.
-- [`cost.fdm`](../ops/cost.fdm.md) — Cost of an FDM print: filament by mass plus printer time.
-- [`cost.sheet`](../ops/cost.sheet.md) — Cost of a sheet part: blank material by mass plus cut length.
 - [`ecad.board_outline`](../ops/ecad.board_outline.md) — Board outline and holes of a KiCad or IDF board file as a sketch.
 - [`flatten.surface`](../ops/flatten.surface.md) — Flatten faces into a 2D pattern with the strain it needs.
 - [`frame.member`](../ops/frame.member.md) — A structural member swept along a path, with its mass and end cut angles.
@@ -41355,207 +41841,6 @@ a T-joint with a 1.5 mm root gap: measured gap 1.500 > the 1.0 mm rule (verdict 
 ```
 
 [Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe check.weld --format json`
-
----
-
-Source document [ops/cost.cnc.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cost.cnc.md)
-
-# cost.cnc
-
-Cost of a CNC job: setup plus machining time.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `model` | `SolidIn` | required | the part. |
-| `machine` | `ProfileRef` | required | machine profile. |
-| `rate_money_per_h` | `float money_per_h` | required | machine rate. |
-| `setup_money` | `float money` | required | fixed setup cost. |
-| `time_h` | `float h \| None` | `null` | machining time when known (from a toolpath); else estimated. |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `cost_money` | money | scalar | setup plus machine time |
-| `time_h` | h | scalar | machining time |
-
-## Interpretation
-
-An estimated time warns W_ESTIMATE, and method and accuracy say how it was estimated. Reserved contract.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-a 2 h job at 60 per h plus 10 setup: 2 x 60 + 10 = 130
-
-```json
-{
-  "expect": {
-    "cost_money": [
-      130.0,
-      1e-09
-    ],
-    "time_h": [
-      2.0,
-      1e-09
-    ]
-  },
-  "params": {
-    "machine": "machine:cnc_3axis_generic",
-    "model": "fixture:cube",
-    "rate_money_per_h": 60,
-    "setup_money": 10,
-    "time_h": 2
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe cost.cnc --format json`
-
----
-
-Source document [ops/cost.fdm.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cost.fdm.md)
-
-# cost.fdm
-
-Cost of an FDM print: filament by mass plus printer time.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `model` | `MeshIn` | required | the part. |
-| `printer` | `ProfileRef` | required | printer profile. |
-| `material` | `ProfileRef` | required | material profile (density_g_cm3). |
-| `price_money_per_kg` | `float money_per_kg` | required | filament price. |
-| `rate_money_per_h` | `float money_per_h` | required | machine rate. |
-| `mass_g` | `float g \| None` | `null` | printed mass when known (from a slice); else estimated. |
-| `time_h` | `float h \| None` | `null` | print time when known (from a slice); else estimated. |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `cost_money` | money | scalar | material plus machine time |
-| `mass_g` | g | scalar | printed mass |
-| `time_h` | h | scalar | print time |
-
-## Interpretation
-
-An estimated mass or time warns W_ESTIMATE, and method and accuracy say how it was estimated. Reserved
-contract.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-100 g at 25 per kg plus 2 h at 1 per h: 0.1 x 25 + 2 x 1 = 4.5
-
-```json
-{
-  "expect": {
-    "cost_money": [
-      4.5,
-      1e-09
-    ],
-    "mass_g": [
-      100.0,
-      1e-09
-    ],
-    "time_h": [
-      2.0,
-      1e-09
-    ]
-  },
-  "params": {
-    "mass_g": 100,
-    "material": "material:pla",
-    "model": "fixture:cube",
-    "price_money_per_kg": 25,
-    "printer": "printer:fdm_generic_0.4",
-    "rate_money_per_h": 1,
-    "time_h": 2
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe cost.fdm --format json`
-
----
-
-Source document [ops/cost.sheet.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cost.sheet.md)
-
-# cost.sheet
-
-Cost of a sheet part: blank material by mass plus cut length.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `model` | `BrepIn` | required | the sheet part. |
-| `sheet` | `ProfileRef` | required | sheet profile (thickness_mm, material). |
-| `price_money_per_kg` | `float money_per_kg` | required | sheet price. |
-| `cut_money_per_m` | `float money_per_m` | required | cutting price per metre of cut. |
-| `mass_g` | `float g \| None` | `null` | blank mass when known; else from the flat pattern and the sheet's material. |
-| `cut_length_m` | `float m \| None` | `null` | cut length when known; else from the flat pattern's outlines. |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `cost_money` | money | scalar | blank material plus cutting |
-| `mass_g` | g | scalar | blank mass |
-| `cut_length_m` | m | scalar | cut path length |
-
-## Interpretation
-
-A mass or cut length the provider derives itself warns W_ESTIMATE when it is an estimate, and method and
-accuracy say how it was found. Reserved contract.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-a 1 kg blank at 2 per kg plus 1.5 m of cut at 1 per m: 1 x 2 + 1.5 x 1 = 3.5
-
-```json
-{
-  "expect": {
-    "cost_money": [
-      3.5,
-      1e-09
-    ],
-    "cut_length_m": [
-      1.5,
-      1e-09
-    ],
-    "mass_g": [
-      1000.0,
-      1e-09
-    ]
-  },
-  "params": {
-    "cut_length_m": 1.5,
-    "cut_money_per_m": 1,
-    "mass_g": 1000,
-    "model": "fixture:box:x_mm=100,y_mm=100,z_mm=1,kernel=brep",
-    "price_money_per_kg": 2,
-    "sheet": "sheet:steel_1mm"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe cost.sheet --format json`
 
 ---
 

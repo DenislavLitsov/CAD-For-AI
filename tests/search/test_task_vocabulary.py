@@ -7,6 +7,9 @@ Engineering correctness and an independent AI's decision to invoke a tool need s
 from cad_for_ai.core.registry import Registry
 
 PROMPTS = {
+    "cost from slicer G-code": {"cost.fdm"},
+    "how much does milling cost": {"cost.cnc"},
+    "laser cutting cost sheet metal": {"cost.sheet"},
     "dimension plate holes automatically": {"draw.auto_dims"},
     "place drawing on A3 with title block": {"draw.sheet"},
     "export drawing as vector PDF": {"draw.pdf"},

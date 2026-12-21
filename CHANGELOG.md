@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Calculate FDM, CNC and sheet costs using supplied quantities, G-code,
+  part geometry and unfolded outlines. Report currency and estimate sources.
+
 - `measure.gdt` results changed. Tied points on a tolerance plane are selected
   consistently across platforms. Add plate dimensions, geometric tolerance frames and scaled vector PDF sheets.
   Bind new projections to the source revision. Check flatness, parallelism,

@@ -33,6 +33,7 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Show a human exactly where a check failed | [`viewer.focus`](domains/viewer-follow.md) | pinned target or result ID and finding letter, queue status and expiry |
 | Draw a measured dimension for the human | [`measure.distance` → `viewer.focus`](domains/viewer-follow.md#show-a-measured-distance) | two measured points, mm, uncertainty, pose, revision and queue status |
 | Check the resulting G-code | `gcode.read` → `gcode.stats` → `gcode.fill` | model alignment, layer coverage, extrusion, travel and retractions |
+| Price a print, machining job or cut blank | [`cost.fdm`, `cost.cnc`, `cost.sheet`](domains/manufacturing-costs.md) | currency, rates, source of mass, time or cutting length, and omitted costs |
 | Compare actual toolpaths | `gcode.*` | same printer, material and area of interest |
 | Will it move freely? | `asm.mate`, `asm.pose`, `asm.interference` and [`asm.sweep`](domains/assemblies-and-calculators.md#decide-whether-the-sampling-resolves-the-clearance) | tested range, pair, sampled and lower-bound gaps, overlap, pose and unresolved intervals |
 | Where does the load go? | [`fe.voxel_static`](domains/finite-elements.md#audit-individual-loads-and-supports), then `cad_show` | actual nodes, individual forces, shared constraints, moments about a common origin, grid sensitivity and assumptions |

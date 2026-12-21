@@ -39,6 +39,7 @@
 - [G-code analysis: the as-printed twin](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/gcode-twin.md)
 - [File exchange: reading and writing model files](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/io.md)
 - [Manufacturing checks: 3D printing, CNC machining, injection molding](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/manufacturing-checks.md)
+- [Estimate manufacturing costs](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/manufacturing-costs.md)
 - [Advanced measurement and model comparison](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/measurement-advanced.md)
 - [Measurement basics and model inspection](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/measurement-basics.md)
 - [Meshes, SDF sculpting and model transforms](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/meshes-and-sdf.md)
@@ -403,6 +404,12 @@
 
 - [opt.parameters](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/opt.parameters.md) — stable. Minimise an objective of a pipeline over its variables.
 - [opt.topology](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/opt.topology.md) — stable. Topology optimisation of a design space under loads at a target volume ratio.
+
+## Cost
+
+- [cost.cnc](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cost.cnc.md) — stable. Cost of a CNC job: setup plus machining time.
+- [cost.fdm](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cost.fdm.md) — stable. Cost of an FDM print: filament by mass plus printer time.
+- [cost.sheet](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cost.sheet.md) — stable. Cost of a sheet part: blank material by mass plus cut length.
 
 ## Extensions
 

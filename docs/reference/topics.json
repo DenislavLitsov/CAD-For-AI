@@ -141,6 +141,7 @@
   "io.write": "ops/io.write.md",
   "laser_box": "recipes/laser_box.md",
   "manufacturing-checks": "domains/manufacturing-checks.md",
+  "manufacturing-costs": "domains/manufacturing-costs.md",
   "measure.angle": "ops/measure.angle.md",
   "measure.area": "ops/measure.area.md",
   "measure.bbox": "ops/measure.bbox.md",

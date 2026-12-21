@@ -1,0 +1,43 @@
+{
+ "cadforai": 1,
+ "op": "cost.cnc",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube",
+    "machine": "machine:cnc_3axis_generic",
+    "rate_money_per_h": 60,
+    "setup_money": 10,
+    "time_h": 2
+   },
+   "envelope": {
+    "ok": true,
+    "op": "cost.cnc@1.0.0",
+    "summary": "USD 130 using supplied quantities",
+    "verdict": "pass",
+    "data": {
+     "currency": "USD",
+     "estimated": false,
+     "basis": {
+      "cols": [
+       "quantity",
+       "source"
+      ],
+      "rows": [
+       [
+        "time_h",
+        "supplied"
+       ]
+      ]
+     },
+     "setup_money": 10,
+     "machine_money": 120,
+     "cost_money": 130,
+     "time_h": 2
+    },
+    "method": "analytic"
+   }
+  }
+ ]
+}

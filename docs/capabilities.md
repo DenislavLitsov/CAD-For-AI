@@ -2,7 +2,7 @@
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**232 implemented operations** and [39 reserved interfaces](plugins/wanted.md).
+**235 implemented operations** and [36 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -365,3 +365,11 @@ Optimisation · 2 operations
 
 - [`opt.parameters`](ops/opt.parameters.md) (stable) — Minimise an objective of a pipeline over its variables.
 - [`opt.topology`](ops/opt.topology.md) (stable) — Topology optimisation of a design space under loads at a target volume ratio.
+
+## cost
+
+Cost · 3 operations
+
+- [`cost.cnc`](ops/cost.cnc.md) (stable) — Cost of a CNC job: setup plus machining time.
+- [`cost.fdm`](ops/cost.fdm.md) (stable) — Cost of an FDM print: filament by mass plus printer time.
+- [`cost.sheet`](ops/cost.sheet.md) (stable) — Cost of a sheet part: blank material by mass plus cut length.

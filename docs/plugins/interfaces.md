@@ -56,4 +56,4 @@ def face(ctx: Ctx, model: SolidIn, tool: ProfileRef, stepover_mm: PosLength, dep
 
 The body is never run. The kit checks an interface like an op (spec, schema) plus its cases: >= 1, every path a
 declared metric, a finite number to match, params valid for the signature, registered fixtures, a derivation.
-Namespaces with no built-in ops: `cam nest arch asset scan frame route mold flatten opt cost ecad`.
+See the [generated list of interfaces](wanted.md) for the current catalog.

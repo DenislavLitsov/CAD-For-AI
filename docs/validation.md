@@ -1,6 +1,6 @@
 # Example validation
 
-The first examples of 232 implemented operations have 440 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 235 implemented operations have 448 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -82,6 +82,14 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [check.solid](ops/check.solid.md) | checked | `bodies` | 1 | 1 | 0 |
 | [check.solid](ops/check.solid.md) | checked | `open_edges` | 0 | 0 | 0 |
 | [check.solid](ops/check.solid.md) | checked | `slivers` | 0 | 0 | 0 |
+| [cost.cnc](ops/cost.cnc.md) | checked | `cost_money` | 130.0 | 130.0 | 1.3e-07 |
+| [cost.cnc](ops/cost.cnc.md) | checked | `time_h` | 2.0 | 2.0 | 2e-09 |
+| [cost.fdm](ops/cost.fdm.md) | checked | `cost_money` | 4.5 | 4.5 | 4.500000000000001e-09 |
+| [cost.fdm](ops/cost.fdm.md) | checked | `mass_g` | 100.0 | 100.0 | 1.0000000000000001e-07 |
+| [cost.fdm](ops/cost.fdm.md) | checked | `time_h` | 2.0 | 2.0 | 2e-09 |
+| [cost.sheet](ops/cost.sheet.md) | checked | `cost_money` | 3.5 | 3.5 | 3.5000000000000003e-09 |
+| [cost.sheet](ops/cost.sheet.md) | checked | `cut_length_m` | 1.5 | 1.5 | 1.5000000000000002e-09 |
+| [cost.sheet](ops/cost.sheet.md) | checked | `mass_g` | 1000.0 | 1000.0 | 1.0000000000000002e-06 |
 | [design.optimize](ops/design.optimize.md) | checked | `best.h_mm` | 10.0 | 10 | 0.01 |
 | [design.run](ops/design.run.md) | checked | `steps[0].status` | ok | ok | 0 |
 | [design.search](ops/design.search.md) | checked | `best` | 20.0 | 20.0 | 0.01 |

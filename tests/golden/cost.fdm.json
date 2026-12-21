@@ -1,0 +1,50 @@
+{
+ "cadforai": 1,
+ "op": "cost.fdm",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube",
+    "printer": "printer:fdm_generic_0.4",
+    "material": "material:pla",
+    "price_money_per_kg": 25,
+    "rate_money_per_h": 1,
+    "mass_g": 100,
+    "time_h": 2
+   },
+   "envelope": {
+    "ok": true,
+    "op": "cost.fdm@1.0.0",
+    "summary": "USD 4.5 using supplied quantities",
+    "verdict": "pass",
+    "data": {
+     "currency": "USD",
+     "estimated": false,
+     "basis": {
+      "cols": [
+       "quantity",
+       "source"
+      ],
+      "rows": [
+       [
+        "mass_g",
+        "supplied"
+       ],
+       [
+        "time_h",
+        "supplied"
+       ]
+      ]
+     },
+     "material_money": 2.5,
+     "machine_money": 2,
+     "cost_money": 4.5,
+     "mass_g": 100,
+     "time_h": 2
+    },
+    "method": "analytic"
+   }
+  }
+ ]
+}

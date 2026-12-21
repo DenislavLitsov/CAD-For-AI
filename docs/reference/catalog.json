@@ -1162,6 +1162,103 @@
       }
     },
     {
+      "accepts": [
+        "mesh",
+        "brep"
+      ],
+      "describe": "cadforai describe cost.cnc --format json",
+      "domain": "Cost",
+      "keywords": [
+        "milling cost",
+        "machine time",
+        "cnc quote",
+        "setup price",
+        "roughing rate"
+      ],
+      "name": "cost.cnc",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cost.cnc.md",
+      "requires": [],
+      "signature": "cost.cnc(model, machine, rate_money_per_h, setup_money, time_h=None, stock_extra_mm=1, feed_mm_s=None, ...) -> cost_money time_h [stable]",
+      "stability": "stable",
+      "summary": "Cost of a CNC job: setup plus machining time.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "cost_money",
+          "time_h"
+        ],
+        "replay": "cadforai meta.validation op=cost.cnc"
+      }
+    },
+    {
+      "accepts": [
+        "mesh",
+        "brep",
+        "toolpath"
+      ],
+      "describe": "cadforai describe cost.fdm --format json",
+      "domain": "Cost",
+      "keywords": [
+        "how much does a print cost",
+        "filament price",
+        "G-code print costs",
+        "print time",
+        "material cost",
+        "3d printing quote"
+      ],
+      "name": "cost.fdm",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cost.fdm.md",
+      "requires": [],
+      "signature": "cost.fdm(model, printer, material, price_money_per_kg, rate_money_per_h, mass_g=None, time_h=None, ...) -> cost_money mass_g time_h [stable]",
+      "stability": "stable",
+      "summary": "Cost of an FDM print: filament by mass plus printer time.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "cost_money",
+          "mass_g",
+          "time_h"
+        ],
+        "replay": "cadforai meta.validation op=cost.fdm"
+      }
+    },
+    {
+      "accepts": [
+        "brep"
+      ],
+      "describe": "cadforai describe cost.sheet --format json",
+      "domain": "Cost",
+      "keywords": [
+        "sheet metal cost",
+        "laser cutting cost",
+        "blank price",
+        "cut length"
+      ],
+      "name": "cost.sheet",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cost.sheet.md",
+      "requires": [
+        "brep"
+      ],
+      "signature": "cost.sheet(model, sheet, price_money_per_kg, cut_money_per_m, mass_g=None, cut_length_m=None) -> cost_money mass_g cut_length_m [stable]",
+      "stability": "stable",
+      "summary": "Cost of a sheet part: blank material by mass plus cut length.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "cost_money",
+          "cut_length_m",
+          "mass_g"
+        ],
+        "replay": "cadforai meta.validation op=cost.sheet"
+      }
+    },
+    {
       "accepts": [],
       "describe": "cadforai describe design.optimize --format json",
       "domain": "Design exploration",
@@ -7580,45 +7677,6 @@
       "signature": "check.weld(model, welds, max_gap_mm=1) -> verdict gap_max_mm access_ok [planned]",
       "stability": "planned",
       "summary": "Weld preparation check: root gaps of the listed welds and torch access."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe cost.cnc --format json",
-      "domain": "Cost",
-      "keywords": [],
-      "name": "cost.cnc",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cost.cnc.md",
-      "requires": [],
-      "signature": "cost.cnc(model, machine, rate_money_per_h, setup_money, time_h=None) -> cost_money time_h [planned]",
-      "stability": "planned",
-      "summary": "Cost of a CNC job: setup plus machining time."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe cost.fdm --format json",
-      "domain": "Cost",
-      "keywords": [],
-      "name": "cost.fdm",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cost.fdm.md",
-      "requires": [],
-      "signature": "cost.fdm(model, printer, material, price_money_per_kg, rate_money_per_h, mass_g=None, time_h=None) -> cost_money mass_g time_h [planned]",
-      "stability": "planned",
-      "summary": "Cost of an FDM print: filament by mass plus printer time."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe cost.sheet --format json",
-      "domain": "Cost",
-      "keywords": [],
-      "name": "cost.sheet",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cost.sheet.md",
-      "requires": [],
-      "signature": "cost.sheet(model, sheet, price_money_per_kg, cut_money_per_m, mass_g=None, cut_length_m=None) -> cost_money mass_g cut_length_m [planned]",
-      "stability": "planned",
-      "summary": "Cost of a sheet part: blank material by mass plus cut length."
     },
     {
       "accepts": [],

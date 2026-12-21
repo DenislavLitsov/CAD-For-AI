@@ -35,7 +35,7 @@ CONCEPTS = """
 DOMAINS = """
     agent-interfaces core workspace-events viewer-follow viewer-bridge io measurement-basics measurement-advanced
     sketch-and-drawings parts-and-sheet-metal meshes-and-sdf standard-parts-and-fits fits-and-cutting
-    assemblies-and-calculators calculators manufacturing-checks print-in-place-and-generators slicing
+    assemblies-and-calculators calculators manufacturing-checks manufacturing-costs print-in-place-and-generators slicing
     gcode-twin finite-elements pipelines-and-intent plugins
 """
 RECIPES = {

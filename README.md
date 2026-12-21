@@ -260,6 +260,11 @@ The toolkit is built to be extended by the AI that uses it, without touching the
   bolts, press fits, gear pairs, springs, bend allowances, thermal expansion and unit-aware expressions.
 - [Fits and cutting](docs/domains/fits-and-cutting.md) covers ISO 286 limits, toleranced stacks, print clearances,
   bend and hole constraints, and laser-cut contours and kerf.
+- [Technical drawings](docs/domains/sketch-and-drawings.md#issue-a-dimensioned-pdf) include plate dimensions,
+  geometric tolerances, a title block and printable vector PDF sheets.
+- [Manufacturing costs](docs/domains/manufacturing-costs.md) use your rates and supplied quantities.
+  An agent can price the whole sliced job from OrcaSlicer or PrusaSlicer G-code, estimate CNC time
+  and calculate sheet costs from an unfolded blank. Each result identifies estimated inputs.
 - [Review a model together](docs/viewer.md) using the browser or desktop. Inspect a STEP or STL,
   measure the distance between two named faces, examine a section, compare revisions and give an
   agent a versioned reference to the point or face you mean.

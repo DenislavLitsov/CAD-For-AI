@@ -24,9 +24,6 @@ These interfaces have examples and acceptance conditions. A provider must implem
 - [`check.thermoform`](../ops/check.thermoform.md) — Vacuum-forming check: areal draw ratio against the blank and the thinnest formed wall.
 - [`check.turning`](../ops/check.turning.md) — Lathe check: is it a solid of revolution about the axis, its stock diameter, undercuts.
 - [`check.weld`](../ops/check.weld.md) — Weld preparation check: root gaps of the listed welds and torch access.
-- [`cost.cnc`](../ops/cost.cnc.md) — Cost of a CNC job: setup plus machining time.
-- [`cost.fdm`](../ops/cost.fdm.md) — Cost of an FDM print: filament by mass plus printer time.
-- [`cost.sheet`](../ops/cost.sheet.md) — Cost of a sheet part: blank material by mass plus cut length.
 - [`ecad.board_outline`](../ops/ecad.board_outline.md) — Board outline and holes of a KiCad or IDF board file as a sketch.
 - [`flatten.surface`](../ops/flatten.surface.md) — Flatten faces into a 2D pattern with the strain it needs.
 - [`frame.member`](../ops/frame.member.md) — A structural member swept along a path, with its mass and end cut angles.

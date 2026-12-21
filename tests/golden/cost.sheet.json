@@ -1,0 +1,49 @@
+{
+ "cadforai": 1,
+ "op": "cost.sheet",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box:x_mm=100,y_mm=100,z_mm=1,kernel=brep",
+    "sheet": "sheet:steel_1mm",
+    "price_money_per_kg": 2,
+    "cut_money_per_m": 1,
+    "mass_g": 1000,
+    "cut_length_m": 1.5
+   },
+   "envelope": {
+    "ok": true,
+    "op": "cost.sheet@1.0.0",
+    "summary": "USD 3.5 using supplied quantities",
+    "verdict": "pass",
+    "data": {
+     "currency": "USD",
+     "estimated": false,
+     "basis": {
+      "cols": [
+       "quantity",
+       "source"
+      ],
+      "rows": [
+       [
+        "mass_g",
+        "supplied"
+       ],
+       [
+        "cut_length_m",
+        "supplied"
+       ]
+      ]
+     },
+     "material_money": 2,
+     "cutting_money": 1.5,
+     "cost_money": 3.5,
+     "mass_g": 1000,
+     "cut_length_m": 1.5
+    },
+    "method": "analytic"
+   }
+  }
+ ]
+}

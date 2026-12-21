@@ -2698,6 +2698,152 @@
     },
     "example_key": "fcd9272fd556e8483aed8ea4b335ec14ed3de8e10eb7d179c65290447454703a"
   },
+  "cost.cnc": {
+    "checks": {
+      "cost_money": {
+        "absolute_tolerance": 1.3e-07,
+        "actual": 130.0,
+        "expected": 130.0
+      },
+      "time_h": {
+        "absolute_tolerance": 2e-09,
+        "actual": 2.0,
+        "expected": 2.0
+      }
+    },
+    "envelope": {
+      "data": {
+        "basis": {
+          "cols": [
+            "quantity",
+            "source"
+          ],
+          "rows": [
+            [
+              "time_h",
+              "supplied"
+            ]
+          ]
+        },
+        "cost_money": 130,
+        "currency": "USD",
+        "estimated": false,
+        "machine_money": 120,
+        "setup_money": 10,
+        "time_h": 2
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "cost.cnc@1.0.0",
+      "summary": "USD 130 using supplied quantities",
+      "verdict": "pass"
+    },
+    "example_key": "18c36e1acdd3c0aba3144b6a179ba391138cd1515bdcd4dc1643252677b7193d"
+  },
+  "cost.fdm": {
+    "checks": {
+      "cost_money": {
+        "absolute_tolerance": 4.500000000000001e-09,
+        "actual": 4.5,
+        "expected": 4.5
+      },
+      "mass_g": {
+        "absolute_tolerance": 1.0000000000000001e-07,
+        "actual": 100.0,
+        "expected": 100.0
+      },
+      "time_h": {
+        "absolute_tolerance": 2e-09,
+        "actual": 2.0,
+        "expected": 2.0
+      }
+    },
+    "envelope": {
+      "data": {
+        "basis": {
+          "cols": [
+            "quantity",
+            "source"
+          ],
+          "rows": [
+            [
+              "mass_g",
+              "supplied"
+            ],
+            [
+              "time_h",
+              "supplied"
+            ]
+          ]
+        },
+        "cost_money": 4.5,
+        "currency": "USD",
+        "estimated": false,
+        "machine_money": 2,
+        "mass_g": 100,
+        "material_money": 2.5,
+        "time_h": 2
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "cost.fdm@1.0.0",
+      "summary": "USD 4.5 using supplied quantities",
+      "verdict": "pass"
+    },
+    "example_key": "d2f07d923edb6d7fd80d28e6b8993d114c4aaf4b40aa5905086d92b84490e0d0"
+  },
+  "cost.sheet": {
+    "checks": {
+      "cost_money": {
+        "absolute_tolerance": 3.5000000000000003e-09,
+        "actual": 3.5,
+        "expected": 3.5
+      },
+      "cut_length_m": {
+        "absolute_tolerance": 1.5000000000000002e-09,
+        "actual": 1.5,
+        "expected": 1.5
+      },
+      "mass_g": {
+        "absolute_tolerance": 1.0000000000000002e-06,
+        "actual": 1000.0,
+        "expected": 1000.0
+      }
+    },
+    "envelope": {
+      "data": {
+        "basis": {
+          "cols": [
+            "quantity",
+            "source"
+          ],
+          "rows": [
+            [
+              "mass_g",
+              "supplied"
+            ],
+            [
+              "cut_length_m",
+              "supplied"
+            ]
+          ]
+        },
+        "cost_money": 3.5,
+        "currency": "USD",
+        "cut_length_m": 1.5,
+        "cutting_money": 1.5,
+        "estimated": false,
+        "mass_g": 1000,
+        "material_money": 2
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "cost.sheet@1.0.0",
+      "summary": "USD 3.5 using supplied quantities",
+      "verdict": "pass"
+    },
+    "example_key": "a9b5bca2a656525b2a77924033d906c853d53a0856410283a2165467b71503dc"
+  },
   "design.optimize": {
     "checks": {
       "best.h_mm": {
