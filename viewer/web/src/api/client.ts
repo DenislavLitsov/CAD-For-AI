@@ -187,6 +187,10 @@ export type Overlay = {
   first_contact_path_ratio?: number;
   first_contact_pose?: Pose;
   first_contact_pair?: [string, string];
+  first_overlap_pose?: Pose;
+  first_overlap_pair?: [string, string];
+  first_overlap_path_ratio?: number;
+  first_overlap_mm3?: number;
   min_gap_lower_mm?: number;
   max_step_deg?: number;
   max_step_mm?: number;

@@ -466,6 +466,56 @@ def test_sweep_overlay_exposes_numeric_review_poses_for_the_checked_pair(ws, tmp
         assert not contract.is_valid({**overlay, "review_interval": {**interval, "from_pose": {"hinge": "bad"}}})
 
 
+def test_motion_report_replays_first_overlap_after_contact(ws, tmp_path):
+    from cad_for_ai.viewer.project import _motion_metrics
+
+    def at(x):
+        return [[1, 0, 0, x], [0, 1, 0, 0], [0, 0, 1, 10], [0, 0, 0, 1]]
+
+    call(
+        "asm.create",
+        parts=dict.fromkeys(("rail", "slide", "stop"), "fixture:cube"),
+        placements={"slide": at(0), "stop": at(12)},
+        joints=[
+            {
+                "name": "travel",
+                "parent": "rail",
+                "child": "slide",
+                "kind": "prismatic",
+                "axis": "+x",
+                "range_mm": [0, 4],
+            }
+        ],
+        save_as="guide",
+    ).unwrap()
+    run = call("asm.sweep", asm="guide@v1", joint="travel", refine=False)
+    assert run.verdict == "fail"
+    with viewer(tmp_path, ws.root) as api:
+        report = api.request("overlay?result=" + run.id)
+        contract = schema("overlay")
+        contract.validate(report)
+        assert report["first_contact_pair"] == ["rail/all", "slide/all"]
+        assert report["first_contact_pose"] == {"travel": 0}
+        assert report["first_overlap_pair"] == ["slide/all", "stop/all"]
+        pose = report["first_overlap_pose"]
+        assert 2 < pose["travel"] < 4
+        assert report["first_overlap_path_ratio"] == pytest.approx(pose["travel"] / 4)
+        assert report["first_overlap_mm3"] == pytest.approx(100 * (pose["travel"] - 2))
+        placed = api.request("pose", {"model": "guide", "v": 1, "pose": pose})
+        assert placed["values"]["travel"] == pose["travel"]
+        witness = call("asm.interference", asm="guide@v1", pose=pose).unwrap()
+        assert witness.data["max_overlap_mm3"] == pytest.approx(report["first_overlap_mm3"])
+        for key, bad in (
+            ("first_overlap_pose", {"travel": False}),
+            ("first_overlap_pair", ["slide/all"]),
+            ("first_overlap_mm3", 0),
+            ("first_overlap_path_ratio", 1.01),
+        ):
+            invalid = {**report, key: bad}
+            assert not contract.is_valid(invalid)
+            assert "first_overlap_pose" not in _motion_metrics(invalid)
+
+
 def test_pose_overlay_and_annotations(ws, tmp_path):
     assembly()
     model = "assembly@v1"

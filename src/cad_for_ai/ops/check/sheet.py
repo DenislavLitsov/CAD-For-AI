@@ -155,7 +155,7 @@ def sheet(
         for at, ref in missing
     ]
     if target_k is not None:
-        from cad_for_ai.lib.sheet.flatten import allowance
+        from cad_for_ai.kernel.sheet import allowance
 
         changes = []
         for bend in folds:

@@ -1832,8 +1832,11 @@ reports show the closest pair, minimum gap, maximum overlap and number of poses 
 Use **Show this pose** to inspect the recorded position before changing a dimension.
 
 For a motion sweep, **Show first contact** opens the earliest detected touching position in
-travel order. **Show this pose** opens the closest measured position, which may have more
-overlap. The panel lists the actual largest joint steps and the lower bound on mesh separation.
+travel order. **Show first overlap** opens the first sample with positive shared volume
+and identifies the pair. A slider can touch its rail from the start and only later collide
+with a stop. The overlap button appears only when the report includes that event.
+**Show this pose** opens the closest measured position, which may have a larger overlap.
+The panel lists the actual largest joint steps and the lower bound on mesh separation.
 If any intervals remain unresolved, **Show interval start** and **Show interval end** let you
 inspect a pair that may come closer between samples. Ask your AI to
 [recheck the interval](domains/assemblies-and-calculators.md#recheck-an-unresolved-interval)

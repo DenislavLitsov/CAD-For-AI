@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The viewer can replay the first sampled overlap from a motion report.
+  A slider touching its guide can now show the later collision with its
+  stop separately from the initial contact and deepest measured overlap.
+
 - `fe.voxel_static` results changed. Compare two voxel resolutions on the same
   model or printed toolpath. The primary field stays separate from the coarser
   solution. Solver convergence and response changes are reported independently.

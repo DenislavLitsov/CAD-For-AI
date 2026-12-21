@@ -91,6 +91,27 @@ def _motion_metrics(data: dict) -> dict:
             out["pair"] = [part + "/all" for part in closest[:2]]
     if pose(data.get("first_contact_pose")) and pair(data.get("first_contact_pair")):
         out.update(first_contact_pose=data["first_contact_pose"], first_contact_pair=data["first_contact_pair"])
+    # First touch can be present at rest on a guide. Only offer the
+    # penetration replay when all evidence belongs to a valid sampled event.
+    overlap = data.get("first_overlap_pose")
+    volume = data.get("first_overlap_mm3")
+    fraction = data.get("first_overlap_path_ratio")
+    if (
+        pose(overlap)
+        and "first_contact_pose" in out
+        and overlap.keys() == out["first_contact_pose"].keys()
+        and pair(data.get("first_overlap_pair"))
+        and number(volume)
+        and 0 < volume <= out.get("max_overlap_mm3", 0)
+        and number(fraction)
+        and 0 <= fraction <= 1
+    ):
+        out.update(
+            first_overlap_pose=overlap,
+            first_overlap_pair=data["first_overlap_pair"],
+            first_overlap_path_ratio=fraction,
+            first_overlap_mm3=volume,
+        )
     window = data.get("review_interval")
     if (
         isinstance(window, dict)

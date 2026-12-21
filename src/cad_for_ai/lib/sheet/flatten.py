@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from cad_for_ai.kernel.sheet import allowance
 from cad_for_ai.lib.part import failures
 
 if TYPE_CHECKING:
@@ -26,11 +27,6 @@ __all__ = ["BendRow", "allowance", "deduction", "unfold"]
 
 _JOIN = 1e-6
 MAX_DEDUCTION_ANGLE_DEG = 180.0 - 1e-6  # bends from here on (hems, curls) have no bend deduction
-
-
-def allowance(angle_deg: float, radius: float, thickness: float, k: float) -> float:
-    """Bend allowance BA = angle (rad) x (r + K t): the neutral fibre's arc length."""
-    return math.radians(abs(angle_deg)) * (radius + k * thickness)
 
 
 def deduction(angle_deg: float, radius: float, thickness: float, k: float) -> float | None:

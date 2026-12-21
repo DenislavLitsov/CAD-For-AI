@@ -15,6 +15,10 @@ export function MotionReport({ report, replay }: Props) {
     first_contact_mm: slide,
     first_contact_path_ratio: ratio,
     first_contact_pose: contact,
+    first_overlap_pose: overlap,
+    first_overlap_pair: overlapPair,
+    first_overlap_path_ratio: overlapFraction,
+    first_overlap_mm3: volume,
     review_interval: review,
     unresolved_intervals: uncertain,
   } = report;
@@ -39,6 +43,15 @@ export function MotionReport({ report, replay }: Props) {
         <>
           {report.first_contact_pair && <p>Contact pair · {names(report.first_contact_pair)}</p>}
           <button onClick={() => replay(contact)}>Show first contact</button>
+        </>
+      )}
+      {overlap && overlapPair && overlapFraction != null && volume != null && volume > 0 && (
+        <>
+          <p>First sampled overlap · {names(overlapPair)}</p>
+          <p>
+            {number(volume)} mm³ at {number(100 * overlapFraction)}% of path
+          </p>
+          <button onClick={() => replay(overlap)}>Show first overlap</button>
         </>
       )}
       {report.min_gap_lower_mm != null && <p>Mesh gap lower bound · {number(report.min_gap_lower_mm)} mm</p>}

@@ -173,6 +173,60 @@ test(
   },
 );
 
+test("the first overlap replay distinguishes a guide from a stop", { timeout: 120000 }, async (t) => {
+  const { page, run, text, button, errors, external } = await openViewer(t);
+  await text("Watching");
+  const at = (x) => [
+    [1, 0, 0, x],
+    [0, 1, 0, 0],
+    [0, 0, 1, 10],
+    [0, 0, 0, 1],
+  ];
+  const parts = { rail: "fixture:cube", slide: "fixture:cube", stop: "fixture:cube" };
+  const joints = [
+    { name: "travel", kind: "prismatic", parent: "rail", child: "slide", axis: "+x", range_mm: [0, 4] },
+  ];
+  assert.ok(
+    run(
+      "asm.create",
+      "parts=" + JSON.stringify(parts),
+      "placements=" + JSON.stringify({ slide: at(0), stop: at(12) }),
+      "joints=" + JSON.stringify(joints),
+      "save_as=guide",
+    ).ok,
+  );
+  const position = page.getByRole("slider", { name: "travel", exact: true });
+  await position.waitFor();
+  let sweep;
+  try {
+    sweep = run("asm.sweep", "asm=guide@v1", "joint=travel", "refine=false");
+  } catch (error) {
+    assert.equal(error.status, 1);
+    sweep = JSON.parse(error.stdout);
+  }
+  assert.ok(sweep.ok && sweep.verdict === "fail");
+  const checks = page.getByRole("navigation").getByRole("button", { name: "Checks", exact: true });
+  await checks.click();
+  await page.getByRole("button", { name: /^asm\.sweep/ }).click();
+  await text("Contact pair · rail / slide");
+  await text("First sampled overlap · slide / stop");
+  await button("Show first overlap").scrollIntoViewIfNeeded();
+  if (process.env.CADFORAI_SCREENSHOTS)
+    await page.screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, "first-overlap.png") });
+  await button("Show first overlap").click();
+  const travel = Number(await position.inputValue());
+  assert.ok(travel > 2 && travel < 4);
+  assert.equal(travel, sweep.data.first_overlap_pose.travel);
+  await checks.click();
+  await button("Show first contact").click();
+  assert.equal(await position.inputValue(), "0");
+  await checks.click();
+  await button("Show this pose").click();
+  assert.equal(await position.inputValue(), "4");
+  assert.deepEqual(errors, []);
+  assert.deepEqual(external, []);
+});
+
 test("a generated enclosure slides its own lid clear in the real viewer", { timeout: 125000 }, async (t) => {
   await checkGeneratedLid(t, "slide", "lid_slide", 52);
 });

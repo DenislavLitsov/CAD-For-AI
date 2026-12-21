@@ -267,11 +267,18 @@ def test_bundled_script_validation_respects_caller_policy(enabled, ws, monkeypat
         assert all(row[2] == "E_SCRIPTS_DISABLED" for row in response.data["rows"]["rows"])
 
 
-@pytest.mark.parametrize("name", ["slice.run", "slice.detect"])
-def test_manual_slicer_examples_report_why_no_rows_ran(name):
+@pytest.mark.parametrize(
+    "name,metrics",
+    [
+        ("slice.run", {"layers", "effective_flow_ratio", "fill_missing_layers", "fill_layers_total"}),
+        ("slice.detect", {"slicers[0].name", "slicers[1].name"}),
+    ],
+)
+def test_manual_slicer_examples_report_why_no_rows_ran(name, metrics):
     result = call("meta.validation", op=name)
     assert result.verdict is None
-    assert result.data["evaluated"] == 0 and result.data["skipped"] == 2
+    assert result.data["evaluated"] == 0 and result.data["skipped"] == len(metrics)
+    assert {row[0] for row in result.data["rows"]["rows"]} == {f"example[0] {key}" for key in metrics}
     assert result.data["failed"] == 0
     assert all(row[2] == "live_tools=false" and row[-1] == "skipped" for row in result.data["rows"]["rows"])
 

@@ -8,12 +8,18 @@ inside the functions.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.kernel.brep import SheetParams, unwrap_shape
 
-__all__ = ["b3d_params", "sheet_shells", "thicken"]
+__all__ = ["allowance", "b3d_params", "sheet_shells", "thicken"]
+
+
+def allowance(angle_deg: float, radius: float, thickness: float, k: float) -> float:
+    """Neutral fibre arc length shared by unfolding and checking a reference shell."""
+    return math.radians(abs(angle_deg)) * (radius + k * thickness)
 
 
 def b3d_params(params: SheetParams) -> Any:
