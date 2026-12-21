@@ -784,6 +784,14 @@ def document():
             voxel_mm={"type": "number", "exclusiveMinimum": 0},
             cols=const(["node", "x_mm", "y_mm", "z_mm", "von_mises_mpa", "displacement_mm"]),
             rows=array(field_row, 1, 8192),
+            grid=maybe(
+                exact(
+                    coarse_mm={"type": "number", "exclusiveMinimum": 0},
+                    max_change_ratio=RATIO,
+                    metric=choice("max_disp_mm", "max_von_mises_mpa", "strain_energy_nmm", "utilisation_ratio"),
+                    limit_ratio=maybe(RATIO),
+                )
+            ),
             accuracy=obj(
                 "rel stress_rel", closed=True, rel=nonnegative, stress_rel=nonnegative, stress_sensitivity=nonnegative
             ),

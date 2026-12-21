@@ -42,7 +42,26 @@ def _record(path: Path) -> dict:
 
 
 def _number(value: Any) -> bool:
-    return type(value) in (float, int) and math.isfinite(value)
+    return type(value) in (float, int) and abs(value) <= 1e308 and math.isfinite(value)
+
+
+def _comparison(data: dict) -> dict | None:
+    """Expose just the checked grid comparison, never free-form solver inputs or labels."""
+    if "comparison_voxel_mm" not in data:
+        return None
+    coarse, change = data["comparison_voxel_mm"], data["max_grid_change_ratio"]
+    metric, limit = data["grid_sensitive_metric"], data.get("grid_tolerance_ratio")
+    if (
+        not _number(coarse)
+        or coarse <= data["voxel_mm"]
+        or not _number(change)
+        or not 0 <= change <= 1
+        or metric not in ("max_disp_mm", "max_von_mises_mpa", "strain_energy_nmm", "utilisation_ratio")
+        or (limit is not None and (not _number(limit) or not 0 <= limit <= 1))
+        or data.get("grid_within_tolerance") is not (None if limit is None else change <= limit)
+    ):
+        raise ValueError
+    return {"coarse_mm": coarse, "max_change_ratio": change, "metric": metric, "limit_ratio": limit}
 
 
 def _validate(samples: dict, data: dict) -> None:
@@ -142,6 +161,7 @@ def read_field(ws: Workspace, result: str, ref: str, expected: str, kind: str) -
             "cols": list(COLUMNS),
             "rows": samples["rows"],
             "accuracy": accuracy,
+            "grid": _comparison(full["data"]),
             "verdict": full["verdict"],
             "warnings": warnings,
         }

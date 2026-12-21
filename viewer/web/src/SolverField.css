@@ -24,6 +24,14 @@
 .solver-field .field-warning {
   color: var(--warn-text);
 }
+.solver-field .grid-review {
+  display: grid;
+  gap: 4px;
+  padding: 9px 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
 .field-spectrum {
   height: 10px;
   border-radius: 6px;

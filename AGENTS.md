@@ -19,6 +19,9 @@ account. A remote AI client can still send the context it reads to its provider.
 | Size a joint | `std.hole_spec`, `std.lookup`, `fit.stackup` | source, tolerances, units and assumptions |
 | Inspect stress and deflection | `fe.voxel_static`, then `cad_show` | pinned revision, supports, forces, voxel size, convergence, peak node, relative accuracy and limitations |
 | Check a shaft with an offset allowance | `fit.check` with `axis_offset_mm` and `min_radial_gap_mm` | diameter limits, basis, signed margins and radial gap range |
+| Evaluate measured bore and shaft diameters | `fit.check` with `basis="measured"`, `nominal_mm` and both reading lists | extrema, variation, axis offset and signed radial margin in µm |
+| Assess mesh sensitivity for a load case | `fe.voxel_static` with `voxel_mm`, `compare_voxel_mm` and `grid_tolerance_ratio` | both resolutions, limiting response change, supports, loads and each verdict |
+| Verify a local slice before fabrication | `slice.run` with `min_fill_ratio`, `min_fill_layers` and optionally `require_settings_match` | fill minimum, compared, excluded and missing layers, settings differences, G-code and CSV |
 | Build a sliding enclosure | `gen.enclosure` with `lid="slide"`, `asm.sweep` on `lid_slide` | assembly and both printable references, stroke, minimum gap, pose and unresolved intervals |
 | Audit loads and supports | `fe.voxel_static`, then `cad_show` on `data.fixture_reactions` and `data.load_resultants` | node offsets, shared constraints, force and moment balance, grid sensitivity and warnings |
 | Identify what the person clicked | `viewer.selection`, `model.faces` | workspace, signed reference, age, version and assembly pose |

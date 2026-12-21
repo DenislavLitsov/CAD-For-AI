@@ -65,6 +65,23 @@ test("fields stay on the reviewed result and pose and reject invalid units or sa
   }
 });
 
+test("grid comparison accepts legacy fields and validates coarse resolution, ratios and metric names", () => {
+  const field = fixture();
+  const grid = { coarse_mm: 3, max_change_ratio: 0.06, metric: "strain_energy_nmm", limit_ratio: 0.02 } as const;
+  assert.equal(verified({ ...field, grid: null }).grid, null);
+  assert.equal(verified({ ...field, grid }).grid, grid);
+  for (const invalid of [
+    { coarse_mm: 1.5 },
+    { coarse_mm: Infinity },
+    { max_change_ratio: -1 },
+    { max_change_ratio: NaN },
+    { limit_ratio: 1.01 },
+    { metric: "toString" },
+  ]) {
+    assert.throws(() => verified({ ...field, grid: { ...grid, ...invalid } } as FieldData));
+  }
+});
+
 test("a threshold keeps the actual extrema and the original node positions in both quantities", () => {
   const field = fixture();
   const original = structuredClone(field);

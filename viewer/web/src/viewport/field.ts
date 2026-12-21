@@ -3,6 +3,12 @@ import type { Vec } from "../api/client.ts";
 
 export type FieldRow = [number, number, number, number, number, number];
 export type Quantity = "stress" | "displacement";
+export const gridMetrics = {
+  max_disp_mm: "Peak displacement",
+  max_von_mises_mpa: "Peak von Mises stress",
+  strain_energy_nmm: "Strain energy",
+  utilisation_ratio: "Utilisation",
+} as const;
 export type FieldData = {
   result: string;
   model: string;
@@ -14,6 +20,12 @@ export type FieldData = {
   cols: string[];
   rows: FieldRow[];
   accuracy: { stress_rel: number; rel: number; stress_sensitivity?: number };
+  grid?: {
+    coarse_mm: number;
+    max_change_ratio: number;
+    metric: keyof typeof gridMetrics;
+    limit_ratio: number | null;
+  } | null;
   warnings: string[];
   verdict: "pass" | "warn" | "fail" | "incomplete";
 };
@@ -51,6 +63,18 @@ export function checkField(
     !data.warnings.every((w) => typeof w === "string" && /^W_[A-Z0-9_]{1,64}$/.test(w))
   )
     throw Error("The solver field does not match the displayed revision.");
+  const grid = data.grid;
+  if (
+    grid != null &&
+    (!finite(grid.coarse_mm) ||
+      grid.coarse_mm <= data.voxel_mm ||
+      !finite(grid.max_change_ratio) ||
+      grid.max_change_ratio > 1 ||
+      typeof grid.metric !== "string" ||
+      !Object.hasOwn(gridMetrics, grid.metric) ||
+      (grid.limit_ratio !== null && (!finite(grid.limit_ratio) || grid.limit_ratio > 1)))
+  )
+    throw Error("Invalid grid comparison. Recalculate this revision.");
   let prior = -1;
   for (const row of data.rows) {
     if (

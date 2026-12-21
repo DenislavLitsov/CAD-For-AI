@@ -117,6 +117,8 @@ def test_couple_field_mcp(ws):
             assert "undeformed node" in desc["examples"][0]["note"]
             params = {
                 **BEAM,
+                "compare_voxel_mm": 5,
+                "grid_tolerance_ratio": 0.1,
                 "loads": [{"at": "box.top", "force_n": [10, 0, 0]}, {"at": "box.bottom", "force_n": [-10, 0, 0]}],
             }
             reply = await client.call_tool(
@@ -129,7 +131,10 @@ def test_couple_field_mcp(ws):
             assert data["reaction_moment_nmm"] == pytest.approx([0, -100, 0], abs=1e-6)
             assert data.get("stiffness_n_per_mm") is None
             assert data["strain_energy_nmm"] > 0
-            for table in ("fixture_reactions", "load_resultants"):
+            assert data["comparison_voxel_mm"] == 5
+            assert data["comparison_dofs"] < data["dofs"]
+            assert data["grid_within_tolerance"] == (data["max_grid_change_ratio"] <= 0.1)
+            for table in ("fixture_reactions", "load_resultants", "grid_comparison"):
                 shown = await client.call_tool("cad_show", {"ref": result["id"], "path": "data." + table})
                 page = json.loads(shown.content[0].text)
                 assert page["page"] == 0 and page["pages"] == 1

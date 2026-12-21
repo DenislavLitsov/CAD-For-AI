@@ -2,7 +2,7 @@
 
 Slice models on one plate with OrcaSlicer or PrusaSlicer; guard and compare the G-code.
 
-**Beta** · version 1.0.0
+**Stable** · version 1.1.0
 
 Accepted model kinds include mesh, brep, asm.
 Output model kind is `toolpath`.
@@ -23,6 +23,9 @@ Output model kind is `toolpath`.
 | `runs` | `int >=1 <=10` | `1` | runs compared for determinism. |
 | `slicer_timeout_s` | `float s >0` | `900` | limit per slicer run. |
 | `compare_to` | `last\|none \| ResultRef` | `"last"` | last, none or a result id. |
+| `min_fill_ratio` | `float ratio >0 \| None` | `null` | optional minimum extruded to expected volume ratio on layers without exceptions. |
+| `min_fill_layers` | `int >=1 \| None` | `null` | require at least this many layers contributing to the minimum. |
+| `require_settings_match` | `bool` | `false` | require the G-code configuration to report all requested keys with matching values. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -30,9 +33,9 @@ Output model kind is `toolpath`.
 
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
-| `time_s` | s | scalar | the slicer's estimated print time |
-| `filament_g` | g | scalar | extruded volume x material density |
-| `filament_mm3` | mm3 | scalar | extruded volume, every flow multiplier included |
+| `time_s` | s | scalar | positive print time estimate, null when unavailable |
+| `filament_g` | g | scalar | extruded volume x material density, null when either is unknown |
+| `filament_mm3` | mm3 | scalar | extruded volume including flow multipliers, null when unavailable |
 | `layers` | count | scalar | printed layers |
 | `objects` | table | table | per object: name x_mm y_mm rotation_deg volume_mm3 |
 | `placement_offset_mm` | mm | vec2 | walls' shift from where the model was placed |
@@ -42,7 +45,24 @@ Output model kind is `toolpath`.
 | `config_hash` | str | scalar | hash of the effective configuration |
 | `slicer_version` | str | scalar | from the G-code header |
 | `fill_guard_low_layers` | count | scalar | low layers with a geometry reason |
+| `fill_layers_total` | count | scalar | layers examined during the model comparison including missing layers |
+| `fill_layers_compared` | count | scalar | layers compared including geometry exceptions |
+| `fill_layers_in_minimum` | count | scalar | compared layers contributing to the minimum |
+| `fill_layers_excluded` | count | scalar | layers not compared |
+| `fill_missing_layers` | count | scalar | model layers absent from the toolpath |
+| `fill_min_ratio` | ratio | scalar | lowest measured fill without geometry exceptions, null when unavailable |
+| `fill_layer_reasons` | table | table | reasons and counts for excluded layers and exceptions |
+| `settings_match` | bool | scalar | settings agree with the G-code, null when evidence is incomplete |
+| `settings_unreported` | count | scalar | requested keys absent from the G-code settings block |
+| `settings_different` | count | scalar | reported values differing from the effective configuration |
+| `gcode_sha256` | str | scalar | SHA-256 of the exact kept G-code bytes, including comments |
 | `compared_to` | ref | scalar | result id compared with (null: none) |
+
+## Interpretation
+
+The automatic dropout guard always runs. Check fill_layers_in_minimum, fill_layers_excluded
+and fill_missing_layers. Missing evidence for a requested check gives incomplete unless another check fails.
+The per-layer CSV contains the measured ratios and exclusions. No printer connection is made.
 
 [Diagnostics](../errors.md) include `E_SCRIPTS_DISABLED`, `E_TOOL_MISSING`, `E_TOOL_FAILED`, `E_TOOL_NO_OUTPUT`, `E_TOOL_SUSPECT`, `E_SLICE_FILL_GUARD`, `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_PROFILE_INVALID`, `E_PROFILE_NOT_FOUND`, `E_REF_NOT_FOUND`, `E_SCHEMA_INVALID`, `E_TIMEOUT`.
 
@@ -80,6 +100,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "filament_g": 9.936,
     "filament_mm3": 8012.51,
     "fill_guard_low_layers": 0,
+    "fill_layers_compared": 100,
+    "fill_layers_excluded": 0,
+    "fill_layers_in_minimum": 98,
+    "fill_layers_total": 100,
+    "fill_min_ratio": 1.0017,
+    "fill_missing_layers": 0,
     "layers": 100,
     "objects": {
       "cols": [
@@ -104,20 +130,27 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       0
     ],
     "rotation_deg": 0,
+    "settings_different": 0,
+    "settings_match": true,
+    "settings_unreported": 0,
     "slicer_version": "2.4.2",
     "time_s": 4532
   },
   "files": {
     "gcode": ".cadforai/out/r-<id>-plate.gcode",
     "log": ".cadforai/logs/r-<id>.txt",
+    "per_layer": ".cadforai/out/r-<id>-per_layer.csv",
     "project_3mf": ".cadforai/out/r-<id>-project.3mf"
   },
   "method": "slicer",
   "models": {
     "toolpath": "cube-toolpath@v1"
   },
+  "more": [
+    "data.fill_layer_reasons"
+  ],
   "ok": true,
-  "op": "slice.run@1.0.0",
+  "op": "slice.run@1.1.0",
   "summary": "100 layers, 1h 15m, 9.94 g (orca 2.4.2)"
 }
 ```
@@ -126,6 +159,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | --- | --- | --- |
 | `layers` | 100 | 0 |
 | `effective_flow_ratio` | 1 | 1e-06 |
+| `fill_missing_layers` | 0 | 0 |
+| `fill_layers_total` | 100 | 0 |
 
 ## Verification
 
@@ -150,5 +185,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/slice/test_run.py::test_failed_run_keeps_its_inputs`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_slicer_timeout_names_slicer_timeout_s`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_settings_read_otherwise_warn`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
+- [`tests/ops/slice/test_run.py::test_required_fill_and_settings_evidence`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
+- [`tests/integration/test_slice_dropout.py::test_slice_reports_actual_coverage_and_kept_bytes`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_slice_dropout.py)
 
 [Related operations](../capabilities.md#slice) · [Agent guide](../agent-guide.md) · `cadforai describe slice.run --format json`

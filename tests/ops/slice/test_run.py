@@ -460,6 +460,56 @@ def test_slicer_timeout_names_slicer_timeout_s(fake: Any) -> None:
     assert info.value.retry == {"slicer_timeout_s": 4.0}
 
 
+def test_missing_estimates_are_not_zero(fake: Any) -> None:
+    from cad_for_ai.ops.slice.run import _filament_mm3
+
+    assert _filament_mm3(Result(), {}) is None
+    assert _filament_mm3(Result(data={"extruded_mm3": 0}), {"filament_cm3": 0.2}) == 200
+    fake(time_s=0)
+    with stub_op("gcode.read", fn=reader(CUBE)), stub_op("gcode.fill", fn=no_low):
+        trial = call("slice.run", model="fixture:cube", compare_to="none")
+    assert trial.data["time_s"] is None and "time unknown" in trial.summary
+
+
+def test_required_fill_and_settings_evidence(fake: Any) -> None:
+    params = {
+        "model": "fixture:cube",
+        "compare_to": "none",
+        "require_settings_match": True,
+        "min_fill_ratio": 0.95,
+        "min_fill_layers": 20,
+    }
+    complete = {**no_low(), "layers_total": 50, "layers_in_minimum": 49, "layers_excluded": 0, "missing_layers": 0}
+    with stub_op("gcode.read", fn=reader(CUBE)), stub_op("gcode.fill", returns=complete):
+        fake(echo_config=True)
+        accepted = call("slice.run", **params)
+        assert accepted.verdict == "pass"
+        assert accepted.data["settings_match"] and accepted.data["settings_unreported"] == 0
+        assert accepted.data["fill_min_ratio"] == 1.0 and accepted.data["fill_layers_in_minimum"] == 49
+        fake(echo_config=True, unknown=["layer_height"])
+        incomplete = call("slice.run", **params)
+        assert incomplete.verdict == "incomplete" and incomplete.data["settings_match"] is None
+        assert incomplete.data["settings_unreported"] > 0
+        fake(echo_config=True, config={"layer_height": "0.4"})
+        disagrees = call("slice.run", **params)
+        assert disagrees.verdict == "fail"
+        assert disagrees.data["settings_different"] >= 1 and disagrees.data["settings_match"] is False
+    fake(echo_config=True)
+    with (
+        stub_op("gcode.read", fn=reader(CUBE)),
+        stub_op("gcode.fill", returns={**complete, "min_ratio": None, "layers_in_minimum": 0}),
+    ):
+        # There is no minimum on an entirely sparse or exceptional toolpath.
+        insufficient = call("slice.run", **(params | {"min_fill_layers": None}))
+        assert insufficient.verdict == "incomplete"
+        assert insufficient.data["fill_min_ratio"] is None
+        assert call("slice.run", **params).verdict == "fail"
+    with stub_op("gcode.read", fn=reader(CUBE)), stub_op("gcode.fill", returns={**complete, "min_ratio": 0.9499}):
+        trial = call("slice.run", **params)
+        assert trial.verdict == "fail"
+        assert any(c.id == "slice.fill_min_ratio" and c.status == "fail" for c in trial.checks)
+
+
 def test_settings_read_otherwise_warn(fake: Any) -> None:
     """The G-code's config block is compared with what was passed: a slicer that echoes every preset key but reads
     sparse_infill_density 0.4 as 0.4% (the key takes a percentage) and does not know wall_count warns

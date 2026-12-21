@@ -59,6 +59,30 @@ def test_fill_guard_catches_the_dropout(fake: Any, ws: Any) -> None:
     assert info.value.code == "E_SLICE_FILL_GUARD" and "z 3 mm" in info.value.msg
 
 
+def test_slice_reports_actual_coverage_and_kept_bytes(fake: Any, ws: Any) -> None:
+    import csv
+    import hashlib
+
+    from cad_for_ai.testing import call
+
+    fake(gcode=str(DATA / "orca242_comb.gcode"))
+    model = _comb()
+    trial = call("slice.run", model=model, compare_to="none", min_fill_layers=1)
+    assert trial.verdict == "pass"
+    path = ws.root / trial.files["gcode"]
+    assert trial.data["gcode_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
+    with (ws.root / trial.files["per_layer"]).open(encoding="ascii", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    compared = [row for row in rows if row["judged"] == "1"]
+    plain = [row for row in compared if not row["reason"]]
+    assert trial.data["fill_layers_total"] == len(rows) == 30
+    assert trial.data["fill_layers_excluded"] == len(rows) - len(compared)
+    assert trial.data["fill_layers_compared"] == len(compared)
+    assert trial.data["fill_layers_in_minimum"] == len(plain) > 0
+    assert trial.data["fill_missing_layers"] == 0
+    assert trial.data["fill_min_ratio"] == pytest.approx(min(float(row["ratio"]) for row in plain), abs=1e-6)
+
+
 def test_comparison_catches_the_dropout(ws: Any) -> None:
     """gcode.compare of the good recorded slice (a) and the dropout (b) counts at least the 2 layers that lost
     solid infill and fails its check."""

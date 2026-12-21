@@ -2774,7 +2774,7 @@
         "data.load_resultants"
       ],
       "ok": true,
-      "op": "fe.voxel_static@1.4.0",
+      "op": "fe.voxel_static@1.5.0",
       "summary": "PASS SF 9.75 at box.top; max disp 1.139 mm (low resolution, estimate)",
       "verdict": "pass",
       "warn": [
@@ -2788,7 +2788,7 @@
         }
       ]
     },
-    "example_key": "ded3e24ed2b70ef51f1aaa4953973d42549c7a695baffbcbc065e9e0f2522049"
+    "example_key": "85f5dbb67425766517a883eca39d075a4c377e32a9be65e9d608cf32cf3edcfa"
   },
   "fit.check": {
     "checks": {
@@ -8695,6 +8695,16 @@
         "actual": 1.0,
         "expected": 1
       },
+      "fill_layers_total": {
+        "absolute_tolerance": 0,
+        "actual": 100,
+        "expected": 100
+      },
+      "fill_missing_layers": {
+        "absolute_tolerance": 0,
+        "actual": 0,
+        "expected": 0
+      },
       "layers": {
         "absolute_tolerance": 0,
         "actual": 100,
@@ -8714,6 +8724,12 @@
         "filament_g": 9.936,
         "filament_mm3": 8012.51,
         "fill_guard_low_layers": 0,
+        "fill_layers_compared": 100,
+        "fill_layers_excluded": 0,
+        "fill_layers_in_minimum": 98,
+        "fill_layers_total": 100,
+        "fill_min_ratio": 1.0017,
+        "fill_missing_layers": 0,
         "layers": 100,
         "objects": {
           "cols": [
@@ -8738,23 +8754,30 @@
           0
         ],
         "rotation_deg": 0,
+        "settings_different": 0,
+        "settings_match": true,
+        "settings_unreported": 0,
         "slicer_version": "2.4.2",
         "time_s": 4532
       },
       "files": {
         "gcode": ".cadforai/out/r-<id>-plate.gcode",
         "log": ".cadforai/logs/r-<id>.txt",
+        "per_layer": ".cadforai/out/r-<id>-per_layer.csv",
         "project_3mf": ".cadforai/out/r-<id>-project.3mf"
       },
       "method": "slicer",
       "models": {
         "toolpath": "cube-toolpath@v1"
       },
+      "more": [
+        "data.fill_layer_reasons"
+      ],
       "ok": true,
-      "op": "slice.run@1.0.0",
+      "op": "slice.run@1.1.0",
       "summary": "100 layers, 1h 15m, 9.94 g (orca 2.4.2)"
     },
-    "example_key": "169650b57c7a4d469d0201e95189223b525b780afa0c8565ef137b6a7654b47a"
+    "example_key": "31397543ee119507db645b9abdfe27841eb3d8ac14d8f6c1de0b64c00ae795be"
   },
   "std.bearing": {
     "checks": {

@@ -109,6 +109,28 @@ export a part. With a plane cut, `mesh.split` returns `models.above` and `models
 Use the references from the current reply even on a cache hit. See
 [how the workspace publishes related outputs](domains/workspace-events.md#read-related-outputs-together).
 
+### Choose the evidence for a design decision
+
+Stable operations have a tested software contract. Keep the specific geometry,
+process assumptions and measurement limits in your answer. A successful call
+can return a failed design check. An incomplete result means the evidence
+does not settle the question.
+
+| What the user needs | How to check it | Evidence to keep |
+| --- | --- | --- |
+| Where a guided slide first collides | Use `asm.sweep` with `max_relative_step_mm` and replay `first_overlap_pose` with `asm.interference`. | First touch, first penetration, worst pose, gap bound and unresolved intervals. |
+| Fit from measured diameters | Use `fit.check` with `basis="measured"` and the drawing nominal. | Reading ranges, uncertainty, offset and signed `radial_margin_um`. |
+| Geometry after editing | Set `max_change_mm3` on `part.defeature`. Compare mesh bounds after `mesh.remesh` or `mesh.minkowski`. | Material gained and lost, body count, `bbox_error_mm` and revised reference. |
+| A fastener stack or removable lid | Compare `std.screw` grip and thread lengths with the generated part. Request `lift_mm` for `gen.enclosure` after screw removal. | Engagement, bottom clearance, screw hand and lid withdrawal. |
+| Process variation | Pass measured ranges to the appropriate calculator or manufacturing check. | Limiting case, signed margin, units, measurement method and uncovered conditions. |
+| Grid sensitivity | Give `fe.voxel_static` a primary `voxel_mm`, a larger `compare_voxel_mm` and a tolerance ratio. | Both resolutions, `grid_comparison`, warnings, support reactions and balance. |
+| Evidence from a local slice | Call `slice.run` with the user's fill and readback requirements. Use `gcode.stats` for motion statistics. | Total, compared, eligible, excluded and missing layer counts, minimum ratio, settings and file paths. |
+
+Use the [mechanical calculator guide](domains/calculators.md), [standard parts](domains/standard-parts-and-fits.md),
+[manufacturing checks](domains/manufacturing-checks.md), [grid comparison](domains/finite-elements.md#check-grid-sensitivity)
+and [slice checks](domains/slicing.md#verify-the-returned-slice) for worked cases. Never invent shop
+tolerances, friction ranges or material values. Distinguish inputs from observations on the finished part.
+
 ### Request one component or a table cell
 
 Use the same dotted path for `fields` in Python or MCP and `--fields` in the CLI.

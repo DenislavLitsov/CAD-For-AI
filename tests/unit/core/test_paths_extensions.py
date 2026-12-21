@@ -171,7 +171,7 @@ def test_taxonomy_table() -> None:
     assert namespaces == shipped.split() + planned.split()
     assert {taxonomy.BY_NAMESPACE[ns].status for ns in planned.split()} == {"planned"}
     assert taxonomy.BY_NAMESPACE["sheet"].status == "basic"
-    assert taxonomy.BY_NAMESPACE["fe"].status == "beta"
+    assert taxonomy.BY_NAMESPACE["fe"].status == "ship"
     assert taxonomy.BY_NAMESPACE["meta"].domain == taxonomy.BY_NAMESPACE["ws"].domain
 
 

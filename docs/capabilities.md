@@ -240,7 +240,7 @@ Slicing · 3 operations
 
 - [`slice.config`](ops/slice.config.md) (stable) — Effective slicer settings: presets, profiles and overrides merged, each with its source.
 - [`slice.detect`](ops/slice.detect.md) (stable) — Find the slicers: executable path, version from a probe slice header, capabilities.
-- [`slice.run`](ops/slice.run.md) (beta) — Slice models on one plate with OrcaSlicer or PrusaSlicer; guard and compare the G-code.
+- [`slice.run`](ops/slice.run.md) (stable) — Slice models on one plate with OrcaSlicer or PrusaSlicer; guard and compare the G-code.
 
 ## gcode
 
@@ -262,7 +262,7 @@ As-printed twin · 11 operations
 
 Finite elements · 1 operations
 
-- [`fe.voxel_static`](ops/fe.voxel_static.md) (beta) — Static stress, deflection and safety factor of a part on voxels (model or printed beads).
+- [`fe.voxel_static`](ops/fe.voxel_static.md) (stable) — Static stress, deflection and safety factor of a part on voxels (model or printed beads).
 
 ## design
 

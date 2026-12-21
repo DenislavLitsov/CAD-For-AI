@@ -1170,17 +1170,19 @@
         "layer adhesion",
         "support reactions",
         "load placement",
-        "moment balance"
+        "moment balance",
+        "mesh refinement",
+        "grid convergence"
       ],
       "name": "fe.voxel_static",
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fe.voxel_static.md",
       "requires": [],
-      "signature": "fe.voxel_static(model, fixtures=[], loads=[], mode=model|printed, toolpath=None, ...) -> safety_factor max_disp_mm max_von_mises_mpa [beta]",
-      "stability": "beta",
+      "signature": "fe.voxel_static(model, fixtures=[], loads=[], ...) -> safety_factor max_disp_mm max_von_mises_mpa converged max_grid_change_ratio [stable]",
+      "stability": "stable",
       "summary": "Static stress, deflection and safety factor of a part on voxels (model or printed beads).",
       "verification": {
-        "examples": 1,
+        "examples": 2,
         "live_tools": false,
         "recorded_fields": [
           "max_disp_mm",
@@ -5217,14 +5219,16 @@
       "produces": "toolpath",
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/slice.run.md",
       "requires": [],
-      "signature": "slice.run(model, slicer=orca|prusa, printer=printer:fdm_generic_0.4, material=material:pla, ...) -> time_s filament_g layers [beta]",
-      "stability": "beta",
+      "signature": "slice.run(model, slicer=orca|prusa, ...) -> time_s filament_g layers fill_missing_layers fill_min_ratio [stable]",
+      "stability": "stable",
       "summary": "Slice models on one plate with OrcaSlicer or PrusaSlicer; guard and compare the G-code.",
       "verification": {
         "examples": 1,
         "live_tools": true,
         "recorded_fields": [
           "effective_flow_ratio",
+          "fill_layers_total",
+          "fill_missing_layers",
           "layers"
         ],
         "replay": "cadforai meta.validation op=slice.run live_tools=true"

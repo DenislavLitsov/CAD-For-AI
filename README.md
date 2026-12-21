@@ -99,7 +99,9 @@ the current workspace, the following arguments export a standalone STL.
 Use `io.read` to verify the exported file, then `slice.detect` and [`slice.run`](docs/domains/slicing.md)
 to run an installed slicer. Read `files.gcode` with `gcode.read`, inspect `gcode.stats` and compare
 the actual extrusion with model sections using [`gcode.fill`](docs/domains/gcode-twin.md).
-An agent can also inspect existing G-code without installing a slicer. Slicing is in beta.
+An agent can also inspect existing G-code without installing a slicer. A local
+slice can check a minimum fill ratio and layer count, verify settings readback
+and provide a per-layer CSV for review.
 
 Choose [**Prepare**](docs/viewer.md#prepare-a-print-bed) in the viewer or use
 [`print.plate`](docs/domains/slicing.md#prepare-a-print-bed) to position several parts,

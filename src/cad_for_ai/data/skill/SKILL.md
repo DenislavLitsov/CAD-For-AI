@@ -71,8 +71,11 @@ The cube is 10 mm on each side, 1,000 mm³ and 1.24 g as solid PLA. For the user
 the parameter name. Unit strings like `"1 in"` work on length parameters.
 
 For motion, inspect `unresolved_intervals`, the lower bound on gap and the first detected contact.
-For separate chambers, inspect `min_holes_per_cavity`. For a load analysis check actual nodes
-and sum individual fixture reactions, including any shared row. Keep assumptions explicit.
+Replay `first_overlap_pose` when a part starts in contact. For separate chambers, inspect
+`min_holes_per_cavity`. For a load analysis check actual nodes and sum individual fixture
+reactions, including any shared row. Compare a larger `compare_voxel_mm` with the primary
+`voxel_mm` to test grid sensitivity. For `slice.run`, report `fill_layers_in_minimum`,
+`fill_layers_excluded`, `fill_missing_layers` and `settings_match`. Keep assumptions explicit.
 
 Read `ok` before `data`, then inspect `verdict`, `warn`, `method` and `accuracy`. An operation can run
 successfully and find a failed requirement. On error read `error.code` and `error.fix`. Verify suggested

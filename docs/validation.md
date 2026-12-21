@@ -1,6 +1,6 @@
 # Example validation
 
-The first examples of 183 implemented operations have 350 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 183 implemented operations have 352 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -309,6 +309,8 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [slice.detect](ops/slice.detect.md) | checked | `slicers[0].name` | orca | orca | 0 |
 | [slice.detect](ops/slice.detect.md) | checked | `slicers[1].name` | prusa | prusa | 0 |
 | [slice.run](ops/slice.run.md) | checked | `effective_flow_ratio` | 1 | 1.0 | 1e-06 |
+| [slice.run](ops/slice.run.md) | checked | `fill_layers_total` | 100 | 100 | 0 |
+| [slice.run](ops/slice.run.md) | checked | `fill_missing_layers` | 0 | 0 | 0 |
 | [slice.run](ops/slice.run.md) | checked | `layers` | 100 | 100 | 0 |
 | [std.bearing](ops/std.bearing.md) | checked | `d_mm` | 8 | 8.0 | 0 |
 | [std.bearing](ops/std.bearing.md) | checked | `outer_d_mm` | 22 | 22.0 | 0 |

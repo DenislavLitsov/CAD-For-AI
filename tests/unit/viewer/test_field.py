@@ -80,6 +80,32 @@ def rewrite(path: Path, points):
     path.write_text(json.dumps({**points, "sha256": fingerprint(points)}), encoding="ascii")
 
 
+def test_grid_evidence_whitelists_metrics_and_checks_the_saved_limit(ws, saved):
+    _, _, record = saved
+    assert read(ws)["grid"] is None
+    record["data"].update(
+        comparison_voxel_mm=2,
+        max_grid_change_ratio=0.1,
+        grid_tolerance_ratio=0.05,
+        grid_sensitive_metric="max_disp_mm",
+        grid_within_tolerance=False,
+        private="private input",
+    )
+    ws.store_result(RID, record)
+    assert read(ws)["grid"] == {"coarse_mm": 2, "max_change_ratio": 0.1, "limit_ratio": 0.05, "metric": "max_disp_mm"}
+    for key, value in (
+        ("comparison_voxel_mm", 1),
+        ("max_grid_change_ratio", -0.1),
+        ("grid_sensitive_metric", "private input"),
+        ("grid_within_tolerance", True),
+        ("grid_tolerance_ratio", True),
+    ):
+        invalid = {**record, "data": {**record["data"], key: value}}
+        ws.store_result(RID, invalid)
+        with pytest.raises(ViewerError):
+            read(ws)
+
+
 def test_failure_and_low_resolution_evidence_stay_visible_without_private_metadata(ws, saved):
     path, _, record = saved
     field = read(ws)

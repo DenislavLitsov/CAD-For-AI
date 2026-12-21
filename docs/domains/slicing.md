@@ -15,10 +15,13 @@ slice.detect(slicer=auto) -> slicers (table name path version capabilities)
 slice.config(slicer=orca, printer=printer:fdm_generic_0.4, material=material:pla, process=None, overrides={})
     -> keys config_hash effective_flow_ratio plate_offset_mm sources (table key value source) changed_from_vendor
 slice.run(model, slicer=orca, printer=..., material=..., process=None, overrides={}, zones="none", rotate_deg=0,
-    at_mm=None, runs=1, slicer_timeout_s=900, compare_to="last")
+    at_mm=None, runs=1, slicer_timeout_s=900, compare_to="last", min_fill_ratio=None,
+    min_fill_layers=None, require_settings_match=false)
     -> time_s filament_g filament_mm3 layers objects placement_offset_mm rotation_deg effective_flow_ratio
        deterministic config_hash slicer_version fill_guard_low_layers compared_to
-       models.toolpath; files.gcode files.project_3mf files.log; gcode.* checks of the comparison    [beta]
+       fill_layers_compared fill_layers_in_minimum fill_layers_excluded fill_missing_layers fill_min_ratio
+       settings_match settings_unreported settings_different gcode_sha256
+       models.toolpath files.gcode files.project_3mf files.log files.per_layer
 ```
 
 ```
@@ -34,6 +37,40 @@ Presets: `slicer:orca_base` (vendor root: no skirt or brim), `orca_fine` (0.12 m
 `prusa_base`. Add `cadforai_profiles/slicer/<id>.json`: `{"slicer": "orca", "inherits": "orca_base", "settings":
 {"process": {...}}}` (sections machine, process, filament; PrusaSlicer: printer, print, filament). Percent keys take
 text (`"40%"`). Printer and material must be FDM (`process` fdm, `fdm.nozzle_degc`).
+
+## Verify the returned slice
+
+To request a measured fill threshold in the same MCP call, pass the following
+in a fresh workspace with a configured local slicer.
+
+```json
+{"op":"slice.run","params":{"model":"fixture:cube","slicer":"orca",
+ "compare_to":"none","min_fill_ratio":0.95,"min_fill_layers":1}}
+```
+
+The automatic dropout guard still runs. It can stop a job with
+`E_SLICE_FILL_GUARD` when low material has no geometry explanation.
+On a completed slice, examine `ok` and `verdict` independently. Requesting a
+minimum ratio checks the worst layer without exceptions. Requesting a
+minimum layer count checks how many such layers contributed. A known zero
+count fails a positive minimum. An unavailable ratio gives an incomplete
+check unless another check has failed.
+
+| Result | What to report |
+| --- | --- |
+| `fill_layers_total`, `fill_layers_compared`, `fill_layers_excluded` | Total comparison layers and how many could or could not be compared. |
+| `fill_layers_in_minimum`, `fill_min_ratio` | Layers contributing to the minimum and the lowest ratio. Null means no available minimum. |
+| `fill_missing_layers`, `fill_layer_reasons` | Missing material and counts by exclusion or exception. Get the table with full detail or `cad_show`. |
+| `files.per_layer` | CSV of the underlying layer positions, volume comparison, eligibility and reasons. |
+| `gcode_sha256` | Full-detail digest of the exact G-code file including comments. Determinism compares normalized files and can give a different answer. |
+
+`require_settings_match=true` checks the effective configuration against
+the G-code's own settings block. A known discrepancy fails. An absent key
+or missing block with no proven discrepancy makes the check incomplete.
+Inspect `settings_different`, `settings_unreported` and any warnings.
+The settings echo covers reported configuration only. Inspect the paths
+and confirm the actual printer, material and startup settings before use.
+No printer command is sent by this operation.
 
 ## Prepare a print bed
 

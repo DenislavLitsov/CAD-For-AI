@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "fe.voxel_static",
- "version": "1.4.0",
+ "version": "1.5.0",
  "examples": [
   {
    "params": {
@@ -24,7 +24,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "fe.voxel_static@1.4.0",
+    "op": "fe.voxel_static@1.5.0",
     "summary": "PASS SF 9.75 at box.top; max disp 1.139 mm (low resolution, estimate)",
     "verdict": "pass",
     "data": {
@@ -144,6 +144,163 @@
     "more": [
      "data.fixture_reactions",
      "data.load_resultants"
+    ]
+   }
+  },
+  {
+   "params": {
+    "model": "fixture:box:x_mm=20,y_mm=8,z_mm=8",
+    "voxel_mm": 1,
+    "compare_voxel_mm": 2,
+    "grid_tolerance_ratio": 0.001,
+    "fixtures": [
+     "box.side[-x]"
+    ],
+    "loads": [
+     {
+      "at": "box.side[+x]",
+      "force_n": [
+       0,
+       0,
+       -10
+      ]
+     }
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "fe.voxel_static@1.5.0",
+    "summary": "INCOMPLETE fine displacement 0.02513 mm, utilisation changed 13.9% (over limit) (low resolution, estimate)",
+    "verdict": "incomplete",
+    "data": {
+     "safety_factor": 24.29,
+     "max_disp_mm": 0.025,
+     "max_disp_ratio": 0.0013,
+     "max_von_mises_mpa": 2.11,
+     "stiffness_n_per_mm": 414,
+     "utilisation_ratio": 0.0412,
+     "max_interlayer_tension_mpa": 1.23,
+     "reaction_balance_ratio": 0,
+     "moment_balance_ratio": 0,
+     "applied_force_n": [
+      0,
+      0,
+      -10
+     ],
+     "reaction_force_n": [
+      0,
+      0,
+      10
+     ],
+     "balance_origin_mm": [
+      0,
+      0,
+      4
+     ],
+     "applied_moment_nmm": [
+      0,
+      100,
+      0
+     ],
+     "reaction_moment_nmm": [
+      0,
+      -100,
+      0
+     ],
+     "shared_fixture_dofs": 0,
+     "max_point_snap_mm": null,
+     "force_scale_n": 10,
+     "balance_span_mm": 20,
+     "strain_energy_nmm": 0.12,
+     "voxel_mm": 1,
+     "elements": 1280,
+     "dofs": 5103,
+     "iterations": 0,
+     "converged": true,
+     "comparison_voxel_mm": 2,
+     "comparison_dofs": 825,
+     "comparison_verdict": "pass",
+     "max_grid_change_ratio": 0.1385,
+     "grid_sensitive_metric": "utilisation_ratio",
+     "grid_within_tolerance": false,
+     "grid_tolerance_ratio": 0.001
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "fe.safety_factor",
+       "pass",
+       24.2932,
+       1,
+       23.2932
+      ]
+     ]
+    },
+    "findings": {
+     "n": 2,
+     "top": [
+      {
+       "code": "FE_HOTSPOT",
+       "sev": "info",
+       "at": [
+        -10,
+        -4,
+        8
+       ],
+       "extent": [
+        -10,
+        -4,
+        8,
+        -10,
+        4,
+        8
+       ],
+       "count": 2,
+       "size": 0.0412,
+       "value": 1.23,
+       "limit": 30,
+       "unit": "mpa",
+       "ref": "box.top",
+       "hint": "interlayer tension 1.23 of 30 MPa; a support: depends on voxel_mm"
+      }
+     ]
+    },
+    "files": {
+     "field": ".cadforai/out/r-<id>-fe_field.npz",
+     "field_samples": ".cadforai/out/r-<id>-fe_nodes.json"
+    },
+    "method": "voxel",
+    "accuracy": {
+     "rel": 0.03,
+     "voxel_mm": 1,
+     "stress_rel": 0.5,
+     "stress_sensitivity": 1.084
+    },
+    "warn": [
+     {
+      "code": "W_LOW_RESOLUTION",
+      "msg": "the peak at box.top sits at a support: singular, it grows as voxel_mm shrinks (stress_rel 0.5); compare variants at one voxel_mm"
+     },
+     {
+      "code": "W_ESTIMATE",
+      "msg": "voxel FE: compare variants; material spread 0.3; model z taken as the print direction (interlayer term)"
+     },
+     {
+      "code": "W_LOW_RESOLUTION",
+      "msg": "Review grid change and coarse verdict (pass)."
+     }
+    ],
+    "more": [
+     "data.fixture_reactions",
+     "data.load_resultants",
+     "data.grid_comparison"
     ]
    }
   }

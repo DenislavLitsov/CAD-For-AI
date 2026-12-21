@@ -119,6 +119,28 @@ export a part. With a plane cut, `mesh.split` returns `models.above` and `models
 Use the references from the current reply even on a cache hit. See
 [how the workspace publishes related outputs](domains/workspace-events.md#read-related-outputs-together).
 
+### Choose the evidence for a design decision
+
+Stable operations have a tested software contract. Keep the specific geometry,
+process assumptions and measurement limits in your answer. A successful call
+can return a failed design check. An incomplete result means the evidence
+does not settle the question.
+
+| What the user needs | How to check it | Evidence to keep |
+| --- | --- | --- |
+| Where a guided slide first collides | Use `asm.sweep` with `max_relative_step_mm` and replay `first_overlap_pose` with `asm.interference`. | First touch, first penetration, worst pose, gap bound and unresolved intervals. |
+| Fit from measured diameters | Use `fit.check` with `basis="measured"` and the drawing nominal. | Reading ranges, uncertainty, offset and signed `radial_margin_um`. |
+| Geometry after editing | Set `max_change_mm3` on `part.defeature`. Compare mesh bounds after `mesh.remesh` or `mesh.minkowski`. | Material gained and lost, body count, `bbox_error_mm` and revised reference. |
+| A fastener stack or removable lid | Compare `std.screw` grip and thread lengths with the generated part. Request `lift_mm` for `gen.enclosure` after screw removal. | Engagement, bottom clearance, screw hand and lid withdrawal. |
+| Process variation | Pass measured ranges to the appropriate calculator or manufacturing check. | Limiting case, signed margin, units, measurement method and uncovered conditions. |
+| Grid sensitivity | Give `fe.voxel_static` a primary `voxel_mm`, a larger `compare_voxel_mm` and a tolerance ratio. | Both resolutions, `grid_comparison`, warnings, support reactions and balance. |
+| Evidence from a local slice | Call `slice.run` with the user's fill and readback requirements. Use `gcode.stats` for motion statistics. | Total, compared, eligible, excluded and missing layer counts, minimum ratio, settings and file paths. |
+
+Use the [mechanical calculator guide](domains/calculators.md), [standard parts](domains/standard-parts-and-fits.md),
+[manufacturing checks](domains/manufacturing-checks.md), [grid comparison](domains/finite-elements.md#check-grid-sensitivity)
+and [slice checks](domains/slicing.md#verify-the-returned-slice) for worked cases. Never invent shop
+tolerances, friction ranges or material values. Distinguish inputs from observations on the finished part.
+
 ### Request one component or a table cell
 
 Use the same dotted path for `fields` in Python or MCP and `--fields` in the CLI.
@@ -1951,6 +1973,11 @@ a new solve or change the model.
   move the camera there. Changing the quantity moves the marker to its own peak.
   A field with all zeros has no peak marker. The displayed node number and XYZ coordinates
   let you check the location numerically.
+- **Grid comparison** appears when the analysis used two voxel sizes. It shows
+  the coarse and fine spacing, the response with the largest change and whether
+  it meets the requested limit. With no limit, the change is informational.
+  The map shows the finer solution. The [grid sensitivity guide](domains/finite-elements.md#check-grid-sensitivity)
+  explains how to retrieve the unrounded comparison table.
 - **Show from** filters by a percentage of the maximum value. At 100% only peak samples
   remain. **Show through solid** includes interior points behind the visible surface.
   Section cuts also filter the points. The numeric range and count still describe
@@ -2466,7 +2493,7 @@ Slicing · 3 operations
 
 - [`slice.config`](ops/slice.config.md) (stable) — Effective slicer settings: presets, profiles and overrides merged, each with its source.
 - [`slice.detect`](ops/slice.detect.md) (stable) — Find the slicers: executable path, version from a probe slice header, capabilities.
-- [`slice.run`](ops/slice.run.md) (beta) — Slice models on one plate with OrcaSlicer or PrusaSlicer; guard and compare the G-code.
+- [`slice.run`](ops/slice.run.md) (stable) — Slice models on one plate with OrcaSlicer or PrusaSlicer; guard and compare the G-code.
 
 ## gcode
 
@@ -2488,7 +2515,7 @@ As-printed twin · 11 operations
 
 Finite elements · 1 operations
 
-- [`fe.voxel_static`](ops/fe.voxel_static.md) (beta) — Static stress, deflection and safety factor of a part on voxels (model or printed beads).
+- [`fe.voxel_static`](ops/fe.voxel_static.md) (stable) — Static stress, deflection and safety factor of a part on voxels (model or printed beads).
 
 ## design
 
@@ -2577,7 +2604,7 @@ draw.dims(target, style=both|overall|holes) -> dims [stable]
 draw.kerf(target, kerf_mm, layer=CUT) -> area_change_mm2 area_mm2 [stable]
 draw.section(model, plane, hatch_mm=2) -> area_mm2 regions [stable]
 draw.views(model, views=["front","top","right","iso"], hidden=True, scale=1, gap_mm=10) -> views [stable]
-fe.voxel_static(model, fixtures=[], loads=[], mode=model|printed, toolpath=None, ...) -> safety_factor max_disp_mm max_von_mises_mpa [beta]
+fe.voxel_static(model, fixtures=[], loads=[], ...) -> safety_factor max_disp_mm max_von_mises_mpa converged max_grid_change_ratio [stable]
 fit.check(hole=None, shaft=None, fit=H7/g6, ...) -> hole_ok shaft_ok clearance_mm clearance_range_mm radial_margin_um [stable]
 fit.iso286(nominal_mm, hole=H7, shaft=g6) -> clearance_min_mm clearance_max_mm kind [stable]
 fit.print_clearance(printer=printer:fdm_generic_0.4, ...) -> clearance_mm [stable]
@@ -2704,7 +2731,7 @@ sketch.slot(length_mm, width_mm, center_mm=[0,0], angle_deg=0, plane=xy) -> area
 sketch.text(text, size_mm, font=default, plane=xy) -> width_mm height_mm area_mm2 [stable]
 slice.config(slicer=orca|prusa, ...) -> keys effective_flow_ratio plate_offset_mm changed_from_vendor [stable]
 slice.detect(slicer=auto|orca|prusa) -> slicers [stable]
-slice.run(model, slicer=orca|prusa, printer=printer:fdm_generic_0.4, material=material:pla, ...) -> time_s filament_g layers [beta]
+slice.run(model, slicer=orca|prusa, ...) -> time_s filament_g layers fill_missing_layers fill_min_ratio [stable]
 std.bearing(designation=608, kernel=brep|mesh) -> d_mm outer_d_mm width_mm [stable]
 std.gear(kind=spur|rack, module_mm=1, teeth=20, width_mm=5, pressure_deg=20, profile_shift=0, ...) -> pitch_d_mm tip_d_mm [stable]
 std.hole_spec(size=M6, kind=clearance|tap|cbore|csk|heatset, fit=medium|fine|coarse, head=auto) -> diameter_mm [stable]
@@ -4191,12 +4218,13 @@ printed beads (weak layers): weakest places, a safety factor and how far to trus
 ```
 fe.voxel_static(model, fixtures=[], loads=[], mode=model|printed, toolpath=None, material=material:pla,
                 voxel_mm=None, infill=solid|homogenised, avg_radius_vox=1.0, max_dofs=1500000, from_intents=true,
-                max_snap_mm=None)
+                max_snap_mm=None, compare_voxel_mm=None, grid_tolerance_ratio=None)
   -> safety_factor max_disp_mm max_von_mises_mpa stiffness_n_per_mm utilisation_ratio max_interlayer_tension_mpa
      reaction_balance_ratio moment_balance_ratio dofs iterations converged
      applied_force_n reaction_force_n applied_moment_nmm reaction_moment_nmm
      balance_origin_mm balance_span_mm force_scale_n strain_energy_nmm voxel_mm elements
      fixture_reactions load_resultants shared_fixture_dofs max_point_snap_mm max_disp_ratio
+     comparison_voxel_mm grid_comparison max_grid_change_ratio grid_sensitive_metric grid_within_tolerance
      check fe.safety_factor >= 1, findings FE_HOTSPOT
   fixture = ref (x, y, z held) | {"at": ref, "dofs": "z"} (roller, symmetry plane)
   load = {"at": ref, "force_n": [x, y, z]} (total) | {"at": ref, "pressure_mpa": p}
@@ -4445,6 +4473,40 @@ for pitch in (2, 1):
 ```
 
 ## Check grid sensitivity
+
+For a two-grid check, send this to `cad_call`. Both solves use the same
+revision, constraints, loads and material. The larger edge is solved first.
+The cap on degrees of freedom applies to each solve separately.
+
+```json
+{"op":"fe.voxel_static","params":{
+  "model":"fixture:box:x_mm=20,y_mm=8,z_mm=8",
+  "material":"material:pla","fixtures":["box.side[-x]"],
+  "loads":[{"at":"box.side[+x]","force_n":[0,0,-10]}],
+  "voxel_mm":1,"compare_voxel_mm":2,"grid_tolerance_ratio":0.001
+},"detail":"full"}
+```
+
+The primary grid has 1,280 solid elements. Use `cad_show` with the result ID
+and `path="data.grid_comparison"` to recover unrounded values. Each row gives
+a metric, its coarse and fine values and their absolute difference divided
+by the larger magnitude. Two zero values give zero change. The comparison
+uses maximum displacement, von Mises stress, strain energy and utilisation
+when available. `grid_sensitive_metric` identifies the largest change.
+
+`converged` reports the linear equation solver's status. In this example both
+solves converge but the change exceeds the requested 0.1% tolerance.
+The verdict is incomplete when the tolerance is missed or when the coarse
+solve identifies a failure that disappears on refinement. A failure at the
+primary resolution remains a failure. The field files and ordinary results
+always belong to the primary grid. For printed analysis both grids use the
+same registered toolpath. The stress averaging radius is in voxels, so its
+physical extent changes with the grid.
+
+Agreement at two resolutions is a sensitivity observation. It cannot
+establish convergence of a stress singularity or validate a material,
+constraint or manufacturing process. Use more resolutions and compare
+against an independent measurement before relying on a load prediction.
 
 Keep the model revision, material, constraints, loading and comparison point fixed.
 Run each solve to completion. When working over MCP, wait for a job ID with `cad_job`.
@@ -6324,10 +6386,13 @@ slice.detect(slicer=auto) -> slicers (table name path version capabilities)
 slice.config(slicer=orca, printer=printer:fdm_generic_0.4, material=material:pla, process=None, overrides={})
     -> keys config_hash effective_flow_ratio plate_offset_mm sources (table key value source) changed_from_vendor
 slice.run(model, slicer=orca, printer=..., material=..., process=None, overrides={}, zones="none", rotate_deg=0,
-    at_mm=None, runs=1, slicer_timeout_s=900, compare_to="last")
+    at_mm=None, runs=1, slicer_timeout_s=900, compare_to="last", min_fill_ratio=None,
+    min_fill_layers=None, require_settings_match=false)
     -> time_s filament_g filament_mm3 layers objects placement_offset_mm rotation_deg effective_flow_ratio
        deterministic config_hash slicer_version fill_guard_low_layers compared_to
-       models.toolpath; files.gcode files.project_3mf files.log; gcode.* checks of the comparison    [beta]
+       fill_layers_compared fill_layers_in_minimum fill_layers_excluded fill_missing_layers fill_min_ratio
+       settings_match settings_unreported settings_different gcode_sha256
+       models.toolpath files.gcode files.project_3mf files.log files.per_layer
 ```
 
 ```
@@ -6343,6 +6408,40 @@ Presets: `slicer:orca_base` (vendor root: no skirt or brim), `orca_fine` (0.12 m
 `prusa_base`. Add `cadforai_profiles/slicer/<id>.json`: `{"slicer": "orca", "inherits": "orca_base", "settings":
 {"process": {...}}}` (sections machine, process, filament; PrusaSlicer: printer, print, filament). Percent keys take
 text (`"40%"`). Printer and material must be FDM (`process` fdm, `fdm.nozzle_degc`).
+
+## Verify the returned slice
+
+To request a measured fill threshold in the same MCP call, pass the following
+in a fresh workspace with a configured local slicer.
+
+```json
+{"op":"slice.run","params":{"model":"fixture:cube","slicer":"orca",
+ "compare_to":"none","min_fill_ratio":0.95,"min_fill_layers":1}}
+```
+
+The automatic dropout guard still runs. It can stop a job with
+`E_SLICE_FILL_GUARD` when low material has no geometry explanation.
+On a completed slice, examine `ok` and `verdict` independently. Requesting a
+minimum ratio checks the worst layer without exceptions. Requesting a
+minimum layer count checks how many such layers contributed. A known zero
+count fails a positive minimum. An unavailable ratio gives an incomplete
+check unless another check has failed.
+
+| Result | What to report |
+| --- | --- |
+| `fill_layers_total`, `fill_layers_compared`, `fill_layers_excluded` | Total comparison layers and how many could or could not be compared. |
+| `fill_layers_in_minimum`, `fill_min_ratio` | Layers contributing to the minimum and the lowest ratio. Null means no available minimum. |
+| `fill_missing_layers`, `fill_layer_reasons` | Missing material and counts by exclusion or exception. Get the table with full detail or `cad_show`. |
+| `files.per_layer` | CSV of the underlying layer positions, volume comparison, eligibility and reasons. |
+| `gcode_sha256` | Full-detail digest of the exact G-code file including comments. Determinism compares normalized files and can give a different answer. |
+
+`require_settings_match=true` checks the effective configuration against
+the G-code's own settings block. A known discrepancy fails. An absent key
+or missing block with no proven discrepancy makes the check incomplete.
+Inspect `settings_different`, `settings_unreported` and any warnings.
+The settings echo covers reported configuration only. Inspect the paths
+and confirm the actual printer, material and startup settings before use.
+No printer command is sent by this operation.
 
 ## Prepare a print bed
 
@@ -9525,7 +9624,7 @@ Source document [validation.md](https://raw.githubusercontent.com/DenislavLitsov
 
 # Example validation
 
-The first examples of 183 implemented operations have 350 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 183 implemented operations have 352 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -9834,6 +9933,8 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [slice.detect](ops/slice.detect.md) | checked | `slicers[0].name` | orca | orca | 0 |
 | [slice.detect](ops/slice.detect.md) | checked | `slicers[1].name` | prusa | prusa | 0 |
 | [slice.run](ops/slice.run.md) | checked | `effective_flow_ratio` | 1 | 1.0 | 1e-06 |
+| [slice.run](ops/slice.run.md) | checked | `fill_layers_total` | 100 | 100 | 0 |
+| [slice.run](ops/slice.run.md) | checked | `fill_missing_layers` | 0 | 0 | 0 |
 | [slice.run](ops/slice.run.md) | checked | `layers` | 100 | 100 | 0 |
 | [std.bearing](ops/std.bearing.md) | checked | `d_mm` | 8 | 8.0 | 0 |
 | [std.bearing](ops/std.bearing.md) | checked | `outer_d_mm` | 22 | 22.0 | 0 |
@@ -15715,7 +15816,7 @@ Source document [ops/fe.voxel_static.md](https://raw.githubusercontent.com/Denis
 
 Static stress, deflection and safety factor of a part on voxels (model or printed beads).
 
-**Beta** · version 1.4.0
+**Stable** · version 1.5.0
 
 Accepted model kinds include brep, mesh, asm.
 Read the measurements and findings in the result.
@@ -15736,6 +15837,8 @@ Read the measurements and findings in the result.
 | `max_dofs` | `int` | `1500000` | DOF cap (about 1 KB each). |
 | `from_intents` | `bool` | `true` | use intents when not given. |
 | `max_snap_mm` | `float mm >=0 \| None` | `null` | largest point or vertex offset to a voxel surface node. Default 1.5 voxel edges, plus 0.6 mm in printed mode. |
+| `compare_voxel_mm` | `float mm >0 \| None` | `null` | optional second, coarser edge. Supply a smaller explicit voxel_mm for the primary solve. |
+| `grid_tolerance_ratio` | `float ratio >=0 <=1 \| None` | `null` | optional maximum allowed response change, e.g. 0.05 for five percent. Requires both grids. |
 
 ## Results
 
@@ -15767,13 +15870,21 @@ Read the measurements and findings in the result.
 | `dofs` | count | scalar | degrees of freedom solved |
 | `iterations` | count | scalar | conjugate-gradient iterations (0: direct solve) |
 | `converged` | bool | scalar | the solve reached its tolerance |
+| `comparison_voxel_mm` | mm | scalar | actual voxel edge used for an optional coarser solve |
+| `comparison_dofs` | count | scalar | degrees of freedom solved on the coarser grid |
+| `comparison_verdict` | enum | scalar | coarser grid verdict before comparing resolutions |
+| `grid_comparison` | table | table | coarse and fine values and relative changes using the larger magnitude |
+| `max_grid_change_ratio` | ratio | scalar | largest observed relative response change between the two grids |
+| `grid_sensitive_metric` | str | scalar | response with largest relative change |
+| `grid_within_tolerance` | bool | scalar | all compared response changes within the supplied limit |
+| `grid_tolerance_ratio` | ratio | scalar | requested maximum relative change, absent without a limit |
 
 ## Interpretation
 
-Estimates: compare variants. Supports, point loads, sharp inner corners are singular.
-Use full detail for fixture_reactions and load_resultants. A shared row counts overlapping constraints once.
+Estimates. Supports, point loads and sharp corners can be singular. Use cad_show for
+fixture_reactions, load_resultants and grid_comparison. Grid agreement cannot certify strength.
 
-[Diagnostics](../errors.md) include `E_FE_DISCONNECTED`, `E_FE_NOT_CONVERGED`, `E_FE_EQUILIBRIUM`, `E_TOO_LARGE`, `E_PARAM_MISSING`, `E_PARAM_CONFLICT`, `E_REF_NOT_FOUND`, `E_TWIN_REGISTRATION`, `FE_HOTSPOT`.
+[Diagnostics](../errors.md) include `E_FE_DISCONNECTED`, `E_FE_NOT_CONVERGED`, `E_FE_EQUILIBRIUM`, `E_TOO_LARGE`, `E_PARAM_MISSING`, `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_REF_NOT_FOUND`, `E_TWIN_REGISTRATION`, `FE_HOTSPOT`.
 
 ## Example 1
 
@@ -15918,7 +16029,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "data.load_resultants"
   ],
   "ok": true,
-  "op": "fe.voxel_static@1.4.0",
+  "op": "fe.voxel_static@1.5.0",
   "summary": "PASS SF 9.75 at box.top; max disp 1.139 mm (low resolution, estimate)",
   "verdict": "pass",
   "warn": [
@@ -15942,6 +16053,43 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | `reaction_balance_ratio` | 0 | 1e-06 |
 | `moment_balance_ratio` | 0 | 1e-06 |
 
+## Example 2
+
+The linear solves converge but the refinement changes a response by more than 0.1 percent.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai fe.voxel_static --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "fe.voxel_static",
+  "params": {
+    "compare_voxel_mm": 2,
+    "fixtures": [
+      "box.side[-x]"
+    ],
+    "grid_tolerance_ratio": 0.001,
+    "loads": [
+      {
+        "at": "box.side[+x]",
+        "force_n": [
+          0,
+          0,
+          -10
+        ]
+      }
+    ],
+    "model": "fixture:box:x_mm=20,y_mm=8,z_mm=8",
+    "voxel_mm": 1
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `comparison_voxel_mm` | 2 | 1e-08 |
+| `elements` | 1280 | 0 |
+| `grid_within_tolerance` | False | 0 |
+
 ## Verification
 
 - [`tests/ops/fe/test_voxel_static.py::test_axial_bar`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
@@ -15959,6 +16107,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/fe/test_supports.py::test_distant_coordinate_rejected_instead_of_snap_to_an_unrelated_corner`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_supports.py)
 - [`tests/ops/fe/test_voxel_static.py::test_couple_and_nearly_opposed_loads`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
 - [`tests/ops/fe/test_voxel_static.py::test_cantilever_grid_refinement_and_load_scaling`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
+- [`tests/ops/fe/test_voxel_static.py::test_two_grid_comparison_keeps_fine_field`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
+- [`tests/ops/fe/test_voxel_static.py::test_grid_change_is_separate_from_solver_convergence`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
 - [`tests/ops/fe/test_voxel_static.py::test_unfixed_body_raises_disconnected`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
 - [`tests/ops/fe/test_voxel_static.py::test_dof_cap_raises_too_large`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
 
@@ -30681,7 +30831,7 @@ Source document [ops/slice.run.md](https://raw.githubusercontent.com/DenislavLit
 
 Slice models on one plate with OrcaSlicer or PrusaSlicer; guard and compare the G-code.
 
-**Beta** · version 1.0.0
+**Stable** · version 1.1.0
 
 Accepted model kinds include mesh, brep, asm.
 Output model kind is `toolpath`.
@@ -30702,6 +30852,9 @@ Output model kind is `toolpath`.
 | `runs` | `int >=1 <=10` | `1` | runs compared for determinism. |
 | `slicer_timeout_s` | `float s >0` | `900` | limit per slicer run. |
 | `compare_to` | `last\|none \| ResultRef` | `"last"` | last, none or a result id. |
+| `min_fill_ratio` | `float ratio >0 \| None` | `null` | optional minimum extruded to expected volume ratio on layers without exceptions. |
+| `min_fill_layers` | `int >=1 \| None` | `null` | require at least this many layers contributing to the minimum. |
+| `require_settings_match` | `bool` | `false` | require the G-code configuration to report all requested keys with matching values. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -30709,9 +30862,9 @@ Output model kind is `toolpath`.
 
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
-| `time_s` | s | scalar | the slicer's estimated print time |
-| `filament_g` | g | scalar | extruded volume x material density |
-| `filament_mm3` | mm3 | scalar | extruded volume, every flow multiplier included |
+| `time_s` | s | scalar | positive print time estimate, null when unavailable |
+| `filament_g` | g | scalar | extruded volume x material density, null when either is unknown |
+| `filament_mm3` | mm3 | scalar | extruded volume including flow multipliers, null when unavailable |
 | `layers` | count | scalar | printed layers |
 | `objects` | table | table | per object: name x_mm y_mm rotation_deg volume_mm3 |
 | `placement_offset_mm` | mm | vec2 | walls' shift from where the model was placed |
@@ -30721,7 +30874,24 @@ Output model kind is `toolpath`.
 | `config_hash` | str | scalar | hash of the effective configuration |
 | `slicer_version` | str | scalar | from the G-code header |
 | `fill_guard_low_layers` | count | scalar | low layers with a geometry reason |
+| `fill_layers_total` | count | scalar | layers examined during the model comparison including missing layers |
+| `fill_layers_compared` | count | scalar | layers compared including geometry exceptions |
+| `fill_layers_in_minimum` | count | scalar | compared layers contributing to the minimum |
+| `fill_layers_excluded` | count | scalar | layers not compared |
+| `fill_missing_layers` | count | scalar | model layers absent from the toolpath |
+| `fill_min_ratio` | ratio | scalar | lowest measured fill without geometry exceptions, null when unavailable |
+| `fill_layer_reasons` | table | table | reasons and counts for excluded layers and exceptions |
+| `settings_match` | bool | scalar | settings agree with the G-code, null when evidence is incomplete |
+| `settings_unreported` | count | scalar | requested keys absent from the G-code settings block |
+| `settings_different` | count | scalar | reported values differing from the effective configuration |
+| `gcode_sha256` | str | scalar | SHA-256 of the exact kept G-code bytes, including comments |
 | `compared_to` | ref | scalar | result id compared with (null: none) |
+
+## Interpretation
+
+The automatic dropout guard always runs. Check fill_layers_in_minimum, fill_layers_excluded
+and fill_missing_layers. Missing evidence for a requested check gives incomplete unless another check fails.
+The per-layer CSV contains the measured ratios and exclusions. No printer connection is made.
 
 [Diagnostics](../errors.md) include `E_SCRIPTS_DISABLED`, `E_TOOL_MISSING`, `E_TOOL_FAILED`, `E_TOOL_NO_OUTPUT`, `E_TOOL_SUSPECT`, `E_SLICE_FILL_GUARD`, `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_PROFILE_INVALID`, `E_PROFILE_NOT_FOUND`, `E_REF_NOT_FOUND`, `E_SCHEMA_INVALID`, `E_TIMEOUT`.
 
@@ -30759,6 +30929,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "filament_g": 9.936,
     "filament_mm3": 8012.51,
     "fill_guard_low_layers": 0,
+    "fill_layers_compared": 100,
+    "fill_layers_excluded": 0,
+    "fill_layers_in_minimum": 98,
+    "fill_layers_total": 100,
+    "fill_min_ratio": 1.0017,
+    "fill_missing_layers": 0,
     "layers": 100,
     "objects": {
       "cols": [
@@ -30783,20 +30959,27 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       0
     ],
     "rotation_deg": 0,
+    "settings_different": 0,
+    "settings_match": true,
+    "settings_unreported": 0,
     "slicer_version": "2.4.2",
     "time_s": 4532
   },
   "files": {
     "gcode": ".cadforai/out/r-<id>-plate.gcode",
     "log": ".cadforai/logs/r-<id>.txt",
+    "per_layer": ".cadforai/out/r-<id>-per_layer.csv",
     "project_3mf": ".cadforai/out/r-<id>-project.3mf"
   },
   "method": "slicer",
   "models": {
     "toolpath": "cube-toolpath@v1"
   },
+  "more": [
+    "data.fill_layer_reasons"
+  ],
   "ok": true,
-  "op": "slice.run@1.0.0",
+  "op": "slice.run@1.1.0",
   "summary": "100 layers, 1h 15m, 9.94 g (orca 2.4.2)"
 }
 ```
@@ -30805,6 +30988,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | --- | --- | --- |
 | `layers` | 100 | 0 |
 | `effective_flow_ratio` | 1 | 1e-06 |
+| `fill_missing_layers` | 0 | 0 |
+| `fill_layers_total` | 100 | 0 |
 
 ## Verification
 
@@ -30829,6 +31014,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/slice/test_run.py::test_failed_run_keeps_its_inputs`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_slicer_timeout_names_slicer_timeout_s`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_settings_read_otherwise_warn`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
+- [`tests/ops/slice/test_run.py::test_required_fill_and_settings_evidence`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
+- [`tests/integration/test_slice_dropout.py::test_slice_reports_actual_coverage_and_kept_bytes`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_slice_dropout.py)
 
 [Related operations](../capabilities.md#slice) · [Agent guide](../agent-guide.md) · `cadforai describe slice.run --format json`
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Crosshair, Copy, X } from "lucide-react";
 import { api } from "./api/client";
-import { checkField, palette, prepareField, type FieldData, type Quantity } from "./viewport/field";
+import { checkField, gridMetrics, palette, prepareField, type FieldData, type Quantity } from "./viewport/field";
 import type { Stage } from "./viewport/scene";
 import "./SolverField.css";
 
@@ -86,13 +86,14 @@ export function SolverField({ model, v, hash, result, stage, parts, blocked, sec
         plot.at.join(", ") +
         "] mm. " +
         "Check the loads, constraints, voxel spacing and uncertainty before interpreting this peak. " +
+        (data.grid ? "Read data.grid_comparison with cad_show and explain the largest change between grids. " : "") +
         "Explain limitations. Leave the geometry unchanged.",
     );
   }
 
   return (
     <section className="solver-field map-panel" aria-label="Solver field">
-      <strong>Solver field · Beta</strong>
+      <strong>Solver field</strong>
       <code>{result}</code>
       {blocked && (
         <small role="status">
@@ -147,6 +148,25 @@ export function SolverField({ model, v, hash, result, stage, parts, blocked, sec
             <dt>Relative band</dt>
             <dd>{fmt(100 * (stress ? data.accuracy.stress_rel : data.accuracy.rel))}%</dd>
           </dl>
+          {data.grid && (
+            <div className="grid-review">
+              <strong>Grid comparison</strong>
+              <small>
+                {fmt(data.grid.coarse_mm)} mm → {fmt(data.voxel_mm)} mm voxels
+              </small>
+              <span>
+                {gridMetrics[data.grid.metric]} changed most ({fmt(100 * data.grid.max_change_ratio)}%).
+              </span>
+              {data.grid.limit_ratio === null ? (
+                <small>No grid limit set.</small>
+              ) : (
+                <strong className={data.grid.max_change_ratio > data.grid.limit_ratio ? "field-warning" : ""}>
+                  {data.grid.max_change_ratio > data.grid.limit_ratio ? "Exceeds" : "Within"} the{" "}
+                  {fmt(100 * data.grid.limit_ratio)}% limit
+                </strong>
+              )}
+            </div>
+          )}
           <label>
             Show from
             <select

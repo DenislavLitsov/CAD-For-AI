@@ -174,22 +174,32 @@ test(
 );
 
 test("a generated enclosure slides its own lid clear in the real viewer", { timeout: 125000 }, async (t) => {
+  await checkGeneratedLid(t, "slide", "lid_slide", 52);
+});
+
+test("a generated screw lid lifts clear of the rim after fastener removal", { timeout: 125000 }, async (t) => {
+  await checkGeneratedLid(t, "screw", "lid_lift", 10);
+});
+
+async function checkGeneratedLid(t, kind, joint, stroke) {
   const { page, run, text, button, canvas, errors, external } = await openViewer(t);
   await text("Watching");
   let result;
   try {
-    result = run("gen.enclosure", "inner_mm=[50,30,20]", "lid=slide", "save_as=sliderbox");
+    const options = kind === "screw" ? ["lift_mm=" + stroke] : [];
+    result = run("gen.enclosure", "inner_mm=[50,30,20]", "lid=" + kind, "save_as=sliderbox", ...options);
   } catch (error) {
     if (error.stdout && JSON.parse(error.stdout).error?.code === "E_DEP_MISSING")
       return t.skip("Requires the B-rep generator");
     throw error;
   }
-  assert.ok(result.ok && result.data.lid_travel_mm === 52);
+  assert.ok(result.ok && result.data.lid_travel_mm === stroke);
+  assert.equal(result.data.lid_joint, joint);
   const tree = page.getByRole("complementary", { name: "Project contents" });
   const assembly = tree.locator(".model-row .row").filter({ hasText: /sliderbox\s*asm/i });
   const steps = tree.locator(".construction-steps");
   await steps.locator("summary").waitFor();
-  const position = page.getByRole("slider", { name: "lid_slide", exact: true });
+  const position = page.getByRole("slider", { name: joint, exact: true });
   await position.waitFor();
   assert.ok((await assembly.getAttribute("class")).includes("chosen"));
   assert.equal(await tree.locator(".model-row .row:visible").count(), 3);
@@ -208,28 +218,28 @@ test("a generated enclosure slides its own lid clear in the real viewer", { time
     await page.waitForTimeout(300);
     if (process.env.CADFORAI_SCREENSHOTS)
       await page.screenshot({
-        path: join(process.env.CADFORAI_SCREENSHOTS, "sliding-lid-" + label + ".png"),
+        path: join(process.env.CADFORAI_SCREENSHOTS, (kind === "slide" ? "sliding-lid-" : "lifting-lid-") + label + ".png"),
       });
     return PNG.sync.read(await canvas.screenshot());
   };
   const closed = await capture("closed");
   await position.press("End");
-  assert.equal(await position.inputValue(), "52");
+  assert.equal(await position.inputValue(), String(stroke));
   const opened = await capture("open");
   assert.ok(!closed.data.equals(opened.data));
-  const status = run("asm.interference", "asm=" + result.models.out, 'pose={"lid_slide":52}');
+  const status = run("asm.interference", "asm=" + result.models.out, "pose=" + JSON.stringify({ [joint]: stroke }));
   assert.ok(status.ok && status.data.max_overlap_mm3 === 0 && status.data.min_gap_mm > 0);
   await button("Reset pose").click();
   assert.equal(await position.inputValue(), "0");
-  await button("Play lid_slide").click();
+  await button("Play " + joint).click();
   await button("Pause motion").waitFor();
-  await page.waitForFunction(() => +document.querySelector('[aria-label="lid_slide"]').value > 1);
+  await page.waitForFunction((name) => +document.querySelector('[aria-label="' + name + '"]').value > 1, joint);
   await button("Pause motion").click();
   assert.ok(Number(await position.inputValue()) > 0);
   await button("Reset pose").click();
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
-});
+}
 
 test("draft inspection uses pinned CAD face ranges and the same values as measure.draft",{timeout:120000},async t=>{
   const {page,button,canvas,save,run,text,errors,external}=await openViewer(t);

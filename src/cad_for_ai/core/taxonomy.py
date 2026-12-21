@@ -117,7 +117,7 @@ TAXONOMY: tuple[NamespaceRow, ...] = (
         "G-code read back as beads: statistics, fill, coverage, gaps, seams, bridges, comparison and the twin",
         "ship",
     ),
-    NamespaceRow("fe", "Finite elements", "voxel finite-element statics on the model or on the printed beads", "beta"),
+    NamespaceRow("fe", "Finite elements", "voxel finite-element statics on the model or on the printed beads", "ship"),
     NamespaceRow("design", "Design exploration", "pipelines with assertions, parameter sweeps and searches", "ship"),
     NamespaceRow("report", "Reports and regressions", "regression checks, result diffs and the report card", "ship"),
     NamespaceRow("view", "Views (numbers first)", "ASCII views with finding marks, and PNG renders", "ship"),

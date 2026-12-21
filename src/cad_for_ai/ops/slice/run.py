@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import dataclasses
+import hashlib
+import math
 import shutil
 import time
 import zipfile
@@ -14,7 +16,7 @@ from cad_for_ai.core.errors import CadError, register_error
 from cad_for_ai.core.extensions import SliceJob, Zone
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Result, apply_status, check_tol, derive_verdict
-from cad_for_ai.core.types import Angle, AsmIn, MeshIn, Point2, ProfileRef, Range, ResultRef, Time
+from cad_for_ai.core.types import Angle, AsmIn, MeshIn, Point2, ProfileRef, Range, ResultRef, Time, Unit
 from cad_for_ai.lib.slicers import orca, prusa  # noqa: F401 - registers the slicer adapters (tools)
 from cad_for_ai.lib.slicers.base import (
     adapter_for,
@@ -57,13 +59,13 @@ _TOOL_ERRORS = ("E_TOOL_FAILED", "E_TOOL_NO_OUTPUT", "E_TOOL_SUSPECT")
 
 @op(
     "slice.run",
-    version="1.0.0",
+    version="1.1.0",
     accepts=("mesh", "brep", "asm"),
     produces="toolpath",
     returns={
-        "time_s": Metric("s", "the slicer's estimated print time", priority=0),
-        "filament_g": Metric("g", "extruded volume x material density", priority=0),
-        "filament_mm3": Metric("mm3", "extruded volume, every flow multiplier included"),
+        "time_s": Metric("s", "positive print time estimate, null when unavailable", priority=0),
+        "filament_g": Metric("g", "extruded volume x material density, null when either is unknown", priority=0),
+        "filament_mm3": Metric("mm3", "extruded volume including flow multipliers, null when unavailable"),
         "layers": Metric("count", "printed layers", priority=0),
         "objects": Metric("table", "per object: name x_mm y_mm rotation_deg volume_mm3", shape="table"),
         "placement_offset_mm": Metric("mm", "walls' shift from where the model was placed", shape="vec2"),
@@ -73,12 +75,27 @@ _TOOL_ERRORS = ("E_TOOL_FAILED", "E_TOOL_NO_OUTPUT", "E_TOOL_SUSPECT")
         "config_hash": Metric("str", "hash of the effective configuration"),
         "slicer_version": Metric("str", "from the G-code header"),
         "fill_guard_low_layers": Metric("count", "low layers with a geometry reason"),
+        "fill_layers_total": Metric("count", "layers examined during the model comparison including missing layers"),
+        "fill_layers_compared": Metric("count", "layers compared including geometry exceptions"),
+        "fill_layers_in_minimum": Metric("count", "compared layers contributing to the minimum"),
+        "fill_layers_excluded": Metric("count", "layers not compared"),
+        "fill_missing_layers": Metric("count", "model layers absent from the toolpath", priority=0),
+        "fill_min_ratio": Metric(
+            "ratio", "lowest measured fill without geometry exceptions, null when unavailable", priority=0
+        ),
+        "fill_layer_reasons": Metric("table", "reasons and counts for excluded layers and exceptions", "table", 2),
+        "settings_match": Metric("bool", "settings agree with the G-code, null when evidence is incomplete"),
+        "settings_unreported": Metric("count", "requested keys absent from the G-code settings block"),
+        "settings_different": Metric("count", "reported values differing from the effective configuration"),
+        "gcode_sha256": Metric(
+            "str", "SHA-256 of the exact kept G-code bytes, including comments", priority=2, volatile=True
+        ),
         "compared_to": Metric("ref", "result id compared with (null: none)"),
     },
     cost="heavy",
     cacheable=False,
     deterministic=False,
-    stability="beta",
+    stability="stable",
     errors=(
         "E_SCRIPTS_DISABLED",
         "E_TOOL_MISSING",
@@ -127,11 +144,18 @@ _TOOL_ERRORS = ("E_TOOL_FAILED", "E_TOOL_NO_OUTPUT", "E_TOOL_SUSPECT")
         "tests/ops/slice/test_run.py::test_failed_run_keeps_its_inputs",
         "tests/ops/slice/test_run.py::test_slicer_timeout_names_slicer_timeout_s",
         "tests/ops/slice/test_run.py::test_settings_read_otherwise_warn",
+        "tests/ops/slice/test_run.py::test_required_fill_and_settings_evidence",
+        "tests/integration/test_slice_dropout.py::test_slice_reports_actual_coverage_and_kept_bytes",
     ),
     examples=[
         Example(
             {"model": "fixture:cube:size_mm=20", "overrides": {"sparse_infill_density": "100%"}},
-            expect={"layers": (100, 0), "effective_flow_ratio": (1, 1e-6)},
+            expect={
+                "layers": (100, 0),
+                "effective_flow_ratio": (1, 1e-6),
+                "fill_missing_layers": (0, 0),
+                "fill_layers_total": (100, 0),
+            },
             note="manual: needs OrcaSlicer 2.4 (a live slice); 20 mm cube at 0.2 mm -> 100 layers",
         )
     ],
@@ -150,6 +174,9 @@ def run(
     runs: Annotated[int, Range(ge=1, le=10)] = 1,
     slicer_timeout_s: Annotated[Time, Range(gt=0)] = 900,
     compare_to: Literal["last", "none"] | ResultRef = "last",
+    min_fill_ratio: Annotated[float, Unit("ratio"), Range(gt=0)] | None = None,
+    min_fill_layers: Annotated[int, Range(ge=1)] | None = None,
+    require_settings_match: bool = False,
 ) -> Result:
     """Slice models on one plate with OrcaSlicer or PrusaSlicer; guard and compare the G-code.
 
@@ -166,6 +193,14 @@ def run(
         runs: runs compared for determinism.
         slicer_timeout_s: limit per slicer run.
         compare_to: last, none or a result id.
+        min_fill_ratio: optional minimum extruded to expected volume ratio on layers without exceptions.
+        min_fill_layers: require at least this many layers contributing to the minimum.
+        require_settings_match: require the G-code configuration to report all requested keys with matching values.
+
+    Notes:
+        The automatic dropout guard always runs. Check fill_layers_in_minimum, fill_layers_excluded
+        and fill_missing_layers. Missing evidence for a requested check gives incomplete unless another check fails.
+        The per-layer CSV contains the measured ratios and exclusions. No printer connection is made.
     """
     printer_p, material_p = ctx.profile(printer), ctx.profile(material)
     require_fdm(printer, printer_p, material, material_p)
@@ -262,7 +297,7 @@ def run(
     version = str(stats.get("version") or adapter.tag_version or "unknown")
     if version != adapter.tag_version and version != "unknown":
         adapter.remember_probe(exe, {"slicer": stats.get("slicer", ""), "version": version, "exe": exe.as_posix()})
-    _settings_ignored(ctx, cfg, stats.get("config") or {})
+    settings = _settings_ignored(ctx, cfg, stats.get("config") or {})
     gcode_path = ctx.out_path("plate", "gcode")
     shutil.copyfile(out.gcode, gcode_path)
     files = {"gcode": ctx.workspace.rel(gcode_path), "log": ctx.workspace.rel(tool_run.log)}
@@ -312,8 +347,38 @@ def run(
     offset = registration_offset(tp_bounds, (lo, hi), geom.inset_bounds, layer["outer_mm"])
     flow = adapter.flow(cfg)
     ctx.progress(0.75, "fill guard")
-    low_count = _fill_guard(ctx, toolpath, for_gcode, geom, layer, float(flow["product"]), lift, files)
+    filling = _fill_guard(ctx, toolpath, for_gcode, geom, layer, float(flow["product"]), lift, files)
     checks: list[Check] = []
+    missing = []
+    if min_fill_ratio is not None:
+        if filling["fill_min_ratio"] is None:
+            missing.append("fill ratio")
+        else:
+            checks.append(
+                Check(
+                    "slice.fill_min_ratio",
+                    filling["fill_min_ratio"],
+                    min_fill_ratio,
+                    ">=",
+                    "ratio",
+                    tol=0.001,
+                    near_policy="fail",
+                )
+            )
+    if min_fill_layers is not None:
+        if filling["fill_layers_in_minimum"] is None:
+            missing.append("layer count")
+        else:
+            checks.append(
+                Check("slice.fill_layers_in_minimum", filling["fill_layers_in_minimum"], min_fill_layers, ">=")
+            )
+    if require_settings_match:
+        if settings["settings_match"] is None:
+            missing.append("settings readback")
+        else:
+            checks.append(Check("slice.settings_match", settings["settings_match"], True, "=="))
+    if missing:
+        ctx.warn("W_ESTIMATE", "Missing verification evidence for " + ", ".join(missing) + ". Review the G-code.")
     deterministic = tool_run.deterministic
     if deterministic is not None:
         checks.append(Check("slice.deterministic", bool(deterministic), True, "==", why=f"{runs} runs"))
@@ -339,16 +404,18 @@ def run(
                 checks.append(folded)
             summary_tail = compare_summary(cmp.data)
     filament_mm3 = _filament_mm3(read, stats)
-    density = float(material_p.get("density_g_cm3") or 0.0)
-    layers = int(read.data.get("layers") or stats.get("layers") or 0)
-    time_s = float(stats.get("time_s") or read.data.get("time_s") or 0.0)
+    density = _positive(material_p.get("density_g_cm3"))
+    mass = _positive(filament_mm3 * density / 1000.0) if filament_mm3 and density else None
+    layer_count = _positive(read.data.get("layers")) or _positive(stats.get("layers"))
+    layers = int(layer_count) if layer_count and layer_count.is_integer() else None
+    time_s = _positive(stats.get("time_s")) or _positive(read.data.get("time_s"))
     objects = [
         [_name(r, i), float(xy[0]), float(xy[1]), float(rot), float(mesh.volume_mm3())]
         for i, (r, (xy, rot), mesh) in enumerate(zip(object_refs, spots, placed))
     ]
     result_data = {
         "time_s": time_s,
-        "filament_g": filament_mm3 * density / 1000.0,
+        "filament_g": mass,
         "filament_mm3": filament_mm3,
         "layers": layers,
         "objects": {"cols": ["name", "x_mm", "y_mm", "rotation_deg", "volume_mm3"], "rows": objects},
@@ -358,14 +425,22 @@ def run(
         "deterministic": deterministic,
         "config_hash": config_hash(cfg),
         "slicer_version": version,
-        "fill_guard_low_layers": low_count,
+        **filling,
+        **settings,
+        "gcode_sha256": _gcode_digest(ctx, gcode_path),
         "compared_to": compared_to,
     }
     accuracy = {"abs_mm": 0.1, "rel": 1e-6}
     for c in checks:
         apply_status(c, accuracy)
-    verdict = derive_verdict(checks, [])
-    head = f"{layers} layers, {_duration(time_s)}, {result_data['filament_g']:.2f} g"
+    verdict = derive_verdict(checks, [], "incomplete" if missing else None)
+    head = ", ".join(
+        (
+            f"{layers} layers" if layers else "layers unknown",
+            _duration(time_s) if time_s else "time unknown",
+            f"{mass:.2f} g" if mass else "mass unknown",
+        )
+    )
     if verdict:
         head = f"{verdict.upper()} {head}"
     summary = f"{head} ({slicer} {version})" + (f"; {summary_tail}" if summary_tail else "")
@@ -390,10 +465,20 @@ def run(
         checks=checks,
         models={"toolpath": tp_ref},
         files=files,
+        verdict=verdict,
         summary=summary[:160],
         method="slicer",
         accuracy=accuracy,
     )
+
+
+def _gcode_digest(ctx: Ctx, path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while chunk := stream.read(1024 * 1024):
+            ctx.check_cancel()
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _duration(seconds: float) -> str:
@@ -650,12 +735,18 @@ def _toolpath(ctx: Ctx, read: Result) -> Any:
     return ctx.load(found, "toolpath") if isinstance(found, str) else found
 
 
-def _filament_mm3(read: Result, stats: dict[str, Any]) -> float:
+def _positive(value: Any) -> float | None:
+    """Zero estimates on a toolpath with verified extrusion are missing evidence."""
+    return float(value) if type(value) in (float, int) and math.isfinite(value) and value > 0 else None
+
+
+def _filament_mm3(read: Result, stats: dict[str, Any]) -> float | None:
     """The extruded volume: gcode.read's (every flow multiplier, M221 included), else the slicer's cm3."""
-    value = read.data.get("extruded_mm3")
-    if isinstance(value, (int, float)) and value > 0:
-        return float(value)
-    return float(stats.get("filament_cm3") or 0.0) * 1000.0
+    value = _positive(read.data.get("extruded_mm3"))
+    if value is not None:
+        return value
+    cm3 = _positive(stats.get("filament_cm3"))
+    return _positive(cm3 * 1000.0) if cm3 else None
 
 
 def _fill_guard(
@@ -667,16 +758,32 @@ def _fill_guard(
     flow: float,
     lift: float,
     files: dict[str, str],
-) -> int:
+) -> dict[str, Any]:
     """gcode.fill for every judged layer (`model` in the frame the toolpath's plate transform expects), judged by
     quirks.fill_guard on the placed geometry; raises E_SLICE_FILL_GUARD for low layers without a geometry reason
-    and returns the count of low layers with one."""
+    and preserves coverage evidence from the same calculation."""
     fill = ctx.call("gcode.fill", toolpath=toolpath, model=model, min_ratio=ALL_JUDGED)
+    # ALL_JUDGED is a sentinel used to ask for layer rows. Its deliberately
+    # high threshold is never a user requirement. Keep the actual evidence.
+    metrics = {
+        f"fill_{key}": fill.data.get(key)
+        for key in (
+            "layers_total",
+            "layers_compared",
+            "layers_in_minimum",
+            "layers_excluded",
+            "missing_layers",
+            "min_ratio",
+            "layer_reasons",
+        )
+    }
+    if fill.files.get("per_layer"):
+        files["per_layer"] = fill.files["per_layer"]
     table = fill.data.get("low_layers") or {}
     cols = list(table.get("cols") or ["z_mm", "extruded_mm3", "expected_mm3", "ratio", "reason"])
     rows = [dict(zip(cols, row)) for row in table.get("rows") or []]
     if not rows:
-        return 0
+        return {**metrics, "fill_guard_low_layers": 0}
     verdict = fill_guard(
         rows,
         geom,
@@ -697,7 +804,7 @@ def _fill_guard(
             CODES["E_SLICE_FILL_GUARD"]["fix"],
             log=files["log"],
         )
-    return len(verdict.explained)
+    return {**metrics, "fill_guard_low_layers": len(verdict.explained)}
 
 
 def _baseline(index: Any, key: str, compare_to: Any, target: str | None) -> tuple[str | None, str | None]:
@@ -714,14 +821,19 @@ def _baseline(index: Any, key: str, compare_to: Any, target: str | None) -> tupl
     return ref.split(".", 1)[0], target or f"{ref.split('.', 1)[0]}.models.toolpath"
 
 
-def _settings_ignored(ctx: Ctx, cfg: Any, dump: dict[str, str]) -> None:
+def _settings_ignored(ctx: Ctx, cfg: Any, dump: dict[str, str]) -> dict[str, Any]:
     """Warn when settings passed to the slicer are missing from its G-code's config block (an unknown key) or
     read there with another value (0.4 for a percent key reads 0.4%)."""
     if not dump:
-        return
+        return {"settings_match": None, "settings_unreported": len(cfg.flat()), "settings_different": None}
     missing, differing = settings_differences(cfg, dump)
+    result = {
+        "settings_match": False if differing else None if missing else True,
+        "settings_unreported": len(missing),
+        "settings_different": len(differing),
+    }
     if not missing and not differing:
-        return
+        return result
     parts = [f"{k} {ours!r} read as {theirs!r}" for k, ours, theirs in differing[:3]]
     if missing:
         parts.append("not known: " + ", ".join(missing[:5]) + (" ..." if len(missing) > 5 else ""))
@@ -730,3 +842,4 @@ def _settings_ignored(ctx: Ctx, cfg: Any, dump: dict[str, str]) -> None:
         f"{len(missing) + len(differing)} setting(s) not used as passed: " + "; ".join(parts),
         keys=[k for k, _, _ in differing[:20]] + missing[:20],
     )
+    return result

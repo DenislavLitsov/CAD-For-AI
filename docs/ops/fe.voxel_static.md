@@ -2,7 +2,7 @@
 
 Static stress, deflection and safety factor of a part on voxels (model or printed beads).
 
-**Beta** · version 1.4.0
+**Stable** · version 1.5.0
 
 Accepted model kinds include brep, mesh, asm.
 Read the measurements and findings in the result.
@@ -23,6 +23,8 @@ Read the measurements and findings in the result.
 | `max_dofs` | `int` | `1500000` | DOF cap (about 1 KB each). |
 | `from_intents` | `bool` | `true` | use intents when not given. |
 | `max_snap_mm` | `float mm >=0 \| None` | `null` | largest point or vertex offset to a voxel surface node. Default 1.5 voxel edges, plus 0.6 mm in printed mode. |
+| `compare_voxel_mm` | `float mm >0 \| None` | `null` | optional second, coarser edge. Supply a smaller explicit voxel_mm for the primary solve. |
+| `grid_tolerance_ratio` | `float ratio >=0 <=1 \| None` | `null` | optional maximum allowed response change, e.g. 0.05 for five percent. Requires both grids. |
 
 ## Results
 
@@ -54,13 +56,21 @@ Read the measurements and findings in the result.
 | `dofs` | count | scalar | degrees of freedom solved |
 | `iterations` | count | scalar | conjugate-gradient iterations (0: direct solve) |
 | `converged` | bool | scalar | the solve reached its tolerance |
+| `comparison_voxel_mm` | mm | scalar | actual voxel edge used for an optional coarser solve |
+| `comparison_dofs` | count | scalar | degrees of freedom solved on the coarser grid |
+| `comparison_verdict` | enum | scalar | coarser grid verdict before comparing resolutions |
+| `grid_comparison` | table | table | coarse and fine values and relative changes using the larger magnitude |
+| `max_grid_change_ratio` | ratio | scalar | largest observed relative response change between the two grids |
+| `grid_sensitive_metric` | str | scalar | response with largest relative change |
+| `grid_within_tolerance` | bool | scalar | all compared response changes within the supplied limit |
+| `grid_tolerance_ratio` | ratio | scalar | requested maximum relative change, absent without a limit |
 
 ## Interpretation
 
-Estimates: compare variants. Supports, point loads, sharp inner corners are singular.
-Use full detail for fixture_reactions and load_resultants. A shared row counts overlapping constraints once.
+Estimates. Supports, point loads and sharp corners can be singular. Use cad_show for
+fixture_reactions, load_resultants and grid_comparison. Grid agreement cannot certify strength.
 
-[Diagnostics](../errors.md) include `E_FE_DISCONNECTED`, `E_FE_NOT_CONVERGED`, `E_FE_EQUILIBRIUM`, `E_TOO_LARGE`, `E_PARAM_MISSING`, `E_PARAM_CONFLICT`, `E_REF_NOT_FOUND`, `E_TWIN_REGISTRATION`, `FE_HOTSPOT`.
+[Diagnostics](../errors.md) include `E_FE_DISCONNECTED`, `E_FE_NOT_CONVERGED`, `E_FE_EQUILIBRIUM`, `E_TOO_LARGE`, `E_PARAM_MISSING`, `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_REF_NOT_FOUND`, `E_TWIN_REGISTRATION`, `FE_HOTSPOT`.
 
 ## Example 1
 
@@ -205,7 +215,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "data.load_resultants"
   ],
   "ok": true,
-  "op": "fe.voxel_static@1.4.0",
+  "op": "fe.voxel_static@1.5.0",
   "summary": "PASS SF 9.75 at box.top; max disp 1.139 mm (low resolution, estimate)",
   "verdict": "pass",
   "warn": [
@@ -229,6 +239,43 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | `reaction_balance_ratio` | 0 | 1e-06 |
 | `moment_balance_ratio` | 0 | 1e-06 |
 
+## Example 2
+
+The linear solves converge but the refinement changes a response by more than 0.1 percent.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai fe.voxel_static --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "fe.voxel_static",
+  "params": {
+    "compare_voxel_mm": 2,
+    "fixtures": [
+      "box.side[-x]"
+    ],
+    "grid_tolerance_ratio": 0.001,
+    "loads": [
+      {
+        "at": "box.side[+x]",
+        "force_n": [
+          0,
+          0,
+          -10
+        ]
+      }
+    ],
+    "model": "fixture:box:x_mm=20,y_mm=8,z_mm=8",
+    "voxel_mm": 1
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `comparison_voxel_mm` | 2 | 1e-08 |
+| `elements` | 1280 | 0 |
+| `grid_within_tolerance` | False | 0 |
+
 ## Verification
 
 - [`tests/ops/fe/test_voxel_static.py::test_axial_bar`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
@@ -246,6 +293,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/fe/test_supports.py::test_distant_coordinate_rejected_instead_of_snap_to_an_unrelated_corner`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_supports.py)
 - [`tests/ops/fe/test_voxel_static.py::test_couple_and_nearly_opposed_loads`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
 - [`tests/ops/fe/test_voxel_static.py::test_cantilever_grid_refinement_and_load_scaling`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
+- [`tests/ops/fe/test_voxel_static.py::test_two_grid_comparison_keeps_fine_field`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
+- [`tests/ops/fe/test_voxel_static.py::test_grid_change_is_separate_from_solver_convergence`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
 - [`tests/ops/fe/test_voxel_static.py::test_unfixed_body_raises_disconnected`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
 - [`tests/ops/fe/test_voxel_static.py::test_dof_cap_raises_too_large`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_voxel_static.py)
 

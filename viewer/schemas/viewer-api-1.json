@@ -4606,6 +4606,54 @@
                       "minItems": 1,
                       "maxItems": 8192
                     },
+                    "grid": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "coarse_mm": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "max_change_ratio": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "metric": {
+                              "enum": [
+                                "max_disp_mm",
+                                "max_von_mises_mpa",
+                                "strain_energy_nmm",
+                                "utilisation_ratio"
+                              ]
+                            },
+                            "limit_ratio": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 1
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "coarse_mm",
+                            "max_change_ratio",
+                            "metric",
+                            "limit_ratio"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "accuracy": {
                       "type": "object",
                       "properties": {
@@ -4654,6 +4702,7 @@
                     "voxel_mm",
                     "cols",
                     "rows",
+                    "grid",
                     "accuracy",
                     "verdict",
                     "warnings"

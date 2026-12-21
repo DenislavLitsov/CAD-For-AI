@@ -808,6 +808,11 @@ a new solve or change the model.
   move the camera there. Changing the quantity moves the marker to its own peak.
   A field with all zeros has no peak marker. The displayed node number and XYZ coordinates
   let you check the location numerically.
+- **Grid comparison** appears when the analysis used two voxel sizes. It shows
+  the coarse and fine spacing, the response with the largest change and whether
+  it meets the requested limit. With no limit, the change is informational.
+  The map shows the finer solution. The [grid sensitivity guide](domains/finite-elements.md#check-grid-sensitivity)
+  explains how to retrieve the unrounded comparison table.
 - **Show from** filters by a percentage of the maximum value. At 100% only peak samples
   remain. **Show through solid** includes interior points behind the visible surface.
   Section cuts also filter the points. The numeric range and count still describe

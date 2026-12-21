@@ -69,7 +69,7 @@ _PRINTED_EXTRA_MM = 0.6  # labels reach this much further in printed mode (beads
 
 @op(
     "fe.voxel_static",
-    version="1.4.0",
+    version="1.5.0",
     returns={
         "safety_factor": Metric("factor", "1 / utilisation_ratio", priority=0),
         "max_disp_mm": Metric(
@@ -102,18 +102,31 @@ _PRINTED_EXTRA_MM = 0.6  # labels reach this much further in printed mode (beads
         "elements": Metric("count", "solid elements in the solved mesh"),
         "dofs": Metric("count", "degrees of freedom solved"),
         "iterations": Metric("count", "conjugate-gradient iterations (0: direct solve)"),
-        "converged": Metric("bool", "the solve reached its tolerance"),
+        "converged": Metric("bool", "the solve reached its tolerance", priority=0),
+        "comparison_voxel_mm": Metric("mm", "actual voxel edge used for an optional coarser solve"),
+        "comparison_dofs": Metric("count", "degrees of freedom solved on the coarser grid"),
+        "comparison_verdict": Metric("enum", "coarser grid verdict before comparing resolutions"),
+        "grid_comparison": Metric(
+            "table", "coarse and fine values and relative changes using the larger magnitude", "table", 2
+        ),
+        "max_grid_change_ratio": Metric(
+            "ratio", "largest observed relative response change between the two grids", priority=0
+        ),
+        "grid_sensitive_metric": Metric("str", "response with largest relative change"),
+        "grid_within_tolerance": Metric("bool", "all compared response changes within the supplied limit"),
+        "grid_tolerance_ratio": Metric("ratio", "requested maximum relative change, absent without a limit"),
     },
     accepts=("brep", "mesh", "asm"),
     cost="heavy",
     mem_mb=2000,
-    stability="beta",
+    stability="stable",
     errors=(
         "E_FE_DISCONNECTED",
         "E_FE_NOT_CONVERGED",
         "E_FE_EQUILIBRIUM",
         "E_TOO_LARGE",
         "E_PARAM_MISSING",
+        "E_PARAM_RANGE",
         "E_PARAM_CONFLICT",
         "E_REF_NOT_FOUND",
         "E_TWIN_REGISTRATION",
@@ -141,6 +154,8 @@ _PRINTED_EXTRA_MM = 0.6  # labels reach this much further in printed mode (beads
         "support reactions",
         "load placement",
         "moment balance",
+        "mesh refinement",
+        "grid convergence",
     ),
     validated_by=(
         _TESTS + "test_axial_bar",
@@ -158,6 +173,8 @@ _PRINTED_EXTRA_MM = 0.6  # labels reach this much further in printed mode (beads
         "tests/ops/fe/test_supports.py::test_distant_coordinate_rejected_instead_of_snap_to_an_unrelated_corner",
         _TESTS + "test_couple_and_nearly_opposed_loads",
         _TESTS + "test_cantilever_grid_refinement_and_load_scaling",
+        _TESTS + "test_two_grid_comparison_keeps_fine_field",
+        _TESTS + "test_grid_change_is_separate_from_solver_convergence",
         _TESTS + "test_unfixed_body_raises_disconnected",
         _TESTS + "test_dof_cap_raises_too_large",
     ),
@@ -183,7 +200,19 @@ _PRINTED_EXTRA_MM = 0.6  # labels reach this much further in printed mode (beads
                 "von Mises stress and displacement magnitudes. Use files.field for the complete solution. "
                 "Sample colors cannot establish a safety margin."
             ),
-        )
+        ),
+        Example(
+            {
+                "model": "fixture:box:x_mm=20,y_mm=8,z_mm=8",
+                "voxel_mm": 1,
+                "compare_voxel_mm": 2,
+                "grid_tolerance_ratio": 0.001,
+                "fixtures": ["box.side[-x]"],
+                "loads": [{"at": "box.side[+x]", "force_n": [0, 0, -10]}],
+            },
+            expect={"comparison_voxel_mm": (2, 1e-8), "elements": (1280, 0), "grid_within_tolerance": (False, 0)},
+            note="The linear solves converge but the refinement changes a response by more than 0.1 percent.",
+        ),
     ],
 )
 def voxel_static(
@@ -200,6 +229,8 @@ def voxel_static(
     max_dofs: int = 1500000,
     from_intents: bool = True,
     max_snap_mm: NonNegLength | None = None,
+    compare_voxel_mm: PosLength | None = None,
+    grid_tolerance_ratio: Annotated[float, Unit("ratio"), Range(ge=0, le=1)] | None = None,
 ) -> Result:
     """Static stress, deflection and safety factor of a part on voxels (model or printed beads).
 
@@ -216,11 +247,142 @@ def voxel_static(
         max_dofs: DOF cap (about 1 KB each).
         from_intents: use intents when not given.
         max_snap_mm: largest point or vertex offset to a voxel surface node. Default 1.5 voxel edges, plus 0.6 mm in printed mode.
+        compare_voxel_mm: optional second, coarser edge. Supply a smaller explicit voxel_mm for the primary solve.
+        grid_tolerance_ratio: optional maximum allowed response change, e.g. 0.05 for five percent. Requires both grids.
 
     Notes:
-        Estimates: compare variants. Supports, point loads, sharp inner corners are singular.
-        Use full detail for fixture_reactions and load_resultants. A shared row counts overlapping constraints once.
+        Estimates. Supports, point loads and sharp corners can be singular. Use cad_show for
+        fixture_reactions, load_resultants and grid_comparison. Grid agreement cannot certify strength.
     """
+    if grid_tolerance_ratio is not None and compare_voxel_mm is None:
+        raise CadError(
+            "E_PARAM_MISSING", "No comparison grid.", "Supply compare_voxel_mm and voxel_mm.", param="compare_voxel_mm"
+        )
+    if compare_voxel_mm is not None:
+        if voxel_mm is None:
+            raise CadError(
+                "E_PARAM_MISSING", "No primary grid.", "Supply voxel_mm below compare_voxel_mm.", param="voxel_mm"
+            )
+        if compare_voxel_mm <= voxel_mm:
+            raise CadError(
+                "E_PARAM_RANGE",
+                "The comparison must use a coarser grid.",
+                "Use compare_voxel_mm > voxel_mm.",
+                param="compare_voxel_mm",
+            )
+
+    def run(edge: float | None, phase: str) -> Result:
+        return _solve_grid(
+            ctx,
+            model,
+            fixtures,
+            loads,
+            mode,
+            toolpath,
+            material,
+            edge,
+            infill,
+            avg_radius_vox,
+            max_dofs,
+            from_intents,
+            max_snap_mm,
+            phase,
+        )
+
+    if compare_voxel_mm is None:
+        return run(voxel_mm, "single")
+    # Finish and release the coarse system before allocating the primary
+    # system. No field or raw solver arrays escape the comparison run.
+    start = len(ctx.warnings)
+    try:
+        coarse = run(compare_voxel_mm, "coarse")
+    except CadError as exc:
+        if exc.param == "voxel_mm":
+            exc.param = "compare_voxel_mm"
+        if exc.retry and "voxel_mm" in exc.retry:
+            exc.retry = {"compare_voxel_mm": exc.retry["voxel_mm"]}
+        raise
+    split = len(ctx.warnings)
+    ctx.check_cancel()
+    fine = run(voxel_mm, "fine")
+    # Keep every distinct warning, including critical flags. Repeating the
+    # same support/material warning twice can crowd the actual grid results
+    # out of a bounded MCP response.
+    secondary = ctx.warnings[start:split]
+    primary = ctx.warnings[split:]
+    ctx.warnings[start:split] = [
+        {**warning, "msg": "Comparison grid: " + warning["msg"]} for warning in secondary if warning not in primary
+    ]
+    _compare_grids(ctx, coarse, fine, grid_tolerance_ratio)
+    return fine
+
+
+def _compare_grids(ctx: Ctx, coarse: Result, fine: Result, tolerance: float | None) -> None:
+    """Keep iterative convergence, observed grid sensitivity and strength checks separate."""
+    data = fine.data
+    if coarse.data["voxel_mm"] <= data["voxel_mm"]:
+        raise CadError(
+            "E_PARAM_RANGE",
+            "The two grids resolved to the same or reversed spacing.",
+            "Increase compare_voxel_mm or decrease voxel_mm.",
+            param="compare_voxel_mm",
+        )
+    rows = []
+    for key in ("max_disp_mm", "max_von_mises_mpa", "strain_energy_nmm", "utilisation_ratio"):
+        a, b = coarse.data[key], data[key]
+        if a is None or b is None:
+            continue
+        scale = max(abs(a), abs(b))
+        rows.append([key, a, b, abs(a - b) / scale if scale else 0.0])
+    worst = max(rows, key=lambda row: row[3])
+    data.update(
+        comparison_voxel_mm=coarse.data["voxel_mm"],
+        comparison_dofs=coarse.data["dofs"],
+        comparison_verdict=coarse.verdict,
+        grid_comparison={"cols": ["metric", "coarse", "fine", "change_ratio"], "rows": rows},
+        max_grid_change_ratio=worst[3],
+        grid_sensitive_metric=worst[0],
+    )
+    review = coarse.verdict in {"incomplete", "fail"} and fine.verdict not in {"fail", "incomplete"}
+    if tolerance is not None:
+        data["grid_tolerance_ratio"] = tolerance
+        data["grid_within_tolerance"] = worst[3] <= tolerance
+        review |= not data["grid_within_tolerance"]
+    if review:
+        ctx.warn(
+            "W_LOW_RESOLUTION",
+            f"Review grid change and coarse verdict ({coarse.verdict}).",
+        )
+        fine.verdict = derive_verdict(fine.checks, fine.findings, "incomplete")
+    status = "no grid limit" if tolerance is None else "within limit" if data["grid_within_tolerance"] else "over limit"
+    response = {
+        "max_disp_mm": "displacement",
+        "max_von_mises_mpa": "stress",
+        "strain_energy_nmm": "strain energy",
+        "utilisation_ratio": "utilisation",
+    }[worst[0]]
+    fine.summary = (
+        f"{(fine.verdict or 'estimate').upper()} fine displacement {data['max_disp_mm']:.4g} mm, "
+        f"{response} changed {100 * worst[3]:.3g}% ({status})"
+    )
+
+
+def _solve_grid(
+    ctx: Ctx,
+    model: SolidOrAsmIn,
+    fixtures: list,
+    loads: list,
+    mode: str,
+    toolpath: ToolpathIn | None,
+    material: ProfileRef,
+    voxel_mm: float | None,
+    infill: str,
+    avg_radius_vox: float,
+    max_dofs: int,
+    from_intents: bool,
+    max_snap_mm: float | None,
+    phase: str,
+) -> Result:
     import numpy as np
 
     from cad_for_ai.lib.fe import boundaries
@@ -236,6 +398,13 @@ def voxel_static(
         wall_rays,
     )
     from cad_for_ai.lib.fe.solve import check_size, equilibrium, max_iterations, reactions, solve
+
+    def progress(frac: float, note: str = "") -> None:
+        if phase == "single":
+            ctx.progress(frac, note)
+        else:
+            start, width = (0, 0.3) if phase == "coarse" else (0.3, 0.7)
+            ctx.progress(start + width * frac, f"{phase} grid {note}")
 
     cap = int(max_dofs)
     if cap < 100:
@@ -338,15 +507,13 @@ def voxel_static(
     est = estimate_dofs(volume, area, v)
     # early, before voxelising or calling gcode.voxelize (the estimate is rough: 25 % slack)
     check_size(est, cap, v, _round_up(voxel_for_dofs(volume, area, 0.9 * cap)), estimated=True, slack=1.25)
-    ctx.progress(0.05, f"voxel {v:g} mm")
+    progress(0.05, f"voxel {v:g} mm")
 
     # -- grid and mesh -----------------------------------------------------------------------------------------------
     grid = None
     fem = None
     for _attempt in range(4):
-        grid = (
-            _printed_grid(ctx, model, toolpath, v) if mode == "printed" else model_grid(mesh, v, progress=ctx.progress)
-        )
+        grid = _printed_grid(ctx, model, toolpath, v) if mode == "printed" else model_grid(mesh, v, progress=progress)
         if infill == "homogenised":
             _homogenise(ctx, grid)
         fem = build_mesh(grid, split_layers=(mode == "printed"))
@@ -392,10 +559,10 @@ def voxel_static(
 
     # -- solve ---------------------------------------------------------------------------------------------------------
     ops_list = _element_ops(mat, mode, grid)
-    ctx.progress(0.25, f"assembling {fem.dofs} dofs")
+    progress(0.25, f"assembling {fem.dofs} dofs")
     k = assemble(fem.conn, fem.elem_mat, [o.ke for o in ops_list], fem.n_nodes, v)
     ctx.check_cancel()
-    sol = solve(k, f, fixed, progress=ctx.progress)
+    sol = solve(k, f, fixed, progress=progress)
     if not sol.converged:
         raise CadError(
             "E_FE_NOT_CONVERGED",
@@ -421,7 +588,7 @@ def voxel_static(
             f"(limit {_BALANCE_LIMIT:g})",
             "report it with the model; try another voxel_mm",
         )
-    ctx.progress(0.9, "stresses")
+    progress(0.9, "stresses")
 
     # -- results -------------------------------------------------------------------------------------------------------
     reactions_table, shared_dofs = boundaries.supports(
@@ -429,6 +596,7 @@ def voxel_static(
     )
     return _results(
         ctx,
+        comparison=phase == "coarse",
         source=loaded,
         registered=mode == "model" or isinstance(model, str),
         mesh=mesh,
@@ -1116,6 +1284,8 @@ def _results(ctx: Ctx, **kw: Any) -> Result:
         "iterations": int(kw["iterations"]),
         "converged": True,
     }
+    if kw["comparison"]:
+        return Result(data=data, verdict=verdict, accuracy=accuracy, method="voxel")
     top = findings[0] if findings else None
     governs = " (interlayer)" if top is not None and "interlayer" in (top.hint or "") else ""
     where = f" at {top.ref}" if top is not None and top.ref else ""

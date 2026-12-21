@@ -52,7 +52,11 @@ def test_agent_exports_reopens_slices_and_checks_gcode(ws, tmp_path):
             assert opened["data"]["watertight"]
             assert opened["data"]["volume_mm3"] == pytest.approx(1000)
             source = opened["models"]["out"]
-            sliced = await cad("slice.run", model=source, slicer="orca", compare_to="none")
+            sliced = await cad(
+                "slice.run", model=source, slicer="orca", compare_to="none", min_fill_ratio=0.95, min_fill_layers=1
+            )
+            assert sliced["verdict"] == "pass"
+            assert (ws.root / sliced["files"]["per_layer"]).is_file()
             path = sliced["files"]["gcode"]
             assert (ws.root / path).stat().st_size > 0
             assert (ws.root / sliced["files"]["project_3mf"]).stat().st_size > 0
@@ -71,6 +75,9 @@ def test_agent_exports_reopens_slices_and_checks_gcode(ws, tmp_path):
             assert fill["verdict"] == "pass" and fill["data"]["min_ratio"] >= 0.95
             assert 0 < fill["data"]["layers_compared"] <= read["data"]["layers"]
             data = fill["data"]
+            for name in ("layers_in_minimum", "layers_compared", "missing_layers", "layers_excluded"):
+                assert sliced["data"]["fill_" + name] == data[name]
+            assert sliced["data"]["fill_min_ratio"] == pytest.approx(data["min_ratio"], abs=0.001)
             assert 0 < data["layers_in_minimum"] < data["layers_compared"]
             assert data["layers_total"] == data["layers_compared"] + data["layers_excluded"]
             assert data["missing_layers"] == 0

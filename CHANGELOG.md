@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `fe.voxel_static` results changed. Compare two voxel resolutions on the same
+  model or printed toolpath. The primary field stays separate from the coarser
+  solution. Solver convergence and response changes are reported independently.
+- `slice.run` results changed. Return layer coverage, a CSV, settings readback
+  and the exact G-code digest. Callers can require a minimum fill ratio,
+  a number of evaluated layers and a matching settings block.
+
 - `check.sla` and `check.sls` results changed. Enforce an outlet count by
   cavity, allow for diameter loss, locate peak resin layers and check powder
   section thickness against explicit limits.

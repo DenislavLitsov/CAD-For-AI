@@ -81,6 +81,78 @@ def test_axial_bar(mat: str) -> None:
     assert res.data["reaction_balance_ratio"] < 1e-6
 
 
+def test_two_grid_comparison_keeps_fine_field(mat, ws):
+    bar, _ = fixture_model("box", x_mm=8, y_mm=8, z_mm=16)
+    ref = save(_rollers(bar), "bar")
+    result = call(
+        "fe.voxel_static",
+        model=ref,
+        material=mat,
+        voxel_mm=1,
+        compare_voxel_mm=2,
+        grid_tolerance_ratio=0.005,
+        loads=[{"at": "box.top", "force_n": [0, 0, 64]}],
+    )
+    data = result.data
+    assert data["grid_within_tolerance"] and data["converged"]
+    assert data["comparison_voxel_mm"] == 2 and data["voxel_mm"] == 1
+    assert data["elements"] == 8 * 8 * 16 and data["comparison_dofs"] == 5 * 5 * 9 * 3
+    # Uniform uniaxial tension with rollers. sigma = 1 MPa, axial tip
+    # displacement = 0.008 mm, work = 1/2 x 64 x 0.008 N mm.
+    rows = {row[0]: row[1:] for row in data["grid_comparison"]["rows"]}
+    assert rows["strain_energy_nmm"][:2] == pytest.approx([0.256, 0.256], rel=1e-6)
+    assert rows["max_von_mises_mpa"][:2] == pytest.approx([1, 1], rel=1e-6)
+    assert result.raw["fem"].dofs == data["dofs"] == 9 * 9 * 17 * 3
+    assert data["max_grid_change_ratio"] < 1e-5
+    path = ws.root / result.files["field"]
+    with np.load(path, allow_pickle=False) as archive:
+        assert archive["u_mm"].size == data["dofs"]
+        assert len(archive["conn"]) == data["elements"]
+    assert len(list(path.parent.glob("*.npz"))) == 1
+
+
+def test_grid_change_is_separate_from_solver_convergence(mat):
+    params = {
+        "model": BEAM,
+        "material": mat,
+        "fixtures": ["box.side[-x]"],
+        "loads": [{"at": "box.side[+x]", "force_n": [0, 0, -10]}],
+    }
+    results = [call("fe.voxel_static", **params, voxel_mm=v) for v in (5, 2.5)]
+    trial = call("fe.voxel_static", **params, voxel_mm=2.5, compare_voxel_mm=5, grid_tolerance_ratio=0.0001)
+    assert trial.data["converged"] and not trial.data["grid_within_tolerance"]
+    assert trial.verdict == "incomplete"
+    assert trial.data["comparison_verdict"] == results[0].verdict
+    for metric, a, b, relative in trial.data["grid_comparison"]["rows"]:
+        assert [a, b] == pytest.approx([r.data[metric] for r in results], rel=1e-6)
+        assert relative == pytest.approx(1 - min(a, b) / max(a, b))
+    # Failure at the primary resolution remains a failure.
+    over = call(
+        "fe.voxel_static",
+        **(params | {"loads": [{"at": "box.side[+x]", "force_n": [0, 0, -500]}]}),
+        voxel_mm=2.5,
+        compare_voxel_mm=5,
+        grid_tolerance_ratio=0,
+    )
+    assert over.verdict == "fail"
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"compare_voxel_mm": 2},
+        {"voxel_mm": 1, "compare_voxel_mm": 1},
+        {"voxel_mm": 1, "compare_voxel_mm": 0.5},
+        {"grid_tolerance_ratio": 0.1},
+        {"voxel_mm": 1, "compare_voxel_mm": 2, "grid_tolerance_ratio": 2},
+    ],
+)
+def test_invalid_grid_comparison(params):
+    with pytest.raises(CadError) as fault:
+        call("fe.voxel_static", model=BEAM, **params)
+    assert fault.value.code in {"E_PARAM_RANGE", "E_PARAM_MISSING"}
+
+
 def test_cantilever(mat: str) -> None:
     """Cantilever L100 b10 h10, E 2000, 10 N at the tip, 4 voxels through the thickness (voxel 2.5 mm): tip
     deflection F L^3 / (3 E I) = 10 x 100^3 / (3 x 2000 x 833.33) = 2.0 mm within 3 % (accuracy.rel); at mid-span
@@ -798,6 +870,36 @@ def test_printed_bar_along_z(mat: str, direction: str, rel: float) -> None:
     )
     assert calls and calls[0]["voxel_mm"] == 0.5 and calls[0]["region"] == "bar@v1::all"
     assert res.data["stiffness_n_per_mm"] == pytest.approx(EZ * E * 16 / 8, rel=rel)
+
+
+def test_comparison_revoxelizes_the_same_registered_beads(mat):
+    bar, _ = fixture_model("box", x_mm=2, y_mm=2, z_mm=4)
+    ref = save(_rollers(bar), "printed_bar")
+    toolpath = _toolpath(_bar_layers(4, 1.0, 1.0, 1.0, "x"))
+
+    def voxelize(**params):
+        pitch = params["voxel_mm"]
+        shape = tuple(round(length / pitch) for length in (2, 2, 4))
+        voxels = _bead_voxels(toolpath, pitch, (-1, -1, 0), shape)
+        return Result(data={"filled_ratio": 1, "voxels": int(voxels["occ"].sum())}, raw={"voxels": voxels})
+
+    with stub_op("gcode.voxelize", fn=voxelize) as calls:
+        trial = call(
+            "fe.voxel_static",
+            model=ref,
+            mode="printed",
+            toolpath=toolpath,
+            material=mat,
+            voxel_mm=0.25,
+            compare_voxel_mm=0.5,
+            loads=[{"at": "box.top", "force_n": [0, 0, 4]}],
+        )
+    assert [row["voxel_mm"] for row in calls] == [0.5, 0.25]
+    assert all(row["region"] == f"{ref}::all" for row in calls)
+    assert trial.data["stiffness_n_per_mm"] == pytest.approx(EZ * E, rel=0.002)
+    assert trial.data["comparison_voxel_mm"] == 0.5
+    table = trial.data["grid_comparison"]
+    assert all(row[-1] < 0.01 for row in table["rows"])
 
 
 def test_printed_beads_along_versus_across(mat: str) -> None:

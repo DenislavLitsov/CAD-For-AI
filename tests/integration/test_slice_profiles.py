@@ -124,6 +124,16 @@ def test_bridge_and_missing_material(ws, installed, nozzle):
     assert result.ok and result.verdict == "pass", (result.error, result.data)
     data = result.data
     assert data["missing_layers"] == 0
+    for metric in (
+        "layers_total",
+        "layers_compared",
+        "layers_in_minimum",
+        "layers_excluded",
+        "missing_layers",
+        "min_ratio",
+    ):
+        assert sliced.data["fill_" + metric] == pytest.approx(data[metric])
+    assert sliced.data["fill_layer_reasons"] == data["layer_reasons"]
     assert data["layers_total"] == count == data["layers_compared"] + data["layers_excluded"]
     assert 0 < data["layers_in_minimum"] < data["layers_compared"]
     with (ws.root / result.files["per_layer"]).open(encoding="ascii", newline="") as stream:

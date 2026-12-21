@@ -12,12 +12,13 @@ printed beads (weak layers): weakest places, a safety factor and how far to trus
 ```
 fe.voxel_static(model, fixtures=[], loads=[], mode=model|printed, toolpath=None, material=material:pla,
                 voxel_mm=None, infill=solid|homogenised, avg_radius_vox=1.0, max_dofs=1500000, from_intents=true,
-                max_snap_mm=None)
+                max_snap_mm=None, compare_voxel_mm=None, grid_tolerance_ratio=None)
   -> safety_factor max_disp_mm max_von_mises_mpa stiffness_n_per_mm utilisation_ratio max_interlayer_tension_mpa
      reaction_balance_ratio moment_balance_ratio dofs iterations converged
      applied_force_n reaction_force_n applied_moment_nmm reaction_moment_nmm
      balance_origin_mm balance_span_mm force_scale_n strain_energy_nmm voxel_mm elements
      fixture_reactions load_resultants shared_fixture_dofs max_point_snap_mm max_disp_ratio
+     comparison_voxel_mm grid_comparison max_grid_change_ratio grid_sensitive_metric grid_within_tolerance
      check fe.safety_factor >= 1, findings FE_HOTSPOT
   fixture = ref (x, y, z held) | {"at": ref, "dofs": "z"} (roller, symmetry plane)
   load = {"at": ref, "force_n": [x, y, z]} (total) | {"at": ref, "pressure_mpa": p}
@@ -266,6 +267,40 @@ for pitch in (2, 1):
 ```
 
 ## Check grid sensitivity
+
+For a two-grid check, send this to `cad_call`. Both solves use the same
+revision, constraints, loads and material. The larger edge is solved first.
+The cap on degrees of freedom applies to each solve separately.
+
+```json
+{"op":"fe.voxel_static","params":{
+  "model":"fixture:box:x_mm=20,y_mm=8,z_mm=8",
+  "material":"material:pla","fixtures":["box.side[-x]"],
+  "loads":[{"at":"box.side[+x]","force_n":[0,0,-10]}],
+  "voxel_mm":1,"compare_voxel_mm":2,"grid_tolerance_ratio":0.001
+},"detail":"full"}
+```
+
+The primary grid has 1,280 solid elements. Use `cad_show` with the result ID
+and `path="data.grid_comparison"` to recover unrounded values. Each row gives
+a metric, its coarse and fine values and their absolute difference divided
+by the larger magnitude. Two zero values give zero change. The comparison
+uses maximum displacement, von Mises stress, strain energy and utilisation
+when available. `grid_sensitive_metric` identifies the largest change.
+
+`converged` reports the linear equation solver's status. In this example both
+solves converge but the change exceeds the requested 0.1% tolerance.
+The verdict is incomplete when the tolerance is missed or when the coarse
+solve identifies a failure that disappears on refinement. A failure at the
+primary resolution remains a failure. The field files and ordinary results
+always belong to the primary grid. For printed analysis both grids use the
+same registered toolpath. The stress averaging radius is in voxels, so its
+physical extent changes with the grid.
+
+Agreement at two resolutions is a sensitivity observation. It cannot
+establish convergence of a stress singularity or validate a material,
+constraint or manufacturing process. Use more resolutions and compare
+against an independent measurement before relying on a load prediction.
 
 Keep the model revision, material, constraints, loading and comparison point fixed.
 Run each solve to completion. When working over MCP, wait for a job ID with `cad_job`.

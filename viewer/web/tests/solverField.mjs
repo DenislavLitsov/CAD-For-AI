@@ -14,12 +14,25 @@ function solve(run, model = "beam", prefix = "") {
     "fe.voxel_static",
     "model=" + model,
     "voxel_mm=2",
+    "compare_voxel_mm=3",
+    ...(prefix ? [] : ["grid_tolerance_ratio=0.01"]),
     "material=material:pla",
     "fixtures=" + JSON.stringify([prefix + "beam.side[-x]"]),
     "loads=" + JSON.stringify([{ at: prefix + "beam.side[+x]", force_n: [0, 0, -12] }]),
   ];
-  const result = run(...args);
+  let result;
+  try {
+    result = run(...args);
+  } catch (error) {
+    // The tight grid limit intentionally produces a completed analysis
+    // with an incomplete verdict (CLI exit 1), still available for review.
+    if (prefix || error.status !== 1) throw error;
+    result = JSON.parse(error.stdout);
+  }
   assert.equal(result.ok, true);
+  if (!prefix) assert.equal(result.verdict, "incomplete");
+  assert.equal(JSON.parse(run("show", result.id, "data.comparison_voxel_mm").text), 3);
+  assert.ok(result.data.max_grid_change_ratio > 0);
   assert.equal(result.data.max_von_mises_mpa, 8.91);
   assert.ok(result.files.field_samples.endsWith("-fe_nodes.json"));
   return result.id;
@@ -77,6 +90,9 @@ export function testFields(openViewer) {
       assert.equal(reply.status(), 200, JSON.stringify(data.error));
       assert.equal(data.result, id);
       assert.equal(data.nodes, 420);
+      assert.equal(data.grid.coarse_mm, 3);
+      assert.equal(data.grid.limit_ratio, 0.01);
+      await panel.getByText("Exceeds the 1% limit", { exact: true }).waitFor();
       assert.equal(data.model, "beam@v1");
       const kind = panel.getByLabel("Field quantity");
       await panel.getByText("Peak 8.9106 MPa").waitFor();
@@ -128,6 +144,7 @@ export function testFields(openViewer) {
       await button("Copy field request").click();
       const request = await page.evaluate(() => window.fieldRequest);
       assert.ok(request.includes(id) && request.includes("beam@v1") && request.includes("data.max_disp_mm"));
+      assert.ok(request.includes("data.grid_comparison"));
       assert.ok(!request.includes(".cadforai"));
       await button("Fit model").click();
       await cutoff.selectOption("0");
@@ -142,6 +159,13 @@ export function testFields(openViewer) {
         await kind.scrollIntoViewIfNeeded();
         assert.ok(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
         await capture(page, "displacement-" + width);
+        const grid = panel.locator(".grid-review");
+        await grid.scrollIntoViewIfNeeded();
+        assert.ok(await grid.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight;
+        }));
+        await capture(page, "grid-" + width);
       }
       const audit = await new AxeBuilder({ page }).analyze();
       assert.deepEqual(
@@ -207,6 +231,7 @@ export function testFields(openViewer) {
       await inspect(page);
       await show.click();
       await panel.getByText(/member at home/).waitFor();
+      await panel.getByText("No grid limit set.", { exact: true }).waitFor();
       await capture(page, "assembly");
       await button("Clear solver field").click();
       let release;
