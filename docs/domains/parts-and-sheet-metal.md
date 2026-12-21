@@ -182,6 +182,78 @@ the bend's near tangent back from the edge by 0 (`bend_outside`), r tan(angle/2)
 "sheet.from_solid", "with": {"model": ...}}`; `sheet.from_solid` (inside or outside surface) requires the surface to
 thicken back into the solid, so varying thickness is `E_GEOM_OP_FAILED`. `part.*` ops refuse sheet models.
 
+### Offset a strip and trim a rim
+
+[sheet.jog](../ops/sheet.jog.md) spends material from the existing flat blank
+on two opposing bends and a straight web. Choose a straight outside edge of a
+single planar sheet face. That side moves. Positive offsets step towards the
+face normal. The absolute offset includes the thickness. The reference surfaces
+of a 1 mm sheet with a 10 mm outside step are 9 mm apart. The optional
+`position_ratio` divides the remaining straight length between the fixed and
+moving sides. The default 0.5 centers the step.
+
+```json
+{
+  "model": "fixture:part_sheet_flat:w_mm=80,h_mm=32,t_mm=1",
+  "edge": "base.edge[e]", "offset_mm": -8, "angle_deg": 60,
+  "position_ratio": 0.5, "save_as": "offset"
+}
+```
+
+Run `sheet.unfold` on the returned `models.out`. Check the 2,560 mm² area,
+one bend in each direction and the selected K-factor. The web needs positive
+length after the two bends. A fold crossing a hole can require another location.
+
+[sheet.miter](../ops/sheet.miter.md) trims positive angles and extends
+negative angles on one planar flange. Select vertices directly or use a
+rim edge such as `fl.edge[tip]` and `end="first"`, `"last"` or `"both"`.
+Endpoints are sorted by X, then Y and Z. On
+`fixture:part_sheet_l:a_mm=30,b_mm=24,w_mm=30`, a 45° cut on the first
+corner of that edge removes a 20 × 20 mm right triangle. The remaining
+flange is 400 mm². The bend stays square.
+
+### Form a panel
+
+[sheet.form_tool](../ops/sheet.form_tool.md) takes a planar sheet face,
+`at_mm` in the same frame as `part.hole`, a tool and its dimensions.
+For example, use `face="base.face"`, `tool="emboss"`, `at_mm=[[0,0]]`,
+`depth_mm=1` on `fixture:part_sheet_flat:w_mm=40,h_mm=40,t_mm=1`.
+The default 10 × 10 mm tapered emboss leaves 1,600 mm³ of metal.
+
+- A dimple uses a spherical cap. An emboss uses a tapered rectangular cap.
+  Both translate the underside by the original thickness along the panel normal.
+- A louver cuts two side slots and bends a tongue along the local X direction.
+  Its nominal depth is the rise of the tongue's middle surface. Check
+  `relief_mm3` against the difference between blank and finished volume.
+
+Use the returned solid for interference checks and STEP export. Keep the
+source sheet for developing the blank. The formed solid carries `W_ESTIMATE`
+because tooling clearances, material flow, local thinning and springback need
+separate validation.
+
+### Flatten a surface for a template
+
+Use [flatten.surface](../ops/flatten.surface.md) on selected faces.
+The wall of `fixture:cylinder:r_mm=10,h_mm=20,kernel=brep` selected with
+`faces="cylinder.wall"` gives a rectangle 20π mm by 20 mm. A simple
+conical wall gives an annular sector. Planar faces with lines, arcs and
+circles retain the original curves. The output layer is `OUTLINE`.
+
+Other connected open patches use a [least-squares conformal map](https://www.cs.jhu.edu/~misha/Fall09/Levy02.pdf)
+and a uniform scale chosen to minimize squared relative edge strains.
+The optional `files.mapping` archive contains source positions, indexed triangles
+and their planar coordinates in millimetres. A meshed cylinder is opened
+between its two rims along a shortest edge path. The result follows the
+polygon chords. `max_strain_pct` is the maximum absolute relative edge-length
+change in percent, with `W_ESTIMATE` for significant distortion. Split a
+closed, disconnected, inverted or overlapping region into simpler patches.
+Use `sheet.unfold` for the neutral fibre of bent stock.
+
+Write the pattern with `io.write` to a DXF. Reopen with
+`io.read(path="out/wrap.dxf", as_kind="flat")` to retain named layers.
+Compare the area and contours before cutting. For a jog also verify
+`CUT`, `BEND_UP` and `BEND_DOWN`.
+
 ## Failures and warnings
 
 Results must pass `BRepCheck_Analyzer` (`E_GEOM_OP_FAILED`) and enclose volume (`E_GEOM_EMPTY`). A fillet too
@@ -195,6 +267,4 @@ changed nothing), `W_PART_HOLE_BREAKOUT`, `W_PART_EDGES_SKIPPED` (seams), `W_PAR
 - Volumes and areas: BRepGProp on exact geometry, rel 1e-6; unfold lengths abs 1e-6 mm.
 - `part.extrude until` takes planar faces only (curved: `E_NOT_IMPLEMENTED`; extrude and trim instead).
 - A flat hem folds about 0.001 mm because the two legs cannot touch.
-- Stored free-edge names (`fl.edge[tip]`) work in `sheet.flange`/`hem`; other ops cannot select them until the core
-  issue impl-part/C1 is fixed.
-- Reserved: `sheet.jog`, `sheet.miter`, `sheet.form_tool`.
+- Stored free-edge names such as `fl.edge[tip]` are accepted by the sheet commands.

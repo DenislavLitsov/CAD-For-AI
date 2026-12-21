@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Form press features, jogs and mitered flanges. Develop planes, cylinders,
+  cones and open triangle patches with a check for edge strain and overlap.
+
 - Calculate FDM, CNC and sheet costs using supplied quantities, G-code,
   part geometry and unfolded outlines. Report currency and estimate sources.
 

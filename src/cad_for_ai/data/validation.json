@@ -4315,6 +4315,39 @@
     },
     "example_key": "7151d654966894ae584a5052e6ef86cf2e56ef56a0accc55fa9055b57c8105d4"
   },
+  "flatten.surface": {
+    "checks": {
+      "area_mm2": {
+        "absolute_tolerance": 0.0012566370614359172,
+        "actual": 1256.6370614359173,
+        "expected": 1256.6370614359173
+      },
+      "max_strain_pct": {
+        "absolute_tolerance": 1e-06,
+        "actual": 0.0,
+        "expected": 0.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-07
+      },
+      "data": {
+        "area_mm2": 1256.637,
+        "mapping": "cylinder",
+        "max_strain_pct": 0,
+        "source_area_mm2": 1256.637
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "cylinder-surface@v1"
+      },
+      "ok": true,
+      "op": "flatten.surface@1.0.0",
+      "summary": "area_mm2 1256.637, source_area_mm2 1256.637, max_strain_pct 0"
+    },
+    "example_key": "6445b4455663b14575bef2d0fe505a34246ebb32bc84659dd0e180cb9c535e6e"
+  },
   "gcode.bridges": {
     "checks": {
       "unsupported_beads": {
@@ -10386,6 +10419,41 @@
     },
     "example_key": "c62c6045c6fb2b20b8d1cfdf18797caf2dbc81b57e63ac8f0a96181dc7f2eb56"
   },
+  "sheet.form_tool": {
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 16.0,
+        "actual": 1599.9999999999995,
+        "expected": 1600.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "blank_volume_mm3": 1600,
+        "features": 1,
+        "relief_mm3": 0,
+        "volume_mm3": 1600
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "part_sheet_flat@v1"
+      },
+      "ok": true,
+      "op": "sheet.form_tool@1.0.0",
+      "summary": "WARN features 1, volume_mm3 1600, blank_volume_mm3 1600 (estimate)",
+      "verdict": "warn",
+      "warn": [
+        {
+          "code": "W_ESTIMATE",
+          "msg": "Idealized formed solid. Retain the source sheet for unfolding. Check tool clearances, strain and springback separately."
+        }
+      ]
+    },
+    "example_key": "2c2bbd121594a937aca6e3afd02f0dccb5350bfed97105c64a19f8017dd7737c"
+  },
   "sheet.from_solid": {
     "checks": {
       "bends": {
@@ -10449,6 +10517,69 @@
       "summary": "bends 1, volume_mm3 1159.91"
     },
     "example_key": "dce41817d9263e888e9b5bccba2182cbdac5405f8e20cbe1b82c05898381bb44"
+  },
+  "sheet.jog": {
+    "checks": {
+      "bends": {
+        "absolute_tolerance": 0.0,
+        "actual": 2,
+        "expected": 2.0
+      },
+      "flat_length_mm": {
+        "absolute_tolerance": 6.671238898038468e-05,
+        "actual": 66.71238898,
+        "expected": 66.71238898038469
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "bends": 2,
+        "flat_area_mm2": 667.124,
+        "flat_length_mm": 66.712,
+        "rise_mm": 9,
+        "run_mm": 6,
+        "volume_mm3": 667.12
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "part_sheet_flat@v1"
+      },
+      "ok": true,
+      "op": "sheet.jog@1.0.0",
+      "summary": "bends 2, flat_length_mm 66.712, run_mm 6"
+    },
+    "example_key": "327563082c41155abf4435dadb66763865b690532d1711fb68914cbdb2e099df"
+  },
+  "sheet.miter": {
+    "checks": {
+      "flange_area_mm2": {
+        "absolute_tolerance": 0.00039999999999999996,
+        "actual": 400.0000000000002,
+        "expected": 400.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-06
+      },
+      "data": {
+        "corners": 1,
+        "flange_area_mm2": 400,
+        "removed_mm2": 200,
+        "volume_mm3": 2642.74
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "part_sheet_l@v1"
+      },
+      "ok": true,
+      "op": "sheet.miter@1.0.0",
+      "summary": "flange_area_mm2 400, corners 1, removed_mm2 200"
+    },
+    "example_key": "0729c1d233f5a5720f83b33cb188553f6d2e67b6c2c9977bc3f9eb7d0a7e8d52"
   },
   "sheet.unfold": {
     "checks": {

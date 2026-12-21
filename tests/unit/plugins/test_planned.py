@@ -29,7 +29,7 @@ def _mine() -> list[dict]:
 
 
 RESERVED = [r["name"] for r in _mine()]
-IMPLEMENTED = {"cost", "opt"}
+IMPLEMENTED = {"cost", "flatten", "opt"}
 BUILTIN = [name for name in RESERVED if name.split(".")[0] in IMPLEMENTED]
 PENDING = sorted(set(RESERVED) - set(BUILTIN))
 for _module in MODULES:

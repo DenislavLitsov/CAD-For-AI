@@ -7,6 +7,10 @@ Engineering correctness and an independent AI's decision to invoke a tool need s
 from cad_for_ai.core.registry import Registry
 
 PROMPTS = {
+    "How can I press a dimple in sheet metal": {"sheet.form_tool"},
+    "Z bend in a blank": {"sheet.jog"},
+    "trim flange corner": {"sheet.miter"},
+    "develop a cylinder into a flat pattern": {"flatten.surface"},
     "cost from slicer G-code": {"cost.fdm"},
     "how much does milling cost": {"cost.cnc"},
     "laser cutting cost sheet metal": {"cost.sheet"},

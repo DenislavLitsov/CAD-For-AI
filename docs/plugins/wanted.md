@@ -25,7 +25,6 @@ These interfaces have examples and acceptance conditions. A provider must implem
 - [`check.turning`](../ops/check.turning.md) — Lathe check: is it a solid of revolution about the axis, its stock diameter, undercuts.
 - [`check.weld`](../ops/check.weld.md) — Weld preparation check: root gaps of the listed welds and torch access.
 - [`ecad.board_outline`](../ops/ecad.board_outline.md) — Board outline and holes of a KiCad or IDF board file as a sketch.
-- [`flatten.surface`](../ops/flatten.surface.md) — Flatten faces into a 2D pattern with the strain it needs.
 - [`frame.member`](../ops/frame.member.md) — A structural member swept along a path, with its mass and end cut angles.
 - [`io.ifc`](../ops/io.ifc.md) — Read an IFC building model: one assembly part per element, placed per storey.
 - [`io.usd`](../ops/io.usd.md) — Read a USD stage (usda, usdc, usdz): a surface, or an assembly of its prims.
@@ -34,7 +33,4 @@ These interfaces have examples and acceptance conditions. A provider must implem
 - [`nest.true_shape`](../ops/nest.true_shape.md) — Nest parts by their true outlines on sheets, trying several rotations.
 - [`route.pipe`](../ops/route.pipe.md) — A pipe along a polyline with circular bends at the corners.
 - [`scan.register`](../ops/scan.register.md) — Register a point cloud to a model with a rigid transform (initial alignment, then ICP).
-- [`sheet.form_tool`](../ops/sheet.form_tool.md) — Press a forming tool (dimple, louver, emboss) into a sheet face at positions (planned).
-- [`sheet.jog`](../ops/sheet.jog.md) — Offset a strip of a sheet by two opposite bends (a Z step) along a line (planned).
-- [`sheet.miter`](../ops/sheet.miter.md) — Cut the corner of a flange at an angle so neighbouring flanges meet (planned).
 - [`view.heatmap`](../ops/view.heatmap.md) — Picture per-point values over a model as text shades (thickness, deviation).

@@ -1,0 +1,46 @@
+{
+ "cadforai": 1,
+ "op": "sheet.form_tool",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:part_sheet_flat:w_mm=40,h_mm=40,t_mm=1",
+    "face": "base.face",
+    "tool": "emboss",
+    "at_mm": [
+     [
+      0,
+      0
+     ]
+    ],
+    "depth_mm": 1
+   },
+   "envelope": {
+    "ok": true,
+    "op": "sheet.form_tool@1.0.0",
+    "summary": "WARN features 1, volume_mm3 1600, blank_volume_mm3 1600 (estimate)",
+    "verdict": "warn",
+    "data": {
+     "blank_volume_mm3": 1600,
+     "relief_mm3": 0,
+     "features": 1,
+     "volume_mm3": 1600
+    },
+    "models": {
+     "out": "part_sheet_flat@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    },
+    "warn": [
+     {
+      "code": "W_ESTIMATE",
+      "msg": "Idealized formed solid. Retain the source sheet for unfolding. Check tool clearances, strain and springback separately."
+     }
+    ]
+   }
+  }
+ ]
+}

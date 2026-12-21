@@ -1,6 +1,6 @@
 # Example validation
 
-The first examples of 235 implemented operations have 448 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 239 implemented operations have 454 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -136,6 +136,8 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [fit.stackup](ops/fit.stackup.md) | checked | `max_mm` | 30.2236068 | 30.22360679774998 | 1e-06 |
 | [fit.stackup](ops/fit.stackup.md) | checked | `nominal_mm` | 30 | 30.0 | 0 |
 | [fit.suggest](ops/fit.suggest.md) | checked | `count` | 2 | 2 | 0 |
+| [flatten.surface](ops/flatten.surface.md) | checked | `area_mm2` | 1256.6370614359173 | 1256.6370614359173 | 0.0012566370614359172 |
+| [flatten.surface](ops/flatten.surface.md) | checked | `max_strain_pct` | 0.0 | 0.0 | 1e-06 |
 | [gcode.bridges](ops/gcode.bridges.md) | checked | `unsupported_beads` | 0 | 0 | 0 |
 | [gcode.compare](ops/gcode.compare.md) | checked | `seams_moved` | 0 | 0 | 0 |
 | [gcode.compare](ops/gcode.compare.md) | checked | `travel_delta_m` | 0.0 | 0.0 | 1e-12 |
@@ -344,9 +346,13 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [sheet.base](ops/sheet.base.md) | checked | `area_mm2` | 800.0 | 800.0 | 0.0001 |
 | [sheet.base](ops/sheet.base.md) | checked | `volume_mm3` | 1600.0 | 1599.9999999999995 | 0.001 |
 | [sheet.flange](ops/sheet.flange.md) | checked | `bends` | 1.0 | 1 | 0.0 |
+| [sheet.form_tool](ops/sheet.form_tool.md) | checked | `volume_mm3` | 1600.0 | 1599.9999999999995 | 16.0 |
 | [sheet.from_solid](ops/sheet.from_solid.md) | checked | `bends` | 1.0 | 1 | 0.0 |
 | [sheet.from_solid](ops/sheet.from_solid.md) | checked | `thickness_mm` | 2.0 | 2.0 | 1e-06 |
 | [sheet.hem](ops/sheet.hem.md) | checked | `bends` | 1.0 | 1 | 0.0 |
+| [sheet.jog](ops/sheet.jog.md) | checked | `bends` | 2.0 | 2 | 0.0 |
+| [sheet.jog](ops/sheet.jog.md) | checked | `flat_length_mm` | 66.71238898038469 | 66.71238898 | 6.671238898038468e-05 |
+| [sheet.miter](ops/sheet.miter.md) | checked | `flange_area_mm2` | 400.0 | 400.0000000000002 | 0.00039999999999999996 |
 | [sheet.unfold](ops/sheet.unfold.md) | checked | `area_mm2` | 467.12389 | 467.12388980384685 | 0.001 |
 | [sketch.boolean](ops/sketch.boolean.md) | checked | `area_mm2` | 839.27 | 839.2699081698725 | 0.001 |
 | [sketch.boolean](ops/sketch.boolean.md) | checked | `regions` | 1 | 1 | 0 |

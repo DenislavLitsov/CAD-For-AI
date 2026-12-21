@@ -2024,6 +2024,40 @@
     },
     {
       "accepts": [
+        "mesh",
+        "brep"
+      ],
+      "describe": "cadforai describe flatten.surface --format json",
+      "domain": "Developable surfaces, packaging",
+      "keywords": [
+        "flatten",
+        "unwrap",
+        "developable surface",
+        "cylinder",
+        "cone",
+        "flat pattern",
+        "cut template",
+        "strain"
+      ],
+      "name": "flatten.surface",
+      "produces": "flat",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/flatten.surface.md",
+      "requires": [],
+      "signature": "flatten.surface(model, faces, tol_mm=0.01) -> area_mm2 [stable]",
+      "stability": "stable",
+      "summary": "Flatten faces into a 2D pattern with the strain it needs.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "area_mm2",
+          "max_strain_pct"
+        ],
+        "replay": "cadforai meta.validation op=flatten.surface"
+      }
+    },
+    {
+      "accepts": [
         "toolpath",
         "mesh",
         "brep"
@@ -5841,6 +5875,38 @@
       }
     },
     {
+      "accepts": [
+        "brep"
+      ],
+      "describe": "cadforai describe sheet.form_tool --format json",
+      "domain": "Sheet metal",
+      "keywords": [
+        "sheet metal forming",
+        "dimple",
+        "emboss",
+        "louver",
+        "pressed feature",
+        "vent"
+      ],
+      "name": "sheet.form_tool",
+      "produces": "brep",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sheet.form_tool.md",
+      "requires": [
+        "brep"
+      ],
+      "signature": "sheet.form_tool(model, face, tool, at_mm, depth_mm, width_mm=10, length_mm=None) -> features volume_mm3 [stable]",
+      "stability": "stable",
+      "summary": "Press a forming tool (dimple, louver, emboss) into a sheet face at positions.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "volume_mm3"
+        ],
+        "replay": "cadforai meta.validation op=sheet.form_tool"
+      }
+    },
+    {
       "accepts": [],
       "describe": "cadforai describe sheet.from_solid --format json",
       "domain": "Sheet metal",
@@ -5898,6 +5964,68 @@
           "bends"
         ],
         "replay": "cadforai meta.validation op=sheet.hem"
+      }
+    },
+    {
+      "accepts": [
+        "brep"
+      ],
+      "describe": "cadforai describe sheet.jog --format json",
+      "domain": "Sheet metal",
+      "keywords": [
+        "sheet metal offset",
+        "jog",
+        "Z bend",
+        "joggle",
+        "flat length"
+      ],
+      "name": "sheet.jog",
+      "produces": "brep",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sheet.jog.md",
+      "requires": [
+        "brep"
+      ],
+      "signature": "sheet.jog(model, edge, offset_mm, angle_deg=90, bend_radius_mm=None, position_ratio=0.5) -> bends flat_length_mm [stable]",
+      "stability": "stable",
+      "summary": "Offset a strip of a sheet by two opposite bends (a Z step) along a line.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "bends",
+          "flat_length_mm"
+        ],
+        "replay": "cadforai meta.validation op=sheet.jog"
+      }
+    },
+    {
+      "accepts": [
+        "brep"
+      ],
+      "describe": "cadforai describe sheet.miter --format json",
+      "domain": "Sheet metal",
+      "keywords": [
+        "sheet metal miter",
+        "mitre",
+        "flange corner",
+        "trim ends"
+      ],
+      "name": "sheet.miter",
+      "produces": "brep",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sheet.miter.md",
+      "requires": [
+        "brep"
+      ],
+      "signature": "sheet.miter(model, vertices, angle_deg, end=first|last|both) -> flange_area_mm2 [stable]",
+      "stability": "stable",
+      "summary": "Cut the corner of a flange at an angle so neighbouring flanges meet.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "flange_area_mm2"
+        ],
+        "replay": "cadforai meta.validation op=sheet.miter"
       }
     },
     {
@@ -7693,19 +7821,6 @@
     },
     {
       "accepts": [],
-      "describe": "cadforai describe flatten.surface --format json",
-      "domain": "Developable surfaces, packaging",
-      "keywords": [],
-      "name": "flatten.surface",
-      "produces": "flat",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/flatten.surface.md",
-      "requires": [],
-      "signature": "flatten.surface(model, faces) -> area_mm2 [planned]",
-      "stability": "planned",
-      "summary": "Flatten faces into a 2D pattern with the strain it needs."
-    },
-    {
-      "accepts": [],
       "describe": "cadforai describe frame.member --format json",
       "domain": "Structural frames, weldments",
       "keywords": [],
@@ -7807,51 +7922,6 @@
       "signature": "scan.register(cloud, model, init=pca|none) -> rms_mm [planned]",
       "stability": "planned",
       "summary": "Register a point cloud to a model with a rigid transform (initial alignment, then ICP)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe sheet.form_tool --format json",
-      "domain": "Sheet metal",
-      "keywords": [],
-      "name": "sheet.form_tool",
-      "produces": "brep",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sheet.form_tool.md",
-      "requires": [
-        "brep"
-      ],
-      "signature": "sheet.form_tool(model, face, tool, at_mm, depth_mm) -> features volume_mm3 [planned]",
-      "stability": "planned",
-      "summary": "Press a forming tool (dimple, louver, emboss) into a sheet face at positions (planned)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe sheet.jog --format json",
-      "domain": "Sheet metal",
-      "keywords": [],
-      "name": "sheet.jog",
-      "produces": "brep",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sheet.jog.md",
-      "requires": [
-        "brep"
-      ],
-      "signature": "sheet.jog(model, edge, offset_mm, angle_deg=90, bend_radius_mm=None) -> bends flat_length_mm [planned]",
-      "stability": "planned",
-      "summary": "Offset a strip of a sheet by two opposite bends (a Z step) along a line (planned)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe sheet.miter --format json",
-      "domain": "Sheet metal",
-      "keywords": [],
-      "name": "sheet.miter",
-      "produces": "brep",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sheet.miter.md",
-      "requires": [
-        "brep"
-      ],
-      "signature": "sheet.miter(model, vertices, angle_deg) -> flange_area_mm2 [planned]",
-      "stability": "planned",
-      "summary": "Cut the corner of a flange at an angle so neighbouring flanges meet (planned)."
     },
     {
       "accepts": [

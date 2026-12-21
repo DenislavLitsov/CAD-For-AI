@@ -161,8 +161,11 @@
 
 - [sheet.base](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sheet.base.md) — stable. A flat sheet-metal part: the sketch's closed profiles as the reference face of a sheet.
 - [sheet.flange](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sheet.flange.md) — stable. Bend a wall off free straight edges of a sheet-metal part.
+- [sheet.form_tool](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sheet.form_tool.md) — stable. Press a forming tool (dimple, louver, emboss) into a sheet face at positions.
 - [sheet.from_solid](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sheet.from_solid.md) — stable. Recognise a constant-thickness solid as a sheet-metal part (reference shell + thickness).
 - [sheet.hem](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sheet.hem.md) — stable. Hem free straight edges of a sheet part: flat, open, teardrop or rolled.
+- [sheet.jog](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sheet.jog.md) — stable. Offset a strip of a sheet by two opposite bends (a Z step) along a line.
+- [sheet.miter](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sheet.miter.md) — stable. Cut the corner of a flange at an angle so neighbouring flanges meet.
 - [sheet.unfold](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sheet.unfold.md) — stable. Develop a sheet part into its flat blank: CUT outline, bend lines and the bend table.
 
 ## 2D drawings, DXF/SVG for laser/CNC
@@ -399,6 +402,10 @@
 - [viewer.notes](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/viewer.notes.md) — stable. Read or answer notes in the CAD_For_AI viewer for this workspace.
 - [viewer.selection](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/viewer.selection.md) — stable. Read what the user selected in the CAD_For_AI viewer at the saved pose.
 - [viewer.views](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/viewer.views.md) — stable. List saved camera views and assembly poses, or read a verified view by ID.
+
+## Developable surfaces, packaging
+
+- [flatten.surface](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/flatten.surface.md) — stable. Flatten faces into a 2D pattern with the strain it needs.
 
 ## Optimisation
 
