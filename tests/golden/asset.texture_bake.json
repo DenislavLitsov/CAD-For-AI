@@ -1,0 +1,33 @@
+{
+ "cadforai": 1,
+ "op": "asset.texture_bake",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:uv_cube:size_mm=10",
+    "source": "fixture:cube",
+    "size_px": 256
+   },
+   "envelope": {
+    "ok": true,
+    "op": "asset.texture_bake@1.0.0",
+    "summary": "coverage_ratio 1, colors 1, overlapping_texels 65280",
+    "data": {
+     "transfer_mm": null,
+     "overlapping_texels": 65280,
+     "ignored_tris": 0,
+     "coverage_ratio": 1,
+     "colors": 1
+    },
+    "files": {
+     "texture": ".cadforai/out/r-<id>-baked.png"
+    },
+    "method": "sampled",
+    "accuracy": {
+     "pixel_ratio": 0.00390625
+    }
+   }
+  }
+ ]
+}

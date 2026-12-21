@@ -25,12 +25,10 @@ W_LOW_RESOLUTION when float32 moves a vertex by more than 0.001 mm.
 from __future__ import annotations
 
 import contextlib
-import hashlib
 import io
 import json
 import re
 import struct
-import threading
 import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -44,6 +42,7 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.extensions import reader, writer
 from cad_for_ai.kernel.model import Provenance, atomic_write_bytes
 from cad_for_ai.kernel.names import NameTable
+from cad_for_ai.kernel.textures import load_texture, store_texture
 from cad_for_ai.lib.formats import sidecar
 from cad_for_ai.lib.formats.sidecar import Units
 
@@ -1008,53 +1007,6 @@ def write_gltf(
 ) -> dict[str, Any]:
     """glTF JSON with embedded buffers, like GLB."""
     return _write_trimesh("gltf", model, path, "m", ctx, opts)
-
-
-# --- textures ----------------------------------------------------------------------------------------------------------
-
-_TEXTURES: dict[str, tuple[bytes, str]] = {}
-_TEX_LOCK = threading.Lock()
-_TEX_KEEP = 64
-
-
-def store_texture(ctx: Ctx | None, data: bytes, ext: str) -> str:
-    """Keep a texture image content-addressed and return its sha256 (Material.texture): in the call's workspace as
-    .cadforai/objects/<hh>/<sha256>.<ext> (no meta record, so ws.gc never lists it), and in this process."""
-    digest = hashlib.sha256(data).hexdigest()
-    with _TEX_LOCK:
-        _TEXTURES[digest] = (data, ext)
-        while len(_TEXTURES) > _TEX_KEEP:
-            _TEXTURES.pop(next(iter(_TEXTURES)))
-    ws = sidecar.workspace_of(ctx)
-    if ws is not None:
-        with contextlib.suppress(OSError, NotImplementedError):
-            target = Path(ws.state) / "objects" / digest[:2] / f"{digest}.{ext}"
-            if not target.is_file():
-                ws.ensure()
-                atomic_write_bytes(target, data)
-    return digest
-
-
-def load_texture(ctx: Ctx | None, digest: str) -> tuple[bytes, str] | None:
-    """(bytes, extension) of a stored texture, or None when neither this process nor the workspace has it."""
-    with _TEX_LOCK:
-        found = _TEXTURES.get(digest)
-    if found is not None:
-        return found
-    ws = sidecar.workspace_of(ctx)
-    if ws is None:
-        from cad_for_ai.core.workspace import current
-
-        ws = current()
-    if ws is None or not re.fullmatch(r"[0-9a-f]{64}", str(digest)):
-        return None
-    folder = Path(ws.state) / "objects" / digest[:2]
-    for candidate in sorted(folder.glob(f"{digest}.*")) if folder.is_dir() else ():
-        if candidate.name.endswith(".meta.json"):
-            continue
-        with contextlib.suppress(OSError):
-            return candidate.read_bytes(), candidate.suffix.lstrip(".")
-    return None
 
 
 # --- sniffing ----------------------------------------------------------------------------------------------------------

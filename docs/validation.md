@@ -1,6 +1,6 @@
 # Example validation
 
-The first examples of 255 implemented operations have 486 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 259 implemented operations have 495 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -28,6 +28,15 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [asm.sweep](ops/asm.sweep.md) | checked | `min_gap_mm` | 0 | 0.0 | 1e-06 |
 | [asm.velocity](ops/asm.velocity.md) | checked | `speed_mm_s` | 52.35987755983 | 52.35987755982988 | 5.235987755982999e-05 |
 | [asm.velocity](ops/asm.velocity.md) | checked | `velocity_mm_s[1]` | 52.35987755983 | 52.35987755982988 | 5.235987755982999e-05 |
+| [asset.lod](ops/asset.lod.md) | checked | `levels[0].tris` | 20480 | 20480 | 204.8 |
+| [asset.lod](ops/asset.lod.md) | checked | `levels[1].tris` | 10240 | 10240 | 102.4 |
+| [asset.lod](ops/asset.lod.md) | checked | `levels[2].tris` | 5120 | 5120 | 51.2 |
+| [asset.materials](ops/asset.materials.md) | checked | `materials` | 1 | 1 | 0.0 |
+| [asset.materials](ops/asset.materials.md) | checked | `tris_assigned` | 2 | 2 | 0.0 |
+| [asset.texture_bake](ops/asset.texture_bake.md) | checked | `colors` | 1 | 1 | 0 |
+| [asset.texture_bake](ops/asset.texture_bake.md) | checked | `coverage_ratio` | 1.0 | 1.0 | 0 |
+| [asset.uv_unwrap](ops/asset.uv_unwrap.md) | checked | `islands` | 6 | 6 | 0.0 |
+| [asset.uv_unwrap](ops/asset.uv_unwrap.md) | checked | `stretch_ratio` | 0.0 | 0.0 | 1e-09 |
 | [calc.beam](ops/calc.beam.md) | checked | `max_deflection_mm` | 2 | 1.9999999999999998 | 1e-08 |
 | [calc.beam](ops/calc.beam.md) | checked | `max_stress_mpa` | 6 | 5.999999999999999 | 1e-08 |
 | [calc.bearing_life](ops/calc.bearing_life.md) | checked | `l10_h` | 2083.333333333 | 2083.3333333333335 | 0.020833333333330005 |

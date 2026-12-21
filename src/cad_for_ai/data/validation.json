@@ -586,6 +586,184 @@
     },
     "example_key": "0586efd63c18fbd637536ca50ae399e9d7c7c6b90e9639c4265ca302e183500d"
   },
+  "asset.lod": {
+    "checks": {
+      "levels[0].tris": {
+        "absolute_tolerance": 204.8,
+        "actual": 20480,
+        "expected": 20480
+      },
+      "levels[1].tris": {
+        "absolute_tolerance": 102.4,
+        "actual": 10240,
+        "expected": 10240
+      },
+      "levels[2].tris": {
+        "absolute_tolerance": 51.2,
+        "actual": 5120,
+        "expected": 5120
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.26
+      },
+      "data": {
+        "levels": {
+          "cols": [
+            "ratio",
+            "tris",
+            "hausdorff_mm",
+            "role",
+            "actual_ratio"
+          ],
+          "rows": [
+            [
+              1,
+              20480,
+              0,
+              "lod0",
+              1
+            ],
+            [
+              0.5,
+              10240,
+              0.02,
+              "lod1",
+              0.5
+            ],
+            [
+              0.25,
+              5120,
+              0.03,
+              "lod2",
+              0.25
+            ]
+          ]
+        }
+      },
+      "method": "sampled",
+      "models": {
+        "lod0": "icosphere-lod0@v1",
+        "lod1": "icosphere-lod1@v1",
+        "lod2": "icosphere-lod2@v1"
+      },
+      "ok": true,
+      "op": "asset.lod@1.0.0",
+      "summary": "3 levels, 20480 input triangles"
+    },
+    "example_key": "ed7b124d2f58157c99b1d4d5bc1f76e9fff1912231f9363c892bac54ac2fd210"
+  },
+  "asset.materials": {
+    "checks": {
+      "materials": {
+        "absolute_tolerance": 0.0,
+        "actual": 1,
+        "expected": 1
+      },
+      "tris_assigned": {
+        "absolute_tolerance": 0.0,
+        "actual": 2,
+        "expected": 2
+      }
+    },
+    "envelope": {
+      "data": {
+        "assigned": {
+          "cols": [
+            "name",
+            "material",
+            "tris"
+          ],
+          "rows": [
+            [
+              "paint_red",
+              0,
+              2
+            ]
+          ]
+        },
+        "materials": 1,
+        "tris_assigned": 2
+      },
+      "method": "analytic",
+      "models": {
+        "out": "cube@v1"
+      },
+      "ok": true,
+      "op": "asset.materials@1.0.0",
+      "summary": "materials 1, tris_assigned 2"
+    },
+    "example_key": "3c69657d2ca92dd29c77493242f204cabb633664481b638c4d397032dc35b7cd"
+  },
+  "asset.texture_bake": {
+    "checks": {
+      "colors": {
+        "absolute_tolerance": 0,
+        "actual": 1,
+        "expected": 1
+      },
+      "coverage_ratio": {
+        "absolute_tolerance": 0,
+        "actual": 1.0,
+        "expected": 1.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "pixel_ratio": 0.00390625
+      },
+      "data": {
+        "colors": 1,
+        "coverage_ratio": 1,
+        "ignored_tris": 0,
+        "overlapping_texels": 65280,
+        "transfer_mm": null
+      },
+      "files": {
+        "texture": ".cadforai/out/r-<id>-baked.png"
+      },
+      "method": "sampled",
+      "ok": true,
+      "op": "asset.texture_bake@1.0.0",
+      "summary": "coverage_ratio 1, colors 1, overlapping_texels 65280"
+    },
+    "example_key": "5c53df8b8d9c45f13364aa7b96a1ae135781df4f443099b19f2231c5abdea6f9"
+  },
+  "asset.uv_unwrap": {
+    "checks": {
+      "islands": {
+        "absolute_tolerance": 0.0,
+        "actual": 6,
+        "expected": 6
+      },
+      "stretch_ratio": {
+        "absolute_tolerance": 1e-09,
+        "actual": 0.0,
+        "expected": 0.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "atlas_scale_mm": 30.294,
+        "coverage_ratio": 0.6538,
+        "islands": 6,
+        "padding_ratio": 0.0016,
+        "stretch_ratio": 0
+      },
+      "method": "analytic",
+      "models": {
+        "out": "cube@v1"
+      },
+      "ok": true,
+      "op": "asset.uv_unwrap@1.0.0",
+      "summary": "islands 6, stretch_ratio 0, coverage_ratio 0.6538"
+    },
+    "example_key": "29d9121117950fbb4e1c01db82db3585754a968ef206dadefb2a7e0d8eae631e"
+  },
   "calc.beam": {
     "checks": {
       "max_deflection_mm": {

@@ -50,6 +50,7 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Split a mold and check release | [`mold.split`](domains/manufacturing-checks.md#split-a-core-and-cavity) → `check.molding` | pull, parting height, connected halves, impression volume and sampled interference |
 | Plan milling or drilling and inspect NC files | [`cam.face`, `cam.contour`, `cam.pocket`, `cam.drill` → `cam.post` → `cam.read`](domains/cnc-toolpaths.md) | setup, preview flag, coverage, tool, clearance, programmed feed time and endpoint readback |
 | Compare manufacturing processes | [`check.cnc5`, `check.turning`, `check.casting`, `check.dmls`, `check.mjf`, `check.thermoform`, `check.weld`](domains/manufacturing-checks.md#compare-milling-and-turning-access) | process profile, measured geometry, sampling limits, findings and independent verification |
+| Make a textured model for display | [`asset.materials`, `asset.uv_unwrap`, `asset.texture_bake`, `asset.lod`](domains/meshes-and-sdf.md#prepare-a-textured-model-for-display) → `io.write` | assigned faces, UV area stretch, texture overlap, measured deviations and reopened GLB |
 | Compare actual toolpaths | `gcode.*` | same printer, material and area of interest |
 | Will it move freely? | `asm.mate`, `asm.pose`, `asm.interference` and [`asm.sweep`](domains/assemblies-and-calculators.md#decide-whether-the-sampling-resolves-the-clearance) | tested range, pair, sampled and lower-bound gaps, overlap, pose and unresolved intervals |
 | Where does the load go? | [`fe.voxel_static`](domains/finite-elements.md#audit-individual-loads-and-supports), then `cad_show` | actual nodes, individual forces, shared constraints, moments about a common origin, grid sensitivity and assumptions |
@@ -2301,7 +2302,7 @@ Source document [capabilities.md](https://raw.githubusercontent.com/DenislavLits
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**255 implemented operations** and [16 reserved interfaces](plugins/wanted.md).
+**259 implemented operations** and [12 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -2686,6 +2687,15 @@ CAM, nesting · 2 operations
 - [`nest.rect`](ops/nest.rect.md) (stable) — Pack part footprints by bounding rectangles on rectangular stock.
 - [`nest.true_shape`](ops/nest.true_shape.md) (stable) — Pack actual outlines onto sheets with rotation and clearance checks.
 
+## asset
+
+Assets (rendering) · 4 operations
+
+- [`asset.lod`](ops/asset.lod.md) (stable) — Levels of detail of a surface: one decimated copy per triangle ratio, with its deviation.
+- [`asset.materials`](ops/asset.materials.md) (stable) — Assign named materials to label groups (faces) of a surface.
+- [`asset.texture_bake`](ops/asset.texture_bake.md) (stable) — Bake the colours of a source model into a texture on the target's UVs.
+- [`asset.uv_unwrap`](ops/asset.uv_unwrap.md) (stable) — Unwrap a surface into UV islands with bounded stretch.
+
 ## mold
 
 Mould tooling · 1 operations
@@ -2725,6 +2735,10 @@ asm.pose(asm, pose, merge=False) -> transforms [stable]
 asm.solve(asm, constraints) -> residual_mm dof [stable]
 asm.sweep(asm, joint=None, range_deg=None, ...) -> poses min_gap_mm unresolved_intervals at_pose pair max_overlap_mm3 [stable]
 asm.velocity(asm, joint, rate, part, point_mm) -> speed_mm_s [stable]
+asset.lod(model, ratios) -> levels [stable]
+asset.materials(model, assign, palette=None) -> materials [stable]
+asset.texture_bake(model, source, size_px=1024) -> coverage_ratio [stable]
+asset.uv_unwrap(model, max_stretch_ratio=0.1, padding_ratio=0.002) -> islands [stable]
 calc.beam(case, length_mm, load_n=None, w_n_per_mm=None, e_mpa=None, material=default, ...) -> max_deflection_mm max_stress_mpa [stable]
 calc.bearing_life(c_n, p_n, speed_rpm, kind=ball|roller, required_life_h=None) -> l10_rev l10_h [stable]
 calc.bend_allowance(thickness_mm, radius_mm, angle_deg, k_factor) -> allowance_mm deduction_mm [stable]
@@ -6714,6 +6728,72 @@ inputs before choosing a subset. The output body count can be smaller
 after union. Read `body_pairs`, `bbox_min_mm` and `bbox_max_mm` to verify
 the requested workload and final placement. The pair limit cannot bound
 the cost of an individual concave pair.
+
+## Prepare a textured model for display
+
+Use the `asset` operations to make presentation copies of a part. Keep
+the original mechanical revision for subsequent design work. B-reps are
+tessellated. Each painted or unwrapped model has kind `surface`.
+
+The following calls work through `cad_call` in a fresh workspace. Use the
+actual returned model and file references when repeating them.
+
+| Operation | Parameters |
+|---|---|
+| [asset.materials](../ops/asset.materials.md) | `{"model":"fixture:cube","assign":{"cube.top":"paint_red","cube.bottom":"blue"},"save_as":"painted"}` |
+| [asset.uv_unwrap](../ops/asset.uv_unwrap.md) | `{"model":"fixture:cube","max_stretch_ratio":0.1,"save_as":"mapped"}` |
+| [asset.texture_bake](../ops/asset.texture_bake.md) | `{"model":"mapped@v1","source":"painted@v1","size_px":256}` |
+
+Use the returned `files.texture` in the next call. Replace the example path
+in the palette with the actual PNG path.
+
+```json
+{
+  "model": "mapped@v1",
+  "assign": {"all":"finish"},
+  "palette": {"finish":{"texture":"out/baked.png","roughness":0.25}},
+  "save_as": "textured"
+}
+```
+
+Call `asset.materials` with that object and then
+`io.write(model="textured@v1", path="out/finished.glb", sidecar=false)`.
+Read the GLB with `io.read` and `as_kind="surface"` to check geometry and
+rebake with that revision as the source. A self-contained GLB can carry
+the image inside the file. The local CAD viewer displays face base colors.
+Inspect the baked PNG or a texture-aware GLB preview for the complete map.
+
+### Materials and coordinates
+
+- Select disjoint label groups by face or tag, or use `all`. Inspect
+  `assigned` and `tris_assigned`. A named CSS color or its `paint_`
+  variant supplies the color. Other new names start neutral. Use
+  `palette={"coat":{"base_color":"#2266ab","metallic":0.3,"roughness":0.4}}`
+  with `assign={"cube.top":"coat"}` for explicit factors. RGB and RGBA
+  component lists use values from 0 to 1. Textures require existing UVs.
+- The unwrap groups adjacent triangles into charts, splits sharp seams and
+  divides charts that exceed the area-stretch limit. A cube has six planar
+  islands. The metric compares each triangle's area to its share of the
+  island's original area. Check `coverage_ratio` and `padding_ratio`.
+  Save a source copy before replacing existing texture coordinates.
+- Baking interpolates source colors or samples the source texture using the
+  nearest surface point in the same model frame. Check `transfer_mm` when
+  source and target differ. It is null for a constant-color shortcut.
+  The PNG is square, 4 to 4,096 pixels on a side. Uncovered pixels are
+  transparent. Overlapping UV interiors use the first triangle. Review
+  `overlapping_texels`, `ignored_tris` and warnings before delivery.
+
+### Compare levels of detail
+
+Run [asset.lod](../ops/asset.lod.md) with
+`{"model":"fixture:icosphere:k=5,r_mm=10","ratios":[1,0.5,0.25]}`.
+Check each row of `levels` and select the corresponding `models.lod0`,
+`models.lod1` or `models.lod2`. The table gives the requested and actual
+ratios, triangle count and sampled symmetric Hausdorff deviation in mm.
+Each reduced level uses the original input as its reference. The sampled
+maximum can miss a localized error. Inspect `accuracy.abs_mm` and verify
+critical geometry against the original. Some requested counts cannot be
+reached while retaining open boundaries and material borders.
 
 ## Limits
 
@@ -11150,7 +11230,7 @@ Source document [validation.md](https://raw.githubusercontent.com/DenislavLitsov
 
 # Example validation
 
-The first examples of 255 implemented operations have 486 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 259 implemented operations have 495 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -11178,6 +11258,15 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [asm.sweep](ops/asm.sweep.md) | checked | `min_gap_mm` | 0 | 0.0 | 1e-06 |
 | [asm.velocity](ops/asm.velocity.md) | checked | `speed_mm_s` | 52.35987755983 | 52.35987755982988 | 5.235987755982999e-05 |
 | [asm.velocity](ops/asm.velocity.md) | checked | `velocity_mm_s[1]` | 52.35987755983 | 52.35987755982988 | 5.235987755982999e-05 |
+| [asset.lod](ops/asset.lod.md) | checked | `levels[0].tris` | 20480 | 20480 | 204.8 |
+| [asset.lod](ops/asset.lod.md) | checked | `levels[1].tris` | 10240 | 10240 | 102.4 |
+| [asset.lod](ops/asset.lod.md) | checked | `levels[2].tris` | 5120 | 5120 | 51.2 |
+| [asset.materials](ops/asset.materials.md) | checked | `materials` | 1 | 1 | 0.0 |
+| [asset.materials](ops/asset.materials.md) | checked | `tris_assigned` | 2 | 2 | 0.0 |
+| [asset.texture_bake](ops/asset.texture_bake.md) | checked | `colors` | 1 | 1 | 0 |
+| [asset.texture_bake](ops/asset.texture_bake.md) | checked | `coverage_ratio` | 1.0 | 1.0 | 0 |
+| [asset.uv_unwrap](ops/asset.uv_unwrap.md) | checked | `islands` | 6 | 6 | 0.0 |
+| [asset.uv_unwrap](ops/asset.uv_unwrap.md) | checked | `stretch_ratio` | 0.0 | 0.0 | 1e-09 |
 | [calc.beam](ops/calc.beam.md) | checked | `max_deflection_mm` | 2 | 1.9999999999999998 | 1e-08 |
 | [calc.beam](ops/calc.beam.md) | checked | `max_stress_mpa` | 6 | 5.999999999999999 | 1e-08 |
 | [calc.bearing_life](ops/calc.bearing_life.md) | checked | `l10_h` | 2083.333333333 | 2083.3333333333335 | 0.020833333333330005 |
@@ -13013,6 +13102,410 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/asm/test_mechanisms.py::test_rate_errors`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_mechanisms.py)
 
 [Related operations](../capabilities.md#asm) · [Agent guide](../agent-guide.md) · `cadforai describe asm.velocity --format json`
+
+---
+
+Source document [ops/asset.lod.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asset.lod.md)
+
+# asset.lod
+
+Levels of detail of a surface: one decimated copy per triangle ratio, with its deviation.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include mesh, surface, brep.
+Output model kind is `surface`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `SurfaceIn` | required | the surface or mesh. |
+| `ratios` | `list[float]` | required | triangle-count ratios of the levels (1.0 keeps the input). |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `levels` | table | table | one row per level: ratio, tris, hausdorff_mm |
+
+## Interpretation
+
+Produces models.lod0, models.lod1 and so on in the order of the requested ratios.
+Every level is measured against the original. Hausdorff distances are sampled estimates.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_MISSING`, `E_PARAM_CONFLICT`, `E_MODEL_INVALID`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_KERNEL_MISMATCH`, `E_GEOM_OP_FAILED`, `E_REF_NOT_FOUND`, `E_PATH_OUTSIDE`, `W_ESTIMATE`, `W_ATTRIBUTES_LOST`.
+
+## Example 1
+
+a 20480-triangle sphere at ratios 1, 0.5, 0.25: ratio x 20480 triangles +- 1 %
+
+Pass this object to the MCP tool `cad_call`. For `cadforai asset.lod --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "asset.lod",
+  "params": {
+    "model": "fixture:icosphere:k=5,r_mm=10",
+    "ratios": [
+      1.0,
+      0.5,
+      0.25
+    ]
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 0.26
+  },
+  "data": {
+    "levels": {
+      "cols": [
+        "ratio",
+        "tris",
+        "hausdorff_mm",
+        "role",
+        "actual_ratio"
+      ],
+      "rows": [
+        [
+          1,
+          20480,
+          0,
+          "lod0",
+          1
+        ],
+        [
+          0.5,
+          10240,
+          0.02,
+          "lod1",
+          0.5
+        ],
+        [
+          0.25,
+          5120,
+          0.03,
+          "lod2",
+          0.25
+        ]
+      ]
+    }
+  },
+  "method": "sampled",
+  "models": {
+    "lod0": "icosphere-lod0@v1",
+    "lod1": "icosphere-lod1@v1",
+    "lod2": "icosphere-lod2@v1"
+  },
+  "ok": true,
+  "op": "asset.lod@1.0.0",
+  "summary": "3 levels, 20480 input triangles"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `levels[0].tris` | 20480 | 204.8 |
+| `levels[1].tris` | 10240 | 102.4 |
+| `levels[2].tris` | 5120 | 51.2 |
+
+## Verification
+
+- [`tests/ops/asset/test_assets.py::test_lod`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asset/test_assets.py)
+- [`tests/ops/asset/test_assets.py::test_invalid`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asset/test_assets.py)
+
+[Related operations](../capabilities.md#asset) · [Agent guide](../agent-guide.md) · `cadforai describe asset.lod --format json`
+
+---
+
+Source document [ops/asset.materials.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asset.materials.md)
+
+# asset.materials
+
+Assign named materials to label groups (faces) of a surface.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include mesh, surface, brep.
+Output model kind is `surface`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `SurfaceIn` | required | the surface or mesh. |
+| `assign` | `dict[str, str]` | required | selector -> material name (faces or tags of the model). |
+| `palette` | `dict \| None` | `null` | material name to CSS color, RGB(A) factors or a material object with a workspace texture. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `assigned` | table | table | assigned material names, indices and triangle counts |
+| `materials` | count | scalar | materials in the model |
+| `tris_assigned` | count | scalar | triangles that received a material |
+
+## Interpretation
+
+Use all to cover every face or pass disjoint named selections. Named colors include paint_red.
+An optional palette accepts base_color, metallic, roughness and texture. UVs are required for an image.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_MISSING`, `E_PARAM_CONFLICT`, `E_MODEL_INVALID`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_KERNEL_MISMATCH`, `E_GEOM_OP_FAILED`, `E_REF_NOT_FOUND`, `E_PATH_OUTSIDE`, `W_ESTIMATE`, `W_ATTRIBUTES_LOST`.
+
+## Example 1
+
+one material on the label group cube.top: a cube face is 2 triangles
+
+Pass this object to the MCP tool `cad_call`. For `cadforai asset.materials --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "asset.materials",
+  "params": {
+    "assign": {
+      "cube.top": "paint_red"
+    },
+    "model": "fixture:cube"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "data": {
+    "assigned": {
+      "cols": [
+        "name",
+        "material",
+        "tris"
+      ],
+      "rows": [
+        [
+          "paint_red",
+          0,
+          2
+        ]
+      ]
+    },
+    "materials": 1,
+    "tris_assigned": 2
+  },
+  "method": "analytic",
+  "models": {
+    "out": "cube@v1"
+  },
+  "ok": true,
+  "op": "asset.materials@1.0.0",
+  "summary": "materials 1, tris_assigned 2"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `materials` | 1 | 0.0 |
+| `tris_assigned` | 2 | 0.0 |
+
+## Verification
+
+- [`tests/ops/asset/test_assets.py::test_materials`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asset/test_assets.py)
+- [`tests/ops/asset/test_assets.py::test_invalid`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asset/test_assets.py)
+
+[Related operations](../capabilities.md#asset) · [Agent guide](../agent-guide.md) · `cadforai describe asset.materials --format json`
+
+---
+
+Source document [ops/asset.texture_bake.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asset.texture_bake.md)
+
+# asset.texture_bake
+
+Bake the colours of a source model into a texture on the target's UVs.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include mesh, surface, brep.
+Read the measurements and findings in the result.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `SurfaceIn` | required | the target with u, v property channels. |
+| `source` | `ModelRef` | required | the model whose colours (or default colour) are baked. |
+| `size_px` | `int` | `1024` | texture edge in pixels. |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `transfer_mm` | mm | scalar | maximum distance to a sampled source point, null for uniform color |
+| `overlapping_texels` | count | scalar | pixels in overlapping triangle interiors |
+| `ignored_tris` | count | scalar | degenerate texture triangles |
+| `coverage_ratio` | ratio | scalar | fraction of texels inside a UV island |
+| `colors` | count | scalar | distinct colours in the baked texture |
+
+## Interpretation
+
+Samples nearest source triangles in model coordinates and returns files.texture as an RGBA PNG.
+Outside texels are transparent. With stacked UVs the first triangle wins. Check overlapping_texels.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_MISSING`, `E_PARAM_CONFLICT`, `E_MODEL_INVALID`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_KERNEL_MISMATCH`, `E_GEOM_OP_FAILED`, `E_REF_NOT_FOUND`, `E_PATH_OUTSIDE`, `W_ESTIMATE`, `W_ATTRIBUTES_LOST`.
+
+## Example 1
+
+Every pixel centre lies inside a square UV face. A uniform source gives one color.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai asset.texture_bake --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "asset.texture_bake",
+  "params": {
+    "model": "fixture:uv_cube:size_mm=10",
+    "size_px": 256,
+    "source": "fixture:cube"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "pixel_ratio": 0.00390625
+  },
+  "data": {
+    "colors": 1,
+    "coverage_ratio": 1,
+    "ignored_tris": 0,
+    "overlapping_texels": 65280,
+    "transfer_mm": null
+  },
+  "files": {
+    "texture": ".cadforai/out/r-<id>-baked.png"
+  },
+  "method": "sampled",
+  "ok": true,
+  "op": "asset.texture_bake@1.0.0",
+  "summary": "coverage_ratio 1, colors 1, overlapping_texels 65280"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `colors` | 1 | 0 |
+| `coverage_ratio` | 1.0 | 0 |
+
+## Verification
+
+- [`tests/ops/asset/test_assets.py::test_texture_bake`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asset/test_assets.py)
+- [`tests/ops/asset/test_assets.py::test_invalid`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asset/test_assets.py)
+
+[Related operations](../capabilities.md#asset) · [Agent guide](../agent-guide.md) · `cadforai describe asset.texture_bake --format json`
+
+---
+
+Source document [ops/asset.uv_unwrap.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asset.uv_unwrap.md)
+
+# asset.uv_unwrap
+
+Unwrap a surface into UV islands with bounded stretch.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include mesh, surface, brep.
+Output model kind is `surface`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `SurfaceIn` | required | the surface or mesh. |
+| `max_stretch_ratio` | `float ratio` | `0.1` | largest allowed area stretch before an island is split. |
+| `padding_ratio` | `float ratio` | `0.002` | island margin relative to the square root of surface area. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `coverage_ratio` | ratio | scalar | UV area fraction |
+| `atlas_scale_mm` | mm | scalar | unscaled atlas side |
+| `padding_ratio` | ratio | scalar | actual edge margin after normalization |
+| `islands` | count | scalar | UV islands (charts) |
+| `stretch_ratio` | ratio | scalar | largest relative area stretch of a triangle in UV space |
+
+## Interpretation
+
+Produces per-corner u and v channels. Each island is scaled to preserve area before packing.
+Stretch is the maximum relative change of triangle area within its island. Check coverage_ratio.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_MISSING`, `E_PARAM_CONFLICT`, `E_MODEL_INVALID`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_KERNEL_MISMATCH`, `E_GEOM_OP_FAILED`, `E_REF_NOT_FOUND`, `E_PATH_OUTSIDE`, `W_ESTIMATE`, `W_ATTRIBUTES_LOST`.
+
+## Example 1
+
+every face of a cube is planar: one undistorted island per face, 6 islands, stretch 0
+
+Pass this object to the MCP tool `cad_call`. For `cadforai asset.uv_unwrap --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "asset.uv_unwrap",
+  "params": {
+    "max_stretch_ratio": 0.1,
+    "model": "fixture:cube"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "rel": 1e-09
+  },
+  "data": {
+    "atlas_scale_mm": 30.294,
+    "coverage_ratio": 0.6538,
+    "islands": 6,
+    "padding_ratio": 0.0016,
+    "stretch_ratio": 0
+  },
+  "method": "analytic",
+  "models": {
+    "out": "cube@v1"
+  },
+  "ok": true,
+  "op": "asset.uv_unwrap@1.0.0",
+  "summary": "islands 6, stretch_ratio 0, coverage_ratio 0.6538"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `islands` | 6 | 0.0 |
+| `stretch_ratio` | 0.0 | 1e-09 |
+
+## Verification
+
+- [`tests/ops/asset/test_assets.py::test_uv_unwrap`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asset/test_assets.py)
+- [`tests/ops/asset/test_assets.py::test_invalid`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asset/test_assets.py)
+
+[Related operations](../capabilities.md#asset) · [Agent guide](../agent-guide.md) · `cadforai describe asset.uv_unwrap --format json`
 
 ---
 
@@ -43632,10 +44125,6 @@ These interfaces have examples and acceptance conditions. A provider must implem
 - [`arch.slab`](../ops/arch.slab.md) — A floor or roof slab from its plan outline.
 - [`arch.stair`](../ops/arch.stair.md) — A straight stair flight with equal risers no higher than a maximum.
 - [`arch.wall`](../ops/arch.wall.md) — A wall along a centre-line polyline, mitred at the corners.
-- [`asset.lod`](../ops/asset.lod.md) — Levels of detail of a surface: one decimated copy per triangle ratio, with its deviation.
-- [`asset.materials`](../ops/asset.materials.md) — Assign named materials to label groups (faces) of a surface.
-- [`asset.texture_bake`](../ops/asset.texture_bake.md) — Bake the colours of a source model into a texture on the target's UVs.
-- [`asset.uv_unwrap`](../ops/asset.uv_unwrap.md) — Unwrap a surface into UV islands with bounded stretch.
 - [`ecad.board_outline`](../ops/ecad.board_outline.md) — Board outline and holes of a KiCad or IDF board file as a sketch.
 - [`frame.member`](../ops/frame.member.md) — A structural member swept along a path, with its mass and end cut angles.
 - [`io.ifc`](../ops/io.ifc.md) — Read an IFC building model: one assembly part per element, placed per storey.
@@ -43980,252 +44469,6 @@ a straight wall: 1000 x 200 x 2500 = 5.0e8 mm3
 ```
 
 [Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe arch.wall --format json`
-
----
-
-Source document [ops/asset.lod.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asset.lod.md)
-
-# asset.lod
-
-Levels of detail of a surface: one decimated copy per triangle ratio, with its deviation.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `surface`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `model` | `SurfaceIn` | required | the surface or mesh. |
-| `ratios` | `list[float]` | required | triangle-count ratios of the levels (1.0 keeps the input). |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `levels` | table | table | one row per level: ratio, tris, hausdorff_mm |
-
-## Interpretation
-
-Produces models.lod0, models.lod1, ... Reserved contract.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-a 20480-triangle sphere at ratios 1, 0.5, 0.25: ratio x 20480 triangles +- 1 %
-
-```json
-{
-  "expect": {
-    "levels[0].tris": [
-      20480,
-      0.01
-    ],
-    "levels[1].tris": [
-      10240,
-      0.01
-    ],
-    "levels[2].tris": [
-      5120,
-      0.01
-    ]
-  },
-  "params": {
-    "model": "fixture:icosphere:k=5,r_mm=10",
-    "ratios": [
-      1.0,
-      0.5,
-      0.25
-    ]
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe asset.lod --format json`
-
----
-
-Source document [ops/asset.materials.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asset.materials.md)
-
-# asset.materials
-
-Assign named materials to label groups (faces) of a surface.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `surface`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `model` | `SurfaceIn` | required | the surface or mesh. |
-| `assign` | `dict[str, str]` | required | selector -> material name (faces or tags of the model). |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `materials` | count | scalar | materials in the model |
-| `tris_assigned` | count | scalar | triangles that received a material |
-
-## Interpretation
-
-Produces the model with its material table. Reserved contract.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-one material on the label group cube.top: a cube face is 2 triangles
-
-```json
-{
-  "expect": {
-    "materials": [
-      1,
-      0.0
-    ],
-    "tris_assigned": [
-      2,
-      0.0
-    ]
-  },
-  "params": {
-    "assign": {
-      "cube.top": "paint_red"
-    },
-    "model": "fixture:cube"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe asset.materials --format json`
-
----
-
-Source document [ops/asset.texture_bake.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asset.texture_bake.md)
-
-# asset.texture_bake
-
-Bake the colours of a source model into a texture on the target's UVs.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `model` | `SurfaceIn` | required | the target with u, v property channels. |
-| `source` | `ModelRef` | required | the model whose colours (or default colour) are baked. |
-| `size_px` | `int` | `1024` | texture edge in pixels. |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `coverage_ratio` | ratio | scalar | fraction of texels inside a UV island |
-| `colors` | count | scalar | distinct colours in the baked texture |
-
-## Interpretation
-
-Returns files.texture (PNG). Reserved contract.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-a constant-colour source baked on unit UVs: one colour, coverage in [0.9, 1.0]
-
-```json
-{
-  "expect": {
-    "colors": [
-      1,
-      0.0
-    ],
-    "coverage_ratio": [
-      0.95,
-      0.052631578947368425
-    ]
-  },
-  "params": {
-    "model": "fixture:uv_cube:size_mm=10",
-    "size_px": 256,
-    "source": "fixture:cube"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe asset.texture_bake --format json`
-
----
-
-Source document [ops/asset.uv_unwrap.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asset.uv_unwrap.md)
-
-# asset.uv_unwrap
-
-Unwrap a surface into UV islands with bounded stretch.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `surface`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `model` | `SurfaceIn` | required | the surface or mesh. |
-| `max_stretch_ratio` | `float ratio` | `0.1` | largest allowed area stretch before an island is split. |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `islands` | count | scalar | UV islands (charts) |
-| `stretch_ratio` | ratio | scalar | largest relative area stretch of a triangle in UV space |
-
-## Interpretation
-
-Produces the model with u, v property channels. Reserved contract.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-every face of a cube is planar: one undistorted island per face, 6 islands, stretch 0
-
-```json
-{
-  "expect": {
-    "islands": [
-      6,
-      0.0
-    ],
-    "stretch_ratio": [
-      0.0,
-      1e-09
-    ]
-  },
-  "params": {
-    "max_stretch_ratio": 0.1,
-    "model": "fixture:cube"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe asset.uv_unwrap --format json`
 
 ---
 

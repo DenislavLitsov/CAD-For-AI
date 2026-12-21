@@ -1624,6 +1624,49 @@ test(
   },
 );
 
+test("assigned face colors follow live revisions and pinned revisions", { timeout: 100000 }, async (t) => {
+  const { page, text, save, run, errors, external, canvas, button } = await openViewer(t);
+  await text("Watching");
+  save(8);
+  await text("8 mm");
+  const paint = (revision, color) => {
+    const saved = run("asset.materials", "model=foot@v" + revision, "save_as=foot",
+      "assign=" + JSON.stringify({ "foot.top": color }));
+    assert.equal(saved.models.out, "foot@v" + (revision + 1));
+  };
+  const observe = async (version, channel) => {
+    await page.waitForFunction(
+      (v) => document.querySelector('select[aria-label="Model revision"]')?.value === String(v),
+      version,
+    );
+    await page.mouse.move(1, 1);
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const { data } = PNG.sync.read(await canvas.screenshot());
+      let n = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + channel] > 100 && data[i + channel] > data[i + 1] + 70 &&
+          data[i + channel] > data[i + 2 - channel] + 70) n++;
+      }
+      if (n > 500) {
+        if (process.env.CADFORAI_SCREENSHOTS)
+          await page.screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, "material-" + version + ".png") });
+        return;
+      }
+    }
+    assert.fail("assigned color did not render on revision " + version);
+  };
+  paint(1, "red");
+  await observe(2, 0);
+  paint(2, "blue");
+  await observe(3, 2);
+  await page.getByLabel("Model revision").selectOption("2");
+  await observe(2, 0);
+  await button("Follow latest").click();
+  await observe(3, 2);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(external, []);
+});
+
 test("a lathe profile finding is visible and selectable on a narrow screen", { timeout: 100000 }, async (t) => {
   const { page, text, save, run, errors, external } = await openViewer(t);
   await text("Watching");

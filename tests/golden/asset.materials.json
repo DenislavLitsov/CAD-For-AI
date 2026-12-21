@@ -1,0 +1,42 @@
+{
+ "cadforai": 1,
+ "op": "asset.materials",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube",
+    "assign": {
+     "cube.top": "paint_red"
+    }
+   },
+   "envelope": {
+    "ok": true,
+    "op": "asset.materials@1.0.0",
+    "summary": "materials 1, tris_assigned 2",
+    "data": {
+     "assigned": {
+      "cols": [
+       "name",
+       "material",
+       "tris"
+      ],
+      "rows": [
+       [
+        "paint_red",
+        0,
+        2
+       ]
+      ]
+     },
+     "materials": 1,
+     "tris_assigned": 2
+    },
+    "models": {
+     "out": "cube@v1"
+    },
+    "method": "analytic"
+   }
+  }
+ ]
+}

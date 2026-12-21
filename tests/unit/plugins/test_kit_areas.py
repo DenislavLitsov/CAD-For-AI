@@ -551,6 +551,9 @@ def test_resolve_path_and_case_close() -> None:
     with pytest.raises(KeyError):
         contract.resolve_path(data, "freqs_hz[5]")
     assert contract.case_close(10.0, 10, 0.0)
+    assert contract.case_close(1.0, 0.95, 0.05 / 0.95)
+    assert contract.case_close(0.90, 0.95, 0.05 / 0.95)
+    assert not contract.case_close(1.000001, 0.95, 0.05 / 0.95)
     assert contract.case_close(5100.0, 5120, 0.01) and not contract.case_close(5000.0, 5120, 0.01)
     assert contract.case_close(5e-7, 0.0, 1e-6) and not contract.case_close(2e-6, 0.0, 1e-6)
     assert contract.case_close("grbl", "grbl", 0.0) and not contract.case_close(float("nan"), 1.0, 0.5)

@@ -1,0 +1,32 @@
+{
+ "cadforai": 1,
+ "op": "asset.uv_unwrap",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube",
+    "max_stretch_ratio": 0.1
+   },
+   "envelope": {
+    "ok": true,
+    "op": "asset.uv_unwrap@1.0.0",
+    "summary": "islands 6, stretch_ratio 0, coverage_ratio 0.6538",
+    "data": {
+     "coverage_ratio": 0.6538,
+     "atlas_scale_mm": 30.294,
+     "padding_ratio": 0.0016,
+     "islands": 6,
+     "stretch_ratio": 0
+    },
+    "models": {
+     "out": "cube@v1"
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  }
+ ]
+}

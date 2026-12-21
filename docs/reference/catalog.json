@@ -313,6 +313,135 @@
       }
     },
     {
+      "accepts": [
+        "mesh",
+        "surface",
+        "brep"
+      ],
+      "describe": "cadforai describe asset.lod --format json",
+      "domain": "Assets (rendering)",
+      "keywords": [
+        "LOD",
+        "levels of detail",
+        "mesh reduction",
+        "simplify assets",
+        "decimation"
+      ],
+      "name": "asset.lod",
+      "produces": "surface",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asset.lod.md",
+      "requires": [],
+      "signature": "asset.lod(model, ratios) -> levels [stable]",
+      "stability": "stable",
+      "summary": "Levels of detail of a surface: one decimated copy per triangle ratio, with its deviation.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "levels[0].tris",
+          "levels[1].tris",
+          "levels[2].tris"
+        ],
+        "replay": "cadforai meta.validation op=asset.lod"
+      }
+    },
+    {
+      "accepts": [
+        "mesh",
+        "surface",
+        "brep"
+      ],
+      "describe": "cadforai describe asset.materials --format json",
+      "domain": "Assets (rendering)",
+      "keywords": [
+        "paint color",
+        "assign materials",
+        "base color",
+        "texture",
+        "metallic",
+        "roughness",
+        "PBR"
+      ],
+      "name": "asset.materials",
+      "produces": "surface",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asset.materials.md",
+      "requires": [],
+      "signature": "asset.materials(model, assign, palette=None) -> materials [stable]",
+      "stability": "stable",
+      "summary": "Assign named materials to label groups (faces) of a surface.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "materials",
+          "tris_assigned"
+        ],
+        "replay": "cadforai meta.validation op=asset.materials"
+      }
+    },
+    {
+      "accepts": [
+        "mesh",
+        "surface",
+        "brep"
+      ],
+      "describe": "cadforai describe asset.texture_bake --format json",
+      "domain": "Assets (rendering)",
+      "keywords": [
+        "bake texture",
+        "PNG",
+        "vertex colors",
+        "color map"
+      ],
+      "name": "asset.texture_bake",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asset.texture_bake.md",
+      "requires": [],
+      "signature": "asset.texture_bake(model, source, size_px=1024) -> coverage_ratio [stable]",
+      "stability": "stable",
+      "summary": "Bake the colours of a source model into a texture on the target's UVs.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "colors",
+          "coverage_ratio"
+        ],
+        "replay": "cadforai meta.validation op=asset.texture_bake"
+      }
+    },
+    {
+      "accepts": [
+        "mesh",
+        "surface",
+        "brep"
+      ],
+      "describe": "cadforai describe asset.uv_unwrap --format json",
+      "domain": "Assets (rendering)",
+      "keywords": [
+        "UV mapping",
+        "unwrapping",
+        "texture atlas",
+        "UV islands"
+      ],
+      "name": "asset.uv_unwrap",
+      "produces": "surface",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asset.uv_unwrap.md",
+      "requires": [],
+      "signature": "asset.uv_unwrap(model, max_stretch_ratio=0.1, padding_ratio=0.002) -> islands [stable]",
+      "stability": "stable",
+      "summary": "Unwrap a surface into UV islands with bounded stretch.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "islands",
+          "stretch_ratio"
+        ],
+        "replay": "cadforai meta.validation op=asset.uv_unwrap"
+      }
+    },
+    {
       "accepts": [],
       "describe": "cadforai describe calc.beam --format json",
       "domain": "Analytic calculators",
@@ -8057,58 +8186,6 @@
       "signature": "arch.wall(path_mm, height_mm, thickness_mm) -> volume_mm3 length_mm [planned]",
       "stability": "planned",
       "summary": "A wall along a centre-line polyline, mitred at the corners."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe asset.lod --format json",
-      "domain": "Assets (rendering)",
-      "keywords": [],
-      "name": "asset.lod",
-      "produces": "surface",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asset.lod.md",
-      "requires": [],
-      "signature": "asset.lod(model, ratios) -> levels [planned]",
-      "stability": "planned",
-      "summary": "Levels of detail of a surface: one decimated copy per triangle ratio, with its deviation."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe asset.materials --format json",
-      "domain": "Assets (rendering)",
-      "keywords": [],
-      "name": "asset.materials",
-      "produces": "surface",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asset.materials.md",
-      "requires": [],
-      "signature": "asset.materials(model, assign) -> materials [planned]",
-      "stability": "planned",
-      "summary": "Assign named materials to label groups (faces) of a surface."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe asset.texture_bake --format json",
-      "domain": "Assets (rendering)",
-      "keywords": [],
-      "name": "asset.texture_bake",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asset.texture_bake.md",
-      "requires": [],
-      "signature": "asset.texture_bake(model, source, size_px=1024) -> coverage_ratio [planned]",
-      "stability": "planned",
-      "summary": "Bake the colours of a source model into a texture on the target's UVs."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe asset.uv_unwrap --format json",
-      "domain": "Assets (rendering)",
-      "keywords": [],
-      "name": "asset.uv_unwrap",
-      "produces": "surface",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asset.uv_unwrap.md",
-      "requires": [],
-      "signature": "asset.uv_unwrap(model, max_stretch_ratio=0.1) -> islands [planned]",
-      "stability": "planned",
-      "summary": "Unwrap a surface into UV islands with bounded stretch."
     },
     {
       "accepts": [],

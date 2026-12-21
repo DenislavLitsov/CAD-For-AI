@@ -464,7 +464,11 @@ def case_close(actual: Any, expected: Any, rel: float) -> bool:
         return False
     if expected == 0:
         return abs(float(actual)) <= float(rel)
-    return abs(float(actual) - float(expected)) <= float(rel) * abs(float(expected))
+    # Form the closed interval first. Subtracting 0.95 from 1.0 would
+    # otherwise reject the exact upper endpoint of [0.9, 1.0].
+    center = float(expected)
+    delta = float(rel) * abs(center)
+    return center - delta <= float(actual) <= center + delta
 
 
 def _example_close(actual: Any, expected: Any, tol: float) -> bool:

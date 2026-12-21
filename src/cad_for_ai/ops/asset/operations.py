@@ -1,14 +1,10 @@
-"""Reserved contracts of the asset namespace (section 2.1: rendering assets) and the fixtures their cases use.
-
-Fixtures: `icosphere` (a subdivided icosahedron with 20 x 4^k triangles) and `uv_cube` (a cube whose six faces
-each carry unit UV coordinates, property channels u and v).
-"""
+"""Render-asset operations and surface fixtures."""
 
 from __future__ import annotations
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.extensions import fixture
-from cad_for_ai.core.op import Case, Metric, interface
+from cad_for_ai.core.op import Case, Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import ModelRef, Ratio, SurfaceIn
 
@@ -131,11 +127,14 @@ def _uv_cube(kernel: str, size_mm: float = 10) -> tuple[object, dict[str, float]
     return model, {"volume_mm3": s**3, "area_mm2": 6 * s * s, "tris": 12.0, "faces": 6.0}
 
 
-@interface(
+@op(
     "asset.uv_unwrap",
     version="1.0.0",
     produces="surface",
     returns={
+        "coverage_ratio": Metric("ratio", "UV area fraction"),
+        "atlas_scale_mm": Metric("mm", "unscaled atlas side"),
+        "padding_ratio": Metric("ratio", "actual edge margin after normalization"),
         "islands": Metric("count", "UV islands (charts)", priority=0),
         "stretch_ratio": Metric("ratio", "largest relative area stretch of a triangle in UV space"),
     },
@@ -146,20 +145,51 @@ def _uv_cube(kernel: str, size_mm: float = 10) -> tuple[object, dict[str, float]
             derivation="every face of a cube is planar: one undistorted island per face, 6 islands, stretch 0",
         )
     ],
+    stability="stable",
+    cost="heavy",
+    errors=[
+        "E_PARAM_RANGE",
+        "E_PARAM_TYPE",
+        "E_PARAM_MISSING",
+        "E_PARAM_CONFLICT",
+        "E_MODEL_INVALID",
+        "E_GEOM_EMPTY",
+        "E_TOO_LARGE",
+        "E_KERNEL_MISMATCH",
+        "E_GEOM_OP_FAILED",
+        "E_REF_NOT_FOUND",
+        "E_PATH_OUTSIDE",
+        "W_ESTIMATE",
+        "W_ATTRIBUTES_LOST",
+    ],
+    keywords=["UV mapping", "unwrapping", "texture atlas", "UV islands"],
+    validated_by=["tests/ops/asset/test_assets.py::test_uv_unwrap", "tests/ops/asset/test_assets.py::test_invalid"],
+    accepts=("mesh", "surface", "brep"),
+    mem_mb=1600,
 )
-def uv_unwrap(ctx: Ctx, model: SurfaceIn, max_stretch_ratio: Ratio = 0.1) -> Result:
+def uv_unwrap(
+    ctx: Ctx,
+    model: SurfaceIn,
+    max_stretch_ratio: Ratio = 0.1,
+    padding_ratio: Ratio = 0.002,
+) -> Result:
     """Unwrap a surface into UV islands with bounded stretch.
 
     Args:
         model: the surface or mesh.
         max_stretch_ratio: largest allowed area stretch before an island is split.
+        padding_ratio: island margin relative to the square root of surface area.
 
     Notes:
-        Produces the model with u, v property channels. Reserved contract.
+        Produces per-corner u and v channels. Each island is scaled to preserve area before packing.
+        Stretch is the maximum relative change of triangle area within its island. Check coverage_ratio.
     """
+    from cad_for_ai.lib.meshops.uv import unwrap as make
+
+    return make(ctx, ctx.load(model, "surface"), max_stretch_ratio, padding_ratio)
 
 
-@interface(
+@op(
     "asset.lod",
     version="1.0.0",
     produces="surface",
@@ -171,6 +201,27 @@ def uv_unwrap(ctx: Ctx, model: SurfaceIn, max_stretch_ratio: Ratio = 0.1) -> Res
             derivation="a 20480-triangle sphere at ratios 1, 0.5, 0.25: ratio x 20480 triangles +- 1 %",
         )
     ],
+    stability="stable",
+    cost="heavy",
+    errors=[
+        "E_PARAM_RANGE",
+        "E_PARAM_TYPE",
+        "E_PARAM_MISSING",
+        "E_PARAM_CONFLICT",
+        "E_MODEL_INVALID",
+        "E_GEOM_EMPTY",
+        "E_TOO_LARGE",
+        "E_KERNEL_MISMATCH",
+        "E_GEOM_OP_FAILED",
+        "E_REF_NOT_FOUND",
+        "E_PATH_OUTSIDE",
+        "W_ESTIMATE",
+        "W_ATTRIBUTES_LOST",
+    ],
+    keywords=["LOD", "levels of detail", "mesh reduction", "simplify assets", "decimation"],
+    validated_by=["tests/ops/asset/test_assets.py::test_lod", "tests/ops/asset/test_assets.py::test_invalid"],
+    accepts=("mesh", "surface", "brep"),
+    mem_mb=1600,
 )
 def lod(ctx: Ctx, model: SurfaceIn, ratios: list[float]) -> Result:
     """Levels of detail of a surface: one decimated copy per triangle ratio, with its deviation.
@@ -180,14 +231,28 @@ def lod(ctx: Ctx, model: SurfaceIn, ratios: list[float]) -> Result:
         ratios: triangle-count ratios of the levels (1.0 keeps the input).
 
     Notes:
-        Produces models.lod0, models.lod1, ... Reserved contract.
+        Produces models.lod0, models.lod1 and so on in the order of the requested ratios.
+        Every level is measured against the original. Hausdorff distances are sampled estimates.
     """
+    from cad_for_ai.lib.meshops.assets import lod as make
+
+    return make(ctx, model, ratios)
 
 
-@interface(
+@op(
     "asset.texture_bake",
     version="1.0.0",
+    examples=[
+        Example(
+            {"model": "fixture:uv_cube:size_mm=10", "source": "fixture:cube", "size_px": 256},
+            expect={"colors": (1, 0), "coverage_ratio": (1.0, 0)},
+            note="Every pixel centre lies inside a square UV face. A uniform source gives one color.",
+        )
+    ],
     returns={
+        "transfer_mm": Metric("mm", "maximum distance to a sampled source point, null for uniform color"),
+        "overlapping_texels": Metric("count", "pixels in overlapping triangle interiors"),
+        "ignored_tris": Metric("count", "degenerate texture triangles"),
         "coverage_ratio": Metric("ratio", "fraction of texels inside a UV island", priority=0),
         "colors": Metric("count", "distinct colours in the baked texture"),
     },
@@ -198,6 +263,28 @@ def lod(ctx: Ctx, model: SurfaceIn, ratios: list[float]) -> Result:
             derivation="a constant-colour source baked on unit UVs: one colour, coverage in [0.9, 1.0]",
         )
     ],
+    stability="stable",
+    cost="heavy",
+    errors=[
+        "E_PARAM_RANGE",
+        "E_PARAM_TYPE",
+        "E_PARAM_MISSING",
+        "E_PARAM_CONFLICT",
+        "E_MODEL_INVALID",
+        "E_GEOM_EMPTY",
+        "E_TOO_LARGE",
+        "E_KERNEL_MISMATCH",
+        "E_GEOM_OP_FAILED",
+        "E_REF_NOT_FOUND",
+        "E_PATH_OUTSIDE",
+        "W_ESTIMATE",
+        "W_ATTRIBUTES_LOST",
+    ],
+    keywords=["bake texture", "PNG", "vertex colors", "color map"],
+    validated_by=["tests/ops/asset/test_assets.py::test_texture_bake", "tests/ops/asset/test_assets.py::test_invalid"],
+    accepts=("mesh", "surface", "brep"),
+    mem_mb=1400,
+    cacheable=False,
 )
 def texture_bake(ctx: Ctx, model: SurfaceIn, source: ModelRef, size_px: int = 1024) -> Result:
     """Bake the colours of a source model into a texture on the target's UVs.
@@ -208,15 +295,20 @@ def texture_bake(ctx: Ctx, model: SurfaceIn, source: ModelRef, size_px: int = 10
         size_px: texture edge in pixels.
 
     Notes:
-        Returns files.texture (PNG). Reserved contract.
+        Samples nearest source triangles in model coordinates and returns files.texture as an RGBA PNG.
+        Outside texels are transparent. With stacked UVs the first triangle wins. Check overlapping_texels.
     """
+    from cad_for_ai.lib.meshops.assets import bake as make
+
+    return make(ctx, model, source, size_px)
 
 
-@interface(
+@op(
     "asset.materials",
     version="1.0.0",
     produces="surface",
     returns={
+        "assigned": Metric("table", "assigned material names, indices and triangle counts", shape="table"),
         "materials": Metric("count", "materials in the model", priority=0),
         "tris_assigned": Metric("count", "triangles that received a material"),
     },
@@ -227,14 +319,44 @@ def texture_bake(ctx: Ctx, model: SurfaceIn, source: ModelRef, size_px: int = 10
             derivation="one material on the label group cube.top: a cube face is 2 triangles",
         )
     ],
+    stability="stable",
+    cost="fast",
+    errors=[
+        "E_PARAM_RANGE",
+        "E_PARAM_TYPE",
+        "E_PARAM_MISSING",
+        "E_PARAM_CONFLICT",
+        "E_MODEL_INVALID",
+        "E_GEOM_EMPTY",
+        "E_TOO_LARGE",
+        "E_KERNEL_MISMATCH",
+        "E_GEOM_OP_FAILED",
+        "E_REF_NOT_FOUND",
+        "E_PATH_OUTSIDE",
+        "W_ESTIMATE",
+        "W_ATTRIBUTES_LOST",
+    ],
+    keywords=["paint color", "assign materials", "base color", "texture", "metallic", "roughness", "PBR"],
+    validated_by=["tests/ops/asset/test_assets.py::test_materials", "tests/ops/asset/test_assets.py::test_invalid"],
+    accepts=("mesh", "surface", "brep"),
 )
-def materials(ctx: Ctx, model: SurfaceIn, assign: dict[str, str]) -> Result:
+def materials(
+    ctx: Ctx,
+    model: SurfaceIn,
+    assign: dict[str, str],
+    palette: dict | None = None,
+) -> Result:
     """Assign named materials to label groups (faces) of a surface.
 
     Args:
         model: the surface or mesh.
         assign: selector -> material name (faces or tags of the model).
+        palette: material name to CSS color, RGB(A) factors or a material object with a workspace texture.
 
     Notes:
-        Produces the model with its material table. Reserved contract.
+        Use all to cover every face or pass disjoint named selections. Named colors include paint_red.
+        An optional palette accepts base_color, metallic, roughness and texture. UVs are required for an image.
     """
+    from cad_for_ai.lib.meshops.assets import materials as make
+
+    return make(ctx, model, assign, palette or {})

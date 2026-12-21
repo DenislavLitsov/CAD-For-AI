@@ -7,6 +7,10 @@ Engineering correctness and an independent AI's decision to invoke a tool need s
 from cad_for_ai.core.registry import Registry
 
 PROMPTS = {
+    "paint a face a different color": {"asset.materials"},
+    "unwrap UV texture coordinates": {"asset.uv_unwrap"},
+    "bake colors to a PNG texture": {"asset.texture_bake"},
+    "build mesh levels of detail": {"asset.lod"},
     "5 axis tool access": {"check.cnc5"},
     "lathe turning stock diameter": {"check.turning"},
     "casting hot spots": {"check.casting"},

@@ -137,7 +137,7 @@ TAXONOMY: tuple[NamespaceRow, ...] = (
         "arch", "Architecture/BIM", "walls, slabs, openings, stairs and scaling buildings for print", "planned"
     ),
     NamespaceRow(
-        "asset", "Assets (rendering)", "UV unwrapping, levels of detail, texture baking and materials", "planned"
+        "asset", "Assets (rendering)", "UV unwrapping, levels of detail, texture baking and materials", "ship"
     ),
     NamespaceRow("scan", "Scans and reverse engineering", "registering scans to models", "planned"),
     NamespaceRow("frame", "Structural frames, weldments", "structural members along paths", "planned"),

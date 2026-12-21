@@ -1,0 +1,65 @@
+{
+ "cadforai": 1,
+ "op": "asset.lod",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:icosphere:k=5,r_mm=10",
+    "ratios": [
+     1.0,
+     0.5,
+     0.25
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "asset.lod@1.0.0",
+    "summary": "3 levels, 20480 input triangles",
+    "data": {
+     "levels": {
+      "cols": [
+       "ratio",
+       "tris",
+       "hausdorff_mm",
+       "role",
+       "actual_ratio"
+      ],
+      "rows": [
+       [
+        1,
+        20480,
+        0,
+        "lod0",
+        1
+       ],
+       [
+        0.5,
+        10240,
+        0.02,
+        "lod1",
+        0.5
+       ],
+       [
+        0.25,
+        5120,
+        0.03,
+        "lod2",
+        0.25
+       ]
+      ]
+     }
+    },
+    "models": {
+     "lod0": "icosphere-lod0@v1",
+     "lod1": "icosphere-lod1@v1",
+     "lod2": "icosphere-lod2@v1"
+    },
+    "method": "sampled",
+    "accuracy": {
+     "abs_mm": 0.26
+    }
+   }
+  }
+ ]
+}

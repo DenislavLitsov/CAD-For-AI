@@ -2,7 +2,7 @@
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**255 implemented operations** and [16 reserved interfaces](plugins/wanted.md).
+**259 implemented operations** and [12 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -386,6 +386,15 @@ CAM, nesting · 2 operations
 
 - [`nest.rect`](ops/nest.rect.md) (stable) — Pack part footprints by bounding rectangles on rectangular stock.
 - [`nest.true_shape`](ops/nest.true_shape.md) (stable) — Pack actual outlines onto sheets with rotation and clearance checks.
+
+## asset
+
+Assets (rendering) · 4 operations
+
+- [`asset.lod`](ops/asset.lod.md) (stable) — Levels of detail of a surface: one decimated copy per triangle ratio, with its deviation.
+- [`asset.materials`](ops/asset.materials.md) (stable) — Assign named materials to label groups (faces) of a surface.
+- [`asset.texture_bake`](ops/asset.texture_bake.md) (stable) — Bake the colours of a source model into a texture on the target's UVs.
+- [`asset.uv_unwrap`](ops/asset.uv_unwrap.md) (stable) — Unwrap a surface into UV islands with bounded stretch.
 
 ## mold
 

@@ -203,6 +203,72 @@ after union. Read `body_pairs`, `bbox_min_mm` and `bbox_max_mm` to verify
 the requested workload and final placement. The pair limit cannot bound
 the cost of an individual concave pair.
 
+## Prepare a textured model for display
+
+Use the `asset` operations to make presentation copies of a part. Keep
+the original mechanical revision for subsequent design work. B-reps are
+tessellated. Each painted or unwrapped model has kind `surface`.
+
+The following calls work through `cad_call` in a fresh workspace. Use the
+actual returned model and file references when repeating them.
+
+| Operation | Parameters |
+|---|---|
+| [asset.materials](../ops/asset.materials.md) | `{"model":"fixture:cube","assign":{"cube.top":"paint_red","cube.bottom":"blue"},"save_as":"painted"}` |
+| [asset.uv_unwrap](../ops/asset.uv_unwrap.md) | `{"model":"fixture:cube","max_stretch_ratio":0.1,"save_as":"mapped"}` |
+| [asset.texture_bake](../ops/asset.texture_bake.md) | `{"model":"mapped@v1","source":"painted@v1","size_px":256}` |
+
+Use the returned `files.texture` in the next call. Replace the example path
+in the palette with the actual PNG path.
+
+```json
+{
+  "model": "mapped@v1",
+  "assign": {"all":"finish"},
+  "palette": {"finish":{"texture":"out/baked.png","roughness":0.25}},
+  "save_as": "textured"
+}
+```
+
+Call `asset.materials` with that object and then
+`io.write(model="textured@v1", path="out/finished.glb", sidecar=false)`.
+Read the GLB with `io.read` and `as_kind="surface"` to check geometry and
+rebake with that revision as the source. A self-contained GLB can carry
+the image inside the file. The local CAD viewer displays face base colors.
+Inspect the baked PNG or a texture-aware GLB preview for the complete map.
+
+### Materials and coordinates
+
+- Select disjoint label groups by face or tag, or use `all`. Inspect
+  `assigned` and `tris_assigned`. A named CSS color or its `paint_`
+  variant supplies the color. Other new names start neutral. Use
+  `palette={"coat":{"base_color":"#2266ab","metallic":0.3,"roughness":0.4}}`
+  with `assign={"cube.top":"coat"}` for explicit factors. RGB and RGBA
+  component lists use values from 0 to 1. Textures require existing UVs.
+- The unwrap groups adjacent triangles into charts, splits sharp seams and
+  divides charts that exceed the area-stretch limit. A cube has six planar
+  islands. The metric compares each triangle's area to its share of the
+  island's original area. Check `coverage_ratio` and `padding_ratio`.
+  Save a source copy before replacing existing texture coordinates.
+- Baking interpolates source colors or samples the source texture using the
+  nearest surface point in the same model frame. Check `transfer_mm` when
+  source and target differ. It is null for a constant-color shortcut.
+  The PNG is square, 4 to 4,096 pixels on a side. Uncovered pixels are
+  transparent. Overlapping UV interiors use the first triangle. Review
+  `overlapping_texels`, `ignored_tris` and warnings before delivery.
+
+### Compare levels of detail
+
+Run [asset.lod](../ops/asset.lod.md) with
+`{"model":"fixture:icosphere:k=5,r_mm=10","ratios":[1,0.5,0.25]}`.
+Check each row of `levels` and select the corresponding `models.lod0`,
+`models.lod1` or `models.lod2`. The table gives the requested and actual
+ratios, triangle count and sampled symmetric Hausdorff deviation in mm.
+Each reduced level uses the original input as its reference. The sampled
+maximum can miss a localized error. Inspect `accuracy.abs_mm` and verify
+critical geometry against the original. Some requested counts cannot be
+reached while retaining open boundaries and material borders.
+
 ## Limits
 
 - More than `settings.max_tris` triangles (remesh, segments, divisions, pattern n) or 120 M voxels (sculpt 150 M) is

@@ -425,6 +425,13 @@
 - [nest.rect](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/nest.rect.md) — stable. Pack part footprints by bounding rectangles on rectangular stock.
 - [nest.true_shape](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/nest.true_shape.md) — stable. Pack actual outlines onto sheets with rotation and clearance checks.
 
+## Assets (rendering)
+
+- [asset.lod](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asset.lod.md) — stable. Levels of detail of a surface: one decimated copy per triangle ratio, with its deviation.
+- [asset.materials](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asset.materials.md) — stable. Assign named materials to label groups (faces) of a surface.
+- [asset.texture_bake](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asset.texture_bake.md) — stable. Bake the colours of a source model into a texture on the target's UVs.
+- [asset.uv_unwrap](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asset.uv_unwrap.md) — stable. Unwrap a surface into UV islands with bounded stretch.
+
 ## Mould tooling
 
 - [mold.split](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mold.split.md) — stable. Split a mould block into core and cavity around a part along the pull direction.
