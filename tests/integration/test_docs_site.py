@@ -268,6 +268,19 @@ def test_archive_inventory_does_not_glob_unreviewed_content(tmp_path):
     assert not any(key in entry for key in ("unlisted", "design/", "tokens", "private", ".map") for entry in names)
 
 
+def test_recipe_metadata_follows_the_registered_operation(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.syspath_prepend(str(ROOT / "tools"))
+    check = runpy.run_path(str(ROOT / "tools/gen_docs.py"))["check_recipe"]
+    entries = {"asm.sweep": SimpleNamespace(stability="stable")}
+    current = "---\nop: asm.sweep\nstability: stable\n---\n# Motion"
+    check("motion.md", current, entries)
+    for bad in (current.replace("stable", "beta"), current.replace("asm.sweep", "asm.missing"), "# Motion"):
+        with pytest.raises(ValueError, match="motion.md"):
+            check("motion.md", bad, entries)
+
+
 def test_docs_examples_execute(ws) -> None:
     """Run the actual snippets so updated examples cannot silently disagree with the guides."""
     from cad_for_ai import call

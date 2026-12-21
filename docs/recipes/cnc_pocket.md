@@ -1,7 +1,7 @@
 ---
 op: check.cnc
 since: "1.0.0"
-stability: beta
+stability: stable
 kernels: [mesh]
 tier: P0
 ---
@@ -9,6 +9,10 @@ tier: P0
 # Check CNC tool access, pocket depth and internal corner radius
 
 Separate a deep-pocket warning from an internal corner that the selected cutter cannot reach.
+
+When the machine profile gives travel limits, add `stock_allowance_mm` per side and
+`fixture_reserve_mm` per machine axis. Review `usable_travel_mm` and each row of `setup_travel`
+before interpreting the access findings.
 
 ## Run the example
 

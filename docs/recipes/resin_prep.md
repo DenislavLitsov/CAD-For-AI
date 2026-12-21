@@ -1,7 +1,7 @@
 ---
 op: check.sla
 since: "1.0.0"
-stability: beta
+stability: stable
 kernels: [mesh]
 tier: P0
 ---
@@ -9,6 +9,10 @@ tier: P0
 # Check SLA drain holes, resin traps and SLS powder escape
 
 Compare the trapped volumes of a closed hollow sphere and the same part with a pair of openings.
+
+Supply `required_openings` to enforce a count on every chamber. Set `opening_loss_mm` to the measured
+loss in diameter. Compare `cavities_below_target` with `cavity_details` before changing a drain or
+powder exit.
 
 ## Run the example
 

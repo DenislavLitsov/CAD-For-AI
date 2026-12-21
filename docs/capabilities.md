@@ -1,6 +1,6 @@
 # CAD tools by task
 
-Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Beta operations have restricted validation or scope.
+Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
 **183 implemented operations** and [88 reserved interfaces](plugins/wanted.md).
 

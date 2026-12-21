@@ -1,7 +1,7 @@
 ---
 op: asm.sweep
 since: "1.0.0"
-stability: beta
+stability: stable
 kernels: [mesh, asm]
 tier: P0
 ---
@@ -9,6 +9,10 @@ tier: P0
 # Check a print-in-place hinge over 110 degrees of motion
 
 Use the joint returned with the hinge to sweep two moving parts and replay the minimum-gap pose.
+
+Check `first_contact_pose` for initial touch and `first_overlap_pose` for the first sampled
+penetration. A moving pair can stay in contact without a measurable overlap. Review
+`unresolved_intervals` before accepting the clearance.
 
 ## Run the example
 

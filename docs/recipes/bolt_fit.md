@@ -1,7 +1,7 @@
 ---
 op: calc.bolt
 since: "1.0.0"
-stability: beta
+stability: stable
 kernels: [analytic, mesh]
 tier: P1
 ---
@@ -9,6 +9,9 @@ tier: P1
 # Estimate bolt preload and ISO size limits for a bearing housing
 
 Screen a bolt torque and a housing pilot using an M6 screw and the nominal outside diameter of a 608 bearing.
+
+If you have tightening measurements, add `torque_range_nmm` alongside the nut factor range. Use
+`min_preload_n` to check the weakest case as well as proof use at the highest tension.
 
 ## Run the example
 

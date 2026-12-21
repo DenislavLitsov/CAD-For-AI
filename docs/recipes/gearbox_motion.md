@@ -1,7 +1,7 @@
 ---
 op: asm.sweep
 since: "1.0.0"
-stability: beta
+stability: stable
 kernels: [brep, mesh, asm]
 tier: P1
 ---
@@ -9,6 +9,10 @@ tier: P1
 # Check a coupled gear pair for interference through motion
 
 Mate a pinion and wheel to a base, drive one joint, then replay the minimum-gap pose.
+
+When short contact matters, set `max_relative_step_mm` on the sweep. Inspect `unresolved_intervals`
+and replay `first_overlap_pose` separately from first contact. The two can differ on a part that
+starts against a guide.
 
 ## Run the example
 

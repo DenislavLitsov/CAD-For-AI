@@ -1,7 +1,7 @@
 ---
 op: check.molding
 since: "1.0.0"
-stability: beta
+stability: stable
 kernels: [brep]
 tier: P0
 ---
@@ -9,6 +9,10 @@ tier: P0
 # Review injection molding draft, side holes and walls in a STEP file
 
 Compare mold opening directions to see which surfaces obstruct release and which still need draft.
+
+Where the process has measured shrinkage data, supply `shrink_range_pct` and `size_tolerance_mm` to
+compare the possible finished dimensions with the target. An existing tool can be checked with
+`cavity_size_mm` in the same XYZ axes.
 
 ## Run the example
 

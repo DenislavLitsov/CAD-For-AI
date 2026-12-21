@@ -2253,7 +2253,7 @@ Source document [capabilities.md](https://raw.githubusercontent.com/DenislavLits
 
 # CAD tools by task
 
-Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Beta operations have restricted validation or scope.
+Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
 **183 implemented operations** and [88 reserved interfaces](plugins/wanted.md).
 
@@ -8365,7 +8365,7 @@ Source document [recipes/bolt_fit.md](https://raw.githubusercontent.com/Denislav
 ---
 op: calc.bolt
 since: "1.0.0"
-stability: beta
+stability: stable
 kernels: [analytic, mesh]
 tier: P1
 ---
@@ -8373,6 +8373,9 @@ tier: P1
 # Estimate bolt preload and ISO size limits for a bearing housing
 
 Screen a bolt torque and a housing pilot using an M6 screw and the nominal outside diameter of a 608 bearing.
+
+If you have tightening measurements, add `torque_range_nmm` alongside the nut factor range. Use
+`min_preload_n` to check the weakest case as well as proof use at the highest tension.
 
 ## Run the example
 
@@ -8425,7 +8428,7 @@ Source document [recipes/bracket_cnc.md](https://raw.githubusercontent.com/Denis
 ---
 op: gen.bracket
 since: "1.0.0"
-stability: beta
+stability: stable
 kernels: [brep]
 tier: P0
 ---
@@ -8433,6 +8436,10 @@ tier: P0
 # Create a parametric bracket, export STEP and draw three orthographic views
 
 Build a dimensioned L bracket once, then derive the exchange file, drawing and tool-access report from the same revision.
+
+For a head or washer, pass its outside diameter as `seat_d_mm` to `gen.bracket`. The generator checks
+the seating disk against the leg edges, fillets and gusset before drilling. Check access
+independently.
 
 ## Run the example
 
@@ -8473,7 +8480,7 @@ Source document [recipes/cnc_pocket.md](https://raw.githubusercontent.com/Denisl
 ---
 op: check.cnc
 since: "1.0.0"
-stability: beta
+stability: stable
 kernels: [mesh]
 tier: P0
 ---
@@ -8481,6 +8488,10 @@ tier: P0
 # Check CNC tool access, pocket depth and internal corner radius
 
 Separate a deep-pocket warning from an internal corner that the selected cutter cannot reach.
+
+When the machine profile gives travel limits, add `stock_allowance_mm` per side and
+`fixture_reserve_mm` per machine axis. Review `usable_travel_mm` and each row of `setup_travel`
+before interpreting the access findings.
 
 ## Run the example
 
@@ -8755,7 +8766,7 @@ Source document [recipes/gearbox_motion.md](https://raw.githubusercontent.com/De
 ---
 op: asm.sweep
 since: "1.0.0"
-stability: beta
+stability: stable
 kernels: [brep, mesh, asm]
 tier: P1
 ---
@@ -8763,6 +8774,10 @@ tier: P1
 # Check a coupled gear pair for interference through motion
 
 Mate a pinion and wheel to a base, drive one joint, then replay the minimum-gap pose.
+
+When short contact matters, set `max_relative_step_mm` on the sweep. Inspect `unresolved_intervals`
+and replay `first_overlap_pose` separately from first contact. The two can differ on a part that
+starts against a guide.
 
 ## Run the example
 
@@ -8927,7 +8942,7 @@ Source document [recipes/molding_review.md](https://raw.githubusercontent.com/De
 ---
 op: check.molding
 since: "1.0.0"
-stability: beta
+stability: stable
 kernels: [brep]
 tier: P0
 ---
@@ -8935,6 +8950,10 @@ tier: P0
 # Review injection molding draft, side holes and walls in a STEP file
 
 Compare mold opening directions to see which surfaces obstruct release and which still need draft.
+
+Where the process has measured shrinkage data, supply `shrink_range_pct` and `size_tolerance_mm` to
+compare the possible finished dimensions with the target. An existing tool can be checked with
+`cavity_size_mm` in the same XYZ axes.
 
 ## Run the example
 
@@ -8976,7 +8995,7 @@ Source document [recipes/pip_hinge.md](https://raw.githubusercontent.com/Denisla
 ---
 op: asm.sweep
 since: "1.0.0"
-stability: beta
+stability: stable
 kernels: [mesh, asm]
 tier: P0
 ---
@@ -8984,6 +9003,10 @@ tier: P0
 # Check a print-in-place hinge over 110 degrees of motion
 
 Use the joint returned with the hinge to sweep two moving parts and replay the minimum-gap pose.
+
+Check `first_contact_pose` for initial touch and `first_overlap_pose` for the first sampled
+penetration. A moving pair can stay in contact without a measurable overlap. Review
+`unresolved_intervals` before accepting the clearance.
 
 ## Run the example
 
@@ -9142,7 +9165,7 @@ Source document [recipes/resin_prep.md](https://raw.githubusercontent.com/Denisl
 ---
 op: check.sla
 since: "1.0.0"
-stability: beta
+stability: stable
 kernels: [mesh]
 tier: P0
 ---
@@ -9150,6 +9173,10 @@ tier: P0
 # Check SLA drain holes, resin traps and SLS powder escape
 
 Compare the trapped volumes of a closed hollow sphere and the same part with a pair of openings.
+
+Supply `required_openings` to enforce a count on every chamber. Set `opening_loss_mm` to the measured
+loss in diameter. Compare `cavities_below_target` with `cavity_details` before changing a drain or
+powder exit.
 
 ## Run the example
 
@@ -9479,7 +9506,7 @@ Source document [recipes/std_parts.md](https://raw.githubusercontent.com/Denisla
 ---
 op: std.screw
 since: "1.0.0"
-stability: beta
+stability: stable
 kernels: [mesh]
 tier: P1
 ---
@@ -9487,6 +9514,10 @@ tier: P1
 # Select metric screws, washers, nuts, bearings and gears
 
 Check the length of a bolted stack and derive a gear bore from a bearing's nominal shaft size.
+
+Pass `grip_mm` and, for a blind stop, `tap_depth_mm` to `std.screw`. Check `engagement_mm`,
+`shoulder_clearance_mm` and `bottom_clearance_mm` against the intended stack. Use `min_rim_mm` to
+check material between a gear bore and its roots.
 
 ## Run the example
 

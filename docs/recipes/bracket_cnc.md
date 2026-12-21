@@ -1,7 +1,7 @@
 ---
 op: gen.bracket
 since: "1.0.0"
-stability: beta
+stability: stable
 kernels: [brep]
 tier: P0
 ---
@@ -9,6 +9,10 @@ tier: P0
 # Create a parametric bracket, export STEP and draw three orthographic views
 
 Build a dimensioned L bracket once, then derive the exchange file, drawing and tool-access report from the same revision.
+
+For a head or washer, pass its outside diameter as `seat_d_mm` to `gen.bracket`. The generator checks
+the seating disk against the leg edges, fillets and gusset before drilling. Check access
+independently.
 
 ## Run the example
 

@@ -1,7 +1,7 @@
 ---
 op: std.screw
 since: "1.0.0"
-stability: beta
+stability: stable
 kernels: [mesh]
 tier: P1
 ---
@@ -9,6 +9,10 @@ tier: P1
 # Select metric screws, washers, nuts, bearings and gears
 
 Check the length of a bolted stack and derive a gear bore from a bearing's nominal shaft size.
+
+Pass `grip_mm` and, for a blind stop, `tap_depth_mm` to `std.screw`. Check `engagement_mm`,
+`shoulder_clearance_mm` and `bottom_clearance_mm` against the intended stack. Use `min_rim_mm` to
+check material between a gear bore and its roots.
 
 ## Run the example
 

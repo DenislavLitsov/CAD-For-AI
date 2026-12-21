@@ -178,6 +178,15 @@ def page(desc, spec, record: dict | None) -> str:
     return "\n".join(lines)
 
 
+def check_recipe(name: str, body: str, entries: dict) -> None:
+    """Keep the operation and stability shown in the recipe's header in sync with discovery."""
+    header, delimiter, _ = body.removeprefix("---\n").partition("\n---\n")
+    fields = dict(line.split(": ", 1) for line in header.splitlines() if ": " in line)
+    entry = entries.get(fields.get("op"))
+    if not body.startswith("---\n") or not delimiter or entry is None or fields.get("stability") != entry.stability:
+        raise ValueError(f"Check op and stability in {name} against the built-in registry")
+
+
 def build(reg: Registry) -> dict[str, str]:
     entries = reg.manifest()
     if reg.broken:
@@ -197,7 +206,7 @@ def build(reg: Registry) -> dict[str, str]:
     capability = [
         "# CAD tools by task",
         "",
-        "Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Beta operations have restricted validation or scope.",
+        "Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.",
         "",
     ]
     wanted = [
@@ -222,6 +231,8 @@ def build(reg: Registry) -> dict[str, str]:
             index.extend(["", f"## {folder.title()}", ""])
         for name in guides:
             body = read_public(ROOT, f"docs/{name}")
+            if folder == "recipes":
+                check_recipe(name, body, entries)
             heading = next((line[2:].strip() for line in body.splitlines() if line.startswith("# ")), Path(name).stem)
             index.append(f"- [{heading}]({RAW}/docs/{name})")
     implemented = sorted(n for n, entry in entries.items() if entry.stability != "planned")
