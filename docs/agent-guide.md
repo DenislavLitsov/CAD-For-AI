@@ -36,6 +36,8 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Price a print, machining job or cut blank | [`cost.fdm`, `cost.cnc`, `cost.sheet`](domains/manufacturing-costs.md) | currency, rates, source of mass, time or cutting length, and omitted costs |
 | Make a bent or formed panel | [`sheet.jog`, `sheet.miter`, `sheet.form_tool`](domains/parts-and-sheet-metal.md#offset-a-strip-and-trim-a-rim) | blank area, bend directions, corner area and finished volume |
 | Make a wrap or template | [`flatten.surface`](domains/parts-and-sheet-metal.md#flatten-a-surface-for-a-template) → `io.write` → `io.read` | outline, edge strain, overlap and DXF scale |
+| Arrange cut contours on stock | [`nest.rect` and `nest.true_shape`](domains/fits-and-cutting.md#nest-several-parts-on-stock) | one DXF layer per stock sheet, placement, minimum gap, utilization and tool allowance |
+| Split a mold and check release | [`mold.split`](domains/manufacturing-checks.md#split-a-core-and-cavity) → `check.molding` | pull, parting height, connected halves, impression volume and sampled interference |
 | Compare actual toolpaths | `gcode.*` | same printer, material and area of interest |
 | Will it move freely? | `asm.mate`, `asm.pose`, `asm.interference` and [`asm.sweep`](domains/assemblies-and-calculators.md#decide-whether-the-sampling-resolves-the-clearance) | tested range, pair, sampled and lower-bound gaps, overlap, pose and unresolved intervals |
 | Where does the load go? | [`fe.voxel_static`](domains/finite-elements.md#audit-individual-loads-and-supports), then `cad_show` | actual nodes, individual forces, shared constraints, moments about a common origin, grid sensitivity and assumptions |

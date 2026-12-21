@@ -46,6 +46,8 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Price a print, machining job or cut blank | [`cost.fdm`, `cost.cnc`, `cost.sheet`](domains/manufacturing-costs.md) | currency, rates, source of mass, time or cutting length, and omitted costs |
 | Make a bent or formed panel | [`sheet.jog`, `sheet.miter`, `sheet.form_tool`](domains/parts-and-sheet-metal.md#offset-a-strip-and-trim-a-rim) | blank area, bend directions, corner area and finished volume |
 | Make a wrap or template | [`flatten.surface`](domains/parts-and-sheet-metal.md#flatten-a-surface-for-a-template) → `io.write` → `io.read` | outline, edge strain, overlap and DXF scale |
+| Arrange cut contours on stock | [`nest.rect` and `nest.true_shape`](domains/fits-and-cutting.md#nest-several-parts-on-stock) | one DXF layer per stock sheet, placement, minimum gap, utilization and tool allowance |
+| Split a mold and check release | [`mold.split`](domains/manufacturing-checks.md#split-a-core-and-cavity) → `check.molding` | pull, parting height, connected halves, impression volume and sampled interference |
 | Compare actual toolpaths | `gcode.*` | same printer, material and area of interest |
 | Will it move freely? | `asm.mate`, `asm.pose`, `asm.interference` and [`asm.sweep`](domains/assemblies-and-calculators.md#decide-whether-the-sampling-resolves-the-clearance) | tested range, pair, sampled and lower-bound gaps, overlap, pose and unresolved intervals |
 | Where does the load go? | [`fe.voxel_static`](domains/finite-elements.md#audit-individual-loads-and-supports), then `cad_show` | actual nodes, individual forces, shared constraints, moments about a common origin, grid sensitivity and assumptions |
@@ -2297,7 +2299,7 @@ Source document [capabilities.md](https://raw.githubusercontent.com/DenislavLits
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**239 implemented operations** and [32 reserved interfaces](plugins/wanted.md).
+**242 implemented operations** and [29 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -2657,6 +2659,19 @@ Meta and workspace · 4 operations
 - [`viewer.selection`](ops/viewer.selection.md) (stable) — Read what the user selected in the CAD_For_AI viewer at the saved pose.
 - [`viewer.views`](ops/viewer.views.md) (stable) — List saved camera views and assembly poses, or read a verified view by ID.
 
+## nest
+
+CAM, nesting · 2 operations
+
+- [`nest.rect`](ops/nest.rect.md) (stable) — Pack part footprints by bounding rectangles on rectangular stock.
+- [`nest.true_shape`](ops/nest.true_shape.md) (stable) — Pack actual outlines onto sheets with rotation and clearance checks.
+
+## mold
+
+Mould tooling · 1 operations
+
+- [`mold.split`](ops/mold.split.md) (stable) — Split a mould block into core and cavity around a part along the pull direction.
+
 ## flatten
 
 Developable surfaces, packaging · 1 operations
@@ -2823,6 +2838,9 @@ model.intent(model, kind, targets, params={}, id=None, why=, near_policy=None) -
 model.script(script=None, source=None, params={}, entry=build) -> parts [stable]
 model.tag(model, name, select) -> matched [stable]
 model.transform(model, translate_mm=[0,0,0], rotate_deg=[0,0,0], axis=None, angle_deg=0, ...) -> bbox_min_mm bbox_max_mm [stable]
+mold.split(model, pull=+z, parting_mm=auto, margin_mm=5, release_samples=12) -> impression_mm3 [stable]
+nest.rect(parts, sheet_mm, gap_mm=0) -> placed sheets [stable]
+nest.true_shape(parts, sheet_mm, gap_mm=0, rotations=4) -> placed sheets [stable]
 opt.parameters(pipeline, vars, objective, method=nelder_mead|cobyla, max_evals=80, integer_vars=None) -> best value [stable]
 opt.topology(model, fixtures, loads, volume_ratio, material, voxel_mm=None, iterations=70) -> volume_ratio [stable]
 part.boolean(a, b, op) -> volume_mm3 bodies [stable]
@@ -5290,6 +5308,48 @@ The generic `cut2d:co2_60w_generic` profile assumes a 0.2 mm kerf. Alternative p
 time per joined path. It excludes repositioning, acceleration and setup. Missing timing inputs give
 `null`. These example estimates are for planning. No cutting instructions are generated.
 
+### Nest several parts on stock
+
+Use [nest.rect](../ops/nest.rect.md) for a quick layout based on bounding
+rectangles. Use [nest.true_shape](../ops/nest.true_shape.md) for outlines
+that can interlock. Each entry in `parts` is one copy. Repeat a pinned
+reference for more copies. The example uses these parameters with
+`nest.true_shape` in a fresh workspace.
+
+```json
+{
+  "parts": [
+    "fixture:right_wedge", "fixture:right_wedge", "fixture:right_wedge", "fixture:right_wedge",
+    "fixture:right_wedge", "fixture:right_wedge", "fixture:right_wedge", "fixture:right_wedge"
+  ],
+  "sheet_mm": [120,120], "gap_mm": 2, "rotations": 4, "save_as": "nested"
+}
+```
+
+Eight 50 × 50 mm right triangles fit on one sheet with 2 mm between parts
+and to stock edges. Their net area is 10,000 mm², about 69.44% of the stock.
+Bounding rectangles need two sheets. Zero clearance allows shared edges and
+is useful for a mathematical comparison. Choose a production clearance
+that allows for the tool, fastening and the required material web.
+
+The inputs can be closed sketches, unframed `CUT` or `OUTLINE` contours,
+sheet models or solid footprints. Sheet models are unfolded. Other solids
+are projected along Z, so orient them first. Curves use polygonal chords.
+Parts are sorted by area, then placed at corner and outline contacts.
+Rectangle packing tries a quarter turn. True-shape packing tries the given
+number of evenly spaced angles. The search is deterministic and heuristic.
+It can use more stock than a manually optimized layout.
+
+Check `placed`, `sheets`, `min_edge_mm`, `min_gap_mm` and
+`utilisation_ratio`. The pair clearance is null if each sheet has at most
+one part. The placement table gives the zero-based part index, one-based
+sheet, counterclockwise rotation about the origin and subsequent translation
+in millimetres. Each `SHEET_n` layer has its own origin at the stock's
+lower left. **Isolate one layer at a time** before cutting. For a two-sheet
+layout export the first with `io.write` and
+`layers={"SHEET_1":"CUT","SHEET_2":""}`. Reopen using `io.read` with
+`as_kind="flat"`. No kerf or lead-ins are applied by the packer.
+
 ### Cutting bed and stock limits
 
 Supply `kerf_range_mm` bracketing the profile value to include measured variation.
@@ -5779,6 +5839,30 @@ If feature recognition is unavailable the hole results are null, with
 Review access from the intended side, available projection, tool holders, tip
 allowances, through-hole clearance and alternative setups separately. The comparison
 uses the measured depth from one side. It makes no claim that a machining setup is ready.
+
+## Split a core and cavity
+
+Use [mold.split](../ops/mold.split.md) with a solid, a pull direction and
+an optional parting height. For example, send
+`{"model":"fixture:box:x_mm=20,y_mm=20,z_mm=10","pull":"+z","margin_mm":5}`.
+The 30 × 30 × 20 mm stock loses 4,000 mm³ to the part. The parting plane
+is at Z = 5 mm. The negative half is `models.core` and the positive half
+is `models.cavity`, both in the original frame. Export each separately.
+
+Automatic selection maximizes the cross-section area perpendicular to the
+pull, preferring the middle on ties. The section area is quadratic between
+mesh vertex heights. Dense meshes use a bounded uniform search, reported as
+`section_search="sampled"` with `W_ESTIMATE`. A specified `parting_mm` is
+the signed distance along the normalized pull direction from the world origin.
+
+Review `pieces`, `impression_mm3`, `peak_overlap_mm3` and `opening`. Both
+halves are moved away from the plane in steps of `release_step_mm`. Separately
+check each half for interference with the stationary part. A locked geometry
+can return models and a failing verdict. For example, splitting
+`fixture:sphere:r_mm=10` at 5 mm instead of its 10 mm center traps material.
+Increase `release_samples` for finer steps. Contacts between samples can be
+missed. Review draft and undercuts with `check.molding`. Shrinkage, vents,
+gates, side actions, ejection and working clearance need separate design.
 
 ## Screen molding shrinkage
 
@@ -10819,7 +10903,7 @@ Source document [validation.md](https://raw.githubusercontent.com/DenislavLitsov
 
 # Example validation
 
-The first examples of 239 implemented operations have 454 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 242 implemented operations have 461 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -11100,6 +11184,13 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [model.tag](ops/model.tag.md) | checked | `matched` | 1 | 1 | 0.0 |
 | [model.transform](ops/model.transform.md) | checked | `bbox_max_mm[0]` | 10.0 | 10.0 | 1e-09 |
 | [model.transform](ops/model.transform.md) | checked | `bbox_min_mm[0]` | 0.0 | 0.0 | 1e-09 |
+| [mold.split](ops/mold.split.md) | checked | `impression_mm3` | 4000.0 | 4000.0 | 0.004 |
+| [nest.rect](ops/nest.rect.md) | checked | `placed` | 4 | 4 | 0.0 |
+| [nest.rect](ops/nest.rect.md) | checked | `sheets` | 1 | 1 | 0.0 |
+| [nest.rect](ops/nest.rect.md) | checked | `utilisation_ratio` | 1.0 | 1.0 | 1e-09 |
+| [nest.true_shape](ops/nest.true_shape.md) | checked | `placed` | 8 | 8 | 0.0 |
+| [nest.true_shape](ops/nest.true_shape.md) | checked | `sheets` | 1 | 1 | 0.0 |
+| [nest.true_shape](ops/nest.true_shape.md) | checked | `utilisation_ratio` | 1.0 | 1.0 | 1e-09 |
 | [opt.parameters](ops/opt.parameters.md) | checked | `best.x` | 3 | 3 | 0.01 |
 | [opt.parameters](ops/opt.parameters.md) | checked | `value` | 0 | 0.0 | 0.001 |
 | [opt.topology](ops/opt.topology.md) | checked | `volume_ratio` | 0.4 | 0.4 | 0.004 |
@@ -30308,6 +30399,563 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ---
 
+Source document [ops/mold.split.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mold.split.md)
+
+# mold.split
+
+Split a mould block into core and cavity around a part along the pull direction.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include mesh, brep.
+Output model kind is `mesh`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `SolidIn` | required | the part. |
+| `pull` | `Dir3` | `"+z"` | mould opening direction. |
+| `parting_mm` | `auto \| float mm` | `"auto"` | height of a flat parting plane along pull, or auto (the largest silhouette). |
+| `margin_mm` | `float mm >0` | `5` | extra stock around every side. |
+| `release_samples` | `int` | `12` | number of sampled shifts across the part height. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `release_step_mm` | mm | scalar | spacing between opening samples |
+| `pull` | factor | vec3 | normalized pull direction |
+| `parting_mm` | mm | scalar | position along the opening axis from the world origin |
+| `area_mm2` | mm2 | scalar | section area at parting |
+| `section_search` | str | scalar | given, piecewise or sampled |
+| `peak_overlap_mm3` | mm3 | scalar | largest sampled overlap while opening |
+| `pieces` | count | scalar | number of connected mold pieces |
+| `opening` | table | table | sampled travel and remaining volume of interference per half |
+| `impression_mm3` | mm3 | scalar | volume the core and cavity enclose together (the part) |
+
+## Interpretation
+
+Outputs core on the negative side of the plane and cavity on the positive side in model coordinates.
+The automatic plane maximizes section area, using a height grid for dense parts. Inspect section_search.
+The sampled opening check can miss collisions between steps. No shrinkage, gate or tool clearance is added.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_GEOM_OP_FAILED`, `E_KERNEL_MISMATCH`, `W_ESTIMATE`.
+
+## Example 1
+
+the impression of core and cavity is the part: 20 x 20 x 10 = 4000 mm3
+
+Pass this object to the MCP tool `cad_call`. For `cadforai mold.split --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "mold.split",
+  "params": {
+    "model": "fixture:box:x_mm=20,y_mm=20,z_mm=10",
+    "parting_mm": "auto",
+    "pull": "+z"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm3": 4.000000000000001e-06
+  },
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "mold.peak_overlap_mm3",
+        "pass",
+        0,
+        0,
+        0
+      ],
+      [
+        "mold.pieces",
+        "pass",
+        2,
+        2,
+        0
+      ]
+    ]
+  },
+  "data": {
+    "area_mm2": 400,
+    "impression_mm3": 4000,
+    "opening": {
+      "cols": [
+        "travel_mm",
+        "core_overlap_mm3",
+        "cavity_overlap_mm3"
+      ],
+      "rows": [
+        [
+          0.833,
+          0,
+          0
+        ],
+        [
+          1.667,
+          0,
+          0
+        ],
+        [
+          2.5,
+          0,
+          0
+        ],
+        [
+          3.333,
+          0,
+          0
+        ],
+        [
+          4.167,
+          0,
+          0
+        ],
+        [
+          5,
+          0,
+          0
+        ],
+        [
+          5.833,
+          0,
+          0
+        ],
+        [
+          6.667,
+          0,
+          0
+        ],
+        [
+          7.5,
+          0,
+          0
+        ],
+        [
+          8.333,
+          0,
+          0
+        ],
+        [
+          9.167,
+          0,
+          0
+        ],
+        [
+          10,
+          0,
+          0
+        ]
+      ]
+    },
+    "parting_mm": 5,
+    "peak_overlap_mm3": 0,
+    "pieces": 2,
+    "pull": [
+      0,
+      0,
+      1
+    ],
+    "release_step_mm": 0.833,
+    "section_search": "piecewise"
+  },
+  "method": "sampled",
+  "models": {
+    "cavity": "box-cavity@v1",
+    "core": "box-core@v1"
+  },
+  "ok": true,
+  "op": "mold.split@1.0.0",
+  "summary": "impression 4000 mm3, parting 5 mm, peak sampled overlap 0 mm3",
+  "verdict": "pass"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `impression_mm3` | 4000.0 | 0.004 |
+
+## Verification
+
+- [`tests/ops/mold/test_split.py::test_two_halves`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mold/test_split.py)
+- [`tests/ops/mold/test_split.py::test_locked`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mold/test_split.py)
+
+[Related operations](../capabilities.md#mold) · [Agent guide](../agent-guide.md) · `cadforai describe mold.split --format json`
+
+---
+
+Source document [ops/nest.rect.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/nest.rect.md)
+
+# nest.rect
+
+Pack part footprints by bounding rectangles on rectangular stock.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include mesh, brep, flat, sketch.
+Output model kind is `flat`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `parts` | `list[ModelRef]` | required | the parts (flat outlines, or solids by their footprint); repeat a ref for several copies. |
+| `sheet_mm` | `tuple[float, float] mm` | required | sheet size (x, y). |
+| `gap_mm` | `float mm >=0` | `0` | clearance between parts and to the sheet edge. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `placements` | table | table | zero-based part index, one-based sheet, rotation then translation and net area |
+| `min_gap_mm` | mm | scalar | minimum pair distance on a shared sheet, null without pairs |
+| `min_edge_mm` | mm | scalar | minimum gap to a sheet boundary |
+| `placed` | count | scalar | parts placed |
+| `sheets` | count | scalar | sheets used |
+| `utilisation_ratio` | ratio | scalar | part area over the area of the sheets used |
+
+## Interpretation
+
+Uses a deterministic bottom-left heuristic. The result has one SHEET_n layer per sheet.
+Inputs are sketches, CUT or OUTLINE drawings, unfolded sheet metal or XY projections of solids.
+Check placements, min_gap_mm and min_edge_mm before tool compensation. Optimality is not guaranteed.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_KERNEL_MISMATCH`, `E_GEOM_OP_FAILED`.
+
+## Example 1
+
+4 squares of 50 x 50 fill a 100 x 100 sheet: 4 x 2500 / 10000 = 1.0
+
+Pass this object to the MCP tool `cad_call`. For `cadforai nest.rect --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "nest.rect",
+  "params": {
+    "gap_mm": 0,
+    "parts": [
+      "fixture:box:x_mm=50,y_mm=50,z_mm=3",
+      "fixture:box:x_mm=50,y_mm=50,z_mm=3",
+      "fixture:box:x_mm=50,y_mm=50,z_mm=3",
+      "fixture:box:x_mm=50,y_mm=50,z_mm=3"
+    ],
+    "sheet_mm": [
+      100,
+      100
+    ]
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 0.01
+  },
+  "data": {
+    "min_edge_mm": 0,
+    "min_gap_mm": 0,
+    "placed": 4,
+    "placements": {
+      "cols": [
+        "part",
+        "sheet",
+        "rotation_deg",
+        "translate_mm",
+        "area_mm2"
+      ],
+      "rows": [
+        [
+          0,
+          1,
+          0,
+          [
+            25,
+            25
+          ],
+          2500
+        ],
+        [
+          1,
+          1,
+          0,
+          [
+            75,
+            25
+          ],
+          2500
+        ],
+        [
+          2,
+          1,
+          0,
+          [
+            25,
+            75
+          ],
+          2500
+        ],
+        [
+          3,
+          1,
+          0,
+          [
+            75,
+            75
+          ],
+          2500
+        ]
+      ]
+    },
+    "sheets": 1,
+    "utilisation_ratio": 1
+  },
+  "method": "sampled",
+  "models": {
+    "out": "rect1@v1"
+  },
+  "ok": true,
+  "op": "nest.rect@1.0.0",
+  "summary": "4 parts on 1 sheets, 100% material use"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `placed` | 4 | 0.0 |
+| `sheets` | 1 | 0.0 |
+| `utilisation_ratio` | 1.0 | 1e-09 |
+
+## Verification
+
+- [`tests/ops/nest/test_pack.py::test_rect`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/nest/test_pack.py)
+- [`tests/ops/nest/test_pack.py::test_bad_stock`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/nest/test_pack.py)
+
+[Related operations](../capabilities.md#nest) · [Agent guide](../agent-guide.md) · `cadforai describe nest.rect --format json`
+
+---
+
+Source document [ops/nest.true_shape.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/nest.true_shape.md)
+
+# nest.true_shape
+
+Pack actual outlines onto sheets with rotation and clearance checks.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include mesh, brep, flat, sketch.
+Output model kind is `flat`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `parts` | `list[ModelRef]` | required | the parts (flat outlines, or solids by their footprint); repeat a ref for several copies. |
+| `sheet_mm` | `tuple[float, float] mm` | required | sheet size (x, y). |
+| `gap_mm` | `float mm >=0` | `0` | clearance between parts and to the sheet edge. |
+| `rotations` | `int` | `4` | number of equally spaced rotations tried per part (4: 0, 90, 180, 270 deg). |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `placements` | table | table | zero-based part index, one-based sheet, rotation then translation and net area |
+| `min_gap_mm` | mm | scalar | minimum pair distance on a shared sheet, null without pairs |
+| `min_edge_mm` | mm | scalar | minimum gap to a sheet boundary |
+| `placed` | count | scalar | parts placed |
+| `sheets` | count | scalar | sheets used |
+| `utilisation_ratio` | ratio | scalar | part area over the area of the sheets used |
+
+## Interpretation
+
+Uses a deterministic bottom-left heuristic. The result has one SHEET_n layer per sheet.
+Inputs are sketches, CUT or OUTLINE drawings, unfolded sheet metal or XY projections of solids.
+Check placements, min_gap_mm and min_edge_mm before tool compensation. Optimality is not guaranteed.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_KERNEL_MISMATCH`, `E_GEOM_OP_FAILED`.
+
+## Example 1
+
+8 right triangles with legs 50 tile a 100 x 100 sheet: 8 x 1250 / 10000 = 1.0
+
+Pass this object to the MCP tool `cad_call`. For `cadforai nest.true_shape --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "nest.true_shape",
+  "params": {
+    "gap_mm": 0,
+    "parts": [
+      "fixture:right_wedge:a_mm=50,b_mm=50,t_mm=3",
+      "fixture:right_wedge:a_mm=50,b_mm=50,t_mm=3",
+      "fixture:right_wedge:a_mm=50,b_mm=50,t_mm=3",
+      "fixture:right_wedge:a_mm=50,b_mm=50,t_mm=3",
+      "fixture:right_wedge:a_mm=50,b_mm=50,t_mm=3",
+      "fixture:right_wedge:a_mm=50,b_mm=50,t_mm=3",
+      "fixture:right_wedge:a_mm=50,b_mm=50,t_mm=3",
+      "fixture:right_wedge:a_mm=50,b_mm=50,t_mm=3"
+    ],
+    "sheet_mm": [
+      100,
+      100
+    ]
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 0.01
+  },
+  "data": {
+    "min_edge_mm": 0,
+    "min_gap_mm": 0,
+    "placed": 8,
+    "placements": {
+      "cols": [
+        "part",
+        "sheet",
+        "rotation_deg",
+        "translate_mm",
+        "area_mm2"
+      ],
+      "rows": [
+        [
+          0,
+          1,
+          0,
+          [
+            0,
+            0
+          ],
+          1250
+        ],
+        [
+          1,
+          1,
+          180,
+          [
+            50,
+            50
+          ],
+          1250
+        ],
+        [
+          2,
+          1,
+          0,
+          [
+            50,
+            0
+          ],
+          1250
+        ],
+        [
+          3,
+          1,
+          180,
+          [
+            100,
+            50
+          ],
+          1250
+        ],
+        [
+          4,
+          1,
+          0,
+          [
+            0,
+            50
+          ],
+          1250
+        ],
+        [
+          5,
+          1,
+          180,
+          [
+            50,
+            100
+          ],
+          1250
+        ],
+        [
+          6,
+          1,
+          0,
+          [
+            50,
+            50
+          ],
+          1250
+        ],
+        [
+          7,
+          1,
+          180,
+          [
+            100,
+            100
+          ],
+          1250
+        ]
+      ]
+    },
+    "sheets": 1,
+    "utilisation_ratio": 1
+  },
+  "method": "sampled",
+  "models": {
+    "out": "true_shape1@v1"
+  },
+  "ok": true,
+  "op": "nest.true_shape@1.0.0",
+  "summary": "8 parts on 1 sheets, 100% material use"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `placed` | 8 | 0.0 |
+| `sheets` | 1 | 0.0 |
+| `utilisation_ratio` | 1.0 | 1e-09 |
+
+## Verification
+
+- [`tests/ops/nest/test_pack.py::test_true_shape`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/nest/test_pack.py)
+- [`tests/ops/nest/test_pack.py::test_bad_stock`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/nest/test_pack.py)
+
+[Related operations](../capabilities.md#nest) · [Agent guide](../agent-guide.md) · `cadforai describe nest.true_shape --format json`
+
+---
+
 Source document [ops/opt.parameters.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/opt.parameters.md)
 
 # opt.parameters
@@ -40933,9 +41581,6 @@ These interfaces have examples and acceptance conditions. A provider must implem
 - [`frame.member`](../ops/frame.member.md) — A structural member swept along a path, with its mass and end cut angles.
 - [`io.ifc`](../ops/io.ifc.md) — Read an IFC building model: one assembly part per element, placed per storey.
 - [`io.usd`](../ops/io.usd.md) — Read a USD stage (usda, usdc, usdz): a surface, or an assembly of its prims.
-- [`mold.split`](../ops/mold.split.md) — Split a mould block into core and cavity around a part along the pull direction.
-- [`nest.rect`](../ops/nest.rect.md) — Nest parts by their bounding rectangles on sheets (guillotine or shelf packing).
-- [`nest.true_shape`](../ops/nest.true_shape.md) — Nest parts by their true outlines on sheets, trying several rotations.
 - [`route.pipe`](../ops/route.pipe.md) — A pipe along a polyline with circular bends at the corners.
 - [`scan.register`](../ops/scan.register.md) — Register a point cloud to a model with a rigid transform (initial alignment, then ICP).
 - [`view.heatmap`](../ops/view.heatmap.md) — Picture per-point values over a model as text shades (thickness, deviation).
@@ -42571,218 +43216,6 @@ a USD Cube of size 1 with metersPerUnit 0.01: 1 unit = 10 mm, V = 10^3
 ```
 
 [Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe io.usd --format json`
-
----
-
-Source document [ops/mold.split.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mold.split.md)
-
-# mold.split
-
-Split a mould block into core and cavity around a part along the pull direction.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `mesh`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `model` | `SolidIn` | required | the part. |
-| `pull` | `Dir3` | `"+z"` | mould opening direction. |
-| `parting_mm` | `auto \| float mm` | `"auto"` | height of a flat parting plane along pull, or auto (the largest silhouette). |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `impression_mm3` | mm3 | scalar | volume the core and cavity enclose together (the part) |
-
-## Interpretation
-
-Produces models.core and models.cavity. Reserved contract.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-the impression of core and cavity is the part: 20 x 20 x 10 = 4000 mm3
-
-```json
-{
-  "expect": {
-    "impression_mm3": [
-      4000.0,
-      1e-06
-    ]
-  },
-  "params": {
-    "model": "fixture:box:x_mm=20,y_mm=20,z_mm=10",
-    "parting_mm": "auto",
-    "pull": "+z"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe mold.split --format json`
-
----
-
-Source document [ops/nest.rect.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/nest.rect.md)
-
-# nest.rect
-
-Nest parts by their bounding rectangles on sheets (guillotine or shelf packing).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `flat`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `parts` | `list[ModelRef]` | required | the parts (flat outlines, or solids by their footprint); repeat a ref for several copies. |
-| `sheet_mm` | `tuple[float, float] mm` | required | sheet size (x, y). |
-| `gap_mm` | `float mm >=0` | `0` | clearance between parts and to the sheet edge. |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `placed` | count | scalar | parts placed |
-| `sheets` | count | scalar | sheets used |
-| `utilisation_ratio` | ratio | scalar | part area over the area of the sheets used |
-
-## Interpretation
-
-Produces a flat model with one layer per sheet. Reserved contract.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-4 squares of 50 x 50 fill a 100 x 100 sheet: 4 x 2500 / 10000 = 1.0
-
-```json
-{
-  "expect": {
-    "placed": [
-      4,
-      0.0
-    ],
-    "sheets": [
-      1,
-      0.0
-    ],
-    "utilisation_ratio": [
-      1.0,
-      1e-09
-    ]
-  },
-  "params": {
-    "gap_mm": 0,
-    "parts": [
-      "fixture:box:x_mm=50,y_mm=50,z_mm=3",
-      "fixture:box:x_mm=50,y_mm=50,z_mm=3",
-      "fixture:box:x_mm=50,y_mm=50,z_mm=3",
-      "fixture:box:x_mm=50,y_mm=50,z_mm=3"
-    ],
-    "sheet_mm": [
-      100,
-      100
-    ]
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe nest.rect --format json`
-
----
-
-Source document [ops/nest.true_shape.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/nest.true_shape.md)
-
-# nest.true_shape
-
-Nest parts by their true outlines on sheets, trying several rotations.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `flat`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `parts` | `list[ModelRef]` | required | the parts (flat outlines, or solids by their footprint); repeat a ref for several copies. |
-| `sheet_mm` | `tuple[float, float] mm` | required | sheet size (x, y). |
-| `gap_mm` | `float mm >=0` | `0` | clearance between parts and to the sheet edge. |
-| `rotations` | `int` | `4` | number of equally spaced rotations tried per part (4: 0, 90, 180, 270 deg). |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `placed` | count | scalar | parts placed |
-| `sheets` | count | scalar | sheets used |
-| `utilisation_ratio` | ratio | scalar | part area over the area of the sheets used |
-
-## Interpretation
-
-Produces a flat model with one layer per sheet. Reserved contract.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-8 right triangles with legs 50 tile a 100 x 100 sheet: 8 x 1250 / 10000 = 1.0
-
-```json
-{
-  "expect": {
-    "placed": [
-      8,
-      0.0
-    ],
-    "sheets": [
-      1,
-      0.0
-    ],
-    "utilisation_ratio": [
-      1.0,
-      1e-09
-    ]
-  },
-  "params": {
-    "gap_mm": 0,
-    "parts": [
-      "fixture:right_wedge:a_mm=50,b_mm=50,t_mm=3",
-      "fixture:right_wedge:a_mm=50,b_mm=50,t_mm=3",
-      "fixture:right_wedge:a_mm=50,b_mm=50,t_mm=3",
-      "fixture:right_wedge:a_mm=50,b_mm=50,t_mm=3",
-      "fixture:right_wedge:a_mm=50,b_mm=50,t_mm=3",
-      "fixture:right_wedge:a_mm=50,b_mm=50,t_mm=3",
-      "fixture:right_wedge:a_mm=50,b_mm=50,t_mm=3",
-      "fixture:right_wedge:a_mm=50,b_mm=50,t_mm=3"
-    ],
-    "sheet_mm": [
-      100,
-      100
-    ]
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe nest.true_shape --format json`
 
 ---
 

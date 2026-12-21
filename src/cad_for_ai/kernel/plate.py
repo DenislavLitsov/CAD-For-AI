@@ -78,7 +78,7 @@ def plate_bed(model: Model) -> Bed:
     return Bed.create(meta.get("bed_mm"), meta.get("gap_mm"), meta.get("edge_mm"))
 
 
-def _projection(mesh: MeshModel) -> Any:
+def project_footprint(mesh: MeshModel) -> Any:
     """Project the actual mesh silhouette, retaining internal holes and disconnected islands."""
     import shapely
 
@@ -176,7 +176,7 @@ def inspect_plate(plate: AsmModel, *, bed_mm: Sequence[float] | None = None, bri
             raise _invalid(f"{name} has no finite solid volume.")
         margin = float(min(lo[0], lo[1], bx - hi[0], by - hi[1]))
         min_edge = min(min_edge, margin)
-        footprint = _projection(mesh)
+        footprint = project_footprint(mesh)
         positions[name] = {
             "matrix": m.tolist(),
             "at_mm": ((lo[:2] + hi[:2]) / 2).tolist(),

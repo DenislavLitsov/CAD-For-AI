@@ -1,0 +1,136 @@
+{
+ "cadforai": 1,
+ "op": "nest.true_shape",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "parts": [
+     "fixture:right_wedge:a_mm=50,b_mm=50,t_mm=3",
+     "fixture:right_wedge:a_mm=50,b_mm=50,t_mm=3",
+     "fixture:right_wedge:a_mm=50,b_mm=50,t_mm=3",
+     "fixture:right_wedge:a_mm=50,b_mm=50,t_mm=3",
+     "fixture:right_wedge:a_mm=50,b_mm=50,t_mm=3",
+     "fixture:right_wedge:a_mm=50,b_mm=50,t_mm=3",
+     "fixture:right_wedge:a_mm=50,b_mm=50,t_mm=3",
+     "fixture:right_wedge:a_mm=50,b_mm=50,t_mm=3"
+    ],
+    "sheet_mm": [
+     100,
+     100
+    ],
+    "gap_mm": 0
+   },
+   "envelope": {
+    "ok": true,
+    "op": "nest.true_shape@1.0.0",
+    "summary": "8 parts on 1 sheets, 100% material use",
+    "data": {
+     "placements": {
+      "cols": [
+       "part",
+       "sheet",
+       "rotation_deg",
+       "translate_mm",
+       "area_mm2"
+      ],
+      "rows": [
+       [
+        0,
+        1,
+        0,
+        [
+         0,
+         0
+        ],
+        1250
+       ],
+       [
+        1,
+        1,
+        180,
+        [
+         50,
+         50
+        ],
+        1250
+       ],
+       [
+        2,
+        1,
+        0,
+        [
+         50,
+         0
+        ],
+        1250
+       ],
+       [
+        3,
+        1,
+        180,
+        [
+         100,
+         50
+        ],
+        1250
+       ],
+       [
+        4,
+        1,
+        0,
+        [
+         0,
+         50
+        ],
+        1250
+       ],
+       [
+        5,
+        1,
+        180,
+        [
+         50,
+         100
+        ],
+        1250
+       ],
+       [
+        6,
+        1,
+        0,
+        [
+         50,
+         50
+        ],
+        1250
+       ],
+       [
+        7,
+        1,
+        180,
+        [
+         100,
+         100
+        ],
+        1250
+       ]
+      ]
+     },
+     "min_gap_mm": 0,
+     "min_edge_mm": 0,
+     "placed": 8,
+     "sheets": 1,
+     "utilisation_ratio": 1
+    },
+    "models": {
+     "out": "true_shape1@v1"
+    },
+    "method": "sampled",
+    "accuracy": {
+     "abs_mm": 0.01
+    }
+   }
+  }
+ ]
+}

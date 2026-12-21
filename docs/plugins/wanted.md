@@ -28,9 +28,6 @@ These interfaces have examples and acceptance conditions. A provider must implem
 - [`frame.member`](../ops/frame.member.md) — A structural member swept along a path, with its mass and end cut angles.
 - [`io.ifc`](../ops/io.ifc.md) — Read an IFC building model: one assembly part per element, placed per storey.
 - [`io.usd`](../ops/io.usd.md) — Read a USD stage (usda, usdc, usdz): a surface, or an assembly of its prims.
-- [`mold.split`](../ops/mold.split.md) — Split a mould block into core and cavity around a part along the pull direction.
-- [`nest.rect`](../ops/nest.rect.md) — Nest parts by their bounding rectangles on sheets (guillotine or shelf packing).
-- [`nest.true_shape`](../ops/nest.true_shape.md) — Nest parts by their true outlines on sheets, trying several rotations.
 - [`route.pipe`](../ops/route.pipe.md) — A pipe along a polyline with circular bends at the corners.
 - [`scan.register`](../ops/scan.register.md) — Register a point cloud to a model with a rigid transform (initial alignment, then ICP).
 - [`view.heatmap`](../ops/view.heatmap.md) — Picture per-point values over a model as text shades (thickness, deviation).

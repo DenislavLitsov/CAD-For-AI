@@ -1,6 +1,6 @@
 # Example validation
 
-The first examples of 239 implemented operations have 454 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 242 implemented operations have 461 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -281,6 +281,13 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [model.tag](ops/model.tag.md) | checked | `matched` | 1 | 1 | 0.0 |
 | [model.transform](ops/model.transform.md) | checked | `bbox_max_mm[0]` | 10.0 | 10.0 | 1e-09 |
 | [model.transform](ops/model.transform.md) | checked | `bbox_min_mm[0]` | 0.0 | 0.0 | 1e-09 |
+| [mold.split](ops/mold.split.md) | checked | `impression_mm3` | 4000.0 | 4000.0 | 0.004 |
+| [nest.rect](ops/nest.rect.md) | checked | `placed` | 4 | 4 | 0.0 |
+| [nest.rect](ops/nest.rect.md) | checked | `sheets` | 1 | 1 | 0.0 |
+| [nest.rect](ops/nest.rect.md) | checked | `utilisation_ratio` | 1.0 | 1.0 | 1e-09 |
+| [nest.true_shape](ops/nest.true_shape.md) | checked | `placed` | 8 | 8 | 0.0 |
+| [nest.true_shape](ops/nest.true_shape.md) | checked | `sheets` | 1 | 1 | 0.0 |
+| [nest.true_shape](ops/nest.true_shape.md) | checked | `utilisation_ratio` | 1.0 | 1.0 | 1e-09 |
 | [opt.parameters](ops/opt.parameters.md) | checked | `best.x` | 3 | 3 | 0.01 |
 | [opt.parameters](ops/opt.parameters.md) | checked | `value` | 0 | 0.0 | 0.001 |
 | [opt.topology](ops/opt.topology.md) | checked | `volume_ratio` | 0.4 | 0.4 | 0.004 |

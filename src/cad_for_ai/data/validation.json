@@ -8229,6 +8229,358 @@
     },
     "example_key": "e404376615c7a18451f09cbde6d539b2de03aa22db6c0a09222b34c3c5cd9ac0"
   },
+  "mold.split": {
+    "checks": {
+      "impression_mm3": {
+        "absolute_tolerance": 0.004,
+        "actual": 4000.0,
+        "expected": 4000.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm3": 4.000000000000001e-06
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "mold.peak_overlap_mm3",
+            "pass",
+            0,
+            0,
+            0
+          ],
+          [
+            "mold.pieces",
+            "pass",
+            2,
+            2,
+            0
+          ]
+        ]
+      },
+      "data": {
+        "area_mm2": 400,
+        "impression_mm3": 4000,
+        "opening": {
+          "cols": [
+            "travel_mm",
+            "core_overlap_mm3",
+            "cavity_overlap_mm3"
+          ],
+          "rows": [
+            [
+              0.833,
+              0,
+              0
+            ],
+            [
+              1.667,
+              0,
+              0
+            ],
+            [
+              2.5,
+              0,
+              0
+            ],
+            [
+              3.333,
+              0,
+              0
+            ],
+            [
+              4.167,
+              0,
+              0
+            ],
+            [
+              5,
+              0,
+              0
+            ],
+            [
+              5.833,
+              0,
+              0
+            ],
+            [
+              6.667,
+              0,
+              0
+            ],
+            [
+              7.5,
+              0,
+              0
+            ],
+            [
+              8.333,
+              0,
+              0
+            ],
+            [
+              9.167,
+              0,
+              0
+            ],
+            [
+              10,
+              0,
+              0
+            ]
+          ]
+        },
+        "parting_mm": 5,
+        "peak_overlap_mm3": 0,
+        "pieces": 2,
+        "pull": [
+          0,
+          0,
+          1
+        ],
+        "release_step_mm": 0.833,
+        "section_search": "piecewise"
+      },
+      "method": "sampled",
+      "models": {
+        "cavity": "box-cavity@v1",
+        "core": "box-core@v1"
+      },
+      "ok": true,
+      "op": "mold.split@1.0.0",
+      "summary": "impression 4000 mm3, parting 5 mm, peak sampled overlap 0 mm3",
+      "verdict": "pass"
+    },
+    "example_key": "42b0496f331e1265da2455fb9418eac455a74c1ceb96d142d8f3a7ef234510b8"
+  },
+  "nest.rect": {
+    "checks": {
+      "placed": {
+        "absolute_tolerance": 0.0,
+        "actual": 4,
+        "expected": 4
+      },
+      "sheets": {
+        "absolute_tolerance": 0.0,
+        "actual": 1,
+        "expected": 1
+      },
+      "utilisation_ratio": {
+        "absolute_tolerance": 1e-09,
+        "actual": 1.0,
+        "expected": 1.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.01
+      },
+      "data": {
+        "min_edge_mm": 0,
+        "min_gap_mm": 0,
+        "placed": 4,
+        "placements": {
+          "cols": [
+            "part",
+            "sheet",
+            "rotation_deg",
+            "translate_mm",
+            "area_mm2"
+          ],
+          "rows": [
+            [
+              0,
+              1,
+              0,
+              [
+                25,
+                25
+              ],
+              2500
+            ],
+            [
+              1,
+              1,
+              0,
+              [
+                75,
+                25
+              ],
+              2500
+            ],
+            [
+              2,
+              1,
+              0,
+              [
+                25,
+                75
+              ],
+              2500
+            ],
+            [
+              3,
+              1,
+              0,
+              [
+                75,
+                75
+              ],
+              2500
+            ]
+          ]
+        },
+        "sheets": 1,
+        "utilisation_ratio": 1
+      },
+      "method": "sampled",
+      "models": {
+        "out": "rect1@v1"
+      },
+      "ok": true,
+      "op": "nest.rect@1.0.0",
+      "summary": "4 parts on 1 sheets, 100% material use"
+    },
+    "example_key": "621d53e044f373185d6f1f0d5c3fa6703db41ca3d48eae2d0d7e5c7101c27a0f"
+  },
+  "nest.true_shape": {
+    "checks": {
+      "placed": {
+        "absolute_tolerance": 0.0,
+        "actual": 8,
+        "expected": 8
+      },
+      "sheets": {
+        "absolute_tolerance": 0.0,
+        "actual": 1,
+        "expected": 1
+      },
+      "utilisation_ratio": {
+        "absolute_tolerance": 1e-09,
+        "actual": 1.0,
+        "expected": 1.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.01
+      },
+      "data": {
+        "min_edge_mm": 0,
+        "min_gap_mm": 0,
+        "placed": 8,
+        "placements": {
+          "cols": [
+            "part",
+            "sheet",
+            "rotation_deg",
+            "translate_mm",
+            "area_mm2"
+          ],
+          "rows": [
+            [
+              0,
+              1,
+              0,
+              [
+                0,
+                0
+              ],
+              1250
+            ],
+            [
+              1,
+              1,
+              180,
+              [
+                50,
+                50
+              ],
+              1250
+            ],
+            [
+              2,
+              1,
+              0,
+              [
+                50,
+                0
+              ],
+              1250
+            ],
+            [
+              3,
+              1,
+              180,
+              [
+                100,
+                50
+              ],
+              1250
+            ],
+            [
+              4,
+              1,
+              0,
+              [
+                0,
+                50
+              ],
+              1250
+            ],
+            [
+              5,
+              1,
+              180,
+              [
+                50,
+                100
+              ],
+              1250
+            ],
+            [
+              6,
+              1,
+              0,
+              [
+                50,
+                50
+              ],
+              1250
+            ],
+            [
+              7,
+              1,
+              180,
+              [
+                100,
+                100
+              ],
+              1250
+            ]
+          ]
+        },
+        "sheets": 1,
+        "utilisation_ratio": 1
+      },
+      "method": "sampled",
+      "models": {
+        "out": "true_shape1@v1"
+      },
+      "ok": true,
+      "op": "nest.true_shape@1.0.0",
+      "summary": "8 parts on 1 sheets, 100% material use"
+    },
+    "example_key": "e15bc7d0e42147c57ef44c016a34908bee841b68678ea6b5c45ac7d8c9bb0af9"
+  },
   "opt.parameters": {
     "checks": {
       "best.x": {

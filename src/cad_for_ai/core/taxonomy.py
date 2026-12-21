@@ -132,7 +132,7 @@ TAXONOMY: tuple[NamespaceRow, ...] = (
     NamespaceRow(
         "cam", "CAM, nesting", "CAM toolpaths: facing, pockets, contours, drilling and post-processing", "planned"
     ),
-    NamespaceRow("nest", "CAM, nesting", "rectangular and true-shape nesting of parts on sheets", "planned"),
+    NamespaceRow("nest", "CAM, nesting", "rectangular and true-shape nesting of parts on sheets", "ship"),
     NamespaceRow(
         "arch", "Architecture/BIM", "walls, slabs, openings, stairs and scaling buildings for print", "planned"
     ),
@@ -142,7 +142,7 @@ TAXONOMY: tuple[NamespaceRow, ...] = (
     NamespaceRow("scan", "Scans and reverse engineering", "registering scans to models", "planned"),
     NamespaceRow("frame", "Structural frames, weldments", "structural members along paths", "planned"),
     NamespaceRow("route", "Pipe, hose and cable routing", "pipe routes with bends", "planned"),
-    NamespaceRow("mold", "Mould tooling", "core and cavity splits", "planned"),
+    NamespaceRow("mold", "Mould tooling", "core and cavity splits", "ship"),
     NamespaceRow("flatten", "Developable surfaces, packaging", "flattening developable surfaces", "ship"),
     NamespaceRow("opt", "Optimisation", "topology and parameter optimization", "ship"),
     NamespaceRow("cost", "Cost", "cost estimates for FDM, CNC and sheet-metal parts", "ship"),

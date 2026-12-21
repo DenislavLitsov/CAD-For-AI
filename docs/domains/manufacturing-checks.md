@@ -204,6 +204,30 @@ Review access from the intended side, available projection, tool holders, tip
 allowances, through-hole clearance and alternative setups separately. The comparison
 uses the measured depth from one side. It makes no claim that a machining setup is ready.
 
+## Split a core and cavity
+
+Use [mold.split](../ops/mold.split.md) with a solid, a pull direction and
+an optional parting height. For example, send
+`{"model":"fixture:box:x_mm=20,y_mm=20,z_mm=10","pull":"+z","margin_mm":5}`.
+The 30 × 30 × 20 mm stock loses 4,000 mm³ to the part. The parting plane
+is at Z = 5 mm. The negative half is `models.core` and the positive half
+is `models.cavity`, both in the original frame. Export each separately.
+
+Automatic selection maximizes the cross-section area perpendicular to the
+pull, preferring the middle on ties. The section area is quadratic between
+mesh vertex heights. Dense meshes use a bounded uniform search, reported as
+`section_search="sampled"` with `W_ESTIMATE`. A specified `parting_mm` is
+the signed distance along the normalized pull direction from the world origin.
+
+Review `pieces`, `impression_mm3`, `peak_overlap_mm3` and `opening`. Both
+halves are moved away from the plane in steps of `release_step_mm`. Separately
+check each half for interference with the stationary part. A locked geometry
+can return models and a failing verdict. For example, splitting
+`fixture:sphere:r_mm=10` at 5 mm instead of its 10 mm center traps material.
+Increase `release_samples` for finer steps. Contacts between samples can be
+missed. Review draft and undercuts with `check.molding`. Shrinkage, vents,
+gates, side actions, ejection and working clearance need separate design.
+
 ## Screen molding shrinkage
 
 Supply a measured low and high percentage as `shrink_range_pct`. The two

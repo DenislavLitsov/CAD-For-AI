@@ -1,10 +1,10 @@
 # nest.rect
 
-Nest parts by their bounding rectangles on sheets (guillotine or shelf packing).
+Pack part footprints by bounding rectangles on rectangular stock.
 
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
+**Stable** · version 1.0.0
 
-Creates geometry from input parameters.
+Accepted model kinds include mesh, brep, flat, sketch.
 Output model kind is `flat`.
 
 ## Inputs
@@ -21,36 +21,30 @@ Output model kind is `flat`.
 
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
+| `placements` | table | table | zero-based part index, one-based sheet, rotation then translation and net area |
+| `min_gap_mm` | mm | scalar | minimum pair distance on a shared sheet, null without pairs |
+| `min_edge_mm` | mm | scalar | minimum gap to a sheet boundary |
 | `placed` | count | scalar | parts placed |
 | `sheets` | count | scalar | sheets used |
 | `utilisation_ratio` | ratio | scalar | part area over the area of the sheets used |
 
 ## Interpretation
 
-Produces a flat model with one layer per sheet. Reserved contract.
+Uses a deterministic bottom-left heuristic. The result has one SHEET_n layer per sheet.
+Inputs are sketches, CUT or OUTLINE drawings, unfolded sheet metal or XY projections of solids.
+Check placements, min_gap_mm and min_edge_mm before tool compensation. Optimality is not guaranteed.
 
-## Acceptance cases
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_KERNEL_MISMATCH`, `E_GEOM_OP_FAILED`.
 
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
+## Example 1
 
 4 squares of 50 x 50 fill a 100 x 100 sheet: 4 x 2500 / 10000 = 1.0
 
+Pass this object to the MCP tool `cad_call`. For `cadforai nest.rect --json -` send just `params` on stdin.
+
 ```json
 {
-  "expect": {
-    "placed": [
-      4,
-      0.0
-    ],
-    "sheets": [
-      1,
-      0.0
-    ],
-    "utilisation_ratio": [
-      1.0,
-      1e-09
-    ]
-  },
+  "op": "nest.rect",
   "params": {
     "gap_mm": 0,
     "parts": [
@@ -67,4 +61,90 @@ Each case gives input parameters and expected values with relative tolerances. A
 }
 ```
 
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe nest.rect --format json`
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 0.01
+  },
+  "data": {
+    "min_edge_mm": 0,
+    "min_gap_mm": 0,
+    "placed": 4,
+    "placements": {
+      "cols": [
+        "part",
+        "sheet",
+        "rotation_deg",
+        "translate_mm",
+        "area_mm2"
+      ],
+      "rows": [
+        [
+          0,
+          1,
+          0,
+          [
+            25,
+            25
+          ],
+          2500
+        ],
+        [
+          1,
+          1,
+          0,
+          [
+            75,
+            25
+          ],
+          2500
+        ],
+        [
+          2,
+          1,
+          0,
+          [
+            25,
+            75
+          ],
+          2500
+        ],
+        [
+          3,
+          1,
+          0,
+          [
+            75,
+            75
+          ],
+          2500
+        ]
+      ]
+    },
+    "sheets": 1,
+    "utilisation_ratio": 1
+  },
+  "method": "sampled",
+  "models": {
+    "out": "rect1@v1"
+  },
+  "ok": true,
+  "op": "nest.rect@1.0.0",
+  "summary": "4 parts on 1 sheets, 100% material use"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `placed` | 4 | 0.0 |
+| `sheets` | 1 | 0.0 |
+| `utilisation_ratio` | 1.0 | 1e-09 |
+
+## Verification
+
+- [`tests/ops/nest/test_pack.py::test_rect`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/nest/test_pack.py)
+- [`tests/ops/nest/test_pack.py::test_bad_stock`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/nest/test_pack.py)
+
+[Related operations](../capabilities.md#nest) · [Agent guide](../agent-guide.md) · `cadforai describe nest.rect --format json`

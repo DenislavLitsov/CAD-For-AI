@@ -403,6 +403,15 @@
 - [viewer.selection](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/viewer.selection.md) — stable. Read what the user selected in the CAD_For_AI viewer at the saved pose.
 - [viewer.views](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/viewer.views.md) — stable. List saved camera views and assembly poses, or read a verified view by ID.
 
+## CAM, nesting
+
+- [nest.rect](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/nest.rect.md) — stable. Pack part footprints by bounding rectangles on rectangular stock.
+- [nest.true_shape](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/nest.true_shape.md) — stable. Pack actual outlines onto sheets with rotation and clearance checks.
+
+## Mould tooling
+
+- [mold.split](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mold.split.md) — stable. Split a mould block into core and cavity around a part along the pull direction.
+
 ## Developable surfaces, packaging
 
 - [flatten.surface](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/flatten.surface.md) — stable. Flatten faces into a 2D pattern with the strain it needs.

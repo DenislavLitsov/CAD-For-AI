@@ -7,6 +7,9 @@ Engineering correctness and an independent AI's decision to invoke a tool need s
 from cad_for_ai.core.registry import Registry
 
 PROMPTS = {
+    "nest rectangular blanks on a sheet": {"nest.rect"},
+    "layout laser cut parts by true shape": {"nest.true_shape"},
+    "split mold into core and cavity": {"mold.split"},
     "How can I press a dimple in sheet metal": {"sheet.form_tool"},
     "Z bend in a blank": {"sheet.jog"},
     "trim flange corner": {"sheet.miter"},

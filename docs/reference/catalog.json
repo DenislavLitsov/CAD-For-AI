@@ -4570,6 +4570,104 @@
       }
     },
     {
+      "accepts": [
+        "mesh",
+        "brep"
+      ],
+      "describe": "cadforai describe mold.split --format json",
+      "domain": "Mould tooling",
+      "keywords": [
+        "mold",
+        "mould",
+        "tooling",
+        "core and cavity",
+        "parting plane",
+        "release",
+        "undercut"
+      ],
+      "name": "mold.split",
+      "produces": "mesh",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mold.split.md",
+      "requires": [],
+      "signature": "mold.split(model, pull=+z, parting_mm=auto, margin_mm=5, release_samples=12) -> impression_mm3 [stable]",
+      "stability": "stable",
+      "summary": "Split a mould block into core and cavity around a part along the pull direction.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "impression_mm3"
+        ],
+        "replay": "cadforai meta.validation op=mold.split"
+      }
+    },
+    {
+      "accepts": [
+        "mesh",
+        "brep",
+        "flat",
+        "sketch"
+      ],
+      "describe": "cadforai describe nest.rect --format json",
+      "domain": "CAM, nesting",
+      "keywords": [
+        "nest rectangular blanks",
+        "cut list",
+        "sheet packing",
+        "shelf layout"
+      ],
+      "name": "nest.rect",
+      "produces": "flat",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/nest.rect.md",
+      "requires": [],
+      "signature": "nest.rect(parts, sheet_mm, gap_mm=0) -> placed sheets [stable]",
+      "stability": "stable",
+      "summary": "Pack part footprints by bounding rectangles on rectangular stock.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "placed",
+          "sheets",
+          "utilisation_ratio"
+        ],
+        "replay": "cadforai meta.validation op=nest.rect"
+      }
+    },
+    {
+      "accepts": [
+        "mesh",
+        "brep",
+        "flat",
+        "sketch"
+      ],
+      "describe": "cadforai describe nest.true_shape --format json",
+      "domain": "CAM, nesting",
+      "keywords": [
+        "true shape nesting",
+        "laser cutter layout",
+        "pack outlines",
+        "material utilisation"
+      ],
+      "name": "nest.true_shape",
+      "produces": "flat",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/nest.true_shape.md",
+      "requires": [],
+      "signature": "nest.true_shape(parts, sheet_mm, gap_mm=0, rotations=4) -> placed sheets [stable]",
+      "stability": "stable",
+      "summary": "Pack actual outlines onto sheets with rotation and clearance checks.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "placed",
+          "sheets",
+          "utilisation_ratio"
+        ],
+        "replay": "cadforai meta.validation op=nest.true_shape"
+      }
+    },
+    {
       "accepts": [],
       "describe": "cadforai describe opt.parameters --format json",
       "domain": "Optimisation",
@@ -7857,45 +7955,6 @@
       "signature": "io.usd(path, units=None) -> prims volume_mm3 [planned]",
       "stability": "planned",
       "summary": "Read a USD stage (usda, usdc, usdz): a surface, or an assembly of its prims."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe mold.split --format json",
-      "domain": "Mould tooling",
-      "keywords": [],
-      "name": "mold.split",
-      "produces": "mesh",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mold.split.md",
-      "requires": [],
-      "signature": "mold.split(model, pull=+z, parting_mm=auto) -> impression_mm3 [planned]",
-      "stability": "planned",
-      "summary": "Split a mould block into core and cavity around a part along the pull direction."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe nest.rect --format json",
-      "domain": "CAM, nesting",
-      "keywords": [],
-      "name": "nest.rect",
-      "produces": "flat",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/nest.rect.md",
-      "requires": [],
-      "signature": "nest.rect(parts, sheet_mm, gap_mm=0) -> placed sheets [planned]",
-      "stability": "planned",
-      "summary": "Nest parts by their bounding rectangles on sheets (guillotine or shelf packing)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe nest.true_shape --format json",
-      "domain": "CAM, nesting",
-      "keywords": [],
-      "name": "nest.true_shape",
-      "produces": "flat",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/nest.true_shape.md",
-      "requires": [],
-      "signature": "nest.true_shape(parts, sheet_mm, gap_mm=0, rotations=4) -> placed sheets [planned]",
-      "stability": "planned",
-      "summary": "Nest parts by their true outlines on sheets, trying several rotations."
     },
     {
       "accepts": [],

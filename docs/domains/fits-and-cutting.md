@@ -267,6 +267,48 @@ The generic `cut2d:co2_60w_generic` profile assumes a 0.2 mm kerf. Alternative p
 time per joined path. It excludes repositioning, acceleration and setup. Missing timing inputs give
 `null`. These example estimates are for planning. No cutting instructions are generated.
 
+### Nest several parts on stock
+
+Use [nest.rect](../ops/nest.rect.md) for a quick layout based on bounding
+rectangles. Use [nest.true_shape](../ops/nest.true_shape.md) for outlines
+that can interlock. Each entry in `parts` is one copy. Repeat a pinned
+reference for more copies. The example uses these parameters with
+`nest.true_shape` in a fresh workspace.
+
+```json
+{
+  "parts": [
+    "fixture:right_wedge", "fixture:right_wedge", "fixture:right_wedge", "fixture:right_wedge",
+    "fixture:right_wedge", "fixture:right_wedge", "fixture:right_wedge", "fixture:right_wedge"
+  ],
+  "sheet_mm": [120,120], "gap_mm": 2, "rotations": 4, "save_as": "nested"
+}
+```
+
+Eight 50 × 50 mm right triangles fit on one sheet with 2 mm between parts
+and to stock edges. Their net area is 10,000 mm², about 69.44% of the stock.
+Bounding rectangles need two sheets. Zero clearance allows shared edges and
+is useful for a mathematical comparison. Choose a production clearance
+that allows for the tool, fastening and the required material web.
+
+The inputs can be closed sketches, unframed `CUT` or `OUTLINE` contours,
+sheet models or solid footprints. Sheet models are unfolded. Other solids
+are projected along Z, so orient them first. Curves use polygonal chords.
+Parts are sorted by area, then placed at corner and outline contacts.
+Rectangle packing tries a quarter turn. True-shape packing tries the given
+number of evenly spaced angles. The search is deterministic and heuristic.
+It can use more stock than a manually optimized layout.
+
+Check `placed`, `sheets`, `min_edge_mm`, `min_gap_mm` and
+`utilisation_ratio`. The pair clearance is null if each sheet has at most
+one part. The placement table gives the zero-based part index, one-based
+sheet, counterclockwise rotation about the origin and subsequent translation
+in millimetres. Each `SHEET_n` layer has its own origin at the stock's
+lower left. **Isolate one layer at a time** before cutting. For a two-sheet
+layout export the first with `io.write` and
+`layers={"SHEET_1":"CUT","SHEET_2":""}`. Reopen using `io.read` with
+`as_kind="flat"`. No kerf or lead-ins are applied by the packer.
+
 ### Cutting bed and stock limits
 
 Supply `kerf_range_mm` bracketing the profile value to include measured variation.

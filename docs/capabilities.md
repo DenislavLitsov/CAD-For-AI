@@ -2,7 +2,7 @@
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**239 implemented operations** and [32 reserved interfaces](plugins/wanted.md).
+**242 implemented operations** and [29 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -361,6 +361,19 @@ Meta and workspace · 4 operations
 - [`viewer.notes`](ops/viewer.notes.md) (stable) — Read or answer notes in the CAD_For_AI viewer for this workspace.
 - [`viewer.selection`](ops/viewer.selection.md) (stable) — Read what the user selected in the CAD_For_AI viewer at the saved pose.
 - [`viewer.views`](ops/viewer.views.md) (stable) — List saved camera views and assembly poses, or read a verified view by ID.
+
+## nest
+
+CAM, nesting · 2 operations
+
+- [`nest.rect`](ops/nest.rect.md) (stable) — Pack part footprints by bounding rectangles on rectangular stock.
+- [`nest.true_shape`](ops/nest.true_shape.md) (stable) — Pack actual outlines onto sheets with rotation and clearance checks.
+
+## mold
+
+Mould tooling · 1 operations
+
+- [`mold.split`](ops/mold.split.md) (stable) — Split a mould block into core and cavity around a part along the pull direction.
 
 ## flatten
 

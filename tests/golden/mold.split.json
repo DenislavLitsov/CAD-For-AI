@@ -1,0 +1,136 @@
+{
+ "cadforai": 1,
+ "op": "mold.split",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box:x_mm=20,y_mm=20,z_mm=10",
+    "pull": "+z",
+    "parting_mm": "auto"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "mold.split@1.0.0",
+    "summary": "impression 4000 mm3, parting 5 mm, peak sampled overlap 0 mm3",
+    "verdict": "pass",
+    "data": {
+     "release_step_mm": 0.833,
+     "pull": [
+      0,
+      0,
+      1
+     ],
+     "parting_mm": 5,
+     "area_mm2": 400,
+     "section_search": "piecewise",
+     "peak_overlap_mm3": 0,
+     "pieces": 2,
+     "opening": {
+      "cols": [
+       "travel_mm",
+       "core_overlap_mm3",
+       "cavity_overlap_mm3"
+      ],
+      "rows": [
+       [
+        0.833,
+        0,
+        0
+       ],
+       [
+        1.667,
+        0,
+        0
+       ],
+       [
+        2.5,
+        0,
+        0
+       ],
+       [
+        3.333,
+        0,
+        0
+       ],
+       [
+        4.167,
+        0,
+        0
+       ],
+       [
+        5,
+        0,
+        0
+       ],
+       [
+        5.833,
+        0,
+        0
+       ],
+       [
+        6.667,
+        0,
+        0
+       ],
+       [
+        7.5,
+        0,
+        0
+       ],
+       [
+        8.333,
+        0,
+        0
+       ],
+       [
+        9.167,
+        0,
+        0
+       ],
+       [
+        10,
+        0,
+        0
+       ]
+      ]
+     },
+     "impression_mm3": 4000
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "mold.peak_overlap_mm3",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "mold.pieces",
+       "pass",
+       2,
+       2,
+       0
+      ]
+     ]
+    },
+    "models": {
+     "core": "box-core@v1",
+     "cavity": "box-cavity@v1"
+    },
+    "method": "sampled",
+    "accuracy": {
+     "abs_mm3": 4.000000000000001e-06
+    }
+   }
+  }
+ ]
+}

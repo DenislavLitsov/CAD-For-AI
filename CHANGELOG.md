@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Pack cutting contours on stock with verified clearances. Generate complementary
+  core and cavity meshes and sample interference when opening the mold.
+
 - Form press features, jogs and mitered flanges. Develop planes, cylinders,
   cones and open triangle patches with a check for edge strain and overlap.
 
