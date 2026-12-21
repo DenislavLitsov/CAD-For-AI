@@ -21,7 +21,7 @@ outcome is possible. The third command checks a separate 10 mm example with a me
 | Candidate fits | `purpose` is `running`, `sliding`, `locational_clearance`, `locational_transition`, `press` or `shrink`. Inspect the actual interval at your size. |
 | ISO size limits | Use uppercase holes and lowercase shafts. Supply a positive basic diameter through 500 mm. A size exactly on a band boundary belongs to the lower band. |
 | Precision | `hole_dev_um` and `shaft_dev_um` give [lower, upper] deviations in micrometers. Use those pairs when the displayed millimeter values round away a fraction of a micrometer. |
-| Measured fit (beta) | Give an inside cylindrical face and an outside cylindrical face. Check both `hole_ok` and `shaft_ok`. A positive gap alone does not establish a fit. |
+| Measured fit | Supply two cylindrical faces or two sets of diameter readings. Check both `hole_ok` and `shaft_ok`. A positive gap alone does not establish a fit. |
 | Missing drawing size | `fit.check` rounds the hole to the nearest positive whole millimeter and reports `W_ESTIMATE`. Pass `nominal_mm` from the drawing to avoid that assumption. |
 
 ### Fitted diameter, facet range and variation
@@ -31,8 +31,13 @@ Use the drawing's basic size in `nominal_mm`. Select a single named inside cylin
 the scale when importing STL. For a close fit, check the original B-rep and the exported
 mesh separately.
 
-- The default `basis="fit"` checks the fitted cylinder diameters. `clearance_mm` is always
-  the fitted hole diameter minus the fitted shaft diameter. It stays comparable across runs.
+- The default `basis="fit"` checks the fitted cylinder diameters. For both geometry modes,
+  `clearance_mm` is the fitted hole diameter minus the fitted shaft diameter.
+- For `basis="measured"` omit the faces and supply `nominal_mm`, `hole_readings_mm` and
+  `shaft_readings_mm`. The two representative diameters are the midpoints of the measured
+  ranges. The checks use all extrema. Include measurement uncertainty in the variation
+  half-widths. These readings cover only the measured locations. Check alignment and
+  roundness separately.
 - With `basis="surface"`, each check uses twice the minimum and maximum radial distances from
   the fitted axis to the selected wall. For a mesh this includes points **between vertices**.
   For a cylindrical B-rep the two extrema coincide. The operation tests the selected walls only.
@@ -43,6 +48,20 @@ mesh separately.
   interval. Compare `hole_range_mm` and `shaft_range_mm` with `hole_limits_mm` and
   `shaft_limits_mm`. The two entries of `clearance_range_mm` use the smallest hole minus
   the largest shaft and the largest hole minus the smallest shaft.
+
+For example, send this measured case to `cad_call` without creating CAD geometry.
+
+```json
+{"op":"fit.check","params":{"basis":"measured","nominal_mm":10,
+ "hole_readings_mm":[10.004,10.010],"shaft_readings_mm":[9.989,9.993],
+ "hole_variation_mm":0.001,"shaft_variation_mm":0.001,
+ "axis_offset_mm":0.002,"min_radial_gap_mm":0.003}}
+```
+
+The smallest allowed bore is 10.003 mm and the largest shaft is 9.994 mm.
+Half their difference minus 0.002 mm gives 0.0025 mm radial clearance. Both
+size checks pass and the 0.003 mm radial requirement fails. Use `radial_margin_um`
+to see the −0.5 µm shortfall even when millimetre display rounding hides it.
 
 The 10 mm example above shows why the choice matters. The 72-sided bore has a fitted
 diameter of 10 mm, yet the distance across the flats is 10 × cos(π/72) ≈ 9.990482 mm.

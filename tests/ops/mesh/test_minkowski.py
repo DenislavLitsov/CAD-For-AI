@@ -8,6 +8,7 @@ import manifold3d as m3d
 import numpy as np
 import pytest
 
+from cad_for_ai.core.errors import CadError
 from cad_for_ai.kernel.mesh import MeshModel
 from cad_for_ai.testing import approx, call, fixture_model
 
@@ -83,6 +84,26 @@ def test_enclosed_void_remains_inside_a_component():
         result = call("mesh.minkowski", a=_shape(body), b=_shape(cube(2)))
         assert result.data["volume_mm3"] == pytest.approx(count * (12**3 - 4**3))
         assert result.models["out"].winding(np.array([[0, 0, 0], [4, 0, 0]])).tolist() == [0, 1]
+
+
+def test_multiple_cavities_and_islands_at_tool_limits(monkeypatch):
+    solid = m3d.Manifold.cube((20, 10, 10))
+    for x in (2, 12):
+        solid -= m3d.Manifold.cube((6, 6, 6)).translate((x, 2, 2))
+    source = _shape(solid + solid.translate((0, -30, 0)))
+    tool = _shape(m3d.Manifold.cube((2, 2, 2)).translate((20, -5, 1)))
+    budget = source.tris() * tool.tris()
+    for a, b in ((source, tool), (tool, source)):
+        result = call("mesh.minkowski", a=a, b=b, max_triangle_pairs=budget)
+        assert result.data["triangle_pairs"] == budget
+        assert result.data["volume_mm3"] == pytest.approx(2 * (22 * 12**2 - 2 * 4**3))
+        assert result.data["bbox_min_mm"] == pytest.approx([20, -35, 1])
+        assert result.data["bbox_max_mm"] == pytest.approx([42, 7, 13])
+        assert result.data["bbox_error_mm"] < 1e-9
+    monkeypatch.setattr(MeshModel, "minkowski", lambda *a, **kw: pytest.fail("over-budget native call"))
+    with pytest.raises(CadError) as err:
+        call("mesh.minkowski", a=source, b=tool, max_triangle_pairs=budget - 1)
+    assert err.value.code == "E_TOO_LARGE" and err.value.param == "max_triangle_pairs"
 
 
 def test_both_operands_have_multiple_bodies_and_cancellation():

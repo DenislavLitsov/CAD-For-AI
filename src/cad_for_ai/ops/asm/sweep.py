@@ -50,7 +50,7 @@ def _extra(ctx: Ctx, asm: AsmModel, samples: list[Sample], calls: list[dict]) ->
 
 @op(
     "asm.sweep",
-    version="1.1.0",
+    version="1.2.0",
     accepts=("asm",),
     returns={
         "poses": Metric("count", "poses evaluated", priority=0),
@@ -73,13 +73,17 @@ def _extra(ctx: Ctx, asm: AsmModel, samples: list[Sample], calls: list[dict]) ->
         "first_contact_path_ratio": Metric("ratio", "first detected contact along the keyframe path"),
         "first_contact_pose": Metric("factor", "free joint readings at first detected contact", "map"),
         "first_contact_pair": Metric("ref", "one touching or overlapping pair at first detected contact", "list"),
+        "first_overlap_pose": Metric("factor", "first sampled pose with positive shared volume", "map"),
+        "first_overlap_pair": Metric("ref", "pair with the largest volume at first detected overlap", "list"),
+        "first_overlap_path_ratio": Metric("ratio", "fraction of the full sweep at first detected overlap"),
+        "first_overlap_mm3": Metric("mm3", "shared volume of the first overlap pair at its replay pose"),
         "max_overlap_mm3": Metric("mm3", "largest sampled shared volume", priority=0),
         "interference_range_deg": Metric("deg", "first and last angles of sampled overlap", "list"),
         "interference_range_mm": Metric("mm", "first and last linear positions of sampled overlap", "list"),
         "also": Metric("table", "pose, op, verdict and summary of each additional check", "table"),
     },
     cost="slow",
-    stability="beta",
+    stability="stable",
     errors=("E_PARAM_MISSING", "E_PARAM_RANGE", "E_PARAM_CONFLICT", "E_PARAM_TYPE", "E_UNIT_DIMENSION", "E_TOO_LARGE"),
     keywords=(
         "do the parts collide when the lid opens",
@@ -105,6 +109,8 @@ def _extra(ctx: Ctx, asm: AsmModel, samples: list[Sample], calls: list[dict]) ->
         "tests/ops/asm/test_sweep.py::test_rotating_shared_edge_stays_in_contact",
         "tests/ops/asm/test_sweep_resolution.py::test_coupled_contact_order_and_replay",
         "tests/ops/asm/test_sweep_resolution.py::test_narrow_obstruction_on_touching_rail_requires_a_finer_linear_step",
+        "tests/ops/asm/test_sweep_resolution.py::test_relative_step_and_first_penetration_on_guide",
+        "tests/ops/asm/test_sweep_resolution.py::test_relative_grid_accounts_for_both_moving_parts",
     ),
     examples=[
         Example(
@@ -123,6 +129,11 @@ def _extra(ctx: Ctx, asm: AsmModel, samples: list[Sample], calls: list[dict]) ->
             note="a 4 mm linear stroke closes a 4.5 mm gap to 0.5 mm",
         ),
         Example(
+            {"asm": "fixture:asm_slide", "joint": "travel", "range_mm": [0, 4], "max_relative_step_mm": 0.125},
+            expect={"max_relative_travel_mm": (0.125, 1e-9), "min_gap_lower_mm": (0.5, 1e-6)},
+            note="bound point travel even when a part is already touching a guide",
+        ),
+        Example(
             {
                 "asm": "fixture:asm_slide",
                 "path": [{"travel": 3.9}, {"travel": 4}, {"travel": 3.8}],
@@ -131,6 +142,23 @@ def _extra(ctx: Ctx, asm: AsmModel, samples: list[Sample], calls: list[dict]) ->
             },
             expect={"at_path_ratio": (0.5, 1e-6), "min_gap_mm": (0.5, 1e-6)},
             note="the closest pose is at the turnaround, halfway through two equal-duration intervals",
+        ),
+        Example(
+            {"asm": "slide_stop@v1", "joint": "stroke", "range_mm": [10, 9.5], "refine": False},
+            setup=(
+                {
+                    "op": "asm.create",
+                    "params": {
+                        "parts": {"stop": "fixture:cube", "bar": "fixture:cube"},
+                        "joints": [
+                            {"name": "stroke", "kind": "prismatic", "parent": "stop", "child": "bar", "axis": "+x"}
+                        ],
+                        "save_as": "slide_stop",
+                    },
+                },
+            ),
+            expect={"first_contact_mm": (10, 1e-8), "first_overlap_mm3": (25, 1e-8), "max_overlap_mm3": (50, 1e-8)},
+            note="Two 10 mm cubes touch at the start. The next sample penetrates 0.25 mm and fails.",
         ),
     ],
 )
@@ -147,6 +175,7 @@ def sweep(
     refine: bool = True,
     also: list[dict] = [],  # noqa: B006
     step_mm: PosLength = 1.0,
+    max_relative_step_mm: PosLength | None = None,
 ) -> Result:
     """Find the smallest gap over a joint range or a path of assembly poses.
 
@@ -158,13 +187,15 @@ def sweep(
         path: two or more keyframes. Each interval has equal duration. Omitted joints start at home.
         step_deg: initial angular step, auto uses 5 degrees.
         step_mm: maximum initial step for any linear joint, including driven axes. Defaults to 1 mm.
+        max_relative_step_mm: optional bound on relative point travel per interval for every selected pair.
         pairs: auto skips rigid pairs. Or use all or explicit part pairs.
         min_gap_mm: optional required gap.
         refine: refine local minima and first contact.
         also: extra checks per pose, e.g. [{"op":"measure.mass","with":{"material":"material:pla"}}].
 
     Notes:
-        Sampled on meshes. Replay at_pose or first_contact_pose with asm.interference.
+        Sampled on meshes. Replay at_pose, first_contact_pose or first_overlap_pose with asm.interference.
+        First contact includes tangency. First overlap requires positive shared volume. Both are sampled events.
         Review unresolved_intervals and the weakest review_interval before accepting a clearance.
         An unresolved gap gives incomplete unless a check already failed. The zero lower bound
         includes touching and overlap. Narrow the path and reduce step_mm or step_deg to investigate.
@@ -196,7 +227,7 @@ def sweep(
             )
     scene = Scene(ctx, model, selected)
     required = min_gap_mm or 0.0
-    samples = sample_motion(ctx, scene, frames, bounds, step, refine, required, step_mm)
+    samples = sample_motion(ctx, scene, frames, bounds, step, refine, required, step_mm, max_relative_step_mm)
     closest = min(samples, key=lambda s: (s.gap, -s.overlap))
     span = coverage(samples, bounds, required)
     lower = span.lower
@@ -227,6 +258,12 @@ def sweep(
     if contact:
         data["first_contact_pose"] = contact[0].pose
         data["first_contact_pair"] = [f"{p}/all" for p in contact[0].closest.pair]
+    if overlap:
+        first = overlap[0]
+        data["first_overlap_pose"] = first.pose
+        data["first_overlap_pair"] = [f"{p}/all" for p in first.closest.pair]
+        data["first_overlap_path_ratio"] = first.t / (len(frames) - 1)
+        data["first_overlap_mm3"] = first.overlap
     if joint is None:
         data["at_path_ratio"] = closest.t / (len(frames) - 1)
         data["first_contact_path_ratio"] = contact[0].t / (len(frames) - 1) if contact else None

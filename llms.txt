@@ -174,11 +174,11 @@
 - [mesh.extrude](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.extrude.md) — stable. Extrude a closed sketch or flat profile along its plane normal into a labelled mesh.
 - [mesh.hollow](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.hollow.md) — stable. Hollow a closed mesh to a uniform wall; the outside stays exact, open faces open up.
 - [mesh.hull](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.hull.md) — stable. The convex hull of meshes and points; the result is one face <feature>.surface.
-- [mesh.minkowski](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.minkowski.md) — beta. The Minkowski sum of two meshes (every point of a plus every point of b).
+- [mesh.minkowski](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.minkowski.md) — stable. The Minkowski sum of two meshes (every point of a plus every point of b).
 - [mesh.offset](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.offset.md) — stable. Grow (distance > 0) or shrink (distance < 0) a closed mesh; outward edges become rounds.
 - [mesh.pattern](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.pattern.md) — stable. Linear or polar copies of a mesh, united into one model.
 - [mesh.primitive](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.primitive.md) — stable. A labelled mesh box, cylinder, sphere, cone, torus or capsule.
-- [mesh.remesh](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.remesh.md) — beta. Split a mesh's edges until none is longer than edge_mm (shape, labels and channels kept).
+- [mesh.remesh](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.remesh.md) — stable. Split a mesh's edges until none is longer than edge_mm (shape, labels and channels kept).
 - [mesh.repair](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.repair.md) — stable. Repair a surface into a closed mesh: weld, drop duplicates, fill holes, orient.
 - [mesh.revolve](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.revolve.md) — stable. Revolve a closed sketch or flat profile about its v axis into a labelled mesh.
 - [mesh.smooth](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.smooth.md) — stable. Smooth a mesh with Taubin's filter or along its vertex normals; kept faces stay put.
@@ -214,7 +214,7 @@
 - [asm.interference](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.interference.md) — stable. Check interference between assembly parts at a pose.
 - [asm.mate](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.mate.md) — stable. Align two part features once at home. Return a new assembly.
 - [asm.pose](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.pose.md) — stable. Move assembly joints and report each part's placement.
-- [asm.sweep](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.sweep.md) — beta. Find the smallest gap over a joint range or a path of assembly poses.
+- [asm.sweep](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.sweep.md) — stable. Find the smallest gap over a joint range or a path of assembly poses.
 
 ## Analytic calculators
 
@@ -246,7 +246,7 @@
 
 ## Fits and tolerances
 
-- [fit.check](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fit.check.md) — beta. Check two cylindrical diameters against an ISO 286 fit.
+- [fit.check](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fit.check.md) — stable. Check two cylindrical diameters against an ISO 286 fit.
 - [fit.iso286](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fit.iso286.md) — stable. Compute ISO 286 size limits and clearance. Negative clearance means interference.
 - [fit.print_clearance](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fit.print_clearance.md) — stable. Read the printer's signed clearance for a joint. Calibrate with print.fit_gauge.
 - [fit.stackup](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fit.stackup.md) — stable. Stack independent toleranced dimensions or measure dimension intents.

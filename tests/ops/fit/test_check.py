@@ -166,6 +166,52 @@ def test_inference() -> None:
     assert "W_ESTIMATE" in str(data)
 
 
+def test_gauge_readings_use_the_complete_envelope():
+    params = {
+        "nominal_mm": "1 cm",
+        "basis": "measured",
+        "hole_readings_mm": ["1.0004cm", 10.010, 10.010],
+        "shaft_readings_mm": [9.993, 9.989],
+        "hole_variation_mm": "1um",
+        "shaft_variation_mm": "1um",
+        "axis_offset_mm": "2um",
+    }
+    result = call("fit.check", **params, min_radial_gap_mm="3um")
+    data = result.data
+    assert result.verdict == "fail" and data["shaft_ok"] and data["hole_ok"]
+    assert data["hole_readings"] == 3 and data["shaft_readings"] == 2
+    assert data["hole_d_mm"] == pytest.approx(10.007)
+    assert data["hole_range_mm"] == pytest.approx([10.003, 10.011])
+    assert data["shaft_range_mm"] == pytest.approx([9.988, 9.994])
+    assert data["radial_gap_range_mm"] == pytest.approx([0.0025, 0.0135])
+    assert data["radial_margin_mm"] == pytest.approx(-0.0005)
+    assert data["radial_margin_um"] == pytest.approx(-0.5)
+    assert call("fit.check", **params, min_radial_gap_mm="2um").verdict == "pass"
+    # A single outlier defeats an otherwise acceptable set, even when the average passes.
+    params["hole_readings_mm"] = [10.008, 10.008, 10.016]
+    outside = call("fit.check", **params)
+    assert outside.verdict == "fail" and outside.data["hole_margin_mm"] == pytest.approx(-0.002)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"hole": HOLE},
+        {"basis": "surface"},
+        {"shaft_readings_mm": []},
+        {"hole_readings_mm": [0]},
+        {"nominal_mm": None},
+        {"hole_readings_mm": ["10deg"]},
+        {"shaft_variation_mm": 11},
+    ],
+)
+def test_invalid_or_mixed_diameter_evidence(changes):
+    params = {"nominal_mm": 10, "basis": "measured", "hole_readings_mm": [10.003], "shaft_readings_mm": [9.993]}
+    with pytest.raises(CadError) as err:
+        call("fit.check", **(params | changes))
+    assert err.value.code in {"E_PARAM_MISSING", "E_PARAM_CONFLICT", "E_PARAM_RANGE", "E_UNIT_DIMENSION"}
+
+
 @pytest.mark.parametrize(
     ("hole", "shaft", "fit", "param"),
     [

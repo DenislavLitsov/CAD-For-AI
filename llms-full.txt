@@ -2324,11 +2324,11 @@ Meshes, surfaces, repair, assets · 15 operations
 - [`mesh.extrude`](ops/mesh.extrude.md) (stable) — Extrude a closed sketch or flat profile along its plane normal into a labelled mesh.
 - [`mesh.hollow`](ops/mesh.hollow.md) (stable) — Hollow a closed mesh to a uniform wall; the outside stays exact, open faces open up.
 - [`mesh.hull`](ops/mesh.hull.md) (stable) — The convex hull of meshes and points; the result is one face <feature>.surface.
-- [`mesh.minkowski`](ops/mesh.minkowski.md) (beta) — The Minkowski sum of two meshes (every point of a plus every point of b).
+- [`mesh.minkowski`](ops/mesh.minkowski.md) (stable) — The Minkowski sum of two meshes (every point of a plus every point of b).
 - [`mesh.offset`](ops/mesh.offset.md) (stable) — Grow (distance > 0) or shrink (distance < 0) a closed mesh; outward edges become rounds.
 - [`mesh.pattern`](ops/mesh.pattern.md) (stable) — Linear or polar copies of a mesh, united into one model.
 - [`mesh.primitive`](ops/mesh.primitive.md) (stable) — A labelled mesh box, cylinder, sphere, cone, torus or capsule.
-- [`mesh.remesh`](ops/mesh.remesh.md) (beta) — Split a mesh's edges until none is longer than edge_mm (shape, labels and channels kept).
+- [`mesh.remesh`](ops/mesh.remesh.md) (stable) — Split a mesh's edges until none is longer than edge_mm (shape, labels and channels kept).
 - [`mesh.repair`](ops/mesh.repair.md) (stable) — Repair a surface into a closed mesh: weld, drop duplicates, fill holes, orient.
 - [`mesh.revolve`](ops/mesh.revolve.md) (stable) — Revolve a closed sketch or flat profile about its v axis into a labelled mesh.
 - [`mesh.smooth`](ops/mesh.smooth.md) (stable) — Smooth a mesh with Taubin's filter or along its vertex normals; kept faces stay put.
@@ -2372,7 +2372,7 @@ Assemblies and kinematics · 6 operations
 - [`asm.interference`](ops/asm.interference.md) (stable) — Check interference between assembly parts at a pose.
 - [`asm.mate`](ops/asm.mate.md) (stable) — Align two part features once at home. Return a new assembly.
 - [`asm.pose`](ops/asm.pose.md) (stable) — Move assembly joints and report each part's placement.
-- [`asm.sweep`](ops/asm.sweep.md) (beta) — Find the smallest gap over a joint range or a path of assembly poses.
+- [`asm.sweep`](ops/asm.sweep.md) (stable) — Find the smallest gap over a joint range or a path of assembly poses.
 
 ## calc
 
@@ -2410,7 +2410,7 @@ Standard parts · 9 operations
 
 Fits and tolerances · 5 operations
 
-- [`fit.check`](ops/fit.check.md) (beta) — Check two cylindrical diameters against an ISO 286 fit.
+- [`fit.check`](ops/fit.check.md) (stable) — Check two cylindrical diameters against an ISO 286 fit.
 - [`fit.iso286`](ops/fit.iso286.md) (stable) — Compute ISO 286 size limits and clearance. Negative clearance means interference.
 - [`fit.print_clearance`](ops/fit.print_clearance.md) (stable) — Read the printer's signed clearance for a joint. Calibrate with print.fit_gauge.
 - [`fit.stackup`](ops/fit.stackup.md) (stable) — Stack independent toleranced dimensions or measure dimension intents.
@@ -2545,7 +2545,7 @@ asm.create(parts, joints=[], placements={}, couplings=[], materials={}) -> parts
 asm.interference(asm, pose={}, pairs=all, search_mm=2) -> min_gap_mm max_overlap_mm3 [stable]
 asm.mate(asm, a, b, kind, value_mm=None, value_deg=None, move=None) -> moved residual_mm [stable]
 asm.pose(asm, pose, merge=False) -> transforms [stable]
-asm.sweep(asm, joint=None, range_deg=None, range_mm=None, ...) -> poses min_gap_mm unresolved_intervals at_pose pair max_overlap_mm3 [beta]
+asm.sweep(asm, joint=None, range_deg=None, ...) -> poses min_gap_mm unresolved_intervals at_pose pair max_overlap_mm3 [stable]
 calc.beam(case, length_mm, load_n=None, w_n_per_mm=None, e_mpa=None, material=default, ...) -> max_deflection_mm max_stress_mpa [stable]
 calc.bend_allowance(thickness_mm, radius_mm, angle_deg, k_factor) -> allowance_mm deduction_mm [stable]
 calc.bolt(size, pitch_mm=None, grade=8.8, torque_nmm=None, ...) -> preload_n utilisation_ratio worst_utilisation_ratio [beta]
@@ -2578,7 +2578,7 @@ draw.kerf(target, kerf_mm, layer=CUT) -> area_change_mm2 area_mm2 [stable]
 draw.section(model, plane, hatch_mm=2) -> area_mm2 regions [stable]
 draw.views(model, views=["front","top","right","iso"], hidden=True, scale=1, gap_mm=10) -> views [stable]
 fe.voxel_static(model, fixtures=[], loads=[], mode=model|printed, toolpath=None, ...) -> safety_factor max_disp_mm max_von_mises_mpa [beta]
-fit.check(hole, shaft, fit=H7/g6, nominal_mm=None, basis=fit|surface, ...) -> hole_ok shaft_ok clearance_mm clearance_range_mm [beta]
+fit.check(hole=None, shaft=None, fit=H7/g6, ...) -> hole_ok shaft_ok clearance_mm clearance_range_mm radial_margin_um [stable]
 fit.iso286(nominal_mm, hole=H7, shaft=g6) -> clearance_min_mm clearance_max_mm kind [stable]
 fit.print_clearance(printer=printer:fdm_generic_0.4, ...) -> clearance_mm [stable]
 fit.stackup(chain=[], model=None, intents=[], method=rss|worst|mc, samples=100000, seed=0, sigma=3) -> nominal_mm min_mm max_mm [stable]
@@ -2629,11 +2629,11 @@ mesh.decimate(model, tol_mm=None, target_tris=None) -> tris_before tris_after ha
 mesh.extrude(profile, height_mm, twist_deg=0, scale_top=[1,1], divisions=0) -> volume_mm3 [stable]
 mesh.hollow(model, wall_mm, voxel_mm=None, open_faces=None) -> volume_mm3 cavity_mm3 [stable]
 mesh.hull(models=None, points_mm=None) -> volume_mm3 [stable]
-mesh.minkowski(a, b, max_body_pairs=None) -> volume_mm3 [beta]
+mesh.minkowski(a, b, max_body_pairs=None, max_triangle_pairs=None) -> volume_mm3 [stable]
 mesh.offset(model, distance_mm, voxel_mm=None) -> volume_mm3 [stable]
 mesh.pattern(model, linear=None, polar=None) -> copies volume_mm3 [stable]
 mesh.primitive(shape, size_mm=None, r_mm=None, h_mm=None, r2_mm=None, minor_r_mm=None, segments=None, center=True) -> volume_mm3 [stable]
-mesh.remesh(model, edge_mm, triangle_limit=None) -> tris max_edge_mm [beta]
+mesh.remesh(model, edge_mm, triangle_limit=None) -> tris max_edge_mm [stable]
 mesh.repair(model, max_hole_mm=None, voxel_fallback=True) -> holes_filled duplicates_removed watertight voxel_remeshed [stable]
 mesh.revolve(profile, angle_deg=360, segments=None) -> volume_mm3 [stable]
 mesh.smooth(model, iterations=5, keep=None, method=taubin|normals) -> volume_delta_pct max_move_mm [stable]
@@ -3532,7 +3532,7 @@ instances, even though they use the same cube. With the bundled PLA profile thei
 `asm.interference` checks all pairs by default. A zero gap can mean touching or overlapping. Look for positive
 `max_overlap_mm3` and read the `pairs` table to identify the parts. B-reps are tessellated for these checks.
 
-`asm.sweep` (beta) skips rigid pairs by default. Pass the same explicit `pairs=[["stop", "carriage"]]` to both
+`asm.sweep` skips rigid pairs by default. Pass the same explicit `pairs=[["stop", "carriage"]]` to both
 operations when replaying a selected pair in a larger assembly. The sweep's `pair` contains part references
 with the `/all` suffix, while `pairs` takes instance names. The minimum gap and peak overlap can occur at
 different poses.
@@ -3553,6 +3553,12 @@ even with `refine=False`. Refinement also searches local minima and bisects cont
 The cap is 20,000 evaluated poses. Split an oversized path or choose specific pairs on
 `E_TOO_LARGE`. A sampled pass applies to the selected geometry, path and requested checks.
 
+To limit how far surfaces can move between samples, pass `max_relative_step_mm`.
+For two slides moving opposite ways by 2 and 4 mm over the same interval, a 0.5 mm
+relative limit requires at least 12 steps. A shared carrier rotation cancels from
+that pair's bound. A hinge moving against a fixed part uses an enclosing radius,
+so a long arm may need many more evaluations. Check the returned maximum.
+
 | Read this result | Use it to decide |
 | --- | --- |
 | `min_gap_mm`, `min_gap_lower_mm` | The first is the smallest gap found. The second bounds separation on the checked meshes between samples. A zero lower bound permits contact or overlap. Check `accuracy.abs_mm` for sampling and mesh tolerance. |
@@ -3560,6 +3566,7 @@ The cap is 20,000 evaluated poses. Split an oversized path or choose specific pa
 | `max_relative_travel_mm` | Largest bound on relative point travel between neighbouring samples. A distant hinge can move a point much further than a short slide. |
 | `unresolved_intervals`, `review_interval` | Number of intervals where acceptable endpoints can hide a violation. If positive, start with the supplied pair and the two free-joint poses. Recheck the rest before drawing a conclusion about the full path. |
 | `first_contact_pose`, `first_contact_pair` | First sampled contact in travel order. Replay separately from `at_pose`, which can be deeper into a collision. If contact starts at the initial pose, first contact is that starting pose. |
+| `first_overlap_pose`, `first_overlap_pair`, `first_overlap_mm3`, `first_overlap_path_ratio` | First detected positive shared volume. On a rail this can occur much later than first contact. Replay the supplied pose and pair using `asm.interference`. Absent when there is no sampled penetration. |
 | `first_contact_mm`, `first_contact_deg`, `first_contact_path_ratio` | Position along the requested motion. A missing contact has no measured position. Path ratios use equal-duration intervals. |
 | `interference_range_mm`, `interference_range_deg` | First and last sampled overlap in traversal order. There can be clear stretches between them. The values decrease for a reverse stroke. |
 
@@ -4491,7 +4498,7 @@ outcome is possible. The third command checks a separate 10 mm example with a me
 | Candidate fits | `purpose` is `running`, `sliding`, `locational_clearance`, `locational_transition`, `press` or `shrink`. Inspect the actual interval at your size. |
 | ISO size limits | Use uppercase holes and lowercase shafts. Supply a positive basic diameter through 500 mm. A size exactly on a band boundary belongs to the lower band. |
 | Precision | `hole_dev_um` and `shaft_dev_um` give [lower, upper] deviations in micrometers. Use those pairs when the displayed millimeter values round away a fraction of a micrometer. |
-| Measured fit (beta) | Give an inside cylindrical face and an outside cylindrical face. Check both `hole_ok` and `shaft_ok`. A positive gap alone does not establish a fit. |
+| Measured fit | Supply two cylindrical faces or two sets of diameter readings. Check both `hole_ok` and `shaft_ok`. A positive gap alone does not establish a fit. |
 | Missing drawing size | `fit.check` rounds the hole to the nearest positive whole millimeter and reports `W_ESTIMATE`. Pass `nominal_mm` from the drawing to avoid that assumption. |
 
 ### Fitted diameter, facet range and variation
@@ -4501,8 +4508,13 @@ Use the drawing's basic size in `nominal_mm`. Select a single named inside cylin
 the scale when importing STL. For a close fit, check the original B-rep and the exported
 mesh separately.
 
-- The default `basis="fit"` checks the fitted cylinder diameters. `clearance_mm` is always
-  the fitted hole diameter minus the fitted shaft diameter. It stays comparable across runs.
+- The default `basis="fit"` checks the fitted cylinder diameters. For both geometry modes,
+  `clearance_mm` is the fitted hole diameter minus the fitted shaft diameter.
+- For `basis="measured"` omit the faces and supply `nominal_mm`, `hole_readings_mm` and
+  `shaft_readings_mm`. The two representative diameters are the midpoints of the measured
+  ranges. The checks use all extrema. Include measurement uncertainty in the variation
+  half-widths. These readings cover only the measured locations. Check alignment and
+  roundness separately.
 - With `basis="surface"`, each check uses twice the minimum and maximum radial distances from
   the fitted axis to the selected wall. For a mesh this includes points **between vertices**.
   For a cylindrical B-rep the two extrema coincide. The operation tests the selected walls only.
@@ -4513,6 +4525,20 @@ mesh separately.
   interval. Compare `hole_range_mm` and `shaft_range_mm` with `hole_limits_mm` and
   `shaft_limits_mm`. The two entries of `clearance_range_mm` use the smallest hole minus
   the largest shaft and the largest hole minus the smallest shaft.
+
+For example, send this measured case to `cad_call` without creating CAD geometry.
+
+```json
+{"op":"fit.check","params":{"basis":"measured","nominal_mm":10,
+ "hole_readings_mm":[10.004,10.010],"shaft_readings_mm":[9.989,9.993],
+ "hole_variation_mm":0.001,"shaft_variation_mm":0.001,
+ "axis_offset_mm":0.002,"min_radial_gap_mm":0.003}}
+```
+
+The smallest allowed bore is 10.003 mm and the largest shaft is 9.994 mm.
+Half their difference minus 0.002 mm gives 0.0025 mm radial clearance. Both
+size checks pass and the 0.003 mm radial requirement fails. Use `radial_margin_um`
+to see the −0.5 µm shortfall even when millimetre display rounding hides it.
 
 The 10 mm example above shows why the choice matters. The 72-sided bore has a fitted
 diameter of 10 mm, yet the distance across the flats is 10 × cos(π/72) ≈ 9.990482 mm.
@@ -5393,13 +5419,13 @@ mesh.primitive(shape=box|cylinder|sphere|cone|torus|capsule, size_mm, r_mm, h_mm
 mesh.extrude(profile, height_mm, twist_deg=0, scale_top=(1,1), divisions=0)
 mesh.revolve(profile, angle_deg=360, segments)
 mesh.boolean(a, b | [b...], op=union|cut|intersect, expect_bodies) -> volume_mm3 bodies slivers_removed
-mesh.hull(models, points_mm), mesh.minkowski(a, b, max_body_pairs=None) (beta, heavy)
+mesh.hull(models, points_mm), mesh.minkowski(a, b, max_body_pairs=None, max_triangle_pairs=None)
 mesh.offset(model, distance_mm, voxel_mm); mesh.hollow(model, wall_mm, voxel_mm, open_faces)
 mesh.split(model, plane | cutter) -> volumes_mm3                     models above+below or inside+outside
 mesh.pattern(model, linear={n, step_mm, dir} | polar={n, angle_deg, axis, center_mm})
 mesh.repair(model, max_hole_mm, voxel_fallback=true) -> holes_filled duplicates_removed watertight volume_delta_pct
 mesh.decimate(model, tol_mm | target_tris) -> tris_before tris_after hausdorff_mm
-mesh.remesh(model, edge_mm, triangle_limit=None)                      beta: splits edges only
+mesh.remesh(model, edge_mm, triangle_limit=None)                      splits edges only
 mesh.smooth(model, iterations=5, keep, method=taubin|normals) -> volume_delta_pct max_move_mm
 mesh.bodies(model, action=list|split|keep_largest|drop_small, min_volume_mm3=0.01) -> bodies kept kept_ids
 sdf.sculpt(parts, voxel_mm=0.25, mirror_y=false, bounds_mm)
@@ -5472,6 +5498,11 @@ about 1.768 mm and the volume stays 1,000 mm³. Compare `area_delta_mm2` and
 if local differences matter. The operation leaves short edges and existing
 sharp features in place. It does not smooth the object or guarantee equal angles.
 
+Subdivision checks body count, the Euler characteristic (vertices minus edges plus
+triangles), names, channels, bounds, area and volume before returning a model.
+`bbox_error_mm` measures the largest change of a bounding coordinate. A failed
+invariant returns `E_GEOM_OP_FAILED`. These checks apply to the tessellated input.
+
 The triangle budget is checked before each subdivision. If the requested length
 would exceed it, `E_TOO_LARGE` suggests a conservative value for uniform subdivision.
 When the input already exceeds the budget, increasing the target length cannot
@@ -5488,6 +5519,11 @@ trade-off before applying a suggested retry.
 
 The Minkowski sum uses both models' actual coordinates. Translating one operand
 translates the result. Centre the second shape at the intended reference point.
+The six extreme coordinates of a sum must equal the corresponding sums of input
+extrema. See `bbox_error_mm` for the largest discrepancy. For a cost guard on
+complex single bodies, set `max_triangle_pairs`. Two 12-triangle cubes require
+a budget of at least 144. This product measures input complexity. Actual memory
+also depends on concavity, overlap and the intermediate solids.
 To test two separate 10 mm cubes with a 3 mm gap, send this to `cad_call`.
 
 ```json
@@ -9287,7 +9323,7 @@ Source document [validation.md](https://raw.githubusercontent.com/DenislavLitsov
 
 # Example validation
 
-The first examples of 183 implemented operations have 346 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 183 implemented operations have 350 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -9462,12 +9498,16 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [mesh.hollow](ops/mesh.hollow.md) | checked | `volume_mm3` | 2044.13 | 2045.797759574568 | 65 |
 | [mesh.hollow](ops/mesh.hollow.md) | checked | `voxel_mm` | 0.5 | 0.5 | 1e-08 |
 | [mesh.hull](ops/mesh.hull.md) | checked | `volume_mm3` | 166.66666666666666 | 166.66666666666666 | 1e-06 |
+| [mesh.minkowski](ops/mesh.minkowski.md) | checked | `bbox_error_mm` | 0 | 0.0 | 1e-09 |
+| [mesh.minkowski](ops/mesh.minkowski.md) | checked | `triangle_pairs` | 144 | 144 | 0 |
 | [mesh.minkowski](ops/mesh.minkowski.md) | checked | `volume_mm3` | 1728.0 | 1728.0 | 1e-06 |
 | [mesh.offset](ops/mesh.offset.md) | checked | `volume_mm3` | 1698.43657 | 1696.2368344952029 | 17 |
 | [mesh.offset](ops/mesh.offset.md) | checked | `voxel_mm` | 0.25 | 0.25 | 1e-08 |
 | [mesh.pattern](ops/mesh.pattern.md) | checked | `copies` | 3 | 3 | 0 |
 | [mesh.pattern](ops/mesh.pattern.md) | checked | `volume_mm3` | 3000.0 | 3000.0 | 1e-06 |
 | [mesh.primitive](ops/mesh.primitive.md) | checked | `volume_mm3` | 6000.0 | 6000.0 | 1e-06 |
+| [mesh.remesh](ops/mesh.remesh.md) | checked | `bbox_error_mm` | 0 | 0.0 | 1e-08 |
+| [mesh.remesh](ops/mesh.remesh.md) | checked | `euler_characteristic` | 2 | 2 | 0 |
 | [mesh.remesh](ops/mesh.remesh.md) | checked | `max_edge_mm` | 1.767766953 | 1.767766952966369 | 1e-08 |
 | [mesh.remesh](ops/mesh.remesh.md) | checked | `tris` | 768 | 768 | 0 |
 | [mesh.remesh](ops/mesh.remesh.md) | checked | `volume_delta_mm3` | 0 | 0.0 | 1e-08 |
@@ -10160,7 +10200,7 @@ Source document [ops/asm.sweep.md](https://raw.githubusercontent.com/DenislavLit
 
 Find the smallest gap over a joint range or a path of assembly poses.
 
-**Beta** · version 1.1.0
+**Stable** · version 1.2.0
 
 Accepted model kinds include asm.
 Read the measurements and findings in the result.
@@ -10180,6 +10220,7 @@ Read the measurements and findings in the result.
 | `refine` | `bool` | `true` | refine local minima and first contact. |
 | `also` | `list[dict]` | `[]` | extra checks per pose, e.g. [{"op":"measure.mass","with":{"material":"material:pla"}}]. |
 | `step_mm` | `float mm >0` | `1.0` | maximum initial step for any linear joint, including driven axes. Defaults to 1 mm. |
+| `max_relative_step_mm` | `float mm >0 \| None` | `null` | optional bound on relative point travel per interval for every selected pair. |
 
 ## Results
 
@@ -10203,6 +10244,10 @@ Read the measurements and findings in the result.
 | `first_contact_path_ratio` | ratio | scalar | first detected contact along the keyframe path |
 | `first_contact_pose` | factor | map | free joint readings at first detected contact |
 | `first_contact_pair` | ref | list | one touching or overlapping pair at first detected contact |
+| `first_overlap_pose` | factor | map | first sampled pose with positive shared volume |
+| `first_overlap_pair` | ref | list | pair with the largest volume at first detected overlap |
+| `first_overlap_path_ratio` | ratio | scalar | fraction of the full sweep at first detected overlap |
+| `first_overlap_mm3` | mm3 | scalar | shared volume of the first overlap pair at its replay pose |
 | `max_overlap_mm3` | mm3 | scalar | largest sampled shared volume |
 | `interference_range_deg` | deg | list | first and last angles of sampled overlap |
 | `interference_range_mm` | mm | list | first and last linear positions of sampled overlap |
@@ -10210,7 +10255,8 @@ Read the measurements and findings in the result.
 
 ## Interpretation
 
-Sampled on meshes. Replay at_pose or first_contact_pose with asm.interference.
+Sampled on meshes. Replay at_pose, first_contact_pose or first_overlap_pose with asm.interference.
+First contact includes tangency. First overlap requires positive shared volume. Both are sampled events.
 Review unresolved_intervals and the weakest review_interval before accepting a clearance.
 An unresolved gap gives incomplete unless a check already failed. The zero lower bound
 includes touching and overlap. Narrow the path and reduce step_mm or step_deg to investigate.
@@ -10306,7 +10352,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "sampled",
   "ok": true,
-  "op": "asm.sweep@1.1.0",
+  "op": "asm.sweep@1.2.0",
   "summary": "145 poses, min gap 0 mm, max overlap 0 mm3 (low resolution)",
   "verdict": "incomplete",
   "warn": [
@@ -10353,6 +10399,32 @@ Pass this object to the MCP tool `cad_call`. For `cadforai asm.sweep --json -` s
 
 ## Example 3
 
+bound point travel even when a part is already touching a guide
+
+Pass this object to the MCP tool `cad_call`. For `cadforai asm.sweep --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "asm.sweep",
+  "params": {
+    "asm": "fixture:asm_slide",
+    "joint": "travel",
+    "max_relative_step_mm": 0.125,
+    "range_mm": [
+      0,
+      4
+    ]
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `max_relative_travel_mm` | 0.125 | 1e-09 |
+| `min_gap_lower_mm` | 0.5 | 1e-06 |
+
+## Example 4
+
 the closest pose is at the turnaround, halfway through two equal-duration intervals
 
 Pass this object to the MCP tool `cad_call`. For `cadforai asm.sweep --json -` send just `params` on stdin.
@@ -10388,6 +10460,57 @@ Pass this object to the MCP tool `cad_call`. For `cadforai asm.sweep --json -` s
 | `at_path_ratio` | 0.5 | 1e-06 |
 | `min_gap_mm` | 0.5 | 1e-06 |
 
+## Example 5
+
+Two 10 mm cubes touch at the start. The next sample penetrates 0.25 mm and fails.
+
+Start in a fresh temporary workspace. Run each setup call below with `cad_call` in order. Check `ok` and wait for any job to finish before continuing.
+
+```json
+{
+  "op": "asm.create",
+  "params": {
+    "joints": [
+      {
+        "axis": "+x",
+        "child": "bar",
+        "kind": "prismatic",
+        "name": "stroke",
+        "parent": "stop"
+      }
+    ],
+    "parts": {
+      "bar": "fixture:cube",
+      "stop": "fixture:cube"
+    },
+    "save_as": "slide_stop"
+  }
+}
+```
+
+Pass this object to the MCP tool `cad_call`. For `cadforai asm.sweep --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "asm.sweep",
+  "params": {
+    "asm": "slide_stop@v1",
+    "joint": "stroke",
+    "range_mm": [
+      10,
+      9.5
+    ],
+    "refine": false
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `first_contact_mm` | 10 | 1e-08 |
+| `first_overlap_mm3` | 25 | 1e-08 |
+| `max_overlap_mm3` | 50 | 1e-08 |
+
 ## Verification
 
 - [`tests/ops/asm/test_sweep.py::test_polygon_clearance`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
@@ -10397,6 +10520,8 @@ Pass this object to the MCP tool `cad_call`. For `cadforai asm.sweep --json -` s
 - [`tests/ops/asm/test_sweep.py::test_rotating_shared_edge_stays_in_contact`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
 - [`tests/ops/asm/test_sweep_resolution.py::test_coupled_contact_order_and_replay`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep_resolution.py)
 - [`tests/ops/asm/test_sweep_resolution.py::test_narrow_obstruction_on_touching_rail_requires_a_finer_linear_step`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep_resolution.py)
+- [`tests/ops/asm/test_sweep_resolution.py::test_relative_step_and_first_penetration_on_guide`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep_resolution.py)
+- [`tests/ops/asm/test_sweep_resolution.py::test_relative_grid_accounts_for_both_moving_parts`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep_resolution.py)
 
 [Related operations](../capabilities.md#asm) · [Agent guide](../agent-guide.md) · `cadforai describe asm.sweep --format json`
 
@@ -15220,21 +15345,23 @@ Source document [ops/fit.check.md](https://raw.githubusercontent.com/DenislavLit
 
 Check two cylindrical diameters against an ISO 286 fit.
 
-**Beta** · version 1.2.0
+**Stable** · version 1.3.0
 
 ## Inputs
 
 | Parameter | Type and units | Default | Meaning |
 | --- | --- | --- | --- |
-| `hole` | `OneFace` | required | inside wall selector. |
-| `shaft` | `OneFace` | required | outside wall selector. |
+| `hole` | `OneFace \| None` | `null` | inside wall selector, required for fit and surface. |
+| `shaft` | `OneFace \| None` | `null` | outside wall selector, required for fit and surface. |
 | `fit` | `str` | `"H7/g6"` | hole/shaft tolerance classes. |
 | `nominal_mm` | `float mm >0 \| None` | `null` | drawing size. Defaults to hole rounded to the nearest whole mm above 0. |
-| `basis` | `fit\|surface` | `"fit"` | fit uses fitted diameters. Surface checks twice the radial extrema on each selected wall. |
+| `basis` | `fit\|surface\|measured` | `"fit"` | fit checks fitted cylinders, surface checks radial extrema, measured checks supplied readings. |
 | `hole_variation_mm` | `float mm >=0` | `0.0` | symmetric change in hole diameter, each way. |
 | `shaft_variation_mm` | `float mm >=0` | `0.0` | symmetric change in shaft diameter, each way. |
 | `axis_offset_mm` | `float mm >=0` | `0.0` | maximum radial separation of parallel axes. A supplied allowance, not measured placement. |
 | `min_radial_gap_mm` | `float mm >=0 \| None` | `null` | optionally require this much clearance after size variation and offset. |
+| `hole_readings_mm` | `list[float >0] \| None` | `null` | positive bore diameters across measured stations. Requires measured basis and nominal_mm. |
+| `shaft_readings_mm` | `list[float >0] \| None` | `null` | positive shaft diameters across measured stations. Requires measured basis and nominal_mm. |
 
 ## Results
 
@@ -15246,11 +15373,13 @@ Check two cylindrical diameters against an ISO 286 fit.
 | `hole_ok` | bool | scalar | hole within its limits |
 | `shaft_ok` | bool | scalar | shaft within its limits |
 | `clearance_mm` | mm | scalar | diametral gap, negative for interference |
-| `basis` | enum | scalar | fitted diameters or wall surface ranges used for checks |
+| `basis` | enum | scalar | fit, surface or measured diameter ranges used for checks |
+| `hole_readings` | count | scalar | supplied bore measurements when basis is measured |
+| `shaft_readings` | count | scalar | supplied shaft measurements when basis is measured |
 | `hole_limits_mm` | mm | vec2 | permitted hole diameter limits |
 | `shaft_limits_mm` | mm | vec2 | permitted shaft diameter limits |
-| `hole_surface_mm` | mm | vec2 | twice minimum and maximum radius on the selected inside wall |
-| `shaft_surface_mm` | mm | vec2 | twice minimum and maximum radius on the selected outside wall |
+| `hole_surface_mm` | mm | vec2 | bore surface diameters or raw reading extrema |
+| `shaft_surface_mm` | mm | vec2 | shaft surface diameters or raw reading extrema |
 | `hole_range_mm` | mm | vec2 | hole range checked, including supplied variation |
 | `shaft_range_mm` | mm | vec2 | shaft range checked, including supplied variation |
 | `clearance_range_mm` | mm | vec2 | conservative diametral difference for the checked ranges |
@@ -15259,13 +15388,16 @@ Check two cylindrical diameters against an ISO 286 fit.
 | `axis_offset_mm` | mm | scalar | supplied upper bound on parallel-axis offset |
 | `radial_gap_range_mm` | mm | vec2 | signed radial gap bounds including the offset allowance |
 | `radial_margin_mm` | mm | scalar | lower radial bound minus requested clearance, null without a requirement |
+| `radial_margin_um` | um | scalar | signed margin in micrometres when a radial limit is supplied |
 
 ## Interpretation
 
-Use nominal_mm from the drawing. clearance_mm always describes the fitted cylinders.
+Use nominal_mm from the drawing. For measured inputs, diameter and clearance_mm use midranges.
+All checks use the extrema expanded by the supplied variations. Include gauge uncertainty in each variation.
+Measured results cover supplied stations only. They cannot establish roundness or alignment.
 Check actual placement separately. With no radial requirement only the size checks determine the verdict.
 
-[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `W_ESTIMATE`.
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_MISSING`, `E_PARAM_CONFLICT`, `W_ESTIMATE`.
 
 ## Example 1
 
@@ -15361,7 +15493,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "estimate",
   "ok": true,
-  "op": "fit.check@1.2.0",
+  "op": "fit.check@1.3.0",
   "summary": "10 H7/g6 fitted gap 0.008 mm, hole ok, shaft ok (estimate)",
   "verdict": "pass",
   "warn": [
@@ -15431,6 +15563,40 @@ Pass this object to the MCP tool `cad_call`. For `cadforai fit.check --json -` s
 | `radial_gap_range_mm[0]` | 0.003 | 1e-08 |
 | `radial_margin_mm` | -0.001 | 1e-08 |
 
+## Example 4
+
+A 9 micrometre worst-case diameter difference leaves only 2.5 micrometres after offset.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai fit.check --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "fit.check",
+  "params": {
+    "axis_offset_mm": 0.002,
+    "basis": "measured",
+    "hole_readings_mm": [
+      10.004,
+      10.01
+    ],
+    "hole_variation_mm": 0.001,
+    "min_radial_gap_mm": 0.003,
+    "nominal_mm": 10,
+    "shaft_readings_mm": [
+      9.989,
+      9.993
+    ],
+    "shaft_variation_mm": 0.001
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `radial_margin_um` | -0.5 | 1e-08 |
+| `hole_ok` | True | 0 |
+| `shaft_ok` | True | 0 |
+
 ## Verification
 
 - [`tests/ops/fit/test_check.py::test_conforming`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fit/test_check.py)
@@ -15439,6 +15605,7 @@ Pass this object to the MCP tool `cad_call`. For `cadforai fit.check --json -` s
 - [`tests/ops/fit/test_check.py::test_radial_clearance_consumes_the_full_axis_offset`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fit/test_check.py)
 - [`tests/ops/fit/test_check.py::test_radial_allowance_does_not_double_count_diameter_variation`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fit/test_check.py)
 - [`tests/integration/test_imported_features.py::test_imported_fit_lower_bound_matches_nearest_brep_points`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_imported_features.py)
+- [`tests/ops/fit/test_check.py::test_gauge_readings_use_the_complete_envelope`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fit/test_check.py)
 
 [Related operations](../capabilities.md#fit) · [Agent guide](../agent-guide.md) · `cadforai describe fit.check --format json`
 
@@ -21513,7 +21680,7 @@ Source document [ops/mesh.minkowski.md](https://raw.githubusercontent.com/Denisl
 
 The Minkowski sum of two meshes (every point of a plus every point of b).
 
-**Beta** · version 1.2.0
+**Stable** · version 1.3.0
 
 Accepted model kinds include mesh, brep.
 Output model kind is `mesh`.
@@ -21525,6 +21692,7 @@ Output model kind is `mesh`.
 | `a` | `MeshIn` | required | the first mesh (B-reps are tessellated). |
 | `b` | `MeshIn` | required | the second mesh; its origin is the reference point (centre a sphere on the origin to round a). |
 | `max_body_pairs` | `int >=1 \| None` | `null` | optional maximum product of the two input body counts, checked before the sum. |
+| `max_triangle_pairs` | `int >=1 \| None` | `null` | optional cap on the product of input triangle counts before the kernel runs. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -21540,12 +21708,15 @@ Output model kind is `mesh`.
 | `body_pairs` | count | scalar | number of input body combinations before union |
 | `bodies` | count | scalar | connected bodies after overlaps are united |
 | `tris` | count | scalar | output triangles |
+| `triangle_pairs` | count | scalar | input triangle count product before any kernel simplification |
+| `bbox_error_mm` | mm | scalar | maximum departure from the sum of input bounding coordinates |
 
 ## Interpretation
 
 Works on the supplied tessellations. Labels reset to <feature>.surface with W_NAMES_RESET.
 Disconnected solids are combined in pairs before union. Concave inputs can be slow. For a ball,
-mesh.offset is often faster.
+mesh.offset is often faster. The triangle product is a workload proxy, not a byte limit.
+Each minimum and maximum coordinate must agree with the sum of the input bounds.
 
 [Diagnostics](../errors.md) include `E_TOO_LARGE`, `E_GEOM_OP_FAILED`, `E_PARAM_RANGE`, `W_NAMES_RESET`.
 
@@ -21572,6 +21743,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "data": {
     "area_mm2": 864,
+    "bbox_error_mm": 0,
     "bbox_max_mm": [
       6,
       6,
@@ -21589,6 +21761,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       12,
       12
     ],
+    "triangle_pairs": 144,
     "tris": 12,
     "volume_mm3": 1728
   },
@@ -21597,7 +21770,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "minkowski1@v1"
   },
   "ok": true,
-  "op": "mesh.minkowski@1.2.0",
+  "op": "mesh.minkowski@1.3.0",
   "summary": "volume_mm3 1728, area_mm2 864, size_mm (12, 12, 12)",
   "warn": [
     {
@@ -21611,6 +21784,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | Expected metric | Value | Absolute tolerance |
 | --- | --- | --- |
 | `volume_mm3` | 1728.0 | 1e-06 |
+| `triangle_pairs` | 144 | 0 |
+| `bbox_error_mm` | 0 | 1e-09 |
 
 ## Example 2
 
@@ -21641,6 +21816,7 @@ Pass this object to the MCP tool `cad_call`. For `cadforai mesh.minkowski --json
 - [`tests/ops/mesh/test_minkowski.py::test_cube_plus_sphere_is_the_rounded_cube`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_minkowski.py)
 - [`tests/ops/mesh/test_minkowski.py::test_concave_sum_preserves_the_missing_corner`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_minkowski.py)
 - [`tests/ops/mesh/test_minkowski.py::test_distributed_sum_unites_overlap`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_minkowski.py)
+- [`tests/ops/mesh/test_minkowski.py::test_multiple_cavities_and_islands_at_tool_limits`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_minkowski.py)
 - [`tests/integration/test_imported_mesh_limits.py::test_minkowski_stl_void_orientation_and_world_offsets`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_imported_mesh_limits.py)
 - [`tests/integration/test_imported_mesh_limits.py::test_reject_large_body_product_before_any_native_sum`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_imported_mesh_limits.py)
 
@@ -21953,7 +22129,7 @@ Source document [ops/mesh.remesh.md](https://raw.githubusercontent.com/DenislavL
 
 Split a mesh's edges until none is longer than edge_mm (shape, labels and channels kept).
 
-**Beta** · version 0.11.0
+**Stable** · version 1.0.0
 
 Accepted model kinds include mesh, brep.
 Output model kind is `mesh`.
@@ -21979,12 +22155,17 @@ Output model kind is `mesh`.
 | `growth_ratio` | ratio | scalar | final triangles divided by the input count |
 | `volume_delta_mm3` | mm3 | scalar | signed output minus input volume |
 | `area_delta_mm2` | mm2 | scalar | signed output minus input surface area |
+| `bbox_error_mm` | mm | scalar | largest absolute change of a bounding coordinate |
+| `euler_characteristic` | count | scalar | vertices minus edges plus triangles across all shells |
+| `bodies` | count | scalar | connected components retained through subdivision |
 
 ## Interpretation
 
 Planar subdivision preserves the input shape. Regular faces use equal divisions. Mixed scales use
 edge bisection. Short edges stay in place without relaxation. The triangle limit is checked before
 each pass. E_TOO_LARGE suggests a conservative edge_mm when uniform subdivision can fit.
+Body count, Euler characteristic, bounds, area and volume are checked on the input tessellation.
+This does not restore curvature lost in the original mesh.
 
 [Diagnostics](../errors.md) include `E_GEOM_OP_FAILED`, `E_TOO_LARGE`, `E_PARAM_RANGE`.
 
@@ -22011,6 +22192,9 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "data": {
     "area_delta_mm2": 0,
+    "bbox_error_mm": 0,
+    "bodies": 1,
+    "euler_characteristic": 2,
     "growth_ratio": 64,
     "max_edge_mm": 1.768,
     "triangle_limit": 5000000,
@@ -22023,7 +22207,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "cube@v1"
   },
   "ok": true,
-  "op": "mesh.remesh@0.11.0",
+  "op": "mesh.remesh@1.0.0",
   "summary": "tris 768, max_edge_mm 1.768, tris_before 12"
 }
 ```
@@ -22033,6 +22217,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | `tris` | 768 | 0 |
 | `max_edge_mm` | 1.767766953 | 1e-08 |
 | `volume_delta_mm3` | 0 | 1e-08 |
+| `euler_characteristic` | 2 | 0 |
+| `bbox_error_mm` | 0 | 1e-08 |
 
 ## Example 2
 
@@ -22062,6 +22248,7 @@ Pass this object to the MCP tool `cad_call`. For `cadforai mesh.remesh --json -`
 - [`tests/ops/mesh/test_remesh.py::test_edges_within_length_and_shape_kept`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_remesh.py)
 - [`tests/ops/mesh/test_remesh.py::test_budget_is_checked_before_each_split`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_remesh.py)
 - [`tests/ops/mesh/test_remesh.py::test_adaptive_channel_seams`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_remesh.py)
+- [`tests/ops/mesh/test_remesh.py::test_remesh_preserves_through_holes_and_islands`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_remesh.py)
 - [`tests/integration/test_imported_mesh_limits.py::test_remesh_reopened_thin_walls_and_separate_bodies`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_imported_mesh_limits.py)
 
 [Related operations](../capabilities.md#mesh) · [Agent guide](../agent-guide.md) · `cadforai describe mesh.remesh --format json`

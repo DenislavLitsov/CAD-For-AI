@@ -161,3 +161,48 @@ def test_impossible_linear_sampling_request_is_rejected(step):
     with pytest.raises(CadError) as error:
         call("asm.sweep", asm="fixture:asm_slide", joint="travel", step_mm=step)
     assert error.value.code in {"E_PARAM_RANGE", "E_UNIT_DIMENSION", "E_TOO_LARGE"}
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_relative_step_and_first_penetration_on_guide(reverse):
+    bed = m3d.Manifold.cube((5, 2, 1), center=True).translate((1, 0, -0.5))
+    boss = m3d.Manifold.cube((0.006, 0.1, 0.1), center=True).translate((0.0625, 0, 0.05))
+    foot = m3d.Manifold.cube((0.01, 0.1, 0.1), center=True).translate((0, 0, 0.05))
+    joint = Joint("travel", "prismatic", "rail", "car", (0, 0, 0), (1, 0, 0), (0, 0.125))
+    rig = _assembly({"rail": bed + boss, "car": foot}, [joint])
+    start, stop = (0.125, 0) if reverse else (0, 0.125)
+    result = call("asm.sweep", asm=rig, joint="travel", range_mm=[start, stop], max_relative_step_mm="5 um")
+    data = result.data
+    assert result.verdict == "fail"
+    assert data["max_relative_travel_mm"] <= 0.005 + 1e-12
+    assert data["first_contact_pose"] == {"travel": start}
+    assert data["first_overlap_pair"] == ["car/all", "rail/all"]
+    # Intersect two linear intervals. The guide itself is always tangent.
+    expected = 0.0625 + (0.008 if reverse else -0.008)
+    position = data["first_overlap_pose"]["travel"]
+    assert position == pytest.approx(expected, abs=2e-8)
+    assert data["first_overlap_path_ratio"] == pytest.approx((position - start) / (stop - start))
+    assert data["first_overlap_mm3"] == pytest.approx((0.008 - abs(position - 0.0625)) * 0.01, abs=1e-14)
+    assert data["first_overlap_mm3"] > 0
+    replay = call("asm.interference", asm=rig, pose=data["first_overlap_pose"])
+    assert replay.data["max_overlap_mm3"] == data["first_overlap_mm3"]
+
+
+def test_relative_grid_accounts_for_both_moving_parts():
+    params = {
+        "asm": _carriage(2.25),
+        "joint": "advance",
+        "pairs": _PAIR,
+        "step_deg": 180,
+        "step_mm": 10,
+        "refine": False,
+    }
+    result = call("asm.sweep", **params, max_relative_step_mm="0.5mm")
+    # The slides travel 2 and 4 mm in opposite directions. The carrier's
+    # 180 degree rotation is common to both and must cancel from the bound.
+    assert result.data["poses"] == 13
+    assert result.data["max_relative_travel_mm"] == pytest.approx(0.5)
+    assert "first_overlap_pose" not in result.data
+    with pytest.raises(CadError) as err:
+        call("asm.sweep", **params, max_relative_step_mm=1e-8)
+    assert err.value.code == "E_TOO_LARGE"

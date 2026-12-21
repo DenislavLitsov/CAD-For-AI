@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "fit.check",
- "version": "1.2.0",
+ "version": "1.3.0",
  "examples": [
   {
    "params": {
@@ -11,7 +11,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "fit.check@1.2.0",
+    "op": "fit.check@1.3.0",
     "summary": "10 H7/g6 fitted gap 0.008 mm, hole ok, shaft ok (estimate)",
     "verdict": "pass",
     "data": {
@@ -111,7 +111,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "fit.check@1.2.0",
+    "op": "fit.check@1.3.0",
     "summary": "10 H7/g6 surface range 0.01224642 to 0.02375223 mm, hole ok, shaft ok",
     "verdict": "pass",
     "data": {
@@ -200,7 +200,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "fit.check@1.2.0",
+    "op": "fit.check@1.3.0",
     "summary": "10 H7/g6 fitted gap 0.018 mm, radial min 0.003 mm, hole ok, shaft ok (estimate)",
     "verdict": "fail",
     "data": {
@@ -246,7 +246,8 @@
       0.003,
       0.015
      ],
-     "radial_margin_mm": -0.001
+     "radial_margin_mm": -0.001,
+     "radial_margin_um": -1
     },
     "checks": {
      "cols": [
@@ -294,6 +295,114 @@
       "msg": "The fitted shaft passes but its facets cross a size limit. Check basis=surface."
      }
     ]
+   }
+  },
+  {
+   "params": {
+    "basis": "measured",
+    "nominal_mm": 10,
+    "hole_readings_mm": [
+     10.004,
+     10.01
+    ],
+    "shaft_readings_mm": [
+     9.989,
+     9.993
+    ],
+    "hole_variation_mm": 0.001,
+    "shaft_variation_mm": 0.001,
+    "axis_offset_mm": 0.002,
+    "min_radial_gap_mm": 0.003
+   },
+   "envelope": {
+    "ok": true,
+    "op": "fit.check@1.3.0",
+    "summary": "10 H7/g6 measured range 0.009 to 0.023 mm, radial min 0.0025 mm, hole ok, shaft ok",
+    "verdict": "fail",
+    "data": {
+     "hole_d_mm": 10.007,
+     "shaft_d_mm": 9.991,
+     "nominal_mm": 10,
+     "hole_ok": true,
+     "shaft_ok": true,
+     "clearance_mm": 0.016,
+     "basis": "measured",
+     "hole_readings": 2,
+     "shaft_readings": 2,
+     "hole_limits_mm": [
+      10,
+      10.015
+     ],
+     "shaft_limits_mm": [
+      9.986,
+      9.995
+     ],
+     "hole_surface_mm": [
+      10.004,
+      10.01
+     ],
+     "shaft_surface_mm": [
+      9.989,
+      9.993
+     ],
+     "hole_range_mm": [
+      10.003,
+      10.011
+     ],
+     "shaft_range_mm": [
+      9.988,
+      9.994
+     ],
+     "clearance_range_mm": [
+      0.009,
+      0.023
+     ],
+     "hole_margin_mm": 0.003,
+     "shaft_margin_mm": 0.001,
+     "axis_offset_mm": 0.002,
+     "radial_gap_range_mm": [
+      0.003,
+      0.013
+     ],
+     "radial_margin_mm": 0,
+     "radial_margin_um": -0.5
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "fit.hole_ok",
+       "pass",
+       true,
+       true,
+       null
+      ],
+      [
+       "fit.shaft_ok",
+       "pass",
+       true,
+       true,
+       null
+      ],
+      [
+       "fit.radial_margin_mm",
+       "fail",
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    "method": "analytic",
+    "accuracy": {
+     "abs_mm": 0
+    }
    }
   }
  ]

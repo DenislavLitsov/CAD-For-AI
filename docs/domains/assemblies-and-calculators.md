@@ -99,7 +99,7 @@ instances, even though they use the same cube. With the bundled PLA profile thei
 `asm.interference` checks all pairs by default. A zero gap can mean touching or overlapping. Look for positive
 `max_overlap_mm3` and read the `pairs` table to identify the parts. B-reps are tessellated for these checks.
 
-`asm.sweep` (beta) skips rigid pairs by default. Pass the same explicit `pairs=[["stop", "carriage"]]` to both
+`asm.sweep` skips rigid pairs by default. Pass the same explicit `pairs=[["stop", "carriage"]]` to both
 operations when replaying a selected pair in a larger assembly. The sweep's `pair` contains part references
 with the `/all` suffix, while `pairs` takes instance names. The minimum gap and peak overlap can occur at
 different poses.
@@ -120,6 +120,12 @@ even with `refine=False`. Refinement also searches local minima and bisects cont
 The cap is 20,000 evaluated poses. Split an oversized path or choose specific pairs on
 `E_TOO_LARGE`. A sampled pass applies to the selected geometry, path and requested checks.
 
+To limit how far surfaces can move between samples, pass `max_relative_step_mm`.
+For two slides moving opposite ways by 2 and 4 mm over the same interval, a 0.5 mm
+relative limit requires at least 12 steps. A shared carrier rotation cancels from
+that pair's bound. A hinge moving against a fixed part uses an enclosing radius,
+so a long arm may need many more evaluations. Check the returned maximum.
+
 | Read this result | Use it to decide |
 | --- | --- |
 | `min_gap_mm`, `min_gap_lower_mm` | The first is the smallest gap found. The second bounds separation on the checked meshes between samples. A zero lower bound permits contact or overlap. Check `accuracy.abs_mm` for sampling and mesh tolerance. |
@@ -127,6 +133,7 @@ The cap is 20,000 evaluated poses. Split an oversized path or choose specific pa
 | `max_relative_travel_mm` | Largest bound on relative point travel between neighbouring samples. A distant hinge can move a point much further than a short slide. |
 | `unresolved_intervals`, `review_interval` | Number of intervals where acceptable endpoints can hide a violation. If positive, start with the supplied pair and the two free-joint poses. Recheck the rest before drawing a conclusion about the full path. |
 | `first_contact_pose`, `first_contact_pair` | First sampled contact in travel order. Replay separately from `at_pose`, which can be deeper into a collision. If contact starts at the initial pose, first contact is that starting pose. |
+| `first_overlap_pose`, `first_overlap_pair`, `first_overlap_mm3`, `first_overlap_path_ratio` | First detected positive shared volume. On a rail this can occur much later than first contact. Replay the supplied pose and pair using `asm.interference`. Absent when there is no sampled penetration. |
 | `first_contact_mm`, `first_contact_deg`, `first_contact_path_ratio` | Position along the requested motion. A missing contact has no measured position. Path ratios use equal-duration intervals. |
 | `interference_range_mm`, `interference_range_deg` | First and last sampled overlap in traversal order. There can be clear stretches between them. The values decrease for a reverse stroke. |
 

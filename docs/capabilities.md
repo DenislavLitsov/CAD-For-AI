@@ -98,11 +98,11 @@ Meshes, surfaces, repair, assets · 15 operations
 - [`mesh.extrude`](ops/mesh.extrude.md) (stable) — Extrude a closed sketch or flat profile along its plane normal into a labelled mesh.
 - [`mesh.hollow`](ops/mesh.hollow.md) (stable) — Hollow a closed mesh to a uniform wall; the outside stays exact, open faces open up.
 - [`mesh.hull`](ops/mesh.hull.md) (stable) — The convex hull of meshes and points; the result is one face <feature>.surface.
-- [`mesh.minkowski`](ops/mesh.minkowski.md) (beta) — The Minkowski sum of two meshes (every point of a plus every point of b).
+- [`mesh.minkowski`](ops/mesh.minkowski.md) (stable) — The Minkowski sum of two meshes (every point of a plus every point of b).
 - [`mesh.offset`](ops/mesh.offset.md) (stable) — Grow (distance > 0) or shrink (distance < 0) a closed mesh; outward edges become rounds.
 - [`mesh.pattern`](ops/mesh.pattern.md) (stable) — Linear or polar copies of a mesh, united into one model.
 - [`mesh.primitive`](ops/mesh.primitive.md) (stable) — A labelled mesh box, cylinder, sphere, cone, torus or capsule.
-- [`mesh.remesh`](ops/mesh.remesh.md) (beta) — Split a mesh's edges until none is longer than edge_mm (shape, labels and channels kept).
+- [`mesh.remesh`](ops/mesh.remesh.md) (stable) — Split a mesh's edges until none is longer than edge_mm (shape, labels and channels kept).
 - [`mesh.repair`](ops/mesh.repair.md) (stable) — Repair a surface into a closed mesh: weld, drop duplicates, fill holes, orient.
 - [`mesh.revolve`](ops/mesh.revolve.md) (stable) — Revolve a closed sketch or flat profile about its v axis into a labelled mesh.
 - [`mesh.smooth`](ops/mesh.smooth.md) (stable) — Smooth a mesh with Taubin's filter or along its vertex normals; kept faces stay put.
@@ -146,7 +146,7 @@ Assemblies and kinematics · 6 operations
 - [`asm.interference`](ops/asm.interference.md) (stable) — Check interference between assembly parts at a pose.
 - [`asm.mate`](ops/asm.mate.md) (stable) — Align two part features once at home. Return a new assembly.
 - [`asm.pose`](ops/asm.pose.md) (stable) — Move assembly joints and report each part's placement.
-- [`asm.sweep`](ops/asm.sweep.md) (beta) — Find the smallest gap over a joint range or a path of assembly poses.
+- [`asm.sweep`](ops/asm.sweep.md) (stable) — Find the smallest gap over a joint range or a path of assembly poses.
 
 ## calc
 
@@ -184,7 +184,7 @@ Standard parts · 9 operations
 
 Fits and tolerances · 5 operations
 
-- [`fit.check`](ops/fit.check.md) (beta) — Check two cylindrical diameters against an ISO 286 fit.
+- [`fit.check`](ops/fit.check.md) (stable) — Check two cylindrical diameters against an ISO 286 fit.
 - [`fit.iso286`](ops/fit.iso286.md) (stable) — Compute ISO 286 size limits and clearance. Negative clearance means interference.
 - [`fit.print_clearance`](ops/fit.print_clearance.md) (stable) — Read the printer's signed clearance for a joint. Calibrate with print.fit_gauge.
 - [`fit.stackup`](ops/fit.stackup.md) (stable) — Stack independent toleranced dimensions or measure dimension intents.

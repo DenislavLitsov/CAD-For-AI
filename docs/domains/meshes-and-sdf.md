@@ -15,13 +15,13 @@ mesh.primitive(shape=box|cylinder|sphere|cone|torus|capsule, size_mm, r_mm, h_mm
 mesh.extrude(profile, height_mm, twist_deg=0, scale_top=(1,1), divisions=0)
 mesh.revolve(profile, angle_deg=360, segments)
 mesh.boolean(a, b | [b...], op=union|cut|intersect, expect_bodies) -> volume_mm3 bodies slivers_removed
-mesh.hull(models, points_mm), mesh.minkowski(a, b, max_body_pairs=None) (beta, heavy)
+mesh.hull(models, points_mm), mesh.minkowski(a, b, max_body_pairs=None, max_triangle_pairs=None)
 mesh.offset(model, distance_mm, voxel_mm); mesh.hollow(model, wall_mm, voxel_mm, open_faces)
 mesh.split(model, plane | cutter) -> volumes_mm3                     models above+below or inside+outside
 mesh.pattern(model, linear={n, step_mm, dir} | polar={n, angle_deg, axis, center_mm})
 mesh.repair(model, max_hole_mm, voxel_fallback=true) -> holes_filled duplicates_removed watertight volume_delta_pct
 mesh.decimate(model, tol_mm | target_tris) -> tris_before tris_after hausdorff_mm
-mesh.remesh(model, edge_mm, triangle_limit=None)                      beta: splits edges only
+mesh.remesh(model, edge_mm, triangle_limit=None)                      splits edges only
 mesh.smooth(model, iterations=5, keep, method=taubin|normals) -> volume_delta_pct max_move_mm
 mesh.bodies(model, action=list|split|keep_largest|drop_small, min_volume_mm3=0.01) -> bodies kept kept_ids
 sdf.sculpt(parts, voxel_mm=0.25, mirror_y=false, bounds_mm)
@@ -94,6 +94,11 @@ about 1.768 mm and the volume stays 1,000 mm³. Compare `area_delta_mm2` and
 if local differences matter. The operation leaves short edges and existing
 sharp features in place. It does not smooth the object or guarantee equal angles.
 
+Subdivision checks body count, the Euler characteristic (vertices minus edges plus
+triangles), names, channels, bounds, area and volume before returning a model.
+`bbox_error_mm` measures the largest change of a bounding coordinate. A failed
+invariant returns `E_GEOM_OP_FAILED`. These checks apply to the tessellated input.
+
 The triangle budget is checked before each subdivision. If the requested length
 would exceed it, `E_TOO_LARGE` suggests a conservative value for uniform subdivision.
 When the input already exceeds the budget, increasing the target length cannot
@@ -110,6 +115,11 @@ trade-off before applying a suggested retry.
 
 The Minkowski sum uses both models' actual coordinates. Translating one operand
 translates the result. Centre the second shape at the intended reference point.
+The six extreme coordinates of a sum must equal the corresponding sums of input
+extrema. See `bbox_error_mm` for the largest discrepancy. For a cost guard on
+complex single bodies, set `max_triangle_pairs`. Two 12-triangle cubes require
+a budget of at least 144. This product measures input complexity. Actual memory
+also depends on concavity, overlap and the intermediate solids.
 To test two separate 10 mm cubes with a 3 mm gap, send this to `cad_call`.
 
 ```json

@@ -251,7 +251,7 @@ The toolkit is built to be extended by the AI that uses it, without touching the
   metal, meshes, measurements, manufacturing checks (3D printing, CNC, moulding), slicer adapters, G-code analysis,
   strength analysis (FE), print-in-place joints and print preparation, pipelines, plugins and the agent/MCP layer.
 - [Assemblies](docs/domains/assemblies-and-calculators.md) support mates, joints, couplings, poses, interference checks,
-  motion sweeps (beta) and bills of materials.
+  motion sweeps with replayable contact and overlap poses, and bills of materials.
 - [Metric holes and threads](docs/domains/standard-parts-and-fits.md) include drill dimensions and thread geometry
   (beta).
 - [Mechanical calculators](docs/domains/calculators.md) cover sections, beams, columns, torsion, plates, snap fits,

@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "mesh.remesh",
- "version": "0.11.0",
+ "version": "1.0.0",
  "examples": [
   {
    "params": {
@@ -10,7 +10,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "mesh.remesh@0.11.0",
+    "op": "mesh.remesh@1.0.0",
     "summary": "tris 768, max_edge_mm 1.768, tris_before 12",
     "data": {
      "tris": 768,
@@ -19,7 +19,10 @@
      "triangle_limit": 5000000,
      "growth_ratio": 64,
      "volume_delta_mm3": 0,
-     "area_delta_mm2": 0
+     "area_delta_mm2": 0,
+     "bbox_error_mm": 0,
+     "euler_characteristic": 2,
+     "bodies": 1
     },
     "models": {
      "out": "cube@v1"
@@ -38,7 +41,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "mesh.remesh@0.11.0",
+    "op": "mesh.remesh@1.0.0",
     "summary": "tris 192, max_edge_mm 3.536, tris_before 12",
     "data": {
      "tris": 192,
@@ -47,7 +50,10 @@
      "triangle_limit": 200,
      "growth_ratio": 16,
      "volume_delta_mm3": 0,
-     "area_delta_mm2": 0
+     "area_delta_mm2": 0,
+     "bbox_error_mm": 0,
+     "euler_characteristic": 2,
+     "bodies": 1
     },
     "models": {
      "out": "cube@v2"

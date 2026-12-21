@@ -1,4 +1,4 @@
-"""Acceptance tests of mesh.remesh (section 8.5, beta)."""
+"""Acceptance tests of mesh.remesh (section 8.5)."""
 
 from __future__ import annotations
 
@@ -7,6 +7,30 @@ import pytest
 
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.testing import approx, call, fixture_model
+
+
+def test_remesh_preserves_through_holes_and_islands(monkeypatch):
+    import manifold3d as m3d
+
+    from cad_for_ai.kernel.mesh import MeshModel
+    from cad_for_ai.lib.meshops import smooth
+
+    block = m3d.Manifold.cube((16, 8, 2))
+    for x in (2, 10):
+        block -= m3d.Manifold.cube((4, 4, 4)).translate((x, 2, -1))
+    item = block + m3d.Manifold.cube().translate((3, 3, 0))
+    mesh = MeshModel.from_manifold(item.translate((-3000, 1000, 0)), feature="mount")
+    result = call("mesh.remesh", model=mesh, edge_mm=0.65)
+    # One closed genus-two surface (-2) and a separate cube (+2).
+    assert result.data["euler_characteristic"] == 0
+    assert result.data["bodies"] == 2
+    assert result.data["bbox_error_mm"] < 1e-10
+    assert result.models["out"].volume_mm3() == pytest.approx((16 * 8 - 2 * 4**2) * 2 + 1)
+    # A kernel returning a shorter-edged but topologically different part must fail closed.
+    monkeypatch.setattr(smooth, "refine_to_edge", lambda *a, **k: (fixture_model("cube")[0], 0.1))
+    with pytest.raises(CadError) as err:
+        call("mesh.remesh", model=mesh, edge_mm=0.6)
+    assert err.value.code == "E_GEOM_OP_FAILED"
 
 
 def test_edges_within_length_and_shape_kept() -> None:

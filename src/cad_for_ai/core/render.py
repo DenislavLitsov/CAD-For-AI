@@ -345,11 +345,16 @@ def _data(full: Mapping[str, Any], detail: str) -> tuple[dict[str, Any], list[st
         # A sweep pose is a reusable input. Rounding can move a joint past its limit, and the keys
         # are user-defined joint names even when they happen to end in a unit suffix.
         if (
-            key in {"at_pose", "first_contact_pose", "review_interval"}
+            key in {"at_pose", "first_contact_pose", "first_overlap_pose", "review_interval"}
             and str(full.get("op", "")).partition("@")[0] == "asm.sweep"
             and isinstance(value, Mapping)
         ):
             shown[key] = dict(value)
+            continue
+        # A bisected crossing can have a very small positive volume. It is the
+        # evidence distinguishing penetration from simple tangency.
+        if key == "first_overlap_mm3" and str(full.get("op", "")).partition("@")[0] == "asm.sweep":
+            shown[key] = value
             continue
         unit = meta.get("unit") if isinstance(meta.get("unit"), str) else None
         unit = unit if unit is not None and unit not in NON_UNIT_METRICS else None

@@ -367,6 +367,7 @@ def sample_motion(
     refine: bool,
     required: float,
     step_mm: float = 1.0,
+    max_relative_step_mm: float | None = None,
 ) -> list[Sample]:
     """Sample the path, subdivide possible crossings, refine local minima and contact boundaries."""
     cache: dict[float, Sample] = {}
@@ -416,6 +417,12 @@ def sample_motion(
     for i, (a, b) in enumerate(itertools.pairwise(frames)):
         q0, q1 = scene.asm.joint_values(a), scene.asm.joint_values(b)
         steps = max(abs(q1[j.name] - q0[j.name]) / (step if j.unit == "deg" else step_mm) for j in scene.asm.joints)
+        if max_relative_step_mm is not None:
+            # A degree at a long lever arm, or two moving parts approaching each
+            # other, can move much farther than any one slide. Include the full
+            # relative speed even on a surface that is already touching.
+            speed = max(bounds[i][pair] for pair in scene.pairs)
+            steps = max(steps, speed / max_relative_step_mm)
         if not math.isfinite(steps) or len(grid) + max(2, math.ceil(steps)) > MAX_POSES:
             raise _too_many()
         count = max(2, math.ceil(steps))
@@ -480,15 +487,27 @@ def sample_motion(
         # Bisect both entry and exit, including reverse sweeps.
         ordered = sorted(cache.values(), key=lambda s: s.t)
         for a, b in itertools.pairwise(ordered):
-            if (a.gap == 0) == (b.gap == 0):
-                continue
-            lo, hi = a, b
-            for _ in range(32):
-                mid = at((lo.t + hi.t) / 2)
-                if (lo.gap == 0) == (mid.gap == 0):
-                    lo = mid
-                else:
-                    hi = mid
-                if hi.t - lo.t <= 1e-7:
-                    break
+            # A part can slide on its guide before hitting a stop. The gap then
+            # stays zero through the transition to a positive shared volume.
+            for predicate in (_in_contact, _penetrating):
+                initial = predicate(a)
+                if initial == predicate(b):
+                    continue
+                lo, hi = a, b
+                for _ in range(32):
+                    mid = at((lo.t + hi.t) / 2)
+                    if initial == predicate(mid):
+                        lo = mid
+                    else:
+                        hi = mid
+                    if hi.t - lo.t <= 1e-7:
+                        break
     return sorted(cache.values(), key=lambda s: s.t)
+
+
+def _in_contact(sample: Sample) -> bool:
+    return sample.gap == 0
+
+
+def _penetrating(sample: Sample) -> bool:
+    return sample.overlap > 0

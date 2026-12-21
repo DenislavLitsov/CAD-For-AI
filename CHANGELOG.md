@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- `asm.sweep` results changed. Bound relative surface travel with
+  `max_relative_step_mm` and replay the first positive overlap separately
+  from initial contact, even on a sliding guide.
+- `fit.check` results changed. Measured diameter ranges can be checked directly
+  with independent uncertainty allowances and a parallel-axis offset.
+- `mesh.remesh` and `mesh.minkowski` results changed. Subdivision verifies
+  topology and geometry before saving. Mesh sums validate their placed bounds
+  and support a triangle product budget.
+
 - New gearbox samples have two fixed gear posts with shoulders and named surfaces.
   Existing projects keep their geometry. Assembly bounds follow the placed geometry
   of rotated parts, so a reopened gearbox reports the same size as its measurements.

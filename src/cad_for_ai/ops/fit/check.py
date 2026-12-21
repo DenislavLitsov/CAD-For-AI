@@ -45,9 +45,23 @@ def _measure(ctx: Ctx, selector: str, role: str) -> _Wall:
     return _Wall(diameter, max(1e-9, 2 * float(props.fit_rms_mm or 0)), mesh, span)
 
 
+def _readings(values: list[float] | None, role: str) -> _Wall:
+    if not values:
+        raise CadError(
+            "E_PARAM_MISSING",
+            f"No {role} diameter readings.",
+            "Supply positive hole_readings_mm and shaft_readings_mm with nominal_mm.",
+            param=role + "_readings_mm",
+        )
+    lo, hi = min(values), max(values)
+    # The midpoint is only a representative diameter. Acceptance uses the
+    # two extrema, even for an uneven number of readings at each station.
+    return _Wall(lo + (hi - lo) / 2, 0.0, False, (lo, hi))
+
+
 @op(
     "fit.check",
-    version="1.2.0",
+    version="1.3.0",
     returns={
         "hole_d_mm": Metric("mm", "measured hole diameter"),
         "shaft_d_mm": Metric("mm", "measured shaft diameter"),
@@ -55,11 +69,13 @@ def _measure(ctx: Ctx, selector: str, role: str) -> _Wall:
         "hole_ok": Metric("bool", "hole within its limits", priority=0),
         "shaft_ok": Metric("bool", "shaft within its limits", priority=0),
         "clearance_mm": Metric("mm", "diametral gap, negative for interference", priority=0),
-        "basis": Metric("enum", "fitted diameters or wall surface ranges used for checks"),
+        "basis": Metric("enum", "fit, surface or measured diameter ranges used for checks"),
+        "hole_readings": Metric("count", "supplied bore measurements when basis is measured"),
+        "shaft_readings": Metric("count", "supplied shaft measurements when basis is measured"),
         "hole_limits_mm": Metric("mm", "permitted hole diameter limits", "vec2"),
         "shaft_limits_mm": Metric("mm", "permitted shaft diameter limits", "vec2"),
-        "hole_surface_mm": Metric("mm", "twice minimum and maximum radius on the selected inside wall", "vec2"),
-        "shaft_surface_mm": Metric("mm", "twice minimum and maximum radius on the selected outside wall", "vec2"),
+        "hole_surface_mm": Metric("mm", "bore surface diameters or raw reading extrema", "vec2"),
+        "shaft_surface_mm": Metric("mm", "shaft surface diameters or raw reading extrema", "vec2"),
         "hole_range_mm": Metric("mm", "hole range checked, including supplied variation", "vec2"),
         "shaft_range_mm": Metric("mm", "shaft range checked, including supplied variation", "vec2"),
         "clearance_range_mm": Metric("mm", "conservative diametral difference for the checked ranges", "vec2", 0),
@@ -68,9 +84,10 @@ def _measure(ctx: Ctx, selector: str, role: str) -> _Wall:
         "axis_offset_mm": Metric("mm", "supplied upper bound on parallel-axis offset"),
         "radial_gap_range_mm": Metric("mm", "signed radial gap bounds including the offset allowance", "vec2"),
         "radial_margin_mm": Metric("mm", "lower radial bound minus requested clearance, null without a requirement"),
+        "radial_margin_um": Metric("um", "signed margin in micrometres when a radial limit is supplied", priority=0),
     },
-    stability="beta",
-    errors=("E_PARAM_RANGE", "E_PARAM_TYPE", "W_ESTIMATE"),
+    stability="stable",
+    errors=("E_PARAM_RANGE", "E_PARAM_TYPE", "E_PARAM_MISSING", "E_PARAM_CONFLICT", "W_ESTIMATE"),
     keywords=(
         "hole tolerance",
         "shaft size",
@@ -82,6 +99,8 @@ def _measure(ctx: Ctx, selector: str, role: str) -> _Wall:
         "axis offset",
         "radial clearance",
         "eccentricity",
+        "micrometer readings",
+        "measured bore and shaft diameters",
     ),
     validated_by=(
         "tests/ops/fit/test_check.py::test_conforming",
@@ -90,6 +109,7 @@ def _measure(ctx: Ctx, selector: str, role: str) -> _Wall:
         "tests/ops/fit/test_check.py::test_radial_clearance_consumes_the_full_axis_offset",
         "tests/ops/fit/test_check.py::test_radial_allowance_does_not_double_count_diameter_variation",
         "tests/integration/test_imported_features.py::test_imported_fit_lower_bound_matches_nearest_brep_points",
+        "tests/ops/fit/test_check.py::test_gauge_readings_use_the_complete_envelope",
     ),
     examples=[
         Example(
@@ -127,40 +147,78 @@ def _measure(ctx: Ctx, selector: str, role: str) -> _Wall:
             },
             note="Both fitted diameters meet their limits, but the offset leaves less than the required radial gap.",
         ),
+        Example(
+            {
+                "basis": "measured",
+                "nominal_mm": 10,
+                "hole_readings_mm": [10.004, 10.010],
+                "shaft_readings_mm": [9.989, 9.993],
+                "hole_variation_mm": 0.001,
+                "shaft_variation_mm": 0.001,
+                "axis_offset_mm": 0.002,
+                "min_radial_gap_mm": 0.003,
+            },
+            expect={"radial_margin_um": (-0.5, 1e-8), "hole_ok": (True, 0), "shaft_ok": (True, 0)},
+            note="A 9 micrometre worst-case diameter difference leaves only 2.5 micrometres after offset.",
+        ),
     ],
 )
 def check(
     ctx: Ctx,
-    hole: OneFace,
-    shaft: OneFace,
+    hole: OneFace | None = None,
+    shaft: OneFace | None = None,
     fit: str = "H7/g6",
     nominal_mm: PosLength | None = None,
-    basis: Literal["fit", "surface"] = "fit",
+    basis: Literal["fit", "surface", "measured"] = "fit",
     hole_variation_mm: NonNegLength = 0.0,
     shaft_variation_mm: NonNegLength = 0.0,
     axis_offset_mm: NonNegLength = 0.0,
     min_radial_gap_mm: NonNegLength | None = None,
+    hole_readings_mm: list[PosLength] | None = None,
+    shaft_readings_mm: list[PosLength] | None = None,
 ) -> Result:
     """Check two cylindrical diameters against an ISO 286 fit.
 
     Args:
-        hole: inside wall selector.
-        shaft: outside wall selector.
+        hole: inside wall selector, required for fit and surface.
+        shaft: outside wall selector, required for fit and surface.
         fit: hole/shaft tolerance classes.
         nominal_mm: drawing size. Defaults to hole rounded to the nearest whole mm above 0.
-        basis: fit uses fitted diameters. Surface checks twice the radial extrema on each selected wall.
+        basis: fit checks fitted cylinders, surface checks radial extrema, measured checks supplied readings.
         hole_variation_mm: symmetric change in hole diameter, each way.
         shaft_variation_mm: symmetric change in shaft diameter, each way.
         axis_offset_mm: maximum radial separation of parallel axes. A supplied allowance, not measured placement.
         min_radial_gap_mm: optionally require this much clearance after size variation and offset.
+        hole_readings_mm: positive bore diameters across measured stations. Requires measured basis and nominal_mm.
+        shaft_readings_mm: positive shaft diameters across measured stations. Requires measured basis and nominal_mm.
 
     Notes:
-        Use nominal_mm from the drawing. clearance_mm always describes the fitted cylinders.
+        Use nominal_mm from the drawing. For measured inputs, diameter and clearance_mm use midranges.
+        All checks use the extrema expanded by the supplied variations. Include gauge uncertainty in each variation.
+        Measured results cover supplied stations only. They cannot establish roundness or alignment.
         Check actual placement separately. With no radial requirement only the size checks determine the verdict.
     """
     if fit.count("/") != 1:
         raise CadError("E_PARAM_RANGE", "expected a hole/shaft pair", "use fit=H7/g6", param="fit")
-    bore, pin = _measure(ctx, hole, "hole"), _measure(ctx, shaft, "shaft")
+    if basis == "measured":
+        if hole is not None or shaft is not None:
+            raise CadError(
+                "E_PARAM_CONFLICT", "Measured basis takes readings only.", "Omit hole and shaft.", param="basis"
+            )
+        if nominal_mm is None:
+            raise CadError("E_PARAM_MISSING", "No nominal size.", "Supply the drawing diameter.", param="nominal_mm")
+        bore, pin = _readings(hole_readings_mm, "hole"), _readings(shaft_readings_mm, "shaft")
+    else:
+        if hole_readings_mm is not None or shaft_readings_mm is not None:
+            raise CadError("E_PARAM_CONFLICT", "Readings require measured basis.", "Use basis=measured.", param="basis")
+        if hole is None or shaft is None:
+            raise CadError(
+                "E_PARAM_MISSING",
+                "Missing wall selector.",
+                "Supply both hole and shaft or use basis=measured.",
+                param="hole" if hole is None else "shaft",
+            )
+        bore, pin = _measure(ctx, hole, "hole"), _measure(ctx, shaft, "shaft")
     h, s = bore.diameter, pin.diameter
     if nominal_mm is None:
         nominal_mm = float(max(1, round(h)))
@@ -173,9 +231,11 @@ def check(
         raise
     checks = []
     data = {"hole_d_mm": h, "shaft_d_mm": s, "nominal_mm": nominal_mm, "clearance_mm": h - s, "basis": basis}
+    if basis == "measured":
+        data.update(hole_readings=len(hole_readings_mm or []), shaft_readings=len(shaft_readings_mm or []))
     for key, wall, variation in (("hole", bore, hole_variation_mm), ("shaft", pin, shaft_variation_mm)):
         lo, hi = pair[key + "_min_mm"], pair[key + "_max_mm"]
-        start, end = wall.span if basis == "surface" else (wall.diameter, wall.diameter)
+        start, end = (wall.diameter, wall.diameter) if basis == "fit" else wall.span
         if variation >= start:
             raise CadError(
                 "E_PARAM_RANGE",
@@ -218,6 +278,7 @@ def check(
             near = min_radial_gap_mm
             data["radial_gap_range_mm"] = [near, max(far, near)]
         data["radial_margin_mm"] = margin
+        data["radial_margin_um"] = margin * 1000
         checks.append(
             Check(
                 "fit.radial_margin_mm",
@@ -232,7 +293,7 @@ def check(
         )
     detail = (
         f"{basis} range {h0 - s1:.7g} to {h1 - s0:.7g} mm"
-        if basis == "surface" or hole_variation_mm or shaft_variation_mm
+        if basis != "fit" or hole_variation_mm or shaft_variation_mm
         else f"fitted gap {h - s:.7g} mm"
     )
     if min_radial_gap_mm is not None or axis_offset_mm:
@@ -240,7 +301,7 @@ def check(
     return Result(
         data=data,
         checks=checks,
-        method="estimate" if bore.mesh or pin.mesh else "exact_brep",
+        method="analytic" if basis == "measured" else "estimate" if bore.mesh or pin.mesh else "exact_brep",
         accuracy={"abs_mm": bore.residual + pin.residual},
         summary=f"{nominal_mm:g} {fit.strip()} {detail}, hole {'ok' if data['hole_ok'] else 'outside'}, shaft {'ok' if data['shaft_ok'] else 'outside'}"[
             :160

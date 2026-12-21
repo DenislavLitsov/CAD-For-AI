@@ -1,6 +1,6 @@
 # Example validation
 
-The first examples of 183 implemented operations have 346 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 183 implemented operations have 350 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -175,12 +175,16 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [mesh.hollow](ops/mesh.hollow.md) | checked | `volume_mm3` | 2044.13 | 2045.797759574568 | 65 |
 | [mesh.hollow](ops/mesh.hollow.md) | checked | `voxel_mm` | 0.5 | 0.5 | 1e-08 |
 | [mesh.hull](ops/mesh.hull.md) | checked | `volume_mm3` | 166.66666666666666 | 166.66666666666666 | 1e-06 |
+| [mesh.minkowski](ops/mesh.minkowski.md) | checked | `bbox_error_mm` | 0 | 0.0 | 1e-09 |
+| [mesh.minkowski](ops/mesh.minkowski.md) | checked | `triangle_pairs` | 144 | 144 | 0 |
 | [mesh.minkowski](ops/mesh.minkowski.md) | checked | `volume_mm3` | 1728.0 | 1728.0 | 1e-06 |
 | [mesh.offset](ops/mesh.offset.md) | checked | `volume_mm3` | 1698.43657 | 1696.2368344952029 | 17 |
 | [mesh.offset](ops/mesh.offset.md) | checked | `voxel_mm` | 0.25 | 0.25 | 1e-08 |
 | [mesh.pattern](ops/mesh.pattern.md) | checked | `copies` | 3 | 3 | 0 |
 | [mesh.pattern](ops/mesh.pattern.md) | checked | `volume_mm3` | 3000.0 | 3000.0 | 1e-06 |
 | [mesh.primitive](ops/mesh.primitive.md) | checked | `volume_mm3` | 6000.0 | 6000.0 | 1e-06 |
+| [mesh.remesh](ops/mesh.remesh.md) | checked | `bbox_error_mm` | 0 | 0.0 | 1e-08 |
+| [mesh.remesh](ops/mesh.remesh.md) | checked | `euler_characteristic` | 2 | 2 | 0 |
 | [mesh.remesh](ops/mesh.remesh.md) | checked | `max_edge_mm` | 1.767766953 | 1.767766952966369 | 1e-08 |
 | [mesh.remesh](ops/mesh.remesh.md) | checked | `tris` | 768 | 768 | 0 |
 | [mesh.remesh](ops/mesh.remesh.md) | checked | `volume_delta_mm3` | 0 | 0.0 | 1e-08 |

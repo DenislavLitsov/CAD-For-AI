@@ -92,9 +92,15 @@ def test_exact_result_keeps_nested_tables_checks_and_locations_without_private_f
 def test_replayable_motion_poses_are_safe_even_with_unit_like_joint_names() -> None:
     pose = {"small_mm": 1.2e-11, "turn_deg": 1.234567898765}
     raw = _full(
-        op="asm.sweep@1.1.0",
+        op="asm.sweep@1.2.0",
         size_mm=500,
-        data={"at_pose": pose, "first_contact_pose": pose, "review_interval": {"from_pose": pose, "to_pose": pose}},
+        data={
+            "at_pose": pose,
+            "first_contact_pose": pose,
+            "first_overlap_pose": pose,
+            "first_overlap_mm3": 3.9e-15,
+            "review_interval": {"from_pose": pose, "to_pose": pose},
+        },
     )
     assert json.loads(render(raw))["data"] == raw["data"]
 

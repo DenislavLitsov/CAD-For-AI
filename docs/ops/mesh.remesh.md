@@ -2,7 +2,7 @@
 
 Split a mesh's edges until none is longer than edge_mm (shape, labels and channels kept).
 
-**Beta** · version 0.11.0
+**Stable** · version 1.0.0
 
 Accepted model kinds include mesh, brep.
 Output model kind is `mesh`.
@@ -28,12 +28,17 @@ Output model kind is `mesh`.
 | `growth_ratio` | ratio | scalar | final triangles divided by the input count |
 | `volume_delta_mm3` | mm3 | scalar | signed output minus input volume |
 | `area_delta_mm2` | mm2 | scalar | signed output minus input surface area |
+| `bbox_error_mm` | mm | scalar | largest absolute change of a bounding coordinate |
+| `euler_characteristic` | count | scalar | vertices minus edges plus triangles across all shells |
+| `bodies` | count | scalar | connected components retained through subdivision |
 
 ## Interpretation
 
 Planar subdivision preserves the input shape. Regular faces use equal divisions. Mixed scales use
 edge bisection. Short edges stay in place without relaxation. The triangle limit is checked before
 each pass. E_TOO_LARGE suggests a conservative edge_mm when uniform subdivision can fit.
+Body count, Euler characteristic, bounds, area and volume are checked on the input tessellation.
+This does not restore curvature lost in the original mesh.
 
 [Diagnostics](../errors.md) include `E_GEOM_OP_FAILED`, `E_TOO_LARGE`, `E_PARAM_RANGE`.
 
@@ -60,6 +65,9 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "data": {
     "area_delta_mm2": 0,
+    "bbox_error_mm": 0,
+    "bodies": 1,
+    "euler_characteristic": 2,
     "growth_ratio": 64,
     "max_edge_mm": 1.768,
     "triangle_limit": 5000000,
@@ -72,7 +80,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "cube@v1"
   },
   "ok": true,
-  "op": "mesh.remesh@0.11.0",
+  "op": "mesh.remesh@1.0.0",
   "summary": "tris 768, max_edge_mm 1.768, tris_before 12"
 }
 ```
@@ -82,6 +90,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | `tris` | 768 | 0 |
 | `max_edge_mm` | 1.767766953 | 1e-08 |
 | `volume_delta_mm3` | 0 | 1e-08 |
+| `euler_characteristic` | 2 | 0 |
+| `bbox_error_mm` | 0 | 1e-08 |
 
 ## Example 2
 
@@ -111,6 +121,7 @@ Pass this object to the MCP tool `cad_call`. For `cadforai mesh.remesh --json -`
 - [`tests/ops/mesh/test_remesh.py::test_edges_within_length_and_shape_kept`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_remesh.py)
 - [`tests/ops/mesh/test_remesh.py::test_budget_is_checked_before_each_split`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_remesh.py)
 - [`tests/ops/mesh/test_remesh.py::test_adaptive_channel_seams`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_remesh.py)
+- [`tests/ops/mesh/test_remesh.py::test_remesh_preserves_through_holes_and_islands`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_remesh.py)
 - [`tests/integration/test_imported_mesh_limits.py::test_remesh_reopened_thin_walls_and_separate_bodies`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_imported_mesh_limits.py)
 
 [Related operations](../capabilities.md#mesh) · [Agent guide](../agent-guide.md) · `cadforai describe mesh.remesh --format json`

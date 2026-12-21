@@ -176,11 +176,11 @@
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.sweep.md",
       "requires": [],
-      "signature": "asm.sweep(asm, joint=None, range_deg=None, range_mm=None, ...) -> poses min_gap_mm unresolved_intervals at_pose pair max_overlap_mm3 [beta]",
-      "stability": "beta",
+      "signature": "asm.sweep(asm, joint=None, range_deg=None, ...) -> poses min_gap_mm unresolved_intervals at_pose pair max_overlap_mm3 [stable]",
+      "stability": "stable",
       "summary": "Find the smallest gap over a joint range or a path of assembly poses.",
       "verification": {
-        "examples": 3,
+        "examples": 5,
         "live_tools": false,
         "recorded_fields": [
           "first_contact_deg",
@@ -1206,17 +1206,19 @@
         "manufacturing variation",
         "axis offset",
         "radial clearance",
-        "eccentricity"
+        "eccentricity",
+        "micrometer readings",
+        "measured bore and shaft diameters"
       ],
       "name": "fit.check",
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fit.check.md",
       "requires": [],
-      "signature": "fit.check(hole, shaft, fit=H7/g6, nominal_mm=None, basis=fit|surface, ...) -> hole_ok shaft_ok clearance_mm clearance_range_mm [beta]",
-      "stability": "beta",
+      "signature": "fit.check(hole=None, shaft=None, fit=H7/g6, ...) -> hole_ok shaft_ok clearance_mm clearance_range_mm radial_margin_um [stable]",
+      "stability": "stable",
       "summary": "Check two cylindrical diameters against an ISO 286 fit.",
       "verification": {
-        "examples": 3,
+        "examples": 4,
         "live_tools": false,
         "recorded_fields": [
           "clearance_mm"
@@ -2892,13 +2894,15 @@
       "produces": "mesh",
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.minkowski.md",
       "requires": [],
-      "signature": "mesh.minkowski(a, b, max_body_pairs=None) -> volume_mm3 [beta]",
-      "stability": "beta",
+      "signature": "mesh.minkowski(a, b, max_body_pairs=None, max_triangle_pairs=None) -> volume_mm3 [stable]",
+      "stability": "stable",
       "summary": "The Minkowski sum of two meshes (every point of a plus every point of b).",
       "verification": {
         "examples": 2,
         "live_tools": false,
         "recorded_fields": [
+          "bbox_error_mm",
+          "triangle_pairs",
           "volume_mm3"
         ],
         "replay": "cadforai meta.validation op=mesh.minkowski"
@@ -3022,13 +3026,15 @@
       "produces": "mesh",
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.remesh.md",
       "requires": [],
-      "signature": "mesh.remesh(model, edge_mm, triangle_limit=None) -> tris max_edge_mm [beta]",
-      "stability": "beta",
+      "signature": "mesh.remesh(model, edge_mm, triangle_limit=None) -> tris max_edge_mm [stable]",
+      "stability": "stable",
       "summary": "Split a mesh's edges until none is longer than edge_mm (shape, labels and channels kept).",
       "verification": {
         "examples": 2,
         "live_tools": false,
         "recorded_fields": [
+          "bbox_error_mm",
+          "euler_characteristic",
           "max_edge_mm",
           "tris",
           "volume_delta_mm3"
