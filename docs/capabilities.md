@@ -2,7 +2,7 @@
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**183 implemented operations** and [88 reserved interfaces](plugins/wanted.md).
+**187 implemented operations** and [84 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -48,7 +48,7 @@ Model inspection, names, intent · 11 operations
 
 ## part
 
-Exact parametric solids · 18 operations
+Exact parametric solids · 22 operations
 
 - [`part.boolean`](ops/part.boolean.md) (stable) — Union, cut or intersection of exact solids; every operand's face names carry over.
 - [`part.chamfer`](ops/part.chamfer.md) (stable) — Bevel edges of a B-rep by equal distances, two distances, or a distance and an angle.
@@ -60,14 +60,18 @@ Exact parametric solids · 18 operations
 - [`part.hole`](ops/part.hole.md) (stable) — Drill holes into a planar face at face-frame positions, by diameter or by screw size.
 - [`part.loft`](ops/part.loft.md) (stable) — Loft a solid through one closed profile per sketch, in the order given.
 - [`part.mirror`](ops/part.mirror.md) (stable) — Mirror a solid about a plane; with keep_original the image is united with it.
+- [`part.move_face`](ops/part.move_face.md) (stable) — Move a planar face along its normal and let the neighbours follow.
 - [`part.offset`](ops/part.offset.md) (stable) — Grow (positive) or shrink (negative) a solid by a constant distance normal to its faces.
 - [`part.pattern`](ops/part.pattern.md) (stable) — Cut (or add) copies of a tool body placed by a linear or polar pattern, in one boolean.
 - [`part.primitive`](ops/part.primitive.md) (stable) — An exact box, cylinder, sphere, cone or torus with named faces.
 - [`part.revolve`](ops/part.revolve.md) (stable) — Revolve the closed profiles of a sketch about an axis into an exact solid.
 - [`part.shell`](ops/part.shell.md) (stable) — Hollow a solid to walls of constant thickness, opening the given faces.
 - [`part.split`](ops/part.split.md) (stable) — Split a solid by a plane; above is the side the plane's normal points to.
+- [`part.surface_fill`](ops/part.surface_fill.md) (stable) — Fill a closed boundary of edges with a smooth surface patch.
 - [`part.sweep`](ops/part.sweep.md) (stable) — Sweep the closed profiles of a sketch along a path into an exact solid.
+- [`part.thicken`](ops/part.thicken.md) (stable) — Thicken a face or open shell into a solid of constant thickness.
 - [`part.thread`](ops/part.thread.md) (stable) — Thread a hole wall or a round boss with a cosmetic record or a modelled helical groove.
+- [`part.variable_fillet`](ops/part.variable_fillet.md) (stable) — Round an edge with a radius that varies along it.
 
 ## sheet
 

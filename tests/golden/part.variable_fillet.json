@@ -1,0 +1,32 @@
+{
+ "cadforai": 1,
+ "op": "part.variable_fillet",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box:kernel=brep",
+    "edge": "box.side[+x]^box.side[+y]",
+    "radii_mm": [
+     2,
+     2
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "part.variable_fillet@1.0.0",
+    "summary": "volume_mm3 5974.25",
+    "data": {
+     "volume_mm3": 5974.25
+    },
+    "models": {
+     "out": "box@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    }
+   }
+  }
+ ]
+}

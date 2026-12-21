@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Move a planar face with `part.move_face`, apply a radius profile with `part.variable_fillet`,
+  or add material to an open surface with `part.thicken`.
+- `part.surface_fill` results changed. In addition to patch area, the operation reports
+  the number of solid bodies and remaining free edges after sewing.
+
 - Long CLI and MCP descriptions keep a runnable example alongside the inputs,
   output keys and limitations. Request the schema for types and default values.
 

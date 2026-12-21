@@ -3911,6 +3911,34 @@
     },
     {
       "accepts": [],
+      "describe": "cadforai describe part.move_face --format json",
+      "domain": "Exact parametric solids",
+      "keywords": [
+        "direct edit",
+        "extend",
+        "resize",
+        "shift plane"
+      ],
+      "name": "part.move_face",
+      "produces": "brep",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.move_face.md",
+      "requires": [
+        "brep"
+      ],
+      "signature": "part.move_face(model, face, distance_mm) -> volume_mm3 [stable]",
+      "stability": "stable",
+      "summary": "Move a planar face along its normal and let the neighbours follow.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "volume_mm3"
+        ],
+        "replay": "cadforai meta.validation op=part.move_face"
+      }
+    },
+    {
+      "accepts": [],
       "describe": "cadforai describe part.offset --format json",
       "domain": "Exact parametric solids",
       "keywords": [
@@ -4088,6 +4116,34 @@
     },
     {
       "accepts": [],
+      "describe": "cadforai describe part.surface_fill --format json",
+      "domain": "Exact parametric solids",
+      "keywords": [
+        "patch",
+        "cap",
+        "close gap",
+        "open shell"
+      ],
+      "name": "part.surface_fill",
+      "produces": "brep",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.surface_fill.md",
+      "requires": [
+        "brep"
+      ],
+      "signature": "part.surface_fill(boundary, model=None) -> area_mm2 bodies [stable]",
+      "stability": "stable",
+      "summary": "Fill a closed boundary of edges with a smooth surface patch.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "area_mm2"
+        ],
+        "replay": "cadforai meta.validation op=part.surface_fill"
+      }
+    },
+    {
+      "accepts": [],
       "describe": "cadforai describe part.sweep --format json",
       "domain": "Exact parametric solids",
       "keywords": [
@@ -4118,6 +4174,34 @@
     },
     {
       "accepts": [],
+      "describe": "cadforai describe part.thicken --format json",
+      "domain": "Exact parametric solids",
+      "keywords": [
+        "surface offset",
+        "wall thickness",
+        "symmetric",
+        "open shell"
+      ],
+      "name": "part.thicken",
+      "produces": "brep",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.thicken.md",
+      "requires": [
+        "brep"
+      ],
+      "signature": "part.thicken(model, thickness_mm, both=False) -> volume_mm3 [stable]",
+      "stability": "stable",
+      "summary": "Thicken a face or open shell into a solid of constant thickness.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "volume_mm3"
+        ],
+        "replay": "cadforai meta.validation op=part.thicken"
+      }
+    },
+    {
+      "accepts": [],
       "describe": "cadforai describe part.thread --format json",
       "domain": "Exact parametric solids",
       "keywords": [
@@ -4144,6 +4228,34 @@
           "pitch_mm"
         ],
         "replay": "cadforai meta.validation op=part.thread"
+      }
+    },
+    {
+      "accepts": [],
+      "describe": "cadforai describe part.variable_fillet --format json",
+      "domain": "Exact parametric solids",
+      "keywords": [
+        "variable radius",
+        "round",
+        "blend",
+        "taper"
+      ],
+      "name": "part.variable_fillet",
+      "produces": "brep",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.variable_fillet.md",
+      "requires": [
+        "brep"
+      ],
+      "signature": "part.variable_fillet(model, edge, radii_mm) -> volume_mm3 [stable]",
+      "stability": "stable",
+      "summary": "Round an edge with a radius that varies along it.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "volume_mm3"
+        ],
+        "replay": "cadforai meta.validation op=part.variable_fillet"
       }
     },
     {
@@ -6660,66 +6772,6 @@
       "signature": "opt.topology(model, fixtures, loads, volume_ratio, material) -> volume_ratio [planned]",
       "stability": "planned",
       "summary": "Topology optimisation of a design space under loads at a target volume ratio."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe part.move_face --format json",
-      "domain": "Exact parametric solids",
-      "keywords": [],
-      "name": "part.move_face",
-      "produces": "brep",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.move_face.md",
-      "requires": [
-        "brep"
-      ],
-      "signature": "part.move_face(model, face, distance_mm) -> volume_mm3 [planned]",
-      "stability": "planned",
-      "summary": "Move a planar face along its normal and let the neighbours follow (direct edit, planned)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe part.surface_fill --format json",
-      "domain": "Exact parametric solids",
-      "keywords": [],
-      "name": "part.surface_fill",
-      "produces": "brep",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.surface_fill.md",
-      "requires": [
-        "brep"
-      ],
-      "signature": "part.surface_fill(boundary, model=None) -> area_mm2 [planned]",
-      "stability": "planned",
-      "summary": "Fill a closed boundary of edges with a smooth surface patch (planned)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe part.thicken --format json",
-      "domain": "Exact parametric solids",
-      "keywords": [],
-      "name": "part.thicken",
-      "produces": "brep",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.thicken.md",
-      "requires": [
-        "brep"
-      ],
-      "signature": "part.thicken(model, thickness_mm, both=False) -> volume_mm3 [planned]",
-      "stability": "planned",
-      "summary": "Thicken a face or open shell into a solid of constant thickness (planned)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe part.variable_fillet --format json",
-      "domain": "Exact parametric solids",
-      "keywords": [],
-      "name": "part.variable_fillet",
-      "produces": "brep",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.variable_fillet.md",
-      "requires": [
-        "brep"
-      ],
-      "signature": "part.variable_fillet(model, edge, radii_mm) -> volume_mm3 [planned]",
-      "stability": "planned",
-      "summary": "Round an edge with a radius that varies along it (planned)."
     },
     {
       "accepts": [],

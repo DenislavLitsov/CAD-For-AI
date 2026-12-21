@@ -1,0 +1,28 @@
+{
+ "cadforai": 1,
+ "op": "part.thicken",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:part_face:w_mm=20,h_mm=30",
+    "thickness_mm": 2
+   },
+   "envelope": {
+    "ok": true,
+    "op": "part.thicken@1.0.0",
+    "summary": "volume_mm3 1200",
+    "data": {
+     "volume_mm3": 1200
+    },
+    "models": {
+     "out": "part_face@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    }
+   }
+  }
+ ]
+}

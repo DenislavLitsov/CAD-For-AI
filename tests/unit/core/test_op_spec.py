@@ -28,6 +28,24 @@ def _problems(excinfo: pytest.ExceptionInfo[OpSpecError]) -> str:
     return " | ".join(excinfo.value.problems)
 
 
+def test_implementation_replays_relative_cases_with_absolute_bands(reg: Registry) -> None:
+    case = Case({"x": 4}, {"min_mm": (-2, 0.01), "spots": (0, 0.001)}, "two below datum, no spots")
+
+    @op("x.mine.promoted", version="1.0.0", returns=RETURNS, acceptance=(case,))
+    def promoted(x: int) -> dict:
+        """Check the datum.
+
+        Args:
+            x: input.
+        """
+        return {"min_mm": x - 6, "spots": 0}
+
+    assert acceptance("x.mine.promoted") == (case,)
+    (example,) = reg.get("x.mine.promoted").examples
+    assert example.params == case.params and example.note == case.derivation
+    assert example.expect == {"min_mm": (-2, 0.02), "spots": (0, 0.001)}
+
+
 @pytest.mark.parametrize(
     "mapping",
     [1, ["source"], {"source": 0}, {"source": True}, {"source": 2}, {"label": 1}, {"nonexistent": 1}],

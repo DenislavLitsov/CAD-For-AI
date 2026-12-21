@@ -1,6 +1,6 @@
 # Example validation
 
-The first examples of 183 implemented operations have 352 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 187 implemented operations have 356 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -230,6 +230,7 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [part.hole](ops/part.hole.md) | checked | `volume_removed_mm3` | 196.349541 | 196.3495408493627 | 0.001 |
 | [part.loft](ops/part.loft.md) | checked | `volume_mm3` | 2333.333333 | 2333.3333333333335 | 0.001 |
 | [part.mirror](ops/part.mirror.md) | checked | `volume_mm3` | 12000.0 | 11999.999999999998 | 0.001 |
+| [part.move_face](ops/part.move_face.md) | checked | `volume_mm3` | 24000.0 | 23999.999999999996 | 0.024 |
 | [part.offset](ops/part.offset.md) | checked | `volume_mm3` | 4032.0 | 4032.0 | 0.001 |
 | [part.pattern](ops/part.pattern.md) | checked | `copies` | 2.0 | 2 | 0.0 |
 | [part.primitive](ops/part.primitive.md) | checked | `volume_mm3` | 6000.0 | 5999.999999999999 | 1e-06 |
@@ -237,9 +238,12 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [part.shell](ops/part.shell.md) | checked | `volume_mm3` | 1824.0 | 1823.999999999999 | 0.001 |
 | [part.split](ops/part.split.md) | checked | `volumes_mm3.above` | 4000.0 | 3999.999999999999 | 0.001 |
 | [part.split](ops/part.split.md) | checked | `volumes_mm3.below` | 2000.0 | 1999.9999999999995 | 0.001 |
+| [part.surface_fill](ops/part.surface_fill.md) | checked | `area_mm2` | 100.0 | 100.0 | 9.999999999999999e-05 |
 | [part.sweep](ops/part.sweep.md) | checked | `volume_mm3` | 94.24778 | 94.24777960769381 | 0.001 |
+| [part.thicken](ops/part.thicken.md) | checked | `volume_mm3` | 1200.0 | 1199.9999999999998 | 0.0012 |
 | [part.thread](ops/part.thread.md) | checked | `d_mm` | 6 | 6.0 | 0 |
 | [part.thread](ops/part.thread.md) | checked | `pitch_mm` | 1 | 1.0 | 0 |
+| [part.variable_fillet](ops/part.variable_fillet.md) | checked | `volume_mm3` | 5974.247779607694 | 5974.247779614656 | 0.005974247779607694 |
 | [print.arrange](ops/print.arrange.md) | checked | `placed[0].x_mm` | 82.5 | 82.5 | 1e-06 |
 | [print.arrange](ops/print.arrange.md) | checked | `placed[1].x_mm` | 137.5 | 137.5 | 1e-06 |
 | [print.arrange](ops/print.arrange.md) | checked | `plates` | 1 | 1 | 0 |

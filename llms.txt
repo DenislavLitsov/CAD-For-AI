@@ -142,14 +142,18 @@
 - [part.hole](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.hole.md) — stable. Drill holes into a planar face at face-frame positions, by diameter or by screw size.
 - [part.loft](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.loft.md) — stable. Loft a solid through one closed profile per sketch, in the order given.
 - [part.mirror](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.mirror.md) — stable. Mirror a solid about a plane; with keep_original the image is united with it.
+- [part.move_face](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.move_face.md) — stable. Move a planar face along its normal and let the neighbours follow.
 - [part.offset](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.offset.md) — stable. Grow (positive) or shrink (negative) a solid by a constant distance normal to its faces.
 - [part.pattern](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.pattern.md) — stable. Cut (or add) copies of a tool body placed by a linear or polar pattern, in one boolean.
 - [part.primitive](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.primitive.md) — stable. An exact box, cylinder, sphere, cone or torus with named faces.
 - [part.revolve](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.revolve.md) — stable. Revolve the closed profiles of a sketch about an axis into an exact solid.
 - [part.shell](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.shell.md) — stable. Hollow a solid to walls of constant thickness, opening the given faces.
 - [part.split](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.split.md) — stable. Split a solid by a plane; above is the side the plane's normal points to.
+- [part.surface_fill](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.surface_fill.md) — stable. Fill a closed boundary of edges with a smooth surface patch.
 - [part.sweep](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.sweep.md) — stable. Sweep the closed profiles of a sketch along a path into an exact solid.
+- [part.thicken](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.thicken.md) — stable. Thicken a face or open shell into a solid of constant thickness.
 - [part.thread](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.thread.md) — stable. Thread a hole wall or a round boss with a cosmetic record or a modelled helical groove.
+- [part.variable_fillet](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.variable_fillet.md) — stable. Round an edge with a radius that varies along it.
 
 ## Sheet metal
 

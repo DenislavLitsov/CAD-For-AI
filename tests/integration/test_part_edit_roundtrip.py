@@ -72,3 +72,38 @@ def test_review_complete_and_reopen_over_mcp(ws):
             assert data["volume_mm3"] == pytest.approx(after, rel=1e-5)
 
     anyio.run(workflow)
+
+
+def test_surface_to_solid_and_direct_edit_revisions(ws, mcp_workflow):
+    async def workflow(tool):
+        patch = await tool(
+            "part.surface_fill", boundary="fixture:part_rect:w_mm=24,h_mm=9,z_mm=5::all", save_as="patch"
+        )
+        assert patch["data"] == {"area_mm2": 216, "bodies": 0, "open_edges": 4}
+        wall = await tool("part.thicken", model=patch["models"]["out"], thickness_mm=4, both=True, save_as="wall")
+        assert wall["data"]["volume_mm3"] == pytest.approx(864)
+        assert (await tool("check.solid", model=wall["models"]["out"]))["verdict"] == "pass"
+
+        plate = await tool(
+            "part.move_face", model="fixture:part_plate", face="plate.end", distance_mm=2, save_as="plate"
+        )
+        assert plate["data"]["volume_mm3"] == pytest.approx(24000)
+        ref = plate["models"]["out"]
+        await tool("part.move_face", model=ref, face="plate.end", distance_mm=-11, save_as="plate", ok=False)
+        assert ws.resolve("plate").version == 1
+        rounded = await tool(
+            "part.variable_fillet", model=ref, edge="plate.side[e]^plate.side[n]", radii_mm=[1, 2, 1], save_as="plate"
+        )
+        assert rounded["models"]["out"] == "plate@v2"
+        assert 23990 < rounded["data"]["volume_mm3"] < 24000
+        await tool("io.write", model="plate@v2", path="rounded.step", sidecar=False)
+        loaded = await tool("io.read", path="rounded.step", save_as="roundtrip")
+        summary = await tool("measure.summary", model=loaded["models"]["out"])
+        data = ws.result(summary["id"])["data"]
+        assert data["watertight"] and data["bodies"] == 1
+        assert data["size_mm"] == pytest.approx([60, 40, 10], abs=1e-4)
+        assert data["volume_mm3"] == pytest.approx(ws.result(rounded["id"])["data"]["volume_mm3"], rel=1e-5)
+        original = await tool("measure.summary", model=ref)
+        assert original["data"]["volume_mm3"] == pytest.approx(24000)
+
+    mcp_workflow(workflow)

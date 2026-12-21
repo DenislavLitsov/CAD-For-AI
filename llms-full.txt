@@ -2260,7 +2260,7 @@ Source document [capabilities.md](https://raw.githubusercontent.com/DenislavLits
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**183 implemented operations** and [88 reserved interfaces](plugins/wanted.md).
+**187 implemented operations** and [84 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -2306,7 +2306,7 @@ Model inspection, names, intent · 11 operations
 
 ## part
 
-Exact parametric solids · 18 operations
+Exact parametric solids · 22 operations
 
 - [`part.boolean`](ops/part.boolean.md) (stable) — Union, cut or intersection of exact solids; every operand's face names carry over.
 - [`part.chamfer`](ops/part.chamfer.md) (stable) — Bevel edges of a B-rep by equal distances, two distances, or a distance and an angle.
@@ -2318,14 +2318,18 @@ Exact parametric solids · 18 operations
 - [`part.hole`](ops/part.hole.md) (stable) — Drill holes into a planar face at face-frame positions, by diameter or by screw size.
 - [`part.loft`](ops/part.loft.md) (stable) — Loft a solid through one closed profile per sketch, in the order given.
 - [`part.mirror`](ops/part.mirror.md) (stable) — Mirror a solid about a plane; with keep_original the image is united with it.
+- [`part.move_face`](ops/part.move_face.md) (stable) — Move a planar face along its normal and let the neighbours follow.
 - [`part.offset`](ops/part.offset.md) (stable) — Grow (positive) or shrink (negative) a solid by a constant distance normal to its faces.
 - [`part.pattern`](ops/part.pattern.md) (stable) — Cut (or add) copies of a tool body placed by a linear or polar pattern, in one boolean.
 - [`part.primitive`](ops/part.primitive.md) (stable) — An exact box, cylinder, sphere, cone or torus with named faces.
 - [`part.revolve`](ops/part.revolve.md) (stable) — Revolve the closed profiles of a sketch about an axis into an exact solid.
 - [`part.shell`](ops/part.shell.md) (stable) — Hollow a solid to walls of constant thickness, opening the given faces.
 - [`part.split`](ops/part.split.md) (stable) — Split a solid by a plane; above is the side the plane's normal points to.
+- [`part.surface_fill`](ops/part.surface_fill.md) (stable) — Fill a closed boundary of edges with a smooth surface patch.
 - [`part.sweep`](ops/part.sweep.md) (stable) — Sweep the closed profiles of a sketch along a path into an exact solid.
+- [`part.thicken`](ops/part.thicken.md) (stable) — Thicken a face or open shell into a solid of constant thickness.
 - [`part.thread`](ops/part.thread.md) (stable) — Thread a hole wall or a round boss with a cosmetic record or a modelled helical groove.
+- [`part.variable_fillet`](ops/part.variable_fillet.md) (stable) — Round an edge with a radius that varies along it.
 
 ## sheet
 
@@ -2694,14 +2698,18 @@ part.heal(model, tol_mm=0.001) -> fixed_faces sewn valid [stable]
 part.hole(model, face, at_mm, diameter_mm=None, spec=None, kind=simple|cbore|csk|tapped, ...) -> holes diameter_mm [stable]
 part.loft(profiles, ruled=False, model=None, op=new|union|cut) -> volume_mm3 [stable]
 part.mirror(model, plane=yz, keep_original=True) -> volume_mm3 [stable]
+part.move_face(model, face, distance_mm) -> volume_mm3 [stable]
 part.offset(model, distance_mm) -> volume_mm3 [stable]
 part.pattern(model, tool, op=cut|union, linear=None, polar=None, include_original=True) -> copies volume_mm3 [stable]
 part.primitive(shape, size_mm=None, r_mm=None, h_mm=None, r2_mm=None, minor_r_mm=None, align=center|min) -> volume_mm3 area_mm2 [stable]
 part.revolve(profile, axis=z, angle_deg=360, model=None, op=new|union|cut) -> volume_mm3 [stable]
 part.shell(model, open_faces=None, thickness_mm, inward=True) -> volume_mm3 [stable]
 part.split(model, plane, keep=both|above|below) -> volumes_mm3 [stable]
+part.surface_fill(boundary, model=None) -> area_mm2 bodies [stable]
 part.sweep(profile, path, frenet=False, model=None, op=new|union|cut) -> volume_mm3 [stable]
+part.thicken(model, thickness_mm, both=False) -> volume_mm3 [stable]
 part.thread(model, face, spec=M6x1, length_mm=None, modelled=False, hand=right|left, ...) -> d_mm pitch_mm full_turns [stable]
+part.variable_fillet(model, edge, radii_mm) -> volume_mm3 [stable]
 print.arrange(models, printer=printer:fdm_generic_0.4, gap_mm=5, rotate=True) -> plates placed utilisation_ratio [stable]
 print.fit_gauge(fits_mm=[0.2,0.25,0.3,0.35,0.4,0.5], kind=pin|slot|hinge) -> fits [stable]
 print.orient(model, printer=printer:fdm_generic_0.4, candidates=auto|faces, top_k=3) -> rows [stable]
@@ -5775,6 +5783,44 @@ selector that now matches several faces raises `E_REF_AMBIGUOUS` (a tag that los
 | split, cutters | `cut` |
 | sheet | `face`, free edges `edge[<key>]`; flange `bend[<edge>] flange[<edge>]`, edges `edge[tip|end_a|end_b]`; `hem[<edge>]` |
 
+## Direct edits and surface patches
+
+Use [part.move_face](../ops/part.move_face.md) to change a solid without rebuilding its original
+sketch. Identify a plane with `model.faces` and pin the input revision. A positive offset grows
+the solid along the outward normal. A negative one removes material. Adjacent walls retain
+their slope and through holes extend with the moved face. The edit can fail at a disappearing
+wall. Try a smaller offset and measure the result before continuing.
+
+```sh
+cadforai part.move_face model=fixture:part_plate face=plate.end distance_mm=2 save_as=plate
+cadforai part.variable_fillet model=plate@v1 'edge=plate.side[e]^plate.side[n]' 'radii_mm=[1,2,1]' save_as=plate
+cadforai measure.summary model=plate@v2
+```
+
+The first operation grows a 60 × 40 × 8 mm plate to 10 mm thick and returns 24,000 mm³.
+[part.variable_fillet](../ops/part.variable_fillet.md) follows the entire tangent chain of
+the selected edge. Two values give a linear ramp in kernel order. Extra values set evenly
+spaced stations. Equal values reproduce a constant fillet. Use matching end radii on a
+closed loop and inspect the resulting blend for tight corners.
+
+To turn a closed sketch into a thin solid, pass each `models.out` reference to the next call.
+
+```sh
+cadforai part.surface_fill 'boundary=fixture:part_rect:w_mm=24,h_mm=9,z_mm=5::all' save_as=patch
+cadforai part.thicken model=patch@v1 thickness_mm=4 both=true save_as=wall
+cadforai check.solid model=wall@v1
+```
+
+[part.surface_fill](../ops/part.surface_fill.md) returns 216 mm², no solid bodies and four
+open edges in this example. For a hole in a shell, supply `model` and select one loop of its
+free edges. The operation sews the patch and closes the body when the last opening is filled.
+Planar loops stay planar. Curved patches match boundary positions and may meet neighbouring
+surfaces at an angle. Check `open_edges` and `bodies` before using the result as a solid.
+
+[part.thicken](../ops/part.thicken.md) offsets one face or a connected open shell. The
+example spans Z = 3 to 7 mm and encloses 864 mm³. With `both=false` the full offset follows
+the face normals. Keep the requested thickness below local curvature and gap limits.
+
 ## Profiles, holes and threads
 
 Sketch loops that cross fill even-odd, as sketch areas and `mesh.extrude` do. `part.revolve` needs its axis in the
@@ -5907,8 +5953,7 @@ changed nothing), `W_PART_HOLE_BREAKOUT`, `W_PART_EDGES_SKIPPED` (seams), `W_PAR
 - A flat hem folds about 0.001 mm because the two legs cannot touch.
 - Stored free-edge names (`fl.edge[tip]`) work in `sheet.flange`/`hem`; other ops cannot select them until the core
   issue impl-part/C1 is fixed.
-- Reserved: `part.variable_fillet`, `part.surface_fill`, `part.thicken`, `part.move_face`, `sheet.jog`,
-  `sheet.miter`, `sheet.form_tool`.
+- Reserved: `sheet.jog`, `sheet.miter`, `sheet.form_tool`.
 
 ---
 
@@ -9660,7 +9705,7 @@ Source document [validation.md](https://raw.githubusercontent.com/DenislavLitsov
 
 # Example validation
 
-The first examples of 183 implemented operations have 352 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 187 implemented operations have 356 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -9890,6 +9935,7 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [part.hole](ops/part.hole.md) | checked | `volume_removed_mm3` | 196.349541 | 196.3495408493627 | 0.001 |
 | [part.loft](ops/part.loft.md) | checked | `volume_mm3` | 2333.333333 | 2333.3333333333335 | 0.001 |
 | [part.mirror](ops/part.mirror.md) | checked | `volume_mm3` | 12000.0 | 11999.999999999998 | 0.001 |
+| [part.move_face](ops/part.move_face.md) | checked | `volume_mm3` | 24000.0 | 23999.999999999996 | 0.024 |
 | [part.offset](ops/part.offset.md) | checked | `volume_mm3` | 4032.0 | 4032.0 | 0.001 |
 | [part.pattern](ops/part.pattern.md) | checked | `copies` | 2.0 | 2 | 0.0 |
 | [part.primitive](ops/part.primitive.md) | checked | `volume_mm3` | 6000.0 | 5999.999999999999 | 1e-06 |
@@ -9897,9 +9943,12 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [part.shell](ops/part.shell.md) | checked | `volume_mm3` | 1824.0 | 1823.999999999999 | 0.001 |
 | [part.split](ops/part.split.md) | checked | `volumes_mm3.above` | 4000.0 | 3999.999999999999 | 0.001 |
 | [part.split](ops/part.split.md) | checked | `volumes_mm3.below` | 2000.0 | 1999.9999999999995 | 0.001 |
+| [part.surface_fill](ops/part.surface_fill.md) | checked | `area_mm2` | 100.0 | 100.0 | 9.999999999999999e-05 |
 | [part.sweep](ops/part.sweep.md) | checked | `volume_mm3` | 94.24778 | 94.24777960769381 | 0.001 |
+| [part.thicken](ops/part.thicken.md) | checked | `volume_mm3` | 1200.0 | 1199.9999999999998 | 0.0012 |
 | [part.thread](ops/part.thread.md) | checked | `d_mm` | 6 | 6.0 | 0 |
 | [part.thread](ops/part.thread.md) | checked | `pitch_mm` | 1 | 1.0 | 0 |
+| [part.variable_fillet](ops/part.variable_fillet.md) | checked | `volume_mm3` | 5974.247779607694 | 5974.247779614656 | 0.005974247779607694 |
 | [print.arrange](ops/print.arrange.md) | checked | `placed[0].x_mm` | 82.5 | 82.5 | 1e-06 |
 | [print.arrange](ops/print.arrange.md) | checked | `placed[1].x_mm` | 137.5 | 137.5 | 1e-06 |
 | [print.arrange](ops/print.arrange.md) | checked | `plates` | 1 | 1 | 0 |
@@ -26323,6 +26372,92 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ---
 
+Source document [ops/part.move_face.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.move_face.md)
+
+# part.move_face
+
+Move a planar face along its normal and let the neighbours follow.
+
+**Stable** · version 1.0.0
+
+Requires `brep`.
+
+Creates geometry from input parameters.
+Output model kind is `brep`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `BrepIn` | required | the solid. |
+| `face` | `OneFace` | required | one planar face. |
+| `distance_mm` | `float mm` | required | distance along the outward normal (negative: into the material). |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `volume_mm3` | mm3 | scalar | volume of the result |
+
+## Interpretation
+
+The selected plane moves along its outward normal. Neighbours are trimmed or extended.
+An offset that loses the selected plane or a solid fails. Zero keeps the shape.
+
+[Diagnostics](../errors.md) include `E_GEOM_OP_FAILED`, `E_GEOM_EMPTY`, `E_PARAM_TYPE`, `E_PARAM_RANGE`, `E_REF_NOT_FOUND`, `E_KERNEL_MISMATCH`.
+
+## Example 1
+
+plate.end of the 60 x 40 x 8 plate moved by +2 along its normal: 60 x 40 x 10 = 24000
+
+Pass this object to the MCP tool `cad_call`. For `cadforai part.move_face --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "part.move_face",
+  "params": {
+    "distance_mm": 2,
+    "face": "plate.end",
+    "model": "fixture:part_plate"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "rel": 1e-06
+  },
+  "data": {
+    "volume_mm3": 24000
+  },
+  "method": "exact_brep",
+  "models": {
+    "out": "part_plate@v1"
+  },
+  "ok": true,
+  "op": "part.move_face@1.0.0",
+  "summary": "volume_mm3 24000"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `volume_mm3` | 24000.0 | 0.024 |
+
+## Verification
+
+- [`tests/ops/part/test_direct.py::test_move_face`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_direct.py)
+- [`tests/ops/part/test_direct.py::test_move_face_errors`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_direct.py)
+
+[Related operations](../capabilities.md#part) · [Agent guide](../agent-guide.md) · `cadforai describe part.move_face --format json`
+
+---
+
 Source document [ops/part.offset.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.offset.md)
 
 # part.offset
@@ -26889,6 +27024,93 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ---
 
+Source document [ops/part.surface_fill.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.surface_fill.md)
+
+# part.surface_fill
+
+Fill a closed boundary of edges with a smooth surface patch.
+
+**Stable** · version 1.0.0
+
+Requires `brep`.
+
+Creates geometry from input parameters.
+Output model kind is `brep`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `boundary` | `EdgeSel` | required | closed chain of edges (sketch entities or model edges). |
+| `model` | `BrepIn \| None` | `null` | the B-rep the boundary belongs to, sewn to the patch when given. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `area_mm2` | mm2 | scalar | area of the filled surface |
+| `bodies` | count | scalar | solid bodies after sewing |
+| `open_edges` | count | scalar | free edges remaining on the output surface |
+
+## Interpretation
+
+Use sketch::all for a standalone patch. With model, select a loop of free edges.
+A closed shell becomes a solid. A curved patch matches positions without a tangency guarantee.
+
+[Diagnostics](../errors.md) include `E_GEOM_OP_FAILED`, `E_GEOM_EMPTY`, `E_PARAM_TYPE`, `E_PARAM_RANGE`, `E_REF_NOT_FOUND`, `E_KERNEL_MISMATCH`.
+
+## Example 1
+
+a planar 10 x 10 square boundary fills with its plane: 10 x 10 = 100
+
+Pass this object to the MCP tool `cad_call`. For `cadforai part.surface_fill --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "part.surface_fill",
+  "params": {
+    "boundary": "fixture:part_rect:w_mm=10,h_mm=10::all"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "rel": 1e-06
+  },
+  "data": {
+    "area_mm2": 100,
+    "bodies": 0,
+    "open_edges": 4
+  },
+  "method": "brep_surface_fill",
+  "models": {
+    "out": "surface_fill1@v1"
+  },
+  "ok": true,
+  "op": "part.surface_fill@1.0.0",
+  "summary": "area_mm2 100, bodies 0, open_edges 4"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `area_mm2` | 100.0 | 9.999999999999999e-05 |
+
+## Verification
+
+- [`tests/ops/part/test_direct.py::test_surface_fill`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_direct.py)
+- [`tests/ops/part/test_direct.py::test_surface_fill_errors`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_direct.py)
+
+[Related operations](../capabilities.md#part) · [Agent guide](../agent-guide.md) · `cadforai describe part.surface_fill --format json`
+
+---
+
 Source document [ops/part.sweep.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.sweep.md)
 
 # part.sweep
@@ -26975,6 +27197,91 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/part/test_sweep.py::test_profile_far_from_the_path_warns`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_sweep.py)
 
 [Related operations](../capabilities.md#part) · [Agent guide](../agent-guide.md) · `cadforai describe part.sweep --format json`
+
+---
+
+Source document [ops/part.thicken.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.thicken.md)
+
+# part.thicken
+
+Thicken a face or open shell into a solid of constant thickness.
+
+**Stable** · version 1.0.0
+
+Requires `brep`.
+
+Creates geometry from input parameters.
+Output model kind is `brep`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `BrepIn` | required | faces or an open shell. |
+| `thickness_mm` | `float mm >0` | required | thickness along the face normals. |
+| `both` | `bool` | `false` | thicken thickness_mm / 2 to each side. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `volume_mm3` | mm3 | scalar | volume of the result |
+
+## Interpretation
+
+Use a single face or connected open shell. The total thickness stays the same with both=true.
+Inspect tight corners and curved regions for offset conflicts.
+
+[Diagnostics](../errors.md) include `E_GEOM_OP_FAILED`, `E_GEOM_EMPTY`, `E_PARAM_TYPE`, `E_PARAM_RANGE`, `E_REF_NOT_FOUND`, `E_KERNEL_MISMATCH`.
+
+## Example 1
+
+a 20 x 30 planar face thickened by 2: 20 x 30 x 2 = 1200
+
+Pass this object to the MCP tool `cad_call`. For `cadforai part.thicken --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "part.thicken",
+  "params": {
+    "model": "fixture:part_face:w_mm=20,h_mm=30",
+    "thickness_mm": 2
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "rel": 1e-06
+  },
+  "data": {
+    "volume_mm3": 1200
+  },
+  "method": "exact_brep",
+  "models": {
+    "out": "part_face@v1"
+  },
+  "ok": true,
+  "op": "part.thicken@1.0.0",
+  "summary": "volume_mm3 1200"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `volume_mm3` | 1200.0 | 0.0012 |
+
+## Verification
+
+- [`tests/ops/part/test_direct.py::test_thicken`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_direct.py)
+- [`tests/ops/part/test_direct.py::test_thicken_errors`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_direct.py)
+
+[Related operations](../capabilities.md#part) · [Agent guide](../agent-guide.md) · `cadforai describe part.thicken --format json`
 
 ---
 
@@ -27139,6 +27446,95 @@ Pass this object to the MCP tool `cad_call`. For `cadforai part.thread --json -`
 - [`tests/ops/part/test_thread.py::test_left_hand_length_and_engagement`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_thread.py)
 
 [Related operations](../capabilities.md#part) · [Agent guide](../agent-guide.md) · `cadforai describe part.thread --format json`
+
+---
+
+Source document [ops/part.variable_fillet.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.variable_fillet.md)
+
+# part.variable_fillet
+
+Round an edge with a radius that varies along it.
+
+**Stable** · version 1.0.0
+
+Requires `brep`.
+
+Creates geometry from input parameters.
+Output model kind is `brep`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `BrepIn` | required | the solid. |
+| `edge` | `EdgeSel` | required | the edge (or chain of tangent edges) to round. |
+| `radii_mm` | `list[float] mm` | required | radii spaced evenly from the edge's start to its end (two values: a linear ramp). |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `volume_mm3` | mm3 | scalar | volume of the result |
+
+## Interpretation
+
+One seed follows its full tangent contour in kernel order. Use 2 to 256 positive radii.
+Additional stations interpolate smoothly. On a closed loop the first and last radii must match.
+
+[Diagnostics](../errors.md) include `E_GEOM_OP_FAILED`, `E_GEOM_EMPTY`, `E_PARAM_TYPE`, `E_PARAM_RANGE`, `E_REF_NOT_FOUND`, `E_KERNEL_MISMATCH`.
+
+## Example 1
+
+radii [2, 2] on the 30 mm edge of the 10 x 20 x 30 box removes r^2 (1 - pi/4) L = 25.752, as part.fillet
+
+Pass this object to the MCP tool `cad_call`. For `cadforai part.variable_fillet --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "part.variable_fillet",
+  "params": {
+    "edge": "box.side[+x]^box.side[+y]",
+    "model": "fixture:box:kernel=brep",
+    "radii_mm": [
+      2,
+      2
+    ]
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "rel": 1e-06
+  },
+  "data": {
+    "volume_mm3": 5974.25
+  },
+  "method": "exact_brep",
+  "models": {
+    "out": "box@v1"
+  },
+  "ok": true,
+  "op": "part.variable_fillet@1.0.0",
+  "summary": "volume_mm3 5974.25"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `volume_mm3` | 5974.247779607694 | 0.005974247779607694 |
+
+## Verification
+
+- [`tests/ops/part/test_direct.py::test_variable_fillet`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_direct.py)
+- [`tests/ops/part/test_direct.py::test_variable_fillet_errors`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_direct.py)
+
+[Related operations](../capabilities.md#part) · [Agent guide](../agent-guide.md) · `cadforai describe part.variable_fillet --format json`
 
 ---
 
@@ -33072,10 +33468,6 @@ These interfaces have examples and acceptance conditions. A provider must implem
 - [`nest.true_shape`](../ops/nest.true_shape.md) — Nest parts by their true outlines on sheets, trying several rotations.
 - [`opt.parameters`](../ops/opt.parameters.md) — Minimise an objective of a pipeline over its variables.
 - [`opt.topology`](../ops/opt.topology.md) — Topology optimisation of a design space under loads at a target volume ratio.
-- [`part.move_face`](../ops/part.move_face.md) — Move a planar face along its normal and let the neighbours follow (direct edit, planned).
-- [`part.surface_fill`](../ops/part.surface_fill.md) — Fill a closed boundary of edges with a smooth surface patch (planned).
-- [`part.thicken`](../ops/part.thicken.md) — Thicken a face or open shell into a solid of constant thickness (planned).
-- [`part.variable_fillet`](../ops/part.variable_fillet.md) — Round an edge with a radius that varies along it (planned).
 - [`print.split_for_bed`](../ops/print.split_for_bed.md) — Cut a model too large for the bed into pieces that fit, with glue joints (planned).
 - [`print.support_blocker`](../ops/print.support_blocker.md) — A slicer modifier zone where no support may be generated (planned).
 - [`route.pipe`](../ops/route.pipe.md) — A pipe along a polyline with circular bends at the corners.
@@ -37053,225 +37445,6 @@ a cantilever block optimised at volume ratio 0.4 meets the volume constraint: 0.
 ```
 
 [Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe opt.topology --format json`
-
----
-
-Source document [ops/part.move_face.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.move_face.md)
-
-# part.move_face
-
-Move a planar face along its normal and let the neighbours follow (direct edit, planned).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Requires `brep`.
-
-Creates geometry from input parameters.
-Output model kind is `brep`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `model` | `BrepIn` | required | the solid. |
-| `face` | `OneFace` | required | one planar face. |
-| `distance_mm` | `float mm` | required | distance along the outward normal (negative: into the material). |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `volume_mm3` | mm3 | scalar | volume of the result |
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-plate.end of the 60 x 40 x 8 plate moved by +2 along its normal: 60 x 40 x 10 = 24000
-
-```json
-{
-  "expect": {
-    "volume_mm3": [
-      24000.0,
-      1e-06
-    ]
-  },
-  "params": {
-    "distance_mm": 2,
-    "face": "plate.end",
-    "model": "fixture:part_plate"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe part.move_face --format json`
-
----
-
-Source document [ops/part.surface_fill.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.surface_fill.md)
-
-# part.surface_fill
-
-Fill a closed boundary of edges with a smooth surface patch (planned).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Requires `brep`.
-
-Creates geometry from input parameters.
-Output model kind is `brep`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `boundary` | `EdgeSel` | required | closed chain of edges (sketch entities or model edges). |
-| `model` | `BrepIn \| None` | `null` | the B-rep the boundary belongs to, sewn to the patch when given. |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `area_mm2` | mm2 | scalar | area of the filled surface |
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-a planar 10 x 10 square boundary fills with its plane: 10 x 10 = 100
-
-```json
-{
-  "expect": {
-    "area_mm2": [
-      100.0,
-      1e-06
-    ]
-  },
-  "params": {
-    "boundary": "fixture:part_rect:w_mm=10,h_mm=10::all"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe part.surface_fill --format json`
-
----
-
-Source document [ops/part.thicken.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.thicken.md)
-
-# part.thicken
-
-Thicken a face or open shell into a solid of constant thickness (planned).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Requires `brep`.
-
-Creates geometry from input parameters.
-Output model kind is `brep`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `model` | `BrepIn` | required | faces or an open shell. |
-| `thickness_mm` | `float mm >0` | required | thickness along the face normals. |
-| `both` | `bool` | `false` | thicken thickness_mm / 2 to each side. |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `volume_mm3` | mm3 | scalar | volume of the result |
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-a 20 x 30 planar face thickened by 2: 20 x 30 x 2 = 1200
-
-```json
-{
-  "expect": {
-    "volume_mm3": [
-      1200.0,
-      1e-06
-    ]
-  },
-  "params": {
-    "model": "fixture:part_face:w_mm=20,h_mm=30",
-    "thickness_mm": 2
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe part.thicken --format json`
-
----
-
-Source document [ops/part.variable_fillet.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.variable_fillet.md)
-
-# part.variable_fillet
-
-Round an edge with a radius that varies along it (planned).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Requires `brep`.
-
-Creates geometry from input parameters.
-Output model kind is `brep`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `model` | `BrepIn` | required | the solid. |
-| `edge` | `EdgeSel` | required | the edge (or chain of tangent edges) to round. |
-| `radii_mm` | `list[float] mm` | required | radii spaced evenly from the edge's start to its end (two values: a linear ramp). |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `volume_mm3` | mm3 | scalar | volume of the result |
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-radii [2, 2] on the 30 mm edge of the 10 x 20 x 30 box removes r^2 (1 - pi/4) L = 25.752, as part.fillet
-
-```json
-{
-  "expect": {
-    "volume_mm3": [
-      5974.247779607694,
-      1e-06
-    ]
-  },
-  "params": {
-    "edge": "box.side[+x]^box.side[+y]",
-    "model": "fixture:box:kernel=brep",
-    "radii_mm": [
-      2,
-      2
-    ]
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe part.variable_fillet --format json`
 
 ---
 

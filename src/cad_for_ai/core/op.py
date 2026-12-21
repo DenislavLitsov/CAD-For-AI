@@ -144,6 +144,17 @@ class Case:
     expect: Mapping[str, tuple[float, float]]
     derivation: str
 
+    def example(self) -> Example:
+        """Replay the original relative acceptance band in the absolute-tolerance example runner."""
+        expected = {
+            path: (
+                value,
+                rel * (abs(value) or 1) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0,
+            )
+            for path, (value, rel) in self.expect.items()
+        }
+        return Example(self.params, expected, note=self.derivation)
+
 
 @dataclass(frozen=True)
 class OpSpec:
@@ -220,7 +231,7 @@ def specs_of_module(module: str) -> list[OpSpec]:
 
 
 def acceptance(name: str) -> tuple[Case, ...]:
-    """The acceptance cases of interface `name` (empty for ops that are not interfaces)."""
+    """Analytic cases of an interface or of its built-in implementation, if declared."""
     return _ACCEPTANCE.get(name, ())
 
 
@@ -854,6 +865,7 @@ def op(
     errors: Sequence[str] = (),
     findings: Sequence[str] = (),
     examples: Sequence[Example | Mapping[str, Any]] = (),
+    acceptance: Sequence[Case] = (),
     implements: str | None = None,
     aliases: Sequence[str] = (),
     keywords: Sequence[str] = (),
@@ -874,10 +886,12 @@ def op(
     - produces != None injects optional `feature: str` and `save_as: str` into the schema (ctx.feature, ctx.save_as)
     - every name in `exclusive` is a declared parameter; `accepts`/`produces` and Ref kinds are registered kinds
     - stability "stable" requires validated_by (>= 1 analytic test id) and >= 1 example
+    - acceptance preserves an interface's analytic cases and supplies examples unless explicit examples are given
     Return a Result, or a mapping of metrics (wrapped as Result(data=...)).
     """
 
     def deco(func: F) -> F:
+        cases = _validated_cases(name, acceptance) if acceptance else ()
         spec = build_spec(
             func,
             name,
@@ -896,7 +910,7 @@ def op(
             validated_by=validated_by,
             errors=errors,
             findings=findings,
-            examples=examples,
+            examples=examples or tuple(case.example() for case in cases),
             implements=implements,
             aliases=aliases,
             keywords=keywords,
@@ -905,6 +919,9 @@ def op(
             domain=domain,
         )
         _register(spec)
+        if cases:
+            _ACCEPTANCE[name] = cases
+            func.__cadforai_acceptance__ = cases  # type: ignore[attr-defined]
         func.__cadforai_op__ = spec.name  # type: ignore[attr-defined]
         return func
 
@@ -929,6 +946,30 @@ def interface(
     every declared metric; the registry resolves the interface to its single available provider, or to the one config
     "providers" names (E_OP_CONFLICT otherwise). Planned contracts are excluded from the kit's run and golden checks.
     """
+
+    def deco(func: F) -> F:
+        cases = _validated_cases(name, acceptance)
+        spec = build_spec(
+            func,
+            name,
+            version=version,
+            returns=returns,
+            accepts=accepts,
+            produces=produces,
+            requires=requires,
+            stability="planned",
+            cacheable=False,
+        )
+        _register(spec)
+        _ACCEPTANCE[name] = cases
+        func.__cadforai_op__ = spec.name  # type: ignore[attr-defined]
+        func.__cadforai_acceptance__ = cases  # type: ignore[attr-defined]
+        return func
+
+    return deco
+
+
+def _validated_cases(name: str, acceptance: Sequence[Case]) -> tuple[Case, ...]:
     cases: list[Case] = []
     problems: list[str] = []
     for i, case in enumerate(acceptance):
@@ -946,24 +987,6 @@ def interface(
     if not cases:
         problems.append("an interface needs at least one analytic acceptance Case")
 
-    def deco(func: F) -> F:
-        if problems:
-            raise OpSpecError(name, problems)
-        spec = build_spec(
-            func,
-            name,
-            version=version,
-            returns=returns,
-            accepts=accepts,
-            produces=produces,
-            requires=requires,
-            stability="planned",
-            cacheable=False,
-        )
-        _ACCEPTANCE[name] = tuple(cases)
-        _register(spec)
-        func.__cadforai_op__ = spec.name  # type: ignore[attr-defined]
-        func.__cadforai_acceptance__ = tuple(cases)  # type: ignore[attr-defined]
-        return func
-
-    return deco
+    if problems:
+        raise OpSpecError(name, problems)
+    return tuple(cases)

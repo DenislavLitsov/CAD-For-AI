@@ -1,0 +1,29 @@
+{
+ "cadforai": 1,
+ "op": "part.surface_fill",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "boundary": "fixture:part_rect:w_mm=10,h_mm=10::all"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "part.surface_fill@1.0.0",
+    "summary": "area_mm2 100, bodies 0, open_edges 4",
+    "data": {
+     "area_mm2": 100,
+     "bodies": 0,
+     "open_edges": 4
+    },
+    "models": {
+     "out": "surface_fill1@v1"
+    },
+    "method": "brep_surface_fill",
+    "accuracy": {
+     "rel": 1e-06
+    }
+   }
+  }
+ ]
+}

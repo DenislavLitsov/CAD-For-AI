@@ -16,6 +16,7 @@ from cad_for_ai.kernel.sketch import SketchModel
 from cad_for_ai.ops.part import boolean as _reg_boolean  # noqa: F401 - registers the part ops used below
 from cad_for_ai.ops.part import chamfer as _reg_chamfer  # noqa: F401
 from cad_for_ai.ops.part import defeature as _reg_defeature  # noqa: F401
+from cad_for_ai.ops.part import direct as _reg_direct  # noqa: F401
 from cad_for_ai.ops.part import draft as _reg_draft  # noqa: F401
 from cad_for_ai.ops.part import extrude as _reg_extrude  # noqa: F401
 from cad_for_ai.ops.part import fillet as _reg_fillet  # noqa: F401
@@ -98,6 +99,18 @@ def _heal(p: float) -> Any:
 
 
 BUILDERS: dict[str, Callable[[float], Any]] = {
+    "part.move_face": lambda p: call("part.move_face", model=_plate(), face="plate.end", distance_mm=1 + p).models[
+        "out"
+    ],
+    "part.surface_fill": lambda p: call("part.surface_fill", boundary=f"fixture:part_rect:w_mm={10 + p}::all").models[
+        "out"
+    ],
+    "part.thicken": lambda p: call("part.thicken", model="fixture:part_face", thickness_mm=1 + p, both=True).models[
+        "out"
+    ],
+    "part.variable_fillet": lambda p: call(
+        "part.variable_fillet", model=_box(), edge="box.side[+x]^box.side[+y]", radii_mm=[1 + p, 3]
+    ).models["out"],
     "part.primitive": lambda p: _box(p),
     "part.extrude": lambda p: call(
         "part.extrude", profile="fixture:part_rect:w_mm=60,h_mm=40", distance_mm=8 + p, taper_deg=2 * p, feature="ex"

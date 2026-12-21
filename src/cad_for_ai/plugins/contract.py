@@ -2264,6 +2264,20 @@ def check_geometry(spec: OpSpec, records: Sequence[RunRecord], *, workspace: Pat
             if getattr(model, "kind", "") == "mesh":
                 out += _mesh_geometry(target, label, model, env)
             elif getattr(model, "kind", "") == "brep":
+                # Surface construction can intentionally yield an open B-rep. Verify the
+                # declared topology and kernel validity instead of requiring a sealed volume.
+                data = env.data or {}
+                if data.get("bodies") == 0 and data.get("open_edges", 0) and "open_edges" in spec.returns:
+                    from OCP.TopAbs import TopAbs_SOLID
+                    from OCP.TopExp import TopExp_Explorer
+
+                    edges = sum(len(model.edge_faces(i)) == 1 for i in range(len(model.edges())))
+                    if TopExp_Explorer(model.shape, TopAbs_SOLID).More() or not edges or edges != data["open_edges"]:
+                        out.append(Problem("geometry", "invalid", target, f"{label}: incorrect open surface topology"))
+                    for finding in model.check():
+                        if finding.sev == "fail":
+                            out.append(Problem("geometry", "invalid", target, f"{label}: {finding.code}"))
+                    continue
                 with contextlib.suppress(Exception):
                     ok = model.check()
                     if ok is False:

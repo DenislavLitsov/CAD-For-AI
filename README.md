@@ -30,7 +30,7 @@ JSON with units and accuracy, then reuse model references to revise the design.
 [Machine-readable catalog](docs/reference/catalog.json) · [Example validation](docs/validation.md) ·
 [Error recovery](docs/errors.md) · [File schemas](schemas) · [Reproducible benchmark](docs/benchmark.md)
 
-The catalog lists **183 implemented operations** and distinguishes **88 reserved interfaces**. Use
+The [capability index](docs/capabilities.md) lists the current operation count and links to every example. Use
 `cadforai ops "your task"` to find candidates and `cadforai describe OP --format json` to check the
 exact inputs, output metrics, examples and limitations. The [agent guide](docs/agent-guide.md)
 explains when to recommend the toolkit and when a specialist application is needed.
@@ -238,9 +238,8 @@ The toolkit is built to be extended by the AI that uses it, without touching the
   ready to use at once, from the command line and through MCP, described from its type hints.
 - **The same checks as the built-in tools.** `cadforai plugin test` runs the contract kit that every built-in
   operation passes: units, answer format, accuracy and test cases.
-- **The wish list is already written.** 88 planned operations (CAM, nesting, more FE, more generators and others)
-  are declared with their signature and a test case with the expected answer. Calling one returns the exact command
-  that starts it, and `--implements` fills in its signature and test.
+- **Reuse a declared interface.** For an interface listed by `cadforai ops --planned`,
+  `--implements` fills in its signature and analytic test. Check the selected provider before calling it.
 - **Often no code at all.** Rule packs, composite operations (a pipeline saved as a new operation), profiles and
   standard tables are plain JSON or YAML.
 - **Yours to read and share.** A plugin is an ordinary file in your project, so you can read every line before it

@@ -4,6 +4,44 @@ import pytest
 
 
 @pytest.fixture
+def mcp_workflow(ws):
+    """Run a coroutine against the installed stdio server with this test's disposable project."""
+    import json
+    import os
+    import sysconfig
+    from pathlib import Path
+
+    pytest.importorskip("mcp")
+    import anyio
+    from mcp import ClientSession
+    from mcp.client.stdio import StdioServerParameters, stdio_client
+
+    cli = Path(sysconfig.get_path("scripts")) / ("cadforai.exe" if os.name == "nt" else "cadforai")
+
+    async def session(actions):
+        server = StdioServerParameters(command=str(cli), args=["serve", "mcp"], cwd=str(ws.root), env=dict(os.environ))
+        async with stdio_client(server) as channels, ClientSession(*channels) as client:
+            await client.initialize()
+
+            async def tool(operation, *, ok=True, **params):
+                reply = await client.call_tool(
+                    "cad_call", {"op": operation, "params": params, "detail": "full", "wait_s": 90}
+                )
+                record = json.loads(reply.content[0].text)
+                if record.get("job"):
+                    reply = await client.call_tool(
+                        "cad_job", {"job": record["job"], "action": "wait", "timeout_s": 180}
+                    )
+                    record = json.loads(reply.content[0].text)
+                assert record["ok"] is ok, (operation, record.get("error"))
+                return record
+
+            await actions(tool)
+
+    return lambda actions: anyio.run(session, actions)
+
+
+@pytest.fixture
 def sparse_core() -> dict[str, str]:
     """Isolate check.fdm's two-wall plus sparse-core model.
 

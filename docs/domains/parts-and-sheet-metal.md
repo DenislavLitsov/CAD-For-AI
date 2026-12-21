@@ -27,6 +27,44 @@ selector that now matches several faces raises `E_REF_AMBIGUOUS` (a tag that los
 | split, cutters | `cut` |
 | sheet | `face`, free edges `edge[<key>]`; flange `bend[<edge>] flange[<edge>]`, edges `edge[tip|end_a|end_b]`; `hem[<edge>]` |
 
+## Direct edits and surface patches
+
+Use [part.move_face](../ops/part.move_face.md) to change a solid without rebuilding its original
+sketch. Identify a plane with `model.faces` and pin the input revision. A positive offset grows
+the solid along the outward normal. A negative one removes material. Adjacent walls retain
+their slope and through holes extend with the moved face. The edit can fail at a disappearing
+wall. Try a smaller offset and measure the result before continuing.
+
+```sh
+cadforai part.move_face model=fixture:part_plate face=plate.end distance_mm=2 save_as=plate
+cadforai part.variable_fillet model=plate@v1 'edge=plate.side[e]^plate.side[n]' 'radii_mm=[1,2,1]' save_as=plate
+cadforai measure.summary model=plate@v2
+```
+
+The first operation grows a 60 × 40 × 8 mm plate to 10 mm thick and returns 24,000 mm³.
+[part.variable_fillet](../ops/part.variable_fillet.md) follows the entire tangent chain of
+the selected edge. Two values give a linear ramp in kernel order. Extra values set evenly
+spaced stations. Equal values reproduce a constant fillet. Use matching end radii on a
+closed loop and inspect the resulting blend for tight corners.
+
+To turn a closed sketch into a thin solid, pass each `models.out` reference to the next call.
+
+```sh
+cadforai part.surface_fill 'boundary=fixture:part_rect:w_mm=24,h_mm=9,z_mm=5::all' save_as=patch
+cadforai part.thicken model=patch@v1 thickness_mm=4 both=true save_as=wall
+cadforai check.solid model=wall@v1
+```
+
+[part.surface_fill](../ops/part.surface_fill.md) returns 216 mm², no solid bodies and four
+open edges in this example. For a hole in a shell, supply `model` and select one loop of its
+free edges. The operation sews the patch and closes the body when the last opening is filled.
+Planar loops stay planar. Curved patches match boundary positions and may meet neighbouring
+surfaces at an angle. Check `open_edges` and `bodies` before using the result as a solid.
+
+[part.thicken](../ops/part.thicken.md) offsets one face or a connected open shell. The
+example spans Z = 3 to 7 mm and encloses 864 mm³. With `both=false` the full offset follows
+the face normals. Keep the requested thickness below local curvature and gap limits.
+
 ## Profiles, holes and threads
 
 Sketch loops that cross fill even-odd, as sketch areas and `mesh.extrude` do. `part.revolve` needs its axis in the
@@ -159,5 +197,4 @@ changed nothing), `W_PART_HOLE_BREAKOUT`, `W_PART_EDGES_SKIPPED` (seams), `W_PAR
 - A flat hem folds about 0.001 mm because the two legs cannot touch.
 - Stored free-edge names (`fl.edge[tip]`) work in `sheet.flange`/`hem`; other ops cannot select them until the core
   issue impl-part/C1 is fixed.
-- Reserved: `part.variable_fillet`, `part.surface_fill`, `part.thicken`, `part.move_face`, `sheet.jog`,
-  `sheet.miter`, `sheet.form_tool`.
+- Reserved: `sheet.jog`, `sheet.miter`, `sheet.form_tool`.

@@ -1,8 +1,8 @@
 # part.thicken
 
-Thicken a face or open shell into a solid of constant thickness (planned).
+Thicken a face or open shell into a solid of constant thickness.
 
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
+**Stable** · version 1.0.0
 
 Requires `brep`.
 
@@ -25,20 +25,22 @@ Output model kind is `brep`.
 | --- | --- | --- | --- |
 | `volume_mm3` | mm3 | scalar | volume of the result |
 
-## Acceptance cases
+## Interpretation
 
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
+Use a single face or connected open shell. The total thickness stays the same with both=true.
+Inspect tight corners and curved regions for offset conflicts.
+
+[Diagnostics](../errors.md) include `E_GEOM_OP_FAILED`, `E_GEOM_EMPTY`, `E_PARAM_TYPE`, `E_PARAM_RANGE`, `E_REF_NOT_FOUND`, `E_KERNEL_MISMATCH`.
+
+## Example 1
 
 a 20 x 30 planar face thickened by 2: 20 x 30 x 2 = 1200
 
+Pass this object to the MCP tool `cad_call`. For `cadforai part.thicken --json -` send just `params` on stdin.
+
 ```json
 {
-  "expect": {
-    "volume_mm3": [
-      1200.0,
-      1e-06
-    ]
-  },
+  "op": "part.thicken",
   "params": {
     "model": "fixture:part_face:w_mm=20,h_mm=30",
     "thickness_mm": 2
@@ -46,4 +48,33 @@ a 20 x 30 planar face thickened by 2: 20 x 30 x 2 = 1200
 }
 ```
 
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe part.thicken --format json`
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "rel": 1e-06
+  },
+  "data": {
+    "volume_mm3": 1200
+  },
+  "method": "exact_brep",
+  "models": {
+    "out": "part_face@v1"
+  },
+  "ok": true,
+  "op": "part.thicken@1.0.0",
+  "summary": "volume_mm3 1200"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `volume_mm3` | 1200.0 | 0.0012 |
+
+## Verification
+
+- [`tests/ops/part/test_direct.py::test_thicken`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_direct.py)
+- [`tests/ops/part/test_direct.py::test_thicken_errors`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_direct.py)
+
+[Related operations](../capabilities.md#part) · [Agent guide](../agent-guide.md) · `cadforai describe part.thicken --format json`
