@@ -3,6 +3,7 @@
 import json
 import os
 import runpy
+import shlex
 import subprocess
 import sys
 import sysconfig
@@ -138,6 +139,30 @@ def test_all_builtin_descriptions_retain_their_arguments_limits_and_examples():
                 assert "fresh example workspace" in overview and "setup    cadforai " in overview
             if detailed != overview and len(desc.examples) == 1:
                 assert "--examples" in overview
+
+
+@pytest.mark.parametrize("name", ["asm.sweep", "fe.voxel_static", "slice.run"])
+def test_compact_descriptions_preserve_a_runnable_command_and_explicit_defaults(name):
+    from cad_for_ai.core.registry import Registry
+
+    desc = Registry(plugins=False).describe(name)
+    overview = desc.text()
+    line = next(row for row in overview.splitlines() if row.startswith("example  cadforai "))
+    words = shlex.split(line.partition("   ->")[0])
+    assert words[:3] == ["example", "cadforai", name]
+    supplied = dict(word.split("=", 1) for word in words[3:])
+    example = desc.as_dict(schema=True, examples=True)["examples"][0]["params"]
+    assert supplied.keys() == example.keys()
+    for key, value in example.items():
+        assert (supplied[key] if isinstance(value, str) else json.loads(supplied[key])) == value
+    for required, label in ((True, "required"), (False, "optional")):
+        group = next(row for row in overview.splitlines() if row.startswith(label + "  "))
+        for param in desc.params:
+            if param.required == required:
+                assert param.name in group
+    assert "--examples" in overview
+    schema = desc.as_dict(schema=True)["parameters"]["properties"]
+    assert all("default" in schema[p.name] for p in desc.params if not p.required and p.default is not None)
 
 
 def test_recorded_numbers_are_rechecked_and_the_snapshot_is_read_only(ws):

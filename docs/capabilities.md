@@ -262,7 +262,7 @@ As-printed twin · 11 operations
 
 Finite elements · 1 operations
 
-- [`fe.voxel_static`](ops/fe.voxel_static.md) (stable) — Static stress, deflection and safety factor of a part on voxels (model or printed beads).
+- [`fe.voxel_static`](ops/fe.voxel_static.md) (stable) — Estimate stress, deflection and safety factor on solid or printed voxels.
 
 ## design
 

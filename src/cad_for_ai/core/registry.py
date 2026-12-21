@@ -270,8 +270,23 @@ class Description:
         )
         notes = [line for line in tail if line.startswith("notes")]
         validation = [line for line in lines if line.startswith("validated ")]
-        for extra in (tail + usage + validation, tail + usage, notes + usage, notes):
-            overview = "\n".join([*header, *args, *outputs, *extra, help_line])
+        # A long return list can displace the runnable command even when
+        # the overview alone fits. Keep argument names grouped by necessity
+        # before dropping the example. Explicit detail keeps types and defaults.
+        names = [
+            label + "  " + " ".join(p.name for p in group)
+            for label, group in (("required", required), ("optional", optional))
+            if group
+        ]
+        for inputs, extra in (
+            (args, tail + usage + validation),
+            (args, tail + usage),
+            (args, notes + usage),
+            (names, notes + usage),
+            (args, notes),
+            (names, notes),
+        ):
+            overview = "\n".join([*header, *inputs, *outputs, *extra, help_line])
             if estimate_tokens(overview) <= DESCRIBE_TOKENS:
                 return overview
         return overview

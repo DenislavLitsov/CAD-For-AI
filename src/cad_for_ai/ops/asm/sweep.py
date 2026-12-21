@@ -194,11 +194,10 @@ def sweep(
         also: extra checks per pose, e.g. [{"op":"measure.mass","with":{"material":"material:pla"}}].
 
     Notes:
-        Sampled on meshes. Replay at_pose, first_contact_pose or first_overlap_pose with asm.interference.
-        First contact includes tangency. First overlap requires positive shared volume. Both are sampled events.
-        Review unresolved_intervals and the weakest review_interval before accepting a clearance.
-        An unresolved gap gives incomplete unless a check already failed. The zero lower bound
-        includes touching and overlap. Narrow the path and reduce step_mm or step_deg to investigate.
+        Replay at_pose, first_contact_pose or first_overlap_pose with asm.interference.
+        Mesh contact includes tangency. Overlap requires positive volume. Both events are sampled.
+        A zero lower bound permits either. Unresolved gaps give incomplete unless a check fails.
+        Inspect unresolved_intervals and review_interval. Narrow the path or reduce step_mm or step_deg.
     """
     from cad_for_ai.lib.kin.sweep import (
         RESOLUTION,

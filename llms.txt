@@ -314,7 +314,7 @@
 
 ## Finite elements
 
-- [fe.voxel_static](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fe.voxel_static.md) — stable. Static stress, deflection and safety factor of a part on voxels (model or printed beads).
+- [fe.voxel_static](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fe.voxel_static.md) — stable. Estimate stress, deflection and safety factor on solid or printed voxels.
 
 ## Design exploration
 

@@ -67,6 +67,8 @@ Reopen the export and confirm a single watertight solid, one through hole and th
    `cad_describe(op="measure.mass", schema=true)`. Check required inputs, units, defaults and notes.
    For machine-readable input and output definitions, run `cadforai describe measure.mass --format json`.
    The `parameters` object is a JSON Schema. Each item in `returns` has a unit, shape and description.
+   For long operations the compact text can list required and optional names without defaults
+   to keep the runnable example visible. Request the schema before choosing values.
 4. **Call the tool.** Pass JSON through `--json -` for nested parameters, or call `cad_call` on MCP.
    Choose `detail="summary"` for triage and `fields=["mass_g"]` for a specific answer.
 5. **Verify.** Inspect the verdict and compare with a stated target. Read the result ID using `cad_show`

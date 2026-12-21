@@ -151,6 +151,8 @@ _PRINTED_EXTRA_MM = 0.6  # labels reach this much further in printed mode (beads
         "hold",
         "safety factor",
         "layer adhesion",
+        "printed beads",
+        "printed strength",
         "support reactions",
         "load placement",
         "moment balance",
@@ -232,7 +234,7 @@ def voxel_static(
     compare_voxel_mm: PosLength | None = None,
     grid_tolerance_ratio: Annotated[float, Unit("ratio"), Range(ge=0, le=1)] | None = None,
 ) -> Result:
-    """Static stress, deflection and safety factor of a part on voxels (model or printed beads).
+    """Estimate stress, deflection and safety factor on solid or printed voxels.
 
     Args:
         model: the part (assembly: refs <part>/<selector> of one part).
@@ -251,8 +253,7 @@ def voxel_static(
         grid_tolerance_ratio: optional maximum allowed response change, e.g. 0.05 for five percent. Requires both grids.
 
     Notes:
-        Estimates. Supports, point loads and sharp corners can be singular. Use cad_show for
-        fixture_reactions, load_resultants and grid_comparison. Grid agreement cannot certify strength.
+        Supports, point loads and sharp corners can be singular. Grid agreement cannot certify strength.
     """
     if grid_tolerance_ratio is not None and compare_voxel_mm is None:
         raise CadError(

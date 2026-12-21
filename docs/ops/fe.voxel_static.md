@@ -1,6 +1,6 @@
 # fe.voxel_static
 
-Static stress, deflection and safety factor of a part on voxels (model or printed beads).
+Estimate stress, deflection and safety factor on solid or printed voxels.
 
 **Stable** · version 1.5.0
 
@@ -67,8 +67,7 @@ Read the measurements and findings in the result.
 
 ## Interpretation
 
-Estimates. Supports, point loads and sharp corners can be singular. Use cad_show for
-fixture_reactions, load_resultants and grid_comparison. Grid agreement cannot certify strength.
+Supports, point loads and sharp corners can be singular. Grid agreement cannot certify strength.
 
 [Diagnostics](../errors.md) include `E_FE_DISCONNECTED`, `E_FE_NOT_CONVERGED`, `E_FE_EQUILIBRIUM`, `E_TOO_LARGE`, `E_PARAM_MISSING`, `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_REF_NOT_FOUND`, `E_TWIN_REGISTRATION`, `FE_HOTSPOT`.
 

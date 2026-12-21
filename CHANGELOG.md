@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Long CLI and MCP descriptions keep a runnable example alongside the inputs,
+  output keys and limitations. Request the schema for types and default values.
+
 - The viewer can replay the first sampled overlap from a motion report.
   A slider touching its guide can now show the later collision with its
   stop separately from the initial contact and deepest measured overlap.

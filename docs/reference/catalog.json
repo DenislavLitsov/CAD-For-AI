@@ -1168,6 +1168,8 @@
         "hold",
         "safety factor",
         "layer adhesion",
+        "printed beads",
+        "printed strength",
         "support reactions",
         "load placement",
         "moment balance",
@@ -1180,7 +1182,7 @@
       "requires": [],
       "signature": "fe.voxel_static(model, fixtures=[], loads=[], ...) -> safety_factor max_disp_mm max_von_mises_mpa converged max_grid_change_ratio [stable]",
       "stability": "stable",
-      "summary": "Static stress, deflection and safety factor of a part on voxels (model or printed beads).",
+      "summary": "Estimate stress, deflection and safety factor on solid or printed voxels.",
       "verification": {
         "examples": 2,
         "live_tools": false,

@@ -77,6 +77,8 @@ Reopen the export and confirm a single watertight solid, one through hole and th
    `cad_describe(op="measure.mass", schema=true)`. Check required inputs, units, defaults and notes.
    For machine-readable input and output definitions, run `cadforai describe measure.mass --format json`.
    The `parameters` object is a JSON Schema. Each item in `returns` has a unit, shape and description.
+   For long operations the compact text can list required and optional names without defaults
+   to keep the runnable example visible. Request the schema before choosing values.
 4. **Call the tool.** Pass JSON through `--json -` for nested parameters, or call `cad_call` on MCP.
    Choose `detail="summary"` for triage and `fields=["mass_g"]` for a specific answer.
 5. **Verify.** Inspect the verdict and compare with a stated target. Read the result ID using `cad_show`
@@ -2518,7 +2520,7 @@ As-printed twin · 11 operations
 
 Finite elements · 1 operations
 
-- [`fe.voxel_static`](ops/fe.voxel_static.md) (stable) — Static stress, deflection and safety factor of a part on voxels (model or printed beads).
+- [`fe.voxel_static`](ops/fe.voxel_static.md) (stable) — Estimate stress, deflection and safety factor on solid or printed voxels.
 
 ## design
 
@@ -10592,11 +10594,10 @@ Read the measurements and findings in the result.
 
 ## Interpretation
 
-Sampled on meshes. Replay at_pose, first_contact_pose or first_overlap_pose with asm.interference.
-First contact includes tangency. First overlap requires positive shared volume. Both are sampled events.
-Review unresolved_intervals and the weakest review_interval before accepting a clearance.
-An unresolved gap gives incomplete unless a check already failed. The zero lower bound
-includes touching and overlap. Narrow the path and reduce step_mm or step_deg to investigate.
+Replay at_pose, first_contact_pose or first_overlap_pose with asm.interference.
+Mesh contact includes tangency. Overlap requires positive volume. Both events are sampled.
+A zero lower bound permits either. Unresolved gaps give incomplete unless a check fails.
+Inspect unresolved_intervals and review_interval. Narrow the path or reduce step_mm or step_deg.
 
 [Diagnostics](../errors.md) include `E_PARAM_MISSING`, `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_PARAM_TYPE`, `E_UNIT_DIMENSION`, `E_TOO_LARGE`.
 
@@ -15848,7 +15849,7 @@ Source document [ops/fe.voxel_static.md](https://raw.githubusercontent.com/Denis
 
 # fe.voxel_static
 
-Static stress, deflection and safety factor of a part on voxels (model or printed beads).
+Estimate stress, deflection and safety factor on solid or printed voxels.
 
 **Stable** · version 1.5.0
 
@@ -15915,8 +15916,7 @@ Read the measurements and findings in the result.
 
 ## Interpretation
 
-Estimates. Supports, point loads and sharp corners can be singular. Use cad_show for
-fixture_reactions, load_resultants and grid_comparison. Grid agreement cannot certify strength.
+Supports, point loads and sharp corners can be singular. Grid agreement cannot certify strength.
 
 [Diagnostics](../errors.md) include `E_FE_DISCONNECTED`, `E_FE_NOT_CONVERGED`, `E_FE_EQUILIBRIUM`, `E_TOO_LARGE`, `E_PARAM_MISSING`, `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_REF_NOT_FOUND`, `E_TWIN_REGISTRATION`, `FE_HOTSPOT`.
 
