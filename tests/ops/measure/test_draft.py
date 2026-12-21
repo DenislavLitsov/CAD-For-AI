@@ -108,6 +108,17 @@ def test_buckets_and_negative_area() -> None:
     assert faces["box.top"] == approx([90, 90, 200]) and faces["box.bottom"] == approx([-90, -90, 200])
 
 
+@pytest.mark.parametrize("kernel", ["mesh", pytest.param("brep", marks=pytest.mark.brep)])
+def test_zero_draft_still_has_nonnegative_area(kernel):
+    part = f"fixture:box:kernel={kernel}"
+    d = call("measure.draft", model=part, min_draft_deg=0).data
+    assert d["area_below_mm2"] == 0
+    assert sum(row[1] for row in d["buckets"]["rows"]) == approx(2200)
+    with pytest.raises(CadError) as err:
+        call("measure.draft", model=part, min_draft_deg=91)
+    assert err.value.code == "E_PARAM_RANGE"
+
+
 def test_pull_direction_tokens() -> None:
     """Pull +x on the 10 x 20 x 30 box: side[+x] (20 x 30) faces the pull (+90), side[-x] faces away (-90): below
     1 deg lie the top, bottom and the y sides, 2 (10 x 20) + 2 (10 x 30) = 1000; negative 600. A vector [0, 0, 1]

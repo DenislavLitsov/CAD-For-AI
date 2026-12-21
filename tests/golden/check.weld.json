@@ -1,0 +1,113 @@
+{
+ "cadforai": 1,
+ "op": "check.weld",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:t_joint",
+    "welds": [
+     {
+      "a": "base.top",
+      "b": "web.bottom",
+      "type": "fillet"
+     }
+    ],
+    "max_gap_mm": 1.0
+   },
+   "envelope": {
+    "ok": true,
+    "op": "check.weld@1.0.0",
+    "summary": "1 welds, maximum gap 1.5 mm, torch access True",
+    "verdict": "fail",
+    "data": {
+     "seams": {
+      "cols": [
+       "index",
+       "a",
+       "b",
+       "type",
+       "gap_mm",
+       "access_ok",
+       "samples",
+       "at_mm",
+       "approach"
+      ],
+      "rows": [
+       [
+        0,
+        "base.top",
+        "web.bottom",
+        "fillet",
+        1.5,
+        true,
+        80,
+        [
+         -2.5,
+         20,
+         5.75
+        ],
+        [
+         -0.7071,
+         0,
+         0.7071
+        ]
+       ]
+      ]
+     },
+     "gap_max_mm": 1.5,
+     "access_ok": true
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "weld.gap_max_mm",
+       "fail",
+       1.5,
+       1,
+       -0.5
+      ],
+      [
+       "weld.access_ok",
+       "pass",
+       true,
+       true,
+       null
+      ]
+     ]
+    },
+    "findings": {
+     "n": 1,
+     "top": [
+      {
+       "code": "WELD_GAP",
+       "sev": "fail",
+       "at": [
+        -2.5,
+        20,
+        5.75
+       ],
+       "size": 0.5,
+       "value": 1.5,
+       "limit": 1,
+       "unit": "mm",
+       "ref": "base.top",
+       "hint": "Close the root gap or review the joint preparation."
+      }
+     ]
+    },
+    "method": "sampled",
+    "accuracy": {
+     "abs_mm": 1e-06
+    }
+   }
+  }
+ ]
+}

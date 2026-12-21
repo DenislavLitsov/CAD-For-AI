@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add five-axis, turning, casting, metal and polymer powder, thermoforming and
+  weld checks. Display compact numerical results with full values on hover.
+  Correct the empty area band at a zero minimum draft.
+
 - Generate three-axis facing, pocket, contour and drill paths. Write local
   NC files and verify motion, feed time, arcs and endpoint readback.
 

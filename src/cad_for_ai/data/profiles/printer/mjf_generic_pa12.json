@@ -1,0 +1,9 @@
+{
+  "kind": "printer",
+  "id": "mjf_generic_pa12",
+  "inherits": "sls_generic_pa12",
+  "process": "mjf",
+  "source": "Illustrative PA12 powder design-guide class sharing screening limits with the generic SLS profile, not a specific machine. Replace with qualified MJF limits for the build and material.",
+  "layer_mm": 0.08,
+  "first_layer_mm": 0.08
+}

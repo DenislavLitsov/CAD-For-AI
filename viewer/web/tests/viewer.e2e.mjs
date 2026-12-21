@@ -1624,6 +1624,53 @@ test(
   },
 );
 
+test("a lathe profile finding is visible and selectable on a narrow screen", { timeout: 100000 }, async (t) => {
+  const { page, text, save, run, errors, external } = await openViewer(t);
+  await text("Watching");
+  save(12);
+  let report;
+  try {
+    report = run("check.turning", "model=foot@v1");
+  } catch (error) {
+    // A completed check with a failing verdict sets CLI exit status 1.
+    if (error.status !== 1) throw error;
+    report = JSON.parse(error.stdout);
+  }
+  assert.equal(report.ok, true);
+  assert.equal(report.verdict, "fail");
+  await page.getByRole("toolbar").getByRole("button", { name: "Checks" }).click();
+  await page.getByRole("button", { name: /check\.turning/ }).click();
+  const radial = page.getByText(/^turning\.radial_error_mm · fail/);
+  await radial.waitFor();
+  assert.match(await radial.innerText(), /5\.21267 mm$/);
+  assert.ok(Math.abs(parseFloat(await radial.getAttribute("title")) - (Math.hypot(11, 9) - 9)) < 1e-10);
+  await page.getByText(/turning\.undercut_area_mm2 · pass · 0 mm²/).waitFor();
+  const issue = page.getByRole("button", { name: "Finding A · TURNING_PROFILE", exact: true });
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 740 });
+    await issue.waitFor();
+    await issue.scrollIntoViewIfNeeded();
+    const box = await issue.boundingBox();
+    assert.ok(box && box.width > 0 && box.x >= -1 && box.x + box.width <= width + 1);
+    await issue.click({ trial: true });
+    if (process.env.CADFORAI_SCREENSHOTS)
+      await page.screenshot({ path: join(process.env.CADFORAI_SCREENSHOTS, "lathe-" + width + ".png") });
+  }
+  const saved = page.waitForResponse(
+    (r) => r.url().endsWith("/api/v1/selection") && r.request().method() === "PUT" &&
+      r.request().postDataJSON().items?.[0]?.kind === "finding",
+  );
+  await issue.click();
+  assert.equal((await saved).status(), 200);
+  const pick = run("viewer.selection").data;
+  assert.ok(pick.active && pick.latest && pick.verified);
+  assert.equal(pick.model, "foot@v1");
+  assert.deepEqual(pick.items.rows[0].slice(0, 3), ["finding", report.id + "/A", "TURNING_PROFILE"]);
+  assert.ok(pick.items.rows[0][5].every(Number.isFinite));
+  assert.deepEqual(errors, []);
+  assert.deepEqual(external, []);
+});
+
 test("open a folder or copy an isolated CAD preview from the startup screen", { timeout: 100000 }, async (t) => {
   const { page, cwd, run, save, button, text, errors, external } = await openViewer(t, true);
   const dialog = page.getByRole("dialog", { name: "Projects" });

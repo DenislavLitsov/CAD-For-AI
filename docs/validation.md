@@ -1,6 +1,6 @@
 # Example validation
 
-The first examples of 248 implemented operations have 474 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 255 implemented operations have 486 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -72,7 +72,11 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [cam.read](ops/cam.read.md) | checked | `moves` | 2 | 2 | 0.0 |
 | [cam.read](ops/cam.read.md) | checked | `rapid_length_mm` | 0.0 | 0.0 | 1e-09 |
 | [cam.read](ops/cam.read.md) | checked | `time_s` | 2.0 | 2.0 | 2e-09 |
+| [check.casting](ops/check.casting.md) | checked | `hot_spots` | 1 | 1 | 0.0 |
+| [check.casting](ops/check.casting.md) | checked | `wall_min_mm` | 5.0 | 4.999999999999999 | 0.005 |
 | [check.cnc](ops/check.cnc.md) | checked | `max_depth_width_ratio` | 5.0 | 5.0 | 1e-06 |
+| [check.cnc5](ops/check.cnc5.md) | checked | `inaccessible_area_mm2` | 0.0 | 0.0 | 0.0 |
+| [check.dmls](ops/check.dmls.md) | checked | `overhang_mm2` | 0.0 | 0.0 | 0.0 |
 | [check.fdm](ops/check.fdm.md) | checked | `islands` | 1 | 1 | 0 |
 | [check.intent](ops/check.intent.md) | checked | `failed` | 0 | 0 | 0 |
 | [check.intent](ops/check.intent.md) | checked | `measured` | 1 | 1 | 0 |
@@ -80,6 +84,8 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [check.intent](ops/check.intent.md) | checked | `warned` | 1 | 1 | 0 |
 | [check.laser](ops/check.laser.md) | checked | `cut_length_mm` | 200 | 200.0 | 1e-06 |
 | [check.laser](ops/check.laser.md) | checked | `kerf_mm` | 0.2 | 0.2 | 0 |
+| [check.mjf](ops/check.mjf.md) | checked | `escape_holes` | 0 | 0 | 0.0 |
+| [check.mjf](ops/check.mjf.md) | checked | `trapped_powder_volume_mm3` | 2144.661 | 2138.144553160131 | 42.89322 |
 | [check.molding](ops/check.molding.md) | checked | `undercut_area_mm2` | 62.731 | 62.73096981091879 | 0.001 |
 | [check.regress](ops/check.regress.md) | checked | `cases[0].limit` | 900 | 900 | 0 |
 | [check.regress](ops/check.regress.md) | checked | `cases[0].status` | pass | pass | 0 |
@@ -95,6 +101,12 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [check.solid](ops/check.solid.md) | checked | `bodies` | 1 | 1 | 0 |
 | [check.solid](ops/check.solid.md) | checked | `open_edges` | 0 | 0 | 0 |
 | [check.solid](ops/check.solid.md) | checked | `slivers` | 0 | 0 | 0 |
+| [check.thermoform](ops/check.thermoform.md) | checked | `draw_ratio` | 3.0 | 3.0 | 3e-06 |
+| [check.turning](ops/check.turning.md) | checked | `max_d_mm` | 20.0 | 20.000000000000004 | 0.02 |
+| [check.turning](ops/check.turning.md) | checked | `turnable` | True | True | 0 |
+| [check.turning](ops/check.turning.md) | checked | `undercut_area_mm2` | 0.0 | 0.0 | 0.0 |
+| [check.weld](ops/check.weld.md) | checked | `access_ok` | True | True | 0 |
+| [check.weld](ops/check.weld.md) | checked | `gap_max_mm` | 1.5 | 1.5 | 1.5e-06 |
 | [cost.cnc](ops/cost.cnc.md) | checked | `cost_money` | 130.0 | 130.0 | 1.3e-07 |
 | [cost.cnc](ops/cost.cnc.md) | checked | `time_h` | 2.0 | 2.0 | 2e-09 |
 | [cost.fdm](ops/cost.fdm.md) | checked | `cost_money` | 4.5 | 4.5 | 4.500000000000001e-09 |

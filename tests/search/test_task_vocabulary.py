@@ -7,6 +7,13 @@ Engineering correctness and an independent AI's decision to invoke a tool need s
 from cad_for_ai.core.registry import Registry
 
 PROMPTS = {
+    "5 axis tool access": {"check.cnc5"},
+    "lathe turning stock diameter": {"check.turning"},
+    "casting hot spots": {"check.casting"},
+    "metal powder bed overhang": {"check.dmls"},
+    "MJF trapped powder": {"check.mjf"},
+    "vacuum forming thinning": {"check.thermoform"},
+    "weld gap torch access": {"check.weld"},
     "face mill a flat top": {"cam.face"},
     "clear a rectangular pocket": {"cam.pocket"},
     "CNC contour milling": {"cam.contour"},

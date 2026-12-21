@@ -102,13 +102,20 @@ def sls(
         Warping and cleaning effort are not estimated.
     """
     from cad_for_ai.lib.printcheck import sls as lib
-    from cad_for_ai.lib.printcheck.cluster import LabelNamer, num, summary_line
 
     source = ctx.load(model)
     mesh = ctx.load(source, "mesh")
     printer, prof = lib.process_profile(ctx, printer, "sls", "printer:sls_generic_pa12", "check.sls")
+    return analyze_powder(ctx, mesh, printer, prof, "sls", required_openings, opening_loss_mm, max_section_mm)
+
+
+def analyze_powder(ctx, mesh, printer, prof, process, required_openings, opening_loss_mm, max_section_mm):
+    """Use the selected powder process limits and a shared geometry engine."""
+    from cad_for_ai.lib.printcheck import sls as lib
+    from cad_for_ai.lib.printcheck.cluster import LabelNamer, num, summary_line
+
     positive_dimensions(prof, ("min_wall_mm", "min_escape_hole_mm"))
-    capacity, bed_check, bed_issue = build_volume(mesh, printer, prof, "sls")
+    capacity, bed_check, bed_issue = build_volume(mesh, printer, prof, process)
     min_wall = float(prof["min_wall_mm"])
     min_hole = float(prof["min_escape_hole_mm"]) + opening_loss_mm
     min_clear = float(prof["min_clearance_mm"])
@@ -121,7 +128,7 @@ def sls(
         )
     voxel, coarse = lib.choose_voxel(mesh, min(float(prof["min_escape_hole_mm"]), 3.0 * min_wall))
     if coarse:
-        ctx.warn("W_LOW_RESOLUTION", f"check.sls voxels coarsened to {voxel:.3g} mm for a large model")
+        ctx.warn("W_LOW_RESOLUTION", f"check.{process} voxels coarsened to {voxel:.3g} mm for a large model")
     ctx.progress(0.1, f"voxels {voxel:.3g} mm")
     grid = lib.grid_for(mesh, voxel)
     cav = lib.cavities(grid, min_hole)
@@ -131,7 +138,7 @@ def sls(
     clear, clear_spots = lib.body_clearance(mesh, search_mm=max(min_clear, 1e-6), check_cancel=ctx.check_cancel)
     namer = LabelNamer(mesh)
     good = [h for h in cav.holes if h.value]
-    regions, opening_checks, issues = cavity_review(cav, namer, "sls", min_hole, required_openings, opening_loss_mm)
+    regions, opening_checks, issues = cavity_review(cav, namer, process, min_hole, required_openings, opening_loss_mm)
     data = {
         **capacity,
         **regions,
@@ -141,13 +148,13 @@ def sls(
         "min_clearance_mm": clear,
         "thick_section_max_mm": wall.max_mm,
     }
-    checks = [Check("sls.trapped_powder_volume_mm3", cav.trapped_volume_mm3, 0.0, "<=", unit="mm3", tol=0.0)]
+    checks = [Check(f"{process}.trapped_powder_volume_mm3", cav.trapped_volume_mm3, 0.0, "<=", unit="mm3", tol=0.0)]
     if clear is not None:
-        checks.append(Check("sls.min_clearance_mm", clear, min_clear, ">=", unit="mm", tol=1e-6))
+        checks.append(Check(f"{process}.min_clearance_mm", clear, min_clear, ">=", unit="mm", tol=1e-6))
     if wall.min_mm is not None:
-        checks.append(Check("sls.min_wall_mm", wall.min_mm, min_wall, ">=", unit="mm"))
+        checks.append(Check(f"{process}.min_wall_mm", wall.min_mm, min_wall, ">=", unit="mm"))
     checks.extend(opening_checks)
-    findings = _findings(cav, wall, clear_spots, min_wall, min_clear, min_hole, namer)
+    findings = _findings(cav, wall, clear_spots, min_wall, min_clear, min_hole, namer, process)
     findings.extend(issues)
     spheres = wall.samples
     has_centres = spheres is not None and len(spheres) > 0 and wall.max_mm is not None
@@ -161,7 +168,7 @@ def sls(
             data["section_margin_mm"] = max_section_mm - wall.max_mm
             checks.append(
                 Check(
-                    "sls.thick_section_max_mm",
+                    f"{process}.thick_section_max_mm",
                     wall.max_mm,
                     max_section_mm,
                     unit="mm",
@@ -173,7 +180,7 @@ def sls(
             if wall.max_mm > max_section_mm:
                 findings.append(
                     Finding(
-                        "SLS_THICK_SECTION",
+                        f"{process.upper()}_THICK_SECTION",
                         "fail",
                         at=at,
                         ref=namer.name(at),
@@ -232,20 +239,21 @@ def _findings(
     min_clear: float,
     min_hole: float,
     namer: LabelNamer,
+    process: str = "sls",
 ) -> list[Finding]:
     from cad_for_ai.lib.printcheck import sls as lib
     from cad_for_ai.lib.printcheck.cluster import Spot, cluster_spots, findings_from
 
     out = findings_from(
         cluster_spots(cav.trapped),
-        "SLS_TRAPPED",
+        f"{process.upper()}_TRAPPED",
         "fail",
         namer=namer,
         hint="Trapped powder. Review opening size, exit path and count in each chamber.",
     )
     out += findings_from(
         cluster_spots([h for h in cav.holes if not h.value]),
-        "SLS_ESCAPE_SMALL",
+        f"{process.upper()}_ESCAPE_SMALL",
         "warn",
         namer=namer,
         unit="mm",
@@ -256,7 +264,7 @@ def _findings(
     close = [Spot(s.x, s.y, s.z, min_clear - s.size, value=s.size) for s in clear_spots if s.size < min_clear]
     out += findings_from(
         cluster_spots(close),
-        "SLS_CLEARANCE",
+        f"{process.upper()}_CLEARANCE",
         "fail",
         namer=namer,
         unit="mm",
@@ -269,7 +277,7 @@ def _findings(
     thin = [Spot(x, y, z, min_wall - t, value=t) for x, y, z, t in lib.thin_rows(wall, min_wall)]
     out += findings_from(
         cluster_spots(thin),
-        "SLS_THIN_WALL",
+        f"{process.upper()}_THIN_WALL",
         "fail",
         namer=namer,
         unit="mm",

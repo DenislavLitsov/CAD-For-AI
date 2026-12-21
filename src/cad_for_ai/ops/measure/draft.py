@@ -73,6 +73,8 @@ def draft(ctx: Ctx, model: SolidIn, pull: Dir3 = "+z", min_draft_deg: Angle = 1.
         raise CadError("E_PARAM_RANGE", "pull must be a non-zero direction", "pass +z or [x, y, z]", param="pull")
     loaded = ctx.load(model)
     m = abs(float(min_draft_deg))
+    if m > 90:
+        raise CadError("E_PARAM_RANGE", "draft exceeds a right angle", "choose 0 to 90 degrees", param="min_draft_deg")
     if loaded.kind == "brep":
         got = ld.brep_draft(loaded, _tessellation(ctx, loaded), p, m)
     elif loaded.kind == "mesh":
@@ -111,7 +113,8 @@ def draft(ctx: Ctx, model: SolidIn, pull: Dir3 = "+z", min_draft_deg: Angle = 1.
     rows.sort(key=lambda r: (round(nearest(r), 9), r[0]))
     data: dict[str, Any] = {
         "min_draft_deg": least if rows else None,
-        "area_below_mm2": float(tri_a @ (below(sin_m) - below(-sin_m, strict=False))),
+        # The strict band (-m, m) is empty at zero, even for vertical faces.
+        "area_below_mm2": 0.0 if m == 0 else float(tri_a @ (below(sin_m) - below(-sin_m, strict=False))),
         "negative_area_mm2": float(tri_a @ below(-sin_m, strict=False)),
         "buckets": {"cols": ["range_deg", "area_mm2"], "rows": buckets},
         "faces": {"cols": ["ref", "min_deg", "max_deg", "area_mm2"], "rows": rows},

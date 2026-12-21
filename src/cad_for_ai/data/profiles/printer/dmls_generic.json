@@ -1,0 +1,26 @@
+{
+  "kind": "printer",
+  "id": "dmls_generic",
+  "inherits": null,
+  "process": "dmls",
+  "source": "Illustrative metal powder-bed design-guide class with a 45 degree support screen and a nominal build height including the plate, not a specific alloy or machine qualification. Replace with validated process values.",
+  "bed_mm": [
+    250,
+    250,
+    325
+  ],
+  "layer_mm": 0.04,
+  "first_layer_mm": 0.04,
+  "min_wall_mm": 0.8,
+  "min_escape_hole_mm": 5,
+  "overhang_deg": 45,
+  "fit": {
+    "sliding_mm": 0.4,
+    "running_mm": 0.5,
+    "press_mm": -0.05,
+    "snap_mm": 0.15,
+    "pip_radial_mm": 0.5,
+    "pip_face_mm": 0.5,
+    "pip_bridge_mm": 0.6
+  }
+}

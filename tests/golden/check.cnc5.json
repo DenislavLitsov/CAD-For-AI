@@ -1,0 +1,70 @@
+{
+ "cadforai": 1,
+ "op": "check.cnc5",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:t_slot",
+    "machine": "machine:cnc_5axis_generic",
+    "tilt_max_deg": 90
+   },
+   "envelope": {
+    "ok": true,
+    "op": "check.cnc5@1.0.0",
+    "summary": "0 mm2 inaccessible, 2 sampled tool directions",
+    "verdict": "pass",
+    "data": {
+     "machine": "machine:cnc_5axis_generic",
+     "samples": 59332,
+     "directions": 2,
+     "machined_area_mm2": 1760,
+     "boundary_area_mm2": 0,
+     "tool_d_min_mm": 3,
+     "setups": {
+      "cols": [
+       "tilt_deg",
+       "azimuth_deg",
+       "newly_reached_mm2"
+      ],
+      "rows": [
+       [
+        0,
+        0,
+        637.576
+       ],
+       [
+        90,
+        0,
+        1122.424
+       ]
+      ]
+     },
+     "inaccessible_area_mm2": 0
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "cnc5.inaccessible_area_mm2",
+       "pass",
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    "method": "sampled",
+    "accuracy": {
+     "abs_mm2": 0
+    }
+   }
+  }
+ ]
+}

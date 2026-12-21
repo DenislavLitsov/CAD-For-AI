@@ -3102,8 +3102,12 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
                       />
                     )}
                     {overlay.checks.map((c, i) => (
-                      <p key={i}>
-                        {c.id} · {c.status} · {String(c.value)} {c.unit}
+                      <p key={i} title={typeof c.value === "number" ? String(c.value) + " " + c.unit : undefined}>
+                        {c.id} · {c.status} ·{" "}
+                        {typeof c.value === "number"
+                          ? c.value.toLocaleString("en-US", { maximumSignificantDigits: 7 })
+                          : String(c.value)}{" "}
+                        {c.unit === "mm2" ? "mm²" : c.unit === "mm3" ? "mm³" : c.unit}
                       </p>
                     ))}
                     {overlay.findings.map((f, i) => (

@@ -1,0 +1,88 @@
+{
+ "cadforai": 1,
+ "op": "check.dmls",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:chamfer_block:angle_deg=45,segments=24",
+    "printer": "printer:dmls_generic"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "check.dmls@1.0.0",
+    "summary": "PASS dmls.thin_wall_min_mm 15 mm, dmls.fits_bed True, dmls.unsupported_downskin_mm2 0 mm2",
+    "verdict": "pass",
+    "data": {
+     "printer": "printer:dmls_generic",
+     "bed_mm": [
+      250,
+      250,
+      325
+     ],
+     "size_mm": [
+      20,
+      20,
+      15
+     ],
+     "fits_bed": true,
+     "fits_bed_rotated_deg": 0,
+     "bed_excess_mm": 0,
+     "downskin_mm2": 0,
+     "layers": 375,
+     "overhang_deg": 45,
+     "layer_mm": 0.04,
+     "overhang_layers": {
+      "cols": [
+       "layer",
+       "z_mm",
+       "area_mm2"
+      ],
+      "rows": []
+     },
+     "overhang_mm2": 0,
+     "unsupported_downskin_mm2": 0,
+     "thin_wall_min_mm": 15
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "dmls.thin_wall_min_mm",
+       "pass",
+       15,
+       0.8,
+       14.2
+      ],
+      [
+       "dmls.fits_bed",
+       "pass",
+       true,
+       true,
+       null
+      ],
+      [
+       "dmls.unsupported_downskin_mm2",
+       "pass",
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    "method": "sampled",
+    "accuracy": {
+     "voxel_mm": 0.13333333333333333,
+     "overhang_mm2": 0,
+     "thin_wall_min_mm": 0.001
+    }
+   }
+  }
+ ]
+}

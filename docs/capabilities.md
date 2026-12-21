@@ -2,7 +2,7 @@
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**248 implemented operations** and [23 reserved interfaces](plugins/wanted.md).
+**255 implemented operations** and [16 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -263,12 +263,16 @@ Measurement · 24 operations
 
 ## check
 
-Manufacturing checks · 11 operations
+Manufacturing checks · 18 operations
 
+- [`check.casting`](ops/check.casting.md) (stable) — Metal casting check: hot spots (sections that solidify last), the thinnest wall, draft.
 - [`check.cnc`](ops/check.cnc.md) (stable) — Can it be milled on 3 axes? Access per setup, inner radii, pockets, walls, holes.
+- [`check.cnc5`](ops/check.cnc5.md) (stable) — 5-axis milling access: surface no tool direction within tilt_max_deg reaches.
+- [`check.dmls`](ops/check.dmls.md) (stable) — Metal powder-bed (DMLS/SLM) check: overhangs, unsupported down-skin, thin walls.
 - [`check.fdm`](ops/check.fdm.md) (stable) — Will it print on FDM? Overhangs, islands, thin walls, necks, gaps, bed fit.
 - [`check.intent`](ops/check.intent.md) (stable) — Check every design intent of a model through the ops it compiles to.
 - [`check.laser`](ops/check.laser.md) (stable) — Check laser-cut contours, web spacing, kerf and estimated cutting time.
+- [`check.mjf`](ops/check.mjf.md) (stable) — Multi Jet Fusion print check: trapped powder, the thinnest wall and escape holes.
 - [`check.molding`](ops/check.molding.md) (stable) — Can it be injection moulded? Draft, undercuts, walls, thick zones, sharp corners.
 - [`check.regress`](ops/check.regress.md) (stable) — Re-run the regression cases of checks.cadforai.json; near the limit fails by default.
 - [`check.rules`](ops/check.rules.md) (stable) — Run a rule pack (data/rules/<pack>.json) against a model: one check per rule.
@@ -276,6 +280,9 @@ Manufacturing checks · 11 operations
 - [`check.sla`](ops/check.sla.md) (stable) — Resin print check: islands, suction cups, trapped resin, drain holes, walls, peel area.
 - [`check.sls`](ops/check.sls.md) (stable) — Powder-bed print check: trapped powder, escape holes, walls, clearance, thick sections.
 - [`check.solid`](ops/check.solid.md) (stable) — Is it a valid solid? Holes, non-manifold edges, duplicates, crossings and slivers.
+- [`check.thermoform`](ops/check.thermoform.md) (stable) — Vacuum-forming check: areal draw ratio against the blank and the thinnest formed wall.
+- [`check.turning`](ops/check.turning.md) (stable) — Lathe check: is it a solid of revolution about the axis, its stock diameter, undercuts.
+- [`check.weld`](ops/check.weld.md) (stable) — Weld preparation check: root gaps of the listed welds and torch access.
 
 ## slice
 

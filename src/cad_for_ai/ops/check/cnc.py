@@ -82,7 +82,18 @@ _RETURNS = {
         "CNC_DRILL_REACH",
         "CNC_DRILL_UNLISTED",
     ),
-    keywords=("machining", "milling", "3-axis", "undercut", "end mill", "inner radius", "pocket", "drill", "dfm"),
+    keywords=(
+        "machining",
+        "milling",
+        "3-axis",
+        "undercut",
+        "end mill",
+        "inner radius",
+        "sharp internal corners",
+        "pocket",
+        "drill",
+        "dfm",
+    ),
     validated_by=(
         _T + "test_thin_wall",
         _T + "test_deep_pocket_ratio",
@@ -169,7 +180,7 @@ def cnc(
         raise CadError(
             "E_PARAM_RANGE",
             f"check.cnc checks milling; {machine} is process {process}",
-            "pass a mill or router machine profile (turning: check.turning is planned)",
+            "pass a mill or router machine profile (use check.turning for lathe work)",
             param="machine",
             retry={"machine": "machine:cnc_3axis_generic"},
         )
@@ -177,7 +188,7 @@ def cnc(
         ctx.warn(
             "W_ESTIMATE",
             f"{machine} has {prof.data.get('axes')} axes; check.cnc checks the listed setups only "
-            "(tilted access is check.cnc5, planned)",
+            "(use check.cnc5 for tilted access)",
         )
     dirs = lib.parse_setups(setups)
     for key in ("min_wall_mm", "max_depth_width_ratio", "min_inner_radius_mm"):

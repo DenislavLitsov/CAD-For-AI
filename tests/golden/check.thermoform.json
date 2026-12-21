@@ -1,0 +1,75 @@
+{
+ "cadforai": 1,
+ "op": "check.thermoform",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box:x_mm=100,y_mm=100,z_mm=50",
+    "sheet_mm": [
+     100,
+     100
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "check.thermoform@1.0.0",
+    "summary": "draw 3, formed area 30000 mm2, estimated thinning (estimate)",
+    "verdict": "warn",
+    "data": {
+     "formed_mm2": 30000,
+     "blank_mm2": 10000,
+     "fits_blank": true,
+     "undercut_mm2": 0,
+     "thinnest_at_mm": [
+      -50,
+      -16.667,
+      33.333
+     ],
+     "uniform_thickness_ratio": 0.3333,
+     "draw_ratio": 3,
+     "min_thickness_ratio": 0.2449
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "thermoform.draw_ratio",
+       "near",
+       3,
+       3,
+       0
+      ],
+      [
+       "thermoform.fits_blank",
+       "pass",
+       true,
+       true,
+       null
+      ],
+      [
+       "thermoform.undercut_mm2",
+       "pass",
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    "method": "estimate",
+    "warn": [
+     {
+      "code": "W_ESTIMATE",
+      "msg": "Local thickness assumes a free-edge area map, constant material volume and no temperature or friction effects."
+     }
+    ]
+   }
+  }
+ ]
+}

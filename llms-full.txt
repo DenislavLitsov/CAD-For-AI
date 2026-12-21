@@ -49,6 +49,7 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Arrange cut contours on stock | [`nest.rect` and `nest.true_shape`](domains/fits-and-cutting.md#nest-several-parts-on-stock) | one DXF layer per stock sheet, placement, minimum gap, utilization and tool allowance |
 | Split a mold and check release | [`mold.split`](domains/manufacturing-checks.md#split-a-core-and-cavity) → `check.molding` | pull, parting height, connected halves, impression volume and sampled interference |
 | Plan milling or drilling and inspect NC files | [`cam.face`, `cam.contour`, `cam.pocket`, `cam.drill` → `cam.post` → `cam.read`](domains/cnc-toolpaths.md) | setup, preview flag, coverage, tool, clearance, programmed feed time and endpoint readback |
+| Compare manufacturing processes | [`check.cnc5`, `check.turning`, `check.casting`, `check.dmls`, `check.mjf`, `check.thermoform`, `check.weld`](domains/manufacturing-checks.md#compare-milling-and-turning-access) | process profile, measured geometry, sampling limits, findings and independent verification |
 | Compare actual toolpaths | `gcode.*` | same printer, material and area of interest |
 | Will it move freely? | `asm.mate`, `asm.pose`, `asm.interference` and [`asm.sweep`](domains/assemblies-and-calculators.md#decide-whether-the-sampling-resolves-the-clearance) | tested range, pair, sampled and lower-bound gaps, overlap, pose and unresolved intervals |
 | Where does the load go? | [`fe.voxel_static`](domains/finite-elements.md#audit-individual-loads-and-supports), then `cad_show` | actual nodes, individual forces, shared constraints, moments about a common origin, grid sensitivity and assumptions |
@@ -2300,7 +2301,7 @@ Source document [capabilities.md](https://raw.githubusercontent.com/DenislavLits
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**248 implemented operations** and [23 reserved interfaces](plugins/wanted.md).
+**255 implemented operations** and [16 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -2561,12 +2562,16 @@ Measurement · 24 operations
 
 ## check
 
-Manufacturing checks · 11 operations
+Manufacturing checks · 18 operations
 
+- [`check.casting`](ops/check.casting.md) (stable) — Metal casting check: hot spots (sections that solidify last), the thinnest wall, draft.
 - [`check.cnc`](ops/check.cnc.md) (stable) — Can it be milled on 3 axes? Access per setup, inner radii, pockets, walls, holes.
+- [`check.cnc5`](ops/check.cnc5.md) (stable) — 5-axis milling access: surface no tool direction within tilt_max_deg reaches.
+- [`check.dmls`](ops/check.dmls.md) (stable) — Metal powder-bed (DMLS/SLM) check: overhangs, unsupported down-skin, thin walls.
 - [`check.fdm`](ops/check.fdm.md) (stable) — Will it print on FDM? Overhangs, islands, thin walls, necks, gaps, bed fit.
 - [`check.intent`](ops/check.intent.md) (stable) — Check every design intent of a model through the ops it compiles to.
 - [`check.laser`](ops/check.laser.md) (stable) — Check laser-cut contours, web spacing, kerf and estimated cutting time.
+- [`check.mjf`](ops/check.mjf.md) (stable) — Multi Jet Fusion print check: trapped powder, the thinnest wall and escape holes.
 - [`check.molding`](ops/check.molding.md) (stable) — Can it be injection moulded? Draft, undercuts, walls, thick zones, sharp corners.
 - [`check.regress`](ops/check.regress.md) (stable) — Re-run the regression cases of checks.cadforai.json; near the limit fails by default.
 - [`check.rules`](ops/check.rules.md) (stable) — Run a rule pack (data/rules/<pack>.json) against a model: one check per rule.
@@ -2574,6 +2579,9 @@ Manufacturing checks · 11 operations
 - [`check.sla`](ops/check.sla.md) (stable) — Resin print check: islands, suction cups, trapped resin, drain holes, walls, peel area.
 - [`check.sls`](ops/check.sls.md) (stable) — Powder-bed print check: trapped powder, escape holes, walls, clearance, thick sections.
 - [`check.solid`](ops/check.solid.md) (stable) — Is it a valid solid? Holes, non-manifold edges, duplicates, crossings and slivers.
+- [`check.thermoform`](ops/check.thermoform.md) (stable) — Vacuum-forming check: areal draw ratio against the blank and the thinnest formed wall.
+- [`check.turning`](ops/check.turning.md) (stable) — Lathe check: is it a solid of revolution about the axis, its stock diameter, undercuts.
+- [`check.weld`](ops/check.weld.md) (stable) — Weld preparation check: root gaps of the listed welds and torch access.
 
 ## slice
 
@@ -2740,10 +2748,14 @@ cam.face(model, tool, stepover_mm, depth_mm, feed_mm_s=None, plunge_mm_s=None, s
 cam.pocket(model, face, tool, stepover_mm, depth_mm, feed_mm_s=None, plunge_mm_s=None, spindle_rpm=None, ...) -> removed_mm3 [stable]
 cam.post(toolpath, controller, path) -> lines [stable]
 cam.read(path, dialect=auto|grbl|linuxcnc|fanuc) -> moves cut_length_mm [stable]
+check.casting(model, pull=+z, min_wall_mm=3, min_draft_deg=1, hot_spot_factor=1.5) -> verdict hot_spots wall_min_mm [stable]
 check.cnc(model, ...) -> verdict fits_travel inaccessible_area_mm2 min_inner_radius_mm max_depth_width_ratio [stable]
+check.cnc5(model, machine, tilt_max_deg=90, step_deg=15) -> verdict inaccessible_area_mm2 [stable]
+check.dmls(model, printer, supports=None, support_gap_mm=0.1) -> verdict fits_bed overhang_mm2 unsupported_downskin_mm2 [stable]
 check.fdm(model, printer=printer:fdm_generic_0.4, layer_plan=profile, ...) -> verdict layers fits_bed islands overhang_mm2 [stable]
 check.intent(model, kinds=None, gcode=None, run_fe=False, asm=None, pose={}) -> verdict intents passed failed unchecked [stable]
 check.laser(target, cut2d=cut2d:co2_60w_generic, material=default, ...) -> verdict open_contours duplicate_segments cut_length_mm [stable]
+check.mjf(model, printer, ...) -> verdict fits_bed min_holes_per_cavity trapped_powder_volume_mm3 min_wall_mm [stable]
 check.molding(model, pull=+z, ...) -> verdict area_below_draft_mm2 undercut_area_mm2 wall_min_mm wall_ratio max_size_error_mm [stable]
 check.regress(file=checks.cadforai.json, ids=None) -> verdict cases failed [stable]
 check.rules(model, pack, profile=None) -> verdict rules failed [stable]
@@ -2751,6 +2763,9 @@ check.sheet(model, sheet=None, shop_k_factor=None, allowance_tolerance_mm=None) 
 check.sla(model, printer=printer:sla_generic_msla, ...) -> verdict fits_bed min_holes_per_cavity islands cups trapped_volume_mm3 [stable]
 check.sls(model, ...) -> verdict fits_bed min_holes_per_cavity trapped_powder_volume_mm3 min_wall_mm min_clearance_mm [stable]
 check.solid(model) -> verdict valid watertight bodies [stable]
+check.thermoform(model, sheet_mm, draw_ratio_max=3) -> verdict draw_ratio min_thickness_ratio [stable]
+check.turning(model, axis=+z, axis_origin_mm=[0,0,0], tol_mm=0.02) -> verdict turnable max_d_mm [stable]
+check.weld(model, welds, max_gap_mm=1, torch_d_mm=6, stand_off_mm=10) -> verdict gap_max_mm access_ok [stable]
 cost.cnc(model, machine, rate_money_per_h, setup_money, time_h=None, stock_extra_mm=1, feed_mm_s=None, ...) -> cost_money time_h [stable]
 cost.fdm(model, printer, material, price_money_per_kg, rate_money_per_h, mass_g=None, time_h=None, ...) -> cost_money mass_g time_h [stable]
 cost.sheet(model, sheet, price_money_per_kg, cut_money_per_m, mass_g=None, cut_length_m=None) -> cost_money mass_g cut_length_m [stable]
@@ -5781,8 +5796,15 @@ check.molding(model, pull="+z", parting="auto", min_draft_deg=1, molding=molding
        thick_zones cavity_size_mm finished_min_mm finished_max_mm max_size_error_mm
 ```
 
-Reserved (planned; E_NOT_IMPLEMENTED until a plugin implements them): `check.dmls check.casting check.turning
-check.cnc5 check.mjf check.weld check.thermoform`.
+| Process | Operation | Evidence |
+|---|---|---|
+| Five-axis mill | [check.cnc5](../ops/check.cnc5.md) | inaccessible surface, angle samples and boundary uncertainty |
+| Lathe | [check.turning](../ops/check.turning.md) | spindle origin, radial variation, stock diameter, undercuts |
+| Casting | [check.casting](../ops/check.casting.md) | thick regions, radius estimates, wall and draft |
+| Metal powder bed | [check.dmls](../ops/check.dmls.md) | overhang layers and unsupported downskin |
+| Multi Jet Fusion | [check.mjf](../ops/check.mjf.md) | trapped volume, usable holes by chamber and body clearance |
+| Thermoforming | [check.thermoform](../ops/check.thermoform.md) | blank fit, draw ratio, thinning estimate and negative draw |
+| Weld preparation | [check.weld](../ops/check.weld.md) | largest root gap, approach and obstructions |
 
 ```
 cadforai check.fdm model=part.stl
@@ -6029,6 +6051,96 @@ requires a nominal wall inside the profile's stated wall limits. Inconsistent li
 give `E_PROFILE_INVALID`.
 The profile's absolute wall and draft checks still apply. The cube has vertical
 walls, so it can fail draft regardless of the thick-zone result.
+
+## Compare milling and turning access
+
+Run `check.cnc5` on `fixture:t_slot` with
+`machine="machine:cnc_5axis_generic"`. Compare `tilt_max_deg=0` with 90.
+The vertical setup leaves hidden surfaces. At 90° a side direction provides
+access. The `setups` table lists directions that add visibility, starting
+with the vertical approach. Decrease `step_deg` to sample more directions.
+The method excludes already exposed stock planes. It traces sight lines
+to surface samples and reports an area near visibility boundaries.
+`tool_d_min_mm` identifies the smallest milling tool on the machine.
+Check actual tool radius, holder, fixture, travel and collisions separately.
+
+On `fixture:stepped_shaft`, `check.turning` with `axis="+z"` reports
+20 mm stock diameter. Check `axis_origin_mm` for translated parts.
+The profile lists maximum and minimum radii of each cross-section ring.
+`tol_mm` includes the difference between polygon chords and the true circle.
+Only one section per axial interval is sampled, with up to 256 intervals.
+A turned shape may still require an internal boring tool. Review the
+separate radial access finding and compare with another axis or mesh size.
+
+## Find casting hot spots
+
+Pass `fixture:cube_on_plate` and `min_wall_mm=3` to `check.casting`.
+The 5 mm wall clears the minimum. The cube produces one local thickness
+peak and the vertical walls need draft. The cutoff radius defaults to
+1.5 times the wall minimum. Change `hot_spot_factor` to select another
+cutoff. The `peaks` table lists connected maxima of the voxel distance
+to air, with radius and XYZ coordinates in millimetres. Inspect
+`voxel_mm` before using the locations. Use `min_draft_deg` and `pull`
+for a separate check with `measure.draft`. These geometric indicators
+do not predict solidification time or feeding.
+
+## Inspect metal and polymer powder builds
+
+The supplied profiles are illustrative. Replace their limits with the
+qualified values for the actual machine, material, orientation and process.
+
+- Use `check.dmls` and `printer="printer:dmls_generic"`. The profile's
+  45° overhang threshold is measured from the vertical. It is a screening
+  assumption based on the [metal design guide](https://www.protolabs.com/resources/design-tips/how-to-design-and-manufacture-metal-3d-printed-parts/).
+  The nominal envelope follows the [EOS M 290 dimensions](https://www.eos.info/metal-solutions/metal-printers/eos-m-290).
+  Deduct build plate and fixture allowances when setting usable height.
+  Layer offsets measure projected overhang. Downskin uses the actual sloping
+  triangle areas beyond the limit. A separate `supports` mesh in the same
+  coordinate frame enables sampled vertical gap checks against
+  `support_gap_mm`. A 10 × 20 mm horizontal projection still reports
+  200 mm² overhang after support is added, while its unsupported area can
+  fall to zero. Verify support anchoring and thermal behavior separately.
+- Use `check.mjf` and `printer="printer:mjf_generic_pa12"`. The profile
+  shares the generic PA12 screening limits with SLS. A supplied SLS
+  profile is explicitly identified as a proxy. Use `required_openings`
+  and `opening_loss_mm` to test powder removal assumptions. A minimum
+  hole count applies to every chamber. Check the estimated trapped volume
+  and the chamber table even when the total outlet count is high.
+  See [HP's design guidance](https://www.hp.com/us-en/printers/3d-printers/learning-center/how-to-design-3d-print-model.html).
+
+## Screen a thermoforming tool
+
+Place the mold with its planar base at minimum Z. For a 100 × 100 × 50 mm
+box and `sheet_mm=[100,100]`, the exposed area is 30,000 mm² and
+`draw_ratio` is 3. Uniform volume conservation gives a thickness fraction
+of one third. The local estimate apportions material by a conformal surface
+map with a free perimeter. It can predict thinner regions. Read
+`min_thickness_ratio`, `thinnest_at_mm` and `undercut_mm2`. A map that
+cannot be resolved leaves local thinning unknown. Review clamping,
+temperature, friction and measured thinning before making tooling.
+
+## Check a weld root and torch access
+
+Pass this object to `check.weld`.
+
+```json
+{
+  "model": "fixture:t_joint",
+  "welds": [{"a":"base.top","b":"web.bottom","type":"fillet","side":"both"}],
+  "max_gap_mm": 1, "torch_d_mm": 6, "stand_off_mm": 10
+}
+```
+
+The 1.5 mm gap fails the 1 mm limit even though both approaches are clear.
+Pick opposing planar contact faces, with normals within 30° of opposite.
+The check uses the two longest parallel edges of their projected overlap.
+Use `side="either"` if either edge suffices, `"both"` for both edges or
+`"first"` and `"last"` in the local face frame. Inspect each seam's gap,
+sample count, location and direction. The screening approach is 45° for
+fillet and lap welds and lateral for butt welds. Rays sample the cone up to
+the nozzle and a cylinder beyond it. Narrow obstructions between samples
+can be missed. Confirm the full torch envelope, accessibility and weld
+procedure. For load calculations use [calc.weld](../ops/calc.weld.md).
 
 ## Reading results
 
@@ -9053,6 +9165,9 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 
 | Code | Unit | Meaning |
 | --- | --- | --- |
+| `CASTING_HOT_SPOT` | mm | radius of a local inscribed sphere above the screening threshold |
+| `CASTING_WALL` | mm | wall shortfall for the selected casting process |
+| `CNC5_ACCESS` | mm2 | surface beyond all tested spindle directions |
 | `CNC_DEEP_HOLE` | ratio | a hole deeper than 10 x its diameter (size: depth / d) |
 | `CNC_DEEP_POCKET` | ratio | a pocket deeper than max_depth_width_ratio x its width |
 | `CNC_DRILL_REACH` | mm | hole depth beyond every matching drill's flute length |
@@ -9062,6 +9177,9 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `CNC_INNER_RADIUS` | mm2 | material a tool of the corner limit leaves in a corner (per section) |
 | `CNC_THIN_WALL` | mm | a wall thinner than the machine's min_wall_mm (size: the shortfall) |
 | `CNC_TRAVEL` | mm | a requested setup exceeds the machine travel in its reference frame |
+| `DMLS_BED_FIT` | mm | build volume exceeded |
+| `DMLS_DOWN_SKIN` | mm2 | down-facing area beyond the angular limit without nearby support |
+| `DMLS_WALL` | mm | wall shortfall for metal powder-bed fusion |
 | `FDM_BED_FIT` | mm | the model does not fit the build volume (size: the overshoot) |
 | `FDM_BELOW_BED` | mm | with place=false, geometry below the bed plane z = 0 |
 | `FDM_BRIDGE` | mm | a bridge longer than bridge_max_mm |
@@ -9098,6 +9216,13 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `LASER_THIN_WEB` | mm | Increase spacing between contours. |
 | `LASER_WEB_CONSUMED` | count | the kerf consumes the entire web between paths |
 | `LASER_WEB_MARGIN` | mm | the material left between paths is below the requested minimum |
+| `MJF_BED_FIT` | mm | build volume exceeded |
+| `MJF_CLEARANCE` | mm | shortfall in component separation |
+| `MJF_ESCAPE_COUNT` | count | insufficient usable escape holes in a chamber |
+| `MJF_ESCAPE_SMALL` | count | escape below the minimum opening width |
+| `MJF_THICK_SECTION` | mm | inscribed diameter exceeds specified maximum |
+| `MJF_THIN_WALL` | mm | wall below the MJF profile limit |
+| `MJF_TRAPPED` | mm3 | powder without an adequate escape path |
 | `MOLD_DRAFT` | mm2 | area of a face drafted less than the limit against the pull |
 | `MOLD_SHARP_CORNER` | mm | an internal corner of radius under min_corner_r_ratio x wall |
 | `MOLD_SIZE` | mm | predicted linear shrinkage exceeds the supplied size tolerance |
@@ -9144,6 +9269,11 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `SOLID_OPEN_EDGES` | count | edges used by one triangle only: the surface has holes |
 | `SOLID_SELF_INTERSECTION` | count | pairs of triangles that cross each other |
 | `SOLID_SLIVER` | mm2 | a region thinner than 0.01 mm, e.g. the skin of a coplanar cut |
+| `THERMOFORM_UNDERCUT` | mm2 | negative draw faces |
+| `TURNING_PROFILE` | mm | radial variation around a spindle section |
+| `TURNING_UNDERCUT` | mm2 | surface inaccessible from outside along a radial ray |
+| `WELD_ACCESS` | count | sampled torch envelope blocked |
+| `WELD_GAP` | mm | root gap above the weld limit |
 
 ---
 
@@ -11020,7 +11150,7 @@ Source document [validation.md](https://raw.githubusercontent.com/DenislavLitsov
 
 # Example validation
 
-The first examples of 248 implemented operations have 474 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 255 implemented operations have 486 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -11092,7 +11222,11 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [cam.read](ops/cam.read.md) | checked | `moves` | 2 | 2 | 0.0 |
 | [cam.read](ops/cam.read.md) | checked | `rapid_length_mm` | 0.0 | 0.0 | 1e-09 |
 | [cam.read](ops/cam.read.md) | checked | `time_s` | 2.0 | 2.0 | 2e-09 |
+| [check.casting](ops/check.casting.md) | checked | `hot_spots` | 1 | 1 | 0.0 |
+| [check.casting](ops/check.casting.md) | checked | `wall_min_mm` | 5.0 | 4.999999999999999 | 0.005 |
 | [check.cnc](ops/check.cnc.md) | checked | `max_depth_width_ratio` | 5.0 | 5.0 | 1e-06 |
+| [check.cnc5](ops/check.cnc5.md) | checked | `inaccessible_area_mm2` | 0.0 | 0.0 | 0.0 |
+| [check.dmls](ops/check.dmls.md) | checked | `overhang_mm2` | 0.0 | 0.0 | 0.0 |
 | [check.fdm](ops/check.fdm.md) | checked | `islands` | 1 | 1 | 0 |
 | [check.intent](ops/check.intent.md) | checked | `failed` | 0 | 0 | 0 |
 | [check.intent](ops/check.intent.md) | checked | `measured` | 1 | 1 | 0 |
@@ -11100,6 +11234,8 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [check.intent](ops/check.intent.md) | checked | `warned` | 1 | 1 | 0 |
 | [check.laser](ops/check.laser.md) | checked | `cut_length_mm` | 200 | 200.0 | 1e-06 |
 | [check.laser](ops/check.laser.md) | checked | `kerf_mm` | 0.2 | 0.2 | 0 |
+| [check.mjf](ops/check.mjf.md) | checked | `escape_holes` | 0 | 0 | 0.0 |
+| [check.mjf](ops/check.mjf.md) | checked | `trapped_powder_volume_mm3` | 2144.661 | 2138.144553160131 | 42.89322 |
 | [check.molding](ops/check.molding.md) | checked | `undercut_area_mm2` | 62.731 | 62.73096981091879 | 0.001 |
 | [check.regress](ops/check.regress.md) | checked | `cases[0].limit` | 900 | 900 | 0 |
 | [check.regress](ops/check.regress.md) | checked | `cases[0].status` | pass | pass | 0 |
@@ -11115,6 +11251,12 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [check.solid](ops/check.solid.md) | checked | `bodies` | 1 | 1 | 0 |
 | [check.solid](ops/check.solid.md) | checked | `open_edges` | 0 | 0 | 0 |
 | [check.solid](ops/check.solid.md) | checked | `slivers` | 0 | 0 | 0 |
+| [check.thermoform](ops/check.thermoform.md) | checked | `draw_ratio` | 3.0 | 3.0 | 3e-06 |
+| [check.turning](ops/check.turning.md) | checked | `max_d_mm` | 20.0 | 20.000000000000004 | 0.02 |
+| [check.turning](ops/check.turning.md) | checked | `turnable` | True | True | 0 |
+| [check.turning](ops/check.turning.md) | checked | `undercut_area_mm2` | 0.0 | 0.0 | 0.0 |
+| [check.weld](ops/check.weld.md) | checked | `access_ok` | True | True | 0 |
+| [check.weld](ops/check.weld.md) | checked | `gap_max_mm` | 1.5 | 1.5 | 1.5e-06 |
 | [cost.cnc](ops/cost.cnc.md) | checked | `cost_money` | 130.0 | 130.0 | 1.3e-07 |
 | [cost.cnc](ops/cost.cnc.md) | checked | `time_h` | 2.0 | 2.0 | 2e-09 |
 | [cost.fdm](ops/cost.fdm.md) | checked | `cost_money` | 4.5 | 4.5 | 4.500000000000001e-09 |
@@ -15413,6 +15555,167 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ---
 
+Source document [ops/check.casting.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.casting.md)
+
+# check.casting
+
+Metal casting check: hot spots (sections that solidify last), the thinnest wall, draft.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include mesh, brep.
+Read the measurements and findings in the result.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `SolidIn` | required | the cast part. |
+| `pull` | `Dir3` | `"+z"` | the pattern's pull direction. |
+| `min_wall_mm` | `float mm >0` | `3` | the thinnest wall that fills; hot spots are inscribed spheres over 1.5 x this. |
+| `min_draft_deg` | `float deg` | `1` | absolute draft threshold. |
+| `hot_spot_factor` | `float` | `1.5` | inscribed radius threshold divided by minimum wall. |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `hot_spot_limit_mm` | mm | scalar | threshold for an inscribed radius |
+| `peaks` | table | table | hot spot radii and centres |
+| `voxel_mm` | mm | scalar | distance field resolution |
+| `hot_spots` | count | scalar | local maxima of the inscribed sphere above the radius threshold |
+| `wall_min_mm` | mm | scalar | thinnest wall |
+| `area_below_draft_mm2` | mm2 | scalar | area drafted below the chosen threshold against the pull |
+
+## Interpretation
+
+Hot spots are connected peaks of the voxel distance to the surface. Reported radii have grid uncertainty.
+This geometry screen does not simulate solidification, flow or feeding.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_PROFILE_INVALID`, `E_KERNEL_MISMATCH`, `E_GEOM_EMPTY`, `E_GEOM_OP_FAILED`, `E_REF_NOT_FOUND`, `E_REF_AMBIGUOUS`, `E_TOO_LARGE`, `W_LOW_RESOLUTION`, `W_ESTIMATE`, `CASTING_HOT_SPOT`, `CASTING_WALL`.
+
+## Example 1
+
+largest inscribed sphere: one at the 20 mm cube's centre, r 10; the plate's wall is 5
+
+Pass this object to the MCP tool `cad_call`. For `cadforai check.casting --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "check.casting",
+  "params": {
+    "min_wall_mm": 3,
+    "model": "fixture:cube_on_plate",
+    "pull": "+z"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 0.5,
+    "voxel_mm": 0.5,
+    "wall_min_mm": 0.001
+  },
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "casting.wall_min_mm",
+        "pass",
+        5,
+        3,
+        2
+      ],
+      [
+        "casting.hot_spots",
+        "warn",
+        1,
+        0,
+        -1
+      ],
+      [
+        "casting.area_below_draft_mm2",
+        "fail",
+        2800,
+        0,
+        -2800
+      ]
+    ]
+  },
+  "data": {
+    "area_below_draft_mm2": 2800,
+    "hot_spot_limit_mm": 4.5,
+    "hot_spots": 1,
+    "peaks": {
+      "cols": [
+        "radius_mm",
+        "at_mm"
+      ],
+      "rows": [
+        [
+          9.75,
+          [
+            -0.25,
+            -0.25,
+            12.25
+          ]
+        ]
+      ]
+    },
+    "voxel_mm": 0.5,
+    "wall_min_mm": 5
+  },
+  "findings": {
+    "n": 1,
+    "top": [
+      {
+        "at": [
+          -0.25,
+          -0.25,
+          12.25
+        ],
+        "code": "CASTING_HOT_SPOT",
+        "hint": "Review this heavy section for feeding, coring and local shrinkage.",
+        "limit": 4.5,
+        "sev": "warn",
+        "size": 9.75,
+        "unit": "mm",
+        "value": 9.75
+      }
+    ]
+  },
+  "method": "voxel",
+  "ok": true,
+  "op": "check.casting@1.0.0",
+  "summary": "FAIL casting.area_below_draft_mm2 2800 mm2 > 0 mm2, casting.hot_spots 1 > 0, casting.wall_min_mm 5 mm",
+  "verdict": "fail"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `hot_spots` | 1 | 0.0 |
+| `wall_min_mm` | 5.0 | 0.005 |
+
+## Verification
+
+- [`tests/ops/check/test_processes.py::test_casting`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_processes.py)
+- [`tests/ops/check/test_processes.py::test_invalid_process`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_processes.py)
+
+[Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.casting --format json`
+
+---
+
 Source document [ops/check.cnc.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.cnc.md)
 
 # check.cnc
@@ -15805,6 +16108,292 @@ Pass this object to the MCP tool `cad_call`. For `cadforai check.cnc --json -` s
 - [`tests/ops/check/test_cnc_reach.py::test_fixture_reserve_and_drill_allowance`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_cnc_reach.py)
 
 [Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.cnc --format json`
+
+---
+
+Source document [ops/check.cnc5.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.cnc5.md)
+
+# check.cnc5
+
+5-axis milling access: surface no tool direction within tilt_max_deg reaches.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include mesh, brep.
+Read the measurements and findings in the result.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `SolidIn` | required | the part. |
+| `machine` | `ProfileRef` | required | machine profile with 5 axes and its tools. |
+| `tilt_max_deg` | `float deg` | `90` | the largest tilt of the tool from the machine's z axis. |
+| `step_deg` | `float deg` | `15` | maximum tilt step and approximate sampling interval, 5 to 90 degrees. |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `machine` | ref | scalar | evaluated machine |
+| `samples` | count | scalar | number of surface samples |
+| `directions` | count | scalar | number of tested directions |
+| `machined_area_mm2` | mm2 | scalar | surface area excluding bounding stock planes |
+| `boundary_area_mm2` | mm2 | scalar | sampled boundary area near access transitions |
+| `tool_d_min_mm` | mm | scalar | smallest listed milling tool |
+| `setups` | table | table | angles that expose additional surface in test order |
+| `inaccessible_area_mm2` | mm2 | scalar | surface no tilted tool direction reaches |
+
+## Interpretation
+
+Tests line of sight along a cone of spindle directions. The original stock faces are excluded.
+Check the sampled setups and boundary area. Holder, shank and finite cutter interference require separate verification.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_PROFILE_INVALID`, `E_KERNEL_MISMATCH`, `E_GEOM_EMPTY`, `E_GEOM_OP_FAILED`, `E_REF_NOT_FOUND`, `E_REF_AMBIGUOUS`, `E_TOO_LARGE`, `W_LOW_RESOLUTION`, `W_ESTIMATE`, `CNC5_ACCESS`.
+
+## Example 1
+
+a T-slot has hidden faces from -z. A 90 degree tilt provides side access.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai check.cnc5 --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "check.cnc5",
+  "params": {
+    "machine": "machine:cnc_5axis_generic",
+    "model": "fixture:t_slot",
+    "tilt_max_deg": 90
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm2": 0
+  },
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "cnc5.inaccessible_area_mm2",
+        "pass",
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  "data": {
+    "boundary_area_mm2": 0,
+    "directions": 2,
+    "inaccessible_area_mm2": 0,
+    "machine": "machine:cnc_5axis_generic",
+    "machined_area_mm2": 1760,
+    "samples": 59332,
+    "setups": {
+      "cols": [
+        "tilt_deg",
+        "azimuth_deg",
+        "newly_reached_mm2"
+      ],
+      "rows": [
+        [
+          0,
+          0,
+          637.576
+        ],
+        [
+          90,
+          0,
+          1122.424
+        ]
+      ]
+    },
+    "tool_d_min_mm": 3
+  },
+  "method": "sampled",
+  "ok": true,
+  "op": "check.cnc5@1.0.0",
+  "summary": "0 mm2 inaccessible, 2 sampled tool directions",
+  "verdict": "pass"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `inaccessible_area_mm2` | 0.0 | 0.0 |
+
+## Verification
+
+- [`tests/ops/check/test_processes.py::test_cnc5`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_processes.py)
+- [`tests/ops/check/test_processes.py::test_invalid_process`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_processes.py)
+
+[Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.cnc5 --format json`
+
+---
+
+Source document [ops/check.dmls.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.dmls.md)
+
+# check.dmls
+
+Metal powder-bed (DMLS/SLM) check: overhangs, unsupported down-skin, thin walls.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include mesh, brep.
+Read the measurements and findings in the result.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `MeshIn` | required | the part as printed. |
+| `printer` | `ProfileRef` | required | metal powder-bed printer profile (layer, overhang limit, minimum wall). |
+| `supports` | `MeshIn \| None` | `null` | separate support geometry placed in the same frame. |
+| `support_gap_mm` | `float mm >=0` | `0.1` | maximum acceptable vertical distance to support. |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `printer` | ref | scalar | effective printer profile |
+| `bed_mm` | mm | vec3 | available X, Y and Z build dimensions |
+| `size_mm` | mm | vec3 | current model extents in X, Y and Z |
+| `fits_bed` | bool | scalar | fits after translation in this orientation |
+| `fits_bed_rotated_deg` | deg | scalar | suggested Z rotation in one-degree steps, null if no fit found |
+| `bed_excess_mm` | mm | scalar | largest dimension overshoot in the current orientation |
+| `downskin_mm2` | mm2 | scalar | area beyond angular limit before checking supports |
+| `layers` | count | scalar | layers sampled |
+| `overhang_deg` | deg | scalar | profile overhang limit from vertical |
+| `layer_mm` | mm | scalar | profile layer height |
+| `overhang_layers` | table | table | one-based layer, height and projected overhang area |
+| `overhang_mm2` | mm2 | scalar | projected area steeper than the printer's overhang limit |
+| `unsupported_downskin_mm2` | mm2 | scalar | down-facing area without support |
+| `thin_wall_min_mm` | mm | scalar | thinnest wall |
+
+## Interpretation
+
+Layer offsets estimate projected overhang. Downskin area uses downward facets beyond the profile limit.
+An optional support mesh is sampled directly below these facets. The check excludes thermal and stress effects.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_PROFILE_INVALID`, `E_KERNEL_MISMATCH`, `E_GEOM_EMPTY`, `E_GEOM_OP_FAILED`, `E_REF_NOT_FOUND`, `E_REF_AMBIGUOUS`, `E_TOO_LARGE`, `W_LOW_RESOLUTION`, `W_ESTIMATE`, `DMLS_WALL`, `DMLS_DOWN_SKIN`, `DMLS_BED_FIT`.
+
+## Example 1
+
+a 45 deg chamfer under a 45 deg rule: exact layer offsets, as check.fdm, give overhang 0
+
+Pass this object to the MCP tool `cad_call`. For `cadforai check.dmls --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "check.dmls",
+  "params": {
+    "model": "fixture:chamfer_block:angle_deg=45,segments=24",
+    "printer": "printer:dmls_generic"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "overhang_mm2": 0,
+    "thin_wall_min_mm": 0.001,
+    "voxel_mm": 0.13333333333333333
+  },
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "dmls.thin_wall_min_mm",
+        "pass",
+        15,
+        0.8,
+        14.2
+      ],
+      [
+        "dmls.fits_bed",
+        "pass",
+        true,
+        true,
+        null
+      ],
+      [
+        "dmls.unsupported_downskin_mm2",
+        "pass",
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  "data": {
+    "bed_excess_mm": 0,
+    "bed_mm": [
+      250,
+      250,
+      325
+    ],
+    "downskin_mm2": 0,
+    "fits_bed": true,
+    "fits_bed_rotated_deg": 0,
+    "layer_mm": 0.04,
+    "layers": 375,
+    "overhang_deg": 45,
+    "overhang_layers": {
+      "cols": [
+        "layer",
+        "z_mm",
+        "area_mm2"
+      ],
+      "rows": []
+    },
+    "overhang_mm2": 0,
+    "printer": "printer:dmls_generic",
+    "size_mm": [
+      20,
+      20,
+      15
+    ],
+    "thin_wall_min_mm": 15,
+    "unsupported_downskin_mm2": 0
+  },
+  "method": "sampled",
+  "ok": true,
+  "op": "check.dmls@1.0.0",
+  "summary": "PASS dmls.thin_wall_min_mm 15 mm, dmls.fits_bed True, dmls.unsupported_downskin_mm2 0 mm2",
+  "verdict": "pass"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `overhang_mm2` | 0.0 | 0.0 |
+
+## Verification
+
+- [`tests/ops/check/test_processes.py::test_dmls`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_processes.py)
+- [`tests/ops/check/test_processes.py::test_invalid_process`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_processes.py)
+
+[Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.dmls --format json`
 
 ---
 
@@ -16510,6 +17099,220 @@ Pass this object to the MCP tool `cad_call`. For `cadforai check.laser --json -`
 - [`tests/ops/check/test_laser.py::test_calibrated_kerf_controls_web_and_stock`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_laser.py)
 
 [Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.laser --format json`
+
+---
+
+Source document [ops/check.mjf.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.mjf.md)
+
+# check.mjf
+
+Multi Jet Fusion print check: trapped powder, the thinnest wall and escape holes.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include mesh, brep.
+Read the measurements and findings in the result.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `MeshIn` | required | the part as printed. |
+| `printer` | `ProfileRef` | required | powder-bed fusion printer profile (min_wall_mm, min_escape_hole_mm). |
+| `required_openings` | `int \| None` | `null` | minimum usable outlets in each chamber. Omit for a warning below two. |
+| `opening_loss_mm` | `float mm >=0` | `0` | diameter loss added to the opening limit. |
+| `max_section_mm` | `float mm >0 \| None` | `null` | largest allowed inscribed sphere diameter. |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `printer` | ref | scalar | effective printer profile |
+| `bed_mm` | mm | vec3 | available X, Y and Z build dimensions |
+| `size_mm` | mm | vec3 | current model extents in X, Y and Z |
+| `fits_bed` | bool | scalar | fits after translation in this orientation |
+| `fits_bed_rotated_deg` | deg | scalar | suggested Z rotation in one-degree steps, null if no fit found |
+| `bed_excess_mm` | mm | scalar | largest dimension overshoot in the current orientation |
+| `cavities` | count | scalar | sealed voids and narrow regions included in the opening check |
+| `min_holes_per_cavity` | count | scalar | fewest usable openings in one such region, null without cavities |
+| `hole_limit_mm` | mm | scalar | profile opening diameter plus expected diameter loss |
+| `opening_target` | count | scalar | usable openings sought in every cavity |
+| `cavities_below_target` | count | scalar | chambers with fewer usable openings than the target |
+| `opening_loss_mm` | mm | scalar | diameter loss applied to the required opening width |
+| `cavity_details` | table | table | centres, volumes, trapped state, exit width, usable count and opening widths |
+| `min_clearance_mm` | mm | scalar | gap between separate bodies, null for a single component |
+| `thick_section_max_mm` | mm | scalar | largest sampled section diameter |
+| `section_basis` | enum | scalar | basis of the largest section estimate |
+| `thick_section_at_mm` | mm | vec3 | largest sampled sphere centre |
+| `section_margin_mm` | mm | scalar | requested maximum minus sampled maximum |
+| `trapped_powder_volume_mm3` | mm3 | scalar | powder sealed in voids without an escape hole |
+| `min_wall_mm` | mm | scalar | thinnest wall |
+| `escape_holes` | count | scalar | holes into cavities of at least the printer's minimum |
+
+## Interpretation
+
+Uses powder connectivity, clearance and local thickness checks per printer. SLS profiles are accepted as proxies with W_ESTIMATE.
+Use printer:mjf_generic_pa12 as a starting point and verify the actual process limits.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_PROFILE_INVALID`, `E_KERNEL_MISMATCH`, `E_GEOM_EMPTY`, `E_GEOM_OP_FAILED`, `E_REF_NOT_FOUND`, `E_REF_AMBIGUOUS`, `E_TOO_LARGE`, `W_LOW_RESOLUTION`, `W_ESTIMATE`, `MJF_TRAPPED`, `MJF_ESCAPE_SMALL`, `MJF_ESCAPE_COUNT`, `MJF_THIN_WALL`, `MJF_CLEARANCE`, `MJF_BED_FIT`, `MJF_THICK_SECTION`.
+
+## Example 1
+
+hollow sphere 10/8 without escape holes traps its cavity, 4/3 pi 8^3 = 2144.661 mm3
+
+Pass this object to the MCP tool `cad_call`. For `cadforai check.mjf --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "check.mjf",
+  "params": {
+    "model": "fixture:hollow_sphere",
+    "printer": "printer:sls_generic_pa12"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 0.145,
+    "fits_bed_rotated_deg": 1,
+    "min_clearance_mm": 1e-06,
+    "min_wall_mm": 0.001,
+    "trapped_powder_volume_mm3": 174,
+    "voxel_mm": 0.289
+  },
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "mjf.trapped_powder_volume_mm3",
+        "fail",
+        2140,
+        0,
+        -2140
+      ],
+      [
+        "mjf.min_wall_mm",
+        "pass",
+        1.996,
+        0.8,
+        1.196
+      ],
+      [
+        "mjf.escape_holes",
+        "warn",
+        0,
+        2,
+        -2
+      ],
+      [
+        "mjf.fits_bed",
+        "pass",
+        true,
+        true,
+        null
+      ]
+    ]
+  },
+  "data": {
+    "bed_excess_mm": 0,
+    "bed_mm": [
+      200,
+      250,
+      330
+    ],
+    "cavities": 1,
+    "cavities_below_target": 1,
+    "escape_holes": 0,
+    "fits_bed": true,
+    "fits_bed_rotated_deg": 0,
+    "hole_limit_mm": 5,
+    "min_clearance_mm": null,
+    "min_holes_per_cavity": 0,
+    "min_wall_mm": 1.996,
+    "opening_loss_mm": 0,
+    "opening_target": 2,
+    "printer": "printer:sls_generic_pa12",
+    "section_basis": "inscribed_sphere",
+    "size_mm": [
+      20,
+      20,
+      20
+    ],
+    "thick_section_at_mm": [
+      1.4,
+      7.46,
+      5.05
+    ],
+    "thick_section_max_mm": 2.08,
+    "trapped_powder_volume_mm3": 2140
+  },
+  "findings": {
+    "n": 1,
+    "top": [
+      {
+        "at": [
+          0,
+          0,
+          10
+        ],
+        "code": "MJF_TRAPPED",
+        "extent": [
+          0,
+          0,
+          10,
+          0,
+          0,
+          10
+        ],
+        "hint": "Trapped powder. Review opening size, exit path and count in each chamber.",
+        "ref": "hollow_sphere.inner",
+        "sev": "fail",
+        "size": 2138.14,
+        "z_mm": [
+          9.999,
+          9.999
+        ]
+      }
+    ]
+  },
+  "method": "voxel",
+  "more": [
+    "data.cavity_details"
+  ],
+  "ok": true,
+  "op": "check.mjf@1.0.0",
+  "summary": "FAIL trapped 2138 mm3; escape holes 0, min 0 per cavity; wall 2 mm; thickest 2.08 mm (estimate)",
+  "verdict": "fail",
+  "warn": [
+    {
+      "code": "W_ESTIMATE",
+      "msg": "SLS profile used as a proxy for MJF. Replace it with qualified process limits."
+    }
+  ]
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `trapped_powder_volume_mm3` | 2144.661 | 42.89322 |
+| `escape_holes` | 0 | 0.0 |
+
+## Verification
+
+- [`tests/ops/check/test_processes.py::test_mjf`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_processes.py)
+- [`tests/ops/check/test_processes.py::test_invalid_process`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_processes.py)
+
+[Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.mjf --format json`
 
 ---
 
@@ -18057,6 +18860,462 @@ Pass this object to the MCP tool `cad_call`. For `cadforai check.solid --json -`
 - [`tests/ops/check/test_solid.py::test_invalid_input_never_passes`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_solid.py)
 
 [Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.solid --format json`
+
+---
+
+Source document [ops/check.thermoform.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.thermoform.md)
+
+# check.thermoform
+
+Vacuum-forming check: areal draw ratio against the blank and the thinnest formed wall.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include mesh, brep.
+Read the measurements and findings in the result.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `SolidIn` | required | the mould (the formed shape). |
+| `sheet_mm` | `tuple[float, float] mm` | required | the blank's size in x and y. |
+| `draw_ratio_max` | `float` | `3.0` | the largest areal draw ratio the sheet takes. |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `formed_mm2` | mm2 | scalar | mold skin area |
+| `blank_mm2` | mm2 | scalar | supplied sheet area |
+| `fits_blank` | bool | scalar | XY part within available sheet |
+| `undercut_mm2` | mm2 | scalar | down-facing surface away from base |
+| `thinnest_at_mm` | mm | vec3 | centroid of estimated thinnest region |
+| `uniform_thickness_ratio` | ratio | scalar | uniform thinning estimate |
+| `draw_ratio` | ratio | scalar | areal draw ratio: formed area / blank area |
+| `min_thickness_ratio` | ratio | scalar | thinnest formed wall / sheet thickness |
+
+## Interpretation
+
+Excludes the bottom plane. A free-edge conformal map provides a geometric thinning estimate (W_ESTIMATE).
+Check the ratio, negative draw and blank fit separately. Friction, temperature and clamping are excluded.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_PROFILE_INVALID`, `E_KERNEL_MISMATCH`, `E_GEOM_EMPTY`, `E_GEOM_OP_FAILED`, `E_REF_NOT_FOUND`, `E_REF_AMBIGUOUS`, `E_TOO_LARGE`, `W_LOW_RESOLUTION`, `W_ESTIMATE`, `THERMOFORM_UNDERCUT`.
+
+## Example 1
+
+a 100 x 100 x 50 box mould from a 100 x 100 blank: (100^2 + 4 x 100 x 50) / 100^2 = 3.0
+
+Pass this object to the MCP tool `cad_call`. For `cadforai check.thermoform --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "check.thermoform",
+  "params": {
+    "model": "fixture:box:x_mm=100,y_mm=100,z_mm=50",
+    "sheet_mm": [
+      100,
+      100
+    ]
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "thermoform.draw_ratio",
+        "near",
+        3,
+        3,
+        0
+      ],
+      [
+        "thermoform.fits_blank",
+        "pass",
+        true,
+        true,
+        null
+      ],
+      [
+        "thermoform.undercut_mm2",
+        "pass",
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  "data": {
+    "blank_mm2": 10000,
+    "draw_ratio": 3,
+    "fits_blank": true,
+    "formed_mm2": 30000,
+    "min_thickness_ratio": 0.2449,
+    "thinnest_at_mm": [
+      -50,
+      -16.667,
+      33.333
+    ],
+    "undercut_mm2": 0,
+    "uniform_thickness_ratio": 0.3333
+  },
+  "method": "estimate",
+  "ok": true,
+  "op": "check.thermoform@1.0.0",
+  "summary": "draw 3, formed area 30000 mm2, estimated thinning (estimate)",
+  "verdict": "warn",
+  "warn": [
+    {
+      "code": "W_ESTIMATE",
+      "msg": "Local thickness assumes a free-edge area map, constant material volume and no temperature or friction effects."
+    }
+  ]
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `draw_ratio` | 3.0 | 3e-06 |
+
+## Verification
+
+- [`tests/ops/check/test_processes.py::test_thermoform`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_processes.py)
+- [`tests/ops/check/test_processes.py::test_invalid_process`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_processes.py)
+
+[Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.thermoform --format json`
+
+---
+
+Source document [ops/check.turning.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.turning.md)
+
+# check.turning
+
+Lathe check: is it a solid of revolution about the axis, its stock diameter, undercuts.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include mesh, brep.
+Read the measurements and findings in the result.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `SolidIn` | required | the part. |
+| `axis` | `Dir3` | `"+z"` | the spindle axis. |
+| `axis_origin_mm` | `tuple[float, float, float] mm` | `[0, 0, 0]` | point on the spindle axis. |
+| `tol_mm` | `float mm >0` | `0.02` | permitted ring radius range including mesh chord error. |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `axis_origin_mm` | mm | vec3 | axis point |
+| `axis` | factor | vec3 | spindle direction |
+| `radial_error_mm` | mm | scalar | maximum radius range in one ring |
+| `profile` | table | table | axial station, ring maximum and minimum radius, radial variation |
+| `sampled_bands` | count | scalar | axial bands selected |
+| `turnable` | bool | scalar | the part is a solid of revolution about the axis |
+| `max_d_mm` | mm | scalar | largest diameter about the axis (the stock diameter) |
+| `undercut_area_mm2` | mm2 | scalar | area a lathe tool cannot reach from outside |
+
+## Interpretation
+
+Tests radial variation across axial profile bands, including polygon chord error.
+Undercuts use sampled radial rays. Internal boring and cutting tool envelopes are separate considerations.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_PROFILE_INVALID`, `E_KERNEL_MISMATCH`, `E_GEOM_EMPTY`, `E_GEOM_OP_FAILED`, `E_REF_NOT_FOUND`, `E_REF_AMBIGUOUS`, `E_TOO_LARGE`, `W_LOW_RESOLUTION`, `W_ESTIMATE`, `TURNING_PROFILE`, `TURNING_UNDERCUT`.
+
+## Example 1
+
+the axisymmetric profile of d20 x 30 + d10 x 20 about z: turnable, max_d = 20
+
+Pass this object to the MCP tool `cad_call`. For `cadforai check.turning --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "check.turning",
+  "params": {
+    "axis": "+z",
+    "model": "fixture:stepped_shaft"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 1e-06
+  },
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "turning.radial_error_mm",
+        "pass",
+        0.01,
+        0.02,
+        0.01
+      ],
+      [
+        "turning.undercut_area_mm2",
+        "pass",
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  "data": {
+    "axis": [
+      0,
+      0,
+      1
+    ],
+    "axis_origin_mm": [
+      0,
+      0,
+      0
+    ],
+    "max_d_mm": 20,
+    "profile": {
+      "cols": [
+        "axis_mm",
+        "outer_r_mm",
+        "inner_r_mm",
+        "error_mm"
+      ],
+      "rows": [
+        [
+          15,
+          10,
+          9.99,
+          0.01
+        ],
+        [
+          40,
+          5,
+          4.991,
+          0.009
+        ]
+      ]
+    },
+    "radial_error_mm": 0.01,
+    "sampled_bands": 2,
+    "turnable": true,
+    "undercut_area_mm2": 0
+  },
+  "method": "sampled",
+  "ok": true,
+  "op": "check.turning@1.0.0",
+  "summary": "stock diameter 20 mm, max radial variation 0.0095178 mm, 0 mm2 radial undercut",
+  "verdict": "pass"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `turnable` | True | 0 |
+| `max_d_mm` | 20.0 | 0.02 |
+| `undercut_area_mm2` | 0.0 | 0.0 |
+
+## Verification
+
+- [`tests/ops/check/test_processes.py::test_turning`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_processes.py)
+- [`tests/ops/check/test_processes.py::test_invalid_process`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_processes.py)
+
+[Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.turning --format json`
+
+---
+
+Source document [ops/check.weld.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.weld.md)
+
+# check.weld
+
+Weld preparation check: root gaps of the listed welds and torch access.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include mesh, brep.
+Read the measurements and findings in the result.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `SolidIn` | required | the weldment (its parts as bodies). |
+| `welds` | `list[dict]` | required | one dict per weld: a and b (the faces it joins) and type (fillet, butt, ...). |
+| `max_gap_mm` | `float mm >=0` | `1.0` | the largest root gap allowed. |
+| `torch_d_mm` | `float mm >=0` | `6` | screening diameter of the nozzle. Zero tests a centre ray. |
+| `stand_off_mm` | `float mm >0` | `10` | distance from seam to nozzle plane. |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `seams` | table | table | face pair, type, gap, access, sampling, location and direction |
+| `gap_max_mm` | mm | scalar | largest root gap of the welds |
+| `access_ok` | bool | scalar | every weld can be reached by the torch |
+
+## Interpretation
+
+Choose opposed flat root faces. Types fillet and lap use a 45 degree approach. Butt uses a lateral approach.
+Set side to either, both, first or last. Straight seam samples check the torch cone and nozzle rays.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_PROFILE_INVALID`, `E_KERNEL_MISMATCH`, `E_GEOM_EMPTY`, `E_GEOM_OP_FAILED`, `E_REF_NOT_FOUND`, `E_REF_AMBIGUOUS`, `E_TOO_LARGE`, `W_LOW_RESOLUTION`, `W_ESTIMATE`, `WELD_GAP`, `WELD_ACCESS`.
+
+## Example 1
+
+a T-joint with a 1.5 mm root gap: measured gap 1.500 > the 1.0 mm rule (verdict fail)
+
+Pass this object to the MCP tool `cad_call`. For `cadforai check.weld --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "check.weld",
+  "params": {
+    "max_gap_mm": 1.0,
+    "model": "fixture:t_joint",
+    "welds": [
+      {
+        "a": "base.top",
+        "b": "web.bottom",
+        "type": "fillet"
+      }
+    ]
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 1e-06
+  },
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "weld.gap_max_mm",
+        "fail",
+        1.5,
+        1,
+        -0.5
+      ],
+      [
+        "weld.access_ok",
+        "pass",
+        true,
+        true,
+        null
+      ]
+    ]
+  },
+  "data": {
+    "access_ok": true,
+    "gap_max_mm": 1.5,
+    "seams": {
+      "cols": [
+        "index",
+        "a",
+        "b",
+        "type",
+        "gap_mm",
+        "access_ok",
+        "samples",
+        "at_mm",
+        "approach"
+      ],
+      "rows": [
+        [
+          0,
+          "base.top",
+          "web.bottom",
+          "fillet",
+          1.5,
+          true,
+          80,
+          [
+            -2.5,
+            20,
+            5.75
+          ],
+          [
+            -0.7071,
+            0,
+            0.7071
+          ]
+        ]
+      ]
+    }
+  },
+  "findings": {
+    "n": 1,
+    "top": [
+      {
+        "at": [
+          -2.5,
+          20,
+          5.75
+        ],
+        "code": "WELD_GAP",
+        "hint": "Close the root gap or review the joint preparation.",
+        "limit": 1,
+        "ref": "base.top",
+        "sev": "fail",
+        "size": 0.5,
+        "unit": "mm",
+        "value": 1.5
+      }
+    ]
+  },
+  "method": "sampled",
+  "ok": true,
+  "op": "check.weld@1.0.0",
+  "summary": "1 welds, maximum gap 1.5 mm, torch access True",
+  "verdict": "fail"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `gap_max_mm` | 1.5 | 1.5e-06 |
+| `access_ok` | True | 0 |
+
+## Verification
+
+- [`tests/ops/check/test_processes.py::test_weld`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_processes.py)
+- [`tests/ops/check/test_processes.py::test_invalid_process`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_processes.py)
+
+[Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.weld --format json`
 
 ---
 
@@ -42377,13 +43636,6 @@ These interfaces have examples and acceptance conditions. A provider must implem
 - [`asset.materials`](../ops/asset.materials.md) — Assign named materials to label groups (faces) of a surface.
 - [`asset.texture_bake`](../ops/asset.texture_bake.md) — Bake the colours of a source model into a texture on the target's UVs.
 - [`asset.uv_unwrap`](../ops/asset.uv_unwrap.md) — Unwrap a surface into UV islands with bounded stretch.
-- [`check.casting`](../ops/check.casting.md) — Metal casting check: hot spots (sections that solidify last), the thinnest wall, draft.
-- [`check.cnc5`](../ops/check.cnc5.md) — 5-axis milling access: surface no tool direction within tilt_max_deg reaches.
-- [`check.dmls`](../ops/check.dmls.md) — Metal powder-bed (DMLS/SLM) check: overhangs, unsupported down-skin, thin walls.
-- [`check.mjf`](../ops/check.mjf.md) — Multi Jet Fusion print check: trapped powder, the thinnest wall and escape holes.
-- [`check.thermoform`](../ops/check.thermoform.md) — Vacuum-forming check: areal draw ratio against the blank and the thinnest formed wall.
-- [`check.turning`](../ops/check.turning.md) — Lathe check: is it a solid of revolution about the axis, its stock diameter, undercuts.
-- [`check.weld`](../ops/check.weld.md) — Weld preparation check: root gaps of the listed welds and torch access.
 - [`ecad.board_outline`](../ops/ecad.board_outline.md) — Board outline and holes of a KiCad or IDF board file as a sketch.
 - [`frame.member`](../ops/frame.member.md) — A structural member swept along a path, with its mass and end cut angles.
 - [`io.ifc`](../ops/io.ifc.md) — Read an IFC building model: one assembly part per element, placed per storey.
@@ -42974,425 +44226,6 @@ every face of a cube is planar: one undistorted island per face, 6 islands, stre
 ```
 
 [Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe asset.uv_unwrap --format json`
-
----
-
-Source document [ops/check.casting.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.casting.md)
-
-# check.casting
-
-Metal casting check: hot spots (sections that solidify last), the thinnest wall, draft.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Accepted model kinds include mesh, brep.
-Read the measurements and findings in the result.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `model` | `SolidIn` | required | the cast part. |
-| `pull` | `Dir3` | `"+z"` | the pattern's pull direction. |
-| `min_wall_mm` | `float mm >0` | `3` | the thinnest wall that fills; hot spots are inscribed spheres over 1.5 x this. |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `hot_spots` | count | scalar | local maxima of the inscribed sphere over 1.5 x min_wall_mm |
-| `wall_min_mm` | mm | scalar | thinnest wall |
-| `area_below_draft_mm2` | mm2 | scalar | area drafted less than 1 deg against the pull |
-
-## Interpretation
-
-Hot spots are local maxima of the largest inscribed sphere. Reserved contract: plugins implement it.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-largest inscribed sphere: one at the 20 mm cube's centre, r 10; the plate's wall is 5
-
-```json
-{
-  "expect": {
-    "hot_spots": [
-      1,
-      0.0
-    ],
-    "wall_min_mm": [
-      5.0,
-      0.001
-    ]
-  },
-  "params": {
-    "min_wall_mm": 3,
-    "model": "fixture:cube_on_plate",
-    "pull": "+z"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe check.casting --format json`
-
----
-
-Source document [ops/check.cnc5.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.cnc5.md)
-
-# check.cnc5
-
-5-axis milling access: surface no tool direction within tilt_max_deg reaches.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Accepted model kinds include mesh, brep.
-Read the measurements and findings in the result.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `model` | `SolidIn` | required | the part. |
-| `machine` | `ProfileRef` | required | machine profile with 5 axes and its tools. |
-| `tilt_max_deg` | `float deg` | `90` | the largest tilt of the tool from the machine's z axis. |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `inaccessible_area_mm2` | mm2 | scalar | surface no tilted tool direction reaches |
-
-## Interpretation
-
-check.cnc's access rule over every tool direction within the tilt cone. Reserved contract: plugins
-implement it.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-a T-slot fails 3-axis access from -z (320 mm2); with 90 deg tilts side access reaches it
-
-```json
-{
-  "expect": {
-    "inaccessible_area_mm2": [
-      0.0,
-      0.0
-    ]
-  },
-  "params": {
-    "machine": "machine:cnc_5axis_generic",
-    "model": "fixture:t_slot",
-    "tilt_max_deg": 90
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe check.cnc5 --format json`
-
----
-
-Source document [ops/check.dmls.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.dmls.md)
-
-# check.dmls
-
-Metal powder-bed (DMLS/SLM) check: overhangs, unsupported down-skin, thin walls.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Accepted model kinds include mesh, brep.
-Read the measurements and findings in the result.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `model` | `MeshIn` | required | the part as printed. |
-| `printer` | `ProfileRef` | required | metal powder-bed printer profile (layer, overhang limit, minimum wall). |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `overhang_mm2` | mm2 | scalar | projected area steeper than the printer's overhang limit |
-| `unsupported_downskin_mm2` | mm2 | scalar | down-facing area without support |
-| `thin_wall_min_mm` | mm | scalar | thinnest wall |
-
-## Interpretation
-
-Overhangs from exact layer offsets like check.fdm (a tessellated 45 deg chamfer reads 0). Reserved
-contract: plugins implement it (the printer kind's process enum needs a metal entry, core issue).
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-a 45 deg chamfer under a 45 deg rule: exact layer offsets, as check.fdm, give overhang 0
-
-```json
-{
-  "expect": {
-    "overhang_mm2": [
-      0.0,
-      0.0
-    ]
-  },
-  "params": {
-    "model": "fixture:chamfer_block:angle_deg=45,segments=24",
-    "printer": "printer:dmls_generic"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe check.dmls --format json`
-
----
-
-Source document [ops/check.mjf.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.mjf.md)
-
-# check.mjf
-
-Multi Jet Fusion print check: trapped powder, the thinnest wall and escape holes.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Accepted model kinds include mesh, brep.
-Read the measurements and findings in the result.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `model` | `MeshIn` | required | the part as printed. |
-| `printer` | `ProfileRef` | required | powder-bed fusion printer profile (min_wall_mm, min_escape_hole_mm). |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `trapped_powder_volume_mm3` | mm3 | scalar | powder sealed in voids without an escape hole |
-| `min_wall_mm` | mm | scalar | thinnest wall |
-| `escape_holes` | count | scalar | holes into cavities of at least the printer's minimum |
-
-## Interpretation
-
-Like check.sls with the fusing agent's limits. Reserved contract: plugins implement it.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-hollow sphere 10/8 without escape holes traps its cavity, 4/3 pi 8^3 = 2144.661 mm3
-
-```json
-{
-  "expect": {
-    "escape_holes": [
-      0,
-      0.0
-    ],
-    "trapped_powder_volume_mm3": [
-      2144.661,
-      0.02
-    ]
-  },
-  "params": {
-    "model": "fixture:hollow_sphere",
-    "printer": "printer:sls_generic_pa12"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe check.mjf --format json`
-
----
-
-Source document [ops/check.thermoform.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.thermoform.md)
-
-# check.thermoform
-
-Vacuum-forming check: areal draw ratio against the blank and the thinnest formed wall.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Accepted model kinds include mesh, brep.
-Read the measurements and findings in the result.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `model` | `SolidIn` | required | the mould (the formed shape). |
-| `sheet_mm` | `tuple[float, float] mm` | required | the blank's size in x and y. |
-| `draw_ratio_max` | `float` | `3.0` | the largest areal draw ratio the sheet takes. |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `draw_ratio` | ratio | scalar | areal draw ratio: formed area / blank area |
-| `min_thickness_ratio` | ratio | scalar | thinnest formed wall / sheet thickness |
-
-## Interpretation
-
-Thickness thins by the local draw. Reserved contract: plugins implement it.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-a 100 x 100 x 50 box mould from a 100 x 100 blank: (100^2 + 4 x 100 x 50) / 100^2 = 3.0
-
-```json
-{
-  "expect": {
-    "draw_ratio": [
-      3.0,
-      1e-06
-    ]
-  },
-  "params": {
-    "model": "fixture:box:x_mm=100,y_mm=100,z_mm=50",
-    "sheet_mm": [
-      100,
-      100
-    ]
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe check.thermoform --format json`
-
----
-
-Source document [ops/check.turning.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.turning.md)
-
-# check.turning
-
-Lathe check: is it a solid of revolution about the axis, its stock diameter, undercuts.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Accepted model kinds include mesh, brep.
-Read the measurements and findings in the result.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `model` | `SolidIn` | required | the part. |
-| `axis` | `Dir3` | `"+z"` | the spindle axis. |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `turnable` | bool | scalar | the part is a solid of revolution about the axis |
-| `max_d_mm` | mm | scalar | largest diameter about the axis (the stock diameter) |
-| `undercut_area_mm2` | mm2 | scalar | area a lathe tool cannot reach from outside |
-
-## Interpretation
-
-Compares the part with its revolved profile about the axis. Reserved contract: plugins implement it.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-the axisymmetric profile of d20 x 30 + d10 x 20 about z: turnable, max_d = 20
-
-```json
-{
-  "expect": {
-    "max_d_mm": [
-      20.0,
-      0.001
-    ],
-    "turnable": [
-      1,
-      0.0
-    ],
-    "undercut_area_mm2": [
-      0.0,
-      0.0
-    ]
-  },
-  "params": {
-    "axis": "+z",
-    "model": "fixture:stepped_shaft"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe check.turning --format json`
-
----
-
-Source document [ops/check.weld.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.weld.md)
-
-# check.weld
-
-Weld preparation check: root gaps of the listed welds and torch access.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Accepted model kinds include mesh, brep.
-Read the measurements and findings in the result.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `model` | `SolidIn` | required | the weldment (its parts as bodies). |
-| `welds` | `list[dict]` | required | one dict per weld: a and b (the faces it joins) and type (fillet, butt, ...). |
-| `max_gap_mm` | `float mm >=0` | `1.0` | the largest root gap allowed. |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `gap_max_mm` | mm | scalar | largest root gap of the welds |
-| `access_ok` | bool | scalar | every weld can be reached by the torch |
-
-## Interpretation
-
-The gap is the distance between a and b along the weld. Reserved contract: plugins implement it.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-a T-joint with a 1.5 mm root gap: measured gap 1.500 > the 1.0 mm rule (verdict fail)
-
-```json
-{
-  "expect": {
-    "access_ok": [
-      1,
-      0.0
-    ],
-    "gap_max_mm": [
-      1.5,
-      1e-06
-    ]
-  },
-  "params": {
-    "max_gap_mm": 1.0,
-    "model": "fixture:t_joint",
-    "welds": [
-      {
-        "a": "base.top",
-        "b": "web.bottom",
-        "type": "fillet"
-      }
-    ]
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe check.weld --format json`
 
 ---
 

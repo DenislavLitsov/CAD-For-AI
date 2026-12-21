@@ -1,0 +1,138 @@
+{
+ "cadforai": 1,
+ "op": "check.mjf",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:hollow_sphere",
+    "printer": "printer:sls_generic_pa12"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "check.mjf@1.0.0",
+    "summary": "FAIL trapped 2138 mm3; escape holes 0, min 0 per cavity; wall 2 mm; thickest 2.08 mm (estimate)",
+    "verdict": "fail",
+    "data": {
+     "printer": "printer:sls_generic_pa12",
+     "bed_mm": [
+      200,
+      250,
+      330
+     ],
+     "size_mm": [
+      20,
+      20,
+      20
+     ],
+     "fits_bed": true,
+     "fits_bed_rotated_deg": 0,
+     "bed_excess_mm": 0,
+     "cavities": 1,
+     "min_holes_per_cavity": 0,
+     "hole_limit_mm": 5,
+     "opening_target": 2,
+     "cavities_below_target": 1,
+     "opening_loss_mm": 0,
+     "min_clearance_mm": null,
+     "thick_section_max_mm": 2.08,
+     "section_basis": "inscribed_sphere",
+     "thick_section_at_mm": [
+      1.4,
+      7.46,
+      5.05
+     ],
+     "trapped_powder_volume_mm3": 2140,
+     "min_wall_mm": 1.996,
+     "escape_holes": 0
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "mjf.trapped_powder_volume_mm3",
+       "fail",
+       2140,
+       0,
+       -2140
+      ],
+      [
+       "mjf.min_wall_mm",
+       "pass",
+       1.996,
+       0.8,
+       1.196
+      ],
+      [
+       "mjf.escape_holes",
+       "warn",
+       0,
+       2,
+       -2
+      ],
+      [
+       "mjf.fits_bed",
+       "pass",
+       true,
+       true,
+       null
+      ]
+     ]
+    },
+    "findings": {
+     "n": 1,
+     "top": [
+      {
+       "code": "MJF_TRAPPED",
+       "sev": "fail",
+       "at": [
+        0,
+        0,
+        10
+       ],
+       "extent": [
+        0,
+        0,
+        10,
+        0,
+        0,
+        10
+       ],
+       "size": 2138.14,
+       "z_mm": [
+        9.999,
+        9.999
+       ],
+       "ref": "hollow_sphere.inner",
+       "hint": "Trapped powder. Review opening size, exit path and count in each chamber."
+      }
+     ]
+    },
+    "method": "voxel",
+    "accuracy": {
+     "fits_bed_rotated_deg": 1,
+     "voxel_mm": 0.289,
+     "abs_mm": 0.145,
+     "min_wall_mm": 0.001,
+     "min_clearance_mm": 1e-06,
+     "trapped_powder_volume_mm3": 174
+    },
+    "warn": [
+     {
+      "code": "W_ESTIMATE",
+      "msg": "SLS profile used as a proxy for MJF. Replace it with qualified process limits."
+     }
+    ],
+    "more": [
+     "data.cavity_details"
+    ]
+   }
+  }
+ ]
+}

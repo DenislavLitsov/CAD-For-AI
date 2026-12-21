@@ -129,6 +129,9 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 
 | Code | Unit | Meaning |
 | --- | --- | --- |
+| `CASTING_HOT_SPOT` | mm | radius of a local inscribed sphere above the screening threshold |
+| `CASTING_WALL` | mm | wall shortfall for the selected casting process |
+| `CNC5_ACCESS` | mm2 | surface beyond all tested spindle directions |
 | `CNC_DEEP_HOLE` | ratio | a hole deeper than 10 x its diameter (size: depth / d) |
 | `CNC_DEEP_POCKET` | ratio | a pocket deeper than max_depth_width_ratio x its width |
 | `CNC_DRILL_REACH` | mm | hole depth beyond every matching drill's flute length |
@@ -138,6 +141,9 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `CNC_INNER_RADIUS` | mm2 | material a tool of the corner limit leaves in a corner (per section) |
 | `CNC_THIN_WALL` | mm | a wall thinner than the machine's min_wall_mm (size: the shortfall) |
 | `CNC_TRAVEL` | mm | a requested setup exceeds the machine travel in its reference frame |
+| `DMLS_BED_FIT` | mm | build volume exceeded |
+| `DMLS_DOWN_SKIN` | mm2 | down-facing area beyond the angular limit without nearby support |
+| `DMLS_WALL` | mm | wall shortfall for metal powder-bed fusion |
 | `FDM_BED_FIT` | mm | the model does not fit the build volume (size: the overshoot) |
 | `FDM_BELOW_BED` | mm | with place=false, geometry below the bed plane z = 0 |
 | `FDM_BRIDGE` | mm | a bridge longer than bridge_max_mm |
@@ -174,6 +180,13 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `LASER_THIN_WEB` | mm | Increase spacing between contours. |
 | `LASER_WEB_CONSUMED` | count | the kerf consumes the entire web between paths |
 | `LASER_WEB_MARGIN` | mm | the material left between paths is below the requested minimum |
+| `MJF_BED_FIT` | mm | build volume exceeded |
+| `MJF_CLEARANCE` | mm | shortfall in component separation |
+| `MJF_ESCAPE_COUNT` | count | insufficient usable escape holes in a chamber |
+| `MJF_ESCAPE_SMALL` | count | escape below the minimum opening width |
+| `MJF_THICK_SECTION` | mm | inscribed diameter exceeds specified maximum |
+| `MJF_THIN_WALL` | mm | wall below the MJF profile limit |
+| `MJF_TRAPPED` | mm3 | powder without an adequate escape path |
 | `MOLD_DRAFT` | mm2 | area of a face drafted less than the limit against the pull |
 | `MOLD_SHARP_CORNER` | mm | an internal corner of radius under min_corner_r_ratio x wall |
 | `MOLD_SIZE` | mm | predicted linear shrinkage exceeds the supplied size tolerance |
@@ -220,3 +233,8 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `SOLID_OPEN_EDGES` | count | edges used by one triangle only: the surface has holes |
 | `SOLID_SELF_INTERSECTION` | count | pairs of triangles that cross each other |
 | `SOLID_SLIVER` | mm2 | a region thinner than 0.01 mm, e.g. the skin of a coplanar cut |
+| `THERMOFORM_UNDERCUT` | mm2 | negative draw faces |
+| `TURNING_PROFILE` | mm | radial variation around a spindle section |
+| `TURNING_UNDERCUT` | mm2 | surface inaccessible from outside along a radial ray |
+| `WELD_ACCESS` | count | sampled torch envelope blocked |
+| `WELD_GAP` | mm | root gap above the weld limit |

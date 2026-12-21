@@ -1480,6 +1480,107 @@
     "example_key": "a3192b6304bd55d1976cac3751a3b1c1a2f2cb655c6d308f55271b1bf62fcbb8",
     "setup": "Save G21, G90, G1 X10 Y0 F600 and G1 X10 Y10 as successive lines in cam_read_square.nc."
   },
+  "check.casting": {
+    "checks": {
+      "hot_spots": {
+        "absolute_tolerance": 0.0,
+        "actual": 1,
+        "expected": 1
+      },
+      "wall_min_mm": {
+        "absolute_tolerance": 0.005,
+        "actual": 4.999999999999999,
+        "expected": 5.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.5,
+        "voxel_mm": 0.5,
+        "wall_min_mm": 0.001
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "casting.wall_min_mm",
+            "pass",
+            5,
+            3,
+            2
+          ],
+          [
+            "casting.hot_spots",
+            "warn",
+            1,
+            0,
+            -1
+          ],
+          [
+            "casting.area_below_draft_mm2",
+            "fail",
+            2800,
+            0,
+            -2800
+          ]
+        ]
+      },
+      "data": {
+        "area_below_draft_mm2": 2800,
+        "hot_spot_limit_mm": 4.5,
+        "hot_spots": 1,
+        "peaks": {
+          "cols": [
+            "radius_mm",
+            "at_mm"
+          ],
+          "rows": [
+            [
+              9.75,
+              [
+                -0.25,
+                -0.25,
+                12.25
+              ]
+            ]
+          ]
+        },
+        "voxel_mm": 0.5,
+        "wall_min_mm": 5
+      },
+      "findings": {
+        "n": 1,
+        "top": [
+          {
+            "at": [
+              -0.25,
+              -0.25,
+              12.25
+            ],
+            "code": "CASTING_HOT_SPOT",
+            "hint": "Review this heavy section for feeding, coring and local shrinkage.",
+            "limit": 4.5,
+            "sev": "warn",
+            "size": 9.75,
+            "unit": "mm",
+            "value": 9.75
+          }
+        ]
+      },
+      "method": "voxel",
+      "ok": true,
+      "op": "check.casting@1.0.0",
+      "summary": "FAIL casting.area_below_draft_mm2 2800 mm2 > 0 mm2, casting.hot_spots 1 > 0, casting.wall_min_mm 5 mm",
+      "verdict": "fail"
+    },
+    "example_key": "3ef3e9c65502c443775d7f7b5c311cd05bdf8e090603fb5ba288188fbfbcad79"
+  },
   "check.cnc": {
     "checks": {
       "max_depth_width_ratio": {
@@ -1719,6 +1820,157 @@
       "verdict": "fail"
     },
     "example_key": "a9219573b77d765f45961f5ebc8c4dd60c3a6d14cc7b7ace058000c236e75e0f"
+  },
+  "check.cnc5": {
+    "checks": {
+      "inaccessible_area_mm2": {
+        "absolute_tolerance": 0.0,
+        "actual": 0.0,
+        "expected": 0.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm2": 0
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "cnc5.inaccessible_area_mm2",
+            "pass",
+            0,
+            0,
+            0
+          ]
+        ]
+      },
+      "data": {
+        "boundary_area_mm2": 0,
+        "directions": 2,
+        "inaccessible_area_mm2": 0,
+        "machine": "machine:cnc_5axis_generic",
+        "machined_area_mm2": 1760,
+        "samples": 59332,
+        "setups": {
+          "cols": [
+            "tilt_deg",
+            "azimuth_deg",
+            "newly_reached_mm2"
+          ],
+          "rows": [
+            [
+              0,
+              0,
+              637.576
+            ],
+            [
+              90,
+              0,
+              1122.424
+            ]
+          ]
+        },
+        "tool_d_min_mm": 3
+      },
+      "method": "sampled",
+      "ok": true,
+      "op": "check.cnc5@1.0.0",
+      "summary": "0 mm2 inaccessible, 2 sampled tool directions",
+      "verdict": "pass"
+    },
+    "example_key": "0d21ddf3c3d3d14939794496a62a8be128cd858896734eff7d7022785649fed9"
+  },
+  "check.dmls": {
+    "checks": {
+      "overhang_mm2": {
+        "absolute_tolerance": 0.0,
+        "actual": 0.0,
+        "expected": 0.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "overhang_mm2": 0,
+        "thin_wall_min_mm": 0.001,
+        "voxel_mm": 0.13333333333333333
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "dmls.thin_wall_min_mm",
+            "pass",
+            15,
+            0.8,
+            14.2
+          ],
+          [
+            "dmls.fits_bed",
+            "pass",
+            true,
+            true,
+            null
+          ],
+          [
+            "dmls.unsupported_downskin_mm2",
+            "pass",
+            0,
+            0,
+            0
+          ]
+        ]
+      },
+      "data": {
+        "bed_excess_mm": 0,
+        "bed_mm": [
+          250,
+          250,
+          325
+        ],
+        "downskin_mm2": 0,
+        "fits_bed": true,
+        "fits_bed_rotated_deg": 0,
+        "layer_mm": 0.04,
+        "layers": 375,
+        "overhang_deg": 45,
+        "overhang_layers": {
+          "cols": [
+            "layer",
+            "z_mm",
+            "area_mm2"
+          ],
+          "rows": []
+        },
+        "overhang_mm2": 0,
+        "printer": "printer:dmls_generic",
+        "size_mm": [
+          20,
+          20,
+          15
+        ],
+        "thin_wall_min_mm": 15,
+        "unsupported_downskin_mm2": 0
+      },
+      "method": "sampled",
+      "ok": true,
+      "op": "check.dmls@1.0.0",
+      "summary": "PASS dmls.thin_wall_min_mm 15 mm, dmls.fits_bed True, dmls.unsupported_downskin_mm2 0 mm2",
+      "verdict": "pass"
+    },
+    "example_key": "437cad37e90c5d3a93851618ed81ba2319df3ec11a4e5a7fa2515847ceaaa198"
   },
   "check.fdm": {
     "checks": {
@@ -2096,6 +2348,146 @@
       "verdict": "pass"
     },
     "example_key": "49932484346c87949a32c9ab70b0d06327c6d69bebaa077b0f9995a9a7d8ab1c"
+  },
+  "check.mjf": {
+    "checks": {
+      "escape_holes": {
+        "absolute_tolerance": 0.0,
+        "actual": 0,
+        "expected": 0
+      },
+      "trapped_powder_volume_mm3": {
+        "absolute_tolerance": 42.89322,
+        "actual": 2138.144553160131,
+        "expected": 2144.661
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.145,
+        "fits_bed_rotated_deg": 1,
+        "min_clearance_mm": 1e-06,
+        "min_wall_mm": 0.001,
+        "trapped_powder_volume_mm3": 174,
+        "voxel_mm": 0.289
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "mjf.trapped_powder_volume_mm3",
+            "fail",
+            2140,
+            0,
+            -2140
+          ],
+          [
+            "mjf.min_wall_mm",
+            "pass",
+            1.996,
+            0.8,
+            1.196
+          ],
+          [
+            "mjf.escape_holes",
+            "warn",
+            0,
+            2,
+            -2
+          ],
+          [
+            "mjf.fits_bed",
+            "pass",
+            true,
+            true,
+            null
+          ]
+        ]
+      },
+      "data": {
+        "bed_excess_mm": 0,
+        "bed_mm": [
+          200,
+          250,
+          330
+        ],
+        "cavities": 1,
+        "cavities_below_target": 1,
+        "escape_holes": 0,
+        "fits_bed": true,
+        "fits_bed_rotated_deg": 0,
+        "hole_limit_mm": 5,
+        "min_clearance_mm": null,
+        "min_holes_per_cavity": 0,
+        "min_wall_mm": 1.996,
+        "opening_loss_mm": 0,
+        "opening_target": 2,
+        "printer": "printer:sls_generic_pa12",
+        "section_basis": "inscribed_sphere",
+        "size_mm": [
+          20,
+          20,
+          20
+        ],
+        "thick_section_at_mm": [
+          1.4,
+          7.46,
+          5.05
+        ],
+        "thick_section_max_mm": 2.08,
+        "trapped_powder_volume_mm3": 2140
+      },
+      "findings": {
+        "n": 1,
+        "top": [
+          {
+            "at": [
+              0,
+              0,
+              10
+            ],
+            "code": "MJF_TRAPPED",
+            "extent": [
+              0,
+              0,
+              10,
+              0,
+              0,
+              10
+            ],
+            "hint": "Trapped powder. Review opening size, exit path and count in each chamber.",
+            "ref": "hollow_sphere.inner",
+            "sev": "fail",
+            "size": 2138.14,
+            "z_mm": [
+              9.999,
+              9.999
+            ]
+          }
+        ]
+      },
+      "method": "voxel",
+      "more": [
+        "data.cavity_details"
+      ],
+      "ok": true,
+      "op": "check.mjf@1.0.0",
+      "summary": "FAIL trapped 2138 mm3; escape holes 0, min 0 per cavity; wall 2 mm; thickest 2.08 mm (estimate)",
+      "verdict": "fail",
+      "warn": [
+        {
+          "code": "W_ESTIMATE",
+          "msg": "SLS profile used as a proxy for MJF. Replace it with qualified process limits."
+        }
+      ]
+    },
+    "example_key": "55db8591d80d82d63059cd8e47a933e37d4dd544d832618dfe9ba5a5d69c6674"
   },
   "check.molding": {
     "checks": {
@@ -2991,6 +3383,277 @@
       "verdict": "pass"
     },
     "example_key": "fcd9272fd556e8483aed8ea4b335ec14ed3de8e10eb7d179c65290447454703a"
+  },
+  "check.thermoform": {
+    "checks": {
+      "draw_ratio": {
+        "absolute_tolerance": 3e-06,
+        "actual": 3.0,
+        "expected": 3.0
+      }
+    },
+    "envelope": {
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "thermoform.draw_ratio",
+            "near",
+            3,
+            3,
+            0
+          ],
+          [
+            "thermoform.fits_blank",
+            "pass",
+            true,
+            true,
+            null
+          ],
+          [
+            "thermoform.undercut_mm2",
+            "pass",
+            0,
+            0,
+            0
+          ]
+        ]
+      },
+      "data": {
+        "blank_mm2": 10000,
+        "draw_ratio": 3,
+        "fits_blank": true,
+        "formed_mm2": 30000,
+        "min_thickness_ratio": 0.2449,
+        "thinnest_at_mm": [
+          -50,
+          -16.667,
+          33.333
+        ],
+        "undercut_mm2": 0,
+        "uniform_thickness_ratio": 0.3333
+      },
+      "method": "estimate",
+      "ok": true,
+      "op": "check.thermoform@1.0.0",
+      "summary": "draw 3, formed area 30000 mm2, estimated thinning (estimate)",
+      "verdict": "warn",
+      "warn": [
+        {
+          "code": "W_ESTIMATE",
+          "msg": "Local thickness assumes a free-edge area map, constant material volume and no temperature or friction effects."
+        }
+      ]
+    },
+    "example_key": "15c54a332a3803df00163a58c8fd5dde1c1a71e02c61422342f885416115ea68"
+  },
+  "check.turning": {
+    "checks": {
+      "max_d_mm": {
+        "absolute_tolerance": 0.02,
+        "actual": 20.000000000000004,
+        "expected": 20.0
+      },
+      "turnable": {
+        "absolute_tolerance": 0,
+        "actual": true,
+        "expected": true
+      },
+      "undercut_area_mm2": {
+        "absolute_tolerance": 0.0,
+        "actual": 0.0,
+        "expected": 0.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-06
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "turning.radial_error_mm",
+            "pass",
+            0.01,
+            0.02,
+            0.01
+          ],
+          [
+            "turning.undercut_area_mm2",
+            "pass",
+            0,
+            0,
+            0
+          ]
+        ]
+      },
+      "data": {
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "axis_origin_mm": [
+          0,
+          0,
+          0
+        ],
+        "max_d_mm": 20,
+        "profile": {
+          "cols": [
+            "axis_mm",
+            "outer_r_mm",
+            "inner_r_mm",
+            "error_mm"
+          ],
+          "rows": [
+            [
+              15,
+              10,
+              9.99,
+              0.01
+            ],
+            [
+              40,
+              5,
+              4.991,
+              0.009
+            ]
+          ]
+        },
+        "radial_error_mm": 0.01,
+        "sampled_bands": 2,
+        "turnable": true,
+        "undercut_area_mm2": 0
+      },
+      "method": "sampled",
+      "ok": true,
+      "op": "check.turning@1.0.0",
+      "summary": "stock diameter 20 mm, max radial variation 0.0095178 mm, 0 mm2 radial undercut",
+      "verdict": "pass"
+    },
+    "example_key": "7bc6add7ea67492abbd0e53d3c205cddeec98ed9ab5d06670c900385a9c9973f"
+  },
+  "check.weld": {
+    "checks": {
+      "access_ok": {
+        "absolute_tolerance": 0,
+        "actual": true,
+        "expected": true
+      },
+      "gap_max_mm": {
+        "absolute_tolerance": 1.5e-06,
+        "actual": 1.5,
+        "expected": 1.5
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-06
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "weld.gap_max_mm",
+            "fail",
+            1.5,
+            1,
+            -0.5
+          ],
+          [
+            "weld.access_ok",
+            "pass",
+            true,
+            true,
+            null
+          ]
+        ]
+      },
+      "data": {
+        "access_ok": true,
+        "gap_max_mm": 1.5,
+        "seams": {
+          "cols": [
+            "index",
+            "a",
+            "b",
+            "type",
+            "gap_mm",
+            "access_ok",
+            "samples",
+            "at_mm",
+            "approach"
+          ],
+          "rows": [
+            [
+              0,
+              "base.top",
+              "web.bottom",
+              "fillet",
+              1.5,
+              true,
+              80,
+              [
+                -2.5,
+                20,
+                5.75
+              ],
+              [
+                -0.7071,
+                0,
+                0.7071
+              ]
+            ]
+          ]
+        }
+      },
+      "findings": {
+        "n": 1,
+        "top": [
+          {
+            "at": [
+              -2.5,
+              20,
+              5.75
+            ],
+            "code": "WELD_GAP",
+            "hint": "Close the root gap or review the joint preparation.",
+            "limit": 1,
+            "ref": "base.top",
+            "sev": "fail",
+            "size": 0.5,
+            "unit": "mm",
+            "value": 1.5
+          }
+        ]
+      },
+      "method": "sampled",
+      "ok": true,
+      "op": "check.weld@1.0.0",
+      "summary": "1 welds, maximum gap 1.5 mm, torch access True",
+      "verdict": "fail"
+    },
+    "example_key": "80d01107f8e40045102002b8e02cc771224496f6155478ad7fcbbda80a9b2586"
   },
   "cost.cnc": {
     "checks": {

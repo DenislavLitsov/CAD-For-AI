@@ -1,0 +1,100 @@
+{
+ "cadforai": 1,
+ "op": "check.casting",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube_on_plate",
+    "pull": "+z",
+    "min_wall_mm": 3
+   },
+   "envelope": {
+    "ok": true,
+    "op": "check.casting@1.0.0",
+    "summary": "FAIL casting.area_below_draft_mm2 2800 mm2 > 0 mm2, casting.hot_spots 1 > 0, casting.wall_min_mm 5 mm",
+    "verdict": "fail",
+    "data": {
+     "hot_spot_limit_mm": 4.5,
+     "peaks": {
+      "cols": [
+       "radius_mm",
+       "at_mm"
+      ],
+      "rows": [
+       [
+        9.75,
+        [
+         -0.25,
+         -0.25,
+         12.25
+        ]
+       ]
+      ]
+     },
+     "voxel_mm": 0.5,
+     "hot_spots": 1,
+     "wall_min_mm": 5,
+     "area_below_draft_mm2": 2800
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "casting.wall_min_mm",
+       "pass",
+       5,
+       3,
+       2
+      ],
+      [
+       "casting.hot_spots",
+       "warn",
+       1,
+       0,
+       -1
+      ],
+      [
+       "casting.area_below_draft_mm2",
+       "fail",
+       2800,
+       0,
+       -2800
+      ]
+     ]
+    },
+    "findings": {
+     "n": 1,
+     "top": [
+      {
+       "code": "CASTING_HOT_SPOT",
+       "sev": "warn",
+       "at": [
+        -0.25,
+        -0.25,
+        12.25
+       ],
+       "size": 9.75,
+       "value": 9.75,
+       "limit": 4.5,
+       "unit": "mm",
+       "hint": "Review this heavy section for feeding, coring and local shrinkage."
+      }
+     ]
+    },
+    "method": "voxel",
+    "accuracy": {
+     "voxel_mm": 0.5,
+     "wall_min_mm": 0.001,
+     "abs_mm": 0.5
+    }
+   }
+  }
+ ]
+}

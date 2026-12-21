@@ -33,8 +33,15 @@ check.molding(model, pull="+z", parting="auto", min_draft_deg=1, molding=molding
        thick_zones cavity_size_mm finished_min_mm finished_max_mm max_size_error_mm
 ```
 
-Reserved (planned; E_NOT_IMPLEMENTED until a plugin implements them): `check.dmls check.casting check.turning
-check.cnc5 check.mjf check.weld check.thermoform`.
+| Process | Operation | Evidence |
+|---|---|---|
+| Five-axis mill | [check.cnc5](../ops/check.cnc5.md) | inaccessible surface, angle samples and boundary uncertainty |
+| Lathe | [check.turning](../ops/check.turning.md) | spindle origin, radial variation, stock diameter, undercuts |
+| Casting | [check.casting](../ops/check.casting.md) | thick regions, radius estimates, wall and draft |
+| Metal powder bed | [check.dmls](../ops/check.dmls.md) | overhang layers and unsupported downskin |
+| Multi Jet Fusion | [check.mjf](../ops/check.mjf.md) | trapped volume, usable holes by chamber and body clearance |
+| Thermoforming | [check.thermoform](../ops/check.thermoform.md) | blank fit, draw ratio, thinning estimate and negative draw |
+| Weld preparation | [check.weld](../ops/check.weld.md) | largest root gap, approach and obstructions |
 
 ```
 cadforai check.fdm model=part.stl
@@ -281,6 +288,96 @@ requires a nominal wall inside the profile's stated wall limits. Inconsistent li
 give `E_PROFILE_INVALID`.
 The profile's absolute wall and draft checks still apply. The cube has vertical
 walls, so it can fail draft regardless of the thick-zone result.
+
+## Compare milling and turning access
+
+Run `check.cnc5` on `fixture:t_slot` with
+`machine="machine:cnc_5axis_generic"`. Compare `tilt_max_deg=0` with 90.
+The vertical setup leaves hidden surfaces. At 90° a side direction provides
+access. The `setups` table lists directions that add visibility, starting
+with the vertical approach. Decrease `step_deg` to sample more directions.
+The method excludes already exposed stock planes. It traces sight lines
+to surface samples and reports an area near visibility boundaries.
+`tool_d_min_mm` identifies the smallest milling tool on the machine.
+Check actual tool radius, holder, fixture, travel and collisions separately.
+
+On `fixture:stepped_shaft`, `check.turning` with `axis="+z"` reports
+20 mm stock diameter. Check `axis_origin_mm` for translated parts.
+The profile lists maximum and minimum radii of each cross-section ring.
+`tol_mm` includes the difference between polygon chords and the true circle.
+Only one section per axial interval is sampled, with up to 256 intervals.
+A turned shape may still require an internal boring tool. Review the
+separate radial access finding and compare with another axis or mesh size.
+
+## Find casting hot spots
+
+Pass `fixture:cube_on_plate` and `min_wall_mm=3` to `check.casting`.
+The 5 mm wall clears the minimum. The cube produces one local thickness
+peak and the vertical walls need draft. The cutoff radius defaults to
+1.5 times the wall minimum. Change `hot_spot_factor` to select another
+cutoff. The `peaks` table lists connected maxima of the voxel distance
+to air, with radius and XYZ coordinates in millimetres. Inspect
+`voxel_mm` before using the locations. Use `min_draft_deg` and `pull`
+for a separate check with `measure.draft`. These geometric indicators
+do not predict solidification time or feeding.
+
+## Inspect metal and polymer powder builds
+
+The supplied profiles are illustrative. Replace their limits with the
+qualified values for the actual machine, material, orientation and process.
+
+- Use `check.dmls` and `printer="printer:dmls_generic"`. The profile's
+  45° overhang threshold is measured from the vertical. It is a screening
+  assumption based on the [metal design guide](https://www.protolabs.com/resources/design-tips/how-to-design-and-manufacture-metal-3d-printed-parts/).
+  The nominal envelope follows the [EOS M 290 dimensions](https://www.eos.info/metal-solutions/metal-printers/eos-m-290).
+  Deduct build plate and fixture allowances when setting usable height.
+  Layer offsets measure projected overhang. Downskin uses the actual sloping
+  triangle areas beyond the limit. A separate `supports` mesh in the same
+  coordinate frame enables sampled vertical gap checks against
+  `support_gap_mm`. A 10 × 20 mm horizontal projection still reports
+  200 mm² overhang after support is added, while its unsupported area can
+  fall to zero. Verify support anchoring and thermal behavior separately.
+- Use `check.mjf` and `printer="printer:mjf_generic_pa12"`. The profile
+  shares the generic PA12 screening limits with SLS. A supplied SLS
+  profile is explicitly identified as a proxy. Use `required_openings`
+  and `opening_loss_mm` to test powder removal assumptions. A minimum
+  hole count applies to every chamber. Check the estimated trapped volume
+  and the chamber table even when the total outlet count is high.
+  See [HP's design guidance](https://www.hp.com/us-en/printers/3d-printers/learning-center/how-to-design-3d-print-model.html).
+
+## Screen a thermoforming tool
+
+Place the mold with its planar base at minimum Z. For a 100 × 100 × 50 mm
+box and `sheet_mm=[100,100]`, the exposed area is 30,000 mm² and
+`draw_ratio` is 3. Uniform volume conservation gives a thickness fraction
+of one third. The local estimate apportions material by a conformal surface
+map with a free perimeter. It can predict thinner regions. Read
+`min_thickness_ratio`, `thinnest_at_mm` and `undercut_mm2`. A map that
+cannot be resolved leaves local thinning unknown. Review clamping,
+temperature, friction and measured thinning before making tooling.
+
+## Check a weld root and torch access
+
+Pass this object to `check.weld`.
+
+```json
+{
+  "model": "fixture:t_joint",
+  "welds": [{"a":"base.top","b":"web.bottom","type":"fillet","side":"both"}],
+  "max_gap_mm": 1, "torch_d_mm": 6, "stand_off_mm": 10
+}
+```
+
+The 1.5 mm gap fails the 1 mm limit even though both approaches are clear.
+Pick opposing planar contact faces, with normals within 30° of opposite.
+The check uses the two longest parallel edges of their projected overlap.
+Use `side="either"` if either edge suffices, `"both"` for both edges or
+`"first"` and `"last"` in the local face frame. Inspect each seam's gap,
+sample count, location and direction. The screening approach is 45° for
+fillet and lap welds and lateral for butt welds. Rays sample the cone up to
+the nozzle and a cylinder beyond it. Narrow obstructions between samples
+can be missed. Confirm the full torch envelope, accessibility and weld
+procedure. For load calculations use [calc.weld](../ops/calc.weld.md).
 
 ## Reading results
 

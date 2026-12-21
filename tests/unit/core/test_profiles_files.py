@@ -22,7 +22,14 @@ import pytest
 from cad_for_ai.core.profiles import FIT_KEYS, load_profile
 from cad_for_ai.core.resources import package_data_dir
 
-PRINTERS = ("fdm_generic_0.4", "fdm_generic_0.6", "sla_generic_msla", "sls_generic_pa12")
+PRINTERS = (
+    "fdm_generic_0.4",
+    "fdm_generic_0.6",
+    "sla_generic_msla",
+    "sls_generic_pa12",
+    "mjf_generic_pa12",
+    "dmls_generic",
+)
 MATERIALS = [
     "pla",
     "petg",
