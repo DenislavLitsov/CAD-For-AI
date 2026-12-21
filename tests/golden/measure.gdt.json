@@ -1,0 +1,129 @@
+{
+ "cadforai": 1,
+ "op": "measure.gdt",
+ "version": "0.1.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box",
+    "frame": {
+     "type": "flatness",
+     "target": "box.top",
+     "tol_mm": 0.01
+    }
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.gdt@0.1.0",
+    "summary": "flatness 0 mm, limit 0.01 mm, margin 0.01 mm",
+    "verdict": "pass",
+    "data": {
+     "tol_mm": 0.01,
+     "margin_mm": 0.01,
+     "direction": [
+      0,
+      0,
+      1
+     ],
+     "point_a_mm": [
+      -5,
+      -10,
+      30
+     ],
+     "point_b_mm": [
+      -5,
+      -10,
+      30
+     ],
+     "samples": 4,
+     "basis": "least_squares_plane",
+     "value_mm": 0,
+     "ok": true
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "gdt.value_mm",
+       "pass",
+       0,
+       0.01,
+       0.01
+      ]
+     ]
+    },
+    "method": "sampled",
+    "accuracy": {
+     "abs_mm": 1e-09
+    }
+   }
+  },
+  {
+   "params": {
+    "model": "fixture:torus:major_mm=20,minor_mm=0.025",
+    "frame": {
+     "type": "flatness",
+     "target": "all",
+     "tol_mm": 0.01
+    }
+   },
+   "envelope": {
+    "ok": true,
+    "op": "measure.gdt@0.1.0",
+    "summary": "flatness 0.05 mm, limit 0.01 mm, margin -0.04 mm",
+    "verdict": "fail",
+    "data": {
+     "tol_mm": 0.01,
+     "margin_mm": -0.04,
+     "direction": [
+      0,
+      0,
+      1
+     ],
+     "point_a_mm": [
+      -20,
+      0,
+      0.05
+     ],
+     "point_b_mm": [
+      -20,
+      0,
+      0
+     ],
+     "samples": 800,
+     "basis": "least_squares_plane",
+     "value_mm": 0.05,
+     "ok": false
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "gdt.value_mm",
+       "fail",
+       0.05,
+       0.01,
+       -0.04
+      ]
+     ]
+    },
+    "method": "sampled",
+    "accuracy": {
+     "abs_mm": 1e-09
+    }
+   }
+  }
+ ]
+}

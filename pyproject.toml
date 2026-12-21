@@ -24,7 +24,7 @@ classifiers = [
   "Topic :: Scientific/Engineering :: Artificial Intelligence", "Typing :: Typed"]
 dependencies = [
   "numpy>=1.26", "scipy>=1.11", "manifold3d>=4.0,<5", "trimesh>=4.4", "shapely>=2.0", "scikit-image>=0.22", "networkx>=3.2",
-  "pillow>=9.1",
+  "pillow>=9.1", "reportlab>=4.2,<5",
   # tools/ocp_marker.py derives this selection from the cadquery-ocp-novtk 8.0.x wheel tags.
   # Check the resolved dependencies and exercise the installed package with tools/check_install.py.
   "build123d>=0.14,<0.16; python_version >= '3.11' and python_version < '3.15' and ((sys_platform == 'win32' and platform_machine == 'AMD64') or (sys_platform == 'linux' and platform_machine == 'x86_64') or (sys_platform == 'linux' and platform_machine == 'aarch64') or (sys_platform == 'darwin' and platform_machine == 'arm64') or (sys_platform == 'darwin' and platform_machine == 'x86_64'))",
@@ -41,7 +41,7 @@ tetra = ["netgen-mesher>=6.2.2603,<6.3"]
 plugin-dev = ["pytest>=8", "hypothesis>=6.100", "jsonschema>=4.21"]
 all = ["cad-for-ai[mcp,render,yaml,affinity,tetra]"]
 docs = ["mkdocs>=1.6,<2", "mkdocs-material>=9.5,<10", "pyyaml>=6"]
-dev = ["cad-for-ai[all,plugin-dev]", "pytest-xdist>=3.5", "pytest-timeout>=2.3", "ruff>=0.6"]
+dev = ["cad-for-ai[all,plugin-dev]", "pytest-xdist>=3.5", "pytest-timeout>=2.3", "ruff>=0.6", "pypdf>=5"]
 
 [project.scripts]
 cadforai = "cad_for_ai.cli.main:main"

@@ -1,0 +1,88 @@
+{
+ "cadforai": 1,
+ "op": "draw.auto_dims",
+ "version": "0.1.0",
+ "examples": [
+  {
+   "params": {
+    "target": "fixture:sketch_plate",
+    "model": "fixture:bracket"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "draw.auto_dims@0.1.0",
+    "summary": "10 dimensions, 1 through holes, complete plate",
+    "verdict": "pass",
+    "data": {
+     "dims": {
+      "cols": [
+       "kind",
+       "value_mm",
+       "ref"
+      ],
+      "rows": [
+       [
+        "width",
+        60,
+        "x"
+       ],
+       [
+        "height",
+        40,
+        "y"
+       ],
+       [
+        "diameter",
+        10,
+        "hole.wall[0]"
+       ],
+       [
+        "x",
+        15,
+        "hole.wall[0]"
+       ],
+       [
+        "y",
+        0,
+        "hole.wall[0]"
+       ],
+       [
+        "thickness",
+        8,
+        "z"
+       ],
+       [
+        "radius",
+        2,
+        "round.blend[plate.side[s]^plate.side[w]]"
+       ],
+       [
+        "radius",
+        2,
+        "round.blend[plate.side[n]^plate.side[w]]"
+       ],
+       [
+        "radius",
+        2,
+        "round.blend[plate.side[e]^plate.side[s]]"
+       ],
+       [
+        "radius",
+        2,
+        "round.blend[plate.side[e]^plate.side[n]]"
+       ]
+      ]
+     },
+     "fully_dimensioned": true
+    },
+    "models": {
+     "out": "bracket-auto_dims@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "abs_mm": 1e-06
+    }
+   }
+  }
+ ]
+}

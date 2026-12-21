@@ -28,7 +28,7 @@ measure.silhouette(model, view=top|bottom|front|back|left|right, simplify_mm=0.0
     loops; models.out (sketch)
 model.diff(a, b) -> d_volume_mm3 d_area_mm2 d_bbox_mm faces_added faces_removed faces_moved(ref d_mm)
     faces_changed(ref d_area_mm2) unchanged
-measure.gdt(model, frame) -> value_mm ok                                   reserved (E_NOT_IMPLEMENTED)
+measure.gdt(model, frame) -> value_mm ok margin_mm point_a_mm point_b_mm
 ```
 
 ```
@@ -91,4 +91,36 @@ statistics locally instead of putting the entire file into an agent conversation
   (`rel`). Minima are over the samples: raise `samples` for small features.
 - Clearance beyond `search_mm` reads `search_mm` (`W_ESTIMATE`). Capacity 0 by `voxel`: no basin over ~2 voxels.
 - Features miss split holes, variable blends and chamfers on round edges; bosses, ribs, slots and meshes are beta.
-- `measure.gdt` is reserved: a plugin implements it (`implements="measure.gdt"`).
+
+## Inspect a geometric tolerance
+
+[measure.gdt](../ops/measure.gdt.md) uses the face names from `model.faces`.
+Give it a saved solid or `fixture:bracket` as `model` and one of these
+objects as `frame`.
+
+| Control | Frame |
+|---|---|
+| Flatness | `{"type":"flatness","target":"plate.end","tol_mm":0.05}` |
+| Parallelism | `{"type":"parallelism","target":"plate.end","datum":"plate.start","tol_mm":0.05}` |
+| Position | `{"type":"position","target":"hole.wall[0]","nominal_mm":[15,0,0],"axis":[0,0,1],"tol_mm":0.1}` |
+
+The aliases `kind`, `ref`, `value_mm` and `datums` match the
+[drawing controls](sketch-and-drawings.md#issue-a-dimensioned-pdf).
+For position, supply the nominal point during inspection. The axis defaults
+to +Z. One planar datum can supply its normal instead. The coordinates stay
+in the model frame. Only one datum is supported.
+
+Flatness spans the vertex distances along a least-squares normal and can
+overestimate the minimum-zone width. Parallelism uses the reference face
+normal. Position is twice the greatest distance from a measured cylinder
+axis endpoint to the specified infinite line. A radial error of 0.1 mm
+therefore occupies a 0.2 mm diameter zone. See the [form](https://www.keyence.com/ss/products/measure-sys/gd-and-t/type/form-tolerance.jsp)
+and [location tolerance](https://www.keyence.com/ss/products/measure-sys/gd-and-t/type/location-tolerance.jsp)
+illustrations.
+
+Read `data.ok` separately from the top-level `ok`. Check the signed
+`margin_mm`, method, accuracy, reported direction and extreme points.
+Mesh inputs use their vertices and fitted primitives. B-rep surfaces use
+tessellated samples. The tolerance comparison describes the supplied model
+only. This inspection excludes datum simulation, material modifiers and
+physical measurement uncertainty.

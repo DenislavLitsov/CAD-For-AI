@@ -7,6 +7,12 @@ Engineering correctness and an independent AI's decision to invoke a tool need s
 from cad_for_ai.core.registry import Registry
 
 PROMPTS = {
+    "dimension plate holes automatically": {"draw.auto_dims"},
+    "place drawing on A3 with title block": {"draw.sheet"},
+    "export drawing as vector PDF": {"draw.pdf"},
+    "show GD&T feature control frame": {"draw.gdt"},
+    "measure flatness against tolerance": {"measure.gdt"},
+    "tolerance chain with position diameter": {"fit.gdt_stack"},
     "optimize multiple design variables with constraints": {"design.optimize"},
     "parameter tuning nelder mead": {"opt.parameters"},
     "make the part lighter and keep it stiff": {"opt.topology"},

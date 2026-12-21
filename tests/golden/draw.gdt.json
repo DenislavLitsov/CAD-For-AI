@@ -1,0 +1,39 @@
+{
+ "cadforai": 1,
+ "op": "draw.gdt",
+ "version": "0.1.0",
+ "examples": [
+  {
+   "params": {
+    "target": "fixture:sketch_plate",
+    "model": "fixture:bracket",
+    "frames": [
+     {
+      "kind": "flatness",
+      "value_mm": 0.05,
+      "ref": "plate.end"
+     }
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "draw.gdt@0.1.0",
+    "summary": "1 named geometric tolerance frames",
+    "data": {
+     "frames": [
+      {
+       "kind": "flatness",
+       "value_mm": 0.05,
+       "ref": "plate.end",
+       "datum": null
+      }
+     ]
+    },
+    "models": {
+     "out": "bracket-gdt@v1"
+    },
+    "method": "analytic"
+   }
+  }
+ ]
+}

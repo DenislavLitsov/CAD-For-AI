@@ -1,0 +1,29 @@
+{
+ "cadforai": 1,
+ "op": "draw.sheet",
+ "version": "0.1.0",
+ "examples": [
+  {
+   "params": {
+    "target": "fixture:flat_square",
+    "size": "A3"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "draw.sheet@0.1.0",
+    "summary": "A3 landscape, 420 x 297 mm, scale 2:1",
+    "data": {
+     "sheet_mm": [
+      420,
+      297
+     ],
+     "scale": 2
+    },
+    "models": {
+     "out": "sheet1@v1"
+    },
+    "method": "analytic"
+   }
+  }
+ ]
+}

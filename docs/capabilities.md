@@ -2,7 +2,7 @@
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**226 implemented operations** and [45 reserved interfaces](plugins/wanted.md).
+**232 implemented operations** and [39 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -86,11 +86,15 @@ Sheet metal · 5 operations
 
 ## draw
 
-2D drawings, DXF/SVG for laser/CNC · 4 operations
+2D drawings, DXF/SVG for laser/CNC · 8 operations
 
+- [`draw.auto_dims`](ops/draw.auto_dims.md) (stable) — Dimension a plate, its through holes and corner radii from its B-rep.
 - [`draw.dims`](ops/draw.dims.md) (stable) — Dimension a drawing: overall sizes per view, hole diameters, hole distances (layer DIM).
+- [`draw.gdt`](ops/draw.gdt.md) (stable) — Add face-referenced geometric tolerance frames to a drawing.
 - [`draw.kerf`](ops/draw.kerf.md) (stable) — Kerf-compensate a cut layer: outlines out, holes in by kerf_mm / 2, round corners.
+- [`draw.pdf`](ops/draw.pdf.md) (stable) — Export a drawing to a single-page vector PDF.
 - [`draw.section`](ops/draw.section.md) (stable) — A section of a solid: the cut outline (layer SECTION) and 45 deg hatching (HATCH).
+- [`draw.sheet`](ops/draw.sheet.md) (stable) — Place a technical drawing on a landscape ISO A sheet with a title block.
 - [`draw.views`](ops/draw.views.md) (stable) — Views of a solid with visible and hidden edges, laid out in first-angle projection.
 
 ## mesh
@@ -216,9 +220,10 @@ Standard parts · 21 operations
 
 ## fit
 
-Fits and tolerances · 5 operations
+Fits and tolerances · 6 operations
 
 - [`fit.check`](ops/fit.check.md) (stable) — Check two cylindrical diameters against an ISO 286 fit.
+- [`fit.gdt_stack`](ops/fit.gdt_stack.md) (stable) — Combine dimensional and geometric tolerances in a linear stack.
 - [`fit.iso286`](ops/fit.iso286.md) (stable) — Compute ISO 286 size limits and clearance. Negative clearance means interference.
 - [`fit.print_clearance`](ops/fit.print_clearance.md) (stable) — Read the printer's signed clearance for a joint. Calibrate with print.fit_gauge.
 - [`fit.stackup`](ops/fit.stackup.md) (stable) — Stack independent toleranced dimensions or measure dimension intents.
@@ -226,7 +231,7 @@ Fits and tolerances · 5 operations
 
 ## measure
 
-Measurement · 23 operations
+Measurement · 24 operations
 
 - [`measure.angle`](ops/measure.angle.md) (stable) — Angle between faces, edges, axes, planes and directions (exact normals, never raw facets).
 - [`measure.area`](ops/measure.area.md) (stable) — Area of faces, bodies or closed sketch profiles, and of their shadow along a direction.
@@ -238,6 +243,7 @@ Measurement · 23 operations
 - [`measure.distance`](ops/measure.distance.md) (stable) — Minimum or maximum distance between entities, models, assembly parts or sketch entities.
 - [`measure.draft`](ops/measure.draft.md) (stable) — Draft angle of every face against a pull direction, with area buckets.
 - [`measure.features`](ops/measure.features.md) (stable) — Recognise holes, fillets, chamfers, pockets, bosses, ribs and slots with their sizes.
+- [`measure.gdt`](ops/measure.gdt.md) (stable) — Measure flatness, parallelism or cylindrical position against a tolerance frame.
 - [`measure.length`](ops/measure.length.md) (stable) — Length of edges and curves; perimeter, outer and hole boundaries of faces and profiles.
 - [`measure.mass`](ops/measure.mass.md) (stable) — Mass, centre of mass, inertia tensor and principal axes from a material or a density.
 - [`measure.point`](ops/measure.point.md) (stable) — Whether a point is inside a solid, its distance to the surface and the nearest point.

@@ -1,0 +1,76 @@
+{
+ "cadforai": 1,
+ "op": "fit.gdt_stack",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "chain": [
+     {
+      "name": "a",
+      "nominal_mm": 10,
+      "plus_mm": 0.1,
+      "minus_mm": 0.1
+     },
+     {
+      "name": "b",
+      "nominal_mm": 10,
+      "plus_mm": 0.1,
+      "minus_mm": 0.1
+     },
+     {
+      "name": "position",
+      "position_d_mm": 0.2
+     }
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "fit.gdt_stack@1.0.0",
+    "summary": "worst stack 19.7 to 20.3 mm, 1 position zones",
+    "data": {
+     "nominal_mm": 20,
+     "std_mm": 0.058,
+     "contributions": {
+      "cols": [
+       "name",
+       "pct"
+      ],
+      "rows": [
+       [
+        "a",
+        33.33
+       ],
+       [
+        "b",
+        33.33
+       ],
+       [
+        "position",
+        33.33
+       ]
+      ]
+     },
+     "zones": {
+      "cols": [
+       "name",
+       "position_d_mm",
+       "radius_mm"
+      ],
+      "rows": [
+       [
+        "position",
+        0.2,
+        0.1
+       ]
+      ]
+     },
+     "min_mm": 19.7,
+     "max_mm": 20.3,
+     "range_mm": 0.6
+    },
+    "method": "analytic"
+   }
+  }
+ ]
+}

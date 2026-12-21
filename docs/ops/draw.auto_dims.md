@@ -1,10 +1,12 @@
 # draw.auto_dims
 
-Dimension a drawing from the model's defining features (sizes, holes, positions).
+Dimension a plate, its through holes and corner radii from its B-rep.
 
-**Reserved interface. A provider is required before this operation can run.** · version 0.1.0
+**Stable** · version 0.1.0
 
-Creates geometry from input parameters.
+Requires `brep`.
+
+Accepted model kinds include flat, sketch, brep.
 Output model kind is `flat`.
 
 ## Inputs
@@ -25,39 +27,20 @@ Output model kind is `flat`.
 
 ## Interpretation
 
-dims rows come in a fixed order: overall width, overall height, then for each hole its diameter and its x
-and y from the part's centre, then every other size (thickness, radii, ...).
+Requires a matching top view or XY sketch. The table gives signed hole coordinates relative to the centre.
+Check fully_dimensioned. Other solids and features can give partial coverage.
 
-## Acceptance cases
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_GEOM_EMPTY`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_MODEL_INVALID`, `E_KERNEL_MISMATCH`, `E_TOO_LARGE`, `E_REF_NOT_FOUND`, `E_REF_AMBIGUOUS`.
 
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
+## Example 1
 
 the bracket's 60 x 40 plate with a d10 hole 15 from the centre: those sizes come first
 
+Pass this object to the MCP tool `cad_call`. For `cadforai draw.auto_dims --json -` send just `params` on stdin.
+
 ```json
 {
-  "expect": {
-    "dims[0].value_mm": [
-      60.0,
-      1e-09
-    ],
-    "dims[1].value_mm": [
-      40.0,
-      1e-09
-    ],
-    "dims[2].value_mm": [
-      10.0,
-      1e-09
-    ],
-    "dims[3].value_mm": [
-      15.0,
-      1e-09
-    ],
-    "fully_dimensioned": [
-      true,
-      0.0
-    ]
-  },
+  "op": "draw.auto_dims",
   "params": {
     "model": "fixture:bracket",
     "target": "fixture:sketch_plate"
@@ -65,4 +48,97 @@ the bracket's 60 x 40 plate with a d10 hole 15 from the centre: those sizes come
 }
 ```
 
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe draw.auto_dims --format json`
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 1e-06
+  },
+  "data": {
+    "dims": {
+      "cols": [
+        "kind",
+        "value_mm",
+        "ref"
+      ],
+      "rows": [
+        [
+          "width",
+          60,
+          "x"
+        ],
+        [
+          "height",
+          40,
+          "y"
+        ],
+        [
+          "diameter",
+          10,
+          "hole.wall[0]"
+        ],
+        [
+          "x",
+          15,
+          "hole.wall[0]"
+        ],
+        [
+          "y",
+          0,
+          "hole.wall[0]"
+        ],
+        [
+          "thickness",
+          8,
+          "z"
+        ],
+        [
+          "radius",
+          2,
+          "round.blend[plate.side[s]^plate.side[w]]"
+        ],
+        [
+          "radius",
+          2,
+          "round.blend[plate.side[n]^plate.side[w]]"
+        ],
+        [
+          "radius",
+          2,
+          "round.blend[plate.side[e]^plate.side[s]]"
+        ],
+        [
+          "radius",
+          2,
+          "round.blend[plate.side[e]^plate.side[n]]"
+        ]
+      ]
+    },
+    "fully_dimensioned": true
+  },
+  "method": "exact_brep",
+  "models": {
+    "out": "bracket-auto_dims@v1"
+  },
+  "ok": true,
+  "op": "draw.auto_dims@0.1.0",
+  "summary": "10 dimensions, 1 through holes, complete plate",
+  "verdict": "pass"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `dims[0].value_mm` | 60.0 | 6.000000000000001e-08 |
+| `dims[1].value_mm` | 40.0 | 4e-08 |
+| `dims[2].value_mm` | 10.0 | 1e-08 |
+| `dims[3].value_mm` | 15.0 | 1.5000000000000002e-08 |
+| `fully_dimensioned` | True | 0 |
+
+## Verification
+
+- [`tests/ops/draw/test_sheets.py::test_plate`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/draw/test_sheets.py)
+- [`tests/ops/draw/test_sheets.py::test_partial`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/draw/test_sheets.py)
+
+[Related operations](../capabilities.md#draw) · [Agent guide](../agent-guide.md) · `cadforai describe draw.auto_dims --format json`

@@ -166,9 +166,13 @@
 
 ## 2D drawings, DXF/SVG for laser/CNC
 
+- [draw.auto_dims](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/draw.auto_dims.md) — stable. Dimension a plate, its through holes and corner radii from its B-rep.
 - [draw.dims](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/draw.dims.md) — stable. Dimension a drawing: overall sizes per view, hole diameters, hole distances (layer DIM).
+- [draw.gdt](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/draw.gdt.md) — stable. Add face-referenced geometric tolerance frames to a drawing.
 - [draw.kerf](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/draw.kerf.md) — stable. Kerf-compensate a cut layer: outlines out, holes in by kerf_mm / 2, round corners.
+- [draw.pdf](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/draw.pdf.md) — stable. Export a drawing to a single-page vector PDF.
 - [draw.section](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/draw.section.md) — stable. A section of a solid: the cut outline (layer SECTION) and 45 deg hatching (HATCH).
+- [draw.sheet](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/draw.sheet.md) — stable. Place a technical drawing on a landscape ISO A sheet with a title block.
 - [draw.views](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/draw.views.md) — stable. Views of a solid with visible and hidden edges, laid out in first-angle projection.
 
 ## Meshes, surfaces, repair, assets
@@ -281,6 +285,7 @@
 ## Fits and tolerances
 
 - [fit.check](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fit.check.md) — stable. Check two cylindrical diameters against an ISO 286 fit.
+- [fit.gdt_stack](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fit.gdt_stack.md) — stable. Combine dimensional and geometric tolerances in a linear stack.
 - [fit.iso286](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fit.iso286.md) — stable. Compute ISO 286 size limits and clearance. Negative clearance means interference.
 - [fit.print_clearance](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fit.print_clearance.md) — stable. Read the printer's signed clearance for a joint. Calibrate with print.fit_gauge.
 - [fit.stackup](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fit.stackup.md) — stable. Stack independent toleranced dimensions or measure dimension intents.
@@ -298,6 +303,7 @@
 - [measure.distance](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.distance.md) — stable. Minimum or maximum distance between entities, models, assembly parts or sketch entities.
 - [measure.draft](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.draft.md) — stable. Draft angle of every face against a pull direction, with area buckets.
 - [measure.features](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.features.md) — stable. Recognise holes, fillets, chamfers, pockets, bosses, ribs and slots with their sizes.
+- [measure.gdt](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.gdt.md) — stable. Measure flatness, parallelism or cylindrical position against a tolerance frame.
 - [measure.length](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.length.md) — stable. Length of edges and curves; perimeter, outer and hole boundaries of faces and profiles.
 - [measure.mass](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.mass.md) — stable. Mass, centre of mass, inertia tensor and principal axes from a material or a density.
 - [measure.point](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.point.md) — stable. Whether a point is inside a solid, its distance to the surface and the nearest point.

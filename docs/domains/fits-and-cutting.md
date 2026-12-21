@@ -171,6 +171,17 @@ For a revision with dimension intents, pass `model` and `intents=["id1", "id2"]`
 A single curved target supplies diameter by default. Two targets supply minimum distance. The operation
 remeasures the current geometry and reads the tolerances and directions from those intents.
 
+### Include a position zone
+
+In [fit.gdt_stack](../ops/fit.gdt_stack.md), add
+`{"name":"bore","position_d_mm":0.2}` as a separate link. Its maximum
+contribution along the chain is 0.1 mm in each direction. Two 10 ± 0.1 mm
+dimensions plus that zone give a worst-case interval of 19.7 to 20.3 mm.
+Review the individual `zones` and `contributions` tables. Use `dir=-1`
+for a subtracted dimension. Method `rss` assumes independent links and
+uses the distribution convention of `fit.stackup`. Material modifiers
+and datum shifts are outside this one-dimensional model.
+
 ## Check printer allowances
 
 ```sh

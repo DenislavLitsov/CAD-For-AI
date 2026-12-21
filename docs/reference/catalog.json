@@ -1280,6 +1280,42 @@
     {
       "accepts": [
         "flat",
+        "sketch",
+        "brep"
+      ],
+      "describe": "cadforai describe draw.auto_dims --format json",
+      "domain": "2D drawings, DXF/SVG for laser/CNC",
+      "keywords": [
+        "automatic dimensions",
+        "engineering drawing",
+        "hole locations",
+        "plate drawing"
+      ],
+      "name": "draw.auto_dims",
+      "produces": "flat",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/draw.auto_dims.md",
+      "requires": [
+        "brep"
+      ],
+      "signature": "draw.auto_dims(target, model) -> dims fully_dimensioned [stable]",
+      "stability": "stable",
+      "summary": "Dimension a plate, its through holes and corner radii from its B-rep.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "dims[0].value_mm",
+          "dims[1].value_mm",
+          "dims[2].value_mm",
+          "dims[3].value_mm",
+          "fully_dimensioned"
+        ],
+        "replay": "cadforai meta.validation op=draw.auto_dims"
+      }
+    },
+    {
+      "accepts": [
+        "flat",
         "sketch"
       ],
       "describe": "cadforai describe draw.dims --format json",
@@ -1306,6 +1342,40 @@
           "dims[1].value_mm"
         ],
         "replay": "cadforai meta.validation op=draw.dims"
+      }
+    },
+    {
+      "accepts": [
+        "flat",
+        "sketch",
+        "brep"
+      ],
+      "describe": "cadforai describe draw.gdt --format json",
+      "domain": "2D drawings, DXF/SVG for laser/CNC",
+      "keywords": [
+        "GD&T",
+        "geometric tolerances",
+        "technical drawing",
+        "feature control frame",
+        "datum"
+      ],
+      "name": "draw.gdt",
+      "produces": "flat",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/draw.gdt.md",
+      "requires": [
+        "brep"
+      ],
+      "signature": "draw.gdt(target, model, frames) -> frames [stable]",
+      "stability": "stable",
+      "summary": "Add face-referenced geometric tolerance frames to a drawing.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "frames[0].kind",
+          "frames[0].value_mm"
+        ],
+        "replay": "cadforai meta.validation op=draw.gdt"
       }
     },
     {
@@ -1343,6 +1413,37 @@
     },
     {
       "accepts": [
+        "flat",
+        "sketch"
+      ],
+      "describe": "cadforai describe draw.pdf --format json",
+      "domain": "2D drawings, DXF/SVG for laser/CNC",
+      "keywords": [
+        "pdf",
+        "technical drawing",
+        "vector page",
+        "print blueprint"
+      ],
+      "name": "draw.pdf",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/draw.pdf.md",
+      "requires": [],
+      "signature": "draw.pdf(target, path, size=A4|A3) -> pages [stable]",
+      "stability": "stable",
+      "summary": "Export a drawing to a single-page vector PDF.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "page_mm[0]",
+          "page_mm[1]",
+          "pages"
+        ],
+        "replay": "cadforai meta.validation op=draw.pdf"
+      }
+    },
+    {
+      "accepts": [
         "brep",
         "mesh"
       ],
@@ -1370,6 +1471,38 @@
           "regions"
         ],
         "replay": "cadforai meta.validation op=draw.section"
+      }
+    },
+    {
+      "accepts": [
+        "flat",
+        "sketch"
+      ],
+      "describe": "cadforai describe draw.sheet --format json",
+      "domain": "2D drawings, DXF/SVG for laser/CNC",
+      "keywords": [
+        "sheet size",
+        "A4",
+        "A3",
+        "title block",
+        "scaled drawing",
+        "blueprint"
+      ],
+      "name": "draw.sheet",
+      "produces": "flat",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/draw.sheet.md",
+      "requires": [],
+      "signature": "draw.sheet(target, size=A3|A4|A2|A1|A0, title=, scale=None) -> sheet_mm scale [stable]",
+      "stability": "stable",
+      "summary": "Place a technical drawing on a landscape ISO A sheet with a title block.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "sheet_mm[0]",
+          "sheet_mm[1]"
+        ],
+        "replay": "cadforai meta.validation op=draw.sheet"
       }
     },
     {
@@ -1645,6 +1778,36 @@
           "clearance_mm"
         ],
         "replay": "cadforai meta.validation op=fit.check"
+      }
+    },
+    {
+      "accepts": [],
+      "describe": "cadforai describe fit.gdt_stack --format json",
+      "domain": "Fits and tolerances",
+      "keywords": [
+        "tolerance chain",
+        "geometric tolerances",
+        "position diameter",
+        "GD&T",
+        "RSS",
+        "worst case"
+      ],
+      "name": "fit.gdt_stack",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fit.gdt_stack.md",
+      "requires": [],
+      "signature": "fit.gdt_stack(chain, method=worst|rss) -> min_mm max_mm [stable]",
+      "stability": "stable",
+      "summary": "Combine dimensional and geometric tolerances in a linear stack.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "max_mm",
+          "min_mm",
+          "range_mm"
+        ],
+        "replay": "cadforai meta.validation op=fit.gdt_stack"
       }
     },
     {
@@ -2803,6 +2966,39 @@
           "holes[0].depth_mm"
         ],
         "replay": "cadforai meta.validation op=measure.features"
+      }
+    },
+    {
+      "accepts": [
+        "brep",
+        "mesh"
+      ],
+      "describe": "cadforai describe measure.gdt --format json",
+      "domain": "Measurement",
+      "keywords": [
+        "GD&T",
+        "flatness",
+        "parallelism",
+        "true position",
+        "geometric tolerances",
+        "inspection",
+        "datum face"
+      ],
+      "name": "measure.gdt",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.gdt.md",
+      "requires": [],
+      "signature": "measure.gdt(model, frame) -> value_mm ok [stable]",
+      "stability": "stable",
+      "summary": "Measure flatness, parallelism or cylindrical position against a tolerance frame.",
+      "verification": {
+        "examples": 2,
+        "live_tools": false,
+        "recorded_fields": [
+          "ok",
+          "value_mm"
+        ],
+        "replay": "cadforai meta.validation op=measure.gdt"
       }
     },
     {
@@ -7426,58 +7622,6 @@
     },
     {
       "accepts": [],
-      "describe": "cadforai describe draw.auto_dims --format json",
-      "domain": "2D drawings, DXF/SVG for laser/CNC",
-      "keywords": [],
-      "name": "draw.auto_dims",
-      "produces": "flat",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/draw.auto_dims.md",
-      "requires": [],
-      "signature": "draw.auto_dims(target, model) -> dims fully_dimensioned [planned]",
-      "stability": "planned",
-      "summary": "Dimension a drawing from the model's defining features (sizes, holes, positions)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe draw.gdt --format json",
-      "domain": "2D drawings, DXF/SVG for laser/CNC",
-      "keywords": [],
-      "name": "draw.gdt",
-      "produces": "flat",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/draw.gdt.md",
-      "requires": [],
-      "signature": "draw.gdt(target, model, frames) -> frames [planned]",
-      "stability": "planned",
-      "summary": "Add geometric tolerance frames (ISO 1101) for named model faces to a drawing."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe draw.pdf --format json",
-      "domain": "2D drawings, DXF/SVG for laser/CNC",
-      "keywords": [],
-      "name": "draw.pdf",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/draw.pdf.md",
-      "requires": [],
-      "signature": "draw.pdf(target, path, size=A4|A3) -> pages [planned]",
-      "stability": "planned",
-      "summary": "Write a drawing as a vector PDF."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe draw.sheet --format json",
-      "domain": "2D drawings, DXF/SVG for laser/CNC",
-      "keywords": [],
-      "name": "draw.sheet",
-      "produces": "flat",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/draw.sheet.md",
-      "requires": [],
-      "signature": "draw.sheet(target, size=A3|A4|A2|A1|A0, title=, scale=None) -> sheet_mm scale [planned]",
-      "stability": "planned",
-      "summary": "Place a drawing on an ISO 216 sheet with a frame and a title block."
-    },
-    {
-      "accepts": [],
       "describe": "cadforai describe ecad.board_outline --format json",
       "domain": "Electronics enclosures",
       "keywords": [],
@@ -7488,19 +7632,6 @@
       "signature": "ecad.board_outline(path) -> area_mm2 holes [planned]",
       "stability": "planned",
       "summary": "Board outline and holes of a KiCad or IDF board file as a sketch."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe fit.gdt_stack --format json",
-      "domain": "Fits and tolerances",
-      "keywords": [],
-      "name": "fit.gdt_stack",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fit.gdt_stack.md",
-      "requires": [],
-      "signature": "fit.gdt_stack(chain, method=worst|rss) -> min_mm max_mm [planned]",
-      "stability": "planned",
-      "summary": "Combine dimensional and geometric tolerances in a linear stack (planned)."
     },
     {
       "accepts": [],
@@ -7553,22 +7684,6 @@
       "signature": "io.usd(path, units=None) -> prims volume_mm3 [planned]",
       "stability": "planned",
       "summary": "Read a USD stage (usda, usdc, usdz): a surface, or an assembly of its prims."
-    },
-    {
-      "accepts": [
-        "brep",
-        "mesh"
-      ],
-      "describe": "cadforai describe measure.gdt --format json",
-      "domain": "Measurement",
-      "keywords": [],
-      "name": "measure.gdt",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/measure.gdt.md",
-      "requires": [],
-      "signature": "measure.gdt(model, frame) -> value_mm ok [planned]",
-      "stability": "planned",
-      "summary": "Evaluate a GD&T feature control frame (flatness, parallelism, position) on a solid."
     },
     {
       "accepts": [],

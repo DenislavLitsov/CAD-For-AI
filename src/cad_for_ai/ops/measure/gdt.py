@@ -1,22 +1,24 @@
-"""Reserved contracts of the measure namespace (declared now, implemented by plugins): measure.gdt.
-
-A provider registers as x.<plugin>.gdt with implements="measure.gdt" (a plugin op); calling the interface before
-then gives E_NOT_IMPLEMENTED with the scaffold command. The acceptance cases run as written (the contract kit passes
-case params unchanged), on fixtures.
-"""
+"""Evaluate a tolerance against a pinned solid."""
 
 from __future__ import annotations
 
 from cad_for_ai.core.ctx import Ctx
-from cad_for_ai.core.op import Case, Metric, interface
+from cad_for_ai.core.op import Case, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import SolidIn
 
 
-@interface(
+@op(
     "measure.gdt",
     version="0.1.0",
     returns={
+        "tol_mm": Metric("mm", "specified tolerance"),
+        "margin_mm": Metric("mm", "signed tolerance remaining"),
+        "direction": Metric("factor", "band normal or nominal axis", shape="vec3"),
+        "point_a_mm": Metric("mm", "high point or extreme measured axis endpoint", shape="vec3"),
+        "point_b_mm": Metric("mm", "low point or corresponding nominal point", shape="vec3"),
+        "samples": Metric("count", "vertices in the region"),
+        "basis": Metric("str", "method used for the region"),
         "value_mm": Metric(
             "mm", "the measured tolerance zone: e.g. flatness = max - min distance to the best plane", priority=0
         ),
@@ -41,12 +43,35 @@ from cad_for_ai.core.types import SolidIn
         ),
     ],
     accepts=("brep", "mesh"),
+    stability="stable",
+    cost="fast",
+    errors=[
+        "E_PARAM_TYPE",
+        "E_PARAM_RANGE",
+        "E_PARAM_CONFLICT",
+        "E_REF_NOT_FOUND",
+        "E_REF_AMBIGUOUS",
+        "E_GEOM_EMPTY",
+        "E_TOO_LARGE",
+    ],
+    keywords=["GD&T", "flatness", "parallelism", "true position", "geometric tolerances", "inspection", "datum face"],
+    validated_by=[
+        "tests/ops/measure/test_gdt.py::test_flatness",
+        "tests/ops/measure/test_gdt.py::test_cylinder_position",
+    ],
 )
 def gdt(ctx: Ctx, model: SolidIn, frame: dict) -> Result:
-    """Evaluate a GD&T feature control frame (flatness, parallelism, position) on a solid.
+    """Measure flatness, parallelism or cylindrical position against a tolerance frame.
 
     Args:
         model: the solid whose faces the frame controls.
         frame: {"type": "flatness" | "parallelism" | "position" | ..., "target": selector, "tol_mm": ..., "datums"}.
+
+    Notes:
+        Flatness uses a least-squares plane. Parallelism takes one planar datum face.
+        Position uses twice the largest axis offset at either end relative to nominal_mm [x,y,z].
+        Use an axis vector, a planar datum normal, or the default +Z. All coordinates are in the model frame.
     """
-    raise NotImplementedError("measure.gdt is a reserved contract")
+    from cad_for_ai.lib.measure.gdt import evaluate
+
+    return evaluate(ctx, ctx.load(model), frame)

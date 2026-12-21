@@ -105,4 +105,49 @@ tangent across the seam. Repeating the first point is optional for a closed prof
 Consecutive repeats are removed. A straight path reduces to a line with two control points.
 The limit is 10,000 observations per call.
 
-Reserved: `draw.sheet`, `draw.gdt`, `draw.pdf`, `draw.auto_dims`.
+## Issue a dimensioned PDF
+
+Start with a saved B-rep or the built-in bracket. Run the calls below with
+`cad_call` in one workspace. Pass each returned `models.out` as the next
+`target`. This example uses names for a fresh workspace.
+
+| Operation | Parameters |
+|---|---|
+| [draw.views](../ops/draw.views.md) | `{"model":"fixture:bracket","views":["top","front","right","iso"],"save_as":"plate_views"}` |
+| [draw.auto_dims](../ops/draw.auto_dims.md) | `{"model":"fixture:bracket","target":"plate_views@v1","save_as":"sizes"}` |
+| [draw.gdt](../ops/draw.gdt.md) | `{"model":"fixture:bracket","target":"sizes@v1","frames":[{"kind":"parallelism","value_mm":0.05,"ref":"plate.end","datums":["plate.start"]}],"save_as":"controls"}` |
+| [draw.sheet](../ops/draw.sheet.md) | `{"target":"controls@v1","size":"A3","title":"Mounting plate","save_as":"framed"}` |
+| [draw.pdf](../ops/draw.pdf.md) | `{"target":"framed@v1","path":"out/plate.pdf"}` |
+
+Confirm the overall 60 × 40 × 8 mm dimensions, the 10 mm through bore at
+X = 15 mm, Y = 0 mm and the four 2 mm corner radii. X and Y are signed
+offsets from the middle of the bounding box. The table contains true part
+sizes even if the input views have a scale. New projections record their
+source revision. A different source requires fresh views.
+
+Automatic coverage is limited to axis-aligned rectangular plates with vertical
+through holes and optional rounded vertical corners. Provide a top view or a
+matching XY sketch. The operation checks the features and the reconstructed
+volume. Check `fully_dimensioned` before using the result. A blind pocket, for
+example, still needs manual dimensions. A separate sketch has no source
+revision, so compare its geometry with the part as well.
+
+The tolerance table names the controlled faces and assigns letters to planar
+datums. It supports flatness, parallelism and cylindrical position. Use
+[measure.gdt](measurement-advanced.md#inspect-a-geometric-tolerance) to
+evaluate a control. Review the annotation and datum choices before release.
+The tool covers a subset of [geometric tolerancing](https://www.iso.org/standard/66777.html).
+
+Choose landscape A4 through A0 using the [A-series paper dimensions](https://www.adobe.com/uk/creativecloud/design/discover/guide-paper-sizes.html).
+A sheet includes a border, a title block and the actual scale. Supply a
+positive `scale` for a specific ratio, for example 0.5 for 1:2. Automatic
+scaling tries 1, 2 and 5 times powers of ten up to 50. It accounts for
+the view scale and the space the annotations occupy.
+
+The PDF preserves the framed sheet's size, orientation and scale. Without a
+frame it uses portrait A4 or A3, keeps the drawing size if possible and
+shrinks oversized content to fit. Inspect `page_mm`, `scale`, `pages` and
+`files.out`. Print at actual size. Text uses Windows-1252 characters.
+PDF lines, circles, arcs and text are vector objects. Splines use their
+stored polylines. Inspect dense annotations and the title block at print
+size, especially on reduced sheets.

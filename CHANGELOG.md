@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `measure.gdt` results changed. Tied points on a tolerance plane are selected
+  consistently across platforms. Add plate dimensions, geometric tolerance frames and scaled vector PDF sheets.
+  Bind new projections to the source revision. Check flatness, parallelism,
+  cylindrical position and signed stacks with position zones.
+
 - Optimize bounded design variables with constraints and an evaluation history.
   Distribute material on a voxel grid and verify the stiffness of the exported solid.
 

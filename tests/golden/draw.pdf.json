@@ -1,0 +1,32 @@
+{
+ "cadforai": 1,
+ "op": "draw.pdf",
+ "version": "0.1.0",
+ "examples": [
+  {
+   "params": {
+    "target": "fixture:flat_square",
+    "path": "out/square.pdf",
+    "size": "A4"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "draw.pdf@0.1.0",
+    "summary": "1 page, 210 x 297 mm, vector PDF",
+    "data": {
+     "scale": 1,
+     "pages": 1,
+     "page_mm": [
+      210,
+      297
+     ],
+     "bytes": 1427
+    },
+    "files": {
+     "out": "out/square.pdf"
+    },
+    "method": "analytic"
+   }
+  }
+ ]
+}

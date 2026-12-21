@@ -123,7 +123,10 @@ def views(
             "right": [float(x) for x in right],
             "up": [float(x) for x in up],
         }
-    flat = FlatModel(layers=layers, meta={"scale": scale, "views": placement, "projection": "first_angle"})
+    flat = FlatModel(
+        layers=layers,
+        meta={"scale": scale, "views": placement, "projection": "first_angle", "source_hash": solid.version_hash()},
+    )
     sizes = ", ".join(f"{r['view']} {r['width_mm']:.4g} x {r['height_mm']:.4g}" for r in rows)
     exact = solid.kind == "brep"
     return Result(

@@ -1,6 +1,6 @@
 # Example validation
 
-The first examples of 226 implemented operations have 423 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 232 implemented operations have 440 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -86,12 +86,24 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [design.run](ops/design.run.md) | checked | `steps[0].status` | ok | ok | 0 |
 | [design.search](ops/design.search.md) | checked | `best` | 20.0 | 20.0 | 0.01 |
 | [design.sweep](ops/design.sweep.md) | checked | `evaluations` | 2 | 2 | 0.0 |
+| [draw.auto_dims](ops/draw.auto_dims.md) | checked | `dims[0].value_mm` | 60.0 | 60.0 | 6.000000000000001e-08 |
+| [draw.auto_dims](ops/draw.auto_dims.md) | checked | `dims[1].value_mm` | 40.0 | 40.0 | 4e-08 |
+| [draw.auto_dims](ops/draw.auto_dims.md) | checked | `dims[2].value_mm` | 10.0 | 10.0 | 1e-08 |
+| [draw.auto_dims](ops/draw.auto_dims.md) | checked | `dims[3].value_mm` | 15.0 | 15.0 | 1.5000000000000002e-08 |
+| [draw.auto_dims](ops/draw.auto_dims.md) | checked | `fully_dimensioned` | True | True | 0 |
 | [draw.dims](ops/draw.dims.md) | checked | `dims[0].value_mm` | 50.0 | 50.0 | 1e-06 |
 | [draw.dims](ops/draw.dims.md) | checked | `dims[1].value_mm` | 50.0 | 50.0 | 1e-06 |
+| [draw.gdt](ops/draw.gdt.md) | checked | `frames[0].kind` | flatness | flatness | 0 |
+| [draw.gdt](ops/draw.gdt.md) | checked | `frames[0].value_mm` | 0.05 | 0.05 | 5.000000000000001e-11 |
 | [draw.kerf](ops/draw.kerf.md) | checked | `area_change_mm2` | 20.031 | 20.031415926536283 | 0.001 |
 | [draw.kerf](ops/draw.kerf.md) | checked | `area_mm2` | 2520.031 | 2520.0314159265363 | 0.001 |
+| [draw.pdf](ops/draw.pdf.md) | checked | `page_mm[0]` | 210.0 | 210 | 2.1e-07 |
+| [draw.pdf](ops/draw.pdf.md) | checked | `page_mm[1]` | 297.0 | 297 | 2.97e-07 |
+| [draw.pdf](ops/draw.pdf.md) | checked | `pages` | 1.0 | 1 | 0.0 |
 | [draw.section](ops/draw.section.md) | checked | `area_mm2` | 300.0 | 300.0 | 1e-06 |
 | [draw.section](ops/draw.section.md) | checked | `regions` | 1 | 1 | 0 |
+| [draw.sheet](ops/draw.sheet.md) | checked | `sheet_mm[0]` | 420.0 | 420 | 4.2e-07 |
+| [draw.sheet](ops/draw.sheet.md) | checked | `sheet_mm[1]` | 297.0 | 297 | 2.97e-07 |
 | [draw.views](ops/draw.views.md) | checked | `views[0].height_mm` | 30.0 | 30.0 | 1e-06 |
 | [draw.views](ops/draw.views.md) | checked | `views[0].width_mm` | 10.0 | 10.0 | 1e-06 |
 | [fe.buckling](ops/fe.buckling.md) | checked | `critical_load_n` | 16278.0 | 16304.30048010931 | 813.9000000000001 |
@@ -107,6 +119,9 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [fe.voxel_static](ops/fe.voxel_static.md) | checked | `shared_fixture_dofs` | 0 | 0 | 0 |
 | [fe.voxel_static](ops/fe.voxel_static.md) | checked | `stiffness_n_per_mm` | 8.75 | 8.804741239582892 | 0.3 |
 | [fit.check](ops/fit.check.md) | checked | `clearance_mm` | 0.008 | 0.007999999999999119 | 1e-06 |
+| [fit.gdt_stack](ops/fit.gdt_stack.md) | checked | `max_mm` | 20.3 | 20.3 | 2.03e-05 |
+| [fit.gdt_stack](ops/fit.gdt_stack.md) | checked | `min_mm` | 19.7 | 19.7 | 1.9699999999999998e-05 |
+| [fit.gdt_stack](ops/fit.gdt_stack.md) | checked | `range_mm` | 0.6 | 0.6000000000000014 | 6e-07 |
 | [fit.iso286](ops/fit.iso286.md) | checked | `clearance_max_mm` | 0.041 | 0.041 | 1e-12 |
 | [fit.iso286](ops/fit.iso286.md) | checked | `clearance_min_mm` | 0.007 | 0.007 | 1e-12 |
 | [fit.print_clearance](ops/fit.print_clearance.md) | checked | `clearance_mm` | 0.35 | 0.35 | 1e-10 |
@@ -169,6 +184,8 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [measure.features](ops/measure.features.md) | checked | `counts.holes` | 4 | 4 | 0 |
 | [measure.features](ops/measure.features.md) | checked | `holes[0].d_mm` | 5.0 | 5.0 | 1e-09 |
 | [measure.features](ops/measure.features.md) | checked | `holes[0].depth_mm` | 5.0 | 5.0 | 1e-09 |
+| [measure.gdt](ops/measure.gdt.md) | checked | `ok` | True | True | 0 |
+| [measure.gdt](ops/measure.gdt.md) | checked | `value_mm` | 0.0 | 0.0 | 1e-09 |
 | [measure.length](ops/measure.length.md) | checked | `length_mm` | 40.0 | 40.0 | 1e-06 |
 | [measure.length](ops/measure.length.md) | checked | `perimeter_mm` | 40.0 | 40.0 | 1e-06 |
 | [measure.mass](ops/measure.mass.md) | checked | `mass_g` | 1.24 | 1.24 | 1e-06 |

@@ -23,7 +23,7 @@ from cad_for_ai.lib.draw.hlr import bbox_of
 
 __all__ = ["ANNOTATION_LAYERS", "DIM_OFFSET_MM", "dimension", "view_groups"]
 
-ANNOTATION_LAYERS = ("DIM", "HATCH", "TEXT")
+ANNOTATION_LAYERS = ("DIM", "HATCH", "TEXT", "TITLE", "FRAME", "CENTER", "GDT", "ANNOTATIONS")
 DIM_OFFSET_MM = 5.0
 
 

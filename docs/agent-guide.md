@@ -42,6 +42,8 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Find a parameter that passes | `design.search` or `design.sweep` | rerun the chosen point and a nearby case |
 | Minimize mass with constraints | [`design.optimize` or `opt.parameters`](domains/pipelines-and-intent.md#choose-several-dimensions-under-constraints) | evaluated winner, bounds, integer choices, feasibility and unknown runs |
 | Reduce material while retaining stiffness | [`opt.topology`](domains/finite-elements.md#reduce-material-under-load) → `fe.voxel_static` | protected faces, volume, compliance after projection and mesh sensitivity |
+| Issue a dimensioned part drawing | [`draw.views` → `draw.auto_dims` → `draw.gdt` → `draw.sheet` → `draw.pdf`](domains/sketch-and-drawings.md#issue-a-dimensioned-pdf) | matching revision, uncovered features, nominal sizes, scale and page dimensions |
+| Check geometric tolerances | [`measure.gdt`](domains/measurement-advanced.md#inspect-a-geometric-tolerance), [`fit.gdt_stack`](domains/fits-and-cutting.md#include-a-position-zone) | target, datum, signed margin and projected radius |
 | Diagnose a missing operation | `cadforai ops --planned`, `cadforai plugin index` | provider availability and trust |
 
 For an interactive sketching session a dedicated CAD editor may suit the user better. For a quick
