@@ -114,7 +114,7 @@ def _kinematics(model, job: str, args: dict) -> dict:
     return {
         "parts": parts,
         "joint": joint,
-        "unit": next(j.unit for j in model.joints if j.name == joint),
+        "unit": next(j.unit for j in model.coordinate_joints() if j.name == joint),
         "values": steps,
         "frames": [matrices(model.pose({**pose, joint: value})) for value in steps],
     }

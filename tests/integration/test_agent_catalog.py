@@ -38,26 +38,56 @@ def test_machine_client(ws):
     assert result["data"]["mass_g"] == pytest.approx(expected, abs=tol)
 
 
-def test_catalog_separates_declared_interfaces_from_callable_operations(ws):
+def _declare_test_interface(ws, monkeypatch):
+    """Keep exercising planned providers independently of built-in catalog growth."""
+    monkeypatch.setenv("CADFORAI_ALLOW_PLUGINS", "1")
+    folder = ws.root / "cadforai_plugins"
+    folder.mkdir(exist_ok=True)
+    (folder / "closure.py").write_text(
+        '''from cad_for_ai.core.op import Case, Metric, interface, op
+from cad_for_ai.core.types import AsmIn
+
+
+@interface("asm.test_closure", version="1.0.0", accepts=("asm",), returns={
+    "residual_mm": Metric("mm", "residual"),
+    "dof": Metric("count", "degrees of freedom"),
+    "angles": Metric("table", "joint angles", shape="table"),
+}, acceptance=[Case({"asm":"fixture:asm_four_bar","constraints":[]},{"dof":(3,0)},"three free pivots")])
+def reference(asm: AsmIn, constraints: list[dict]) -> dict:
+    """A local interface fixture.
+
+    Args:
+        asm: test mechanism.
+        constraints: test constraints.
+    """
+''',
+        encoding="utf-8",
+    )
+    return folder / "closure.py"
+
+
+def test_catalog_separates_declared_interfaces_from_callable_operations(ws, monkeypatch):
+    _declare_test_interface(ws, monkeypatch)
     rows = _run(ws, "ops", "--all", "--planned", "--format", "json")
     planned = [row for row in rows if row["stability"] == "planned" and not row["provider"]]
-    assert planned
+    assert "asm.test_closure" in {row["name"] for row in planned}
     assert all(not row["available"] and "provider" in row["reason"] for row in planned)
-    doc = _run(ws, "describe", planned[0]["name"], "--format", "json")
-    assert doc["available"] is False and doc["reason"] == planned[0]["reason"]
+    doc = _run(ws, "describe", "asm.test_closure", "--format", "json")
+    assert doc["available"] is False and doc["reason"] == next(
+        r["reason"] for r in planned if r["name"] == "asm.test_closure"
+    )
     assert doc["requires"] == []
     assert _run(ws, "describe", "measure.mass", "--format", "json")["available"] is True
 
 
 def test_provider_choice_follows_the_plugin_policy_between_cli_processes(ws, monkeypatch):
-    folder = ws.root / "cadforai_plugins"
-    folder.mkdir()
-    (folder / "closure.py").write_text(
-        '''from cad_for_ai.core.op import Metric, op
-from cad_for_ai.core.types import AsmIn
+    file = _declare_test_interface(ws, monkeypatch)
+    file.write_text(
+        file.read_text("utf-8")
+        + '''
 
 
-@op("x.closure.solve", version="1.0.0", implements="asm.solve", accepts=("asm",), returns={
+@op("x.closure.solve", version="1.0.0", implements="asm.test_closure", accepts=("asm",), returns={
     "residual_mm": Metric("mm", "residual"),
     "dof": Metric("count", "degrees of freedom"),
     "angles": Metric("table", "joint angles", shape="table"),
@@ -75,11 +105,16 @@ def solve(asm: AsmIn, constraints: list[dict]) -> dict:
     )
     for enabled in (False, True, False):
         monkeypatch.setenv("CADFORAI_ALLOW_PLUGINS", "1" if enabled else "0")
-        (row,) = _run(ws, "ops", "asm.solve", "--planned", "--format", "json")
-        assert row["available"] is enabled
-        assert row["provider"] == ("x.closure.solve" if enabled else None)
-        desc = _run(ws, "describe", "asm.solve", "--format", "json")
-        assert desc["available"] is enabled and desc["name"] == (row["provider"] or "asm.solve")
+        rows = _run(ws, "ops", "--all", "--planned", "--format", "json")
+        assert any(row["name"] == "asm.solve" and row["available"] for row in rows)
+        declared = [r for r in rows if r["name"] == "asm.test_closure"]
+        if not enabled:
+            assert not declared
+            continue
+        (row,) = declared
+        assert row["available"] and row["provider"] == "x.closure.solve"
+        desc = _run(ws, "describe", "asm.test_closure", "--format", "json")
+        assert desc["available"] and desc["name"] == row["provider"]
 
 
 def test_catalog_is_complete_and_verified():

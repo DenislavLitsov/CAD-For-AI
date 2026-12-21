@@ -235,15 +235,23 @@ def _speeds(asm: AsmModel, part: str, a: dict[str, float], b: dict[str, float]) 
     speeds = {}
     while part in parent:
         link = parent[part]
-        name = link.name
-        delta = abs(b[name] - a[name])
-        if link.kind == "revolute":
-            radius += math.dist(center, link.origin_mm)
-            center = link.origin_mm
-            speeds[name] = math.radians(delta) * radius
-        elif link.kind == "prismatic":
-            speeds[name] = delta
-            radius += max(abs(a[name] - link.home), abs(b[name] - link.home))
+        axes = link.coordinates()
+        # A rebased planar or cylindrical joint rotates about the translated home pivot.
+        if link.homes:
+            for axis in axes:
+                if axis.kind == "prismatic":
+                    center = np.asarray(center) - np.asarray(axis.axis) * axis.home
+        for axis in reversed(axes):
+            name = axis.name
+            delta = abs(b[name] - a[name])
+            if axis.kind == "revolute":
+                radius += math.dist(center, axis.origin_mm)
+                center = axis.origin_mm
+                speeds[name] = math.radians(delta) * radius
+            elif axis.kind == "prismatic":
+                speeds[name] = delta
+                origin = 0.0 if link.homes else axis.home
+                radius += max(abs(a[name] - origin), abs(b[name] - origin))
         part = link.parent
     return speeds
 
@@ -349,7 +357,7 @@ def maximum_steps(asm: AsmModel, frames: list[dict[str, float]], widest: list[fl
     steps: dict[str, float] = {}
     values = (asm.joint_values(frame) for frame in frames)
     for (a, b), width in zip(itertools.pairwise(values), widest):
-        for joint in asm.joints:
+        for joint in asm.coordinate_joints():
             if joint.kind == "fixed":
                 continue
             key = "max_step_" + joint.unit
@@ -416,7 +424,9 @@ def sample_motion(
     grid = [0.0]
     for i, (a, b) in enumerate(itertools.pairwise(frames)):
         q0, q1 = scene.asm.joint_values(a), scene.asm.joint_values(b)
-        steps = max(abs(q1[j.name] - q0[j.name]) / (step if j.unit == "deg" else step_mm) for j in scene.asm.joints)
+        steps = max(
+            abs(q1[j.name] - q0[j.name]) / (step if j.unit == "deg" else step_mm) for j in scene.asm.coordinate_joints()
+        )
         if max_relative_step_mm is not None:
             # A degree at a long lever arm, or two moving parts approaching each
             # other, can move much farther than any one slide. Include the full

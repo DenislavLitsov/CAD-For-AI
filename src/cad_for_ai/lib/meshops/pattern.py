@@ -490,6 +490,8 @@ def _asm(model: Any, m4: np.ndarray, feature: str, ctx: Any) -> Any:
                 axis=(float(a[0]), float(a[1]), float(a[2])),
                 range=j.range,
                 home=j.home,
+                homes=j.homes,
+                x_axis=tuple(rot @ j.x_axis) if j.x_axis is not None else None,
             )
         )
     return model.evolve(placements=placements, joints=tuple(joints), provenance=None)

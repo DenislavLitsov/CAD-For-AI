@@ -1,8 +1,8 @@
 # asm.solve
 
-Solve the joint angles of a closed linkage (planned).
+Solve the joint angles of a closed linkage.
 
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
+**Stable** · version 1.0.0
 
 Accepted model kinds include asm.
 Read the measurements and findings in the result.
@@ -21,29 +21,25 @@ Read the measurements and findings in the result.
 | `residual_mm` | mm | scalar | largest remaining closure error |
 | `dof` | count | scalar | degrees of freedom left after applying the constraints |
 | `angles` | table | table | joint and angle_deg in assembly joint order |
+| `pose` | factor | map | independent pose keys for replay in degrees or mm |
 
-## Acceptance cases
+## Interpretation
 
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
+Drive free coordinates with angle_deg or distance_mm. Replay pose with asm.pose.
+For parallel revolutes, open and crossed choose opposite sides of the ordered line of pivots.
+Local Jacobian rank estimates remaining freedom. A bounded search may miss other solutions.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_GEOM_OP_FAILED`, `E_TOO_LARGE`, `E_UNIT_DIMENSION`.
+
+## Example 1
 
 d = hypot(120, 40), rocker angle = atan2(40, -120) - acos((d^2 + 80^2 - 100^2)/(2 d 80))
 
+Pass this object to the MCP tool `cad_call`. For `cadforai asm.solve --json -` send just `params` on stdin.
+
 ```json
 {
-  "expect": {
-    "angles[2].angle_deg": [
-      109.349407845944,
-      1e-05
-    ],
-    "angles[2].joint": [
-      "rocker",
-      0
-    ],
-    "residual_mm": [
-      0,
-      0.001
-    ]
-  },
+  "op": "asm.solve",
   "params": {
     "asm": "fixture:asm_four_bar",
     "constraints": [
@@ -75,4 +71,59 @@ d = hypot(120, 40), rocker angle = atan2(40, -120) - acos((d^2 + 80^2 - 100^2)/(
 }
 ```
 
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe asm.solve --format json`
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 1e-06
+  },
+  "data": {
+    "angles": {
+      "cols": [
+        "joint",
+        "angle_deg"
+      ],
+      "rows": [
+        [
+          "crank",
+          90
+        ],
+        [
+          "coupler",
+          -69.22
+        ],
+        [
+          "rocker",
+          109.35
+        ]
+      ]
+    },
+    "dof": 0,
+    "pose": {
+      "coupler": -69.22,
+      "crank": 90,
+      "rocker": 109.3
+    },
+    "residual_mm": 0
+  },
+  "method": "least_squares",
+  "ok": true,
+  "op": "asm.solve@1.0.0",
+  "summary": "residual_mm 0, dof 0"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `angles[2].joint` | rocker | 0 |
+| `angles[2].angle_deg` | 109.349407845944 | 0.00109349407845944 |
+| `residual_mm` | 0 | 0.001 |
+
+## Verification
+
+- [`tests/ops/asm/test_mechanisms.py::test_solve`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_mechanisms.py)
+- [`tests/ops/asm/test_mechanisms.py::test_mobility`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_mechanisms.py)
+- [`tests/ops/asm/test_mechanisms.py::test_no_closure`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_mechanisms.py)
+
+[Related operations](../capabilities.md#asm) · [Agent guide](../agent-guide.md) · `cadforai describe asm.solve --format json`

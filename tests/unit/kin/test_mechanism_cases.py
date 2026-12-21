@@ -1,4 +1,4 @@
-"""Verify the planned assembly examples against their actual joint trees and cam geometry."""
+"""Verify the assembly examples against their actual joint trees and cam geometry."""
 
 import math
 
@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from cad_for_ai.core.op import acceptance
-from cad_for_ai.ops.asm import planned  # noqa: F401 - register interfaces and fixtures
+from cad_for_ai.ops.asm import mechanisms  # noqa: F401 - register operations and fixtures
 from cad_for_ai.testing import fixture_model
 
 

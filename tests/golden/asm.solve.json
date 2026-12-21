@@ -1,0 +1,75 @@
+{
+ "cadforai": 1,
+ "op": "asm.solve",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "asm": "fixture:asm_four_bar",
+    "constraints": [
+     {
+      "joint": "crank",
+      "angle_deg": 90
+     },
+     {
+      "coincident": [
+       "coupler",
+       "rocker"
+      ],
+      "points_mm": [
+       [
+        140,
+        0,
+        0
+       ],
+       [
+        200,
+        0,
+        0
+       ]
+      ],
+      "branch": "open"
+     }
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "asm.solve@1.0.0",
+    "summary": "residual_mm 0, dof 0",
+    "data": {
+     "residual_mm": 0,
+     "dof": 0,
+     "angles": {
+      "cols": [
+       "joint",
+       "angle_deg"
+      ],
+      "rows": [
+       [
+        "crank",
+        90
+       ],
+       [
+        "coupler",
+        -69.22
+       ],
+       [
+        "rocker",
+        109.35
+       ]
+      ]
+     },
+     "pose": {
+      "crank": 90,
+      "coupler": -69.22,
+      "rocker": 109.3
+     }
+    },
+    "method": "least_squares",
+    "accuracy": {
+     "abs_mm": 1e-06
+    }
+   }
+  }
+ ]
+}

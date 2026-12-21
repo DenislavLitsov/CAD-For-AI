@@ -1,6 +1,4 @@
-"""Assembly kernel (section 4.10.5): parts by content hash, home placements, a tree of fixed, revolute and
-prismatic joints, and couplings (gear pairs, rack and pinion). Cylindrical, ball and planar joints are reserved
-(asm.add_joint).
+"""Assembly kernel with rigid links, single and multi-coordinate joints and linear couplings.
 
 Joint frames: `origin_mm` and `axis` are given in the assembly frame at the home pose. At joint value q the child
 moves relative to its parent by M(q - home): a rotation by (q - home) deg about the line (origin_mm, axis) for
@@ -76,32 +74,59 @@ class Joint:
     axis, and range_deg/home_deg (revolute) or range_mm/home_mm (prismatic)."""
 
     name: str
-    kind: Literal["fixed", "revolute", "prismatic"]  # cylindrical, ball, planar: reserved (asm.add_joint)
+    kind: Literal["fixed", "revolute", "prismatic", "cylindrical", "ball", "planar"]
     parent: str
     child: str
     origin_mm: Vec3
     axis: Vec3 = (0.0, 0.0, 1.0)
     range: tuple[float, float] | None = None  # joint units: deg (revolute) or mm (prismatic)
     home: float = 0.0  # joint units
+    x_axis: Vec3 | None = None  # optional local X of a multi-axis frame
+    homes: tuple[float, ...] = ()
 
     def __post_init__(self) -> None:
-        if self.kind not in ("fixed", "revolute", "prismatic"):
+        kinds = ("fixed", "revolute", "prismatic", "cylindrical", "ball", "planar")
+        if self.kind not in kinds:
             raise CadError(
                 "E_PARAM_RANGE",
-                f"joint {self.name!r}: kind {self.kind!r} is not fixed, revolute or prismatic",
-                "cylindrical, ball and planar joints are reserved (asm.add_joint)",
+                f"joint {self.name!r}: unknown kind {self.kind!r}",
+                "choose a supported joint kind",
                 param="kind",
-                allowed=("fixed", "revolute", "prismatic"),
+                allowed=kinds,
             )
         axis = np.asarray(self.axis, dtype=float)
         norm = float(np.linalg.norm(axis))
-        if not norm > 0:
+        if axis.shape != (3,) or not math.isfinite(norm) or not norm > 0:
             raise CadError("E_PARAM_RANGE", f"joint {self.name!r}: the axis has no length", "pass a direction")
         # A saved unit axis can have norm 1 ± a rounding error. Dividing by that
         # norm a second time changes the component bits and the revision hash.
         unit = axis if abs(norm - 1.0) <= 4 * math.ulp(1.0) else axis / norm
         object.__setattr__(self, "axis", _t3(unit))
         object.__setattr__(self, "origin_mm", _t3(self.origin_mm))
+        if self.kind in ("cylindrical", "ball", "planar"):
+            if self.range is not None or self.home:
+                raise CadError(
+                    "E_PARAM_RANGE", "a multi-axis joint has separate coordinates", "use pose keys for each coordinate"
+                )
+            reference = (1.0, 0.0, 0.0) if abs(unit[0]) < 0.99 else (0.0, 1.0, 0.0)
+            x = np.asarray(self.x_axis if self.x_axis is not None else reference, dtype=float)
+            if x.shape != (3,) or not np.isfinite(x).all():
+                raise CadError("E_MODEL_INVALID", "invalid joint frame", "supply finite three-dimensional axes")
+            if abs(x @ unit) > 1e-14:
+                x = x - (x @ unit) * unit
+            length = float(np.linalg.norm(x))
+            if not length > 1e-12:
+                raise CadError("E_MODEL_INVALID", "parallel joint frame axes", "choose a transverse X axis")
+            if abs(length - 1.0) > 4 * math.ulp(1.0):
+                x = x / length
+            object.__setattr__(self, "x_axis", _t3(x))
+            n = 2 if self.kind == "cylindrical" else 3
+            homes = tuple(map(float, self.homes)) if self.homes else (0.0,) * n
+            if len(homes) != n or not all(math.isfinite(q) for q in homes):
+                raise CadError("E_MODEL_INVALID", "invalid joint coordinates", "set one finite value for each axis")
+            object.__setattr__(self, "homes", homes)
+        elif self.homes or self.x_axis is not None:
+            raise CadError("E_MODEL_INVALID", "extra axes on a scalar joint", "use a scalar home value")
         if self.range is not None:
             lo, hi = (float(v) for v in self.range)
             if lo > hi:
@@ -113,6 +138,42 @@ class Joint:
     def unit(self) -> str:
         """The joint's unit: deg (revolute), mm (prismatic), "" (fixed)."""
         return {"revolute": "deg", "prismatic": "mm"}.get(self.kind, "")
+
+    def coordinates(self) -> tuple[Joint, ...]:
+        """Scalar axes in product order, without introducing fictitious parts in the assembly."""
+        if not self.homes:
+            return (self,)
+        assert self.x_axis is not None
+        x, y, z = self.x_axis, _t3(np.cross(self.axis, self.x_axis)), self.axis
+        if self.kind == "ball":
+            axes = (("rx", x), ("ry", y), ("rz", z))
+        elif self.kind == "planar":
+            axes = (("x", x), ("y", y), ("rz", z))
+        else:
+            axes = (("z", z), ("rz", z))
+        return tuple(
+            Joint(
+                f"{self.name}.{key}",
+                "revolute" if key.startswith("r") else "prismatic",
+                self.parent,
+                self.child,
+                self.origin_mm,
+                direction,
+                home=home,
+            )
+            for (key, direction), home in zip(axes, self.homes)
+        )
+
+    def displacement(self, values: Mapping[str, float]) -> np.ndarray:
+        """The absolute product at q relative to the product at home. Rotation order matters."""
+        if not self.homes:
+            return self.motion(values[self.name] - self.home)
+        moved = np.eye(4)
+        home = np.eye(4)
+        for axis in self.coordinates():
+            moved = moved @ axis.motion(values[axis.name])
+            home = home @ axis.motion(axis.home)
+        return moved @ np.linalg.inv(home)
 
     def to_dict(self) -> dict[str, Any]:
         """The asm.create dict form."""
@@ -128,6 +189,9 @@ class Joint:
             if self.range is not None:
                 out[f"range_{self.unit}"] = list(self.range)
             out[f"home_{self.unit}"] = self.home
+        if self.homes:
+            out["homes"] = list(self.homes)
+            out["x_axis"] = list(self.x_axis or ())
         return out
 
     @classmethod
@@ -148,6 +212,8 @@ class Joint:
             axis=tuple(d.get("axis", (0.0, 0.0, 1.0))),  # type: ignore[arg-type]
             range=None if rng is None else (float(rng[0]), float(rng[1])),
             home=float(home),
+            homes=tuple(d.get("homes", ())),
+            x_axis=tuple(d["x_axis"]) if "x_axis" in d else None,
         )
 
     def motion(self, delta: float) -> np.ndarray:
@@ -258,6 +324,11 @@ class AsmModel(Model):
         problems = []
         if dup:
             problems.append(f"duplicate joint names {dup}")
+        coordinates = self.coordinate_joints()
+        if len({c.name for c in coordinates}) != len(coordinates) or any(
+            j.homes and j.name in {c.name for c in coordinates} for j in self.joints
+        ):
+            problems.append("joint coordinate names must be unique")
         children: dict[str, str] = {}
         for j in self.joints:
             for part in (j.parent, j.child):
@@ -268,7 +339,7 @@ class AsmModel(Model):
             children[j.child] = j.name
             if j.parent == j.child:
                 problems.append(f"joint {j.name!r} joins {j.child!r} to itself")
-        by_name = {j.name: j for j in self.joints}
+        by_name = {j.name: j for j in coordinates}
         driven: dict[str, str] = {}
         for c in self.couplings:
             for jn in (c.driver, c.driven):
@@ -300,11 +371,15 @@ class AsmModel(Model):
 
     # --- kinematics ----------------------------------------------------------------------------------------------
 
+    def coordinate_joints(self) -> tuple[Joint, ...]:
+        """Ordered angular and linear pose keys, including each axis of a compound joint."""
+        return tuple(axis for joint in self.joints for axis in joint.coordinates())
+
     def joint_values(self, values: Mapping[str, float | str] | None = None) -> dict[str, float]:
         """Every joint's value in its unit: given values (numbers or unit strings, checked against the joint's
         kind), homes elsewhere, couplings substituted."""
         values = dict(values or {})
-        by_name = {j.name: j for j in self.joints}
+        by_name = {j.name: j for j in self.coordinate_joints()}
         unknown = sorted(k for k in values if k not in by_name)
         if unknown:
             import difflib
@@ -355,7 +430,7 @@ class AsmModel(Model):
             out[name] = q
             return q
 
-        for j in self.joints:
+        for j in by_name.values():
             value(j.name)
         return out
 
@@ -377,7 +452,7 @@ class AsmModel(Model):
             else:
                 parent_now = place(j.parent)
                 disp = parent_now @ np.linalg.inv(np.asarray(self.placements[j.parent]))
-                m = disp @ j.motion(q[j.name] - j.home) @ home
+                m = disp @ j.displacement(q) @ home
             out[part] = m
             return m
 

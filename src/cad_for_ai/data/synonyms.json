@@ -117,6 +117,7 @@
  "synonyms": {
   "balance point": ["center of mass", "centroid"],
   "moving components": ["assembly interference", "clearance sweep"],
+  "revolving joint": ["revolute hinge"],
   "moving parts": ["assembly interference", "clearance sweep"],
   "printed layer": ["layer time", "thermal history"],
   "layer duration": ["layer time", "thermal history"],

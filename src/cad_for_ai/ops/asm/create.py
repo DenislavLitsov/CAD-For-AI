@@ -54,11 +54,11 @@ def create(
     couplings: list[dict] = [],  # noqa: B006
     materials: dict[str, ProfileRef] = {},  # noqa: B006
 ) -> Result:
-    """Assemble named parts with hinge, slide and fixed joints.
+    """Assemble named parts with fixed, rotating, sliding or multi-axis joints.
 
     Args:
         parts: instance name to mesh or B-rep. Names start with a lowercase letter.
-        joints: name, parent, child, kind (fixed, revolute or prismatic), origin_mm, axis, range_deg/home_deg or range_mm/home_mm.
+        joints: name, parent, child, origin_mm, axis and kind (fixed, revolute, prismatic, cylindrical, ball or planar). Single axes take range_deg/home_deg or range_mm/home_mm.
         placements: part to rigid 4x4 matrix at home in assembly coordinates.
         couplings: driver, driven, ratio and optional offset in the driven joint's unit.
         materials: part to material profile for mass and bill of materials.
@@ -81,7 +81,7 @@ def create(
                 param="materials",
             )
     links = tuple(joint_from_input(ctx, j, i) for i, j in enumerate(joints))
-    by_name = {j.name: j for j in links}
+    by_name = {c.name: c for j in links for c in j.coordinates()}
     ratios = tuple(coupling_from_input(ctx, c, i, by_name) for i, c in enumerate(couplings))
     models = {}
     refs = {}

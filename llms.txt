@@ -223,12 +223,16 @@
 
 ## Assemblies and kinematics
 
+- [asm.add_joint](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.add_joint.md) — stable. Attach a free child with a cylindrical, ball or planar joint.
 - [asm.bom](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.bom.md) — stable. List each assembly part with its material, mass and specification.
-- [asm.create](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.create.md) — stable. Assemble named parts with hinge, slide and fixed joints.
+- [asm.cam_follower](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.cam_follower.md) — stable. Sample lift and pressure angle over one revolution of a cam.
+- [asm.create](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.create.md) — stable. Assemble named parts with fixed, rotating, sliding or multi-axis joints.
 - [asm.interference](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.interference.md) — stable. Check interference between assembly parts at a pose.
 - [asm.mate](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.mate.md) — stable. Align two part features once at home. Return a new assembly.
 - [asm.pose](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.pose.md) — stable. Move assembly joints and report each part's placement.
+- [asm.solve](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.solve.md) — stable. Solve the joint angles of a closed linkage.
 - [asm.sweep](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.sweep.md) — stable. Find the smallest gap over a joint range or a path of assembly poses.
+- [asm.velocity](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.velocity.md) — stable. Find a point's instantaneous velocity for one moving joint at home.
 
 ## Analytic calculators
 

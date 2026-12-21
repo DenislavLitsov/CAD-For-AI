@@ -265,7 +265,9 @@ def _context(ws: Workspace, payload: Mapping[str, Any]) -> dict:
         free = set()
         if identity["kind"] == "asm":
             model = ws.load_object(identity["hash"])
-            free = {j.name for j in model.joints if j.kind != "fixed"} - {c.driven for c in model.couplings}
+            free = {j.name for j in model.coordinate_joints() if j.kind != "fixed"} - {
+                c.driven for c in model.couplings
+            }
         unknown = sorted(set(pose) - free)
         if unknown:
             raise CadError(

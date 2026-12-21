@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Solve linkage closures, compute point velocities and sample cam followers.
+  Assemblies and the viewer now accept ball, planar and cylindrical joints.
+  Each axis retains its own absolute reading when a pose is saved.
+
 - Generate a hinged box with a movable assembly, cable clip, modular grid bin or bored knob.
 - `check.intent` results changed. Solid-zone checks now pass their actual reach to
   `gcode.coverage`. Explicit face selections also accept a `reach_mm` override.

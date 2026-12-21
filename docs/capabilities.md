@@ -2,7 +2,7 @@
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**198 implemented operations** and [73 reserved interfaces](plugins/wanted.md).
+**202 implemented operations** and [69 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -153,14 +153,18 @@ FDM design and prep · 11 operations
 
 ## asm
 
-Assemblies and kinematics · 6 operations
+Assemblies and kinematics · 10 operations
 
+- [`asm.add_joint`](ops/asm.add_joint.md) (stable) — Attach a free child with a cylindrical, ball or planar joint.
 - [`asm.bom`](ops/asm.bom.md) (stable) — List each assembly part with its material, mass and specification.
-- [`asm.create`](ops/asm.create.md) (stable) — Assemble named parts with hinge, slide and fixed joints.
+- [`asm.cam_follower`](ops/asm.cam_follower.md) (stable) — Sample lift and pressure angle over one revolution of a cam.
+- [`asm.create`](ops/asm.create.md) (stable) — Assemble named parts with fixed, rotating, sliding or multi-axis joints.
 - [`asm.interference`](ops/asm.interference.md) (stable) — Check interference between assembly parts at a pose.
 - [`asm.mate`](ops/asm.mate.md) (stable) — Align two part features once at home. Return a new assembly.
 - [`asm.pose`](ops/asm.pose.md) (stable) — Move assembly joints and report each part's placement.
+- [`asm.solve`](ops/asm.solve.md) (stable) — Solve the joint angles of a closed linkage.
 - [`asm.sweep`](ops/asm.sweep.md) (stable) — Find the smallest gap over a joint range or a path of assembly poses.
+- [`asm.velocity`](ops/asm.velocity.md) (stable) — Find a point's instantaneous velocity for one moving joint at home.
 
 ## calc
 

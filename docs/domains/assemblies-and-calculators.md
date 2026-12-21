@@ -94,6 +94,88 @@ instances, even though they use the same cube. With the bundled PLA profile thei
 - `asm.pose` returns a movable assembly with the chosen pose as its new home. Use `merge=True` to get a mesh
   union instead. This tessellates B-rep parts.
 
+## Solve a linkage and replay the result
+
+[asm.solve](../ops/asm.solve.md) adds closure conditions to an open joint tree for one
+position calculation. Specify the points in the assembly home frame. This example fixes
+the crank to a quarter turn and makes the coupler and rocker tips meet.
+
+```json
+{
+  "op": "asm.solve",
+  "params": {
+    "asm": "fixture:asm_four_bar",
+    "constraints": [
+      {"joint":"crank","angle_deg":90},
+      {"coincident":["coupler","rocker"],"points_mm":[[140,0,0],[200,0,0]],"branch":"open"}
+    ]
+  }
+}
+```
+
+Expect a rocker angle of about 109.3494°, zero remaining degrees of freedom and
+`residual_mm` below 0.000001. Use `cad_show` on `data.pose` to read the full-precision
+coordinates and pass them to `asm.pose` on the same input. A pose with rounded angles
+can introduce a visible closure error. The solver leaves the original tree intact.
+Re-solve each drive value when following a closed mechanism through a motion.
+Linear interpolation of solved endpoints can break the closure in between.
+
+- Use `distance_mm` to prescribe a sliding coordinate and `angle_deg` for a rotation.
+  Supply independent keys. Couplings propagate the prescribed readings.
+- For two parallel revolute links, `open` places the meeting point on the positive side
+  of the line from the first pivot to the second, viewed along the first axis from its
+  positive end. `crossed` selects the opposite side. Omit the branch for general 3D points.
+- `dof` uses the rank of the local closure Jacobian after fixed inputs are removed.
+  Singular poses can change the rank. A failed bounded numerical search does not prove
+  that every assembly configuration is impossible.
+
+## Give one connection multiple coordinates
+
+[asm.add_joint](../ops/asm.add_joint.md) attaches a child with no incoming joint.
+The same kinds are accepted by `asm.create`. One physical joint can expose several
+keys in the returned `coordinates` table and the viewer.
+
+| Kind | Pose keys for a joint named `pivot` | Motion |
+|---|---|---|
+| Cylindrical | `pivot.z`, `pivot.rz` | slide in mm and turn in degrees along the specified axis |
+| Planar | `pivot.x`, `pivot.y`, `pivot.rz` | two translations in the plane and a rotation around its normal |
+| Ball | `pivot.rx`, `pivot.ry`, `pivot.rz` | three rotations about a common point |
+
+The supplied axis sets local Z. Project assembly X into its perpendicular plane for local X.
+When the absolute X component of the axis is at least 0.99 the basis starts from Y.
+Local Y completes the right-handed frame. The ball rotation matrix is Rx × Ry × Rz,
+expressed in that basis. Reopening an `asm.pose` result preserves absolute readings.
+Keep the default `sidecar=true` to preserve joints in CAD_For_AI's embedded 3MF record.
+With `sidecar=false` the exported 3MF contains the placed geometry without motion data.
+
+```sh
+cadforai asm.add_joint asm=fixture:asm_free_lid name=pivot parent=base child=lid kind=ball 'origin_mm=[0,0,10]' save_as=rig
+cadforai asm.pose asm=rig@v1 'pose={"pivot.rx":25,"pivot.ry":-40,"pivot.rz":55}' save_as=articulated
+cadforai asm.sweep asm=rig@v1 joint=pivot.rx 'range_deg=[0,25]'
+```
+
+For unconstrained axes provide an explicit sweep range or a keyframe path. Review intersections
+separately. A joint permits rotation or translation without creating physical hinge geometry.
+
+## Measure point speed and cam lift
+
+[asm.velocity](../ops/asm.velocity.md) evaluates a point in the saved home assembly frame.
+Supply one independent drive and a signed rate with units, such as `10 rpm`, `60 deg/s`
+or `120 mm/min`. Driven coordinates contribute through coupling ratios. On the four-bar
+fixture, the point [170, 0, 0] is 50 mm from the rocker pivot. At 10 rpm it moves
+52.36 mm/s in +Y at home. For another position, save the pose and update the point's
+assembly coordinates first. The operation does not infer extra closure constraints.
+
+[asm.cam_follower](../ops/asm.cam_follower.md) samples a projected profile at equal
+angles around an axis through the origin. With +Z rotation the follower is on +X.
+Choose a flat face, knife tip or roller. A roller defaults to 1 mm radius. The sampled
+lift is relative to the smallest position and the table gives absolute pressure angle
+in degrees at every sample. `fixture:asm_eccentric_cam` has 5 mm eccentricity and
+10 mm total lift with a flat follower. `profile_method=regular_circle` means a single,
+regularly spaced rim with at least 32 equal chords was reconstructed as a circle.
+Use `fit_circle=false` for the actual faceted edge contact. Increase `steps` to check
+peak sensitivity. Pressure at sharp corners is an estimate.
+
 ## Interpret clearance and contact
 
 `asm.interference` checks all pairs by default. A zero gap can mean touching or overlapping. Look for positive

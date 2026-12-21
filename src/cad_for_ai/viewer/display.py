@@ -457,7 +457,7 @@ def export_model(
                 if part.material:
                     index["materials"].append({"part": name, "profile": part.material})
             couplings = {c.driven: c for c in model.couplings}
-            for joint in model.joints:
+            for joint in model.coordinate_joints():
                 c = couplings.get(joint.name)
                 index["joints"]["rows"].append(
                     [

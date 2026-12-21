@@ -1,12 +1,16 @@
 # Example validation
 
-The first examples of 198 implemented operations have 374 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 202 implemented operations have 383 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
 | Operation | Execution | Metric | Expected | Measured | Tolerance |
 | --- | --- | --- | --- | --- | --- |
+| [asm.add_joint](ops/asm.add_joint.md) | checked | `dof` | 3 | 3 | 0 |
 | [asm.bom](ops/asm.bom.md) | checked | `total_mass_g` | 27.968 | 27.968 | 1e-08 |
+| [asm.cam_follower](ops/asm.cam_follower.md) | checked | `lift[180].angle_deg` | 180 | 180.0 | 0.00017999999999999998 |
+| [asm.cam_follower](ops/asm.cam_follower.md) | checked | `lift[180].lift_mm` | 10 | 10.0 | 9.999999999999999e-06 |
+| [asm.cam_follower](ops/asm.cam_follower.md) | checked | `lift_max_mm` | 10 | 10.0 | 9.999999999999999e-06 |
 | [asm.create](ops/asm.create.md) | checked | `dof` | 1 | 1 | 0 |
 | [asm.create](ops/asm.create.md) | checked | `joints` | 1 | 1 | 0 |
 | [asm.create](ops/asm.create.md) | checked | `parts` | 2 | 2 | 0 |
@@ -16,9 +20,14 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [asm.mate](ops/asm.mate.md) | checked | `residual_mm` | 0 | 0.0 | 1e-09 |
 | [asm.pose](ops/asm.pose.md) | checked | `transforms[1].rotation_deg[1]` | -90 | -90.0 | 1e-08 |
 | [asm.pose](ops/asm.pose.md) | checked | `transforms[1].translation_mm[2]` | 30 | 30.0 | 1e-08 |
+| [asm.solve](ops/asm.solve.md) | checked | `angles[2].angle_deg` | 109.349407845944 | 109.34940784594392 | 0.00109349407845944 |
+| [asm.solve](ops/asm.solve.md) | checked | `angles[2].joint` | rocker | rocker | 0 |
+| [asm.solve](ops/asm.solve.md) | checked | `residual_mm` | 0 | 5.684341886080802e-14 | 0.001 |
 | [asm.sweep](ops/asm.sweep.md) | checked | `first_contact_deg` | 0 | 0.0 | 1e-06 |
 | [asm.sweep](ops/asm.sweep.md) | checked | `max_step_deg` | 0.625 | 0.6250000000000078 | 1e-08 |
 | [asm.sweep](ops/asm.sweep.md) | checked | `min_gap_mm` | 0 | 0.0 | 1e-06 |
+| [asm.velocity](ops/asm.velocity.md) | checked | `speed_mm_s` | 52.35987755983 | 52.35987755982988 | 5.235987755982999e-05 |
+| [asm.velocity](ops/asm.velocity.md) | checked | `velocity_mm_s[1]` | 52.35987755983 | 52.35987755982988 | 5.235987755982999e-05 |
 | [calc.beam](ops/calc.beam.md) | checked | `max_deflection_mm` | 2 | 1.9999999999999998 | 1e-08 |
 | [calc.beam](ops/calc.beam.md) | checked | `max_stress_mpa` | 6 | 5.999999999999999 | 1e-08 |
 | [calc.bend_allowance](ops/calc.bend_allowance.md) | checked | `allowance_mm` | 2.0892 | 2.0891591146372126 | 0.0001 |

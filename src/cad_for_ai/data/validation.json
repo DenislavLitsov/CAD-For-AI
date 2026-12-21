@@ -1,4 +1,65 @@
 {
+  "asm.add_joint": {
+    "checks": {
+      "dof": {
+        "absolute_tolerance": 0,
+        "actual": 3,
+        "expected": 3
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-09
+      },
+      "data": {
+        "coordinates": {
+          "cols": [
+            "key",
+            "unit",
+            "axis"
+          ],
+          "rows": [
+            [
+              "pivot.rx",
+              "deg",
+              [
+                1,
+                0,
+                0
+              ]
+            ],
+            [
+              "pivot.ry",
+              "deg",
+              [
+                0,
+                1,
+                0
+              ]
+            ],
+            [
+              "pivot.rz",
+              "deg",
+              [
+                0,
+                0,
+                1
+              ]
+            ]
+          ]
+        },
+        "dof": 3
+      },
+      "method": "analytic",
+      "models": {
+        "out": "add_joint1@v1"
+      },
+      "ok": true,
+      "op": "asm.add_joint@1.0.0",
+      "summary": "dof 3"
+    },
+    "example_key": "d732d86307d89857542cb4b149b386f62de708d4d29618a1d6f35abf61ae5463"
+  },
   "asm.bom": {
     "checks": {
       "total_mass_g": {
@@ -48,6 +109,117 @@
       "summary": "2 parts, total mass 27.968 g"
     },
     "example_key": "6ed40c170c52ab5f37cf640d2f9024ddc5422bde6335d21594ce7e5a0ec67905"
+  },
+  "asm.cam_follower": {
+    "checks": {
+      "lift[180].angle_deg": {
+        "absolute_tolerance": 0.00017999999999999998,
+        "actual": 180.0,
+        "expected": 180
+      },
+      "lift[180].lift_mm": {
+        "absolute_tolerance": 9.999999999999999e-06,
+        "actual": 10.0,
+        "expected": 10
+      },
+      "lift_max_mm": {
+        "absolute_tolerance": 9.999999999999999e-06,
+        "actual": 10.0,
+        "expected": 10
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_deg": 0.5
+      },
+      "data": {
+        "lift": {
+          "cols": [
+            "angle_deg",
+            "lift_mm",
+            "pressure_angle_deg"
+          ],
+          "rows": [
+            [
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              0.001,
+              0
+            ],
+            [
+              2,
+              0.003,
+              0
+            ],
+            [
+              3,
+              0.007,
+              0
+            ],
+            [
+              4,
+              0.012,
+              0
+            ],
+            [
+              5,
+              0.019,
+              0
+            ],
+            [
+              6,
+              0.027,
+              0
+            ],
+            [
+              7,
+              0.037,
+              0
+            ],
+            [
+              8,
+              0.049,
+              0
+            ],
+            [
+              9,
+              0.062,
+              0
+            ],
+            [
+              10,
+              0.076,
+              0
+            ],
+            [
+              11,
+              0.092,
+              0
+            ]
+          ]
+        },
+        "lift_max_mm": 10,
+        "max_pressure_angle_deg": 0,
+        "profile_method": "regular_circle",
+        "roller_r_mm": 0,
+        "step_deg": 1
+      },
+      "method": "sampled",
+      "ok": true,
+      "op": "asm.cam_follower@1.0.0",
+      "summary": "lift_max_mm 10, max_pressure_angle_deg 0, roller_r_mm 0",
+      "truncated": {
+        "data.lift": [
+          12,
+          360
+        ]
+      }
+    },
+    "example_key": "731239a163055ed9f3625e99b22b0f797a2d046d1fe5c051ddc6da532652cb0f"
   },
   "asm.create": {
     "checks": {
@@ -228,6 +400,64 @@
     },
     "example_key": "7c546bc155e2191d2ec039de714dc3c5430b5ef7447d41a4bf2a4451b3368e0f"
   },
+  "asm.solve": {
+    "checks": {
+      "angles[2].angle_deg": {
+        "absolute_tolerance": 0.00109349407845944,
+        "actual": 109.34940784594392,
+        "expected": 109.349407845944
+      },
+      "angles[2].joint": {
+        "absolute_tolerance": 0,
+        "actual": "rocker",
+        "expected": "rocker"
+      },
+      "residual_mm": {
+        "absolute_tolerance": 0.001,
+        "actual": 5.684341886080802e-14,
+        "expected": 0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-06
+      },
+      "data": {
+        "angles": {
+          "cols": [
+            "joint",
+            "angle_deg"
+          ],
+          "rows": [
+            [
+              "crank",
+              90
+            ],
+            [
+              "coupler",
+              -69.22
+            ],
+            [
+              "rocker",
+              109.35
+            ]
+          ]
+        },
+        "dof": 0,
+        "pose": {
+          "coupler": -69.22,
+          "crank": 90,
+          "rocker": 109.3
+        },
+        "residual_mm": 0
+      },
+      "method": "least_squares",
+      "ok": true,
+      "op": "asm.solve@1.0.0",
+      "summary": "residual_mm 0, dof 0"
+    },
+    "example_key": "b32798d2240c345db58f2828e377ac166edde38a75d1ef45ce503dac3dc84abb"
+  },
   "asm.sweep": {
     "checks": {
       "first_contact_deg": {
@@ -323,6 +553,38 @@
       ]
     },
     "example_key": "aaaa06c222f86b85f07f4cb1e7106ddd933cc51aa9c4bd201076c9ac4b07d8a1"
+  },
+  "asm.velocity": {
+    "checks": {
+      "speed_mm_s": {
+        "absolute_tolerance": 5.235987755982999e-05,
+        "actual": 52.35987755982988,
+        "expected": 52.35987755983
+      },
+      "velocity_mm_s[1]": {
+        "absolute_tolerance": 5.235987755982999e-05,
+        "actual": 52.35987755982988,
+        "expected": 52.35987755983
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "speed_mm_s": 52.4,
+        "velocity_mm_s": [
+          0,
+          52.4,
+          0
+        ]
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "asm.velocity@1.0.0",
+      "summary": "speed_mm_s 52.4, velocity_mm_s (0, 52.4, 0)"
+    },
+    "example_key": "0586efd63c18fbd637536ca50ae399e9d7c7c6b90e9639c4265ca302e183500d"
   },
   "calc.beam": {
     "checks": {

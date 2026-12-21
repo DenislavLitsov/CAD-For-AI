@@ -16,7 +16,7 @@ from cad_for_ai.kernel.asm import AsmModel, Coupling, Joint
 
 def free_joints(asm: AsmModel) -> dict[str, Joint]:
     driven = {c.driven for c in asm.couplings}
-    return {j.name: j for j in asm.joints if j.unit and j.name not in driven}
+    return {j.name: j for j in asm.coordinate_joints() if j.unit and j.name not in driven}
 
 
 def _fields(record: dict, path: str, required: set[str], optional: set[str]) -> None:
@@ -49,11 +49,14 @@ def _number(value: Any, path: str) -> float:
 def joint_from_input(ctx: Ctx, record: dict, index: int) -> Joint:
     path = f"joints[{index}]"
     kind = record.get("kind", "fixed")
-    if kind not in ("fixed", "revolute", "prismatic"):
+    if kind not in ("fixed", "revolute", "prismatic", "cylindrical", "ball", "planar"):
         raise CadError(
-            "E_PARAM_RANGE", f"{path} has unknown kind {kind!r}", "use fixed, revolute or prismatic", param=path
+            "E_PARAM_RANGE",
+            f"{path} has unknown kind {kind!r}",
+            "use fixed, revolute, prismatic, cylindrical, ball or planar",
+            param=path,
         )
-    unit = {"fixed": "", "revolute": "deg", "prismatic": "mm"}[kind]
+    unit = {"revolute": "deg", "prismatic": "mm"}.get(kind, "")
     home, limits = f"home_{unit}", f"range_{unit}"
     fields = {"kind", "origin_mm", "axis"} | ({home, limits} if unit else set())
     _fields(record, path, {"name", "parent", "child"}, fields)
@@ -121,5 +124,17 @@ def rebase(assembly: AsmModel, placed: dict[str, np.ndarray], values: dict[str, 
         delta = placed[parent] @ np.linalg.inv(assembly.placements[parent])
         axis = delta[:3, :3] @ joint.axis
         origin = delta[:3, :3] @ joint.origin_mm + delta[:3, 3]
-        joints.append(replace(joint, axis=tuple(axis), origin_mm=tuple(origin), home=values[joint.name]))
+        if joint.homes:
+            x = delta[:3, :3] @ joint.x_axis
+            joints.append(
+                replace(
+                    joint,
+                    axis=tuple(axis),
+                    origin_mm=tuple(origin),
+                    x_axis=tuple(x),
+                    homes=tuple(values[c.name] for c in joint.coordinates()),
+                )
+            )
+        else:
+            joints.append(replace(joint, axis=tuple(axis), origin_mm=tuple(origin), home=values[joint.name]))
     return assembly.evolve(placements=placed, joints=tuple(joints), provenance=None)

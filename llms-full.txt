@@ -244,9 +244,11 @@ the tool's text content. The equivalent CLI command is `cadforai describe design
 
 Check `available` first. If false, read `reason` and `requires` before choosing a different operation.
 A search with `include_planned=true` or `ops --planned` also returns reserved interfaces.
-For example, `asm.solve` with no provider loaded has `stability="planned"` and `available=false`.
-Use `asm.pose` to position an existing joint if that satisfies the request. Solving an
-arbitrary closed linkage requires a provider.
+An interface with `stability="planned"` and `available=false` needs a provider.
+For a linkage, [solve the closure](domains/assemblies-and-calculators.md#solve-a-linkage-and-replay-the-result)
+with `asm.solve`. Inspect the residual and remaining degrees of freedom, then pass the
+independent pose values to `asm.pose`. Use `asm.add_joint` for a ball, planar or cylindrical
+connection, `asm.velocity` for point motion and `asm.cam_follower` for cam lift.
 
 In the CLI's JSON search output, `provider` names the selected local implementation of a
 reserved interface. The plural `providers` lists installation hints. A hint alone does not
@@ -2265,7 +2267,7 @@ Source document [capabilities.md](https://raw.githubusercontent.com/DenislavLits
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**198 implemented operations** and [73 reserved interfaces](plugins/wanted.md).
+**202 implemented operations** and [69 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -2416,14 +2418,18 @@ FDM design and prep · 11 operations
 
 ## asm
 
-Assemblies and kinematics · 6 operations
+Assemblies and kinematics · 10 operations
 
+- [`asm.add_joint`](ops/asm.add_joint.md) (stable) — Attach a free child with a cylindrical, ball or planar joint.
 - [`asm.bom`](ops/asm.bom.md) (stable) — List each assembly part with its material, mass and specification.
-- [`asm.create`](ops/asm.create.md) (stable) — Assemble named parts with hinge, slide and fixed joints.
+- [`asm.cam_follower`](ops/asm.cam_follower.md) (stable) — Sample lift and pressure angle over one revolution of a cam.
+- [`asm.create`](ops/asm.create.md) (stable) — Assemble named parts with fixed, rotating, sliding or multi-axis joints.
 - [`asm.interference`](ops/asm.interference.md) (stable) — Check interference between assembly parts at a pose.
 - [`asm.mate`](ops/asm.mate.md) (stable) — Align two part features once at home. Return a new assembly.
 - [`asm.pose`](ops/asm.pose.md) (stable) — Move assembly joints and report each part's placement.
+- [`asm.solve`](ops/asm.solve.md) (stable) — Solve the joint angles of a closed linkage.
 - [`asm.sweep`](ops/asm.sweep.md) (stable) — Find the smallest gap over a joint range or a path of assembly poses.
+- [`asm.velocity`](ops/asm.velocity.md) (stable) — Find a point's instantaneous velocity for one moving joint at home.
 
 ## calc
 
@@ -2592,12 +2598,16 @@ Meta and workspace · 4 operations
 ## Implemented operation signatures
 
 ```text
+asm.add_joint(asm, name, kind, parent, child, origin_mm, axis=+z) -> dof [stable]
 asm.bom(asm, material=default) -> total_mass_g [stable]
+asm.cam_follower(cam, follower, axis=+z, steps=360, roller_r_mm=None, fit_circle=True) -> lift_max_mm [stable]
 asm.create(parts, joints=[], placements={}, couplings=[], materials={}) -> parts joints dof [stable]
 asm.interference(asm, pose={}, pairs=all, search_mm=2) -> min_gap_mm max_overlap_mm3 [stable]
 asm.mate(asm, a, b, kind, value_mm=None, value_deg=None, move=None) -> moved residual_mm [stable]
 asm.pose(asm, pose, merge=False) -> transforms [stable]
+asm.solve(asm, constraints) -> residual_mm dof [stable]
 asm.sweep(asm, joint=None, range_deg=None, ...) -> poses min_gap_mm unresolved_intervals at_pose pair max_overlap_mm3 [stable]
+asm.velocity(asm, joint, rate, part, point_mm) -> speed_mm_s [stable]
 calc.beam(case, length_mm, load_n=None, w_n_per_mm=None, e_mpa=None, material=default, ...) -> max_deflection_mm max_stress_mpa [stable]
 calc.bend_allowance(thickness_mm, radius_mm, angle_deg, k_factor) -> allowance_mm deduction_mm [stable]
 calc.bolt(size, pitch_mm=None, grade=8.8, ...) -> preload_n utilisation_ratio worst_utilisation_ratio preload_margin_n [stable]
@@ -3593,6 +3603,88 @@ instances, even though they use the same cube. With the bundled PLA profile thei
   `asm.create` reports their count as `dof`.
 - `asm.pose` returns a movable assembly with the chosen pose as its new home. Use `merge=True` to get a mesh
   union instead. This tessellates B-rep parts.
+
+## Solve a linkage and replay the result
+
+[asm.solve](../ops/asm.solve.md) adds closure conditions to an open joint tree for one
+position calculation. Specify the points in the assembly home frame. This example fixes
+the crank to a quarter turn and makes the coupler and rocker tips meet.
+
+```json
+{
+  "op": "asm.solve",
+  "params": {
+    "asm": "fixture:asm_four_bar",
+    "constraints": [
+      {"joint":"crank","angle_deg":90},
+      {"coincident":["coupler","rocker"],"points_mm":[[140,0,0],[200,0,0]],"branch":"open"}
+    ]
+  }
+}
+```
+
+Expect a rocker angle of about 109.3494°, zero remaining degrees of freedom and
+`residual_mm` below 0.000001. Use `cad_show` on `data.pose` to read the full-precision
+coordinates and pass them to `asm.pose` on the same input. A pose with rounded angles
+can introduce a visible closure error. The solver leaves the original tree intact.
+Re-solve each drive value when following a closed mechanism through a motion.
+Linear interpolation of solved endpoints can break the closure in between.
+
+- Use `distance_mm` to prescribe a sliding coordinate and `angle_deg` for a rotation.
+  Supply independent keys. Couplings propagate the prescribed readings.
+- For two parallel revolute links, `open` places the meeting point on the positive side
+  of the line from the first pivot to the second, viewed along the first axis from its
+  positive end. `crossed` selects the opposite side. Omit the branch for general 3D points.
+- `dof` uses the rank of the local closure Jacobian after fixed inputs are removed.
+  Singular poses can change the rank. A failed bounded numerical search does not prove
+  that every assembly configuration is impossible.
+
+## Give one connection multiple coordinates
+
+[asm.add_joint](../ops/asm.add_joint.md) attaches a child with no incoming joint.
+The same kinds are accepted by `asm.create`. One physical joint can expose several
+keys in the returned `coordinates` table and the viewer.
+
+| Kind | Pose keys for a joint named `pivot` | Motion |
+|---|---|---|
+| Cylindrical | `pivot.z`, `pivot.rz` | slide in mm and turn in degrees along the specified axis |
+| Planar | `pivot.x`, `pivot.y`, `pivot.rz` | two translations in the plane and a rotation around its normal |
+| Ball | `pivot.rx`, `pivot.ry`, `pivot.rz` | three rotations about a common point |
+
+The supplied axis sets local Z. Project assembly X into its perpendicular plane for local X.
+When the absolute X component of the axis is at least 0.99 the basis starts from Y.
+Local Y completes the right-handed frame. The ball rotation matrix is Rx × Ry × Rz,
+expressed in that basis. Reopening an `asm.pose` result preserves absolute readings.
+Keep the default `sidecar=true` to preserve joints in CAD_For_AI's embedded 3MF record.
+With `sidecar=false` the exported 3MF contains the placed geometry without motion data.
+
+```sh
+cadforai asm.add_joint asm=fixture:asm_free_lid name=pivot parent=base child=lid kind=ball 'origin_mm=[0,0,10]' save_as=rig
+cadforai asm.pose asm=rig@v1 'pose={"pivot.rx":25,"pivot.ry":-40,"pivot.rz":55}' save_as=articulated
+cadforai asm.sweep asm=rig@v1 joint=pivot.rx 'range_deg=[0,25]'
+```
+
+For unconstrained axes provide an explicit sweep range or a keyframe path. Review intersections
+separately. A joint permits rotation or translation without creating physical hinge geometry.
+
+## Measure point speed and cam lift
+
+[asm.velocity](../ops/asm.velocity.md) evaluates a point in the saved home assembly frame.
+Supply one independent drive and a signed rate with units, such as `10 rpm`, `60 deg/s`
+or `120 mm/min`. Driven coordinates contribute through coupling ratios. On the four-bar
+fixture, the point [170, 0, 0] is 50 mm from the rocker pivot. At 10 rpm it moves
+52.36 mm/s in +Y at home. For another position, save the pose and update the point's
+assembly coordinates first. The operation does not infer extra closure constraints.
+
+[asm.cam_follower](../ops/asm.cam_follower.md) samples a projected profile at equal
+angles around an axis through the origin. With +Z rotation the follower is on +X.
+Choose a flat face, knife tip or roller. A roller defaults to 1 mm radius. The sampled
+lift is relative to the smallest position and the table gives absolute pressure angle
+in degrees at every sample. `fixture:asm_eccentric_cam` has 5 mm eccentricity and
+10 mm total lift with a flat follower. `profile_method=regular_circle` means a single,
+regularly spaced rim with at least 32 equal chords was reconstructed as a circle.
+Use `fit_circle=false` for the actual faceted edge contact. Increase `steps` to check
+peak sensitivity. Pressure at sharp corners is an estimate.
 
 ## Interpret clearance and contact
 
@@ -9958,13 +10050,17 @@ Source document [validation.md](https://raw.githubusercontent.com/DenislavLitsov
 
 # Example validation
 
-The first examples of 198 implemented operations have 374 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 202 implemented operations have 383 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
 | Operation | Execution | Metric | Expected | Measured | Tolerance |
 | --- | --- | --- | --- | --- | --- |
+| [asm.add_joint](ops/asm.add_joint.md) | checked | `dof` | 3 | 3 | 0 |
 | [asm.bom](ops/asm.bom.md) | checked | `total_mass_g` | 27.968 | 27.968 | 1e-08 |
+| [asm.cam_follower](ops/asm.cam_follower.md) | checked | `lift[180].angle_deg` | 180 | 180.0 | 0.00017999999999999998 |
+| [asm.cam_follower](ops/asm.cam_follower.md) | checked | `lift[180].lift_mm` | 10 | 10.0 | 9.999999999999999e-06 |
+| [asm.cam_follower](ops/asm.cam_follower.md) | checked | `lift_max_mm` | 10 | 10.0 | 9.999999999999999e-06 |
 | [asm.create](ops/asm.create.md) | checked | `dof` | 1 | 1 | 0 |
 | [asm.create](ops/asm.create.md) | checked | `joints` | 1 | 1 | 0 |
 | [asm.create](ops/asm.create.md) | checked | `parts` | 2 | 2 | 0 |
@@ -9974,9 +10070,14 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [asm.mate](ops/asm.mate.md) | checked | `residual_mm` | 0 | 0.0 | 1e-09 |
 | [asm.pose](ops/asm.pose.md) | checked | `transforms[1].rotation_deg[1]` | -90 | -90.0 | 1e-08 |
 | [asm.pose](ops/asm.pose.md) | checked | `transforms[1].translation_mm[2]` | 30 | 30.0 | 1e-08 |
+| [asm.solve](ops/asm.solve.md) | checked | `angles[2].angle_deg` | 109.349407845944 | 109.34940784594392 | 0.00109349407845944 |
+| [asm.solve](ops/asm.solve.md) | checked | `angles[2].joint` | rocker | rocker | 0 |
+| [asm.solve](ops/asm.solve.md) | checked | `residual_mm` | 0 | 5.684341886080802e-14 | 0.001 |
 | [asm.sweep](ops/asm.sweep.md) | checked | `first_contact_deg` | 0 | 0.0 | 1e-06 |
 | [asm.sweep](ops/asm.sweep.md) | checked | `max_step_deg` | 0.625 | 0.6250000000000078 | 1e-08 |
 | [asm.sweep](ops/asm.sweep.md) | checked | `min_gap_mm` | 0 | 0.0 | 1e-06 |
+| [asm.velocity](ops/asm.velocity.md) | checked | `speed_mm_s` | 52.35987755983 | 52.35987755982988 | 5.235987755982999e-05 |
+| [asm.velocity](ops/asm.velocity.md) | checked | `velocity_mm_s[1]` | 52.35987755983 | 52.35987755982988 | 5.235987755982999e-05 |
 | [calc.beam](ops/calc.beam.md) | checked | `max_deflection_mm` | 2 | 1.9999999999999998 | 1e-08 |
 | [calc.beam](ops/calc.beam.md) | checked | `max_stress_mpa` | 6 | 5.999999999999999 | 1e-08 |
 | [calc.bend_allowance](ops/calc.bend_allowance.md) | checked | `allowance_mm` | 2.0892 | 2.0891591146372126 | 0.0001 |
@@ -10342,6 +10443,139 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 
 ---
 
+Source document [ops/asm.add_joint.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.add_joint.md)
+
+# asm.add_joint
+
+Attach a free child with a cylindrical, ball or planar joint.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include asm.
+Output model kind is `asm`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `asm` | `AsmIn` | required | assembly to extend. |
+| `name` | `str` | required | new joint name. Ball joints take pose keys <name>.rx, <name>.ry and <name>.rz. |
+| `kind` | `cylindrical\|ball\|planar` | required | cylindrical (slide and turn), ball (three rotations) or planar (two slides and a turn). |
+| `parent` | `str` | required | reference part. |
+| `child` | `str` | required | part without an incoming joint. |
+| `origin_mm` | `tuple[float, float, float] mm` | required | joint origin in the home assembly frame. |
+| `axis` | `Dir3` | `"+z"` | cylinder axis, ball reference axis or plane normal. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `dof` | count | scalar | degrees of freedom of the new joint |
+| `coordinates` | table | table | independent key, unit and axis |
+
+## Interpretation
+
+Pose keys follow the joint name. Cylindrical uses .z and .rz, planar .x .y .rz, ball .rx .ry .rz.
+Use mm for slides and degrees for rotations. See coordinates for each local axis in the home frame.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_MODEL_INVALID`, `E_REF_NOT_FOUND`.
+
+## Example 1
+
+a ball joint fixes the common point and leaves three independent rotations
+
+Pass this object to the MCP tool `cad_call`. For `cadforai asm.add_joint --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "asm.add_joint",
+  "params": {
+    "asm": "fixture:asm_free_lid",
+    "child": "lid",
+    "kind": "ball",
+    "name": "pivot",
+    "origin_mm": [
+      0,
+      0,
+      10
+    ],
+    "parent": "base"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 1e-09
+  },
+  "data": {
+    "coordinates": {
+      "cols": [
+        "key",
+        "unit",
+        "axis"
+      ],
+      "rows": [
+        [
+          "pivot.rx",
+          "deg",
+          [
+            1,
+            0,
+            0
+          ]
+        ],
+        [
+          "pivot.ry",
+          "deg",
+          [
+            0,
+            1,
+            0
+          ]
+        ],
+        [
+          "pivot.rz",
+          "deg",
+          [
+            0,
+            0,
+            1
+          ]
+        ]
+      ]
+    },
+    "dof": 3
+  },
+  "method": "analytic",
+  "models": {
+    "out": "add_joint1@v1"
+  },
+  "ok": true,
+  "op": "asm.add_joint@1.0.0",
+  "summary": "dof 3"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `dof` | 3 | 0 |
+
+## Verification
+
+- [`tests/ops/asm/test_mechanisms.py::test_compound`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_mechanisms.py)
+- [`tests/ops/asm/test_mechanisms.py::test_rebase`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_mechanisms.py)
+- [`tests/ops/asm/test_mechanisms.py::test_attach_errors`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_mechanisms.py)
+
+[Related operations](../capabilities.md#asm) · [Agent guide](../agent-guide.md) · `cadforai describe asm.add_joint --format json`
+
+---
+
 Source document [ops/asm.bom.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.bom.md)
 
 # asm.bom
@@ -10445,11 +10679,176 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ---
 
+Source document [ops/asm.cam_follower.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.cam_follower.md)
+
+# asm.cam_follower
+
+Sample lift and pressure angle over one revolution of a cam.
+
+**Stable** · version 1.0.0
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `cam` | `ModelRef` | required | cam turning about the origin, with the follower on the +x side for a +z axis. |
+| `follower` | `flat\|roller\|knife` | required | style of the translating follower. |
+| `axis` | `Dir3` | `"+z"` | rotation axis through the origin. |
+| `steps` | `int` | `360` | number of equal angular steps starting at the home position. |
+| `roller_r_mm` | `float mm >0 \| None` | `null` | roller radius for roller followers, default 1 mm. |
+| `fit_circle` | `bool` | `true` | interpret a regular rim of at least 32 edges as circular. False keeps every facet. |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `lift_max_mm` | mm | scalar | maximum lift from the lowest follower position |
+| `lift` | table | table | angle_deg and lift_mm starting at zero degrees |
+| `max_pressure_angle_deg` | deg | scalar | largest absolute pressure angle |
+| `roller_r_mm` | mm | scalar | roller radius, zero for flat and knife followers |
+| `step_deg` | deg | scalar | rotation between samples |
+| `profile_method` | enum | scalar | regular_circle or projected_edges |
+
+## Interpretation
+
+Projects the tessellation onto the axis-normal plane. Lift is relative to the sampled minimum.
+A flat follower spans the cam. A roller follows the outer offset envelope.
+Peaks between samples can be missed. Pressure at a sharp tip uses the least inclined touching edge.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_KERNEL_MISMATCH`.
+
+## Example 1
+
+flat follower at +x, eccentricity 5 mm, lift = 5 (1 - cos theta) reaches 10 mm at 180 deg
+
+Pass this object to the MCP tool `cad_call`. For `cadforai asm.cam_follower --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "asm.cam_follower",
+  "params": {
+    "cam": "fixture:asm_eccentric_cam",
+    "follower": "flat"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_deg": 0.5
+  },
+  "data": {
+    "lift": {
+      "cols": [
+        "angle_deg",
+        "lift_mm",
+        "pressure_angle_deg"
+      ],
+      "rows": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          0.001,
+          0
+        ],
+        [
+          2,
+          0.003,
+          0
+        ],
+        [
+          3,
+          0.007,
+          0
+        ],
+        [
+          4,
+          0.012,
+          0
+        ],
+        [
+          5,
+          0.019,
+          0
+        ],
+        [
+          6,
+          0.027,
+          0
+        ],
+        [
+          7,
+          0.037,
+          0
+        ],
+        [
+          8,
+          0.049,
+          0
+        ],
+        [
+          9,
+          0.062,
+          0
+        ],
+        [
+          10,
+          0.076,
+          0
+        ],
+        [
+          11,
+          0.092,
+          0
+        ]
+      ]
+    },
+    "lift_max_mm": 10,
+    "max_pressure_angle_deg": 0,
+    "profile_method": "regular_circle",
+    "roller_r_mm": 0,
+    "step_deg": 1
+  },
+  "method": "sampled",
+  "ok": true,
+  "op": "asm.cam_follower@1.0.0",
+  "summary": "lift_max_mm 10, max_pressure_angle_deg 0, roller_r_mm 0",
+  "truncated": {
+    "data.lift": [
+      12,
+      360
+    ]
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `lift_max_mm` | 10 | 9.999999999999999e-06 |
+| `lift[180].angle_deg` | 180 | 0.00017999999999999998 |
+| `lift[180].lift_mm` | 10 | 9.999999999999999e-06 |
+
+## Verification
+
+- [`tests/ops/asm/test_mechanisms.py::test_cam`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_mechanisms.py)
+- [`tests/ops/asm/test_mechanisms.py::test_cam_errors`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_mechanisms.py)
+
+[Related operations](../capabilities.md#asm) · [Agent guide](../agent-guide.md) · `cadforai describe asm.cam_follower --format json`
+
+---
+
 Source document [ops/asm.create.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.create.md)
 
 # asm.create
 
-Assemble named parts with hinge, slide and fixed joints.
+Assemble named parts with fixed, rotating, sliding or multi-axis joints.
 
 **Stable** · version 1.0.0
 
@@ -10461,7 +10860,7 @@ Output model kind is `asm`.
 | Parameter | Type and units | Default | Meaning |
 | --- | --- | --- | --- |
 | `parts` | `dict[str, ModelRef]` | required | instance name to mesh or B-rep. Names start with a lowercase letter. |
-| `joints` | `list[dict]` | `[]` | name, parent, child, kind (fixed, revolute or prismatic), origin_mm, axis, range_deg/home_deg or range_mm/home_mm. |
+| `joints` | `list[dict]` | `[]` | name, parent, child, origin_mm, axis and kind (fixed, revolute, prismatic, cylindrical, ball or planar). Single axes take range_deg/home_deg or range_mm/home_mm. |
 | `placements` | `dict[str, list[list[float]]]` | `{}` | part to rigid 4x4 matrix at home in assembly coordinates. |
 | `couplings` | `list[dict]` | `[]` | driver, driven, ratio and optional offset in the driven joint's unit. |
 | `materials` | `dict[str, ProfileRef]` | `{}` | part to material profile for mass and bill of materials. |
@@ -10853,6 +11252,140 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ---
 
+Source document [ops/asm.solve.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.solve.md)
+
+# asm.solve
+
+Solve the joint angles of a closed linkage.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include asm.
+Read the measurements and findings in the result.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `asm` | `AsmIn` | required | open joint tree. |
+| `constraints` | `list[dict]` | required | fix a joint with joint and angle_deg, or close a loop with coincident (two part names), points_mm (two points in the home assembly frame) and branch (open or crossed). |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `residual_mm` | mm | scalar | largest remaining closure error |
+| `dof` | count | scalar | degrees of freedom left after applying the constraints |
+| `angles` | table | table | joint and angle_deg in assembly joint order |
+| `pose` | factor | map | independent pose keys for replay in degrees or mm |
+
+## Interpretation
+
+Drive free coordinates with angle_deg or distance_mm. Replay pose with asm.pose.
+For parallel revolutes, open and crossed choose opposite sides of the ordered line of pivots.
+Local Jacobian rank estimates remaining freedom. A bounded search may miss other solutions.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_GEOM_OP_FAILED`, `E_TOO_LARGE`, `E_UNIT_DIMENSION`.
+
+## Example 1
+
+d = hypot(120, 40), rocker angle = atan2(40, -120) - acos((d^2 + 80^2 - 100^2)/(2 d 80))
+
+Pass this object to the MCP tool `cad_call`. For `cadforai asm.solve --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "asm.solve",
+  "params": {
+    "asm": "fixture:asm_four_bar",
+    "constraints": [
+      {
+        "angle_deg": 90,
+        "joint": "crank"
+      },
+      {
+        "branch": "open",
+        "coincident": [
+          "coupler",
+          "rocker"
+        ],
+        "points_mm": [
+          [
+            140,
+            0,
+            0
+          ],
+          [
+            200,
+            0,
+            0
+          ]
+        ]
+      }
+    ]
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 1e-06
+  },
+  "data": {
+    "angles": {
+      "cols": [
+        "joint",
+        "angle_deg"
+      ],
+      "rows": [
+        [
+          "crank",
+          90
+        ],
+        [
+          "coupler",
+          -69.22
+        ],
+        [
+          "rocker",
+          109.35
+        ]
+      ]
+    },
+    "dof": 0,
+    "pose": {
+      "coupler": -69.22,
+      "crank": 90,
+      "rocker": 109.3
+    },
+    "residual_mm": 0
+  },
+  "method": "least_squares",
+  "ok": true,
+  "op": "asm.solve@1.0.0",
+  "summary": "residual_mm 0, dof 0"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `angles[2].joint` | rocker | 0 |
+| `angles[2].angle_deg` | 109.349407845944 | 0.00109349407845944 |
+| `residual_mm` | 0 | 0.001 |
+
+## Verification
+
+- [`tests/ops/asm/test_mechanisms.py::test_solve`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_mechanisms.py)
+- [`tests/ops/asm/test_mechanisms.py::test_mobility`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_mechanisms.py)
+- [`tests/ops/asm/test_mechanisms.py::test_no_closure`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_mechanisms.py)
+
+[Related operations](../capabilities.md#asm) · [Agent guide](../agent-guide.md) · `cadforai describe asm.solve --format json`
+
+---
+
 Source document [ops/asm.sweep.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.sweep.md)
 
 # asm.sweep
@@ -11182,6 +11715,101 @@ Pass this object to the MCP tool `cad_call`. For `cadforai asm.sweep --json -` s
 - [`tests/ops/asm/test_sweep_resolution.py::test_relative_grid_accounts_for_both_moving_parts`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep_resolution.py)
 
 [Related operations](../capabilities.md#asm) · [Agent guide](../agent-guide.md) · `cadforai describe asm.sweep --format json`
+
+---
+
+Source document [ops/asm.velocity.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.velocity.md)
+
+# asm.velocity
+
+Find a point's instantaneous velocity for one moving joint at home.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include asm.
+Read the measurements and findings in the result.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `asm` | `AsmIn` | required | assembly at its home pose. |
+| `joint` | `str` | required | driving joint. |
+| `rate` | `str` | required | signed angular or linear speed with units, for example 60 deg/s or 2 mm/s. |
+| `part` | `str` | required | part carrying the point. |
+| `point_mm` | `tuple[float, float, float] mm` | required | location in the home assembly frame. |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `speed_mm_s` | mm_s | scalar | magnitude of the point velocity |
+| `velocity_mm_s` | mm_s | vec3 | point velocity in assembly coordinates |
+
+## Interpretation
+
+One independent rate at the saved home pose. Driven coordinates follow their couplings.
+The point is in assembly coordinates. Use asm.pose first to evaluate a different pose.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_REF_NOT_FOUND`, `E_UNIT_DIMENSION`, `E_UNIT_UNKNOWN`.
+
+## Example 1
+
+radius 170 - 120 = 50 mm, omega = pi/3 rad/s, v = omega cross r along +y
+
+Pass this object to the MCP tool `cad_call`. For `cadforai asm.velocity --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "asm.velocity",
+  "params": {
+    "asm": "fixture:asm_four_bar",
+    "joint": "rocker",
+    "part": "rocker",
+    "point_mm": [
+      170,
+      0,
+      0
+    ],
+    "rate": "60 deg/s"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "rel": 1e-09
+  },
+  "data": {
+    "speed_mm_s": 52.4,
+    "velocity_mm_s": [
+      0,
+      52.4,
+      0
+    ]
+  },
+  "method": "analytic",
+  "ok": true,
+  "op": "asm.velocity@1.0.0",
+  "summary": "speed_mm_s 52.4, velocity_mm_s (0, 52.4, 0)"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `speed_mm_s` | 52.35987755983 | 5.235987755982999e-05 |
+| `velocity_mm_s[1]` | 52.35987755983 | 5.235987755982999e-05 |
+
+## Verification
+
+- [`tests/ops/asm/test_mechanisms.py::test_velocity`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_mechanisms.py)
+- [`tests/ops/asm/test_mechanisms.py::test_velocity_from_coupling`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_mechanisms.py)
+- [`tests/ops/asm/test_mechanisms.py::test_rate_errors`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_mechanisms.py)
+
+[Related operations](../capabilities.md#asm) · [Agent guide](../agent-guide.md) · `cadforai describe asm.velocity --format json`
 
 ---
 
@@ -34880,10 +35508,6 @@ These interfaces have examples and acceptance conditions. A provider must implem
 - [`arch.slab`](../ops/arch.slab.md) — A floor or roof slab from its plan outline.
 - [`arch.stair`](../ops/arch.stair.md) — A straight stair flight with equal risers no higher than a maximum.
 - [`arch.wall`](../ops/arch.wall.md) — A wall along a centre-line polyline, mitred at the corners.
-- [`asm.add_joint`](../ops/asm.add_joint.md) — Attach a free child with a cylindrical, ball or planar joint (planned).
-- [`asm.cam_follower`](../ops/asm.cam_follower.md) — Sample lift and pressure angle over one revolution of a cam (planned).
-- [`asm.solve`](../ops/asm.solve.md) — Solve the joint angles of a closed linkage (planned).
-- [`asm.velocity`](../ops/asm.velocity.md) — Find a point's instantaneous velocity for one moving joint at home (planned).
 - [`asset.lod`](../ops/asset.lod.md) — Levels of detail of a surface: one decimated copy per triangle ratio, with its deviation.
 - [`asset.materials`](../ops/asset.materials.md) — Assign named materials to label groups (faces) of a surface.
 - [`asset.texture_bake`](../ops/asset.texture_bake.md) — Bake the colours of a source model into a texture on the target's UVs.
@@ -35285,275 +35909,6 @@ a straight wall: 1000 x 200 x 2500 = 5.0e8 mm3
 ```
 
 [Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe arch.wall --format json`
-
----
-
-Source document [ops/asm.add_joint.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.add_joint.md)
-
-# asm.add_joint
-
-Attach a free child with a cylindrical, ball or planar joint (planned).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Accepted model kinds include asm.
-Output model kind is `asm`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `asm` | `AsmIn` | required | assembly to extend. |
-| `name` | `str` | required | new joint name. Ball joints take pose keys <name>.rx, <name>.ry and <name>.rz. |
-| `kind` | `cylindrical\|ball\|planar` | required | cylindrical (slide and turn), ball (three rotations) or planar (two slides and a turn). |
-| `parent` | `str` | required | reference part. |
-| `child` | `str` | required | part without an incoming joint. |
-| `origin_mm` | `tuple[float, float, float] mm` | required | joint origin in the home assembly frame. |
-| `axis` | `Dir3` | `"+z"` | cylinder axis, ball reference axis or plane normal. |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `dof` | count | scalar | degrees of freedom of the new joint |
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-a ball joint fixes the common point and leaves three independent rotations
-
-```json
-{
-  "expect": {
-    "dof": [
-      3,
-      0
-    ]
-  },
-  "params": {
-    "asm": "fixture:asm_free_lid",
-    "child": "lid",
-    "kind": "ball",
-    "name": "pivot",
-    "origin_mm": [
-      0,
-      0,
-      10
-    ],
-    "parent": "base"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe asm.add_joint --format json`
-
----
-
-Source document [ops/asm.cam_follower.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.cam_follower.md)
-
-# asm.cam_follower
-
-Sample lift and pressure angle over one revolution of a cam (planned).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `cam` | `ModelRef` | required | cam turning about the origin, with the follower on the +x side for a +z axis. |
-| `follower` | `flat\|roller\|knife` | required | style of the translating follower. |
-| `axis` | `Dir3` | `"+z"` | rotation axis through the origin. |
-| `steps` | `int` | `360` | number of equal angular steps starting at the home position. |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `lift_max_mm` | mm | scalar | maximum lift from the lowest follower position |
-| `lift` | table | table | angle_deg and lift_mm starting at zero degrees |
-| `max_pressure_angle_deg` | deg | scalar | largest absolute pressure angle |
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-flat follower at +x, eccentricity 5 mm, lift = 5 (1 - cos theta) reaches 10 mm at 180 deg
-
-```json
-{
-  "expect": {
-    "lift[180].angle_deg": [
-      180,
-      1e-06
-    ],
-    "lift[180].lift_mm": [
-      10,
-      1e-06
-    ],
-    "lift_max_mm": [
-      10,
-      1e-06
-    ]
-  },
-  "params": {
-    "cam": "fixture:asm_eccentric_cam",
-    "follower": "flat"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe asm.cam_follower --format json`
-
----
-
-Source document [ops/asm.solve.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.solve.md)
-
-# asm.solve
-
-Solve the joint angles of a closed linkage (planned).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Accepted model kinds include asm.
-Read the measurements and findings in the result.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `asm` | `AsmIn` | required | open joint tree. |
-| `constraints` | `list[dict]` | required | fix a joint with joint and angle_deg, or close a loop with coincident (two part names), points_mm (two points in the home assembly frame) and branch (open or crossed). |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `residual_mm` | mm | scalar | largest remaining closure error |
-| `dof` | count | scalar | degrees of freedom left after applying the constraints |
-| `angles` | table | table | joint and angle_deg in assembly joint order |
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-d = hypot(120, 40), rocker angle = atan2(40, -120) - acos((d^2 + 80^2 - 100^2)/(2 d 80))
-
-```json
-{
-  "expect": {
-    "angles[2].angle_deg": [
-      109.349407845944,
-      1e-05
-    ],
-    "angles[2].joint": [
-      "rocker",
-      0
-    ],
-    "residual_mm": [
-      0,
-      0.001
-    ]
-  },
-  "params": {
-    "asm": "fixture:asm_four_bar",
-    "constraints": [
-      {
-        "angle_deg": 90,
-        "joint": "crank"
-      },
-      {
-        "branch": "open",
-        "coincident": [
-          "coupler",
-          "rocker"
-        ],
-        "points_mm": [
-          [
-            140,
-            0,
-            0
-          ],
-          [
-            200,
-            0,
-            0
-          ]
-        ]
-      }
-    ]
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe asm.solve --format json`
-
----
-
-Source document [ops/asm.velocity.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.velocity.md)
-
-# asm.velocity
-
-Find a point's instantaneous velocity for one moving joint at home (planned).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Accepted model kinds include asm.
-Read the measurements and findings in the result.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `asm` | `AsmIn` | required | assembly at its home pose. |
-| `joint` | `str` | required | driving joint. |
-| `rate` | `str` | required | signed angular or linear speed with units, for example 60 deg/s or 2 mm/s. |
-| `part` | `str` | required | part carrying the point. |
-| `point_mm` | `tuple[float, float, float] mm` | required | location in the home assembly frame. |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `speed_mm_s` | mm_s | scalar | magnitude of the point velocity |
-| `velocity_mm_s` | mm_s | vec3 | point velocity in assembly coordinates |
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-radius 170 - 120 = 50 mm, omega = pi/3 rad/s, v = omega cross r along +y
-
-```json
-{
-  "expect": {
-    "speed_mm_s": [
-      52.35987755983,
-      1e-06
-    ],
-    "velocity_mm_s[1]": [
-      52.35987755983,
-      1e-06
-    ]
-  },
-  "params": {
-    "asm": "fixture:asm_four_bar",
-    "joint": "rocker",
-    "part": "rocker",
-    "point_mm": [
-      170,
-      0,
-      0
-    ],
-    "rate": "60 deg/s"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe asm.velocity --format json`
 
 ---
 

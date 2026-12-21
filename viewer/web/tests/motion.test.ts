@@ -69,6 +69,27 @@ test("joint names do not inherit JavaScript prototype members", () => {
   assert.equal(values["constructor"], 0);
 });
 
+test("compound joint uses the entire saved product of rotations and translations", () => {
+  const axis = (key: string, direction: [number, number, number], rest = 0): Joint => ({
+    ...hinge,
+    name: "pivot." + key,
+    axis: direction,
+    origin_mm: [0, 0, 10],
+    range: null,
+    home: rest,
+  });
+  const ball = [axis("rx", [1, 0, 0]), axis("ry", [0, 1, 0]), axis("rz", [0, 0, 1])];
+  const values = { "pivot.rx": 90, "pivot.ry": 90 };
+  const atRightAngle = solvePose(home, ball, values);
+  assert.deepEqual(position(atRightAngle.placed.get("lid")!), [0, 20, 10]);
+  const saved = ball.map((joint) => ({ ...joint, home: atRightAngle.values[joint.name] }));
+  const restored = solvePose(atRightAngle.placed, saved, { "pivot.rx": 0, "pivot.ry": 0 });
+  assert.deepEqual(position(restored.placed.get("lid")!), [20, 0, 10]);
+  const slide = { ...axis("z", [0, 0, 1]), kind: "prismatic", unit: "mm" };
+  const twist = solvePose(home, [slide, ball[2]], { "pivot.z": 6, "pivot.rz": 90 });
+  assert.deepEqual(position(twist.placed.get("lid")!), [0, 20, 16]);
+});
+
 test("a hit belongs to one named face, with gaps and exclusive ends", () => {
   const ranges = [
     { name: "lower", start: 0, count: 10 },

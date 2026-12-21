@@ -22,16 +22,17 @@ def _without_part(assembly: AsmModel, part: str) -> tuple[AsmModel, list[str], i
     # An offset coupling can place its driven joint away from the nominal home value.
     # Capture actual homes before freeing any joint or detaching a subtree from its parent.
     values = assembly.joint_values()
-    if any(values[j.name] != j.home for j in assembly.joints):
+    if any(values[j.name] != j.home for j in assembly.coordinate_joints()):
         from cad_for_ai.lib.kin.tree import rebase
 
         assembly = rebase(assembly, assembly.pose({}), values)
     removed = {j.name for j in assembly.joints if part in (j.parent, j.child)}
+    removed_axes = {axis.name for j in assembly.joints if j.name in removed for axis in j.coordinates()}
     remaining = assembly.evolve(
         parts={key: ref for key, ref in assembly.parts.items() if key != part},
         placements={key: matrix for key, matrix in assembly.placements.items() if key != part},
         joints=tuple(j for j in assembly.joints if j.name not in removed),
-        couplings=tuple(c for c in assembly.couplings if c.driver not in removed and c.driven not in removed),
+        couplings=tuple(c for c in assembly.couplings if c.driver not in removed_axes and c.driven not in removed_axes),
         provenance=None,
     )
     remaining.pose({})

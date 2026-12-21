@@ -1,0 +1,37 @@
+{
+ "cadforai": 1,
+ "op": "asm.velocity",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "asm": "fixture:asm_four_bar",
+    "joint": "rocker",
+    "rate": "60 deg/s",
+    "part": "rocker",
+    "point_mm": [
+     170,
+     0,
+     0
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "asm.velocity@1.0.0",
+    "summary": "speed_mm_s 52.4, velocity_mm_s (0, 52.4, 0)",
+    "data": {
+     "speed_mm_s": 52.4,
+     "velocity_mm_s": [
+      0,
+      52.4,
+      0
+     ]
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  }
+ ]
+}

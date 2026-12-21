@@ -1,6 +1,6 @@
 # asm.create
 
-Assemble named parts with hinge, slide and fixed joints.
+Assemble named parts with fixed, rotating, sliding or multi-axis joints.
 
 **Stable** · version 1.0.0
 
@@ -12,7 +12,7 @@ Output model kind is `asm`.
 | Parameter | Type and units | Default | Meaning |
 | --- | --- | --- | --- |
 | `parts` | `dict[str, ModelRef]` | required | instance name to mesh or B-rep. Names start with a lowercase letter. |
-| `joints` | `list[dict]` | `[]` | name, parent, child, kind (fixed, revolute or prismatic), origin_mm, axis, range_deg/home_deg or range_mm/home_mm. |
+| `joints` | `list[dict]` | `[]` | name, parent, child, origin_mm, axis and kind (fixed, revolute, prismatic, cylindrical, ball or planar). Single axes take range_deg/home_deg or range_mm/home_mm. |
 | `placements` | `dict[str, list[list[float]]]` | `{}` | part to rigid 4x4 matrix at home in assembly coordinates. |
 | `couplings` | `list[dict]` | `[]` | driver, driven, ratio and optional offset in the driven joint's unit. |
 | `materials` | `dict[str, ProfileRef]` | `{}` | part to material profile for mass and bill of materials. |

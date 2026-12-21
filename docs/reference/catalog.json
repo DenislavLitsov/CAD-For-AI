@@ -4,6 +4,36 @@
       "accepts": [
         "asm"
       ],
+      "describe": "cadforai describe asm.add_joint --format json",
+      "domain": "Assemblies and kinematics",
+      "keywords": [
+        "motion",
+        "ball and socket",
+        "planar joint",
+        "cylinder slide",
+        "add pivot",
+        "attach joint"
+      ],
+      "name": "asm.add_joint",
+      "produces": "asm",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.add_joint.md",
+      "requires": [],
+      "signature": "asm.add_joint(asm, name, kind, parent, child, origin_mm, axis=+z) -> dof [stable]",
+      "stability": "stable",
+      "summary": "Attach a free child with a cylindrical, ball or planar joint.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "dof"
+        ],
+        "replay": "cadforai meta.validation op=asm.add_joint"
+      }
+    },
+    {
+      "accepts": [
+        "asm"
+      ],
       "describe": "cadforai describe asm.bom --format json",
       "domain": "Assemblies and kinematics",
       "keywords": [
@@ -29,6 +59,36 @@
       }
     },
     {
+      "accepts": [],
+      "describe": "cadforai describe asm.cam_follower --format json",
+      "domain": "Assemblies and kinematics",
+      "keywords": [
+        "cam lift",
+        "contact profile",
+        "pressure angle",
+        "roller follower",
+        "knife edge",
+        "flat follower"
+      ],
+      "name": "asm.cam_follower",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.cam_follower.md",
+      "requires": [],
+      "signature": "asm.cam_follower(cam, follower, axis=+z, steps=360, roller_r_mm=None, fit_circle=True) -> lift_max_mm [stable]",
+      "stability": "stable",
+      "summary": "Sample lift and pressure angle over one revolution of a cam.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "lift[180].angle_deg",
+          "lift[180].lift_mm",
+          "lift_max_mm"
+        ],
+        "replay": "cadforai meta.validation op=asm.cam_follower"
+      }
+    },
+    {
       "accepts": [
         "mesh",
         "brep"
@@ -48,7 +108,7 @@
       "requires": [],
       "signature": "asm.create(parts, joints=[], placements={}, couplings=[], materials={}) -> parts joints dof [stable]",
       "stability": "stable",
-      "summary": "Assemble named parts with hinge, slide and fixed joints.",
+      "summary": "Assemble named parts with fixed, rotating, sliding or multi-axis joints.",
       "verification": {
         "examples": 1,
         "live_tools": false,
@@ -154,6 +214,38 @@
       "accepts": [
         "asm"
       ],
+      "describe": "cadforai describe asm.solve --format json",
+      "domain": "Assemblies and kinematics",
+      "keywords": [
+        "kinematics",
+        "four bar",
+        "mechanism",
+        "closed loop",
+        "linkage",
+        "solve constraints"
+      ],
+      "name": "asm.solve",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.solve.md",
+      "requires": [],
+      "signature": "asm.solve(asm, constraints) -> residual_mm dof [stable]",
+      "stability": "stable",
+      "summary": "Solve the joint angles of a closed linkage.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "angles[2].angle_deg",
+          "angles[2].joint",
+          "residual_mm"
+        ],
+        "replay": "cadforai meta.validation op=asm.solve"
+      }
+    },
+    {
+      "accepts": [
+        "asm"
+      ],
       "describe": "cadforai describe asm.sweep --format json",
       "domain": "Assemblies and kinematics",
       "keywords": [
@@ -188,6 +280,36 @@
           "min_gap_mm"
         ],
         "replay": "cadforai meta.validation op=asm.sweep"
+      }
+    },
+    {
+      "accepts": [
+        "asm"
+      ],
+      "describe": "cadforai describe asm.velocity --format json",
+      "domain": "Assemblies and kinematics",
+      "keywords": [
+        "instantaneous velocity",
+        "linear speed",
+        "rpm",
+        "rotating point",
+        "linkage velocity"
+      ],
+      "name": "asm.velocity",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.velocity.md",
+      "requires": [],
+      "signature": "asm.velocity(asm, joint, rate, part, point_mm) -> speed_mm_s [stable]",
+      "stability": "stable",
+      "summary": "Find a point's instantaneous velocity for one moving joint at home.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "speed_mm_s",
+          "velocity_mm_s[1]"
+        ],
+        "replay": "cadforai meta.validation op=asm.velocity"
       }
     },
     {
@@ -6319,64 +6441,6 @@
       "signature": "arch.wall(path_mm, height_mm, thickness_mm) -> volume_mm3 length_mm [planned]",
       "stability": "planned",
       "summary": "A wall along a centre-line polyline, mitred at the corners."
-    },
-    {
-      "accepts": [
-        "asm"
-      ],
-      "describe": "cadforai describe asm.add_joint --format json",
-      "domain": "Assemblies and kinematics",
-      "keywords": [],
-      "name": "asm.add_joint",
-      "produces": "asm",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.add_joint.md",
-      "requires": [],
-      "signature": "asm.add_joint(asm, name, kind, parent, child, origin_mm, axis=+z) -> dof [planned]",
-      "stability": "planned",
-      "summary": "Attach a free child with a cylindrical, ball or planar joint (planned)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe asm.cam_follower --format json",
-      "domain": "Assemblies and kinematics",
-      "keywords": [],
-      "name": "asm.cam_follower",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.cam_follower.md",
-      "requires": [],
-      "signature": "asm.cam_follower(cam, follower, axis=+z, steps=360) -> lift_max_mm [planned]",
-      "stability": "planned",
-      "summary": "Sample lift and pressure angle over one revolution of a cam (planned)."
-    },
-    {
-      "accepts": [
-        "asm"
-      ],
-      "describe": "cadforai describe asm.solve --format json",
-      "domain": "Assemblies and kinematics",
-      "keywords": [],
-      "name": "asm.solve",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.solve.md",
-      "requires": [],
-      "signature": "asm.solve(asm, constraints) -> residual_mm dof [planned]",
-      "stability": "planned",
-      "summary": "Solve the joint angles of a closed linkage (planned)."
-    },
-    {
-      "accepts": [
-        "asm"
-      ],
-      "describe": "cadforai describe asm.velocity --format json",
-      "domain": "Assemblies and kinematics",
-      "keywords": [],
-      "name": "asm.velocity",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asm.velocity.md",
-      "requires": [],
-      "signature": "asm.velocity(asm, joint, rate, part, point_mm) -> speed_mm_s [planned]",
-      "stability": "planned",
-      "summary": "Find a point's instantaneous velocity for one moving joint at home (planned)."
     },
     {
       "accepts": [],

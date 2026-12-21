@@ -1,0 +1,104 @@
+{
+ "cadforai": 1,
+ "op": "asm.cam_follower",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "cam": "fixture:asm_eccentric_cam",
+    "follower": "flat"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "asm.cam_follower@1.0.0",
+    "summary": "lift_max_mm 10, max_pressure_angle_deg 0, roller_r_mm 0",
+    "data": {
+     "lift_max_mm": 10,
+     "lift": {
+      "cols": [
+       "angle_deg",
+       "lift_mm",
+       "pressure_angle_deg"
+      ],
+      "rows": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        1,
+        0.001,
+        0
+       ],
+       [
+        2,
+        0.003,
+        0
+       ],
+       [
+        3,
+        0.007,
+        0
+       ],
+       [
+        4,
+        0.012,
+        0
+       ],
+       [
+        5,
+        0.019,
+        0
+       ],
+       [
+        6,
+        0.027,
+        0
+       ],
+       [
+        7,
+        0.037,
+        0
+       ],
+       [
+        8,
+        0.049,
+        0
+       ],
+       [
+        9,
+        0.062,
+        0
+       ],
+       [
+        10,
+        0.076,
+        0
+       ],
+       [
+        11,
+        0.092,
+        0
+       ]
+      ]
+     },
+     "max_pressure_angle_deg": 0,
+     "roller_r_mm": 0,
+     "step_deg": 1,
+     "profile_method": "regular_circle"
+    },
+    "method": "sampled",
+    "accuracy": {
+     "abs_deg": 0.5
+    },
+    "truncated": {
+     "data.lift": [
+      12,
+      360
+     ]
+    }
+   }
+  }
+ ]
+}

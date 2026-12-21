@@ -234,9 +234,11 @@ the tool's text content. The equivalent CLI command is `cadforai describe design
 
 Check `available` first. If false, read `reason` and `requires` before choosing a different operation.
 A search with `include_planned=true` or `ops --planned` also returns reserved interfaces.
-For example, `asm.solve` with no provider loaded has `stability="planned"` and `available=false`.
-Use `asm.pose` to position an existing joint if that satisfies the request. Solving an
-arbitrary closed linkage requires a provider.
+An interface with `stability="planned"` and `available=false` needs a provider.
+For a linkage, [solve the closure](domains/assemblies-and-calculators.md#solve-a-linkage-and-replay-the-result)
+with `asm.solve`. Inspect the residual and remaining degrees of freedom, then pass the
+independent pose values to `asm.pose`. Use `asm.add_joint` for a ball, planar or cylindrical
+connection, `asm.velocity` for point motion and `asm.cam_follower` for cam lift.
 
 In the CLI's JSON search output, `provider` names the selected local implementation of a
 reserved interface. The plural `providers` lists installation hints. A hint alone does not

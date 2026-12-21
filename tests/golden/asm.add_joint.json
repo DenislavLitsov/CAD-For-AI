@@ -1,0 +1,72 @@
+{
+ "cadforai": 1,
+ "op": "asm.add_joint",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "asm": "fixture:asm_free_lid",
+    "name": "pivot",
+    "kind": "ball",
+    "parent": "base",
+    "child": "lid",
+    "origin_mm": [
+     0,
+     0,
+     10
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "asm.add_joint@1.0.0",
+    "summary": "dof 3",
+    "data": {
+     "dof": 3,
+     "coordinates": {
+      "cols": [
+       "key",
+       "unit",
+       "axis"
+      ],
+      "rows": [
+       [
+        "pivot.rx",
+        "deg",
+        [
+         1,
+         0,
+         0
+        ]
+       ],
+       [
+        "pivot.ry",
+        "deg",
+        [
+         0,
+         1,
+         0
+        ]
+       ],
+       [
+        "pivot.rz",
+        "deg",
+        [
+         0,
+         0,
+         1
+        ]
+       ]
+      ]
+     }
+    },
+    "models": {
+     "out": "add_joint1@v1"
+    },
+    "method": "analytic",
+    "accuracy": {
+     "abs_mm": 1e-09
+    }
+   }
+  }
+ ]
+}

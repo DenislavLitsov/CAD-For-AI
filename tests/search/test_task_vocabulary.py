@@ -7,6 +7,10 @@ Engineering correctness and an independent AI's decision to invoke a tool need s
 from cad_for_ai.core.registry import Registry
 
 PROMPTS = {
+    "solve a closed four bar linkage": {"asm.solve"},
+    "add a planar joint": {"asm.add_joint"},
+    "how fast is a moving point on a rocker": {"asm.velocity"},
+    "cam roller pressure angle": {"asm.cam_follower"},
     "hinged enclosure with moving lid": {"gen.hinge_box"},
     "snap in cable clip": {"gen.cable_clip"},
     "make a grid storage bin": {"gen.grid_bin"},
@@ -53,7 +57,9 @@ PROMPTS = {
     "mesh centroid from STL": {"measure.mass"},
     "how far apart are the moving components": {"asm.interference", "asm.sweep", "measure.clearance"},
     "show me the assembly at 45 degrees": {"asm.pose"},
-    "assemble with a revolving joint": {"asm.mate"},
+    # A mate aligns the parts once. A persistent revolving joint requires asm.create.
+    "assemble with a revolving joint": {"asm.create"},
+    "align a shaft and a bore concentrically": {"asm.mate"},
     "list components and quantities in this assembly": {"asm.bom"},
     "what has changed since the previous revision": {"model.diff"},
     "get the last saved revision of a part": {"model.info", "ws.models"},
