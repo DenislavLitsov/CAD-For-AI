@@ -26,10 +26,12 @@ print.arrange(models, printer, gap_mm=5, rotate=true) -> plates placed (model pl
     utilisation_ratio                                                 models.plate<k> (assemblies)
 gen.vessel(mid_radius_mm, height_mm, wall_mm, floor_mm, twist_deg=0, lip=round|flat, layer_mm=0.2)
     -> wall_width_min_mm wall_width_max_mm capacity_ml volume_mm3
-gen.bracket(kind=L|T|corner, thickness_mm=3, leg_a_mm=30, leg_b_mm=40, width_mm=20, holes=M4, fillet_mm=2)
-    -> volume_mm3 holes hole_d_mm hole_locations                       [brep, beta]
-gen.enclosure(inner_mm, wall_mm=2, lid=screw|snap|slide, fastener=M3, corner_r_mm=2, clearance_mm=0.2)
-    -> outer_mm volume_mm3 lid_gap_mm lid_engagement_mm tap_depth_mm   [brep, beta]
+gen.bracket(kind=L|T|corner, thickness_mm=3, leg_a_mm=30, leg_b_mm=40, width_mm=20, holes=M4, fillet_mm=2,
+            hole_fit=fine|medium|coarse, seat_d_mm=None)
+    -> volume_mm3 holes hole_d_mm hole_locations seat_limit_mm edge_margin_mm   [brep]
+gen.enclosure(inner_mm, wall_mm=2, lid=screw|snap|slide, fastener=M3, corner_r_mm=2, clearance_mm=0.2,
+              lift_mm=None, gap_variation_mm=None)
+    -> outer_mm volume_mm3 lid_gap_mm lid_engagement_mm tap_depth_mm lid_joint lid_travel_mm
        base_min_wall_mm base_volume_mm3 lid_volume_mm3   models.base lid out (assembly)
 ```
 
@@ -77,11 +79,40 @@ flange width left on either side of the web. The generator rejects a fillet that
 would consume either side and returns a suggested smaller radius. Check hole
 clearance separately if you change the fillet.
 
+Choose `hole_fit` from the same three series as `std.hole_spec`. The default
+is `medium`. To reserve a washer or head footprint, set `seat_d_mm` to its
+outside diameter. This leaves the clearance bore unchanged and requires 1 mm
+around the seating disk. Check `seat_limit_mm` for the limiting diameter and
+`edge_margin_mm` for the remaining material. A 3 mm gusset in a 28 mm wide
+corner bracket leaves room for a 9 mm seat. Tool access, clamping, load and
+the actual fastener fit still need independent checks.
+
 For an enclosure, preserve all three output references. `models.out` positions the
 parts together. `models.base` and `models.lid` are separate parts for inspection,
 export and print-bed preparation. Check the fit independently with
 `asm.interference` on the closed assembly and review its intents with `check.intent`.
 Place the parts on a bed using `print.plate` or the viewer's **Prepare** action.
+
+For a screw lid, pass `lift_mm` to visualize removal **after taking out the screws**.
+The default keeps it fastened. Replay the returned `lid_joint` from zero to
+`lid_travel_mm`. A snap lid stays fixed because release requires deformation.
+
+```json
+{"op":"gen.enclosure","params":{"inner_mm":[50,30,20],"lid":"screw","lift_mm":10,
+ "gap_variation_mm":0.1,"save_as":"housing"}}
+```
+
+In this example, use `asm.interference` with the returned assembly and
+`pose={"lid_lift":10}`. The bottom of the 4 mm lip clears the rim plane by
+6 mm. `withdrawal_margin_mm` measures axial clearance. The closest surface
+distance may differ. The closed assembly can have intended contact.
+
+`gap_variation_mm` is the combined variation in a one-sided gap. Use the
+lower end of `lid_gap_range_mm` to check for binding and the upper end to check
+for lost slide or snap engagement. Both quantities must stay strictly positive.
+For a 0.4 mm snap gap with 0.15 mm variation, the high end exceeds the 0.5 mm
+bead reach. The generated nominal model still exists but the fit check fails.
+Measure the actual printer and material variation before choosing these inputs.
 
 | Lid | Dimensions to review |
 | --- | --- |

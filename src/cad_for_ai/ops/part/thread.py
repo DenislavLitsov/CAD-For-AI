@@ -1,16 +1,16 @@
-"""part.thread: a cosmetic (tag + intent) or modelled (helical sweep, beta) thread on a cylindrical face."""
+"""A cosmetic or modelled metric thread on a cylindrical face."""
 
 from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from typing import Any
+from typing import Annotated, Any, Literal
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
-from cad_for_ai.core.result import Result
-from cad_for_ai.core.types import BrepIn, OneFace, PosLength
+from cad_for_ai.core.result import Check, Result
+from cad_for_ai.core.types import BrepIn, OneFace, PosLength, Range
 
 _TAG_PREFIX = "thread_"
 MARGIN = 0.1  # the groove body reaches this fraction of the pitch past the hole wall or boss surface
@@ -22,10 +22,15 @@ CLOSED_END = (-0.1, -0.05, -0.2)  # stop short of a shoulder or a hole floor
 
 @op(
     "part.thread",
-    version="1.1.0",
+    version="1.2.0",
     returns={
         "d_mm": Metric("mm", "nominal (major) diameter", priority=0),
         "pitch_mm": Metric("mm", "thread pitch", priority=0),
+        "hand": Metric("enum", "helix direction, right or left"),
+        "lead_mm": Metric("mm", "signed advance per positive revolution around direction"),
+        "turns": Metric("factor", "resulting axial span divided by pitch"),
+        "full_turns": Metric("count", "whole pitches contained in the resulting span", priority=0),
+        "unused_wall_mm": Metric("mm", "cylindrical wall length beyond the actual end"),
         "length_mm": Metric("mm", "threaded length along the face"),
         "requested_length_mm": Metric("mm", "specified length or the full cylindrical wall length"),
         "end_relief_mm": Metric("mm", "distance left short of the requested end"),
@@ -39,7 +44,7 @@ CLOSED_END = (-0.1, -0.05, -0.2)  # stop short of a shoulder or a hole floor
     produces="brep",
     requires=("brep",),
     cost="slow",
-    stability="beta",
+    stability="stable",
     errors=("E_PARAM_TYPE", "E_PARAM_RANGE", "E_GEOM_OP_FAILED"),
     keywords=("tap", "screw thread", "metric thread", "cosmetic thread", "helix"),
     validated_by=(
@@ -50,12 +55,25 @@ CLOSED_END = (-0.1, -0.05, -0.2)  # stop short of a shoulder or a hole floor
         "tests/ops/part/test_thread.py::test_modelled_internal_thread_removes_the_screw_volume",
         "tests/ops/part/test_thread.py::test_modelled_external_thread_on_a_plain_boss",
         "tests/ops/part/test_thread.py::test_blind_tap_starts_at_the_open_end",
+        "tests/ops/part/test_thread.py::test_left_hand_length_and_engagement",
     ),
     examples=[
         Example(
             {"model": "fixture:plate_holes:kernel=brep,n=1,d_mm=5", "face": "hole.wall[0]", "spec": "M6x1"},
             expect={"d_mm": (6, 0), "pitch_mm": (1, 0)},
-        )
+        ),
+        Example(
+            {
+                "model": "fixture:plate_holes:kernel=brep,n=1,d_mm=5",
+                "face": "hole.wall[0]",
+                "spec": "M6x1",
+                "length_mm": 2.5,
+                "hand": "left",
+                "min_full_turns": 3,
+            },
+            expect={"lead_mm": (-1, 0), "full_turns": (2, 0), "turns": (2.5, 1e-8)},
+            note="The requested cosmetic span contains only two complete pitches. The three-turn check fails.",
+        ),
     ],
 )
 def thread(
@@ -65,20 +83,24 @@ def thread(
     spec: str = "M6x1",
     length_mm: PosLength | None = None,
     modelled: bool = False,
+    hand: Literal["right", "left"] = "right",
+    min_full_turns: Annotated[int, Range(ge=1)] | None = None,
 ) -> Result:
-    """Thread a hole wall or a round boss: cosmetic record, or modelled helical groove (beta).
+    """Thread a hole wall or a round boss with a cosmetic record or a modelled helical groove.
 
     Args:
         model: the solid.
         face: a hole wall (internal) or a round boss (external).
         spec: designation such as M6x1; d and pitch from std.thread.
         length_mm: from the face's open end (default: the whole face).
-        modelled: cut the helical groove (beta, slow).
+        modelled: cut the helical groove.
+        hand: right or left. The signed lead refers to the returned direction vector.
+        min_full_turns: optionally require this many complete pitches after trimming.
 
     Notes:
-        Cosmetic: tag thread_<k>, a dimension intent and meta.threads; geometry unchanged. Modelled (beta): ISO
-        68-1 groove on the exact helix (roles thread), up to 0.2 P short of a face end; it must remove its screw
-        volume within 2 %, else E_GEOM_OP_FAILED, retry modelled=false.
+        Cosmetic threads add a tag, a dimension intent and meta.threads. Modelled grooves can stop
+        up to 0.2 pitch short of a face end. The screw-motion volume is checked within 2 percent.
+        Full turns describe the axial span and exclude any prediction of manufactured thread strength.
     """
     from cad_for_ai.kernel.model import Intent, raw_ref
     from cad_for_ai.lib.part import features
@@ -99,7 +121,7 @@ def thread(
             param="length_mm",
             retry={"length_mm": math.floor(face_len * 1000) / 1000},
         )
-    res = ctx.call("std.thread", spec=spec, length_mm=length, internal=internal)
+    res = ctx.call("std.thread", spec=spec, length_mm=length, internal=internal, hand=hand)
     data = dict(res.data)
     d = _required(data, "d_mm", spec)
     pitch = _required(data, "pitch_mm", spec)
@@ -136,7 +158,9 @@ def thread(
         # OCCT cut sometimes removes material outside the groove, even after an end trim.
         # Stagger the far seam in the discarded portion. The entry and trim stay fixed.
         sweep_length = length + 0.25 * pitch if ends == CLOSED_END else length
-        cutter = features.thread_cutter(pts, origin, run, float(start * sense), sweep_length, pitch, feature)
+        cutter = features.thread_cutter(
+            pts, origin, run, float(start * sense), sweep_length, pitch, feature, left_hand=hand == "left"
+        )
         out, length, removed = _cut_groove(base, cutter, ends, entry, run, pts, face_d, internal, length, pitch, ctx)
     else:
         k = 1 + sum(1 for t in base.tags if t.startswith(_TAG_PREFIX))
@@ -150,19 +174,34 @@ def thread(
             kind="dimension",
             targets=(name,),
             params={"nominal_mm": face_d, "measure": "diameter"},
-            why=f"{spec} {side} thread, {length:g} mm (part.thread)",
+            why=f"{spec} {hand}-hand {side} thread, {length:g} mm (part.thread)",
             source="op:part.thread",
         )
         threads = dict(base.meta.get("threads") or {})
-        threads[tag] = {"spec": spec, "d_mm": d, "pitch_mm": pitch, "length_mm": length, "side": side, "face": name}
+        threads[tag] = {
+            "spec": spec,
+            "d_mm": d,
+            "pitch_mm": pitch,
+            "length_mm": length,
+            "side": side,
+            "face": name,
+            "hand": hand,
+        }
         out = base.evolve(
             tags={**base.tags, tag: name},
             intents=(*base.intents, intent),
             meta={**base.meta, "threads": threads},
         )
+    turns = length / pitch
+    full_turns = math.floor(turns + 8 * math.ulp(turns))
     result = {
         "d_mm": d,
         "pitch_mm": pitch,
+        "hand": hand,
+        "lead_mm": pitch if hand == "right" else -pitch,
+        "turns": turns,
+        "full_turns": full_turns,
+        "unused_wall_mm": max(0.0, face_len - length),
         "length_mm": length,
         "requested_length_mm": requested,
         "end_relief_mm": requested - length,
@@ -174,7 +213,8 @@ def thread(
         "volume_removed_mm3": removed,
     }
     accuracy = dict(features.ACCURACY)
-    return Result(data=result, models={"out": out}, method="exact_brep", accuracy=accuracy)
+    checks = [] if min_full_turns is None else [Check("part.full_turns", full_turns, min_full_turns, ">=")]
+    return Result(data=result, models={"out": out}, checks=checks, method="exact_brep", accuracy=accuracy)
 
 
 def _required(data: dict[str, Any], key: str, spec: str) -> float:

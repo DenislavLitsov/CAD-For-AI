@@ -1,6 +1,6 @@
 """Acceptance of part.thread (section 8.4): with std.thread stubbed, d and pitch come from it; a cosmetic thread is a
 tag + a dimension intent that later ops carry; wrong hole sizes and flat faces are rejected; a modelled internal
-thread (beta) removes the screw-motion volume."""
+thread removes the screw-motion volume."""
 
 from __future__ import annotations
 
@@ -83,7 +83,7 @@ def test_wrong_hole_size_and_flat_face_are_rejected() -> None:
 
 
 def test_modelled_internal_thread_removes_the_screw_volume() -> None:
-    """Modelled M6x1 (beta) through the 10 mm block: a screw motion of the ISO 68-1 basic groove. Its part outside
+    """Modelled M6x1 through the 10 mm block: a screw motion of the ISO 68-1 basic groove. Its part outside
     the d5 hole is a trapezoid from r 2.5 to 3 (d/2), P/8 = 0.125 wide at r 3 and 0.125 + 2 x 0.5 tan 30 = 0.702350
     at r 2.5: A = 0.206838, centroid r_c = 2.5 + 0.5 (0.702350 + 2 x 0.125) / (3 x 0.827350) = 2.691847. Any
     axial slice of a screw groove holds 2 pi r_c A / P, so 10 mm remove 10 x 2 pi r_c A / P = 34.983 (generalised
@@ -98,6 +98,39 @@ def test_modelled_internal_thread_removes_the_screw_volume() -> None:
     assert res.data["length_mm"] == pytest.approx(10.0)
     assert removed == pytest.approx(10.0 * 2 * math.pi * rc * area, rel=1e-3)
     assert any(n.startswith("th.thread") for n in res.models["out"].names.names())
+
+
+def test_left_hand_length_and_engagement():
+    import build123d as bd
+
+    block = tapped_block()
+    params = {"model": block, "face": "h.wall[0]", "spec": "M6", "hand": "left", "length_mm": 3.5}
+    tag = call("part.thread", **params, min_full_turns=4)
+    assert tag.verdict == "fail"
+    assert tag.models["out"].meta["threads"]["thread_1"]["hand"] == "left"
+    result = call("part.thread", **params, modelled=True, min_full_turns=3)
+    assert result.verdict == "pass"
+    data = result.data
+    assert data["hand"] == "left" and data["lead_mm"] == -1
+    assert data["full_turns"] == 3 and 3.29 < data["turns"] <= 3.51
+    assert data["unused_wall_mm"] + data["length_mm"] == pytest.approx(10)
+    assert data["volume_removed_mm3"] == pytest.approx(data["length_mm"] * 3.4983, rel=0.002)
+    # A left-handed helical surface repeats after a positive quarter turn
+    # and a negative quarter pitch. Sample occupancy away from the seam.
+    solid = bd.Solid(result.models["out"].shape)
+    assert solid.is_valid
+    z = data["start_mm"][2] + 1.5 * data["direction"][2]
+
+    def ring(height):
+        return [
+            solid.is_inside((2.8 * math.cos(i * math.pi / 12), 2.8 * math.sin(i * math.pi / 12), height))
+            for i in range(24)
+        ]
+
+    first, advanced = ring(z), ring(z - 0.25)
+    assert any(first) and not all(first)
+    assert advanced[6:] + advanced[:6] == first
+    assert advanced[-6:] + advanced[:-6] != first
 
 
 def test_modelled_external_thread_on_a_plain_boss() -> None:

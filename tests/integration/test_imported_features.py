@@ -65,7 +65,9 @@ def test_imported_hole_is_completed_without_filling_neighbour(ws, kind, count, v
         with pytest.raises(CadError, match="E_PARAM_CONFLICT") as alternate:
             call("part.defeature", model=source, faces=ref)
         assert {row["ref"] for row in alternate.value.candidates} | {ref} == related | {first}
-    filled = call("part.defeature", model=source, faces=first, hole_policy="complete")
+    filled = call("part.defeature", model=source, faces=first, hole_policy="complete", audit_material=True)
+    assert filled.data["added_mm3"] == pytest.approx(math.pi * volume, abs=1e-5)
+    assert filled.data["removed_mm3"] == pytest.approx(0, abs=1e-5)
     assert set(filled.data["inferred_refs"]) == set(filled.data["removed_refs"]) == related | {first}
     assert set(filled.data["added_refs"]) == related
     assert filled.data["faces_removed"] == count

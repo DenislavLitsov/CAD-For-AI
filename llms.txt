@@ -134,7 +134,7 @@
 
 - [part.boolean](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.boolean.md) — stable. Union, cut or intersection of exact solids; every operand's face names carry over.
 - [part.chamfer](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.chamfer.md) — stable. Bevel edges of a B-rep by equal distances, two distances, or a distance and an angle.
-- [part.defeature](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.defeature.md) — beta. Remove feature faces (blends, chamfers, holes, bosses); the neighbours close the gap.
+- [part.defeature](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.defeature.md) — stable. Remove feature faces (blends, chamfers, holes, bosses); the neighbours close the gap.
 - [part.draft](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.draft.md) — stable. Tilt faces by a draft angle about a neutral plane so the part releases along pull.
 - [part.extrude](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.extrude.md) — stable. Extrude a sketch's closed profiles along its normal into an exact solid.
 - [part.fillet](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.fillet.md) — stable. Round edges of a B-rep with a constant radius.
@@ -149,7 +149,7 @@
 - [part.shell](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.shell.md) — stable. Hollow a solid to walls of constant thickness, opening the given faces.
 - [part.split](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.split.md) — stable. Split a solid by a plane; above is the side the plane's normal points to.
 - [part.sweep](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.sweep.md) — stable. Sweep the closed profiles of a sketch along a path into an exact solid.
-- [part.thread](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.thread.md) — beta. Thread a hole wall or a round boss: cosmetic record, or modelled helical groove (beta).
+- [part.thread](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/part.thread.md) — stable. Thread a hole wall or a round boss with a cosmetic record or a modelled helical groove.
 
 ## Sheet metal
 
@@ -191,8 +191,8 @@
 
 ## Part generators
 
-- [gen.bracket](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gen.bracket.md) — beta. L, T or corner bracket with screw holes and an inner fillet (exact B-rep).
-- [gen.enclosure](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gen.enclosure.md) — beta. Box and lid around an inner space: screwed (corner posts), snapped (bead) or sliding lid.
+- [gen.bracket](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gen.bracket.md) — stable. L, T or corner bracket with screw holes and an inner fillet (exact B-rep).
+- [gen.enclosure](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gen.enclosure.md) — stable. Box and lid around an inner space: screwed (corner posts), snapped (bead) or sliding lid.
 - [gen.vessel](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gen.vessel.md) — stable. Open-top vessel from a wall centre radius r(theta, z); equally wide wall on every layer.
 
 ## FDM design and prep

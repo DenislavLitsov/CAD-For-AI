@@ -99,6 +99,25 @@ def test_t_and_corner_plans() -> None:
     assert _run(holes=None)[0].data["holes"] == 0
 
 
+def test_seat_margin_and_gusset_retry():
+    bracket, _, _, drills, lookup = _run(kind="corner", width_mm=28, seat_d_mm=8, hole_fit="fine")
+    assert lookup[0]["fit"] == "fine" and all(row["fit"] == "fine" for row in drills)
+    assert bracket.data["seat_limit_mm"] == pytest.approx(9)
+    assert bracket.data["edge_margin_mm"] == pytest.approx(1.5)
+    with pytest.raises(CadError) as fault:
+        _run(kind="corner", width_mm=20, seat_d_mm=8)
+    assert fault.value.param == "width_mm"
+    # A head radius of 4 and a 1 mm margin must fit between w/4 and the
+    # nearest gusset face at w/2 - 1.5, giving a required width of 26 mm.
+    assert fault.value.retry == {"width_mm": 26}
+    fit = _run(kind="corner", seat_d_mm=8, **fault.value.retry)[0]
+    assert fit.data["edge_margin_mm"] == pytest.approx(1)
+    for opts in ({"holes": None, "seat_d_mm": 8}, {"seat_d_mm": 4.5}):
+        with pytest.raises(CadError) as fault:
+            _run(**opts)
+        assert fault.value.param == "seat_d_mm"
+
+
 def test_holes_must_fit() -> None:
     """Every hole keeps 1 mm round it (d 4.5 + 2 x 1 = 6.5 of free face): width 4 (L) is too narrow (retry width_mm
     6.5); leg a 7 with t 3 and the r2 fillet leaves 2 (retry leg_a_mm 3 + 2 + 6.5 = 11.5); a T flange half of a 10 mm

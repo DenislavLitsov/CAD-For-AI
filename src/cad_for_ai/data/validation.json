@@ -3725,6 +3725,7 @@
         "rel": 1e-06
       },
       "data": {
+        "edge_margin_mm": null,
         "hole_d_mm": null,
         "hole_locations": {
           "cols": [
@@ -3734,6 +3735,7 @@
           "rows": []
         },
         "holes": 0,
+        "seat_limit_mm": null,
         "volume_mm3": 4020
       },
       "method": "exact_brep",
@@ -3741,10 +3743,10 @@
         "out": "bracket1@v1"
       },
       "ok": true,
-      "op": "gen.bracket@1.1.0",
+      "op": "gen.bracket@1.2.0",
       "summary": "L bracket t3 legs 30/40 w20: 4020.0 mm3, 0 holes"
     },
-    "example_key": "eb13fbb74f83388372a348912d1f6ed1cd6476b6a658e1ecf5814ffcc993fbc5"
+    "example_key": "a33fa81d18a956a79b21e7abd96933ac783cb3010cd81d13ef5369d803362568"
   },
   "gen.enclosure": {
     "checks": {
@@ -3773,6 +3775,7 @@
         "base_volume_mm3": 10271.45,
         "lid_engagement_mm": 0.3,
         "lid_gap_mm": 0.2,
+        "lid_joint": null,
         "lid_travel_mm": null,
         "lid_volume_mm3": 4904.15,
         "outer_mm": [
@@ -3793,10 +3796,10 @@
         "data.fastener_pattern"
       ],
       "ok": true,
-      "op": "gen.enclosure@1.2.0",
+      "op": "gen.enclosure@1.3.0",
       "summary": "snap enclosure, outer 54 x 34 x 24 mm, wall 2, 15.18 cm3"
     },
-    "example_key": "b40f0d8107ddfbf60adad898c3a358d084dc7c0ae95bad9dceaeb149be36e76d"
+    "example_key": "62fe6c27e601652f7ae1d5bb36e8fd9ab625c79bba526387118eceb95ccd5d52"
   },
   "gen.vessel": {
     "checks": {
@@ -6561,6 +6564,8 @@
       },
       "data": {
         "added_refs": [],
+        "bodies_after": 1,
+        "bodies_before": 1,
         "faces_removed": 4,
         "inferred_refs": [],
         "neighbours": {
@@ -6609,10 +6614,10 @@
         "out": "bracket@v1"
       },
       "ok": true,
-      "op": "part.defeature@1.2.0",
-      "summary": "faces_removed 4, volume_mm3 18571.68, volume_change_mm3 27.47"
+      "op": "part.defeature@1.3.0",
+      "summary": "faces_removed 4, volume_mm3 18571.68, bodies_before 1"
     },
-    "example_key": "cd565d373e9038235811d6665b9e86c45eed79433135d78a75baa7a3df70987c"
+    "example_key": "b27eccfb67b278ffc0efb720df75ef0963f0895b07b037eb4585e46a3bad5619"
   },
   "part.draft": {
     "checks": {
@@ -7036,7 +7041,10 @@
           0
         ],
         "end_relief_mm": 0,
+        "full_turns": 5,
+        "hand": "right",
         "internal": true,
+        "lead_mm": 1,
         "length_mm": 5,
         "modelled": false,
         "pitch_mm": 1,
@@ -7046,6 +7054,8 @@
           0,
           5
         ],
+        "turns": 5,
+        "unused_wall_mm": 0,
         "volume_removed_mm3": 0
       },
       "method": "exact_brep",
@@ -7053,10 +7063,10 @@
         "out": "plate_holes@v1"
       },
       "ok": true,
-      "op": "part.thread@1.1.0",
-      "summary": "d_mm 6, pitch_mm 1, length_mm 5"
+      "op": "part.thread@1.2.0",
+      "summary": "d_mm 6, pitch_mm 1, full_turns 5"
     },
-    "example_key": "33c70a23aa7d00260f194ce5459423441183322c5eaaa8e4997c893827292d22"
+    "example_key": "f697cdd10de1c2979e49d3266042556139e848b0df036893355f4d29e1fe6e54"
   },
   "print.arrange": {
     "checks": {

@@ -2278,7 +2278,7 @@ Exact parametric solids · 18 operations
 
 - [`part.boolean`](ops/part.boolean.md) (stable) — Union, cut or intersection of exact solids; every operand's face names carry over.
 - [`part.chamfer`](ops/part.chamfer.md) (stable) — Bevel edges of a B-rep by equal distances, two distances, or a distance and an angle.
-- [`part.defeature`](ops/part.defeature.md) (beta) — Remove feature faces (blends, chamfers, holes, bosses); the neighbours close the gap.
+- [`part.defeature`](ops/part.defeature.md) (stable) — Remove feature faces (blends, chamfers, holes, bosses); the neighbours close the gap.
 - [`part.draft`](ops/part.draft.md) (stable) — Tilt faces by a draft angle about a neutral plane so the part releases along pull.
 - [`part.extrude`](ops/part.extrude.md) (stable) — Extrude a sketch's closed profiles along its normal into an exact solid.
 - [`part.fillet`](ops/part.fillet.md) (stable) — Round edges of a B-rep with a constant radius.
@@ -2293,7 +2293,7 @@ Exact parametric solids · 18 operations
 - [`part.shell`](ops/part.shell.md) (stable) — Hollow a solid to walls of constant thickness, opening the given faces.
 - [`part.split`](ops/part.split.md) (stable) — Split a solid by a plane; above is the side the plane's normal points to.
 - [`part.sweep`](ops/part.sweep.md) (stable) — Sweep the closed profiles of a sketch along a path into an exact solid.
-- [`part.thread`](ops/part.thread.md) (beta) — Thread a hole wall or a round boss: cosmetic record, or modelled helical groove (beta).
+- [`part.thread`](ops/part.thread.md) (stable) — Thread a hole wall or a round boss with a cosmetic record or a modelled helical groove.
 
 ## sheet
 
@@ -2345,8 +2345,8 @@ Implicit/organic · 2 operations
 
 Part generators · 3 operations
 
-- [`gen.bracket`](ops/gen.bracket.md) (beta) — L, T or corner bracket with screw holes and an inner fillet (exact B-rep).
-- [`gen.enclosure`](ops/gen.enclosure.md) (beta) — Box and lid around an inner space: screwed (corner posts), snapped (bead) or sliding lid.
+- [`gen.bracket`](ops/gen.bracket.md) (stable) — L, T or corner bracket with screw holes and an inner fillet (exact B-rep).
+- [`gen.enclosure`](ops/gen.enclosure.md) (stable) — Box and lid around an inner space: screwed (corner posts), snapped (bead) or sliding lid.
 - [`gen.vessel`](ops/gen.vessel.md) (stable) — Open-top vessel from a wall centre radius r(theta, z); equally wide wall on every layer.
 
 ## print
@@ -2594,8 +2594,8 @@ gcode.seams(toolpath, model, near_mm=0.8) -> seams seams_on_tagged_faces [stable
 gcode.stats(toolpath) -> time_s travel_m retractions [stable]
 gcode.twin(toolpath, model, zones=intents) -> registration_mm wall_residual_mm extruded_vs_model_min_ratio zones min_bead_gap_mm [stable]
 gcode.voxelize(toolpath, voxel_mm=0.1, region=None) -> filled_ratio voxels [stable]
-gen.bracket(kind=L|T|corner, thickness_mm=3, leg_a_mm=30, leg_b_mm=40, width_mm=20, holes=M4, fillet_mm=2) -> volume_mm3 holes [beta]
-gen.enclosure(inner_mm, wall_mm=2, lid=screw|snap|slide, fastener=M3, corner_r_mm=2, clearance_mm=0.2) -> outer_mm volume_mm3 [beta]
+gen.bracket(kind=L|T|corner, thickness_mm=3, leg_a_mm=30, leg_b_mm=40, width_mm=20, holes=M4, fillet_mm=2, ...) -> volume_mm3 holes [stable]
+gen.enclosure(inner_mm, wall_mm=2, lid=screw|snap|slide, fastener=M3, corner_r_mm=2, clearance_mm=0.2, ...) -> outer_mm volume_mm3 [stable]
 gen.vessel(mid_radius_mm, height_mm, wall_mm, floor_mm, twist_deg=0, ...) -> wall_width_min_mm wall_width_max_mm capacity_ml [stable]
 io.info(path=None, content=None, format=None, encoding=text|base64) -> format units_declared [stable]
 io.read(path=None, content=None, format=None, encoding=text|base64, units=None, ...) -> kind volume_mm3 area_mm2 [stable]
@@ -2654,7 +2654,7 @@ model.tag(model, name, select) -> matched [stable]
 model.transform(model, translate_mm=[0,0,0], rotate_deg=[0,0,0], axis=None, angle_deg=0, ...) -> bbox_min_mm bbox_max_mm [stable]
 part.boolean(a, b, op) -> volume_mm3 bodies [stable]
 part.chamfer(model, edges, distance_mm, distance2_mm=None, angle_deg=None) -> volume_mm3 [stable]
-part.defeature(model, faces, hole_policy=require_all|complete|selected) -> faces_removed volume_mm3 [beta]
+part.defeature(model, faces, hole_policy=require_all|complete|selected, audit_material=False, ...) -> faces_removed volume_mm3 [stable]
 part.draft(model, faces, angle_deg, pull=+z, neutral=None) -> volume_mm3 [stable]
 part.extrude(profile, distance_mm, both=False, taper_deg=0, until=None, model=None, op=new|union|cut) -> volume_mm3 [stable]
 part.fillet(model, edges, radius_mm) -> volume_mm3 [stable]
@@ -2669,7 +2669,7 @@ part.revolve(profile, axis=z, angle_deg=360, model=None, op=new|union|cut) -> vo
 part.shell(model, open_faces=None, thickness_mm, inward=True) -> volume_mm3 [stable]
 part.split(model, plane, keep=both|above|below) -> volumes_mm3 [stable]
 part.sweep(profile, path, frenet=False, model=None, op=new|union|cut) -> volume_mm3 [stable]
-part.thread(model, face, spec=M6x1, length_mm=None, modelled=False) -> d_mm pitch_mm [beta]
+part.thread(model, face, spec=M6x1, length_mm=None, modelled=False, hand=right|left, ...) -> d_mm pitch_mm full_turns [stable]
 print.arrange(models, printer=printer:fdm_generic_0.4, gap_mm=5, rotate=True) -> plates placed utilisation_ratio [stable]
 print.fit_gauge(fits_mm=[0.2,0.25,0.3,0.35,0.4,0.5], kind=pin|slot|hinge) -> fits [stable]
 print.orient(model, printer=printer:fdm_generic_0.4, candidates=auto|faces, top_k=3) -> rows [stable]
@@ -5642,7 +5642,7 @@ sketch plane (an XY sketch turns about x or y; sketch on xz or yz to turn about 
 faces parallel to XY the global X and Y; otherwise origin at the face centroid, y = +z projected on the face (up the
 slope), x = y x n (seen from outside); [x, y, z] points project along the normal. `spec="M6"` reads `std.hole_spec` (ISO 273 clearance by `fit`, tap drill for `tapped`, cbore/csk sizes); explicit
 sizes win. Blind tapped holes end in a 118 deg point (`tip[i]`), others are flat (`floor[i]`). `part.thread` is
-cosmetic by default: tag `thread_<k>`, a `dimension` intent and `meta.threads` for exporters; `modelled=true` (beta)
+cosmetic by default with a `thread_<k>` tag, a `dimension` intent and `meta.threads` for exporters. `modelled=true`
 cuts the ISO 68-1 groove along a helix, may stop up to 0.2 P short of a face end, and checks its own volume.
 
 ### Verify the threaded end
@@ -5660,6 +5660,15 @@ has zero `volume_removed_mm3`. A modeled cut requires a complete cylindrical wal
 with an open end and verifies the removed material against the swept profile.
 If the kernel cannot make a clean cut, review its error before considering a
 cosmetic annotation. Exporting an annotation alone does not produce a physical groove.
+
+Use the same `hand` as the mating screw. The default is `right`. For `left`,
+`lead_mm` is negative relative to a positive rotation about the reported
+`direction`. The start and end still follow the selected wall. Compare the
+requested `min_full_turns` to `full_turns` after trimming. A 2.5 mm span at
+1 mm pitch contains two whole pitches, so a three-turn check fails even though
+the operation succeeds. `unused_wall_mm` includes the intentionally unthreaded
+part of the cylinder and any end relief. These numbers describe a design.
+Measure runout, gauge fit and effective load-bearing engagement separately.
 
 ### Remove a hole without opening its floor
 
@@ -5685,6 +5694,14 @@ to `cad_call` after confirming the revision and the additional faces.
 Completion follows adjacent indexed wall, floor, tip, counterbore and countersink
 faces from the same feature. On a STEP import without those names, the operation
 can also recognise simple complete circular boundaries on a common axis.
+Set `audit_material=true` to measure the common solid and report `added_mm3`,
+`removed_mm3` and their sum `changed_mm3`. The signed `volume_change_mm3`
+alone can hide changes that cancel. Compare `bodies_before` and `bodies_after`.
+Use `max_change_mm3` to enable this audit and reject edits exceeding a volume
+budget before publishing a revision. Filling a 10 mm diameter through hole in
+an 8 mm plate adds about 628.319 mm³. A 628 mm³ budget rejects that edit.
+For tiny features, compare the change with the volume integration accuracy.
+
 `hole_policy="selected"` explicitly allows editing just the given faces. Removing
 only the bottom face can extend a blind opening all the way through the part.
 Read `removed_refs`, `added_refs` and `inferred_refs` against the input version.
@@ -5747,7 +5764,7 @@ changed nothing), `W_PART_HOLE_BREAKOUT`, `W_PART_EDGES_SKIPPED` (seams), `W_PAR
 
 - Volumes and areas: BRepGProp on exact geometry, rel 1e-6; unfold lengths abs 1e-6 mm.
 - `part.extrude until` takes planar faces only (curved: `E_NOT_IMPLEMENTED`; extrude and trim instead).
-- `part.thread` and `part.defeature` are beta; a flat hem folds about 0.001 mm (two legs cannot touch).
+- A flat hem folds about 0.001 mm because the two legs cannot touch.
 - Stored free-edge names (`fl.edge[tip]`) work in `sheet.flange`/`hem`; other ops cannot select them until the core
   issue impl-part/C1 is fixed.
 - Reserved: `part.variable_fillet`, `part.surface_fill`, `part.thicken`, `part.move_face`, `sheet.jog`,
@@ -5984,10 +6001,12 @@ print.arrange(models, printer, gap_mm=5, rotate=true) -> plates placed (model pl
     utilisation_ratio                                                 models.plate<k> (assemblies)
 gen.vessel(mid_radius_mm, height_mm, wall_mm, floor_mm, twist_deg=0, lip=round|flat, layer_mm=0.2)
     -> wall_width_min_mm wall_width_max_mm capacity_ml volume_mm3
-gen.bracket(kind=L|T|corner, thickness_mm=3, leg_a_mm=30, leg_b_mm=40, width_mm=20, holes=M4, fillet_mm=2)
-    -> volume_mm3 holes hole_d_mm hole_locations                       [brep, beta]
-gen.enclosure(inner_mm, wall_mm=2, lid=screw|snap|slide, fastener=M3, corner_r_mm=2, clearance_mm=0.2)
-    -> outer_mm volume_mm3 lid_gap_mm lid_engagement_mm tap_depth_mm   [brep, beta]
+gen.bracket(kind=L|T|corner, thickness_mm=3, leg_a_mm=30, leg_b_mm=40, width_mm=20, holes=M4, fillet_mm=2,
+            hole_fit=fine|medium|coarse, seat_d_mm=None)
+    -> volume_mm3 holes hole_d_mm hole_locations seat_limit_mm edge_margin_mm   [brep]
+gen.enclosure(inner_mm, wall_mm=2, lid=screw|snap|slide, fastener=M3, corner_r_mm=2, clearance_mm=0.2,
+              lift_mm=None, gap_variation_mm=None)
+    -> outer_mm volume_mm3 lid_gap_mm lid_engagement_mm tap_depth_mm lid_joint lid_travel_mm
        base_min_wall_mm base_volume_mm3 lid_volume_mm3   models.base lid out (assembly)
 ```
 
@@ -6035,11 +6054,40 @@ flange width left on either side of the web. The generator rejects a fillet that
 would consume either side and returns a suggested smaller radius. Check hole
 clearance separately if you change the fillet.
 
+Choose `hole_fit` from the same three series as `std.hole_spec`. The default
+is `medium`. To reserve a washer or head footprint, set `seat_d_mm` to its
+outside diameter. This leaves the clearance bore unchanged and requires 1 mm
+around the seating disk. Check `seat_limit_mm` for the limiting diameter and
+`edge_margin_mm` for the remaining material. A 3 mm gusset in a 28 mm wide
+corner bracket leaves room for a 9 mm seat. Tool access, clamping, load and
+the actual fastener fit still need independent checks.
+
 For an enclosure, preserve all three output references. `models.out` positions the
 parts together. `models.base` and `models.lid` are separate parts for inspection,
 export and print-bed preparation. Check the fit independently with
 `asm.interference` on the closed assembly and review its intents with `check.intent`.
 Place the parts on a bed using `print.plate` or the viewer's **Prepare** action.
+
+For a screw lid, pass `lift_mm` to visualize removal **after taking out the screws**.
+The default keeps it fastened. Replay the returned `lid_joint` from zero to
+`lid_travel_mm`. A snap lid stays fixed because release requires deformation.
+
+```json
+{"op":"gen.enclosure","params":{"inner_mm":[50,30,20],"lid":"screw","lift_mm":10,
+ "gap_variation_mm":0.1,"save_as":"housing"}}
+```
+
+In this example, use `asm.interference` with the returned assembly and
+`pose={"lid_lift":10}`. The bottom of the 4 mm lip clears the rim plane by
+6 mm. `withdrawal_margin_mm` measures axial clearance. The closest surface
+distance may differ. The closed assembly can have intended contact.
+
+`gap_variation_mm` is the combined variation in a one-sided gap. Use the
+lower end of `lid_gap_range_mm` to check for binding and the upper end to check
+for lost slide or snap engagement. Both quantities must stay strictly positive.
+For a 0.4 mm snap gap with 0.15 mm variation, the high end exceeds the 0.5 mm
+bead reach. The generated nominal model still exists but the fit check fails.
+Measure the actual printer and material variation before choosing these inputs.
 
 | Lid | Dimensions to review |
 | --- | --- |
@@ -17598,7 +17646,7 @@ Source document [ops/gen.bracket.md](https://raw.githubusercontent.com/DenislavL
 
 L, T or corner bracket with screw holes and an inner fillet (exact B-rep).
 
-**Beta** · version 1.1.0
+**Stable** · version 1.2.0
 
 Requires `brep`.
 
@@ -17614,8 +17662,10 @@ Output model kind is `brep`.
 | `leg_a_mm` | `float mm >0` | `30` | leg (or flange) length along x. |
 | `leg_b_mm` | `float mm >0` | `40` | leg (or web) height along z. |
 | `width_mm` | `float mm >0` | `20` | width along y. |
-| `holes` | `str \| None` | `"M4"` | screw size for clearance holes (std.hole_spec, medium fit); null or none: no holes. |
+| `holes` | `str \| None` | `"M4"` | screw size for clearance holes. Use null or none for an undrilled bracket. |
 | `fillet_mm` | `float mm >=0` | `2` | radius of the inner corner fillets (0: none). |
+| `hole_fit` | `fine\|medium\|coarse` | `"medium"` | clearance series passed to std.hole_spec and part.hole. |
+| `seat_d_mm` | `float mm >0 \| None` | `null` | optional outside diameter of the required head or washer footprint on each drilled face. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -17626,13 +17676,15 @@ Output model kind is `brep`.
 | `volume_mm3` | mm3 | scalar | volume of the bracket |
 | `holes` | count | scalar | holes drilled |
 | `hole_d_mm` | mm | scalar | clearance diameter, null when undrilled |
+| `seat_limit_mm` | mm | scalar | largest seating diameter allowing 1 mm to adjacent edges on every leg |
+| `edge_margin_mm` | mm | scalar | smallest material margin around the hole or specified seat |
 | `hole_locations` | table | table | face reference and hole centre on the selected face |
 
 ## Interpretation
 
 Profile in x-z extruded along y; sides <feature>.side[<key>] (L: bottom end_a inner_a inner_b end_b back).
-Volume without fillet and holes: t w (a + b - t). Holes keep 1 mm to every edge. Steps save as
-<feature>_tmp_*.
+Allow 1 mm between the hole or seating disk and nearby edges, including the fillet and gusset.
+The seat is a clearance check. No recess is cut and tool access is separate. Steps save as <feature>_tmp_*.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`.
 
@@ -17665,6 +17717,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "rel": 1e-06
   },
   "data": {
+    "edge_margin_mm": null,
     "hole_d_mm": null,
     "hole_locations": {
       "cols": [
@@ -17674,6 +17727,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       "rows": []
     },
     "holes": 0,
+    "seat_limit_mm": null,
     "volume_mm3": 4020
   },
   "method": "exact_brep",
@@ -17681,7 +17735,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "bracket1@v1"
   },
   "ok": true,
-  "op": "gen.bracket@1.1.0",
+  "op": "gen.bracket@1.2.0",
   "summary": "L bracket t3 legs 30/40 w20: 4020.0 mm3, 0 holes"
 }
 ```
@@ -17691,6 +17745,30 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | `volume_mm3` | 4020.0 | 0.001 |
 | `holes` | 0 | 0 |
 
+## Example 2
+
+Check the seating footprint beside the central gusset before drilling.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai gen.bracket --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "gen.bracket",
+  "params": {
+    "holes": "M4",
+    "kind": "corner",
+    "seat_d_mm": 8,
+    "width_mm": 28
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `seat_limit_mm` | 9 | 1e-08 |
+| `edge_margin_mm` | 1.5 | 1e-08 |
+| `holes` | 4 | 0 |
+
 ## Verification
 
 - [`tests/integration/test_generated_mechanisms.py::test_reopened_bracket_bores_intersect_planned_hole_centres`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_generated_mechanisms.py)
@@ -17699,6 +17777,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/gen/test_bracket.py::test_holes_must_fit`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_bracket.py)
 - [`tests/ops/gen/test_bracket.py::test_bad_sizes`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_bracket.py)
 - [`tests/ops/gen/test_bracket.py::test_t_fillet_is_limited_by_the_flange`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_bracket.py)
+- [`tests/ops/gen/test_bracket.py::test_seat_margin_and_gusset_retry`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_bracket.py)
 
 [Related operations](../capabilities.md#gen) · [Agent guide](../agent-guide.md) · `cadforai describe gen.bracket --format json`
 
@@ -17710,12 +17789,12 @@ Source document [ops/gen.enclosure.md](https://raw.githubusercontent.com/Denisla
 
 Box and lid around an inner space: screwed (corner posts), snapped (bead) or sliding lid.
 
-**Beta** · version 1.2.0
+**Stable** · version 1.3.0
 
 Requires `brep`.
 
 Creates geometry from input parameters.
-Output model kind is `brep`.
+Output model kind is `asm`.
 
 ## Inputs
 
@@ -17727,6 +17806,8 @@ Output model kind is `brep`.
 | `fastener` | `str` | `"M3"` | screw size (std.hole_spec; screw only). |
 | `corner_r_mm` | `float mm >=0` | `2.0` | outer vertical edge radius, at most wall_mm (0: sharp). |
 | `clearance_mm` | `float mm >=0` | `0.2` | gap between lid lip (or plate) and base. |
+| `lift_mm` | `float mm >0 \| None` | `null` | optional upward removal stroke for a screw lid after removing the fasteners. |
+| `gap_variation_mm` | `float mm >=0 \| None` | `null` | combined one-sided variation either way on the designed gap. Enables fit checks. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -17740,7 +17821,12 @@ Output model kind is `brep`.
 | `lid_engagement_mm` | mm | scalar | snap bead or slide rail engagement per side, null for screws |
 | `tap_depth_mm` | mm | scalar | cylindrical depth before the drill point, null without posts |
 | `fastener_pattern` | table | table | post entry in assembly coordinates, tap drill and lid clearance |
-| `lid_travel_mm` | mm | scalar | full slide stroke in +X, null for a fastened or snap lid |
+| `lid_travel_mm` | mm | scalar | slide or optional screw-lid lift stroke, null for a stationary lid |
+| `lid_joint` | ref | scalar | joint for replaying the lid, null for a stationary lid |
+| `withdrawal_margin_mm` | mm | scalar | distance the lip clears the rim at the end of a requested lift |
+| `lid_gap_range_mm` | mm | vec2 | one-sided gap bounds after the supplied variation |
+| `min_lid_gap_mm` | mm | scalar | least free space on one side after gap variation |
+| `min_engagement_mm` | mm | scalar | least remaining bead or guide engagement after gap variation |
 | `base_min_wall_mm` | mm | scalar | thinnest designed wall behind base features |
 | `base_volume_mm3` | mm3 | scalar | material volume of the base |
 | `lid_volume_mm3` | mm3 | scalar | material volume of the separate lid |
@@ -17749,9 +17835,11 @@ Output model kind is `brep`.
 
 models.base, models.lid (printed outer face down) and models.out (assembly; intents <feature>_clearance
 and _min_wall). Outer = inner + 2 wall (slide: z + wall/2 + clearance). Steps save as <feature>_tmp_*.
-For a sliding lid, pose lid_slide in mm or sweep it from zero to lid_travel_mm.
+Pose lid_joint from zero to lid_travel_mm. A lift must clear the rim for full withdrawal.
+Gap checks require positive free space and positive remaining bead or slide engagement.
+They do not model snap flexure, friction or fastener loads.
 
-[Diagnostics](../errors.md) include `E_PARAM_RANGE`.
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_CONFLICT`.
 
 ## Example 1
 
@@ -17785,6 +17873,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "base_volume_mm3": 10271.45,
     "lid_engagement_mm": 0.3,
     "lid_gap_mm": 0.2,
+    "lid_joint": null,
     "lid_travel_mm": null,
     "lid_volume_mm3": 4904.15,
     "outer_mm": [
@@ -17805,7 +17894,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "data.fastener_pattern"
   ],
   "ok": true,
-  "op": "gen.enclosure@1.2.0",
+  "op": "gen.enclosure@1.3.0",
   "summary": "snap enclosure, outer 54 x 34 x 24 mm, wall 2, 15.18 cm3"
 }
 ```
@@ -17841,6 +17930,60 @@ Pass this object to the MCP tool `cad_call`. For `cadforai gen.enclosure --json 
 | `lid_travel_mm` | 52 | 1e-08 |
 | `lid_gap_mm` | 0.2 | 1e-08 |
 
+## Example 3
+
+After removing the screws, lift the lid by 10 mm. Its 4 mm lip clears the rim by 6 mm.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai gen.enclosure --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "gen.enclosure",
+  "params": {
+    "gap_variation_mm": 0.1,
+    "inner_mm": [
+      50,
+      30,
+      20
+    ],
+    "lid": "screw",
+    "lift_mm": 10
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `lid_joint` | lid_lift | 0 |
+| `withdrawal_margin_mm` | 6 | 1e-08 |
+| `lid_gap_range_mm[0]` | 0.1 | 1e-08 |
+
+## Example 4
+
+The bead can lose engagement at the largest gap, so this tolerance check fails.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai gen.enclosure --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "gen.enclosure",
+  "params": {
+    "clearance_mm": 0.4,
+    "gap_variation_mm": 0.15,
+    "inner_mm": [
+      50,
+      30,
+      20
+    ],
+    "lid": "snap"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `min_engagement_mm` | -0.05 | 1e-08 |
+
 ## Verification
 
 - [`tests/ops/gen/test_enclosure.py::test_screw_enclosure_calls`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_enclosure.py)
@@ -17850,6 +17993,8 @@ Pass this object to the MCP tool `cad_call`. For `cadforai gen.enclosure --json 
 - [`tests/ops/gen/test_enclosure.py::test_lid_engagement_and_drill_point_limits`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_enclosure.py)
 - [`tests/integration/test_generated_mechanisms.py::test_slide_withdrawal_and_pinned_replay`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_generated_mechanisms.py)
 - [`tests/integration/test_generated_mechanisms.py::test_screw_pattern_aligns_with_both_reopened_parts`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_generated_mechanisms.py)
+- [`tests/integration/test_generated_mechanisms.py::test_lift_unscrewed_lid_and_measure_the_actual_gap`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_generated_mechanisms.py)
+- [`tests/ops/gen/test_enclosure.py::test_variation_can_lose_contact_or_block_seating`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_enclosure.py)
 
 [Related operations](../capabilities.md#gen) · [Agent guide](../agent-guide.md) · `cadforai describe gen.enclosure --format json`
 
@@ -24805,7 +24950,7 @@ Source document [ops/part.defeature.md](https://raw.githubusercontent.com/Denisl
 
 Remove feature faces (blends, chamfers, holes, bosses); the neighbours close the gap.
 
-**Beta** · version 1.2.0
+**Stable** · version 1.3.0
 
 Requires `brep`.
 
@@ -24819,6 +24964,8 @@ Output model kind is `brep`.
 | `model` | `BrepIn` | required | the solid. |
 | `faces` | `FaceSel` | required | the faces to remove: names, a selector such as faces(of=round), or refs from measure.features rows. |
 | `hole_policy` | `require_all\|complete\|selected` | `"require_all"` | require every related hole face, complete the recognised hole, or edit only selected faces. |
+| `audit_material` | `bool` | `false` | intersect the original and edited solids to measure added and removed material separately. |
+| `max_change_mm3` | `float mm3 \| None` | `null` | optional nonnegative cap on their sum. Enables the audit and rejects an over-budget edit. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -24829,6 +24976,11 @@ Output model kind is `brep`.
 | `faces_removed` | count | scalar | faces removed |
 | `volume_mm3` | mm3 | scalar | volume after defeaturing |
 | `volume_change_mm3` | mm3 | scalar | volume after minus volume before |
+| `added_mm3` | mm3 | scalar | audited material gained outside the original solid |
+| `removed_mm3` | mm3 | scalar | audited material lost from the original solid |
+| `changed_mm3` | mm3 | scalar | total added and removed volume without cancellation |
+| `bodies_before` | count | scalar | solid bodies before removal |
+| `bodies_after` | count | scalar | solid bodies after removal |
 | `removed_refs` | ref | list | input face references removed |
 | `added_refs` | ref | list | extra hole references included by explicit completion |
 | `inferred_refs` | ref | list | hole members verified from circular topology on an unnamed import |
@@ -24838,8 +24990,9 @@ Output model kind is `brep`.
 
 Check removed_refs, inferred_refs and neighbours. Imports require complete circular boundaries
 on one axis. Selecting just a floor with hole_policy=selected may open a through-hole.
+Audit values use B-rep volume integration. Inspect tiny changes relative to the source volume separately.
 
-[Diagnostics](../errors.md) include `E_GEOM_OP_FAILED`, `E_PARAM_TYPE`, `E_REF_NOT_FOUND`, `E_PARAM_CONFLICT`.
+[Diagnostics](../errors.md) include `E_GEOM_OP_FAILED`, `E_PARAM_TYPE`, `E_REF_NOT_FOUND`, `E_PARAM_CONFLICT`, `E_PARAM_RANGE`.
 
 ## Example 1
 
@@ -24864,6 +25017,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "data": {
     "added_refs": [],
+    "bodies_after": 1,
+    "bodies_before": 1,
     "faces_removed": 4,
     "inferred_refs": [],
     "neighbours": {
@@ -24912,14 +25067,37 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "bracket@v1"
   },
   "ok": true,
-  "op": "part.defeature@1.2.0",
-  "summary": "faces_removed 4, volume_mm3 18571.68, volume_change_mm3 27.47"
+  "op": "part.defeature@1.3.0",
+  "summary": "faces_removed 4, volume_mm3 18571.68, bodies_before 1"
 }
 ```
 
 | Expected metric | Value | Absolute tolerance |
 | --- | --- | --- |
 | `volume_mm3` | 18571.681469 | 0.001 |
+
+## Example 2
+
+Fill the 10 mm through bore in an 8 mm plate with a 630 cubic millimetre change budget.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai part.defeature --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "part.defeature",
+  "params": {
+    "faces": "hole.wall[0]",
+    "max_change_mm3": 630,
+    "model": "fixture:bracket"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `added_mm3` | 628.3185307 | 1e-05 |
+| `removed_mm3` | 0 | 1e-05 |
+| `bodies_after` | 1 | 0 |
 
 ## Verification
 
@@ -24928,6 +25106,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/part/test_defeature.py::test_removing_a_face_that_closes_nothing_fails`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_defeature.py)
 - [`tests/ops/part/test_defeature.py::test_blind_hole_requires_explicit_completion`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_defeature.py)
 - [`tests/integration/test_imported_features.py::test_imported_hole_is_completed_without_filling_neighbour`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_imported_features.py)
+- [`tests/ops/part/test_defeature.py::test_change_budget_limits_actual_material`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_defeature.py)
 
 [Related operations](../capabilities.md#part) · [Agent guide](../agent-guide.md) · `cadforai describe part.defeature --format json`
 
@@ -26265,9 +26444,9 @@ Source document [ops/part.thread.md](https://raw.githubusercontent.com/DenislavL
 
 # part.thread
 
-Thread a hole wall or a round boss: cosmetic record, or modelled helical groove (beta).
+Thread a hole wall or a round boss with a cosmetic record or a modelled helical groove.
 
-**Beta** · version 1.1.0
+**Stable** · version 1.2.0
 
 Requires `brep`.
 
@@ -26282,7 +26461,9 @@ Output model kind is `brep`.
 | `face` | `OneFace` | required | a hole wall (internal) or a round boss (external). |
 | `spec` | `str` | `"M6x1"` | designation such as M6x1; d and pitch from std.thread. |
 | `length_mm` | `float mm >0 \| None` | `null` | from the face's open end (default: the whole face). |
-| `modelled` | `bool` | `false` | cut the helical groove (beta, slow). |
+| `modelled` | `bool` | `false` | cut the helical groove. |
+| `hand` | `right\|left` | `"right"` | right or left. The signed lead refers to the returned direction vector. |
+| `min_full_turns` | `int >=1 \| None` | `null` | optionally require this many complete pitches after trimming. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -26292,6 +26473,11 @@ Output model kind is `brep`.
 | --- | --- | --- | --- |
 | `d_mm` | mm | scalar | nominal (major) diameter |
 | `pitch_mm` | mm | scalar | thread pitch |
+| `hand` | enum | scalar | helix direction, right or left |
+| `lead_mm` | mm | scalar | signed advance per positive revolution around direction |
+| `turns` | factor | scalar | resulting axial span divided by pitch |
+| `full_turns` | count | scalar | whole pitches contained in the resulting span |
+| `unused_wall_mm` | mm | scalar | cylindrical wall length beyond the actual end |
 | `length_mm` | mm | scalar | threaded length along the face |
 | `requested_length_mm` | mm | scalar | specified length or the full cylindrical wall length |
 | `end_relief_mm` | mm | scalar | distance left short of the requested end |
@@ -26304,9 +26490,9 @@ Output model kind is `brep`.
 
 ## Interpretation
 
-Cosmetic: tag thread_<k>, a dimension intent and meta.threads; geometry unchanged. Modelled (beta): ISO
-68-1 groove on the exact helix (roles thread), up to 0.2 P short of a face end; it must remove its screw
-volume within 2 %, else E_GEOM_OP_FAILED, retry modelled=false.
+Cosmetic threads add a tag, a dimension intent and meta.threads. Modelled grooves can stop
+up to 0.2 pitch short of a face end. The screw-motion volume is checked within 2 percent.
+Full turns describe the axial span and exclude any prediction of manufactured thread strength.
 
 [Diagnostics](../errors.md) include `E_PARAM_TYPE`, `E_PARAM_RANGE`, `E_GEOM_OP_FAILED`.
 
@@ -26345,7 +26531,10 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       0
     ],
     "end_relief_mm": 0,
+    "full_turns": 5,
+    "hand": "right",
     "internal": true,
+    "lead_mm": 1,
     "length_mm": 5,
     "modelled": false,
     "pitch_mm": 1,
@@ -26355,6 +26544,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       0,
       5
     ],
+    "turns": 5,
+    "unused_wall_mm": 0,
     "volume_removed_mm3": 0
   },
   "method": "exact_brep",
@@ -26362,8 +26553,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "plate_holes@v1"
   },
   "ok": true,
-  "op": "part.thread@1.1.0",
-  "summary": "d_mm 6, pitch_mm 1, length_mm 5"
+  "op": "part.thread@1.2.0",
+  "summary": "d_mm 6, pitch_mm 1, full_turns 5"
 }
 ```
 
@@ -26371,6 +26562,32 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | --- | --- | --- |
 | `d_mm` | 6 | 0 |
 | `pitch_mm` | 1 | 0 |
+
+## Example 2
+
+The requested cosmetic span contains only two complete pitches. The three-turn check fails.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai part.thread --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "part.thread",
+  "params": {
+    "face": "hole.wall[0]",
+    "hand": "left",
+    "length_mm": 2.5,
+    "min_full_turns": 3,
+    "model": "fixture:plate_holes:kernel=brep,n=1,d_mm=5",
+    "spec": "M6x1"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `lead_mm` | -1 | 0 |
+| `full_turns` | 2 | 0 |
+| `turns` | 2.5 | 1e-08 |
 
 ## Verification
 
@@ -26381,6 +26598,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/part/test_thread.py::test_modelled_internal_thread_removes_the_screw_volume`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_thread.py)
 - [`tests/ops/part/test_thread.py::test_modelled_external_thread_on_a_plain_boss`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_thread.py)
 - [`tests/ops/part/test_thread.py::test_blind_tap_starts_at_the_open_end`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_thread.py)
+- [`tests/ops/part/test_thread.py::test_left_hand_length_and_engagement`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/part/test_thread.py)
 
 [Related operations](../capabilities.md#part) · [Agent guide](../agent-guide.md) · `cadforai describe part.thread --format json`
 

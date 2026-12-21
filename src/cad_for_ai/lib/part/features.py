@@ -34,6 +34,7 @@ __all__ = [
     "as_sketch",
     "boolean",
     "chamfer",
+    "changed_volumes",
     "combine",
     "defeature",
     "draft",
@@ -96,6 +97,26 @@ def volume_of(shape: Any) -> float:
     props = GProp_GProps()
     BRepGProp.VolumeProperties_s(shape, props, GPROP_EPS)
     return float(props.Mass())
+
+
+def changed_volumes(source: Any, edited: Any, before: float, after: float) -> tuple[float, float]:
+    """Measure material on each side of an edit without cancelling equal additions and removals."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
+
+    fix = "Review the source solid and select a smaller feature group."
+    with failures.kernel_errors("the material change audit", fix):
+        common = BRepAlgoAPI_Common()
+        common.SetNonDestructive(True)
+        common.SetArguments(_shape_list([source]))
+        common.SetTools(_shape_list([edited]))
+        common.Build()
+        if not common.IsDone() or common.Shape().IsNull():
+            raise CadError("E_GEOM_OP_FAILED", "Could not intersect the original and edited solids.", fix)
+        retained = volume_of(common.Shape())
+    if not 0 < retained <= min(before, after) + GPROP_EPS * max(before, after):
+        raise CadError("E_GEOM_OP_FAILED", "Could not verify the retained material.", fix)
+    retained = min(retained, before, after)
+    return after - retained, before - retained
 
 
 def area_of(shape: Any) -> float:
@@ -2270,6 +2291,8 @@ def thread_cutter(
     length: float,
     pitch: float,
     feature: str,
+    *,
+    left_hand: bool = False,
 ) -> BrepModel:
     """The helical groove body: the profile swept along a helix of `pitch` with a fixed binormal (the axis), i.e.
     an exact screw motion, from s0 - pitch to s0 + length + pitch along the axis; faces <feature>.thread."""
@@ -2280,7 +2303,7 @@ def thread_cutter(
     start = s0 - pitch
     height = length + 2.0 * pitch
     plane = bd.Plane(origin=tuple(axis_point + start * axis), z_dir=tuple(axis))
-    helix = plane * bd.Helix(pitch, height, r_mid)
+    helix = plane * bd.Helix(pitch, height, r_mid, lefthand=left_hand)
     # the profile in the plane through the axis and the helix start point (local x axis of `plane`)
     xd = np.array([plane.x_dir.X, plane.x_dir.Y, plane.x_dir.Z], dtype=float)
     o = axis_point + start * axis

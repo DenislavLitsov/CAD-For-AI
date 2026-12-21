@@ -42,6 +42,7 @@ class BracketPlan:
     holes: tuple[tuple[str, tuple[float, float, float]], ...]  # (side key of the face, point on it)
     area_mm2: float  # profile area
     volume_mm3: float  # before fillets and holes
+    seat_limit_mm: float  # largest concentric seating disk before applying the edge margin
 
 
 def _up(value: float) -> float:
@@ -52,7 +53,7 @@ def _up(value: float) -> float:
 def _short(param: str, have: float, need: float, what: str, d: float) -> CadError:
     return CadError(
         "E_PARAM_RANGE",
-        f"{param} {have:g} leaves no room for a d{d:g} hole {what} ({need:g} mm needed with {EDGE_MM:g} mm round it)",
+        f"{param} {have:g} leaves no room for a d{d:g} footprint {what} ({need:g} mm needed with {EDGE_MM:g} mm round it)",
         f"use {param} >= {need:g}, a smaller screw size, or holes=null",
         param=param,
         retry={param: need},
@@ -60,7 +61,14 @@ def _short(param: str, have: float, need: float, what: str, d: float) -> CadErro
 
 
 def plan(
-    kind: str, t: float, a: float, b: float, w: float, fillet: float = 0.0, hole_d: float | None = None
+    kind: str,
+    t: float,
+    a: float,
+    b: float,
+    w: float,
+    fillet: float = 0.0,
+    hole_d: float | None = None,
+    seat_d: float | None = None,
 ) -> BracketPlan:
     """The bracket's plan (module docstring); E_PARAM_RANGE for legs not longer than the thickness or holes of
     diameter hole_d that do not fit their faces."""
@@ -68,6 +76,15 @@ def plan(
         raise CadError("E_PARAM_RANGE", "bracket sizes must be > 0", "pass positive sizes", param="thickness_mm")
     f = max(0.0, float(fillet))
     d = None if hole_d is None else float(hole_d)
+    if seat_d is not None:
+        if d is None or seat_d <= d:
+            raise CadError(
+                "E_PARAM_RANGE",
+                "The seat must span a clearance hole.",
+                "Choose holes and a seat_d_mm larger than hole_d_mm.",
+                param="seat_d_mm",
+            )
+        d = seat_d
     ring = 0.0 if d is None else d + 2.0 * EDGE_MM  # free length a hole needs along its face
     if d is not None and w < ring - 1e-9:
         raise _short("width_mm", w, _up(ring), "across the width", d)
@@ -104,7 +121,9 @@ def plan(
             ("web_r", (c + h, w / 2.0, t + f + web / 2.0)),
         )
         area = t * (a + b - t)
-        return BracketPlan(pts, keys, (("top_r", "web_r"), ("top_l", "web_l")), None, None, holes, area, area * w)
+        return BracketPlan(
+            pts, keys, (("top_r", "web_r"), ("top_l", "web_l")), None, None, holes, area, area * w, min(flange, web, w)
+        )
     if kind not in ("L", "corner"):
         raise CadError("E_PARAM_RANGE", f"unknown bracket kind {kind!r}", "use L, T or corner", param="kind")
     if a <= 2 * t or b <= 2 * t:
@@ -129,7 +148,9 @@ def plan(
             ("inner_a", (xa, w / 2.0, t)),
             ("inner_b", (t, w / 2.0, zb)),
         )
-        return BracketPlan(pts, keys, (("inner_a", "inner_b"),), None, None, tuple(holes), area, area * w)
+        return BracketPlan(
+            pts, keys, (("inner_a", "inner_b"),), None, None, tuple(holes), area, area * w, min(free_a, free_b, w)
+        )
     g = GUSSET_SHARE * (min(a, b) - t)
     if w <= 3 * t:
         raise CadError(
@@ -149,5 +170,13 @@ def plan(
     )
     volume = area * w + t * g * g / 2.0
     return BracketPlan(
-        pts, keys, (("inner_a", "inner_b"),), gusset, ((w - t) / 2.0, (w + t) / 2.0), holes, area, volume
+        pts,
+        keys,
+        (("inner_a", "inner_b"),),
+        gusset,
+        ((w - t) / 2.0, (w + t) / 2.0),
+        holes,
+        area,
+        volume,
+        min(free_a, free_b, w / 2 - t),
     )

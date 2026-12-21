@@ -52,7 +52,7 @@ Exact parametric solids · 18 operations
 
 - [`part.boolean`](ops/part.boolean.md) (stable) — Union, cut or intersection of exact solids; every operand's face names carry over.
 - [`part.chamfer`](ops/part.chamfer.md) (stable) — Bevel edges of a B-rep by equal distances, two distances, or a distance and an angle.
-- [`part.defeature`](ops/part.defeature.md) (beta) — Remove feature faces (blends, chamfers, holes, bosses); the neighbours close the gap.
+- [`part.defeature`](ops/part.defeature.md) (stable) — Remove feature faces (blends, chamfers, holes, bosses); the neighbours close the gap.
 - [`part.draft`](ops/part.draft.md) (stable) — Tilt faces by a draft angle about a neutral plane so the part releases along pull.
 - [`part.extrude`](ops/part.extrude.md) (stable) — Extrude a sketch's closed profiles along its normal into an exact solid.
 - [`part.fillet`](ops/part.fillet.md) (stable) — Round edges of a B-rep with a constant radius.
@@ -67,7 +67,7 @@ Exact parametric solids · 18 operations
 - [`part.shell`](ops/part.shell.md) (stable) — Hollow a solid to walls of constant thickness, opening the given faces.
 - [`part.split`](ops/part.split.md) (stable) — Split a solid by a plane; above is the side the plane's normal points to.
 - [`part.sweep`](ops/part.sweep.md) (stable) — Sweep the closed profiles of a sketch along a path into an exact solid.
-- [`part.thread`](ops/part.thread.md) (beta) — Thread a hole wall or a round boss: cosmetic record, or modelled helical groove (beta).
+- [`part.thread`](ops/part.thread.md) (stable) — Thread a hole wall or a round boss with a cosmetic record or a modelled helical groove.
 
 ## sheet
 
@@ -119,8 +119,8 @@ Implicit/organic · 2 operations
 
 Part generators · 3 operations
 
-- [`gen.bracket`](ops/gen.bracket.md) (beta) — L, T or corner bracket with screw holes and an inner fillet (exact B-rep).
-- [`gen.enclosure`](ops/gen.enclosure.md) (beta) — Box and lid around an inner space: screwed (corner posts), snapped (bead) or sliding lid.
+- [`gen.bracket`](ops/gen.bracket.md) (stable) — L, T or corner bracket with screw holes and an inner fillet (exact B-rep).
+- [`gen.enclosure`](ops/gen.enclosure.md) (stable) — Box and lid around an inner space: screwed (corner posts), snapped (bead) or sliding lid.
 - [`gen.vessel`](ops/gen.vessel.md) (stable) — Open-top vessel from a wall centre radius r(theta, z); equally wide wall on every layer.
 
 ## print

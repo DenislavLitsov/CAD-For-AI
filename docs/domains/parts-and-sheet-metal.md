@@ -34,7 +34,7 @@ sketch plane (an XY sketch turns about x or y; sketch on xz or yz to turn about 
 faces parallel to XY the global X and Y; otherwise origin at the face centroid, y = +z projected on the face (up the
 slope), x = y x n (seen from outside); [x, y, z] points project along the normal. `spec="M6"` reads `std.hole_spec` (ISO 273 clearance by `fit`, tap drill for `tapped`, cbore/csk sizes); explicit
 sizes win. Blind tapped holes end in a 118 deg point (`tip[i]`), others are flat (`floor[i]`). `part.thread` is
-cosmetic by default: tag `thread_<k>`, a `dimension` intent and `meta.threads` for exporters; `modelled=true` (beta)
+cosmetic by default with a `thread_<k>` tag, a `dimension` intent and `meta.threads` for exporters. `modelled=true`
 cuts the ISO 68-1 groove along a helix, may stop up to 0.2 P short of a face end, and checks its own volume.
 
 ### Verify the threaded end
@@ -52,6 +52,15 @@ has zero `volume_removed_mm3`. A modeled cut requires a complete cylindrical wal
 with an open end and verifies the removed material against the swept profile.
 If the kernel cannot make a clean cut, review its error before considering a
 cosmetic annotation. Exporting an annotation alone does not produce a physical groove.
+
+Use the same `hand` as the mating screw. The default is `right`. For `left`,
+`lead_mm` is negative relative to a positive rotation about the reported
+`direction`. The start and end still follow the selected wall. Compare the
+requested `min_full_turns` to `full_turns` after trimming. A 2.5 mm span at
+1 mm pitch contains two whole pitches, so a three-turn check fails even though
+the operation succeeds. `unused_wall_mm` includes the intentionally unthreaded
+part of the cylinder and any end relief. These numbers describe a design.
+Measure runout, gauge fit and effective load-bearing engagement separately.
 
 ### Remove a hole without opening its floor
 
@@ -77,6 +86,14 @@ to `cad_call` after confirming the revision and the additional faces.
 Completion follows adjacent indexed wall, floor, tip, counterbore and countersink
 faces from the same feature. On a STEP import without those names, the operation
 can also recognise simple complete circular boundaries on a common axis.
+Set `audit_material=true` to measure the common solid and report `added_mm3`,
+`removed_mm3` and their sum `changed_mm3`. The signed `volume_change_mm3`
+alone can hide changes that cancel. Compare `bodies_before` and `bodies_after`.
+Use `max_change_mm3` to enable this audit and reject edits exceeding a volume
+budget before publishing a revision. Filling a 10 mm diameter through hole in
+an 8 mm plate adds about 628.319 mm³. A 628 mm³ budget rejects that edit.
+For tiny features, compare the change with the volume integration accuracy.
+
 `hole_policy="selected"` explicitly allows editing just the given faces. Removing
 only the bottom face can extend a blind opening all the way through the part.
 Read `removed_refs`, `added_refs` and `inferred_refs` against the input version.
@@ -139,7 +156,7 @@ changed nothing), `W_PART_HOLE_BREAKOUT`, `W_PART_EDGES_SKIPPED` (seams), `W_PAR
 
 - Volumes and areas: BRepGProp on exact geometry, rel 1e-6; unfold lengths abs 1e-6 mm.
 - `part.extrude until` takes planar faces only (curved: `E_NOT_IMPLEMENTED`; extrude and trim instead).
-- `part.thread` and `part.defeature` are beta; a flat hem folds about 0.001 mm (two legs cannot touch).
+- A flat hem folds about 0.001 mm because the two legs cannot touch.
 - Stored free-edge names (`fl.edge[tip]`) work in `sheet.flange`/`hem`; other ops cannot select them until the core
   issue impl-part/C1 is fixed.
 - Reserved: `part.variable_fillet`, `part.surface_fill`, `part.thicken`, `part.move_face`, `sheet.jog`,

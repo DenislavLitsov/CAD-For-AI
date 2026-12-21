@@ -16,17 +16,19 @@ _NO_HOLES = ("", "none", "null", "no", "0")
 
 @op(
     "gen.bracket",
-    version="1.1.0",
+    version="1.2.0",
     produces="brep",
     requires=("brep",),
     returns={
         "volume_mm3": Metric("mm3", "volume of the bracket", priority=0),
         "holes": Metric("count", "holes drilled", priority=0),
         "hole_d_mm": Metric("mm", "clearance diameter, null when undrilled"),
+        "seat_limit_mm": Metric("mm", "largest seating diameter allowing 1 mm to adjacent edges on every leg"),
+        "edge_margin_mm": Metric("mm", "smallest material margin around the hole or specified seat"),
         "hole_locations": Metric("table", "face reference and hole centre on the selected face", "table"),
     },
     cost="slow",
-    stability="beta",
+    stability="stable",
     errors=("E_PARAM_RANGE",),
     keywords=("angle bracket", "l bracket", "t bracket", "corner bracket", "gusset", "mounting", "shelf bracket"),
     validated_by=(
@@ -36,6 +38,7 @@ _NO_HOLES = ("", "none", "null", "no", "0")
         "tests/ops/gen/test_bracket.py::test_holes_must_fit",
         "tests/ops/gen/test_bracket.py::test_bad_sizes",
         "tests/ops/gen/test_bracket.py::test_t_fillet_is_limited_by_the_flange",
+        "tests/ops/gen/test_bracket.py::test_seat_margin_and_gusset_retry",
     ),
     examples=[
         Example(
@@ -50,7 +53,12 @@ _NO_HOLES = ("", "none", "null", "no", "0")
             },
             expect={"volume_mm3": (4020.0, 1e-3), "holes": (0, 0)},
             note="3 x 20 x (30 + 40 - 3) = 4020 mm3",
-        )
+        ),
+        Example(
+            {"kind": "corner", "width_mm": 28, "holes": "M4", "seat_d_mm": 8},
+            expect={"seat_limit_mm": (9, 1e-8), "edge_margin_mm": (1.5, 1e-8), "holes": (4, 0)},
+            note="Check the seating footprint beside the central gusset before drilling.",
+        ),
     ],
 )
 def bracket(
@@ -62,6 +70,8 @@ def bracket(
     width_mm: PosLength = 20,
     holes: str | None = "M4",
     fillet_mm: NonNegLength = 2,
+    hole_fit: Literal["fine", "medium", "coarse"] = "medium",
+    seat_d_mm: PosLength | None = None,
 ) -> Result:
     """L, T or corner bracket with screw holes and an inner fillet (exact B-rep).
 
@@ -71,13 +81,15 @@ def bracket(
         leg_a_mm: leg (or flange) length along x.
         leg_b_mm: leg (or web) height along z.
         width_mm: width along y.
-        holes: screw size for clearance holes (std.hole_spec, medium fit); null or none: no holes.
+        holes: screw size for clearance holes. Use null or none for an undrilled bracket.
         fillet_mm: radius of the inner corner fillets (0: none).
+        hole_fit: clearance series passed to std.hole_spec and part.hole.
+        seat_d_mm: optional outside diameter of the required head or washer footprint on each drilled face.
 
     Notes:
         Profile in x-z extruded along y; sides <feature>.side[<key>] (L: bottom end_a inner_a inner_b end_b back).
-        Volume without fillet and holes: t w (a + b - t). Holes keep 1 mm to every edge. Steps save as
-        <feature>_tmp_*.
+        Allow 1 mm between the hole or seating disk and nearby edges, including the fillet and gusset.
+        The seat is a clearance check. No recess is cut and tool access is separate. Steps save as <feature>_tmp_*.
     """
     from cad_for_ai.kernel.sketch import SketchModel
 
@@ -93,7 +105,7 @@ def bracket(
         )
     hole_d = None
     if size is not None:
-        spec = ctx.call("std.hole_spec", size=size, kind="clearance", fit="medium")
+        spec = ctx.call("std.hole_spec", size=size, kind="clearance", fit=hole_fit)
         hole_d = spec.data.get("diameter_mm")
         if not isinstance(hole_d, (int, float)) or hole_d <= 0:
             raise CadError(
@@ -102,7 +114,7 @@ def bracket(
                 "pass a metric screw size such as M4, or holes=null",
                 param="holes",
             )
-    p = lib.plan(str(kind), t, a, b, w, f, None if hole_d is None else float(hole_d))
+    p = lib.plan(str(kind), t, a, b, w, f, None if hole_d is None else float(hole_d), seat_d_mm)
     feature = ctx.feature
 
     def step(op_name: str, name: str, **params: Any) -> Any:
@@ -160,7 +172,7 @@ def bracket(
                 at_mm=points,
                 spec=size,
                 kind="simple",
-                fit="medium",
+                fit=hole_fit,
                 feature=f"{feature}_holes",
             )
             model = _out(res)
@@ -182,6 +194,8 @@ def bracket(
             "volume_mm3": volume,
             "holes": drilled,
             "hole_d_mm": hole_d,
+            "seat_limit_mm": p.seat_limit_mm - 2 * lib.EDGE_MM if drilled else None,
+            "edge_margin_mm": (p.seat_limit_mm - (seat_d_mm or hole_d)) / 2 if drilled else None,
             "hole_locations": {
                 "cols": ["ref", "at_mm"],
                 "rows": [[f"{feature}.side[{key}]", list(point)] for key, point in p.holes] if size is not None else [],

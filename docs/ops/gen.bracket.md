@@ -2,7 +2,7 @@
 
 L, T or corner bracket with screw holes and an inner fillet (exact B-rep).
 
-**Beta** · version 1.1.0
+**Stable** · version 1.2.0
 
 Requires `brep`.
 
@@ -18,8 +18,10 @@ Output model kind is `brep`.
 | `leg_a_mm` | `float mm >0` | `30` | leg (or flange) length along x. |
 | `leg_b_mm` | `float mm >0` | `40` | leg (or web) height along z. |
 | `width_mm` | `float mm >0` | `20` | width along y. |
-| `holes` | `str \| None` | `"M4"` | screw size for clearance holes (std.hole_spec, medium fit); null or none: no holes. |
+| `holes` | `str \| None` | `"M4"` | screw size for clearance holes. Use null or none for an undrilled bracket. |
 | `fillet_mm` | `float mm >=0` | `2` | radius of the inner corner fillets (0: none). |
+| `hole_fit` | `fine\|medium\|coarse` | `"medium"` | clearance series passed to std.hole_spec and part.hole. |
+| `seat_d_mm` | `float mm >0 \| None` | `null` | optional outside diameter of the required head or washer footprint on each drilled face. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -30,13 +32,15 @@ Output model kind is `brep`.
 | `volume_mm3` | mm3 | scalar | volume of the bracket |
 | `holes` | count | scalar | holes drilled |
 | `hole_d_mm` | mm | scalar | clearance diameter, null when undrilled |
+| `seat_limit_mm` | mm | scalar | largest seating diameter allowing 1 mm to adjacent edges on every leg |
+| `edge_margin_mm` | mm | scalar | smallest material margin around the hole or specified seat |
 | `hole_locations` | table | table | face reference and hole centre on the selected face |
 
 ## Interpretation
 
 Profile in x-z extruded along y; sides <feature>.side[<key>] (L: bottom end_a inner_a inner_b end_b back).
-Volume without fillet and holes: t w (a + b - t). Holes keep 1 mm to every edge. Steps save as
-<feature>_tmp_*.
+Allow 1 mm between the hole or seating disk and nearby edges, including the fillet and gusset.
+The seat is a clearance check. No recess is cut and tool access is separate. Steps save as <feature>_tmp_*.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`.
 
@@ -69,6 +73,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "rel": 1e-06
   },
   "data": {
+    "edge_margin_mm": null,
     "hole_d_mm": null,
     "hole_locations": {
       "cols": [
@@ -78,6 +83,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       "rows": []
     },
     "holes": 0,
+    "seat_limit_mm": null,
     "volume_mm3": 4020
   },
   "method": "exact_brep",
@@ -85,7 +91,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "bracket1@v1"
   },
   "ok": true,
-  "op": "gen.bracket@1.1.0",
+  "op": "gen.bracket@1.2.0",
   "summary": "L bracket t3 legs 30/40 w20: 4020.0 mm3, 0 holes"
 }
 ```
@@ -95,6 +101,30 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | `volume_mm3` | 4020.0 | 0.001 |
 | `holes` | 0 | 0 |
 
+## Example 2
+
+Check the seating footprint beside the central gusset before drilling.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai gen.bracket --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "gen.bracket",
+  "params": {
+    "holes": "M4",
+    "kind": "corner",
+    "seat_d_mm": 8,
+    "width_mm": 28
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `seat_limit_mm` | 9 | 1e-08 |
+| `edge_margin_mm` | 1.5 | 1e-08 |
+| `holes` | 4 | 0 |
+
 ## Verification
 
 - [`tests/integration/test_generated_mechanisms.py::test_reopened_bracket_bores_intersect_planned_hole_centres`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_generated_mechanisms.py)
@@ -103,5 +133,6 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/gen/test_bracket.py::test_holes_must_fit`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_bracket.py)
 - [`tests/ops/gen/test_bracket.py::test_bad_sizes`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_bracket.py)
 - [`tests/ops/gen/test_bracket.py::test_t_fillet_is_limited_by_the_flange`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_bracket.py)
+- [`tests/ops/gen/test_bracket.py::test_seat_margin_and_gusset_retry`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_bracket.py)
 
 [Related operations](../capabilities.md#gen) · [Agent guide](../agent-guide.md) · `cadforai describe gen.bracket --format json`

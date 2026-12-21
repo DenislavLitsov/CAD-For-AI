@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "part.thread",
- "version": "1.1.0",
+ "version": "1.2.0",
  "examples": [
   {
    "params": {
@@ -11,11 +11,16 @@
    },
    "envelope": {
     "ok": true,
-    "op": "part.thread@1.1.0",
-    "summary": "d_mm 6, pitch_mm 1, length_mm 5",
+    "op": "part.thread@1.2.0",
+    "summary": "d_mm 6, pitch_mm 1, full_turns 5",
     "data": {
      "d_mm": 6,
      "pitch_mm": 1,
+     "hand": "right",
+     "lead_mm": 1,
+     "turns": 5,
+     "full_turns": 5,
+     "unused_wall_mm": 0,
      "length_mm": 5,
      "requested_length_mm": 5,
      "end_relief_mm": 0,
@@ -40,6 +45,77 @@
     },
     "models": {
      "out": "plate_holes@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    }
+   }
+  },
+  {
+   "params": {
+    "model": "fixture:plate_holes:kernel=brep,n=1,d_mm=5",
+    "face": "hole.wall[0]",
+    "spec": "M6x1",
+    "length_mm": 2.5,
+    "hand": "left",
+    "min_full_turns": 3
+   },
+   "envelope": {
+    "ok": true,
+    "op": "part.thread@1.2.0",
+    "summary": "FAIL part.full_turns 2 < 3",
+    "verdict": "fail",
+    "data": {
+     "d_mm": 6,
+     "pitch_mm": 1,
+     "hand": "left",
+     "lead_mm": -1,
+     "turns": 2.5,
+     "full_turns": 2,
+     "unused_wall_mm": 2.5,
+     "length_mm": 2.5,
+     "requested_length_mm": 2.5,
+     "end_relief_mm": 0,
+     "start_mm": [
+      0,
+      0,
+      5
+     ],
+     "end_mm": [
+      0,
+      0,
+      2.5
+     ],
+     "direction": [
+      0,
+      0,
+      -1
+     ],
+     "internal": true,
+     "modelled": false,
+     "volume_removed_mm3": 0
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "part.full_turns",
+       "fail",
+       2,
+       3,
+       -1
+      ]
+     ]
+    },
+    "models": {
+     "out": "plate_holes@v2"
     },
     "method": "exact_brep",
     "accuracy": {

@@ -90,6 +90,38 @@ def test_screw_pattern_aligns_with_both_reopened_parts(ws, fastener):
             assert sum(np.allclose(xy, location[:2], atol=1e-6) for xy in centers) == 1
 
 
+def test_lift_unscrewed_lid_and_measure_the_actual_gap(ws):
+    params = {"inner_mm": [50, 30, 20], "lid": "screw", "fastener": "M3", "gap_variation_mm": 0.1}
+    case = call("gen.enclosure", **params, lift_mm=10, save_as="unscrewed").unwrap()
+    data = case.data
+    assert data["lid_joint"] == "lid_lift" and data["lid_travel_mm"] == 10
+    assert data["withdrawal_margin_mm"] == pytest.approx(6)
+    rig = ws.load("unscrewed@v1")
+    assert rig.kind == "asm" and rig.joint_values() == {"lid_lift": 0}
+    assert case.verdict == "pass"
+    for z in (0, 3, 5, 10):
+        placement = rig.pose({"lid_lift": z})
+        assert placement["lid"][:3, 3] == pytest.approx([0, 34, 24 + z])
+        report = call("asm.interference", asm="unscrewed@v1", pose={"lid_lift": z}).unwrap().data
+        assert report["max_overlap_mm3"] == pytest.approx(0, abs=1e-8)
+        if z > 4:
+            # The lip is above the cavity at withdrawal. Its closest edge
+            # is 0.2 mm inside the rim and z - 4 mm above the rim plane.
+            assert report["min_gap_mm"] == pytest.approx(math.hypot(z - 4, 0.2), abs=1e-6)
+    short = call("gen.enclosure", **params, lift_mm=3).unwrap()
+    assert short.verdict == "fail" and short.data["withdrawal_margin_mm"] == -1
+
+
+@pytest.mark.parametrize("series", ["fine", "coarse"])
+def test_bracket_series_survives_step_export(ws, series):
+    made = call("gen.bracket", kind="corner", holes="M4", width_mm=28, seat_d_mm=8, hole_fit=series).unwrap()
+    drill = call("std.hole_spec", size="M4", kind="clearance", fit=series).unwrap().data["diameter_mm"]
+    imported = _reopen(made.models["out"], "assembly_mount")
+    holes = call("measure.features", model=imported, kinds=["holes"]).unwrap().data["holes"]["rows"]
+    assert len(holes) == 4 and all(row[1] == pytest.approx(drill) and row[3] for row in holes)
+    assert made.data["edge_margin_mm"] == pytest.approx(1.5)
+
+
 @pytest.mark.parametrize("shape", ["L", "T", "corner"])
 def test_reopened_bracket_bores_intersect_planned_hole_centres(ws, shape):
     generated = call("gen.bracket", kind=shape, holes="M4", save_as="mount")

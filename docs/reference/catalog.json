@@ -1724,11 +1724,11 @@
       "requires": [
         "brep"
       ],
-      "signature": "gen.bracket(kind=L|T|corner, thickness_mm=3, leg_a_mm=30, leg_b_mm=40, width_mm=20, holes=M4, fillet_mm=2) -> volume_mm3 holes [beta]",
-      "stability": "beta",
+      "signature": "gen.bracket(kind=L|T|corner, thickness_mm=3, leg_a_mm=30, leg_b_mm=40, width_mm=20, holes=M4, fillet_mm=2, ...) -> volume_mm3 holes [stable]",
+      "stability": "stable",
       "summary": "L, T or corner bracket with screw holes and an inner fillet (exact B-rep).",
       "verification": {
-        "examples": 1,
+        "examples": 2,
         "live_tools": false,
         "recorded_fields": [
           "holes",
@@ -1751,16 +1751,16 @@
         "snap lid"
       ],
       "name": "gen.enclosure",
-      "produces": "brep",
+      "produces": "asm",
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gen.enclosure.md",
       "requires": [
         "brep"
       ],
-      "signature": "gen.enclosure(inner_mm, wall_mm=2, lid=screw|snap|slide, fastener=M3, corner_r_mm=2, clearance_mm=0.2) -> outer_mm volume_mm3 [beta]",
-      "stability": "beta",
+      "signature": "gen.enclosure(inner_mm, wall_mm=2, lid=screw|snap|slide, fastener=M3, corner_r_mm=2, clearance_mm=0.2, ...) -> outer_mm volume_mm3 [stable]",
+      "stability": "stable",
       "summary": "Box and lid around an inner space: screwed (corner posts), snapped (bead) or sliding lid.",
       "verification": {
-        "examples": 2,
+        "examples": 4,
         "live_tools": false,
         "recorded_fields": [
           "outer_mm[0]",
@@ -3688,11 +3688,11 @@
       "requires": [
         "brep"
       ],
-      "signature": "part.defeature(model, faces, hole_policy=require_all|complete|selected) -> faces_removed volume_mm3 [beta]",
-      "stability": "beta",
+      "signature": "part.defeature(model, faces, hole_policy=require_all|complete|selected, audit_material=False, ...) -> faces_removed volume_mm3 [stable]",
+      "stability": "stable",
       "summary": "Remove feature faces (blends, chamfers, holes, bosses); the neighbours close the gap.",
       "verification": {
-        "examples": 1,
+        "examples": 2,
         "live_tools": false,
         "recorded_fields": [
           "volume_mm3"
@@ -4129,11 +4129,11 @@
       "requires": [
         "brep"
       ],
-      "signature": "part.thread(model, face, spec=M6x1, length_mm=None, modelled=False) -> d_mm pitch_mm [beta]",
-      "stability": "beta",
-      "summary": "Thread a hole wall or a round boss: cosmetic record, or modelled helical groove (beta).",
+      "signature": "part.thread(model, face, spec=M6x1, length_mm=None, modelled=False, hand=right|left, ...) -> d_mm pitch_mm full_turns [stable]",
+      "stability": "stable",
+      "summary": "Thread a hole wall or a round boss with a cosmetic record or a modelled helical groove.",
       "verification": {
-        "examples": 1,
+        "examples": 2,
         "live_tools": false,
         "recorded_fields": [
           "d_mm",

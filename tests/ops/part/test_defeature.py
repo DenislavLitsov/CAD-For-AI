@@ -1,4 +1,4 @@
-"""Acceptance of part.defeature (section 8.4, beta): removing the four blends of fixture:bracket gives 18571.682
+"""Acceptance of part.defeature (section 8.4): removing the four blends of fixture:bracket gives 18571.682
 (60 x 40 x 8 - 25 pi x 8), removing the hole, and a face that closes nothing."""
 
 from __future__ import annotations
@@ -36,6 +36,30 @@ def test_removing_the_hole_and_names() -> None:
     assert res.data["volume_mm3"] == approx(19072 + 32 * math.pi, rel=REL)
     names = res.models["out"].names.names()
     assert "hole.wall[0]" not in names and "round.blend[plate.side[e]^plate.side[n]]" in names
+
+
+def test_change_budget_limits_actual_material(ws):
+    kwargs = {"model": BRACKET, "faces": "hole.wall[0]"}
+    repaired = call("part.defeature", **kwargs, max_change_mm3="0.63 cm3", save_as="repaired")
+    assert repaired.data["added_mm3"] == pytest.approx(200 * math.pi, abs=1e-5)
+    assert repaired.data["removed_mm3"] == pytest.approx(0, abs=1e-5)
+    assert repaired.data["changed_mm3"] == pytest.approx(200 * math.pi, abs=1e-5)
+    assert repaired.data["bodies_before"] == repaired.data["bodies_after"] == 1
+    before = ws.load("repaired@v1").version_hash()
+    with pytest.raises(CadError) as err:
+        call("part.defeature", **kwargs, max_change_mm3=628, save_as="repaired")
+    assert err.value.param == "max_change_mm3"
+    assert ws.load("repaired").version_hash() == before
+
+
+def test_equal_volume_changes_do_not_cancel():
+    import build123d as bd
+
+    from cad_for_ai.lib.part.features import changed_volumes
+
+    block = bd.Box(10, 10, 10)
+    shifted = bd.Pos(1, 0, 0) * block
+    assert changed_volumes(block.wrapped, shifted.wrapped, 1000, 1000) == pytest.approx([100, 100])
 
 
 def test_removing_a_face_that_closes_nothing_fails() -> None:

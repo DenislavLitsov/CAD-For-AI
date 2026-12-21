@@ -59,6 +59,22 @@ def _rect(entity: dict[str, Any]) -> tuple[float, ...]:
     return (*pts.min(axis=0), *pts.max(axis=0))
 
 
+@pytest.mark.parametrize("lid", ["snap", "slide"])
+def test_variation_can_lose_contact_or_block_seating(lid):
+    kwargs = {"inner_mm": [50, 30, 20], "lid": lid, "clearance_mm": 0.2}
+    clear = _run(_Recorder(), **kwargs, gap_variation_mm=0.1)[0]
+    assert clear.verdict == "pass"
+    assert clear.data["lid_gap_range_mm"] == approx([0.1, 0.3])
+    assert clear.data["min_engagement_mm"] == approx((0.5 if lid == "snap" else 1.0) - 0.3)
+    blocked = _run(_Recorder(), **kwargs, gap_variation_mm=0.2)[0]
+    assert blocked.verdict == "fail" and blocked.data["min_lid_gap_mm"] == 0
+    lost = _run(_Recorder(), **(kwargs | {"clearance_mm": 0.4 if lid == "snap" else 0.9}), gap_variation_mm=0.1)[0]
+    assert lost.verdict == "fail" and lost.data["min_engagement_mm"] == 0
+    with pytest.raises(CadError) as err:
+        _run(_Recorder(), **kwargs, lift_mm=10)
+    assert err.value.param == "lift_mm"
+
+
 def test_screw_enclosure_calls() -> None:
     """Inner 50 x 30 x 20, wall 2, screw lid M3 (tap drill 2.5 from std.hole_spec): base box 54 x 34 x 22 shelled
     2 mm with the top open, its four vertical edges rounded r2; four square corner posts of side 2.5 + 2 x 2 = 6.5

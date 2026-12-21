@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `part.defeature` and `part.thread` results changed. Audit material added
+  and removed by an edit, reject excessive changes and check whole pitches
+  after trimming a left- or right-hand groove.
+- `gen.bracket` and `gen.enclosure` results changed. Reserve seating room by
+  each bore and test lid fit over a tolerance range. The primary enclosure
+  output is correctly described as an assembly. A screw lid can lift after
+  fastener removal when a lift stroke is requested.
+
 - `calc.bolt`, `calc.plate`, `calc.gear_pair` and `calc.snap_fit` results changed.
   Check bounded torque and friction, minimum bolt preload, bending and travel
   limits, contact ratio and maximum insertion force with explicit assumptions.

@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "gen.bracket",
- "version": "1.1.0",
+ "version": "1.2.0",
  "examples": [
   {
    "params": {
@@ -15,12 +15,14 @@
    },
    "envelope": {
     "ok": true,
-    "op": "gen.bracket@1.1.0",
+    "op": "gen.bracket@1.2.0",
     "summary": "L bracket t3 legs 30/40 w20: 4020.0 mm3, 0 holes",
     "data": {
      "volume_mm3": 4020,
      "holes": 0,
      "hole_d_mm": null,
+     "seat_limit_mm": null,
+     "edge_margin_mm": null,
      "hole_locations": {
       "cols": [
        "ref",
@@ -31,6 +33,73 @@
     },
     "models": {
      "out": "bracket1@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    }
+   }
+  },
+  {
+   "params": {
+    "kind": "corner",
+    "width_mm": 28,
+    "holes": "M4",
+    "seat_d_mm": 8
+   },
+   "envelope": {
+    "ok": true,
+    "op": "gen.bracket@1.2.0",
+    "summary": "corner bracket t3 legs 30/40 w28: 6073.7 mm3, 4 holes",
+    "data": {
+     "volume_mm3": 6073.7,
+     "holes": 4,
+     "hole_d_mm": 4.5,
+     "seat_limit_mm": 9,
+     "edge_margin_mm": 1.5,
+     "hole_locations": {
+      "cols": [
+       "ref",
+       "at_mm"
+      ],
+      "rows": [
+       [
+        "bracket1.side[inner_a]",
+        [
+         17.5,
+         7,
+         3
+        ]
+       ],
+       [
+        "bracket1.side[inner_a]",
+        [
+         17.5,
+         21,
+         3
+        ]
+       ],
+       [
+        "bracket1.side[inner_b]",
+        [
+         3,
+         7,
+         22.5
+        ]
+       ],
+       [
+        "bracket1.side[inner_b]",
+        [
+         3,
+         21,
+         22.5
+        ]
+       ]
+      ]
+     }
+    },
+    "models": {
+     "out": "bracket1@v2"
     },
     "method": "exact_brep",
     "accuracy": {

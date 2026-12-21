@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
-from cad_for_ai.core.result import Result
+from cad_for_ai.core.result import Check, Result
 from cad_for_ai.core.types import NonNegLength, Point3, PosLength
 
 if TYPE_CHECKING:
@@ -20,8 +20,8 @@ SOURCE = "generator:gen.enclosure"
 
 @op(
     "gen.enclosure",
-    version="1.2.0",
-    produces="brep",
+    version="1.3.0",
+    produces="asm",
     requires=("brep",),
     returns={
         "outer_mm": Metric("mm", "outer size of the closed box", shape="vec3", priority=0),
@@ -32,14 +32,19 @@ SOURCE = "generator:gen.enclosure"
         "fastener_pattern": Metric(
             "table", "post entry in assembly coordinates, tap drill and lid clearance", "table", 2
         ),
-        "lid_travel_mm": Metric("mm", "full slide stroke in +X, null for a fastened or snap lid"),
+        "lid_travel_mm": Metric("mm", "slide or optional screw-lid lift stroke, null for a stationary lid"),
+        "lid_joint": Metric("ref", "joint for replaying the lid, null for a stationary lid"),
+        "withdrawal_margin_mm": Metric("mm", "distance the lip clears the rim at the end of a requested lift"),
+        "lid_gap_range_mm": Metric("mm", "one-sided gap bounds after the supplied variation", "vec2"),
+        "min_lid_gap_mm": Metric("mm", "least free space on one side after gap variation"),
+        "min_engagement_mm": Metric("mm", "least remaining bead or guide engagement after gap variation"),
         "base_min_wall_mm": Metric("mm", "thinnest designed wall behind base features"),
         "base_volume_mm3": Metric("mm3", "material volume of the base"),
         "lid_volume_mm3": Metric("mm3", "material volume of the separate lid"),
     },
     cost="slow",
-    stability="beta",
-    errors=("E_PARAM_RANGE",),
+    stability="stable",
+    errors=("E_PARAM_RANGE", "E_PARAM_CONFLICT"),
     keywords=("project box", "case", "housing", "electronics enclosure", "box with lid", "screw lid", "snap lid"),
     validated_by=(
         "tests/ops/gen/test_enclosure.py::test_screw_enclosure_calls",
@@ -49,6 +54,8 @@ SOURCE = "generator:gen.enclosure"
         "tests/ops/gen/test_enclosure.py::test_lid_engagement_and_drill_point_limits",
         "tests/integration/test_generated_mechanisms.py::test_slide_withdrawal_and_pinned_replay",
         "tests/integration/test_generated_mechanisms.py::test_screw_pattern_aligns_with_both_reopened_parts",
+        "tests/integration/test_generated_mechanisms.py::test_lift_unscrewed_lid_and_measure_the_actual_gap",
+        "tests/ops/gen/test_enclosure.py::test_variation_can_lose_contact_or_block_seating",
     ),
     examples=[
         Example(
@@ -61,6 +68,20 @@ SOURCE = "generator:gen.enclosure"
             expect={"lid_travel_mm": (52, 1e-8), "lid_gap_mm": (0.2, 1e-8)},
             note="Move the lid_slide joint from 0 to 52 mm to withdraw this lid through the open end.",
         ),
+        Example(
+            {"inner_mm": [50, 30, 20], "lid": "screw", "lift_mm": 10, "gap_variation_mm": 0.1},
+            expect={
+                "lid_joint": ("lid_lift", 0),
+                "withdrawal_margin_mm": (6, 1e-8),
+                "lid_gap_range_mm[0]": (0.1, 1e-8),
+            },
+            note="After removing the screws, lift the lid by 10 mm. Its 4 mm lip clears the rim by 6 mm.",
+        ),
+        Example(
+            {"inner_mm": [50, 30, 20], "lid": "snap", "clearance_mm": 0.4, "gap_variation_mm": 0.15},
+            expect={"min_engagement_mm": (-0.05, 1e-8)},
+            note="The bead can lose engagement at the largest gap, so this tolerance check fails.",
+        ),
     ],
 )
 def enclosure(
@@ -71,6 +92,8 @@ def enclosure(
     fastener: str = "M3",
     corner_r_mm: NonNegLength = 2.0,
     clearance_mm: NonNegLength = 0.2,
+    lift_mm: PosLength | None = None,
+    gap_variation_mm: NonNegLength | None = None,
 ) -> Result:
     """Box and lid around an inner space: screwed (corner posts), snapped (bead) or sliding lid.
 
@@ -81,11 +104,15 @@ def enclosure(
         fastener: screw size (std.hole_spec; screw only).
         corner_r_mm: outer vertical edge radius, at most wall_mm (0: sharp).
         clearance_mm: gap between lid lip (or plate) and base.
+        lift_mm: optional upward removal stroke for a screw lid after removing the fasteners.
+        gap_variation_mm: combined one-sided variation either way on the designed gap. Enables fit checks.
 
     Notes:
         models.base, models.lid (printed outer face down) and models.out (assembly; intents <feature>_clearance
         and _min_wall). Outer = inner + 2 wall (slide: z + wall/2 + clearance). Steps save as <feature>_tmp_*.
-        For a sliding lid, pose lid_slide in mm or sweep it from zero to lid_travel_mm.
+        Pose lid_joint from zero to lid_travel_mm. A lift must clear the rim for full withdrawal.
+        Gap checks require positive free space and positive remaining bead or slide engagement.
+        They do not model snap flexure, friction or fastener loads.
     """
     import numpy as np
 
@@ -95,6 +122,13 @@ def enclosure(
     ix, iy, iz = (float(v) for v in inner_mm)
     w, c = float(wall_mm), float(clearance_mm)
     feature = ctx.feature
+    if lift_mm is not None and lid != "screw":
+        raise CadError(
+            "E_PARAM_CONFLICT",
+            "Only a screw lid lifts free after removing fasteners.",
+            "Omit lift_mm for snap and slide lids.",
+            param="lift_mm",
+        )
     tap = None
     clearance_drill = None
     if lid == "screw":
@@ -205,11 +239,30 @@ def enclosure(
     place = np.asarray(p.lid_place, dtype=np.float64)
     joints = ()
     travel = None
+    checks = []
+    fit = {}
+    if gap_variation_mm is not None:
+        # Variation is already combined across the two mating surfaces.
+        low = c - gap_variation_mm
+        fit["lid_gap_range_mm"] = [low, c + gap_variation_mm]
+        fit["min_lid_gap_mm"] = low
+        checks.append(Check("gen.min_lid_gap_mm", low, 0, ">", "mm", tol=0))
+        if p.engagement is not None:
+            remaining = p.engagement - gap_variation_mm
+            if abs(remaining) < 1e-12:
+                remaining = 0.0
+            fit["min_engagement_mm"] = remaining
+            checks.append(Check("gen.min_engagement_mm", remaining, 0, ">", "mm", tol=0))
     if p.lid == "slide":
         # The plate starts at X = wall + clearance. At full travel its
         # trailing edge has cleared the +X door by that same clearance.
         travel = ox - w
         joints = (Joint("lid_slide", "prismatic", "base", "lid", (w + c, oy / 2, p.lid_z), (1, 0, 0), (0, travel)),)
+    elif lift_mm is not None:
+        travel = lift_mm
+        joints = (Joint("lid_lift", "prismatic", "base", "lid", (ox / 2, oy / 2, p.lid_z), (0, 0, 1), (0, travel)),)
+        fit["withdrawal_margin_mm"] = travel - p.lip_h
+        checks.append(Check("gen.withdrawal_margin_mm", travel - p.lip_h, 0, ">", "mm", tol=0))
     asm = AsmModel(
         parts={
             "base": PartRef(base_m.version_hash(), f"{feature}-base"),
@@ -228,6 +281,8 @@ def enclosure(
             "lid_engagement_mm": p.engagement,
             "tap_depth_mm": p.tap_depth,
             "lid_travel_mm": travel,
+            "lid_joint": joints[0].name if joints else None,
+            **fit,
             "fastener_pattern": {
                 "cols": ["at_mm", "tap_d_mm", "clearance_d_mm"],
                 "rows": [[[x, y, p.base_h], tap, clearance_drill] for x, y in p.posts],
@@ -237,6 +292,7 @@ def enclosure(
             "lid_volume_mm3": lid_v,
         },
         models={"base": base_m, "lid": lid_m, "out": asm},
+        checks=checks,
         summary=(
             f"{lid} enclosure, outer {outer[0]:g} x {outer[1]:g} x {outer[2]:g} mm, wall {w:g}, "
             f"{(base_v + lid_v) / 1000.0:.2f} cm3"

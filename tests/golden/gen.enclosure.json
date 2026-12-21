@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "gen.enclosure",
- "version": "1.2.0",
+ "version": "1.3.0",
  "examples": [
   {
    "params": {
@@ -14,7 +14,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "gen.enclosure@1.2.0",
+    "op": "gen.enclosure@1.3.0",
     "summary": "snap enclosure, outer 54 x 34 x 24 mm, wall 2, 15.18 cm3",
     "data": {
      "outer_mm": [
@@ -27,6 +27,7 @@
      "lid_engagement_mm": 0.3,
      "tap_depth_mm": null,
      "lid_travel_mm": null,
+     "lid_joint": null,
      "base_min_wall_mm": 1.5,
      "base_volume_mm3": 10271.45,
      "lid_volume_mm3": 4904.15
@@ -56,7 +57,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "gen.enclosure@1.2.0",
+    "op": "gen.enclosure@1.3.0",
     "summary": "slide enclosure, outer 54 x 34 x 25.2 mm, wall 2, 14.24 cm3",
     "data": {
      "outer_mm": [
@@ -69,6 +70,7 @@
      "lid_engagement_mm": 0.8,
      "tap_depth_mm": null,
      "lid_travel_mm": 52,
+     "lid_joint": "lid_slide",
      "base_min_wall_mm": 1,
      "base_volume_mm3": 10966.33,
      "lid_volume_mm3": 3273.76
@@ -77,6 +79,160 @@
      "base": "enclosure1-base@v2",
      "lid": "enclosure1-lid@v2",
      "out": "enclosure1@v2"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    },
+    "more": [
+     "data.fastener_pattern"
+    ]
+   }
+  },
+  {
+   "params": {
+    "inner_mm": [
+     50,
+     30,
+     20
+    ],
+    "lid": "screw",
+    "lift_mm": 10,
+    "gap_variation_mm": 0.1
+   },
+   "envelope": {
+    "ok": true,
+    "op": "gen.enclosure@1.3.0",
+    "summary": "screw enclosure, outer 54 x 34 x 24 mm, wall 2, 17.78 cm3",
+    "verdict": "pass",
+    "data": {
+     "outer_mm": [
+      54,
+      34,
+      24
+     ],
+     "volume_mm3": 17781.81,
+     "lid_gap_mm": 0.2,
+     "lid_engagement_mm": null,
+     "tap_depth_mm": 18,
+     "lid_travel_mm": 10,
+     "lid_joint": "lid_lift",
+     "withdrawal_margin_mm": 6,
+     "lid_gap_range_mm": [
+      0.1,
+      0.3
+     ],
+     "min_lid_gap_mm": 0.1,
+     "base_min_wall_mm": 2,
+     "base_volume_mm3": 13338.12,
+     "lid_volume_mm3": 4443.7
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "gen.min_lid_gap_mm",
+       "pass",
+       0.1,
+       0,
+       0.1
+      ],
+      [
+       "gen.withdrawal_margin_mm",
+       "pass",
+       6,
+       0,
+       6
+      ]
+     ]
+    },
+    "models": {
+     "base": "enclosure1-base@v3",
+     "lid": "enclosure1-lid@v3",
+     "out": "enclosure1@v3"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-06
+    },
+    "more": [
+     "data.fastener_pattern"
+    ]
+   }
+  },
+  {
+   "params": {
+    "inner_mm": [
+     50,
+     30,
+     20
+    ],
+    "lid": "snap",
+    "clearance_mm": 0.4,
+    "gap_variation_mm": 0.15
+   },
+   "envelope": {
+    "ok": true,
+    "op": "gen.enclosure@1.3.0",
+    "summary": "snap enclosure, outer 54 x 34 x 24 mm, wall 2, 15.16 cm3",
+    "verdict": "fail",
+    "data": {
+     "outer_mm": [
+      54,
+      34,
+      24
+     ],
+     "volume_mm3": 15155.35,
+     "lid_gap_mm": 0.4,
+     "lid_engagement_mm": 0.1,
+     "tap_depth_mm": null,
+     "lid_travel_mm": null,
+     "lid_joint": null,
+     "lid_gap_range_mm": [
+      0.25,
+      0.55
+     ],
+     "min_lid_gap_mm": 0.25,
+     "min_engagement_mm": -0.05,
+     "base_min_wall_mm": 1.5,
+     "base_volume_mm3": 10264.32,
+     "lid_volume_mm3": 4891.03
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "gen.min_lid_gap_mm",
+       "pass",
+       0.25,
+       0,
+       0.25
+      ],
+      [
+       "gen.min_engagement_mm",
+       "fail",
+       -0.05,
+       0,
+       -0.05
+      ]
+     ]
+    },
+    "models": {
+     "base": "enclosure1-base@v4",
+     "lid": "enclosure1-lid@v4",
+     "out": "enclosure1@v4"
     },
     "method": "exact_brep",
     "accuracy": {
