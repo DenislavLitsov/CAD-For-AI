@@ -1,0 +1,54 @@
+{
+ "cadforai": 1,
+ "op": "fe.buckling",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cylinder:r_mm=10,h_mm=500,segments=128",
+    "material": "material:steel_generic",
+    "fixtures": [
+     "cylinder.bottom"
+    ],
+    "loads": [
+     {
+      "at": "cylinder.top",
+      "force_n": [
+       0,
+       0,
+       -1
+      ]
+     }
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "fe.buckling@1.0.0",
+    "summary": "load_factors (16300), critical_load_n 16304.3, size_mm 9.997",
+    "data": {
+     "size_mm": 9.997,
+     "elements": 5814,
+     "nodes": 11227,
+     "mesh_method": "swept_section",
+     "mesh_volume_mm3": 157078.5,
+     "volume_error_ratio": 0.0004,
+     "residual_ratio": 0,
+     "reference_load_n": 1,
+     "balance_error_ratio": 0,
+     "load_factors": [
+      16300
+     ],
+     "critical_load_n": 16304.3
+    },
+    "files": {
+     "field": ".cadforai/out/r-<id>-field.npz",
+     "field_samples": ".cadforai/out/r-<id>-fe_nodes.json"
+    },
+    "method": "quadratic_tetrahedra",
+    "accuracy": {
+     "element_mm": 9.996988186962039
+    }
+   }
+  }
+ ]
+}

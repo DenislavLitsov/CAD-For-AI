@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `fe.tet_static`, `fe.modal`, `fe.thermal` and `fe.buckling` results changed.
+  Quadratic solid analyses now include full field data and bounded, revision-specific
+  samples for the local viewer. `fe.positions` compares voxel solves across a joint range.
+
 - Calculate bearing rating life, fatigue margins, pin loading and weld throat stress.
   Report independent peak yield checks when fatigue inputs include yield strength.
 

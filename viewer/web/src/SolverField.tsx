@@ -3,6 +3,7 @@ import { Crosshair, Copy, X } from "lucide-react";
 import { api } from "./api/client";
 import { checkField, gridMetrics, palette, prepareField, type FieldData, type Quantity } from "./viewport/field";
 import type { Stage } from "./viewport/scene";
+import { ContinuumField } from "./ContinuumField";
 import "./SolverField.css";
 
 type Props = {
@@ -18,7 +19,12 @@ type Props = {
 };
 const fmt = (n: number) => n.toLocaleString("en-US", { maximumSignificantDigits: 5 });
 
-export function SolverField({ model, v, hash, result, stage, parts, blocked, section, copy }: Props) {
+export function SolverField(props: Props & {operation: string}) {
+  if(props.operation !== "fe.voxel_static") return <ContinuumField {...props} />;
+  return <VoxelField {...props} />;
+}
+
+function VoxelField({ model, v, hash, result, stage, parts, blocked, section, copy }: Props) {
   const [data, setData] = useState<FieldData>();
   const [quantity, setQuantity] = useState<Quantity>("stress");
   const [percent, setPercent] = useState(0);

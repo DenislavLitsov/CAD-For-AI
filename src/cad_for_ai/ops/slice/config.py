@@ -34,6 +34,8 @@ from cad_for_ai.lib.slicers.effective import config_hash, sources_table
     errors=("E_PROFILE_INVALID", "E_PROFILE_NOT_FOUND", "E_PARAM_TYPE", "E_PARAM_RANGE", "E_SCRIPTS_DISABLED"),
     keywords=(
         "slicer settings",
+        "nozzle diameter",
+        "nozzle size",
         "effective config",
         "orcaslicer",
         "prusaslicer",

@@ -75,6 +75,52 @@ def read(ws):
     return read_field(ws, RID, MODEL, HASH, "mesh")
 
 
+@pytest.mark.parametrize(
+    "defect", ["none", "hash", "extra channel", "point id", "wrong peak", "wrong basis", "too many", "damaged"]
+)
+def test_tetrahedral_field_samples_are_revision_scoped(ws, saved, defect):
+    from cad_for_ai.lib.fe.field_samples import continuum_samples
+
+    path, _, record = saved
+    stress = np.arange(8, dtype=float)
+    coords = np.arange(24, dtype=float).reshape((8, 3))
+    data = continuum_samples(
+        [("von_mises_mpa", coords, stress), ("displacement_mm", coords, stress / 2)],
+        result=RID,
+        kind="mesh",
+        source_hash=HASH,
+        op="fe.tet_static",
+    )
+    record.update(
+        op="fe.tet_static@1.0.0",
+        data={"elements": 2, "size_mm": 1, "nodes": 8, "max_von_mises_mpa": 7, "max_disp_mm": 3.5},
+    )
+    ws.store_result(RID, record)
+    first = data["fields"][0]
+    if defect == "hash":
+        data["hash"] = "9" * 64
+    if defect == "extra channel":
+        data["fields"].append(first)
+    if defect == "point id":
+        first["rows"][-1][0] = 42
+    if defect == "wrong peak":
+        first["rows"][-1][4] = 13
+    if defect == "wrong basis":
+        first["metric"] = "mode"
+    if defect == "too many":
+        first["rows"].append([8, 1, 2, 3, 4])
+    data.pop("sha256")
+    data["sha256"] = fingerprint(data) if defect != "damaged" else "0" * 64
+    path.write_text(json.dumps(data), encoding="ascii")
+    if defect == "none":
+        shown = read(ws)
+        assert shown["fields"][0]["rows"][-1][4] == 7
+        assert "private user term" not in str(shown)
+    else:
+        with pytest.raises(ViewerError):
+            read(ws)
+
+
 def rewrite(path: Path, points):
     points.pop("sha256", None)
     path.write_text(json.dumps({**points, "sha256": fingerprint(points)}), encoding="ascii")

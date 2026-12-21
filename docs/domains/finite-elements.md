@@ -2,12 +2,103 @@
 package: WP-fe
 tier: P1
 ---
-# Finite elements: voxel stress, deflection and printed strength
+# Finite elements for mechanical and thermal analysis
 
 Will it hold, how much does it bend? `fe.voxel_static` solves linear statics on voxels of the model or of its
 printed beads (weak layers): weakest places, a safety factor and how far to trust them.
 
-## Op
+## Choose the solver
+
+| Question | Operation | Evidence to keep |
+|---|---|---|
+| How far does a loaded solid move? | [fe.tet_static](../ops/fe.tet_static.md) | displacement, stress location, yield ratio, reactions and balance |
+| Which frequencies and shapes occur with fixed supports? | [fe.modal](../ops/fe.modal.md) | frequencies, mass and normalized mode vectors |
+| How much heat passes between surfaces? | [fe.thermal](../ops/fe.thermal.md) | temperatures, conductivity, heat rate and balance |
+| At what load does the elastic model lose stability? | [fe.buckling](../ops/fe.buckling.md) | reference forces, critical multipliers and modes |
+| Which assembly angle governs this part? | [fe.positions](../ops/fe.positions.md) | joint, range, sample count, worst angle and safety factor |
+| How does the printed bead pattern affect the result? | [fe.voxel_static](../ops/fe.voxel_static.md) | toolpath, voxel size, support placement and grid comparison |
+
+Use the first four operations for a continuous isotropic solid. They solve on ten-node
+tetrahedra with quadratic interpolation. The built-in mesher sweeps a triangulated section
+of an axis-aligned prism. Other shapes use [Netgen](https://pypi.org/project/netgen-mesher/)
+in a separate local process. Install the optional mesher in the same environment as the
+CLI and MCP server with `python -m pip install "cad-for-ai[tetra]"` or, from a checkout,
+`uv pip install -e ".[tetra]"`. The `all` and `dev` extras include it. A general B-rep goes
+through a temporary STEP file and a mesh through a temporary STL. Neither is uploaded.
+
+Check `mesh_method`, `size_mm`, `elements`, `nodes`, `mesh_volume_mm3` and
+`volume_error_ratio`. The latter compares the integrated mesh volume with the input
+tessellation. A discrepancy above 3% stops the solve. The element and node limits are
+16,000 and 22,000. Increase `size_mm` if necessary, but verify that the critical region
+still has enough elements. The algebraic `residual_ratio` measures equation balance.
+It cannot establish discretization accuracy. Repeat at a smaller element size.
+
+### Linear elasticity on a solid
+
+Identify face names with `model.faces`. Select one connected solid, fully restrain the
+specified faces and provide a total force vector in N or a pressure in MPa on each loaded
+face. Positive pressure acts inward. Area integration distributes the load over the face.
+
+```json
+{"op":"fe.tet_static","params":{"model":"fixture:box:x_mm=100,y_mm=10,z_mm=10",
+ "material":"material:asa","fixtures":["box.side[-x]"],
+ "loads":[{"at":"box.side[+x]","force_n":[0,0,-10]}],"size_mm":2.5}}
+```
+
+The beam estimate is 2 mm. Compare `max_disp_mm` with that estimate and
+`reaction_force_n` with [0, 0, 10]. Read the stored digits with `cad_show` for small
+displacements. The peak stress is the largest von Mises value at the four integration
+points of each tetrahedron. `peak_at_mm` refers to an integration point.
+`max_disp_at_mm` refers to a node. Large deflections, yielding, contact, sharp corners
+and peaks at a fixed face need independent engineering review.
+
+### Vibration, stability and heat
+
+- For vibration use `fe.modal` with the same model, material and fixtures. Set `n` to
+  the number of frequencies needed, from 1 to 24. The undamped generalized eigenproblem
+  uses a consistent mass matrix. The material needs density, elastic modulus and Poisson
+  ratio. Closely spaced modes may interchange or change sign under refinement.
+- For buckling apply a compressive reference load. `fe.buckling` builds an initial-stress
+  stiffness from the static solution and solves the [linear stability eigenproblem](https://comet-fenics.readthedocs.io/en/latest/demo/buckling_3D/buckling_3d_solid.html).
+  Multiply the first factor by the sum of input load magnitudes to obtain
+  `critical_load_n`. This model requires compression in the mean stress. Check
+  imperfections, material failure and nonlinear behaviour separately.
+- For steady conduction set `temps` to a map of face names to temperatures. Positive
+  `flux` supplies heat as total `w` or density `w_per_mm2`. Unspecified faces are
+  insulated. A 100 × 10 × 10 mm bar of `material:al6061` with end temperatures of
+  100 and 0 °C conducts 16.7 W. `applied_heat_w` and `reaction_heat_w` should balance.
+
+```json
+{"op":"fe.thermal","params":{"model":"fixture:box:x_mm=100,y_mm=10,z_mm=10",
+ "material":"material:al6061","temps":{"box.side[-x]":"293.15 K"},
+ "flux":[{"at":"box.side[+x]","w":10}]}}
+```
+
+### Read the fields
+
+`files.field` is an NPZ with `points_mm`, `cells`, `boundary` and face `labels`.
+Indices start at zero. The first four cell nodes are vertices, followed by the midpoints
+of edges 01, 02, 03, 12, 13 and 23. Static results include `displacement_mm` at nodes
+and `stress_mpa` and `von_mises_mpa` at the four integration points. Stress components
+are XX, YY, ZZ, YZ, XZ and XY. The thermal result includes `temperature_degc`.
+Modal and buckling results contain `modes` with one XYZ vector per node normalized
+to a maximum magnitude of one. The normalized shape gives no operating displacement.
+
+For review, open a saved model revision and select **Checks → Show solver field** on
+the desired result. The viewer reads a separate bounded JSON table in
+`files.field_samples`. It retains actual extrema and displays undeformed locations.
+See [the viewer guide](../viewer.md#review-quadratic-solver-fields).
+
+### Compare several joint angles
+
+`fe.positions` runs the existing voxel solver on one component at evenly spaced
+angles, including both endpoints. Prefix every selector with the same component
+name, for example `beam/box.side[-x]`. The mesh and fixtures follow the component.
+The force vector stays fixed in the world frame and pressure follows the face.
+The operation does not transfer forces through joints or solve contacts.
+Check the entire `rows` table and repeat with more positions near a minimum.
+
+## Voxel solver
 
 ```
 fe.voxel_static(model, fixtures=[], loads=[], mode=model|printed, toolpath=None, material=material:pla,

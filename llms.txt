@@ -34,7 +34,7 @@
 - [Assemblies](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/assemblies-and-calculators.md)
 - [Mechanical calculators for CAD agents](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/calculators.md)
 - [Core: contracts, kernels and runtime](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/core.md)
-- [Finite elements: voxel stress, deflection and printed strength](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/finite-elements.md)
+- [Finite elements for mechanical and thermal analysis](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/finite-elements.md)
 - [Fits, tolerance stacks, sheet metal and laser cutting](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/fits-and-cutting.md)
 - [G-code analysis: the as-printed twin](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/gcode-twin.md)
 - [File exchange: reading and writing model files](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/io.md)
@@ -349,6 +349,11 @@
 
 ## Finite elements
 
+- [fe.buckling](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fe.buckling.md) — stable. Linear buckling load factors of a fixed, loaded solid.
+- [fe.modal](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fe.modal.md) — stable. Natural frequencies and mode shapes of a fixed solid.
+- [fe.positions](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fe.positions.md) — stable. Static FE of an assembly part at each pose of a joint.
+- [fe.tet_static](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fe.tet_static.md) — stable. Static stress and deflection on a tetrahedral mesh of the exact solid.
+- [fe.thermal](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fe.thermal.md) — stable. Steady heat conduction with fixed face temperatures and heat fluxes.
 - [fe.voxel_static](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fe.voxel_static.md) — stable. Estimate stress, deflection and safety factor on solid or printed voxels.
 
 ## Design exploration

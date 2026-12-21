@@ -1,0 +1,44 @@
+{
+ "cadforai": 1,
+ "op": "fe.thermal",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box:x_mm=100,y_mm=10,z_mm=10",
+    "material": "material:al6061",
+    "temps": {
+     "box.side[-x]": 100.0,
+     "box.side[+x]": 0.0
+    }
+   },
+   "envelope": {
+    "ok": true,
+    "op": "fe.thermal@1.0.0",
+    "summary": "heat_flow_w 16.7, max_temp_degc 100, min_temp_degc 0",
+    "data": {
+     "size_mm": 3.333,
+     "elements": 1620,
+     "nodes": 2989,
+     "mesh_method": "swept_section",
+     "mesh_volume_mm3": 10000,
+     "volume_error_ratio": 0,
+     "residual_ratio": 0,
+     "applied_heat_w": 0,
+     "reaction_heat_w": 0,
+     "heat_flow_w": 16.7,
+     "max_temp_degc": 100,
+     "min_temp_degc": 0
+    },
+    "files": {
+     "field": ".cadforai/out/r-<id>-field.npz",
+     "field_samples": ".cadforai/out/r-<id>-fe_nodes.json"
+    },
+    "method": "quadratic_tetrahedra",
+    "accuracy": {
+     "element_mm": 3.3333333333333335
+    }
+   }
+  }
+ ]
+}

@@ -2,7 +2,7 @@
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**218 implemented operations** and [53 reserved interfaces](plugins/wanted.md).
+**223 implemented operations** and [48 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -295,8 +295,13 @@ As-printed twin · 12 operations
 
 ## fe
 
-Finite elements · 1 operations
+Finite elements · 6 operations
 
+- [`fe.buckling`](ops/fe.buckling.md) (stable) — Linear buckling load factors of a fixed, loaded solid.
+- [`fe.modal`](ops/fe.modal.md) (stable) — Natural frequencies and mode shapes of a fixed solid.
+- [`fe.positions`](ops/fe.positions.md) (stable) — Static FE of an assembly part at each pose of a joint.
+- [`fe.tet_static`](ops/fe.tet_static.md) (stable) — Static stress and deflection on a tetrahedral mesh of the exact solid.
+- [`fe.thermal`](ops/fe.thermal.md) (stable) — Steady heat conduction with fixed face temperatures and heat fluxes.
 - [`fe.voxel_static`](ops/fe.voxel_static.md) (stable) — Estimate stress, deflection and safety factor on solid or printed voxels.
 
 ## design

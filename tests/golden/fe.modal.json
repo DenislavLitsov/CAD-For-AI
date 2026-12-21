@@ -1,0 +1,43 @@
+{
+ "cadforai": 1,
+ "op": "fe.modal",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box:x_mm=100,y_mm=10,z_mm=5",
+    "material": "material:steel_generic",
+    "fixtures": [
+     "faces(min=x)"
+    ],
+    "n": 1
+   },
+   "envelope": {
+    "ok": true,
+    "op": "fe.modal@1.0.0",
+    "summary": "freqs_hz (419.28), mass_g 39.25, size_mm 2.5",
+    "data": {
+     "size_mm": 2.5,
+     "elements": 1920,
+     "nodes": 3645,
+     "mesh_method": "swept_section",
+     "mesh_volume_mm3": 5000,
+     "volume_error_ratio": 0,
+     "residual_ratio": 0,
+     "freqs_hz": [
+      419.28
+     ],
+     "mass_g": 39.25
+    },
+    "files": {
+     "field": ".cadforai/out/r-<id>-field.npz",
+     "field_samples": ".cadforai/out/r-<id>-fe_nodes.json"
+    },
+    "method": "quadratic_tetrahedra",
+    "accuracy": {
+     "element_mm": 2.5
+    }
+   }
+  }
+ ]
+}

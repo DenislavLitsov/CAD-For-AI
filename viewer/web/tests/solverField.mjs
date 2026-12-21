@@ -45,6 +45,65 @@ async function inspect(page) {
 
 export function testFields(openViewer) {
   test(
+    "tetrahedral fields switch between integration points, nodes, negative temperatures and mode shapes",
+    { timeout: 170000 },
+    async (t) => {
+      const { page, text, run, button, errors, external } = await openViewer(t);
+      await text("Watching");
+      assert.ok(run("mesh.primitive","shape=box","size_mm=[40,8,6]","feature=bar","save_as=bar").ok);
+      await text("6 mm");
+      const view=page.getByRole("region",{name:"Solver field"});
+      const quantity=view.getByLabel("Field quantity");
+      const field=async (op,...args)=>{
+        const out=run(op,"model=bar@v1","size_mm=3","material=material:al6061",...args);
+        assert.ok(out.ok);
+        await page.getByRole("navigation").getByRole("button",{name:"Checks",exact:true}).click();
+        await page.getByRole("button",{name:new RegExp("^"+op.replace(".","\\."))}).click();
+        await view.getByText(out.id,{exact:true}).waitFor();
+        const label=page.locator(".field-summary").filter({hasText:out.id});
+        assert.ok(await label.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+        const loading=page.waitForResponse(r=>r.url().endsWith("/api/v1/field"));
+        await button("Show solver field").click();
+        const response=await loading;
+        assert.equal(response.status(),200,JSON.stringify((await response.json()).error));
+        await view.getByRole("status").waitFor();
+        assert.ok(await view.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      };
+      const fixed='fixtures=["bar.side[-x]"]';
+      await field("fe.tet_static",fixed,'loads=[{"at":"bar.side[+x]","force_n":[0,0,-12]}]');
+      await view.getByText("Peak integration point").waitFor();
+      await quantity.selectOption({label:"Displacement"});
+      await view.getByText("Peak node").waitFor();
+      await view.getByLabel("Minimum percentage of range").selectOption("90");
+      await button("Centre peak").click();
+      await button("Clear solver field").click();
+      await field("fe.thermal",'temps={"bar.side[-x]":-40,"bar.side[+x]":-5}');
+      await view.getByText("Peak -5 °C").waitFor();
+      await view.getByText("-40 °C",{exact:true}).waitFor();
+      await capture(page,"temperature");
+      await button("Clear solver field").click();
+      await field("fe.modal",fixed,"n=3");
+      await quantity.selectOption("2");
+      assert.match(await quantity.locator("option:checked").innerText(),/Mode 3 .*Hz/);
+      await capture(page,"vibration");
+      for (const width of [320,390,1280]) {
+        await page.setViewportSize({width,height:width===320?540:780});
+        if (!(await view.isVisible())) await button("Inspector").click();
+        await quantity.scrollIntoViewIfNeeded();
+        await quantity.click({trial:true});
+        assert.ok(await view.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+        await capture(page,"vibration-"+width);
+      }
+      await button("Clear solver field").click();
+      await field("fe.buckling",fixed,'loads=[{"at":"bar.side[+x]","force_n":[-100,0,0]}]',"n=2");
+      await quantity.selectOption("1");
+      assert.match(await quantity.locator("option:checked").innerText(),/Mode 2 .*load/);
+      await button("Clear solver field").click();
+      assert.deepEqual(errors,[]);
+      assert.deepEqual(external,[]);
+    },
+  );
+  test(
     "solver field uses saved stress and deflection, preserves the pick and disappears on a revision change",
     { timeout: 155000 },
     async (t) => {

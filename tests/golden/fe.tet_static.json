@@ -1,0 +1,73 @@
+{
+ "cadforai": 1,
+ "op": "fe.tet_static",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box:x_mm=100,y_mm=10,z_mm=10",
+    "material": "material:asa",
+    "fixtures": [
+     "box.side[-x]"
+    ],
+    "loads": [
+     {
+      "at": "box.side[+x]",
+      "force_n": [
+       0,
+       0,
+       -10
+      ]
+     }
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "fe.tet_static@1.0.0",
+    "summary": "max_disp_mm 1.997, max_von_mises_mpa 5.49, safety_factor 8.19",
+    "data": {
+     "size_mm": 3.333,
+     "elements": 1620,
+     "nodes": 2989,
+     "mesh_method": "swept_section",
+     "mesh_volume_mm3": 10000,
+     "volume_error_ratio": 0,
+     "residual_ratio": 0,
+     "applied_force_n": [
+      0,
+      0,
+      -10
+     ],
+     "reaction_force_n": [
+      0,
+      0,
+      10
+     ],
+     "strain_energy_nmm": 9.96,
+     "balance_error_ratio": 0,
+     "peak_at_mm": [
+      -47.588,
+      -3.049,
+      0.461
+     ],
+     "max_disp_at_mm": [
+      50,
+      1.667,
+      10
+     ],
+     "max_disp_mm": 1.997,
+     "max_von_mises_mpa": 5.49,
+     "safety_factor": 8.19
+    },
+    "files": {
+     "field": ".cadforai/out/r-<id>-field.npz",
+     "field_samples": ".cadforai/out/r-<id>-fe_nodes.json"
+    },
+    "method": "quadratic_tetrahedra",
+    "accuracy": {
+     "element_mm": 3.3333333333333335
+    }
+   }
+  }
+ ]
+}

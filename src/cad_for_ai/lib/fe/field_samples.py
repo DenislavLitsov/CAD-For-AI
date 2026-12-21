@@ -40,6 +40,35 @@ def sample_indices(stress: np.ndarray, displacement: np.ndarray) -> np.ndarray:
     return np.unique(np.concatenate((picked, extrema)))
 
 
+def continuum_samples(
+    channels: list[tuple[str, np.ndarray, np.ndarray]], *, result: str, source_hash: str, kind: str, op: str
+) -> dict:
+    """Keep actual extrema in each channel. Static stresses and displacements use different grids."""
+    import numpy as np
+
+    fields = []
+    limit = MAX_SAMPLES // len(channels)
+    for metric, points, values in channels:
+        count = len(points)
+        if count <= limit:
+            ids = np.arange(count)
+        else:
+            picked = np.linspace(0, count - 1, limit - 2, dtype=int)
+            ids = np.unique(np.r_[picked, np.argmin(values), np.argmax(values)])
+        fields.append(
+            {"metric": metric, "count": count, "rows": [[int(i), *points[i].tolist(), float(values[i])] for i in ids]}
+        )
+    payload = {
+        "cadforai_field": 2,
+        "result": result,
+        "hash": source_hash,
+        "kind": kind,
+        "operation": op,
+        "fields": fields,
+    }
+    return {**payload, "sha256": fingerprint(payload)}
+
+
 def samples(
     xyz: np.ndarray,
     stress: np.ndarray,

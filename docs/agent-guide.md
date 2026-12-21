@@ -36,6 +36,8 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Compare actual toolpaths | `gcode.*` | same printer, material and area of interest |
 | Will it move freely? | `asm.mate`, `asm.pose`, `asm.interference` and [`asm.sweep`](domains/assemblies-and-calculators.md#decide-whether-the-sampling-resolves-the-clearance) | tested range, pair, sampled and lower-bound gaps, overlap, pose and unresolved intervals |
 | Where does the load go? | [`fe.voxel_static`](domains/finite-elements.md#audit-individual-loads-and-supports), then `cad_show` | actual nodes, individual forces, shared constraints, moments about a common origin, grid sensitivity and assumptions |
+| Analyse a continuous solid | [`fe.tet_static`, `fe.modal`, `fe.thermal`, `fe.buckling`](domains/finite-elements.md#choose-the-solver) | source revision, material, boundaries, size, volume error, residual and a finer-mesh comparison |
+| Check the loaded part through a joint range | [`fe.positions`](domains/finite-elements.md#compare-several-joint-angles) | part-qualified faces, frame of the load, sampled angles and minimum safety factor |
 | Show stress and displacement on the part | [`fe.voxel_static`](domains/finite-elements.md#review-the-solution-on-a-saved-model) → [Checks](viewer.md#review-stress-and-displacement) | pinned revision, peak node and coordinates, unit, voxel size, accuracy, sampling and limitations |
 | Find a parameter that passes | `design.search` or `design.sweep` | rerun the chosen point and a nearby case |
 | Diagnose a missing operation | `cadforai ops --planned`, `cadforai plugin index` | provider availability and trust |

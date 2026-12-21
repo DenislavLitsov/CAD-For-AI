@@ -1075,14 +1075,20 @@ export class Stage {
     if (plot) this.analysis.field(plot, through);
     else this.analysis.clear();
     this.peak =
-      plot && plot.max > 0
+      plot && plot.max > plot.min
         ? {
             kind: "peak",
             id: "field-peak",
             label: "P",
             at_mm: plot.at,
             title:
-              (plot.quantity === "stress" ? "Von Mises stress" : "Displacement") + " · node " + plot.peak,
+              ({
+                stress: "Von Mises stress · node ",
+                displacement: "Displacement · node ",
+                temperature: "Temperature · node ",
+                mode: "Relative motion · node ",
+                integration: "Von Mises stress · integration point ",
+              })[plot.quantity] + plot.peak,
           }
         : undefined;
     this.pins(this.ordinaryPins);

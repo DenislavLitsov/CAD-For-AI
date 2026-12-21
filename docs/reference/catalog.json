@@ -1381,6 +1381,159 @@
     {
       "accepts": [
         "brep",
+        "mesh"
+      ],
+      "describe": "cadforai describe fe.buckling --format json",
+      "domain": "Finite elements",
+      "keywords": [
+        "buckling",
+        "critical load",
+        "stability",
+        "column",
+        "prestress",
+        "eigenvalue"
+      ],
+      "name": "fe.buckling",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fe.buckling.md",
+      "requires": [],
+      "signature": "fe.buckling(model, material, fixtures, loads, n=1, size_mm=None) -> load_factors critical_load_n [stable]",
+      "stability": "stable",
+      "summary": "Linear buckling load factors of a fixed, loaded solid.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "critical_load_n"
+        ],
+        "replay": "cadforai meta.validation op=fe.buckling"
+      }
+    },
+    {
+      "accepts": [
+        "brep",
+        "mesh"
+      ],
+      "describe": "cadforai describe fe.modal --format json",
+      "domain": "Finite elements",
+      "keywords": [
+        "natural frequencies",
+        "eigenmode",
+        "modal vibration",
+        "resonance",
+        "mode shape"
+      ],
+      "name": "fe.modal",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fe.modal.md",
+      "requires": [],
+      "signature": "fe.modal(model, material, fixtures, n=6, size_mm=None) -> freqs_hz mass_g [stable]",
+      "stability": "stable",
+      "summary": "Natural frequencies and mode shapes of a fixed solid.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "freqs_hz[0]"
+        ],
+        "replay": "cadforai meta.validation op=fe.modal"
+      }
+    },
+    {
+      "accepts": [
+        "asm"
+      ],
+      "describe": "cadforai describe fe.positions --format json",
+      "domain": "Finite elements",
+      "keywords": [
+        "sweep load cases",
+        "stress at different angles",
+        "assembly stress",
+        "maximum deflection",
+        "positions"
+      ],
+      "name": "fe.positions",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fe.positions.md",
+      "requires": [],
+      "signature": "fe.positions(asm, joint, range_deg, steps, material, fixtures, loads, voxel_mm=None) -> min_safety_factor at_deg [stable]",
+      "stability": "stable",
+      "summary": "Static FE of an assembly part at each pose of a joint.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "rows[0].max_disp_mm",
+          "rows[3].max_disp_mm"
+        ],
+        "replay": "cadforai meta.validation op=fe.positions"
+      }
+    },
+    {
+      "accepts": [
+        "brep",
+        "mesh"
+      ],
+      "describe": "cadforai describe fe.tet_static --format json",
+      "domain": "Finite elements",
+      "keywords": [
+        "tetrahedral FEA",
+        "quadratic tetrahedra",
+        "stress and displacement",
+        "deflection",
+        "elastic",
+        "stress field"
+      ],
+      "name": "fe.tet_static",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fe.tet_static.md",
+      "requires": [],
+      "signature": "fe.tet_static(model, material, fixtures, loads, size_mm=None) -> max_disp_mm max_von_mises_mpa safety_factor [stable]",
+      "stability": "stable",
+      "summary": "Static stress and deflection on a tetrahedral mesh of the exact solid.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "max_disp_mm"
+        ],
+        "replay": "cadforai meta.validation op=fe.tet_static"
+      }
+    },
+    {
+      "accepts": [
+        "brep",
+        "mesh"
+      ],
+      "describe": "cadforai describe fe.thermal --format json",
+      "domain": "Finite elements",
+      "keywords": [
+        "heat flow",
+        "temperature",
+        "steady conduction",
+        "heat sink",
+        "thermal resistance"
+      ],
+      "name": "fe.thermal",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fe.thermal.md",
+      "requires": [],
+      "signature": "fe.thermal(model, material, temps, flux=[], size_mm=None) -> heat_flow_w max_temp_degc min_temp_degc [stable]",
+      "stability": "stable",
+      "summary": "Steady heat conduction with fixed face temperatures and heat fluxes.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "heat_flow_w",
+          "max_temp_degc"
+        ],
+        "replay": "cadforai meta.validation op=fe.thermal"
+      }
+    },
+    {
+      "accepts": [
+        "brep",
         "mesh",
         "asm"
       ],
@@ -5825,6 +5978,8 @@
       "domain": "Slicing",
       "keywords": [
         "slicer settings",
+        "nozzle diameter",
+        "nozzle size",
         "effective config",
         "orcaslicer",
         "prusaslicer",
@@ -7258,85 +7413,6 @@
       "signature": "ecad.board_outline(path) -> area_mm2 holes [planned]",
       "stability": "planned",
       "summary": "Board outline and holes of a KiCad or IDF board file as a sketch."
-    },
-    {
-      "accepts": [
-        "brep",
-        "mesh"
-      ],
-      "describe": "cadforai describe fe.buckling --format json",
-      "domain": "Finite elements",
-      "keywords": [],
-      "name": "fe.buckling",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fe.buckling.md",
-      "requires": [],
-      "signature": "fe.buckling(model, material, fixtures, loads, n=1) -> load_factors critical_load_n [planned]",
-      "stability": "planned",
-      "summary": "Linear buckling load factors of a fixed, loaded solid (planned)."
-    },
-    {
-      "accepts": [
-        "brep",
-        "mesh"
-      ],
-      "describe": "cadforai describe fe.modal --format json",
-      "domain": "Finite elements",
-      "keywords": [],
-      "name": "fe.modal",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fe.modal.md",
-      "requires": [],
-      "signature": "fe.modal(model, material, fixtures, n=6) -> freqs_hz mass_g [planned]",
-      "stability": "planned",
-      "summary": "Natural frequencies and mode shapes of a fixed solid (planned)."
-    },
-    {
-      "accepts": [
-        "asm"
-      ],
-      "describe": "cadforai describe fe.positions --format json",
-      "domain": "Finite elements",
-      "keywords": [],
-      "name": "fe.positions",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fe.positions.md",
-      "requires": [],
-      "signature": "fe.positions(asm, joint, range_deg, steps, material, fixtures, loads) -> min_safety_factor at_deg [planned]",
-      "stability": "planned",
-      "summary": "Static FE of an assembly part at each pose of a joint (planned)."
-    },
-    {
-      "accepts": [
-        "brep",
-        "mesh"
-      ],
-      "describe": "cadforai describe fe.tet_static --format json",
-      "domain": "Finite elements",
-      "keywords": [],
-      "name": "fe.tet_static",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fe.tet_static.md",
-      "requires": [],
-      "signature": "fe.tet_static(model, material, fixtures, loads, size_mm=None) -> max_disp_mm max_von_mises_mpa safety_factor [planned]",
-      "stability": "planned",
-      "summary": "Static stress and deflection on a tetrahedral mesh of the exact solid (planned)."
-    },
-    {
-      "accepts": [
-        "brep",
-        "mesh"
-      ],
-      "describe": "cadforai describe fe.thermal --format json",
-      "domain": "Finite elements",
-      "keywords": [],
-      "name": "fe.thermal",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fe.thermal.md",
-      "requires": [],
-      "signature": "fe.thermal(model, material, temps, flux=[]) -> heat_flow_w max_temp_degc min_temp_degc [planned]",
-      "stability": "planned",
-      "summary": "Steady heat conduction with fixed face temperatures and heat fluxes (planned)."
     },
     {
       "accepts": [],

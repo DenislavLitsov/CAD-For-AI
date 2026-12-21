@@ -1,6 +1,6 @@
 # Example validation
 
-The first examples of 218 implemented operations have 412 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 223 implemented operations have 419 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -93,6 +93,13 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [draw.section](ops/draw.section.md) | checked | `regions` | 1 | 1 | 0 |
 | [draw.views](ops/draw.views.md) | checked | `views[0].height_mm` | 30.0 | 30.0 | 1e-06 |
 | [draw.views](ops/draw.views.md) | checked | `views[0].width_mm` | 10.0 | 10.0 | 1e-06 |
+| [fe.buckling](ops/fe.buckling.md) | checked | `critical_load_n` | 16278.0 | 16304.30048010931 | 813.9000000000001 |
+| [fe.modal](ops/fe.modal.md) | checked | `freqs_hz[0]` | 417.8 | 419.2792603566551 | 12.534 |
+| [fe.positions](ops/fe.positions.md) | checked | `rows[0].max_disp_mm` | 2.0 | 1.9948489329027024 | 0.06 |
+| [fe.positions](ops/fe.positions.md) | checked | `rows[3].max_disp_mm` | 2.0 | 1.9948489329124668 | 0.06 |
+| [fe.tet_static](ops/fe.tet_static.md) | checked | `max_disp_mm` | 2.0 | 1.9967531091979382 | 0.04 |
+| [fe.thermal](ops/fe.thermal.md) | checked | `heat_flow_w` | 16.7 | 16.70000000000104 | 0.334 |
+| [fe.thermal](ops/fe.thermal.md) | checked | `max_temp_degc` | 100.0 | 100.0 | 0.1 |
 | [fe.voxel_static](ops/fe.voxel_static.md) | checked | `max_disp_mm` | 1.143 | 1.1389832967960836 | 0.04 |
 | [fe.voxel_static](ops/fe.voxel_static.md) | checked | `moment_balance_ratio` | 0 | 1.1840172542553401e-11 | 1e-06 |
 | [fe.voxel_static](ops/fe.voxel_static.md) | checked | `reaction_balance_ratio` | 0 | 5.543323057556208e-11 | 1e-06 |

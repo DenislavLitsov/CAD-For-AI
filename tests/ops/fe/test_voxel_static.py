@@ -1085,10 +1085,10 @@ def test_37k_dof_solve_under_2_s(mat: str) -> None:
 
 
 def test_assembly_part_qualified_refs(mat: str) -> None:
-    """fixture:fe_spin_beam (ops/fe/planned.py): the refs 'beam/...' solve the beam part placed in the assembly
+    """fixture:fe_spin_beam (ops/fe/continuum.py): the refs 'beam/...' solve the beam part placed in the assembly
     (x from 0 to 100): the cantilever closed form F L^3 / (3 E I) = 2.0 mm within 3 %; hotspot refs are part-
     qualified. Refs naming two parts raise E_PARAM_TYPE (one part per solve)."""
-    from cad_for_ai.ops.fe import planned as _planned  # noqa: F401 - registers fixture:fe_spin_beam
+    from cad_for_ai.ops.fe import continuum as _continuum  # noqa: F401 - registers fixture:fe_spin_beam
 
     res = call(
         "fe.voxel_static",

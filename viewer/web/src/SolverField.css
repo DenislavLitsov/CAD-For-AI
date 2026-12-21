@@ -1,3 +1,10 @@
+.inspector .field-summary {
+  white-space: normal;
+  line-height: 1.4;
+}
+.inspector .field-summary span {
+  white-space: nowrap;
+}
 .solver-field {
   margin: 12px 0;
   overflow-wrap: anywhere;

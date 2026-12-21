@@ -795,6 +795,22 @@ supplies the pinned model and the same [measure.draft](ops/measure.draft.md) par
 For example, the 10 × 20 × 30 mm box in that operation's example has 1,800 mm² below a
 1° minimum for a +Z pull. Use the reported method and uncertainty for your own part.
 
+### Review quadratic solver fields
+
+On the saved revision open **Checks**, select the report by result ID and click
+**Show solver field**. The report must match the model and revision.
+
+- `fe.tet_static` switches between stress at integration points and displacement at nodes.
+- `fe.thermal` shows nodal temperature in °C, including entirely negative ranges.
+- `fe.modal` and `fe.buckling` list modes by frequency or critical load multiplier.
+  The colours show relative motion magnitude on the original positions. Use the
+  [full field file](domains/finite-elements.md#read-the-fields) for the XYZ vectors.
+
+**Show from** filters the range. **Centre peak** moves the camera to the displayed
+maximum. **Show through solid** makes interior samples visible. Use **Clear solver field**
+to remove the overlay. At most 8,192 samples across quantities are loaded. The viewer
+checks the revision and the reported extrema before drawing them.
+
 ### Review stress and displacement
 
 Open a saved model that has a [voxel analysis](domains/finite-elements.md#review-the-solution-on-a-saved-model)

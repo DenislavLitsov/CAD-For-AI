@@ -15,7 +15,7 @@ from cad_for_ai.viewer.jobs import ViewerError
 
 _MAX_BYTES = 2 * 1024**2
 _PART = re.compile(r"[a-z][a-z0-9_-]{0,63}")
-_OP = re.compile(r"fe\.voxel_static@1\.\d+\.\d+")
+_OP = re.compile(r"fe\.(voxel_static|tet_static|modal|thermal|buckling)@1\.\d+\.\d+")
 _CODE = re.compile(r"W_[A-Z0-9_]{1,64}")
 
 
@@ -102,6 +102,87 @@ def _validate(samples: dict, data: dict) -> None:
             raise ValueError
 
 
+def _continuum(samples: dict, full: dict, kind: str, ref: str) -> dict:
+    """Verify the bounded table against stored scalar results without opening the NPZ archive."""
+    data = full["data"]
+    op = full["op"].split("@")[0]
+    fields = samples["fields"]
+    size = data["size_mm"]
+    nodes, elements = data["nodes"], data["elements"]
+    if (
+        type(samples["cadforai_field"]) is not int
+        or samples["cadforai_field"] != 2
+        or samples["operation"] != op
+        or samples["kind"] != kind
+        or kind not in ("mesh", "brep")
+        or type(nodes) is not int
+        or not 1 <= nodes < 2**32
+        or type(elements) is not int
+        or not 1 <= elements < 2**32
+        or not _number(size)
+        or size <= 0
+        or not isinstance(fields, list)
+        or not 1 <= len(fields) <= 24
+    ):
+        raise ValueError
+    expected: list[tuple[str, int, float, float | None]]
+    if op == "fe.tet_static":
+        expected = [
+            ("von_mises_mpa", 4 * elements, data["max_von_mises_mpa"], None),
+            ("displacement_mm", nodes, data["max_disp_mm"], None),
+        ]
+    elif op == "fe.thermal":
+        expected = [("temperature_degc", nodes, data["max_temp_degc"], None)]
+    else:
+        values = data["freqs_hz" if op == "fe.modal" else "load_factors"]
+        if not isinstance(values, list) or len(values) != len(fields) or not all(_number(v) and v > 0 for v in values):
+            raise ValueError
+        expected = [("mode", nodes, 1.0, v) for v in values]
+    if len(fields) != len(expected):
+        raise ValueError
+    groups = []
+    for field, (metric, count, peak, mode) in zip(fields, expected):
+        rows = field["rows"]
+        limit = min(MAX_SAMPLES // len(fields), count)
+        if (
+            field.get("metric") != metric
+            or type(field["count"]) is not int
+            or field["count"] != count
+            or not isinstance(rows, list)
+            or not max(1, limit - 2) <= len(rows) <= limit
+        ):
+            raise ValueError
+        last = -1
+        for row in rows:
+            if (
+                not isinstance(row, list)
+                or len(row) != 5
+                or type(row[0]) is not int
+                or not last < row[0] < count
+                or not all(_number(v) and abs(v) <= 1e30 for v in row[1:])
+                or (metric != "temperature_degc" and row[4] < 0)
+            ):
+                raise ValueError
+            last = row[0]
+        if not _number(peak) or not math.isclose(max(r[4] for r in rows), peak, rel_tol=1e-12):
+            raise ValueError
+        if metric == "temperature_degc" and (
+            not _number(data["min_temp_degc"]) or min(r[4] for r in rows) != data["min_temp_degc"]
+        ):
+            raise ValueError
+        groups.append({"metric": metric, "count": count, "rows": rows, "mode_value": mode})
+    return {
+        "result": full["id"],
+        "model": ref,
+        "hash": samples["hash"],
+        "operation": op,
+        "size_mm": size,
+        "nodes": nodes,
+        "elements": elements,
+        "fields": groups,
+    }
+
+
 def read_field(ws: Workspace, result: str, ref: str, expected: str, kind: str) -> dict:
     """Return only the public table and its numerical limits. A checksum detects accidental changes."""
     try:
@@ -115,9 +196,7 @@ def read_field(ws: Workspace, result: str, ref: str, expected: str, kind: str) -
         if full["inputs"]["model"] != ref:
             raise ViewerError(409, "E_VIEW_STALE_REV", "This result belongs to another model revision.")
         if not full.get("files", {}).get("field_samples"):
-            raise ViewerError(
-                404, "E_REF_NOT_FOUND", "No saved field samples. Run a current fe.voxel_static check on this revision."
-            )
+            raise ViewerError(404, "E_REF_NOT_FOUND", "No saved field samples. Recalculate this revision.")
         if full["files"]["field_samples"] != field_path.relative_to(ws.root).as_posix():
             raise ValueError
         samples = _record(field_path)
@@ -125,6 +204,8 @@ def read_field(ws: Workspace, result: str, ref: str, expected: str, kind: str) -
             raise ValueError
         if samples["hash"] != expected or samples["result"] != result:
             raise ViewerError(409, "E_VIEW_STALE_REV", "The field samples do not match this result and revision.")
+        if not full["op"].startswith("fe.voxel_static@"):
+            return _continuum(samples, full, kind, ref)
         part = samples["part"]
         if (
             type(samples["cadforai_field"]) is not int

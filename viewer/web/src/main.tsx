@@ -105,6 +105,7 @@ type Target = { model: string; v?: number } | { file: string; name: string };
 type Tool = "select" | "measure" | "pin";
 type Panel = "Details" | "Notes" | "Checks";
 const systemTheme = matchMedia("(prefers-color-scheme: dark)");
+const canDisplayField = (op: string) => /^fe\.(voxel_static|tet_static|modal|thermal|buckling)@/.test(op);
 const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 4 });
 const label = (s: string) => s.replaceAll("_", " ");
 function findingLetter(i: number): string {
@@ -3030,9 +3031,10 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
                   <button className="row" key={r.id + i} onClick={() => void loadReport(r.id)}>
                     <span>
                       {r.op.split("@")[0]}
-                      <small>
-                        {r.verdict ?? "Measured"} · {r.findings} {r.findings === 1 ? "finding" : "findings"}
-                        {r.op.startsWith("fe.voxel_static@") && " · " + r.id}
+                      <small className={canDisplayField(r.op) ? "field-summary" : undefined}>
+                        {r.verdict ?? "Measured"}
+                        {(!canDisplayField(r.op) || r.findings > 0) && (" · " + r.findings + (r.findings === 1 ? " finding" : " findings"))}
+                        {canDisplayField(r.op) && <> · <span>{r.id}</span></>}
                       </small>
                     </span>
                     <ChevronDown />
@@ -3043,13 +3045,14 @@ function App({ retryGraphics, stopped }: { retryGraphics: () => void; stopped: (
                     <b>{overlay.op}</b>
                     <p>{overlay.summary}</p>
                     {typeof overlay.op === "string" &&
-                      overlay.op.startsWith("fe.voxel_static@") &&
+                      canDisplayField(overlay.op) &&
                       overlay.model === modelRef &&
                       visible &&
                       current &&
                       v &&
                       stage.current && (
                         <SolverField
+                          operation={overlay.op.split("@")[0]}
                           key={JSON.stringify([overlay.result, modelRef, index.hash])}
                           stage={stage.current}
                           model={current.name}

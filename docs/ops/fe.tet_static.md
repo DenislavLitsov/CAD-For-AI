@@ -1,8 +1,8 @@
 # fe.tet_static
 
-Static stress and deflection on a tetrahedral mesh of the exact solid (planned).
+Static stress and deflection on a tetrahedral mesh of the exact solid.
 
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
+**Stable** · version 1.0.0
 
 Accepted model kinds include brep, mesh.
 Read the measurements and findings in the result.
@@ -21,28 +21,40 @@ Read the measurements and findings in the result.
 
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
+| `size_mm` | mm | scalar | requested element size |
+| `elements` | count | scalar | number of quadratic tetrahedra |
+| `nodes` | count | scalar | volume mesh nodes |
+| `mesh_method` | enum | scalar | swept_section or netgen |
+| `mesh_volume_mm3` | mm3 | scalar | integrated mesh volume |
+| `volume_error_ratio` | ratio | scalar | volume difference relative to source tessellation |
+| `residual_ratio` | ratio | scalar | relative numerical residual |
+| `applied_force_n` | n | vec3 | total applied load |
+| `reaction_force_n` | n | vec3 | net support reaction |
+| `strain_energy_nmm` | nmm | scalar | elastic strain energy |
+| `balance_error_ratio` | ratio | scalar | larger normalized force or moment imbalance |
+| `peak_at_mm` | mm | vec3 | integration point of peak von Mises stress |
+| `max_disp_at_mm` | mm | vec3 | node of largest displacement |
 | `max_disp_mm` | mm | scalar | largest displacement magnitude |
 | `max_von_mises_mpa` | mpa | scalar | largest von Mises stress |
 | `safety_factor` | factor | scalar | yield / largest von Mises stress |
 
 ## Interpretation
 
-Quadratic tetrahedra resolve curved faces and fillets without the voxel stair steps of fe.voxel_static.
+Isotropic small-strain solid. Check mesh_volume_mm3 and residual_ratio at a second size_mm.
+Stress maxima at restraints or sharp corners can be singular. files.field contains nodal displacements.
+General solids use the tetra extra. Check sensitivity to size_mm.
 
-## Acceptance cases
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_PARAM_MISSING`, `E_PROFILE_INVALID`, `E_GEOM_OP_FAILED`, `E_REF_NOT_FOUND`, `E_MODEL_INVALID`, `E_TOO_LARGE`, `E_DEP_MISSING`, `E_UNIT_DIMENSION`, `W_ESTIMATE`.
 
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
+## Example 1
 
 F L^3 / (3 E I) = 10 x 100^3 / (3 x 2000 x 10^4/12) = 2.000 mm (asa: E 2000 MPa)
 
+Pass this object to the MCP tool `cad_call`. For `cadforai fe.tet_static --json -` send just `params` on stdin.
+
 ```json
 {
-  "expect": {
-    "max_disp_mm": [
-      2.0,
-      0.02
-    ]
-  },
+  "op": "fe.tet_static",
   "params": {
     "fixtures": [
       "box.side[-x]"
@@ -63,4 +75,65 @@ F L^3 / (3 E I) = 10 x 100^3 / (3 x 2000 x 10^4/12) = 2.000 mm (asa: E 2000 MPa)
 }
 ```
 
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe fe.tet_static --format json`
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "element_mm": 3.3333333333333335
+  },
+  "data": {
+    "applied_force_n": [
+      0,
+      0,
+      -10
+    ],
+    "balance_error_ratio": 0,
+    "elements": 1620,
+    "max_disp_at_mm": [
+      50,
+      1.667,
+      10
+    ],
+    "max_disp_mm": 1.997,
+    "max_von_mises_mpa": 5.49,
+    "mesh_method": "swept_section",
+    "mesh_volume_mm3": 10000,
+    "nodes": 2989,
+    "peak_at_mm": [
+      -47.588,
+      -3.049,
+      0.461
+    ],
+    "reaction_force_n": [
+      0,
+      0,
+      10
+    ],
+    "residual_ratio": 0,
+    "safety_factor": 8.19,
+    "size_mm": 3.333,
+    "strain_energy_nmm": 9.96,
+    "volume_error_ratio": 0
+  },
+  "files": {
+    "field": ".cadforai/out/r-<id>-field.npz",
+    "field_samples": ".cadforai/out/r-<id>-fe_nodes.json"
+  },
+  "method": "quadratic_tetrahedra",
+  "ok": true,
+  "op": "fe.tet_static@1.0.0",
+  "summary": "max_disp_mm 1.997, max_von_mises_mpa 5.49, safety_factor 8.19"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `max_disp_mm` | 2.0 | 0.04 |
+
+## Verification
+
+- [`tests/ops/fe/test_continuum.py::test_tet_static`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_continuum.py)
+- [`tests/ops/fe/test_continuum.py::test_input_errors`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_continuum.py)
+
+[Related operations](../capabilities.md#fe) · [Agent guide](../agent-guide.md) · `cadforai describe fe.tet_static --format json`

@@ -7,6 +7,11 @@ Engineering correctness and an independent AI's decision to invoke a tool need s
 from cad_for_ai.core.registry import Registry
 
 PROMPTS = {
+    "tetrahedral FEA displacement": {"fe.tet_static"},
+    "natural frequencies of a bracket": {"fe.modal"},
+    "temperature field and heat flux": {"fe.thermal"},
+    "critical buckling load for a solid": {"fe.buckling"},
+    "maximum deflection over joint angles": {"fe.positions"},
     "ball bearing L10 life at 500 rpm": {"calc.bearing_life"},
     "fatigue safety factor under cyclic loading": {"calc.fatigue"},
     "pin double shear strength": {"calc.pin"},

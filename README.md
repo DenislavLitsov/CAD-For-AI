@@ -60,6 +60,7 @@ projects. It cannot certify a user's part, printer calibration or manufacturing 
 | Discuss a face or joint with a person | Read a signed selection or note from the local viewer and return an answer tied to its exact revision. |
 | Size a mechanical component | Look up standard dimensions, calculate fits, evaluate a tolerance stack or estimate loads with documented assumptions. |
 | Review stress and deflection | Run [voxel finite elements](docs/domains/finite-elements.md#review-the-solution-on-a-saved-model) on a saved part, inspect load transfer and [show the peak in the viewer](docs/viewer.md#review-stress-and-displacement). Report the grid, uncertainty and assumptions. |
+| Investigate vibration, heat flow or buckling | Choose a [quadratic solid analysis](docs/domains/finite-elements.md#choose-the-solver), compare element sizes and inspect the [saved field](docs/viewer.md#review-quadratic-solver-fields). Freeform solids use the optional `tetra` extra. |
 
 ## Design and revise a product enclosure
 

@@ -1,8 +1,8 @@
 # fe.buckling
 
-Linear buckling load factors of a fixed, loaded solid (planned).
+Linear buckling load factors of a fixed, loaded solid.
 
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
+**Stable** · version 1.0.0
 
 Accepted model kinds include brep, mesh.
 Read the measurements and findings in the result.
@@ -16,28 +16,41 @@ Read the measurements and findings in the result.
 | `fixtures` | `list[str]` | required | faces held fixed. |
 | `loads` | `list[dict]` | required | the reference load pattern, as fe.voxel_static. |
 | `n` | `int` | `1` | number of buckling modes. |
+| `size_mm` | `float mm >0 \| None` | `null` | target element size, default half the estimated thin section. |
 
 ## Results
 
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
+| `size_mm` | mm | scalar | requested element size |
+| `elements` | count | scalar | number of quadratic tetrahedra |
+| `nodes` | count | scalar | volume mesh nodes |
+| `mesh_method` | enum | scalar | swept_section or netgen |
+| `mesh_volume_mm3` | mm3 | scalar | integrated mesh volume |
+| `volume_error_ratio` | ratio | scalar | volume difference relative to source tessellation |
+| `residual_ratio` | ratio | scalar | relative numerical residual |
+| `reference_load_n` | n | scalar | sum of the applied load magnitudes |
+| `balance_error_ratio` | ratio | scalar | static force and moment imbalance |
 | `load_factors` | factor | list | critical load / applied load of the first n modes |
 | `critical_load_n` | n | scalar | smallest critical load (first factor x applied load) |
 
-## Acceptance cases
+## Interpretation
 
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
+Linearized elastic instability for the applied pattern. Critical force uses the sum of input magnitudes.
+Mode shapes in files.field use unit peak magnitude. Imperfections and yielding can lower actual capacity.
+Requires compression in the mean stress. General solids use the tetra extra.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_PARAM_MISSING`, `E_PROFILE_INVALID`, `E_GEOM_OP_FAILED`, `E_REF_NOT_FOUND`, `E_MODEL_INVALID`, `E_TOO_LARGE`, `E_DEP_MISSING`, `E_UNIT_DIMENSION`, `W_ESTIMATE`.
+
+## Example 1
 
 pi^2 E I / (2 L)^2: d20 x 500 fixed-free = pinned d20 x 1000 column, E 210 GPa, I = pi 20^4 / 64
 
+Pass this object to the MCP tool `cad_call`. For `cadforai fe.buckling --json -` send just `params` on stdin.
+
 ```json
 {
-  "expect": {
-    "critical_load_n": [
-      16278.0,
-      0.05
-    ]
-  },
+  "op": "fe.buckling",
   "params": {
     "fixtures": [
       "cylinder.bottom"
@@ -58,4 +71,46 @@ pi^2 E I / (2 L)^2: d20 x 500 fixed-free = pinned d20 x 1000 column, E 210 GPa, 
 }
 ```
 
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe fe.buckling --format json`
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "element_mm": 9.996988186962039
+  },
+  "data": {
+    "balance_error_ratio": 0,
+    "critical_load_n": 16304.3,
+    "elements": 5814,
+    "load_factors": [
+      16300
+    ],
+    "mesh_method": "swept_section",
+    "mesh_volume_mm3": 157078.5,
+    "nodes": 11227,
+    "reference_load_n": 1,
+    "residual_ratio": 0,
+    "size_mm": 9.997,
+    "volume_error_ratio": 0.0004
+  },
+  "files": {
+    "field": ".cadforai/out/r-<id>-field.npz",
+    "field_samples": ".cadforai/out/r-<id>-fe_nodes.json"
+  },
+  "method": "quadratic_tetrahedra",
+  "ok": true,
+  "op": "fe.buckling@1.0.0",
+  "summary": "load_factors (16300), critical_load_n 16304.3, size_mm 9.997"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `critical_load_n` | 16278.0 | 813.9000000000001 |
+
+## Verification
+
+- [`tests/ops/fe/test_continuum.py::test_buckling`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_continuum.py)
+- [`tests/ops/fe/test_continuum.py::test_input_errors`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/fe/test_continuum.py)
+
+[Related operations](../capabilities.md#fe) · [Agent guide](../agent-guide.md) · `cadforai describe fe.buckling --format json`

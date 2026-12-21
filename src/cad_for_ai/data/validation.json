@@ -3050,6 +3050,263 @@
     },
     "example_key": "3e7ad249f7d2a245b071c51284e0e731d58b4f015d0d47614d14149832c8c35d"
   },
+  "fe.buckling": {
+    "checks": {
+      "critical_load_n": {
+        "absolute_tolerance": 813.9000000000001,
+        "actual": 16304.30048010931,
+        "expected": 16278.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "element_mm": 9.996988186962039
+      },
+      "data": {
+        "balance_error_ratio": 0,
+        "critical_load_n": 16304.3,
+        "elements": 5814,
+        "load_factors": [
+          16300
+        ],
+        "mesh_method": "swept_section",
+        "mesh_volume_mm3": 157078.5,
+        "nodes": 11227,
+        "reference_load_n": 1,
+        "residual_ratio": 0,
+        "size_mm": 9.997,
+        "volume_error_ratio": 0.0004
+      },
+      "files": {
+        "field": ".cadforai/out/r-<id>-field.npz",
+        "field_samples": ".cadforai/out/r-<id>-fe_nodes.json"
+      },
+      "method": "quadratic_tetrahedra",
+      "ok": true,
+      "op": "fe.buckling@1.0.0",
+      "summary": "load_factors (16300), critical_load_n 16304.3, size_mm 9.997"
+    },
+    "example_key": "189ea89372f861564b86fd09e5810baa91340651fea899708c22361d84d98904"
+  },
+  "fe.modal": {
+    "checks": {
+      "freqs_hz[0]": {
+        "absolute_tolerance": 12.534,
+        "actual": 419.2792603566551,
+        "expected": 417.8
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "element_mm": 2.5
+      },
+      "data": {
+        "elements": 1920,
+        "freqs_hz": [
+          419.28
+        ],
+        "mass_g": 39.25,
+        "mesh_method": "swept_section",
+        "mesh_volume_mm3": 5000,
+        "nodes": 3645,
+        "residual_ratio": 0,
+        "size_mm": 2.5,
+        "volume_error_ratio": 0
+      },
+      "files": {
+        "field": ".cadforai/out/r-<id>-field.npz",
+        "field_samples": ".cadforai/out/r-<id>-fe_nodes.json"
+      },
+      "method": "quadratic_tetrahedra",
+      "ok": true,
+      "op": "fe.modal@1.0.0",
+      "summary": "freqs_hz (419.28), mass_g 39.25, size_mm 2.5"
+    },
+    "example_key": "09ff41b7bce1d716badac6f6943293beb8e5efd1c19620da4b04afb778f6ef6a"
+  },
+  "fe.positions": {
+    "checks": {
+      "rows[0].max_disp_mm": {
+        "absolute_tolerance": 0.06,
+        "actual": 1.9948489329027024,
+        "expected": 2.0
+      },
+      "rows[3].max_disp_mm": {
+        "absolute_tolerance": 0.06,
+        "actual": 1.9948489329124668,
+        "expected": 2.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "voxel_mm": 2.5
+      },
+      "data": {
+        "at_deg": 60,
+        "evaluated": 4,
+        "max_disp_mm": 2,
+        "min_safety_factor": 6.14,
+        "part_name": "beam",
+        "rows": {
+          "cols": [
+            "angle_deg",
+            "max_disp_mm",
+            "safety_factor",
+            "max_von_mises_mpa"
+          ],
+          "rows": [
+            [
+              0,
+              1.995,
+              7.973,
+              5.64
+            ],
+            [
+              30,
+              2,
+              6.14,
+              7.33
+            ],
+            [
+              60,
+              2,
+              6.14,
+              7.33
+            ],
+            [
+              90,
+              1.995,
+              7.844,
+              5.64
+            ]
+          ]
+        },
+        "voxel_mm": 2.5
+      },
+      "method": "voxel_sweep",
+      "ok": true,
+      "op": "fe.positions@1.0.0",
+      "summary": "min_safety_factor 6.14, at_deg 60, max_disp_mm 2 (low resolution, estimate)",
+      "warn": [
+        {
+          "code": "W_LOW_RESOLUTION",
+          "msg": "the peak at box.bottom sits at a support: singular, it grows as voxel_mm shrinks (stress_rel 0.5); compare variants at one voxel_mm"
+        },
+        {
+          "code": "W_ESTIMATE",
+          "msg": "voxel FE: compare variants; material spread 0.3; model z taken as the print direction (interlayer term)"
+        },
+        {
+          "code": "W_LOW_RESOLUTION",
+          "msg": "the peak at box.top sits at a support: singular, it grows as voxel_mm shrinks (stress_rel 0.5); compare variants at one voxel_mm"
+        },
+        {
+          "code": "W_LOW_RESOLUTION",
+          "msg": "the peak at box.side[-x] sits at a support: singular, it grows as voxel_mm shrinks (stress_rel 0.5); compare variants at one voxel_mm"
+        }
+      ]
+    },
+    "example_key": "c8c5c23f3dd6e1bc71609d5f6dda7de8572f59d90d0d70c5e0d0f576f5e6ff59"
+  },
+  "fe.tet_static": {
+    "checks": {
+      "max_disp_mm": {
+        "absolute_tolerance": 0.04,
+        "actual": 1.9967531091979382,
+        "expected": 2.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "element_mm": 3.3333333333333335
+      },
+      "data": {
+        "applied_force_n": [
+          0,
+          0,
+          -10
+        ],
+        "balance_error_ratio": 0,
+        "elements": 1620,
+        "max_disp_at_mm": [
+          50,
+          1.667,
+          10
+        ],
+        "max_disp_mm": 1.997,
+        "max_von_mises_mpa": 5.49,
+        "mesh_method": "swept_section",
+        "mesh_volume_mm3": 10000,
+        "nodes": 2989,
+        "peak_at_mm": [
+          -47.588,
+          -3.049,
+          0.461
+        ],
+        "reaction_force_n": [
+          0,
+          0,
+          10
+        ],
+        "residual_ratio": 0,
+        "safety_factor": 8.19,
+        "size_mm": 3.333,
+        "strain_energy_nmm": 9.96,
+        "volume_error_ratio": 0
+      },
+      "files": {
+        "field": ".cadforai/out/r-<id>-field.npz",
+        "field_samples": ".cadforai/out/r-<id>-fe_nodes.json"
+      },
+      "method": "quadratic_tetrahedra",
+      "ok": true,
+      "op": "fe.tet_static@1.0.0",
+      "summary": "max_disp_mm 1.997, max_von_mises_mpa 5.49, safety_factor 8.19"
+    },
+    "example_key": "dbcb93a51e3054d932a13e047436df1a6b1a04b3f5387180041645a63227e61c"
+  },
+  "fe.thermal": {
+    "checks": {
+      "heat_flow_w": {
+        "absolute_tolerance": 0.334,
+        "actual": 16.70000000000104,
+        "expected": 16.7
+      },
+      "max_temp_degc": {
+        "absolute_tolerance": 0.1,
+        "actual": 100.0,
+        "expected": 100.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "element_mm": 3.3333333333333335
+      },
+      "data": {
+        "applied_heat_w": 0,
+        "elements": 1620,
+        "heat_flow_w": 16.7,
+        "max_temp_degc": 100,
+        "mesh_method": "swept_section",
+        "mesh_volume_mm3": 10000,
+        "min_temp_degc": 0,
+        "nodes": 2989,
+        "reaction_heat_w": 0,
+        "residual_ratio": 0,
+        "size_mm": 3.333,
+        "volume_error_ratio": 0
+      },
+      "files": {
+        "field": ".cadforai/out/r-<id>-field.npz",
+        "field_samples": ".cadforai/out/r-<id>-fe_nodes.json"
+      },
+      "method": "quadratic_tetrahedra",
+      "ok": true,
+      "op": "fe.thermal@1.0.0",
+      "summary": "heat_flow_w 16.7, max_temp_degc 100, min_temp_degc 0"
+    },
+    "example_key": "ecf237ecc54221a770b7fba794a06fe58176f9f5961e2f2708190cb70b972a91"
+  },
   "fe.voxel_static": {
     "checks": {
       "max_disp_mm": {
