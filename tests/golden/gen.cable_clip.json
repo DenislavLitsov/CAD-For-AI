@@ -1,0 +1,36 @@
+{
+ "cadforai": 1,
+ "op": "gen.cable_clip",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "cable_d_mm": 6,
+    "clearance_mm": 0.2
+   },
+   "envelope": {
+    "ok": true,
+    "op": "gen.cable_clip@1.0.0",
+    "summary": "inner_d_mm 6.4, volume_mm3 356.23, opening_mm 4.8",
+    "data": {
+     "inner_d_mm": 6.4,
+     "volume_mm3": 356.23,
+     "opening_mm": 4.8,
+     "mount_d_mm": 3.4,
+     "mount_center_mm": [
+      8.1,
+      0,
+      0
+     ]
+    },
+    "models": {
+     "out": "cable_clip1@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_mm": 1e-06
+    }
+   }
+  }
+ ]
+}

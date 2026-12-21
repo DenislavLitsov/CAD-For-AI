@@ -3871,6 +3871,39 @@
     },
     "example_key": "a33fa81d18a956a79b21e7abd96933ac783cb3010cd81d13ef5369d803362568"
   },
+  "gen.cable_clip": {
+    "checks": {
+      "inner_d_mm": {
+        "absolute_tolerance": 6.400000000000001e-09,
+        "actual": 6.4,
+        "expected": 6.4
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-06
+      },
+      "data": {
+        "inner_d_mm": 6.4,
+        "mount_center_mm": [
+          8.1,
+          0,
+          0
+        ],
+        "mount_d_mm": 3.4,
+        "opening_mm": 4.8,
+        "volume_mm3": 356.23
+      },
+      "method": "exact_mesh",
+      "models": {
+        "out": "cable_clip1@v1"
+      },
+      "ok": true,
+      "op": "gen.cable_clip@1.0.0",
+      "summary": "inner_d_mm 6.4, volume_mm3 356.23, opening_mm 4.8"
+    },
+    "example_key": "c962f90c40574925f652b715c7e3152e3961d670de954e7a29ff77ff41b73bc2"
+  },
   "gen.enclosure": {
     "checks": {
       "outer_mm[0]": {
@@ -3923,6 +3956,144 @@
       "summary": "snap enclosure, outer 54 x 34 x 24 mm, wall 2, 15.18 cm3"
     },
     "example_key": "62fe6c27e601652f7ae1d5bb36e8fd9ab625c79bba526387118eceb95ccd5d52"
+  },
+  "gen.grid_bin": {
+    "checks": {
+      "outer_mm[0]": {
+        "absolute_tolerance": 8.35e-08,
+        "actual": 83.5,
+        "expected": 83.5
+      },
+      "outer_mm[1]": {
+        "absolute_tolerance": 4.15e-08,
+        "actual": 41.5,
+        "expected": 41.5
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-06
+      },
+      "data": {
+        "feet": 2,
+        "inner_mm": [
+          80.3,
+          38.3,
+          17.16
+        ],
+        "outer_mm": [
+          83.5,
+          41.5,
+          21
+        ],
+        "volume_mm3": 18384.97,
+        "wall_mm": 1.6
+      },
+      "method": "exact_mesh",
+      "models": {
+        "out": "grid_bin1@v1"
+      },
+      "ok": true,
+      "op": "gen.grid_bin@1.0.0",
+      "summary": "outer_mm (83.5, 41.5, 21), volume_mm3 18384.97, inner_mm (80.3, 38.3, 17.16)"
+    },
+    "example_key": "4ccb5cc778ddb51bf4d18e074fe765babd06f5ec632585cf8dcf052b43148b62"
+  },
+  "gen.hinge_box": {
+    "checks": {
+      "outer_mm[0]": {
+        "absolute_tolerance": 5.4e-08,
+        "actual": 54.0,
+        "expected": 54.0
+      },
+      "outer_mm[1]": {
+        "absolute_tolerance": 3.4e-08,
+        "actual": 34.0,
+        "expected": 34.0
+      },
+      "outer_mm[2]": {
+        "absolute_tolerance": 2.4000000000000003e-08,
+        "actual": 24.0,
+        "expected": 24.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-06
+      },
+      "data": {
+        "closed_size_mm": [
+          54,
+          42.401,
+          24
+        ],
+        "joint": "lid_open",
+        "outer_mm": [
+          54,
+          34,
+          24
+        ],
+        "pin_gap_mm": 0.346,
+        "print_size_mm": [
+          54,
+          77.201,
+          15.801
+        ],
+        "range_max_deg": 180,
+        "rim_gap_mm": 0.45,
+        "volume_mm3": 20440.37
+      },
+      "method": "exact_mesh",
+      "models": {
+        "assembly": "hinge_box1-assembly@v1",
+        "base": "hinge_box1-base@v1",
+        "lid": "hinge_box1-lid@v1",
+        "out": "hinge_box1@v1"
+      },
+      "ok": true,
+      "op": "gen.hinge_box@1.0.0",
+      "summary": "outer_mm (54, 34, 24), range_max_deg 180, joint lid_open (intent lost)",
+      "warn": [
+        {
+          "code": "W_INTENT_LOST",
+          "msg": "gen.hinge_box: intent hinge_box1_hinge_clearance removed (target hinge_box1_hinge.pocket gone); intent hinge_box1_hinge_z_gap_layers removed (target hinge_box1_hinge.pocket gone)"
+        },
+        {
+          "code": "W_INTENT_LOST",
+          "msg": "gen.hinge_box: intent hinge_box1_hinge_clearance removed (target hinge_box1_hinge.pin gone); intent hinge_box1_hinge_z_gap_layers removed (target hinge_box1_hinge.pin gone); intent hinge_box1_hinge_solid_zone removed (target hinge_box1_hinge.pin gone)"
+        }
+      ]
+    },
+    "example_key": "e0ad39dc8809318554689d911d1c813abe2f79104b3dffc5edfde5bf3430be12"
+  },
+  "gen.knob": {
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 2.858849314766712,
+        "actual": 2858.2633763923254,
+        "expected": 2858.849314766712
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-06
+      },
+      "data": {
+        "bore_mm": 6,
+        "grip_depth_mm": 0,
+        "min_wall_mm": 6.998,
+        "repeats": 0,
+        "volume_mm3": 2858.26
+      },
+      "method": "exact_mesh",
+      "models": {
+        "out": "knob1@v1"
+      },
+      "ok": true,
+      "op": "gen.knob@1.0.0",
+      "summary": "volume_mm3 2858.26, bore_mm 6, repeats 0"
+    },
+    "example_key": "6b415ace48f9814fd97eda9e9fb3cbde8624ae8ce3267bf86b0f4949e2c44e3b"
   },
   "gen.vessel": {
     "checks": {

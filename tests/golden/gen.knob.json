@@ -1,0 +1,33 @@
+{
+ "cadforai": 1,
+ "op": "gen.knob",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "d_mm": 20,
+    "h_mm": 10,
+    "shaft_d_mm": 6
+   },
+   "envelope": {
+    "ok": true,
+    "op": "gen.knob@1.0.0",
+    "summary": "volume_mm3 2858.26, bore_mm 6, repeats 0",
+    "data": {
+     "volume_mm3": 2858.26,
+     "bore_mm": 6,
+     "grip_depth_mm": 0,
+     "repeats": 0,
+     "min_wall_mm": 6.998
+    },
+    "models": {
+     "out": "knob1@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_mm": 1e-06
+    }
+   }
+  }
+ ]
+}

@@ -1,8 +1,8 @@
 # gen.knob
 
-A knob for a round shaft, plain, knurled or fluted (planned).
+A knob for a round shaft, plain, knurled or fluted.
 
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
+**Stable** · version 1.0.0
 
 Creates geometry from input parameters.
 Output model kind is `mesh`.
@@ -23,25 +23,26 @@ Output model kind is `mesh`.
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
 | `volume_mm3` | mm3 | scalar | volume of the knob |
+| `bore_mm` | mm | scalar | inscribed bore diameter |
+| `grip_depth_mm` | mm | scalar | maximum radial grip depth |
+| `repeats` | count | scalar | grip repeats around one ring |
+| `min_wall_mm` | mm | scalar | lower wall estimate between bore and grip |
 
 ## Interpretation
 
-Printed bore-up; the bore is shaft_d_mm as given (pass the shaft plus the fit you want).
+The upper envelope is d_mm. The through bore is vertical. Include the desired diametral fit in shaft_d_mm.
 
-## Acceptance cases
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_GEOM_OP_FAILED`, `E_TOO_LARGE`.
 
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
+## Example 1
 
 a plain d20 h10 cylinder with a d6 bore: pi (10^2 - 3^2) 10 = 2858.849 mm3
 
+Pass this object to the MCP tool `cad_call`. For `cadforai gen.knob --json -` send just `params` on stdin.
+
 ```json
 {
-  "expect": {
-    "volume_mm3": [
-      2858.849314766712,
-      0.001
-    ]
-  },
+  "op": "gen.knob",
   "params": {
     "d_mm": 20,
     "h_mm": 10,
@@ -50,4 +51,37 @@ a plain d20 h10 cylinder with a d6 bore: pi (10^2 - 3^2) 10 = 2858.849 mm3
 }
 ```
 
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe gen.knob --format json`
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 1e-06
+  },
+  "data": {
+    "bore_mm": 6,
+    "grip_depth_mm": 0,
+    "min_wall_mm": 6.998,
+    "repeats": 0,
+    "volume_mm3": 2858.26
+  },
+  "method": "exact_mesh",
+  "models": {
+    "out": "knob1@v1"
+  },
+  "ok": true,
+  "op": "gen.knob@1.0.0",
+  "summary": "volume_mm3 2858.26, bore_mm 6, repeats 0"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `volume_mm3` | 2858.849314766712 | 2.858849314766712 |
+
+## Verification
+
+- [`tests/ops/gen/test_accessories.py::test_knob`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_accessories.py)
+- [`tests/ops/gen/test_accessories.py::test_invalid_sizes`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_accessories.py)
+
+[Related operations](../capabilities.md#gen) · [Agent guide](../agent-guide.md) · `cadforai describe gen.knob --format json`

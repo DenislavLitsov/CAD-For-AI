@@ -1,0 +1,41 @@
+{
+ "cadforai": 1,
+ "op": "gen.grid_bin",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "units_x": 2,
+    "units_y": 1,
+    "units_z": 3
+   },
+   "envelope": {
+    "ok": true,
+    "op": "gen.grid_bin@1.0.0",
+    "summary": "outer_mm (83.5, 41.5, 21), volume_mm3 18384.97, inner_mm (80.3, 38.3, 17.16)",
+    "data": {
+     "outer_mm": [
+      83.5,
+      41.5,
+      21
+     ],
+     "volume_mm3": 18384.97,
+     "inner_mm": [
+      80.3,
+      38.3,
+      17.16
+     ],
+     "feet": 2,
+     "wall_mm": 1.6
+    },
+    "models": {
+     "out": "grid_bin1@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_mm": 1e-06
+    }
+   }
+  }
+ ]
+}

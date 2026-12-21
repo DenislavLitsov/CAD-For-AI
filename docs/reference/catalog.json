@@ -1434,7 +1434,7 @@
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.coverage.md",
       "requires": [],
-      "signature": "gcode.coverage(toolpath, model, zones=intents, load_dir=None, along_deg=30) -> fill_min_ratio along_min_ratio zones [stable]",
+      "signature": "gcode.coverage(toolpath, model, zones=intents, load_dir=None, along_deg=30, reach_mm=None) -> fill_min_ratio along_min_ratio zones [stable]",
       "stability": "stable",
       "summary": "Per-zone fill, line direction along the load and bare spots of the printed beads.",
       "verification": {
@@ -1774,6 +1774,33 @@
     },
     {
       "accepts": [],
+      "describe": "cadforai describe gen.cable_clip --format json",
+      "domain": "Part generators",
+      "keywords": [
+        "wire holder",
+        "snap ring",
+        "cable organizer",
+        "screw mount",
+        "cord clip"
+      ],
+      "name": "gen.cable_clip",
+      "produces": "mesh",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gen.cable_clip.md",
+      "requires": [],
+      "signature": "gen.cable_clip(cable_d_mm, wall_mm=1.5, width_mm=8, clearance_mm=0.2) -> inner_d_mm volume_mm3 [stable]",
+      "stability": "stable",
+      "summary": "A snap-in clip that holds a round cable.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "inner_d_mm"
+        ],
+        "replay": "cadforai meta.validation op=gen.cable_clip"
+      }
+    },
+    {
+      "accepts": [],
       "describe": "cadforai describe gen.enclosure --format json",
       "domain": "Part generators",
       "keywords": [
@@ -1803,6 +1830,91 @@
           "outer_mm[2]"
         ],
         "replay": "cadforai meta.validation op=gen.enclosure"
+      }
+    },
+    {
+      "accepts": [],
+      "describe": "cadforai describe gen.grid_bin --format json",
+      "domain": "Part generators",
+      "keywords": [
+        "modular storage",
+        "parts bin",
+        "drawer organizer",
+        "grid box",
+        "stacking bin"
+      ],
+      "name": "gen.grid_bin",
+      "produces": "mesh",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gen.grid_bin.md",
+      "requires": [],
+      "signature": "gen.grid_bin(units_x, units_y, units_z, grid_mm=42, height_unit_mm=7, clearance_mm=0.5) -> outer_mm volume_mm3 [stable]",
+      "stability": "stable",
+      "summary": "A storage bin sized in grid units for a modular base plate.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "outer_mm[0]",
+          "outer_mm[1]"
+        ],
+        "replay": "cadforai meta.validation op=gen.grid_bin"
+      }
+    },
+    {
+      "accepts": [],
+      "describe": "cadforai describe gen.hinge_box --format json",
+      "domain": "Part generators",
+      "keywords": [
+        "clamshell",
+        "hinged enclosure",
+        "print in place",
+        "attached lid",
+        "pin",
+        "moving box"
+      ],
+      "name": "gen.hinge_box",
+      "produces": "mesh",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gen.hinge_box.md",
+      "requires": [],
+      "signature": "gen.hinge_box(inner_mm, wall_mm=2, printer=printer:fdm_generic_0.4) -> outer_mm range_max_deg [stable]",
+      "stability": "stable",
+      "summary": "A print-in-place box whose lid turns on a print.pip_hinge.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "outer_mm[0]",
+          "outer_mm[1]",
+          "outer_mm[2]"
+        ],
+        "replay": "cadforai meta.validation op=gen.hinge_box"
+      }
+    },
+    {
+      "accepts": [],
+      "describe": "cadforai describe gen.knob --format json",
+      "domain": "Part generators",
+      "keywords": [
+        "knurled handle",
+        "fluted dial",
+        "control knob",
+        "through bore",
+        "diamond grip"
+      ],
+      "name": "gen.knob",
+      "produces": "mesh",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gen.knob.md",
+      "requires": [],
+      "signature": "gen.knob(d_mm, h_mm, shaft_d_mm, grip=none|knurl|flutes) -> volume_mm3 [stable]",
+      "stability": "stable",
+      "summary": "A knob for a round shaft, plain, knurled or fluted.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "volume_mm3"
+        ],
+        "replay": "cadforai meta.validation op=gen.knob"
       }
     },
     {
@@ -6794,58 +6906,6 @@
       "signature": "frame.member(path_mm, profile, material) -> length_mm mass_g [planned]",
       "stability": "planned",
       "summary": "A structural member swept along a path, with its mass and end cut angles."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe gen.cable_clip --format json",
-      "domain": "Part generators",
-      "keywords": [],
-      "name": "gen.cable_clip",
-      "produces": "mesh",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gen.cable_clip.md",
-      "requires": [],
-      "signature": "gen.cable_clip(cable_d_mm, wall_mm=1.5, width_mm=8, clearance_mm=0.2) -> inner_d_mm volume_mm3 [planned]",
-      "stability": "planned",
-      "summary": "A snap-in clip that holds a round cable (planned)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe gen.grid_bin --format json",
-      "domain": "Part generators",
-      "keywords": [],
-      "name": "gen.grid_bin",
-      "produces": "mesh",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gen.grid_bin.md",
-      "requires": [],
-      "signature": "gen.grid_bin(units_x, units_y, units_z, grid_mm=42, height_unit_mm=7, clearance_mm=0.5) -> outer_mm volume_mm3 [planned]",
-      "stability": "planned",
-      "summary": "A storage bin sized in grid units for a modular base plate (planned)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe gen.hinge_box --format json",
-      "domain": "Part generators",
-      "keywords": [],
-      "name": "gen.hinge_box",
-      "produces": "mesh",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gen.hinge_box.md",
-      "requires": [],
-      "signature": "gen.hinge_box(inner_mm, wall_mm=2, printer=printer:fdm_generic_0.4) -> outer_mm range_max_deg [planned]",
-      "stability": "planned",
-      "summary": "A print-in-place box whose lid turns on a print.pip_hinge (planned)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe gen.knob --format json",
-      "domain": "Part generators",
-      "keywords": [],
-      "name": "gen.knob",
-      "produces": "mesh",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gen.knob.md",
-      "requires": [],
-      "signature": "gen.knob(d_mm, h_mm, shaft_d_mm, grip=none|knurl|flutes) -> volume_mm3 [planned]",
-      "stability": "planned",
-      "summary": "A knob for a round shaft, plain, knurled or fluted (planned)."
     },
     {
       "accepts": [],

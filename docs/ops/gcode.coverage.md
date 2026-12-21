@@ -16,6 +16,7 @@ Read the measurements and findings in the result.
 | `zones` | `intents \| list[str]` | `"intents"` | intents, or zone models or selectors (bodies, faces + 4 mm). |
 | `load_dir` | `Dir3 \| None` | `null` | load direction for every zone (default: the intent's). |
 | `along_deg` | `float deg >0 <=90` | `30` | a bead within this angle of the projected load runs along it. |
+| `reach_mm` | `float mm >0 \| None` | `null` | distance from selected faces, default from the intent or 4 mm. |
 
 ## Results
 
@@ -148,6 +149,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ## Verification
 
 - [`tests/ops/gcode/test_coverage.py::test_two_wall_hollow_neck_matches_filled_area`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_coverage.py)
+- [`tests/ops/gcode/test_coverage.py::test_solid_zone_reach_is_preserved_in_intent_checks`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_coverage.py)
 - [`tests/ops/gcode/test_coverage.py::test_solid_neck_fills_and_passes`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_coverage.py)
 - [`tests/ops/gcode/test_coverage.py::test_lines_across_the_load_fail_along`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_coverage.py)
 - [`tests/ops/gcode/test_coverage.py::test_intents_and_face_zones`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_coverage.py)

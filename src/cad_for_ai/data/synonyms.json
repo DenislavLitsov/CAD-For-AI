@@ -116,6 +116,8 @@
  },
  "synonyms": {
   "balance point": ["center of mass", "centroid"],
+  "moving components": ["assembly interference", "clearance sweep"],
+  "moving parts": ["assembly interference", "clearance sweep"],
   "printed layer": ["layer time", "thermal history"],
   "layer duration": ["layer time", "thermal history"],
   "quad dominant": ["quad mesh retopology"],

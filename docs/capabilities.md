@@ -2,7 +2,7 @@
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**194 implemented operations** and [77 reserved interfaces](plugins/wanted.md).
+**198 implemented operations** and [73 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -125,10 +125,14 @@ Implicit/organic · 3 operations
 
 ## gen
 
-Part generators · 3 operations
+Part generators · 7 operations
 
 - [`gen.bracket`](ops/gen.bracket.md) (stable) — L, T or corner bracket with screw holes and an inner fillet (exact B-rep).
+- [`gen.cable_clip`](ops/gen.cable_clip.md) (stable) — A snap-in clip that holds a round cable.
 - [`gen.enclosure`](ops/gen.enclosure.md) (stable) — Box and lid around an inner space: screwed (corner posts), snapped (bead) or sliding lid.
+- [`gen.grid_bin`](ops/gen.grid_bin.md) (stable) — A storage bin sized in grid units for a modular base plate.
+- [`gen.hinge_box`](ops/gen.hinge_box.md) (stable) — A print-in-place box whose lid turns on a print.pip_hinge.
+- [`gen.knob`](ops/gen.knob.md) (stable) — A knob for a round shaft, plain, knurled or fluted.
 - [`gen.vessel`](ops/gen.vessel.md) (stable) — Open-top vessel from a wall centre radius r(theta, z); equally wide wall on every layer.
 
 ## print

@@ -17,6 +17,8 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Explain a coloured region in Print maps | `measure.thickness` with `sample_file=true` or `check.fdm` with `overhang_file=true` | source revision, settings, CSV coordinates, affected area and method accuracy |
 | Place parts on a print bed | [`print.plate`](domains/slicing.md#prepare-a-print-bed) → `slice.run` → `gcode.fill` | pinned plate, dimensions, minimum projected gap, edge margin and any conflicts |
 | Divide an oversized part | [`print.split_for_bed`](domains/print-in-place-and-generators.md#split-a-large-print-and-align-the-pieces) → `print.place` | individual revisions, turns, cut planes, sockets and pin sizes |
+| Build and inspect a hinged box | [`gen.hinge_box`](domains/print-in-place-and-generators.md#make-a-hinged-box) → `asm.sweep` → `slice.run` → `check.intent` | motion on `models.assembly`, print on `models.out`, gap bound, open intervals and line coverage |
+| Make small accessories | [`gen.cable_clip`, `gen.grid_bin`, `gen.knob`](domains/print-in-place-and-generators.md#make-a-clip-storage-bin-or-knob) → `check.solid` → `print.plate` | throat, bore or cavity size, fit assumptions and verified layout |
 | Keep supports off selected faces | [`print.support_blocker`](domains/slicing.md#exclude-supports-in-a-selected-region) → `slice.run` → `gcode.stats` | supported baseline, zone references and change in support extrusion |
 | Screen layer reheating | `gcode.read` → [`gcode.thermal_history`](domains/gcode-twin.md#estimate-layer-times-and-reheating) | feed times, thermal assumptions, grid resolution, cooled and reheated cells |
 | Export an STL or 3MF for printing | `io.write` → `io.read` | units, extents, closed bodies, reopened volume and path |

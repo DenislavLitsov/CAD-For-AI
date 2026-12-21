@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Generate a hinged box with a movable assembly, cable clip, modular grid bin or bored knob.
+- `check.intent` results changed. Solid-zone checks now pass their actual reach to
+  `gcode.coverage`. Explicit face selections also accept a `reach_mm` override.
+  Fill-only intents check the filled area without requesting a missing direction.
+
 - Split oversized prints with optional alignment pins using `print.split_for_bed`.
   Pass `print.support_blocker` zones to `slice.run` for local support exclusions in
   OrcaSlicer and PrusaSlicer. Estimate layer times and voxel reheating with

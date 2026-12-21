@@ -24,8 +24,10 @@ import { testLiveReview } from "./liveReview.mjs";
 import { testFields } from "./solverField.mjs";
 import { testAppearance } from "./appearance.mjs";
 import { testControls } from "./controls.mjs";
+import { testAccessories } from "./accessories.mjs";
 
 testKeyboardHelp(openViewer);
+testAccessories(openViewer);
 testPrintPlate(openViewer);
 testSavedViews(openViewer);
 testCommands(openViewer);

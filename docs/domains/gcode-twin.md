@@ -16,7 +16,7 @@ gcode.read(path=None, flavor=auto|marlin|klipper|reprap, plate_transform=None, c
 gcode.stats(toolpath) -> time_s travel_m retractions z_hops layers features
 gcode.fill(toolpath, model, min_ratio=0.95) -> layers_compared layers_in_minimum min_ratio low_layers
     layers_total layers_excluded missing_layers layer_reasons                                 files.per_layer
-gcode.coverage(toolpath, model, zones="intents", load_dir=None, along_deg=30) -> fill_min_ratio along_min_ratio zones
+gcode.coverage(toolpath, model, zones="intents", load_dir=None, along_deg=30, reach_mm=None) -> fill_min_ratio along_min_ratio zones
 gcode.gaps(toolpath, model, min_gap_mm=0.25) -> min_bead_gap_mm at_layer pairs fused_pairs
 gcode.seams(toolpath, model, near_mm=0.8) -> seams seams_on_tagged_faces
 gcode.bridges(toolpath, model=None) -> unsupported_beads max_unsupported_mm
@@ -60,6 +60,12 @@ bed heating, fan schedules and lateral conduction. It cannot certify bond streng
 measured temperatures without calibration.
 
 ## Read and compare a print
+
+When checking reinforcement, `gcode.coverage` uses each solid-zone intent's
+`reach_mm`. The same distance is passed by `check.intent`. For a bare face
+selector the default is 4 mm. Pass an explicit `reach_mm` to investigate a different
+neighbourhood. Compare `fill_min_ratio` and `along_min_ratio` separately. A filled
+cross-section can still have little extrusion aligned with the load.
 
 `gcode.read path=plate.gcode` saves `plate-toolpath`; a `.gcode` path also works wherever a toolpath does.
 `slice.run` returns `models.toolpath` and runs `gcode.fill` and `gcode.compare` itself.

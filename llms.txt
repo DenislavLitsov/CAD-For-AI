@@ -200,7 +200,11 @@
 ## Part generators
 
 - [gen.bracket](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gen.bracket.md) — stable. L, T or corner bracket with screw holes and an inner fillet (exact B-rep).
+- [gen.cable_clip](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gen.cable_clip.md) — stable. A snap-in clip that holds a round cable.
 - [gen.enclosure](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gen.enclosure.md) — stable. Box and lid around an inner space: screwed (corner posts), snapped (bead) or sliding lid.
+- [gen.grid_bin](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gen.grid_bin.md) — stable. A storage bin sized in grid units for a modular base plate.
+- [gen.hinge_box](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gen.hinge_box.md) — stable. A print-in-place box whose lid turns on a print.pip_hinge.
+- [gen.knob](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gen.knob.md) — stable. A knob for a round shaft, plain, knurled or fluted.
 - [gen.vessel](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gen.vessel.md) — stable. Open-top vessel from a wall centre radius r(theta, z); equally wide wall on every layer.
 
 ## FDM design and prep

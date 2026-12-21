@@ -22,10 +22,16 @@ print.zones(model, source=intents|tags|auto, tags=[], grow_mm=0.15, reach_mm=4, 
 print.orient(model, printer, candidates=auto|faces, top_k=3)
     -> rows (rotation_deg overhang_mm2 support_est_mm3 height_mm bed_contact_mm2 islands)
 print.place(model, printer, rotate_deg=0, at_mm=bed centre) -> fits_bed plate_transform bbox_min_mm bbox_max_mm
+print.split_for_bed(model, printer, joint=flat|dowel, dowel_mm=3, clearance_mm=0.15) -> parts cuts pieces pins
+print.support_blocker(model, region) -> zones volume_mm3                models.zone_1 ...
 print.arrange(models, printer, gap_mm=5, rotate=true) -> plates placed (model plate x_mm y_mm rotation_deg)
     utilisation_ratio                                                 models.plate<k> (assemblies)
 gen.vessel(mid_radius_mm, height_mm, wall_mm, floor_mm, twist_deg=0, lip=round|flat, layer_mm=0.2)
     -> wall_width_min_mm wall_width_max_mm capacity_ml volume_mm3
+gen.hinge_box(inner_mm, wall_mm=2, printer) -> outer_mm closed_size_mm print_size_mm joint pin_gap_mm
+gen.knob(d_mm, h_mm, shaft_d_mm, grip=none|knurl|flutes) -> bore_mm grip_depth_mm min_wall_mm
+gen.cable_clip(cable_d_mm, wall_mm=1.5, width_mm=8, clearance_mm=0.2) -> inner_d_mm opening_mm mount_d_mm
+gen.grid_bin(units_x, units_y, units_z, grid_mm=42, height_unit_mm=7, clearance_mm=0.5) -> outer_mm inner_mm feet
 gen.bracket(kind=L|T|corner, thickness_mm=3, leg_a_mm=30, leg_b_mm=40, width_mm=20, holes=M4, fillet_mm=2,
             hole_fit=fine|medium|coarse, seat_d_mm=None)
     -> volume_mm3 holes hole_d_mm hole_locations seat_limit_mm edge_margin_mm   [brep]
@@ -62,7 +68,59 @@ Measure a fit coupon before gluing. A thin or interrupted wall can require small
 For [support blockers](slicing.md#exclude-supports-in-a-selected-region), keep each zone with
 its input revision and review the resulting toolpath before printing.
 
-Planned generators include `gen.knob`, `gen.cable_clip`, `gen.grid_bin` and `gen.hinge_box`.
+## Make a hinged box
+
+[gen.hinge_box](../ops/gen.hinge_box.md) builds two connected trays, each attached to
+its own knuckles. It calls `print.pip_hinge` for the opposed pins, pockets, gaps and
+reinforcement intent. The viewer groups hinge construction models under **Construction steps**.
+
+| Output | Use |
+|---|---|
+| `models.out` | Flat print containing two separate moving bodies. Export together or call `slice.run` with `zones="intents"`. |
+| `models.assembly` | Closed-home assembly. Choose it in the viewer, then move the **lid open** control from 0 to 180 degrees. |
+| `models.base` | Tray carrying the outer knuckles and pins, in the printed position. |
+| `models.lid` | Tray carrying the centre knuckle and sockets, in the printed position. |
+
+```sh
+cadforai gen.hinge_box 'inner_mm=[50,30,20]' wall_mm=2 save_as=case
+cadforai asm.interference asm=case-assembly@v1 'pose={"lid_open":90}'
+cadforai asm.sweep asm=case-assembly@v1 joint=lid_open
+cadforai print.place model=case@v1
+```
+
+In a new project the example has a 54 × 34 × 24 mm tray envelope. Use `closed_size_mm`
+for the clearance needed behind the hinge and `print_size_mm` for bed layout. Both trays
+have the same depth and the rim has a clearance gap. There is no latch or liquid seal.
+Use pinned references from the actual response if those names already exist.
+
+Check `min_gap_mm`, `min_gap_lower_mm`, `max_overlap_mm3` and `unresolved_intervals`
+from the sweep. The printed model carries separate checks for pin clearance, empty layers
+above the pins and reinforcement. Supply the actual sliced toolpath as `gcode` to
+`check.intent` for the last check. Use `gcode.coverage` to examine both fill and direction.
+Small layers near a pin tip can have high fill with too few lines along the pin.
+Treat failed checks as open manufacturing issues. Verify the fit on a physical gauge
+before relying on the hinge.
+
+## Make a clip, storage bin or knob
+
+```sh
+cadforai gen.cable_clip cable_d_mm=6 clearance_mm=0.2 save_as=clip
+cadforai gen.grid_bin units_x=2 units_y=1 units_z=3 save_as=bin
+cadforai gen.knob d_mm=20 h_mm=10 shaft_d_mm=6 grip=knurl save_as=dial
+```
+
+- [gen.cable_clip](../ops/gen.cable_clip.md) makes a slotted ring and an offset screw foot.
+  The example fits a nominal 6.4 mm diameter around the cable and has a 4.8 mm entry throat.
+  The cable runs along Y. Check `mount_center_mm` and `mount_d_mm` for mounting.
+  Material, print direction and repeated flexing affect retention.
+- [gen.grid_bin](../ops/gen.grid_bin.md) makes an open tray with rounded walls and tapered feet.
+  The example measures 83.5 × 41.5 × 21 mm. Clearance is subtracted once per horizontal dimension.
+  Check `inner_mm` for space above the floor. Match the generic feet to your own grid.
+- [gen.knob](../ops/gen.knob.md) creates a vertical through bore with a plain, diamond-knurled or
+  axially fluted outer surface. Include the intended fit in `shaft_d_mm`. Check the reported
+  wall between the bore and the deepest grip before printing. There is no set screw.
+
+## Build a separate hinge
 
 ```
 cadforai print.pip_hinge 'origin_mm=[0,0,4]' 'knuckles=[{"length_mm":8,"part":"a"},{"length_mm":8,"part":"b"},{"length_mm":8,"part":"a"}]' feature=hinge1   # bash

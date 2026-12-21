@@ -66,6 +66,7 @@ __all__ = [
 # lineage but the model has no intents left).
 INTENT_EMITTERS: tuple[str, ...] = (
     "gen.enclosure",
+    "gen.hinge_box",
     "model.intent",
     "model.script",
     "print.pip_hinge",
@@ -665,15 +666,18 @@ def _compile_solid_zone(plan: Plan, s: Subject) -> Plan:
         return plan
     arg, (region,) = found
     params: dict[str, Any] = {"toolpath": s.gcode, "model": arg, "zones": [region]}
+    if p.get("reach_mm") is not None:
+        params["reach_mm"] = p["reach_mm"]
     if p.get("direction") is not None:
         direction = p["direction"]
         params["load_dir"] = list(direction) if isinstance(direction, (list, tuple)) else direction
     fill = _num(p, "min_fill_ratio", 0.9) or 0.0
     along = _num(p, "min_along_ratio", 0.7) or 0.0
-    checks = [
-        CheckSpec("fill_min_ratio", ">=", fill, "ratio"),
-        CheckSpec("along_min_ratio", ">=", along, "ratio", label="along_min_ratio"),
-    ]
+    checks = [CheckSpec("fill_min_ratio", ">=", fill, "ratio")]
+    # A fill-only intent has no load vector to compare with the bead direction.
+    # Keep an explicit directional requirement even if its evidence is unavailable.
+    if p.get("direction") is not None or p.get("min_along_ratio") is not None:
+        checks.append(CheckSpec("along_min_ratio", ">=", along, "ratio", label="along_min_ratio"))
     plan.steps.append((Call("gcode.coverage", params), checks))
     return plan
 

@@ -7,6 +7,10 @@ Engineering correctness and an independent AI's decision to invoke a tool need s
 from cad_for_ai.core.registry import Registry
 
 PROMPTS = {
+    "hinged enclosure with moving lid": {"gen.hinge_box"},
+    "snap in cable clip": {"gen.cable_clip"},
+    "make a grid storage bin": {"gen.grid_bin"},
+    "knurl a knob for a shaft": {"gen.knob"},
     "split oversized print for the bed": {"print.split_for_bed"},
     "disable supports under these faces": {"print.support_blocker"},
     "how long does each printed layer take": {"gcode.thermal_history"},

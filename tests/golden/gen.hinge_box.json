@@ -1,0 +1,64 @@
+{
+ "cadforai": 1,
+ "op": "gen.hinge_box",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "inner_mm": [
+     50,
+     30,
+     20
+    ],
+    "wall_mm": 2.0
+   },
+   "envelope": {
+    "ok": true,
+    "op": "gen.hinge_box@1.0.0",
+    "summary": "outer_mm (54, 34, 24), range_max_deg 180, joint lid_open (intent lost)",
+    "data": {
+     "outer_mm": [
+      54,
+      34,
+      24
+     ],
+     "range_max_deg": 180,
+     "joint": "lid_open",
+     "pin_gap_mm": 0.346,
+     "rim_gap_mm": 0.45,
+     "print_size_mm": [
+      54,
+      77.201,
+      15.801
+     ],
+     "closed_size_mm": [
+      54,
+      42.401,
+      24
+     ],
+     "volume_mm3": 20440.37
+    },
+    "models": {
+     "out": "hinge_box1@v1",
+     "base": "hinge_box1-base@v1",
+     "lid": "hinge_box1-lid@v1",
+     "assembly": "hinge_box1-assembly@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "abs_mm": 1e-06
+    },
+    "warn": [
+     {
+      "code": "W_INTENT_LOST",
+      "msg": "gen.hinge_box: intent hinge_box1_hinge_clearance removed (target hinge_box1_hinge.pocket gone); intent hinge_box1_hinge_z_gap_layers removed (target hinge_box1_hinge.pocket gone)"
+     },
+     {
+      "code": "W_INTENT_LOST",
+      "msg": "gen.hinge_box: intent hinge_box1_hinge_clearance removed (target hinge_box1_hinge.pin gone); intent hinge_box1_hinge_z_gap_layers removed (target hinge_box1_hinge.pin gone); intent hinge_box1_hinge_solid_zone removed (target hinge_box1_hinge.pin gone)"
+     }
+    ]
+   }
+  }
+ ]
+}

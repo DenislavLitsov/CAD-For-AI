@@ -276,11 +276,13 @@ def _face_bounds(pts: np.ndarray, z: float, reach: float) -> tuple[tuple[float, 
     )
 
 
-def resolve_zones(ctx: Any, mesh: MeshModel, zones: Any, load_dir: Any = None) -> list[Zone]:
+def resolve_zones(
+    ctx: Any, mesh: MeshModel, zones: Any, load_dir: Any = None, reach_mm: float | None = None
+) -> list[Zone]:
     """The zones of a coverage call: "intents" (the model's solid_zone intents: target, direction, reach_mm,
     min_fill_ratio, min_along_ratio, near_policy) or a list of zone specs (a zone model ref such as print.zones'
-    output or a fixture, or a selector on the model: bodies, or faces grown by 4 mm). load_dir (a Dir3) overrides
-    the intents' directions."""
+    output or a fixture, or a selector on the model). A face selector uses 4 mm by default.
+    Explicit load_dir and reach_mm override the values from the intents."""
     from cad_for_ai.core.errors import CadError
 
     forced = load_direction(load_dir) if load_dir is not None else None
@@ -300,7 +302,7 @@ def resolve_zones(ctx: Any, mesh: MeshModel, zones: Any, load_dir: Any = None) -
             for it in intents:
                 p = dict(it.params)
                 direction = forced if forced is not None else load_direction(p.get("direction"))
-                zone = _zone_from(ctx, mesh, str(it.targets[0]), float(p.get("reach_mm") or 4.0))
+                zone = _zone_from(ctx, mesh, str(it.targets[0]), float(reach_mm or p.get("reach_mm") or 4.0))
                 out.append(
                     Zone(
                         name=it.id,
@@ -323,7 +325,7 @@ def resolve_zones(ctx: Any, mesh: MeshModel, zones: Any, load_dir: Any = None) -
             param="zones",
         )
     for text in zones:
-        zone = _zone_from(ctx, mesh, str(text), 4.0)
+        zone = _zone_from(ctx, mesh, str(text), float(reach_mm or 4.0))
         out.append(
             Zone(
                 name=str(text),

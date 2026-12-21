@@ -7,7 +7,7 @@ from typing import Annotated, Any, Literal
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
-from cad_for_ai.core.types import Dir3, MeshIn, Range, ToolpathIn, Unit
+from cad_for_ai.core.types import Dir3, MeshIn, PosLength, Range, ToolpathIn, Unit
 
 __all__ = ["coverage"]
 
@@ -33,6 +33,7 @@ AlongAngle = Annotated[float, Unit("deg"), Range(gt=0, le=90)]
     keywords=("solid zone", "infill", "hollow neck", "line direction", "load path", "printed solid", "coverage"),
     validated_by=(
         _TESTS + "test_two_wall_hollow_neck_matches_filled_area",
+        _TESTS + "test_solid_zone_reach_is_preserved_in_intent_checks",
         _TESTS + "test_solid_neck_fills_and_passes",
         _TESTS + "test_lines_across_the_load_fail_along",
         _TESTS + "test_intents_and_face_zones",
@@ -59,6 +60,7 @@ def coverage(
     zones: Literal["intents"] | list[str] = "intents",
     load_dir: Dir3 | None = None,
     along_deg: AlongAngle = 30,
+    reach_mm: PosLength | None = None,
 ) -> Result:
     """Per-zone fill, line direction along the load and bare spots of the printed beads.
 
@@ -68,6 +70,7 @@ def coverage(
         zones: intents, or zone models or selectors (bodies, faces + 4 mm).
         load_dir: load direction for every zone (default: the intent's).
         along_deg: a bead within this angle of the projected load runs along it.
+        reach_mm: distance from selected faces, default from the intent or 4 mm.
 
     Notes:
         Limits from the intents (fill 0.9, along 0.7); unprinted layers fill 0.
@@ -78,7 +81,7 @@ def coverage(
 
     tp = load_toolpath(ctx, toolpath)
     mesh = load_mesh(ctx, model)
-    found = resolve_zones(ctx, mesh, zones, load_dir)
+    found = resolve_zones(ctx, mesh, zones, load_dir, reach_mm)
     reg = register(tp, mesh)
     check_residual(reg)
     warn_registration(ctx, reg)

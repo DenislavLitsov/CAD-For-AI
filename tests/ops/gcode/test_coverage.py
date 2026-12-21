@@ -144,6 +144,24 @@ def test_truncated_print_fills_zero() -> None:
     assert ok.data["fill_min_ratio"] == pytest.approx(1.0, abs=0.01) and ok.checks[0].status == "pass"
 
 
+def test_solid_zone_reach_is_preserved_in_intent_checks(ws) -> None:
+    """A two-wall cylinder is full near its outer wall and hollow near its centre."""
+    import cad_for_ai as cad
+
+    neck, _ = fixture_model("cylinder", r_mm=2.8, h_mm=10, segments=64)
+    zone = Intent("wall_band", "solid_zone", ("cylinder.wall",), {"reach_mm": 0.5, "min_fill_ratio": 0.9})
+    ref = cad.save(neck.evolve(intents=(zone,)), "wall_band")
+    args = {"model": ref, "toolpath": "fixture:gcode_neck"}
+    automatic = call("gcode.coverage", **args)
+    selected = call("gcode.coverage", **args, zones=["cylinder.wall"], reach_mm=0.5)
+    whole = call("gcode.coverage", **args, zones=["cylinder.wall"])
+    assert automatic.data["fill_min_ratio"] == pytest.approx(selected.data["fill_min_ratio"])
+    assert whole.data["fill_min_ratio"] < 0.6 and selected.data["fill_min_ratio"] > 0.95
+    checked = call("check.intent", model=ref, gcode=args["toolpath"])
+    assert checked.data["failed"] == 0 and checked.data["unchecked"] == 0
+    assert checked.data["intents"]["rows"][0][3] == pytest.approx(selected.data["fill_min_ratio"])
+
+
 def test_near_result_warns() -> None:
     """4.6 near rule (G-R4): the hollow neck fills 0.519 (test_two_wall_hollow_neck_matches_filled_area). The zone's
     accuracy is one raster cell along its outline, p P / A = 0.02 x 2 n r sin(pi/n) / (n r^2 sin(2 pi/n) / 2) =

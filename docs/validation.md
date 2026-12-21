@@ -1,6 +1,6 @@
 # Example validation
 
-The first examples of 194 implemented operations have 367 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 198 implemented operations have 374 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -112,9 +112,16 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [gcode.voxelize](ops/gcode.voxelize.md) | checked | `voxels` | 160000 | 159592 | 4000 |
 | [gen.bracket](ops/gen.bracket.md) | checked | `holes` | 0 | 0 | 0 |
 | [gen.bracket](ops/gen.bracket.md) | checked | `volume_mm3` | 4020.0 | 4020.0 | 0.001 |
+| [gen.cable_clip](ops/gen.cable_clip.md) | checked | `inner_d_mm` | 6.4 | 6.4 | 6.400000000000001e-09 |
 | [gen.enclosure](ops/gen.enclosure.md) | checked | `outer_mm[0]` | 54.0 | 54.0 | 1e-09 |
 | [gen.enclosure](ops/gen.enclosure.md) | checked | `outer_mm[1]` | 34.0 | 34.0 | 1e-09 |
 | [gen.enclosure](ops/gen.enclosure.md) | checked | `outer_mm[2]` | 24.0 | 24.0 | 1e-09 |
+| [gen.grid_bin](ops/gen.grid_bin.md) | checked | `outer_mm[0]` | 83.5 | 83.5 | 8.35e-08 |
+| [gen.grid_bin](ops/gen.grid_bin.md) | checked | `outer_mm[1]` | 41.5 | 41.5 | 4.15e-08 |
+| [gen.hinge_box](ops/gen.hinge_box.md) | checked | `outer_mm[0]` | 54.0 | 54.0 | 5.4e-08 |
+| [gen.hinge_box](ops/gen.hinge_box.md) | checked | `outer_mm[1]` | 34.0 | 34.0 | 3.4e-08 |
+| [gen.hinge_box](ops/gen.hinge_box.md) | checked | `outer_mm[2]` | 24.0 | 24.0 | 2.4000000000000003e-08 |
+| [gen.knob](ops/gen.knob.md) | checked | `volume_mm3` | 2858.849314766712 | 2858.2633763923254 | 2.858849314766712 |
 | [gen.vessel](ops/gen.vessel.md) | checked | `capacity_ml` | 49.286 | 49.2832053786203 | 0.01 |
 | [gen.vessel](ops/gen.vessel.md) | checked | `wall_width_max_mm` | 1.6 | 1.6000000000000036 | 0.005 |
 | [gen.vessel](ops/gen.vessel.md) | checked | `wall_width_min_mm` | 1.6 | 1.5999048080002316 | 0.005 |
