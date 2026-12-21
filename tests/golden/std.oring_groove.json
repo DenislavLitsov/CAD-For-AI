@@ -1,0 +1,51 @@
+{
+ "cadforai": 1,
+ "op": "std.oring_groove",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "id_mm": 20,
+    "cs_mm": 2,
+    "depth_mm": 1.5
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.oring_groove@1.0.0",
+    "summary": "PASS std.squeeze_pct 25 pct",
+    "verdict": "pass",
+    "data": {
+     "fill_pct": 75,
+     "mean_d_mm": 22,
+     "ring_volume_mm3": 217.13,
+     "groove_volume_mm3": 289.51,
+     "groove_width_mm": 2.793,
+     "groove_depth_mm": 1.5,
+     "squeeze_pct": 25
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "std.squeeze_pct",
+       "pass",
+       25,
+       0,
+       25
+      ]
+     ]
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 1e-10
+    }
+   }
+  }
+ ]
+}

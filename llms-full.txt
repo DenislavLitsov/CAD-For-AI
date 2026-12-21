@@ -27,6 +27,10 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Explain a coloured region in Print maps | `measure.thickness` with `sample_file=true` or `check.fdm` with `overhang_file=true` | source revision, settings, CSV coordinates, affected area and method accuracy |
 | Place parts on a print bed | [`print.plate`](domains/slicing.md#prepare-a-print-bed) → `slice.run` → `gcode.fill` | pinned plate, dimensions, minimum projected gap, edge margin and any conflicts |
 | Divide an oversized part | [`print.split_for_bed`](domains/print-in-place-and-generators.md#split-a-large-print-and-align-the-pieces) → `print.place` | individual revisions, turns, cut planes, sockets and pin sizes |
+| Specify shaft hardware | [`std.key`, `std.pin`, `std.retaining_ring`](domains/standard-parts-and-fits.md#shaft-hardware) → `std.lookup` | selected row, nominal sizes and remaining tolerance checks |
+| Calculate a gland | [`std.oring_groove`](domains/standard-parts-and-fits.md#estimate-seal-squeeze) | compression, volume fill, seal type and depth assumptions |
+| Estimate stock mass | [`std.extrusion`](domains/standard-parts-and-fits.md#stock-lengths-and-mass) → `measure.mass` | profile, centroid, second moments, density and mass |
+| Model a threaded rod | [`std.unc`, `std.trapezoidal`](domains/standard-parts-and-fits.md#inch-and-trapezoidal-screws) → `io.write` | basic diameters, pitch, hand, length and reopened volume |
 | Build and inspect a hinged box | [`gen.hinge_box`](domains/print-in-place-and-generators.md#make-a-hinged-box) → `asm.sweep` → `slice.run` → `check.intent` | motion on `models.assembly`, print on `models.out`, gap bound, open intervals and line coverage |
 | Lay out a drive | [`std.gear_bevel`, `std.gear_helical`](domains/standard-parts-and-fits.md#bevel-and-helical-gears), [`std.pulley`, `std.sprocket`, `std.worm`](domains/standard-parts-and-fits.md#timing-belts-roller-chains-and-worms) | pitch diameters, helix or cone angles, paired dimensions, bore and idealizations |
 | Make small accessories | [`gen.cable_clip`, `gen.grid_bin`, `gen.knob`](domains/print-in-place-and-generators.md#make-a-clip-storage-bin-or-knob) → `check.solid` → `print.plate` | throat, bore or cavity size, fit assumptions and verified layout |
@@ -2268,7 +2272,7 @@ Source document [capabilities.md](https://raw.githubusercontent.com/DenislavLits
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**207 implemented operations** and [64 reserved interfaces](plugins/wanted.md).
+**214 implemented operations** and [57 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -2452,20 +2456,27 @@ Analytic calculators · 13 operations
 
 ## std
 
-Standard parts · 14 operations
+Standard parts · 21 operations
 
 - [`std.bearing`](ops/std.bearing.md) (stable) — Build a deep-groove bearing envelope and look up its catalogue mass and load ratings.
+- [`std.extrusion`](ops/std.extrusion.md) (stable) — Extrude a standard profile and report section properties.
 - [`std.gear`](ops/std.gear.md) (stable) — Extrude a spur gear or matching rack with ideal flanks and sharp roots.
 - [`std.gear_bevel`](ops/std.gear_bevel.md) (stable) — Make one bevel gear for a specified shaft angle and mating gear.
 - [`std.gear_helical`](ops/std.gear_helical.md) (stable) — Make a helical gear from its normal module and helix angle.
 - [`std.hole_spec`](ops/std.hole_spec.md) (stable) — Look up a metric screw hole or insert pocket.
+- [`std.key`](ops/std.key.md) (stable) — Select and model a parallel key for a shaft.
 - [`std.lookup`](ops/std.lookup.md) (stable) — Get sourced dimensions or properties without constructing a model.
 - [`std.nut`](ops/std.nut.md) (stable) — Make a sharp-corner hex nut with a cosmetic nominal bore on +Z.
+- [`std.oring_groove`](ops/std.oring_groove.md) (stable) — Size an O-ring groove or calculate squeeze at a specified depth.
+- [`std.pin`](ops/std.pin.md) (stable) — Make a standard cylindrical locating pin.
 - [`std.pulley`](ops/std.pulley.md) (stable) — Make a synchronous belt pulley with a round bore.
+- [`std.retaining_ring`](ops/std.retaining_ring.md) (stable) — Make a retaining ring and return the shaft groove dimensions.
 - [`std.screw`](ops/std.screw.md) (stable) — Make a metric screw with its tip at z=0 and head along +Z.
 - [`std.spring`](ops/std.spring.md) (stable) — Make a free or compressed spring along +Z. Use calc.spring for rate and load.
 - [`std.sprocket`](ops/std.sprocket.md) (stable) — Make a roller-chain sprocket from a chain designation.
 - [`std.thread`](ops/std.thread.md) (stable) — Make a metric thread or bore cutter along +Z and return diameters and signed lead.
+- [`std.trapezoidal`](ops/std.trapezoidal.md) (stable) — Make a metric trapezoidal external thread.
+- [`std.unc`](ops/std.unc.md) (stable) — Make a Unified National Coarse thread and report the dimensions in mm.
 - [`std.washer`](ops/std.washer.md) (stable) — Make a normal-series metric washer on +Z with its flat bottom at z=0.
 - [`std.worm`](ops/std.worm.md) (stable) — Calculate the lead and reduction ratio of a worm and wheel.
 
@@ -2789,17 +2800,24 @@ slice.config(slicer=orca|prusa, ...) -> keys effective_flow_ratio plate_offset_m
 slice.detect(slicer=auto|orca|prusa) -> slicers [stable]
 slice.run(model, slicer=orca|prusa, ...) -> time_s filament_g layers fill_missing_layers fill_min_ratio [stable]
 std.bearing(designation=608, kernel=brep|mesh) -> d_mm outer_d_mm width_mm [stable]
+std.extrusion(profile=square20, length_mm=100, material=default) -> area_mm2 ixx_mm4 [stable]
 std.gear(kind=spur|rack, module_mm=1, teeth=20, width_mm=5, pressure_deg=20, profile_shift=0, ...) -> pitch_d_mm tip_d_mm [stable]
 std.gear_bevel(module_mm, teeth, mate_teeth, shaft_angle_deg=90, width_mm=10, bore_mm=0) -> pitch_d_mm pitch_angle_deg [stable]
 std.gear_helical(module_mm, teeth, helix_deg, width_mm, pressure_deg=20, kernel=mesh|brep, bore_mm=0) -> pitch_d_mm [stable]
 std.hole_spec(size=M6, kind=clearance|tap|cbore|csk|heatset, fit=medium|fine|coarse, head=auto) -> diameter_mm [stable]
+std.key(shaft_d_mm, standard=DIN6885A, length_mm=None) -> b_mm h_mm [stable]
 std.lookup(table, key=None) -> row source [stable]
 std.nut(standard=ISO4032, size=M6, kernel=brep|mesh) -> s_mm m_mm [stable]
+std.oring_groove(id_mm, cs_mm, kind=static_radial|dynamic_radial|face, depth_mm=None, target_fill_pct=75) -> squeeze_pct [stable]
+std.pin(standard=ISO2338, d_mm=4, length_mm=20) -> volume_mm3 [stable]
 std.pulley(profile=GT2, teeth=20, width_mm=6, bore_mm=5) -> pitch_d_mm [stable]
+std.retaining_ring(standard=DIN471, d_mm=10, seated=True) -> groove_d_mm thickness_mm [stable]
 std.screw(standard=ISO4762, size=M6, length_mm=20, thread=cosmetic|modelled, ...) -> d_mm head_d_mm head_h_mm engagement_mm [stable]
 std.spring(wire_d_mm, mean_d_mm, free_length_mm, active_coils, ...) -> solid_length_mm pitch_mm total_coils working_length_mm [stable]
 std.sprocket(chain=08B, teeth=20, bore_mm=0, width_mm=None) -> pitch_d_mm [stable]
 std.thread(spec=M6x1, length_mm=10, internal=False, allowance_mm=0, kernel=mesh|brep, hand=right|left) -> d_mm pitch_mm [stable]
+std.trapezoidal(spec=Tr8x2, length_mm=50, kernel=mesh|brep, hand=right|left) -> d2_mm [stable]
+std.unc(size=1/4-20, length_mm=20, kernel=mesh|brep, hand=right|left) -> d_mm pitch_mm [stable]
 std.washer(standard=ISO7089, size=M6, kernel=brep|mesh) -> d1_mm d2_mm h_mm [stable]
 std.worm(module_mm, starts, d_mm, wheel_teeth) -> lead_angle_deg ratio [stable]
 view.ascii(model, view=top|bottom|front|back|left|right, width=48, mark=None, section_mm=None, pose={}) -> text [stable]
@@ -7240,6 +7258,73 @@ These are simplified nominal models without thread runout or detailed edge radii
 assume 7.85 g/cm³ steel. For bearings use the table mass and vendor ratings. Measuring the solid annulus
 would count the voids between the balls as material.
 
+## Shaft hardware
+
+Use the first column of each table as the `key` in `std.lookup`. All dimensions
+returned by the following operations are in millimetres. They describe nominal geometry.
+
+| Operation | Example | Independent check |
+|---|---|---|
+| [std.key](../ops/std.key.md) | `shaft_d_mm=20` | 6 × 6 key, shaft depth 3.5, hub depth 2.8 |
+| [std.pin](../ops/std.pin.md) | `d_mm=4 length_mm=20` | 0.63 axial chamfer length at each end, 18.74 straight shank |
+| [std.retaining_ring](../ops/std.retaining_ring.md) | `d_mm=10` | 9.6 groove diameter, 1.1 groove width, 1.0 thickness |
+
+The `din6885a` table selects round-ended Form A keys for shafts from 6 to 50 mm.
+At a shared boundary the smaller range owns the endpoint. The two keyway depths
+come from the [Elesa+Ganter keyway reference](https://www.elesa-ganter.com/static/technicaldata/files/DIN6885_Keyways_EN.pdf).
+The defaults use one [catalogue length per size](https://live-katalog.ganternorm.com/pdf/ganter/EN/6885.pdf?dispositiontype=attachment),
+including a [50 mm length for a 14 × 9 key](https://www.mbo-osswald.de/en/shop/parallel-key-din-6885-form-a-round-ended-high-sized-version-a-14x9x50-steel-bright).
+The key runs along X. Supply a custom overall length if needed. Verify shaft torque,
+hub engagement and tolerances before specifying the key.
+
+The `iso2338` pin runs along Z. It has two 15° chamfers using the
+[Make AG dimensional series](https://www.make-ag.ch/images/Produkte/PDF/EN/Make_DIN_EN_ISO_2338_EN.pdf).
+Choose a nominal diameter from the table. The length is configurable independently
+of supplier availability. Use `fit.check` when you have limits for the bore and pin.
+
+The `din471` table covers selected external rings on shafts from 5 to 30 mm.
+The [UGATU dimension sheet](https://static.ugatu.com/media/uploads/pdf/fichas-tecnicas/DIN_471.pdf)
+and [Due Emme groove table](https://www.dueemmesidol.it/wp-content/plugins/dueemme-ring-docs-1/din-471-en.pdf)
+give groove sizes and ring dimensions. The default mesh is seated. For the relaxed
+inside diameter request `seated=false`. The eccentric band and ears approximate the envelope.
+Check end distance, installation loads, lug clearance and axial load rating separately.
+
+## Estimate seal squeeze
+
+```sh
+cadforai std.oring_groove id_mm=20 cs_mm=2 kind=face depth_mm=1.5
+```
+
+[std.oring_groove](../ops/std.oring_groove.md) treats the free ring section as a
+circle and the gland as a rectangle at the same mean diameter. The example gives
+25% squeeze and 2.793 mm width at the default 75% volume fill. The design assumptions
+for omitted depth are 20% static radial, 12% dynamic radial and 25% face squeeze.
+Adjust the depth or `target_fill_pct` explicitly. Width stays at least as large as
+the free cord diameter. Inspect the returned fill and volume as well as squeeze.
+The verdict checks only whether the ring is compressed. Swell, pressure, thermal
+expansion, groove radii and dimensional tolerances require separate review using the
+compound supplier's guidance and [Parker handbook, section 3.7](https://www.mfcp.com/hubfs/MFCP/Catalogs/parker-o-ring-handbook-catalog-ord-5700.pdf?hsLang=en-us#page=55).
+
+## Stock lengths and mass
+
+Use [std.extrusion](../ops/std.extrusion.md) to create a mesh along Z and calculate
+area, centroid and second moments with `calc.section`. Dimensions in the profile
+name are in mm. The ideal shape has sharp corners. X and Y coordinates in
+`centroid_mm` start at the lower left. The output mesh is centred on the centroid.
+
+| Profile | Dimensions |
+|---|---|
+| `square20`, `round16` | side or diameter |
+| `rect40x20` | width × height |
+| `tube20x2` | outer diameter × wall |
+| `box30x20x2` | width × height × wall |
+| `angle30x20x3`, `channel30x50x3`, `i30x60x3x4` | width × height × web × flange. Omit the flange dimension for a uniform wall. |
+
+`cadforai std.extrusion profile=square20 length_mm=100 material=material:al6061`
+gives 400 mm², 13,333.33 mm⁴ about X, 40,000 mm³ and 108 g for 2.7 g/cm³.
+Without an explicit material, inspect `material_profile` and `density_g_cm3` for the
+project default. Use `measure.mass` on a reopened mesh with the same density for comparison.
+
 ## Metric holes
 
 `std.hole_spec` looks up dimensions in millimetres. Use a nominal size such as `M6` or `M2.5`.
@@ -7301,6 +7386,29 @@ the left-handed rod requires −0.25 mm travel. The basic pitch remains positive
 The default mesh approximates a twisted section at the configured tessellation
 tolerance. The B-rep version sweeps a spline profile with a helical guide and supports up to 128 turns.
 Both have flat ends without chamfers or thread runout.
+
+## Inch and trapezoidal screws
+
+```sh
+cadforai std.unc size=1/4-20 length_mm=20 save_as=inch_rod
+cadforai std.trapezoidal spec=Tr8x2 length_mm=50 kernel=brep save_as=lead_screw
+```
+
+[std.unc](../ops/std.unc.md) looks up a [Unified coarse designation](https://reuven.tools/reference/unified-thread-dimensions/)
+in `unc`, converts 25.4 mm per inch and builds a 60° rounded-root ridge. For number
+sizes quote `'size=#10-24'` in a shell. The 1/4-20 designation gives 6.35 mm outside,
+1.27 mm pitch and approximately 5.525 mm pitch diameter. Use a listed coarse pitch.
+
+[std.trapezoidal](../ops/std.trapezoidal.md) uses the
+[metric trapezoidal basic profile](https://www.roymech.co.uk/Useful_Tables/Screws/Trapezoidal.html)
+with 30° included angle and flat crest and root. The nominal pitch diameter is the
+outside diameter minus half the pitch. The nominal external root diameter subtracts
+one pitch and twice the crest clearance. Tr8x2 gives 8, 7 and 5.5 mm respectively.
+This explicit input is a geometry choice. Check whether a diameter and pitch are stocked.
+
+Both operations accept `hand=left` for negative lead. These are single-start solids.
+The B-rep option sweeps a transverse section along a helical guide. Mesh output samples
+that motion at bounded resolution. Neither model includes a fit class, runout or end treatment.
 
 ## Gears and springs
 
@@ -10127,7 +10235,7 @@ Source document [validation.md](https://raw.githubusercontent.com/DenislavLitsov
 
 # Example validation
 
-The first examples of 207 implemented operations have 391 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 214 implemented operations have 406 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -10473,6 +10581,8 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [std.bearing](ops/std.bearing.md) | checked | `d_mm` | 8 | 8.0 | 0 |
 | [std.bearing](ops/std.bearing.md) | checked | `outer_d_mm` | 22 | 22.0 | 0 |
 | [std.bearing](ops/std.bearing.md) | checked | `width_mm` | 7 | 7.0 | 0 |
+| [std.extrusion](ops/std.extrusion.md) | checked | `area_mm2` | 400 | 400.0 | 0.00039999999999999996 |
+| [std.extrusion](ops/std.extrusion.md) | checked | `ixx_mm4` | 13333.333333333 | 13333.333333333334 | 0.013333333333333 |
 | [std.gear](ops/std.gear.md) | checked | `base_d_mm` | 37.5877 | 37.58770483143634 | 0.0001 |
 | [std.gear](ops/std.gear.md) | checked | `pitch_d_mm` | 40 | 40.0 | 0 |
 | [std.gear](ops/std.gear.md) | checked | `root_d_mm` | 35 | 35.0 | 0 |
@@ -10481,11 +10591,19 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [std.gear_bevel](ops/std.gear_bevel.md) | checked | `pitch_d_mm` | 40 | 40.0 | 3.9999999999999996e-05 |
 | [std.gear_helical](ops/std.gear_helical.md) | checked | `pitch_d_mm` | 42.567110899 | 42.56711089903648 | 4.2567110899e-05 |
 | [std.hole_spec](ops/std.hole_spec.md) | checked | `diameter_mm` | 9 | 9.0 | 0 |
+| [std.key](ops/std.key.md) | checked | `b_mm` | 6 | 6.0 | 0 |
+| [std.key](ops/std.key.md) | checked | `h_mm` | 6 | 6.0 | 0 |
+| [std.key](ops/std.key.md) | checked | `t1_mm` | 3.5 | 3.5 | 0.0 |
 | [std.lookup](ops/std.lookup.md) | checked | `row.head_d_mm` | 7 | 7 | 0 |
 | [std.nut](ops/std.nut.md) | checked | `e_mm` | 11.05 | 11.05 | 0 |
 | [std.nut](ops/std.nut.md) | checked | `m_mm` | 5.2 | 5.2 | 0 |
 | [std.nut](ops/std.nut.md) | checked | `s_mm` | 10 | 10.0 | 0 |
+| [std.oring_groove](ops/std.oring_groove.md) | checked | `groove_depth_mm` | 1.5 | 1.5 | 1.5e-06 |
+| [std.oring_groove](ops/std.oring_groove.md) | checked | `squeeze_pct` | 25 | 25.0 | 2.4999999999999998e-05 |
+| [std.pin](ops/std.pin.md) | checked | `volume_mm3` | 251.327412287 | 249.9839662677456 | 5.02654824574 |
 | [std.pulley](ops/std.pulley.md) | checked | `pitch_d_mm` | 12.7323954474 | 12.732395447351628 | 1.2732395447399999e-05 |
+| [std.retaining_ring](ops/std.retaining_ring.md) | checked | `groove_d_mm` | 9.6 | 9.6 | 9.6e-06 |
+| [std.retaining_ring](ops/std.retaining_ring.md) | checked | `thickness_mm` | 1 | 1.0 | 0 |
 | [std.screw](ops/std.screw.md) | checked | `drive_s_mm` | 3 | 3.0 | 0 |
 | [std.screw](ops/std.screw.md) | checked | `head_d_mm` | 7 | 7.0 | 0 |
 | [std.screw](ops/std.screw.md) | checked | `head_h_mm` | 4 | 4.0 | 0 |
@@ -10499,6 +10617,11 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [std.thread](ops/std.thread.md) | checked | `d3_mm` | 4.773 | 4.773130677972045 | 0.0005 |
 | [std.thread](ops/std.thread.md) | checked | `d_mm` | 6 | 6.0 | 0 |
 | [std.thread](ops/std.thread.md) | checked | `pitch_mm` | 1 | 1.0 | 0 |
+| [std.trapezoidal](ops/std.trapezoidal.md) | checked | `d2_mm` | 7 | 7.0 | 7e-06 |
+| [std.trapezoidal](ops/std.trapezoidal.md) | checked | `d_mm` | 8 | 8.0 | 8e-06 |
+| [std.trapezoidal](ops/std.trapezoidal.md) | checked | `pitch_mm` | 2 | 2.0 | 2e-06 |
+| [std.unc](ops/std.unc.md) | checked | `d_mm` | 6.35 | 6.35 | 6.349999999999999e-06 |
+| [std.unc](ops/std.unc.md) | checked | `pitch_mm` | 1.27 | 1.27 | 1.27e-06 |
 | [std.washer](ops/std.washer.md) | checked | `d1_mm` | 6.4 | 6.4 | 0 |
 | [std.washer](ops/std.washer.md) | checked | `d2_mm` | 12 | 12.0 | 0 |
 | [std.washer](ops/std.washer.md) | checked | `h_mm` | 1.6 | 1.6 | 0 |
@@ -33722,6 +33845,107 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ---
 
+Source document [ops/std.extrusion.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.extrusion.md)
+
+# std.extrusion
+
+Extrude a standard profile and report section properties.
+
+**Stable** · version 1.0.0
+
+Creates geometry from input parameters.
+Output model kind is `mesh`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `profile` | `str` | `"square20"` | section designation, with square20 denoting a solid 20 mm square. |
+| `length_mm` | `float mm >0` | `100` | extrusion length. |
+| `material` | `ProfileRef \| None` | `null` | material profile for calculating mass. Defaults to the project material. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `iyy_mm4` | mm4 | scalar | centroidal second moment about Y |
+| `volume_mm3` | mm3 | scalar | ideal area times length |
+| `centroid_mm` | mm | vec2 | centroid from lower left corner |
+| `density_g_cm3` | g_cm3 | scalar | density from material or null |
+| `area_mm2` | mm2 | scalar | profile cross-sectional area |
+| `ixx_mm4` | mm4 | scalar | second moment of area about the centroidal x axis |
+| `mass_g` | g | scalar | mass for the selected material |
+| `material_profile` | ref | scalar | effective material profile used to compute mass |
+
+## Interpretation
+
+Examples include square20, round16, rect40x20, tube20x2, box30x20x2, angle30x20x2 and i30x60x3x4.
+Centroid is from the lower left. The mesh is centred on it. Mass needs a material profile.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PROFILE_INVALID`, `E_PROFILE_NOT_FOUND`, `E_GEOM_OP_FAILED`.
+
+## Example 1
+
+solid square of side 20 mm, A = 20^2 and Ixx = 20^4 / 12
+
+Pass this object to the MCP tool `cad_call`. For `cadforai std.extrusion --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "std.extrusion",
+  "params": {
+    "length_mm": 100,
+    "profile": "square20"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 0.01
+  },
+  "data": {
+    "area_mm2": 400,
+    "centroid_mm": [
+      10,
+      10
+    ],
+    "density_g_cm3": 1.24,
+    "ixx_mm4": 13333.33,
+    "iyy_mm4": 13333.33,
+    "mass_g": 49.6,
+    "material_profile": "material:pla",
+    "volume_mm3": 40000
+  },
+  "method": "tess",
+  "models": {
+    "out": "extrusion1@v1"
+  },
+  "ok": true,
+  "op": "std.extrusion@1.0.0",
+  "summary": "area_mm2 400, ixx_mm4 13333.33, iyy_mm4 13333.33"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `area_mm2` | 400 | 0.00039999999999999996 |
+| `ixx_mm4` | 13333.333333333 | 0.013333333333333 |
+
+## Verification
+
+- [`tests/ops/std/test_stock.py::test_stock`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_stock.py)
+- [`tests/ops/std/test_stock.py::test_bad_input`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_stock.py)
+
+[Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.extrusion --format json`
+
+---
+
 Source document [ops/std.gear.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.gear.md)
 
 # std.gear
@@ -34258,6 +34482,101 @@ Pass this object to the MCP tool `cad_call`. For `cadforai std.hole_spec --json 
 
 ---
 
+Source document [ops/std.key.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.key.md)
+
+# std.key
+
+Select and model a parallel key for a shaft.
+
+**Stable** · version 1.0.0
+
+Creates geometry from input parameters.
+Output model kind is `mesh`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `shaft_d_mm` | `float mm >0` | required | nominal shaft diameter. |
+| `standard` | `str` | `"DIN6885A"` | parallel key standard and form. |
+| `length_mm` | `float mm >0 \| None` | `null` | key length, default selected from the standard. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `t2_mm` | mm | scalar | depth of the hub keyway |
+| `length_mm` | mm | scalar | overall length including rounded ends |
+| `volume_mm3` | mm3 | scalar | key volume |
+| `source` | str | scalar | key dimension reference |
+| `b_mm` | mm | scalar | key width |
+| `h_mm` | mm | scalar | key height |
+| `t1_mm` | mm | scalar | depth of the shaft keyway |
+
+## Interpretation
+
+Form A has two rounded ends. The selected catalogue length can be overridden. Size the key for torque separately.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_SCHEMA_INVALID`, `E_GEOM_OP_FAILED`.
+
+## Example 1
+
+DIN 6885 form A, 17 < shaft diameter <= 22 mm, 6 x 6 mm key and 3.5 mm shaft keyway
+
+Pass this object to the MCP tool `cad_call`. For `cadforai std.key --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "std.key",
+  "params": {
+    "shaft_d_mm": 20
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 0.01
+  },
+  "data": {
+    "b_mm": 6,
+    "h_mm": 6,
+    "length_mm": 20,
+    "source": "Elesa+Ganter DIN 6885/1 and Ganter form A",
+    "t1_mm": 3.5,
+    "t2_mm": 2.8,
+    "volume_mm3": 673.58
+  },
+  "method": "tess",
+  "models": {
+    "out": "key1@v1"
+  },
+  "ok": true,
+  "op": "std.key@1.0.0",
+  "summary": "b_mm 6, h_mm 6, t1_mm 3.5"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `b_mm` | 6 | 0 |
+| `h_mm` | 6 | 0 |
+| `t1_mm` | 3.5 | 0.0 |
+
+## Verification
+
+- [`tests/ops/std/test_stock.py::test_key`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_stock.py)
+- [`tests/ops/std/test_stock.py::test_bad_input`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_stock.py)
+
+[Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.key --format json`
+
+---
+
 Source document [ops/std.lookup.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.lookup.md)
 
 # std.lookup
@@ -34453,6 +34772,207 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ---
 
+Source document [ops/std.oring_groove.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.oring_groove.md)
+
+# std.oring_groove
+
+Size an O-ring groove or calculate squeeze at a specified depth.
+
+**Stable** · version 1.0.0
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `id_mm` | `float mm >0` | required | free inside diameter of the ring. |
+| `cs_mm` | `float mm >0` | required | free cross-section diameter. |
+| `kind` | `static_radial\|dynamic_radial\|face` | `"static_radial"` | seal location and motion. |
+| `depth_mm` | `float mm >0 \| None` | `null` | groove depth to evaluate, otherwise selected by seal type. |
+| `target_fill_pct` | `float pct` | `75` | design volume fill between zero and 100. |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `fill_pct` | pct | scalar | free ring volume as a percentage of the gland volume |
+| `mean_d_mm` | mm | scalar | assumed mean diameter |
+| `ring_volume_mm3` | mm3 | scalar | free ring volume |
+| `groove_volume_mm3` | mm3 | scalar | rectangular gland volume |
+| `groove_width_mm` | mm | scalar | groove width |
+| `groove_depth_mm` | mm | scalar | groove depth |
+| `squeeze_pct` | pct | scalar | compression as a percentage of the free cross-section |
+
+## Interpretation
+
+Assumes an unchanged mean diameter, rectangular gland and no swelling. Defaults use 20, 12 and 25 percent
+squeeze for static radial, dynamic radial and face seals. A pass establishes positive squeeze only.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`.
+
+## Example 1
+
+100 (2 - 1.5) / 2 = 25 percent compression
+
+Pass this object to the MCP tool `cad_call`. For `cadforai std.oring_groove --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "std.oring_groove",
+  "params": {
+    "cs_mm": 2,
+    "depth_mm": 1.5,
+    "id_mm": 20
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "rel": 1e-10
+  },
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "std.squeeze_pct",
+        "pass",
+        25,
+        0,
+        25
+      ]
+    ]
+  },
+  "data": {
+    "fill_pct": 75,
+    "groove_depth_mm": 1.5,
+    "groove_volume_mm3": 289.51,
+    "groove_width_mm": 2.793,
+    "mean_d_mm": 22,
+    "ring_volume_mm3": 217.13,
+    "squeeze_pct": 25
+  },
+  "method": "analytic",
+  "ok": true,
+  "op": "std.oring_groove@1.0.0",
+  "summary": "PASS std.squeeze_pct 25 pct",
+  "verdict": "pass"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `groove_depth_mm` | 1.5 | 1.5e-06 |
+| `squeeze_pct` | 25 | 2.4999999999999998e-05 |
+
+## Verification
+
+- [`tests/ops/std/test_stock.py::test_squeeze`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_stock.py)
+- [`tests/ops/std/test_stock.py::test_bad_input`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_stock.py)
+
+[Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.oring_groove --format json`
+
+---
+
+Source document [ops/std.pin.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.pin.md)
+
+# std.pin
+
+Make a standard cylindrical locating pin.
+
+**Stable** · version 1.0.0
+
+Creates geometry from input parameters.
+Output model kind is `mesh`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `standard` | `str` | `"ISO2338"` | pin standard designation. |
+| `d_mm` | `float mm >0` | `4` | nominal diameter. |
+| `length_mm` | `float mm >0` | `20` | nominal pin length. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `chamfer_mm` | mm | scalar | axial allowance for each chamfer |
+| `end_d_mm` | mm | scalar | diameter at each end |
+| `shank_mm` | mm | scalar | length at full diameter |
+| `source` | str | scalar | pin reference |
+| `volume_mm3` | mm3 | scalar | pin volume after end treatments |
+
+## Interpretation
+
+Both ends have 15-degree chamfers. Nominal geometry only. Specify a tolerance and mating fit separately.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_SCHEMA_INVALID`, `E_GEOM_OP_FAILED`.
+
+## Example 1
+
+cylinder volume pi x 4^2 x 20 / 4 mm3 with 2 percent allowance for end chamfers
+
+Pass this object to the MCP tool `cad_call`. For `cadforai std.pin --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "std.pin",
+  "params": {
+    "d_mm": 4,
+    "length_mm": 20,
+    "standard": "ISO2338"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 0.01
+  },
+  "data": {
+    "chamfer_mm": 0.63,
+    "end_d_mm": 3.662,
+    "shank_mm": 18.74,
+    "source": "Make AG DIN EN ISO 2338",
+    "volume_mm3": 249.98
+  },
+  "method": "tess",
+  "models": {
+    "out": "pin1@v1"
+  },
+  "ok": true,
+  "op": "std.pin@1.0.0",
+  "summary": "volume_mm3 249.98, chamfer_mm 0.63, end_d_mm 3.662"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `volume_mm3` | 251.327412287 | 5.02654824574 |
+
+## Verification
+
+- [`tests/ops/std/test_stock.py::test_pin`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_stock.py)
+- [`tests/ops/std/test_stock.py::test_bad_input`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_stock.py)
+
+[Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.pin --format json`
+
+---
+
 Source document [ops/std.pulley.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.pulley.md)
 
 # std.pulley
@@ -34546,6 +35066,104 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/std/test_transmission.py::test_invalid`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_transmission.py)
 
 [Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.pulley --format json`
+
+---
+
+Source document [ops/std.retaining_ring.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.retaining_ring.md)
+
+# std.retaining_ring
+
+Make a retaining ring and return the shaft groove dimensions.
+
+**Stable** · version 1.0.0
+
+Creates geometry from input parameters.
+Output model kind is `mesh`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `standard` | `str` | `"DIN471"` | retaining ring standard designation. |
+| `d_mm` | `float mm >0` | `10` | nominal shaft diameter. |
+| `seated` | `bool` | `true` | use the groove diameter for the ring bore. False uses its free diameter. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `free_id_mm` | mm | scalar | free ring bore |
+| `modeled_id_mm` | mm | scalar | modelled ring bore |
+| `plier_hole_mm` | mm | scalar | minimum hole diameter |
+| `source` | str | scalar | groove reference |
+| `volume_mm3` | mm3 | scalar | volume of the ring model |
+| `groove_d_mm` | mm | scalar | groove diameter |
+| `groove_w_mm` | mm | scalar | groove width |
+| `thickness_mm` | mm | scalar | ring thickness |
+
+## Interpretation
+
+The split band and plier ears approximate the ring envelope. Groove and free bore dimensions come from the table.
+Verify edge distance, permitted expansion and load with the supplier.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_SCHEMA_INVALID`, `E_GEOM_OP_FAILED`.
+
+## Example 1
+
+DIN 471 row for a nominal shaft diameter of 10 mm
+
+Pass this object to the MCP tool `cad_call`. For `cadforai std.retaining_ring --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "std.retaining_ring",
+  "params": {
+    "d_mm": 10,
+    "standard": "DIN471"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 0.01
+  },
+  "data": {
+    "free_id_mm": 9.3,
+    "groove_d_mm": 9.6,
+    "groove_w_mm": 1.1,
+    "modeled_id_mm": 9.6,
+    "plier_hole_mm": 1.5,
+    "source": "UGATU DIN 471 and Due Emme shaft groove tables",
+    "thickness_mm": 1,
+    "volume_mm3": 54.76
+  },
+  "method": "tess",
+  "models": {
+    "out": "retaining_ring1@v1"
+  },
+  "ok": true,
+  "op": "std.retaining_ring@1.0.0",
+  "summary": "groove_d_mm 9.6, thickness_mm 1, groove_w_mm 1.1"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `groove_d_mm` | 9.6 | 9.6e-06 |
+| `thickness_mm` | 1 | 0 |
+
+## Verification
+
+- [`tests/ops/std/test_stock.py::test_ring`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_stock.py)
+- [`tests/ops/std/test_stock.py::test_bad_input`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_stock.py)
+
+[Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.retaining_ring --format json`
 
 ---
 
@@ -35100,6 +35718,199 @@ Pass this object to the MCP tool `cad_call`. For `cadforai std.thread --json -` 
 - [`tests/integration/test_imported_mesh_limits.py::test_reopened_screw_and_thread_follow_a_pitch_per_turn`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_imported_mesh_limits.py)
 
 [Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.thread --format json`
+
+---
+
+Source document [ops/std.trapezoidal.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.trapezoidal.md)
+
+# std.trapezoidal
+
+Make a metric trapezoidal external thread.
+
+**Stable** · version 1.0.0
+
+Creates geometry from input parameters.
+Output model kind is `any`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `spec` | `str` | `"Tr8x2"` | thread designation with nominal diameter and pitch. |
+| `length_mm` | `float mm >0` | `50` | threaded length. |
+| `kernel` | `mesh\|brep` | `"mesh"` | mesh or B-rep output. |
+| `hand` | `right\|left` | `"right"` | right for positive lead, left for negative. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `lead_mm` | mm | scalar | signed advance per turn |
+| `turns` | factor | scalar | turn count along the specified length |
+| `clearance_mm` | mm | scalar | basic crest clearance |
+| `d_mm` | mm | scalar | major diameter |
+| `pitch_mm` | mm | scalar | axial thread pitch |
+| `d2_mm` | mm | scalar | pitch diameter |
+| `d3_mm` | mm | scalar | minor diameter of the external thread |
+
+## Interpretation
+
+Single-start 30-degree profile with flat root and crest. Nominal diameters follow the basic profile.
+No fit class, runout or fillet. Diameter and pitch are explicit, independent of catalogue availability.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_TOO_LARGE`, `E_DEP_MISSING`, `E_GEOM_OP_FAILED`.
+
+## Example 1
+
+ISO 2904, basic pitch diameter d2 = d - P / 2 = 8 - 2 / 2 mm
+
+Pass this object to the MCP tool `cad_call`. For `cadforai std.trapezoidal --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "std.trapezoidal",
+  "params": {
+    "spec": "Tr8x2"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 0.06821736206135262
+  },
+  "data": {
+    "clearance_mm": 0.25,
+    "d2_mm": 7,
+    "d3_mm": 5.5,
+    "d_mm": 8,
+    "lead_mm": 2,
+    "pitch_mm": 2,
+    "turns": 25
+  },
+  "method": "tess",
+  "models": {
+    "out": "trapezoidal1@v1"
+  },
+  "ok": true,
+  "op": "std.trapezoidal@1.0.0",
+  "summary": "d2_mm 7, d_mm 8, pitch_mm 2"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `d_mm` | 8 | 8e-06 |
+| `pitch_mm` | 2 | 2e-06 |
+| `d2_mm` | 7 | 7e-06 |
+
+## Verification
+
+- [`tests/ops/std/test_stock.py::test_trapezoid`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_stock.py)
+- [`tests/ops/std/test_stock.py::test_bad_input`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_stock.py)
+
+[Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.trapezoidal --format json`
+
+---
+
+Source document [ops/std.unc.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.unc.md)
+
+# std.unc
+
+Make a Unified National Coarse thread and report the dimensions in mm.
+
+**Stable** · version 1.0.0
+
+Creates geometry from input parameters.
+Output model kind is `any`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `size` | `str` | `"1/4-20"` | inch designation with threads per inch. |
+| `length_mm` | `float mm >0` | `20` | threaded length. |
+| `kernel` | `mesh\|brep` | `"mesh"` | mesh or B-rep output. |
+| `hand` | `right\|left` | `"right"` | right for positive lead, left for negative. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `lead_mm` | mm | scalar | signed advance per turn |
+| `turns` | factor | scalar | turn count along the specified length |
+| `d3_mm` | mm | scalar | diameter at rounded root |
+| `threads_per_inch` | count | scalar | threads per inch |
+| `d_mm` | mm | scalar | major diameter |
+| `pitch_mm` | mm | scalar | axial thread pitch |
+| `d2_mm` | mm | scalar | pitch diameter |
+
+## Interpretation
+
+Basic 60-degree round-root external thread. Use a coarse designation such as #10-24 or 1/4-20.
+No class allowance, runout or chamfer. Compare fit tolerances separately.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_TOO_LARGE`, `E_DEP_MISSING`, `E_GEOM_OP_FAILED`, `E_SCHEMA_INVALID`.
+
+## Example 1
+
+one inch = 25.4 mm, diameter = 25.4 / 4 and pitch = 25.4 / 20
+
+Pass this object to the MCP tool `cad_call`. For `cadforai std.unc --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "std.unc",
+  "params": {
+    "size": "1/4-20"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 0.03607046969128967
+  },
+  "data": {
+    "d2_mm": 5.525,
+    "d3_mm": 4.792,
+    "d_mm": 6.35,
+    "lead_mm": 1.27,
+    "pitch_mm": 1.27,
+    "threads_per_inch": 20,
+    "turns": 15.75
+  },
+  "method": "tess",
+  "models": {
+    "out": "unc1@v1"
+  },
+  "ok": true,
+  "op": "std.unc@1.0.0",
+  "summary": "d_mm 6.35, pitch_mm 1.27, d2_mm 5.525"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `d_mm` | 6.35 | 6.349999999999999e-06 |
+| `pitch_mm` | 1.27 | 1.27e-06 |
+
+## Verification
+
+- [`tests/ops/std/test_stock.py::test_unc`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_stock.py)
+- [`tests/ops/std/test_stock.py::test_bad_input`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_stock.py)
+
+[Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.unc --format json`
 
 ---
 
@@ -36135,13 +36946,6 @@ These interfaces have examples and acceptance conditions. A provider must implem
 - [`sheet.form_tool`](../ops/sheet.form_tool.md) — Press a forming tool (dimple, louver, emboss) into a sheet face at positions (planned).
 - [`sheet.jog`](../ops/sheet.jog.md) — Offset a strip of a sheet by two opposite bends (a Z step) along a line (planned).
 - [`sheet.miter`](../ops/sheet.miter.md) — Cut the corner of a flange at an angle so neighbouring flanges meet (planned).
-- [`std.extrusion`](../ops/std.extrusion.md) — Extrude a standard profile and report section properties (planned).
-- [`std.key`](../ops/std.key.md) — Select and model a parallel key for a shaft (planned).
-- [`std.oring_groove`](../ops/std.oring_groove.md) — Size an O-ring groove or calculate squeeze at a specified depth (planned).
-- [`std.pin`](../ops/std.pin.md) — Make a standard cylindrical locating pin (planned).
-- [`std.retaining_ring`](../ops/std.retaining_ring.md) — Make a retaining ring and return the shaft groove dimensions (planned).
-- [`std.trapezoidal`](../ops/std.trapezoidal.md) — Make a metric trapezoidal external thread (planned).
-- [`std.unc`](../ops/std.unc.md) — Make a Unified National Coarse thread and report the dimensions in mm (planned).
 - [`view.heatmap`](../ops/view.heatmap.md) — Picture per-point values over a model as text shades (thickness, deviation).
 
 ---
@@ -39718,409 +40522,6 @@ the 20 x 30 wall (24 outside - r 2 - t 2) mitered 45 deg at one end loses 20 x 2
 ```
 
 [Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe sheet.miter --format json`
-
----
-
-Source document [ops/std.extrusion.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.extrusion.md)
-
-# std.extrusion
-
-Extrude a standard profile and report section properties (planned).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `mesh`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `profile` | `str` | `"square20"` | section designation, with square20 denoting a solid 20 mm square. |
-| `length_mm` | `float mm >0` | `100` | extrusion length. |
-| `material` | `ProfileRef \| None` | `null` | optional material profile for calculating mass. |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `area_mm2` | mm2 | scalar | profile cross-sectional area |
-| `ixx_mm4` | mm4 | scalar | second moment of area about the centroidal x axis |
-| `mass_g` | g | scalar | mass for the selected material |
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-solid square of side 20 mm, A = 20^2 and Ixx = 20^4 / 12
-
-```json
-{
-  "expect": {
-    "area_mm2": [
-      400,
-      1e-06
-    ],
-    "ixx_mm4": [
-      13333.333333333,
-      1e-06
-    ]
-  },
-  "params": {
-    "length_mm": 100,
-    "profile": "square20"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe std.extrusion --format json`
-
----
-
-Source document [ops/std.key.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.key.md)
-
-# std.key
-
-Select and model a parallel key for a shaft (planned).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `mesh`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `shaft_d_mm` | `float mm >0` | required | nominal shaft diameter. |
-| `standard` | `str` | `"DIN6885A"` | parallel key standard and form. |
-| `length_mm` | `float mm >0 \| None` | `null` | key length, default selected from the standard. |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `b_mm` | mm | scalar | key width |
-| `h_mm` | mm | scalar | key height |
-| `t1_mm` | mm | scalar | depth of the shaft keyway |
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-DIN 6885 form A, 17 < shaft diameter <= 22 mm, 6 x 6 mm key and 3.5 mm shaft keyway
-
-```json
-{
-  "expect": {
-    "b_mm": [
-      6,
-      0
-    ],
-    "h_mm": [
-      6,
-      0
-    ],
-    "t1_mm": [
-      3.5,
-      0
-    ]
-  },
-  "params": {
-    "shaft_d_mm": 20
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe std.key --format json`
-
----
-
-Source document [ops/std.oring_groove.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.oring_groove.md)
-
-# std.oring_groove
-
-Size an O-ring groove or calculate squeeze at a specified depth (planned).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `id_mm` | `float mm >0` | required | free inside diameter of the ring. |
-| `cs_mm` | `float mm >0` | required | free cross-section diameter. |
-| `kind` | `static_radial\|dynamic_radial\|face` | `"static_radial"` | seal location and motion. |
-| `depth_mm` | `float mm >0 \| None` | `null` | groove depth to evaluate, otherwise selected by seal type. |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `groove_width_mm` | mm | scalar | groove width |
-| `groove_depth_mm` | mm | scalar | groove depth |
-| `squeeze_pct` | pct | scalar | compression as a percentage of the free cross-section |
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-100 (2 - 1.5) / 2 = 25 percent compression
-
-```json
-{
-  "expect": {
-    "groove_depth_mm": [
-      1.5,
-      1e-06
-    ],
-    "squeeze_pct": [
-      25,
-      1e-06
-    ]
-  },
-  "params": {
-    "cs_mm": 2,
-    "depth_mm": 1.5,
-    "id_mm": 20
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe std.oring_groove --format json`
-
----
-
-Source document [ops/std.pin.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.pin.md)
-
-# std.pin
-
-Make a standard cylindrical locating pin (planned).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `mesh`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `standard` | `str` | `"ISO2338"` | pin standard designation. |
-| `d_mm` | `float mm >0` | `4` | nominal diameter. |
-| `length_mm` | `float mm >0` | `20` | nominal pin length. |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `volume_mm3` | mm3 | scalar | pin volume after end treatments |
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-cylinder volume pi x 4^2 x 20 / 4 mm3 with 2 percent allowance for end chamfers
-
-```json
-{
-  "expect": {
-    "volume_mm3": [
-      251.327412287,
-      0.02
-    ]
-  },
-  "params": {
-    "d_mm": 4,
-    "length_mm": 20,
-    "standard": "ISO2338"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe std.pin --format json`
-
----
-
-Source document [ops/std.retaining_ring.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.retaining_ring.md)
-
-# std.retaining_ring
-
-Make a retaining ring and return the shaft groove dimensions (planned).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `mesh`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `standard` | `str` | `"DIN471"` | retaining ring standard designation. |
-| `d_mm` | `float mm >0` | `10` | nominal shaft diameter. |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `groove_d_mm` | mm | scalar | groove diameter |
-| `groove_w_mm` | mm | scalar | groove width |
-| `thickness_mm` | mm | scalar | ring thickness |
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-DIN 471 row for a nominal shaft diameter of 10 mm
-
-```json
-{
-  "expect": {
-    "groove_d_mm": [
-      9.6,
-      1e-06
-    ],
-    "thickness_mm": [
-      1,
-      0
-    ]
-  },
-  "params": {
-    "d_mm": 10,
-    "standard": "DIN471"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe std.retaining_ring --format json`
-
----
-
-Source document [ops/std.trapezoidal.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.trapezoidal.md)
-
-# std.trapezoidal
-
-Make a metric trapezoidal external thread (planned).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `any`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `spec` | `str` | `"Tr8x2"` | thread designation with nominal diameter and pitch. |
-| `length_mm` | `float mm >0` | `50` | threaded length. |
-| `kernel` | `mesh\|brep` | `"mesh"` | mesh or B-rep output. |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `d_mm` | mm | scalar | major diameter |
-| `pitch_mm` | mm | scalar | axial thread pitch |
-| `d2_mm` | mm | scalar | pitch diameter |
-| `d3_mm` | mm | scalar | minor diameter of the external thread |
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-ISO 2904, basic pitch diameter d2 = d - P / 2 = 8 - 2 / 2 mm
-
-```json
-{
-  "expect": {
-    "d2_mm": [
-      7,
-      1e-06
-    ],
-    "d_mm": [
-      8,
-      1e-06
-    ],
-    "pitch_mm": [
-      2,
-      1e-06
-    ]
-  },
-  "params": {
-    "spec": "Tr8x2"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe std.trapezoidal --format json`
-
----
-
-Source document [ops/std.unc.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.unc.md)
-
-# std.unc
-
-Make a Unified National Coarse thread and report the dimensions in mm (planned).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `any`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `size` | `str` | `"1/4-20"` | inch designation with threads per inch. |
-| `length_mm` | `float mm >0` | `20` | threaded length. |
-| `kernel` | `mesh\|brep` | `"mesh"` | mesh or B-rep output. |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `d_mm` | mm | scalar | major diameter |
-| `pitch_mm` | mm | scalar | axial thread pitch |
-| `d2_mm` | mm | scalar | pitch diameter |
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-one inch = 25.4 mm, diameter = 25.4 / 4 and pitch = 25.4 / 20
-
-```json
-{
-  "expect": {
-    "d_mm": [
-      6.35,
-      1e-06
-    ],
-    "pitch_mm": [
-      1.27,
-      1e-06
-    ]
-  },
-  "params": {
-    "size": "1/4-20"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe std.unc --format json`
 
 ---
 

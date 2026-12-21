@@ -1,0 +1,38 @@
+{
+ "cadforai": 1,
+ "op": "std.extrusion",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "profile": "square20",
+    "length_mm": 100
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.extrusion@1.0.0",
+    "summary": "area_mm2 400, ixx_mm4 13333.33, iyy_mm4 13333.33",
+    "data": {
+     "iyy_mm4": 13333.33,
+     "volume_mm3": 40000,
+     "centroid_mm": [
+      10,
+      10
+     ],
+     "density_g_cm3": 1.24,
+     "area_mm2": 400,
+     "ixx_mm4": 13333.33,
+     "mass_g": 49.6,
+     "material_profile": "material:pla"
+    },
+    "models": {
+     "out": "extrusion1@v1"
+    },
+    "method": "tess",
+    "accuracy": {
+     "abs_mm": 0.01
+    }
+   }
+  }
+ ]
+}

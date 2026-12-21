@@ -1,4 +1,4 @@
-"""ISO 68-1 metric design profiles. A right-handed screw motion rotates the transverse section once per pitch."""
+"""Screw-motion solids for metric, Unified coarse and metric trapezoidal profiles."""
 
 from __future__ import annotations
 
@@ -55,6 +55,77 @@ class Thread:
         r = self.radius(phase)
         return r * math.cos(math.tau * phase), r * math.sin(math.tau * phase)
 
+    def flank_interval(self) -> tuple[float, float]:
+        return 1 / 16, 3 / 8
+
+
+@dataclass(frozen=True)
+class Trapezoid(Thread):
+    clearance: float
+
+    def dimensions(self) -> dict[str, float]:
+        return {
+            "d_mm": self.d,
+            "pitch_mm": self.pitch,
+            "d2_mm": self.d - self.pitch / 2,
+            "d3_mm": self.d - self.pitch - 2 * self.clearance,
+            "clearance_mm": self.clearance,
+        }
+
+    def flank_interval(self) -> tuple[float, float]:
+        tangent = math.tan(math.radians(15))
+        return (1 - tangent) / 4, 0.25 + (0.25 + self.clearance / self.pitch) * tangent
+
+    def radius(self, phase: float) -> float:
+        x = min(phase, 1 - phase)
+        flank = self.d / 2 - self.pitch / 4 + (0.25 - x) * self.pitch / math.tan(math.radians(15))
+        return min(self.d / 2, max(self.d / 2 - self.pitch / 2 - self.clearance, flank))
+
+
+def trapezoid(spec: str) -> Trapezoid:
+    found = re.fullmatch(r"tr\s*(\d{1,4}(?:\.\d+)?)\s*[x×]\s*(\d{1,2}(?:\.\d+)?)", spec.strip(), re.IGNORECASE)
+    if not found:
+        raise CadError(
+            "E_PARAM_RANGE", "invalid trapezoidal designation", "use Tr8x2 for a single-start thread", param="spec"
+        )
+    d, p = map(float, found.groups())
+    if p not in (1.5, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14):
+        raise CadError(
+            "E_PARAM_RANGE",
+            "unsupported trapezoidal pitch",
+            "use an available single-start pitch",
+            param="spec",
+            allowed=[1.5, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14],
+        )
+    ac = 0.15 if p == 1.5 else 0.25 if p <= 6 else 0.5
+    if d - p - 2 * ac <= 0 or d < 2 * p:
+        raise CadError(
+            "E_PARAM_RANGE",
+            "pitch leaves too little core",
+            "increase the nominal diameter or reduce the pitch",
+            param="spec",
+        )
+    return Trapezoid(d, p, False, 0, ac)
+
+
+def unified(ctx: Ctx, size: str) -> tuple[Thread, int]:
+    """Canonical coarse size, with a round-root 60 degree design profile."""
+    key = re.sub(r'\s+|["″]', "", size.upper()).removesuffix("UNC").removeprefix("UNC")
+    if re.fullmatch(r"(?:4|5|6|8|10|12)-\d+", key):
+        key = "#" + key
+    row = size_row(ctx, "unc", key, param="size")
+    major = row.get("major_in")
+    tpi = row.get("tpi")
+    if (
+        type(major) not in (float, int)
+        or not 0 < major < math.inf
+        or type(tpi) is not int
+        or tpi <= 0
+        or major * tpi <= 1.23
+    ):
+        raise CadError("E_SCHEMA_INVALID", "invalid UNC row", "check the nominal inch diameter and thread count")
+    return Thread(25.4 * major, 25.4 / tpi, False, 0.0), tpi
+
 
 def metric(ctx: Ctx, spec: str, internal: bool, allowance: float) -> Thread:
     match = re.fullmatch(r"[Mm]\s*(\d{1,3}(?:\.\d{1,3})?)(?:\s*[xX×]\s*(\d{1,2}(?:\.\d{1,3})?))?", spec.strip())
@@ -106,7 +177,7 @@ def mesh_thread(
     from cad_for_ai.kernel.mesh import MeshModel
     from cad_for_ai.kernel.names import NameTable
 
-    # n is a multiple of 16 so every crest/flank and flank/root junction lands on a vertex.
+    # Multiples of 16 include the junctions of the 60 degree profile.
     turns = length / thread.pitch
     step_count = math.pi * math.sqrt((2 * thread.radius(0) + 2 * thread.pitch) / tol)
     if not math.isfinite(step_count) or not math.isfinite(turns) or step_count > max_tris or turns > max_tris:
@@ -157,10 +228,11 @@ def mesh_thread(
         triangles = triangles[:, [0, 2, 1]]
     names = NameTable({1: f"{feature}.thread", 2: f"{feature}.bottom", 3: f"{feature}.top"})
     # Interpolating a surface triangle: the angular chord costs at most R delta_theta^2 / 8.
-    # Radius varies by at most sqrt(3) per mm of phase along a flank. The mean absolute deviation of
+    # Radius variation is bounded by the flank slope. The mean absolute deviation of
     # the three phases from their barycentre is bounded by half their range.
     angle_span = math.tau * max(1, abs(q - shift), abs(q - shift - 1)) / n
-    bound = thread.radius(0) * angle_span**2 / 8 + math.sqrt(3) * dz * (shift + 1) / 2
+    slope = 1 / math.tan(math.radians(15)) if isinstance(thread, Trapezoid) else math.sqrt(3)
+    bound = thread.radius(0) * angle_span**2 / 8 + slope * dz * (shift + 1) / 2
     return MeshModel.from_arrays(verts, triangles, labels, names, feature=feature), bound
 
 
@@ -196,14 +268,15 @@ def brep_thread(thread: Thread, length: float, feature: str, *, left_hand: bool 
         return "thread", None
 
     try:
-        crest = bd.Edge.make_circle(thread.radius(0), start_angle=-22.5, end_angle=22.5)
-        if thread.internal:
-            root = bd.Edge.make_circle(thread.radius(0.5), start_angle=135, end_angle=225)
+        first, last = thread.flank_interval()
+        crest = bd.Edge.make_circle(thread.radius(0), start_angle=-360 * first, end_angle=360 * first)
+        if thread.internal or isinstance(thread, Trapezoid):
+            root = bd.Edge.make_circle(thread.radius(0.5), start_angle=360 * last, end_angle=360 * (1 - last))
         else:
             # Equal angles along the root arc sample both tangent ends more closely.
             phases = [0.5 + math.sin((i / 16 - 1) * math.pi / 3) * thread.h / (6 * thread.pitch) for i in range(33)]
             root = bd.Edge.make_spline([(*thread.xy(f), 0) for f in phases])
-        section = bd.Wire([crest, flank(1 / 16, 3 / 8), root, flank(5 / 8, 15 / 16)])
+        section = bd.Wire([crest, flank(first, last), root, flank(1 - last, 1 - first)])
         axis = bd.Wire([bd.Edge.make_line((0, 0, 0), (0, 0, length))])
         guide = bd.Wire([bd.Edge.make_helix(thread.pitch, length, 1, lefthand=left_hand)])
         sweep = BRepOffsetAPI_MakePipeShell(axis.wrapped)

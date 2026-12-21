@@ -1,6 +1,6 @@
 # Example validation
 
-The first examples of 207 implemented operations have 391 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 214 implemented operations have 406 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -346,6 +346,8 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [std.bearing](ops/std.bearing.md) | checked | `d_mm` | 8 | 8.0 | 0 |
 | [std.bearing](ops/std.bearing.md) | checked | `outer_d_mm` | 22 | 22.0 | 0 |
 | [std.bearing](ops/std.bearing.md) | checked | `width_mm` | 7 | 7.0 | 0 |
+| [std.extrusion](ops/std.extrusion.md) | checked | `area_mm2` | 400 | 400.0 | 0.00039999999999999996 |
+| [std.extrusion](ops/std.extrusion.md) | checked | `ixx_mm4` | 13333.333333333 | 13333.333333333334 | 0.013333333333333 |
 | [std.gear](ops/std.gear.md) | checked | `base_d_mm` | 37.5877 | 37.58770483143634 | 0.0001 |
 | [std.gear](ops/std.gear.md) | checked | `pitch_d_mm` | 40 | 40.0 | 0 |
 | [std.gear](ops/std.gear.md) | checked | `root_d_mm` | 35 | 35.0 | 0 |
@@ -354,11 +356,19 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [std.gear_bevel](ops/std.gear_bevel.md) | checked | `pitch_d_mm` | 40 | 40.0 | 3.9999999999999996e-05 |
 | [std.gear_helical](ops/std.gear_helical.md) | checked | `pitch_d_mm` | 42.567110899 | 42.56711089903648 | 4.2567110899e-05 |
 | [std.hole_spec](ops/std.hole_spec.md) | checked | `diameter_mm` | 9 | 9.0 | 0 |
+| [std.key](ops/std.key.md) | checked | `b_mm` | 6 | 6.0 | 0 |
+| [std.key](ops/std.key.md) | checked | `h_mm` | 6 | 6.0 | 0 |
+| [std.key](ops/std.key.md) | checked | `t1_mm` | 3.5 | 3.5 | 0.0 |
 | [std.lookup](ops/std.lookup.md) | checked | `row.head_d_mm` | 7 | 7 | 0 |
 | [std.nut](ops/std.nut.md) | checked | `e_mm` | 11.05 | 11.05 | 0 |
 | [std.nut](ops/std.nut.md) | checked | `m_mm` | 5.2 | 5.2 | 0 |
 | [std.nut](ops/std.nut.md) | checked | `s_mm` | 10 | 10.0 | 0 |
+| [std.oring_groove](ops/std.oring_groove.md) | checked | `groove_depth_mm` | 1.5 | 1.5 | 1.5e-06 |
+| [std.oring_groove](ops/std.oring_groove.md) | checked | `squeeze_pct` | 25 | 25.0 | 2.4999999999999998e-05 |
+| [std.pin](ops/std.pin.md) | checked | `volume_mm3` | 251.327412287 | 249.9839662677456 | 5.02654824574 |
 | [std.pulley](ops/std.pulley.md) | checked | `pitch_d_mm` | 12.7323954474 | 12.732395447351628 | 1.2732395447399999e-05 |
+| [std.retaining_ring](ops/std.retaining_ring.md) | checked | `groove_d_mm` | 9.6 | 9.6 | 9.6e-06 |
+| [std.retaining_ring](ops/std.retaining_ring.md) | checked | `thickness_mm` | 1 | 1.0 | 0 |
 | [std.screw](ops/std.screw.md) | checked | `drive_s_mm` | 3 | 3.0 | 0 |
 | [std.screw](ops/std.screw.md) | checked | `head_d_mm` | 7 | 7.0 | 0 |
 | [std.screw](ops/std.screw.md) | checked | `head_h_mm` | 4 | 4.0 | 0 |
@@ -372,6 +382,11 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [std.thread](ops/std.thread.md) | checked | `d3_mm` | 4.773 | 4.773130677972045 | 0.0005 |
 | [std.thread](ops/std.thread.md) | checked | `d_mm` | 6 | 6.0 | 0 |
 | [std.thread](ops/std.thread.md) | checked | `pitch_mm` | 1 | 1.0 | 0 |
+| [std.trapezoidal](ops/std.trapezoidal.md) | checked | `d2_mm` | 7 | 7.0 | 7e-06 |
+| [std.trapezoidal](ops/std.trapezoidal.md) | checked | `d_mm` | 8 | 8.0 | 8e-06 |
+| [std.trapezoidal](ops/std.trapezoidal.md) | checked | `pitch_mm` | 2 | 2.0 | 2e-06 |
+| [std.unc](ops/std.unc.md) | checked | `d_mm` | 6.35 | 6.35 | 6.349999999999999e-06 |
+| [std.unc](ops/std.unc.md) | checked | `pitch_mm` | 1.27 | 1.27 | 1.27e-06 |
 | [std.washer](ops/std.washer.md) | checked | `d1_mm` | 6.4 | 6.4 | 0 |
 | [std.washer](ops/std.washer.md) | checked | `d2_mm` | 12 | 12.0 | 0 |
 | [std.washer](ops/std.washer.md) | checked | `h_mm` | 1.6 | 1.6 | 0 |

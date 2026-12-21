@@ -6,7 +6,7 @@ import pytest
 
 from cad_for_ai.core.op import acceptance
 from cad_for_ai.ops.std import (
-    planned,  # noqa: F401 - register interfaces
+    hardware,  # noqa: F401
     transmission,  # noqa: F401
 )
 

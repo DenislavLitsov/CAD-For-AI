@@ -1,0 +1,35 @@
+{
+ "cadforai": 1,
+ "op": "std.retaining_ring",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "standard": "DIN471",
+    "d_mm": 10
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.retaining_ring@1.0.0",
+    "summary": "groove_d_mm 9.6, thickness_mm 1, groove_w_mm 1.1",
+    "data": {
+     "free_id_mm": 9.3,
+     "modeled_id_mm": 9.6,
+     "plier_hole_mm": 1.5,
+     "source": "UGATU DIN 471 and Due Emme shaft groove tables",
+     "volume_mm3": 54.76,
+     "groove_d_mm": 9.6,
+     "groove_w_mm": 1.1,
+     "thickness_mm": 1
+    },
+    "models": {
+     "out": "retaining_ring1@v1"
+    },
+    "method": "tess",
+    "accuracy": {
+     "abs_mm": 0.01
+    }
+   }
+  }
+ ]
+}

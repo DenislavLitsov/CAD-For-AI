@@ -1,0 +1,17 @@
+{
+  "source": "Elesa+Ganter DIN 6885/1 and Ganter form A",
+  "url": "https://www.elesa-ganter.com/static/technicaldata/files/DIN6885_Keyways_EN.pdf",
+  "references": ["https://live-katalog.ganternorm.com/pdf/ganter/EN/6885.pdf?dispositiontype=attachment"],
+  "cols": ["size", "shaft_min_mm", "shaft_max_mm", "b_mm", "h_mm", "t1_mm", "t2_mm", "length_mm", "source"],
+  "rows": [
+    ["2x2", 6, 8, 2, 2, 1.2, 1, 8, "Elesa+Ganter DIN 6885/1 and Ganter form A"],
+    ["3x3", 8, 10, 3, 3, 1.8, 1.4, 10, "Elesa+Ganter DIN 6885/1 and Ganter form A"],
+    ["4x4", 10, 12, 4, 4, 2.5, 1.8, 12, "Elesa+Ganter DIN 6885/1 and Ganter form A"],
+    ["5x5", 12, 17, 5, 5, 3, 2.3, 16, "Elesa+Ganter DIN 6885/1 and Ganter form A"],
+    ["6x6", 17, 22, 6, 6, 3.5, 2.8, 20, "Elesa+Ganter DIN 6885/1 and Ganter form A"],
+    ["8x7", 22, 30, 8, 7, 4, 3.3, 28, "Elesa+Ganter DIN 6885/1 and Ganter form A"],
+    ["10x8", 30, 38, 10, 8, 5, 3.3, 36, "Elesa+Ganter DIN 6885/1 and Ganter form A"],
+    ["12x8", 38, 44, 12, 8, 5, 3.3, 40, "Elesa+Ganter DIN 6885/1 and Ganter form A"],
+    ["14x9", 44, 50, 14, 9, 5.5, 3.8, 50, "Elesa+Ganter DIN 6885/1 and Ganter form A"]
+  ]
+}

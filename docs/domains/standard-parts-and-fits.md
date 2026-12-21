@@ -86,6 +86,73 @@ These are simplified nominal models without thread runout or detailed edge radii
 assume 7.85 g/cm³ steel. For bearings use the table mass and vendor ratings. Measuring the solid annulus
 would count the voids between the balls as material.
 
+## Shaft hardware
+
+Use the first column of each table as the `key` in `std.lookup`. All dimensions
+returned by the following operations are in millimetres. They describe nominal geometry.
+
+| Operation | Example | Independent check |
+|---|---|---|
+| [std.key](../ops/std.key.md) | `shaft_d_mm=20` | 6 × 6 key, shaft depth 3.5, hub depth 2.8 |
+| [std.pin](../ops/std.pin.md) | `d_mm=4 length_mm=20` | 0.63 axial chamfer length at each end, 18.74 straight shank |
+| [std.retaining_ring](../ops/std.retaining_ring.md) | `d_mm=10` | 9.6 groove diameter, 1.1 groove width, 1.0 thickness |
+
+The `din6885a` table selects round-ended Form A keys for shafts from 6 to 50 mm.
+At a shared boundary the smaller range owns the endpoint. The two keyway depths
+come from the [Elesa+Ganter keyway reference](https://www.elesa-ganter.com/static/technicaldata/files/DIN6885_Keyways_EN.pdf).
+The defaults use one [catalogue length per size](https://live-katalog.ganternorm.com/pdf/ganter/EN/6885.pdf?dispositiontype=attachment),
+including a [50 mm length for a 14 × 9 key](https://www.mbo-osswald.de/en/shop/parallel-key-din-6885-form-a-round-ended-high-sized-version-a-14x9x50-steel-bright).
+The key runs along X. Supply a custom overall length if needed. Verify shaft torque,
+hub engagement and tolerances before specifying the key.
+
+The `iso2338` pin runs along Z. It has two 15° chamfers using the
+[Make AG dimensional series](https://www.make-ag.ch/images/Produkte/PDF/EN/Make_DIN_EN_ISO_2338_EN.pdf).
+Choose a nominal diameter from the table. The length is configurable independently
+of supplier availability. Use `fit.check` when you have limits for the bore and pin.
+
+The `din471` table covers selected external rings on shafts from 5 to 30 mm.
+The [UGATU dimension sheet](https://static.ugatu.com/media/uploads/pdf/fichas-tecnicas/DIN_471.pdf)
+and [Due Emme groove table](https://www.dueemmesidol.it/wp-content/plugins/dueemme-ring-docs-1/din-471-en.pdf)
+give groove sizes and ring dimensions. The default mesh is seated. For the relaxed
+inside diameter request `seated=false`. The eccentric band and ears approximate the envelope.
+Check end distance, installation loads, lug clearance and axial load rating separately.
+
+## Estimate seal squeeze
+
+```sh
+cadforai std.oring_groove id_mm=20 cs_mm=2 kind=face depth_mm=1.5
+```
+
+[std.oring_groove](../ops/std.oring_groove.md) treats the free ring section as a
+circle and the gland as a rectangle at the same mean diameter. The example gives
+25% squeeze and 2.793 mm width at the default 75% volume fill. The design assumptions
+for omitted depth are 20% static radial, 12% dynamic radial and 25% face squeeze.
+Adjust the depth or `target_fill_pct` explicitly. Width stays at least as large as
+the free cord diameter. Inspect the returned fill and volume as well as squeeze.
+The verdict checks only whether the ring is compressed. Swell, pressure, thermal
+expansion, groove radii and dimensional tolerances require separate review using the
+compound supplier's guidance and [Parker handbook, section 3.7](https://www.mfcp.com/hubfs/MFCP/Catalogs/parker-o-ring-handbook-catalog-ord-5700.pdf?hsLang=en-us#page=55).
+
+## Stock lengths and mass
+
+Use [std.extrusion](../ops/std.extrusion.md) to create a mesh along Z and calculate
+area, centroid and second moments with `calc.section`. Dimensions in the profile
+name are in mm. The ideal shape has sharp corners. X and Y coordinates in
+`centroid_mm` start at the lower left. The output mesh is centred on the centroid.
+
+| Profile | Dimensions |
+|---|---|
+| `square20`, `round16` | side or diameter |
+| `rect40x20` | width × height |
+| `tube20x2` | outer diameter × wall |
+| `box30x20x2` | width × height × wall |
+| `angle30x20x3`, `channel30x50x3`, `i30x60x3x4` | width × height × web × flange. Omit the flange dimension for a uniform wall. |
+
+`cadforai std.extrusion profile=square20 length_mm=100 material=material:al6061`
+gives 400 mm², 13,333.33 mm⁴ about X, 40,000 mm³ and 108 g for 2.7 g/cm³.
+Without an explicit material, inspect `material_profile` and `density_g_cm3` for the
+project default. Use `measure.mass` on a reopened mesh with the same density for comparison.
+
 ## Metric holes
 
 `std.hole_spec` looks up dimensions in millimetres. Use a nominal size such as `M6` or `M2.5`.
@@ -147,6 +214,29 @@ the left-handed rod requires −0.25 mm travel. The basic pitch remains positive
 The default mesh approximates a twisted section at the configured tessellation
 tolerance. The B-rep version sweeps a spline profile with a helical guide and supports up to 128 turns.
 Both have flat ends without chamfers or thread runout.
+
+## Inch and trapezoidal screws
+
+```sh
+cadforai std.unc size=1/4-20 length_mm=20 save_as=inch_rod
+cadforai std.trapezoidal spec=Tr8x2 length_mm=50 kernel=brep save_as=lead_screw
+```
+
+[std.unc](../ops/std.unc.md) looks up a [Unified coarse designation](https://reuven.tools/reference/unified-thread-dimensions/)
+in `unc`, converts 25.4 mm per inch and builds a 60° rounded-root ridge. For number
+sizes quote `'size=#10-24'` in a shell. The 1/4-20 designation gives 6.35 mm outside,
+1.27 mm pitch and approximately 5.525 mm pitch diameter. Use a listed coarse pitch.
+
+[std.trapezoidal](../ops/std.trapezoidal.md) uses the
+[metric trapezoidal basic profile](https://www.roymech.co.uk/Useful_Tables/Screws/Trapezoidal.html)
+with 30° included angle and flat crest and root. The nominal pitch diameter is the
+outside diameter minus half the pitch. The nominal external root diameter subtracts
+one pitch and twice the crest clearance. Tr8x2 gives 8, 7 and 5.5 mm respectively.
+This explicit input is a geometry choice. Check whether a diameter and pitch are stocked.
+
+Both operations accept `hand=left` for negative lead. These are single-start solids.
+The B-rep option sweeps a transverse section along a helical guide. Mesh output samples
+that motion at bounded resolution. Neither model includes a fit class, runout or end treatment.
 
 ## Gears and springs
 

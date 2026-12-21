@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Generate keys, dowel pins, external retaining rings and stock sections. Estimate
+  O-ring gland fill and squeeze. Export UNC and trapezoidal single-start threads
+  as meshes or swept solids with either hand.
+
 - Add bevel and helical gears, synchronous pulleys, roller-chain sprockets and worm ratio calculations.
   Belt and chain tables are searchable with `std.lookup`.
 

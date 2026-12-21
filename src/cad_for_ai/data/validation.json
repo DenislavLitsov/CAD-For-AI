@@ -9683,6 +9683,46 @@
     },
     "example_key": "bef36ae567a243d2b0703d8d256cfdbe1982896d3b7e44c496f7d3bd0bd4baee"
   },
+  "std.extrusion": {
+    "checks": {
+      "area_mm2": {
+        "absolute_tolerance": 0.00039999999999999996,
+        "actual": 400.0,
+        "expected": 400
+      },
+      "ixx_mm4": {
+        "absolute_tolerance": 0.013333333333333,
+        "actual": 13333.333333333334,
+        "expected": 13333.333333333
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.01
+      },
+      "data": {
+        "area_mm2": 400,
+        "centroid_mm": [
+          10,
+          10
+        ],
+        "density_g_cm3": 1.24,
+        "ixx_mm4": 13333.33,
+        "iyy_mm4": 13333.33,
+        "mass_g": 49.6,
+        "material_profile": "material:pla",
+        "volume_mm3": 40000
+      },
+      "method": "tess",
+      "models": {
+        "out": "extrusion1@v1"
+      },
+      "ok": true,
+      "op": "std.extrusion@1.0.0",
+      "summary": "area_mm2 400, ixx_mm4 13333.33, iyy_mm4 13333.33"
+    },
+    "example_key": "c3b009bb8ecb30ced07e86ca8feea4452c56ff60aa324c1eb0c4efad4e9fe927"
+  },
   "std.gear": {
     "checks": {
       "base_d_mm": {
@@ -9824,6 +9864,47 @@
     },
     "example_key": "4a16d049be870fff239f47aa4f4ded8f1c004346d3ac57478125a4859b819bc5"
   },
+  "std.key": {
+    "checks": {
+      "b_mm": {
+        "absolute_tolerance": 0,
+        "actual": 6.0,
+        "expected": 6
+      },
+      "h_mm": {
+        "absolute_tolerance": 0,
+        "actual": 6.0,
+        "expected": 6
+      },
+      "t1_mm": {
+        "absolute_tolerance": 0.0,
+        "actual": 3.5,
+        "expected": 3.5
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.01
+      },
+      "data": {
+        "b_mm": 6,
+        "h_mm": 6,
+        "length_mm": 20,
+        "source": "Elesa+Ganter DIN 6885/1 and Ganter form A",
+        "t1_mm": 3.5,
+        "t2_mm": 2.8,
+        "volume_mm3": 673.58
+      },
+      "method": "tess",
+      "models": {
+        "out": "key1@v1"
+      },
+      "ok": true,
+      "op": "std.key@1.0.0",
+      "summary": "b_mm 6, h_mm 6, t1_mm 3.5"
+    },
+    "example_key": "f109b36779b48fba5d541135323f76663e95641a9e362a5fa18c6b28cbe4e910"
+  },
   "std.lookup": {
     "checks": {
       "row.head_d_mm": {
@@ -9893,6 +9974,87 @@
     },
     "example_key": "80142fbee87acba8cf95dadb923f71032bd57091504c5667d3a81b9868c9f73f"
   },
+  "std.oring_groove": {
+    "checks": {
+      "groove_depth_mm": {
+        "absolute_tolerance": 1.5e-06,
+        "actual": 1.5,
+        "expected": 1.5
+      },
+      "squeeze_pct": {
+        "absolute_tolerance": 2.4999999999999998e-05,
+        "actual": 25.0,
+        "expected": 25
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-10
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "std.squeeze_pct",
+            "pass",
+            25,
+            0,
+            25
+          ]
+        ]
+      },
+      "data": {
+        "fill_pct": 75,
+        "groove_depth_mm": 1.5,
+        "groove_volume_mm3": 289.51,
+        "groove_width_mm": 2.793,
+        "mean_d_mm": 22,
+        "ring_volume_mm3": 217.13,
+        "squeeze_pct": 25
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "std.oring_groove@1.0.0",
+      "summary": "PASS std.squeeze_pct 25 pct",
+      "verdict": "pass"
+    },
+    "example_key": "eb8c82a58ed85665c2fabe768cf9c43b61e94c550d4857d0ef8b4f87fb2531b0"
+  },
+  "std.pin": {
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 5.02654824574,
+        "actual": 249.9839662677456,
+        "expected": 251.327412287
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.01
+      },
+      "data": {
+        "chamfer_mm": 0.63,
+        "end_d_mm": 3.662,
+        "shank_mm": 18.74,
+        "source": "Make AG DIN EN ISO 2338",
+        "volume_mm3": 249.98
+      },
+      "method": "tess",
+      "models": {
+        "out": "pin1@v1"
+      },
+      "ok": true,
+      "op": "std.pin@1.0.0",
+      "summary": "volume_mm3 249.98, chamfer_mm 0.63, end_d_mm 3.662"
+    },
+    "example_key": "b53f8569e09832d439faaa69da6b53d864057689a4c49966a503ec5626e35362"
+  },
   "std.pulley": {
     "checks": {
       "pitch_d_mm": {
@@ -9923,6 +10085,43 @@
       "summary": "pitch_d_mm 12.732, pitch_mm 2, outside_d_mm 12.224"
     },
     "example_key": "afc9c7171e65e4f9449297122bcb127c4075c8b0766928fa160af7203a009a23"
+  },
+  "std.retaining_ring": {
+    "checks": {
+      "groove_d_mm": {
+        "absolute_tolerance": 9.6e-06,
+        "actual": 9.6,
+        "expected": 9.6
+      },
+      "thickness_mm": {
+        "absolute_tolerance": 0,
+        "actual": 1.0,
+        "expected": 1
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.01
+      },
+      "data": {
+        "free_id_mm": 9.3,
+        "groove_d_mm": 9.6,
+        "groove_w_mm": 1.1,
+        "modeled_id_mm": 9.6,
+        "plier_hole_mm": 1.5,
+        "source": "UGATU DIN 471 and Due Emme shaft groove tables",
+        "thickness_mm": 1,
+        "volume_mm3": 54.76
+      },
+      "method": "tess",
+      "models": {
+        "out": "retaining_ring1@v1"
+      },
+      "ok": true,
+      "op": "std.retaining_ring@1.0.0",
+      "summary": "groove_d_mm 9.6, thickness_mm 1, groove_w_mm 1.1"
+    },
+    "example_key": "f0b97542a6763b37c18b95503763df10f72c1ae85eb175a1fbb45a16ec863350"
   },
   "std.screw": {
     "checks": {
@@ -10108,6 +10307,83 @@
       "summary": "M6x1 right-hand thread, 2 mm long, radial offset 0 mm"
     },
     "example_key": "46319980f40d2b0afdfccff532932882516f0486ecaebdd25a9ebf704fe1b881"
+  },
+  "std.trapezoidal": {
+    "checks": {
+      "d2_mm": {
+        "absolute_tolerance": 7e-06,
+        "actual": 7.0,
+        "expected": 7
+      },
+      "d_mm": {
+        "absolute_tolerance": 8e-06,
+        "actual": 8.0,
+        "expected": 8
+      },
+      "pitch_mm": {
+        "absolute_tolerance": 2e-06,
+        "actual": 2.0,
+        "expected": 2
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.06821736206135262
+      },
+      "data": {
+        "clearance_mm": 0.25,
+        "d2_mm": 7,
+        "d3_mm": 5.5,
+        "d_mm": 8,
+        "lead_mm": 2,
+        "pitch_mm": 2,
+        "turns": 25
+      },
+      "method": "tess",
+      "models": {
+        "out": "trapezoidal1@v1"
+      },
+      "ok": true,
+      "op": "std.trapezoidal@1.0.0",
+      "summary": "d2_mm 7, d_mm 8, pitch_mm 2"
+    },
+    "example_key": "921b9744d892164e9838974febd9fae6ca48b07797e67774e373bfb0a083a633"
+  },
+  "std.unc": {
+    "checks": {
+      "d_mm": {
+        "absolute_tolerance": 6.349999999999999e-06,
+        "actual": 6.35,
+        "expected": 6.35
+      },
+      "pitch_mm": {
+        "absolute_tolerance": 1.27e-06,
+        "actual": 1.27,
+        "expected": 1.27
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.03607046969128967
+      },
+      "data": {
+        "d2_mm": 5.525,
+        "d3_mm": 4.792,
+        "d_mm": 6.35,
+        "lead_mm": 1.27,
+        "pitch_mm": 1.27,
+        "threads_per_inch": 20,
+        "turns": 15.75
+      },
+      "method": "tess",
+      "models": {
+        "out": "unc1@v1"
+      },
+      "ok": true,
+      "op": "std.unc@1.0.0",
+      "summary": "d_mm 6.35, pitch_mm 1.27, d2_mm 5.525"
+    },
+    "example_key": "e696a9983f0697dfffff9c82cd1b296c4af6e83550125bd5ea9474036e4191e7"
   },
   "std.washer": {
     "checks": {

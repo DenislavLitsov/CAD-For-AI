@@ -2,7 +2,7 @@
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**207 implemented operations** and [64 reserved interfaces](plugins/wanted.md).
+**214 implemented operations** and [57 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -186,20 +186,27 @@ Analytic calculators · 13 operations
 
 ## std
 
-Standard parts · 14 operations
+Standard parts · 21 operations
 
 - [`std.bearing`](ops/std.bearing.md) (stable) — Build a deep-groove bearing envelope and look up its catalogue mass and load ratings.
+- [`std.extrusion`](ops/std.extrusion.md) (stable) — Extrude a standard profile and report section properties.
 - [`std.gear`](ops/std.gear.md) (stable) — Extrude a spur gear or matching rack with ideal flanks and sharp roots.
 - [`std.gear_bevel`](ops/std.gear_bevel.md) (stable) — Make one bevel gear for a specified shaft angle and mating gear.
 - [`std.gear_helical`](ops/std.gear_helical.md) (stable) — Make a helical gear from its normal module and helix angle.
 - [`std.hole_spec`](ops/std.hole_spec.md) (stable) — Look up a metric screw hole or insert pocket.
+- [`std.key`](ops/std.key.md) (stable) — Select and model a parallel key for a shaft.
 - [`std.lookup`](ops/std.lookup.md) (stable) — Get sourced dimensions or properties without constructing a model.
 - [`std.nut`](ops/std.nut.md) (stable) — Make a sharp-corner hex nut with a cosmetic nominal bore on +Z.
+- [`std.oring_groove`](ops/std.oring_groove.md) (stable) — Size an O-ring groove or calculate squeeze at a specified depth.
+- [`std.pin`](ops/std.pin.md) (stable) — Make a standard cylindrical locating pin.
 - [`std.pulley`](ops/std.pulley.md) (stable) — Make a synchronous belt pulley with a round bore.
+- [`std.retaining_ring`](ops/std.retaining_ring.md) (stable) — Make a retaining ring and return the shaft groove dimensions.
 - [`std.screw`](ops/std.screw.md) (stable) — Make a metric screw with its tip at z=0 and head along +Z.
 - [`std.spring`](ops/std.spring.md) (stable) — Make a free or compressed spring along +Z. Use calc.spring for rate and load.
 - [`std.sprocket`](ops/std.sprocket.md) (stable) — Make a roller-chain sprocket from a chain designation.
 - [`std.thread`](ops/std.thread.md) (stable) — Make a metric thread or bore cutter along +Z and return diameters and signed lead.
+- [`std.trapezoidal`](ops/std.trapezoidal.md) (stable) — Make a metric trapezoidal external thread.
+- [`std.unc`](ops/std.unc.md) (stable) — Make a Unified National Coarse thread and report the dimensions in mm.
 - [`std.washer`](ops/std.washer.md) (stable) — Make a normal-series metric washer on +Z with its flat bottom at z=0.
 - [`std.worm`](ops/std.worm.md) (stable) — Calculate the lead and reduction ratio of a worm and wheel.
 

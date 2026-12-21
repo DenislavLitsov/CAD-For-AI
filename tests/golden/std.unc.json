@@ -1,0 +1,33 @@
+{
+ "cadforai": 1,
+ "op": "std.unc",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "size": "1/4-20"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.unc@1.0.0",
+    "summary": "d_mm 6.35, pitch_mm 1.27, d2_mm 5.525",
+    "data": {
+     "lead_mm": 1.27,
+     "turns": 15.75,
+     "d3_mm": 4.792,
+     "threads_per_inch": 20,
+     "d_mm": 6.35,
+     "pitch_mm": 1.27,
+     "d2_mm": 5.525
+    },
+    "models": {
+     "out": "unc1@v1"
+    },
+    "method": "tess",
+    "accuracy": {
+     "abs_mm": 0.03607046969128967
+    }
+   }
+  }
+ ]
+}

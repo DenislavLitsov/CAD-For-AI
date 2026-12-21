@@ -1,0 +1,24 @@
+{
+  "source": "Unified coarse basic sizes, ASME B1.1 reference",
+  "url": "https://reuven.tools/reference/unified-thread-dimensions/",
+  "references": ["https://law.resource.org/pub/us/cfr/ibr/inc/asme/asme.b01.01.2003.pdf"],
+  "cols": ["designation", "major_in", "tpi", "source"],
+  "rows": [
+    ["#4-40", 0.112, 40, "Unified coarse basic sizes, ASME B1.1 reference"],
+    ["#5-40", 0.125, 40, "Unified coarse basic sizes, ASME B1.1 reference"],
+    ["#6-32", 0.138, 32, "Unified coarse basic sizes, ASME B1.1 reference"],
+    ["#8-32", 0.164, 32, "Unified coarse basic sizes, ASME B1.1 reference"],
+    ["#10-24", 0.19, 24, "Unified coarse basic sizes, ASME B1.1 reference"],
+    ["#12-24", 0.216, 24, "Unified coarse basic sizes, ASME B1.1 reference"],
+    ["1/4-20", 0.25, 20, "Unified coarse basic sizes, ASME B1.1 reference"],
+    ["5/16-18", 0.3125, 18, "Unified coarse basic sizes, ASME B1.1 reference"],
+    ["3/8-16", 0.375, 16, "Unified coarse basic sizes, ASME B1.1 reference"],
+    ["7/16-14", 0.4375, 14, "Unified coarse basic sizes, ASME B1.1 reference"],
+    ["1/2-13", 0.5, 13, "Unified coarse basic sizes, ASME B1.1 reference"],
+    ["9/16-12", 0.5625, 12, "Unified coarse basic sizes, ASME B1.1 reference"],
+    ["5/8-11", 0.625, 11, "Unified coarse basic sizes, ASME B1.1 reference"],
+    ["3/4-10", 0.75, 10, "Unified coarse basic sizes, ASME B1.1 reference"],
+    ["7/8-9", 0.875, 9, "Unified coarse basic sizes, ASME B1.1 reference"],
+    ["1-8", 1, 8, "Unified coarse basic sizes, ASME B1.1 reference"]
+  ]
+}

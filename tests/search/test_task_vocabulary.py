@@ -7,6 +7,13 @@ Engineering correctness and an independent AI's decision to invoke a tool need s
 from cad_for_ai.core.registry import Registry
 
 PROMPTS = {
+    "shaft key dimensions": {"std.key"},
+    "locating dowel pin": {"std.pin"},
+    "external snap ring for a shaft": {"std.retaining_ring"},
+    "O-ring seal groove sizing": {"std.oring_groove"},
+    "mass of a square extrusion": {"std.extrusion"},
+    "trapezoidal lead screw": {"std.trapezoidal"},
+    "make a UNC inch thread": {"std.unc"},
     "make a bevel gear": {"std.gear_bevel"},
     "helical gear with a shaft bore": {"std.gear_helical"},
     "GT2 timing pulley": {"std.pulley"},

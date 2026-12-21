@@ -1,0 +1,33 @@
+{
+ "cadforai": 1,
+ "op": "std.pin",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "standard": "ISO2338",
+    "d_mm": 4,
+    "length_mm": 20
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.pin@1.0.0",
+    "summary": "volume_mm3 249.98, chamfer_mm 0.63, end_d_mm 3.662",
+    "data": {
+     "chamfer_mm": 0.63,
+     "end_d_mm": 3.662,
+     "shank_mm": 18.74,
+     "source": "Make AG DIN EN ISO 2338",
+     "volume_mm3": 249.98
+    },
+    "models": {
+     "out": "pin1@v1"
+    },
+    "method": "tess",
+    "accuracy": {
+     "abs_mm": 0.01
+    }
+   }
+  }
+ ]
+}

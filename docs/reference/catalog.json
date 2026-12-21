@@ -5837,6 +5837,36 @@
     },
     {
       "accepts": [],
+      "describe": "cadforai describe std.extrusion --format json",
+      "domain": "Standard parts",
+      "keywords": [
+        "bar stock",
+        "rectangular tube",
+        "extruded profile",
+        "channel",
+        "angle stock",
+        "cross section",
+        "mass"
+      ],
+      "name": "std.extrusion",
+      "produces": "mesh",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.extrusion.md",
+      "requires": [],
+      "signature": "std.extrusion(profile=square20, length_mm=100, material=default) -> area_mm2 ixx_mm4 [stable]",
+      "stability": "stable",
+      "summary": "Extrude a standard profile and report section properties.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "area_mm2",
+          "ixx_mm4"
+        ],
+        "replay": "cadforai meta.validation op=std.extrusion"
+      }
+    },
+    {
+      "accepts": [],
       "describe": "cadforai describe std.gear --format json",
       "domain": "Standard parts",
       "keywords": [
@@ -5952,6 +5982,35 @@
     },
     {
       "accepts": [],
+      "describe": "cadforai describe std.key --format json",
+      "domain": "Standard parts",
+      "keywords": [
+        "parallel key",
+        "shaft key",
+        "keyway",
+        "DIN 6885",
+        "round ends"
+      ],
+      "name": "std.key",
+      "produces": "mesh",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.key.md",
+      "requires": [],
+      "signature": "std.key(shaft_d_mm, standard=DIN6885A, length_mm=None) -> b_mm h_mm [stable]",
+      "stability": "stable",
+      "summary": "Select and model a parallel key for a shaft.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "b_mm",
+          "h_mm",
+          "t1_mm"
+        ],
+        "replay": "cadforai meta.validation op=std.key"
+      }
+    },
+    {
+      "accepts": [],
       "describe": "cadforai describe std.lookup --format json",
       "domain": "Standard parts",
       "keywords": [
@@ -6009,6 +6068,60 @@
     },
     {
       "accepts": [],
+      "describe": "cadforai describe std.oring_groove --format json",
+      "domain": "Standard parts",
+      "keywords": [
+        "o-ring",
+        "oring seal",
+        "gland width",
+        "radial squeeze",
+        "seal groove"
+      ],
+      "name": "std.oring_groove",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.oring_groove.md",
+      "requires": [],
+      "signature": "std.oring_groove(id_mm, cs_mm, kind=static_radial|dynamic_radial|face, depth_mm=None, target_fill_pct=75) -> squeeze_pct [stable]",
+      "stability": "stable",
+      "summary": "Size an O-ring groove or calculate squeeze at a specified depth.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "groove_depth_mm",
+          "squeeze_pct"
+        ],
+        "replay": "cadforai meta.validation op=std.oring_groove"
+      }
+    },
+    {
+      "accepts": [],
+      "describe": "cadforai describe std.pin --format json",
+      "domain": "Standard parts",
+      "keywords": [
+        "parallel dowel pin",
+        "locating pin",
+        "ISO 2338",
+        "alignment pin"
+      ],
+      "name": "std.pin",
+      "produces": "mesh",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.pin.md",
+      "requires": [],
+      "signature": "std.pin(standard=ISO2338, d_mm=4, length_mm=20) -> volume_mm3 [stable]",
+      "stability": "stable",
+      "summary": "Make a standard cylindrical locating pin.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "volume_mm3"
+        ],
+        "replay": "cadforai meta.validation op=std.pin"
+      }
+    },
+    {
+      "accepts": [],
       "describe": "cadforai describe std.pulley --format json",
       "domain": "Standard parts",
       "keywords": [
@@ -6035,6 +6148,34 @@
           "pitch_d_mm"
         ],
         "replay": "cadforai meta.validation op=std.pulley"
+      }
+    },
+    {
+      "accepts": [],
+      "describe": "cadforai describe std.retaining_ring --format json",
+      "domain": "Standard parts",
+      "keywords": [
+        "snap ring",
+        "circlip",
+        "DIN 471",
+        "external retaining ring",
+        "groove"
+      ],
+      "name": "std.retaining_ring",
+      "produces": "mesh",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.retaining_ring.md",
+      "requires": [],
+      "signature": "std.retaining_ring(standard=DIN471, d_mm=10, seated=True) -> groove_d_mm thickness_mm [stable]",
+      "stability": "stable",
+      "summary": "Make a retaining ring and return the shaft groove dimensions.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "groove_d_mm",
+          "thickness_mm"
+        ],
+        "replay": "cadforai meta.validation op=std.retaining_ring"
       }
     },
     {
@@ -6160,6 +6301,63 @@
           "pitch_mm"
         ],
         "replay": "cadforai meta.validation op=std.thread"
+      }
+    },
+    {
+      "accepts": [],
+      "describe": "cadforai describe std.trapezoidal --format json",
+      "domain": "Standard parts",
+      "keywords": [
+        "lead screw",
+        "trapezoidal thread",
+        "DIN 103",
+        "Tr8x2",
+        "30 degree"
+      ],
+      "name": "std.trapezoidal",
+      "produces": "any",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.trapezoidal.md",
+      "requires": [],
+      "signature": "std.trapezoidal(spec=Tr8x2, length_mm=50, kernel=mesh|brep, hand=right|left) -> d2_mm [stable]",
+      "stability": "stable",
+      "summary": "Make a metric trapezoidal external thread.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "d2_mm",
+          "d_mm",
+          "pitch_mm"
+        ],
+        "replay": "cadforai meta.validation op=std.trapezoidal"
+      }
+    },
+    {
+      "accepts": [],
+      "describe": "cadforai describe std.unc --format json",
+      "domain": "Standard parts",
+      "keywords": [
+        "UNC",
+        "unified coarse",
+        "inch thread",
+        "imperial thread",
+        "threads per inch"
+      ],
+      "name": "std.unc",
+      "produces": "any",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.unc.md",
+      "requires": [],
+      "signature": "std.unc(size=1/4-20, length_mm=20, kernel=mesh|brep, hand=right|left) -> d_mm pitch_mm [stable]",
+      "stability": "stable",
+      "summary": "Make a Unified National Coarse thread and report the dimensions in mm.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "d_mm",
+          "pitch_mm"
+        ],
+        "replay": "cadforai meta.validation op=std.unc"
       }
     },
     {
@@ -7296,97 +7494,6 @@
       "signature": "sheet.miter(model, vertices, angle_deg) -> flange_area_mm2 [planned]",
       "stability": "planned",
       "summary": "Cut the corner of a flange at an angle so neighbouring flanges meet (planned)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe std.extrusion --format json",
-      "domain": "Standard parts",
-      "keywords": [],
-      "name": "std.extrusion",
-      "produces": "mesh",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.extrusion.md",
-      "requires": [],
-      "signature": "std.extrusion(profile=square20, length_mm=100, material=default) -> area_mm2 ixx_mm4 [planned]",
-      "stability": "planned",
-      "summary": "Extrude a standard profile and report section properties (planned)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe std.key --format json",
-      "domain": "Standard parts",
-      "keywords": [],
-      "name": "std.key",
-      "produces": "mesh",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.key.md",
-      "requires": [],
-      "signature": "std.key(shaft_d_mm, standard=DIN6885A, length_mm=None) -> b_mm h_mm [planned]",
-      "stability": "planned",
-      "summary": "Select and model a parallel key for a shaft (planned)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe std.oring_groove --format json",
-      "domain": "Standard parts",
-      "keywords": [],
-      "name": "std.oring_groove",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.oring_groove.md",
-      "requires": [],
-      "signature": "std.oring_groove(id_mm, cs_mm, kind=static_radial|dynamic_radial|face, depth_mm=None) -> squeeze_pct [planned]",
-      "stability": "planned",
-      "summary": "Size an O-ring groove or calculate squeeze at a specified depth (planned)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe std.pin --format json",
-      "domain": "Standard parts",
-      "keywords": [],
-      "name": "std.pin",
-      "produces": "mesh",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.pin.md",
-      "requires": [],
-      "signature": "std.pin(standard=ISO2338, d_mm=4, length_mm=20) -> volume_mm3 [planned]",
-      "stability": "planned",
-      "summary": "Make a standard cylindrical locating pin (planned)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe std.retaining_ring --format json",
-      "domain": "Standard parts",
-      "keywords": [],
-      "name": "std.retaining_ring",
-      "produces": "mesh",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.retaining_ring.md",
-      "requires": [],
-      "signature": "std.retaining_ring(standard=DIN471, d_mm=10) -> groove_d_mm thickness_mm [planned]",
-      "stability": "planned",
-      "summary": "Make a retaining ring and return the shaft groove dimensions (planned)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe std.trapezoidal --format json",
-      "domain": "Standard parts",
-      "keywords": [],
-      "name": "std.trapezoidal",
-      "produces": "any",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.trapezoidal.md",
-      "requires": [],
-      "signature": "std.trapezoidal(spec=Tr8x2, length_mm=50, kernel=mesh|brep) -> d2_mm [planned]",
-      "stability": "planned",
-      "summary": "Make a metric trapezoidal external thread (planned)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe std.unc --format json",
-      "domain": "Standard parts",
-      "keywords": [],
-      "name": "std.unc",
-      "produces": "any",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.unc.md",
-      "requires": [],
-      "signature": "std.unc(size=1/4-20, length_mm=20, kernel=mesh|brep) -> d_mm pitch_mm [planned]",
-      "stability": "planned",
-      "summary": "Make a Unified National Coarse thread and report the dimensions in mm (planned)."
     },
     {
       "accepts": [

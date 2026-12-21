@@ -116,6 +116,9 @@
  },
  "synonyms": {
   "balance point": ["center of mass", "centroid"],
+  "mesh centroid": ["center of mass", "cog"],
+  "assembly at": ["pose", "joint angle"],
+  "shaft key": ["parallel key", "keyway"],
   "centre distance": ["shaft spacing"],
   "center distance": ["shaft spacing"],
   "moving components": ["assembly interference", "clearance sweep"],
