@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Align scans and report ambiguous poses. Generate revision-checked text
+  maps of wall thickness and deviation. Add USD scene import with the
+  optional OpenUSD bindings and support local composition layers.
+
 - Paint faces, unwrap UVs, bake textures and compare surface levels of detail.
   The validation kit includes both endpoints of a relative acceptance band.
 

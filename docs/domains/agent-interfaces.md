@@ -64,7 +64,7 @@ ignore it, and so do clients with `CADFORAI_ALLOW_PLUGINS=0` (it loaded the work
 view.ascii(model, view=top|bottom|front|back|left|right, width=48, mark=None, section_mm=None, pose={})
   -> text col_mm row_mm depth_range_mm marks(letter at_mm code ref)
 view.render(model, views=["iso"], size_px=800, highlight=None, inline=False) -> views    files.<view> PNG
-view.heatmap(model, metric, view=top, width=48) -> text value_min value_max              planned
+view.heatmap(model, metric, view=top, width=48, reduction=auto) -> text value_min value_max sample_min sample_max
 ```
 
 `view.ascii` rasterizes on "nice" pitches (1, 2, 2.5, 5 x 10^k mm; rows at least twice as tall as columns, square
@@ -75,6 +75,39 @@ to `@` (near). Sketches and flats draw outlines (`#`, bends `:`); `pose` poses a
 ```text
 cadforai view.ascii model=fixture:box view=top width=40
 ```
+
+### Read a wall or deviation map
+
+Use [view.heatmap](../ops/view.heatmap.md) when a client needs a text image,
+cell dimensions and a value scale. This is a projection through the model.
+Coordinates on the left label row centers. The top line states which way the
+axes point. The `grid` file contains unrounded cell values in mm and a model
+hash. Blank cells have no samples and are null in the file.
+
+```json
+{
+  "model": "fixture:tube:kernel=brep",
+  "metric": {"op":"measure.thickness","with":{"method":"sphere"}},
+  "view": "top", "width": 48
+}
+```
+
+Default thickness maps use the smallest measurement across the projection
+within a half-wall radius plus half the cell diagonal. Only cells with a
+sample of their own are shown. On this tube the map gives a wall near 2 mm.
+Some rays at the rim travel the 20 mm length before exiting. Compare
+`sample_min` and `sample_max` with `value_min` and `value_max` to see the
+difference. For direct sample extrema in each cell, choose `min` or `max`.
+The map cannot replace the underlying measurement and its uncertainty.
+
+Supply a stored result ID as `metric` to reuse an earlier measurement.
+For `measure.thickness` use `sample_file=true`. If the result has only
+summary values, the operation reruns the recorded settings on the verified
+model and sets `remeasured=true`. For `measure.deviation`, use the original
+reference `a` as `model`. Its signed map defaults to `max_abs`, the value
+farthest from zero in each cell, with the original sign. A mismatched
+reference revision raises `E_PARAM_CONFLICT`. Inline steps accept only these
+two measurement operations. For inline deviation supply `b` in `with`.
 
 ## Meta and workspace ops
 

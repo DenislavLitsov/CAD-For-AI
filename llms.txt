@@ -100,6 +100,7 @@
 
 - [io.info](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/io.info.md) — stable. What a model file holds from its header and a quick scan: format, unit, counts.
 - [io.read](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/io.read.md) — stable. Read a model file or inline content (units, names, tags, intents restored).
+- [io.usd](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/io.usd.md) — stable. Read a USD scene as a labelled millimetre surface.
 - [io.write](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/io.write.md) — stable. Write a model to a file (format from the extension); names, tags and intents persist.
 
 ## Model inspection, names, intent
@@ -390,6 +391,7 @@
 ## Views (numbers first)
 
 - [view.ascii](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/view.ascii.md) — stable. Picture a model as text: depth shades for solids, outlines for sketches and flats.
+- [view.heatmap](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/view.heatmap.md) — stable. Picture per-point values over a model as text shades (thickness, deviation).
 - [view.render](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/view.render.md) — stable. Render PNG pictures of a model; prefer view.ascii, which costs fewer tokens.
 
 ## Meta and workspace
@@ -431,6 +433,10 @@
 - [asset.materials](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asset.materials.md) — stable. Assign named materials to label groups (faces) of a surface.
 - [asset.texture_bake](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asset.texture_bake.md) — stable. Bake the colours of a source model into a texture on the target's UVs.
 - [asset.uv_unwrap](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/asset.uv_unwrap.md) — stable. Unwrap a surface into UV islands with bounded stretch.
+
+## Scans and reverse engineering
+
+- [scan.register](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/scan.register.md) — stable. Register a point cloud to a model with a rigid transform (initial alignment, then ICP).
 
 ## Mould tooling
 

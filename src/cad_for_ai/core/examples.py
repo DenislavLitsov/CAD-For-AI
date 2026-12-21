@@ -13,13 +13,21 @@ from cad_for_ai.core.errors import CadError
 
 def prepare_inputs(name: str, params: Mapping[str, Any], workspace: Path) -> str:
     """Create a documented input in a fresh example workspace."""
-    if name == "cam.read" and params.get("path") == "cam_read_square.nc":
+    sample = {
+        "cam.read": (
+            "cam_read_square.nc",
+            "Save G21, G90, G1 X10 Y0 F600 and G1 X10 Y10 as successive lines in cam_read_square.nc.",
+        ),
+        "io.usd": ("usd_cube.usda", "Use the bundled 1 cm USD Cube from templates/case_files/usd_cube.usda."),
+    }.get(name)
+    if sample and params.get("path") == sample[0]:
         from importlib.resources import files
 
-        payload = files("cad_for_ai").joinpath("templates", "case_files", "cam_read_square.nc").read_bytes()
-        with (workspace / "cam_read_square.nc").open("xb") as stream:
+        filename, note = sample
+        payload = files("cad_for_ai").joinpath("templates", "case_files", filename).read_bytes()
+        with (workspace / filename).open("xb") as stream:
             stream.write(payload)
-        return "Save G21, G90, G1 X10 Y0 F600 and G1 X10 Y10 as successive lines in cam_read_square.nc."
+        return note
     if name != "sketch.from_image" or params.get("path") != "drawing.png":
         return ""
     from PIL import Image

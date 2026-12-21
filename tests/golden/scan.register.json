@@ -1,0 +1,87 @@
+{
+ "cadforai": 1,
+ "op": "scan.register",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "cloud": "fixture:box_cloud:dx_mm=1,dy_mm=2,dz_mm=3,rz_deg=5",
+    "model": "fixture:box:x_mm=20,y_mm=10,z_mm=5",
+    "init": "pca"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "scan.register@1.0.0",
+    "summary": "702 points, RMS 0.000000 mm, 1 iterations (estimate)",
+    "verdict": "warn",
+    "data": {
+     "points": 702,
+     "fit_points": 702,
+     "converged": true,
+     "iterations": 1,
+     "initial_choices": 4,
+     "p95_mm": 0,
+     "max_mm": 0,
+     "inlier_rms_mm": 0,
+     "history": {
+      "cols": [
+       "iteration",
+       "before_rms_mm",
+       "max_step_mm"
+      ],
+      "rows": [
+       [
+        1,
+        0,
+        0
+       ]
+      ]
+     },
+     "rms_mm": 0,
+     "transform": [
+      [
+       0.9962,
+       0.08716,
+       0,
+       -1.171
+      ],
+      [
+       -0.08716,
+       0.9962,
+       0,
+       -1.905
+      ],
+      [
+       0,
+       0,
+       1,
+       -3
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    "models": {
+     "out": "box-register@v1"
+    },
+    "files": {
+     "residuals": ".cadforai/out/r-<id>-residuals.npz"
+    },
+    "method": "sampled",
+    "accuracy": {
+     "abs_mm": 1e-07
+    },
+    "warn": [
+     {
+      "code": "W_ESTIMATE",
+      "msg": "Several principal-axis poses fit equally well. The smallest rotation was selected. Check orientation against a datum."
+     }
+    ]
+   }
+  }
+ ]
+}

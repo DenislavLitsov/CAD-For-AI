@@ -92,6 +92,38 @@ statistics locally instead of putting the entire file into an agent conversation
 - Clearance beyond `search_mm` reads `search_mm` (`W_ESTIMATE`). Capacity 0 by `voxel`: no basin over ~2 voxels.
 - Features miss split holes, variable blends and chamfers on round edges; bosses, ribs, slots and meshes are beta.
 
+## Align a scan and inspect the residuals
+
+[scan.register](../ops/scan.register.md) returns a transformed point cloud
+and a 4 × 4 rigid transform in model coordinates. Translation is in the
+last column, in mm. The operation preserves the input and rotates any normals.
+
+```json
+{
+  "cloud":"fixture:box_cloud:dx_mm=1,dy_mm=2,dz_mm=3,rz_deg=5",
+  "model":"fixture:box:x_mm=20,y_mm=10,z_mm=5",
+  "init":"pca","save_as":"aligned"
+}
+```
+
+Principal-axis initialization tests proper rotations against the reference
+surface. Symmetric shapes can have equally good poses. The box example has
+four choices and picks the smallest rotation. Confirm the choice against a
+distinguishing feature. Use `init="none"` for a prealigned scan.
+
+The closest-point iterations fit up to 10,000 points. Set `trim_ratio` to
+exclude the farthest fraction from fitting when you have documented outliers.
+Inspect `fit_points`, `initial_choices`, `history`, `converged` and
+`inlier_rms_mm`. The untrimmed RMS, 95th percentile and maximum still use
+every scan point. The residuals file is a NumPy archive with `points_mm`,
+`distance_mm` and `transform`. Distances refer to the triangle surface,
+including tessellation uncertainty for STEP or other B-reps.
+
+Verify with `measure.deviation(a=reference, b=aligned, align="none")` and
+pass the result ID to [view.heatmap](agent-interfaces.md#read-a-wall-or-deviation-map).
+Low distance alone cannot establish scale, datum correspondence or coverage.
+Confirm units and the region observed by the scanner.
+
 ## Inspect a geometric tolerance
 
 [measure.gdt](../ops/measure.gdt.md) uses the face names from `model.faces`.

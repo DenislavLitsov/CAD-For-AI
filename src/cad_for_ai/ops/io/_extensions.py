@@ -8,4 +8,5 @@ EXTENSION_MODULES = (
     "cad_for_ai.lib.formats.step",
     "cad_for_ai.lib.formats.svg",
     "cad_for_ai.lib.formats.threemf",
+    "cad_for_ai.lib.formats.usd",
 )

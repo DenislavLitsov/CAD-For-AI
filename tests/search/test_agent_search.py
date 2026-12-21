@@ -93,7 +93,7 @@ def test_user_phrases_and_false_matches(tmp_path):
     assert reg.find("e_view_unverified", namespace="measure") == []
     assert [e.name for e in reg.find("viewer.notes")] == ["viewer.notes"]
     assert reg.find("viewer.notes", namespace="measure") == []
-    assert reg.find("view.heatmap") == []
+    assert [e.name for e in reg.find("view.heatmap")] == ["view.heatmap"]
     assert [e.name for e in reg.find("view.heatmap", planned=True)] == ["view.heatmap"]
     assert {e.name for e in reg.find("w_note_unverified")} == {"viewer.notes", "viewer.selection"}
     assert {e.name for e in reg.find("W_VIEWER_ELSEWHERE")} == {"viewer.focus", "viewer.selection"}

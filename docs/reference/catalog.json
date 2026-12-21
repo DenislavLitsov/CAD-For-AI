@@ -3255,6 +3255,38 @@
     },
     {
       "accepts": [],
+      "describe": "cadforai describe io.usd --format json",
+      "domain": "File exchange",
+      "keywords": [
+        "USD stage",
+        "OpenUSD",
+        "USDA",
+        "USDC",
+        "USDZ",
+        "import 3D scene",
+        "Pixar USD"
+      ],
+      "name": "io.usd",
+      "produces": "surface",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/io.usd.md",
+      "requires": [
+        "usd"
+      ],
+      "signature": "io.usd(path, units=None, frame=None) -> prims volume_mm3 [stable]",
+      "stability": "stable",
+      "summary": "Read a USD scene as a labelled millimetre surface.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "prims",
+          "volume_mm3"
+        ],
+        "replay": "cadforai meta.validation op=io.usd"
+      }
+    },
+    {
+      "accepts": [],
       "describe": "cadforai describe io.write --format json",
       "domain": "File exchange",
       "keywords": [
@@ -6344,6 +6376,38 @@
     {
       "accepts": [
         "mesh",
+        "brep",
+        "pointcloud"
+      ],
+      "describe": "cadforai describe scan.register --format json",
+      "domain": "Scans and reverse engineering",
+      "keywords": [
+        "register point cloud",
+        "ICP",
+        "scan alignment",
+        "reverse engineering",
+        "best fit",
+        "PCA"
+      ],
+      "name": "scan.register",
+      "produces": "pointcloud",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/scan.register.md",
+      "requires": [],
+      "signature": "scan.register(cloud, model, init=pca|none, max_iterations=120, tol_mm=1e-07, trim_ratio=0) -> rms_mm [stable]",
+      "stability": "stable",
+      "summary": "Register a point cloud to a model with a rigid transform (initial alignment, then ICP).",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "rms_mm"
+        ],
+        "replay": "cadforai meta.validation op=scan.register"
+      }
+    },
+    {
+      "accepts": [
+        "mesh",
         "brep"
       ],
       "describe": "cadforai describe sdf.from_mesh_blend --format json",
@@ -7859,6 +7923,37 @@
     },
     {
       "accepts": [
+        "brep",
+        "mesh"
+      ],
+      "describe": "cadforai describe view.heatmap --format json",
+      "domain": "Views (numbers first)",
+      "keywords": [
+        "heatmap",
+        "thickness map",
+        "ASCII picture",
+        "local wall thickness",
+        "deviation map"
+      ],
+      "name": "view.heatmap",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/view.heatmap.md",
+      "requires": [],
+      "signature": "view.heatmap(model, metric, view=top, width=48, reduction=auto|min|max|max_abs|local_min) -> text [stable]",
+      "stability": "stable",
+      "summary": "Picture per-point values over a model as text shades (thickness, deviation).",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "value_max",
+          "value_min"
+        ],
+        "replay": "cadforai meta.validation op=view.heatmap"
+      }
+    },
+    {
+      "accepts": [
         "mesh",
         "surface",
         "brep",
@@ -8228,19 +8323,6 @@
     },
     {
       "accepts": [],
-      "describe": "cadforai describe io.usd --format json",
-      "domain": "File exchange",
-      "keywords": [],
-      "name": "io.usd",
-      "produces": "surface",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/io.usd.md",
-      "requires": [],
-      "signature": "io.usd(path, units=None) -> prims volume_mm3 [planned]",
-      "stability": "planned",
-      "summary": "Read a USD stage (usda, usdc, usdz): a surface, or an assembly of its prims."
-    },
-    {
-      "accepts": [],
       "describe": "cadforai describe route.pipe --format json",
       "domain": "Pipe, hose and cable routing",
       "keywords": [],
@@ -8251,35 +8333,6 @@
       "signature": "route.pipe(points_mm, od_mm, bend_r_mm) -> length_mm bends [planned]",
       "stability": "planned",
       "summary": "A pipe along a polyline with circular bends at the corners."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe scan.register --format json",
-      "domain": "Scans and reverse engineering",
-      "keywords": [],
-      "name": "scan.register",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/scan.register.md",
-      "requires": [],
-      "signature": "scan.register(cloud, model, init=pca|none) -> rms_mm [planned]",
-      "stability": "planned",
-      "summary": "Register a point cloud to a model with a rigid transform (initial alignment, then ICP)."
-    },
-    {
-      "accepts": [
-        "brep",
-        "mesh"
-      ],
-      "describe": "cadforai describe view.heatmap --format json",
-      "domain": "Views (numbers first)",
-      "keywords": [],
-      "name": "view.heatmap",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/view.heatmap.md",
-      "requires": [],
-      "signature": "view.heatmap(model, metric, view=top, width=48) -> text [planned]",
-      "stability": "planned",
-      "summary": "Picture per-point values over a model as text shades (thickness, deviation)."
     }
   ]
 }

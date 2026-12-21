@@ -1,6 +1,6 @@
 # Example validation
 
-The first examples of 259 implemented operations have 495 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 262 implemented operations have 500 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -209,6 +209,8 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [gen.vessel](ops/gen.vessel.md) | checked | `wall_width_min_mm` | 1.6 | 1.5999048080002316 | 0.005 |
 | [io.info](ops/io.info.md) | checked | `points` | 1 | 1 | 0 |
 | [io.read](ops/io.read.md) | checked | `points` | 1 | 1 | 0 |
+| [io.usd](ops/io.usd.md) | checked | `prims` | 1 | 1 | 0 |
+| [io.usd](ops/io.usd.md) | checked | `volume_mm3` | 1000.0 | 1000.0 | 1e-06 |
 | [io.write](ops/io.write.md) | checked | `tris` | 12 | 12 | 0 |
 | [measure.angle](ops/measure.angle.md) | checked | `angle_deg` | 45.0 | 45.0 | 1e-06 |
 | [measure.area](ops/measure.area.md) | checked | `area_mm2` | 600.0 | 600.0 | 1e-06 |
@@ -379,6 +381,7 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [report.diff](ops/report.diff.md) | checked | `n_changed` | 7 | 7 | 0 |
 | [report.regress](ops/report.regress.md) | checked | `cases` | 1 | 1 | 0 |
 | [report.regress](ops/report.regress.md) | checked | `holds` | False | False | 0 |
+| [scan.register](ops/scan.register.md) | checked | `rms_mm` | 0.0 | 2.2412219527387375e-15 | 1e-06 |
 | [sdf.from_mesh_blend](ops/sdf.from_mesh_blend.md) | checked | `volume_mm3` | 1000.0 | 999.0729166666666 | 10.0 |
 | [sdf.lattice](ops/sdf.lattice.md) | checked | `solid_ratio` | 0.31 | 0.31008678393651196 | 0.01 |
 | [sdf.lattice](ops/sdf.lattice.md) | checked | `volume_mm3` | 3981 | 3981.0255453581613 | 40 |
@@ -484,6 +487,8 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [std.worm](ops/std.worm.md) | checked | `ratio` | 30 | 30.0 | 0 |
 | [view.ascii](ops/view.ascii.md) | checked | `col_mm` | 1.0 | 1.0 | 1e-09 |
 | [view.ascii](ops/view.ascii.md) | checked | `row_mm` | 2.0 | 2.0 | 1e-09 |
+| [view.heatmap](ops/view.heatmap.md) | checked | `value_max` | 2.0 | 1.9999238461283415 | 0.1 |
+| [view.heatmap](ops/view.heatmap.md) | checked | `value_min` | 2.0 | 1.9999238461283397 | 0.1 |
 | [view.render](ops/view.render.md) | checked | `views[0]` | iso | iso | 0 |
 | [view.render](ops/view.render.md) | checked | `views[1]` | top | top | 0 |
 | [viewer.focus](ops/viewer.focus.md) | checked | `ttl_s` | 300 | 300 | 0 |

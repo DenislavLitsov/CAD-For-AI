@@ -60,9 +60,24 @@ def test_find_texts(agent: Any) -> None:
     assert lines[0].startswith("ws.gc(")
     assert agent.find("qwertyuiop") == "no op matches; cad_find('') lists the namespaces"
     planned = agent.find("heatmap thickness picture", include_planned=True)
-    assert "view.heatmap(" in planned and "[planned]" in planned and "(planned)" not in planned
+    assert "view.heatmap(" in planned and "[planned]" not in planned.split("view.heatmap(", 1)[1].splitlines()[0]
 
 
+@pytest.fixture
+def reserved_view(tmp_path):
+    """Simulate the previous contract in a registry where no implementation is installed."""
+    from dataclasses import replace
+
+    from cad_for_ai.core.registry import active
+    from cad_for_ai.testing.contract import plugin_sandbox
+
+    spec = active().get("view.heatmap")
+    with plugin_sandbox(tmp_path, include=["view.ascii"]) as registry:
+        registry.register(replace(spec, stability="planned", examples=(), validated_by=()))
+        yield registry
+
+
+@pytest.mark.usefixtures("reserved_view")
 def test_find_points_at_planned_ops(agent: Any) -> None:
     """A query that matches only a reserved op says so (with the include_planned call) instead of "no op matches";
     the map's hint for reserved ops is a call that answers differently: with include_planned and no query, the map
@@ -72,6 +87,7 @@ def test_find_points_at_planned_ops(agent: Any) -> None:
     assert only_planned.startswith("no shipped op matches; planned: view.heatmap")
     plain = agent.find("")
     assert "cad_find('', include_planned=true)" in plain and "reserved:" not in plain
+    assert "[planned]" in agent.find("heatmap", include_planned=True)
     listed = agent.find("", include_planned=True)
     assert "reserved:" in listed
     assert "view.heatmap" in listed.split("reserved:", 1)[1].split()

@@ -139,7 +139,7 @@ TAXONOMY: tuple[NamespaceRow, ...] = (
     NamespaceRow(
         "asset", "Assets (rendering)", "UV unwrapping, levels of detail, texture baking and materials", "ship"
     ),
-    NamespaceRow("scan", "Scans and reverse engineering", "registering scans to models", "planned"),
+    NamespaceRow("scan", "Scans and reverse engineering", "registering scans to models", "ship"),
     NamespaceRow("frame", "Structural frames, weldments", "structural members along paths", "planned"),
     NamespaceRow("route", "Pipe, hose and cable routing", "pipe routes with bends", "planned"),
     NamespaceRow("mold", "Mould tooling", "core and cavity splits", "ship"),

@@ -43,12 +43,42 @@ io.info(path | content, format=None, encoding=text|base64)
 | OBJ (+MTL), PLY, OFF | mesh or surface; PLY points -> pointcloud | mesh | none |
 | glTF, GLB | mesh, UVs, colours, materials, textures | metres (root scale 0.001) | metres |
 | XYZ, PTS | pointcloud | pointcloud | none |
+| USD, USDA, USDC, USDZ `[usd]` | labelled surface | — | stage metres per unit |
 | STEP, IGES, BREP `[brep]` | brep; STEP assemblies -> asm | STEP AP214 with face names; IGES solids | header |
 | DXF | sketch (one layer) or flat | R2000 lines, arcs, circles, polylines, text | `$INSUNITS` 1-24 |
 | SVG | sketch or flat | `viewBox` = bounding box | width + viewBox |
 | SCAD | mesh via OpenSCAD (`tool:openscad`) | - | mm |
 
 STL and 3MF never import trimesh; 3MF needs no lxml. Plugins add formats with `@reader` / `@writer`.
+
+## Read a USD scene
+
+Install the `usd` extra and verify `cadforai doctor`. Run
+`io.usd(path="assembly.usdz", save_as="stage")` for the node table or
+use `io.read` for format-based discovery. Both use the local OpenUSD
+bindings. Inspect `scale_applied` in mm per file unit, `up_axis`,
+`closed` and `nodes` before using the geometry.
+
+The importer applies [world transforms](https://openusd.org/23.02/api/class_usd_geom_xform_cache.html)
+and turns Y-up stages into Z-up model coordinates. Choose a static sample
+with `frame` in USD time codes or use the stage start. An unmarked stage uses the OpenUSD
+centimetre fallback and warns. Verify the unit override against a known
+dimension. A unit cube at 0.01 metres per unit should measure 10 mm on
+each side with a volume of 1,000 mm³.
+
+Visible polygon meshes, cubes, spheres, cones, cylinders, capsules and
+planes are combined into one labelled surface. The node table identifies
+the source paths. Closed primitive volumes are summed individually, so
+overlapping solids contribute more than once. Open prims have null volume.
+Subdivision meshes use their polygon cages. Display colors, opacity and
+UV coordinates are supported. Shading networks, image assets, clips and
+point instancing are outside this geometry importer.
+
+Supply a local file with relative layers below its folder or a self-contained
+USDZ. External URLs and references outside the stage root are rejected.
+The geometry budget is 256 MiB of layers, 128 layers, 32 composition levels
+and up to five million triangles, subject to the workspace limit. To transfer
+the result to a renderer, export GLB and reopen it to check dimensions.
 
 ## Units
 
@@ -85,4 +115,4 @@ plate, 4 x d5 holes: 4921.460 mm2; a flat's holes may sit on another layer). 2D 
 - `openscad` must be installed (`E_TOOL_MISSING`; `tools.openscad.exe` in `cadforai.json`).
 - Splines, ellipses and Bezier paths read as polylines; SVG `image` is skipped (`W_ATTRIBUTES_LOST`).
 - Byte-identical files at two paths share one cache entry (core issue fix-io/C1): use `--no-cache` to compare them.
-- `io.ifc` and `io.usd` are reserved contracts (`E_NOT_IMPLEMENTED`; a plugin can implement them).
+- `io.ifc` requires a building model reader.

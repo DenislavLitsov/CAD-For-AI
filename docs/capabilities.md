@@ -2,14 +2,15 @@
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**259 implemented operations** and [12 reserved interfaces](plugins/wanted.md).
+**262 implemented operations** and [9 reserved interfaces](plugins/wanted.md).
 
 ## io
 
-File exchange · 3 operations
+File exchange · 4 operations
 
 - [`io.info`](ops/io.info.md) (stable) — What a model file holds from its header and a quick scan: format, unit, counts.
 - [`io.read`](ops/io.read.md) (stable) — Read a model file or inline content (units, names, tags, intents restored).
+- [`io.usd`](ops/io.usd.md) (stable) — Read a USD scene as a labelled millimetre surface.
 - [`io.write`](ops/io.write.md) (stable) — Write a model to a file (format from the extension); names, tags and intents persist.
 
 ## model
@@ -339,9 +340,10 @@ Reports and regressions · 3 operations
 
 ## view
 
-Views (numbers first) · 2 operations
+Views (numbers first) · 3 operations
 
 - [`view.ascii`](ops/view.ascii.md) (stable) — Picture a model as text: depth shades for solids, outlines for sketches and flats.
+- [`view.heatmap`](ops/view.heatmap.md) (stable) — Picture per-point values over a model as text shades (thickness, deviation).
 - [`view.render`](ops/view.render.md) (stable) — Render PNG pictures of a model; prefer view.ascii, which costs fewer tokens.
 
 ## meta
@@ -395,6 +397,12 @@ Assets (rendering) · 4 operations
 - [`asset.materials`](ops/asset.materials.md) (stable) — Assign named materials to label groups (faces) of a surface.
 - [`asset.texture_bake`](ops/asset.texture_bake.md) (stable) — Bake the colours of a source model into a texture on the target's UVs.
 - [`asset.uv_unwrap`](ops/asset.uv_unwrap.md) (stable) — Unwrap a surface into UV islands with bounded stretch.
+
+## scan
+
+Scans and reverse engineering · 1 operations
+
+- [`scan.register`](ops/scan.register.md) (stable) — Register a point cloud to a model with a rigid transform (initial alignment, then ICP).
 
 ## mold
 

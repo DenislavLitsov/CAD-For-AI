@@ -7,6 +7,9 @@ Engineering correctness and an independent AI's decision to invoke a tool need s
 from cad_for_ai.core.registry import Registry
 
 PROMPTS = {
+    "align a point cloud to the part": {"scan.register"},
+    "read USDZ scene": {"io.usd"},
+    "heatmap of thin walls": {"view.heatmap"},
     "paint a face a different color": {"asset.materials"},
     "unwrap UV texture coordinates": {"asset.uv_unwrap"},
     "bake colors to a PNG texture": {"asset.texture_bake"},

@@ -200,6 +200,13 @@ def _write(files: Mapping[Path, str], *, force: bool) -> list[Path]:
 def _annotation_text(annotation: Any) -> str:
     if isinstance(annotation, str):
         return annotation
+    # A provider need not enable postponed annotations. Preserve the
+    # toolkit's unit and reference aliases when Python has resolved them.
+    from cad_for_ai.core import types
+
+    for key in types.__all__:
+        if annotation is getattr(types, key):
+            return key
     return inspect.formatannotation(annotation)
 
 
@@ -269,7 +276,7 @@ def _implements_texts(pn: PluginName, interface_name: str) -> tuple[str, str, st
         for ident in _names_in(ann):
             if ident in exports:
                 from_plugin.add(ident)
-            elif ident in ("Literal", "Any"):
+            elif ident in ("Annotated", "Literal", "Any", "Optional", "Union"):
                 from_typing.add(ident)
         default = "" if p.default is inspect.Parameter.empty else f" = {_literal(p.default)}"
         lines.append(f"{p.name}: {ann}{default}")

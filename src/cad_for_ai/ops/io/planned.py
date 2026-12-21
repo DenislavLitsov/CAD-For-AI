@@ -36,30 +36,3 @@ def ifc(ctx: Ctx, path: FileIn, units: str | None = None) -> Result:
         units: override of the file's length unit (mm, cm, m, in, ft); default the IfcUnitAssignment.
     """
     raise NotImplementedError("io.ifc is a reserved contract; calls give E_NOT_IMPLEMENTED")
-
-
-@interface(
-    "io.usd",
-    version="1.0.0",
-    produces="surface",
-    returns={
-        "prims": Metric("count", "geometry prims read (meshes and primitive shapes)", priority=0),
-        "tris": Metric("count", "triangles after tessellating primitive shapes"),
-        "volume_mm3": Metric("mm3", "enclosed volume of the closed prims", priority=0),
-    },
-    acceptance=[
-        Case(
-            params={"path": "tests/data/io/usd_cube.usda"},
-            expect={"prims": (1.0, 0.0), "volume_mm3": (1000.0, 1e-9)},
-            derivation="a USD Cube of size 1 with metersPerUnit 0.01: 1 unit = 10 mm, V = 10^3",
-        )
-    ],
-)
-def usd(ctx: Ctx, path: FileIn, units: str | None = None) -> Result:
-    """Read a USD stage (usda, usdc, usdz): a surface, or an assembly of its prims.
-
-    Args:
-        path: the USD file.
-        units: override of the stage's metersPerUnit (mm, cm, m, in, ft).
-    """
-    raise NotImplementedError("io.usd is a reserved contract; calls give E_NOT_IMPLEMENTED")

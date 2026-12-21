@@ -51,6 +51,8 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Plan milling or drilling and inspect NC files | [`cam.face`, `cam.contour`, `cam.pocket`, `cam.drill` → `cam.post` → `cam.read`](domains/cnc-toolpaths.md) | setup, preview flag, coverage, tool, clearance, programmed feed time and endpoint readback |
 | Compare manufacturing processes | [`check.cnc5`, `check.turning`, `check.casting`, `check.dmls`, `check.mjf`, `check.thermoform`, `check.weld`](domains/manufacturing-checks.md#compare-milling-and-turning-access) | process profile, measured geometry, sampling limits, findings and independent verification |
 | Make a textured model for display | [`asset.materials`, `asset.uv_unwrap`, `asset.texture_bake`, `asset.lod`](domains/meshes-and-sdf.md#prepare-a-textured-model-for-display) → `io.write` | assigned faces, UV area stretch, texture overlap, measured deviations and reopened GLB |
+| Compare a scan with the CAD revision | [`scan.register`](domains/measurement-advanced.md#align-a-scan-and-inspect-the-residuals) → `measure.deviation` → [`view.heatmap`](domains/agent-interfaces.md#read-a-wall-or-deviation-map) | orientation ambiguity, transform, RMS and peak residual, original samples and map reduction |
+| Read a USD scene | [`io.usd`](domains/io.md#read-a-usd-scene) → `measure.summary` | optional OpenUSD requirement, scale, world placement, closed primitives and bounds |
 | Compare actual toolpaths | `gcode.*` | same printer, material and area of interest |
 | Will it move freely? | `asm.mate`, `asm.pose`, `asm.interference` and [`asm.sweep`](domains/assemblies-and-calculators.md#decide-whether-the-sampling-resolves-the-clearance) | tested range, pair, sampled and lower-bound gaps, overlap, pose and unresolved intervals |
 | Where does the load go? | [`fe.voxel_static`](domains/finite-elements.md#audit-individual-loads-and-supports), then `cad_show` | actual nodes, individual forces, shared constraints, moments about a common origin, grid sensitivity and assumptions |
@@ -2302,14 +2304,15 @@ Source document [capabilities.md](https://raw.githubusercontent.com/DenislavLits
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**259 implemented operations** and [12 reserved interfaces](plugins/wanted.md).
+**262 implemented operations** and [9 reserved interfaces](plugins/wanted.md).
 
 ## io
 
-File exchange · 3 operations
+File exchange · 4 operations
 
 - [`io.info`](ops/io.info.md) (stable) — What a model file holds from its header and a quick scan: format, unit, counts.
 - [`io.read`](ops/io.read.md) (stable) — Read a model file or inline content (units, names, tags, intents restored).
+- [`io.usd`](ops/io.usd.md) (stable) — Read a USD scene as a labelled millimetre surface.
 - [`io.write`](ops/io.write.md) (stable) — Write a model to a file (format from the extension); names, tags and intents persist.
 
 ## model
@@ -2639,9 +2642,10 @@ Reports and regressions · 3 operations
 
 ## view
 
-Views (numbers first) · 2 operations
+Views (numbers first) · 3 operations
 
 - [`view.ascii`](ops/view.ascii.md) (stable) — Picture a model as text: depth shades for solids, outlines for sketches and flats.
+- [`view.heatmap`](ops/view.heatmap.md) (stable) — Picture per-point values over a model as text shades (thickness, deviation).
 - [`view.render`](ops/view.render.md) (stable) — Render PNG pictures of a model; prefer view.ascii, which costs fewer tokens.
 
 ## meta
@@ -2695,6 +2699,12 @@ Assets (rendering) · 4 operations
 - [`asset.materials`](ops/asset.materials.md) (stable) — Assign named materials to label groups (faces) of a surface.
 - [`asset.texture_bake`](ops/asset.texture_bake.md) (stable) — Bake the colours of a source model into a texture on the target's UVs.
 - [`asset.uv_unwrap`](ops/asset.uv_unwrap.md) (stable) — Unwrap a surface into UV islands with bounded stretch.
+
+## scan
+
+Scans and reverse engineering · 1 operations
+
+- [`scan.register`](ops/scan.register.md) (stable) — Register a point cloud to a model with a rigid transform (initial alignment, then ICP).
 
 ## mold
 
@@ -2829,6 +2839,7 @@ gen.knob(d_mm, h_mm, shaft_d_mm, grip=none|knurl|flutes) -> volume_mm3 [stable]
 gen.vessel(mid_radius_mm, height_mm, wall_mm, floor_mm, twist_deg=0, ...) -> wall_width_min_mm wall_width_max_mm capacity_ml [stable]
 io.info(path=None, content=None, format=None, encoding=text|base64) -> format units_declared [stable]
 io.read(path=None, content=None, format=None, encoding=text|base64, units=None, ...) -> kind volume_mm3 area_mm2 [stable]
+io.usd(path, units=None, frame=None) -> prims volume_mm3 [stable]
 io.write(model, path, format=None, units=mm|cm|m|in, tol_mm=0.01, angle_deg=2, binary=True, layers=None, sidecar=True, ...) -> path [stable]
 measure.angle(a, b, pose={}) -> angle_deg [stable]
 measure.area(target, projected=None) -> area_mm2 projected_area_mm2 [stable]
@@ -2926,6 +2937,7 @@ print.zones(model, source=intents|tags|auto, tags=[], grow_mm=0.15, reach_mm=4, 
 report.card(model, process=fdm|sla|sls|cnc|molding|sheet|laser, asm=None, gcode=None, run_fe=False, profile=None) -> groups [stable]
 report.diff(a, b) -> changed unchanged n_changed [stable]
 report.regress(from_result, asserts, title, file=checks.cadforai.json, source=, near_policy=fail|warn) -> id file holds [stable]
+scan.register(cloud, model, init=pca|none, max_iterations=120, tol_mm=1e-07, trim_ratio=0) -> rms_mm [stable]
 sdf.from_mesh_blend(model, blend_mm, voxel_mm=0.25) -> volume_mm3 [stable]
 sdf.lattice(model, kind=gyroid|schwarz_p|diamond, cell_mm=10, wall_mm=1, skin_mm=1, voxel_mm=None) -> volume_mm3 solid_ratio [stable]
 sdf.sculpt(parts, voxel_mm=0.25, mirror_y=False, bounds_mm=None, meshes=None) -> volume_mm3 bodies [stable]
@@ -2976,6 +2988,7 @@ std.unc(size=1/4-20, length_mm=20, kernel=mesh|brep, hand=right|left) -> d_mm pi
 std.washer(standard=ISO7089, size=M6, kernel=brep|mesh) -> d1_mm d2_mm h_mm [stable]
 std.worm(module_mm, starts, d_mm, wheel_teeth) -> lead_angle_deg ratio [stable]
 view.ascii(model, view=top|bottom|front|back|left|right, width=48, mark=None, section_mm=None, pose={}) -> text [stable]
+view.heatmap(model, metric, view=top, width=48, reduction=auto|min|max|max_abs|local_min) -> text [stable]
 view.render(model, views=["iso"], size_px=800, highlight=None, inline=False) -> views [stable]
 viewer.focus(target=, result=None, finding=None, text=, pose=None, view_id=None) -> model queued [stable]
 viewer.notes(status=open|answered|done|all, ids=None, answer=None, reply=None, done=True, base_rev=None) -> open_count rev [stable]
@@ -3650,7 +3663,7 @@ ignore it, and so do clients with `CADFORAI_ALLOW_PLUGINS=0` (it loaded the work
 view.ascii(model, view=top|bottom|front|back|left|right, width=48, mark=None, section_mm=None, pose={})
   -> text col_mm row_mm depth_range_mm marks(letter at_mm code ref)
 view.render(model, views=["iso"], size_px=800, highlight=None, inline=False) -> views    files.<view> PNG
-view.heatmap(model, metric, view=top, width=48) -> text value_min value_max              planned
+view.heatmap(model, metric, view=top, width=48, reduction=auto) -> text value_min value_max sample_min sample_max
 ```
 
 `view.ascii` rasterizes on "nice" pitches (1, 2, 2.5, 5 x 10^k mm; rows at least twice as tall as columns, square
@@ -3661,6 +3674,39 @@ to `@` (near). Sketches and flats draw outlines (`#`, bends `:`); `pose` poses a
 ```text
 cadforai view.ascii model=fixture:box view=top width=40
 ```
+
+### Read a wall or deviation map
+
+Use [view.heatmap](../ops/view.heatmap.md) when a client needs a text image,
+cell dimensions and a value scale. This is a projection through the model.
+Coordinates on the left label row centers. The top line states which way the
+axes point. The `grid` file contains unrounded cell values in mm and a model
+hash. Blank cells have no samples and are null in the file.
+
+```json
+{
+  "model": "fixture:tube:kernel=brep",
+  "metric": {"op":"measure.thickness","with":{"method":"sphere"}},
+  "view": "top", "width": 48
+}
+```
+
+Default thickness maps use the smallest measurement across the projection
+within a half-wall radius plus half the cell diagonal. Only cells with a
+sample of their own are shown. On this tube the map gives a wall near 2 mm.
+Some rays at the rim travel the 20 mm length before exiting. Compare
+`sample_min` and `sample_max` with `value_min` and `value_max` to see the
+difference. For direct sample extrema in each cell, choose `min` or `max`.
+The map cannot replace the underlying measurement and its uncertainty.
+
+Supply a stored result ID as `metric` to reuse an earlier measurement.
+For `measure.thickness` use `sample_file=true`. If the result has only
+summary values, the operation reruns the recorded settings on the verified
+model and sets `remeasured=true`. For `measure.deviation`, use the original
+reference `a` as `model`. Its signed map defaults to `max_abs`, the value
+farthest from zero in each cell, with the original sign. A mismatched
+reference revision raises `E_PARAM_CONFLICT`. Inline steps accept only these
+two measurement operations. For inline deviation supply `b` in `with`.
 
 ## Meta and workspace ops
 
@@ -5727,12 +5773,42 @@ io.info(path | content, format=None, encoding=text|base64)
 | OBJ (+MTL), PLY, OFF | mesh or surface; PLY points -> pointcloud | mesh | none |
 | glTF, GLB | mesh, UVs, colours, materials, textures | metres (root scale 0.001) | metres |
 | XYZ, PTS | pointcloud | pointcloud | none |
+| USD, USDA, USDC, USDZ `[usd]` | labelled surface | — | stage metres per unit |
 | STEP, IGES, BREP `[brep]` | brep; STEP assemblies -> asm | STEP AP214 with face names; IGES solids | header |
 | DXF | sketch (one layer) or flat | R2000 lines, arcs, circles, polylines, text | `$INSUNITS` 1-24 |
 | SVG | sketch or flat | `viewBox` = bounding box | width + viewBox |
 | SCAD | mesh via OpenSCAD (`tool:openscad`) | - | mm |
 
 STL and 3MF never import trimesh; 3MF needs no lxml. Plugins add formats with `@reader` / `@writer`.
+
+## Read a USD scene
+
+Install the `usd` extra and verify `cadforai doctor`. Run
+`io.usd(path="assembly.usdz", save_as="stage")` for the node table or
+use `io.read` for format-based discovery. Both use the local OpenUSD
+bindings. Inspect `scale_applied` in mm per file unit, `up_axis`,
+`closed` and `nodes` before using the geometry.
+
+The importer applies [world transforms](https://openusd.org/23.02/api/class_usd_geom_xform_cache.html)
+and turns Y-up stages into Z-up model coordinates. Choose a static sample
+with `frame` in USD time codes or use the stage start. An unmarked stage uses the OpenUSD
+centimetre fallback and warns. Verify the unit override against a known
+dimension. A unit cube at 0.01 metres per unit should measure 10 mm on
+each side with a volume of 1,000 mm³.
+
+Visible polygon meshes, cubes, spheres, cones, cylinders, capsules and
+planes are combined into one labelled surface. The node table identifies
+the source paths. Closed primitive volumes are summed individually, so
+overlapping solids contribute more than once. Open prims have null volume.
+Subdivision meshes use their polygon cages. Display colors, opacity and
+UV coordinates are supported. Shading networks, image assets, clips and
+point instancing are outside this geometry importer.
+
+Supply a local file with relative layers below its folder or a self-contained
+USDZ. External URLs and references outside the stage root are rejected.
+The geometry budget is 256 MiB of layers, 128 layers, 32 composition levels
+and up to five million triangles, subject to the workspace limit. To transfer
+the result to a renderer, export GLB and reopen it to check dimensions.
 
 ## Units
 
@@ -5769,7 +5845,7 @@ plate, 4 x d5 holes: 4921.460 mm2; a flat's holes may sit on another layer). 2D 
 - `openscad` must be installed (`E_TOOL_MISSING`; `tools.openscad.exe` in `cadforai.json`).
 - Splines, ellipses and Bezier paths read as polylines; SVG `image` is skipped (`W_ATTRIBUTES_LOST`).
 - Byte-identical files at two paths share one cache entry (core issue fix-io/C1): use `--no-cache` to compare them.
-- `io.ifc` and `io.usd` are reserved contracts (`E_NOT_IMPLEMENTED`; a plugin can implement them).
+- `io.ifc` requires a building model reader.
 
 ---
 
@@ -6398,6 +6474,38 @@ statistics locally instead of putting the entire file into an agent conversation
   (`rel`). Minima are over the samples: raise `samples` for small features.
 - Clearance beyond `search_mm` reads `search_mm` (`W_ESTIMATE`). Capacity 0 by `voxel`: no basin over ~2 voxels.
 - Features miss split holes, variable blends and chamfers on round edges; bosses, ribs, slots and meshes are beta.
+
+## Align a scan and inspect the residuals
+
+[scan.register](../ops/scan.register.md) returns a transformed point cloud
+and a 4 × 4 rigid transform in model coordinates. Translation is in the
+last column, in mm. The operation preserves the input and rotates any normals.
+
+```json
+{
+  "cloud":"fixture:box_cloud:dx_mm=1,dy_mm=2,dz_mm=3,rz_deg=5",
+  "model":"fixture:box:x_mm=20,y_mm=10,z_mm=5",
+  "init":"pca","save_as":"aligned"
+}
+```
+
+Principal-axis initialization tests proper rotations against the reference
+surface. Symmetric shapes can have equally good poses. The box example has
+four choices and picks the smallest rotation. Confirm the choice against a
+distinguishing feature. Use `init="none"` for a prealigned scan.
+
+The closest-point iterations fit up to 10,000 points. Set `trim_ratio` to
+exclude the farthest fraction from fitting when you have documented outliers.
+Inspect `fit_points`, `initial_choices`, `history`, `converged` and
+`inlier_rms_mm`. The untrimmed RMS, 95th percentile and maximum still use
+every scan point. The residuals file is a NumPy archive with `points_mm`,
+`distance_mm` and `transform`. Distances refer to the triangle surface,
+including tessellation uncertainty for STEP or other B-reps.
+
+Verify with `measure.deviation(a=reference, b=aligned, align="none")` and
+pass the result ID to [view.heatmap](agent-interfaces.md#read-a-wall-or-deviation-map).
+Low distance alone cannot establish scale, datum correspondence or coverage.
+Confirm units and the region observed by the scanner.
 
 ## Inspect a geometric tolerance
 
@@ -11230,7 +11338,7 @@ Source document [validation.md](https://raw.githubusercontent.com/DenislavLitsov
 
 # Example validation
 
-The first examples of 259 implemented operations have 495 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 262 implemented operations have 500 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -11439,6 +11547,8 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [gen.vessel](ops/gen.vessel.md) | checked | `wall_width_min_mm` | 1.6 | 1.5999048080002316 | 0.005 |
 | [io.info](ops/io.info.md) | checked | `points` | 1 | 1 | 0 |
 | [io.read](ops/io.read.md) | checked | `points` | 1 | 1 | 0 |
+| [io.usd](ops/io.usd.md) | checked | `prims` | 1 | 1 | 0 |
+| [io.usd](ops/io.usd.md) | checked | `volume_mm3` | 1000.0 | 1000.0 | 1e-06 |
 | [io.write](ops/io.write.md) | checked | `tris` | 12 | 12 | 0 |
 | [measure.angle](ops/measure.angle.md) | checked | `angle_deg` | 45.0 | 45.0 | 1e-06 |
 | [measure.area](ops/measure.area.md) | checked | `area_mm2` | 600.0 | 600.0 | 1e-06 |
@@ -11609,6 +11719,7 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [report.diff](ops/report.diff.md) | checked | `n_changed` | 7 | 7 | 0 |
 | [report.regress](ops/report.regress.md) | checked | `cases` | 1 | 1 | 0 |
 | [report.regress](ops/report.regress.md) | checked | `holds` | False | False | 0 |
+| [scan.register](ops/scan.register.md) | checked | `rms_mm` | 0.0 | 2.2412219527387375e-15 | 1e-06 |
 | [sdf.from_mesh_blend](ops/sdf.from_mesh_blend.md) | checked | `volume_mm3` | 1000.0 | 999.0729166666666 | 10.0 |
 | [sdf.lattice](ops/sdf.lattice.md) | checked | `solid_ratio` | 0.31 | 0.31008678393651196 | 0.01 |
 | [sdf.lattice](ops/sdf.lattice.md) | checked | `volume_mm3` | 3981 | 3981.0255453581613 | 40 |
@@ -11714,6 +11825,8 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [std.worm](ops/std.worm.md) | checked | `ratio` | 30 | 30.0 | 0 |
 | [view.ascii](ops/view.ascii.md) | checked | `col_mm` | 1.0 | 1.0 | 1e-09 |
 | [view.ascii](ops/view.ascii.md) | checked | `row_mm` | 2.0 | 2.0 | 1e-09 |
+| [view.heatmap](ops/view.heatmap.md) | checked | `value_max` | 2.0 | 1.9999238461283415 | 0.1 |
+| [view.heatmap](ops/view.heatmap.md) | checked | `value_min` | 2.0 | 1.9999238461283397 | 0.1 |
 | [view.render](ops/view.render.md) | checked | `views[0]` | iso | iso | 0 |
 | [view.render](ops/view.render.md) | checked | `views[1]` | top | top | 0 |
 | [viewer.focus](ops/viewer.focus.md) | checked | `ttl_s` | 300 | 300 | 0 |
@@ -26309,6 +26422,125 @@ Pass this object to the MCP tool `cad_call`. For `cadforai io.read --json -` sen
 
 ---
 
+Source document [ops/io.usd.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/io.usd.md)
+
+# io.usd
+
+Read a USD scene as a labelled millimetre surface.
+
+**Stable** · version 1.0.0
+
+Requires `usd`.
+
+Creates geometry from input parameters.
+Output model kind is `surface`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `path` | `FileIn` | required | the USD file. |
+| `units` | `str \| None` | `null` | override of the stage's metersPerUnit (mm, cm, m, in, ft). |
+| `frame` | `float \| None` | `null` | USD stage time code to sample. Defaults to the start code. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `closed` | count | scalar | number of closed oriented prims |
+| `scale_applied` | factor | scalar | millimetres per file unit |
+| `up_axis` | str | scalar | source up axis |
+| `time_code` | factor | scalar | sampled time code |
+| `nodes` | table | table | prim paths and triangle counts, closed status and volume |
+| `prims` | count | scalar | geometry prims read (meshes and primitive shapes) |
+| `tris` | count | scalar | triangles after tessellating primitive shapes |
+| `volume_mm3` | mm3 | scalar | enclosed volume of the closed prims |
+
+## Interpretation
+
+Applies world transforms and converts Y-up stages to Z-up. Select a time code for animated scenes.
+Volume is summed over closed prims, including overlaps. Open surfaces have no enclosed volume.
+Use local layers in the input folder or a self-contained package. Polygon cages are used for subdivision meshes.
+
+[Diagnostics](../errors.md) include `E_DEP_MISSING`, `E_MODEL_LOAD`, `E_REF_NOT_FOUND`, `E_PATH_OUTSIDE`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_PARAM_RANGE`, `W_UNITS_ASSUMED`, `W_ESTIMATE`, `W_ATTRIBUTES_LOST`.
+
+## Example 1
+
+The bundled USD Cube with size 1 at 0.01 metres per unit has a 10 mm side.
+
+Use the bundled 1 cm USD Cube from templates/case_files/usd_cube.usda.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai io.usd --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "io.usd",
+  "params": {
+    "path": "usd_cube.usda"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "data": {
+    "closed": 1,
+    "nodes": {
+      "cols": [
+        "path",
+        "type",
+        "ref",
+        "tris",
+        "closed",
+        "volume_mm3"
+      ],
+      "rows": [
+        [
+          "/box",
+          "Cube",
+          "usd1.prim[0]",
+          12,
+          true,
+          1000
+        ]
+      ]
+    },
+    "prims": 1,
+    "scale_applied": 10,
+    "time_code": 0,
+    "tris": 12,
+    "up_axis": "Z",
+    "volume_mm3": 1000
+  },
+  "method": "tess",
+  "models": {
+    "out": "usd1@v1"
+  },
+  "ok": true,
+  "op": "io.usd@1.0.0",
+  "summary": "1 prims, 1 closed, 12 triangles"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `prims` | 1 | 0 |
+| `volume_mm3` | 1000.0 | 1e-06 |
+
+## Verification
+
+- [`tests/ops/io/test_usd.py::test_formats`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_usd.py)
+- [`tests/ops/io/test_usd.py::test_mesh`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_usd.py)
+- [`tests/ops/io/test_usd.py::test_local_layers`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_usd.py)
+
+[Related operations](../capabilities.md#io) · [Agent guide](../agent-guide.md) · `cadforai describe io.usd --format json`
+
+---
+
 Source document [ops/io.write.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/io.write.md)
 
 # io.write
@@ -38150,6 +38382,161 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ---
 
+Source document [ops/scan.register.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/scan.register.md)
+
+# scan.register
+
+Register a point cloud to a model with a rigid transform (initial alignment, then ICP).
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include mesh, brep, pointcloud.
+Output model kind is `pointcloud`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `cloud` | `CloudIn` | required | the scanned points. |
+| `model` | `SolidIn` | required | the reference model. |
+| `init` | `pca\|none` | `"pca"` | pca aligns principal axes first; none starts from the identity. |
+| `max_iterations` | `int` | `120` | ICP iterations from 1 to 200. |
+| `tol_mm` | `float mm >0` | `1e-07` | maximum point movement at convergence. |
+| `trim_ratio` | `float ratio` | `0.0` | fraction of distant points to discard from fitting, less than 0.5. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `points` | count | scalar | points evaluated |
+| `fit_points` | count | scalar | points retained per iteration |
+| `converged` | bool | scalar | iteration movement reached tolerance |
+| `iterations` | count | scalar | accepted steps |
+| `initial_choices` | count | scalar | equally scoring PCA starts |
+| `p95_mm` | mm | scalar | 95th percentile residual |
+| `max_mm` | mm | scalar | maximum point-to-surface distance |
+| `inlier_rms_mm` | mm | scalar | RMS after trimming |
+| `history` | table | table | iteration, retained RMS before step and maximum movement |
+| `rms_mm` | mm | scalar | rms distance of the moved points to the model surface |
+| `transform` | factor | list | 4 x 4 rigid transform cloud -> model (translation column in mm) |
+
+## Interpretation
+
+Outputs the aligned cloud and files.residuals for all points. ICP fits up to 10,000 points after optional trimming.
+Check convergence and equally scoring initial choices. Symmetric shapes cannot identify a unique pose.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_MODEL_INVALID`, `E_GEOM_OP_FAILED`, `E_KERNEL_MISMATCH`, `E_TOO_LARGE`, `W_ESTIMATE`.
+
+## Example 1
+
+the cloud is the box surface moved rigidly by (1, 2, 3) mm and 5 deg about z: exact, rms 0
+
+Pass this object to the MCP tool `cad_call`. For `cadforai scan.register --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "scan.register",
+  "params": {
+    "cloud": "fixture:box_cloud:dx_mm=1,dy_mm=2,dz_mm=3,rz_deg=5",
+    "init": "pca",
+    "model": "fixture:box:x_mm=20,y_mm=10,z_mm=5"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 1e-07
+  },
+  "data": {
+    "converged": true,
+    "fit_points": 702,
+    "history": {
+      "cols": [
+        "iteration",
+        "before_rms_mm",
+        "max_step_mm"
+      ],
+      "rows": [
+        [
+          1,
+          0,
+          0
+        ]
+      ]
+    },
+    "initial_choices": 4,
+    "inlier_rms_mm": 0,
+    "iterations": 1,
+    "max_mm": 0,
+    "p95_mm": 0,
+    "points": 702,
+    "rms_mm": 0,
+    "transform": [
+      [
+        0.9962,
+        0.08716,
+        0,
+        -1.171
+      ],
+      [
+        -0.08716,
+        0.9962,
+        0,
+        -1.905
+      ],
+      [
+        0,
+        0,
+        1,
+        -3
+      ],
+      [
+        0,
+        0,
+        0,
+        1
+      ]
+    ]
+  },
+  "files": {
+    "residuals": ".cadforai/out/r-<id>-residuals.npz"
+  },
+  "method": "sampled",
+  "models": {
+    "out": "box-register@v1"
+  },
+  "ok": true,
+  "op": "scan.register@1.0.0",
+  "summary": "702 points, RMS 0.000000 mm, 1 iterations (estimate)",
+  "verdict": "warn",
+  "warn": [
+    {
+      "code": "W_ESTIMATE",
+      "msg": "Several principal-axis poses fit equally well. The smallest rotation was selected. Check orientation against a datum."
+    }
+  ]
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `rms_mm` | 0.0 | 1e-06 |
+
+## Verification
+
+- [`tests/ops/scan/test_registration.py::test_moved_cloud`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/scan/test_registration.py)
+- [`tests/ops/scan/test_registration.py::test_identity`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/scan/test_registration.py)
+
+[Related operations](../capabilities.md#scan) · [Agent guide](../agent-guide.md) · `cadforai describe scan.register --format json`
+
+---
+
 Source document [ops/sdf.from_mesh_blend.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sdf.from_mesh_blend.md)
 
 # sdf.from_mesh_blend
@@ -43416,6 +43803,117 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ---
 
+Source document [ops/view.heatmap.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/view.heatmap.md)
+
+# view.heatmap
+
+Picture per-point values over a model as text shades (thickness, deviation).
+
+**Stable** · version 0.1.0
+
+Accepted model kinds include brep, mesh.
+Read the measurements and findings in the result.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `SolidIn` | required | the solid the values belong to. |
+| `metric` | `ResultRef \| dict` | required | r:ID with per-point values, or a step {"op": "measure.thickness", "with": {...}} run on model. |
+| `view` | `str` | `"top"` | top, bottom, front, back, left or right. |
+| `width` | `int >=8 <=56` | `48` | columns at most. |
+| `reduction` | `auto\|min\|max\|max_abs\|local_min` | `"auto"` | aggregation of projected values. |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `remeasured` | bool | scalar | original thickness result had no samples and was rerun |
+| `sample_min` | factor | scalar | smallest raw sample |
+| `sample_max` | factor | scalar | largest raw sample |
+| `col_mm` | mm | scalar | horizontal span of a cell |
+| `row_mm` | mm | scalar | vertical span of a cell |
+| `samples` | count | scalar | points in the original metric |
+| `units` | str | scalar | unit for all sample values |
+| `reduction` | str | scalar | applied aggregation |
+| `text` | str | scalar | the picture: one shade per value band, labelled rows, the value scale |
+| `value_min` | factor | scalar | smallest value shown (the metric's own unit) |
+| `value_max` | factor | scalar | largest value shown (the metric's own unit) |
+
+## Interpretation
+
+Thickness uses a local minimum over half-wall footprints. Deviation preserves the largest absolute error per cell.
+Use min or max for direct cell extrema. The grid preserves unrounded displayed values.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_PARAM_MISSING`, `E_KERNEL_MISMATCH`, `E_REF_NOT_FOUND`, `E_MODEL_INVALID`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_PATH_OUTSIDE`.
+
+## Example 1
+
+Tube OD 20, ID 16 has a 2 mm wall. Minimum projected thickness over local half-wall footprints is 2 mm within the reported 0.1 mm sphere sampling accuracy.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai view.heatmap --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "view.heatmap",
+  "params": {
+    "metric": {
+      "op": "measure.thickness",
+      "with": {
+        "method": "sphere"
+      }
+    },
+    "model": "fixture:tube:kernel=brep",
+    "view": "top",
+    "width": 48
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 0.1
+  },
+  "data": {
+    "col_mm": 0.5,
+    "reduction": "local_min",
+    "remeasured": false,
+    "row_mm": 1,
+    "sample_max": 20,
+    "sample_min": 2,
+    "samples": 20000,
+    "text": "top measure.thickness (local_min)\nx right, y up, 0.5 x 1 mm/cell\nscale 1.99992..1.99992 mm  uniform within precision\n 9.5 |           ##################           |\n 8.5 |        ########################        |\n 7.5 |     ##############################     |\n 6.5 |    #########              #########    |\n 5.5 |  ########                    ########  |\n 4.5 | #######                        ####### |\n 3.5 |#######                          #######|\n 2.5 |######                            ######|\n 1.5 |#####                              #####|\n 0.5 |#####                              #####|\n-0.5 |#####                              #####|\n-1.5 |#####                              #####|\n-2.5 |######                            ######|\n-3.5 |#######                          #######|\n-4.5 | #######                        ####### |\n-5.5 |  ########                    ########  |\n-6.5 |    #########              #########    |\n-7.5 |     ##############################     |\n-8.5 |        ########################        |\n-9.5 |           ##################           |",
+    "units": "mm",
+    "value_max": 2,
+    "value_min": 2
+  },
+  "files": {
+    "grid": ".cadforai/out/r-<id>-heatmap.json"
+  },
+  "method": "raster",
+  "ok": true,
+  "op": "view.heatmap@0.1.0",
+  "summary": "top local_min: 1.9999 to 1.9999 mm from 20000 samples"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `value_min` | 2.0 | 0.1 |
+| `value_max` | 2.0 | 0.1 |
+
+## Verification
+
+- [`tests/ops/view/test_heatmap.py::test_replay`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/view/test_heatmap.py)
+- [`tests/ops/view/test_heatmap.py::test_deviation`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/view/test_heatmap.py)
+
+[Related operations](../capabilities.md#view) · [Agent guide](../agent-guide.md) · `cadforai describe view.heatmap --format json`
+
+---
+
 Source document [ops/view.render.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/view.render.md)
 
 # view.render
@@ -44128,10 +44626,7 @@ These interfaces have examples and acceptance conditions. A provider must implem
 - [`ecad.board_outline`](../ops/ecad.board_outline.md) — Board outline and holes of a KiCad or IDF board file as a sketch.
 - [`frame.member`](../ops/frame.member.md) — A structural member swept along a path, with its mass and end cut angles.
 - [`io.ifc`](../ops/io.ifc.md) — Read an IFC building model: one assembly part per element, placed per storey.
-- [`io.usd`](../ops/io.usd.md) — Read a USD stage (usda, usdc, usdz): a surface, or an assembly of its prims.
 - [`route.pipe`](../ops/route.pipe.md) — A pipe along a polyline with circular bends at the corners.
-- [`scan.register`](../ops/scan.register.md) — Register a point cloud to a model with a rigid transform (initial alignment, then ICP).
-- [`view.heatmap`](../ops/view.heatmap.md) — Picture per-point values over a model as text shades (thickness, deviation).
 
 ---
 
@@ -44665,62 +45160,6 @@ an IFC4 file with one IfcWall (extruded 1000 x 200 mm rectangle, depth 2500 mm):
 
 ---
 
-Source document [ops/io.usd.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/io.usd.md)
-
-# io.usd
-
-Read a USD stage (usda, usdc, usdz): a surface, or an assembly of its prims.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `surface`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `path` | `FileIn` | required | the USD file. |
-| `units` | `str \| None` | `null` | override of the stage's metersPerUnit (mm, cm, m, in, ft). |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `prims` | count | scalar | geometry prims read (meshes and primitive shapes) |
-| `tris` | count | scalar | triangles after tessellating primitive shapes |
-| `volume_mm3` | mm3 | scalar | enclosed volume of the closed prims |
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-a USD Cube of size 1 with metersPerUnit 0.01: 1 unit = 10 mm, V = 10^3
-
-```json
-{
-  "expect": {
-    "prims": [
-      1.0,
-      0.0
-    ],
-    "volume_mm3": [
-      1000.0,
-      1e-09
-    ]
-  },
-  "params": {
-    "path": "tests/data/io/usd_cube.usda"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe io.usd --format json`
-
----
-
 Source document [ops/route.pipe.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/route.pipe.md)
 
 # route.pipe
@@ -44801,120 +45240,3 @@ an L route 100 + 100 with one 90 deg bend of r20: 200 - 2 x 20 + pi x 20 / 2
 ```
 
 [Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe route.pipe --format json`
-
----
-
-Source document [ops/scan.register.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/scan.register.md)
-
-# scan.register
-
-Register a point cloud to a model with a rigid transform (initial alignment, then ICP).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `cloud` | `CloudIn` | required | the scanned points. |
-| `model` | `SolidIn` | required | the reference model. |
-| `init` | `pca\|none` | `"pca"` | pca aligns principal axes first; none starts from the identity. |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `rms_mm` | mm | scalar | rms distance of the moved points to the model surface |
-| `transform` | factor | list | 4 x 4 rigid transform cloud -> model (translation column in mm) |
-
-## Interpretation
-
-Reserved contract.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-the cloud is the box surface moved rigidly by (1, 2, 3) mm and 5 deg about z: exact, rms 0
-
-```json
-{
-  "expect": {
-    "rms_mm": [
-      0.0,
-      1e-06
-    ]
-  },
-  "params": {
-    "cloud": "fixture:box_cloud:dx_mm=1,dy_mm=2,dz_mm=3,rz_deg=5",
-    "init": "pca",
-    "model": "fixture:box:x_mm=20,y_mm=10,z_mm=5"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe scan.register --format json`
-
----
-
-Source document [ops/view.heatmap.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/view.heatmap.md)
-
-# view.heatmap
-
-Picture per-point values over a model as text shades (thickness, deviation).
-
-**Reserved interface. A provider is required before this operation can run.** · version 0.1.0
-
-Accepted model kinds include brep, mesh.
-Read the measurements and findings in the result.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `model` | `SolidIn` | required | the solid the values belong to. |
-| `metric` | `ResultRef \| dict` | required | r:ID with per-point values, or a step {"op": "measure.thickness", "with": {...}} run on model. |
-| `view` | `str` | `"top"` | top, bottom, front, back, left or right. |
-| `width` | `int >=8 <=56` | `48` | columns at most. |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `text` | str | scalar | the picture: one shade per value band, labelled rows, the value scale |
-| `value_min` | factor | scalar | smallest value shown (the metric's own unit) |
-| `value_max` | factor | scalar | largest value shown (the metric's own unit) |
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-measure.thickness method=sphere (largest inscribed sphere through each point) of the tube od 20, id 16, h 20: every point lies in a wall (20 - 16) / 2 = 2 mm thick, so the map is uniform 2 mm; tolerance 0.1 mm = the voxel EDT's accuracy (default voxel 0.2 mm / 2)
-
-```json
-{
-  "expect": {
-    "value_max": [
-      2.0,
-      0.05
-    ],
-    "value_min": [
-      2.0,
-      0.05
-    ]
-  },
-  "params": {
-    "metric": {
-      "op": "measure.thickness",
-      "with": {
-        "method": "sphere"
-      }
-    },
-    "model": "fixture:tube:kernel=brep",
-    "view": "top",
-    "width": 48
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe view.heatmap --format json`

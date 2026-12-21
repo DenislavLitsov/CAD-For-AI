@@ -1,8 +1,10 @@
 # io.usd
 
-Read a USD stage (usda, usdc, usdz): a surface, or an assembly of its prims.
+Read a USD scene as a labelled millimetre surface.
 
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
+**Stable** · version 1.0.0
+
+Requires `usd`.
 
 Creates geometry from input parameters.
 Output model kind is `surface`.
@@ -13,6 +15,7 @@ Output model kind is `surface`.
 | --- | --- | --- | --- |
 | `path` | `FileIn` | required | the USD file. |
 | `units` | `str \| None` | `null` | override of the stage's metersPerUnit (mm, cm, m, in, ft). |
+| `frame` | `float \| None` | `null` | USD stage time code to sample. Defaults to the start code. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -20,32 +23,92 @@ Output model kind is `surface`.
 
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
+| `closed` | count | scalar | number of closed oriented prims |
+| `scale_applied` | factor | scalar | millimetres per file unit |
+| `up_axis` | str | scalar | source up axis |
+| `time_code` | factor | scalar | sampled time code |
+| `nodes` | table | table | prim paths and triangle counts, closed status and volume |
 | `prims` | count | scalar | geometry prims read (meshes and primitive shapes) |
 | `tris` | count | scalar | triangles after tessellating primitive shapes |
 | `volume_mm3` | mm3 | scalar | enclosed volume of the closed prims |
 
-## Acceptance cases
+## Interpretation
 
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
+Applies world transforms and converts Y-up stages to Z-up. Select a time code for animated scenes.
+Volume is summed over closed prims, including overlaps. Open surfaces have no enclosed volume.
+Use local layers in the input folder or a self-contained package. Polygon cages are used for subdivision meshes.
 
-a USD Cube of size 1 with metersPerUnit 0.01: 1 unit = 10 mm, V = 10^3
+[Diagnostics](../errors.md) include `E_DEP_MISSING`, `E_MODEL_LOAD`, `E_REF_NOT_FOUND`, `E_PATH_OUTSIDE`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_PARAM_RANGE`, `W_UNITS_ASSUMED`, `W_ESTIMATE`, `W_ATTRIBUTES_LOST`.
+
+## Example 1
+
+The bundled USD Cube with size 1 at 0.01 metres per unit has a 10 mm side.
+
+Use the bundled 1 cm USD Cube from templates/case_files/usd_cube.usda.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai io.usd --json -` send just `params` on stdin.
 
 ```json
 {
-  "expect": {
-    "prims": [
-      1.0,
-      0.0
-    ],
-    "volume_mm3": [
-      1000.0,
-      1e-09
-    ]
-  },
+  "op": "io.usd",
   "params": {
-    "path": "tests/data/io/usd_cube.usda"
+    "path": "usd_cube.usda"
   }
 }
 ```
 
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe io.usd --format json`
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "data": {
+    "closed": 1,
+    "nodes": {
+      "cols": [
+        "path",
+        "type",
+        "ref",
+        "tris",
+        "closed",
+        "volume_mm3"
+      ],
+      "rows": [
+        [
+          "/box",
+          "Cube",
+          "usd1.prim[0]",
+          12,
+          true,
+          1000
+        ]
+      ]
+    },
+    "prims": 1,
+    "scale_applied": 10,
+    "time_code": 0,
+    "tris": 12,
+    "up_axis": "Z",
+    "volume_mm3": 1000
+  },
+  "method": "tess",
+  "models": {
+    "out": "usd1@v1"
+  },
+  "ok": true,
+  "op": "io.usd@1.0.0",
+  "summary": "1 prims, 1 closed, 12 triangles"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `prims` | 1 | 0 |
+| `volume_mm3` | 1000.0 | 1e-06 |
+
+## Verification
+
+- [`tests/ops/io/test_usd.py::test_formats`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_usd.py)
+- [`tests/ops/io/test_usd.py::test_mesh`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_usd.py)
+- [`tests/ops/io/test_usd.py::test_local_layers`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_usd.py)
+
+[Related operations](../capabilities.md#io) · [Agent guide](../agent-guide.md) · `cadforai describe io.usd --format json`

@@ -434,40 +434,59 @@ def test_package_builds_and_installs(tmp_path: Path) -> None:
 @contextlib.contextmanager
 def _lazy_registry(cache: Path, files: list[Path]) -> Iterator[Any]:
     """A registry that imports an op's module only on lookup, as a fresh CLI process does (a warm manifest of
-    cad_for_ai.ops.planned), with the plugin files `files` loaded into it; the files are forgotten afterwards."""
+    sample_contracts), with the plugin files `files` loaded into it; the files are forgotten afterwards."""
     from cad_for_ai.core.registry import Registry, use_registry
 
-    Registry(packages=("cad_for_ai.ops.planned",), plugins=False, cache_dir=cache).manifest()  # writes the cache
-    warm = Registry(packages=("cad_for_ai.ops.planned",), plugins=False, cache_dir=cache)
+    Registry(packages=("sample_contracts",), plugins=False, cache_dir=cache).manifest()  # writes the cache
+    warm = Registry(packages=("sample_contracts",), plugins=False, cache_dir=cache)
     try:
         with use_registry(warm):
             for path in files:
-                assert loader.load_file(path).status == "ok"
+                status = loader.load_file(path)
+                assert status.status == "ok", status.error
             yield warm
     finally:
         for path in files:
             loader.forget_file(path)
 
 
-def test_two_providers_of_one_interface(tmp_path: Path) -> None:
-    """With two providers of scan.register loaded, calling the interface is E_OP_CONFLICT until config picks one
+def test_two_providers_of_one_interface(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """With two providers of sample.register loaded, calling the interface is E_OP_CONFLICT until config picks one
     (section 7.3), yet the interface itself is still found: a third provider can be scaffolded and a provider's
     spec area passes (spec.implements), also when the interface's module is imported only on lookup."""
     from cad_for_ai.plugins.contract import _implements_problems
 
     ws = tmp_path / "ws"
-    with plugin_sandbox(tmp_path, include=["scan.register"]):
+    package = tmp_path / "sample_contracts"
+    package.mkdir()
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "alignment.py").write_text(
+        '''from cad_for_ai.plugin import interface, Case, Metric, PosLength, Result
+
+@interface("sample.register", version="1.0.0", returns={"shift_mm":Metric("mm","alignment displacement")},
+           acceptance=[Case({"dx_mm":2.},{"shift_mm":(2.,0.)},"offset without rotation")])
+def register(dx_mm:PosLength) -> Result:
+    """Report a known offset.
+
+    Args:
+        dx_mm: shift along the first axis.
+    """
+''',
+        encoding="utf-8",
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    with _lazy_registry(tmp_path / "cache", []):
         for name in ("x.pone", "x.ptwo"):
-            scaffold.new_plugin(name, implements="scan.register", dest=ws)
+            scaffold.new_plugin(name, implements="sample.register", dest=ws)
     files = [ws / "cadforai_plugins" / "pone.py", ws / "cadforai_plugins" / "ptwo.py"]
     with _lazy_registry(tmp_path / "cache", files) as reg:
-        assert "scan.register" not in {s.name for s in reg.specs()}
-        written = scaffold.new_plugin("x.pthree", implements="scan.register", dest=ws)
+        assert "sample.register" not in {s.name for s in reg.specs()}
+        written = scaffold.new_plugin("x.pthree", implements="sample.register", dest=ws)
         assert [p.name for p in written] == ["pthree.py", "test_pthree.py"]
         with pytest.raises(CadError) as info:
-            reg.get("scan.register")
+            reg.get("sample.register")
         assert info.value.code == "E_OP_CONFLICT"
     with _lazy_registry(tmp_path / "cache", files) as reg:
-        assert "scan.register" not in {s.name for s in reg.specs()}
-        assert spec_of("scan.register").stability == "planned"
+        assert "sample.register" not in {s.name for s in reg.specs()}
+        assert spec_of("sample.register").stability == "planned"
         assert _implements_problems(spec_of("x.ptwo.register")) == []

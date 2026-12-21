@@ -1,0 +1,50 @@
+{
+ "cadforai": 1,
+ "op": "io.usd",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "path": "usd_cube.usda"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "io.usd@1.0.0",
+    "summary": "1 prims, 1 closed, 12 triangles",
+    "data": {
+     "closed": 1,
+     "scale_applied": 10,
+     "up_axis": "Z",
+     "time_code": 0,
+     "nodes": {
+      "cols": [
+       "path",
+       "type",
+       "ref",
+       "tris",
+       "closed",
+       "volume_mm3"
+      ],
+      "rows": [
+       [
+        "/box",
+        "Cube",
+        "usd1.prim[0]",
+        12,
+        true,
+        1000
+       ]
+      ]
+     },
+     "prims": 1,
+     "tris": 12,
+     "volume_mm3": 1000
+    },
+    "models": {
+     "out": "usd1@v1"
+    },
+    "method": "tess"
+   }
+  }
+ ]
+}

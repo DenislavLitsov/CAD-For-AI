@@ -29,6 +29,7 @@ REQUIREMENTS: Mapping[str, tuple[str, ...]] = MappingProxyType(
         "yaml": ("yaml",),
         "mcp": ("mcp",),
         "affinity": ("psutil",),
+        "usd": ("pxr",),
     }
 )
 # requirement name -> the fix of its E_DEP_MISSING.
@@ -40,6 +41,7 @@ INSTALL: Mapping[str, str] = MappingProxyType(
         "yaml": 'pip install "cad-for-ai[yaml]"',
         "mcp": 'pip install "cad-for-ai[mcp]"',
         "affinity": 'pip install "cad-for-ai[affinity]"',
+        "usd": 'pip install "cad-for-ai[usd]"',
     }
 )
 # extras of `cadforai doctor` -> the distributions they need (versions come from metadata, nothing is imported).
@@ -50,6 +52,7 @@ _DISTS: Mapping[str, tuple[str, ...]] = MappingProxyType(
         "yaml": ("pyyaml",),
         "mcp": ("mcp",),
         "affinity": ("psutil",),
+        "usd": ("usd-core",),
     }
 )
 

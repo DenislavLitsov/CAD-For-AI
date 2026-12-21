@@ -188,16 +188,17 @@ def test_wrong_expectation_fails_and_repaired_passes() -> None:
     assert good_env["verdict"] == "pass" and good_env["data"]["failed"] == 0
 
 
-def test_planned_op_lists_its_cases() -> None:
-    """view.heatmap is a reserved contract: its case's two expectations (value_min = value_max = 2 mm, relative
-    tolerance 0.05 -> 0.1 absolute) are listed as planned; no check, no verdict."""
+@pytest.mark.brep
+def test_heatmap_replays_its_original_limits() -> None:
     env = envelope("meta.validation", op="view.heatmap")
     data = env["data"]
-    assert data["stability"] == "planned"
-    assert [r[0] for r in data["rows"]["rows"]] == ["case[0] value_min", "case[0] value_max"]
-    assert all(r[1] == 2 and r[2] is None and r[3] == pytest.approx(0.1) for r in data["rows"]["rows"])
-    assert all(r[4] == "planned" for r in data["rows"]["rows"])
-    assert "verdict" not in env
+    assert data["stability"] == "stable"
+    rows = data["rows"]["rows"]
+    assert {r[0].split()[-1] for r in rows} == {"value_min", "value_max"}
+    assert all(
+        r[1] == 2 and r[2] == pytest.approx(2, abs=0.1) and r[3] == pytest.approx(0.1) and r[4] == "pass" for r in rows
+    )
+    assert env["verdict"] == "pass"
 
 
 def test_tables_pairs_and_text_are_read_as_the_contract_kit_reads_them() -> None:
