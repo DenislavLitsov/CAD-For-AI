@@ -113,6 +113,7 @@ def test_refresh_errors_name_paths_with_forward_slashes(tmp_path: Path) -> None:
     assert "../kit_no_such_dir/nonexistent.json" in info.value.msg and "\\" not in info.value.msg
 
 
+@pytest.mark.usefixtures("reserved_cam")
 def test_planned_op_fix_names_the_provider_through_the_index_hook(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -132,6 +133,7 @@ def test_planned_op_fix_names_the_provider_through_the_index_hook(
     assert "pip install cadforai-femodal (kit pass, core 0.1)" in env.error.fix
 
 
+@pytest.mark.usefixtures("reserved_cam")
 def test_planned_op_fix_reads_the_refreshed_index(tmp_path: Path) -> None:
     """Without any hook: after `plugin index --refresh` the fix of E_NOT_IMPLEMENTED lists the provider. The core
     reads only the shipped snapshot today (core issue impl-plugins/CI-1)."""

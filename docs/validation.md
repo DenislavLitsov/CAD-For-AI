@@ -1,6 +1,6 @@
 # Example validation
 
-The first examples of 242 implemented operations have 461 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 248 implemented operations have 474 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -59,6 +59,19 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [calc.torsion](ops/calc.torsion.md) | checked | `twist_deg` | 0.736 | 0.7359521031271948 | 0.001 |
 | [calc.weld](ops/calc.weld.md) | checked | `shear_stress_mpa` | 28.2842712475 | 28.284271247461906 | 0.0028284271247500004 |
 | [calc.weld](ops/calc.weld.md) | checked | `throat_mm` | 3.53553390593 | 3.5355339059327373 | 0.000353553390593 |
+| [cam.contour](ops/cam.contour.md) | checked | `path_length_mm` | 178.84955592153875 | 178.84952635166485 | 0.00017884955592153875 |
+| [cam.drill](ops/cam.drill.md) | checked | `cycles` | 4 | 4 | 0.0 |
+| [cam.drill](ops/cam.drill.md) | checked | `depth_mm` | 11.5021515475689 | 11.5021515475689 | 1.15021515475689e-05 |
+| [cam.face](ops/cam.face.md) | checked | `coverage_ratio` | 1.0 | 1.0 | 1e-09 |
+| [cam.face](ops/cam.face.md) | checked | `passes` | 10 | 10 | 0.0 |
+| [cam.pocket](ops/cam.pocket.md) | checked | `min_wall_distance_mm` | 3.0 | 3.0 | 3.0000000000000004e-09 |
+| [cam.pocket](ops/cam.pocket.md) | checked | `removed_mm3` | 1961.3716694115408 | 1961.3707823165191 | 0.001961371669411541 |
+| [cam.post](ops/cam.post.md) | checked | `moves` | 3 | 3 | 0.0 |
+| [cam.post](ops/cam.post.md) | checked | `readback_max_error_mm` | 0.0 | 0.0 | 0.001 |
+| [cam.read](ops/cam.read.md) | checked | `cut_length_mm` | 20.0 | 20.0 | 2e-08 |
+| [cam.read](ops/cam.read.md) | checked | `moves` | 2 | 2 | 0.0 |
+| [cam.read](ops/cam.read.md) | checked | `rapid_length_mm` | 0.0 | 0.0 | 1e-09 |
+| [cam.read](ops/cam.read.md) | checked | `time_s` | 2.0 | 2.0 | 2e-09 |
 | [check.cnc](ops/check.cnc.md) | checked | `max_depth_width_ratio` | 5.0 | 5.0 | 1e-06 |
 | [check.fdm](ops/check.fdm.md) | checked | `islands` | 1 | 1 | 0 |
 | [check.intent](ops/check.intent.md) | checked | `failed` | 0 | 0 | 0 |

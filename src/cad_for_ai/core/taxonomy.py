@@ -130,7 +130,7 @@ TAXONOMY: tuple[NamespaceRow, ...] = (
     NamespaceRow("ws", "Meta and workspace", "workspace info, model versions and garbage collection", "ship"),
     NamespaceRow("viewer", "Meta and workspace", "what the human selected or noted in the CAD_For_AI viewer", "ship"),
     NamespaceRow(
-        "cam", "CAM, nesting", "CAM toolpaths: facing, pockets, contours, drilling and post-processing", "planned"
+        "cam", "CAM, nesting", "CAM toolpaths: facing, pockets, contours, drilling and post-processing", "ship"
     ),
     NamespaceRow("nest", "CAM, nesting", "rectangular and true-shape nesting of parts on sheets", "ship"),
     NamespaceRow(

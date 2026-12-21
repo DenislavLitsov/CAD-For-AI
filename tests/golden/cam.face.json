@@ -1,0 +1,45 @@
+{
+ "cadforai": 1,
+ "op": "cam.face",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box:x_mm=50,y_mm=50,z_mm=10",
+    "tool": "tool:endmill_6",
+    "stepover_mm": 5,
+    "depth_mm": 0.5
+   },
+   "envelope": {
+    "ok": true,
+    "op": "cam.face@1.0.0",
+    "summary": "WARN passes 10, coverage_ratio 1, levels 1 (estimate)",
+    "verdict": "warn",
+    "data": {
+     "moves": 41,
+     "cut_length_mm": 615,
+     "rapid_length_mm": 150.92,
+     "time_s": 72.5,
+     "preview": true,
+     "safe_z_mm": 15,
+     "levels": 1,
+     "passes": 10,
+     "coverage_ratio": 1
+    },
+    "models": {
+     "out": "box-face@v1"
+    },
+    "method": "toolpath",
+    "accuracy": {
+     "abs_mm": 1e-06
+    },
+    "warn": [
+     {
+      "code": "W_ESTIMATE",
+      "msg": "Preview settings. Verify feed, plunge, spindle speed, origin and clearances for the machine."
+     }
+    ]
+   }
+  }
+ ]
+}

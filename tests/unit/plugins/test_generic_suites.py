@@ -51,10 +51,10 @@ def test_provider_names_are_the_implementing_ops(fake_manifest: None) -> None:
 
 
 def test_live_names_come_from_the_tree() -> None:
-    """On this tree the generic suites see built-in ops and the 28 reserved contracts of WP-plugins."""
+    """The live catalog includes every shipped operation in both modes."""
     names = tc.op_names(planned=True)
     assert "cam.face" in names and "ecad.board_outline" in names
-    assert "cam.face" not in tc.op_names()
+    assert "cam.face" in tc.op_names()
 
 
 def test_collection_cache_directories_are_removed() -> None:

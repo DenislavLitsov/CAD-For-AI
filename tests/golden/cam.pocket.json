@@ -1,0 +1,47 @@
+{
+ "cadforai": 1,
+ "op": "cam.pocket",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box:x_mm=20,y_mm=20,z_mm=5",
+    "face": "box.top",
+    "tool": "tool:endmill_6",
+    "stepover_mm": 2.5,
+    "depth_mm": 5
+   },
+   "envelope": {
+    "ok": true,
+    "op": "cam.pocket@1.0.0",
+    "summary": "WARN removed_mm3 1961.37, min_wall_distance_mm 3, coverage_ratio 0.9807 (estimate)",
+    "verdict": "warn",
+    "data": {
+     "moves": 32,
+     "cut_length_mm": 210,
+     "rapid_length_mm": 101.945,
+     "time_s": 35,
+     "preview": true,
+     "safe_z_mm": 10,
+     "levels": 1,
+     "coverage_ratio": 0.9807,
+     "removed_mm3": 1961.37,
+     "min_wall_distance_mm": 3
+    },
+    "models": {
+     "out": "box-pocket@v1"
+    },
+    "method": "toolpath",
+    "accuracy": {
+     "abs_mm": 1.4118571271426461e-05
+    },
+    "warn": [
+     {
+      "code": "W_ESTIMATE",
+      "msg": "Preview settings. Verify feed, plunge, spindle speed, origin and clearances for the machine."
+     }
+    ]
+   }
+  }
+ ]
+}

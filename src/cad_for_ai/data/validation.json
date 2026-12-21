@@ -1186,6 +1186,300 @@
     },
     "example_key": "6131a9741cfb4f835dedb147a9e2300d529040f0cb240d48098586e9d179ad4e"
   },
+  "cam.contour": {
+    "checks": {
+      "path_length_mm": {
+        "absolute_tolerance": 0.00017884955592153875,
+        "actual": 178.84952635166485,
+        "expected": 178.84955592153875
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1.4118571271426461e-05
+      },
+      "data": {
+        "cut_length_mm": 193.85,
+        "levels": 1,
+        "moves": 1032,
+        "path_length_mm": 178.85,
+        "preview": true,
+        "rapid_length_mm": 61.765,
+        "safe_z_mm": 15,
+        "time_s": 22.4
+      },
+      "method": "toolpath",
+      "models": {
+        "out": "box-contour@v1"
+      },
+      "ok": true,
+      "op": "cam.contour@1.0.0",
+      "summary": "WARN path_length_mm 178.85, levels 1, moves 1032 (estimate)",
+      "verdict": "warn",
+      "warn": [
+        {
+          "code": "W_ESTIMATE",
+          "msg": "Preview settings. Verify feed, plunge, spindle speed, origin and clearances for the machine."
+        }
+      ]
+    },
+    "example_key": "0e16107ba34531ccbd482f97356fa579e8928006d2def19ccab429808bf20362"
+  },
+  "cam.drill": {
+    "checks": {
+      "cycles": {
+        "absolute_tolerance": 0.0,
+        "actual": 4,
+        "expected": 4
+      },
+      "depth_mm": {
+        "absolute_tolerance": 1.15021515475689e-05,
+        "actual": 11.5021515475689,
+        "expected": 11.5021515475689
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-06
+      },
+      "data": {
+        "cut_length_mm": 66.009,
+        "cycles": 4,
+        "depth_mm": 11.502,
+        "holes": {
+          "cols": [
+            "x_mm",
+            "y_mm",
+            "depth_mm",
+            "through",
+            "ref"
+          ],
+          "rows": [
+            [
+              -30,
+              0,
+              11.502,
+              true,
+              "hole.wall[0]"
+            ],
+            [
+              -10,
+              0,
+              11.502,
+              true,
+              "hole.wall[1]"
+            ],
+            [
+              10,
+              0,
+              11.502,
+              true,
+              "hole.wall[2]"
+            ],
+            [
+              30,
+              0,
+              11.502,
+              true,
+              "hole.wall[3]"
+            ]
+          ]
+        },
+        "moves": 13,
+        "preview": true,
+        "rapid_length_mm": 171.009,
+        "safe_z_mm": 15,
+        "time_s": 66,
+        "tip_mm": 1.502
+      },
+      "method": "toolpath",
+      "models": {
+        "out": "drill_plate-drill@v1"
+      },
+      "ok": true,
+      "op": "cam.drill@1.0.0",
+      "summary": "WARN cycles 4, depth_mm 11.502, tip_mm 1.502 (estimate)",
+      "verdict": "warn",
+      "warn": [
+        {
+          "code": "W_ESTIMATE",
+          "msg": "Preview settings. Verify feed, plunge, spindle speed, origin and clearances for the machine."
+        }
+      ]
+    },
+    "example_key": "ef55fdbd4ca54dccd94a1a32fe9696aee4f9d7aed816041b8e3347e5ff4540f0"
+  },
+  "cam.face": {
+    "checks": {
+      "coverage_ratio": {
+        "absolute_tolerance": 1e-09,
+        "actual": 1.0,
+        "expected": 1.0
+      },
+      "passes": {
+        "absolute_tolerance": 0.0,
+        "actual": 10,
+        "expected": 10
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-06
+      },
+      "data": {
+        "coverage_ratio": 1,
+        "cut_length_mm": 615,
+        "levels": 1,
+        "moves": 41,
+        "passes": 10,
+        "preview": true,
+        "rapid_length_mm": 150.92,
+        "safe_z_mm": 15,
+        "time_s": 72.5
+      },
+      "method": "toolpath",
+      "models": {
+        "out": "box-face@v1"
+      },
+      "ok": true,
+      "op": "cam.face@1.0.0",
+      "summary": "WARN passes 10, coverage_ratio 1, levels 1 (estimate)",
+      "verdict": "warn",
+      "warn": [
+        {
+          "code": "W_ESTIMATE",
+          "msg": "Preview settings. Verify feed, plunge, spindle speed, origin and clearances for the machine."
+        }
+      ]
+    },
+    "example_key": "165ccb85374abb7504a351880db9bed2e0eecd1e89de5ef78d737de43eea4da0"
+  },
+  "cam.pocket": {
+    "checks": {
+      "min_wall_distance_mm": {
+        "absolute_tolerance": 3.0000000000000004e-09,
+        "actual": 3.0,
+        "expected": 3.0
+      },
+      "removed_mm3": {
+        "absolute_tolerance": 0.001961371669411541,
+        "actual": 1961.3707823165191,
+        "expected": 1961.3716694115408
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1.4118571271426461e-05
+      },
+      "data": {
+        "coverage_ratio": 0.9807,
+        "cut_length_mm": 210,
+        "levels": 1,
+        "min_wall_distance_mm": 3,
+        "moves": 32,
+        "preview": true,
+        "rapid_length_mm": 101.945,
+        "removed_mm3": 1961.37,
+        "safe_z_mm": 10,
+        "time_s": 35
+      },
+      "method": "toolpath",
+      "models": {
+        "out": "box-pocket@v1"
+      },
+      "ok": true,
+      "op": "cam.pocket@1.0.0",
+      "summary": "WARN removed_mm3 1961.37, min_wall_distance_mm 3, coverage_ratio 0.9807 (estimate)",
+      "verdict": "warn",
+      "warn": [
+        {
+          "code": "W_ESTIMATE",
+          "msg": "Preview settings. Verify feed, plunge, spindle speed, origin and clearances for the machine."
+        }
+      ]
+    },
+    "example_key": "5515b937f1f7684d6a7f64a621fb8231f5032d3026b502a5eb933a51b8f151f8"
+  },
+  "cam.post": {
+    "checks": {
+      "moves": {
+        "absolute_tolerance": 0.0,
+        "actual": 3,
+        "expected": 3
+      },
+      "readback_max_error_mm": {
+        "absolute_tolerance": 0.001,
+        "actual": 0.0,
+        "expected": 0.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-06
+      },
+      "data": {
+        "bytes": 160,
+        "cut_length_mm": 30,
+        "lines": 9,
+        "moves": 3,
+        "readback_max_error_mm": 0,
+        "time_s": 3
+      },
+      "files": {
+        "out": "square_grbl.nc"
+      },
+      "method": "toolpath",
+      "ok": true,
+      "op": "cam.post@1.0.0",
+      "summary": "lines 9, moves 3, bytes 160"
+    },
+    "example_key": "9ab53d53f4ce2e049210cf45397a24181f97c5abc318afc698bd992f68676927"
+  },
+  "cam.read": {
+    "checks": {
+      "cut_length_mm": {
+        "absolute_tolerance": 2e-08,
+        "actual": 20.0,
+        "expected": 20.0
+      },
+      "moves": {
+        "absolute_tolerance": 0.0,
+        "actual": 2,
+        "expected": 2
+      },
+      "rapid_length_mm": {
+        "absolute_tolerance": 1e-09,
+        "actual": 0.0,
+        "expected": 0.0
+      },
+      "time_s": {
+        "absolute_tolerance": 2e-09,
+        "actual": 2.0,
+        "expected": 2.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-06
+      },
+      "data": {
+        "cut_length_mm": 20,
+        "dialect": "generic",
+        "moves": 2,
+        "rapid_length_mm": 0,
+        "time_s": 2
+      },
+      "method": "toolpath",
+      "models": {
+        "out": "read1@v1"
+      },
+      "ok": true,
+      "op": "cam.read@1.0.0",
+      "summary": "moves 2, cut_length_mm 20, rapid_length_mm 0"
+    },
+    "example_key": "a3192b6304bd55d1976cac3751a3b1c1a2f2cb655c6d308f55271b1bf62fcbb8",
+    "setup": "Save G21, G90, G1 X10 Y0 F600 and G1 X10 Y10 as successive lines in cam_read_square.nc."
+  },
   "check.cnc": {
     "checks": {
       "max_depth_width_ratio": {

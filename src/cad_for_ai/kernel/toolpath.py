@@ -1,5 +1,5 @@
 """Toolpath kernel (section 4.10.5): columnar move arrays (one row per move) plus a header whose process is fdm,
-cnc or laser; produced by gcode.read, slice.run and the planned cam.* ops.
+cnc or laser; produced by gcode.read, slice.run and cam.* operations.
 
 Columns: layer i4, x0_mm, y0_mm, x1_mm, y1_mm, z0_mm, z1_mm, feature u1 (index into FEATURES), run i4, object i2,
 feed_mm_s, kind u1 (0 travel 1 extrude/cut 2 retract 3 wipe); fdm adds e_mm3 (after every flow multiplier),
@@ -146,12 +146,22 @@ class ToolpathModel(Model):
         return self.hash_with(*chunks)
 
     def bbox(self) -> tuple[Vec3, Vec3]:
-        """(min corner, max corner) in mm of every move end point."""
+        """Bounds in mm including any quadrant extrema along CNC arcs."""
         if len(self) == 0:
             raise CadError("E_GEOM_EMPTY", "the toolpath has no moves", "read a G-code file with moves")
         c = self.cols
         xs = np.concatenate([c["x0_mm"], c["x1_mm"]])
         ys = np.concatenate([c["y0_mm"], c["y1_mm"]])
+        if self.process == "cnc" and all(key in c for key in ("arc", "i_mm", "j_mm", "sweep_rad")):
+            arc = c["arc"] != 0
+            i, j = c["i_mm"][arc], c["j_mm"][arc]
+            angle = np.arctan2(-j, -i)
+            sweep = c["sweep_rad"][arc]
+            r = np.hypot(i, j)
+            for theta in (0.0, np.pi / 2, np.pi, 3 * np.pi / 2):
+                inside = np.mod((theta - angle) * np.sign(sweep), 2 * np.pi) <= np.abs(sweep) + 1e-12
+                xs = np.r_[xs, (c["x0_mm"][arc] + i + r * np.cos(theta))[inside]]
+                ys = np.r_[ys, (c["y0_mm"][arc] + j + r * np.sin(theta))[inside]]
         zs = np.concatenate([c["z0_mm"], c["z1_mm"]])
         return (float(xs.min()), float(ys.min()), float(zs.min())), (float(xs.max()), float(ys.max()), float(zs.max()))
 

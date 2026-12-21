@@ -1750,7 +1750,9 @@ def run_example(
                 record.skipped = f"{label}: {err.code} {err.msg}"[:200]
             return record
     opts = CallOptions(cache=False, workspace=Path(workspace) if workspace is not None else None, timeout_s=timeout_s)
-    if spec.implements:
+    if spec.implements or (
+        workspace is not None and spec.origin == "builtin" and getattr(spec.func, "__cadforai_acceptance__", ())
+    ):
         _provide_case_files(params, workspace)
     with call_cpus(spec, timeout_s) as cpus:
         record.cpus = cpus

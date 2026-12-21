@@ -1,0 +1,32 @@
+{
+ "cadforai": 1,
+ "op": "cam.read",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "path": "cam_read_square.nc",
+    "dialect": "auto"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "cam.read@1.0.0",
+    "summary": "moves 2, cut_length_mm 20, rapid_length_mm 0",
+    "data": {
+     "dialect": "generic",
+     "moves": 2,
+     "cut_length_mm": 20,
+     "rapid_length_mm": 0,
+     "time_s": 2
+    },
+    "models": {
+     "out": "read1@v1"
+    },
+    "method": "toolpath",
+    "accuracy": {
+     "abs_mm": 1e-06
+    }
+   }
+  }
+ ]
+}

@@ -68,6 +68,7 @@
   "check.thermoform": "ops/check.thermoform.md",
   "check.turning": "ops/check.turning.md",
   "check.weld": "ops/check.weld.md",
+  "cnc-toolpaths": "domains/cnc-toolpaths.md",
   "cnc_pocket": "recipes/cnc_pocket.md",
   "compare_slices": "recipes/compare_slices.md",
   "composite-ops": "plugins/composite-ops.md",

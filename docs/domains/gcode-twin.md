@@ -148,4 +148,5 @@ The CSV's `judged` and `reason` columns identify each decision.
 - Volumes and widths exact to the file's digits; registration 0.005 mm with walls; coverage within one cell
   along the zone outline (fill, along) and two cells (bare spots); bridges 0.1 mm.
 - Time is the slicer's estimate when the file has one, else feed-rate time (no acceleration).
-- Binary G-code (.bgcode), CNC dialects (`cam.read` reserved) and placements that tilt the model are not read.
+- Binary G-code (.bgcode) and tilted placements are unsupported here.
+  For milling and drilling use the separate [CNC reader](cnc-toolpaths.md#nc-file-subset).

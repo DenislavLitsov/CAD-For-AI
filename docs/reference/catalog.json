@@ -798,6 +798,188 @@
         "mesh",
         "brep"
       ],
+      "describe": "cadforai describe cam.contour --format json",
+      "domain": "CAM, nesting",
+      "keywords": [
+        "CNC profile milling",
+        "contour milling",
+        "cutter offset",
+        "tool centerline"
+      ],
+      "name": "cam.contour",
+      "produces": "toolpath",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cam.contour.md",
+      "requires": [],
+      "signature": "cam.contour(model, tool, depth_mm, side=outside|inside, feed_mm_s=None, plunge_mm_s=None, spindle_rpm=None, ...) -> path_length_mm [stable]",
+      "stability": "stable",
+      "summary": "Contour toolpath along the outline of a part, offset by the tool radius.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "path_length_mm"
+        ],
+        "replay": "cadforai meta.validation op=cam.contour"
+      }
+    },
+    {
+      "accepts": [
+        "mesh",
+        "brep"
+      ],
+      "describe": "cadforai describe cam.drill --format json",
+      "domain": "CAM, nesting",
+      "keywords": [
+        "CNC drill holes",
+        "drill cycles",
+        "drill press",
+        "tip allowance"
+      ],
+      "name": "cam.drill",
+      "produces": "toolpath",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cam.drill.md",
+      "requires": [],
+      "signature": "cam.drill(model, holes, tool, feed_mm_s=None, spindle_rpm=None, clearance_mm=5) -> cycles [stable]",
+      "stability": "stable",
+      "summary": "Drilling cycles for holes, one per hole; through holes drilled past the exit by the tip.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "cycles",
+          "depth_mm"
+        ],
+        "replay": "cadforai meta.validation op=cam.drill"
+      }
+    },
+    {
+      "accepts": [
+        "mesh",
+        "brep"
+      ],
+      "describe": "cadforai describe cam.face --format json",
+      "domain": "CAM, nesting",
+      "keywords": [
+        "CNC face milling",
+        "face mill",
+        "parallel passes",
+        "facing stock",
+        "surface stock"
+      ],
+      "name": "cam.face",
+      "produces": "toolpath",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cam.face.md",
+      "requires": [],
+      "signature": "cam.face(model, tool, stepover_mm, depth_mm, feed_mm_s=None, plunge_mm_s=None, spindle_rpm=None, clearance_mm=5, ...) -> passes [stable]",
+      "stability": "stable",
+      "summary": "Facing toolpath over the top face of a part: parallel passes at a stepover.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "coverage_ratio",
+          "passes"
+        ],
+        "replay": "cadforai meta.validation op=cam.face"
+      }
+    },
+    {
+      "accepts": [
+        "mesh",
+        "brep"
+      ],
+      "describe": "cadforai describe cam.pocket --format json",
+      "domain": "CAM, nesting",
+      "keywords": [
+        "CNC pocket milling",
+        "clear a pocket",
+        "router",
+        "inside corners"
+      ],
+      "name": "cam.pocket",
+      "produces": "toolpath",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cam.pocket.md",
+      "requires": [],
+      "signature": "cam.pocket(model, face, tool, stepover_mm, depth_mm, feed_mm_s=None, plunge_mm_s=None, spindle_rpm=None, ...) -> removed_mm3 [stable]",
+      "stability": "stable",
+      "summary": "Pocket toolpath clearing the region of one face down to a depth.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "min_wall_distance_mm",
+          "removed_mm3"
+        ],
+        "replay": "cadforai meta.validation op=cam.pocket"
+      }
+    },
+    {
+      "accepts": [
+        "toolpath"
+      ],
+      "describe": "cadforai describe cam.post --format json",
+      "domain": "CAM, nesting",
+      "keywords": [
+        "postprocess CNC",
+        "NC export",
+        "GRBL",
+        "LinuxCNC",
+        "Fanuc",
+        "machining G-code"
+      ],
+      "name": "cam.post",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cam.post.md",
+      "requires": [],
+      "signature": "cam.post(toolpath, controller, path) -> lines [stable]",
+      "stability": "stable",
+      "summary": "Post-process a CNC toolpath into G-code for a controller.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "moves",
+          "readback_max_error_mm"
+        ],
+        "replay": "cadforai meta.validation op=cam.post"
+      }
+    },
+    {
+      "accepts": [],
+      "describe": "cadforai describe cam.read --format json",
+      "domain": "CAM, nesting",
+      "keywords": [
+        "parse NC file",
+        "CNC G-code",
+        "G2 G3",
+        "read toolpath",
+        "milling time",
+        "rapid travel"
+      ],
+      "name": "cam.read",
+      "produces": "toolpath",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cam.read.md",
+      "requires": [],
+      "signature": "cam.read(path, dialect=auto|grbl|linuxcnc|fanuc) -> moves cut_length_mm [stable]",
+      "stability": "stable",
+      "summary": "Read CNC G-code into a toolpath with lengths and machining time.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "cut_length_mm",
+          "moves",
+          "rapid_length_mm",
+          "time_s"
+        ],
+        "replay": "cadforai meta.validation op=cam.read"
+      }
+    },
+    {
+      "accepts": [
+        "mesh",
+        "brep"
+      ],
       "describe": "cadforai describe check.cnc --format json",
       "domain": "Manufacturing checks",
       "keywords": [
@@ -7713,84 +7895,6 @@
       "signature": "asset.uv_unwrap(model, max_stretch_ratio=0.1) -> islands [planned]",
       "stability": "planned",
       "summary": "Unwrap a surface into UV islands with bounded stretch."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe cam.contour --format json",
-      "domain": "CAM, nesting",
-      "keywords": [],
-      "name": "cam.contour",
-      "produces": "toolpath",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cam.contour.md",
-      "requires": [],
-      "signature": "cam.contour(model, tool, depth_mm, side=outside|inside) -> path_length_mm [planned]",
-      "stability": "planned",
-      "summary": "Contour toolpath along the outline of a part, offset by the tool radius."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe cam.drill --format json",
-      "domain": "CAM, nesting",
-      "keywords": [],
-      "name": "cam.drill",
-      "produces": "toolpath",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cam.drill.md",
-      "requires": [],
-      "signature": "cam.drill(model, holes, tool) -> cycles [planned]",
-      "stability": "planned",
-      "summary": "Drilling cycles for holes, one per hole; through holes drilled past the exit by the tip."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe cam.face --format json",
-      "domain": "CAM, nesting",
-      "keywords": [],
-      "name": "cam.face",
-      "produces": "toolpath",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cam.face.md",
-      "requires": [],
-      "signature": "cam.face(model, tool, stepover_mm, depth_mm) -> passes [planned]",
-      "stability": "planned",
-      "summary": "Facing toolpath over the top face of a part: parallel passes at a stepover."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe cam.pocket --format json",
-      "domain": "CAM, nesting",
-      "keywords": [],
-      "name": "cam.pocket",
-      "produces": "toolpath",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cam.pocket.md",
-      "requires": [],
-      "signature": "cam.pocket(model, face, tool, stepover_mm, depth_mm) -> removed_mm3 [planned]",
-      "stability": "planned",
-      "summary": "Pocket toolpath clearing the region of one face down to a depth."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe cam.post --format json",
-      "domain": "CAM, nesting",
-      "keywords": [],
-      "name": "cam.post",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cam.post.md",
-      "requires": [],
-      "signature": "cam.post(toolpath, controller, path) -> lines [planned]",
-      "stability": "planned",
-      "summary": "Post-process a CNC toolpath into G-code for a controller."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe cam.read --format json",
-      "domain": "CAM, nesting",
-      "keywords": [],
-      "name": "cam.read",
-      "produces": "toolpath",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cam.read.md",
-      "requires": [],
-      "signature": "cam.read(path, dialect=auto|grbl|linuxcnc|fanuc) -> moves cut_length_mm [planned]",
-      "stability": "planned",
-      "summary": "Read CNC G-code into a toolpath with lengths and machining time."
     },
     {
       "accepts": [

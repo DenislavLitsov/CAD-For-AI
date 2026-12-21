@@ -36,7 +36,7 @@ DOMAINS = """
     agent-interfaces core workspace-events viewer-follow viewer-bridge io measurement-basics measurement-advanced
     sketch-and-drawings parts-and-sheet-metal meshes-and-sdf standard-parts-and-fits fits-and-cutting
     assemblies-and-calculators calculators manufacturing-checks manufacturing-costs print-in-place-and-generators slicing
-    gcode-twin finite-elements pipelines-and-intent plugins
+    gcode-twin cnc-toolpaths finite-elements pipelines-and-intent plugins
 """
 RECIPES = {
     "Inspect geometry": "inspect_step scan_deviation sketch_from_image asset_gltf figurine_sdf",

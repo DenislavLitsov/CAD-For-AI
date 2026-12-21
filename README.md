@@ -262,6 +262,9 @@ The toolkit is built to be extended by the AI that uses it, without touching the
   bend and hole constraints, and laser-cut contours and kerf.
 - [Technical drawings](docs/domains/sketch-and-drawings.md#issue-a-dimensioned-pdf) include plate dimensions,
   geometric tolerances, a title block and printable vector PDF sheets.
+- [CNC planning](docs/domains/cnc-toolpaths.md) generates facing, contour, pocket and drill paths.
+  Export local NC files and inspect motion, feed times and endpoint readback over MCP.
+  Verify the machine setup and simulate the program independently before cutting.
 - [Manufacturing costs](docs/domains/manufacturing-costs.md) use your rates and supplied quantities.
   An agent can price the whole sliced job from OrcaSlicer or PrusaSlicer G-code, estimate CNC time
   and calculate sheet costs from an unfolded blank. Each result identifies estimated inputs.

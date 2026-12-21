@@ -12,7 +12,14 @@ from cad_for_ai.core.errors import CadError
 
 
 def prepare_inputs(name: str, params: Mapping[str, Any], workspace: Path) -> str:
-    """Create the documented tracing input in a fresh example workspace."""
+    """Create a documented input in a fresh example workspace."""
+    if name == "cam.read" and params.get("path") == "cam_read_square.nc":
+        from importlib.resources import files
+
+        payload = files("cad_for_ai").joinpath("templates", "case_files", "cam_read_square.nc").read_bytes()
+        with (workspace / "cam_read_square.nc").open("xb") as stream:
+            stream.write(payload)
+        return "Save G21, G90, G1 X10 Y0 F600 and G1 X10 Y10 as successive lines in cam_read_square.nc."
     if name != "sketch.from_image" or params.get("path") != "drawing.png":
         return ""
     from PIL import Image

@@ -33,6 +33,7 @@
 - [Agent interfaces: MCP server, warm modes, ASCII views, meta and workspace ops](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/agent-interfaces.md)
 - [Assemblies](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/assemblies-and-calculators.md)
 - [Mechanical calculators for CAD agents](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/calculators.md)
+- [CNC toolpaths and local NC verification](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/cnc-toolpaths.md)
 - [Core: contracts, kernels and runtime](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/core.md)
 - [Finite elements for mechanical and thermal analysis](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/finite-elements.md)
 - [Fits, tolerance stacks, sheet metal and laser cutting](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/fits-and-cutting.md)
@@ -402,6 +403,15 @@
 - [viewer.notes](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/viewer.notes.md) — stable. Read or answer notes in the CAD_For_AI viewer for this workspace.
 - [viewer.selection](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/viewer.selection.md) — stable. Read what the user selected in the CAD_For_AI viewer at the saved pose.
 - [viewer.views](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/viewer.views.md) — stable. List saved camera views and assembly poses, or read a verified view by ID.
+
+## CAM, nesting
+
+- [cam.contour](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cam.contour.md) — stable. Contour toolpath along the outline of a part, offset by the tool radius.
+- [cam.drill](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cam.drill.md) — stable. Drilling cycles for holes, one per hole; through holes drilled past the exit by the tip.
+- [cam.face](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cam.face.md) — stable. Facing toolpath over the top face of a part: parallel passes at a stepover.
+- [cam.pocket](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cam.pocket.md) — stable. Pocket toolpath clearing the region of one face down to a depth.
+- [cam.post](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cam.post.md) — stable. Post-process a CNC toolpath into G-code for a controller.
+- [cam.read](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/cam.read.md) — stable. Read CNC G-code into a toolpath with lengths and machining time.
 
 ## CAM, nesting
 

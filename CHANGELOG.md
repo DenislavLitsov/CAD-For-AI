@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Generate three-axis facing, pocket, contour and drill paths. Write local
+  NC files and verify motion, feed time, arcs and endpoint readback.
+
 - Pack cutting contours on stock with verified clearances. Generate complementary
   core and cavity meshes and sample interference when opening the mold.
 

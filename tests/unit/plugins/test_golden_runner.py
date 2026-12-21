@@ -120,9 +120,9 @@ def test_update_requested_and_the_golden_lane(monkeypatch: pytest.MonkeyPatch) -
     assert not golden.golden_lane()
 
 
+@pytest.mark.usefixtures("reserved_cam")
 def test_reserved_contracts_have_no_golden_file() -> None:
     """Planned ops are excluded from golden checks (7.6)."""
-    from cad_for_ai.ops.planned import cam  # noqa: F401 - registers cam.face
 
     assert golden.compute("cam.face") is None
 

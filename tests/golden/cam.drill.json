@@ -1,0 +1,83 @@
+{
+ "cadforai": 1,
+ "op": "cam.drill",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:drill_plate:n=4,d_mm=5,t_mm=10",
+    "holes": "faces(type=cyl)",
+    "tool": "tool:drill_5"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "cam.drill@1.0.0",
+    "summary": "WARN cycles 4, depth_mm 11.502, tip_mm 1.502 (estimate)",
+    "verdict": "warn",
+    "data": {
+     "moves": 13,
+     "cut_length_mm": 66.009,
+     "rapid_length_mm": 171.009,
+     "time_s": 66,
+     "preview": true,
+     "safe_z_mm": 15,
+     "holes": {
+      "cols": [
+       "x_mm",
+       "y_mm",
+       "depth_mm",
+       "through",
+       "ref"
+      ],
+      "rows": [
+       [
+        -30,
+        0,
+        11.502,
+        true,
+        "hole.wall[0]"
+       ],
+       [
+        -10,
+        0,
+        11.502,
+        true,
+        "hole.wall[1]"
+       ],
+       [
+        10,
+        0,
+        11.502,
+        true,
+        "hole.wall[2]"
+       ],
+       [
+        30,
+        0,
+        11.502,
+        true,
+        "hole.wall[3]"
+       ]
+      ]
+     },
+     "tip_mm": 1.502,
+     "cycles": 4,
+     "depth_mm": 11.502
+    },
+    "models": {
+     "out": "drill_plate-drill@v1"
+    },
+    "method": "toolpath",
+    "accuracy": {
+     "abs_mm": 1e-06
+    },
+    "warn": [
+     {
+      "code": "W_ESTIMATE",
+      "msg": "Preview settings. Verify feed, plunge, spindle speed, origin and clearances for the machine."
+     }
+    ]
+   }
+  }
+ ]
+}

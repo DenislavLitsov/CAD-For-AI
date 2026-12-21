@@ -2,7 +2,7 @@
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**242 implemented operations** and [29 reserved interfaces](plugins/wanted.md).
+**248 implemented operations** and [23 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -361,6 +361,17 @@ Meta and workspace · 4 operations
 - [`viewer.notes`](ops/viewer.notes.md) (stable) — Read or answer notes in the CAD_For_AI viewer for this workspace.
 - [`viewer.selection`](ops/viewer.selection.md) (stable) — Read what the user selected in the CAD_For_AI viewer at the saved pose.
 - [`viewer.views`](ops/viewer.views.md) (stable) — List saved camera views and assembly poses, or read a verified view by ID.
+
+## cam
+
+CAM, nesting · 6 operations
+
+- [`cam.contour`](ops/cam.contour.md) (stable) — Contour toolpath along the outline of a part, offset by the tool radius.
+- [`cam.drill`](ops/cam.drill.md) (stable) — Drilling cycles for holes, one per hole; through holes drilled past the exit by the tip.
+- [`cam.face`](ops/cam.face.md) (stable) — Facing toolpath over the top face of a part: parallel passes at a stepover.
+- [`cam.pocket`](ops/cam.pocket.md) (stable) — Pocket toolpath clearing the region of one face down to a depth.
+- [`cam.post`](ops/cam.post.md) (stable) — Post-process a CNC toolpath into G-code for a controller.
+- [`cam.read`](ops/cam.read.md) (stable) — Read CNC G-code into a toolpath with lengths and machining time.
 
 ## nest
 

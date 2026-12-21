@@ -7,6 +7,12 @@ Engineering correctness and an independent AI's decision to invoke a tool need s
 from cad_for_ai.core.registry import Registry
 
 PROMPTS = {
+    "face mill a flat top": {"cam.face"},
+    "clear a rectangular pocket": {"cam.pocket"},
+    "CNC contour milling": {"cam.contour"},
+    "make CNC drill cycles": {"cam.drill"},
+    "write GRBL NC file": {"cam.post"},
+    "read CNC toolpath G-code": {"cam.read"},
     "nest rectangular blanks on a sheet": {"nest.rect"},
     "layout laser cut parts by true shape": {"nest.true_shape"},
     "split mold into core and cavity": {"mold.split"},
