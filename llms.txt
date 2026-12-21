@@ -220,14 +220,14 @@
 
 - [calc.beam](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.beam.md) — stable. Compute elastic beam bending, shear and slope with small deflections.
 - [calc.bend_allowance](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.bend_allowance.md) — stable. Calculate bend allowance and outside deduction for one sheet-metal bend.
-- [calc.bolt](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.bolt.md) — beta. Estimate metric bolt preload and axial proof utilisation with T = K F d.
+- [calc.bolt](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.bolt.md) — stable. Estimate metric bolt preload and axial proof utilisation with T = K F d.
 - [calc.column](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.column.md) — stable. Estimate ideal concentric buckling load with the Johnson-Euler transition.
 - [calc.expr](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.expr.md) — stable. Evaluate a bounded formula with unit literals, names and math functions.
-- [calc.gear_pair](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.gear_pair.md) — beta. Estimate unshifted full-depth spur gear geometry and optional tooth stress.
-- [calc.plate](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.plate.md) — beta. Estimate small deflections and bending stress under uniform plate pressure.
+- [calc.gear_pair](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.gear_pair.md) — stable. Estimate unshifted full-depth spur gear geometry and optional tooth stress.
+- [calc.plate](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.plate.md) — stable. Estimate small deflections and bending stress under uniform plate pressure.
 - [calc.press_fit](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.press_fit.md) — stable. Calculate elastic press-fit pressure and separate axial and torque limits.
 - [calc.section](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.section.md) — stable. Get centroid, area and bending properties of a sharp-cornered section.
-- [calc.snap_fit](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.snap_fit.md) — beta. Estimate snap-fit travel and sliding forces for a constant rectangular arm.
+- [calc.snap_fit](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.snap_fit.md) — stable. Estimate snap-fit travel and sliding forces for a constant rectangular arm.
 - [calc.spring](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.spring.md) — stable. Estimate linear rate and Wahl-corrected shear for a compression spring.
 - [calc.thermal_expansion](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.thermal_expansion.md) — stable. Compute free linear expansion or contraction using a constant coefficient.
 - [calc.torsion](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.torsion.md) — stable. Calculate torsional stress and twist for a uniform bar with free warping.
@@ -235,13 +235,13 @@
 ## Standard parts
 
 - [std.bearing](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.bearing.md) — stable. Build a deep-groove bearing envelope and look up its catalogue mass and load ratings.
-- [std.gear](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.gear.md) — beta. Extrude a spur gear or matching rack with ideal flanks and sharp roots.
+- [std.gear](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.gear.md) — stable. Extrude a spur gear or matching rack with ideal flanks and sharp roots.
 - [std.hole_spec](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.hole_spec.md) — stable. Look up a metric screw hole or insert pocket.
 - [std.lookup](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.lookup.md) — stable. Get sourced dimensions or properties without constructing a model.
 - [std.nut](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.nut.md) — stable. Make a sharp-corner hex nut with a cosmetic nominal bore on +Z.
-- [std.screw](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.screw.md) — beta. Make a metric screw with its tip at z=0 and head along +Z.
-- [std.spring](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.spring.md) — beta. Make a free or compressed spring along +Z. Use calc.spring for rate and load.
-- [std.thread](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.thread.md) — beta. Make a right-hand metric thread or bore cutter along +Z and return its basic diameters.
+- [std.screw](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.screw.md) — stable. Make a metric screw with its tip at z=0 and head along +Z.
+- [std.spring](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.spring.md) — stable. Make a free or compressed spring along +Z. Use calc.spring for rate and load.
+- [std.thread](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.thread.md) — stable. Make a metric thread or bore cutter along +Z and return diameters and signed lead.
 - [std.washer](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.washer.md) — stable. Make a normal-series metric washer on +Z with its flat bottom at z=0.
 
 ## Fits and tolerances

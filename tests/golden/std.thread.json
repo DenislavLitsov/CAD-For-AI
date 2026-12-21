@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "std.thread",
- "version": "1.1.0",
+ "version": "1.2.0",
  "examples": [
   {
    "params": {
@@ -10,8 +10,8 @@
    },
    "envelope": {
     "ok": true,
-    "op": "std.thread@1.1.0",
-    "summary": "M6x1 thread, 2 mm long, radial offset 0 mm",
+    "op": "std.thread@1.2.0",
+    "summary": "M6x1 right-hand thread, 2 mm long, radial offset 0 mm",
     "data": {
      "d_mm": 6,
      "pitch_mm": 1,
@@ -22,7 +22,9 @@
      "surface_minor_mm": 4.773,
      "surface_pitch_d_mm": 5.35,
      "turns": 2,
-     "internal": false
+     "internal": false,
+     "hand": "right",
+     "lead_mm": 1
     },
     "models": {
      "out": "thread1@v1"
@@ -30,6 +32,41 @@
     "method": "tess",
     "accuracy": {
      "abs_mm": 0.028669674792920177
+    }
+   }
+  },
+  {
+   "params": {
+    "spec": "M8x1",
+    "length_mm": 1.5,
+    "internal": true,
+    "hand": "left",
+    "allowance_mm": 0.05
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.thread@1.2.0",
+    "summary": "M8x1 left-hand bore cutter, 1.5 mm long, radial offset 0.05 mm",
+    "data": {
+     "d_mm": 8,
+     "pitch_mm": 1,
+     "d2_mm": 7.35,
+     "d1_mm": 6.917,
+     "d3_mm": 6.773,
+     "surface_major_mm": 8.1,
+     "surface_minor_mm": 7.017,
+     "surface_pitch_d_mm": 7.45,
+     "turns": 1.5,
+     "internal": true,
+     "hand": "left",
+     "lead_mm": -1
+    },
+    "models": {
+     "out": "thread1@v2"
+    },
+    "method": "tess",
+    "accuracy": {
+     "abs_mm": 0.026649375797142588
     }
    }
   }

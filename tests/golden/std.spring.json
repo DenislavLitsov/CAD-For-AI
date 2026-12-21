@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "std.spring",
- "version": "1.2.0",
+ "version": "1.3.0",
  "examples": [
   {
    "params": {
@@ -12,7 +12,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "std.spring@1.2.0",
+    "op": "std.spring@1.3.0",
     "summary": "12 turns, 1.8 mm pitch, 20 mm free, 12 mm solid",
     "data": {
      "solid_length_mm": 12,
@@ -24,7 +24,8 @@
      "remaining_travel_mm": 8,
      "outer_d_mm": 11,
      "inner_d_mm": 9,
-     "active_pitch_mm": 1.8
+     "active_pitch_mm": 1.8,
+     "active_gap_mm": 0.8
     },
     "models": {
      "out": "spring1@v1"
@@ -45,7 +46,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "std.spring@1.2.0",
+    "op": "std.spring@1.3.0",
     "summary": "12 turns, 1.5 mm pitch, 17 mm installed, 12 mm solid",
     "data": {
      "solid_length_mm": 12,
@@ -57,10 +58,75 @@
      "remaining_travel_mm": 5,
      "outer_d_mm": 11,
      "inner_d_mm": 9,
-     "active_pitch_mm": 1.5
+     "active_pitch_mm": 1.5,
+     "active_gap_mm": 0.5
     },
     "models": {
      "out": "spring1@v2"
+    },
+    "method": "tess",
+    "accuracy": {
+     "abs_mm": 0.011
+    }
+   }
+  },
+  {
+   "params": {
+    "wire_d_mm": 1,
+    "mean_d_mm": 10,
+    "active_coils": 6,
+    "free_length_mm": 18,
+    "guide_d_mm": 8,
+    "pocket_d_mm": 11.2,
+    "min_radial_gap_mm": 0.25
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.spring@1.3.0",
+    "summary": "8 turns, 2.66667 mm pitch, 18 mm free, 8 mm solid",
+    "verdict": "fail",
+    "data": {
+     "solid_length_mm": 8,
+     "pitch_mm": 2.667,
+     "total_coils": 8,
+     "free_length_mm": 18,
+     "travel_mm": 10,
+     "working_length_mm": 18,
+     "remaining_travel_mm": 10,
+     "outer_d_mm": 11,
+     "inner_d_mm": 9,
+     "active_pitch_mm": 2.666,
+     "guide_gap_mm": 0.5,
+     "pocket_gap_mm": 0.1,
+     "active_gap_mm": 1.666
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "std.guide_gap_mm",
+       "pass",
+       0.5,
+       0.25,
+       0.25
+      ],
+      [
+       "std.pocket_gap_mm",
+       "fail",
+       0.1,
+       0.25,
+       -0.15
+      ]
+     ]
+    },
+    "models": {
+     "out": "spring1@v3"
     },
     "method": "tess",
     "accuracy": {

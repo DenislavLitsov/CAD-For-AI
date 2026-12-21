@@ -23,6 +23,38 @@ def test_m6_basic_dimensions() -> None:
     assert (mesh.winding(pts) != 0).tolist() == [True, False, False, True]
 
 
+@pytest.mark.parametrize("kernel", ["mesh", pytest.param("brep", marks=pytest.mark.brep)])
+@pytest.mark.parametrize("internal", [False, True])
+def test_left_hand_phase_and_volume(kernel, internal):
+    part = call("std.thread", spec="M6", length_mm=1.75, internal=internal, hand="left", kernel=kernel)
+    assert part.data["hand"] == "left" and part.data["lead_mm"] == -1
+    shape = part.models["out"]
+    pts = [(0, 2.8, 0.25), (0, -2.8, 0.25), (0, 2.8, 0.75), (0, -2.8, 0.75)]
+    if kernel == "mesh":
+        assert shape.volume_mm3() == pytest.approx(1.75 * _m6_area(internal), rel=0.002)
+        inside = (shape.winding(np.array(pts)) != 0).tolist()
+    else:
+        import build123d as bd
+
+        solid = bd.Solid(shape.shape)
+        assert solid.is_valid
+        assert solid.volume == pytest.approx(1.75 * _m6_area(internal), rel=1e-4)
+        inside = [solid.is_inside(p) for p in pts]
+    assert inside == [False, True, True, False]
+
+
+def test_left_hand_thread_inside_mating_bore():
+    import manifold3d as md
+
+    params = {"spec": "M6x1", "hand": "left", "length_mm": 1.5, "allowance_mm": 0.05}
+    rod = call("std.thread", **params).models["out"].manifold
+    cutter = call("std.thread", **params, internal=True).models["out"].manifold
+    body = md.Manifold.cylinder(1.5, 6, quality=48) - cutter
+    rotated = rod.rotate((0, 0, 90))
+    assert (rotated.translate((0, 0, -0.25)) ^ body).volume() == pytest.approx(0, abs=1e-6)
+    assert (rotated.translate((0, 0, 0.25)) ^ body).volume() > 0.1
+
+
 def test_fine_thread_and_allowance() -> None:
     result = call("std.thread", spec="m8 × 1.0", length_mm="2 mm", allowance_mm=0.1)
     assert result.data["d2_mm"] == pytest.approx(7.350, abs=0.0005)

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `calc.bolt`, `calc.plate`, `calc.gear_pair` and `calc.snap_fit` results changed.
+  Check bounded torque and friction, minimum bolt preload, bending and travel
+  limits, contact ratio and maximum insertion force with explicit assumptions.
+- `std.screw`, `std.thread`, `std.gear` and `std.spring` results changed. Model
+  left-hand threads and screen fastener stacks, gear rims and spring guides
+  and pockets. Supplied geometry limits have independent check verdicts.
+
 - `asm.sweep` results changed. Bound relative surface travel with
   `max_relative_step_mm` and replay the first positive overlap separately
   from initial contact, even on a sliding guide.

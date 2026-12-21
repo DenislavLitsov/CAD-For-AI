@@ -154,14 +154,14 @@ Analytic calculators · 13 operations
 
 - [`calc.beam`](ops/calc.beam.md) (stable) — Compute elastic beam bending, shear and slope with small deflections.
 - [`calc.bend_allowance`](ops/calc.bend_allowance.md) (stable) — Calculate bend allowance and outside deduction for one sheet-metal bend.
-- [`calc.bolt`](ops/calc.bolt.md) (beta) — Estimate metric bolt preload and axial proof utilisation with T = K F d.
+- [`calc.bolt`](ops/calc.bolt.md) (stable) — Estimate metric bolt preload and axial proof utilisation with T = K F d.
 - [`calc.column`](ops/calc.column.md) (stable) — Estimate ideal concentric buckling load with the Johnson-Euler transition.
 - [`calc.expr`](ops/calc.expr.md) (stable) — Evaluate a bounded formula with unit literals, names and math functions.
-- [`calc.gear_pair`](ops/calc.gear_pair.md) (beta) — Estimate unshifted full-depth spur gear geometry and optional tooth stress.
-- [`calc.plate`](ops/calc.plate.md) (beta) — Estimate small deflections and bending stress under uniform plate pressure.
+- [`calc.gear_pair`](ops/calc.gear_pair.md) (stable) — Estimate unshifted full-depth spur gear geometry and optional tooth stress.
+- [`calc.plate`](ops/calc.plate.md) (stable) — Estimate small deflections and bending stress under uniform plate pressure.
 - [`calc.press_fit`](ops/calc.press_fit.md) (stable) — Calculate elastic press-fit pressure and separate axial and torque limits.
 - [`calc.section`](ops/calc.section.md) (stable) — Get centroid, area and bending properties of a sharp-cornered section.
-- [`calc.snap_fit`](ops/calc.snap_fit.md) (beta) — Estimate snap-fit travel and sliding forces for a constant rectangular arm.
+- [`calc.snap_fit`](ops/calc.snap_fit.md) (stable) — Estimate snap-fit travel and sliding forces for a constant rectangular arm.
 - [`calc.spring`](ops/calc.spring.md) (stable) — Estimate linear rate and Wahl-corrected shear for a compression spring.
 - [`calc.thermal_expansion`](ops/calc.thermal_expansion.md) (stable) — Compute free linear expansion or contraction using a constant coefficient.
 - [`calc.torsion`](ops/calc.torsion.md) (stable) — Calculate torsional stress and twist for a uniform bar with free warping.
@@ -171,13 +171,13 @@ Analytic calculators · 13 operations
 Standard parts · 9 operations
 
 - [`std.bearing`](ops/std.bearing.md) (stable) — Build a deep-groove bearing envelope and look up its catalogue mass and load ratings.
-- [`std.gear`](ops/std.gear.md) (beta) — Extrude a spur gear or matching rack with ideal flanks and sharp roots.
+- [`std.gear`](ops/std.gear.md) (stable) — Extrude a spur gear or matching rack with ideal flanks and sharp roots.
 - [`std.hole_spec`](ops/std.hole_spec.md) (stable) — Look up a metric screw hole or insert pocket.
 - [`std.lookup`](ops/std.lookup.md) (stable) — Get sourced dimensions or properties without constructing a model.
 - [`std.nut`](ops/std.nut.md) (stable) — Make a sharp-corner hex nut with a cosmetic nominal bore on +Z.
-- [`std.screw`](ops/std.screw.md) (beta) — Make a metric screw with its tip at z=0 and head along +Z.
-- [`std.spring`](ops/std.spring.md) (beta) — Make a free or compressed spring along +Z. Use calc.spring for rate and load.
-- [`std.thread`](ops/std.thread.md) (beta) — Make a right-hand metric thread or bore cutter along +Z and return its basic diameters.
+- [`std.screw`](ops/std.screw.md) (stable) — Make a metric screw with its tip at z=0 and head along +Z.
+- [`std.spring`](ops/std.spring.md) (stable) — Make a free or compressed spring along +Z. Use calc.spring for rate and load.
+- [`std.thread`](ops/std.thread.md) (stable) — Make a metric thread or bore cutter along +Z and return diameters and signed lead.
 - [`std.washer`](ops/std.washer.md) (stable) — Make a normal-series metric washer on +Z with its flat bottom at z=0.
 
 ## fit

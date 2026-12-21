@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "calc.snap_fit",
- "version": "1.2.0",
+ "version": "1.3.0",
  "examples": [
   {
    "params": {
@@ -13,7 +13,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "calc.snap_fit@1.2.0",
+    "op": "calc.snap_fit@1.3.0",
     "summary": "PASS calc.strain_pct 2 pct, calc.mating_possible True",
     "verdict": "pass",
     "data": {
@@ -71,7 +71,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "calc.snap_fit@1.2.0",
+    "op": "calc.snap_fit@1.3.0",
     "summary": "FAIL calc.release_possible False != True, calc.strain_pct 2 pct, calc.mating_possible True",
     "verdict": "fail",
     "data": {
@@ -117,6 +117,86 @@
        false,
        true,
        null
+      ]
+     ]
+    },
+    "method": "estimate"
+   }
+  },
+  {
+   "params": {
+    "length_mm": 10,
+    "thickness_mm": 1,
+    "width_mm": 5,
+    "strain_limit_pct": 2,
+    "e_mpa": 2000,
+    "angle_deg": 0,
+    "return_angle_deg": 45,
+    "friction_range": [
+     0.15,
+     0.6
+    ],
+    "max_mating_force_n": 1.8
+   },
+   "envelope": {
+    "ok": true,
+    "op": "calc.snap_fit@1.3.0",
+    "summary": "FAIL calc.mating_margin_n -0.2 n < 0 n, calc.strain_pct 2 pct, calc.mating_possible True",
+    "verdict": "fail",
+    "data": {
+     "allowed_deflection_mm": 1.34,
+     "strain_pct": 2,
+     "deflection_force_n": 3.33,
+     "mating_force_n": 1,
+     "separation_force_n": 6.19,
+     "deflection_mm": 1.34,
+     "remaining_deflection_mm": 0,
+     "entry_locked": false,
+     "release_locked": false,
+     "locking_angle_deg": 73.3,
+     "entry_margin_deg": 73.3,
+     "release_margin_deg": 28.3,
+     "mating_force_range_n": [
+      0.5,
+      2
+     ],
+     "separation_force_range_n": [
+      4.51,
+      13.33
+     ],
+     "entry_lock_possible": false,
+     "release_lock_possible": false,
+     "mating_margin_n": -0.2
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "calc.strain_pct",
+       "pass",
+       2,
+       2,
+       0
+      ],
+      [
+       "calc.mating_possible",
+       "pass",
+       true,
+       true,
+       null
+      ],
+      [
+       "calc.mating_margin_n",
+       "fail",
+       -0.2,
+       0,
+       -0.2
       ]
      ]
     },

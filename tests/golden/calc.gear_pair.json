@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "calc.gear_pair",
- "version": "1.2.0",
+ "version": "1.3.0",
  "examples": [
   {
    "params": {
@@ -13,7 +13,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "calc.gear_pair@1.2.0",
+    "op": "calc.gear_pair@1.3.0",
     "summary": "center_distance_mm 60, contact_ratio 1.6352, ratio 2",
     "data": {
      "center_distance_mm": 60,
@@ -33,6 +33,78 @@
       6.42
      ],
      "undercut_risk": false
+    },
+    "method": "estimate"
+   }
+  },
+  {
+   "params": {
+    "module_mm": 2,
+    "teeth_1": 20,
+    "teeth_2": 30,
+    "width_mm": 10,
+    "torque_nmm": -1500,
+    "stress_limits_mpa": [
+     20,
+     10
+    ],
+    "min_contact_ratio": 1.2
+   },
+   "envelope": {
+    "ok": true,
+    "op": "calc.gear_pair@1.3.0",
+    "summary": "FAIL calc.torque_margin_nmm -64 nmm < 0 nmm, calc.contact_ratio 1.6052 ratio",
+    "verdict": "fail",
+    "data": {
+     "center_distance_mm": 50,
+     "ratio": 1.5,
+     "coupling_ratio": -0.6667,
+     "contact_ratio": 1.6052,
+     "base_pitch_mm": 5.904,
+     "contact_path_mm": 9.477,
+     "pitch_d1_mm": 40,
+     "pitch_d2_mm": 60,
+     "lewis_stress_mpa": 11.65,
+     "tangential_force_n": 75,
+     "radial_force_n": 27.3,
+     "normal_force_n": 79.81,
+     "gear_stresses_mpa": [
+      11.65,
+      10.45
+     ],
+     "undercut_risk": false,
+     "torque_limits_nmm": [
+      2576,
+      1436
+     ],
+     "limiting_gear": 2,
+     "torque_margin_nmm": -64,
+     "contact_margin_ratio": 0.4052
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "calc.contact_ratio",
+       "pass",
+       1.6052,
+       1.2,
+       0.4052
+      ],
+      [
+       "calc.torque_margin_nmm",
+       "fail",
+       -64,
+       0,
+       -64
+      ]
+     ]
     },
     "method": "estimate"
    }

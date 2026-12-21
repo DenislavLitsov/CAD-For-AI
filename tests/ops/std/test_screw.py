@@ -10,6 +10,60 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.testing import call, table
 
 
+@pytest.mark.parametrize(
+    "grip,depth,overlap,verdict",
+    [
+        (20, 14, 12, "pass"),
+        (20, 12, 12, "fail"),
+        (20, 10, 10, "fail"),
+        (6, 30, 24, "fail"),
+        (28, None, 4, "fail"),
+        (34, None, 0, "fail"),
+        (8, None, 24, "pass"),
+    ],
+)
+def test_stack_uses_actual_thread_interval(grip, depth, overlap, verdict):
+    result = call(
+        "std.screw",
+        size="M6",
+        length_mm=32,
+        grip_mm=grip,
+        tap_depth_mm=depth,
+        min_engagement_mm=8,
+        kernel="mesh",
+        hand="left",
+    )
+    assert result.verdict == verdict
+    assert result.data["engagement_mm"] == overlap
+    assert result.data["engaged_turns"] == overlap
+    assert result.data["shoulder_clearance_mm"] == grip - 8
+    assert result.data.get("bottom_clearance_mm") == (None if depth is None else depth - (32 - grip))
+    assert result.models["out"].meta["threads"]["thread_1"]["hand"] == "left"
+    assert result.data["lead_mm"] == -1
+
+
+def test_countersunk_grip_reference_and_incomplete_stack():
+    result = call("std.screw", size="M6", standard="ISO10642", length_mm=20, grip_mm=10, kernel="mesh")
+    assert result.data["engagement_mm"] == pytest.approx(20 - 3.72 - 10)
+    with pytest.raises(CadError) as err:
+        call("std.screw", tap_depth_mm=10)
+    assert err.value.param == "grip_mm"
+
+
+@pytest.mark.parametrize("kernel", ["mesh", pytest.param("brep", marks=pytest.mark.brep)])
+def test_left_hand_screw_shank(kernel):
+    result = call("std.screw", kernel=kernel, thread="modelled", length_mm=2, hand="left")
+    model = result.models["out"]
+    pts = [(0, 2.8, 0.25), (0, -2.8, 0.25)]
+    if kernel == "mesh":
+        inside = (model.winding(np.array(pts)) != 0).tolist()
+    else:
+        import build123d as bd
+
+        inside = [bd.Solid(model.shape).is_inside(p) for p in pts]
+    assert inside == [False, True]
+
+
 @pytest.mark.parametrize("kernel", ["mesh", pytest.param("brep", marks=pytest.mark.brep)])
 def test_cap(kernel: str) -> None:
     result = call("std.screw", size="m4", length_mm="12 mm", kernel=kernel, feature="cap")

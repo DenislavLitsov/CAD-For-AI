@@ -1,4 +1,4 @@
-"""Independent field equations, force balances and limiting cases for the beta calculators."""
+"""Independent field equations, force balances and limiting cases for the mechanical calculators."""
 
 from __future__ import annotations
 

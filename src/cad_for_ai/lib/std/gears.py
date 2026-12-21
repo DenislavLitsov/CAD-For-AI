@@ -239,6 +239,13 @@ def solid(
     from cad_for_ai.kernel.mesh import MeshModel
 
     tol = float(ctx.settings.tess_tol_mm)
+    if bore:
+        # A chord across the root arc cuts inside the nominal root circle.
+        # Leave space for the bore even if the configured tolerance is larger
+        # than the entire rim. Reject unresolved gaps before creating islands.
+        rim = g.root - bore / 2
+        _check(rim > max(1e-7, 64 * math.ulp(g.root)), "bore_mm", "leave a resolvable rim inside the root circle")
+        tol = min(tol, rim / 4)
     limit = int(ctx.settings.max_tris) // 4
     if 4 * g.teeth + 4 > limit:
         raise _large()
@@ -249,5 +256,9 @@ def solid(
         if len(pts) + n > limit:
             raise _large()
         outline -= md.CrossSection.circle(bore / 2, n)
+        if outline.num_contour() != 2:
+            raise CadError(
+                "E_GEOM_OP_FAILED", "Gear bore broke through the root.", "Use a smaller bore_mm.", param="bore_mm"
+            )
     part = md.Manifold.extrude(outline, width)
     return MeshModel.from_manifold(part, feature=ctx.feature, role="profile", roles_by_normal=True), tol

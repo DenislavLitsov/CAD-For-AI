@@ -7,7 +7,7 @@ import math
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Result
-from cad_for_ai.core.types import Angle, Length, Percent, PosLength, Ratio, Stress
+from cad_for_ai.core.types import Angle, Force, Length, Percent, PosLength, Ratio, Stress
 from cad_for_ai.lib.calc.common import check_finite, numeric_range, positive, require
 
 
@@ -22,9 +22,9 @@ def _ramp_force(load: float, angle: float, friction: float) -> float | None:
 
 @op(
     "calc.snap_fit",
-    version="1.2.0",
+    version="1.3.0",
     cost="instant",
-    stability="beta",
+    stability="stable",
     returns={
         "allowed_deflection_mm": Metric("mm", "tip travel at strain limit", priority=0),
         "strain_pct": Metric("pct", "root strain", priority=0),
@@ -38,6 +38,11 @@ def _ramp_force(load: float, angle: float, friction: float) -> float | None:
         "locking_angle_deg": Metric("deg", "self-locking threshold in the assumed sliding model"),
         "entry_margin_deg": Metric("deg", "locking angle minus entry angle"),
         "release_margin_deg": Metric("deg", "locking angle minus release angle"),
+        "mating_force_range_n": Metric("n", "insertion force bounds, null if any entry locks", "vec2"),
+        "separation_force_range_n": Metric("n", "release force bounds, null if any exit locks", "vec2"),
+        "entry_lock_possible": Metric("bool", "entry locks at the highest supplied friction"),
+        "release_lock_possible": Metric("bool", "release locks at the highest supplied friction"),
+        "mating_margin_n": Metric("n", "entry force budget minus maximum sliding force, null if locked"),
     },
     keywords=("snap joint", "plastic latch", "cantilever hook", "insertion force", "retaining clip"),
     errors=("E_PARAM_RANGE",),
@@ -45,6 +50,7 @@ def _ramp_force(load: float, angle: float, friction: float) -> float | None:
         "tests/ops/calc/test_mechanical.py::test_snap_fit",
         "tests/ops/calc/test_reference_models.py::test_snap_ramp_against_force_balance",
         "tests/ops/calc/test_mechanical_envelopes.py::test_removable_and_permanent_snap_share_the_same_geometry",
+        "tests/ops/calc/test_design_limits.py::test_snap_force_range_and_lock_transition",
     ),
     examples=[
         Example(
@@ -65,6 +71,25 @@ def _ramp_force(load: float, angle: float, friction: float) -> float | None:
             expect={"locking_angle_deg": (45, 1e-8), "release_margin_deg": (0, 1e-8)},
             note="At the locking angle a removable clip fails the release check.",
         ),
+        Example(
+            {
+                "length_mm": 10,
+                "thickness_mm": 1,
+                "width_mm": 5,
+                "strain_limit_pct": 2,
+                "e_mpa": 2000,
+                "angle_deg": 0,
+                "return_angle_deg": 45,
+                "friction_range": [0.15, 0.6],
+                "max_mating_force_n": 1.8,
+            },
+            expect={
+                "mating_force_range_n[0]": (0.5, 1e-8),
+                "mating_margin_n": (-0.2, 1e-8),
+                "separation_force_range_n[1]": (40 / 3, 1e-8),
+            },
+            note="At high friction, the predicted insertion force exceeds the budget.",
+        ),
     ],
 )
 def snap_fit(
@@ -79,6 +104,8 @@ def snap_fit(
     friction_ratio: Ratio = 0.3,
     return_angle_deg: Angle = 90,
     require_release: bool = False,
+    friction_range: tuple[float, float] | None = None,
+    max_mating_force_n: Force | None = None,
 ) -> Result:
     """Estimate snap-fit travel and sliding forces for a constant rectangular arm.
 
@@ -93,12 +120,24 @@ def snap_fit(
         friction_ratio: sliding friction coefficient.
         return_angle_deg: release ramp.
         require_release: fail a locked return ramp when the clip must be removable.
+        friction_range: optional low and high sliding coefficients enclosing friction_ratio.
+        max_mating_force_n: optional upper limit on the entry force at the worst friction.
 
     Notes:
-        Slender, constant rectangular arm. A locked exit is permitted unless require_release is set.
+        Slender, constant rectangular arm, one stroke. A locked exit is permitted unless require_release is set.
+        A force range is null if the high end locks. Nominal forces still use friction_ratio.
+        Supply measured friction bounds and an appropriate strain limit for the intended conditions.
     """
     require(0 < strain_limit_pct <= 100, "strain_limit_pct", "> 0 and <= 100")
     require(friction_ratio >= 0, "friction_ratio", ">= 0")
+    if friction_range is not None:
+        require(
+            0 <= friction_range[0] <= friction_ratio <= friction_range[1],
+            "friction_range",
+            "0 <= minimum <= friction_ratio <= maximum",
+        )
+    if max_mating_force_n is not None:
+        require(max_mating_force_n >= 0, "max_mating_force_n", ">= 0")
     require(0 <= angle_deg <= 90, "angle_deg", "between 0 and 90 degrees")
     require(0 <= return_angle_deg <= 90, "return_angle_deg", "between 0 and 90 degrees")
     require(deflection_mm is None or deflection_mm >= 0, "deflection_mm", ">= 0")
@@ -111,6 +150,21 @@ def snap_fit(
         mating = _ramp_force(force, angle_deg, friction_ratio)
         separation = _ramp_force(force, return_angle_deg, friction_ratio)
         check_finite(limit, strain, force, mating, separation)
+        entry_max, exit_max = mating, separation
+        bounds = {}
+        if friction_range is not None:
+            low, high = friction_range
+            # Below self-lock, the derivative of ramp force with respect
+            # to friction is load / (cos(a) - mu*sin(a))**2, nonnegative.
+            entry_min, entry_max = (_ramp_force(force, angle_deg, mu) for mu in (low, high))
+            exit_min, exit_max = (_ramp_force(force, return_angle_deg, mu) for mu in (low, high))
+            check_finite(entry_min, entry_max, exit_min, exit_max)
+            bounds = {
+                "mating_force_range_n": [entry_min, entry_max] if entry_max is not None else None,
+                "separation_force_range_n": [exit_min, exit_max] if exit_max is not None else None,
+                "entry_lock_possible": entry_max is None,
+                "release_lock_possible": exit_max is None,
+            }
     lock = math.degrees(math.atan2(1.0, friction_ratio))
     outside = thickness_mm >= length_mm or y >= length_mm
     if outside:
@@ -119,20 +173,24 @@ def snap_fit(
         Check("calc.strain_pct", strain, strain_limit_pct, unit="pct"),
         Check(
             "calc.mating_possible",
-            mating is not None,
+            entry_max is not None,
             True,
             "==",
-            why="Self-locking entry ramp" if mating is None else None,
+            why="Self-locking entry ramp" if entry_max is None else None,
         ),
     ]
+    if max_mating_force_n is not None:
+        bounds["mating_margin_n"] = None if entry_max is None else max_mating_force_n - entry_max
+        if entry_max is not None:
+            checks.append(Check("calc.mating_margin_n", bounds["mating_margin_n"], 0, ">=", "n"))
     if require_release:
         checks.append(
             Check(
                 "calc.release_possible",
-                separation is not None,
+                exit_max is not None,
                 True,
                 "==",
-                why="Self-locking release ramp" if separation is None else None,
+                why="Self-locking release ramp" if exit_max is None else None,
             )
         )
     return Result(
@@ -149,6 +207,7 @@ def snap_fit(
             "locking_angle_deg": lock,
             "entry_margin_deg": lock - angle_deg,
             "release_margin_deg": lock - return_angle_deg,
+            **bounds,
         },
         method="estimate",
         verdict="incomplete" if outside else None,

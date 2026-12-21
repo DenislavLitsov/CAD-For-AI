@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "std.screw",
- "version": "1.1.0",
+ "version": "1.2.0",
  "examples": [
   {
    "params": {
@@ -10,7 +10,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "std.screw@1.1.0",
+    "op": "std.screw@1.2.0",
     "summary": "ISO4762 M4 x 20 mm, cosmetic thread 20 mm, steel 3.05 g",
     "data": {
      "d_mm": 4,
@@ -22,10 +22,87 @@
      "overall_length_mm": 24,
      "drive_s_mm": 3,
      "stress_area_mm2": 8.779,
-     "mass_g": 3.054
+     "mass_g": 3.054,
+     "hand": "right",
+     "lead_mm": 0.7
     },
     "models": {
      "out": "screw1@v1"
+    },
+    "method": "tess",
+    "accuracy": {
+     "abs_mm": 0.01
+    }
+   }
+  },
+  {
+   "params": {
+    "size": "M6",
+    "length_mm": 32,
+    "kernel": "mesh",
+    "grip_mm": 20,
+    "tap_depth_mm": 14,
+    "min_engagement_mm": 10,
+    "hand": "left"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "std.screw@1.2.0",
+    "summary": "ISO4762 M6 left-hand, 12 mm nominal engagement, 12 mm reach",
+    "verdict": "pass",
+    "data": {
+     "d_mm": 6,
+     "pitch_mm": 1,
+     "head_d_mm": 10,
+     "head_h_mm": 6,
+     "thread_length_mm": 24,
+     "plain_length_mm": 8,
+     "overall_length_mm": 38,
+     "drive_s_mm": 5,
+     "stress_area_mm2": 20.123,
+     "mass_g": 10.278,
+     "hand": "left",
+     "lead_mm": -1,
+     "reach_mm": 12,
+     "engagement_mm": 12,
+     "engaged_turns": 12,
+     "shoulder_clearance_mm": 12,
+     "bottom_clearance_mm": 2
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "std.engagement_mm",
+       "pass",
+       12,
+       10,
+       2
+      ],
+      [
+       "std.shoulder_clearance_mm",
+       "pass",
+       12,
+       0,
+       12
+      ],
+      [
+       "std.bottom_clearance_mm",
+       "pass",
+       2,
+       0,
+       2
+      ]
+     ]
+    },
+    "models": {
+     "out": "screw1@v2"
     },
     "method": "tess",
     "accuracy": {

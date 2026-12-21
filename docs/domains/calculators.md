@@ -13,11 +13,11 @@ running in a separate application or an external solver. For existing geometry, 
 | How far does a loaded beam bend? | `calc.beam` | `max_deflection_mm`, `max_stress_mpa` |
 | What compressive load causes ideal buckling? | `calc.column` | `critical_load_n`, `slenderness` |
 | How much does a shaft twist? | `calc.torsion` | `twist_deg`, `max_shear_mpa` |
-| How much will a thin cover bow under pressure? | `calc.plate` (beta) | `max_deflection_mm`, `max_stress_mpa` |
-| Will the clip meet its specified strain limit? | `calc.snap_fit` (beta) | `verdict`, `strain_pct`, `mating_force_n` |
-| What preload follows from a known tightening torque? | `calc.bolt` (beta) | `preload_n`, `utilisation_ratio` |
+| How much will a thin cover bow under pressure? | `calc.plate` | `max_deflection_mm`, `max_stress_mpa`, `governing_limit` |
+| Will the clip meet its specified strain limit? | `calc.snap_fit` | `verdict`, `strain_pct`, `mating_force_n` |
+| What preload follows from a known tightening torque? | `calc.bolt` | `preload_n`, `utilisation_ratio`, `preload_margin_n` |
 | What pressure follows from a specified interference? | `calc.press_fit` | `pressure_mpa`, `hub_hoop_stress_mpa` |
-| What is the shaft spacing for a spur gear pair? | `calc.gear_pair` (beta) | `center_distance_mm`, `contact_ratio` |
+| What is the shaft spacing for a spur gear pair? | `calc.gear_pair` | `center_distance_mm`, `contact_ratio`, `coupling_ratio` |
 | What is the compression spring rate? | `calc.spring` | `rate_n_per_mm`, `solid_length_mm` |
 | How much material should I include in a bend? | `calc.bend_allowance` | `allowance_mm`, `deduction_mm` |
 | How much does this dimension grow as it heats? | `calc.thermal_expansion` | `delta_mm` |
@@ -167,6 +167,24 @@ concentrations and nonlinear deformation can change the peak stress.
 
 ### Check the plate assumptions
 
+Pass `stress_limit_mpa`, `deflection_limit_mm` or both to screen a plate. The
+calculation inverts each linear response, even at zero applied pressure.
+`pressure_limit_mpa` is the smallest positive threshold, including displacement
+of half the thickness. `governing_limit` identifies that threshold. Negative
+`pressure_margin_mpa` means the input magnitude exceeds it. A thick plate or
+a simply supported rectangle with negative Poisson ratio needs further analysis.
+These cases omit the pressure estimate. Check `verdict` before using any limit.
+
+For example, send this to `cad_call` for a 50 mm radius clamped disk.
+
+```json
+{"op":"calc.plate","params":{"case":"fixed_circ_uniform","a_mm":50,"t_mm":2,
+ "pressure_mpa":0.02,"e_mpa":70000,"stress_limit_mpa":7.5,"deflection_limit_mm":0.1}}
+```
+
+The stress limit controls at 0.016 MPa. This is a linear bending screen using the
+supplied material and support assumptions. It cannot certify a pressure vessel.
+
 Read `deflection_ratio` (displacement divided by thickness) and `thickness_ratio`
 (thickness divided by the shorter rectangular span or circular diameter). The flags
 `large_deflection` above 0.5 and `thick_plate` above 0.1 identify which assumption the
@@ -217,11 +235,23 @@ assert isclose(joint.data["pressure_mpa"], 78.75)
   property class. Compare `axial_stress_mpa` to `proof_stress_mpa`. A negative `proof_margin_n`
   means the assigned axial force exceeds the proof load.
   Stainless grades use 0.2% proof stress. The calculation excludes fatigue, joint stiffness,
-  shear and torque scatter. See [standard parts](standard-parts-and-fits.md) for sizing and table data.
+  shear and unprovided variations. See [standard parts](standard-parts-and-fits.md) for sizing and table data.
 - **Press fit.** Use **diametral** interference. `shaft_id_mm=0` means solid. The
   [Lamé fit model](https://www.faculty.fairfield.edu/wdornfeld/ME311/MEEG3311MachineDesignNotes08.pdf#page=11)
   assumes smooth, open-ended, elastic cylinders with uniform contact. Check stresses against actual yield
   data. Holding force and torque are separate friction limits, each with the other load absent.
+
+### Check a range of insertion and release forces
+
+Pass `friction_range=[low,high]` enclosing `friction_ratio` to `calc.snap_fit`.
+The entry and return ramps use the same coefficient for a given case. Each force
+increases with friction up to self-lock. If the high end locks, the corresponding
+range is null. Inspect `entry_lock_possible` and `release_lock_possible` as well as
+the nominal result. A locked entry fails. A locked return fails when
+`require_release=true`. With `max_mating_force_n` the check uses the greatest
+insertion force. For a permanent clip the release force is still available if
+finite. Use measured friction and strain data for the relevant material, direction
+and operating conditions. The model describes a single stroke and excludes wear.
 
 ### Vary the nut factor
 
@@ -234,8 +264,14 @@ to the assumed factor. Use a range established for the actual joint when availab
   check passes. Inspect `min_proof_margin_n` and the overall verdict.
 - With a specified preload, the preload stays fixed and `torque_range_nmm` gives the
   corresponding range of torque estimates. Load, grade and pitch stay the same.
-- Omitting the range keeps the single nominal calculation. No unspecified uncertainty
-  is inferred. This models variation in K only and supplies no tightening procedure.
+- For a range of applied torques, provide `torque_range_nmm` enclosing `torque_nmm`.
+  The smallest torque and largest K control the minimum preload. The opposite
+  combination controls proof use. `min_preload_n` checks the smallest initial tension.
+  With a 6 mm diameter, 5,400 to 6,600 N mm and K from 0.15 to 0.25, the lower
+  preload is 3,600 N. A 4,000 N minimum fails by 400 N despite a nominal 5,000 N.
+  K and torque vary independently. Use a separate joint model for clamp loss.
+- Omitting both ranges keeps the single nominal calculation. No unspecified
+  uncertainty is inferred. This supplies no tightening procedure.
 
 This example deliberately crosses the proof limit at one end of the range.
 
@@ -252,6 +288,16 @@ assert trial.verdict == "fail"
 ```
 
 ## Gears and springs
+
+For `calc.gear_pair`, optionally pass `min_contact_ratio` and a pair of positive
+`stress_limits_mpa` in driving and driven gear order. Stresses need a torque.
+Both returned torque limits use the **input** shaft as their reference. The
+smaller magnitude selects `limiting_gear` (1 or 2). For example, module 2,
+20 and 30 teeth, a 10 mm face and limits of 20 and 10 MPa give thresholds of
+2,576 and 1,436 N mm. Either torque direction at 1,500 N mm exceeds the second
+limit by 64 N mm. The ideal calculation omits root modifications, wear and
+dynamic loading. Undercut risk makes a requested screen incomplete unless
+another check already fails.
 
 ```python
 from math import isclose

@@ -10,6 +10,30 @@ from cad_for_ai.lib.std.gears import Gear
 from cad_for_ai.testing import call
 
 
+@pytest.mark.parametrize("bore", [12, 17.49, 17.499])
+def test_thin_rim_stays_connected_and_bounded(bore):
+    params = {"teeth": 20, "module_mm": 1, "bore_mm": bore, "width_mm": 3, "flank_tol_mm": 0.0001}
+    result = call("std.gear", **params, min_rim_mm=0.1)
+    mesh = result.models["out"]
+    assert mesh.bodies() == 1 and mesh.genus() == 1
+    assert result.data["rim_mm"] == pytest.approx((17.5 - bore) / 2)
+    assert result.verdict == ("pass" if bore == 12 else "fail")
+    # Measure segment-to-segment distance on the resulting planar cross-section.
+    from shapely.geometry import LinearRing
+
+    sections = mesh.section(1.5).to_polygons()
+    assert len(sections) == 2
+    distance = LinearRing(sections[0]).distance(LinearRing(sections[1]))
+    assert distance >= result.data["rim_lower_mm"] - 1e-7
+    assert distance <= result.data["rim_mm"] + result.accuracy["abs_mm"] + 1e-7
+
+
+def test_gear_rim_requires_a_bore():
+    with pytest.raises(CadError) as err:
+        call("std.gear", min_rim_mm=1)
+    assert err.value.param == "min_rim_mm"
+
+
 @pytest.mark.parametrize("target", [1e-6, 0.00005, 0.0001, 0.5])
 def test_spur_flank_sampling_bound(target):
     # Recover the sampled flank of tooth zero from the actual mesh. Evaluate

@@ -97,7 +97,9 @@ def metric(ctx: Ctx, spec: str, internal: bool, allowance: float) -> Thread:
     return thread
 
 
-def mesh_thread(thread: Thread, length: float, feature: str, tol: float, max_tris: int) -> tuple[Any, float]:
+def mesh_thread(
+    thread: Thread, length: float, feature: str, tol: float, max_tris: int, *, left_hand: bool = False
+) -> tuple[Any, float]:
     """Twist the polar section to form the solid. Both end caps are fans around the axis."""
     import numpy as np
 
@@ -148,6 +150,11 @@ def mesh_thread(thread: Thread, length: float, feature: str, tol: float, max_tri
         )
     )
     labels = np.repeat([1, 2, 3], [2 * n * steps, n, n])
+    if left_hand:
+        # Reflection in XZ keeps the crest at +X at z=0. Reverse every
+        # triangle, including the end fans, to retain outward normals.
+        verts[:, 1] *= -1
+        triangles = triangles[:, [0, 2, 1]]
     names = NameTable({1: f"{feature}.thread", 2: f"{feature}.bottom", 3: f"{feature}.top"})
     # Interpolating a surface triangle: the angular chord costs at most R delta_theta^2 / 8.
     # Radius varies by at most sqrt(3) per mm of phase along a flank. The mean absolute deviation of
@@ -157,7 +164,7 @@ def mesh_thread(thread: Thread, length: float, feature: str, tol: float, max_tri
     return MeshModel.from_arrays(verts, triangles, labels, names, feature=feature), bound
 
 
-def brep_thread(thread: Thread, length: float, feature: str) -> Any:
+def brep_thread(thread: Thread, length: float, feature: str, *, left_hand: bool = False) -> Any:
     """Sweep a transverse wire along the axis using a helical guide to specify the rotation.
 
     Circle arcs describe the flats. Interpolated curves describe the spirals of the flanks and the root.
@@ -198,7 +205,7 @@ def brep_thread(thread: Thread, length: float, feature: str) -> Any:
             root = bd.Edge.make_spline([(*thread.xy(f), 0) for f in phases])
         section = bd.Wire([crest, flank(1 / 16, 3 / 8), root, flank(5 / 8, 15 / 16)])
         axis = bd.Wire([bd.Edge.make_line((0, 0, 0), (0, 0, length))])
-        guide = bd.Wire([bd.Edge.make_helix(thread.pitch, length, 1)])
+        guide = bd.Wire([bd.Edge.make_helix(thread.pitch, length, 1, lefthand=left_hand)])
         sweep = BRepOffsetAPI_MakePipeShell(axis.wrapped)
         sweep.SetMode(guide.wrapped, False)
         sweep.SetMaxSegments(max(100, math.ceil(32 * turns)))

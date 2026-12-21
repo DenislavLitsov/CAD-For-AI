@@ -2,7 +2,7 @@
 
 Estimate snap-fit travel and sliding forces for a constant rectangular arm.
 
-**Beta** · version 1.2.0
+**Stable** · version 1.3.0
 
 ## Inputs
 
@@ -18,6 +18,8 @@ Estimate snap-fit travel and sliding forces for a constant rectangular arm.
 | `friction_ratio` | `float ratio` | `0.3` | sliding friction coefficient. |
 | `return_angle_deg` | `float deg` | `90` | release ramp. |
 | `require_release` | `bool` | `false` | fail a locked return ramp when the clip must be removable. |
+| `friction_range` | `tuple[float, float] \| None` | `null` | optional low and high sliding coefficients enclosing friction_ratio. |
+| `max_mating_force_n` | `float n \| None` | `null` | optional upper limit on the entry force at the worst friction. |
 
 ## Results
 
@@ -35,10 +37,17 @@ Estimate snap-fit travel and sliding forces for a constant rectangular arm.
 | `locking_angle_deg` | deg | scalar | self-locking threshold in the assumed sliding model |
 | `entry_margin_deg` | deg | scalar | locking angle minus entry angle |
 | `release_margin_deg` | deg | scalar | locking angle minus release angle |
+| `mating_force_range_n` | n | vec2 | insertion force bounds, null if any entry locks |
+| `separation_force_range_n` | n | vec2 | release force bounds, null if any exit locks |
+| `entry_lock_possible` | bool | scalar | entry locks at the highest supplied friction |
+| `release_lock_possible` | bool | scalar | release locks at the highest supplied friction |
+| `mating_margin_n` | n | scalar | entry force budget minus maximum sliding force, null if locked |
 
 ## Interpretation
 
-Slender, constant rectangular arm. A locked exit is permitted unless require_release is set.
+Slender, constant rectangular arm, one stroke. A locked exit is permitted unless require_release is set.
+A force range is null if the high end locks. Nominal forces still use friction_ratio.
+Supply measured friction bounds and an appropriate strain limit for the intended conditions.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`.
 
@@ -104,7 +113,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "estimate",
   "ok": true,
-  "op": "calc.snap_fit@1.2.0",
+  "op": "calc.snap_fit@1.3.0",
   "summary": "PASS calc.strain_pct 2 pct, calc.mating_possible True",
   "verdict": "pass"
 }
@@ -142,10 +151,43 @@ Pass this object to the MCP tool `cad_call`. For `cadforai calc.snap_fit --json 
 | `locking_angle_deg` | 45 | 1e-08 |
 | `release_margin_deg` | 0 | 1e-08 |
 
+## Example 3
+
+At high friction, the predicted insertion force exceeds the budget.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai calc.snap_fit --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "calc.snap_fit",
+  "params": {
+    "angle_deg": 0,
+    "e_mpa": 2000,
+    "friction_range": [
+      0.15,
+      0.6
+    ],
+    "length_mm": 10,
+    "max_mating_force_n": 1.8,
+    "return_angle_deg": 45,
+    "strain_limit_pct": 2,
+    "thickness_mm": 1,
+    "width_mm": 5
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `mating_force_range_n[0]` | 0.5 | 1e-08 |
+| `mating_margin_n` | -0.2 | 1e-08 |
+| `separation_force_range_n[1]` | 13.333333333333334 | 1e-08 |
+
 ## Verification
 
 - [`tests/ops/calc/test_mechanical.py::test_snap_fit`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_mechanical.py)
 - [`tests/ops/calc/test_reference_models.py::test_snap_ramp_against_force_balance`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_reference_models.py)
 - [`tests/ops/calc/test_mechanical_envelopes.py::test_removable_and_permanent_snap_share_the_same_geometry`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_mechanical_envelopes.py)
+- [`tests/ops/calc/test_design_limits.py::test_snap_force_range_and_lock_transition`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_design_limits.py)
 
 [Related operations](../capabilities.md#calc) · [Agent guide](../agent-guide.md) · `cadforai describe calc.snap_fit --format json`

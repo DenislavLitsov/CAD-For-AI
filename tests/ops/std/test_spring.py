@@ -9,6 +9,47 @@ from cad_for_ai.testing import call
 
 
 @pytest.mark.parametrize("kernel", ["mesh", pytest.param("brep", marks=pytest.mark.brep)])
+@pytest.mark.parametrize("compression", [0, 4])
+def test_guide_and_pocket_screen(kernel, compression):
+    params = {
+        "wire_d_mm": 1,
+        "mean_d_mm": 10,
+        "free_length_mm": 18,
+        "active_coils": 6,
+        "ends": "open",
+        "compression_mm": compression,
+        "kernel": kernel,
+    }
+    result = call("std.spring", **params, guide_d_mm=8, pocket_d_mm=11.2, min_radial_gap_mm=0.25)
+    assert result.verdict == "fail"
+    assert [c.status for c in result.checks] == ["pass", "fail"]
+    assert result.data["guide_gap_mm"] == pytest.approx(0.5)
+    assert result.data["pocket_gap_mm"] == pytest.approx(0.1)
+    assert result.data["active_gap_mm"] == pytest.approx((18 - compression - 7) / 6)
+    assert result.models["out"].bbox()[1][0] == pytest.approx(5.5, abs=0.01)
+    assert call("std.spring", **params, guide_d_mm=9.4).verdict == "fail"
+
+
+def test_guide_missing_with_limit():
+    with pytest.raises(CadError) as err:
+        call("std.spring", wire_d_mm=1, mean_d_mm=10, free_length_mm=18, active_coils=6, min_radial_gap_mm=0.25)
+    assert err.value.code == "E_PARAM_MISSING"
+
+
+def test_decimal_pocket_clearance_at_the_requested_limit():
+    result = call(
+        "std.spring",
+        wire_d_mm=1,
+        mean_d_mm=10,
+        free_length_mm=18,
+        active_coils=6,
+        pocket_d_mm=11.2,
+        min_radial_gap_mm=0.1,
+    )
+    assert result.verdict == "warn" and result.checks[0].status == "near"
+
+
+@pytest.mark.parametrize("kernel", ["mesh", pytest.param("brep", marks=pytest.mark.brep)])
 @pytest.mark.parametrize("ends,extra,dead", [("closed_ground", 2, 2), ("closed", 3, 2), ("open", 1, 0)])
 def test_geometry(kernel, ends, extra, dead) -> None:
     result = call(

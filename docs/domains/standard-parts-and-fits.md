@@ -51,13 +51,29 @@ cadforai std.bearing designation=608 kernel=mesh
 These four commands default to B-rep if you omit `kernel=mesh`. Each part starts at z=0.
 The screw tip is at the origin and the drive faces +Z. Unthreaded shank length uses the table's
 reference thread length, when available. `thread=cosmetic` records a thread on a smooth cylinder.
-Use `thread=modelled` for an external helical thread. The screw generator is in beta.
+Use `thread=modelled` for an external helical thread. The `hand` parameter defaults to
+`right` and also accepts `left`. It applies to both the helical shape and the cosmetic record.
 
 Read `thread_length_mm`, `plain_length_mm` and `overall_length_mm` before selecting a face.
 The first two lengths cover the shaft below the head. For example, an ISO4762 M6 screw
 with a 60 mm shaft has 24 mm of thread, 36 mm of plain shank and a 66 mm overall length.
 The cosmetic `thread_1` tag refers to the first 24 mm. Use the thread face or the
 stored lengths to place mates. The nominal tensile area can also be checked with `calc.bolt`.
+
+To check a fastener stack, measure `grip_mm` from the head/shank junction to the
+first tapped surface, including washers. This junction is at the narrow end of a
+countersunk head. Specify `tap_depth_mm` for a blind stop and `min_engagement_mm`
+for a drawing requirement. With a through thread, omit the depth.
+
+```sh
+cadforai std.screw size=M6 length_mm=32 grip_mm=20 tap_depth_mm=14 min_engagement_mm=10 kernel=mesh
+```
+
+This leaves 12 mm of engagement and 2 mm to the stop. Read the verdict even
+when the generated solid is valid. Zero tip clearance, a plain shoulder inside
+the thread or insufficient engagement fails the check. The calculation intersects
+the nominal threaded intervals. Supply usable depths after allowing for incomplete
+turns. Check actual purchased hardware, seating, tolerances and stripping separately.
 
 | Generator | Standard | Dimensions and assumptions |
 | --- | --- | --- |
@@ -106,7 +122,7 @@ cadforai std.thread spec=M6x1 length_mm=10
 cadforai std.thread spec=M8x1 internal=true allowance_mm=0.1 kernel=brep
 ```
 
-`std.thread` creates a right-handed solid on the Z axis, starting at z=0. The first call makes a threaded
+`std.thread` creates a solid along +Z, starting at z=0. The first call makes a threaded
 rod. The second makes a cutter for an internal fine thread. Subtract it from a part to form the threaded bore.
 For a cosmetic thread on an existing hole or boss, use `part.thread`.
 
@@ -125,7 +141,10 @@ positive Z preserves the mating phase. Verify the starting angle, the actual ove
 and the mesh tolerance separately. A manufacturing allowance requires measurements
 of the material and process.
 
-This operation is in beta. The default mesh approximates a twisted section at the configured tessellation
+Set `hand=left` on both mating tools for a left-hand helix. The signed `lead_mm`
+gives the advance along Z per positive turn. For M6×1 a positive quarter turn of
+the left-handed rod requires −0.25 mm travel. The basic pitch remains positive.
+The default mesh approximates a twisted section at the configured tessellation
 tolerance. The B-rep version sweeps a spline profile with a helical guide and supports up to 128 turns.
 Both have flat ends without chamfers or thread runout.
 
@@ -137,7 +156,7 @@ cadforai std.gear kind=rack module_mm=2 teeth=10
 cadforai std.spring wire_d_mm=1 mean_d_mm=10 free_length_mm=20 active_coils=10
 ```
 
-Both generators are in beta and default to mesh. Set `kernel=brep` for spline geometry.
+Both generators default to mesh. Set `kernel=brep` for spline geometry.
 
 - The example spur has 40 mm pitch, 44 mm tip, 35 mm root and 37.588 mm base diameters.
   [Involute tooth thickness](https://www.tec-science.com/mechanical-power-transmission/involute-gear/calculation-of-involute-gears/)
@@ -151,6 +170,10 @@ Both generators are in beta and default to mesh. Set `kernel=brep` for spline ge
   Compare `base_pitch_mm` across a mating pair. The `tip_width_mm` and `root_gap_mm`
   fields are arc lengths on a spur gear and straight distances on a rack. For the
   unshifted gears, check the centre distance and speed ratio with `calc.gear_pair`.
+  For a bored spur, `rim_mm` is half the root diameter minus half the bore.
+  `min_rim_mm` checks the conservative `rim_lower_mm` after the interpolation
+  allowance. Small mesh rims tighten the root tolerance to keep the bore connected.
+  Inspect stress and root shape separately before manufacture.
 - The spring has 12 turns, 12 mm solid length and 1.8 mm nominal active pitch. Its
   [end treatment](https://www.secs.oakland.edu/~latcha/me486/ME_486_Equations.pdf#page=16) sets the
   inactive turns and solid length. Circular wire sections follow radial planes with up to 0.001 mm
@@ -164,6 +187,12 @@ Both generators are in beta and default to mesh. Set `kernel=brep` for spline ge
   [spring operations](calculators.md#check-an-installed-spring). Compare the measured
   height to `working_length_mm` and inspect `remaining_travel_mm` before using it
   in an assembly. `travel_mm` always refers to the total stroke from free height.
+  `active_gap_mm` compares active pitch to wire diameter at equal angular positions.
+  Add `guide_d_mm` or `pocket_d_mm` to check radial room, optionally requiring
+  `min_radial_gap_mm` at both surfaces. A guide of diameter 8 mm and a pocket of
+  diameter 11.2 mm around the example spring leave 0.5 and 0.1 mm respectively.
+  The model holds the mean diameter fixed. Verify actual coil contact, buckling
+  and fatigue separately.
 
 ## What the regression tests cover
 

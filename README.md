@@ -252,8 +252,8 @@ The toolkit is built to be extended by the AI that uses it, without touching the
   strength analysis (FE), print-in-place joints and print preparation, pipelines, plugins and the agent/MCP layer.
 - [Assemblies](docs/domains/assemblies-and-calculators.md) support mates, joints, couplings, poses, interference checks,
   motion sweeps with replayable contact and overlap poses, and bills of materials.
-- [Metric holes and threads](docs/domains/standard-parts-and-fits.md) include drill dimensions and thread geometry
-  (beta).
+- [Metric holes and threads](docs/domains/standard-parts-and-fits.md) include drill dimensions,
+  left- and right-hand thread geometry and nominal screw engagement checks.
 - [Mechanical calculators](docs/domains/calculators.md) cover sections, beams, columns, torsion, plates, snap fits,
   bolts, press fits, gear pairs, springs, bend allowances, thermal expansion and unit-aware expressions.
 - [Fits and cutting](docs/domains/fits-and-cutting.md) covers ISO 286 limits, toleranced stacks, print clearances,

@@ -428,11 +428,11 @@
       },
       "method": "estimate",
       "ok": true,
-      "op": "calc.bolt@1.2.0",
+      "op": "calc.bolt@1.3.0",
       "summary": "PASS calc.utilisation_ratio 0.714 ratio",
       "verdict": "pass"
     },
-    "example_key": "12e7b0465edc24950c9be4e67ff0bc25635b9d8ac3bc4178be50e72aa1bbfc61"
+    "example_key": "e4ec81f76bae64f6ca2fdaf275b6bbd1f3d30722e5be5d845c340f052f0e2aeb"
   },
   "calc.column": {
     "checks": {
@@ -523,10 +523,10 @@
       },
       "method": "estimate",
       "ok": true,
-      "op": "calc.gear_pair@1.2.0",
+      "op": "calc.gear_pair@1.3.0",
       "summary": "center_distance_mm 60, contact_ratio 1.6352, ratio 2"
     },
-    "example_key": "c605ba38d7ae0fcd5df108b17d01fb51111ed5d7a19ce6ad06551bf75ff85b64"
+    "example_key": "b198c46237e963d82d81ad230063997960bea128e73b65c80cec84d974cea13c"
   },
   "calc.plate": {
     "checks": {
@@ -553,10 +553,10 @@
       },
       "method": "estimate",
       "ok": true,
-      "op": "calc.plate@1.2.0",
+      "op": "calc.plate@1.3.0",
       "summary": "max_deflection_mm 0.079, max_stress_mpa 7.18, solution levy"
     },
-    "example_key": "4aaed5ebf77b388c3b2be529570d479ed029ae281718c4524ca791a80bf67682"
+    "example_key": "1f805bed536e98270ae7f76b80eedb408e02b8354503ca088285310d1f6c6fdb"
   },
   "calc.press_fit": {
     "checks": {
@@ -674,11 +674,11 @@
       },
       "method": "estimate",
       "ok": true,
-      "op": "calc.snap_fit@1.2.0",
+      "op": "calc.snap_fit@1.3.0",
       "summary": "PASS calc.strain_pct 2 pct, calc.mating_possible True",
       "verdict": "pass"
     },
-    "example_key": "80cb7608987ae641f32b36576871b2fd04ec06d9f0aa62c9a13164f85e5f4b41"
+    "example_key": "5e97766bc3e3ef3db35af84c128e097c5725c20a78431cab1ce7e774e4c565e0"
   },
   "calc.spring": {
     "checks": {
@@ -8792,10 +8792,10 @@
         "out": "gear1@v1"
       },
       "ok": true,
-      "op": "std.gear@1.2.0",
+      "op": "std.gear@1.3.0",
       "summary": "spur, 20 teeth, module 2 mm, pitch 6.28319 mm"
     },
-    "example_key": "ad1b3fde3e2819cf40d7d9e94693e24fb989846ed086b578776c4a705843bbb5"
+    "example_key": "3ac53756177b84662d4c30748f35a0617fd29145278db7e4b4d035418a8dfe38"
   },
   "std.hole_spec": {
     "checks": {
@@ -8913,8 +8913,10 @@
       "data": {
         "d_mm": 4,
         "drive_s_mm": 3,
+        "hand": "right",
         "head_d_mm": 7,
         "head_h_mm": 4,
+        "lead_mm": 0.7,
         "mass_g": 3.054,
         "overall_length_mm": 24,
         "pitch_mm": 0.7,
@@ -8927,10 +8929,10 @@
         "out": "screw1@v1"
       },
       "ok": true,
-      "op": "std.screw@1.1.0",
+      "op": "std.screw@1.2.0",
       "summary": "ISO4762 M4 x 20 mm, cosmetic thread 20 mm, steel 3.05 g"
     },
-    "example_key": "299ae3096a2628d8dc0af8dc9457e94923d91ccf224db4b00bfc3db17dccf577"
+    "example_key": "17274e1c07ed03003bad4368bd4dc1fff1edb4e31dec75a2401a2c54d7acfc78"
   },
   "std.spring": {
     "checks": {
@@ -8960,6 +8962,7 @@
         "abs_mm": 0.011
       },
       "data": {
+        "active_gap_mm": 0.8,
         "active_pitch_mm": 1.8,
         "free_length_mm": 20,
         "inner_d_mm": 9,
@@ -8976,10 +8979,10 @@
         "out": "spring1@v1"
       },
       "ok": true,
-      "op": "std.spring@1.2.0",
+      "op": "std.spring@1.3.0",
       "summary": "12 turns, 1.8 mm pitch, 20 mm free, 12 mm solid"
     },
-    "example_key": "29d36160d0cce8d9a6b3ebec590499472f4ee9f2025d59c98883c877a555f582"
+    "example_key": "d0c8f40003d8fc490314a99cbf9a8cbd9a2436b16e7bc3e07472a07f0ee68398"
   },
   "std.thread": {
     "checks": {
@@ -9018,7 +9021,9 @@
         "d2_mm": 5.35,
         "d3_mm": 4.773,
         "d_mm": 6,
+        "hand": "right",
         "internal": false,
+        "lead_mm": 1,
         "pitch_mm": 1,
         "surface_major_mm": 6,
         "surface_minor_mm": 4.773,
@@ -9030,10 +9035,10 @@
         "out": "thread1@v1"
       },
       "ok": true,
-      "op": "std.thread@1.1.0",
-      "summary": "M6x1 thread, 2 mm long, radial offset 0 mm"
+      "op": "std.thread@1.2.0",
+      "summary": "M6x1 right-hand thread, 2 mm long, radial offset 0 mm"
     },
-    "example_key": "1fd45ef6863ff3e80932e5d90a794eeb03d4b31e00074283ec89f966baba2cde"
+    "example_key": "46319980f40d2b0afdfccff532932882516f0486ecaebdd25a9ebf704fe1b881"
   },
   "std.washer": {
     "checks": {

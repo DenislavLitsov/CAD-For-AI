@@ -263,11 +263,11 @@
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.bolt.md",
       "requires": [],
-      "signature": "calc.bolt(size, pitch_mm=None, grade=8.8, torque_nmm=None, ...) -> preload_n utilisation_ratio worst_utilisation_ratio [beta]",
-      "stability": "beta",
+      "signature": "calc.bolt(size, pitch_mm=None, grade=8.8, ...) -> preload_n utilisation_ratio worst_utilisation_ratio preload_margin_n [stable]",
+      "stability": "stable",
       "summary": "Estimate metric bolt preload and axial proof utilisation with T = K F d.",
       "verification": {
-        "examples": 3,
+        "examples": 4,
         "live_tools": false,
         "recorded_fields": [
           "preload_n",
@@ -347,11 +347,11 @@
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.gear_pair.md",
       "requires": [],
-      "signature": "calc.gear_pair(module_mm, teeth_1, teeth_2, width_mm, pressure_deg=20, torque_nmm=None) -> center_distance_mm contact_ratio [beta]",
-      "stability": "beta",
+      "signature": "calc.gear_pair(module_mm, teeth_1, teeth_2, width_mm, pressure_deg=20, ...) -> center_distance_mm contact_ratio torque_margin_nmm [stable]",
+      "stability": "stable",
       "summary": "Estimate unshifted full-depth spur gear geometry and optional tooth stress.",
       "verification": {
-        "examples": 1,
+        "examples": 2,
         "live_tools": false,
         "recorded_fields": [
           "center_distance_mm",
@@ -377,11 +377,11 @@
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.plate.md",
       "requires": [],
-      "signature": "calc.plate(case, a_mm, t_mm, pressure_mpa, e_mpa, b_mm=None, poisson_ratio=0.3, ...) -> max_deflection_mm max_stress_mpa [beta]",
-      "stability": "beta",
+      "signature": "calc.plate(case, a_mm, t_mm, pressure_mpa, e_mpa, b_mm=None, ...) -> max_deflection_mm max_stress_mpa pressure_limit_mpa [stable]",
+      "stability": "stable",
       "summary": "Estimate small deflections and bending stress under uniform plate pressure.",
       "verification": {
-        "examples": 2,
+        "examples": 3,
         "live_tools": false,
         "recorded_fields": [
           "max_deflection_mm",
@@ -459,11 +459,11 @@
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.snap_fit.md",
       "requires": [],
-      "signature": "calc.snap_fit(length_mm, thickness_mm, width_mm, strain_limit_pct, e_mpa, ...) -> allowed_deflection_mm strain_pct [beta]",
-      "stability": "beta",
+      "signature": "calc.snap_fit(length_mm, thickness_mm, width_mm, strain_limit_pct, e_mpa, ...) -> allowed_deflection_mm strain_pct [stable]",
+      "stability": "stable",
       "summary": "Estimate snap-fit travel and sliding forces for a constant rectangular arm.",
       "verification": {
-        "examples": 2,
+        "examples": 3,
         "live_tools": false,
         "recorded_fields": [
           "allowed_deflection_mm",
@@ -5273,11 +5273,11 @@
       "produces": "any",
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.gear.md",
       "requires": [],
-      "signature": "std.gear(kind=spur|rack, module_mm=1, teeth=20, width_mm=5, pressure_deg=20, profile_shift=0, ...) -> pitch_d_mm tip_d_mm [beta]",
-      "stability": "beta",
+      "signature": "std.gear(kind=spur|rack, module_mm=1, teeth=20, width_mm=5, pressure_deg=20, profile_shift=0, ...) -> pitch_d_mm tip_d_mm [stable]",
+      "stability": "stable",
       "summary": "Extrude a spur gear or matching rack with ideal flanks and sharp roots.",
       "verification": {
-        "examples": 3,
+        "examples": 4,
         "live_tools": false,
         "recorded_fields": [
           "base_d_mm",
@@ -5391,11 +5391,11 @@
       "produces": "any",
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.screw.md",
       "requires": [],
-      "signature": "std.screw(standard=ISO4762, size=M6, length_mm=20, thread=cosmetic|modelled, kernel=brep|mesh) -> d_mm head_d_mm head_h_mm [beta]",
-      "stability": "beta",
+      "signature": "std.screw(standard=ISO4762, size=M6, length_mm=20, thread=cosmetic|modelled, ...) -> d_mm head_d_mm head_h_mm engagement_mm [stable]",
+      "stability": "stable",
       "summary": "Make a metric screw with its tip at z=0 and head along +Z.",
       "verification": {
-        "examples": 1,
+        "examples": 2,
         "live_tools": false,
         "recorded_fields": [
           "drive_s_mm",
@@ -5421,11 +5421,11 @@
       "produces": "any",
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.spring.md",
       "requires": [],
-      "signature": "std.spring(wire_d_mm, mean_d_mm, free_length_mm, active_coils, ...) -> solid_length_mm pitch_mm total_coils working_length_mm [beta]",
-      "stability": "beta",
+      "signature": "std.spring(wire_d_mm, mean_d_mm, free_length_mm, active_coils, ...) -> solid_length_mm pitch_mm total_coils working_length_mm [stable]",
+      "stability": "stable",
       "summary": "Make a free or compressed spring along +Z. Use calc.spring for rate and load.",
       "verification": {
-        "examples": 2,
+        "examples": 3,
         "live_tools": false,
         "recorded_fields": [
           "pitch_mm",
@@ -5446,17 +5446,18 @@
         "threaded rod",
         "ISO 724",
         "tap cutter",
-        "helix"
+        "helix",
+        "left hand"
       ],
       "name": "std.thread",
       "produces": "any",
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/std.thread.md",
       "requires": [],
-      "signature": "std.thread(spec=M6x1, length_mm=10, internal=False, allowance_mm=0, kernel=mesh|brep) -> d_mm pitch_mm [beta]",
-      "stability": "beta",
-      "summary": "Make a right-hand metric thread or bore cutter along +Z and return its basic diameters.",
+      "signature": "std.thread(spec=M6x1, length_mm=10, internal=False, allowance_mm=0, kernel=mesh|brep, hand=right|left) -> d_mm pitch_mm [stable]",
+      "stability": "stable",
+      "summary": "Make a metric thread or bore cutter along +Z and return diameters and signed lead.",
       "verification": {
-        "examples": 1,
+        "examples": 2,
         "live_tools": false,
         "recorded_fields": [
           "d1_mm",

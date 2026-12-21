@@ -293,7 +293,9 @@ def _button(form: Form, r: float, z: float, h: float, top: float) -> Any:
     return form.revolve([(0, z), (r, z), *curve, (top, z + h), (0, z + h)], dome=True)
 
 
-def screw(ctx: Ctx, standard: str, size: str, length: float, modelled: bool, kernel: str) -> Result:
+def screw(
+    ctx: Ctx, standard: str, size: str, length: float, modelled: bool, kernel: str, *, hand: str = "right"
+) -> Result:
     style, row = standard_row(ctx, "screw", standard, size)
     profile = threads.metric(ctx, size, False, 0)
     d, p = profile.d, profile.pitch
@@ -324,9 +326,11 @@ def screw(ctx: Ctx, standard: str, size: str, length: float, modelled: bool, ker
         if form.brep:
             import build123d as bd
 
-            shaft = bd.Solid(threads.brep_thread(profile, t, ctx.feature).shape)
+            shaft = bd.Solid(threads.brep_thread(profile, t, ctx.feature, left_hand=hand == "left").shape)
         else:
-            rod, bound = threads.mesh_thread(profile, t, ctx.feature, form.tol, int(ctx.settings.max_tris))
+            rod, bound = threads.mesh_thread(
+                profile, t, ctx.feature, form.tol, int(ctx.settings.max_tris), left_hand=hand == "left"
+            )
             shaft = rod.manifold
             form.tol = max(form.tol, bound)
     else:
@@ -340,7 +344,15 @@ def screw(ctx: Ctx, standard: str, size: str, length: float, modelled: bool, ker
         raise CadError("E_TOO_LARGE", "Final screw exceeds max_tris", "use a shorter thread or a coarser tess_tol_mm")
     if not modelled:
         name = f"{ctx.feature}.thread"
-        record = {"spec": f"M{d:g}x{p:g}", "d_mm": d, "pitch_mm": p, "length_mm": t, "side": "external", "face": name}
+        record = {
+            "spec": f"M{d:g}x{p:g}",
+            "d_mm": d,
+            "pitch_mm": p,
+            "length_mm": t,
+            "side": "external",
+            "face": name,
+            "hand": hand,
+        }
         model = model.evolve(tags={"thread_1": name}, meta={**model.meta, "threads": {"thread_1": record}})
     # ISO 898-1 nominal tensile stress diameter = mean of pitch and external minor diameters.
     basic = profile.dimensions()
@@ -351,6 +363,8 @@ def screw(ctx: Ctx, standard: str, size: str, length: float, modelled: bool, ker
         "head_d_mm": dk,
         "head_h_mm": h,
         "thread_length_mm": t,
+        "hand": hand,
+        "lead_mm": p if hand == "right" else -p,
         "plain_length_mm": z - t,
         "overall_length_mm": z + h,
         "drive_s_mm": s,

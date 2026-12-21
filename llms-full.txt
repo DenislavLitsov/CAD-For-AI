@@ -2380,14 +2380,14 @@ Analytic calculators · 13 operations
 
 - [`calc.beam`](ops/calc.beam.md) (stable) — Compute elastic beam bending, shear and slope with small deflections.
 - [`calc.bend_allowance`](ops/calc.bend_allowance.md) (stable) — Calculate bend allowance and outside deduction for one sheet-metal bend.
-- [`calc.bolt`](ops/calc.bolt.md) (beta) — Estimate metric bolt preload and axial proof utilisation with T = K F d.
+- [`calc.bolt`](ops/calc.bolt.md) (stable) — Estimate metric bolt preload and axial proof utilisation with T = K F d.
 - [`calc.column`](ops/calc.column.md) (stable) — Estimate ideal concentric buckling load with the Johnson-Euler transition.
 - [`calc.expr`](ops/calc.expr.md) (stable) — Evaluate a bounded formula with unit literals, names and math functions.
-- [`calc.gear_pair`](ops/calc.gear_pair.md) (beta) — Estimate unshifted full-depth spur gear geometry and optional tooth stress.
-- [`calc.plate`](ops/calc.plate.md) (beta) — Estimate small deflections and bending stress under uniform plate pressure.
+- [`calc.gear_pair`](ops/calc.gear_pair.md) (stable) — Estimate unshifted full-depth spur gear geometry and optional tooth stress.
+- [`calc.plate`](ops/calc.plate.md) (stable) — Estimate small deflections and bending stress under uniform plate pressure.
 - [`calc.press_fit`](ops/calc.press_fit.md) (stable) — Calculate elastic press-fit pressure and separate axial and torque limits.
 - [`calc.section`](ops/calc.section.md) (stable) — Get centroid, area and bending properties of a sharp-cornered section.
-- [`calc.snap_fit`](ops/calc.snap_fit.md) (beta) — Estimate snap-fit travel and sliding forces for a constant rectangular arm.
+- [`calc.snap_fit`](ops/calc.snap_fit.md) (stable) — Estimate snap-fit travel and sliding forces for a constant rectangular arm.
 - [`calc.spring`](ops/calc.spring.md) (stable) — Estimate linear rate and Wahl-corrected shear for a compression spring.
 - [`calc.thermal_expansion`](ops/calc.thermal_expansion.md) (stable) — Compute free linear expansion or contraction using a constant coefficient.
 - [`calc.torsion`](ops/calc.torsion.md) (stable) — Calculate torsional stress and twist for a uniform bar with free warping.
@@ -2397,13 +2397,13 @@ Analytic calculators · 13 operations
 Standard parts · 9 operations
 
 - [`std.bearing`](ops/std.bearing.md) (stable) — Build a deep-groove bearing envelope and look up its catalogue mass and load ratings.
-- [`std.gear`](ops/std.gear.md) (beta) — Extrude a spur gear or matching rack with ideal flanks and sharp roots.
+- [`std.gear`](ops/std.gear.md) (stable) — Extrude a spur gear or matching rack with ideal flanks and sharp roots.
 - [`std.hole_spec`](ops/std.hole_spec.md) (stable) — Look up a metric screw hole or insert pocket.
 - [`std.lookup`](ops/std.lookup.md) (stable) — Get sourced dimensions or properties without constructing a model.
 - [`std.nut`](ops/std.nut.md) (stable) — Make a sharp-corner hex nut with a cosmetic nominal bore on +Z.
-- [`std.screw`](ops/std.screw.md) (beta) — Make a metric screw with its tip at z=0 and head along +Z.
-- [`std.spring`](ops/std.spring.md) (beta) — Make a free or compressed spring along +Z. Use calc.spring for rate and load.
-- [`std.thread`](ops/std.thread.md) (beta) — Make a right-hand metric thread or bore cutter along +Z and return its basic diameters.
+- [`std.screw`](ops/std.screw.md) (stable) — Make a metric screw with its tip at z=0 and head along +Z.
+- [`std.spring`](ops/std.spring.md) (stable) — Make a free or compressed spring along +Z. Use calc.spring for rate and load.
+- [`std.thread`](ops/std.thread.md) (stable) — Make a metric thread or bore cutter along +Z and return diameters and signed lead.
 - [`std.washer`](ops/std.washer.md) (stable) — Make a normal-series metric washer on +Z with its flat bottom at z=0.
 
 ## fit
@@ -2548,14 +2548,14 @@ asm.pose(asm, pose, merge=False) -> transforms [stable]
 asm.sweep(asm, joint=None, range_deg=None, ...) -> poses min_gap_mm unresolved_intervals at_pose pair max_overlap_mm3 [stable]
 calc.beam(case, length_mm, load_n=None, w_n_per_mm=None, e_mpa=None, material=default, ...) -> max_deflection_mm max_stress_mpa [stable]
 calc.bend_allowance(thickness_mm, radius_mm, angle_deg, k_factor) -> allowance_mm deduction_mm [stable]
-calc.bolt(size, pitch_mm=None, grade=8.8, torque_nmm=None, ...) -> preload_n utilisation_ratio worst_utilisation_ratio [beta]
+calc.bolt(size, pitch_mm=None, grade=8.8, ...) -> preload_n utilisation_ratio worst_utilisation_ratio preload_margin_n [stable]
 calc.column(length_mm, i_mm4, area_mm2, k_factor=1, e_mpa=None, material=default, yield_mpa=None) -> critical_load_n [stable]
 calc.expr(expr, vars=None) -> value [stable]
-calc.gear_pair(module_mm, teeth_1, teeth_2, width_mm, pressure_deg=20, torque_nmm=None) -> center_distance_mm contact_ratio [beta]
-calc.plate(case, a_mm, t_mm, pressure_mpa, e_mpa, b_mm=None, poisson_ratio=0.3, ...) -> max_deflection_mm max_stress_mpa [beta]
+calc.gear_pair(module_mm, teeth_1, teeth_2, width_mm, pressure_deg=20, ...) -> center_distance_mm contact_ratio torque_margin_nmm [stable]
+calc.plate(case, a_mm, t_mm, pressure_mpa, e_mpa, b_mm=None, ...) -> max_deflection_mm max_stress_mpa pressure_limit_mpa [stable]
 calc.press_fit(shaft_d_mm, hub_od_mm, interference_mm, length_mm, e_shaft_mpa, e_hub_mpa, ...) -> pressure_mpa holding_force_n [stable]
 calc.section(shape, dims) -> area_mm2 ixx_mm4 [stable]
-calc.snap_fit(length_mm, thickness_mm, width_mm, strain_limit_pct, e_mpa, ...) -> allowed_deflection_mm strain_pct [beta]
+calc.snap_fit(length_mm, thickness_mm, width_mm, strain_limit_pct, e_mpa, ...) -> allowed_deflection_mm strain_pct [stable]
 calc.spring(wire_d_mm, mean_d_mm, active_coils, free_length_mm, ...) -> rate_n_per_mm stress_at_solid_mpa working_force_n [stable]
 calc.thermal_expansion(length_mm, delta_c, alpha_per_c=None, material=default) -> delta_mm [stable]
 calc.torsion(shape, dims, torque_nmm, g_mpa, length_mm) -> max_shear_mpa twist_deg [stable]
@@ -2706,13 +2706,13 @@ slice.config(slicer=orca|prusa, ...) -> keys effective_flow_ratio plate_offset_m
 slice.detect(slicer=auto|orca|prusa) -> slicers [stable]
 slice.run(model, slicer=orca|prusa, printer=printer:fdm_generic_0.4, material=material:pla, ...) -> time_s filament_g layers [beta]
 std.bearing(designation=608, kernel=brep|mesh) -> d_mm outer_d_mm width_mm [stable]
-std.gear(kind=spur|rack, module_mm=1, teeth=20, width_mm=5, pressure_deg=20, profile_shift=0, ...) -> pitch_d_mm tip_d_mm [beta]
+std.gear(kind=spur|rack, module_mm=1, teeth=20, width_mm=5, pressure_deg=20, profile_shift=0, ...) -> pitch_d_mm tip_d_mm [stable]
 std.hole_spec(size=M6, kind=clearance|tap|cbore|csk|heatset, fit=medium|fine|coarse, head=auto) -> diameter_mm [stable]
 std.lookup(table, key=None) -> row source [stable]
 std.nut(standard=ISO4032, size=M6, kernel=brep|mesh) -> s_mm m_mm [stable]
-std.screw(standard=ISO4762, size=M6, length_mm=20, thread=cosmetic|modelled, kernel=brep|mesh) -> d_mm head_d_mm head_h_mm [beta]
-std.spring(wire_d_mm, mean_d_mm, free_length_mm, active_coils, ...) -> solid_length_mm pitch_mm total_coils working_length_mm [beta]
-std.thread(spec=M6x1, length_mm=10, internal=False, allowance_mm=0, kernel=mesh|brep) -> d_mm pitch_mm [beta]
+std.screw(standard=ISO4762, size=M6, length_mm=20, thread=cosmetic|modelled, ...) -> d_mm head_d_mm head_h_mm engagement_mm [stable]
+std.spring(wire_d_mm, mean_d_mm, free_length_mm, active_coils, ...) -> solid_length_mm pitch_mm total_coils working_length_mm [stable]
+std.thread(spec=M6x1, length_mm=10, internal=False, allowance_mm=0, kernel=mesh|brep, hand=right|left) -> d_mm pitch_mm [stable]
 std.washer(standard=ISO7089, size=M6, kernel=brep|mesh) -> d1_mm d2_mm h_mm [stable]
 view.ascii(model, view=top|bottom|front|back|left|right, width=48, mark=None, section_mm=None, pose={}) -> text [stable]
 view.render(model, views=["iso"], size_px=800, highlight=None, inline=False) -> views [stable]
@@ -3686,11 +3686,11 @@ running in a separate application or an external solver. For existing geometry, 
 | How far does a loaded beam bend? | `calc.beam` | `max_deflection_mm`, `max_stress_mpa` |
 | What compressive load causes ideal buckling? | `calc.column` | `critical_load_n`, `slenderness` |
 | How much does a shaft twist? | `calc.torsion` | `twist_deg`, `max_shear_mpa` |
-| How much will a thin cover bow under pressure? | `calc.plate` (beta) | `max_deflection_mm`, `max_stress_mpa` |
-| Will the clip meet its specified strain limit? | `calc.snap_fit` (beta) | `verdict`, `strain_pct`, `mating_force_n` |
-| What preload follows from a known tightening torque? | `calc.bolt` (beta) | `preload_n`, `utilisation_ratio` |
+| How much will a thin cover bow under pressure? | `calc.plate` | `max_deflection_mm`, `max_stress_mpa`, `governing_limit` |
+| Will the clip meet its specified strain limit? | `calc.snap_fit` | `verdict`, `strain_pct`, `mating_force_n` |
+| What preload follows from a known tightening torque? | `calc.bolt` | `preload_n`, `utilisation_ratio`, `preload_margin_n` |
 | What pressure follows from a specified interference? | `calc.press_fit` | `pressure_mpa`, `hub_hoop_stress_mpa` |
-| What is the shaft spacing for a spur gear pair? | `calc.gear_pair` (beta) | `center_distance_mm`, `contact_ratio` |
+| What is the shaft spacing for a spur gear pair? | `calc.gear_pair` | `center_distance_mm`, `contact_ratio`, `coupling_ratio` |
 | What is the compression spring rate? | `calc.spring` | `rate_n_per_mm`, `solid_length_mm` |
 | How much material should I include in a bend? | `calc.bend_allowance` | `allowance_mm`, `deduction_mm` |
 | How much does this dimension grow as it heats? | `calc.thermal_expansion` | `delta_mm` |
@@ -3840,6 +3840,24 @@ concentrations and nonlinear deformation can change the peak stress.
 
 ### Check the plate assumptions
 
+Pass `stress_limit_mpa`, `deflection_limit_mm` or both to screen a plate. The
+calculation inverts each linear response, even at zero applied pressure.
+`pressure_limit_mpa` is the smallest positive threshold, including displacement
+of half the thickness. `governing_limit` identifies that threshold. Negative
+`pressure_margin_mpa` means the input magnitude exceeds it. A thick plate or
+a simply supported rectangle with negative Poisson ratio needs further analysis.
+These cases omit the pressure estimate. Check `verdict` before using any limit.
+
+For example, send this to `cad_call` for a 50 mm radius clamped disk.
+
+```json
+{"op":"calc.plate","params":{"case":"fixed_circ_uniform","a_mm":50,"t_mm":2,
+ "pressure_mpa":0.02,"e_mpa":70000,"stress_limit_mpa":7.5,"deflection_limit_mm":0.1}}
+```
+
+The stress limit controls at 0.016 MPa. This is a linear bending screen using the
+supplied material and support assumptions. It cannot certify a pressure vessel.
+
 Read `deflection_ratio` (displacement divided by thickness) and `thickness_ratio`
 (thickness divided by the shorter rectangular span or circular diameter). The flags
 `large_deflection` above 0.5 and `thick_plate` above 0.1 identify which assumption the
@@ -3890,11 +3908,23 @@ assert isclose(joint.data["pressure_mpa"], 78.75)
   property class. Compare `axial_stress_mpa` to `proof_stress_mpa`. A negative `proof_margin_n`
   means the assigned axial force exceeds the proof load.
   Stainless grades use 0.2% proof stress. The calculation excludes fatigue, joint stiffness,
-  shear and torque scatter. See [standard parts](standard-parts-and-fits.md) for sizing and table data.
+  shear and unprovided variations. See [standard parts](standard-parts-and-fits.md) for sizing and table data.
 - **Press fit.** Use **diametral** interference. `shaft_id_mm=0` means solid. The
   [Lamé fit model](https://www.faculty.fairfield.edu/wdornfeld/ME311/MEEG3311MachineDesignNotes08.pdf#page=11)
   assumes smooth, open-ended, elastic cylinders with uniform contact. Check stresses against actual yield
   data. Holding force and torque are separate friction limits, each with the other load absent.
+
+### Check a range of insertion and release forces
+
+Pass `friction_range=[low,high]` enclosing `friction_ratio` to `calc.snap_fit`.
+The entry and return ramps use the same coefficient for a given case. Each force
+increases with friction up to self-lock. If the high end locks, the corresponding
+range is null. Inspect `entry_lock_possible` and `release_lock_possible` as well as
+the nominal result. A locked entry fails. A locked return fails when
+`require_release=true`. With `max_mating_force_n` the check uses the greatest
+insertion force. For a permanent clip the release force is still available if
+finite. Use measured friction and strain data for the relevant material, direction
+and operating conditions. The model describes a single stroke and excludes wear.
 
 ### Vary the nut factor
 
@@ -3907,8 +3937,14 @@ to the assumed factor. Use a range established for the actual joint when availab
   check passes. Inspect `min_proof_margin_n` and the overall verdict.
 - With a specified preload, the preload stays fixed and `torque_range_nmm` gives the
   corresponding range of torque estimates. Load, grade and pitch stay the same.
-- Omitting the range keeps the single nominal calculation. No unspecified uncertainty
-  is inferred. This models variation in K only and supplies no tightening procedure.
+- For a range of applied torques, provide `torque_range_nmm` enclosing `torque_nmm`.
+  The smallest torque and largest K control the minimum preload. The opposite
+  combination controls proof use. `min_preload_n` checks the smallest initial tension.
+  With a 6 mm diameter, 5,400 to 6,600 N mm and K from 0.15 to 0.25, the lower
+  preload is 3,600 N. A 4,000 N minimum fails by 400 N despite a nominal 5,000 N.
+  K and torque vary independently. Use a separate joint model for clamp loss.
+- Omitting both ranges keeps the single nominal calculation. No unspecified
+  uncertainty is inferred. This supplies no tightening procedure.
 
 This example deliberately crosses the proof limit at one end of the range.
 
@@ -3925,6 +3961,16 @@ assert trial.verdict == "fail"
 ```
 
 ## Gears and springs
+
+For `calc.gear_pair`, optionally pass `min_contact_ratio` and a pair of positive
+`stress_limits_mpa` in driving and driven gear order. Stresses need a torque.
+Both returned torque limits use the **input** shaft as their reference. The
+smaller magnitude selects `limiting_gear` (1 or 2). For example, module 2,
+20 and 30 teeth, a 10 mm face and limits of 20 and 10 MPa give thresholds of
+2,576 and 1,436 N mm. Either torque direction at 1,500 N mm exceeds the second
+limit by 64 N mm. The ideal calculation omits root modifications, wear and
+dynamic loading. Undercut risk makes a requested screen incomplete unless
+another check already fails.
 
 ```python
 from math import isclose
@@ -6533,13 +6579,29 @@ cadforai std.bearing designation=608 kernel=mesh
 These four commands default to B-rep if you omit `kernel=mesh`. Each part starts at z=0.
 The screw tip is at the origin and the drive faces +Z. Unthreaded shank length uses the table's
 reference thread length, when available. `thread=cosmetic` records a thread on a smooth cylinder.
-Use `thread=modelled` for an external helical thread. The screw generator is in beta.
+Use `thread=modelled` for an external helical thread. The `hand` parameter defaults to
+`right` and also accepts `left`. It applies to both the helical shape and the cosmetic record.
 
 Read `thread_length_mm`, `plain_length_mm` and `overall_length_mm` before selecting a face.
 The first two lengths cover the shaft below the head. For example, an ISO4762 M6 screw
 with a 60 mm shaft has 24 mm of thread, 36 mm of plain shank and a 66 mm overall length.
 The cosmetic `thread_1` tag refers to the first 24 mm. Use the thread face or the
 stored lengths to place mates. The nominal tensile area can also be checked with `calc.bolt`.
+
+To check a fastener stack, measure `grip_mm` from the head/shank junction to the
+first tapped surface, including washers. This junction is at the narrow end of a
+countersunk head. Specify `tap_depth_mm` for a blind stop and `min_engagement_mm`
+for a drawing requirement. With a through thread, omit the depth.
+
+```sh
+cadforai std.screw size=M6 length_mm=32 grip_mm=20 tap_depth_mm=14 min_engagement_mm=10 kernel=mesh
+```
+
+This leaves 12 mm of engagement and 2 mm to the stop. Read the verdict even
+when the generated solid is valid. Zero tip clearance, a plain shoulder inside
+the thread or insufficient engagement fails the check. The calculation intersects
+the nominal threaded intervals. Supply usable depths after allowing for incomplete
+turns. Check actual purchased hardware, seating, tolerances and stripping separately.
 
 | Generator | Standard | Dimensions and assumptions |
 | --- | --- | --- |
@@ -6588,7 +6650,7 @@ cadforai std.thread spec=M6x1 length_mm=10
 cadforai std.thread spec=M8x1 internal=true allowance_mm=0.1 kernel=brep
 ```
 
-`std.thread` creates a right-handed solid on the Z axis, starting at z=0. The first call makes a threaded
+`std.thread` creates a solid along +Z, starting at z=0. The first call makes a threaded
 rod. The second makes a cutter for an internal fine thread. Subtract it from a part to form the threaded bore.
 For a cosmetic thread on an existing hole or boss, use `part.thread`.
 
@@ -6607,7 +6669,10 @@ positive Z preserves the mating phase. Verify the starting angle, the actual ove
 and the mesh tolerance separately. A manufacturing allowance requires measurements
 of the material and process.
 
-This operation is in beta. The default mesh approximates a twisted section at the configured tessellation
+Set `hand=left` on both mating tools for a left-hand helix. The signed `lead_mm`
+gives the advance along Z per positive turn. For M6×1 a positive quarter turn of
+the left-handed rod requires −0.25 mm travel. The basic pitch remains positive.
+The default mesh approximates a twisted section at the configured tessellation
 tolerance. The B-rep version sweeps a spline profile with a helical guide and supports up to 128 turns.
 Both have flat ends without chamfers or thread runout.
 
@@ -6619,7 +6684,7 @@ cadforai std.gear kind=rack module_mm=2 teeth=10
 cadforai std.spring wire_d_mm=1 mean_d_mm=10 free_length_mm=20 active_coils=10
 ```
 
-Both generators are in beta and default to mesh. Set `kernel=brep` for spline geometry.
+Both generators default to mesh. Set `kernel=brep` for spline geometry.
 
 - The example spur has 40 mm pitch, 44 mm tip, 35 mm root and 37.588 mm base diameters.
   [Involute tooth thickness](https://www.tec-science.com/mechanical-power-transmission/involute-gear/calculation-of-involute-gears/)
@@ -6633,6 +6698,10 @@ Both generators are in beta and default to mesh. Set `kernel=brep` for spline ge
   Compare `base_pitch_mm` across a mating pair. The `tip_width_mm` and `root_gap_mm`
   fields are arc lengths on a spur gear and straight distances on a rack. For the
   unshifted gears, check the centre distance and speed ratio with `calc.gear_pair`.
+  For a bored spur, `rim_mm` is half the root diameter minus half the bore.
+  `min_rim_mm` checks the conservative `rim_lower_mm` after the interpolation
+  allowance. Small mesh rims tighten the root tolerance to keep the bore connected.
+  Inspect stress and root shape separately before manufacture.
 - The spring has 12 turns, 12 mm solid length and 1.8 mm nominal active pitch. Its
   [end treatment](https://www.secs.oakland.edu/~latcha/me486/ME_486_Equations.pdf#page=16) sets the
   inactive turns and solid length. Circular wire sections follow radial planes with up to 0.001 mm
@@ -6646,6 +6715,12 @@ Both generators are in beta and default to mesh. Set `kernel=brep` for spline ge
   [spring operations](calculators.md#check-an-installed-spring). Compare the measured
   height to `working_length_mm` and inspect `remaining_travel_mm` before using it
   in an assembly. `travel_mm` always refers to the total stroke from free height.
+  `active_gap_mm` compares active pitch to wire diameter at equal angular positions.
+  Add `guide_d_mm` or `pocket_d_mm` to check radial room, optionally requiring
+  `min_radial_gap_mm` at both surfaces. A guide of diameter 8 mm and a pocket of
+  diameter 11.2 mm around the example spring leave 0.5 and 0.1 mm respectively.
+  The model holds the mean diameter fixed. Verify actual coil contact, buckling
+  and fatigue separately.
 
 ## What the regression tests cover
 
@@ -10704,7 +10779,7 @@ Source document [ops/calc.bolt.md](https://raw.githubusercontent.com/DenislavLit
 
 Estimate metric bolt preload and axial proof utilisation with T = K F d.
 
-**Beta** · version 1.2.0
+**Stable** · version 1.3.0
 
 ## Inputs
 
@@ -10717,7 +10792,9 @@ Estimate metric bolt preload and axial proof utilisation with T = K F d.
 | `preload_n` | `float n \| None` | `null` | target preload instead of torque. |
 | `k_factor` | `float` | `0.2` | nut factor for these surfaces. |
 | `load_n` | `float n` | `0` | additional axial tension assigned to the bolt. |
-| `k_factor_range` | `tuple[float, float] \| None` | `null` | optional low and high nut factors enclosing k_factor. The supplied torque or preload stays fixed. |
+| `k_factor_range` | `tuple[float, float] \| None` | `null` | optional low and high nut factors enclosing k_factor. |
+| `torque_range_nmm` | `tuple[float, float] nmm \| None` | `null` | independent applied torque bounds enclosing torque_nmm. Omit for target preload. |
+| `min_preload_n` | `float n \| None` | `null` | optional minimum initial bolt tension required across all supplied ranges. |
 
 Choose at most one of `preload_n`, `torque_nmm`.
 
@@ -10733,14 +10810,16 @@ Choose at most one of `preload_n`, `torque_nmm`.
 | `axial_stress_mpa` | mpa | scalar | preload plus the assigned axial load divided by tensile area |
 | `proof_margin_n` | n | scalar | proof load less preload and the assigned additional tension |
 | `utilisation_ratio` | ratio | scalar | preload plus axial load / proof |
-| `preload_range_n` | n | vec2 | least and greatest preload across the requested nut factors |
-| `torque_range_nmm` | nmm | vec2 | least and greatest torque across the requested nut factors |
-| `worst_utilisation_ratio` | ratio | scalar | greatest tension / proof across the nut factor range |
-| `min_proof_margin_n` | n | scalar | smallest axial proof margin across the requested nut factors |
+| `preload_range_n` | n | vec2 | least and greatest preload across torque and nut factor ranges |
+| `torque_range_nmm` | nmm | vec2 | applied torque range or torque needed for a target preload |
+| `worst_utilisation_ratio` | ratio | scalar | greatest tension / proof across supplied ranges |
+| `min_proof_margin_n` | n | scalar | smallest axial proof margin across supplied ranges |
+| `preload_margin_n` | n | scalar | lowest initial preload minus the requested minimum |
 
 ## Interpretation
 
-Static axial estimate. It omits torsion, joint stiffness and fatigue. Supply a range to check nut factor variation.
+Static axial estimate. It omits torsion, joint stiffness, preload loss and fatigue.
+Check actual torque and friction for the joint. The initial preload is not the residual clamp force.
 
 [Diagnostics](../errors.md) include `E_PARAM_MISSING`, `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_SCHEMA_INVALID`.
 
@@ -10792,7 +10871,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "estimate",
   "ok": true,
-  "op": "calc.bolt@1.2.0",
+  "op": "calc.bolt@1.3.0",
   "summary": "PASS calc.utilisation_ratio 0.714 ratio",
   "verdict": "pass"
 }
@@ -10852,12 +10931,43 @@ Pass this object to the MCP tool `cad_call`. For `cadforai calc.bolt --json -` s
 | `preload_range_n[0]` | 6000 | 1e-08 |
 | `preload_range_n[1]` | 12500 | 1e-08 |
 
+## Example 4
+
+The nominal preload is enough, but the low torque and high nut factor miss the target.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai calc.bolt --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "calc.bolt",
+  "params": {
+    "k_factor_range": [
+      0.15,
+      0.25
+    ],
+    "min_preload_n": 4000,
+    "size": "M6",
+    "torque_nmm": 6000,
+    "torque_range_nmm": [
+      5400,
+      6600
+    ]
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `preload_range_n[0]` | 3600 | 1e-08 |
+| `preload_margin_n` | -400 | 1e-08 |
+
 ## Verification
 
 - [`tests/ops/calc/test_mechanical.py::test_bolt`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_mechanical.py)
 - [`tests/ops/calc/test_mechanical.py::test_bolt_table_override`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_mechanical.py)
 - [`tests/ops/calc/test_reference_models.py::test_bolt_at_proof_limit`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_reference_models.py)
 - [`tests/ops/calc/test_mechanical_envelopes.py::test_nut_factor_range_matches_actual_fastener_and_independent_cases`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_mechanical_envelopes.py)
+- [`tests/ops/calc/test_design_limits.py::test_torque_and_friction_extrema`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_design_limits.py)
 
 [Related operations](../capabilities.md#calc) · [Agent guide](../agent-guide.md) · `cadforai describe calc.bolt --format json`
 
@@ -11020,7 +11130,7 @@ Source document [ops/calc.gear_pair.md](https://raw.githubusercontent.com/Denisl
 
 Estimate unshifted full-depth spur gear geometry and optional tooth stress.
 
-**Beta** · version 1.2.0
+**Stable** · version 1.3.0
 
 ## Inputs
 
@@ -11032,6 +11142,8 @@ Estimate unshifted full-depth spur gear geometry and optional tooth stress.
 | `width_mm` | `float mm >0` | required | effective face width. |
 | `pressure_deg` | `float deg` | `20` | pressure angle. |
 | `torque_nmm` | `float nmm \| None` | `null` | gear one torque, requires 20 degrees and 12+ teeth. |
+| `stress_limits_mpa` | `tuple[float, float] mpa \| None` | `null` | positive nominal tooth bending limits for gears one and two, in order. Supply torque_nmm. |
+| `min_contact_ratio` | `float ratio \| None` | `null` | optional positive minimum transverse contact ratio. |
 
 ## Results
 
@@ -11051,10 +11163,15 @@ Estimate unshifted full-depth spur gear geometry and optional tooth stress.
 | `normal_force_n` | n | scalar | force magnitude along the line of action, null without torque |
 | `gear_stresses_mpa` | mpa | vec2 | Lewis stresses of gear one and gear two in input order, null without torque |
 | `undercut_risk` | bool | scalar | one or both gears are below the ideal full-depth tooth count threshold |
+| `torque_limits_nmm` | nmm | vec2 | input torque magnitudes at each supplied Lewis bending limit |
+| `limiting_gear` | count | scalar | gear 1 or 2 limiting input torque, first in a tie |
+| `torque_margin_nmm` | nmm | scalar | lower input torque limit minus applied magnitude |
+| `contact_margin_ratio` | ratio | scalar | contact ratio minus requested minimum |
 
 ## Interpretation
 
 Static Lewis bending only. Actual tooth shape, dynamic loads and fatigue require separate checks.
+Both torque limits refer to the input shaft. Undercut risk makes a requested screen incomplete.
 Use coupling_ratio with asm.create when both joint axes point in the same direction.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_CONFLICT`.
@@ -11101,7 +11218,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "estimate",
   "ok": true,
-  "op": "calc.gear_pair@1.2.0",
+  "op": "calc.gear_pair@1.3.0",
   "summary": "center_distance_mm 60, contact_ratio 1.6352, ratio 2"
 }
 ```
@@ -11113,11 +11230,42 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | `coupling_ratio` | -0.5 | 1e-10 |
 | `tangential_force_n` | 50 | 1e-10 |
 
+## Example 2
+
+The weaker wheel limits the pair even though it has the lower nominal tooth stress.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai calc.gear_pair --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "calc.gear_pair",
+  "params": {
+    "min_contact_ratio": 1.2,
+    "module_mm": 2,
+    "stress_limits_mpa": [
+      20,
+      10
+    ],
+    "teeth_1": 20,
+    "teeth_2": 30,
+    "torque_nmm": -1500,
+    "width_mm": 10
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `limiting_gear` | 2 | 0 |
+| `torque_limits_nmm[1]` | 1436 | 1e-08 |
+| `torque_margin_nmm` | -64 | 1e-08 |
+
 ## Verification
 
 - [`tests/ops/calc/test_mechanical.py::test_spur_pair`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_mechanical.py)
 - [`tests/ops/calc/test_reference_models.py::test_base_pitch_and_contact_path`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_reference_models.py)
 - [`tests/ops/calc/test_mechanical_envelopes.py::test_gear_envelope_drives_the_actual_pair`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_mechanical_envelopes.py)
+- [`tests/ops/calc/test_design_limits.py::test_gear_stress_limits_use_input_torque`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_design_limits.py)
 
 [Related operations](../capabilities.md#calc) · [Agent guide](../agent-guide.md) · `cadforai describe calc.gear_pair --format json`
 
@@ -11129,7 +11277,7 @@ Source document [ops/calc.plate.md](https://raw.githubusercontent.com/DenislavLi
 
 Estimate small deflections and bending stress under uniform plate pressure.
 
-**Beta** · version 1.2.0
+**Stable** · version 1.3.0
 
 ## Inputs
 
@@ -11143,6 +11291,8 @@ Estimate small deflections and bending stress under uniform plate pressure.
 | `b_mm` | `float mm >0 \| None` | `null` | second side of a rectangle. |
 | `poisson_ratio` | `float ratio` | `0.3` | isotropic Poisson ratio. |
 | `solver` | `auto\|table\|levy` | `"auto"` | auto uses Levy for supported rectangles. Table reproduces prior rectangular estimates. |
+| `stress_limit_mpa` | `float mpa \| None` | `null` | optional positive limit on the estimated bending stress magnitude. |
+| `deflection_limit_mm` | `float mm >0 \| None` | `null` | optional positive limit on centre displacement magnitude. |
 
 ## Results
 
@@ -11155,11 +11305,16 @@ Estimate small deflections and bending stress under uniform plate pressure.
 | `thickness_ratio` | ratio | scalar | thickness / shorter span or full diameter |
 | `large_deflection` | bool | scalar | displacement exceeds half the plate thickness |
 | `thick_plate` | bool | scalar | thickness exceeds a tenth of the reference span |
+| `pressure_limit_mpa` | mpa | scalar | smallest pressure magnitude at a supplied or model limit |
+| `governing_limit` | enum | scalar | stress, deflection or small_deflection at the pressure limit |
+| `pressure_margin_mpa` | mpa | scalar | limiting pressure magnitude less applied magnitude |
 
 ## Interpretation
 
 Uniform pressure on thin plates. Fixed rectangles use interpolated Roark coefficients.
 Deflection above half the thickness or thickness above a tenth of span gives incomplete.
+Given limits, invert the linear formulas up to the small-deflection boundary. No limiting
+pressure is inferred for a thick plate or for an auxetic simply supported rectangle.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_PARAM_MISSING`.
 
@@ -11196,7 +11351,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "estimate",
   "ok": true,
-  "op": "calc.plate@1.2.0",
+  "op": "calc.plate@1.3.0",
   "summary": "max_deflection_mm 0.079, max_stress_mpa 7.18, solution levy"
 }
 ```
@@ -11231,12 +11386,40 @@ Pass this object to the MCP tool `cad_call`. For `cadforai calc.plate --json -` 
 | `max_deflection_mm` | 0.22004303 | 1e-07 |
 | `max_stress_mpa` | 16.682922 | 1e-06 |
 
+## Example 3
+
+At 0.02 MPa this clamped disk exceeds the supplied bending limit.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai calc.plate --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "calc.plate",
+  "params": {
+    "a_mm": 50,
+    "case": "fixed_circ_uniform",
+    "deflection_limit_mm": 0.1,
+    "e_mpa": 70000,
+    "pressure_mpa": 0.02,
+    "stress_limit_mpa": 7.5,
+    "t_mm": 2
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `pressure_limit_mpa` | 0.016 | 1e-10 |
+| `governing_limit` | stress | 0 |
+| `pressure_margin_mpa` | -0.004 | 1e-10 |
+
 ## Verification
 
 - [`tests/ops/calc/test_sections.py::test_plate`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_sections.py)
 - [`tests/ops/calc/test_reference_models.py::test_supported_rectangle_against_navier`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_reference_models.py)
 - [`tests/ops/calc/test_reference_models.py::test_circular_stress_from_edge_conditions`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_reference_models.py)
 - [`tests/ops/calc/test_mechanical_envelopes.py::test_thin_plate_assumptions_follow_the_short_span_or_diameter`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_mechanical_envelopes.py)
+- [`tests/ops/calc/test_design_limits.py::test_pressure_limits_from_linearity`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_design_limits.py)
 
 [Related operations](../capabilities.md#calc) · [Agent guide](../agent-guide.md) · `cadforai describe calc.plate --format json`
 
@@ -11422,7 +11605,7 @@ Source document [ops/calc.snap_fit.md](https://raw.githubusercontent.com/Denisla
 
 Estimate snap-fit travel and sliding forces for a constant rectangular arm.
 
-**Beta** · version 1.2.0
+**Stable** · version 1.3.0
 
 ## Inputs
 
@@ -11438,6 +11621,8 @@ Estimate snap-fit travel and sliding forces for a constant rectangular arm.
 | `friction_ratio` | `float ratio` | `0.3` | sliding friction coefficient. |
 | `return_angle_deg` | `float deg` | `90` | release ramp. |
 | `require_release` | `bool` | `false` | fail a locked return ramp when the clip must be removable. |
+| `friction_range` | `tuple[float, float] \| None` | `null` | optional low and high sliding coefficients enclosing friction_ratio. |
+| `max_mating_force_n` | `float n \| None` | `null` | optional upper limit on the entry force at the worst friction. |
 
 ## Results
 
@@ -11455,10 +11640,17 @@ Estimate snap-fit travel and sliding forces for a constant rectangular arm.
 | `locking_angle_deg` | deg | scalar | self-locking threshold in the assumed sliding model |
 | `entry_margin_deg` | deg | scalar | locking angle minus entry angle |
 | `release_margin_deg` | deg | scalar | locking angle minus release angle |
+| `mating_force_range_n` | n | vec2 | insertion force bounds, null if any entry locks |
+| `separation_force_range_n` | n | vec2 | release force bounds, null if any exit locks |
+| `entry_lock_possible` | bool | scalar | entry locks at the highest supplied friction |
+| `release_lock_possible` | bool | scalar | release locks at the highest supplied friction |
+| `mating_margin_n` | n | scalar | entry force budget minus maximum sliding force, null if locked |
 
 ## Interpretation
 
-Slender, constant rectangular arm. A locked exit is permitted unless require_release is set.
+Slender, constant rectangular arm, one stroke. A locked exit is permitted unless require_release is set.
+A force range is null if the high end locks. Nominal forces still use friction_ratio.
+Supply measured friction bounds and an appropriate strain limit for the intended conditions.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`.
 
@@ -11524,7 +11716,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "estimate",
   "ok": true,
-  "op": "calc.snap_fit@1.2.0",
+  "op": "calc.snap_fit@1.3.0",
   "summary": "PASS calc.strain_pct 2 pct, calc.mating_possible True",
   "verdict": "pass"
 }
@@ -11562,11 +11754,44 @@ Pass this object to the MCP tool `cad_call`. For `cadforai calc.snap_fit --json 
 | `locking_angle_deg` | 45 | 1e-08 |
 | `release_margin_deg` | 0 | 1e-08 |
 
+## Example 3
+
+At high friction, the predicted insertion force exceeds the budget.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai calc.snap_fit --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "calc.snap_fit",
+  "params": {
+    "angle_deg": 0,
+    "e_mpa": 2000,
+    "friction_range": [
+      0.15,
+      0.6
+    ],
+    "length_mm": 10,
+    "max_mating_force_n": 1.8,
+    "return_angle_deg": 45,
+    "strain_limit_pct": 2,
+    "thickness_mm": 1,
+    "width_mm": 5
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `mating_force_range_n[0]` | 0.5 | 1e-08 |
+| `mating_margin_n` | -0.2 | 1e-08 |
+| `separation_force_range_n[1]` | 13.333333333333334 | 1e-08 |
+
 ## Verification
 
 - [`tests/ops/calc/test_mechanical.py::test_snap_fit`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_mechanical.py)
 - [`tests/ops/calc/test_reference_models.py::test_snap_ramp_against_force_balance`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_reference_models.py)
 - [`tests/ops/calc/test_mechanical_envelopes.py::test_removable_and_permanent_snap_share_the_same_geometry`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_mechanical_envelopes.py)
+- [`tests/ops/calc/test_design_limits.py::test_snap_force_range_and_lock_transition`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_design_limits.py)
 
 [Related operations](../capabilities.md#calc) · [Agent guide](../agent-guide.md) · `cadforai describe calc.snap_fit --format json`
 
@@ -30132,7 +30357,7 @@ Source document [ops/std.gear.md](https://raw.githubusercontent.com/DenislavLits
 
 Extrude a spur gear or matching rack with ideal flanks and sharp roots.
 
-**Beta** · version 1.2.0
+**Stable** · version 1.3.0
 
 Creates geometry from input parameters.
 Output model kind is `any`.
@@ -30151,6 +30376,7 @@ Output model kind is `any`.
 | `bore_mm` | `float mm >=0` | `0` | spur shaft hole diameter. |
 | `kernel` | `mesh\|brep` | `"mesh"` | triangle mesh or B-rep. |
 | `flank_tol_mm` | `float mm >0 \| None` | `null` | mesh spur flank interpolation target. Defaults to 0.000001 mm, capped by the mesh tolerance. |
+| `min_rim_mm` | `float mm >=0 \| None` | `null` | minimum radial material required from bore to root, including the interpolation allowance. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -30168,10 +30394,13 @@ Output model kind is `any`.
 | `base_pitch_mm` | mm | scalar | pitch along the line of action |
 | `tip_width_mm` | mm | scalar | tooth width across the rack tip or arc length at the spur tip |
 | `root_gap_mm` | mm | scalar | space between teeth at the root, measured along the rack or root circle |
+| `rim_mm` | mm | scalar | nominal radial material between a supplied bore and the tooth root |
+| `rim_lower_mm` | mm | scalar | radial material after allowing for the root interpolation tolerance |
 
 ## Interpretation
 
-Read accuracy.flank_tol_mm for the spur target. The tip, root and bore use the overall tolerance.
+Read accuracy.flank_tol_mm for the spur target. Thin rims reduce the mesh tolerance automatically.
+The radial check concerns ideal geometry. It excludes root fillets, cutter undercut and loading.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_CONFLICT`, `E_TOO_LARGE`, `E_DEP_MISSING`, `E_GEOM_OP_FAILED`.
 
@@ -30212,7 +30441,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "gear1@v1"
   },
   "ok": true,
-  "op": "std.gear@1.2.0",
+  "op": "std.gear@1.3.0",
   "summary": "spur, 20 teeth, module 2 mm, pitch 6.28319 mm"
 }
 ```
@@ -30265,12 +30494,36 @@ Pass this object to the MCP tool `cad_call`. For `cadforai std.gear --json -` se
 | `pitch_d_mm` | 36 | 0 |
 | `tip_d_mm` | 38 | 0 |
 
+## Example 4
+
+The gear fits its bore but fails the specified radial rim requirement.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai std.gear --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "std.gear",
+  "params": {
+    "bore_mm": 15,
+    "min_rim_mm": 1.5,
+    "module_mm": 1,
+    "teeth": 20
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `rim_mm` | 1.25 | 1e-08 |
+| `root_d_mm` | 17.5 | 1e-08 |
+
 ## Verification
 
 - [`tests/ops/std/test_gear.py::test_spur`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_gear.py)
 - [`tests/ops/std/test_gear.py::test_rack`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_gear.py)
 - [`tests/ops/std/test_gear.py::test_mating_pair_rolls_without_overlap`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_gear.py)
 - [`tests/ops/std/test_gear.py::test_spur_flank_sampling_bound`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_gear.py)
+- [`tests/ops/std/test_gear.py::test_thin_rim_stays_connected_and_bounded`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_gear.py)
 
 [Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.gear --format json`
 
@@ -30627,7 +30880,7 @@ Source document [ops/std.screw.md](https://raw.githubusercontent.com/DenislavLit
 
 Make a metric screw with its tip at z=0 and head along +Z.
 
-**Beta** · version 1.1.0
+**Stable** · version 1.2.0
 
 Creates geometry from input parameters.
 Output model kind is `any`.
@@ -30641,6 +30894,10 @@ Output model kind is `any`.
 | `length_mm` | `float mm >0` | `20` | shank length. Includes the head for countersunk screws. |
 | `thread` | `cosmetic\|modelled` | `"cosmetic"` | nominal cylinder with metadata or physical helical profile. |
 | `kernel` | `brep\|mesh` | `"brep"` | B-rep or triangle mesh. |
+| `hand` | `right\|left` | `"right"` | thread direction for the modelled helix or cosmetic record. |
+| `grip_mm` | `float mm >=0 \| None` | `null` | axial distance from the head/shank junction to the tapped entrance, including washers. |
+| `tap_depth_mm` | `float mm >0 \| None` | `null` | usable depth from that entrance to a blind stop. Omit for a through thread. |
+| `min_engagement_mm` | `float mm >0 \| None` | `null` | required nominal axial overlap. Requires grip_mm. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -30658,8 +30915,21 @@ Output model kind is `any`.
 | `drive_s_mm` | mm | scalar | key or wrench across flats |
 | `stress_area_mm2` | mm2 | scalar | nominal tensile stress area |
 | `mass_g` | g | scalar | model volume at steel density 7.85 g/cm3 |
+| `hand` | enum | scalar | right or left thread |
+| `lead_mm` | mm | scalar | signed axial advance for one positive revolution around +Z |
+| `reach_mm` | mm | scalar | signed projection past the grip stack |
+| `engagement_mm` | mm | scalar | axial intersection of the threaded shank and tapped region |
+| `engaged_turns` | factor | scalar | nominal thread engagement divided by pitch |
+| `shoulder_clearance_mm` | mm | scalar | distance from the plain shank end to the tapped entrance |
+| `bottom_clearance_mm` | mm | scalar | distance from tip to supplied usable depth |
 
-[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_SCHEMA_INVALID`, `E_DEP_MISSING`, `E_TOO_LARGE`, `E_GEOM_OP_FAILED`.
+## Interpretation
+
+With grip_mm, checks positive engagement and clearance from the plain shank and any blind stop.
+The countersunk reference is the narrow end of the head. Allow separately for incomplete turns,
+chamfers, tolerances, material strength and the actual seating surface.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_SCHEMA_INVALID`, `E_DEP_MISSING`, `E_TOO_LARGE`, `E_GEOM_OP_FAILED`, `E_PARAM_MISSING`.
 
 ## Example 1
 
@@ -30685,8 +30955,10 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "data": {
     "d_mm": 4,
     "drive_s_mm": 3,
+    "hand": "right",
     "head_d_mm": 7,
     "head_h_mm": 4,
+    "lead_mm": 0.7,
     "mass_g": 3.054,
     "overall_length_mm": 24,
     "pitch_mm": 0.7,
@@ -30699,7 +30971,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "screw1@v1"
   },
   "ok": true,
-  "op": "std.screw@1.1.0",
+  "op": "std.screw@1.2.0",
   "summary": "ISO4762 M4 x 20 mm, cosmetic thread 20 mm, steel 3.05 g"
 }
 ```
@@ -30710,10 +30982,38 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | `head_h_mm` | 4 | 0 |
 | `drive_s_mm` | 3 | 0 |
 
+## Example 2
+
+A 20 mm stack leaves 12 nominal turns in a 14 mm usable tap depth.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai std.screw --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "std.screw",
+  "params": {
+    "grip_mm": 20,
+    "hand": "left",
+    "kernel": "mesh",
+    "length_mm": 32,
+    "min_engagement_mm": 10,
+    "size": "M6",
+    "tap_depth_mm": 14
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `engagement_mm` | 12 | 1e-08 |
+| `bottom_clearance_mm` | 2 | 1e-08 |
+| `lead_mm` | -1 | 0 |
+
 ## Verification
 
 - [`tests/ops/std/test_screw.py::test_cap`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_screw.py)
 - [`tests/ops/std/test_screw.py::test_real_helix`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_screw.py)
+- [`tests/ops/std/test_screw.py::test_stack_uses_actual_thread_interval`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_screw.py)
 - [`tests/integration/test_imported_mesh_limits.py::test_reopened_screw_and_thread_follow_a_pitch_per_turn`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_imported_mesh_limits.py)
 - [`tests/ops/std/test_screw.py::test_custom_table`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_screw.py)
 - [`tests/ops/std/test_screw.py::test_cosmetic_thread_face_ends_at_the_partial_thread_boundary`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_screw.py)
@@ -30728,7 +31028,7 @@ Source document [ops/std.spring.md](https://raw.githubusercontent.com/DenislavLi
 
 Make a free or compressed spring along +Z. Use calc.spring for rate and load.
 
-**Beta** · version 1.2.0
+**Stable** · version 1.3.0
 
 Creates geometry from input parameters.
 Output model kind is `any`.
@@ -30744,6 +31044,9 @@ Output model kind is `any`.
 | `ends` | `closed_ground\|closed\|open` | `"closed_ground"` | closed ends add two inactive turns. |
 | `kernel` | `mesh\|brep` | `"mesh"` | triangle mesh or swept B-rep. |
 | `compression_mm` | `float mm >=0` | `0` | shortening from the free height, strictly below coil bind. |
+| `guide_d_mm` | `float mm >0 \| None` | `null` | optional concentric guide rod diameter. |
+| `pocket_d_mm` | `float mm >0 \| None` | `null` | optional concentric cylindrical pocket diameter. |
+| `min_radial_gap_mm` | `float mm >=0` | `0` | required nominal clearance to each supplied guide or pocket. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -30761,12 +31064,16 @@ Output model kind is `any`.
 | `outer_d_mm` | mm | scalar | nominal outside diameter |
 | `inner_d_mm` | mm | scalar | nominal diameter inside the wire |
 | `active_pitch_mm` | mm | scalar | modelled rise per active turn after end separation |
+| `guide_gap_mm` | mm | scalar | nominal radial gap from the guide rod to the wire |
+| `pocket_gap_mm` | mm | scalar | nominal radial gap from the wire to the pocket |
+| `active_gap_mm` | mm | scalar | modelled active pitch minus wire diameter |
 
 ## Interpretation
 
-Geometric envelope at fixed mean diameter. Does not solve deformation or contact.
+Geometric envelope at fixed mean diameter. The active gap is axial, at equal angular positions.
+The model excludes radial growth, buckling, contact forces and fatigue.
 
-[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_TOO_LARGE`, `E_DEP_MISSING`, `E_GEOM_OP_FAILED`.
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_MISSING`, `E_TOO_LARGE`, `E_DEP_MISSING`, `E_GEOM_OP_FAILED`.
 
 ## Example 1
 
@@ -30792,6 +31099,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "abs_mm": 0.011
   },
   "data": {
+    "active_gap_mm": 0.8,
     "active_pitch_mm": 1.8,
     "free_length_mm": 20,
     "inner_d_mm": 9,
@@ -30808,7 +31116,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "spring1@v1"
   },
   "ok": true,
-  "op": "std.spring@1.2.0",
+  "op": "std.spring@1.3.0",
   "summary": "12 turns, 1.8 mm pitch, 20 mm free, 12 mm solid"
 }
 ```
@@ -30845,10 +31153,37 @@ Pass this object to the MCP tool `cad_call`. For `cadforai std.spring --json -` 
 | `pitch_mm` | 1.5 | 1e-06 |
 | `remaining_travel_mm` | 5 | 0 |
 
+## Example 3
+
+The guide clears the spring but the pocket fails the radial gap check.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai std.spring --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "std.spring",
+  "params": {
+    "active_coils": 6,
+    "free_length_mm": 18,
+    "guide_d_mm": 8,
+    "mean_d_mm": 10,
+    "min_radial_gap_mm": 0.25,
+    "pocket_d_mm": 11.2,
+    "wire_d_mm": 1
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `guide_gap_mm` | 0.5 | 1e-08 |
+| `pocket_gap_mm` | 0.1 | 1e-08 |
+
 ## Verification
 
 - [`tests/ops/std/test_spring.py::test_geometry`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_spring.py)
 - [`tests/ops/std/test_spring.py::test_small_ground_spring_has_trimmed_bounds`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_spring.py)
+- [`tests/ops/std/test_spring.py::test_guide_and_pocket_screen`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_spring.py)
 - [`tests/ops/calc/test_mechanical_envelopes.py::test_installed_spring_height_and_force_against_coil_count`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_mechanical_envelopes.py)
 
 [Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.spring --format json`
@@ -30859,9 +31194,9 @@ Source document [ops/std.thread.md](https://raw.githubusercontent.com/DenislavLi
 
 # std.thread
 
-Make a right-hand metric thread or bore cutter along +Z and return its basic diameters.
+Make a metric thread or bore cutter along +Z and return diameters and signed lead.
 
-**Beta** · version 1.1.0
+**Stable** · version 1.2.0
 
 Creates geometry from input parameters.
 Output model kind is `any`.
@@ -30875,6 +31210,7 @@ Output model kind is `any`.
 | `internal` | `bool` | `false` | return the solid to subtract for a threaded bore. |
 | `allowance_mm` | `float mm >=0` | `0` | radial offset, shrinking a rod or enlarging a bore. Basic dimensions stay nominal. |
 | `kernel` | `mesh\|brep` | `"mesh"` | tessellated mesh or swept B-rep. |
+| `hand` | `right\|left` | `"right"` | right advances along +Z for a positive turn. Left advances along -Z. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -30892,6 +31228,8 @@ Output model kind is `any`.
 | `surface_pitch_d_mm` | mm | scalar | modelled pitch diameter after radial allowance |
 | `turns` | factor | scalar | number of pitches along the model |
 | `internal` | bool | scalar | true for a bore cutter, false for a rod |
+| `hand` | enum | scalar | right or left helix |
+| `lead_mm` | mm | scalar | signed axial advance for one positive revolution around +Z |
 
 ## Interpretation
 
@@ -30925,7 +31263,9 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "d2_mm": 5.35,
     "d3_mm": 4.773,
     "d_mm": 6,
+    "hand": "right",
     "internal": false,
+    "lead_mm": 1,
     "pitch_mm": 1,
     "surface_major_mm": 6,
     "surface_minor_mm": 4.773,
@@ -30937,8 +31277,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "thread1@v1"
   },
   "ok": true,
-  "op": "std.thread@1.1.0",
-  "summary": "M6x1 thread, 2 mm long, radial offset 0 mm"
+  "op": "std.thread@1.2.0",
+  "summary": "M6x1 right-hand thread, 2 mm long, radial offset 0 mm"
 }
 ```
 
@@ -30950,12 +31290,38 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | `d1_mm` | 4.917 | 0.0005 |
 | `d3_mm` | 4.773 | 0.0005 |
 
+## Example 2
+
+Left-hand bore cutter with a 0.05 mm radial allowance.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai std.thread --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "std.thread",
+  "params": {
+    "allowance_mm": 0.05,
+    "hand": "left",
+    "internal": true,
+    "length_mm": 1.5,
+    "spec": "M8x1"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `lead_mm` | -1 | 0 |
+| `turns` | 1.5 | 1e-10 |
+| `surface_major_mm` | 8.1 | 1e-08 |
+
 ## Verification
 
 - [`tests/ops/std/test_thread.py::test_m6_basic_dimensions`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_thread.py)
 - [`tests/ops/std/test_thread.py::test_thread_volume`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_thread.py)
 - [`tests/ops/std/test_thread.py::test_brep_thread`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_thread.py)
 - [`tests/ops/std/test_thread.py::test_thread_pair_follows_screw_motion`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_thread.py)
+- [`tests/ops/std/test_thread.py::test_left_hand_phase_and_volume`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/std/test_thread.py)
 - [`tests/integration/test_imported_mesh_limits.py::test_reopened_screw_and_thread_follow_a_pitch_per_turn`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_imported_mesh_limits.py)
 
 [Related operations](../capabilities.md#std) · [Agent guide](../agent-guide.md) · `cadforai describe std.thread --format json`

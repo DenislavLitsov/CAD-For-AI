@@ -38,7 +38,14 @@ def test_cosmetic_thread_takes_d_and_pitch_from_std_thread() -> None:
     assert not res.data["modelled"] and res.data["internal"]
     assert res.data["volume_removed_mm3"] == 0 and res.data["end_relief_mm"] == 0
     assert calls == [
-        {"spec": "M6x1", "length_mm": pytest.approx(10.0), "internal": True, "allowance_mm": 0, "kernel": "mesh"}
+        {
+            "spec": "M6x1",
+            "length_mm": pytest.approx(10.0),
+            "internal": True,
+            "allowance_mm": 0,
+            "kernel": "mesh",
+            "hand": "right",
+        }
     ]
     assert volume_of(res.models["out"].shape) == pytest.approx(volume_of(holed.shape), rel=1e-12)
 

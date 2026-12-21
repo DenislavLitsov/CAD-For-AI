@@ -8,17 +8,17 @@ from typing import Literal
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
-from cad_for_ai.core.result import Result
+from cad_for_ai.core.result import Check, Result
 from cad_for_ai.core.types import Angle, NonNegLength, PosLength
 from cad_for_ai.lib.std import gears
 
 
 @op(
     "std.gear",
-    version="1.2.0",
+    version="1.3.0",
     produces="any",
     cost="slow",
-    stability="beta",
+    stability="stable",
     returns={
         "pitch_d_mm": Metric("mm", "spur pitch diameter", priority=0),
         "tip_d_mm": Metric("mm", "spur outside diameter", priority=0),
@@ -30,6 +30,8 @@ from cad_for_ai.lib.std import gears
         "base_pitch_mm": Metric("mm", "pitch along the line of action"),
         "tip_width_mm": Metric("mm", "tooth width across the rack tip or arc length at the spur tip"),
         "root_gap_mm": Metric("mm", "space between teeth at the root, measured along the rack or root circle"),
+        "rim_mm": Metric("mm", "nominal radial material between a supplied bore and the tooth root"),
+        "rim_lower_mm": Metric("mm", "radial material after allowing for the root interpolation tolerance"),
     },
     errors=("E_PARAM_RANGE", "E_PARAM_CONFLICT", "E_TOO_LARGE", "E_DEP_MISSING", "E_GEOM_OP_FAILED"),
     keywords=("involute gear", "pinion", "rack", "profile shift", "spur gear"),
@@ -38,6 +40,7 @@ from cad_for_ai.lib.std import gears
         "tests/ops/std/test_gear.py::test_rack",
         "tests/ops/std/test_gear.py::test_mating_pair_rolls_without_overlap",
         "tests/ops/std/test_gear.py::test_spur_flank_sampling_bound",
+        "tests/ops/std/test_gear.py::test_thin_rim_stays_connected_and_bounded",
     ),
     examples=[
         Example(
@@ -49,6 +52,11 @@ from cad_for_ai.lib.std import gears
             {"teeth": 36, "module_mm": 1, "bore_mm": 5, "flank_tol_mm": 0.0001},
             expect={"pitch_d_mm": (36, 0), "tip_d_mm": (38, 0)},
             note="A demonstration gear with a lighter mesh and the same nominal diameters.",
+        ),
+        Example(
+            {"teeth": 20, "module_mm": 1, "bore_mm": 15, "min_rim_mm": 1.5},
+            expect={"rim_mm": (1.25, 1e-8), "root_d_mm": (17.5, 1e-8)},
+            note="The gear fits its bore but fails the specified radial rim requirement.",
         ),
     ],
 )
@@ -64,6 +72,7 @@ def gear(
     bore_mm: NonNegLength = 0,
     kernel: Literal["mesh", "brep"] = "mesh",
     flank_tol_mm: PosLength | None = None,
+    min_rim_mm: NonNegLength | None = None,
 ) -> Result:
     """Extrude a spur gear or matching rack with ideal flanks and sharp roots.
 
@@ -78,11 +87,20 @@ def gear(
         bore_mm: spur shaft hole diameter.
         kernel: triangle mesh or B-rep.
         flank_tol_mm: mesh spur flank interpolation target. Defaults to 0.000001 mm, capped by the mesh tolerance.
+        min_rim_mm: minimum radial material required from bore to root, including the interpolation allowance.
 
     Notes:
-        Read accuracy.flank_tol_mm for the spur target. The tip, root and bore use the overall tolerance.
+        Read accuracy.flank_tol_mm for the spur target. Thin rims reduce the mesh tolerance automatically.
+        The radial check concerns ideal geometry. It excludes root fillets, cutter undercut and loading.
     """
     rack = kind == "rack"
+    if min_rim_mm is not None and (rack or not bore_mm):
+        raise CadError(
+            "E_PARAM_CONFLICT",
+            "The rim check needs a spur bore.",
+            "Supply a positive bore_mm on a spur gear.",
+            param="min_rim_mm",
+        )
     g = gears.Gear.make(module_mm, teeth, pressure_deg, profile_shift, backlash_mm, bore_mm, rack)
     if flank_tol_mm is not None and (rack or kernel != "mesh"):
         raise CadError(
@@ -95,6 +113,7 @@ def gear(
     model, tol = gears.solid(ctx, g, width_mm, bore_mm, rack, kernel, flank)
     data = {"tooth_thickness_mm": g.thickness, "pitch_mm": g.pitch, "base_pitch_mm": g.pitch * math.cos(g.pressure)}
     accuracy = {"abs_mm": tol}
+    checks = []
     if rack:
         data["length_mm"] = g.pitch * teeth
         tip, root = g.rack_widths()
@@ -107,9 +126,15 @@ def gear(
             root_gap_mm=g.root * (math.tau / teeth - 2 * g.half_angle(start)),
         )
         data.update(pitch_d_mm=module_mm * teeth, base_d_mm=2 * g.base, tip_d_mm=2 * g.tip, root_d_mm=2 * g.root)
+        if bore_mm:
+            rim = g.root - bore_mm / 2
+            data.update(rim_mm=rim, rim_lower_mm=max(0.0, rim - tol))
+            if min_rim_mm is not None:
+                checks.append(Check("std.rim_lower_mm", data["rim_lower_mm"], min_rim_mm, ">=", "mm", tol=0))
     return Result(
         data=data,
         models={"out": model},
+        checks=checks,
         method="tess" if kernel == "mesh" else "exact_brep",
         accuracy=accuracy,
         summary=f"{kind}, {teeth} teeth, module {module_mm:g} mm, pitch {g.pitch:g} mm",
