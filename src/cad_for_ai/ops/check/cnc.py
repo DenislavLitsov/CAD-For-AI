@@ -9,7 +9,7 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError, register_error, register_finding
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Finding, Result
-from cad_for_ai.core.types import ProfileRef, SolidIn
+from cad_for_ai.core.types import NonNegLength, Point3, ProfileRef, SolidIn
 
 if TYPE_CHECKING:
     from cad_for_ai.lib.heightmap import cnc as lib
@@ -39,6 +39,10 @@ CORNER_VALUES = 10  # CNC_INNER_RADIUS places whose corner radius is measured (b
 _RETURNS = {
     "machine": Metric("ref", "effective machine profile"),
     "travel_mm": Metric("mm", "available X, Y and Z motion, null when absent", "vec3"),
+    "usable_travel_mm": Metric("mm", "travel after stock and fixture reservations, null without travel", "vec3"),
+    "fixture_reserve_mm": Metric("mm", "total reserved machine travel along X, Y and Z", "vec3"),
+    "stock_allowance_mm": Metric("mm", "uniform material allowance on each side"),
+    "drill_extra_mm": Metric("mm", "extra flute length required beyond each measured depth"),
     "fits_travel": Metric(
         "bool", "each requested setup fits after an optional in-plane turn, null without travel", priority=0
     ),
@@ -61,11 +65,11 @@ _RETURNS = {
 
 @op(
     "check.cnc",
-    version="1.2.0",
+    version="1.3.0",
     returns=_RETURNS,
     accepts=("mesh", "brep"),
     cost="slow",
-    stability="beta",
+    stability="stable",
     errors=("E_PARAM_RANGE", "E_PARAM_TYPE", "E_PROFILE_INVALID", "W_CHECK_NO_FEATURES"),
     findings=(
         "CNC_INACCESSIBLE",
@@ -87,6 +91,7 @@ _RETURNS = {
         _T + "test_holes_through_measure_features",
         _T + "test_setup_travel_is_checked_in_each_spindle_frame",
         "tests/ops/check/test_cnc_reach.py::test_drill_length_against_four_real_holes",
+        "tests/ops/check/test_cnc_reach.py::test_fixture_reserve_and_drill_allowance",
     ),
     examples=[
         Example({"model": "fixture:pocket_block"}, expect={"max_depth_width_ratio": (5.0, 1e-6)}),
@@ -101,6 +106,17 @@ _RETURNS = {
             },
             note="Check the four 5 mm through holes against the selected drill's listed flute length.",
         ),
+        Example(
+            {
+                "model": "fixture:plate_holes",
+                "stock_allowance_mm": 1,
+                "fixture_reserve_mm": [10, 20, 30],
+                "require_drill_reach": True,
+                "drill_extra_mm": 2,
+            },
+            expect={"usable_travel_mm[2]": (368, 1e-8), "drill_reach[0].margin_mm": (45, 1e-6)},
+            note="Reserve machine travel and compare each 5 mm depth plus 2 mm with the 52 mm flute.",
+        ),
     ],
 )
 def cnc(
@@ -110,6 +126,9 @@ def cnc(
     setups: list[str] = ["-z"],  # noqa: B006 - the 8.11 signature; never mutated
     tools: list[ProfileRef] | None = None,
     require_drill_reach: bool = False,
+    stock_allowance_mm: NonNegLength = 0,
+    fixture_reserve_mm: Point3 = (0, 0, 0),
+    drill_extra_mm: NonNegLength = 0,
 ) -> Result:
     """Can it be milled on 3 axes? Access per setup, inner radii, pockets, walls, holes.
 
@@ -119,11 +138,14 @@ def cnc(
         setups: tool directions, spindle to tip: -z (from above) ... or "0,0,-1".
         tools: tool profiles (default the machine's).
         require_drill_reach: require a listed drill with sufficient flute length for each recognised hole.
+        stock_allowance_mm: extra stock on each side of the part in each setup.
+        fixture_reserve_mm: total X, Y and Z travel set aside for fixtures and holder clearance, counted once.
+        drill_extra_mm: extra flute length required beyond each measured depth, for example for breakthrough.
 
     Notes:
         Inaccessible: surface no setup reaches (stock faces excluded). Corners: limit = max(smallest end mill,
         machine min_inner_radius_mm). Drill reach compares one-sided depth with listed flute lengths.
-        Review holders, tip allowances, stock, alternative machining strategies and access separately.
+        The reservation checks extents. Verify actual holder paths, clamping and workholding separately.
     """
     import numpy as np
 
@@ -167,7 +189,7 @@ def cnc(
                 "Use positive wall and depth limits and a nonnegative corner radius.",
                 param="machine",
             )
-    travel, oversize = lib.travel(mesh, dirs, prof.get("travel_mm"))
+    travel, oversize = lib.travel(mesh, dirs, prof.get("travel_mm"), stock_allowance_mm, fixture_reserve_mm)
     tool_list = _tools(ctx, prof, tools)
     mills = [t for t in tool_list if t.type in lib.MILLING_TYPES]
     if not mills:
@@ -193,11 +215,12 @@ def cnc(
     wall = walls_lib.walls(walls_lib.grid_for(mesh, voxel), mesh)
     ctx.progress(0.8, "holes")
     drills = [t for t in tool_list if t.type == "drill"]
-    holes = _holes(ctx, model, drills)
+    holes = _holes(ctx, model, drills, drill_extra_mm)
     reach = None if holes is None else holes["reach"]
     statuses = [] if reach is None else [row[-1] for row in reach["rows"]]
     data: dict[str, Any] = {
         "machine": machine,
+        "drill_extra_mm": drill_extra_mm,
         **travel,
         "inaccessible_area_mm2": rep.metrics["inaccessible_area_mm2"],
         "min_inner_radius_mm": rep.metrics["min_inner_radius_mm"],
@@ -236,11 +259,13 @@ def cnc(
                         severity,
                         ref=ref,
                         at=_face_at(mesh, ref),
-                        value=depth,
+                        value=depth + drill_extra_mm,
                         limit=length,
                         size=-margin,
                         unit="mm",
-                        hint=f"{tool} has {length:g} mm of flute. Review {depth:g} mm depth and tip clearance."[:100],
+                        hint=f"{tool} has {length:g} mm of flute. Review {depth + drill_extra_mm:g} mm required reach."[
+                            :100
+                        ],
                     )
                 )
             elif status == "unlisted" and require_drill_reach:
@@ -287,6 +312,9 @@ def cnc(
         None if wall.min_mm is None else f"wall {num(wall.min_mm)} mm",
     ]
     missing = []
+    if travel["fits_travel"] is None and (stock_allowance_mm or any(fixture_reserve_mm)):
+        missing.append("setup travel")
+        ctx.warn("W_ESTIMATE", "Stock and fixture checks require travel_mm on the selected machine.")
     if holes is None:
         missing.append("holes")
     elif require_drill_reach and data["unknown_reach"]:
@@ -327,7 +355,7 @@ def _tools(ctx: Ctx, prof: Any, tools: list[str] | None) -> list[lib.Tool]:
     return lib.tools_from_profiles(pairs)
 
 
-def _holes(ctx: Ctx, model: Any, drills: list[lib.Tool]) -> dict[str, Any] | None:
+def _holes(ctx: Ctx, model: Any, drills: list[lib.Tool], extra_mm: float = 0) -> dict[str, Any] | None:
     from cad_for_ai.lib.heightmap import cnc as lib
 
     try:
@@ -341,7 +369,7 @@ def _holes(ctx: Ctx, model: Any, drills: list[lib.Tool]) -> dict[str, Any] | Non
     if not isinstance(table, dict) or not isinstance(table.get("rows"), list) or "d_mm" not in table.get("cols", []):
         ctx.warn("W_CHECK_NO_FEATURES", "measure.features did not return a hole table.")
         return None
-    return {**lib.hole_report(table, drills), "reach": lib.drill_reach(table, drills)}
+    return {**lib.hole_report(table, drills), "reach": lib.drill_reach(table, drills, extra_mm)}
 
 
 def _checks(

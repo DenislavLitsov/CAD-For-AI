@@ -1,11 +1,43 @@
 """Sheet allowances and minimum dimensions on actual B-rep reference shells."""
 
+import math
+
 import pytest
 
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.testing import call, profile
 
 pytestmark = pytest.mark.brep
+
+
+def test_shop_allowance_matches_two_flat_patterns():
+    model = "fixture:part_sheet_l:k=0.5"
+    shop = "fixture:part_sheet_l:k=0.325"
+    trial = call("check.sheet", model=model, sheet="sheet:steel_2mm", allowance_tolerance_mm=0.3)
+    lengths = [max(call("sheet.unfold", model=part).data["flat_size_mm"]) for part in (model, shop)]
+    row = trial.data["bend_allowances"]["rows"][0]
+    assert row[1:3] == pytest.approx([90, 2])
+    assert row[-1] == pytest.approx(lengths[1] - lengths[0], abs=1e-6)
+    assert trial.data["max_allowance_change_mm"] == pytest.approx(math.pi * 0.175)
+    assert trial.verdict == "fail" and any(f.code == "SHEET_ALLOWANCE" and f.ref == row[0] for f in trial.findings)
+    ok = call("check.sheet", model=model, sheet="sheet:steel_2mm", shop_k_factor=0.5, allowance_tolerance_mm=0)
+    assert ok.verdict == "pass" and ok.data["max_allowance_change_mm"] == 0
+    assert ok.data["profile_k_factor"] == pytest.approx(0.325)
+    with pytest.raises(CadError) as err:
+        call("check.sheet", model=model, allowance_tolerance_mm=0.1)
+    assert err.value.code == "E_PARAM_MISSING"
+
+
+@pytest.mark.parametrize("angle", [-60, 45, 90, 120])
+def test_neutral_axis_change_is_per_bend_and_independent_of_direction(angle):
+    base = call(
+        "sheet.base", profile="fixture:part_rect:w_mm=60,h_mm=30", thickness_mm=1, bend_radius_mm=1, feature="plate"
+    ).models["out"]
+    bent = call("sheet.flange", model=base, edge="plate.edge[e]", length_mm=25, angle_deg=angle).models["out"]
+    result = call("check.sheet", model=bent, shop_k_factor=0.25)
+    row = result.data["bend_allowances"]["rows"][0]
+    assert row[1] == pytest.approx(abs(angle))
+    assert row[-1] == pytest.approx(math.radians(abs(angle)) * (0.25 - result.data["model_k_factor"]))
 
 
 def test_bracket() -> None:

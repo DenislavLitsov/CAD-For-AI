@@ -30,7 +30,10 @@ CAVITY_METRICS = {
     "min_holes_per_cavity": Metric(
         "count", "fewest usable openings in one such region, null without cavities", priority=0
     ),
-    "hole_limit_mm": Metric("mm", "minimum usable opening diameter from the printer profile"),
+    "hole_limit_mm": Metric("mm", "profile opening diameter plus expected diameter loss"),
+    "opening_target": Metric("count", "usable openings sought in every cavity"),
+    "cavities_below_target": Metric("count", "chambers with fewer usable openings than the target"),
+    "opening_loss_mm": Metric("mm", "diameter loss applied to the required opening width"),
     "cavity_details": Metric(
         "table", "centres, volumes, trapped state, exit width, usable count and opening widths", "table", 2
     ),
@@ -38,14 +41,24 @@ CAVITY_METRICS = {
 
 
 def cavity_review(
-    cav: Cavities, namer: LabelNamer, process: str, limit: float
+    cav: Cavities,
+    namer: LabelNamer,
+    process: str,
+    limit: float,
+    required_openings: int | None = None,
+    opening_loss_mm: float = 0.0,
 ) -> tuple[dict, list[Check], list[Finding]]:
     """Total openings on the model cannot vent a separate closed or single-exit chamber."""
     minimum = cav.minimum_holes
+    target = required_openings if required_openings is not None else 2
+    severity = "fail" if required_openings is not None else "warn"
     data = {
         "cavities": len(cav.regions),
         "min_holes_per_cavity": minimum,
         "hole_limit_mm": limit,
+        "opening_loss_mm": opening_loss_mm,
+        "opening_target": target,
+        "cavities_below_target": sum(region.usable < target for region in cav.regions),
         "cavity_details": cav.details(),
     }
     if minimum is None:
@@ -54,29 +67,29 @@ def cavity_review(
     check = Check(
         f"{process}.{purpose}_holes",
         minimum,
-        2,
+        target,
         ">=",
-        sev="warn",
-        why=f"Fewest usable {purpose} holes in any cavity. Check for two per region.",
+        sev=severity,
+        why=f"Fewest usable {purpose} holes in any cavity. Target {target} per region.",
     )
     issues = []
     for i, region in enumerate(cav.regions, 1):
-        if region.trapped or region.usable >= 2:
+        if region.trapped or region.usable >= target:
             continue  # Trapped regions already have a separate, failing finding.
         center = region.center
         at = (center.x, center.y, center.z)
-        count = "one" if region.usable else "no"
-        label = "opening" if region.usable else "openings"
+        count = str(region.usable) if region.usable else "no"
+        label = "opening" if region.usable == 1 else "openings"
         issues.append(
             Finding(
                 f"{process.upper()}_{purpose.upper()}_COUNT",
-                "warn",
+                severity,
                 at=at,
                 ref=namer.name(at),
-                size=2 - region.usable,
+                size=target - region.usable,
                 value=region.usable,
-                limit=2,
-                hint=f"Cavity {i} has {count} usable {purpose} {label}. Check for two at least {limit:g} mm wide.",
+                limit=target,
+                hint=f"Cavity {i} has {count} usable {purpose} {label}. Check for {target} at least {limit:g} mm wide.",
             )
         )
     return data, [check], issues

@@ -3,13 +3,13 @@ and the thickest section."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Annotated
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import BED_FIT_DOC, CadError, register_finding
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Finding, Result
-from cad_for_ai.core.types import MeshIn, ProfileRef
+from cad_for_ai.core.types import MeshIn, NonNegLength, PosLength, ProfileRef, Range
 from cad_for_ai.lib.printcheck.envelope import (
     BED_METRICS,
     CAVITY_METRICS,
@@ -28,11 +28,12 @@ register_finding("SLS_ESCAPE_COUNT", unit="count", doc="missing usable openings 
 register_finding("SLS_THIN_WALL", unit="mm", doc="a wall thinner than the printer's min_wall_mm")
 register_finding("SLS_CLEARANCE", unit="mm", doc="bodies closer than the printer's min_clearance_mm (they sinter)")
 register_finding("SLS_BED_FIT", unit="mm", doc=BED_FIT_DOC)
+register_finding("SLS_THICK_SECTION", unit="mm", doc="sampled inscribed diameter exceeds the requested section limit")
 
 
 @op(
     "check.sls",
-    version="1.2.0",
+    version="1.3.0",
     returns={
         **BED_METRICS,
         **CAVITY_METRICS,
@@ -41,12 +42,23 @@ register_finding("SLS_BED_FIT", unit="mm", doc=BED_FIT_DOC)
         "min_wall_mm": Metric("mm", "thinnest wall (exact rays across the walls)", priority=0),
         "min_clearance_mm": Metric("mm", "smallest gap between separate bodies, null for a single body", priority=0),
         "thick_section_max_mm": Metric("mm", "largest inscribed sphere diameter"),
+        "section_basis": Metric("enum", "inscribed_sphere, ray_percentile or missing"),
+        "thick_section_at_mm": Metric("mm", "centre of a largest sampled sphere in model coordinates", "vec3"),
+        "section_margin_mm": Metric("mm", "requested section maximum minus sampled sphere diameter"),
     },
     accepts=("mesh", "brep"),
     cost="slow",
-    stability="beta",
-    errors=("W_CHECK_DEFAULT_PRINTER", "E_PROFILE_INVALID"),
-    findings=("SLS_BED_FIT", "SLS_TRAPPED", "SLS_ESCAPE_SMALL", "SLS_ESCAPE_COUNT", "SLS_THIN_WALL", "SLS_CLEARANCE"),
+    stability="stable",
+    errors=("W_CHECK_DEFAULT_PRINTER", "E_PROFILE_INVALID", "E_PARAM_RANGE"),
+    findings=(
+        "SLS_BED_FIT",
+        "SLS_TRAPPED",
+        "SLS_ESCAPE_SMALL",
+        "SLS_ESCAPE_COUNT",
+        "SLS_THIN_WALL",
+        "SLS_CLEARANCE",
+        "SLS_THICK_SECTION",
+    ),
     keywords=("powder", "selective laser sintering", "pa12", "nylon", "escape hole", "clearance", "hollow"),
     validated_by=(
         "tests/ops/check/test_process_envelopes.py::test_print_size_and_rotation",
@@ -55,15 +67,34 @@ register_finding("SLS_BED_FIT", unit="mm", doc=BED_FIT_DOC)
         "tests/ops/check/test_cavity_outlets.py::test_holes_are_checked_on_each_chamber",
         "tests/ops/check/test_sls.py::test_parts_too_close_fail_the_clearance",
         "tests/ops/check/test_sls.py::test_walls_and_thick_sections",
+        "tests/ops/check/test_sls.py::test_section_limit_and_location",
+        "tests/ops/check/test_cavity_outlets.py::test_explicit_outlet_requirement_and_diameter_loss",
     ),
-    examples=[Example({"model": "fixture:two_boxes:gap_mm=0.3"}, expect={"min_clearance_mm": (0.3, 1e-6)})],
+    examples=[
+        Example({"model": "fixture:two_boxes:gap_mm=0.3"}, expect={"min_clearance_mm": (0.3, 1e-6)}),
+        Example(
+            {"model": "fixture:cube", "max_section_mm": 8},
+            expect={"thick_section_max_mm": (10, 0.3), "section_margin_mm": (-2, 0.3)},
+            note="A 10 mm cube exceeds the requested 8 mm section limit.",
+        ),
+    ],
 )
-def sls(ctx: Ctx, model: MeshIn, printer: ProfileRef = "printer:sls_generic_pa12") -> Result:
+def sls(
+    ctx: Ctx,
+    model: MeshIn,
+    printer: ProfileRef = "printer:sls_generic_pa12",
+    required_openings: Annotated[int, Range(ge=1)] | None = None,
+    opening_loss_mm: NonNegLength = 0,
+    max_section_mm: PosLength | None = None,
+) -> Result:
     """Powder-bed print check: trapped powder, escape holes, walls, clearance, thick sections.
 
     Args:
         model: the part or parts as printed (a B-rep is tessellated at tess_tol_mm).
         printer: powder-bed profile with bed_mm, min_wall_mm, min_escape_hole_mm and min_clearance_mm.
+        required_openings: minimum usable exits per cavity. A supplied count is mandatory. Default warns below two.
+        opening_loss_mm: expected reduction in escape diameter, added to the printer requirement.
+        max_section_mm: optionally limit the largest inscribed sphere diameter. Requires sphere samples.
 
     Notes:
         A region without a wide enough path traps powder. Check cavity_details per region.
@@ -79,7 +110,7 @@ def sls(ctx: Ctx, model: MeshIn, printer: ProfileRef = "printer:sls_generic_pa12
     positive_dimensions(prof, ("min_wall_mm", "min_escape_hole_mm"))
     capacity, bed_check, bed_issue = build_volume(mesh, printer, prof, "sls")
     min_wall = float(prof["min_wall_mm"])
-    min_hole = float(prof["min_escape_hole_mm"])
+    min_hole = float(prof["min_escape_hole_mm"]) + opening_loss_mm
     min_clear = float(prof["min_clearance_mm"])
     if min_clear < 0:
         raise CadError(
@@ -88,7 +119,7 @@ def sls(ctx: Ctx, model: MeshIn, printer: ProfileRef = "printer:sls_generic_pa12
             "Choose a nonnegative min_clearance_mm.",
             param="printer",
         )
-    voxel, coarse = lib.choose_voxel(mesh, min(min_hole, 3.0 * min_wall))
+    voxel, coarse = lib.choose_voxel(mesh, min(float(prof["min_escape_hole_mm"]), 3.0 * min_wall))
     if coarse:
         ctx.warn("W_LOW_RESOLUTION", f"check.sls voxels coarsened to {voxel:.3g} mm for a large model")
     ctx.progress(0.1, f"voxels {voxel:.3g} mm")
@@ -100,7 +131,7 @@ def sls(ctx: Ctx, model: MeshIn, printer: ProfileRef = "printer:sls_generic_pa12
     clear, clear_spots = lib.body_clearance(mesh, search_mm=max(min_clear, 1e-6), check_cancel=ctx.check_cancel)
     namer = LabelNamer(mesh)
     good = [h for h in cav.holes if h.value]
-    regions, opening_checks, issues = cavity_review(cav, namer, "sls", min_hole)
+    regions, opening_checks, issues = cavity_review(cav, namer, "sls", min_hole, required_openings, opening_loss_mm)
     data = {
         **capacity,
         **regions,
@@ -118,6 +149,41 @@ def sls(ctx: Ctx, model: MeshIn, printer: ProfileRef = "printer:sls_generic_pa12
     checks.extend(opening_checks)
     findings = _findings(cav, wall, clear_spots, min_wall, min_clear, min_hole, namer)
     findings.extend(issues)
+    spheres = wall.samples
+    has_centres = spheres is not None and len(spheres) > 0 and wall.max_mm is not None
+    data["section_basis"] = (
+        "inscribed_sphere" if has_centres else "ray_percentile" if wall.max_mm is not None else "missing"
+    )
+    if has_centres:
+        at = tuple(float(v) for v in spheres[spheres[:, 3].argmax(), :3])
+        data["thick_section_at_mm"] = list(at)
+        if max_section_mm is not None:
+            data["section_margin_mm"] = max_section_mm - wall.max_mm
+            checks.append(
+                Check(
+                    "sls.thick_section_max_mm",
+                    wall.max_mm,
+                    max_section_mm,
+                    unit="mm",
+                    tol=voxel,
+                    at=at,
+                    near_policy="fail",
+                )
+            )
+            if wall.max_mm > max_section_mm:
+                findings.append(
+                    Finding(
+                        "SLS_THICK_SECTION",
+                        "fail",
+                        at=at,
+                        ref=namer.name(at),
+                        size=wall.max_mm - max_section_mm,
+                        value=wall.max_mm,
+                        limit=max_section_mm,
+                        unit="mm",
+                        hint="Review the thick section and powder escape paths before hollowing.",
+                    )
+                )
     r = lib.round_up
     accuracy = {
         "fits_bed_rotated_deg": 1.0,
@@ -138,8 +204,12 @@ def sls(ctx: Ctx, model: MeshIn, printer: ProfileRef = "printer:sls_generic_pa12
         None if clear is None else f"clearance {num(clear)} mm",
         None if wall.max_mm is None else f"thickest {num(wall.max_mm)} mm",
     ]
-    incomplete = wall.min_mm is None
-    if incomplete:
+    missing_section = max_section_mm is not None and not has_centres
+    incomplete = wall.min_mm is None or missing_section
+    if missing_section:
+        ctx.warn("W_LOW_RESOLUTION", "No sphere samples. A wall percentile cannot verify the section limit.")
+        parts.insert(0, "section data incomplete")
+    if wall.min_mm is None:
         ctx.warn("W_LOW_RESOLUTION", "No usable wall samples. Review the mesh and thin regions.")
         parts.insert(0, "wall data incomplete")
     summary = summary_line(checks, findings, accuracy, [x for x in parts if x], incomplete=incomplete)
@@ -171,7 +241,7 @@ def _findings(
         "SLS_TRAPPED",
         "fail",
         namer=namer,
-        hint="trapped powder: add two escape holes or print it solid",
+        hint="Trapped powder. Review opening size, exit path and count in each chamber.",
     )
     out += findings_from(
         cluster_spots([h for h in cav.holes if not h.value]),
@@ -181,7 +251,7 @@ def _findings(
         unit="mm",
         value=lambda p: max(float(s.data.get("d_mm", 0.0)) for s in p.spots),
         limit=min_hole,
-        hint=f"escape hole below the printer's {min_hole:g} mm minimum: widen it",
+        hint=f"Escape hole below the effective {min_hole:g} mm minimum. Widen it.",
     )
     close = [Spot(s.x, s.y, s.z, min_clear - s.size, value=s.size) for s in clear_spots if s.size < min_clear]
     out += findings_from(

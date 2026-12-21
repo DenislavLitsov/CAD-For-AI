@@ -2,7 +2,7 @@
 
 Can it be milled on 3 axes? Access per setup, inner radii, pockets, walls, holes.
 
-**Beta** · version 1.2.0
+**Stable** · version 1.3.0
 
 Accepted model kinds include mesh, brep.
 Read the measurements and findings in the result.
@@ -16,6 +16,9 @@ Read the measurements and findings in the result.
 | `setups` | `list[str]` | `["-z"]` | tool directions, spindle to tip: -z (from above) ... or "0,0,-1". |
 | `tools` | `list[ProfileRef] \| None` | `null` | tool profiles (default the machine's). |
 | `require_drill_reach` | `bool` | `false` | require a listed drill with sufficient flute length for each recognised hole. |
+| `stock_allowance_mm` | `float mm >=0` | `0` | extra stock on each side of the part in each setup. |
+| `fixture_reserve_mm` | `tuple[float, float, float] mm` | `[0, 0, 0]` | total X, Y and Z travel set aside for fixtures and holder clearance, counted once. |
+| `drill_extra_mm` | `float mm >=0` | `0` | extra flute length required beyond each measured depth, for example for breakthrough. |
 
 ## Results
 
@@ -23,6 +26,10 @@ Read the measurements and findings in the result.
 | --- | --- | --- | --- |
 | `machine` | ref | scalar | effective machine profile |
 | `travel_mm` | mm | vec3 | available X, Y and Z motion, null when absent |
+| `usable_travel_mm` | mm | vec3 | travel after stock and fixture reservations, null without travel |
+| `fixture_reserve_mm` | mm | vec3 | total reserved machine travel along X, Y and Z |
+| `stock_allowance_mm` | mm | scalar | uniform material allowance on each side |
+| `drill_extra_mm` | mm | scalar | extra flute length required beyond each measured depth |
 | `fits_travel` | bool | scalar | each requested setup fits after an optional in-plane turn, null without travel |
 | `setup_travel` | table | table | setup index, spindle direction, aligned extents, initial fit, turn and final fit |
 | `inaccessible_area_mm2` | mm2 | scalar | surface no setup reaches (stock faces excluded) |
@@ -41,7 +48,7 @@ Read the measurements and findings in the result.
 
 Inaccessible: surface no setup reaches (stock faces excluded). Corners: limit = max(smallest end mill,
 machine min_inner_radius_mm). Drill reach compares one-sided depth with listed flute lengths.
-Review holders, tip allowances, stock, alternative machining strategies and access separately.
+The reservation checks extents. Verify actual holder paths, clamping and workholding separately.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PROFILE_INVALID`, `W_CHECK_NO_FEATURES`, `CNC_INACCESSIBLE`, `CNC_INNER_RADIUS`, `CNC_DEEP_POCKET`, `CNC_THIN_WALL`, `CNC_DEEP_HOLE`, `CNC_DRILL_SIZE`, `CNC_TRAVEL`, `CNC_DRILL_REACH`, `CNC_DRILL_UNLISTED`.
 
@@ -139,7 +146,13 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "data": {
     "deep_holes": 0,
+    "drill_extra_mm": 0,
     "fits_travel": true,
+    "fixture_reserve_mm": [
+      0,
+      0,
+      0
+    ],
     "inaccessible_area_mm2": 0,
     "machine": "machine:cnc_3axis_generic",
     "max_depth_width_ratio": 5,
@@ -174,6 +187,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       ]
     },
     "short_drills": 0,
+    "stock_allowance_mm": 0,
     "thin_wall_min_mm": 10,
     "tool_r_mm": 1.5,
     "travel_mm": [
@@ -182,7 +196,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       400
     ],
     "unknown_reach": 0,
-    "unlisted_drills": 0
+    "unlisted_drills": 0,
+    "usable_travel_mm": [
+      500,
+      400,
+      400
+    ]
   },
   "findings": {
     "n": 5,
@@ -275,7 +294,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "data.drill_reach"
   ],
   "ok": true,
-  "op": "check.cnc@1.2.0",
+  "op": "check.cnc@1.3.0",
   "summary": "FAIL inaccessible 0 mm2; inner r 0 mm (min 1.5); pocket 5 x width; wall 10 mm",
   "verdict": "fail"
 }
@@ -329,6 +348,34 @@ Pass this object to the MCP tool `cad_call`. For `cadforai check.cnc --json -` s
 | `unknown_reach` | 0 | 0 |
 | `drill_reach[0].depth_mm` | 5 | 1e-06 |
 
+## Example 4
+
+Reserve machine travel and compare each 5 mm depth plus 2 mm with the 52 mm flute.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai check.cnc --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "check.cnc",
+  "params": {
+    "drill_extra_mm": 2,
+    "fixture_reserve_mm": [
+      10,
+      20,
+      30
+    ],
+    "model": "fixture:plate_holes",
+    "require_drill_reach": true,
+    "stock_allowance_mm": 1
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `usable_travel_mm[2]` | 368 | 1e-08 |
+| `drill_reach[0].margin_mm` | 45 | 1e-06 |
+
 ## Verification
 
 - [`tests/ops/check/test_cnc.py::test_thin_wall`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_cnc.py)
@@ -338,5 +385,6 @@ Pass this object to the MCP tool `cad_call`. For `cadforai check.cnc --json -` s
 - [`tests/ops/check/test_cnc.py::test_holes_through_measure_features`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_cnc.py)
 - [`tests/ops/check/test_cnc.py::test_setup_travel_is_checked_in_each_spindle_frame`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_cnc.py)
 - [`tests/ops/check/test_cnc_reach.py::test_drill_length_against_four_real_holes`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_cnc_reach.py)
+- [`tests/ops/check/test_cnc_reach.py::test_fixture_reserve_and_drill_allowance`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_cnc_reach.py)
 
 [Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.cnc --format json`

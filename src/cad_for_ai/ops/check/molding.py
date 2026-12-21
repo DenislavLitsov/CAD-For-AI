@@ -3,13 +3,14 @@ thickness and its spread, thick zones and sharp internal corners."""
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError, register_finding
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Finding, Result
-from cad_for_ai.core.types import Dir3, ProfileRef, Range, SolidIn, Unit
+from cad_for_ai.core.types import Dir3, NonNegLength, Point3, ProfileRef, Range, SolidIn, Unit
 
 if TYPE_CHECKING:
     import numpy as np
@@ -23,6 +24,7 @@ register_finding("MOLD_UNDERCUT", unit="mm2", doc="surface neither mould half re
 register_finding("MOLD_THIN_WALL", unit="mm", doc="a wall thinner than the profile's min_wall_mm (size: the shortfall)")
 register_finding("MOLD_THICK_ZONE", unit="mm", doc="a section over max_thick_ratio x the nominal wall (sink marks)")
 register_finding("MOLD_SHARP_CORNER", unit="mm", doc="an internal corner of radius under min_corner_r_ratio x wall")
+register_finding("MOLD_SIZE", unit="mm", doc="predicted linear shrinkage exceeds the supplied size tolerance")
 
 DraftDeg = Annotated[float, Unit("deg"), Range(ge=0, le=90)]
 
@@ -43,18 +45,66 @@ _RETURNS = {
     "wall_ratio": Metric("ratio", "wall_max_mm / wall_min_mm", priority=0),
     "sharp_internal_corners": Metric("count", "concave creases and fillets under min_corner_r_ratio x wall"),
     "thick_zones": Metric("count", "places thicker than max_thick_ratio x the selected wall reference"),
+    "target_size_mm": Metric("mm", "finished model extents in XYZ for a shrinkage check", "vec3"),
+    "cavity_size_mm": Metric("mm", "supplied or midpoint-compensated cavity dimensions", "vec3"),
+    "cavity_basis": Metric("enum", "supplied or midpoint"),
+    "finished_min_mm": Metric("mm", "predicted XYZ extents at maximum shrinkage", "vec3"),
+    "finished_max_mm": Metric("mm", "predicted XYZ extents at minimum shrinkage", "vec3"),
+    "max_size_error_mm": Metric("mm", "worst absolute deviation from a finished dimension", priority=0),
+    "limiting_axis": Metric("enum", "X, Y or Z with the largest predicted deviation"),
 }
+
+
+def _shrinkage(bounds: tuple, shrink: tuple[float, float], cavity: Point3 | None) -> dict:
+    low, high = shrink
+    if not 0 <= low <= high < 100:
+        raise CadError(
+            "E_PARAM_RANGE",
+            "Invalid shrinkage interval.",
+            "Use 0 <= low <= high < 100 percent.",
+            param="shrink_range_pct",
+        )
+    if cavity is not None and min(cavity) <= 0:
+        raise CadError(
+            "E_PARAM_RANGE", "Invalid cavity dimensions.", "Supply three positive lengths.", param="cavity_size_mm"
+        )
+    target = [b - a for a, b in zip(*bounds)]
+    # Reference shrinkage to the tool dimension. Keep the two small
+    # remainders separate when shrinkage is close to 100 percent.
+    tool = list(cavity) if cavity is not None else [x * (200 / ((100 - low) + (100 - high))) for x in target]
+    if not all(math.isfinite(x) for x in tool):
+        raise CadError(
+            "E_PARAM_RANGE",
+            "Unrepresentable cavity dimensions.",
+            "Check shrink_range_pct and model dimensions.",
+            param="shrink_range_pct",
+        )
+    small = [x * ((100 - high) / 100) for x in tool]
+    large = [x * ((100 - low) / 100) for x in tool]
+    errors = [max(abs(a - x), abs(b - x)) for a, b, x in zip(small, large, target)]
+    peak = max(errors)
+    if peak < 8 * math.ulp(max(target)):
+        peak = 0.0
+    return {
+        "target_size_mm": target,
+        "cavity_size_mm": tool,
+        "cavity_basis": "supplied" if cavity is not None else "midpoint",
+        "finished_min_mm": small,
+        "finished_max_mm": large,
+        "max_size_error_mm": peak,
+        "limiting_axis": "XYZ"[errors.index(max(errors))],
+    }
 
 
 @op(
     "check.molding",
-    version="1.2.0",
+    version="1.3.0",
     returns=_RETURNS,
     accepts=("mesh", "brep"),
     cost="slow",
-    stability="beta",
-    errors=("E_PARAM_RANGE", "E_PARAM_TYPE", "E_PROFILE_INVALID"),
-    findings=("MOLD_DRAFT", "MOLD_UNDERCUT", "MOLD_THIN_WALL", "MOLD_THICK_ZONE", "MOLD_SHARP_CORNER"),
+    stability="stable",
+    errors=("E_PARAM_RANGE", "E_PARAM_TYPE", "E_PROFILE_INVALID", "E_PARAM_MISSING"),
+    findings=("MOLD_DRAFT", "MOLD_UNDERCUT", "MOLD_THIN_WALL", "MOLD_THICK_ZONE", "MOLD_SHARP_CORNER", "MOLD_SIZE"),
     keywords=(
         "injection moulding",
         "molding",
@@ -73,10 +123,25 @@ _RETURNS = {
         _T + "test_one_degree_draft_against_two_rules",
         _T + "test_thin_wall_fails",
         _T + "test_nominal_wall_choice_controls_thick_zones",
+        _T + "test_shrinkage_interval_in_tool_coordinates",
+        _T + "test_missing_draft_does_not_report_zero",
     ),
     examples=[
         Example({"model": "fixture:side_hole_wall"}, expect={"undercut_area_mm2": (62.731, 1e-3)}),
         Example({"model": "fixture:draft_box", "min_draft_deg": 1.0}, expect={"area_below_draft_mm2": (0.0, 1e-6)}),
+        Example(
+            {
+                "model": "fixture:box:x_mm=99,y_mm=49.5,z_mm=1.98",
+                "shrink_range_pct": [0.5, 1.5],
+                "size_tolerance_mm": 0.2,
+            },
+            expect={
+                "cavity_size_mm[0]": (100, 1e-6),
+                "finished_min_mm[0]": (98.5, 1e-6),
+                "max_size_error_mm": (0.5, 1e-6),
+            },
+            note="A 100 mm cavity shrinks to 98.5 through 99.5 mm. The target tolerance is exceeded.",
+        ),
     ],
 )
 def molding(
@@ -87,6 +152,9 @@ def molding(
     min_draft_deg: DraftDeg = 1.0,
     molding: ProfileRef = "molding:generic_abs",
     wall_basis: Literal["measured", "profile"] = "measured",
+    shrink_range_pct: Annotated[tuple[float, float], Unit("pct")] | None = None,
+    cavity_size_mm: Point3 | None = None,
+    size_tolerance_mm: NonNegLength | None = None,
 ) -> Result:
     """Can it be injection moulded? Draft, undercuts, walls, thick zones, sharp corners.
 
@@ -97,10 +165,14 @@ def molding(
         min_draft_deg: draft every face needs (or the profile's, if larger).
         molding: moulding profile.
         wall_basis: measured uses the median local wall. Profile uses the profile's nominal_wall_mm.
+        shrink_range_pct: low and high linear shrinkage as percentages of the tool dimensions.
+        cavity_size_mm: optional positive XYZ cavity dimensions. Otherwise compensate at the midpoint shrinkage.
+        size_tolerance_mm: optional bilateral tolerance on each finished model extent. Requires shrink_range_pct.
 
     Notes:
-        Draft from measure.draft; undercut = surface neither half releases. Beta: no flow or cooling; fillets
-        are found on labelled meshes and B-reps only.
+        Draft uses measure.draft. An undercut releases from neither half. The shrinkage screen
+        assumes a uniform linear change in the model axes. Flow, cooling, warpage and gates
+        need separate review. Fillet detection uses labelled meshes or B-reps.
     """
     import numpy as np
 
@@ -110,6 +182,14 @@ def molding(
     from cad_for_ai.lib.printcheck.cluster import LabelNamer, cluster_spots, num, summary_line
 
     source = ctx.load(model)
+    if shrink_range_pct is None and (cavity_size_mm is not None or size_tolerance_mm is not None):
+        raise CadError(
+            "E_PARAM_MISSING",
+            "Missing linear shrinkage range.",
+            "Supply shrink_range_pct for the material and process.",
+            param="shrink_range_pct",
+        )
+    shrink = _shrinkage(source.bbox(), shrink_range_pct, cavity_size_mm) if shrink_range_pct is not None else {}
     mesh = ctx.load(source, "mesh")
     prof = ctx.profile(molding)
     if prof.kind != "molding":
@@ -184,8 +264,9 @@ def molding(
     ratio = None
     if wall.min_mm is not None and wall.max_mm is not None and wall.min_mm > 0:
         ratio = wall.max_mm / wall.min_mm
-    below = float(draft.data.get("area_below_mm2") or 0.0)
+    below = draft.data.get("area_below_mm2")
     data: dict[str, Any] = {
+        **shrink,
         "molding": molding,
         "nominal_wall_mm": nominal,
         "wall_basis": "minimum" if wall_basis == "measured" and median is None else wall_basis,
@@ -212,12 +293,37 @@ def molding(
     if ratio is not None and wall.min_mm:
         accuracy["wall_ratio"] = r((voxel / 2.0 + ratio * wall.min_accuracy_mm) / wall.min_mm)
     checks = _checks(data, min_wall, max_wall, max_ratio)
+    if size_tolerance_mm is not None:
+        if abs(data["max_size_error_mm"] - size_tolerance_mm) <= 8 * math.ulp(max(data["target_size_mm"])):
+            data["max_size_error_mm"] = size_tolerance_mm
+        checks.append(
+            Check(
+                "mold.max_size_error_mm",
+                data["max_size_error_mm"],
+                size_tolerance_mm,
+                unit="mm",
+                tol=0,
+                why=f"worst predicted deviation on {data['limiting_axis']}",
+            )
+        )
     namer = LabelNamer(mesh)
-    findings = _draft_findings(draft.data.get("faces"), m, mesh, p, below)
+    findings = _draft_findings(draft.data.get("faces"), m, mesh, p, below) if below is not None else []
     findings += _findings(mesh, cut, wall, min_wall, corner_ratio * nominal, corners, namer)
     findings += _thick_findings(thick, thick_ratio, nominal, namer)
+    if size_tolerance_mm is not None and data["max_size_error_mm"] > size_tolerance_mm:
+        findings.append(
+            Finding(
+                "MOLD_SIZE",
+                "fail",
+                value=data["max_size_error_mm"],
+                limit=size_tolerance_mm,
+                size=data["max_size_error_mm"] - size_tolerance_mm,
+                unit="mm",
+                hint=f"Review the cavity extent on {data['limiting_axis']} and the material shrinkage range.",
+            )
+        )
     parts = [
-        f"draft {num(below, 4)} mm2 under {m:g} deg",
+        f"draft {num(below, 4)} mm2 under {m:g} deg" if below is not None else "draft data incomplete",
         f"undercut {num(cut.area_mm2, 4)} mm2",
         None if wall.min_mm is None or wall.max_mm is None else f"wall {num(wall.min_mm)}-{num(wall.max_mm)} mm",
         f"sharp corners {len(corners)}" if corners else None,
@@ -227,6 +333,9 @@ def molding(
     if incomplete:
         ctx.warn("W_LOW_RESOLUTION", "Molding wall measurements are incomplete. Check the mesh and thin regions.")
         parts.insert(0, "wall data incomplete")
+    if below is None or draft.verdict == "incomplete":
+        incomplete = True
+        ctx.warn("W_LOW_RESOLUTION", "Incomplete draft evidence. Review measure.draft before accepting this part.")
     summary = summary_line(checks, findings, accuracy, [x for x in parts if x], incomplete=incomplete)
     return Result(
         data=data,
@@ -241,7 +350,6 @@ def molding(
 
 def _checks(data: dict[str, Any], min_wall: float, max_wall: Any, max_ratio: Any) -> list[Check]:
     out = [
-        Check("mold.area_below_draft_mm2", data["area_below_draft_mm2"], 0.0, "<=", unit="mm2", tol=0.0),
         Check(
             "mold.undercut_area_mm2",
             data["undercut_area_mm2"],
@@ -252,6 +360,8 @@ def _checks(data: dict[str, Any], min_wall: float, max_wall: Any, max_ratio: Any
             why="the mould cannot open over it without a side action",
         ),
     ]
+    if data["area_below_draft_mm2"] is not None:
+        out.insert(0, Check("mold.area_below_draft_mm2", data["area_below_draft_mm2"], 0.0, "<=", unit="mm2", tol=0.0))
     if data["wall_min_mm"] is not None:
         out.append(Check("mold.wall_min_mm", data["wall_min_mm"], min_wall, ">=", unit="mm"))
     if data["wall_max_mm"] is not None and max_wall is not None:

@@ -169,14 +169,18 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `LASER_OPEN` | count | Close the path at the loose endpoint. |
 | `LASER_SMALL_FEATURE` | mm | Widen this outline or select a finer process. |
 | `LASER_SMALL_HOLE` | mm | Enlarge the opening or finish it separately. |
+| `LASER_STOCK_MARGIN` | mm | the cut envelope with kerf and edge margin exceeds the blank |
 | `LASER_THICKNESS` | mm | stock exceeds the selected process thickness limit |
 | `LASER_THIN_WEB` | mm | Increase spacing between contours. |
 | `LASER_WEB_CONSUMED` | count | the kerf consumes the entire web between paths |
+| `LASER_WEB_MARGIN` | mm | the material left between paths is below the requested minimum |
 | `MOLD_DRAFT` | mm2 | area of a face drafted less than the limit against the pull |
 | `MOLD_SHARP_CORNER` | mm | an internal corner of radius under min_corner_r_ratio x wall |
+| `MOLD_SIZE` | mm | predicted linear shrinkage exceeds the supplied size tolerance |
 | `MOLD_THICK_ZONE` | mm | a section over max_thick_ratio x the nominal wall (sink marks) |
 | `MOLD_THIN_WALL` | mm | a wall thinner than the profile's min_wall_mm (size: the shortfall) |
 | `MOLD_UNDERCUT` | mm2 | surface neither mould half releases (needs a side action) |
+| `SHEET_ALLOWANCE` | mm | bend allowance change beyond the supplied per-bend tolerance |
 | `SHEET_BEND_RADIUS` | mm | Increase the inside bend radius. |
 | `SHEET_HOLE_BEND` | mm | Move the opening away from the bend tangent. |
 | `SHEET_HOLE_EDGE` | mm | Leave more stock between the opening and free edge. |
@@ -194,12 +198,14 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `SLA_DRAIN_COUNT` | count | missing usable openings in a drainable resin cavity |
 | `SLA_DRAIN_SMALL` | count | a drain hole smaller than min_drain_hole_mm (value: its width) |
 | `SLA_ISLAND` | mm2 | a layer piece that starts in mid-air (a local minimum): needs a support |
+| `SLA_PEEL_AREA` | mm2 | largest sampled layer area exceeds the supplied process limit |
 | `SLA_THIN_WALL` | mm | a wall thinner than the printer's min_wall_mm |
 | `SLA_TRAPPED` | mm3 | resin in a void without a drain hole of min_drain_hole_mm |
 | `SLS_BED_FIT` | mm | the model does not fit the build volume (size: the overshoot) |
 | `SLS_CLEARANCE` | mm | bodies closer than the printer's min_clearance_mm (they sinter) |
 | `SLS_ESCAPE_COUNT` | count | missing usable openings in a powder cavity with an exit |
 | `SLS_ESCAPE_SMALL` | count | an escape hole under min_escape_hole_mm (value: its width) |
+| `SLS_THICK_SECTION` | mm | sampled inscribed diameter exceeds the requested section limit |
 | `SLS_THIN_WALL` | mm | a wall thinner than the printer's min_wall_mm |
 | `SLS_TRAPPED` | mm3 | powder in a void without an escape hole of min_escape_hole_mm |
 | `SOLID_BREP_INSIDE_OUT` | count | a B-rep solid's faces point inwards (negative volume) |

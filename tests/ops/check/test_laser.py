@@ -33,6 +33,33 @@ def test_square() -> None:
     assert call("check.rules", model=SQUARE, pack="laser.basic").verdict == "pass"
 
 
+def test_calibrated_kerf_controls_web_and_stock():
+    a = {"type": "polyline", "pts": [[0, 0], [4, 0], [4, 6], [0, 6]], "closed": True}
+    b = {"type": "polyline", "pts": [[5.2, 0], [9.2, 0], [9.2, 6], [5.2, 6]], "closed": True}
+    params = {"target": flat(a, b), "kerf_range_mm": [0.15, 0.3], "edge_margin_mm": 1}
+    trial = call("check.laser", **params, stock_mm=[11.5, 8.3], min_remaining_web_mm=0.9)
+    assert trial.verdict == "pass"
+    assert trial.data["web_range_mm"] == pytest.approx([0.9, 1.05])
+    assert trial.data["remaining_web_mm"] == pytest.approx(1.0)
+    assert trial.data["required_stock_mm"] == pytest.approx([11.5, 8.3])
+    assert trial.data["stock_margin_mm"] == pytest.approx([0, 0])
+    bad = call("check.laser", **params, stock_mm=[11.4, 8.3], min_remaining_web_mm=1)
+    assert bad.verdict == "fail"
+    assert {f.code for f in bad.findings} == {"LASER_STOCK_MARGIN", "LASER_WEB_MARGIN"}
+    assert len({c.id for c in bad.checks}) == len(bad.checks)
+    assert call("check.laser", target=SQUARE, min_remaining_web_mm=1).verdict == "incomplete"
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [{"kerf_range_mm": [0.3, 0.6]}, {"kerf_range_mm": [-1, 2]}, {"kerf_range_mm": [0.3, 0.1]}, {"stock_mm": [0, 10]}],
+)
+def test_invalid_kerf_or_blank(kwargs):
+    with pytest.raises(CadError) as fault:
+        call("check.laser", target=SQUARE, **kwargs)
+    assert fault.value.code == "E_PARAM_RANGE"
+
+
 def test_open() -> None:
     shape = flat({"type": "polyline", "pts": [[0, 0], [20, 0], [20, 20], [0, 20], [0, 0.1]]})
     report = call("check.laser", target=shape)

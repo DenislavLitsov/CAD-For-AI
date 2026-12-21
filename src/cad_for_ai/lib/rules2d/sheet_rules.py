@@ -18,6 +18,14 @@ class Feature:
     ref: str | None
 
 
+@dataclass(frozen=True)
+class Bend:
+    ref: str | None
+    at: Vec3
+    radius_mm: float
+    angle_deg: float
+
+
 def _flange(plane: Any, fold: Any, step: float) -> tuple[float, list]:
     """Straight extent perpendicular to a fold and any fold ends embedded in material."""
     mid = fold.position_at(0.5)
@@ -52,9 +60,10 @@ def round_hole(wire: Any) -> tuple[float, Vec3] | None:
     return 2 * r, tuple(float(v) for v in initial.position_at(0.5))
 
 
-def inspect(model: Any, profile: dict) -> tuple[int, list[Feature], list[tuple[Vec3, str | None]]]:
+def inspect(model: Any, profile: dict) -> tuple[list[Bend], list[Feature], list[tuple[Vec3, str | None]]]:
     from build123d import Face
     from build123d.sheet_utils import is_positive_bend, surface_offset
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
 
     from cad_for_ai.kernel.sheet import b3d_params
 
@@ -62,6 +71,7 @@ def inspect(model: Any, profile: dict) -> tuple[int, list[Feature], list[tuple[V
     params = b3d_params(model.sheet)
     shell_faces = model.faces()
     radii = {}
+    bends = []
     observations = []
     missing = {}
     for i, face in enumerate(shell_faces):
@@ -70,6 +80,11 @@ def inspect(model: Any, profile: dict) -> tuple[int, list[Feature], list[tuple[V
             continue
         r = props.radius_mm - surface_offset(params, is_positive_bend(face))
         radii[i] = r
+        # A cylinder's U coordinate is the angle in radians. Use the
+        # trimmed limits so either fold direction gives a positive sweep.
+        surface = BRepAdaptor_Surface(face, True)
+        angle = math.degrees(abs(surface.LastUParameter() - surface.FirstUParameter()))
+        bends.append(Bend(props.name, props.centroid_mm, r, angle))
         observations.append(
             Feature("min_bend_radius_mm", r, profile.get("bend_radius_mm", t), props.centroid_mm, props.name)
         )
@@ -120,4 +135,4 @@ def inspect(model: Any, profile: dict) -> tuple[int, list[Feature], list[tuple[V
             for hole in holes:
                 distance, point, _ = hole.distance_to_with_closest_points(edge)
                 observations.append(Feature(metric, float(distance), limit, tuple(point), props.name))
-    return len(radii), observations, list(missing.values())
+    return bends, observations, list(missing.values())

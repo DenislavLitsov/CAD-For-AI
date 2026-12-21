@@ -858,7 +858,13 @@
       },
       "data": {
         "deep_holes": 0,
+        "drill_extra_mm": 0,
         "fits_travel": true,
+        "fixture_reserve_mm": [
+          0,
+          0,
+          0
+        ],
         "inaccessible_area_mm2": 0,
         "machine": "machine:cnc_3axis_generic",
         "max_depth_width_ratio": 5,
@@ -893,6 +899,7 @@
           ]
         },
         "short_drills": 0,
+        "stock_allowance_mm": 0,
         "thin_wall_min_mm": 10,
         "tool_r_mm": 1.5,
         "travel_mm": [
@@ -901,7 +908,12 @@
           400
         ],
         "unknown_reach": 0,
-        "unlisted_drills": 0
+        "unlisted_drills": 0,
+        "usable_travel_mm": [
+          500,
+          400,
+          400
+        ]
       },
       "findings": {
         "n": 5,
@@ -994,11 +1006,11 @@
         "data.drill_reach"
       ],
       "ok": true,
-      "op": "check.cnc@1.2.0",
+      "op": "check.cnc@1.3.0",
       "summary": "FAIL inaccessible 0 mm2; inner r 0 mm (min 1.5); pocket 5 x width; wall 10 mm",
       "verdict": "fail"
     },
-    "example_key": "448b1807b122c2e8b03e45bccd82d7a0f9d0217bce8292cf4ee0796f0a13e2e8"
+    "example_key": "a9219573b77d765f45961f5ebc8c4dd60c3a6d14cc7b7ace058000c236e75e0f"
   },
   "check.fdm": {
     "checks": {
@@ -1346,6 +1358,10 @@
         "fits_bed_rotated_deg": null,
         "intersections": 0,
         "kerf_mm": 0.2,
+        "kerf_range_mm": [
+          0.2,
+          0.2
+        ],
         "max_thickness_mm": null,
         "min_feature_mm": 50,
         "min_hole_d_mm": null,
@@ -1353,19 +1369,25 @@
         "open_contours": 0,
         "pierces": 1,
         "remaining_web_mm": null,
+        "required_stock_mm": [
+          50.2,
+          50.2
+        ],
         "size_mm": [
           50,
           50
         ],
-        "stock_thickness_mm": 3
+        "stock_thickness_mm": 3,
+        "web_range_mm": null,
+        "worst_web_mm": null
       },
       "method": "estimate",
       "ok": true,
-      "op": "check.laser@1.2.0",
+      "op": "check.laser@1.3.0",
       "summary": "200 mm cut, 1 pierces, 0 open, 0 duplicates, 0 issues",
       "verdict": "pass"
     },
-    "example_key": "65284b23b4a0c81a7c8090b6b26b0f7def97a6f175e9297d4b3231abbf320bcb"
+    "example_key": "49932484346c87949a32c9ab70b0d06327c6d69bebaa077b0f9995a9a7d8ab1c"
   },
   "check.molding": {
     "checks": {
@@ -1552,11 +1574,11 @@
       },
       "method": "voxel",
       "ok": true,
-      "op": "check.molding@1.2.0",
+      "op": "check.molding@1.3.0",
       "summary": "FAIL draft 975.7 mm2 under 1 deg; undercut 62.73 mm2; wall 5-5.03 mm",
       "verdict": "fail"
     },
-    "example_key": "67515858e8441d20997dafd183366a4e6baa2e23b13f3229a27d28a8fb5bad81"
+    "example_key": "d2f6e088e5f1a8a65d4efb5b9b19822c55b04966fa7ff379cced25cec9f8c088"
   },
   "check.regress": {
     "checks": {
@@ -1854,11 +1876,11 @@
         "data.measurements"
       ],
       "ok": true,
-      "op": "check.sheet@1.2.0",
+      "op": "check.sheet@1.3.0",
       "summary": "2 mm sheet, bends 1, missing reliefs 0, failed limits 0",
       "verdict": "pass"
     },
-    "example_key": "a1dbd0ca894acd28e4d35ccaa1f115a6188859f9c4b358a6906f5d5ad61e1793"
+    "example_key": "f7ea3c806c20d67ac49bdb37b6657d8cb97176282aa9fb423831217f904010ae"
   },
   "check.sla": {
     "checks": {
@@ -1948,15 +1970,22 @@
           160
         ],
         "cavities": 1,
+        "cavities_below_target": 1,
+        "cup_volume_mm3": 0,
         "cups": 0,
         "drain_holes": 0,
         "fits_bed": true,
         "fits_bed_rotated_deg": 0,
         "hole_limit_mm": 3.5,
         "islands": 0,
+        "layers": 400,
         "min_holes_per_cavity": 0,
         "min_wall_mm": 1.996,
+        "opening_loss_mm": 0,
+        "opening_target": 2,
         "peel_area_max_mm2": 113.317,
+        "peel_layer": 59,
+        "peel_z_mm": 2.92,
         "printer": "printer:sla_generic_msla",
         "size_mm": [
           20,
@@ -1983,7 +2012,7 @@
               0,
               10
             ],
-            "hint": "trapped resin: add two drain holes or print it solid",
+            "hint": "Trapped resin. Review drain count, opening size and orientation for each cavity.",
             "ref": "hollow_sphere.inner",
             "sev": "fail",
             "size": 2136.25,
@@ -1999,7 +2028,7 @@
         "data.cavity_details"
       ],
       "ok": true,
-      "op": "check.sla@1.2.0",
+      "op": "check.sla@1.3.0",
       "summary": "FAIL islands 0; trapped 2136 mm3; drain holes 0, min 0 per cavity; wall 2 mm; peel 113.3 mm2",
       "verdict": "fail",
       "warn": [
@@ -2009,7 +2038,7 @@
         }
       ]
     },
-    "example_key": "18da6d3bb979405ea7e6422270073b197a6b9d63a1596ed41b8aa29ed86f3691"
+    "example_key": "f9e18abac9174ac9587db1aaf5fd87a6235949273a7969ee513a14150638f41c"
   },
   "check.sls": {
     "checks": {
@@ -2075,6 +2104,7 @@
           330
         ],
         "cavities": 0,
+        "cavities_below_target": 0,
         "escape_holes": 0,
         "fits_bed": true,
         "fits_bed_rotated_deg": 0,
@@ -2082,11 +2112,19 @@
         "min_clearance_mm": 0.3,
         "min_holes_per_cavity": null,
         "min_wall_mm": 10,
+        "opening_loss_mm": 0,
+        "opening_target": 2,
         "printer": "printer:sls_generic_pa12",
+        "section_basis": "inscribed_sphere",
         "size_mm": [
           20.3,
           10,
           10
+        ],
+        "thick_section_at_mm": [
+          -5.1,
+          0.05,
+          5.05
         ],
         "thick_section_max_mm": 10,
         "trapped_powder_volume_mm3": 0
@@ -2124,7 +2162,7 @@
         "data.cavity_details"
       ],
       "ok": true,
-      "op": "check.sls@1.2.0",
+      "op": "check.sls@1.3.0",
       "summary": "FAIL trapped 0 mm3; wall 10 mm; clearance 0.3 mm; thickest 10 mm",
       "verdict": "fail",
       "warn": [
@@ -2134,7 +2172,7 @@
         }
       ]
     },
-    "example_key": "58d66dfd873414f4c2047b2806cc459ee94adb229032d17d9072e7eece2ed8ad"
+    "example_key": "0b90613f4c2d25c2e26f92ae314c07bc7621c12d318dda3bcac5d268201a0531"
   },
   "check.solid": {
     "checks": {

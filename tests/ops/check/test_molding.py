@@ -25,6 +25,43 @@ def _codes(res: Any, code: str) -> list[Any]:
     return [f for f in res.findings if f.code == code]
 
 
+def test_shrinkage_interval_in_tool_coordinates():
+    inputs = {"model": "fixture:box:x_mm=19.8,y_mm=9.9,z_mm=1.98", "shrink_range_pct": ["0.5%", "1.5%"]}
+    estimate = call("check.molding", **inputs, size_tolerance_mm=0.11)
+    assert estimate.data["cavity_basis"] == "midpoint"
+    assert estimate.data["cavity_size_mm"] == pytest.approx([20, 10, 2])
+    assert estimate.data["finished_min_mm"] == pytest.approx([19.7, 9.85, 1.97])
+    assert estimate.data["finished_max_mm"] == pytest.approx([19.9, 9.95, 1.99])
+    assert _check(estimate, "mold.max_size_error_mm").status == "pass"
+    actual = call("check.molding", **inputs, cavity_size_mm=[20, 11, 2], size_tolerance_mm=0.11)
+    assert actual.data["cavity_basis"] == "supplied" and actual.data["limiting_axis"] == "Y"
+    assert actual.data["max_size_error_mm"] == pytest.approx(11 * 0.995 - 9.9)
+    assert _check(actual, "mold.max_size_error_mm").status == "fail"
+
+
+def test_missing_draft_does_not_report_zero():
+    with stub_op("measure.draft", returns={}):
+        trial = call("check.molding", model="fixture:draft_box")
+    assert trial.data["area_below_draft_mm2"] is None
+    assert trial.verdict == "incomplete"
+    assert not any(c.id == "mold.area_below_draft_mm2" for c in trial.checks)
+
+
+@pytest.mark.parametrize(
+    "opts",
+    [
+        {"size_tolerance_mm": 0.1},
+        {"shrink_range_pct": [2, 1]},
+        {"shrink_range_pct": [1, 100]},
+        {"shrink_range_pct": [0, 1], "cavity_size_mm": [10, 20, -1]},
+    ],
+)
+def test_invalid_shrinkage_inputs(opts):
+    with pytest.raises(CadError) as err:
+        call("check.molding", model="fixture:cube", **opts)
+    assert err.value.code in {"E_PARAM_RANGE", "E_PARAM_MISSING"}
+
+
 def _draft_stub(faces: list[list[Any]]) -> Any:
     """A measure.draft stand-in with its documented rule: area_below_mm2 = the area of faces whose |draft| is below
     min_draft_deg (every listed face has one draft angle), faces = the table as given."""

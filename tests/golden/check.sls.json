@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "check.sls",
- "version": "1.2.0",
+ "version": "1.3.0",
  "examples": [
   {
    "params": {
@@ -9,7 +9,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "check.sls@1.2.0",
+    "op": "check.sls@1.3.0",
     "summary": "FAIL trapped 0 mm3; wall 10 mm; clearance 0.3 mm; thickest 10 mm",
     "verdict": "fail",
     "data": {
@@ -30,11 +30,20 @@
      "cavities": 0,
      "min_holes_per_cavity": null,
      "hole_limit_mm": 5,
+     "opening_target": 2,
+     "cavities_below_target": 0,
+     "opening_loss_mm": 0,
      "trapped_powder_volume_mm3": 0,
      "escape_holes": 0,
      "min_wall_mm": 10,
      "min_clearance_mm": 0.3,
-     "thick_section_max_mm": 10
+     "thick_section_max_mm": 10,
+     "section_basis": "inscribed_sphere",
+     "thick_section_at_mm": [
+      -5.1,
+      0.05,
+      5.05
+     ]
     },
     "checks": {
      "cols": [
@@ -111,6 +120,129 @@
      "min_wall_mm": 0.001,
      "min_clearance_mm": 1e-06,
      "trapped_powder_volume_mm3": 0.00877
+    },
+    "warn": [
+     {
+      "code": "W_CHECK_DEFAULT_PRINTER",
+      "msg": "the default printer printer:fdm_generic_0.4 is a fdm printer; check.sls used printer:sls_generic_pa12"
+     }
+    ],
+    "more": [
+     "data.cavity_details"
+    ]
+   }
+  },
+  {
+   "params": {
+    "model": "fixture:cube",
+    "max_section_mm": 8
+   },
+   "envelope": {
+    "ok": true,
+    "op": "check.sls@1.3.0",
+    "summary": "FAIL trapped 0 mm3; wall 10 mm; thickest 10 mm",
+    "verdict": "fail",
+    "data": {
+     "printer": "printer:sls_generic_pa12",
+     "bed_mm": [
+      200,
+      250,
+      330
+     ],
+     "size_mm": [
+      10,
+      10,
+      10
+     ],
+     "fits_bed": true,
+     "fits_bed_rotated_deg": 0,
+     "bed_excess_mm": 0,
+     "cavities": 0,
+     "min_holes_per_cavity": null,
+     "hole_limit_mm": 5,
+     "opening_target": 2,
+     "cavities_below_target": 0,
+     "opening_loss_mm": 0,
+     "trapped_powder_volume_mm3": 0,
+     "escape_holes": 0,
+     "min_wall_mm": 10,
+     "min_clearance_mm": null,
+     "thick_section_max_mm": 10,
+     "section_basis": "inscribed_sphere",
+     "thick_section_at_mm": [
+      -0.02,
+      -0.02,
+      4.98
+     ],
+     "section_margin_mm": -2
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "sls.trapped_powder_volume_mm3",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "sls.min_wall_mm",
+       "pass",
+       10,
+       0.8,
+       9.2
+      ],
+      [
+       "sls.thick_section_max_mm",
+       "fail",
+       10,
+       8,
+       -2
+      ],
+      [
+       "sls.fits_bed",
+       "pass",
+       true,
+       true,
+       null
+      ]
+     ]
+    },
+    "findings": {
+     "n": 1,
+     "top": [
+      {
+       "code": "SLS_THICK_SECTION",
+       "sev": "fail",
+       "at": [
+        -0.02,
+        -0.02,
+        4.98
+       ],
+       "size": 2,
+       "value": 10,
+       "limit": 8,
+       "unit": "mm",
+       "ref": "cube.side[-x]",
+       "hint": "Review the thick section and powder escape paths before hollowing."
+      }
+     ]
+    },
+    "method": "voxel",
+    "accuracy": {
+     "fits_bed_rotated_deg": 1,
+     "voxel_mm": 0.145,
+     "abs_mm": 0.0722,
+     "min_wall_mm": 0.001,
+     "min_clearance_mm": 1e-06,
+     "trapped_powder_volume_mm3": 0.00301
     },
     "warn": [
      {

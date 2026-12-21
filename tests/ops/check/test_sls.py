@@ -13,6 +13,27 @@ from cad_for_ai.kernel.mesh import MeshModel
 from cad_for_ai.testing import call, fixture_model
 
 
+def test_section_limit_and_location():
+    model = MeshModel.from_manifold(m3d.Manifold.cube((10, 10, 10)).translate((10, -4, 1)), feature="bulk")
+    fail = call("check.sls", model=model, max_section_mm=8)
+    assert fail.data["section_basis"] == "inscribed_sphere"
+    assert fail.data["thick_section_at_mm"] == pytest.approx([15, 1, 6], abs=2 * fail.accuracy["voxel_mm"])
+    assert fail.data["section_margin_mm"] == pytest.approx(-2, abs=2 * fail.accuracy["voxel_mm"])
+    assert fail.verdict == "fail"
+    issue = next(f for f in fail.findings if f.code == "SLS_THICK_SECTION")
+    assert issue.at == pytest.approx(fail.data["thick_section_at_mm"])
+    assert call("check.sls", model=model, max_section_mm=11).verdict == "pass"
+
+
+def test_missing_sphere_centres_cannot_establish_section_limit(monkeypatch):
+    from cad_for_ai.lib.printcheck import sls
+
+    monkeypatch.setattr(sls, "walls", lambda *a: sls.Walls(0.25, min_mm=1.5, max_mm=4))
+    missing = call("check.sls", model="fixture:cube", max_section_mm=8)
+    assert missing.verdict == "incomplete" and missing.data["section_basis"] == "ray_percentile"
+    assert "section_margin_mm" not in missing.data
+
+
 def _drilled(r_mm: float) -> MeshModel:
     shell, _ = fixture_model("hollow_sphere")
     drill = MeshModel.from_manifold(

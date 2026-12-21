@@ -145,7 +145,13 @@ def parse_setups(setups: Sequence[Any]) -> list[np.ndarray]:
     return out
 
 
-def travel(mesh: MeshModel, directions: list[np.ndarray], capacity: Sequence[float] | None) -> tuple[dict, list[tuple]]:
+def travel(
+    mesh: MeshModel,
+    directions: list[np.ndarray],
+    capacity: Sequence[float] | None,
+    stock_mm: float = 0,
+    reserve_mm: Sequence[float] = (0, 0, 0),
+) -> tuple[dict, list[tuple]]:
     """Compare every requested setup with machine travel in its spindle frame."""
     from cad_for_ai.kernel.bed import bed_fit_report
 
@@ -157,6 +163,24 @@ def travel(mesh: MeshModel, directions: list[np.ndarray], capacity: Sequence[flo
         raise CadError(
             "E_PROFILE_INVALID", "Invalid machine travel.", "Set travel_mm to three positive lengths.", param="machine"
         )
+    if any(v < 0 for v in reserve_mm):
+        raise CadError(
+            "E_PARAM_RANGE",
+            "Negative travel reserve.",
+            "Use nonnegative amounts in X, Y, Z.",
+            param="fixture_reserve_mm",
+        )
+    # Padding is measured in the machine frame. A turn in that frame
+    # rotates the part only. Do not rotate the fixture reservation.
+    padding = [2 * stock_mm + value for value in reserve_mm]
+    if not all(math.isfinite(v) for v in padding):
+        raise CadError(
+            "E_PARAM_RANGE",
+            "Stock and reserve exceed numeric range.",
+            "Check the supplied lengths.",
+            param="stock_allowance_mm",
+        )
+    usable = None if capacity is None else [max(0.0, c - p) for c, p in zip(capacity, padding)]
     points = mesh.arrays()[0]
     rows = []
     issues = []
@@ -164,18 +188,24 @@ def travel(mesh: MeshModel, directions: list[np.ndarray], capacity: Sequence[flo
         rotated = points @ dm.rotation_to_minus_z(direction).T
         size = np.ptp(rotated, axis=0)
         turn = fits = current = None
-        if capacity is not None:
-            current, turn, _ = bed_fit_report(rotated, float(size[2]), capacity)
+        if capacity is not None and usable is not None:
+            if min(usable) <= 0:
+                current = False
+            else:
+                current, turn, _ = bed_fit_report(rotated, float(size[2]), usable)
             fits = turn is not None
             if not fits:
                 # Depth is invariant under a spindle-axis turn. Report that
                 # limit first when it alone would rule out the requested setup.
-                axis = 2 if size[2] > capacity[2] + 1e-9 else int(np.argmax(size - np.asarray(capacity)))
+                axis = 2 if size[2] > usable[2] + 1e-9 else int(np.argmax(size - np.asarray(usable)))
                 tip = tuple(float(v) for v in points[rotated[:, axis].argmax()])
-                issues.append((i, tip, float(size[axis]), float(capacity[axis])))
+                issues.append((i, tip, float(size[axis] + padding[axis]), float(capacity[axis])))
         rows.append([i, direction.tolist(), size.tolist(), current, turn, fits])
     return {
         "travel_mm": list(capacity) if capacity is not None else None,
+        "usable_travel_mm": usable,
+        "stock_allowance_mm": stock_mm,
+        "fixture_reserve_mm": list(reserve_mm),
         "fits_travel": not issues if capacity is not None else None,
         "setup_travel": {"cols": ["setup", "direction", "size_mm", "fits_at_zero", "turn_deg", "fits"], "rows": rows},
     }, issues
@@ -433,7 +463,7 @@ def pockets(stacks: Sequence[SetupStack]) -> list[Pocket]:
 # --- holes -------------------------------------------------------------------------------------------------------------
 
 
-def drill_reach(table: Mapping[str, Any], drills: Sequence[Tool]) -> dict[str, Any]:
+def drill_reach(table: Mapping[str, Any], drills: Sequence[Tool], extra_mm: float = 0) -> dict[str, Any]:
     """Compare recognised depths to the longest matching listed flute.
 
     A known sufficient tool settles reach even when a second match omits its
@@ -446,7 +476,7 @@ def drill_reach(table: Mapping[str, Any], drills: Sequence[Tool]) -> dict[str, A
         matches = [t for t in drills if d is not None and abs(t.d_mm - d) <= DRILL_MATCH_MM + 1e-9]
         best = max(matches, key=lambda t: t.flute_length_mm or 0, default=None)
         length = best.flute_length_mm if best else None
-        margin = length - depth if length is not None and depth is not None else None
+        margin = length - depth - extra_mm if length is not None and depth is not None else None
         if margin is not None and abs(margin) < 1e-9:
             margin = 0.0
         if d is None:

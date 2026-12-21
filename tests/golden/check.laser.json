@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "check.laser",
- "version": "1.2.0",
+ "version": "1.3.0",
  "examples": [
   {
    "params": {
@@ -9,7 +9,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "check.laser@1.2.0",
+    "op": "check.laser@1.3.0",
     "summary": "200 mm cut, 1 pierces, 0 open, 0 duplicates, 0 issues",
     "verdict": "pass",
     "data": {
@@ -21,6 +21,16 @@
      "remaining_web_mm": null,
      "min_hole_d_mm": null,
      "kerf_mm": 0.2,
+     "kerf_range_mm": [
+      0.2,
+      0.2
+     ],
+     "web_range_mm": null,
+     "worst_web_mm": null,
+     "required_stock_mm": [
+      50.2,
+      50.2
+     ],
      "cut_length_mm": 200,
      "pierces": 1,
      "cut2d": "cut2d:co2_60w_generic",
@@ -73,6 +83,265 @@
        0.5,
        49.5
       ]
+     ]
+    },
+    "method": "estimate",
+    "accuracy": {
+     "abs_mm": 0.002
+    }
+   }
+  },
+  {
+   "params": {
+    "target": "fixture:box:x_mm=50,y_mm=50,z_mm=3",
+    "kerf_range_mm": [
+     0.15,
+     0.25
+    ],
+    "stock_mm": [
+     54,
+     55
+    ],
+    "edge_margin_mm": 2
+   },
+   "envelope": {
+    "ok": true,
+    "op": "check.laser@1.3.0",
+    "summary": "200 mm cut, 1 pierces, 0 open, 0 duplicates, 1 issues",
+    "verdict": "fail",
+    "data": {
+     "open_contours": 0,
+     "duplicate_segments": 0,
+     "intersections": 0,
+     "min_feature_mm": 50,
+     "min_web_mm": null,
+     "remaining_web_mm": null,
+     "min_hole_d_mm": null,
+     "kerf_mm": 0.2,
+     "kerf_range_mm": [
+      0.15,
+      0.25
+     ],
+     "web_range_mm": null,
+     "worst_web_mm": null,
+     "required_stock_mm": [
+      54.25,
+      54.25
+     ],
+     "stock_margin_mm": [
+      -0.25,
+      0.75
+     ],
+     "fits_stock": false,
+     "cut_length_mm": 200,
+     "pierces": 1,
+     "cut2d": "cut2d:co2_60w_generic",
+     "size_mm": [
+      50,
+      50
+     ],
+     "bed_mm": null,
+     "fits_bed": null,
+     "fits_bed_rotated_deg": null,
+     "bed_excess_mm": null,
+     "stock_thickness_mm": 3,
+     "max_thickness_mm": null,
+     "est_time_s": 20.3
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "laser.fits_stock",
+       "fail",
+       false,
+       true,
+       null
+      ],
+      [
+       "laser.open_contours",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "laser.duplicate_segments",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "laser.intersections",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "laser.min_feature_mm",
+       "pass",
+       50,
+       0.5,
+       49.5
+      ]
+     ]
+    },
+    "findings": {
+     "n": 1,
+     "top": [
+      {
+       "code": "LASER_STOCK_MARGIN",
+       "sev": "fail",
+       "size": 0.25,
+       "value": 54.25,
+       "limit": 54,
+       "unit": "mm",
+       "hint": "Review the blank, edge margins and largest measured kerf."
+      }
+     ]
+    },
+    "method": "estimate",
+    "accuracy": {
+     "abs_mm": 0.002
+    }
+   }
+  },
+  {
+   "params": {
+    "target": "fixture:tube:od_mm=20,id_mm=10,h_mm=2",
+    "kerf_range_mm": [
+     0.15,
+     0.25
+    ],
+    "min_remaining_web_mm": 4.9
+   },
+   "envelope": {
+    "ok": true,
+    "op": "check.laser@1.3.0",
+    "summary": "94.2179 mm cut, 2 pierces, 0 open, 0 duplicates, 1 issues",
+    "verdict": "fail",
+    "data": {
+     "open_contours": 0,
+     "duplicate_segments": 0,
+     "intersections": 0,
+     "min_feature_mm": 9.99,
+     "min_web_mm": 4.995,
+     "remaining_web_mm": 4.795,
+     "min_hole_d_mm": 9.99,
+     "kerf_mm": 0.2,
+     "kerf_range_mm": [
+      0.15,
+      0.25
+     ],
+     "web_range_mm": [
+      4.745,
+      4.845
+     ],
+     "worst_web_mm": 4.745,
+     "required_stock_mm": [
+      20.25,
+      20.25
+     ],
+     "cut_length_mm": 94.218,
+     "pierces": 2,
+     "cut2d": "cut2d:co2_60w_generic",
+     "size_mm": [
+      20,
+      20
+     ],
+     "bed_mm": null,
+     "fits_bed": null,
+     "fits_bed_rotated_deg": null,
+     "bed_excess_mm": null,
+     "stock_thickness_mm": 2,
+     "max_thickness_mm": null,
+     "est_time_s": 10
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "laser.open_contours",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "laser.duplicate_segments",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "laser.intersections",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "laser.min_feature_mm",
+       "pass",
+       9.99,
+       0.5,
+       9.49
+      ],
+      [
+       "laser.min_web_mm",
+       "pass",
+       4.995,
+       1,
+       3.995
+      ],
+      [
+       "laser.min_hole_d_mm",
+       "pass",
+       9.99,
+       1,
+       8.99
+      ],
+      [
+       "laser.worst_web_mm",
+       "fail",
+       4.745,
+       4.9,
+       -0.155
+      ]
+     ]
+    },
+    "findings": {
+     "n": 1,
+     "top": [
+      {
+       "code": "LASER_WEB_MARGIN",
+       "sev": "fail",
+       "at": [
+        -1.41,
+        7.36,
+        1
+       ],
+       "size": 0.155,
+       "value": 4.745,
+       "limit": 4.9,
+       "unit": "mm",
+       "hint": "Leave more web at the widest cut or recalibrate the process."
+      }
      ]
     },
     "method": "estimate",

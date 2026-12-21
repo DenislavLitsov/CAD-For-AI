@@ -17,16 +17,20 @@ check.fdm(model, printer=printer:fdm_generic_0.4, layer_plan="profile", overhang
     -> layers bodies bodies_off_bed fits_bed fits_bed_rotated_deg islands overhang_mm2 thin_under_1line_mm2
        thin_under_2lines_mm2 sparse_core_area_mm2 predicted_fill_min_ratio bridge_max_span_mm z_gap_min_layers
        xy_gap_min_mm first_layer_contact_mm2 first_layer_gap_min_mm
-check.sla(model, printer=printer:sla_generic_msla) -> islands cups trapped_volume_mm3 drain_holes min_wall_mm
-    peel_area_max_mm2 cavities min_holes_per_cavity hole_limit_mm cavity_details                            [beta]
-check.sls(model, printer=printer:sls_generic_pa12) -> trapped_powder_volume_mm3 escape_holes min_wall_mm
-    min_clearance_mm thick_section_max_mm cavities min_holes_per_cavity hole_limit_mm cavity_details       [beta]
-check.cnc(model, machine=machine:cnc_3axis_generic, setups=["-z"], tools=None, require_drill_reach=false)
+check.sla(model, printer=printer:sla_generic_msla, required_openings=None, opening_loss_mm=0, max_peel_area_mm2=None)
+    -> islands cups cup_volume_mm3 trapped_volume_mm3 drain_holes min_wall_mm peel_area_max_mm2 peel_layer
+       peel_z_mm cavities min_holes_per_cavity hole_limit_mm cavity_details
+check.sls(model, printer=printer:sls_generic_pa12, required_openings=None, opening_loss_mm=0, max_section_mm=None)
+    -> trapped_powder_volume_mm3 escape_holes min_wall_mm min_clearance_mm thick_section_max_mm
+       section_basis thick_section_at_mm cavities min_holes_per_cavity hole_limit_mm cavity_details
+check.cnc(model, machine=machine:cnc_3axis_generic, setups=["-z"], tools=None, require_drill_reach=false,
+    stock_allowance_mm=0, fixture_reserve_mm=[0,0,0], drill_extra_mm=0)
     -> inaccessible_area_mm2 min_inner_radius_mm tool_r_mm max_depth_width_ratio thin_wall_min_mm
-       deep_holes nonstandard_drills short_drills unlisted_drills unknown_reach drill_reach              [beta]
-check.molding(model, pull="+z", parting="auto", min_draft_deg=1, molding=molding:generic_abs)
+       deep_holes nonstandard_drills short_drills unlisted_drills unknown_reach drill_reach usable_travel_mm
+check.molding(model, pull="+z", parting="auto", min_draft_deg=1, molding=molding:generic_abs,
+    wall_basis=measured, shrink_range_pct=None, cavity_size_mm=None, size_tolerance_mm=None)
     -> area_below_draft_mm2 undercut_area_mm2 wall_min_mm wall_max_mm wall_ratio sharp_internal_corners
-       thick_zones                                                                                         [beta]
+       thick_zones cavity_size_mm finished_min_mm finished_max_mm max_size_error_mm
 ```
 
 Reserved (planned; E_NOT_IMPLEMENTED until a plugin implements them): `check.dmls check.casting check.turning
@@ -102,14 +106,35 @@ one usable opening each have a total of two, but both still need review.
 Use `cad_show` with `path="data.cavity_details"` for a table of region centres,
 estimated volumes, trapped flags, widest escape paths, counts and estimated opening
 diameters. The `sla.drain_holes` or `sls.escape_holes` check compares the **minimum**
-regional count with two. A sealed region has no measured exit width. The opening threshold
-is `hole_limit_mm` from the selected profile.
+regional count with two by default. A sealed region has no measured exit width.
+Supply `required_openings` to replace the advisory count with a mandatory minimum
+per region. Read `opening_target` and `cavities_below_target`. A trapped cavity
+still fails independently of the count.
+
+Use `opening_loss_mm` for the expected reduction in **diameter** measured on
+a process coupon. This adds to the printer's minimum when evaluating paths
+through the supplied geometry. A 5 mm minimum and 0.6 mm loss give an effective
+`hole_limit_mm` of 5.6 mm. The assumed loss does not change voxel spacing.
 
 Regions come from a voxel grid. Connected chambers can merge or split as resolution
 changes. Open pockets are excluded. Compare widths to the threshold with about a voxel
 of uncertainty, especially near the limit. The check does not simulate cleaning or
 resin flow. For a known sealed case, run `cadforai check.sla model=fixture:hollow_sphere`.
 Expect one cavity, zero qualifying openings and a failing trapped-volume check.
+
+### Locate a limiting layer or section
+
+For resin printing, `max_peel_area_mm2` checks the maximum sampled area.
+`peel_layer` starts at 1 and reports the first maximum. `peel_z_mm` locates
+that section in model coordinates. A 10 mm cube has a 100 mm² cross-section,
+so a 90 mm² budget gives a −10 mm² margin. Area is a geometric proxy. Peel
+force also depends on the process. `cup_volume_mm3` covers downward cups
+connected to the outside and is separate from trapped volume.
+
+For powder printing, `max_section_mm` limits the largest sampled inscribed
+diameter. Use `thick_section_at_mm` to find the point to inspect. A negative
+`section_margin_mm` fails. If `section_basis` is `ray_percentile` or `missing`,
+the section check is incomplete. A ray percentile cannot establish a maximum.
 
 ## Machine travel in each CNC setup
 
@@ -130,8 +155,15 @@ With `setups=["-z","+x"]` the first setup fits. In the second, the 16 mm dimensi
 aligns with the machine's 10 mm travel direction. No in-plane turn resolves the
 6 mm excess. The result includes a `CNC_TRAVEL` finding for setup 2.
 
-These are geometric checks on the part. Allow separately for raw stock, fixturing,
-tool projection, holder clearance and machine-specific motion restrictions. For a cutting
+Use `stock_allowance_mm` for extra stock **per side**. The three
+`fixture_reserve_mm` values describe the total reserved travel on X, Y and Z
+in the machine frame. Subtract the stock twice and the reservation once from
+each travel dimension to get `usable_travel_mm`. On a 500 × 400 × 400 mm
+machine, 1 mm stock and [10, 20, 30] mm reserve leave 488 × 378 × 368 mm.
+Turning the part keeps this reserve fixed. Without travel data a requested
+allowance check is incomplete.
+
+Check actual clamps, tool projection, holder paths and machine-specific motion restrictions separately. For a cutting
 bed and stock thickness, see [2D cut inspection](fits-and-cutting.md#cutting-bed-and-stock-limits).
 
 ### Can the listed drills reach the measured holes?
@@ -155,7 +187,9 @@ match, send this example to `cad_call` in a scratch project.
 Look for four holes with 5 mm diameter and 5 mm depth. Read `data.drill_reach`
 by column name. It selects the longest known flute among drills within 0.01 mm
 of the measured diameter. `margin_mm` is flute length minus hole depth. The example
-profile lists 52 mm of flute, leaving a 47 mm nominal difference.
+profile lists 52 mm of flute, leaving a 47 mm nominal difference. Supply
+`drill_extra_mm` to subtract a further allowance from the margin. A 2 mm
+allowance leaves 45 mm. The table retains the measured part depth.
 
 | Row status | How to interpret it |
 | --- | --- |
@@ -169,6 +203,26 @@ If feature recognition is unavailable the hole results are null, with
 Review access from the intended side, available projection, tool holders, tip
 allowances, through-hole clearance and alternative setups separately. The comparison
 uses the measured depth from one side. It makes no claim that a machining setup is ready.
+
+## Screen molding shrinkage
+
+Supply a measured low and high percentage as `shrink_range_pct`. The two
+percentages express loss relative to cavity length. The calculation applies
+them uniformly in the finished model's XYZ axes. Supply `cavity_size_mm`
+for a proposed tool or omit it to estimate cavity dimensions at the midpoint.
+The `cavity_basis` field identifies the choice. No shrinkage is inferred from
+a material name.
+
+```json
+{"op":"check.molding","params":{"model":"fixture:box:x_mm=99,y_mm=49.5,z_mm=1.98",
+ "shrink_range_pct":[0.5,1.5],"size_tolerance_mm":0.2}}
+```
+
+For a 99 mm target the midpoint gives a 100 mm cavity. The predicted X range
+is 98.5 to 99.5 mm. The 0.5 mm maximum deviation exceeds the requested
+bilateral tolerance, so `MOLD_SIZE` fails. Draft is checked independently.
+Missing draft area gives an incomplete check. Review flow, anisotropy,
+warpage, gating and cooling with the toolmaker.
 
 ## Choose the reference wall for molding
 

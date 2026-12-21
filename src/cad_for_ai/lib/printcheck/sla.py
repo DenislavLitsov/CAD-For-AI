@@ -38,6 +38,7 @@ class LayerReport:
     islands: list[Spot] = field(default_factory=list)
     peel_area_max_mm2: float = 0.0
     peel_z_mm: float | None = None
+    peel_layer: int | None = None
 
 
 def layer_report(model: MeshModel, plan: LayerPlan, *, tick: Callable[[float, str], None] | None = None) -> LayerReport:
@@ -51,6 +52,7 @@ def layer_report(model: MeshModel, plan: LayerPlan, *, tick: Callable[[float, st
         k = int(np.argmax(areas))
         out.peel_area_max_mm2 = areas[k]
         out.peel_z_mm = float(layers.zs[k])
+        out.peel_layer = k + 1
     return out
 
 

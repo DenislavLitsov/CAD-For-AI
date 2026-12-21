@@ -578,11 +578,11 @@
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.cnc.md",
       "requires": [],
-      "signature": "check.cnc(model, ...) -> verdict fits_travel inaccessible_area_mm2 min_inner_radius_mm max_depth_width_ratio [beta]",
-      "stability": "beta",
+      "signature": "check.cnc(model, ...) -> verdict fits_travel inaccessible_area_mm2 min_inner_radius_mm max_depth_width_ratio [stable]",
+      "stability": "stable",
       "summary": "Can it be milled on 3 axes? Access per setup, inner radii, pockets, walls, holes.",
       "verification": {
-        "examples": 3,
+        "examples": 4,
         "live_tools": false,
         "recorded_fields": [
           "max_depth_width_ratio"
@@ -683,11 +683,11 @@
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.laser.md",
       "requires": [],
-      "signature": "check.laser(target, cut2d=cut2d:co2_60w_generic, material=default, ...) -> verdict open_contours duplicate_segments cut_length_mm [beta]",
-      "stability": "beta",
+      "signature": "check.laser(target, cut2d=cut2d:co2_60w_generic, material=default, ...) -> verdict open_contours duplicate_segments cut_length_mm [stable]",
+      "stability": "stable",
       "summary": "Check laser-cut contours, web spacing, kerf and estimated cutting time.",
       "verification": {
-        "examples": 1,
+        "examples": 3,
         "live_tools": false,
         "recorded_fields": [
           "cut_length_mm",
@@ -717,11 +717,11 @@
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.molding.md",
       "requires": [],
-      "signature": "check.molding(model, pull=+z, parting=auto, ...) -> verdict area_below_draft_mm2 undercut_area_mm2 wall_min_mm wall_ratio [beta]",
-      "stability": "beta",
+      "signature": "check.molding(model, pull=+z, ...) -> verdict area_below_draft_mm2 undercut_area_mm2 wall_min_mm wall_ratio max_size_error_mm [stable]",
+      "stability": "stable",
       "summary": "Can it be injection moulded? Draft, undercuts, walls, thick zones, sharp corners.",
       "verification": {
-        "examples": 2,
+        "examples": 3,
         "live_tools": false,
         "recorded_fields": [
           "undercut_area_mm2"
@@ -808,11 +808,11 @@
       "requires": [
         "brep"
       ],
-      "signature": "check.sheet(model, sheet=None) -> verdict thickness_mm bends min_bend_radius_mm [beta]",
-      "stability": "beta",
+      "signature": "check.sheet(model, sheet=None, shop_k_factor=None, allowance_tolerance_mm=None) -> verdict thickness_mm bends min_bend_radius_mm [stable]",
+      "stability": "stable",
       "summary": "Check sheet bends, straight legs, hole spacing and unrelieved fold ends.",
       "verification": {
-        "examples": 1,
+        "examples": 2,
         "live_tools": false,
         "recorded_fields": [
           "bends",
@@ -842,11 +842,11 @@
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.sla.md",
       "requires": [],
-      "signature": "check.sla(model, printer=printer:sla_generic_msla) -> verdict fits_bed min_holes_per_cavity islands cups trapped_volume_mm3 [beta]",
-      "stability": "beta",
+      "signature": "check.sla(model, printer=printer:sla_generic_msla, ...) -> verdict fits_bed min_holes_per_cavity islands cups trapped_volume_mm3 [stable]",
+      "stability": "stable",
       "summary": "Resin print check: islands, suction cups, trapped resin, drain holes, walls, peel area.",
       "verification": {
-        "examples": 1,
+        "examples": 2,
         "live_tools": false,
         "recorded_fields": [
           "cavities",
@@ -876,11 +876,11 @@
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/check.sls.md",
       "requires": [],
-      "signature": "check.sls(model, ...) -> verdict fits_bed min_holes_per_cavity trapped_powder_volume_mm3 min_wall_mm min_clearance_mm [beta]",
-      "stability": "beta",
+      "signature": "check.sls(model, ...) -> verdict fits_bed min_holes_per_cavity trapped_powder_volume_mm3 min_wall_mm min_clearance_mm [stable]",
+      "stability": "stable",
       "summary": "Powder-bed print check: trapped powder, escape holes, walls, clearance, thick sections.",
       "verification": {
-        "examples": 1,
+        "examples": 2,
         "live_tools": false,
         "recorded_fields": [
           "min_clearance_mm"

@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "check.molding",
- "version": "1.2.0",
+ "version": "1.3.0",
  "examples": [
   {
    "params": {
@@ -9,7 +9,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "check.molding@1.2.0",
+    "op": "check.molding@1.3.0",
     "summary": "FAIL draft 975.7 mm2 under 1 deg; undercut 62.73 mm2; wall 5-5.03 mm",
     "verdict": "fail",
     "data": {
@@ -196,7 +196,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "check.molding@1.2.0",
+    "op": "check.molding@1.3.0",
     "summary": "WARN draft 0 mm2 under 1 deg; undercut 0 mm2; wall 10-10 mm",
     "verdict": "warn",
     "data": {
@@ -283,6 +283,187 @@
      "undercut_area_mm2": 1e-06,
      "abs_deg": 0.5,
      "wall_ratio": 0.0126
+    }
+   }
+  },
+  {
+   "params": {
+    "model": "fixture:box:x_mm=99,y_mm=49.5,z_mm=1.98",
+    "shrink_range_pct": [
+     0.5,
+     1.5
+    ],
+    "size_tolerance_mm": 0.2
+   },
+   "envelope": {
+    "ok": true,
+    "op": "check.molding@1.3.0",
+    "summary": "FAIL draft 588.1 mm2 under 1 deg; undercut 0 mm2; wall 1.98-1.98 mm",
+    "verdict": "fail",
+    "data": {
+     "molding": "molding:generic_abs",
+     "wall_basis": "measured",
+     "nominal_wall_mm": 1.98,
+     "median_wall_mm": 1.98,
+     "draft_limit_deg": 1,
+     "corner_limit_mm": 0.99,
+     "thick_limit_mm": 3.96,
+     "area_below_draft_mm2": 588.06,
+     "undercut_area_mm2": 0,
+     "wall_min_mm": 1.98,
+     "wall_max_mm": 1.98,
+     "wall_ratio": 1,
+     "sharp_internal_corners": 0,
+     "thick_zones": 0,
+     "target_size_mm": [
+      99,
+      49.5,
+      1.98
+     ],
+     "cavity_size_mm": [
+      100,
+      50,
+      2
+     ],
+     "cavity_basis": "midpoint",
+     "finished_min_mm": [
+      98.5,
+      49.25,
+      1.97
+     ],
+     "finished_max_mm": [
+      99.5,
+      49.75,
+      1.99
+     ],
+     "max_size_error_mm": 0.5,
+     "limiting_axis": "X"
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "mold.area_below_draft_mm2",
+       "fail",
+       588.06,
+       0,
+       -588.06
+      ],
+      [
+       "mold.undercut_area_mm2",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "mold.wall_min_mm",
+       "pass",
+       1.98,
+       1.2,
+       0.78
+      ],
+      [
+       "mold.wall_max_mm",
+       "pass",
+       1.98,
+       3.5,
+       1.52
+      ],
+      [
+       "mold.wall_ratio",
+       "pass",
+       1,
+       2,
+       1
+      ],
+      [
+       "mold.thick_zones",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "mold.sharp_internal_corners",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "mold.max_size_error_mm",
+       "fail",
+       0.5,
+       0.2,
+       -0.3
+      ]
+     ]
+    },
+    "findings": {
+     "n": 5,
+     "top": [
+      {
+       "code": "MOLD_DRAFT",
+       "sev": "fail",
+       "at": [
+        0,
+        24.75,
+        0.99
+       ],
+       "size": 196.02,
+       "value": 0,
+       "limit": 1,
+       "unit": "deg",
+       "ref": "box.side[+y]",
+       "hint": "196 mm2 drafted under 1 deg (least 0): taper it along the pull"
+      },
+      {
+       "code": "MOLD_DRAFT",
+       "sev": "fail",
+       "at": [
+        0,
+        -24.75,
+        0.99
+       ],
+       "size": 196.02,
+       "value": 0,
+       "limit": 1,
+       "unit": "deg",
+       "ref": "box.side[-y]",
+       "hint": "196 mm2 drafted under 1 deg (least 0): taper it along the pull"
+      },
+      {
+       "code": "MOLD_DRAFT",
+       "sev": "fail",
+       "at": [
+        49.5,
+        0,
+        0.99
+       ],
+       "size": 98.01,
+       "value": 0,
+       "limit": 1,
+       "unit": "deg",
+       "ref": "box.side[+x]",
+       "hint": "98.01 mm2 drafted under 1 deg (least 0): taper it along the pull"
+      }
+     ]
+    },
+    "method": "voxel",
+    "accuracy": {
+     "abs_mm": 0.3,
+     "voxel_mm": 0.6,
+     "wall_min_mm": 0.001,
+     "undercut_area_mm2": 1e-06,
+     "abs_deg": 1e-06,
+     "wall_ratio": 0.153
     }
    }
   }

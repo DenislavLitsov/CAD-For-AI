@@ -9,6 +9,25 @@ from cad_for_ai.kernel.mesh import MeshModel
 from cad_for_ai.testing import call
 
 
+@pytest.mark.parametrize("op,minimum", [("check.sla", 3.5), ("check.sls", 5.0)])
+def test_explicit_outlet_requirement_and_diameter_loss(op, minimum):
+    model = MeshModel.from_manifold(_chamber(2), feature="case")
+    passed = call(op, model=model, required_openings=2)
+    assert passed.verdict == "pass" and passed.data["cavities_below_target"] == 0
+    fail = call(op, model=model, required_openings=3)
+    assert fail.verdict == "fail"
+    assert fail.data["opening_target"] == 3 and fail.data["cavities_below_target"] == 1
+    issue = next(f for f in fail.findings if f.code.endswith("_COUNT"))
+    assert (issue.sev, issue.value, issue.limit) == ("fail", 2, 3)
+    # With loss the effective diameter exceeds the actual 6 mm opening
+    # by 1 mm, safely outside the grid uncertainty.
+    closed = call(op, model=model, required_openings=1, opening_loss_mm=7 - minimum)
+    assert closed.data["hole_limit_mm"] == pytest.approx(7)
+    assert closed.verdict == "fail" and closed.data["cavities_below_target"] == 1
+    assert closed.data["min_holes_per_cavity"] == 0
+    assert closed.accuracy["voxel_mm"] == passed.accuracy["voxel_mm"]
+
+
 def _chamber(openings: int):
     outer = md.Manifold.cube((16, 16, 16), center=True)
     inner = md.Manifold.cube((12, 12, 12), center=True)

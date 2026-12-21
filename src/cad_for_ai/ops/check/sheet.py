@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError, register_finding
 from cad_for_ai.core.op import Example, Metric, op
-from cad_for_ai.core.result import Check, Finding, Result
-from cad_for_ai.core.types import BrepIn, ProfileRef
+from cad_for_ai.core.result import Check, Finding, Result, check_status
+from cad_for_ai.core.types import BrepIn, NonNegLength, ProfileRef, Range
 from cad_for_ai.lib.rules2d import sheet_rules
 
 _RULES = {
@@ -23,11 +25,12 @@ register_finding("SHEET_RELIEF", unit="count", doc="a fold ends inside material 
 
 
 register_finding("SHEET_THICKNESS", unit="mm", doc="difference between actual sheet thickness and selected profile")
+register_finding("SHEET_ALLOWANCE", unit="mm", doc="bend allowance change beyond the supplied per-bend tolerance")
 
 
 @op(
     "check.sheet",
-    version="1.2.0",
+    version="1.3.0",
     returns={
         "thickness_mm": Metric("mm", "sheet thickness", priority=0),
         "bends": Metric("count", "cylindrical bend faces", priority=0),
@@ -40,15 +43,20 @@ register_finding("SHEET_THICKNESS", unit="mm", doc="difference between actual sh
         "sheet": Metric("ref", "shop profile used, null for geometric defaults"),
         "model_k_factor": Metric("factor", "neutral axis fraction used by the model"),
         "profile_k_factor": Metric("factor", "selected shop neutral axis fraction, null when absent"),
+        "shop_k_factor": Metric("factor", "effective reference K-factor for comparing bend allowances"),
+        "max_allowance_change_mm": Metric("mm", "largest absolute per-bend change at the reference K-factor"),
+        "bend_allowances": Metric(
+            "table", "reference, angle, radius, model and shop lengths and signed difference", "table", 2
+        ),
         "tightest_rule": Metric("str", "dimensional rule with the least remaining margin, null without features"),
         "tightest_margin_mm": Metric("mm", "lowest actual minus limit across the dimensional feature rows"),
         "measurements": Metric("table", "per-feature measurements, limits, signed margins and locations", "table", 2),
     },
     accepts=("brep",),
     requires=("brep",),
-    stability="beta",
-    errors=("E_KERNEL_MISMATCH", "E_PROFILE_INVALID", "E_GEOM_OP_FAILED"),
-    findings=tuple(code for code, hint in _RULES.values()) + ("SHEET_RELIEF", "SHEET_THICKNESS"),
+    stability="stable",
+    errors=("E_KERNEL_MISMATCH", "E_PROFILE_INVALID", "E_GEOM_OP_FAILED", "E_PARAM_MISSING", "E_PARAM_RANGE"),
+    findings=tuple(code for code, hint in _RULES.values()) + ("SHEET_RELIEF", "SHEET_THICKNESS", "SHEET_ALLOWANCE"),
     keywords=("bend radius", "flange", "hole distance", "sheet metal", "bend relief", "fabrication"),
     validated_by=(
         "tests/ops/check/test_sheet.py::test_bracket",
@@ -56,19 +64,36 @@ register_finding("SHEET_THICKNESS", unit="mm", doc="difference between actual sh
         "tests/ops/check/test_sheet.py::test_all_violating_openings_are_located",
         "tests/ops/check/test_sheet.py::test_split_circle_and_slot_are_distinguished",
         "tests/ops/check/test_sheet.py::test_invalid_neutral_axis_is_not_accepted",
+        "tests/ops/check/test_sheet.py::test_shop_allowance_matches_two_flat_patterns",
     ),
-    examples=[Example({"model": "fixture:part_sheet_l"}, expect={"bends": (1, 0), "min_bend_radius_mm": (2, 1e-6)})],
+    examples=[
+        Example({"model": "fixture:part_sheet_l"}, expect={"bends": (1, 0), "min_bend_radius_mm": (2, 1e-6)}),
+        Example(
+            {"model": "fixture:part_sheet_l", "shop_k_factor": 0.325, "allowance_tolerance_mm": 0.3},
+            expect={"max_allowance_change_mm": (0.54977871, 1e-6), "bend_allowances[0].angle_deg": (90, 1e-6)},
+            note="A 90 degree bend in 2 mm material exceeds the requested allowance tolerance.",
+        ),
+    ],
 )
-def sheet(ctx: Ctx, model: BrepIn, sheet: ProfileRef | None = None) -> Result:
+def sheet(
+    ctx: Ctx,
+    model: BrepIn,
+    sheet: ProfileRef | None = None,
+    shop_k_factor: Annotated[float, Range(ge=0, le=1)] | None = None,
+    allowance_tolerance_mm: NonNegLength | None = None,
+) -> Result:
     """Check sheet bends, straight legs, hole spacing and unrelieved fold ends.
 
     Args:
         model: reference sheet from sheet.base, sheet.flange or sheet.from_solid.
         sheet: sheet profile with shop limits. Defaults use model thickness and measured radii.
+        shop_k_factor: optional measured neutral axis fraction. Overrides the profile value for comparison only.
+        allowance_tolerance_mm: maximum absolute length change allowed per bend. Requires a shop or profile K-factor.
 
     Notes:
         Tightest margin covers measured feature minimums. Check thickness and reliefs separately.
-        Compare profile_k_factor against model_k_factor before using a flat pattern.
+        Compare bend_allowances at the actual model thickness. These per-bend changes do not
+        sum to a general blank dimension. Unfold the model for the true layout.
     """
     part = ctx.load(model, "brep")
     if part.sheet is None:
@@ -100,8 +125,16 @@ def sheet(ctx: Ctx, model: BrepIn, sheet: ProfileRef | None = None) -> Result:
             )
         limits = dict(profile.data)
     t = part.sheet.thickness_mm
+    target_k = shop_k_factor if shop_k_factor is not None else limits.get("k_factor")
+    if allowance_tolerance_mm is not None and target_k is None:
+        raise CadError(
+            "E_PARAM_MISSING",
+            "No shop K-factor.",
+            "Pass shop_k_factor or a sheet profile with k_factor.",
+            param="shop_k_factor",
+        )
     try:
-        bends, observations, missing = sheet_rules.inspect(part, limits)
+        folds, observations, missing = sheet_rules.inspect(part, limits)
     except (CadError, MemoryError):
         raise
     except Exception as exc:
@@ -111,6 +144,7 @@ def sheet(ctx: Ctx, model: BrepIn, sheet: ProfileRef | None = None) -> Result:
             "use a developable sheet with planar walls and cylindrical bends",
             param="model",
         ) from exc
+    bends = len(folds)
     data = {"thickness_mm": t, "bends": bends, "missing_reliefs": len(missing), "sheet": sheet}
     data.update(model_k_factor=part.sheet.k_factor, profile_k_factor=limits.get("k_factor"))
     rows = []
@@ -120,6 +154,40 @@ def sheet(ctx: Ctx, model: BrepIn, sheet: ProfileRef | None = None) -> Result:
         Finding("SHEET_RELIEF", "fail", at=at, ref=ref, size=1, hint="Add relief where the bend ends inside the blank.")
         for at, ref in missing
     ]
+    if target_k is not None:
+        from cad_for_ai.lib.sheet.flatten import allowance
+
+        changes = []
+        for bend in folds:
+            model_ba = allowance(bend.angle_deg, bend.radius_mm, t, part.sheet.k_factor)
+            shop_ba = allowance(bend.angle_deg, bend.radius_mm, t, target_k)
+            delta = shop_ba - model_ba
+            changes.append([bend.ref, bend.angle_deg, bend.radius_mm, model_ba, shop_ba, delta])
+            if allowance_tolerance_mm is not None and abs(delta) > allowance_tolerance_mm:
+                findings.append(
+                    Finding(
+                        "SHEET_ALLOWANCE",
+                        "fail",
+                        ref=bend.ref,
+                        at=bend.at,
+                        size=abs(delta) - allowance_tolerance_mm,
+                        value=abs(delta),
+                        limit=allowance_tolerance_mm,
+                        unit="mm",
+                        hint="Compare the shop K-factor and the unfolded length at this bend.",
+                    )
+                )
+        greatest = max((abs(row[-1]) for row in changes), default=0.0)
+        data.update(
+            shop_k_factor=target_k,
+            max_allowance_change_mm=greatest,
+            bend_allowances={
+                "cols": ["ref", "angle_deg", "radius_mm", "model_mm", "shop_mm", "change_mm"],
+                "rows": changes,
+            },
+        )
+        if allowance_tolerance_mm is not None:
+            checks.append(Check("sheet.max_allowance_change_mm", greatest, allowance_tolerance_mm, "<=", "mm", tol=0))
     if sheet:
         actual, target = round(t, 8), round(limits["thickness_mm"], 8)
         if actual != target:
@@ -175,7 +243,7 @@ def sheet(ctx: Ctx, model: BrepIn, sheet: ProfileRef | None = None) -> Result:
             )
     tightest = min(rows, key=lambda row: row[3], default=None)
     data.update(tightest_rule=tightest[0] if tightest else None, tightest_margin_mm=tightest[3] if tightest else None)
-    failed = sum(c.value < c.limit if c.cmp == ">=" else c.value != c.limit for c in checks)
+    failed = sum(check_status(c)[0] == "fail" for c in checks)
     return Result(
         data=data,
         checks=checks,

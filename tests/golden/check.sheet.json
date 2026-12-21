@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "check.sheet",
- "version": "1.2.0",
+ "version": "1.3.0",
  "examples": [
   {
    "params": {
@@ -9,7 +9,7 @@
    },
    "envelope": {
     "ok": true,
-    "op": "check.sheet@1.2.0",
+    "op": "check.sheet@1.3.0",
     "summary": "2 mm sheet, bends 1, missing reliefs 0, failed limits 0",
     "verdict": "pass",
     "data": {
@@ -64,6 +64,103 @@
      "abs_mm": 1e-06
     },
     "more": [
+     "data.measurements"
+    ]
+   }
+  },
+  {
+   "params": {
+    "model": "fixture:part_sheet_l",
+    "shop_k_factor": 0.325,
+    "allowance_tolerance_mm": 0.3
+   },
+   "envelope": {
+    "ok": true,
+    "op": "check.sheet@1.3.0",
+    "summary": "2 mm sheet, bends 1, missing reliefs 0, failed limits 1",
+    "verdict": "fail",
+    "data": {
+     "thickness_mm": 2,
+     "bends": 1,
+     "min_bend_radius_mm": 2,
+     "min_flange_mm": 16,
+     "min_hole_to_bend_mm": null,
+     "min_hole_to_edge_mm": null,
+     "min_hole_d_mm": null,
+     "missing_reliefs": 0,
+     "sheet": null,
+     "model_k_factor": 0.5,
+     "profile_k_factor": null,
+     "shop_k_factor": 0.325,
+     "max_allowance_change_mm": 0.55,
+     "tightest_rule": "min_bend_radius_mm",
+     "tightest_margin_mm": 0
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "sheet.missing_reliefs",
+       "pass",
+       0,
+       0,
+       0
+      ],
+      [
+       "sheet.max_allowance_change_mm",
+       "fail",
+       0.55,
+       0.3,
+       -0.25
+      ],
+      [
+       "sheet.min_bend_radius_mm",
+       "pass",
+       2,
+       2,
+       0
+      ],
+      [
+       "sheet.min_flange_mm",
+       "pass",
+       16,
+       8,
+       8
+      ]
+     ]
+    },
+    "findings": {
+     "n": 1,
+     "top": [
+      {
+       "code": "SHEET_ALLOWANCE",
+       "sev": "fail",
+       "at": [
+        17.27,
+        0,
+        0.73
+       ],
+       "size": 0.25,
+       "value": 0.55,
+       "limit": 0.3,
+       "unit": "mm",
+       "ref": "fl.bend[base.edge[e]]",
+       "hint": "Compare the shop K-factor and the unfolded length at this bend."
+      }
+     ]
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "abs_mm": 1e-06
+    },
+    "more": [
+     "data.bend_allowances",
      "data.measurements"
     ]
    }

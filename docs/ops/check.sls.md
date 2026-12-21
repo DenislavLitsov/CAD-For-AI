@@ -2,7 +2,7 @@
 
 Powder-bed print check: trapped powder, escape holes, walls, clearance, thick sections.
 
-**Beta** · version 1.2.0
+**Stable** · version 1.3.0
 
 Accepted model kinds include mesh, brep.
 Read the measurements and findings in the result.
@@ -13,6 +13,9 @@ Read the measurements and findings in the result.
 | --- | --- | --- | --- |
 | `model` | `MeshIn` | required | the part or parts as printed (a B-rep is tessellated at tess_tol_mm). |
 | `printer` | `ProfileRef` | `"printer:sls_generic_pa12"` | powder-bed profile with bed_mm, min_wall_mm, min_escape_hole_mm and min_clearance_mm. |
+| `required_openings` | `int >=1 \| None` | `null` | minimum usable exits per cavity. A supplied count is mandatory. Default warns below two. |
+| `opening_loss_mm` | `float mm >=0` | `0` | expected reduction in escape diameter, added to the printer requirement. |
+| `max_section_mm` | `float mm >0 \| None` | `null` | optionally limit the largest inscribed sphere diameter. Requires sphere samples. |
 
 ## Results
 
@@ -26,13 +29,19 @@ Read the measurements and findings in the result.
 | `bed_excess_mm` | mm | scalar | largest dimension overshoot in the current orientation |
 | `cavities` | count | scalar | sealed voids and narrow regions included in the opening check |
 | `min_holes_per_cavity` | count | scalar | fewest usable openings in one such region, null without cavities |
-| `hole_limit_mm` | mm | scalar | minimum usable opening diameter from the printer profile |
+| `hole_limit_mm` | mm | scalar | profile opening diameter plus expected diameter loss |
+| `opening_target` | count | scalar | usable openings sought in every cavity |
+| `cavities_below_target` | count | scalar | chambers with fewer usable openings than the target |
+| `opening_loss_mm` | mm | scalar | diameter loss applied to the required opening width |
 | `cavity_details` | table | table | centres, volumes, trapped state, exit width, usable count and opening widths |
 | `trapped_powder_volume_mm3` | mm3 | scalar | powder in voids without a large enough escape hole |
 | `escape_holes` | count | scalar | holes of at least min_escape_hole_mm into cavities (sealed or narrow) |
 | `min_wall_mm` | mm | scalar | thinnest wall (exact rays across the walls) |
 | `min_clearance_mm` | mm | scalar | smallest gap between separate bodies, null for a single body |
 | `thick_section_max_mm` | mm | scalar | largest inscribed sphere diameter |
+| `section_basis` | enum | scalar | inscribed_sphere, ray_percentile or missing |
+| `thick_section_at_mm` | mm | vec3 | centre of a largest sampled sphere in model coordinates |
+| `section_margin_mm` | mm | scalar | requested section maximum minus sampled sphere diameter |
 
 ## Interpretation
 
@@ -40,7 +49,7 @@ A region without a wide enough path traps powder. Check cavity_details per regio
 Hole width uncertainty is about one voxel. Walls use rays and inscribed spheres.
 Warping and cleaning effort are not estimated.
 
-[Diagnostics](../errors.md) include `W_CHECK_DEFAULT_PRINTER`, `E_PROFILE_INVALID`, `SLS_BED_FIT`, `SLS_TRAPPED`, `SLS_ESCAPE_SMALL`, `SLS_ESCAPE_COUNT`, `SLS_THIN_WALL`, `SLS_CLEARANCE`.
+[Diagnostics](../errors.md) include `W_CHECK_DEFAULT_PRINTER`, `E_PROFILE_INVALID`, `E_PARAM_RANGE`, `SLS_BED_FIT`, `SLS_TRAPPED`, `SLS_ESCAPE_SMALL`, `SLS_ESCAPE_COUNT`, `SLS_THIN_WALL`, `SLS_CLEARANCE`, `SLS_THICK_SECTION`.
 
 ## Example 1
 
@@ -114,6 +123,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       330
     ],
     "cavities": 0,
+    "cavities_below_target": 0,
     "escape_holes": 0,
     "fits_bed": true,
     "fits_bed_rotated_deg": 0,
@@ -121,11 +131,19 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "min_clearance_mm": 0.3,
     "min_holes_per_cavity": null,
     "min_wall_mm": 10,
+    "opening_loss_mm": 0,
+    "opening_target": 2,
     "printer": "printer:sls_generic_pa12",
+    "section_basis": "inscribed_sphere",
     "size_mm": [
       20.3,
       10,
       10
+    ],
+    "thick_section_at_mm": [
+      -5.1,
+      0.05,
+      5.05
     ],
     "thick_section_max_mm": 10,
     "trapped_powder_volume_mm3": 0
@@ -163,7 +181,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "data.cavity_details"
   ],
   "ok": true,
-  "op": "check.sls@1.2.0",
+  "op": "check.sls@1.3.0",
   "summary": "FAIL trapped 0 mm3; wall 10 mm; clearance 0.3 mm; thickest 10 mm",
   "verdict": "fail",
   "warn": [
@@ -179,6 +197,27 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | --- | --- | --- |
 | `min_clearance_mm` | 0.3 | 1e-06 |
 
+## Example 2
+
+A 10 mm cube exceeds the requested 8 mm section limit.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai check.sls --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "check.sls",
+  "params": {
+    "max_section_mm": 8,
+    "model": "fixture:cube"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `thick_section_max_mm` | 10 | 0.3 |
+| `section_margin_mm` | -2 | 0.3 |
+
 ## Verification
 
 - [`tests/ops/check/test_process_envelopes.py::test_print_size_and_rotation`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_process_envelopes.py)
@@ -187,5 +226,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/check/test_cavity_outlets.py::test_holes_are_checked_on_each_chamber`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_cavity_outlets.py)
 - [`tests/ops/check/test_sls.py::test_parts_too_close_fail_the_clearance`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sls.py)
 - [`tests/ops/check/test_sls.py::test_walls_and_thick_sections`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sls.py)
+- [`tests/ops/check/test_sls.py::test_section_limit_and_location`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_sls.py)
+- [`tests/ops/check/test_cavity_outlets.py::test_explicit_outlet_requirement_and_diameter_loss`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_cavity_outlets.py)
 
 [Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.sls --format json`

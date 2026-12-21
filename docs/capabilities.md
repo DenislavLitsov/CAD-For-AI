@@ -222,16 +222,16 @@ Measurement · 23 operations
 
 Manufacturing checks · 11 operations
 
-- [`check.cnc`](ops/check.cnc.md) (beta) — Can it be milled on 3 axes? Access per setup, inner radii, pockets, walls, holes.
+- [`check.cnc`](ops/check.cnc.md) (stable) — Can it be milled on 3 axes? Access per setup, inner radii, pockets, walls, holes.
 - [`check.fdm`](ops/check.fdm.md) (stable) — Will it print on FDM? Overhangs, islands, thin walls, necks, gaps, bed fit.
 - [`check.intent`](ops/check.intent.md) (stable) — Check every design intent of a model through the ops it compiles to.
-- [`check.laser`](ops/check.laser.md) (beta) — Check laser-cut contours, web spacing, kerf and estimated cutting time.
-- [`check.molding`](ops/check.molding.md) (beta) — Can it be injection moulded? Draft, undercuts, walls, thick zones, sharp corners.
+- [`check.laser`](ops/check.laser.md) (stable) — Check laser-cut contours, web spacing, kerf and estimated cutting time.
+- [`check.molding`](ops/check.molding.md) (stable) — Can it be injection moulded? Draft, undercuts, walls, thick zones, sharp corners.
 - [`check.regress`](ops/check.regress.md) (stable) — Re-run the regression cases of checks.cadforai.json; near the limit fails by default.
 - [`check.rules`](ops/check.rules.md) (stable) — Run a rule pack (data/rules/<pack>.json) against a model: one check per rule.
-- [`check.sheet`](ops/check.sheet.md) (beta) — Check sheet bends, straight legs, hole spacing and unrelieved fold ends.
-- [`check.sla`](ops/check.sla.md) (beta) — Resin print check: islands, suction cups, trapped resin, drain holes, walls, peel area.
-- [`check.sls`](ops/check.sls.md) (beta) — Powder-bed print check: trapped powder, escape holes, walls, clearance, thick sections.
+- [`check.sheet`](ops/check.sheet.md) (stable) — Check sheet bends, straight legs, hole spacing and unrelieved fold ends.
+- [`check.sla`](ops/check.sla.md) (stable) — Resin print check: islands, suction cups, trapped resin, drain holes, walls, peel area.
+- [`check.sls`](ops/check.sls.md) (stable) — Powder-bed print check: trapped powder, escape holes, walls, clearance, thick sections.
 - [`check.solid`](ops/check.solid.md) (stable) — Is it a valid solid? Holes, non-manifold edges, duplicates, crossings and slivers.
 
 ## slice

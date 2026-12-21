@@ -3,13 +3,13 @@ thinnest wall and the largest peel area."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import BED_FIT_DOC, register_finding
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Finding, Result
-from cad_for_ai.core.types import MeshIn, ProfileRef
+from cad_for_ai.core.types import MeshIn, NonNegLength, ProfileRef, Range, Unit
 from cad_for_ai.lib.printcheck.envelope import (
     BED_METRICS,
     CAVITY_METRICS,
@@ -31,11 +31,12 @@ register_finding("SLA_DRAIN_SMALL", unit="count", doc="a drain hole smaller than
 register_finding("SLA_DRAIN_COUNT", unit="count", doc="missing usable openings in a drainable resin cavity")
 register_finding("SLA_THIN_WALL", unit="mm", doc="a wall thinner than the printer's min_wall_mm")
 register_finding("SLA_BED_FIT", unit="mm", doc=BED_FIT_DOC)
+register_finding("SLA_PEEL_AREA", unit="mm2", doc="largest sampled layer area exceeds the supplied process limit")
 
 
 @op(
     "check.sla",
-    version="1.2.0",
+    version="1.3.0",
     returns={
         **BED_METRICS,
         **CAVITY_METRICS,
@@ -44,12 +45,17 @@ register_finding("SLA_BED_FIT", unit="mm", doc=BED_FIT_DOC)
         "trapped_volume_mm3": Metric("mm3", "resin in voids without a large enough drain", priority=0),
         "drain_holes": Metric("count", "holes of at least min_drain_hole_mm into cavities (sealed or narrow)"),
         "min_wall_mm": Metric("mm", "thinnest wall (exact rays across the walls)"),
-        "peel_area_max_mm2": Metric("mm2", "largest layer section (peel force)"),
+        "peel_area_max_mm2": Metric("mm2", "largest sampled layer area"),
+        "peel_layer": Metric("count", "first one-based layer at the maximum area"),
+        "peel_z_mm": Metric("mm", "sample plane of the maximum area in model coordinates"),
+        "layers": Metric("count", "sampled layers"),
+        "peel_margin_mm2": Metric("mm2", "requested area limit less the maximum sampled area"),
+        "cup_volume_mm3": Metric("mm3", "estimated total volume of downward cups, separate from sealed cavities"),
     },
     accepts=("mesh", "brep"),
     cost="slow",
-    stability="beta",
-    errors=("W_CHECK_DEFAULT_PRINTER", "E_PROFILE_INVALID"),
+    stability="stable",
+    errors=("W_CHECK_DEFAULT_PRINTER", "E_PROFILE_INVALID", "E_PARAM_RANGE"),
     findings=(
         "SLA_BED_FIT",
         "SLA_ISLAND",
@@ -58,6 +64,7 @@ register_finding("SLA_BED_FIT", unit="mm", doc=BED_FIT_DOC)
         "SLA_DRAIN_SMALL",
         "SLA_DRAIN_COUNT",
         "SLA_THIN_WALL",
+        "SLA_PEEL_AREA",
     ),
     keywords=("resin", "msla", "dlp", "hollow", "drain hole", "suction cup", "supports", "peel"),
     validated_by=(
@@ -68,20 +75,37 @@ register_finding("SLA_BED_FIT", unit="mm", doc=BED_FIT_DOC)
         "tests/ops/check/test_sla.py::test_upside_down_cup_is_a_cup",
         "tests/ops/check/test_sla.py::test_floating_sphere_is_an_island",
         "tests/ops/check/test_sla.py::test_peel_area_and_walls",
+        "tests/ops/check/test_sla.py::test_peel_budget_locates_a_raised_flange",
+        "tests/ops/check/test_cavity_outlets.py::test_explicit_outlet_requirement_and_diameter_loss",
     ),
     examples=[
         Example(
             {"model": "fixture:hollow_sphere"},
             expect={"trapped_volume_mm3": (2144.66, 110.0), "cavities": (1, 0), "min_holes_per_cavity": (0, 0)},
-        )
+        ),
+        Example(
+            {"model": "fixture:cube", "max_peel_area_mm2": 90, "required_openings": 2},
+            expect={"peel_area_max_mm2": (100, 1e-6), "peel_margin_mm2": (-10, 1e-6), "layers": (200, 0)},
+            note="A 10 mm cube has a 100 square millimetre cross-section and exceeds the given limit.",
+        ),
     ],
 )
-def sla(ctx: Ctx, model: MeshIn, printer: ProfileRef = "printer:sla_generic_msla") -> Result:
+def sla(
+    ctx: Ctx,
+    model: MeshIn,
+    printer: ProfileRef = "printer:sla_generic_msla",
+    required_openings: Annotated[int, Range(ge=1)] | None = None,
+    opening_loss_mm: NonNegLength = 0,
+    max_peel_area_mm2: Annotated[float, Unit("mm2"), Range(gt=0)] | None = None,
+) -> Result:
     """Resin print check: islands, suction cups, trapped resin, drain holes, walls, peel area.
 
     Args:
         model: the part as printed (a B-rep is tessellated at tess_tol_mm).
         printer: resin profile with bed_mm, layer_mm, min_wall_mm and min_drain_hole_mm.
+        required_openings: minimum usable drains per cavity. A supplied count is mandatory. Default warns below two.
+        opening_loss_mm: expected reduction in drain diameter, added to the printer requirement.
+        max_peel_area_mm2: optionally fail above this sampled cross-section area, independent of peel force.
 
     Notes:
         Layer sections identify islands. Voxel hole width uncertainty is about one voxel.
@@ -99,35 +123,39 @@ def sla(ctx: Ctx, model: MeshIn, printer: ProfileRef = "printer:sla_generic_msla
     positive_dimensions(prof, ("min_wall_mm", "min_drain_hole_mm", "layer_mm"))
     capacity, bed_check, bed_issue = build_volume(mesh, printer, prof, "sla")
     min_wall = float(prof["min_wall_mm"])
-    min_drain = float(prof["min_drain_hole_mm"])
+    min_drain = float(prof["min_drain_hole_mm"]) + opening_loss_mm
 
     def tick(frac: float, note: str) -> None:
         ctx.progress(0.4 * frac, note)
 
     layers = lib.layer_report(mesh, LayerPlan.from_profile(prof), tick=tick)
-    voxel, coarse = vox.choose_voxel(mesh, min(min_drain, 3.0 * min_wall))
+    voxel, coarse = vox.choose_voxel(mesh, min(float(prof["min_drain_hole_mm"]), 3.0 * min_wall))
     if coarse:
         ctx.warn("W_LOW_RESOLUTION", f"check.sla voxels coarsened to {voxel:.3g} mm for a large model")
     ctx.progress(0.5, f"voxels {voxel:.3g} mm")
     grid = vox.grid_for(mesh, voxel)
     cav = vox.cavities(grid, min_drain)
     ctx.progress(0.7, "cups")
-    _, cup_spots = lib.cups(grid, cav.outside)
+    cup_volume, cup_spots = lib.cups(grid, cav.outside)
     wall = vox.walls(grid, mesh)
     ctx.progress(0.9, "walls")
     namer = LabelNamer(mesh)
     islands = cluster_spots(layers.islands)
     good_holes = [h for h in cav.holes if h.value]
-    regions, opening_checks, issues = cavity_review(cav, namer, "sla", min_drain)
+    regions, opening_checks, issues = cavity_review(cav, namer, "sla", min_drain, required_openings, opening_loss_mm)
     data = {
         **capacity,
         **regions,
         "islands": len(islands),
         "cups": len(cup_spots),
+        "cup_volume_mm3": cup_volume,
         "trapped_volume_mm3": cav.trapped_volume_mm3,
         "drain_holes": len(good_holes),
         "min_wall_mm": wall.min_mm,
         "peel_area_max_mm2": layers.peel_area_max_mm2,
+        "peel_layer": layers.peel_layer,
+        "peel_z_mm": layers.peel_z_mm,
+        "layers": layers.layers,
     }
     findings = _findings(islands, cup_spots, cav, wall, min_wall, min_drain, namer)
     checks = [
@@ -137,6 +165,22 @@ def sla(ctx: Ctx, model: MeshIn, printer: ProfileRef = "printer:sla_generic_msla
     ]
     checks.extend(opening_checks)
     findings.extend(issues)
+    if max_peel_area_mm2 is not None and layers.peel_layer is not None:
+        area = layers.peel_area_max_mm2
+        data["peel_margin_mm2"] = max_peel_area_mm2 - area
+        checks.append(Check("sla.peel_area_max_mm2", area, max_peel_area_mm2, unit="mm2", tol=0.01, near_policy="fail"))
+        if area > max_peel_area_mm2:
+            findings.append(
+                Finding(
+                    "SLA_PEEL_AREA",
+                    "fail",
+                    size=area - max_peel_area_mm2,
+                    value=area,
+                    limit=max_peel_area_mm2,
+                    unit="mm2",
+                    hint=f"Review layer {layers.peel_layer}. Reorient the model and compare peak layer area.",
+                )
+            )
     if wall.min_mm is not None:
         checks.append(Check("sla.min_wall_mm", wall.min_mm, min_wall, ">=", unit="mm"))
     r = vox.round_up
@@ -160,8 +204,11 @@ def sla(ctx: Ctx, model: MeshIn, printer: ProfileRef = "printer:sla_generic_msla
         None if wall.min_mm is None else f"wall {num(wall.min_mm)} mm",
         f"peel {num(layers.peel_area_max_mm2, 4)} mm2",
     ]
-    incomplete = wall.min_mm is None
-    if incomplete:
+    incomplete = wall.min_mm is None or layers.peel_layer is None or layers.peel_area_max_mm2 <= 0
+    if layers.peel_layer is None or layers.peel_area_max_mm2 <= 0:
+        ctx.warn("W_LOW_RESOLUTION", "No positive layer area. Check the layer height against the model.")
+        parts.insert(0, "layer data incomplete")
+    if wall.min_mm is None:
         ctx.warn("W_LOW_RESOLUTION", "No usable wall samples. Review the mesh and thin regions.")
         parts.insert(0, "wall data incomplete")
     summary = summary_line(checks, findings, accuracy, [x for x in parts if x], incomplete=incomplete)
@@ -194,7 +241,7 @@ def _findings(
         "SLA_TRAPPED",
         "fail",
         namer=namer,
-        hint="trapped resin: add two drain holes or print it solid",
+        hint="Trapped resin. Review drain count, opening size and orientation for each cavity.",
     )
     out += findings_from(
         cluster_spots(cup_spots),
@@ -212,7 +259,7 @@ def _findings(
         unit="mm",
         value=lambda p: max(float(s.data.get("d_mm", 0.0)) for s in p.spots),
         limit=min_drain,
-        hint=f"drain hole below the printer's {min_drain:g} mm minimum: widen it",
+        hint=f"Drain hole below the effective {min_drain:g} mm minimum. Widen it.",
     )
     thin = [Spot(x, y, z, min_wall - t, value=t) for x, y, z, t in vox.thin_rows(wall, min_wall)]
     out += findings_from(

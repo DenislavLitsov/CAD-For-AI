@@ -196,7 +196,7 @@ blank has one closed cut outline with length 113.425 mm. The bend line is exclud
 profile illustrates the geometry and timing workflow. For production replace it with a profile calibrated
 to the stock, thickness and machine.
 
-**Sheet inspection (beta).** Use a reference shell from `sheet.base`, `sheet.flange` or `sheet.from_solid`.
+**Sheet inspection.** Use a reference shell from `sheet.base`, `sheet.flange` or `sheet.from_solid`.
 A plain solid gives `E_KERNEL_MISMATCH` with a conversion suggestion. Generic rules use thickness *t*,
 an inside radius of at least *t*, straight reach of 4*t*, hole diameter of *t*, opening to free edge of
 2*t* and opening to bend tangent of 2.5*t* plus the actual inside radius. Supply a sheet profile for
@@ -223,7 +223,15 @@ Check thickness and reliefs separately. Compare the model's `model_k_factor` to
 `profile_k_factor` before unfolding. Selecting a profile leaves the model unchanged.
 A profile neutral-axis fraction outside 0 through 1 is invalid.
 
-**2D cut inspection (beta).** `check.cut2d` is an alias for `check.laser`. Pass a sketch, flat drawing
+For a measured neutral axis, set `shop_k_factor` to override the profile for
+comparison only. Use `allowance_tolerance_mm` for the largest permitted
+absolute change per bend. The `bend_allowances` table lists the model and
+shop lengths plus the signed change. Each uses the trimmed bend angle in
+radians times (inside radius + K × thickness). Changing K from 0.5 to 0.325
+on a 90° bend in 2 mm stock shortens that allowance by 0.550 mm. A 0.3 mm
+limit fails. Use `sheet.unfold` to review the resulting layout before cutting.
+
+**2D cut inspection.** `check.cut2d` is an alias for `check.laser`. Pass a sketch, flat drawing
 or solid. The operation picks the first nonempty layer among CUT, SECTION and VISIBLE. A solid defaults
 to the mid-plane of its thinnest bounding dimension, preferring Z for ties. Specify e.g. `plane=plane:z=1`
 to fix the section. A slice cannot prove a part has constant thickness.
@@ -249,6 +257,17 @@ time per joined path. It excludes repositioning, acceleration and setup. Missing
 `null`. These example estimates are for planning. No cutting instructions are generated.
 
 ### Cutting bed and stock limits
+
+Supply `kerf_range_mm` bracketing the profile value to include measured variation.
+The larger kerf controls `worst_web_mm`. Use `min_remaining_web_mm` to require
+material after cutting. If no web was measurable, the requested check stays
+incomplete. The nominal estimate remains available as `remaining_web_mm`.
+
+Pass `stock_mm=[width,height]` for the actual blank. `required_stock_mm` adds
+the largest cut width and twice `edge_margin_mm` to each centre-line extent.
+A 50 mm square with 0.25 mm maximum kerf and a 2 mm margin needs 54.25 mm per
+side. A blank can fail `fits_stock` even when the path fits the machine bed.
+This assumes symmetric removal and the current orientation.
 
 The `cut2d` profile can specify `bed_mm` as two positive dimensions and
 `max_thickness_mm` as a positive stock limit. Review `data.cut2d` before using the

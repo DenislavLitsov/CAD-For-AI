@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `check.sla` and `check.sls` results changed. Enforce an outlet count by
+  cavity, allow for diameter loss, locate peak resin layers and check powder
+  section thickness against explicit limits.
+- `check.cnc`, `check.laser`, `check.sheet` and `check.molding` results changed.
+  Include setup allowances, drill reach, kerf variation, blank size, bend
+  allowance differences and molding shrinkage in manufacturing reviews.
+
 - `part.defeature` and `part.thread` results changed. Audit material added
   and removed by an edit, reject excessive changes and check whole pitches
   after trimming a left- or right-hand groove.

@@ -2,7 +2,7 @@
 
 Can it be injection moulded? Draft, undercuts, walls, thick zones, sharp corners.
 
-**Beta** · version 1.2.0
+**Stable** · version 1.3.0
 
 Accepted model kinds include mesh, brep.
 Read the measurements and findings in the result.
@@ -17,6 +17,9 @@ Read the measurements and findings in the result.
 | `min_draft_deg` | `float deg >=0 <=90` | `1.0` | draft every face needs (or the profile's, if larger). |
 | `molding` | `ProfileRef` | `"molding:generic_abs"` | moulding profile. |
 | `wall_basis` | `measured\|profile` | `"measured"` | measured uses the median local wall. Profile uses the profile's nominal_wall_mm. |
+| `shrink_range_pct` | `tuple[float, float] pct \| None` | `null` | low and high linear shrinkage as percentages of the tool dimensions. |
+| `cavity_size_mm` | `tuple[float, float, float] mm \| None` | `null` | optional positive XYZ cavity dimensions. Otherwise compensate at the midpoint shrinkage. |
+| `size_tolerance_mm` | `float mm >=0 \| None` | `null` | optional bilateral tolerance on each finished model extent. Requires shrink_range_pct. |
 
 ## Results
 
@@ -36,13 +39,21 @@ Read the measurements and findings in the result.
 | `wall_ratio` | ratio | scalar | wall_max_mm / wall_min_mm |
 | `sharp_internal_corners` | count | scalar | concave creases and fillets under min_corner_r_ratio x wall |
 | `thick_zones` | count | scalar | places thicker than max_thick_ratio x the selected wall reference |
+| `target_size_mm` | mm | vec3 | finished model extents in XYZ for a shrinkage check |
+| `cavity_size_mm` | mm | vec3 | supplied or midpoint-compensated cavity dimensions |
+| `cavity_basis` | enum | scalar | supplied or midpoint |
+| `finished_min_mm` | mm | vec3 | predicted XYZ extents at maximum shrinkage |
+| `finished_max_mm` | mm | vec3 | predicted XYZ extents at minimum shrinkage |
+| `max_size_error_mm` | mm | scalar | worst absolute deviation from a finished dimension |
+| `limiting_axis` | enum | scalar | X, Y or Z with the largest predicted deviation |
 
 ## Interpretation
 
-Draft from measure.draft; undercut = surface neither half releases. Beta: no flow or cooling; fillets
-are found on labelled meshes and B-reps only.
+Draft uses measure.draft. An undercut releases from neither half. The shrinkage screen
+assumes a uniform linear change in the model axes. Flow, cooling, warpage and gates
+need separate review. Fillet detection uses labelled meshes or B-reps.
 
-[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PROFILE_INVALID`, `MOLD_DRAFT`, `MOLD_UNDERCUT`, `MOLD_THIN_WALL`, `MOLD_THICK_ZONE`, `MOLD_SHARP_CORNER`.
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PROFILE_INVALID`, `E_PARAM_MISSING`, `MOLD_DRAFT`, `MOLD_UNDERCUT`, `MOLD_THIN_WALL`, `MOLD_THICK_ZONE`, `MOLD_SHARP_CORNER`, `MOLD_SIZE`.
 
 ## Example 1
 
@@ -237,7 +248,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "voxel",
   "ok": true,
-  "op": "check.molding@1.2.0",
+  "op": "check.molding@1.3.0",
   "summary": "FAIL draft 975.7 mm2 under 1 deg; undercut 62.73 mm2; wall 5-5.03 mm",
   "verdict": "fail"
 }
@@ -265,6 +276,32 @@ Pass this object to the MCP tool `cad_call`. For `cadforai check.molding --json 
 | --- | --- | --- |
 | `area_below_draft_mm2` | 0.0 | 1e-06 |
 
+## Example 3
+
+A 100 mm cavity shrinks to 98.5 through 99.5 mm. The target tolerance is exceeded.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai check.molding --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "check.molding",
+  "params": {
+    "model": "fixture:box:x_mm=99,y_mm=49.5,z_mm=1.98",
+    "shrink_range_pct": [
+      0.5,
+      1.5
+    ],
+    "size_tolerance_mm": 0.2
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `cavity_size_mm[0]` | 100 | 1e-06 |
+| `finished_min_mm[0]` | 98.5 | 1e-06 |
+| `max_size_error_mm` | 0.5 | 1e-06 |
+
 ## Verification
 
 - [`tests/ops/check/test_molding.py::test_sharp_internal_corners`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_molding.py)
@@ -274,5 +311,7 @@ Pass this object to the MCP tool `cad_call`. For `cadforai check.molding --json 
 - [`tests/ops/check/test_molding.py::test_one_degree_draft_against_two_rules`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_molding.py)
 - [`tests/ops/check/test_molding.py::test_thin_wall_fails`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_molding.py)
 - [`tests/ops/check/test_molding.py::test_nominal_wall_choice_controls_thick_zones`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_molding.py)
+- [`tests/ops/check/test_molding.py::test_shrinkage_interval_in_tool_coordinates`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_molding.py)
+- [`tests/ops/check/test_molding.py::test_missing_draft_does_not_report_zero`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_molding.py)
 
 [Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.molding --format json`

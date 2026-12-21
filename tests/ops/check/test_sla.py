@@ -13,6 +13,20 @@ from cad_for_ai.kernel.mesh import MeshModel
 from cad_for_ai.testing import call, fixture_model
 
 
+def test_peel_budget_locates_a_raised_flange():
+    base = m3d.Manifold.cube((4, 4, 2))
+    top = m3d.Manifold.cube((10, 8, 2)).translate((-3, -2, 2))
+    model = MeshModel.from_manifold((base + top).translate((0, 0, 9)), feature="step")
+    trial = call("check.sla", model=model, max_peel_area_mm2="0.7cm2")
+    data = trial.data
+    assert data["layers"] == 80 and data["peel_layer"] == 41
+    assert data["peel_z_mm"] == pytest.approx(11.025)
+    assert data["peel_area_max_mm2"] == pytest.approx(80)
+    assert data["peel_margin_mm2"] == pytest.approx(-10)
+    assert trial.verdict == "fail" and any(f.code == "SLA_PEEL_AREA" for f in trial.findings)
+    assert call("check.sla", model=model, max_peel_area_mm2=81).verdict == "pass"
+
+
 def _void_mm3() -> float:
     """The polygon-exact void of fixture:hollow_sphere: the UV sphere r 10 minus the shell (both 72 segments)."""
     _, shell = fixture_model("hollow_sphere")
@@ -74,6 +88,7 @@ def test_upside_down_cup_is_a_cup() -> None:
     are 2.000 thick."""
     down = call("check.sla", model=_cup(open_down=True))
     assert down.data["cups"] == 1
+    assert down.data["cup_volume_mm3"] == pytest.approx(3072, rel=0.05)
     cup = next(f for f in down.findings if f.code == "SLA_CUP")
     assert cup.size == pytest.approx(3072.0, rel=0.05)
     assert down.verdict == "warn"
