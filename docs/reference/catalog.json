@@ -342,6 +342,34 @@
     },
     {
       "accepts": [],
+      "describe": "cadforai describe calc.bearing_life --format json",
+      "domain": "Analytic calculators",
+      "keywords": [
+        "L10 rating life",
+        "ball bearing life",
+        "roller bearing fatigue",
+        "service hours",
+        "dynamic load"
+      ],
+      "name": "calc.bearing_life",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.bearing_life.md",
+      "requires": [],
+      "signature": "calc.bearing_life(c_n, p_n, speed_rpm, kind=ball|roller, required_life_h=None) -> l10_rev l10_h [stable]",
+      "stability": "stable",
+      "summary": "Estimate the basic L10 rating life of a rolling bearing.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "l10_h",
+          "l10_rev"
+        ],
+        "replay": "cadforai meta.validation op=calc.bearing_life"
+      }
+    },
+    {
+      "accepts": [],
       "describe": "cadforai describe calc.bend_allowance --format json",
       "domain": "Analytic calculators",
       "keywords": [
@@ -455,6 +483,35 @@
     },
     {
       "accepts": [],
+      "describe": "cadforai describe calc.fatigue --format json",
+      "domain": "Analytic calculators",
+      "keywords": [
+        "Goodman",
+        "Soderberg",
+        "Gerber",
+        "fatigue limit",
+        "alternating stress",
+        "mean stress",
+        "cyclic load"
+      ],
+      "name": "calc.fatigue",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.fatigue.md",
+      "requires": [],
+      "signature": "calc.fatigue(sigma_a_mpa, sigma_m_mpa, se_mpa, uts_mpa, yield_mpa=None, criterion=goodman|gerber|soderberg, ...) -> safety_factor [stable]",
+      "stability": "stable",
+      "summary": "Estimate a fatigue safety factor from alternating and mean stresses.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "safety_factor"
+        ],
+        "replay": "cadforai meta.validation op=calc.fatigue"
+      }
+    },
+    {
+      "accepts": [],
       "describe": "cadforai describe calc.gear_pair --format json",
       "domain": "Analytic calculators",
       "keywords": [
@@ -485,6 +542,33 @@
           "tangential_force_n"
         ],
         "replay": "cadforai meta.validation op=calc.gear_pair"
+      }
+    },
+    {
+      "accepts": [],
+      "describe": "cadforai describe calc.pin --format json",
+      "domain": "Analytic calculators",
+      "keywords": [
+        "pin shear",
+        "dowel load",
+        "double shear",
+        "clevis bearing stress",
+        "projected contact area"
+      ],
+      "name": "calc.pin",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.pin.md",
+      "requires": [],
+      "signature": "calc.pin(d_mm, load_n, shear_planes=1, thickness_mm=None, material=default) -> shear_stress_mpa [stable]",
+      "stability": "stable",
+      "summary": "Estimate shear and bearing stress on a loaded pin.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "shear_stress_mpa"
+        ],
+        "replay": "cadforai meta.validation op=calc.pin"
       }
     },
     {
@@ -679,6 +763,34 @@
           "twist_deg"
         ],
         "replay": "cadforai meta.validation op=calc.torsion"
+      }
+    },
+    {
+      "accepts": [],
+      "describe": "cadforai describe calc.weld --format json",
+      "domain": "Analytic calculators",
+      "keywords": [
+        "weld throat",
+        "fillet weld",
+        "butt weld",
+        "shear on weld",
+        "welded joint"
+      ],
+      "name": "calc.weld",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.weld.md",
+      "requires": [],
+      "signature": "calc.weld(kind, leg_mm, length_mm, load_n, allowable_mpa=None) -> throat_mm shear_stress_mpa [stable]",
+      "stability": "stable",
+      "summary": "Calculate the throat and mean shear stress of a straight weld.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "shear_stress_mpa",
+          "throat_mm"
+        ],
+        "replay": "cadforai meta.validation op=calc.weld"
       }
     },
     {
@@ -6839,58 +6951,6 @@
       "signature": "asset.uv_unwrap(model, max_stretch_ratio=0.1) -> islands [planned]",
       "stability": "planned",
       "summary": "Unwrap a surface into UV islands with bounded stretch."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe calc.bearing_life --format json",
-      "domain": "Analytic calculators",
-      "keywords": [],
-      "name": "calc.bearing_life",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.bearing_life.md",
-      "requires": [],
-      "signature": "calc.bearing_life(c_n, p_n, speed_rpm, kind=ball|roller) -> l10_rev l10_h [planned]",
-      "stability": "planned",
-      "summary": "Estimate the basic L10 rating life of a rolling bearing (planned)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe calc.fatigue --format json",
-      "domain": "Analytic calculators",
-      "keywords": [],
-      "name": "calc.fatigue",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.fatigue.md",
-      "requires": [],
-      "signature": "calc.fatigue(sigma_a_mpa, sigma_m_mpa, se_mpa, uts_mpa, yield_mpa=None, criterion=goodman|gerber|soderberg) -> safety_factor [planned]",
-      "stability": "planned",
-      "summary": "Estimate a fatigue safety factor from alternating and mean stresses (planned)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe calc.pin --format json",
-      "domain": "Analytic calculators",
-      "keywords": [],
-      "name": "calc.pin",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.pin.md",
-      "requires": [],
-      "signature": "calc.pin(d_mm, load_n, shear_planes=1, thickness_mm=None, material=default) -> shear_stress_mpa [planned]",
-      "stability": "planned",
-      "summary": "Estimate shear and bearing stress on a loaded pin (planned)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe calc.weld --format json",
-      "domain": "Analytic calculators",
-      "keywords": [],
-      "name": "calc.weld",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.weld.md",
-      "requires": [],
-      "signature": "calc.weld(kind, leg_mm, length_mm, load_n) -> throat_mm shear_stress_mpa [planned]",
-      "stability": "planned",
-      "summary": "Calculate the throat and mean shear stress of a straight weld (planned)."
     },
     {
       "accepts": [],

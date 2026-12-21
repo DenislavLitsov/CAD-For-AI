@@ -2272,7 +2272,7 @@ Source document [capabilities.md](https://raw.githubusercontent.com/DenislavLits
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**214 implemented operations** and [57 reserved interfaces](plugins/wanted.md).
+**218 implemented operations** and [53 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -2438,14 +2438,17 @@ Assemblies and kinematics · 10 operations
 
 ## calc
 
-Analytic calculators · 13 operations
+Analytic calculators · 17 operations
 
 - [`calc.beam`](ops/calc.beam.md) (stable) — Compute elastic beam bending, shear and slope with small deflections.
+- [`calc.bearing_life`](ops/calc.bearing_life.md) (stable) — Estimate the basic L10 rating life of a rolling bearing.
 - [`calc.bend_allowance`](ops/calc.bend_allowance.md) (stable) — Calculate bend allowance and outside deduction for one sheet-metal bend.
 - [`calc.bolt`](ops/calc.bolt.md) (stable) — Estimate metric bolt preload and axial proof utilisation with T = K F d.
 - [`calc.column`](ops/calc.column.md) (stable) — Estimate ideal concentric buckling load with the Johnson-Euler transition.
 - [`calc.expr`](ops/calc.expr.md) (stable) — Evaluate a bounded formula with unit literals, names and math functions.
+- [`calc.fatigue`](ops/calc.fatigue.md) (stable) — Estimate a fatigue safety factor from alternating and mean stresses.
 - [`calc.gear_pair`](ops/calc.gear_pair.md) (stable) — Estimate unshifted full-depth spur gear geometry and optional tooth stress.
+- [`calc.pin`](ops/calc.pin.md) (stable) — Estimate shear and bearing stress on a loaded pin.
 - [`calc.plate`](ops/calc.plate.md) (stable) — Estimate small deflections and bending stress under uniform plate pressure.
 - [`calc.press_fit`](ops/calc.press_fit.md) (stable) — Calculate elastic press-fit pressure and separate axial and torque limits.
 - [`calc.section`](ops/calc.section.md) (stable) — Get centroid, area and bending properties of a sharp-cornered section.
@@ -2453,6 +2456,7 @@ Analytic calculators · 13 operations
 - [`calc.spring`](ops/calc.spring.md) (stable) — Estimate linear rate and Wahl-corrected shear for a compression spring.
 - [`calc.thermal_expansion`](ops/calc.thermal_expansion.md) (stable) — Compute free linear expansion or contraction using a constant coefficient.
 - [`calc.torsion`](ops/calc.torsion.md) (stable) — Calculate torsional stress and twist for a uniform bar with free warping.
+- [`calc.weld`](ops/calc.weld.md) (stable) — Calculate the throat and mean shear stress of a straight weld.
 
 ## std
 
@@ -2626,11 +2630,14 @@ asm.solve(asm, constraints) -> residual_mm dof [stable]
 asm.sweep(asm, joint=None, range_deg=None, ...) -> poses min_gap_mm unresolved_intervals at_pose pair max_overlap_mm3 [stable]
 asm.velocity(asm, joint, rate, part, point_mm) -> speed_mm_s [stable]
 calc.beam(case, length_mm, load_n=None, w_n_per_mm=None, e_mpa=None, material=default, ...) -> max_deflection_mm max_stress_mpa [stable]
+calc.bearing_life(c_n, p_n, speed_rpm, kind=ball|roller, required_life_h=None) -> l10_rev l10_h [stable]
 calc.bend_allowance(thickness_mm, radius_mm, angle_deg, k_factor) -> allowance_mm deduction_mm [stable]
 calc.bolt(size, pitch_mm=None, grade=8.8, ...) -> preload_n utilisation_ratio worst_utilisation_ratio preload_margin_n [stable]
 calc.column(length_mm, i_mm4, area_mm2, k_factor=1, e_mpa=None, material=default, yield_mpa=None) -> critical_load_n [stable]
 calc.expr(expr, vars=None) -> value [stable]
+calc.fatigue(sigma_a_mpa, sigma_m_mpa, se_mpa, uts_mpa, yield_mpa=None, criterion=goodman|gerber|soderberg, ...) -> safety_factor [stable]
 calc.gear_pair(module_mm, teeth_1, teeth_2, width_mm, pressure_deg=20, ...) -> center_distance_mm contact_ratio torque_margin_nmm [stable]
+calc.pin(d_mm, load_n, shear_planes=1, thickness_mm=None, material=default) -> shear_stress_mpa [stable]
 calc.plate(case, a_mm, t_mm, pressure_mpa, e_mpa, b_mm=None, ...) -> max_deflection_mm max_stress_mpa pressure_limit_mpa [stable]
 calc.press_fit(shaft_d_mm, hub_od_mm, interference_mm, length_mm, e_shaft_mpa, e_hub_mpa, ...) -> pressure_mpa holding_force_n [stable]
 calc.section(shape, dims) -> area_mm2 ixx_mm4 [stable]
@@ -2638,6 +2645,7 @@ calc.snap_fit(length_mm, thickness_mm, width_mm, strain_limit_pct, e_mpa, ...) -
 calc.spring(wire_d_mm, mean_d_mm, active_coils, free_length_mm, ...) -> rate_n_per_mm stress_at_solid_mpa working_force_n [stable]
 calc.thermal_expansion(length_mm, delta_c, alpha_per_c=None, material=default) -> delta_mm [stable]
 calc.torsion(shape, dims, torque_nmm, g_mpa, length_mm) -> max_shear_mpa twist_deg [stable]
+calc.weld(kind, leg_mm, length_mm, load_n, allowable_mpa=None) -> throat_mm shear_stress_mpa [stable]
 check.cnc(model, ...) -> verdict fits_travel inaccessible_area_mm2 min_inner_radius_mm max_depth_width_ratio [stable]
 check.fdm(model, printer=printer:fdm_generic_0.4, layer_plan=profile, ...) -> verdict layers fits_bed islands overhang_mm2 [stable]
 check.intent(model, kinds=None, gcode=None, run_fe=False, asm=None, pose={}) -> verdict intents passed failed unchecked [stable]
@@ -3545,7 +3553,7 @@ tier: P1
 
 Use `asm.create` to connect mesh or B-rep solids. Check one position with `asm.interference` or search a motion
 with `asm.sweep`. Replay the closest position with `asm.pose` and use `asm.bom` for the parts list and mass.
-For load, deflection, gearing, fits and thermal calculations see the [13 mechanical calculators](calculators.md).
+For load, deflection, gearing, fits and thermal calculations see the [mechanical calculators](calculators.md).
 
 ## Align two parts
 
@@ -3861,7 +3869,7 @@ Source document [domains/calculators.md](https://raw.githubusercontent.com/Denis
 
 # Mechanical calculators for CAD agents
 
-Use these 13 calculators to compare dimensions, choose a starting design or check a result independently.
+Use these calculators to compare dimensions, choose a starting design or check a result independently.
 They operate on numbers and named material profiles. They do not require a saved model, a geometry kernel
 running in a separate application or an external solver. For existing geometry, measure its dimensions or use
 `measure.section` first. Use [assemblies](assemblies-and-calculators.md) to check clearance through motion.
@@ -3880,6 +3888,10 @@ running in a separate application or an external solver. For existing geometry, 
 | What pressure follows from a specified interference? | `calc.press_fit` | `pressure_mpa`, `hub_hoop_stress_mpa` |
 | What is the shaft spacing for a spur gear pair? | `calc.gear_pair` | `center_distance_mm`, `contact_ratio`, `coupling_ratio` |
 | What is the compression spring rate? | `calc.spring` | `rate_n_per_mm`, `solid_length_mm` |
+| How long is a bearing rated to run? | `calc.bearing_life` | `l10_rev`, `l10_h`, `reliability_pct` |
+| How close is a cycle to an endurance criterion? | `calc.fatigue` | `safety_factor`, `yield_factor`, `mean_used_mpa` |
+| Is pin shear or projected bearing stress higher? | `calc.pin` | `shear_stress_mpa`, `bearing_stress_mpa`, `utilisation_ratio` |
+| What direct shear acts on a weld? | `calc.weld` | `throat_mm`, `throat_area_mm2`, `shear_stress_mpa` |
 | How much material should I include in a bend? | `calc.bend_allowance` | `allowance_mm`, `deduction_mm` |
 | How much does this dimension grow as it heats? | `calc.thermal_expansion` | `delta_mm` |
 | How can I evaluate a formula or compare an answer with a limit? | `calc.expr` | `value` |
@@ -4217,6 +4229,55 @@ assert case["remaining_travel_mm"] == 5
 assert isclose(case["working_force_n"], 2.97375)
 print(case["working_stress_mpa"], shape.data["outer_d_mm"])
 ```
+
+## Bearing life and fatigue
+
+Use the supplier's dynamic load rating `cr_n` from `std.bearing` as `c_n` in
+[calc.bearing_life](../ops/calc.bearing_life.md). Determine the equivalent dynamic
+load `p_n` for the actual loading. A static rating or axial load alone can be misleading.
+
+```sh
+cadforai calc.bearing_life c_n=10000 p_n=2000 speed_rpm=1000 kind=ball required_life_h=2000
+```
+
+The [SKF basic rating life relation](https://cdn.skfmediahub.skf.com/api/public/0901d196802809de/pdf_preview_medium/Rolling_bearings_-_17000_1_EN_pdf_preview_medium.pdf#page=91)
+uses a power of 3 for balls and 10/3 for rollers. In this example the load ratio is
+5 and the result is 125 million revolutions, or 2,083.33 hours. L10 has a 90% reliability
+basis under the rating assumptions. Assess installation, duty cycle, lubrication and
+contamination separately.
+
+[calc.fatigue](../ops/calc.fatigue.md) scales the alternating and mean stresses together.
+Supply an endurance limit corrected for the component and environment. The amplitude is
+half the stress range and the mean is signed. The calculation ignores any fatigue benefit
+from compressive mean stress. With `yield_mpa`, it also checks the largest absolute stress
+in the cycle against yield.
+
+```json
+{"op":"calc.fatigue","params":{"sigma_a_mpa":100,"sigma_m_mpa":100,"se_mpa":200,"uts_mpa":400,"yield_mpa":300,"criterion":"goodman","required_factor":1.5}}
+```
+
+The Goodman factor is 1.333 and the peak yield factor is 1.5. The fatigue requirement fails.
+Soderberg uses yield in place of ultimate strength and requires `yield_mpa`.
+Gerber solves the quadratic in the load multiplier. See the
+[proportional loading equations](https://web.itu.edu.tr/~halit/Makel/ch07_m.pdf#page=23).
+These checks omit cycle counting, cumulative damage and multiaxial fatigue.
+
+## Pin and weld shear
+
+- [calc.pin](../ops/calc.pin.md) distributes the load over the specified number of
+  shear planes. A 5 mm pin under 100 N sees 5.093 MPa in single shear and 2.546 MPa in
+  double shear. Provide total effective contact thickness for projected bearing stress.
+  The material screen compares the higher of the pure-shear von Mises equivalent and the
+  mean bearing stress with the same yield strength. Check `material_profile`, especially
+  when the project supplies a default. Evaluate pin bending and lug failure separately.
+  [Direct shear and contact area](https://pdf.lib.vntu.edu.ua/books/Springer/2021/2017_Book_IntroductionToSolidMechanics.pdf#page=184)
+  describe the idealization.
+- [calc.weld](../ops/calc.weld.md) divides the magnitude of direct shear by the effective
+  throat area. A 5 mm equal-leg fillet 100 mm long under 10 kN has a 3.536 mm throat
+  and 28.284 MPa average shear. For a full-penetration butt weld, `leg_mm` is the joined
+  thickness. Use a project-specific `allowable_mpa` for a verdict. The caller must
+  account for eccentricity, effective length and applicable design reductions.
+  See [AISC guidance on weld sizing](https://www.aisc.org/globalassets/modern-steel/steelwise/072012_steelwise.pdf#page=3).
 
 ## Bends, temperature and formulas
 
@@ -10235,7 +10296,7 @@ Source document [validation.md](https://raw.githubusercontent.com/DenislavLitsov
 
 # Example validation
 
-The first examples of 214 implemented operations have 406 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 218 implemented operations have 412 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -10265,16 +10326,20 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [asm.velocity](ops/asm.velocity.md) | checked | `velocity_mm_s[1]` | 52.35987755983 | 52.35987755982988 | 5.235987755982999e-05 |
 | [calc.beam](ops/calc.beam.md) | checked | `max_deflection_mm` | 2 | 1.9999999999999998 | 1e-08 |
 | [calc.beam](ops/calc.beam.md) | checked | `max_stress_mpa` | 6 | 5.999999999999999 | 1e-08 |
+| [calc.bearing_life](ops/calc.bearing_life.md) | checked | `l10_h` | 2083.333333333 | 2083.3333333333335 | 0.020833333333330005 |
+| [calc.bearing_life](ops/calc.bearing_life.md) | checked | `l10_rev` | 125000000 | 125000000.0 | 125.0 |
 | [calc.bend_allowance](ops/calc.bend_allowance.md) | checked | `allowance_mm` | 2.0892 | 2.0891591146372126 | 0.0001 |
 | [calc.bend_allowance](ops/calc.bend_allowance.md) | checked | `outside_setback_mm` | 2 | 1.9999999999999998 | 1e-08 |
 | [calc.bolt](ops/calc.bolt.md) | checked | `preload_n` | 8333.333 | 8333.333333333332 | 0.01 |
 | [calc.bolt](ops/calc.bolt.md) | checked | `stress_area_mm2` | 20.12 | 20.123375990073452 | 0.01 |
 | [calc.column](ops/calc.column.md) | checked | `euler_load_n` | 16278.3 | 16278.29525721029 | 1 |
 | [calc.expr](ops/calc.expr.md) | checked | `value` | 26 | 26.0 | 1e-08 |
+| [calc.fatigue](ops/calc.fatigue.md) | checked | `safety_factor` | 1.3333333333333333 | 1.3333333333333333 | 1.3333333333333332e-06 |
 | [calc.gear_pair](ops/calc.gear_pair.md) | checked | `center_distance_mm` | 60 | 60.0 | 1e-08 |
 | [calc.gear_pair](ops/calc.gear_pair.md) | checked | `contact_ratio` | 1.6352 | 1.6351859635714607 | 0.0001 |
 | [calc.gear_pair](ops/calc.gear_pair.md) | checked | `coupling_ratio` | -0.5 | -0.5 | 1e-10 |
 | [calc.gear_pair](ops/calc.gear_pair.md) | checked | `tangential_force_n` | 50 | 50.0 | 1e-10 |
+| [calc.pin](ops/calc.pin.md) | checked | `shear_stress_mpa` | 5.09295817894 | 5.092958178940651 | 5.09295817894e-06 |
 | [calc.plate](ops/calc.plate.md) | checked | `max_deflection_mm` | 0.07921588 | 0.07921587688316346 | 1e-07 |
 | [calc.plate](ops/calc.plate.md) | checked | `max_stress_mpa` | 7.182957 | 7.182956944947594 | 1e-06 |
 | [calc.press_fit](ops/calc.press_fit.md) | checked | `pressure_mpa` | 78.75 | 78.75 | 1e-08 |
@@ -10288,6 +10353,8 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [calc.thermal_expansion](ops/calc.thermal_expansion.md) | checked | `strain_ratio` | 0.001155 | 0.001155 | 1e-08 |
 | [calc.torsion](ops/calc.torsion.md) | checked | `max_shear_mpa` | 50.93 | 50.929581789406505 | 0.01 |
 | [calc.torsion](ops/calc.torsion.md) | checked | `twist_deg` | 0.736 | 0.7359521031271948 | 0.001 |
+| [calc.weld](ops/calc.weld.md) | checked | `shear_stress_mpa` | 28.2842712475 | 28.284271247461906 | 0.0028284271247500004 |
+| [calc.weld](ops/calc.weld.md) | checked | `throat_mm` | 3.53553390593 | 3.5355339059327373 | 0.000353553390593 |
 | [check.cnc](ops/check.cnc.md) | checked | `max_depth_width_ratio` | 5.0 | 5.0 | 1e-06 |
 | [check.fdm](ops/check.fdm.md) | checked | `islands` | 1 | 1 | 0 |
 | [check.intent](ops/check.intent.md) | checked | `failed` | 0 | 0 | 0 |
@@ -12117,6 +12184,91 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ---
 
+Source document [ops/calc.bearing_life.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.bearing_life.md)
+
+# calc.bearing_life
+
+Estimate the basic L10 rating life of a rolling bearing.
+
+**Stable** · version 1.0.0
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `c_n` | `float n` | required | basic dynamic load rating. |
+| `p_n` | `float n` | required | equivalent dynamic bearing load. |
+| `speed_rpm` | `float rpm` | required | constant rotational speed. |
+| `kind` | `ball\|roller` | `"ball"` | ball or roller bearing, determining the life exponent. |
+| `required_life_h` | `float h \| None` | `null` | optional minimum basic rating life. |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `exponent` | factor | scalar | power on the load ratio |
+| `reliability_pct` | pct | scalar | reliability basis for L10 |
+| `l10_rev` | count | scalar | basic rating life in revolutions |
+| `l10_h` | h | scalar | basic rating life at the given constant speed |
+
+## Interpretation
+
+Constant equivalent load and speed. Basic rating life at 90 percent reliability.
+Lubrication, contamination, preload and installation are outside this calculation.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_MISSING`.
+
+## Example 1
+
+ball bearing life = (10000/2000)^3 million revolutions, divided by 60 x 1000 rev/h
+
+Pass this object to the MCP tool `cad_call`. For `cadforai calc.bearing_life --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "calc.bearing_life",
+  "params": {
+    "c_n": 10000,
+    "p_n": 2000,
+    "speed_rpm": 1000
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "rel": 1e-10
+  },
+  "data": {
+    "exponent": 3,
+    "l10_h": 2083.333,
+    "l10_rev": 125000000,
+    "reliability_pct": 90
+  },
+  "method": "analytic",
+  "ok": true,
+  "op": "calc.bearing_life@1.0.0",
+  "summary": "l10_rev 125000000, l10_h 2083.333, exponent 3"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `l10_rev` | 125000000 | 125.0 |
+| `l10_h` | 2083.333333333 | 0.020833333333330005 |
+
+## Verification
+
+- [`tests/ops/calc/test_service.py::test_bearing`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_service.py)
+- [`tests/ops/calc/test_service.py::test_invalid`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_service.py)
+
+[Related operations](../capabilities.md#calc) · [Agent guide](../agent-guide.md) · `cadforai describe calc.bearing_life --format json`
+
+---
+
 Source document [ops/calc.bend_allowance.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.bend_allowance.md)
 
 # calc.bend_allowance
@@ -12543,6 +12695,114 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ---
 
+Source document [ops/calc.fatigue.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.fatigue.md)
+
+# calc.fatigue
+
+Estimate a fatigue safety factor from alternating and mean stresses.
+
+**Stable** · version 1.0.0
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `sigma_a_mpa` | `float mpa` | required | alternating stress amplitude. |
+| `sigma_m_mpa` | `float mpa` | required | mean stress. |
+| `se_mpa` | `float mpa` | required | endurance limit. |
+| `uts_mpa` | `float mpa` | required | ultimate tensile strength. |
+| `yield_mpa` | `float mpa \| None` | `null` | yield strength, required for Soderberg. |
+| `criterion` | `goodman\|gerber\|soderberg` | `"goodman"` | mean-stress correction. |
+| `required_factor` | `float` | `1.0` | minimum acceptable fatigue and peak yield factors. |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `peak_stress_mpa` | mpa | scalar | largest absolute stress over the cycle |
+| `yield_factor` | factor | scalar | peak yield margin if yield strength is supplied |
+| `mean_used_mpa` | mpa | scalar | tensile part of mean stress used for fatigue |
+| `criterion` | enum | scalar | mean stress correction applied |
+| `safety_factor` | factor | scalar | fatigue safety factor under proportional loading |
+
+## Interpretation
+
+Proportional loading with no fatigue credit for compression. Supply an adjusted endurance limit.
+The static peak check runs separately if yield strength is supplied. No life in cycles is inferred.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_MISSING`.
+
+## Example 1
+
+Goodman with proportional loading gives 1/n = 100/200 + 100/400 = 3/4
+
+Pass this object to the MCP tool `cad_call`. For `cadforai calc.fatigue --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "calc.fatigue",
+  "params": {
+    "se_mpa": 200,
+    "sigma_a_mpa": 100,
+    "sigma_m_mpa": 100,
+    "uts_mpa": 400
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "rel": 1e-10
+  },
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "calc.fatigue_factor",
+        "pass",
+        1.33333,
+        1,
+        0.333333
+      ]
+    ]
+  },
+  "data": {
+    "criterion": "goodman",
+    "mean_used_mpa": 100,
+    "peak_stress_mpa": 200,
+    "safety_factor": 1.333,
+    "yield_factor": null
+  },
+  "method": "analytic",
+  "ok": true,
+  "op": "calc.fatigue@1.0.0",
+  "summary": "PASS calc.fatigue_factor 1.33333 factor",
+  "verdict": "pass"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `safety_factor` | 1.3333333333333333 | 1.3333333333333332e-06 |
+
+## Verification
+
+- [`tests/ops/calc/test_service.py::test_fatigue`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_service.py)
+- [`tests/ops/calc/test_service.py::test_invalid`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_service.py)
+
+[Related operations](../capabilities.md#calc) · [Agent guide](../agent-guide.md) · `cadforai describe calc.fatigue --format json`
+
+---
+
 Source document [ops/calc.gear_pair.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.gear_pair.md)
 
 # calc.gear_pair
@@ -12687,6 +12947,114 @@ Pass this object to the MCP tool `cad_call`. For `cadforai calc.gear_pair --json
 - [`tests/ops/calc/test_design_limits.py::test_gear_stress_limits_use_input_torque`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_design_limits.py)
 
 [Related operations](../capabilities.md#calc) · [Agent guide](../agent-guide.md) · `cadforai describe calc.gear_pair --format json`
+
+---
+
+Source document [ops/calc.pin.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.pin.md)
+
+# calc.pin
+
+Estimate shear and bearing stress on a loaded pin.
+
+**Stable** · version 1.0.0
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `d_mm` | `float mm >0` | required | pin diameter. |
+| `load_n` | `float n` | required | total transverse load. |
+| `shear_planes` | `int` | `1` | number of equally loaded shear sections. |
+| `thickness_mm` | `float mm >0 \| None` | `null` | effective contact thickness for the bearing stress. |
+| `material` | `ProfileRef \| None` | `null` | material profile for the utilisation check. |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `shear_area_mm2` | mm2 | scalar | total resisting cross section |
+| `shear_equivalent_mpa` | mpa | scalar | pure shear von Mises stress |
+| `yield_mpa` | mpa | scalar | yield strength used or null |
+| `material_profile` | ref | scalar | effective material selection |
+| `shear_stress_mpa` | mpa | scalar | mean shear stress across the pin sections |
+| `bearing_stress_mpa` | mpa | scalar | mean bearing stress on the projected contact area when thickness is known |
+| `utilisation_ratio` | ratio | scalar | stress relative to the material limit when material is given |
+
+## Interpretation
+
+Uses the larger of von Mises shear equivalent and mean bearing stress versus the selected yield.
+The two stresses are separate screens. Check bending and the mating member independently.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_MISSING`, `E_PROFILE_INVALID`, `E_PROFILE_NOT_FOUND`.
+
+## Example 1
+
+single shear, 4 F / (pi d^2) = 400 / (25 pi) MPa
+
+Pass this object to the MCP tool `cad_call`. For `cadforai calc.pin --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "calc.pin",
+  "params": {
+    "d_mm": 5,
+    "load_n": 100
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "rel": 1e-10
+  },
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "calc.pin_utilisation",
+        "pass",
+        0.1604,
+        1,
+        0.8396
+      ]
+    ]
+  },
+  "data": {
+    "bearing_stress_mpa": null,
+    "material_profile": "material:pla",
+    "shear_area_mm2": 19.635,
+    "shear_equivalent_mpa": 8.82,
+    "shear_stress_mpa": 5.09,
+    "utilisation_ratio": 0.1604,
+    "yield_mpa": 55
+  },
+  "method": "analytic",
+  "ok": true,
+  "op": "calc.pin@1.0.0",
+  "summary": "PASS calc.pin_utilisation 0.1604 ratio",
+  "verdict": "pass"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `shear_stress_mpa` | 5.09295817894 | 5.09295817894e-06 |
+
+## Verification
+
+- [`tests/ops/calc/test_service.py::test_pin`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_service.py)
+- [`tests/ops/calc/test_service.py::test_invalid`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_service.py)
+
+[Related operations](../capabilities.md#calc) · [Agent guide](../agent-guide.md) · `cadforai describe calc.pin --format json`
 
 ---
 
@@ -13487,6 +13855,92 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/calc/test_sections.py::test_torsion`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_sections.py)
 
 [Related operations](../capabilities.md#calc) · [Agent guide](../agent-guide.md) · `cadforai describe calc.torsion --format json`
+
+---
+
+Source document [ops/calc.weld.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.weld.md)
+
+# calc.weld
+
+Calculate the throat and mean shear stress of a straight weld.
+
+**Stable** · version 1.0.0
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `kind` | `fillet\|butt` | required | equal-leg fillet or full-penetration butt weld. |
+| `leg_mm` | `float mm >0` | required | fillet leg or joined thickness for a butt weld. |
+| `length_mm` | `float mm >0` | required | effective loaded length. |
+| `load_n` | `float n` | required | total shear force. |
+| `allowable_mpa` | `float mpa \| None` | `null` | optional effective allowable shear stress. |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `throat_area_mm2` | mm2 | scalar | effective throat area |
+| `utilisation_ratio` | ratio | scalar | mean shear relative to the specified allowable, otherwise null |
+| `throat_mm` | mm | scalar | effective throat of the weld |
+| `shear_stress_mpa` | mpa | scalar | average shear stress on the throat area |
+
+## Interpretation
+
+One straight weld subject to direct shear. Use the effective loaded length only.
+Excludes eccentricity, fatigue, weld defects and code-specific reductions.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_MISSING`.
+
+## Example 1
+
+equal legs give throat a = 5 / sqrt(2) mm and shear stress 10000 / (100 a) MPa
+
+Pass this object to the MCP tool `cad_call`. For `cadforai calc.weld --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "calc.weld",
+  "params": {
+    "kind": "fillet",
+    "leg_mm": 5,
+    "length_mm": 100,
+    "load_n": 10000
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "rel": 1e-10
+  },
+  "data": {
+    "shear_stress_mpa": 28.28,
+    "throat_area_mm2": 353.553,
+    "throat_mm": 3.536,
+    "utilisation_ratio": null
+  },
+  "method": "analytic",
+  "ok": true,
+  "op": "calc.weld@1.0.0",
+  "summary": "throat_mm 3.536, shear_stress_mpa 28.28, throat_area_mm2 353.553"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `throat_mm` | 3.53553390593 | 0.000353553390593 |
+| `shear_stress_mpa` | 28.2842712475 | 0.0028284271247500004 |
+
+## Verification
+
+- [`tests/ops/calc/test_service.py::test_weld`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_service.py)
+- [`tests/ops/calc/test_service.py::test_invalid`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_service.py)
+
+[Related operations](../capabilities.md#calc) · [Agent guide](../agent-guide.md) · `cadforai describe calc.weld --format json`
 
 ---
 
@@ -36899,10 +37353,6 @@ These interfaces have examples and acceptance conditions. A provider must implem
 - [`asset.materials`](../ops/asset.materials.md) — Assign named materials to label groups (faces) of a surface.
 - [`asset.texture_bake`](../ops/asset.texture_bake.md) — Bake the colours of a source model into a texture on the target's UVs.
 - [`asset.uv_unwrap`](../ops/asset.uv_unwrap.md) — Unwrap a surface into UV islands with bounded stretch.
-- [`calc.bearing_life`](../ops/calc.bearing_life.md) — Estimate the basic L10 rating life of a rolling bearing (planned).
-- [`calc.fatigue`](../ops/calc.fatigue.md) — Estimate a fatigue safety factor from alternating and mean stresses (planned).
-- [`calc.pin`](../ops/calc.pin.md) — Estimate shear and bearing stress on a loaded pin (planned).
-- [`calc.weld`](../ops/calc.weld.md) — Calculate the throat and mean shear stress of a straight weld (planned).
 - [`cam.contour`](../ops/cam.contour.md) — Contour toolpath along the outline of a part, offset by the tool radius.
 - [`cam.drill`](../ops/cam.drill.md) — Drilling cycles for holes, one per hole; through holes drilled past the exit by the tip.
 - [`cam.face`](../ops/cam.face.md) — Facing toolpath over the top face of a part: parallel passes at a stepover.
@@ -37530,218 +37980,6 @@ every face of a cube is planar: one undistorted island per face, 6 islands, stre
 ```
 
 [Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe asset.uv_unwrap --format json`
-
----
-
-Source document [ops/calc.bearing_life.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.bearing_life.md)
-
-# calc.bearing_life
-
-Estimate the basic L10 rating life of a rolling bearing (planned).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `c_n` | `float n` | required | basic dynamic load rating. |
-| `p_n` | `float n` | required | equivalent dynamic bearing load. |
-| `speed_rpm` | `float rpm` | required | constant rotational speed. |
-| `kind` | `ball\|roller` | `"ball"` | ball or roller bearing, determining the life exponent. |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `l10_rev` | count | scalar | basic rating life in revolutions |
-| `l10_h` | h | scalar | basic rating life at the given constant speed |
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-ball bearing life = (10000/2000)^3 million revolutions, divided by 60 x 1000 rev/h
-
-```json
-{
-  "expect": {
-    "l10_h": [
-      2083.333333333,
-      1e-05
-    ],
-    "l10_rev": [
-      125000000,
-      1e-06
-    ]
-  },
-  "params": {
-    "c_n": 10000,
-    "p_n": 2000,
-    "speed_rpm": 1000
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe calc.bearing_life --format json`
-
----
-
-Source document [ops/calc.fatigue.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.fatigue.md)
-
-# calc.fatigue
-
-Estimate a fatigue safety factor from alternating and mean stresses (planned).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `sigma_a_mpa` | `float mpa` | required | alternating stress amplitude. |
-| `sigma_m_mpa` | `float mpa` | required | mean stress. |
-| `se_mpa` | `float mpa` | required | endurance limit. |
-| `uts_mpa` | `float mpa` | required | ultimate tensile strength. |
-| `yield_mpa` | `float mpa \| None` | `null` | yield strength, required for Soderberg. |
-| `criterion` | `goodman\|gerber\|soderberg` | `"goodman"` | mean-stress correction. |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `safety_factor` | factor | scalar | fatigue safety factor under proportional loading |
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-Goodman with proportional loading gives 1/n = 100/200 + 100/400 = 3/4
-
-```json
-{
-  "expect": {
-    "safety_factor": [
-      1.3333333333333333,
-      1e-06
-    ]
-  },
-  "params": {
-    "se_mpa": 200,
-    "sigma_a_mpa": 100,
-    "sigma_m_mpa": 100,
-    "uts_mpa": 400
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe calc.fatigue --format json`
-
----
-
-Source document [ops/calc.pin.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.pin.md)
-
-# calc.pin
-
-Estimate shear and bearing stress on a loaded pin (planned).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `d_mm` | `float mm >0` | required | pin diameter. |
-| `load_n` | `float n` | required | total transverse load. |
-| `shear_planes` | `int` | `1` | number of equally loaded shear sections. |
-| `thickness_mm` | `float mm >0 \| None` | `null` | effective contact thickness for the bearing stress. |
-| `material` | `ProfileRef \| None` | `null` | material profile for the utilisation check. |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `shear_stress_mpa` | mpa | scalar | mean shear stress across the pin sections |
-| `bearing_stress_mpa` | mpa | scalar | mean bearing stress on the projected contact area when thickness is known |
-| `utilisation_ratio` | ratio | scalar | stress relative to the material limit when material is given |
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-single shear, 4 F / (pi d^2) = 400 / (25 pi) MPa
-
-```json
-{
-  "expect": {
-    "shear_stress_mpa": [
-      5.09295817894,
-      1e-06
-    ]
-  },
-  "params": {
-    "d_mm": 5,
-    "load_n": 100
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe calc.pin --format json`
-
----
-
-Source document [ops/calc.weld.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.weld.md)
-
-# calc.weld
-
-Calculate the throat and mean shear stress of a straight weld (planned).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `kind` | `fillet\|butt` | required | equal-leg fillet or full-penetration butt weld. |
-| `leg_mm` | `float mm >0` | required | fillet leg or joined thickness for a butt weld. |
-| `length_mm` | `float mm >0` | required | effective loaded length. |
-| `load_n` | `float n` | required | total shear force. |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `throat_mm` | mm | scalar | effective throat of the weld |
-| `shear_stress_mpa` | mpa | scalar | average shear stress on the throat area |
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-equal legs give throat a = 5 / sqrt(2) mm and shear stress 10000 / (100 a) MPa
-
-```json
-{
-  "expect": {
-    "shear_stress_mpa": [
-      28.2842712475,
-      0.0001
-    ],
-    "throat_mm": [
-      3.53553390593,
-      0.0001
-    ]
-  },
-  "params": {
-    "kind": "fillet",
-    "leg_mm": 5,
-    "length_mm": 100,
-    "load_n": 10000
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe calc.weld --format json`
 
 ---
 

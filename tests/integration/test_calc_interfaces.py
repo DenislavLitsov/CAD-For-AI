@@ -15,6 +15,27 @@ pytestmark = pytest.mark.integration
 CLI = Path(sysconfig.get_path("scripts")) / ("cadforai.exe" if os.name == "nt" else "cadforai")
 
 
+@pytest.mark.mcp
+def test_bearing_catalogue_and_joint_screens(ws, mcp_workflow):
+    async def workflow(tool):
+        part = await tool("std.bearing", designation="608", kernel="mesh")
+        rating = ws.result(part["id"])["data"]["cr_n"]
+        life = await tool("calc.bearing_life", c_n=rating, p_n=rating / 5, speed_rpm=1000, required_life_h=2000)
+        assert life["verdict"] == "pass"
+        assert ws.result(life["id"])["data"]["l10_rev"] == pytest.approx(125_000_000)
+        pin = await tool("calc.pin", d_mm=5, load_n=100, shear_planes=2, material="material:al6061")
+        assert pin["data"]["material_profile"] == "material:al6061"
+        assert ws.result(pin["id"])["data"]["bearing_stress_mpa"] is None
+        weld = await tool("calc.weld", kind="fillet", leg_mm=5, length_mm=100, load_n="10 kN", allowable_mpa=25)
+        assert weld["verdict"] == "fail" and weld["data"]["utilisation_ratio"] > 1
+        fatigue = await tool(
+            "calc.fatigue", sigma_a_mpa=100, sigma_m_mpa=100, se_mpa=200, uts_mpa=400, required_factor=1.5
+        )
+        assert fatigue["verdict"] == "fail"
+
+    mcp_workflow(workflow)
+
+
 def _cli(root: Path, *args: str, params: dict | None = None) -> str:
     proc = subprocess.run(
         [str(CLI), *args],

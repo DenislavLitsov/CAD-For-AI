@@ -1,6 +1,6 @@
 # Example validation
 
-The first examples of 214 implemented operations have 406 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 218 implemented operations have 412 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -30,16 +30,20 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [asm.velocity](ops/asm.velocity.md) | checked | `velocity_mm_s[1]` | 52.35987755983 | 52.35987755982988 | 5.235987755982999e-05 |
 | [calc.beam](ops/calc.beam.md) | checked | `max_deflection_mm` | 2 | 1.9999999999999998 | 1e-08 |
 | [calc.beam](ops/calc.beam.md) | checked | `max_stress_mpa` | 6 | 5.999999999999999 | 1e-08 |
+| [calc.bearing_life](ops/calc.bearing_life.md) | checked | `l10_h` | 2083.333333333 | 2083.3333333333335 | 0.020833333333330005 |
+| [calc.bearing_life](ops/calc.bearing_life.md) | checked | `l10_rev` | 125000000 | 125000000.0 | 125.0 |
 | [calc.bend_allowance](ops/calc.bend_allowance.md) | checked | `allowance_mm` | 2.0892 | 2.0891591146372126 | 0.0001 |
 | [calc.bend_allowance](ops/calc.bend_allowance.md) | checked | `outside_setback_mm` | 2 | 1.9999999999999998 | 1e-08 |
 | [calc.bolt](ops/calc.bolt.md) | checked | `preload_n` | 8333.333 | 8333.333333333332 | 0.01 |
 | [calc.bolt](ops/calc.bolt.md) | checked | `stress_area_mm2` | 20.12 | 20.123375990073452 | 0.01 |
 | [calc.column](ops/calc.column.md) | checked | `euler_load_n` | 16278.3 | 16278.29525721029 | 1 |
 | [calc.expr](ops/calc.expr.md) | checked | `value` | 26 | 26.0 | 1e-08 |
+| [calc.fatigue](ops/calc.fatigue.md) | checked | `safety_factor` | 1.3333333333333333 | 1.3333333333333333 | 1.3333333333333332e-06 |
 | [calc.gear_pair](ops/calc.gear_pair.md) | checked | `center_distance_mm` | 60 | 60.0 | 1e-08 |
 | [calc.gear_pair](ops/calc.gear_pair.md) | checked | `contact_ratio` | 1.6352 | 1.6351859635714607 | 0.0001 |
 | [calc.gear_pair](ops/calc.gear_pair.md) | checked | `coupling_ratio` | -0.5 | -0.5 | 1e-10 |
 | [calc.gear_pair](ops/calc.gear_pair.md) | checked | `tangential_force_n` | 50 | 50.0 | 1e-10 |
+| [calc.pin](ops/calc.pin.md) | checked | `shear_stress_mpa` | 5.09295817894 | 5.092958178940651 | 5.09295817894e-06 |
 | [calc.plate](ops/calc.plate.md) | checked | `max_deflection_mm` | 0.07921588 | 0.07921587688316346 | 1e-07 |
 | [calc.plate](ops/calc.plate.md) | checked | `max_stress_mpa` | 7.182957 | 7.182956944947594 | 1e-06 |
 | [calc.press_fit](ops/calc.press_fit.md) | checked | `pressure_mpa` | 78.75 | 78.75 | 1e-08 |
@@ -53,6 +57,8 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [calc.thermal_expansion](ops/calc.thermal_expansion.md) | checked | `strain_ratio` | 0.001155 | 0.001155 | 1e-08 |
 | [calc.torsion](ops/calc.torsion.md) | checked | `max_shear_mpa` | 50.93 | 50.929581789406505 | 0.01 |
 | [calc.torsion](ops/calc.torsion.md) | checked | `twist_deg` | 0.736 | 0.7359521031271948 | 0.001 |
+| [calc.weld](ops/calc.weld.md) | checked | `shear_stress_mpa` | 28.2842712475 | 28.284271247461906 | 0.0028284271247500004 |
+| [calc.weld](ops/calc.weld.md) | checked | `throat_mm` | 3.53553390593 | 3.5355339059327373 | 0.000353553390593 |
 | [check.cnc](ops/check.cnc.md) | checked | `max_depth_width_ratio` | 5.0 | 5.0 | 1e-06 |
 | [check.fdm](ops/check.fdm.md) | checked | `islands` | 1 | 1 | 0 |
 | [check.intent](ops/check.intent.md) | checked | `failed` | 0 | 0 | 0 |

@@ -7,6 +7,10 @@ Engineering correctness and an independent AI's decision to invoke a tool need s
 from cad_for_ai.core.registry import Registry
 
 PROMPTS = {
+    "ball bearing L10 life at 500 rpm": {"calc.bearing_life"},
+    "fatigue safety factor under cyclic loading": {"calc.fatigue"},
+    "pin double shear strength": {"calc.pin"},
+    "weld throat shear stress": {"calc.weld"},
     "shaft key dimensions": {"std.key"},
     "locating dowel pin": {"std.pin"},
     "external snap ring for a shaft": {"std.retaining_ring"},

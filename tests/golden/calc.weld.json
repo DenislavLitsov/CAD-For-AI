@@ -1,0 +1,30 @@
+{
+ "cadforai": 1,
+ "op": "calc.weld",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "kind": "fillet",
+    "leg_mm": 5,
+    "length_mm": 100,
+    "load_n": 10000
+   },
+   "envelope": {
+    "ok": true,
+    "op": "calc.weld@1.0.0",
+    "summary": "throat_mm 3.536, shear_stress_mpa 28.28, throat_area_mm2 353.553",
+    "data": {
+     "throat_area_mm2": 353.553,
+     "utilisation_ratio": null,
+     "throat_mm": 3.536,
+     "shear_stress_mpa": 28.28
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 1e-10
+    }
+   }
+  }
+ ]
+}

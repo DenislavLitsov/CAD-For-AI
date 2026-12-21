@@ -1,6 +1,6 @@
 # Mechanical calculators for CAD agents
 
-Use these 13 calculators to compare dimensions, choose a starting design or check a result independently.
+Use these calculators to compare dimensions, choose a starting design or check a result independently.
 They operate on numbers and named material profiles. They do not require a saved model, a geometry kernel
 running in a separate application or an external solver. For existing geometry, measure its dimensions or use
 `measure.section` first. Use [assemblies](assemblies-and-calculators.md) to check clearance through motion.
@@ -19,6 +19,10 @@ running in a separate application or an external solver. For existing geometry, 
 | What pressure follows from a specified interference? | `calc.press_fit` | `pressure_mpa`, `hub_hoop_stress_mpa` |
 | What is the shaft spacing for a spur gear pair? | `calc.gear_pair` | `center_distance_mm`, `contact_ratio`, `coupling_ratio` |
 | What is the compression spring rate? | `calc.spring` | `rate_n_per_mm`, `solid_length_mm` |
+| How long is a bearing rated to run? | `calc.bearing_life` | `l10_rev`, `l10_h`, `reliability_pct` |
+| How close is a cycle to an endurance criterion? | `calc.fatigue` | `safety_factor`, `yield_factor`, `mean_used_mpa` |
+| Is pin shear or projected bearing stress higher? | `calc.pin` | `shear_stress_mpa`, `bearing_stress_mpa`, `utilisation_ratio` |
+| What direct shear acts on a weld? | `calc.weld` | `throat_mm`, `throat_area_mm2`, `shear_stress_mpa` |
 | How much material should I include in a bend? | `calc.bend_allowance` | `allowance_mm`, `deduction_mm` |
 | How much does this dimension grow as it heats? | `calc.thermal_expansion` | `delta_mm` |
 | How can I evaluate a formula or compare an answer with a limit? | `calc.expr` | `value` |
@@ -356,6 +360,55 @@ assert case["remaining_travel_mm"] == 5
 assert isclose(case["working_force_n"], 2.97375)
 print(case["working_stress_mpa"], shape.data["outer_d_mm"])
 ```
+
+## Bearing life and fatigue
+
+Use the supplier's dynamic load rating `cr_n` from `std.bearing` as `c_n` in
+[calc.bearing_life](../ops/calc.bearing_life.md). Determine the equivalent dynamic
+load `p_n` for the actual loading. A static rating or axial load alone can be misleading.
+
+```sh
+cadforai calc.bearing_life c_n=10000 p_n=2000 speed_rpm=1000 kind=ball required_life_h=2000
+```
+
+The [SKF basic rating life relation](https://cdn.skfmediahub.skf.com/api/public/0901d196802809de/pdf_preview_medium/Rolling_bearings_-_17000_1_EN_pdf_preview_medium.pdf#page=91)
+uses a power of 3 for balls and 10/3 for rollers. In this example the load ratio is
+5 and the result is 125 million revolutions, or 2,083.33 hours. L10 has a 90% reliability
+basis under the rating assumptions. Assess installation, duty cycle, lubrication and
+contamination separately.
+
+[calc.fatigue](../ops/calc.fatigue.md) scales the alternating and mean stresses together.
+Supply an endurance limit corrected for the component and environment. The amplitude is
+half the stress range and the mean is signed. The calculation ignores any fatigue benefit
+from compressive mean stress. With `yield_mpa`, it also checks the largest absolute stress
+in the cycle against yield.
+
+```json
+{"op":"calc.fatigue","params":{"sigma_a_mpa":100,"sigma_m_mpa":100,"se_mpa":200,"uts_mpa":400,"yield_mpa":300,"criterion":"goodman","required_factor":1.5}}
+```
+
+The Goodman factor is 1.333 and the peak yield factor is 1.5. The fatigue requirement fails.
+Soderberg uses yield in place of ultimate strength and requires `yield_mpa`.
+Gerber solves the quadratic in the load multiplier. See the
+[proportional loading equations](https://web.itu.edu.tr/~halit/Makel/ch07_m.pdf#page=23).
+These checks omit cycle counting, cumulative damage and multiaxial fatigue.
+
+## Pin and weld shear
+
+- [calc.pin](../ops/calc.pin.md) distributes the load over the specified number of
+  shear planes. A 5 mm pin under 100 N sees 5.093 MPa in single shear and 2.546 MPa in
+  double shear. Provide total effective contact thickness for projected bearing stress.
+  The material screen compares the higher of the pure-shear von Mises equivalent and the
+  mean bearing stress with the same yield strength. Check `material_profile`, especially
+  when the project supplies a default. Evaluate pin bending and lug failure separately.
+  [Direct shear and contact area](https://pdf.lib.vntu.edu.ua/books/Springer/2021/2017_Book_IntroductionToSolidMechanics.pdf#page=184)
+  describe the idealization.
+- [calc.weld](../ops/calc.weld.md) divides the magnitude of direct shear by the effective
+  throat area. A 5 mm equal-leg fillet 100 mm long under 10 kN has a 3.536 mm throat
+  and 28.284 MPa average shear. For a full-penetration butt weld, `leg_mm` is the joined
+  thickness. Use a project-specific `allowable_mpa` for a verdict. The caller must
+  account for eccentricity, effective length and applicable design reductions.
+  See [AISC guidance on weld sizing](https://www.aisc.org/globalassets/modern-steel/steelwise/072012_steelwise.pdf#page=3).
 
 ## Bends, temperature and formulas
 

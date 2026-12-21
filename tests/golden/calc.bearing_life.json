@@ -1,0 +1,29 @@
+{
+ "cadforai": 1,
+ "op": "calc.bearing_life",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "c_n": 10000,
+    "p_n": 2000,
+    "speed_rpm": 1000
+   },
+   "envelope": {
+    "ok": true,
+    "op": "calc.bearing_life@1.0.0",
+    "summary": "l10_rev 125000000, l10_h 2083.333, exponent 3",
+    "data": {
+     "exponent": 3,
+     "reliability_pct": 90,
+     "l10_rev": 125000000,
+     "l10_h": 2083.333
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 1e-10
+    }
+   }
+  }
+ ]
+}

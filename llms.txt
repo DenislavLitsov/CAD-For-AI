@@ -237,11 +237,14 @@
 ## Analytic calculators
 
 - [calc.beam](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.beam.md) — stable. Compute elastic beam bending, shear and slope with small deflections.
+- [calc.bearing_life](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.bearing_life.md) — stable. Estimate the basic L10 rating life of a rolling bearing.
 - [calc.bend_allowance](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.bend_allowance.md) — stable. Calculate bend allowance and outside deduction for one sheet-metal bend.
 - [calc.bolt](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.bolt.md) — stable. Estimate metric bolt preload and axial proof utilisation with T = K F d.
 - [calc.column](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.column.md) — stable. Estimate ideal concentric buckling load with the Johnson-Euler transition.
 - [calc.expr](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.expr.md) — stable. Evaluate a bounded formula with unit literals, names and math functions.
+- [calc.fatigue](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.fatigue.md) — stable. Estimate a fatigue safety factor from alternating and mean stresses.
 - [calc.gear_pair](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.gear_pair.md) — stable. Estimate unshifted full-depth spur gear geometry and optional tooth stress.
+- [calc.pin](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.pin.md) — stable. Estimate shear and bearing stress on a loaded pin.
 - [calc.plate](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.plate.md) — stable. Estimate small deflections and bending stress under uniform plate pressure.
 - [calc.press_fit](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.press_fit.md) — stable. Calculate elastic press-fit pressure and separate axial and torque limits.
 - [calc.section](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.section.md) — stable. Get centroid, area and bending properties of a sharp-cornered section.
@@ -249,6 +252,7 @@
 - [calc.spring](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.spring.md) — stable. Estimate linear rate and Wahl-corrected shear for a compression spring.
 - [calc.thermal_expansion](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.thermal_expansion.md) — stable. Compute free linear expansion or contraction using a constant coefficient.
 - [calc.torsion](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.torsion.md) — stable. Calculate torsional stress and twist for a uniform bar with free warping.
+- [calc.weld](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.weld.md) — stable. Calculate the throat and mean shear stress of a straight weld.
 
 ## Standard parts
 

@@ -2,7 +2,7 @@
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**214 implemented operations** and [57 reserved interfaces](plugins/wanted.md).
+**218 implemented operations** and [53 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -168,14 +168,17 @@ Assemblies and kinematics · 10 operations
 
 ## calc
 
-Analytic calculators · 13 operations
+Analytic calculators · 17 operations
 
 - [`calc.beam`](ops/calc.beam.md) (stable) — Compute elastic beam bending, shear and slope with small deflections.
+- [`calc.bearing_life`](ops/calc.bearing_life.md) (stable) — Estimate the basic L10 rating life of a rolling bearing.
 - [`calc.bend_allowance`](ops/calc.bend_allowance.md) (stable) — Calculate bend allowance and outside deduction for one sheet-metal bend.
 - [`calc.bolt`](ops/calc.bolt.md) (stable) — Estimate metric bolt preload and axial proof utilisation with T = K F d.
 - [`calc.column`](ops/calc.column.md) (stable) — Estimate ideal concentric buckling load with the Johnson-Euler transition.
 - [`calc.expr`](ops/calc.expr.md) (stable) — Evaluate a bounded formula with unit literals, names and math functions.
+- [`calc.fatigue`](ops/calc.fatigue.md) (stable) — Estimate a fatigue safety factor from alternating and mean stresses.
 - [`calc.gear_pair`](ops/calc.gear_pair.md) (stable) — Estimate unshifted full-depth spur gear geometry and optional tooth stress.
+- [`calc.pin`](ops/calc.pin.md) (stable) — Estimate shear and bearing stress on a loaded pin.
 - [`calc.plate`](ops/calc.plate.md) (stable) — Estimate small deflections and bending stress under uniform plate pressure.
 - [`calc.press_fit`](ops/calc.press_fit.md) (stable) — Calculate elastic press-fit pressure and separate axial and torque limits.
 - [`calc.section`](ops/calc.section.md) (stable) — Get centroid, area and bending properties of a sharp-cornered section.
@@ -183,6 +186,7 @@ Analytic calculators · 13 operations
 - [`calc.spring`](ops/calc.spring.md) (stable) — Estimate linear rate and Wahl-corrected shear for a compression spring.
 - [`calc.thermal_expansion`](ops/calc.thermal_expansion.md) (stable) — Compute free linear expansion or contraction using a constant coefficient.
 - [`calc.torsion`](ops/calc.torsion.md) (stable) — Calculate torsional stress and twist for a uniform bar with free warping.
+- [`calc.weld`](ops/calc.weld.md) (stable) — Calculate the throat and mean shear stress of a straight weld.
 
 ## std
 

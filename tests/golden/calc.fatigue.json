@@ -1,0 +1,50 @@
+{
+ "cadforai": 1,
+ "op": "calc.fatigue",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "sigma_a_mpa": 100,
+    "sigma_m_mpa": 100,
+    "se_mpa": 200,
+    "uts_mpa": 400
+   },
+   "envelope": {
+    "ok": true,
+    "op": "calc.fatigue@1.0.0",
+    "summary": "PASS calc.fatigue_factor 1.33333 factor",
+    "verdict": "pass",
+    "data": {
+     "peak_stress_mpa": 200,
+     "yield_factor": null,
+     "mean_used_mpa": 100,
+     "criterion": "goodman",
+     "safety_factor": 1.333
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "calc.fatigue_factor",
+       "pass",
+       1.33333,
+       1,
+       0.333333
+      ]
+     ]
+    },
+    "method": "analytic",
+    "accuracy": {
+     "rel": 1e-10
+    }
+   }
+  }
+ ]
+}

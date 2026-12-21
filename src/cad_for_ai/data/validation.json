@@ -617,6 +617,36 @@
     },
     "example_key": "ec616777d7a6db084b015639e56de032b48e00893791119d4ddbd327d117e1db"
   },
+  "calc.bearing_life": {
+    "checks": {
+      "l10_h": {
+        "absolute_tolerance": 0.020833333333330005,
+        "actual": 2083.3333333333335,
+        "expected": 2083.333333333
+      },
+      "l10_rev": {
+        "absolute_tolerance": 125.0,
+        "actual": 125000000.0,
+        "expected": 125000000
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-10
+      },
+      "data": {
+        "exponent": 3,
+        "l10_h": 2083.333,
+        "l10_rev": 125000000,
+        "reliability_pct": 90
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "calc.bearing_life@1.0.0",
+      "summary": "l10_rev 125000000, l10_h 2083.333, exponent 3"
+    },
+    "example_key": "50a04b0851b2b58e5ed96d6647d9934b8ebf35b056876aefd3ef90e6e1c7da6b"
+  },
   "calc.bend_allowance": {
     "checks": {
       "allowance_mm": {
@@ -740,6 +770,51 @@
     },
     "example_key": "e31182c7355f7dea8d9e5dc24cc02901fddb4b3c4c5e21b0b0d8c74653236c08"
   },
+  "calc.fatigue": {
+    "checks": {
+      "safety_factor": {
+        "absolute_tolerance": 1.3333333333333332e-06,
+        "actual": 1.3333333333333333,
+        "expected": 1.3333333333333333
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-10
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "calc.fatigue_factor",
+            "pass",
+            1.33333,
+            1,
+            0.333333
+          ]
+        ]
+      },
+      "data": {
+        "criterion": "goodman",
+        "mean_used_mpa": 100,
+        "peak_stress_mpa": 200,
+        "safety_factor": 1.333,
+        "yield_factor": null
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "calc.fatigue@1.0.0",
+      "summary": "PASS calc.fatigue_factor 1.33333 factor",
+      "verdict": "pass"
+    },
+    "example_key": "3b12a355f59029d81b0d824d1f05056ceecd0c15cb02638a7f9aa28b7671d0b0"
+  },
   "calc.gear_pair": {
     "checks": {
       "center_distance_mm": {
@@ -789,6 +864,53 @@
       "summary": "center_distance_mm 60, contact_ratio 1.6352, ratio 2"
     },
     "example_key": "b198c46237e963d82d81ad230063997960bea128e73b65c80cec84d974cea13c"
+  },
+  "calc.pin": {
+    "checks": {
+      "shear_stress_mpa": {
+        "absolute_tolerance": 5.09295817894e-06,
+        "actual": 5.092958178940651,
+        "expected": 5.09295817894
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-10
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "calc.pin_utilisation",
+            "pass",
+            0.1604,
+            1,
+            0.8396
+          ]
+        ]
+      },
+      "data": {
+        "bearing_stress_mpa": null,
+        "material_profile": "material:pla",
+        "shear_area_mm2": 19.635,
+        "shear_equivalent_mpa": 8.82,
+        "shear_stress_mpa": 5.09,
+        "utilisation_ratio": 0.1604,
+        "yield_mpa": 55
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "calc.pin@1.0.0",
+      "summary": "PASS calc.pin_utilisation 0.1604 ratio",
+      "verdict": "pass"
+    },
+    "example_key": "db6eeb2660bc5c1348959d379570adce2920a1c3044582be4e6a226c6bc31131"
   },
   "calc.plate": {
     "checks": {
@@ -1033,6 +1155,36 @@
       "summary": "max_shear_mpa 50.93, twist_deg 0.74, j_mm4 981.75"
     },
     "example_key": "df0fcfaae4d491c358655603db2eda97e95f81fc03aaf61320d52cddb9e810a2"
+  },
+  "calc.weld": {
+    "checks": {
+      "shear_stress_mpa": {
+        "absolute_tolerance": 0.0028284271247500004,
+        "actual": 28.284271247461906,
+        "expected": 28.2842712475
+      },
+      "throat_mm": {
+        "absolute_tolerance": 0.000353553390593,
+        "actual": 3.5355339059327373,
+        "expected": 3.53553390593
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-10
+      },
+      "data": {
+        "shear_stress_mpa": 28.28,
+        "throat_area_mm2": 353.553,
+        "throat_mm": 3.536,
+        "utilisation_ratio": null
+      },
+      "method": "analytic",
+      "ok": true,
+      "op": "calc.weld@1.0.0",
+      "summary": "throat_mm 3.536, shear_stress_mpa 28.28, throat_area_mm2 353.553"
+    },
+    "example_key": "6131a9741cfb4f835dedb147a9e2300d529040f0cb240d48098586e9d179ad4e"
   },
   "check.cnc": {
     "checks": {

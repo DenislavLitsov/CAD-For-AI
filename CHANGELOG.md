@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Calculate bearing rating life, fatigue margins, pin loading and weld throat stress.
+  Report independent peak yield checks when fatigue inputs include yield strength.
+
 - Generate keys, dowel pins, external retaining rings and stock sections. Estimate
   O-ring gland fill and squeeze. Export UNC and trapezoidal single-start threads
   as meshes or swept solids with either hand.

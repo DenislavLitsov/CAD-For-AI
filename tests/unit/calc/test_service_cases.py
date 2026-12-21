@@ -5,7 +5,7 @@ import math
 import pytest
 
 from cad_for_ai.core.op import acceptance
-from cad_for_ai.ops.calc import planned  # noqa: F401 - register interfaces
+from cad_for_ai.ops.calc import service  # noqa: F401 - register operations
 
 
 def test_fillet_weld() -> None:
