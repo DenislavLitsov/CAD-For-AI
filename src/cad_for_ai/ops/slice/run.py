@@ -8,6 +8,7 @@ import math
 import shutil
 import time
 import zipfile
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
@@ -120,6 +121,7 @@ _TOOL_ERRORS = ("E_TOOL_FAILED", "E_TOOL_NO_OUTPUT", "E_TOOL_SUSPECT")
         "print time",
         "filament",
         "modifier zones",
+        "support blockers",
         "compare slices",
     ),
     validated_by=(
@@ -131,6 +133,7 @@ _TOOL_ERRORS = ("E_TOOL_FAILED", "E_TOOL_NO_OUTPUT", "E_TOOL_SUSPECT")
         "tests/ops/slice/test_run.py::test_fill_guard_middle_layer_raises",
         "tests/ops/slice/test_run.py::test_two_models_arranged",
         "tests/ops/slice/test_run.py::test_zones_become_modifier_parts",
+        "tests/ops/slice/test_run.py::test_support_blockers_follow_parent",
         "tests/ops/slice/test_run.py::test_toolpath_outside_model_is_suspect",
         "tests/ops/slice/test_run.py::test_exit_minus_24_decoded",
         "tests/ops/slice/test_run.py::test_runs_determinism",
@@ -177,6 +180,7 @@ def run(
     min_fill_ratio: Annotated[float, Unit("ratio"), Range(gt=0)] | None = None,
     min_fill_layers: Annotated[int, Range(ge=1)] | None = None,
     require_settings_match: bool = False,
+    support_blockers: list[MeshIn] | None = None,
 ) -> Result:
     """Slice models on one plate with OrcaSlicer or PrusaSlicer; guard and compare the G-code.
 
@@ -196,6 +200,7 @@ def run(
         min_fill_ratio: optional minimum extruded to expected volume ratio on layers without exceptions.
         min_fill_layers: require at least this many layers contributing to the minimum.
         require_settings_match: require the G-code configuration to report all requested keys with matching values.
+        support_blockers: print.support_blocker zone references for one source model.
 
     Notes:
         The automatic dropout guard always runs. Check fill_layers_in_minimum, fill_layers_excluded
@@ -230,6 +235,13 @@ def run(
     centre = ((bx0 + bx1) / 2.0, (by0 + by1) / 2.0)
     sources = [ctx.load(r) for r in refs]
     saved_layout = any(item.kind == "asm" for item in sources)
+    if support_blockers and (len(refs) != 1 or saved_layout):
+        raise CadError(
+            "E_PARAM_CONFLICT",
+            "support blockers need a single source model",
+            "use the model used by print.support_blocker and its zone references",
+            param="support_blockers",
+        )
     if saved_layout:
         from cad_for_ai.kernel.plate import inspect_plate
 
@@ -271,6 +283,8 @@ def run(
             matrices.append(m)
     _check_fits(placed, (bx0, by0, bx1, by1), cfg, at_mm, centre, float(rotate_deg))
     zone_list = _zones(ctx, refs, zones, printer, matrices, [s[1] for s in spots])
+    if support_blockers:
+        zone_list.extend(_blockers(ctx, support_blockers, ctx.load(sources[0], "mesh"), matrices[0]))
     try:
         probe = adapter.probe(ctx, exe, printer_p, material_p)
     except CadError as err:
@@ -680,6 +694,37 @@ def _check_fits(
                 "lay the model down (model.transform) or use a printer profile with a taller bed_mm",
                 param="model",
             )
+
+
+def _blockers(ctx: Ctx, refs: list[MeshIn], source: Any, matrix: np.ndarray) -> list[Zone]:
+    """Apply the exact parent placement. Use only a fixed blocker role from saved metadata."""
+    digest = source.version_hash()
+    result = []
+    for i, ref in enumerate(refs, 1):
+        mesh = ctx.load(ref, "mesh")
+        zone = mesh.meta.get("zone")
+        if (
+            not isinstance(zone, Mapping)
+            or zone.get("kind") != "support_blocker"
+            or zone.get("source_hash") != digest
+            or zone.get("settings") != {"enable_support": False}
+        ):
+            raise CadError(
+                "E_PARAM_CONFLICT",
+                f"support blocker {i} does not match the model",
+                "recreate it with print.support_blocker on this exact revision",
+                param="support_blockers",
+            )
+        result.append(
+            Zone(
+                mesh=mesh.transform(matrix),
+                role="modifier",
+                name=f"blocker{i}",
+                support_blocker=True,
+                settings={"enable_support": False},
+            )
+        )
+    return result
 
 
 def _zones(

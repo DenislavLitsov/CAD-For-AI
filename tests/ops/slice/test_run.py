@@ -288,6 +288,26 @@ def test_zones_become_modifier_parts(fake: Any, ws: Any) -> None:
     assert res.data["rotation_deg"] == 30.0
 
 
+def test_support_blockers_follow_parent(fake: Any, ws: Any) -> None:
+    zone = call("print.support_blocker", model="fixture:cube", region="cube.side[+x]").models["zone_1"]
+    with stub_op("gcode.read", fn=reader(walls(115, 105, 125, 115, 10))), stub_op("gcode.fill", fn=no_low):
+        result = call(
+            "slice.run",
+            model="fixture:cube",
+            support_blockers=[zone],
+            at_mm=[120, 110],
+            rotate_deg=90,
+            compare_to="none",
+        )
+    parts = read_project_3mf(Path(ws.root) / result.files["project_3mf"]).objects[0]["parts"]
+    assert [p["subtype"] for p in parts] == ["normal_part", "support_blocker"]
+    assert np.asarray(parts[1]["bounds_mm"]) == pytest.approx(np.array([[115, 114.5, 0], [125, 115.5, 10]]))
+    for bad in (["fixture:cube"], [call("print.support_blocker", model="fixture:box", region="all").models["zone_1"]]):
+        with pytest.raises(CadError) as exc:
+            call("slice.run", model="fixture:cube", support_blockers=bad)
+        assert exc.value.code == "E_PARAM_CONFLICT"
+
+
 def test_toolpath_outside_model_is_suspect(fake: Any) -> None:
     """Walls 3 mm right of the placed cube reach 3 - 0.225 = 2.775 mm outside (> 1 mm): E_TOOL_SUSPECT; walls
     0.5 mm right are inside the margin and report placement_offset_mm (0.5, 0)."""

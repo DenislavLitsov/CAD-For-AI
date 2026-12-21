@@ -49,7 +49,6 @@ These interfaces have examples and acceptance conditions. A provider must implem
 - [`fit.gdt_stack`](../ops/fit.gdt_stack.md) — Combine dimensional and geometric tolerances in a linear stack (planned).
 - [`flatten.surface`](../ops/flatten.surface.md) — Flatten faces into a 2D pattern with the strain it needs.
 - [`frame.member`](../ops/frame.member.md) — A structural member swept along a path, with its mass and end cut angles.
-- [`gcode.thermal_history`](../ops/gcode.thermal_history.md) — Layer times and reheating of a printed toolpath (planned).
 - [`gen.cable_clip`](../ops/gen.cable_clip.md) — A snap-in clip that holds a round cable (planned).
 - [`gen.grid_bin`](../ops/gen.grid_bin.md) — A storage bin sized in grid units for a modular base plate (planned).
 - [`gen.hinge_box`](../ops/gen.hinge_box.md) — A print-in-place box whose lid turns on a print.pip_hinge (planned).
@@ -62,8 +61,6 @@ These interfaces have examples and acceptance conditions. A provider must implem
 - [`nest.true_shape`](../ops/nest.true_shape.md) — Nest parts by their true outlines on sheets, trying several rotations.
 - [`opt.parameters`](../ops/opt.parameters.md) — Minimise an objective of a pipeline over its variables.
 - [`opt.topology`](../ops/opt.topology.md) — Topology optimisation of a design space under loads at a target volume ratio.
-- [`print.split_for_bed`](../ops/print.split_for_bed.md) — Cut a model too large for the bed into pieces that fit, with glue joints (planned).
-- [`print.support_blocker`](../ops/print.support_blocker.md) — A slicer modifier zone where no support may be generated (planned).
 - [`route.pipe`](../ops/route.pipe.md) — A pipe along a polyline with circular bends at the corners.
 - [`scan.register`](../ops/scan.register.md) — Register a point cloud to a model with a rigid transform (initial alignment, then ICP).
 - [`sheet.form_tool`](../ops/sheet.form_tool.md) — Press a forming tool (dimple, louver, emboss) into a sheet face at positions (planned).

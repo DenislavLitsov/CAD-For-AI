@@ -1648,6 +1648,37 @@
     },
     {
       "accepts": [
+        "toolpath"
+      ],
+      "describe": "cadforai describe gcode.thermal_history --format json",
+      "domain": "As-printed twin",
+      "keywords": [
+        "layer time",
+        "heat model",
+        "glass transition",
+        "thermal history",
+        "reheat",
+        "interlayer cooling",
+        "convection"
+      ],
+      "name": "gcode.thermal_history",
+      "produces": null,
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.thermal_history.md",
+      "requires": [],
+      "signature": "gcode.thermal_history(toolpath, voxel_mm=0.5, nozzle_degc=210, ...) -> layer_time_min_s layer_time_max_s reheat_count [stable]",
+      "stability": "stable",
+      "summary": "Layer times and reheating of a printed toolpath.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "layer_time_min_s"
+        ],
+        "replay": "cadforai meta.validation op=gcode.thermal_history"
+      }
+    },
+    {
+      "accepts": [
         "toolpath",
         "mesh",
         "brep"
@@ -4589,6 +4620,70 @@
         "mesh",
         "brep"
       ],
+      "describe": "cadforai describe print.split_for_bed --format json",
+      "domain": "FDM design and prep",
+      "keywords": [
+        "split model",
+        "oversized part",
+        "bed size",
+        "dowel",
+        "glue pins",
+        "divide for printing"
+      ],
+      "name": "print.split_for_bed",
+      "produces": "mesh",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.split_for_bed.md",
+      "requires": [],
+      "signature": "print.split_for_bed(model, printer=printer:fdm_generic_0.4, joint=flat|dowel, dowel_mm=3, clearance_mm=0.15) -> parts volume_mm3 [stable]",
+      "stability": "stable",
+      "summary": "Cut a model too large for the bed into pieces that fit, with glue joints.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "parts",
+          "volume_mm3"
+        ],
+        "replay": "cadforai meta.validation op=print.split_for_bed"
+      }
+    },
+    {
+      "accepts": [
+        "mesh",
+        "brep"
+      ],
+      "describe": "cadforai describe print.support_blocker --format json",
+      "domain": "FDM design and prep",
+      "keywords": [
+        "support blocker",
+        "no supports",
+        "disable support",
+        "modifier",
+        "exclude supports",
+        "3mf"
+      ],
+      "name": "print.support_blocker",
+      "produces": "mesh",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.support_blocker.md",
+      "requires": [],
+      "signature": "print.support_blocker(model, region) -> zones volume_mm3 [stable]",
+      "stability": "stable",
+      "summary": "A slicer modifier zone where no support may be generated.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "volume_mm3",
+          "zones"
+        ],
+        "replay": "cadforai meta.validation op=print.support_blocker"
+      }
+    },
+    {
+      "accepts": [
+        "mesh",
+        "brep"
+      ],
       "describe": "cadforai describe print.zones --format json",
       "domain": "FDM design and prep",
       "keywords": [
@@ -5453,6 +5548,7 @@
         "print time",
         "filament",
         "modifier zones",
+        "support blockers",
         "compare slices"
       ],
       "name": "slice.run",
@@ -6700,21 +6796,6 @@
       "summary": "A structural member swept along a path, with its mass and end cut angles."
     },
     {
-      "accepts": [
-        "toolpath"
-      ],
-      "describe": "cadforai describe gcode.thermal_history --format json",
-      "domain": "As-printed twin",
-      "keywords": [],
-      "name": "gcode.thermal_history",
-      "produces": null,
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.thermal_history.md",
-      "requires": [],
-      "signature": "gcode.thermal_history(toolpath, voxel_mm=0.5) -> layer_time_min_s layer_time_max_s reheat_count [planned]",
-      "stability": "planned",
-      "summary": "Layer times and reheating of a printed toolpath (planned)."
-    },
-    {
       "accepts": [],
       "describe": "cadforai describe gen.cable_clip --format json",
       "domain": "Part generators",
@@ -6872,32 +6953,6 @@
       "signature": "opt.topology(model, fixtures, loads, volume_ratio, material) -> volume_ratio [planned]",
       "stability": "planned",
       "summary": "Topology optimisation of a design space under loads at a target volume ratio."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe print.split_for_bed --format json",
-      "domain": "FDM design and prep",
-      "keywords": [],
-      "name": "print.split_for_bed",
-      "produces": "mesh",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.split_for_bed.md",
-      "requires": [],
-      "signature": "print.split_for_bed(model, printer=printer:fdm_generic_0.4, joint=flat|dowel) -> parts volume_mm3 [planned]",
-      "stability": "planned",
-      "summary": "Cut a model too large for the bed into pieces that fit, with glue joints (planned)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe print.support_blocker --format json",
-      "domain": "FDM design and prep",
-      "keywords": [],
-      "name": "print.support_blocker",
-      "produces": "mesh",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.support_blocker.md",
-      "requires": [],
-      "signature": "print.support_blocker(model, region) -> zones volume_mm3 [planned]",
-      "stability": "planned",
-      "summary": "A slicer modifier zone where no support may be generated (planned)."
     },
     {
       "accepts": [],

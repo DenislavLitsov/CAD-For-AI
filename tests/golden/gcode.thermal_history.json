@@ -1,0 +1,88 @@
+{
+ "cadforai": 1,
+ "op": "gcode.thermal_history",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "toolpath": "fixture:gcode_square_loop:side_mm=20,feed_mm_s=20",
+    "voxel_mm": 0.5
+   },
+   "envelope": {
+    "ok": true,
+    "op": "gcode.thermal_history@1.0.0",
+    "summary": "layer_time_min_s 4, layer_time_max_s 5, reheat_count 0",
+    "data": {
+     "layer_time_min_s": 4,
+     "layer_time_max_s": 5,
+     "reheat_count": 0,
+     "voxels": 320,
+     "cooled_count": 0,
+     "layers": {
+      "cols": [
+       "layer",
+       "start_s",
+       "time_s",
+       "deposited_voxels",
+       "new_reheats"
+      ],
+      "rows": [
+       [
+        0,
+        0,
+        5,
+        160,
+        0
+       ],
+       [
+        1,
+        5,
+        4,
+        160,
+        0
+       ],
+       [
+        2,
+        9,
+        4,
+        320,
+        0
+       ],
+       [
+        3,
+        13,
+        4,
+        160,
+        0
+       ],
+       [
+        4,
+        17,
+        4,
+        160,
+        0
+       ]
+      ]
+     },
+     "assumptions": {
+      "nozzle_degc": 210,
+      "glass_degc": 60,
+      "ambient_degc": 25,
+      "cooling_s": 8,
+      "diffusion_s": 10,
+      "voxel_mm": 0.5,
+      "frame": "plate",
+      "heat_flow": "vertical"
+     }
+    },
+    "files": {
+     "thermal": ".cadforai/out/r-<id>-thermal.npz"
+    },
+    "method": "transient_voxel",
+    "accuracy": {
+     "voxel_mm": 0.5
+    }
+   }
+  }
+ ]
+}

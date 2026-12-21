@@ -16,7 +16,7 @@ slice.config(slicer=orca, printer=printer:fdm_generic_0.4, material=material:pla
     -> keys config_hash effective_flow_ratio plate_offset_mm sources (table key value source) changed_from_vendor
 slice.run(model, slicer=orca, printer=..., material=..., process=None, overrides={}, zones="none", rotate_deg=0,
     at_mm=None, runs=1, slicer_timeout_s=900, compare_to="last", min_fill_ratio=None,
-    min_fill_layers=None, require_settings_match=false)
+    min_fill_layers=None, require_settings_match=false, support_blockers=None)
     -> time_s filament_g filament_mm3 layers objects placement_offset_mm rotation_deg effective_flow_ratio
        deterministic config_hash slicer_version fill_guard_low_layers compared_to
        fill_layers_compared fill_layers_in_minimum fill_layers_excluded fill_missing_layers fill_min_ratio
@@ -71,6 +71,30 @@ Inspect `settings_different`, `settings_unreported` and any warnings.
 The settings echo covers reported configuration only. Inspect the paths
 and confirm the actual printer, material and startup settings before use.
 No printer command is sent by this operation.
+
+## Exclude supports in a selected region
+
+Call [print.support_blocker](../ops/print.support_blocker.md) on a pinned solid and a
+face or body selector. Each connected group becomes an axis-aligned box. A planar face
+with zero extent along an axis gets 0.5 mm on each side along that axis. Inspect these
+boxes for neighbouring geometry, particularly on curved or angled selections.
+
+Use the returned `models.zone_1` and any other zone references in `slice.run`.
+These two MCP calls illustrate the sequence. Replace the sample bracket and zone
+references with the actual revisions returned in the project.
+
+```json
+{"op":"print.support_blocker","params":{"model":"bracket@v2","region":"pad.start"}}
+{"op":"slice.run","params":{"model":"bracket@v2","slicer":"orca","overrides":{"enable_support":"1"},"support_blockers":["bracket-zone_1@v1"]}}
+```
+
+The slicer places each blocker with its source. Use one matching solid, separately from
+saved plates. A geometry change requires a new blocker. The adapters write the native
+[OrcaSlicer blocker](https://github.com/OrcaSlicer/OrcaSlicer/blob/main/src/libslic3r/Model.cpp#L2985)
+and [PrusaSlicer blocker](https://github.com/prusa3d/PrusaSlicer/blob/version_2.9.4/src/libslic3r/Model.cpp#L1294)
+volume types in the project 3MF. PrusaSlicer uses `support_material` to enable global supports.
+Compare `gcode.stats` support extrusion with a baseline slice and review unsupported spans.
+Blocking supports may leave the part unprintable.
 
 ## Prepare a print bed
 

@@ -1,0 +1,89 @@
+{
+ "cadforai": 1,
+ "op": "print.split_for_bed",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box:x_mm=400,y_mm=40,z_mm=10"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "print.split_for_bed@1.0.0",
+    "summary": "parts 2, volume_mm3 160000, input_volume_mm3 160000",
+    "data": {
+     "parts": 2,
+     "volume_mm3": 160000,
+     "input_volume_mm3": 160000,
+     "socket_volume_mm3": 0,
+     "cuts": {
+      "cols": [
+       "name",
+       "axis",
+       "position_mm"
+      ],
+      "rows": [
+       [
+        "split_for_bed1.cut[1]",
+        "x",
+        0
+       ]
+      ]
+     },
+     "pieces": {
+      "cols": [
+       "model",
+       "rotate_deg",
+       "size_mm",
+       "volume_mm3"
+      ],
+      "rows": [
+       [
+        "part1",
+        0,
+        [
+         200,
+         40,
+         10
+        ],
+        80000
+       ],
+       [
+        "part2",
+        0,
+        [
+         200,
+         40,
+         10
+        ],
+        80000
+       ]
+      ]
+     },
+     "pins": {
+      "cols": [
+       "model",
+       "part_a",
+       "part_b",
+       "axis",
+       "center_mm",
+       "diameter_mm",
+       "length_mm",
+       "hole_depth_mm",
+       "clearance_mm"
+      ],
+      "rows": []
+     }
+    },
+    "models": {
+     "part1": "box-part1@v1",
+     "part2": "box-part2@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-07
+    }
+   }
+  }
+ ]
+}

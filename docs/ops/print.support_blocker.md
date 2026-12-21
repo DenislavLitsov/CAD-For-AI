@@ -1,10 +1,10 @@
 # print.support_blocker
 
-A slicer modifier zone where no support may be generated (planned).
+A slicer modifier zone where no support may be generated.
 
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
+**Stable** · version 1.0.0
 
-Creates geometry from input parameters.
+Accepted model kinds include mesh, brep.
 Output model kind is `mesh`.
 
 ## Inputs
@@ -25,27 +25,20 @@ Output model kind is `mesh`.
 
 ## Interpretation
 
-Like print.zones, the zone is returned as models.zone_<k> with role "modifier" and settings
-{"enable_support": false}; slice.run passes it to the slicer.
+Each connected region gets a box in source coordinates. A flat selection spans 1 mm across its plane.
+Pass models.zone_1 and other returned references to slice.run support_blockers on the same input.
 
-## Acceptance cases
+[Diagnostics](../errors.md) include `E_PARAM_TYPE`, `E_PARAM_RANGE`, `E_REF_NOT_FOUND`, `E_GEOM_EMPTY`, `E_TOO_LARGE`.
 
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
+## Example 1
 
 a blocker box around the whole 10 mm cube: one modifier zone of 10^3 = 1000 mm3
 
+Pass this object to the MCP tool `cad_call`. For `cadforai print.support_blocker --json -` send just `params` on stdin.
+
 ```json
 {
-  "expect": {
-    "volume_mm3": [
-      1000.0,
-      1e-09
-    ],
-    "zones": [
-      1.0,
-      0.0
-    ]
-  },
+  "op": "print.support_blocker",
   "params": {
     "model": "fixture:cube",
     "region": "all"
@@ -53,4 +46,36 @@ a blocker box around the whole 10 mm cube: one modifier zone of 10^3 = 1000 mm3
 }
 ```
 
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe print.support_blocker --format json`
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "rel": 1e-09
+  },
+  "data": {
+    "volume_mm3": 1000,
+    "zones": 1
+  },
+  "method": "exact_mesh",
+  "models": {
+    "zone_1": "cube-zone_1@v1"
+  },
+  "ok": true,
+  "op": "print.support_blocker@1.0.0",
+  "summary": "zones 1, volume_mm3 1000"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `zones` | 1.0 | 0.0 |
+| `volume_mm3` | 1000.0 | 1.0000000000000002e-06 |
+
+## Verification
+
+- [`tests/ops/print/test_prepare.py::test_blockers`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_prepare.py)
+- [`tests/ops/print/test_prepare.py::test_qualified_region`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_prepare.py)
+- [`tests/ops/slice/test_run.py::test_support_blockers_follow_parent`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
+
+[Related operations](../capabilities.md#print) · [Agent guide](../agent-guide.md) · `cadforai describe print.support_blocker --format json`

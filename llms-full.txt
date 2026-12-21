@@ -26,6 +26,9 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Review a folded sheet or a laser blank | [`check.sheet`, `check.laser`](domains/fits-and-cutting.md#inspect-a-bent-sheet-and-the-flat-pattern) | smallest margin, remaining web, material thickness and profile |
 | Explain a coloured region in Print maps | `measure.thickness` with `sample_file=true` or `check.fdm` with `overhang_file=true` | source revision, settings, CSV coordinates, affected area and method accuracy |
 | Place parts on a print bed | [`print.plate`](domains/slicing.md#prepare-a-print-bed) → `slice.run` → `gcode.fill` | pinned plate, dimensions, minimum projected gap, edge margin and any conflicts |
+| Divide an oversized part | [`print.split_for_bed`](domains/print-in-place-and-generators.md#split-a-large-print-and-align-the-pieces) → `print.place` | individual revisions, turns, cut planes, sockets and pin sizes |
+| Keep supports off selected faces | [`print.support_blocker`](domains/slicing.md#exclude-supports-in-a-selected-region) → `slice.run` → `gcode.stats` | supported baseline, zone references and change in support extrusion |
+| Screen layer reheating | `gcode.read` → [`gcode.thermal_history`](domains/gcode-twin.md#estimate-layer-times-and-reheating) | feed times, thermal assumptions, grid resolution, cooled and reheated cells |
 | Export an STL or 3MF for printing | `io.write` → `io.read` | units, extents, closed bodies, reopened volume and path |
 | Slice with OrcaSlicer or PrusaSlicer | `slice.detect` → `slice.config` → `slice.run` | installed version, effective settings, warnings, layers, time and filament |
 | Read a selected face or review pin | `viewer.selection` or `viewer.notes` | verified version, pose, reference, age and conversation. Use `ids` for full messages and pass `rev` as `base_rev` when answering. |
@@ -2260,7 +2263,7 @@ Source document [capabilities.md](https://raw.githubusercontent.com/DenislavLits
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**191 implemented operations** and [80 reserved interfaces](plugins/wanted.md).
+**194 implemented operations** and [77 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -2391,7 +2394,7 @@ Part generators · 3 operations
 
 ## print
 
-FDM design and prep · 9 operations
+FDM design and prep · 11 operations
 
 - [`print.arrange`](ops/print.arrange.md) (stable) — Pack models onto build plates (shelf packing, largest first); one assembly per plate.
 - [`print.fit_gauge`](ops/print.fit_gauge.md) (stable) — A fit gauge: one labelled print-in-place sample per clearance, smallest first.
@@ -2401,6 +2404,8 @@ FDM design and prep · 9 operations
 - [`print.place`](ops/print.place.md) (stable) — Place a model on the bed: turn about z, centre its footprint, lowest point to z = 0.
 - [`print.plate`](ops/print.plate.md) (stable) — Prepare an editable print bed and check spacing, overlap, edge margin and build height.
 - [`print.relieve_first_layer`](ops/print.relieve_first_layer.md) (stable) — Pull the lowest layers in (a stepped chamfer) so parts and holes do not fuse on the bed.
+- [`print.split_for_bed`](ops/print.split_for_bed.md) (stable) — Cut a model too large for the bed into pieces that fit, with glue joints.
+- [`print.support_blocker`](ops/print.support_blocker.md) (stable) — A slicer modifier zone where no support may be generated.
 - [`print.zones`](ops/print.zones.md) (stable) — Solid-print zones for the slicer: from solid_zone intents, tags or check.fdm sparse cores.
 
 ## asm
@@ -2510,7 +2515,7 @@ Slicing · 3 operations
 
 ## gcode
 
-As-printed twin · 11 operations
+As-printed twin · 12 operations
 
 - [`gcode.bridges`](ops/gcode.bridges.md) (stable) — Stretches of bead laid over nothing (bridges and cantilevers), per layer.
 - [`gcode.compare`](ops/gcode.compare.md) (stable) — Compare two slices: time, travel, filament, solid fill per layer and seams.
@@ -2521,6 +2526,7 @@ As-printed twin · 11 operations
 - [`gcode.register`](ops/gcode.register.md) (stable) — Register a toolpath on its model: plate offset, turn and wall residual.
 - [`gcode.seams`](ops/gcode.seams.md) (stable) — Where the outer-wall loops start, counted per named face of the model.
 - [`gcode.stats`](ops/gcode.stats.md) (stable) — Time, travel, retractions, z hops, layers and per-feature volume of a toolpath.
+- [`gcode.thermal_history`](ops/gcode.thermal_history.md) (stable) — Layer times and reheating of a printed toolpath.
 - [`gcode.twin`](ops/gcode.twin.md) (stable) — The as-printed twin: registration, per-layer fill, zone coverage, bead gaps and seams.
 - [`gcode.voxelize`](ops/gcode.voxelize.md) (stable) — Voxels of the printed beads: occupancy, bead direction and layer per voxel.
 
@@ -2632,6 +2638,7 @@ gcode.read(path=None, flavor=auto|marlin|klipper|reprap, plate_transform=None, c
 gcode.register(toolpath, model) -> offset_mm rotation_deg residual_mm [stable]
 gcode.seams(toolpath, model, near_mm=0.8) -> seams seams_on_tagged_faces [stable]
 gcode.stats(toolpath) -> time_s travel_m retractions [stable]
+gcode.thermal_history(toolpath, voxel_mm=0.5, nozzle_degc=210, ...) -> layer_time_min_s layer_time_max_s reheat_count [stable]
 gcode.twin(toolpath, model, zones=intents) -> registration_mm wall_residual_mm extruded_vs_model_min_ratio zones min_bead_gap_mm [stable]
 gcode.voxelize(toolpath, voxel_mm=0.1, region=None) -> filled_ratio voxels [stable]
 gen.bracket(kind=L|T|corner, thickness_mm=3, leg_a_mm=30, leg_b_mm=40, width_mm=20, holes=M4, fillet_mm=2, ...) -> volume_mm3 holes [stable]
@@ -2724,6 +2731,8 @@ print.pip_swivel(at_mm, heading_deg=0, scale=1, fit_radial_mm=None, fit_face_mm=
 print.place(model, printer=printer:fdm_generic_0.4, rotate_deg=0, at_mm=None) -> fits_bed bbox_min_mm bbox_max_mm [stable]
 print.plate(models, placements=None, printer=printer:fdm_generic_0.4, ...) -> ready min_gap_mm min_edge_mm placed issues [stable]
 print.relieve_first_layer(model, depth_mm=0.4, inset_mm=None, printer=printer:fdm_generic_0.4) -> relieved_area_mm2 [stable]
+print.split_for_bed(model, printer=printer:fdm_generic_0.4, joint=flat|dowel, dowel_mm=3, clearance_mm=0.15) -> parts volume_mm3 [stable]
+print.support_blocker(model, region) -> zones volume_mm3 [stable]
 print.zones(model, source=intents|tags|auto, tags=[], grow_mm=0.15, reach_mm=4, printer=printer:fdm_generic_0.4) -> zones [stable]
 report.card(model, process=fdm|sla|sls|cnc|molding|sheet|laser, asm=None, gcode=None, run_fe=False, profile=None) -> groups [stable]
 report.diff(a, b) -> changed unchanged n_changed [stable]
@@ -4926,9 +4935,39 @@ gcode.compare(a, b, model=None, max_time_delta_pct=3, max_travel_delta_m=5, max_
 gcode.twin(toolpath, model, zones="intents") -> registration_mm wall_residual_mm extruded_vs_model_min_ratio zones
     min_bead_gap_mm seams_on_tagged_faces
 gcode.voxelize(toolpath, voxel_mm=0.1, region=None) -> filled_ratio voxels                      files.voxels
+gcode.thermal_history(toolpath, voxel_mm=0.5) -> layer_time_min_s layer_time_max_s reheat_count files.thermal
 ```
 
-Reserved: `gcode.thermal_history(toolpath, voxel_mm=0.5) -> layer_time_min_s layer_time_max_s reheat_count`.
+## Estimate layer times and reheating
+
+Pass `models.toolpath` from a local slice or `models.out` from `gcode.read` to
+[gcode.thermal_history](../ops/gcode.thermal_history.md). This example runs without a slicer.
+
+```sh
+cadforai gcode.thermal_history 'toolpath=fixture:gcode_square_loop:side_mm=20,feed_mm_s=20' voxel_mm=0.2 cooling_s=2
+```
+
+An 80 mm loop at 20 mm/s takes four seconds. The layer duration includes its travel moves.
+Inspect `layers` for start time, duration, occupied cells receiving material and first reheats.
+The times follow commanded feeds. They exclude acceleration, pauses and temperature waits.
+Read stored values with `cad_show` when the display rounds short durations.
+
+The model deposits each layer at the midpoint of its printing moves. It uses the bead
+occupancy from `gcode.voxelize`, mixes incoming material into partly occupied cells and
+solves vertical heat conduction between printed neighbours. Air cooling is exponential.
+`reheat_count` counts distinct cells that cool below `glass_degc` and later return to
+that temperature or above before printing ends. The NPZ in `files.thermal` contains grid indices,
+origin, spacing, printed fractions, final temperatures and first cooling and reheating times.
+NaN denotes a crossing that was never observed.
+
+The defaults are illustrative. Set `nozzle_degc` (210), `glass_degc` (60), `ambient_degc` (25),
+`cooling_s` (8) and `diffusion_s` (10 seconds across 1 mm) for the case being studied.
+These are explicit inputs even if the file records other machine settings. Recheck at another
+resolution and compare fractions as the voxel count changes. This screening model omits
+bed heating, fan schedules and lateral conduction. It cannot certify bond strength or predict
+measured temperatures without calibration.
+
+## Read and compare a print
 
 `gcode.read path=plate.gcode` saves `plate-toolpath`; a `.gcode` path also works wherever a toolpath does.
 `slice.run` returns `models.toolpath` and runs `gcode.fill` and `gcode.compare` itself.
@@ -6262,8 +6301,34 @@ gen.enclosure(inner_mm, wall_mm=2, lid=screw|snap|slide, fastener=M3, corner_r_m
        base_min_wall_mm base_volume_mm3 lid_volume_mm3   models.base lid out (assembly)
 ```
 
-Planned (reserved contracts): `print.split_for_bed`, `print.support_blocker`, `gen.knob`, `gen.cable_clip`,
-`gen.grid_bin`, `gen.hinge_box`.
+## Split a large print and align the pieces
+
+[print.split_for_bed](../ops/print.split_for_bed.md) tests the selected printer's rectangular
+bed and build height. It tries a turn around Z before cutting. For an oversized part it searches
+equal-spaced XYZ grids in order of increasing cut-plane count, trying the longer axis first on
+ties. Limits are 128 pieces and 256 candidate grids. This search excludes diagonal cuts, tilted
+printing orientations, brim and support clearances. Reorient first when the Z direction matters.
+
+```sh
+cadforai print.split_for_bed 'model=fixture:box:x_mm=400,y_mm=40,z_mm=10' joint=dowel dowel_mm=3 clearance_mm=0.15
+```
+
+In the default profile a single plane at X = 0 divides the bar into two 200 mm lengths.
+Each part retains its assembly coordinates. For each row of `data.pieces`, resolve the model
+key in `models` and pass the pinned reference and `rotate_deg` to `print.place` or `slice.run`.
+The pieces fit individually. Arrange them on separate plates when necessary.
+
+Flat joints conserve volume. With dowels the operation checks the space available on both sides
+of each cut before drilling. The default socket diameter is 3.3 mm for a 3 mm pin. The gap
+parameter is radial. Socket depth is 1.5 times the pin diameter. `data.pins` lists the two
+neighbours, insertion axis, centre, pin length, diameter, hole depth and clearance. Print each
+`models.pinN` separately. `volume_mm3` excludes pins and subtracts `socket_volume_mm3`.
+Measure a fit coupon before gluing. A thin or interrupted wall can require smaller pins or flat joints.
+
+For [support blockers](slicing.md#exclude-supports-in-a-selected-region), keep each zone with
+its input revision and review the resulting toolpath before printing.
+
+Planned generators include `gen.knob`, `gen.cable_clip`, `gen.grid_bin` and `gen.hinge_box`.
 
 ```
 cadforai print.pip_hinge 'origin_mm=[0,0,4]' 'knuckles=[{"length_mm":8,"part":"a"},{"length_mm":8,"part":"b"},{"length_mm":8,"part":"a"}]' feature=hinge1   # bash
@@ -6527,7 +6592,7 @@ slice.config(slicer=orca, printer=printer:fdm_generic_0.4, material=material:pla
     -> keys config_hash effective_flow_ratio plate_offset_mm sources (table key value source) changed_from_vendor
 slice.run(model, slicer=orca, printer=..., material=..., process=None, overrides={}, zones="none", rotate_deg=0,
     at_mm=None, runs=1, slicer_timeout_s=900, compare_to="last", min_fill_ratio=None,
-    min_fill_layers=None, require_settings_match=false)
+    min_fill_layers=None, require_settings_match=false, support_blockers=None)
     -> time_s filament_g filament_mm3 layers objects placement_offset_mm rotation_deg effective_flow_ratio
        deterministic config_hash slicer_version fill_guard_low_layers compared_to
        fill_layers_compared fill_layers_in_minimum fill_layers_excluded fill_missing_layers fill_min_ratio
@@ -6582,6 +6647,30 @@ Inspect `settings_different`, `settings_unreported` and any warnings.
 The settings echo covers reported configuration only. Inspect the paths
 and confirm the actual printer, material and startup settings before use.
 No printer command is sent by this operation.
+
+## Exclude supports in a selected region
+
+Call [print.support_blocker](../ops/print.support_blocker.md) on a pinned solid and a
+face or body selector. Each connected group becomes an axis-aligned box. A planar face
+with zero extent along an axis gets 0.5 mm on each side along that axis. Inspect these
+boxes for neighbouring geometry, particularly on curved or angled selections.
+
+Use the returned `models.zone_1` and any other zone references in `slice.run`.
+These two MCP calls illustrate the sequence. Replace the sample bracket and zone
+references with the actual revisions returned in the project.
+
+```json
+{"op":"print.support_blocker","params":{"model":"bracket@v2","region":"pad.start"}}
+{"op":"slice.run","params":{"model":"bracket@v2","slicer":"orca","overrides":{"enable_support":"1"},"support_blockers":["bracket-zone_1@v1"]}}
+```
+
+The slicer places each blocker with its source. Use one matching solid, separately from
+saved plates. A geometry change requires a new blocker. The adapters write the native
+[OrcaSlicer blocker](https://github.com/OrcaSlicer/OrcaSlicer/blob/main/src/libslic3r/Model.cpp#L2985)
+and [PrusaSlicer blocker](https://github.com/prusa3d/PrusaSlicer/blob/version_2.9.4/src/libslic3r/Model.cpp#L1294)
+volume types in the project 3MF. PrusaSlicer uses `support_material` to enable global supports.
+Compare `gcode.stats` support extrusion with a baseline slice and review unsupported spans.
+Blocking supports may leave the part unprintable.
 
 ## Prepare a print bed
 
@@ -9795,7 +9884,7 @@ Source document [validation.md](https://raw.githubusercontent.com/DenislavLitsov
 
 # Example validation
 
-The first examples of 191 implemented operations have 362 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 194 implemented operations have 367 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -9901,6 +9990,7 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [gcode.seams](ops/gcode.seams.md) | checked | `seams[0].count` | 10 | 10 | 0 |
 | [gcode.stats](ops/gcode.stats.md) | checked | `layers` | 2 | 2 | 0 |
 | [gcode.stats](ops/gcode.stats.md) | checked | `retractions` | 0 | 0 | 0 |
+| [gcode.thermal_history](ops/gcode.thermal_history.md) | checked | `layer_time_min_s` | 4.0 | 4.019999999999999 | 0.04 |
 | [gcode.twin](ops/gcode.twin.md) | checked | `min_bead_gap_mm` | 0.5 | 0.4999999776172741 | 0.0001 |
 | [gcode.twin](ops/gcode.twin.md) | checked | `registration_mm` | 0.0 | 0.0 | 1e-06 |
 | [gcode.voxelize](ops/gcode.voxelize.md) | checked | `voxels` | 160000 | 159592 | 4000 |
@@ -10061,6 +10151,10 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [print.plate](ops/print.plate.md) | checked | `ready` | True | True | 0 |
 | [print.relieve_first_layer](ops/print.relieve_first_layer.md) | checked | `layers` | 2 | 2 | 0 |
 | [print.relieve_first_layer](ops/print.relieve_first_layer.md) | checked | `relieved_area_mm2` | 31.36 | 31.36000000000007 | 1e-06 |
+| [print.split_for_bed](ops/print.split_for_bed.md) | checked | `parts` | 2.0 | 2 | 0.0 |
+| [print.split_for_bed](ops/print.split_for_bed.md) | checked | `volume_mm3` | 160000.0 | 160000.0 | 0.00016 |
+| [print.support_blocker](ops/print.support_blocker.md) | checked | `volume_mm3` | 1000.0 | 1000.0 | 1.0000000000000002e-06 |
+| [print.support_blocker](ops/print.support_blocker.md) | checked | `zones` | 1.0 | 1 | 0.0 |
 | [print.zones](ops/print.zones.md) | checked | `zones[0].volume_mm3` | 706.727 | 706.7272590230612 | 0.01 |
 | [report.card](ops/report.card.md) | checked | `checks_run` | 4 | 4 | 0 |
 | [report.card](ops/report.card.md) | checked | `groups[0].verdict` | pass | pass | 0 |
@@ -18090,6 +18184,159 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/gcode/test_stats.py::test_feature_volumes_add_up`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_stats.py)
 
 [Related operations](../capabilities.md#gcode) · [Agent guide](../agent-guide.md) · `cadforai describe gcode.stats --format json`
+
+---
+
+Source document [ops/gcode.thermal_history.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.thermal_history.md)
+
+# gcode.thermal_history
+
+Layer times and reheating of a printed toolpath.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include toolpath.
+Read the measurements and findings in the result.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `toolpath` | `ToolpathIn` | required | the printed toolpath (gcode.read, slice.run or a .gcode path). |
+| `voxel_mm` | `float mm >0` | `0.5` | voxel edge of the heat model. |
+| `nozzle_degc` | `float degc` | `210` | assumed bead deposition temperature. |
+| `glass_degc` | `float degc` | `60` | glass-transition threshold for reheat counts. |
+| `ambient_degc` | `float degc` | `25` | surrounding air temperature. |
+| `cooling_s` | `float s` | `8` | exponential cooling time constant. |
+| `diffusion_s` | `float s` | `10` | conduction time scale over 1 mm. |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `layer_time_min_s` | s | scalar | shortest layer time (first to last move of a layer) |
+| `layer_time_max_s` | s | scalar | longest layer time |
+| `reheat_count` | count | scalar | voxels heated again above the glass transition after cooling |
+| `voxels` | count | scalar | occupied voxels in the thermal calculation |
+| `cooled_count` | count | scalar | voxels crossing below glass before the last move |
+| `layers` | table | table | layer, start time, duration, deposited voxels and new reheats |
+| `assumptions` | factor | map | grid, temperatures, time constants and model frame |
+
+## Interpretation
+
+Screening model with midpoint layer deposition, vertical conduction and ambient convection.
+Uses feed time and the supplied constants. Ignores fan changes, in-plane conduction and heated bed.
+A reheat is a distinct occupied voxel crossing back above glass after cooling. Check resolution.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_GEOM_OP_FAILED`, `E_KERNEL_MISMATCH`.
+
+## Example 1
+
+one 20 mm square perimeter per layer at 20 mm/s: 4 x 20 mm / 20 mm/s = 4.0 s (z moves within 1 %)
+
+Pass this object to the MCP tool `cad_call`. For `cadforai gcode.thermal_history --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "gcode.thermal_history",
+  "params": {
+    "toolpath": "fixture:gcode_square_loop:side_mm=20,feed_mm_s=20",
+    "voxel_mm": 0.5
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "voxel_mm": 0.5
+  },
+  "data": {
+    "assumptions": {
+      "ambient_degc": 25,
+      "cooling_s": 8,
+      "diffusion_s": 10,
+      "frame": "plate",
+      "glass_degc": 60,
+      "heat_flow": "vertical",
+      "nozzle_degc": 210,
+      "voxel_mm": 0.5
+    },
+    "cooled_count": 0,
+    "layer_time_max_s": 5,
+    "layer_time_min_s": 4,
+    "layers": {
+      "cols": [
+        "layer",
+        "start_s",
+        "time_s",
+        "deposited_voxels",
+        "new_reheats"
+      ],
+      "rows": [
+        [
+          0,
+          0,
+          5,
+          160,
+          0
+        ],
+        [
+          1,
+          5,
+          4,
+          160,
+          0
+        ],
+        [
+          2,
+          9,
+          4,
+          320,
+          0
+        ],
+        [
+          3,
+          13,
+          4,
+          160,
+          0
+        ],
+        [
+          4,
+          17,
+          4,
+          160,
+          0
+        ]
+      ]
+    },
+    "reheat_count": 0,
+    "voxels": 320
+  },
+  "files": {
+    "thermal": ".cadforai/out/r-<id>-thermal.npz"
+  },
+  "method": "transient_voxel",
+  "ok": true,
+  "op": "gcode.thermal_history@1.0.0",
+  "summary": "layer_time_min_s 4, layer_time_max_s 5, reheat_count 0"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `layer_time_min_s` | 4.0 | 0.04 |
+
+## Verification
+
+- [`tests/ops/gcode/test_thermal.py::test_layer_time`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_thermal.py)
+- [`tests/ops/gcode/test_thermal.py::test_reheat`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_thermal.py)
+- [`tests/ops/gcode/test_thermal.py::test_conduction`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gcode/test_thermal.py)
+
+[Related operations](../capabilities.md#gcode) · [Agent guide](../agent-guide.md) · `cadforai describe gcode.thermal_history --format json`
 
 ---
 
@@ -28883,6 +29130,247 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ---
 
+Source document [ops/print.split_for_bed.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.split_for_bed.md)
+
+# print.split_for_bed
+
+Cut a model too large for the bed into pieces that fit, with glue joints.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include mesh, brep.
+Output model kind is `mesh`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `MeshIn` | required | the part (a B-rep is tessellated). |
+| `printer` | `ProfileRef` | `"printer:fdm_generic_0.4"` | printer profile whose bed_mm the pieces must fit. |
+| `joint` | `flat\|dowel` | `"flat"` | flat cut faces, or dowel holes in each cut face (pins printed separately). |
+| `dowel_mm` | `float mm >0` | `3` | pin diameter for dowel joints. |
+| `clearance_mm` | `float mm >=0` | `0.15` | radial gap around a pin. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `parts` | count | scalar | pieces the model is cut into |
+| `volume_mm3` | mm3 | scalar | summed volume of the parts after drilling, excluding pins |
+| `input_volume_mm3` | mm3 | scalar | volume before splitting |
+| `socket_volume_mm3` | mm3 | scalar | material removed for dowels |
+| `cuts` | table | table | face name, axis and coordinate of each cut |
+| `pieces` | table | table | part name, rotation for placement, turned size and volume |
+| `pins` | table | table | pin, neighbouring parts, axis, centre, diameter, length, socket depth and radial clearance |
+
+## Interpretation
+
+Tries equal-spaced XYZ grids in order of fewest planes. Up to 128 pieces and 256 grids.
+Keep original coordinates. Use pieces.rotate_deg with print.place on each part.
+Dowel holes reduce material. Print pin models separately. Test the clearance before assembly.
+
+[Diagnostics](../errors.md) include `E_TOO_LARGE`, `E_PROFILE_INVALID`, `E_GEOM_OP_FAILED`, `E_PARAM_RANGE`, `E_GEOM_EMPTY`.
+
+## Example 1
+
+volume conserved: 400 x 40 x 10; 400 mm over a 220 (or 250) mm bed -> ceil(400 / 220) = 2 pieces
+
+Pass this object to the MCP tool `cad_call`. For `cadforai print.split_for_bed --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "print.split_for_bed",
+  "params": {
+    "model": "fixture:box:x_mm=400,y_mm=40,z_mm=10"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "rel": 1e-07
+  },
+  "data": {
+    "cuts": {
+      "cols": [
+        "name",
+        "axis",
+        "position_mm"
+      ],
+      "rows": [
+        [
+          "split_for_bed1.cut[1]",
+          "x",
+          0
+        ]
+      ]
+    },
+    "input_volume_mm3": 160000,
+    "parts": 2,
+    "pieces": {
+      "cols": [
+        "model",
+        "rotate_deg",
+        "size_mm",
+        "volume_mm3"
+      ],
+      "rows": [
+        [
+          "part1",
+          0,
+          [
+            200,
+            40,
+            10
+          ],
+          80000
+        ],
+        [
+          "part2",
+          0,
+          [
+            200,
+            40,
+            10
+          ],
+          80000
+        ]
+      ]
+    },
+    "pins": {
+      "cols": [
+        "model",
+        "part_a",
+        "part_b",
+        "axis",
+        "center_mm",
+        "diameter_mm",
+        "length_mm",
+        "hole_depth_mm",
+        "clearance_mm"
+      ],
+      "rows": []
+    },
+    "socket_volume_mm3": 0,
+    "volume_mm3": 160000
+  },
+  "method": "exact_mesh",
+  "models": {
+    "part1": "box-part1@v1",
+    "part2": "box-part2@v1"
+  },
+  "ok": true,
+  "op": "print.split_for_bed@1.0.0",
+  "summary": "parts 2, volume_mm3 160000, input_volume_mm3 160000"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `parts` | 2.0 | 0.0 |
+| `volume_mm3` | 160000.0 | 0.00016 |
+
+## Verification
+
+- [`tests/ops/print/test_prepare.py::test_two_halves`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_prepare.py)
+- [`tests/ops/print/test_prepare.py::test_dowel`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_prepare.py)
+- [`tests/ops/print/test_prepare.py::test_grid`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_prepare.py)
+
+[Related operations](../capabilities.md#print) · [Agent guide](../agent-guide.md) · `cadforai describe print.split_for_bed --format json`
+
+---
+
+Source document [ops/print.support_blocker.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.support_blocker.md)
+
+# print.support_blocker
+
+A slicer modifier zone where no support may be generated.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include mesh, brep.
+Output model kind is `mesh`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `MeshIn` | required | the part (a B-rep is tessellated). |
+| `region` | `EntitySel` | required | faces or bodies whose bounding box the blocker covers. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `zones` | count | scalar | blocker zones made |
+| `volume_mm3` | mm3 | scalar | volume of the blocker zones |
+
+## Interpretation
+
+Each connected region gets a box in source coordinates. A flat selection spans 1 mm across its plane.
+Pass models.zone_1 and other returned references to slice.run support_blockers on the same input.
+
+[Diagnostics](../errors.md) include `E_PARAM_TYPE`, `E_PARAM_RANGE`, `E_REF_NOT_FOUND`, `E_GEOM_EMPTY`, `E_TOO_LARGE`.
+
+## Example 1
+
+a blocker box around the whole 10 mm cube: one modifier zone of 10^3 = 1000 mm3
+
+Pass this object to the MCP tool `cad_call`. For `cadforai print.support_blocker --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "print.support_blocker",
+  "params": {
+    "model": "fixture:cube",
+    "region": "all"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "rel": 1e-09
+  },
+  "data": {
+    "volume_mm3": 1000,
+    "zones": 1
+  },
+  "method": "exact_mesh",
+  "models": {
+    "zone_1": "cube-zone_1@v1"
+  },
+  "ok": true,
+  "op": "print.support_blocker@1.0.0",
+  "summary": "zones 1, volume_mm3 1000"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `zones` | 1.0 | 0.0 |
+| `volume_mm3` | 1000.0 | 1.0000000000000002e-06 |
+
+## Verification
+
+- [`tests/ops/print/test_prepare.py::test_blockers`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_prepare.py)
+- [`tests/ops/print/test_prepare.py::test_qualified_region`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_prepare.py)
+- [`tests/ops/slice/test_run.py::test_support_blockers_follow_parent`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
+
+[Related operations](../capabilities.md#print) · [Agent guide](../agent-guide.md) · `cadforai describe print.support_blocker --format json`
+
+---
+
 Source document [ops/print.zones.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.zones.md)
 
 # print.zones
@@ -31761,6 +32249,7 @@ Output model kind is `toolpath`.
 | `min_fill_ratio` | `float ratio >0 \| None` | `null` | optional minimum extruded to expected volume ratio on layers without exceptions. |
 | `min_fill_layers` | `int >=1 \| None` | `null` | require at least this many layers contributing to the minimum. |
 | `require_settings_match` | `bool` | `false` | require the G-code configuration to report all requested keys with matching values. |
+| `support_blockers` | `list[MeshIn] \| None` | `null` | print.support_blocker zone references for one source model. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -31907,6 +32396,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/slice/test_run.py::test_fill_guard_middle_layer_raises`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_two_models_arranged`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_zones_become_modifier_parts`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
+- [`tests/ops/slice/test_run.py::test_support_blockers_follow_parent`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_toolpath_outside_model_is_suspect`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_exit_minus_24_decoded`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_runs_determinism`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
@@ -33929,7 +34419,6 @@ These interfaces have examples and acceptance conditions. A provider must implem
 - [`fit.gdt_stack`](../ops/fit.gdt_stack.md) — Combine dimensional and geometric tolerances in a linear stack (planned).
 - [`flatten.surface`](../ops/flatten.surface.md) — Flatten faces into a 2D pattern with the strain it needs.
 - [`frame.member`](../ops/frame.member.md) — A structural member swept along a path, with its mass and end cut angles.
-- [`gcode.thermal_history`](../ops/gcode.thermal_history.md) — Layer times and reheating of a printed toolpath (planned).
 - [`gen.cable_clip`](../ops/gen.cable_clip.md) — A snap-in clip that holds a round cable (planned).
 - [`gen.grid_bin`](../ops/gen.grid_bin.md) — A storage bin sized in grid units for a modular base plate (planned).
 - [`gen.hinge_box`](../ops/gen.hinge_box.md) — A print-in-place box whose lid turns on a print.pip_hinge (planned).
@@ -33942,8 +34431,6 @@ These interfaces have examples and acceptance conditions. A provider must implem
 - [`nest.true_shape`](../ops/nest.true_shape.md) — Nest parts by their true outlines on sheets, trying several rotations.
 - [`opt.parameters`](../ops/opt.parameters.md) — Minimise an objective of a pipeline over its variables.
 - [`opt.topology`](../ops/opt.topology.md) — Topology optimisation of a design space under loads at a target volume ratio.
-- [`print.split_for_bed`](../ops/print.split_for_bed.md) — Cut a model too large for the bed into pieces that fit, with glue joints (planned).
-- [`print.support_blocker`](../ops/print.support_blocker.md) — A slicer modifier zone where no support may be generated (planned).
 - [`route.pipe`](../ops/route.pipe.md) — A pipe along a polyline with circular bends at the corners.
 - [`scan.register`](../ops/scan.register.md) — Register a point cloud to a model with a rigid transform (initial alignment, then ICP).
 - [`sheet.form_tool`](../ops/sheet.form_tool.md) — Press a forming tool (dimple, louver, emboss) into a sheet face at positions (planned).
@@ -36946,62 +37433,6 @@ Each case gives input parameters and expected values with relative tolerances. A
 
 ---
 
-Source document [ops/gcode.thermal_history.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.thermal_history.md)
-
-# gcode.thermal_history
-
-Layer times and reheating of a printed toolpath (planned).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Accepted model kinds include toolpath.
-Read the measurements and findings in the result.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `toolpath` | `ToolpathIn` | required | the printed toolpath (gcode.read, slice.run or a .gcode path). |
-| `voxel_mm` | `float mm >0` | `0.5` | voxel edge of the heat model. |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `layer_time_min_s` | s | scalar | shortest layer time (first to last move of a layer) |
-| `layer_time_max_s` | s | scalar | longest layer time |
-| `reheat_count` | count | scalar | voxels heated again above the glass transition after cooling |
-
-## Interpretation
-
-Layer time is the feed-rate time of a layer's moves; reheat_count needs a transient heat model on the
-voxels of gcode.voxelize (bead deposition temperature, conduction to the layer below, convection).
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-one 20 mm square perimeter per layer at 20 mm/s: 4 x 20 mm / 20 mm/s = 4.0 s (z moves within 1 %)
-
-```json
-{
-  "expect": {
-    "layer_time_min_s": [
-      4.0,
-      0.01
-    ]
-  },
-  "params": {
-    "toolpath": "fixture:gcode_square_loop:side_mm=20,feed_mm_s=20",
-    "voxel_mm": 0.5
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe gcode.thermal_history --format json`
-
----
-
 Source document [ops/gen.cable_clip.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gen.cable_clip.md)
 
 # gen.cable_clip
@@ -37795,128 +38226,6 @@ a cantilever block optimised at volume ratio 0.4 meets the volume constraint: 0.
 ```
 
 [Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe opt.topology --format json`
-
----
-
-Source document [ops/print.split_for_bed.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.split_for_bed.md)
-
-# print.split_for_bed
-
-Cut a model too large for the bed into pieces that fit, with glue joints (planned).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `mesh`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `model` | `MeshIn` | required | the part (a B-rep is tessellated). |
-| `printer` | `ProfileRef` | `"printer:fdm_generic_0.4"` | printer profile whose bed_mm the pieces must fit. |
-| `joint` | `flat\|dowel` | `"flat"` | flat cut faces, or dowel holes in each cut face (pins printed separately). |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `parts` | count | scalar | pieces the model is cut into |
-| `volume_mm3` | mm3 | scalar | summed volume of the pieces (the model's) |
-
-## Interpretation
-
-Cuts across the longest axis at the fewest planes that make every piece fit (print.place's fit test); each
-piece is models.part<k> with its cut faces named <feature>.cut[<k>].
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-volume conserved: 400 x 40 x 10; 400 mm over a 220 (or 250) mm bed -> ceil(400 / 220) = 2 pieces
-
-```json
-{
-  "expect": {
-    "parts": [
-      2.0,
-      0.0
-    ],
-    "volume_mm3": [
-      160000.0,
-      1e-09
-    ]
-  },
-  "params": {
-    "model": "fixture:box:x_mm=400,y_mm=40,z_mm=10"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe print.split_for_bed --format json`
-
----
-
-Source document [ops/print.support_blocker.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.support_blocker.md)
-
-# print.support_blocker
-
-A slicer modifier zone where no support may be generated (planned).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `mesh`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `model` | `MeshIn` | required | the part (a B-rep is tessellated). |
-| `region` | `EntitySel` | required | faces or bodies whose bounding box the blocker covers. |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `zones` | count | scalar | blocker zones made |
-| `volume_mm3` | mm3 | scalar | volume of the blocker zones |
-
-## Interpretation
-
-Like print.zones, the zone is returned as models.zone_<k> with role "modifier" and settings
-{"enable_support": false}; slice.run passes it to the slicer.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-a blocker box around the whole 10 mm cube: one modifier zone of 10^3 = 1000 mm3
-
-```json
-{
-  "expect": {
-    "volume_mm3": [
-      1000.0,
-      1e-09
-    ],
-    "zones": [
-      1.0,
-      0.0
-    ]
-  },
-  "params": {
-    "model": "fixture:cube",
-    "region": "all"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe print.support_blocker --format json`
 
 ---
 

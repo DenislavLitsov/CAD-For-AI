@@ -461,7 +461,12 @@ class SlicerBase(SlicerAdapter):
             centre = (zv.min(axis=0) + zv.max(axis=0)) / 2.0
             owner = _owner(records, centre)
             name = _safe(zone.name) or f"zone{k + 1}"
-            records[owner][1].append(Part3MF(name, zv, zt, "modifier_part", self.zone_settings(zone)))
+            if zone.support_blocker:
+                # Both formats have a dedicated blocker volume. A normal modifier
+                # with supports off would be interpreted as process overrides.
+                records[owner][1].append(Part3MF(name, zv, zt, "support_blocker"))
+            else:
+                records[owner][1].append(Part3MF(name, zv, zt, "modifier_part", self.zone_settings(zone)))
         return [Object3MF(name, tuple(parts)) for name, parts, _, _ in records]
 
     def normalize(self, name: str, content: bytes) -> bytes:

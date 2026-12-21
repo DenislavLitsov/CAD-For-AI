@@ -26,6 +26,7 @@ Output model kind is `toolpath`.
 | `min_fill_ratio` | `float ratio >0 \| None` | `null` | optional minimum extruded to expected volume ratio on layers without exceptions. |
 | `min_fill_layers` | `int >=1 \| None` | `null` | require at least this many layers contributing to the minimum. |
 | `require_settings_match` | `bool` | `false` | require the G-code configuration to report all requested keys with matching values. |
+| `support_blockers` | `list[MeshIn] \| None` | `null` | print.support_blocker zone references for one source model. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -172,6 +173,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/slice/test_run.py::test_fill_guard_middle_layer_raises`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_two_models_arranged`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_zones_become_modifier_parts`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
+- [`tests/ops/slice/test_run.py::test_support_blockers_follow_parent`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_toolpath_outside_model_is_suspect`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_exit_minus_24_decoded`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 - [`tests/ops/slice/test_run.py::test_runs_determinism`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)

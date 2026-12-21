@@ -67,7 +67,7 @@ class Part3MF:
     name: str
     verts: np.ndarray  # (n, 3) float64, plate coordinates in mm
     tris: np.ndarray  # (m, 3) integer vertex indices
-    subtype: str = "normal_part"  # "normal_part" | "modifier_part"
+    subtype: str = "normal_part"  # normal_part, modifier_part or support_blocker
     settings: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
 
 
@@ -239,8 +239,8 @@ def write_orca_3mf(
         components = []
         for part, pid in zip(obj.parts, ids):
             _check_ascii(part.name, "part name")
-            if part.subtype not in ("normal_part", "modifier_part"):
-                raise ValueError(f"part subtype must be normal_part or modifier_part, not {part.subtype!r}")
+            if part.subtype not in ("normal_part", "modifier_part", "support_blocker"):
+                raise ValueError(f"unknown part subtype {part.subtype!r}")
             uid = _uuid("part", k, pid, part.name, len(part.verts), len(part.tris))
             meshes.append(f'  <object id="{pid}" p:UUID="{uid}" type="model">')
             meshes.append(_mesh_xml(part.verts, part.tris, "   "))
@@ -343,6 +343,8 @@ def write_prusa_3mf(
             cfg.append(f'      <metadata type="volume" key="modifier" value="{modifier}"/>')
             if part.subtype == "modifier_part":
                 cfg.append('      <metadata type="volume" key="volume_type" value="ParameterModifier"/>')
+            elif part.subtype == "support_blocker":
+                cfg.append('      <metadata type="volume" key="volume_type" value="SupportBlocker"/>')
             cfg += [
                 f'      <metadata type="volume" key={quoteattr(str(key))} value={quoteattr(_setting_text(val))}/>'
                 for key, val in sorted(part.settings.items())
@@ -479,6 +481,8 @@ def read_project_3mf(path: str | Path | bytes) -> ProjectInfo:
                         sub = t[vol["first"] : vol["last"] + 1]
                         meta = dict(vol["meta"])
                         subtype = "modifier_part" if meta.get("modifier") == "1" else "normal_part"
+                        if meta.get("volume_type") == "SupportBlocker":
+                            subtype = "support_blocker"
                         parts.append(_part_record(str(vol["first"]), (v, sub), subtype, meta, None))
                 else:
                     parts.append(_part_record(oid, found, "normal_part", {}, None))

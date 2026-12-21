@@ -326,6 +326,7 @@ class Zone:
     walls: int | None = None
     settings: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
     name: str = ""
+    support_blocker: bool = False
 
 
 @dataclass(frozen=True)

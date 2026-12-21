@@ -35,8 +35,34 @@ gen.enclosure(inner_mm, wall_mm=2, lid=screw|snap|slide, fastener=M3, corner_r_m
        base_min_wall_mm base_volume_mm3 lid_volume_mm3   models.base lid out (assembly)
 ```
 
-Planned (reserved contracts): `print.split_for_bed`, `print.support_blocker`, `gen.knob`, `gen.cable_clip`,
-`gen.grid_bin`, `gen.hinge_box`.
+## Split a large print and align the pieces
+
+[print.split_for_bed](../ops/print.split_for_bed.md) tests the selected printer's rectangular
+bed and build height. It tries a turn around Z before cutting. For an oversized part it searches
+equal-spaced XYZ grids in order of increasing cut-plane count, trying the longer axis first on
+ties. Limits are 128 pieces and 256 candidate grids. This search excludes diagonal cuts, tilted
+printing orientations, brim and support clearances. Reorient first when the Z direction matters.
+
+```sh
+cadforai print.split_for_bed 'model=fixture:box:x_mm=400,y_mm=40,z_mm=10' joint=dowel dowel_mm=3 clearance_mm=0.15
+```
+
+In the default profile a single plane at X = 0 divides the bar into two 200 mm lengths.
+Each part retains its assembly coordinates. For each row of `data.pieces`, resolve the model
+key in `models` and pass the pinned reference and `rotate_deg` to `print.place` or `slice.run`.
+The pieces fit individually. Arrange them on separate plates when necessary.
+
+Flat joints conserve volume. With dowels the operation checks the space available on both sides
+of each cut before drilling. The default socket diameter is 3.3 mm for a 3 mm pin. The gap
+parameter is radial. Socket depth is 1.5 times the pin diameter. `data.pins` lists the two
+neighbours, insertion axis, centre, pin length, diameter, hole depth and clearance. Print each
+`models.pinN` separately. `volume_mm3` excludes pins and subtracts `socket_volume_mm3`.
+Measure a fit coupon before gluing. A thin or interrupted wall can require smaller pins or flat joints.
+
+For [support blockers](slicing.md#exclude-supports-in-a-selected-region), keep each zone with
+its input revision and review the resulting toolpath before printing.
+
+Planned generators include `gen.knob`, `gen.cable_clip`, `gen.grid_bin` and `gen.hinge_box`.
 
 ```
 cadforai print.pip_hinge 'origin_mm=[0,0,4]' 'knuckles=[{"length_mm":8,"part":"a"},{"length_mm":8,"part":"b"},{"length_mm":8,"part":"a"}]' feature=hinge1   # bash

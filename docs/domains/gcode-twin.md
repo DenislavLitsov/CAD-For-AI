@@ -27,9 +27,39 @@ gcode.compare(a, b, model=None, max_time_delta_pct=3, max_travel_delta_m=5, max_
 gcode.twin(toolpath, model, zones="intents") -> registration_mm wall_residual_mm extruded_vs_model_min_ratio zones
     min_bead_gap_mm seams_on_tagged_faces
 gcode.voxelize(toolpath, voxel_mm=0.1, region=None) -> filled_ratio voxels                      files.voxels
+gcode.thermal_history(toolpath, voxel_mm=0.5) -> layer_time_min_s layer_time_max_s reheat_count files.thermal
 ```
 
-Reserved: `gcode.thermal_history(toolpath, voxel_mm=0.5) -> layer_time_min_s layer_time_max_s reheat_count`.
+## Estimate layer times and reheating
+
+Pass `models.toolpath` from a local slice or `models.out` from `gcode.read` to
+[gcode.thermal_history](../ops/gcode.thermal_history.md). This example runs without a slicer.
+
+```sh
+cadforai gcode.thermal_history 'toolpath=fixture:gcode_square_loop:side_mm=20,feed_mm_s=20' voxel_mm=0.2 cooling_s=2
+```
+
+An 80 mm loop at 20 mm/s takes four seconds. The layer duration includes its travel moves.
+Inspect `layers` for start time, duration, occupied cells receiving material and first reheats.
+The times follow commanded feeds. They exclude acceleration, pauses and temperature waits.
+Read stored values with `cad_show` when the display rounds short durations.
+
+The model deposits each layer at the midpoint of its printing moves. It uses the bead
+occupancy from `gcode.voxelize`, mixes incoming material into partly occupied cells and
+solves vertical heat conduction between printed neighbours. Air cooling is exponential.
+`reheat_count` counts distinct cells that cool below `glass_degc` and later return to
+that temperature or above before printing ends. The NPZ in `files.thermal` contains grid indices,
+origin, spacing, printed fractions, final temperatures and first cooling and reheating times.
+NaN denotes a crossing that was never observed.
+
+The defaults are illustrative. Set `nozzle_degc` (210), `glass_degc` (60), `ambient_degc` (25),
+`cooling_s` (8) and `diffusion_s` (10 seconds across 1 mm) for the case being studied.
+These are explicit inputs even if the file records other machine settings. Recheck at another
+resolution and compare fractions as the voxel count changes. This screening model omits
+bed heating, fan schedules and lateral conduction. It cannot certify bond strength or predict
+measured temperatures without calibration.
+
+## Read and compare a print
 
 `gcode.read path=plate.gcode` saves `plate-toolpath`; a `.gcode` path also works wherever a toolpath does.
 `slice.run` returns `models.toolpath` and runs `gcode.fill` and `gcode.compare` itself.

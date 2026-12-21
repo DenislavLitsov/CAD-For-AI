@@ -16,6 +16,9 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Review a folded sheet or a laser blank | [`check.sheet`, `check.laser`](domains/fits-and-cutting.md#inspect-a-bent-sheet-and-the-flat-pattern) | smallest margin, remaining web, material thickness and profile |
 | Explain a coloured region in Print maps | `measure.thickness` with `sample_file=true` or `check.fdm` with `overhang_file=true` | source revision, settings, CSV coordinates, affected area and method accuracy |
 | Place parts on a print bed | [`print.plate`](domains/slicing.md#prepare-a-print-bed) → `slice.run` → `gcode.fill` | pinned plate, dimensions, minimum projected gap, edge margin and any conflicts |
+| Divide an oversized part | [`print.split_for_bed`](domains/print-in-place-and-generators.md#split-a-large-print-and-align-the-pieces) → `print.place` | individual revisions, turns, cut planes, sockets and pin sizes |
+| Keep supports off selected faces | [`print.support_blocker`](domains/slicing.md#exclude-supports-in-a-selected-region) → `slice.run` → `gcode.stats` | supported baseline, zone references and change in support extrusion |
+| Screen layer reheating | `gcode.read` → [`gcode.thermal_history`](domains/gcode-twin.md#estimate-layer-times-and-reheating) | feed times, thermal assumptions, grid resolution, cooled and reheated cells |
 | Export an STL or 3MF for printing | `io.write` → `io.read` | units, extents, closed bodies, reopened volume and path |
 | Slice with OrcaSlicer or PrusaSlicer | `slice.detect` → `slice.config` → `slice.run` | installed version, effective settings, warnings, layers, time and filament |
 | Read a selected face or review pin | `viewer.selection` or `viewer.notes` | verified version, pose, reference, age and conversation. Use `ids` for full messages and pass `rev` as `base_rev` when answering. |

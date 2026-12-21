@@ -213,6 +213,8 @@
 - [print.place](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.place.md) — stable. Place a model on the bed: turn about z, centre its footprint, lowest point to z = 0.
 - [print.plate](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.plate.md) — stable. Prepare an editable print bed and check spacing, overlap, edge margin and build height.
 - [print.relieve_first_layer](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.relieve_first_layer.md) — stable. Pull the lowest layers in (a stepped chamfer) so parts and holes do not fuse on the bed.
+- [print.split_for_bed](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.split_for_bed.md) — stable. Cut a model too large for the bed into pieces that fit, with glue joints.
+- [print.support_blocker](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.support_blocker.md) — stable. A slicer modifier zone where no support may be generated.
 - [print.zones](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.zones.md) — stable. Solid-print zones for the slicer: from solid_zone intents, tags or check.fdm sparse cores.
 
 ## Assemblies and kinematics
@@ -317,6 +319,7 @@
 - [gcode.register](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.register.md) — stable. Register a toolpath on its model: plate offset, turn and wall residual.
 - [gcode.seams](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.seams.md) — stable. Where the outer-wall loops start, counted per named face of the model.
 - [gcode.stats](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.stats.md) — stable. Time, travel, retractions, z hops, layers and per-feature volume of a toolpath.
+- [gcode.thermal_history](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.thermal_history.md) — stable. Layer times and reheating of a printed toolpath.
 - [gcode.twin](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.twin.md) — stable. The as-printed twin: registration, per-layer fill, zone coverage, bead gaps and seams.
 - [gcode.voxelize](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/gcode.voxelize.md) — stable. Voxels of the printed beads: occupancy, bead direction and layer per voxel.
 

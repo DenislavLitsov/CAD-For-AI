@@ -116,6 +116,8 @@
  },
  "synonyms": {
   "balance point": ["center of mass", "centroid"],
+  "printed layer": ["layer time", "thermal history"],
+  "layer duration": ["layer time", "thermal history"],
   "quad dominant": ["quad mesh retopology"],
   "round mesh": ["from mesh blend"],
   "coincident faces": ["coplanar exact boolean"],

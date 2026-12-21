@@ -1,0 +1,29 @@
+{
+ "cadforai": 1,
+ "op": "print.support_blocker",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:cube",
+    "region": "all"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "print.support_blocker@1.0.0",
+    "summary": "zones 1, volume_mm3 1000",
+    "data": {
+     "zones": 1,
+     "volume_mm3": 1000
+    },
+    "models": {
+     "zone_1": "cube-zone_1@v1"
+    },
+    "method": "exact_mesh",
+    "accuracy": {
+     "rel": 1e-09
+    }
+   }
+  }
+ ]
+}

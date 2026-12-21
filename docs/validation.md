@@ -1,6 +1,6 @@
 # Example validation
 
-The first examples of 191 implemented operations have 362 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 194 implemented operations have 367 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -106,6 +106,7 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [gcode.seams](ops/gcode.seams.md) | checked | `seams[0].count` | 10 | 10 | 0 |
 | [gcode.stats](ops/gcode.stats.md) | checked | `layers` | 2 | 2 | 0 |
 | [gcode.stats](ops/gcode.stats.md) | checked | `retractions` | 0 | 0 | 0 |
+| [gcode.thermal_history](ops/gcode.thermal_history.md) | checked | `layer_time_min_s` | 4.0 | 4.019999999999999 | 0.04 |
 | [gcode.twin](ops/gcode.twin.md) | checked | `min_bead_gap_mm` | 0.5 | 0.4999999776172741 | 0.0001 |
 | [gcode.twin](ops/gcode.twin.md) | checked | `registration_mm` | 0.0 | 0.0 | 1e-06 |
 | [gcode.voxelize](ops/gcode.voxelize.md) | checked | `voxels` | 160000 | 159592 | 4000 |
@@ -266,6 +267,10 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [print.plate](ops/print.plate.md) | checked | `ready` | True | True | 0 |
 | [print.relieve_first_layer](ops/print.relieve_first_layer.md) | checked | `layers` | 2 | 2 | 0 |
 | [print.relieve_first_layer](ops/print.relieve_first_layer.md) | checked | `relieved_area_mm2` | 31.36 | 31.36000000000007 | 1e-06 |
+| [print.split_for_bed](ops/print.split_for_bed.md) | checked | `parts` | 2.0 | 2 | 0.0 |
+| [print.split_for_bed](ops/print.split_for_bed.md) | checked | `volume_mm3` | 160000.0 | 160000.0 | 0.00016 |
+| [print.support_blocker](ops/print.support_blocker.md) | checked | `volume_mm3` | 1000.0 | 1000.0 | 1.0000000000000002e-06 |
+| [print.support_blocker](ops/print.support_blocker.md) | checked | `zones` | 1.0 | 1 | 0.0 |
 | [print.zones](ops/print.zones.md) | checked | `zones[0].volume_mm3` | 706.727 | 706.7272590230612 | 0.01 |
 | [report.card](ops/report.card.md) | checked | `checks_run` | 4 | 4 | 0 |
 | [report.card](ops/report.card.md) | checked | `groups[0].verdict` | pass | pass | 0 |

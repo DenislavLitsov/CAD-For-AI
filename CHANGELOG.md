@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Split oversized prints with optional alignment pins using `print.split_for_bed`.
+  Pass `print.support_blocker` zones to `slice.run` for local support exclusions in
+  OrcaSlicer and PrusaSlicer. Estimate layer times and voxel reheating with
+  `gcode.thermal_history`.
+
 - `mesh.boolean_exact` clips small triangle meshes with rational arithmetic.
   `mesh.retopology` results changed. A consistent processing order stabilizes the
   closed triangle mesh and separate OBJ with optional quads across platforms.

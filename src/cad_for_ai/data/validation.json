@@ -3637,6 +3637,91 @@
     },
     "example_key": "c2892d05979221474961218990481d37b5ae810817253898f7ea5f5fda4ea98f"
   },
+  "gcode.thermal_history": {
+    "checks": {
+      "layer_time_min_s": {
+        "absolute_tolerance": 0.04,
+        "actual": 4.019999999999999,
+        "expected": 4.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "voxel_mm": 0.5
+      },
+      "data": {
+        "assumptions": {
+          "ambient_degc": 25,
+          "cooling_s": 8,
+          "diffusion_s": 10,
+          "frame": "plate",
+          "glass_degc": 60,
+          "heat_flow": "vertical",
+          "nozzle_degc": 210,
+          "voxel_mm": 0.5
+        },
+        "cooled_count": 0,
+        "layer_time_max_s": 5,
+        "layer_time_min_s": 4,
+        "layers": {
+          "cols": [
+            "layer",
+            "start_s",
+            "time_s",
+            "deposited_voxels",
+            "new_reheats"
+          ],
+          "rows": [
+            [
+              0,
+              0,
+              5,
+              160,
+              0
+            ],
+            [
+              1,
+              5,
+              4,
+              160,
+              0
+            ],
+            [
+              2,
+              9,
+              4,
+              320,
+              0
+            ],
+            [
+              3,
+              13,
+              4,
+              160,
+              0
+            ],
+            [
+              4,
+              17,
+              4,
+              160,
+              0
+            ]
+          ]
+        },
+        "reheat_count": 0,
+        "voxels": 320
+      },
+      "files": {
+        "thermal": ".cadforai/out/r-<id>-thermal.npz"
+      },
+      "method": "transient_voxel",
+      "ok": true,
+      "op": "gcode.thermal_history@1.0.0",
+      "summary": "layer_time_min_s 4, layer_time_max_s 5, reheat_count 0"
+    },
+    "example_key": "f97a7bc7ac1f75c3dde10323810b5af90f55a59460ad065a9cda9afd7a8988d0"
+  },
   "gcode.twin": {
     "checks": {
       "min_bead_gap_mm": {
@@ -7802,6 +7887,129 @@
       "summary": "relieved 2 layers; the first is 31.360 mm2 smaller (inset 0.4 mm)"
     },
     "example_key": "1a2f554de543a785924da4556ca2b3c0179187e514e975017beeda5e3099bffa"
+  },
+  "print.split_for_bed": {
+    "checks": {
+      "parts": {
+        "absolute_tolerance": 0.0,
+        "actual": 2,
+        "expected": 2.0
+      },
+      "volume_mm3": {
+        "absolute_tolerance": 0.00016,
+        "actual": 160000.0,
+        "expected": 160000.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-07
+      },
+      "data": {
+        "cuts": {
+          "cols": [
+            "name",
+            "axis",
+            "position_mm"
+          ],
+          "rows": [
+            [
+              "split_for_bed1.cut[1]",
+              "x",
+              0
+            ]
+          ]
+        },
+        "input_volume_mm3": 160000,
+        "parts": 2,
+        "pieces": {
+          "cols": [
+            "model",
+            "rotate_deg",
+            "size_mm",
+            "volume_mm3"
+          ],
+          "rows": [
+            [
+              "part1",
+              0,
+              [
+                200,
+                40,
+                10
+              ],
+              80000
+            ],
+            [
+              "part2",
+              0,
+              [
+                200,
+                40,
+                10
+              ],
+              80000
+            ]
+          ]
+        },
+        "pins": {
+          "cols": [
+            "model",
+            "part_a",
+            "part_b",
+            "axis",
+            "center_mm",
+            "diameter_mm",
+            "length_mm",
+            "hole_depth_mm",
+            "clearance_mm"
+          ],
+          "rows": []
+        },
+        "socket_volume_mm3": 0,
+        "volume_mm3": 160000
+      },
+      "method": "exact_mesh",
+      "models": {
+        "part1": "box-part1@v1",
+        "part2": "box-part2@v1"
+      },
+      "ok": true,
+      "op": "print.split_for_bed@1.0.0",
+      "summary": "parts 2, volume_mm3 160000, input_volume_mm3 160000"
+    },
+    "example_key": "49b1d7461239f30224f4b2a42ff4331f794262de93e508551209fd26a46e74ba"
+  },
+  "print.support_blocker": {
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 1.0000000000000002e-06,
+        "actual": 1000.0,
+        "expected": 1000.0
+      },
+      "zones": {
+        "absolute_tolerance": 0.0,
+        "actual": 1,
+        "expected": 1.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-09
+      },
+      "data": {
+        "volume_mm3": 1000,
+        "zones": 1
+      },
+      "method": "exact_mesh",
+      "models": {
+        "zone_1": "cube-zone_1@v1"
+      },
+      "ok": true,
+      "op": "print.support_blocker@1.0.0",
+      "summary": "zones 1, volume_mm3 1000"
+    },
+    "example_key": "644589ecca75bccfec26fd7bac3530809fa543939aedeaa8a40435cd6dab5331"
   },
   "print.zones": {
     "checks": {

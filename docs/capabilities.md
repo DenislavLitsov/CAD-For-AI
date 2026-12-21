@@ -2,7 +2,7 @@
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**191 implemented operations** and [80 reserved interfaces](plugins/wanted.md).
+**194 implemented operations** and [77 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -133,7 +133,7 @@ Part generators · 3 operations
 
 ## print
 
-FDM design and prep · 9 operations
+FDM design and prep · 11 operations
 
 - [`print.arrange`](ops/print.arrange.md) (stable) — Pack models onto build plates (shelf packing, largest first); one assembly per plate.
 - [`print.fit_gauge`](ops/print.fit_gauge.md) (stable) — A fit gauge: one labelled print-in-place sample per clearance, smallest first.
@@ -143,6 +143,8 @@ FDM design and prep · 9 operations
 - [`print.place`](ops/print.place.md) (stable) — Place a model on the bed: turn about z, centre its footprint, lowest point to z = 0.
 - [`print.plate`](ops/print.plate.md) (stable) — Prepare an editable print bed and check spacing, overlap, edge margin and build height.
 - [`print.relieve_first_layer`](ops/print.relieve_first_layer.md) (stable) — Pull the lowest layers in (a stepped chamfer) so parts and holes do not fuse on the bed.
+- [`print.split_for_bed`](ops/print.split_for_bed.md) (stable) — Cut a model too large for the bed into pieces that fit, with glue joints.
+- [`print.support_blocker`](ops/print.support_blocker.md) (stable) — A slicer modifier zone where no support may be generated.
 - [`print.zones`](ops/print.zones.md) (stable) — Solid-print zones for the slicer: from solid_zone intents, tags or check.fdm sparse cores.
 
 ## asm
@@ -252,7 +254,7 @@ Slicing · 3 operations
 
 ## gcode
 
-As-printed twin · 11 operations
+As-printed twin · 12 operations
 
 - [`gcode.bridges`](ops/gcode.bridges.md) (stable) — Stretches of bead laid over nothing (bridges and cantilevers), per layer.
 - [`gcode.compare`](ops/gcode.compare.md) (stable) — Compare two slices: time, travel, filament, solid fill per layer and seams.
@@ -263,6 +265,7 @@ As-printed twin · 11 operations
 - [`gcode.register`](ops/gcode.register.md) (stable) — Register a toolpath on its model: plate offset, turn and wall residual.
 - [`gcode.seams`](ops/gcode.seams.md) (stable) — Where the outer-wall loops start, counted per named face of the model.
 - [`gcode.stats`](ops/gcode.stats.md) (stable) — Time, travel, retractions, z hops, layers and per-feature volume of a toolpath.
+- [`gcode.thermal_history`](ops/gcode.thermal_history.md) (stable) — Layer times and reheating of a printed toolpath.
 - [`gcode.twin`](ops/gcode.twin.md) (stable) — The as-printed twin: registration, per-layer fill, zone coverage, bead gaps and seams.
 - [`gcode.voxelize`](ops/gcode.voxelize.md) (stable) — Voxels of the printed beads: occupancy, bead direction and layer per voxel.
 
