@@ -1,0 +1,29 @@
+{
+ "cadforai": 1,
+ "op": "mesh.boolean_exact",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "a": "fixture:cube",
+    "b": "fixture:mesh_cube_shifted:dx_mm=5",
+    "op": "cut"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "mesh.boolean_exact@1.0.0",
+    "summary": "volume_mm3 500",
+    "data": {
+     "volume_mm3": 500
+    },
+    "models": {
+     "out": "boolean_exact1@v1"
+    },
+    "method": "rational_csg",
+    "accuracy": {
+     "rel": 1e-12
+    }
+   }
+  }
+ ]
+}

@@ -115,6 +115,15 @@
   "нарізка": ["slice run"]
  },
  "synonyms": {
+  "balance point": ["center of mass", "centroid"],
+  "quad dominant": ["quad mesh retopology"],
+  "round mesh": ["from mesh blend"],
+  "coincident faces": ["coplanar exact boolean"],
+  "trace points": ["spline fit"],
+  "move face": ["direct edit"],
+  "cap hole": ["surface fill"],
+  "seal": ["close gap surface fill patch"],
+  "radius ramp": ["variable fillet"],
   "286": [
    "iso286"
   ],

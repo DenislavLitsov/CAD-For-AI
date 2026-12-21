@@ -5326,6 +5326,31 @@
     },
     "example_key": "a9cb8bedb034b43378e482420f388fb48e00a16d05fc51070aad32ef3b8064d9"
   },
+  "mesh.boolean_exact": {
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 5e-10,
+        "actual": 500.0,
+        "expected": 500.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-12
+      },
+      "data": {
+        "volume_mm3": 500
+      },
+      "method": "rational_csg",
+      "models": {
+        "out": "boolean_exact1@v1"
+      },
+      "ok": true,
+      "op": "mesh.boolean_exact@1.0.0",
+      "summary": "volume_mm3 500"
+    },
+    "example_key": "adec8f9325bdb62e664e412f0bbd4467c29834cb75f01d71244c9c7f09da0566"
+  },
   "mesh.decimate": {
     "checks": {
       "tris_before": {
@@ -5688,6 +5713,42 @@
       "summary": "holes_filled 1, duplicates_removed 0, watertight True"
     },
     "example_key": "1e43bca1ae5be1beca0a00002a9ceec915f770e5f625f8725052ecc1274d246e"
+  },
+  "mesh.retopology": {
+    "checks": {
+      "area_mm2": {
+        "absolute_tolerance": 6.283185,
+        "actual": 1252.7611214863862,
+        "expected": 1256.637
+      },
+      "max_dev_mm": {
+        "absolute_tolerance": 0.025,
+        "actual": 0.034859574040200556,
+        "expected": 0.025
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.2504640038022137
+      },
+      "data": {
+        "area_mm2": 1252.761,
+        "max_dev_mm": 0.03,
+        "quads": 1410,
+        "tris": 3108
+      },
+      "files": {
+        "topology": ".cadforai/out/r-<id>-topology.obj"
+      },
+      "method": "isotropic_remesh",
+      "models": {
+        "out": "sphere@v1"
+      },
+      "ok": true,
+      "op": "mesh.retopology@1.0.0",
+      "summary": "tris 3108, quads 1410, max_dev_mm 0.03"
+    },
+    "example_key": "8ca4fb25fd51d5930f250878c4994ec2304a431511e5bcb321853bc6942ecd6c"
   },
   "mesh.revolve": {
     "checks": {
@@ -7978,6 +8039,34 @@
     },
     "example_key": "61835af005fc2ae365dee5cebc2d554efcc1c693838c91b49f4beb5c1eaed3c6"
   },
+  "sdf.from_mesh_blend": {
+    "checks": {
+      "volume_mm3": {
+        "absolute_tolerance": 10.0,
+        "actual": 999.0729166666666,
+        "expected": 1000.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.125,
+        "voxel_mm": 0.25
+      },
+      "data": {
+        "bodies": 1,
+        "volume_mm3": 999.07,
+        "voxel_mm": 0.25
+      },
+      "method": "voxel",
+      "models": {
+        "out": "cube@v1"
+      },
+      "ok": true,
+      "op": "sdf.from_mesh_blend@1.0.0",
+      "summary": "volume_mm3 999.07, bodies 1, voxel_mm 0.25"
+    },
+    "example_key": "cafe44c647f92427c59441607a7c507770d1804ab987fada49e269d9b99e4ff9"
+  },
   "sdf.lattice": {
     "checks": {
       "solid_ratio": {
@@ -8622,6 +8711,38 @@
       "summary": "area_mm2 278.54, perimeter_mm 71.416"
     },
     "example_key": "758e80e397aac7c896cac83b9638736f09cdf4e0a30ad8e963ed74bee3778c31"
+  },
+  "sketch.spline_fit": {
+    "checks": {
+      "length_mm": {
+        "absolute_tolerance": 0.006708,
+        "actual": 6.708203932499369,
+        "expected": 6.708
+      },
+      "max_dev_mm": {
+        "absolute_tolerance": 1e-06,
+        "actual": 0.0,
+        "expected": 0.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.01
+      },
+      "data": {
+        "control_points": 2,
+        "length_mm": 6.708,
+        "max_dev_mm": 0
+      },
+      "method": "cubic_fit",
+      "models": {
+        "out": "spline_fit1@v1"
+      },
+      "ok": true,
+      "op": "sketch.spline_fit@0.1.0",
+      "summary": "max_dev_mm 0, length_mm 6.708, control_points 2"
+    },
+    "example_key": "072a638d138b54bed1a8f620e7fd8097ddfc87d242fe6903b25c44237349efce"
   },
   "sketch.text": {
     "checks": {

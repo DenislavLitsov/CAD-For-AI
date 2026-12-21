@@ -50,6 +50,7 @@ _ID_RE = re.compile(r"[a-z][a-z0-9_]*")
 _COMMON = {"id", "shape", "op", "blend_mm"}
 SHAPES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {  # shape -> (required keys, optional keys)
     "sphere": (("center_mm", "r_mm"), ()),
+    "mesh": (("index",), ()),
     "ellipsoid": (("center_mm", "radii_mm"), ("rotate_deg",)),
     "capsule": (("a_mm", "b_mm", "r_mm"), ("r2_mm",)),
     "tube": (("points_mm",), ("r_mm", "radii_mm", "spacing_mm", "smooth")),
@@ -182,11 +183,14 @@ def _build(shape: str, p: Mapping[str, Any], i: int, pid: str) -> pr.Shape:
     raise _bad(i, pid, f"unknown shape {shape!r}", "use one of: " + ", ".join(SHAPES))  # pragma: no cover
 
 
-def parse_parts(parts: Sequence[Mapping[str, Any]]) -> list[Step]:
+def parse_parts(
+    parts: Sequence[Mapping[str, Any]], *, meshes: Sequence[Any] = (), voxel: float = 0.25, ctx: Any = None
+) -> list[Step]:
     """Validated steps; every problem is a CadError on param "parts" naming the part's index and id."""
     if not isinstance(parts, (list, tuple)) or not parts:
         raise CadError("E_PARAM_MISSING", "parts is empty", "pass at least one part to add", param="parts")
     steps: list[Step] = []
+    fields: dict[int, pr.Shape] = {}
     seen: set[str] = set()
     for i, raw in enumerate(parts):
         if not isinstance(raw, Mapping):
@@ -226,7 +230,18 @@ def parse_parts(parts: Sequence[Mapping[str, Any]]) -> list[Step]:
         if op not in ("add", "cut", "keep"):
             raise _bad(i, pid, f"op {op!r} is not add, cut or keep", "use add, cut or keep")
         blend = _pos(raw.get("blend_mm", 0.0), i, pid, "blend_mm", allow_zero=True)
-        steps.append(Step(pid, str(op), blend, _build(str(shape), raw, i, pid), dict(raw)))
+        if shape == "mesh":
+            from cad_for_ai.lib.sdf.mesh import MeshField
+
+            index = raw["index"]
+            if type(index) is not int or not 0 <= index < len(meshes):
+                raise _bad(i, pid, "invalid mesh index", "pass meshes and use a zero-based index")
+            if index not in fields:
+                fields[index] = MeshField(ctx.load(meshes[index], "mesh"), voxel, ctx)
+            part = fields[index]
+        else:
+            part = _build(str(shape), raw, i, pid)
+        steps.append(Step(pid, str(op), blend, part, dict(raw)))
     if not any(s.op == "add" for s in steps):
         raise CadError("E_PARAM_MISSING", "no part adds material", "make the first part op add", param="parts")
     return steps
@@ -341,12 +356,13 @@ def sculpt(
     mirror_y: bool = False,
     bounds_mm: Sequence[Sequence[float]] | None = None,
     ctx: Any = None,
+    meshes: Sequence[Any] | None = None,
 ) -> Any:
     """The labelled MeshModel of a sculpt program (marching cubes at 0, simplify(voxel/10)); meta.sdf_program holds
     the program."""
     from cad_for_ai.lib.meshops.offset import Field, marching_mesh
 
-    steps = parse_parts(parts)
+    steps = parse_parts(parts, meshes=meshes or (), voxel=voxel_mm, ctx=ctx)
     grid, f = field(steps, voxel_mm, mirror_y=mirror_y, bounds_mm=bounds_mm, ctx=ctx)
     fld = Field(grid.origin, grid.voxel, f, f < 0)
     empty = ("use a smaller voxel_mm than the parts (or larger parts)", "voxel_mm")
@@ -358,4 +374,6 @@ def sculpt(
         "mirror_y": bool(mirror_y),
         "bounds_mm": None if bounds_mm is None else [list(map(float, b)) for b in bounds_mm],
     }
+    if meshes:
+        program["meshes"] = [ref if isinstance(ref, str) else ref.version_hash() for ref in meshes]
     return mesh.evolve(meta={**dict(mesh.meta), "sdf_program": program})

@@ -1,6 +1,6 @@
 # Example validation
 
-The first examples of 187 implemented operations have 356 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 191 implemented operations have 362 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -169,6 +169,7 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [measure.volume](ops/measure.volume.md) | checked | `volume_mm3` | 1000.0 | 1000.0 | 1e-06 |
 | [mesh.bodies](ops/mesh.bodies.md) | checked | `count` | 2 | 2 | 0 |
 | [mesh.boolean](ops/mesh.boolean.md) | checked | `volume_mm3` | 717.7106358508654 | 717.7106358508654 | 1e-06 |
+| [mesh.boolean_exact](ops/mesh.boolean_exact.md) | checked | `volume_mm3` | 500.0 | 500.0 | 5e-10 |
 | [mesh.decimate](ops/mesh.decimate.md) | checked | `tris_before` | 5040 | 5040 | 0 |
 | [mesh.extrude](ops/mesh.extrude.md) | checked | `volume_mm3` | 1000.0 | 1000.0 | 1e-06 |
 | [mesh.hollow](ops/mesh.hollow.md) | checked | `cavity_mm3` | 2144.66 | 2129.718198372392 | 65 |
@@ -190,6 +191,8 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [mesh.remesh](ops/mesh.remesh.md) | checked | `volume_delta_mm3` | 0 | 0.0 | 1e-08 |
 | [mesh.repair](ops/mesh.repair.md) | checked | `duplicates_removed` | 0 | 0 | 0 |
 | [mesh.repair](ops/mesh.repair.md) | checked | `holes_filled` | 1 | 1 | 0 |
+| [mesh.retopology](ops/mesh.retopology.md) | checked | `area_mm2` | 1256.637 | 1252.7611214863862 | 6.283185 |
+| [mesh.retopology](ops/mesh.retopology.md) | checked | `max_dev_mm` | 0.025 | 0.034859574040200556 | 0.025 |
 | [mesh.revolve](ops/mesh.revolve.md) | checked | `volume_mm3` | 4709.288964698503 | 4709.288964698503 | 1e-06 |
 | [mesh.smooth](ops/mesh.smooth.md) | checked | `max_move_mm` | 0.08 | 0.08033651297201914 | 0.015 |
 | [mesh.smooth](ops/mesh.smooth.md) | checked | `tris` | 5040 | 5040 | 0 |
@@ -270,6 +273,7 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [report.diff](ops/report.diff.md) | checked | `n_changed` | 7 | 7 | 0 |
 | [report.regress](ops/report.regress.md) | checked | `cases` | 1 | 1 | 0 |
 | [report.regress](ops/report.regress.md) | checked | `holds` | False | False | 0 |
+| [sdf.from_mesh_blend](ops/sdf.from_mesh_blend.md) | checked | `volume_mm3` | 1000.0 | 999.0729166666666 | 10.0 |
 | [sdf.lattice](ops/sdf.lattice.md) | checked | `solid_ratio` | 0.31 | 0.31008678393651196 | 0.01 |
 | [sdf.lattice](ops/sdf.lattice.md) | checked | `volume_mm3` | 3981 | 3981.0255453581613 | 40 |
 | [sdf.lattice](ops/sdf.lattice.md) | checked | `voxel_mm` | 0.5 | 0.5 | 1e-08 |
@@ -307,6 +311,8 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [sketch.rect](ops/sketch.rect.md) | checked | `area_mm2` | 800.0 | 800.0 | 1e-06 |
 | [sketch.rect](ops/sketch.rect.md) | checked | `perimeter_mm` | 120.0 | 120.0 | 1e-06 |
 | [sketch.slot](ops/sketch.slot.md) | checked | `area_mm2` | 278.54 | 278.53981633974485 | 0.001 |
+| [sketch.spline_fit](ops/sketch.spline_fit.md) | checked | `length_mm` | 6.708 | 6.708203932499369 | 0.006708 |
+| [sketch.spline_fit](ops/sketch.spline_fit.md) | checked | `max_dev_mm` | 0.0 | 0.0 | 1e-06 |
 | [sketch.text](ops/sketch.text.md) | checked | `area_mm2` | 7.5854 | 7.585398163397448 | 0.001 |
 | [slice.config](ops/slice.config.md) | checked | `effective_flow_ratio` | 1.0 | 1.0 | 1e-09 |
 | [slice.config](ops/slice.config.md) | checked | `plate_offset_mm` | [0.0, 0.0] | [0.0, 0.0] | 1e-09 |

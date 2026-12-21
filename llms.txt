@@ -128,6 +128,7 @@
 - [sketch.polygon](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sketch.polygon.md) — stable. A polygon (or an open polyline) through points; sides e0 .. e(n-1); either orientation.
 - [sketch.rect](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sketch.rect.md) — stable. A rectangle (optionally with rounded corners); edge keys n e s w, corner arcs ne nw se sw.
 - [sketch.slot](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sketch.slot.md) — stable. A slot (two half circles joined by straight sides); edge keys s0 a0 s1 a1.
+- [sketch.spline_fit](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sketch.spline_fit.md) — stable. Fit a smooth spline through measured or digitised points, within a tolerance.
 - [sketch.text](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sketch.text.md) — stable. Text as closed outlines (centred on the origin) [brep].
 
 ## Exact parametric solids
@@ -174,6 +175,7 @@
 
 - [mesh.bodies](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.bodies.md) — stable. List a mesh's bodies, split them into models, keep the largest or drop small ones.
 - [mesh.boolean](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.boolean.md) — stable. Union, cut or intersect meshes; the labels and names of every operand survive.
+- [mesh.boolean_exact](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.boolean_exact.md) — stable. Union, cut or intersect meshes in exact rational arithmetic.
 - [mesh.decimate](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.decimate.md) — stable. Reduce triangles within a tolerance or to a target count; reports the Hausdorff distance.
 - [mesh.extrude](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.extrude.md) — stable. Extrude a closed sketch or flat profile along its plane normal into a labelled mesh.
 - [mesh.hollow](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.hollow.md) — stable. Hollow a closed mesh to a uniform wall; the outside stays exact, open faces open up.
@@ -184,12 +186,14 @@
 - [mesh.primitive](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.primitive.md) — stable. A labelled mesh box, cylinder, sphere, cone, torus or capsule.
 - [mesh.remesh](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.remesh.md) — stable. Split a mesh's edges until none is longer than edge_mm (shape, labels and channels kept).
 - [mesh.repair](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.repair.md) — stable. Repair a surface into a closed mesh: weld, drop duplicates, fill holes, orient.
+- [mesh.retopology](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.retopology.md) — stable. Rebuild a mesh with even, feature-aligned triangles or quads of about edge_mm.
 - [mesh.revolve](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.revolve.md) — stable. Revolve a closed sketch or flat profile about its v axis into a labelled mesh.
 - [mesh.smooth](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.smooth.md) — stable. Smooth a mesh with Taubin's filter or along its vertex normals; kept faces stay put.
 - [mesh.split](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.split.md) — stable. Cut a mesh by a plane into above and below, or by a cutter mesh into inside and outside.
 
 ## Implicit/organic
 
+- [sdf.from_mesh_blend](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sdf.from_mesh_blend.md) — stable. Turn a closed mesh into a signed distance field and round its edges by blend_mm.
 - [sdf.lattice](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sdf.lattice.md) — stable. Fill a closed mesh with a TPMS lattice (gyroid, Schwarz P, diamond) inside a solid skin.
 - [sdf.sculpt](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sdf.sculpt.md) — stable. Sculpt an organic solid from signed-distance parts blended like clay, named per part.
 

@@ -2,7 +2,7 @@
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**187 implemented operations** and [84 reserved interfaces](plugins/wanted.md).
+**191 implemented operations** and [80 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -30,7 +30,7 @@ Model inspection, names, intent · 11 operations
 
 ## sketch
 
-2D sketching and constraints · 13 operations
+2D sketching and constraints · 14 operations
 
 - [`sketch.boolean`](ops/sketch.boolean.md) (stable) — Union, difference (a minus b) or intersection of two sketches' profiles on one plane.
 - [`sketch.circle`](ops/sketch.circle.md) (stable) — A circle; edge key c.
@@ -44,6 +44,7 @@ Model inspection, names, intent · 11 operations
 - [`sketch.polygon`](ops/sketch.polygon.md) (stable) — A polygon (or an open polyline) through points; sides e0 .. e(n-1); either orientation.
 - [`sketch.rect`](ops/sketch.rect.md) (stable) — A rectangle (optionally with rounded corners); edge keys n e s w, corner arcs ne nw se sw.
 - [`sketch.slot`](ops/sketch.slot.md) (stable) — A slot (two half circles joined by straight sides); edge keys s0 a0 s1 a1.
+- [`sketch.spline_fit`](ops/sketch.spline_fit.md) (stable) — Fit a smooth spline through measured or digitised points, within a tolerance.
 - [`sketch.text`](ops/sketch.text.md) (stable) — Text as closed outlines (centred on the origin) [brep].
 
 ## part
@@ -94,10 +95,11 @@ Sheet metal · 5 operations
 
 ## mesh
 
-Meshes, surfaces, repair, assets · 15 operations
+Meshes, surfaces, repair, assets · 17 operations
 
 - [`mesh.bodies`](ops/mesh.bodies.md) (stable) — List a mesh's bodies, split them into models, keep the largest or drop small ones.
 - [`mesh.boolean`](ops/mesh.boolean.md) (stable) — Union, cut or intersect meshes; the labels and names of every operand survive.
+- [`mesh.boolean_exact`](ops/mesh.boolean_exact.md) (stable) — Union, cut or intersect meshes in exact rational arithmetic.
 - [`mesh.decimate`](ops/mesh.decimate.md) (stable) — Reduce triangles within a tolerance or to a target count; reports the Hausdorff distance.
 - [`mesh.extrude`](ops/mesh.extrude.md) (stable) — Extrude a closed sketch or flat profile along its plane normal into a labelled mesh.
 - [`mesh.hollow`](ops/mesh.hollow.md) (stable) — Hollow a closed mesh to a uniform wall; the outside stays exact, open faces open up.
@@ -108,14 +110,16 @@ Meshes, surfaces, repair, assets · 15 operations
 - [`mesh.primitive`](ops/mesh.primitive.md) (stable) — A labelled mesh box, cylinder, sphere, cone, torus or capsule.
 - [`mesh.remesh`](ops/mesh.remesh.md) (stable) — Split a mesh's edges until none is longer than edge_mm (shape, labels and channels kept).
 - [`mesh.repair`](ops/mesh.repair.md) (stable) — Repair a surface into a closed mesh: weld, drop duplicates, fill holes, orient.
+- [`mesh.retopology`](ops/mesh.retopology.md) (stable) — Rebuild a mesh with even, feature-aligned triangles or quads of about edge_mm.
 - [`mesh.revolve`](ops/mesh.revolve.md) (stable) — Revolve a closed sketch or flat profile about its v axis into a labelled mesh.
 - [`mesh.smooth`](ops/mesh.smooth.md) (stable) — Smooth a mesh with Taubin's filter or along its vertex normals; kept faces stay put.
 - [`mesh.split`](ops/mesh.split.md) (stable) — Cut a mesh by a plane into above and below, or by a cutter mesh into inside and outside.
 
 ## sdf
 
-Implicit/organic · 2 operations
+Implicit/organic · 3 operations
 
+- [`sdf.from_mesh_blend`](ops/sdf.from_mesh_blend.md) (stable) — Turn a closed mesh into a signed distance field and round its edges by blend_mm.
 - [`sdf.lattice`](ops/sdf.lattice.md) (stable) — Fill a closed mesh with a TPMS lattice (gyroid, Schwarz P, diamond) inside a solid skin.
 - [`sdf.sculpt`](ops/sdf.sculpt.md) (stable) — Sculpt an organic solid from signed-distance parts blended like clay, named per part.
 

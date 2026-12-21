@@ -626,6 +626,36 @@ def entity_edges(entity: Mapping[str, Any]) -> list[Any]:
     return _b3d_edges(entity)
 
 
+def _cubic_edge(ent: Mapping[str, Any]) -> Any:
+    """Reconstruct a fitted piecewise cubic exactly, independently of display chord tolerance."""
+    from build123d import Edge
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
+    from OCP.collections import Array1_double, Array1_gp_Pnt, Array1_int
+    from OCP.Geom import Geom_BSplineCurve
+    from OCP.gp import gp_Pnt
+
+    poles = np.asarray(ent["cubic_poles_mm"], dtype=float)
+    times = np.asarray(ent.get("cubic_knots", []), dtype=float)
+    if (
+        times.ndim != 1
+        or not 2 <= len(times) <= 10001
+        or poles.shape != (3 * len(times) - 2, 2)
+        or not np.isfinite(poles).all()
+        or not np.isfinite(times).all()
+        or not np.all(np.diff(times) > 0)
+    ):
+        raise CadError("E_MODEL_INVALID", "invalid cubic spline definition", "rebuild with sketch.spline_fit")
+    points = Array1_gp_Pnt(1, len(poles))
+    knots = Array1_double(1, len(times))
+    multiplicities = Array1_int(1, len(times))
+    for i, (x, y) in enumerate(poles, 1):
+        points.SetValue(i, gp_Pnt(float(x), float(y), 0.0))
+    for i, t in enumerate(times, 1):
+        knots.SetValue(i, float(t))
+        multiplicities.SetValue(i, 4 if i in (1, len(times)) else 3)
+    return Edge(BRepBuilderAPI_MakeEdge(Geom_BSplineCurve(points, knots, multiplicities, 3)).Edge())
+
+
 def _b3d_edges(ent: Mapping[str, Any]) -> list[Any]:
     """build123d edges of one entity in the sketch's local XY plane, with true arcs and circles."""
     from build123d import Edge, Location, Vector
@@ -645,6 +675,8 @@ def _b3d_edges(ent: Mapping[str, Any]) -> list[Any]:
     if t == "circle":
         c = ent["c"]
         return [Edge.make_circle(float(ent["r"])).moved(Location((float(c[0]), float(c[1]), 0.0)))]
+    if t == "spline" and "cubic_poles_mm" in ent:
+        return [_cubic_edge(ent)]
     pts = [Vector(float(p[0]), float(p[1]), 0) for p in ent.get("pts", [])]
     closed = bool(ent.get("closed", False))
     if t == "spline":

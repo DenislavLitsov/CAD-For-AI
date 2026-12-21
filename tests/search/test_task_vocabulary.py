@@ -7,6 +7,14 @@ Engineering correctness and an independent AI's decision to invoke a tool need s
 from cad_for_ai.core.registry import Registry
 
 PROMPTS = {
+    "move face inward": {"part.move_face"},
+    "seal an open shell": {"part.surface_fill"},
+    "thicken a surface": {"part.thicken"},
+    "radius ramp on one edge": {"part.variable_fillet"},
+    "cut meshes with coincident faces": {"mesh.boolean_exact"},
+    "quad dominant topology": {"mesh.retopology"},
+    "round mesh edges": {"sdf.from_mesh_blend"},
+    "trace points into a smooth curve": {"sketch.spline_fit"},
     "inspect an existing CAD file and tell me if it's closed": {"io.read", "measure.summary"},
     "how many grams for this aluminum bracket": {"measure.mass"},
     "what units is this STEP model stored in": {"io.info", "io.read"},

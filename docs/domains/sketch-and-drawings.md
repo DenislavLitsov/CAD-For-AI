@@ -82,4 +82,27 @@ draw.kerf(target, kerf_mm, layer=CUT) -> area_change_mm2 contours_outer contours
   outlines. A conflict search stops reducing after 20 s.
 - `font=default` is build123d's single-line font (Latin-1); missing characters are `E_PARAM_RANGE`.
 
-Reserved: `sketch.spline_fit`, `draw.sheet`, `draw.gdt`, `draw.pdf`, `draw.auto_dims`.
+## Fit a measured profile
+
+Use [sketch.spline_fit](../ops/sketch.spline_fit.md) with ordered 2D observations in millimetres.
+For example, pass this JSON as the parameters of `cad_call` with `op="sketch.spline_fit"`.
+
+```json
+{
+  "points_mm": [[10,0],[7,7],[0,10],[-7,7],[-10,0],[-7,-7],[0,-10],[7,-7]],
+  "tol_mm": 0.01, "closed": true, "plane": "xz", "save_as": "outline"
+}
+```
+
+Check `max_dev_mm` against the requested tolerance. It measures the largest point-to-curve
+distance among the input observations. A curve can overshoot between widely spaced points.
+Use `sketch.info` to check loops and crossings before passing the saved revision as
+`profile` to `part.extrude`. The B-rep uses the cubic segments. Polygonal profiles and
+the display use chords sampled at the finer of the fit and project tessellation tolerances.
+
+Open paths use natural cubic end conditions. A periodic profile has matching position and
+tangent across the seam. Repeating the first point is optional for a closed profile.
+Consecutive repeats are removed. A straight path reduces to a line with two control points.
+The limit is 10,000 observations per call.
+
+Reserved: `draw.sheet`, `draw.gdt`, `draw.pdf`, `draw.auto_dims`.

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `mesh.boolean_exact` clips small triangle meshes with rational arithmetic.
+  `mesh.retopology` results changed. A consistent processing order stabilizes the
+  closed triangle mesh and separate OBJ with optional quads across platforms.
+  `sdf.from_mesh_blend` rounds mesh edges and `sdf.sculpt` accepts indexed mesh inputs.
+  `sketch.spline_fit` turns ordered samples into open or periodic profiles.
+
 - Move a planar face with `part.move_face`, apply a radius profile with `part.variable_fillet`,
   or add material to an open surface with `part.thicken`.
 - `part.surface_fill` results changed. In addition to patch area, the operation reports

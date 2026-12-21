@@ -15,6 +15,7 @@ Output model kind is `mesh`.
 | `voxel_mm` | `float mm >0` | `0.25` | grid size; the surface lies within voxel/2 of the field. |
 | `mirror_y` | `bool` | `false` | each part also acts mirrored in y = 0 (bounds_mm too); the field is exactly symmetric. |
 | `bounds_mm` | `list[tuple[float, float, float]] \| None` | `null` | [[xmin, ymin, zmin], [xmax, ymax, zmax]]: clip box (needed to add a halfspace). |
+| `meshes` | `list[MeshIn] \| None` | `null` | model references for parts with shape="mesh" and a zero-based index. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -92,5 +93,6 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/sdf/test_sculpt.py::test_mirror_y_cut_on_one_side_cuts_both`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sdf/test_sculpt.py)
 - [`tests/ops/sdf/test_sculpt.py::test_part_errors`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sdf/test_sculpt.py)
 - [`tests/ops/sdf/test_sculpt.py::test_bounds_errors`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sdf/test_sculpt.py)
+- [`tests/ops/sdf/test_mesh_blend.py::test_mesh_sculpt_input`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sdf/test_mesh_blend.py)
 
 [Related operations](../capabilities.md#sdf) · [Agent guide](../agent-guide.md) · `cadforai describe sdf.sculpt --format json`

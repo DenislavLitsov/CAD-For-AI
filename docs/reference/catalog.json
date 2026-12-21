@@ -2759,6 +2759,38 @@
     {
       "accepts": [
         "mesh",
+        "brep"
+      ],
+      "describe": "cadforai describe mesh.boolean_exact --format json",
+      "domain": "Meshes, surfaces, repair, assets",
+      "keywords": [
+        "exact CSG",
+        "rational",
+        "subtract",
+        "difference",
+        "intersection",
+        "coplanar",
+        "thin overlap"
+      ],
+      "name": "mesh.boolean_exact",
+      "produces": "mesh",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.boolean_exact.md",
+      "requires": [],
+      "signature": "mesh.boolean_exact(a, b, op) -> volume_mm3 [stable]",
+      "stability": "stable",
+      "summary": "Union, cut or intersect meshes in exact rational arithmetic.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "volume_mm3"
+        ],
+        "replay": "cadforai meta.validation op=mesh.boolean_exact"
+      }
+    },
+    {
+      "accepts": [
+        "mesh",
         "surface",
         "brep"
       ],
@@ -3078,6 +3110,39 @@
           "holes_filled"
         ],
         "replay": "cadforai meta.validation op=mesh.repair"
+      }
+    },
+    {
+      "accepts": [
+        "mesh",
+        "brep"
+      ],
+      "describe": "cadforai describe mesh.retopology --format json",
+      "domain": "Meshes, surfaces, repair, assets",
+      "keywords": [
+        "quad mesh",
+        "retopologize",
+        "even edges",
+        "remeshing",
+        "edge flip",
+        "isotropic",
+        "OBJ"
+      ],
+      "name": "mesh.retopology",
+      "produces": "mesh",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.retopology.md",
+      "requires": [],
+      "signature": "mesh.retopology(model, edge_mm, quads=True) -> tris quads max_dev_mm [stable]",
+      "stability": "stable",
+      "summary": "Rebuild a mesh with even, feature-aligned triangles or quads of about edge_mm.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "area_mm2",
+          "max_dev_mm"
+        ],
+        "replay": "cadforai meta.validation op=mesh.retopology"
       }
     },
     {
@@ -4646,6 +4711,37 @@
         "mesh",
         "brep"
       ],
+      "describe": "cadforai describe sdf.from_mesh_blend --format json",
+      "domain": "Implicit/organic",
+      "keywords": [
+        "round mesh",
+        "implicit",
+        "voxel",
+        "soften edges",
+        "fillet",
+        "concave"
+      ],
+      "name": "sdf.from_mesh_blend",
+      "produces": "mesh",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sdf.from_mesh_blend.md",
+      "requires": [],
+      "signature": "sdf.from_mesh_blend(model, blend_mm, voxel_mm=0.25) -> volume_mm3 [stable]",
+      "stability": "stable",
+      "summary": "Turn a closed mesh into a signed distance field and round its edges by blend_mm.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "volume_mm3"
+        ],
+        "replay": "cadforai meta.validation op=sdf.from_mesh_blend"
+      }
+    },
+    {
+      "accepts": [
+        "mesh",
+        "brep"
+      ],
       "describe": "cadforai describe sdf.lattice --format json",
       "domain": "Implicit/organic",
       "keywords": [
@@ -4694,7 +4790,7 @@
       "produces": "mesh",
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sdf.sculpt.md",
       "requires": [],
-      "signature": "sdf.sculpt(parts, voxel_mm=0.25, mirror_y=False, bounds_mm=None) -> volume_mm3 bodies [stable]",
+      "signature": "sdf.sculpt(parts, voxel_mm=0.25, mirror_y=False, bounds_mm=None, meshes=None) -> volume_mm3 bodies [stable]",
       "stability": "stable",
       "summary": "Sculpt an organic solid from signed-distance parts blended like clay, named per part.",
       "verification": {
@@ -5217,6 +5313,36 @@
           "area_mm2"
         ],
         "replay": "cadforai meta.validation op=sketch.slot"
+      }
+    },
+    {
+      "accepts": [],
+      "describe": "cadforai describe sketch.spline_fit --format json",
+      "domain": "2D sketching and constraints",
+      "keywords": [
+        "fit spline",
+        "interpolate",
+        "CAD curve",
+        "trace",
+        "closed loop",
+        "digitized points",
+        "periodic"
+      ],
+      "name": "sketch.spline_fit",
+      "produces": "sketch",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sketch.spline_fit.md",
+      "requires": [],
+      "signature": "sketch.spline_fit(points_mm, tol_mm=0.01, closed=False, plane=xy) -> max_dev_mm length_mm [stable]",
+      "stability": "stable",
+      "summary": "Fit a smooth spline through measured or digitised points, within a tolerance.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "length_mm",
+          "max_dev_mm"
+        ],
+        "replay": "cadforai meta.validation op=sketch.spline_fit"
       }
     },
     {
@@ -6684,32 +6810,6 @@
     },
     {
       "accepts": [],
-      "describe": "cadforai describe mesh.boolean_exact --format json",
-      "domain": "Meshes, surfaces, repair, assets",
-      "keywords": [],
-      "name": "mesh.boolean_exact",
-      "produces": "mesh",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.boolean_exact.md",
-      "requires": [],
-      "signature": "mesh.boolean_exact(a, b, op) -> volume_mm3 [planned]",
-      "stability": "planned",
-      "summary": "Union, cut or intersect meshes in exact rational arithmetic (planned)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe mesh.retopology --format json",
-      "domain": "Meshes, surfaces, repair, assets",
-      "keywords": [],
-      "name": "mesh.retopology",
-      "produces": "mesh",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.retopology.md",
-      "requires": [],
-      "signature": "mesh.retopology(model, edge_mm, quads=True) -> tris quads max_dev_mm [planned]",
-      "stability": "planned",
-      "summary": "Rebuild a mesh with even, feature-aligned triangles or quads of about edge_mm (planned)."
-    },
-    {
-      "accepts": [],
       "describe": "cadforai describe mold.split --format json",
       "domain": "Mould tooling",
       "keywords": [],
@@ -6827,19 +6927,6 @@
     },
     {
       "accepts": [],
-      "describe": "cadforai describe sdf.from_mesh_blend --format json",
-      "domain": "Implicit/organic",
-      "keywords": [],
-      "name": "sdf.from_mesh_blend",
-      "produces": "mesh",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sdf.from_mesh_blend.md",
-      "requires": [],
-      "signature": "sdf.from_mesh_blend(model, blend_mm, voxel_mm=0.25) -> volume_mm3 [planned]",
-      "stability": "planned",
-      "summary": "Turn a closed mesh into a signed distance field and round its edges by blend_mm (planned)."
-    },
-    {
-      "accepts": [],
       "describe": "cadforai describe sheet.form_tool --format json",
       "domain": "Sheet metal",
       "keywords": [],
@@ -6882,19 +6969,6 @@
       "signature": "sheet.miter(model, vertices, angle_deg) -> flange_area_mm2 [planned]",
       "stability": "planned",
       "summary": "Cut the corner of a flange at an angle so neighbouring flanges meet (planned)."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe sketch.spline_fit --format json",
-      "domain": "2D sketching and constraints",
-      "keywords": [],
-      "name": "sketch.spline_fit",
-      "produces": "sketch",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sketch.spline_fit.md",
-      "requires": [],
-      "signature": "sketch.spline_fit(points_mm, tol_mm=0.01, closed=False, plane=xy) -> max_dev_mm length_mm [planned]",
-      "stability": "planned",
-      "summary": "Fit a smooth spline through measured or digitised points, within a tolerance."
     },
     {
       "accepts": [],

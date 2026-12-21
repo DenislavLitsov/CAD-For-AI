@@ -16,7 +16,7 @@ from cad_for_ai.core.op import acceptance
 from cad_for_ai.core.registry import active
 from cad_for_ai.testing import call, stub_op
 
-RESERVED = ("sketch.spline_fit", "draw.sheet", "draw.gdt", "draw.pdf", "draw.auto_dims")
+RESERVED = ("draw.sheet", "draw.gdt", "draw.pdf", "draw.auto_dims")
 
 # What a correct provider returns for each case (the values the derivations state).
 PERFECT: dict[str, dict[str, Any]] = {
@@ -96,6 +96,8 @@ def test_cases_pass_for_a_correct_provider(name: str) -> None:
 def test_spline_fit_case() -> None:
     """sketch.spline_fit's case: 4 collinear points (0,1) .. (3,7) fit a line exactly; its length sqrt(3^2 + 6^2)."""
     (case,) = acceptance("sketch.spline_fit")
+    assert active().get("sketch.spline_fit").stability == "stable"
+    assert call("sketch.spline_fit", **case.params).data == pytest.approx(PERFECT["sketch.spline_fit"])
     assert case.expect["length_mm"][0] == pytest.approx((3**2 + 6**2) ** 0.5, abs=5e-4)
     (sheet,) = acceptance("draw.sheet")
     assert (sheet.expect["sheet_mm[0]"][0], sheet.expect["sheet_mm[1]"][0]) == (420.0, 297.0)

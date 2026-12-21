@@ -2260,7 +2260,7 @@ Source document [capabilities.md](https://raw.githubusercontent.com/DenislavLits
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**187 implemented operations** and [84 reserved interfaces](plugins/wanted.md).
+**191 implemented operations** and [80 reserved interfaces](plugins/wanted.md).
 
 ## io
 
@@ -2288,7 +2288,7 @@ Model inspection, names, intent · 11 operations
 
 ## sketch
 
-2D sketching and constraints · 13 operations
+2D sketching and constraints · 14 operations
 
 - [`sketch.boolean`](ops/sketch.boolean.md) (stable) — Union, difference (a minus b) or intersection of two sketches' profiles on one plane.
 - [`sketch.circle`](ops/sketch.circle.md) (stable) — A circle; edge key c.
@@ -2302,6 +2302,7 @@ Model inspection, names, intent · 11 operations
 - [`sketch.polygon`](ops/sketch.polygon.md) (stable) — A polygon (or an open polyline) through points; sides e0 .. e(n-1); either orientation.
 - [`sketch.rect`](ops/sketch.rect.md) (stable) — A rectangle (optionally with rounded corners); edge keys n e s w, corner arcs ne nw se sw.
 - [`sketch.slot`](ops/sketch.slot.md) (stable) — A slot (two half circles joined by straight sides); edge keys s0 a0 s1 a1.
+- [`sketch.spline_fit`](ops/sketch.spline_fit.md) (stable) — Fit a smooth spline through measured or digitised points, within a tolerance.
 - [`sketch.text`](ops/sketch.text.md) (stable) — Text as closed outlines (centred on the origin) [brep].
 
 ## part
@@ -2352,10 +2353,11 @@ Sheet metal · 5 operations
 
 ## mesh
 
-Meshes, surfaces, repair, assets · 15 operations
+Meshes, surfaces, repair, assets · 17 operations
 
 - [`mesh.bodies`](ops/mesh.bodies.md) (stable) — List a mesh's bodies, split them into models, keep the largest or drop small ones.
 - [`mesh.boolean`](ops/mesh.boolean.md) (stable) — Union, cut or intersect meshes; the labels and names of every operand survive.
+- [`mesh.boolean_exact`](ops/mesh.boolean_exact.md) (stable) — Union, cut or intersect meshes in exact rational arithmetic.
 - [`mesh.decimate`](ops/mesh.decimate.md) (stable) — Reduce triangles within a tolerance or to a target count; reports the Hausdorff distance.
 - [`mesh.extrude`](ops/mesh.extrude.md) (stable) — Extrude a closed sketch or flat profile along its plane normal into a labelled mesh.
 - [`mesh.hollow`](ops/mesh.hollow.md) (stable) — Hollow a closed mesh to a uniform wall; the outside stays exact, open faces open up.
@@ -2366,14 +2368,16 @@ Meshes, surfaces, repair, assets · 15 operations
 - [`mesh.primitive`](ops/mesh.primitive.md) (stable) — A labelled mesh box, cylinder, sphere, cone, torus or capsule.
 - [`mesh.remesh`](ops/mesh.remesh.md) (stable) — Split a mesh's edges until none is longer than edge_mm (shape, labels and channels kept).
 - [`mesh.repair`](ops/mesh.repair.md) (stable) — Repair a surface into a closed mesh: weld, drop duplicates, fill holes, orient.
+- [`mesh.retopology`](ops/mesh.retopology.md) (stable) — Rebuild a mesh with even, feature-aligned triangles or quads of about edge_mm.
 - [`mesh.revolve`](ops/mesh.revolve.md) (stable) — Revolve a closed sketch or flat profile about its v axis into a labelled mesh.
 - [`mesh.smooth`](ops/mesh.smooth.md) (stable) — Smooth a mesh with Taubin's filter or along its vertex normals; kept faces stay put.
 - [`mesh.split`](ops/mesh.split.md) (stable) — Cut a mesh by a plane into above and below, or by a cutter mesh into inside and outside.
 
 ## sdf
 
-Implicit/organic · 2 operations
+Implicit/organic · 3 operations
 
+- [`sdf.from_mesh_blend`](ops/sdf.from_mesh_blend.md) (stable) — Turn a closed mesh into a signed distance field and round its edges by blend_mm.
 - [`sdf.lattice`](ops/sdf.lattice.md) (stable) — Fill a closed mesh with a TPMS lattice (gyroid, Schwarz P, diamond) inside a solid skin.
 - [`sdf.sculpt`](ops/sdf.sculpt.md) (stable) — Sculpt an organic solid from signed-distance parts blended like clay, named per part.
 
@@ -2661,6 +2665,7 @@ measure.topology(model) -> bodies genus voids open_edges [stable]
 measure.volume(model) -> volume_mm3 [stable]
 mesh.bodies(model, action=list|split|keep_largest|drop_small, min_volume_mm3=0.01) -> count kept [stable]
 mesh.boolean(a, b, op, expect_bodies=None) -> volume_mm3 bodies [stable]
+mesh.boolean_exact(a, b, op) -> volume_mm3 [stable]
 mesh.decimate(model, tol_mm=None, target_tris=None) -> tris_before tris_after hausdorff_mm [stable]
 mesh.extrude(profile, height_mm, twist_deg=0, scale_top=[1,1], divisions=0) -> volume_mm3 [stable]
 mesh.hollow(model, wall_mm, voxel_mm=None, open_faces=None) -> volume_mm3 cavity_mm3 [stable]
@@ -2671,6 +2676,7 @@ mesh.pattern(model, linear=None, polar=None) -> copies volume_mm3 [stable]
 mesh.primitive(shape, size_mm=None, r_mm=None, h_mm=None, r2_mm=None, minor_r_mm=None, segments=None, center=True) -> volume_mm3 [stable]
 mesh.remesh(model, edge_mm, triangle_limit=None) -> tris max_edge_mm [stable]
 mesh.repair(model, max_hole_mm=None, voxel_fallback=True) -> holes_filled duplicates_removed watertight voxel_remeshed [stable]
+mesh.retopology(model, edge_mm, quads=True) -> tris quads max_dev_mm [stable]
 mesh.revolve(profile, angle_deg=360, segments=None) -> volume_mm3 [stable]
 mesh.smooth(model, iterations=5, keep=None, method=taubin|normals) -> volume_delta_pct max_move_mm [stable]
 mesh.split(model, plane=None, cutter=None) -> volumes_mm3 [stable]
@@ -2722,8 +2728,9 @@ print.zones(model, source=intents|tags|auto, tags=[], grow_mm=0.15, reach_mm=4, 
 report.card(model, process=fdm|sla|sls|cnc|molding|sheet|laser, asm=None, gcode=None, run_fe=False, profile=None) -> groups [stable]
 report.diff(a, b) -> changed unchanged n_changed [stable]
 report.regress(from_result, asserts, title, file=checks.cadforai.json, source=, near_policy=fail|warn) -> id file holds [stable]
+sdf.from_mesh_blend(model, blend_mm, voxel_mm=0.25) -> volume_mm3 [stable]
 sdf.lattice(model, kind=gyroid|schwarz_p|diamond, cell_mm=10, wall_mm=1, skin_mm=1, voxel_mm=None) -> volume_mm3 solid_ratio [stable]
-sdf.sculpt(parts, voxel_mm=0.25, mirror_y=False, bounds_mm=None) -> volume_mm3 bodies [stable]
+sdf.sculpt(parts, voxel_mm=0.25, mirror_y=False, bounds_mm=None, meshes=None) -> volume_mm3 bodies [stable]
 sheet.base(profile, thickness_mm=None, sheet=None, bend_radius_mm=None, k_factor=None, ...) -> area_mm2 volume_mm3 [stable]
 sheet.flange(model, edge, length_mm, angle_deg=90, bend_radius_mm=None, ...) -> bends volume_mm3 [stable]
 sheet.from_solid(model, surface=inside|outside, k_factor=None, sheet=None) -> thickness_mm bends [stable]
@@ -2741,6 +2748,7 @@ sketch.path(d, scale=1, plane=xy) -> area_mm2 [stable]
 sketch.polygon(points_mm, closed=True, plane=xy) -> area_mm2 [stable]
 sketch.rect(w_mm, h_mm, center_mm=[0,0], corner_r_mm=0, plane=xy) -> area_mm2 [stable]
 sketch.slot(length_mm, width_mm, center_mm=[0,0], angle_deg=0, plane=xy) -> area_mm2 [stable]
+sketch.spline_fit(points_mm, tol_mm=0.01, closed=False, plane=xy) -> max_dev_mm length_mm [stable]
 sketch.text(text, size_mm, font=default, plane=xy) -> width_mm height_mm area_mm2 [stable]
 slice.config(slicer=orca|prusa, ...) -> keys effective_flow_ratio plate_offset_mm changed_from_vendor [stable]
 slice.detect(slicer=auto|orca|prusa) -> slicers [stable]
@@ -5613,6 +5621,7 @@ mesh.primitive(shape=box|cylinder|sphere|cone|torus|capsule, size_mm, r_mm, h_mm
 mesh.extrude(profile, height_mm, twist_deg=0, scale_top=(1,1), divisions=0)
 mesh.revolve(profile, angle_deg=360, segments)
 mesh.boolean(a, b | [b...], op=union|cut|intersect, expect_bodies) -> volume_mm3 bodies slivers_removed
+mesh.boolean_exact(a, b, op=union|cut|intersect) -> volume_mm3
 mesh.hull(models, points_mm), mesh.minkowski(a, b, max_body_pairs=None, max_triangle_pairs=None)
 mesh.offset(model, distance_mm, voxel_mm); mesh.hollow(model, wall_mm, voxel_mm, open_faces)
 mesh.split(model, plane | cutter) -> volumes_mm3                     models above+below or inside+outside
@@ -5620,16 +5629,74 @@ mesh.pattern(model, linear={n, step_mm, dir} | polar={n, angle_deg, axis, center
 mesh.repair(model, max_hole_mm, voxel_fallback=true) -> holes_filled duplicates_removed watertight volume_delta_pct
 mesh.decimate(model, tol_mm | target_tris) -> tris_before tris_after hausdorff_mm
 mesh.remesh(model, edge_mm, triangle_limit=None)                      splits edges only
+mesh.retopology(model, edge_mm, quads=true) -> tris quads max_dev_mm area_mm2
 mesh.smooth(model, iterations=5, keep, method=taubin|normals) -> volume_delta_pct max_move_mm
 mesh.bodies(model, action=list|split|keep_largest|drop_small, min_volume_mm3=0.01) -> bodies kept kept_ids
-sdf.sculpt(parts, voxel_mm=0.25, mirror_y=false, bounds_mm)
+sdf.from_mesh_blend(model, blend_mm, voxel_mm=0.25) -> volume_mm3 bodies voxel_mm
+sdf.sculpt(parts, voxel_mm=0.25, mirror_y=false, bounds_mm, meshes)
 sdf.lattice(model, kind=gyroid|schwarz_p|diamond, cell_mm=10, wall_mm=1, skin_mm=1, voxel_mm) -> solid_ratio
 model.convert(model, to=mesh|brep, tol_mm, angle_deg, method=faceted|primitives) -> volume_delta_pct max_dev_mm
 model.transform(model, translate_mm, rotate_deg, axis, angle_deg, about_mm, scale, mirror)
 model.align(model, face, to=bed|xy|yz|xz, center=true) -> rotation_deg translation_mm
 ```
 
-Reserved for plugins (E_NOT_IMPLEMENTED): `mesh.retopology`, `mesh.boolean_exact`, `sdf.from_mesh_blend`.
+## Cut a small mesh with coincident faces
+
+[mesh.boolean_exact](../ops/mesh.boolean_exact.md) evaluates plane tests, intersections and volume
+using rational arithmetic on the supplied binary coordinates. A B-rep is tessellated first.
+The output uses float64 coordinates. The operation checks its closed edges and volume before returning.
+An empty intersection gives `E_GEOM_EMPTY`. A contact that leaves a non-manifold edge can fail.
+Both inputs together may contain up to 8,192 triangles. Complex partitions can hit a second work
+limit. Use `mesh.boolean` for larger models. Face labels survive clipping. Vertex channels do not.
+
+```sh
+cadforai mesh.boolean_exact a=fixture:cube b=fixture:mesh_cube_shifted:dx_mm=5 op=cut save_as=half
+cadforai measure.summary model=half@v1
+```
+
+The two 10 mm cubes overlap by 5 mm along X. The remaining piece has volume 500 mm³.
+
+## Rebuild topology or soften edges
+
+[mesh.retopology](../ops/mesh.retopology.md) targets a typical edge length. It subdivides,
+collapses short edges, flips diagonals and projects relaxed vertices onto the input surface.
+Sharp edges and label boundaries limit movement. The result checks the body count, face labels
+and Euler characteristic. `max_dev_mm` is the maximum of samples in both directions. Inspect
+narrow features separately. Up to 150,000 triangles are allowed, subject to project settings.
+
+```sh
+cadforai mesh.retopology model=fixture:cube edge_mm=2 quads=true save_as=rebuilt
+cadforai check.solid model=rebuilt@v1
+```
+
+The saved solid has 300 triangles. Open `files.topology` for an OBJ with 150 quadrilateral
+faces in this example. In general each accepted quad replaces two triangles in the OBJ.
+The remaining faces are triangles. Use `quads=false` for a triangle-only OBJ. Reapply vertex
+attributes after rebuilding.
+
+[sdf.from_mesh_blend](../ops/sdf.from_mesh_blend.md) converts a closed part to a signed
+distance field, opens and closes it with a ball, then extracts a mesh. A zero radius still
+samples the field. Narrow walls may disappear and small gaps may close. Check body count,
+volume and critical dimensions at a second, finer `voxel_mm`. The half-voxel figure describes
+the final field extraction. Multiple offsets and the original tessellation add error.
+
+To join the rounded solid to an implicit shape over MCP, call `sdf.from_mesh_blend` with
+`{"model":"fixture:cube","blend_mm":1,"voxel_mm":0.25,"save_as":"base"}`. Use the returned
+revision in the `meshes` list of [sdf.sculpt](../ops/sdf.sculpt.md). A mesh part selects its
+entry by zero-based index. Its `blend_mm` controls the join with the preceding parts.
+
+```json
+{
+  "meshes": ["base@v1"],
+  "parts": [
+    {"id":"base","shape":"mesh","index":0},
+    {"id":"boss","shape":"sphere","center_mm":[0,0,10],"r_mm":3,"blend_mm":1}
+  ],
+  "voxel_mm": 0.25
+}
+```
+
+## Repair and sculpt examples
 
 ```
 cadforai mesh.repair model=scan.stl --save scan
@@ -6413,7 +6480,30 @@ draw.kerf(target, kerf_mm, layer=CUT) -> area_change_mm2 contours_outer contours
   outlines. A conflict search stops reducing after 20 s.
 - `font=default` is build123d's single-line font (Latin-1); missing characters are `E_PARAM_RANGE`.
 
-Reserved: `sketch.spline_fit`, `draw.sheet`, `draw.gdt`, `draw.pdf`, `draw.auto_dims`.
+## Fit a measured profile
+
+Use [sketch.spline_fit](../ops/sketch.spline_fit.md) with ordered 2D observations in millimetres.
+For example, pass this JSON as the parameters of `cad_call` with `op="sketch.spline_fit"`.
+
+```json
+{
+  "points_mm": [[10,0],[7,7],[0,10],[-7,7],[-10,0],[-7,-7],[0,-10],[7,-7]],
+  "tol_mm": 0.01, "closed": true, "plane": "xz", "save_as": "outline"
+}
+```
+
+Check `max_dev_mm` against the requested tolerance. It measures the largest point-to-curve
+distance among the input observations. A curve can overshoot between widely spaced points.
+Use `sketch.info` to check loops and crossings before passing the saved revision as
+`profile` to `part.extrude`. The B-rep uses the cubic segments. Polygonal profiles and
+the display use chords sampled at the finer of the fit and project tessellation tolerances.
+
+Open paths use natural cubic end conditions. A periodic profile has matching position and
+tangent across the seam. Repeating the first point is optional for a closed profile.
+Consecutive repeats are removed. A straight path reduces to a line with two control points.
+The limit is 10,000 observations per call.
+
+Reserved: `draw.sheet`, `draw.gdt`, `draw.pdf`, `draw.auto_dims`.
 
 ---
 
@@ -9705,7 +9795,7 @@ Source document [validation.md](https://raw.githubusercontent.com/DenislavLitsov
 
 # Example validation
 
-The first examples of 187 implemented operations have 356 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 191 implemented operations have 362 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -9874,6 +9964,7 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [measure.volume](ops/measure.volume.md) | checked | `volume_mm3` | 1000.0 | 1000.0 | 1e-06 |
 | [mesh.bodies](ops/mesh.bodies.md) | checked | `count` | 2 | 2 | 0 |
 | [mesh.boolean](ops/mesh.boolean.md) | checked | `volume_mm3` | 717.7106358508654 | 717.7106358508654 | 1e-06 |
+| [mesh.boolean_exact](ops/mesh.boolean_exact.md) | checked | `volume_mm3` | 500.0 | 500.0 | 5e-10 |
 | [mesh.decimate](ops/mesh.decimate.md) | checked | `tris_before` | 5040 | 5040 | 0 |
 | [mesh.extrude](ops/mesh.extrude.md) | checked | `volume_mm3` | 1000.0 | 1000.0 | 1e-06 |
 | [mesh.hollow](ops/mesh.hollow.md) | checked | `cavity_mm3` | 2144.66 | 2129.718198372392 | 65 |
@@ -9895,6 +9986,8 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [mesh.remesh](ops/mesh.remesh.md) | checked | `volume_delta_mm3` | 0 | 0.0 | 1e-08 |
 | [mesh.repair](ops/mesh.repair.md) | checked | `duplicates_removed` | 0 | 0 | 0 |
 | [mesh.repair](ops/mesh.repair.md) | checked | `holes_filled` | 1 | 1 | 0 |
+| [mesh.retopology](ops/mesh.retopology.md) | checked | `area_mm2` | 1256.637 | 1252.7611214863862 | 6.283185 |
+| [mesh.retopology](ops/mesh.retopology.md) | checked | `max_dev_mm` | 0.025 | 0.034859574040200556 | 0.025 |
 | [mesh.revolve](ops/mesh.revolve.md) | checked | `volume_mm3` | 4709.288964698503 | 4709.288964698503 | 1e-06 |
 | [mesh.smooth](ops/mesh.smooth.md) | checked | `max_move_mm` | 0.08 | 0.08033651297201914 | 0.015 |
 | [mesh.smooth](ops/mesh.smooth.md) | checked | `tris` | 5040 | 5040 | 0 |
@@ -9975,6 +10068,7 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [report.diff](ops/report.diff.md) | checked | `n_changed` | 7 | 7 | 0 |
 | [report.regress](ops/report.regress.md) | checked | `cases` | 1 | 1 | 0 |
 | [report.regress](ops/report.regress.md) | checked | `holds` | False | False | 0 |
+| [sdf.from_mesh_blend](ops/sdf.from_mesh_blend.md) | checked | `volume_mm3` | 1000.0 | 999.0729166666666 | 10.0 |
 | [sdf.lattice](ops/sdf.lattice.md) | checked | `solid_ratio` | 0.31 | 0.31008678393651196 | 0.01 |
 | [sdf.lattice](ops/sdf.lattice.md) | checked | `volume_mm3` | 3981 | 3981.0255453581613 | 40 |
 | [sdf.lattice](ops/sdf.lattice.md) | checked | `voxel_mm` | 0.5 | 0.5 | 1e-08 |
@@ -10012,6 +10106,8 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [sketch.rect](ops/sketch.rect.md) | checked | `area_mm2` | 800.0 | 800.0 | 1e-06 |
 | [sketch.rect](ops/sketch.rect.md) | checked | `perimeter_mm` | 120.0 | 120.0 | 1e-06 |
 | [sketch.slot](ops/sketch.slot.md) | checked | `area_mm2` | 278.54 | 278.53981633974485 | 0.001 |
+| [sketch.spline_fit](ops/sketch.spline_fit.md) | checked | `length_mm` | 6.708 | 6.708203932499369 | 0.006708 |
+| [sketch.spline_fit](ops/sketch.spline_fit.md) | checked | `max_dev_mm` | 0.0 | 0.0 | 1e-06 |
 | [sketch.text](ops/sketch.text.md) | checked | `area_mm2` | 7.5854 | 7.585398163397448 | 0.001 |
 | [slice.config](ops/slice.config.md) | checked | `effective_flow_ratio` | 1.0 | 1.0 | 1e-09 |
 | [slice.config](ops/slice.config.md) | checked | `plate_offset_mm` | [0.0, 0.0] | [0.0, 0.0] | 1e-09 |
@@ -22256,6 +22352,92 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ---
 
+Source document [ops/mesh.boolean_exact.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.boolean_exact.md)
+
+# mesh.boolean_exact
+
+Union, cut or intersect meshes in exact rational arithmetic.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include mesh, brep.
+Output model kind is `mesh`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `a` | `MeshIn` | required | the first operand. |
+| `b` | `MeshIn` | required | the second operand. |
+| `op` | `union\|cut\|intersect` | required | union, cut (a minus b) or intersect. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `volume_mm3` | mm3 | scalar | volume of the result (exact rational arithmetic) |
+
+## Interpretation
+
+Plane cuts and volume use exact input coordinates. The output mesh uses float64.
+Supports 8192 input triangles total and bounded partition work. Rejects zero-volume results.
+Faces keep labels. Vertex attributes are dropped. Use mesh.boolean for larger inputs.
+
+[Diagnostics](../errors.md) include `E_TOO_LARGE`, `E_GEOM_EMPTY`, `E_MODEL_INVALID`, `E_GEOM_OP_FAILED`, `W_ATTRIBUTES_LOST`.
+
+## Example 1
+
+rational arithmetic: cube 10 minus the same cube shifted 5 in x leaves 10 x 10 x 5 = 500 exactly
+
+Pass this object to the MCP tool `cad_call`. For `cadforai mesh.boolean_exact --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "mesh.boolean_exact",
+  "params": {
+    "a": "fixture:cube",
+    "b": "fixture:mesh_cube_shifted:dx_mm=5",
+    "op": "cut"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "rel": 1e-12
+  },
+  "data": {
+    "volume_mm3": 500
+  },
+  "method": "rational_csg",
+  "models": {
+    "out": "boolean_exact1@v1"
+  },
+  "ok": true,
+  "op": "mesh.boolean_exact@1.0.0",
+  "summary": "volume_mm3 500"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `volume_mm3` | 500.0 | 5e-10 |
+
+## Verification
+
+- [`tests/ops/mesh/test_exact.py::test_box_clipping`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_exact.py)
+- [`tests/ops/mesh/test_exact.py::test_bore_and_rotation`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_exact.py)
+- [`tests/ops/mesh/test_exact.py::test_overlap_and_thin_sliver`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_exact.py)
+
+[Related operations](../capabilities.md#mesh) · [Agent guide](../agent-guide.md) · `cadforai describe mesh.boolean_exact --format json`
+
+---
+
 Source document [ops/mesh.decimate.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.decimate.md)
 
 # mesh.decimate
@@ -23323,6 +23505,101 @@ Pass this object to the MCP tool `cad_call`. For `cadforai mesh.repair --json -`
 - [`tests/ops/mesh/test_repair.py::test_max_hole_negative_control`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_repair.py)
 
 [Related operations](../capabilities.md#mesh) · [Agent guide](../agent-guide.md) · `cadforai describe mesh.repair --format json`
+
+---
+
+Source document [ops/mesh.retopology.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.retopology.md)
+
+# mesh.retopology
+
+Rebuild a mesh with even, feature-aligned triangles or quads of about edge_mm.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include mesh, brep.
+Output model kind is `mesh`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `MeshIn` | required | the mesh to rebuild (B-reps are tessellated). |
+| `edge_mm` | `float mm >0` | required | target edge length of the new mesh. |
+| `quads` | `bool` | `true` | quad-dominant output (pairs of triangles), else triangles only. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `tris` | count | scalar | triangles of the result |
+| `quads` | count | scalar | quads of the result (0 when quads is false) |
+| `max_dev_mm` | mm | scalar | largest distance between the input and the result surface |
+| `area_mm2` | mm2 | scalar | surface area of the result |
+
+## Interpretation
+
+Protect label boundaries and sharp edges. Project smoothed vertices back to the input.
+The saved mesh stays triangulated. files.topology is an OBJ with explicit quad faces when requested.
+max_dev_mm samples both directions and can miss local peaks. Vertex attributes are dropped.
+
+[Diagnostics](../errors.md) include `E_TOO_LARGE`, `E_GEOM_EMPTY`, `E_MODEL_INVALID`, `E_GEOM_OP_FAILED`, `E_PARAM_RANGE`, `W_ATTRIBUTES_LOST`.
+
+## Example 1
+
+4 pi r^2 = 1256.637 for r 10 (area within 0.5 %); max_dev_mm <= 0.05 at edge 1 mm (0.025 +- 100 %)
+
+Pass this object to the MCP tool `cad_call`. For `cadforai mesh.retopology --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "mesh.retopology",
+  "params": {
+    "edge_mm": 1,
+    "model": "fixture:sphere:r_mm=10"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 0.2504640038022137
+  },
+  "data": {
+    "area_mm2": 1252.761,
+    "max_dev_mm": 0.03,
+    "quads": 1410,
+    "tris": 3108
+  },
+  "files": {
+    "topology": ".cadforai/out/r-<id>-topology.obj"
+  },
+  "method": "isotropic_remesh",
+  "models": {
+    "out": "sphere@v1"
+  },
+  "ok": true,
+  "op": "mesh.retopology@1.0.0",
+  "summary": "tris 3108, quads 1410, max_dev_mm 0.03"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `area_mm2` | 1256.637 | 6.283185 |
+| `max_dev_mm` | 0.025 | 0.025 |
+
+## Verification
+
+- [`tests/ops/mesh/test_retopology.py::test_sphere`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_retopology.py)
+- [`tests/ops/mesh/test_retopology.py::test_sharp_boundaries`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_retopology.py)
+- [`tests/ops/mesh/test_retopology.py::test_budget`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/mesh/test_retopology.py)
+
+[Related operations](../capabilities.md#mesh) · [Agent guide](../agent-guide.md) · `cadforai describe mesh.retopology --format json`
 
 ---
 
@@ -29119,6 +29396,96 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ---
 
+Source document [ops/sdf.from_mesh_blend.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sdf.from_mesh_blend.md)
+
+# sdf.from_mesh_blend
+
+Turn a closed mesh into a signed distance field and round its edges by blend_mm.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include mesh, brep.
+Output model kind is `mesh`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `MeshIn` | required | a closed mesh (B-reps are tessellated). |
+| `blend_mm` | `float mm >=0` | required | radius of the soft blend on convex and concave edges (0 = the input within the voxel bound). |
+| `voxel_mm` | `float mm >0` | `0.25` | grid size of the field; the surface lies within voxel/2 of the blended field's zero level. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `volume_mm3` | mm3 | scalar | volume of the blended solid |
+| `bodies` | count | scalar | disconnected bodies after rounding |
+| `voxel_mm` | mm | scalar | sample spacing used at each stage |
+
+## Interpretation
+
+Ball opening and closing can remove walls or bridge gaps below twice the radius.
+Use several voxels per radius and compare resolutions. Save the output and pass it in sdf.sculpt meshes.
+
+[Diagnostics](../errors.md) include `E_TOO_LARGE`, `E_GEOM_EMPTY`, `E_GEOM_OP_FAILED`, `W_BODIES_CHANGED`, `W_ATTRIBUTES_LOST`.
+
+## Example 1
+
+no blend reproduces the input within the voxel bound: 10^3 = 1000 +- 1 % at voxel 0.25
+
+Pass this object to the MCP tool `cad_call`. For `cadforai sdf.from_mesh_blend --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "sdf.from_mesh_blend",
+  "params": {
+    "blend_mm": 0,
+    "model": "fixture:cube",
+    "voxel_mm": 0.25
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 0.125,
+    "voxel_mm": 0.25
+  },
+  "data": {
+    "bodies": 1,
+    "volume_mm3": 999.07,
+    "voxel_mm": 0.25
+  },
+  "method": "voxel",
+  "models": {
+    "out": "cube@v1"
+  },
+  "ok": true,
+  "op": "sdf.from_mesh_blend@1.0.0",
+  "summary": "volume_mm3 999.07, bodies 1, voxel_mm 0.25"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `volume_mm3` | 1000.0 | 10.0 |
+
+## Verification
+
+- [`tests/ops/sdf/test_mesh_blend.py::test_rounded_box`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sdf/test_mesh_blend.py)
+- [`tests/ops/sdf/test_mesh_blend.py::test_reentrant_corner`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sdf/test_mesh_blend.py)
+- [`tests/ops/sdf/test_mesh_blend.py::test_mesh_sculpt_input`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sdf/test_mesh_blend.py)
+
+[Related operations](../capabilities.md#sdf) · [Agent guide](../agent-guide.md) · `cadforai describe sdf.from_mesh_blend --format json`
+
+---
+
 Source document [ops/sdf.lattice.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sdf.lattice.md)
 
 # sdf.lattice
@@ -29234,6 +29601,7 @@ Output model kind is `mesh`.
 | `voxel_mm` | `float mm >0` | `0.25` | grid size; the surface lies within voxel/2 of the field. |
 | `mirror_y` | `bool` | `false` | each part also acts mirrored in y = 0 (bounds_mm too); the field is exactly symmetric. |
 | `bounds_mm` | `list[tuple[float, float, float]] \| None` | `null` | [[xmin, ymin, zmin], [xmax, ymax, zmax]]: clip box (needed to add a halfspace). |
+| `meshes` | `list[MeshIn] \| None` | `null` | model references for parts with shape="mesh" and a zero-based index. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -29311,6 +29679,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/sdf/test_sculpt.py::test_mirror_y_cut_on_one_side_cuts_both`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sdf/test_sculpt.py)
 - [`tests/ops/sdf/test_sculpt.py::test_part_errors`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sdf/test_sculpt.py)
 - [`tests/ops/sdf/test_sculpt.py::test_bounds_errors`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sdf/test_sculpt.py)
+- [`tests/ops/sdf/test_mesh_blend.py::test_mesh_sculpt_input`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sdf/test_mesh_blend.py)
 
 [Related operations](../capabilities.md#sdf) · [Agent guide](../agent-guide.md) · `cadforai describe sdf.sculpt --format json`
 
@@ -30893,6 +31262,113 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/sketch/test_slot.py::test_rotated`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sketch/test_slot.py)
 
 [Related operations](../capabilities.md#sketch) · [Agent guide](../agent-guide.md) · `cadforai describe sketch.slot --format json`
+
+---
+
+Source document [ops/sketch.spline_fit.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sketch.spline_fit.md)
+
+# sketch.spline_fit
+
+Fit a smooth spline through measured or digitised points, within a tolerance.
+
+**Stable** · version 0.1.0
+
+Creates geometry from input parameters.
+Output model kind is `sketch`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `points_mm` | `list[tuple[float, float]]` | required | the points in order. |
+| `tol_mm` | `float mm >0` | `0.01` | largest allowed deviation of a point from the spline. |
+| `closed` | `bool` | `false` | fit a closed (periodic) spline. |
+| `plane` | `PlaneSpec` | `"xy"` | xy, yz, xz, plane:z=5 or <model>::plane(<face>). |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `max_dev_mm` | mm | scalar | largest distance from a given point to the fitted spline |
+| `control_points` | count | scalar | control points of the fitted spline |
+| `length_mm` | mm | scalar | length of the fitted spline |
+
+## Interpretation
+
+Uses ordered chord lengths, a natural cubic for open paths and a periodic cubic for loops.
+max_dev_mm checks the observations. Between them the curve may overshoot.
+Collinear samples become a line. Up to 10000 samples. B-reps use exact cubic spans.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_TOO_LARGE`, `E_GEOM_OP_FAILED`.
+
+## Example 1
+
+4 collinear points: a line fits exactly; length sqrt(3^2 + 6^2) = 6.7082
+
+Pass this object to the MCP tool `cad_call`. For `cadforai sketch.spline_fit --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "sketch.spline_fit",
+  "params": {
+    "points_mm": [
+      [
+        0,
+        1
+      ],
+      [
+        1,
+        3
+      ],
+      [
+        2,
+        5
+      ],
+      [
+        3,
+        7
+      ]
+    ]
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 0.01
+  },
+  "data": {
+    "control_points": 2,
+    "length_mm": 6.708,
+    "max_dev_mm": 0
+  },
+  "method": "cubic_fit",
+  "models": {
+    "out": "spline_fit1@v1"
+  },
+  "ok": true,
+  "op": "sketch.spline_fit@0.1.0",
+  "summary": "max_dev_mm 0, length_mm 6.708, control_points 2"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `max_dev_mm` | 0.0 | 1e-06 |
+| `length_mm` | 6.708 | 0.006708 |
+
+## Verification
+
+- [`tests/ops/sketch/test_spline_fit.py::test_line`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sketch/test_spline_fit.py)
+- [`tests/ops/sketch/test_spline_fit.py::test_closed`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sketch/test_spline_fit.py)
+- [`tests/ops/sketch/test_spline_fit.py::test_error_bound`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sketch/test_spline_fit.py)
+
+[Related operations](../capabilities.md#sketch) · [Agent guide](../agent-guide.md) · `cadforai describe sketch.spline_fit --format json`
 
 ---
 
@@ -33461,8 +33937,6 @@ These interfaces have examples and acceptance conditions. A provider must implem
 - [`io.ifc`](../ops/io.ifc.md) — Read an IFC building model: one assembly part per element, placed per storey.
 - [`io.usd`](../ops/io.usd.md) — Read a USD stage (usda, usdc, usdz): a surface, or an assembly of its prims.
 - [`measure.gdt`](../ops/measure.gdt.md) — Evaluate a GD&T feature control frame (flatness, parallelism, position) on a solid.
-- [`mesh.boolean_exact`](../ops/mesh.boolean_exact.md) — Union, cut or intersect meshes in exact rational arithmetic (planned).
-- [`mesh.retopology`](../ops/mesh.retopology.md) — Rebuild a mesh with even, feature-aligned triangles or quads of about edge_mm (planned).
 - [`mold.split`](../ops/mold.split.md) — Split a mould block into core and cavity around a part along the pull direction.
 - [`nest.rect`](../ops/nest.rect.md) — Nest parts by their bounding rectangles on sheets (guillotine or shelf packing).
 - [`nest.true_shape`](../ops/nest.true_shape.md) — Nest parts by their true outlines on sheets, trying several rotations.
@@ -33472,11 +33946,9 @@ These interfaces have examples and acceptance conditions. A provider must implem
 - [`print.support_blocker`](../ops/print.support_blocker.md) — A slicer modifier zone where no support may be generated (planned).
 - [`route.pipe`](../ops/route.pipe.md) — A pipe along a polyline with circular bends at the corners.
 - [`scan.register`](../ops/scan.register.md) — Register a point cloud to a model with a rigid transform (initial alignment, then ICP).
-- [`sdf.from_mesh_blend`](../ops/sdf.from_mesh_blend.md) — Turn a closed mesh into a signed distance field and round its edges by blend_mm (planned).
 - [`sheet.form_tool`](../ops/sheet.form_tool.md) — Press a forming tool (dimple, louver, emboss) into a sheet face at positions (planned).
 - [`sheet.jog`](../ops/sheet.jog.md) — Offset a strip of a sheet by two opposite bends (a Z step) along a line (planned).
 - [`sheet.miter`](../ops/sheet.miter.md) — Cut the corner of a flange at an angle so neighbouring flanges meet (planned).
-- [`sketch.spline_fit`](../ops/sketch.spline_fit.md) — Fit a smooth spline through measured or digitised points, within a tolerance.
 - [`std.extrusion`](../ops/std.extrusion.md) — Extrude a standard profile and report section properties (planned).
 - [`std.gear_bevel`](../ops/std.gear_bevel.md) — Make one bevel gear for a specified shaft angle and mating gear (planned).
 - [`std.gear_helical`](../ops/std.gear_helical.md) — Make a helical gear from its normal module and helix angle (planned).
@@ -36980,128 +37452,6 @@ a nominally flat ring with a 0.05 mm rise: the torus R 20, r 0.025 resting on z 
 
 ---
 
-Source document [ops/mesh.boolean_exact.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.boolean_exact.md)
-
-# mesh.boolean_exact
-
-Union, cut or intersect meshes in exact rational arithmetic (planned).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `mesh`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `a` | `MeshIn` | required | the first operand. |
-| `b` | `MeshIn` | required | the second operand. |
-| `op` | `union\|cut\|intersect` | required | union, cut (a minus b) or intersect. |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `volume_mm3` | mm3 | scalar | volume of the result (exact rational arithmetic) |
-
-## Interpretation
-
-For coplanar and nearly degenerate input where mesh.boolean's floating-point result needs the kernel guards;
-labels are kept as in mesh.boolean.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-rational arithmetic: cube 10 minus the same cube shifted 5 in x leaves 10 x 10 x 5 = 500 exactly
-
-```json
-{
-  "expect": {
-    "volume_mm3": [
-      500.0,
-      1e-12
-    ]
-  },
-  "params": {
-    "a": "fixture:cube",
-    "b": "fixture:mesh_cube_shifted:dx_mm=5",
-    "op": "cut"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe mesh.boolean_exact --format json`
-
----
-
-Source document [ops/mesh.retopology.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mesh.retopology.md)
-
-# mesh.retopology
-
-Rebuild a mesh with even, feature-aligned triangles or quads of about edge_mm (planned).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `mesh`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `model` | `MeshIn` | required | the mesh to rebuild (B-reps are tessellated). |
-| `edge_mm` | `float mm >0` | required | target edge length of the new mesh. |
-| `quads` | `bool` | `true` | quad-dominant output (pairs of triangles), else triangles only. |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `tris` | count | scalar | triangles of the result |
-| `quads` | count | scalar | quads of the result (0 when quads is false) |
-| `max_dev_mm` | mm | scalar | largest distance between the input and the result surface |
-| `area_mm2` | mm2 | scalar | surface area of the result |
-
-## Interpretation
-
-Unlike mesh.remesh (which only splits edges), retopology moves vertices along the surface and flips and
-collapses edges for isotropic elements; max_dev_mm is measured like mesh.decimate's Hausdorff distance.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-4 pi r^2 = 1256.637 for r 10 (area within 0.5 %); max_dev_mm <= 0.05 at edge 1 mm (0.025 +- 100 %)
-
-```json
-{
-  "expect": {
-    "area_mm2": [
-      1256.637,
-      0.005
-    ],
-    "max_dev_mm": [
-      0.025,
-      1.0
-    ]
-  },
-  "params": {
-    "edge_mm": 1,
-    "model": "fixture:sphere:r_mm=10"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe mesh.retopology --format json`
-
----
-
 Source document [ops/mold.split.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/mold.split.md)
 
 # mold.split
@@ -37706,63 +38056,6 @@ the cloud is the box surface moved rigidly by (1, 2, 3) mm and 5 deg about z: ex
 
 ---
 
-Source document [ops/sdf.from_mesh_blend.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sdf.from_mesh_blend.md)
-
-# sdf.from_mesh_blend
-
-Turn a closed mesh into a signed distance field and round its edges by blend_mm (planned).
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `mesh`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `model` | `MeshIn` | required | a closed mesh (B-reps are tessellated). |
-| `blend_mm` | `float mm >=0` | required | radius of the soft blend on convex and concave edges (0 = the input within the voxel bound). |
-| `voxel_mm` | `float mm >0` | `0.25` | grid size of the field; the surface lies within voxel/2 of the blended field's zero level. |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `volume_mm3` | mm3 | scalar | volume of the blended solid |
-
-## Interpretation
-
-Lets a mesh join an sdf.sculpt program as a part (smooth union with sculpted parts).
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-no blend reproduces the input within the voxel bound: 10^3 = 1000 +- 1 % at voxel 0.25
-
-```json
-{
-  "expect": {
-    "volume_mm3": [
-      1000.0,
-      0.01
-    ]
-  },
-  "params": {
-    "blend_mm": 0,
-    "model": "fixture:cube",
-    "voxel_mm": 0.25
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe sdf.from_mesh_blend --format json`
-
----
-
 Source document [ops/sheet.form_tool.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sheet.form_tool.md)
 
 # sheet.form_tool
@@ -37942,81 +38235,6 @@ the 20 x 30 wall (24 outside - r 2 - t 2) mitered 45 deg at one end loses 20 x 2
 ```
 
 [Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe sheet.miter --format json`
-
----
-
-Source document [ops/sketch.spline_fit.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/sketch.spline_fit.md)
-
-# sketch.spline_fit
-
-Fit a smooth spline through measured or digitised points, within a tolerance.
-
-**Reserved interface. A provider is required before this operation can run.** · version 0.1.0
-
-Creates geometry from input parameters.
-Output model kind is `sketch`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `points_mm` | `list[tuple[float, float]]` | required | the points in order. |
-| `tol_mm` | `float mm >0` | `0.01` | largest allowed deviation of a point from the spline. |
-| `closed` | `bool` | `false` | fit a closed (periodic) spline. |
-| `plane` | `PlaneSpec` | `"xy"` | xy, yz, xz, plane:z=5 or <model>::plane(<face>). |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `max_dev_mm` | mm | scalar | largest distance from a given point to the fitted spline |
-| `control_points` | count | scalar | control points of the fitted spline |
-| `length_mm` | mm | scalar | length of the fitted spline |
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-4 collinear points: a line fits exactly; length sqrt(3^2 + 6^2) = 6.7082
-
-```json
-{
-  "expect": {
-    "length_mm": [
-      6.708,
-      0.001
-    ],
-    "max_dev_mm": [
-      0.0,
-      1e-06
-    ]
-  },
-  "params": {
-    "points_mm": [
-      [
-        0,
-        1
-      ],
-      [
-        1,
-        3
-      ],
-      [
-        2,
-        5
-      ],
-      [
-        3,
-        7
-      ]
-    ]
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe sketch.spline_fit --format json`
 
 ---
 

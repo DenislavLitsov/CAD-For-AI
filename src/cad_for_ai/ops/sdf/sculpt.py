@@ -5,7 +5,7 @@ from __future__ import annotations
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Result
-from cad_for_ai.core.types import Point3, PosLength
+from cad_for_ai.core.types import MeshIn, Point3, PosLength
 
 
 @op(
@@ -29,6 +29,7 @@ from cad_for_ai.core.types import Point3, PosLength
         "tests/ops/sdf/test_sculpt.py::test_mirror_y_cut_on_one_side_cuts_both",
         "tests/ops/sdf/test_sculpt.py::test_part_errors",
         "tests/ops/sdf/test_sculpt.py::test_bounds_errors",
+        "tests/ops/sdf/test_mesh_blend.py::test_mesh_sculpt_input",
     ),
     examples=[
         Example(
@@ -43,6 +44,7 @@ def sculpt(
     voxel_mm: PosLength = 0.25,
     mirror_y: bool = False,
     bounds_mm: list[Point3] | None = None,
+    meshes: list[MeshIn] | None = None,
 ) -> Result:
     """Sculpt an organic solid from signed-distance parts blended like clay, named per part.
 
@@ -52,6 +54,7 @@ def sculpt(
         voxel_mm: grid size; the surface lies within voxel/2 of the field.
         mirror_y: each part also acts mirrored in y = 0 (bounds_mm too); the field is exactly symmetric.
         bounds_mm: [[xmin, ymin, zmin], [xmax, ymax, zmax]]: clip box (needed to add a halfspace).
+        meshes: model references for parts with shape="mesh" and a zero-based index.
 
     Notes:
         blend_mm: fillet size where a part meets the field so far. Faces <feature>.part[<id>]; meta.sdf_program.
@@ -59,7 +62,9 @@ def sculpt(
     from cad_for_ai.lib.sdf import sculpt as sc
 
     ctx.progress(0.05, "field")
-    out = sc.sculpt(parts, float(voxel_mm), feature=ctx.feature, mirror_y=mirror_y, bounds_mm=bounds_mm, ctx=ctx)
+    out = sc.sculpt(
+        parts, float(voxel_mm), feature=ctx.feature, mirror_y=mirror_y, bounds_mm=bounds_mm, ctx=ctx, meshes=meshes
+    )
     return Result(
         data={"volume_mm3": out.volume_mm3(), "tris": out.tris(), "bodies": out.bodies()},
         models={"out": out},

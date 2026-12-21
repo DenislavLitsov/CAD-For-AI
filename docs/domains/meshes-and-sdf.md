@@ -15,6 +15,7 @@ mesh.primitive(shape=box|cylinder|sphere|cone|torus|capsule, size_mm, r_mm, h_mm
 mesh.extrude(profile, height_mm, twist_deg=0, scale_top=(1,1), divisions=0)
 mesh.revolve(profile, angle_deg=360, segments)
 mesh.boolean(a, b | [b...], op=union|cut|intersect, expect_bodies) -> volume_mm3 bodies slivers_removed
+mesh.boolean_exact(a, b, op=union|cut|intersect) -> volume_mm3
 mesh.hull(models, points_mm), mesh.minkowski(a, b, max_body_pairs=None, max_triangle_pairs=None)
 mesh.offset(model, distance_mm, voxel_mm); mesh.hollow(model, wall_mm, voxel_mm, open_faces)
 mesh.split(model, plane | cutter) -> volumes_mm3                     models above+below or inside+outside
@@ -22,16 +23,74 @@ mesh.pattern(model, linear={n, step_mm, dir} | polar={n, angle_deg, axis, center
 mesh.repair(model, max_hole_mm, voxel_fallback=true) -> holes_filled duplicates_removed watertight volume_delta_pct
 mesh.decimate(model, tol_mm | target_tris) -> tris_before tris_after hausdorff_mm
 mesh.remesh(model, edge_mm, triangle_limit=None)                      splits edges only
+mesh.retopology(model, edge_mm, quads=true) -> tris quads max_dev_mm area_mm2
 mesh.smooth(model, iterations=5, keep, method=taubin|normals) -> volume_delta_pct max_move_mm
 mesh.bodies(model, action=list|split|keep_largest|drop_small, min_volume_mm3=0.01) -> bodies kept kept_ids
-sdf.sculpt(parts, voxel_mm=0.25, mirror_y=false, bounds_mm)
+sdf.from_mesh_blend(model, blend_mm, voxel_mm=0.25) -> volume_mm3 bodies voxel_mm
+sdf.sculpt(parts, voxel_mm=0.25, mirror_y=false, bounds_mm, meshes)
 sdf.lattice(model, kind=gyroid|schwarz_p|diamond, cell_mm=10, wall_mm=1, skin_mm=1, voxel_mm) -> solid_ratio
 model.convert(model, to=mesh|brep, tol_mm, angle_deg, method=faceted|primitives) -> volume_delta_pct max_dev_mm
 model.transform(model, translate_mm, rotate_deg, axis, angle_deg, about_mm, scale, mirror)
 model.align(model, face, to=bed|xy|yz|xz, center=true) -> rotation_deg translation_mm
 ```
 
-Reserved for plugins (E_NOT_IMPLEMENTED): `mesh.retopology`, `mesh.boolean_exact`, `sdf.from_mesh_blend`.
+## Cut a small mesh with coincident faces
+
+[mesh.boolean_exact](../ops/mesh.boolean_exact.md) evaluates plane tests, intersections and volume
+using rational arithmetic on the supplied binary coordinates. A B-rep is tessellated first.
+The output uses float64 coordinates. The operation checks its closed edges and volume before returning.
+An empty intersection gives `E_GEOM_EMPTY`. A contact that leaves a non-manifold edge can fail.
+Both inputs together may contain up to 8,192 triangles. Complex partitions can hit a second work
+limit. Use `mesh.boolean` for larger models. Face labels survive clipping. Vertex channels do not.
+
+```sh
+cadforai mesh.boolean_exact a=fixture:cube b=fixture:mesh_cube_shifted:dx_mm=5 op=cut save_as=half
+cadforai measure.summary model=half@v1
+```
+
+The two 10 mm cubes overlap by 5 mm along X. The remaining piece has volume 500 mm³.
+
+## Rebuild topology or soften edges
+
+[mesh.retopology](../ops/mesh.retopology.md) targets a typical edge length. It subdivides,
+collapses short edges, flips diagonals and projects relaxed vertices onto the input surface.
+Sharp edges and label boundaries limit movement. The result checks the body count, face labels
+and Euler characteristic. `max_dev_mm` is the maximum of samples in both directions. Inspect
+narrow features separately. Up to 150,000 triangles are allowed, subject to project settings.
+
+```sh
+cadforai mesh.retopology model=fixture:cube edge_mm=2 quads=true save_as=rebuilt
+cadforai check.solid model=rebuilt@v1
+```
+
+The saved solid has 300 triangles. Open `files.topology` for an OBJ with 150 quadrilateral
+faces in this example. In general each accepted quad replaces two triangles in the OBJ.
+The remaining faces are triangles. Use `quads=false` for a triangle-only OBJ. Reapply vertex
+attributes after rebuilding.
+
+[sdf.from_mesh_blend](../ops/sdf.from_mesh_blend.md) converts a closed part to a signed
+distance field, opens and closes it with a ball, then extracts a mesh. A zero radius still
+samples the field. Narrow walls may disappear and small gaps may close. Check body count,
+volume and critical dimensions at a second, finer `voxel_mm`. The half-voxel figure describes
+the final field extraction. Multiple offsets and the original tessellation add error.
+
+To join the rounded solid to an implicit shape over MCP, call `sdf.from_mesh_blend` with
+`{"model":"fixture:cube","blend_mm":1,"voxel_mm":0.25,"save_as":"base"}`. Use the returned
+revision in the `meshes` list of [sdf.sculpt](../ops/sdf.sculpt.md). A mesh part selects its
+entry by zero-based index. Its `blend_mm` controls the join with the preceding parts.
+
+```json
+{
+  "meshes": ["base@v1"],
+  "parts": [
+    {"id":"base","shape":"mesh","index":0},
+    {"id":"boss","shape":"sphere","center_mm":[0,0,10],"r_mm":3,"blend_mm":1}
+  ],
+  "voxel_mm": 0.25
+}
+```
+
+## Repair and sculpt examples
 
 ```
 cadforai mesh.repair model=scan.stl --save scan

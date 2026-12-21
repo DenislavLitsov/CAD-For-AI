@@ -1,0 +1,46 @@
+{
+ "cadforai": 1,
+ "op": "sketch.spline_fit",
+ "version": "0.1.0",
+ "examples": [
+  {
+   "params": {
+    "points_mm": [
+     [
+      0,
+      1
+     ],
+     [
+      1,
+      3
+     ],
+     [
+      2,
+      5
+     ],
+     [
+      3,
+      7
+     ]
+    ]
+   },
+   "envelope": {
+    "ok": true,
+    "op": "sketch.spline_fit@0.1.0",
+    "summary": "max_dev_mm 0, length_mm 6.708, control_points 2",
+    "data": {
+     "max_dev_mm": 0,
+     "control_points": 2,
+     "length_mm": 6.708
+    },
+    "models": {
+     "out": "spline_fit1@v1"
+    },
+    "method": "cubic_fit",
+    "accuracy": {
+     "abs_mm": 0.01
+    }
+   }
+  }
+ ]
+}

@@ -1,30 +1,25 @@
-"""The reserved contracts of WP-mesh (ops/mesh/planned.py, ops/sdf/planned.py): registered as planned, each with an
-analytic acceptance case, and E_NOT_IMPLEMENTED (exit 7) when called."""
+"""The original analytic contracts of the mesh and signed-field operations remain executable."""
 
 from __future__ import annotations
 
 import pytest
 
-from cad_for_ai.core.errors import CadError, exit_for
 from cad_for_ai.core.op import acceptance
 from cad_for_ai.core.registry import active
 from cad_for_ai.testing import approx, call, fixture_model
 
-RESERVED = ("mesh.retopology", "mesh.boolean_exact", "sdf.from_mesh_blend")
+IMPLEMENTED = ("mesh.retopology", "mesh.boolean_exact", "sdf.from_mesh_blend")
 
 
-@pytest.mark.parametrize("name", RESERVED)
-def test_reserved_contract_is_planned(name: str) -> None:
-    """Each contract is registered with stability planned and at least one Case with a derivation; calling it with
-    its own case parameters raises E_NOT_IMPLEMENTED naming the plugin command."""
+@pytest.mark.parametrize("name", IMPLEMENTED)
+def test_original_case_matches_the_builtin(name: str) -> None:
     spec = active().get(name)
-    assert spec.stability == "planned"
+    assert spec.stability == "stable"
     cases = acceptance(name)
     assert cases and all(c.derivation and c.expect for c in cases)
-    with pytest.raises(CadError) as info:
-        call(name, **dict(cases[0].params))
-    assert info.value.code == "E_NOT_IMPLEMENTED" and exit_for("E_NOT_IMPLEMENTED") == 7
-    assert f"--implements {name}" in info.value.fix
+    result = call(name, **dict(cases[0].params))
+    for key, (value, rel) in cases[0].expect.items():
+        assert result.data[key] == pytest.approx(value, abs=rel * (abs(value) or 1))
 
 
 def test_boolean_exact_case_fixture() -> None:

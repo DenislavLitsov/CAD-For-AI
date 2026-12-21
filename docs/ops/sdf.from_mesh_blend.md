@@ -1,10 +1,10 @@
 # sdf.from_mesh_blend
 
-Turn a closed mesh into a signed distance field and round its edges by blend_mm (planned).
+Turn a closed mesh into a signed distance field and round its edges by blend_mm.
 
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
+**Stable** · version 1.0.0
 
-Creates geometry from input parameters.
+Accepted model kinds include mesh, brep.
 Output model kind is `mesh`.
 
 ## Inputs
@@ -22,25 +22,25 @@ Output model kind is `mesh`.
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
 | `volume_mm3` | mm3 | scalar | volume of the blended solid |
+| `bodies` | count | scalar | disconnected bodies after rounding |
+| `voxel_mm` | mm | scalar | sample spacing used at each stage |
 
 ## Interpretation
 
-Lets a mesh join an sdf.sculpt program as a part (smooth union with sculpted parts).
+Ball opening and closing can remove walls or bridge gaps below twice the radius.
+Use several voxels per radius and compare resolutions. Save the output and pass it in sdf.sculpt meshes.
 
-## Acceptance cases
+[Diagnostics](../errors.md) include `E_TOO_LARGE`, `E_GEOM_EMPTY`, `E_GEOM_OP_FAILED`, `W_BODIES_CHANGED`, `W_ATTRIBUTES_LOST`.
 
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
+## Example 1
 
 no blend reproduces the input within the voxel bound: 10^3 = 1000 +- 1 % at voxel 0.25
 
+Pass this object to the MCP tool `cad_call`. For `cadforai sdf.from_mesh_blend --json -` send just `params` on stdin.
+
 ```json
 {
-  "expect": {
-    "volume_mm3": [
-      1000.0,
-      0.01
-    ]
-  },
+  "op": "sdf.from_mesh_blend",
   "params": {
     "blend_mm": 0,
     "model": "fixture:cube",
@@ -49,4 +49,37 @@ no blend reproduces the input within the voxel bound: 10^3 = 1000 +- 1 % at voxe
 }
 ```
 
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe sdf.from_mesh_blend --format json`
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 0.125,
+    "voxel_mm": 0.25
+  },
+  "data": {
+    "bodies": 1,
+    "volume_mm3": 999.07,
+    "voxel_mm": 0.25
+  },
+  "method": "voxel",
+  "models": {
+    "out": "cube@v1"
+  },
+  "ok": true,
+  "op": "sdf.from_mesh_blend@1.0.0",
+  "summary": "volume_mm3 999.07, bodies 1, voxel_mm 0.25"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `volume_mm3` | 1000.0 | 10.0 |
+
+## Verification
+
+- [`tests/ops/sdf/test_mesh_blend.py::test_rounded_box`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sdf/test_mesh_blend.py)
+- [`tests/ops/sdf/test_mesh_blend.py::test_reentrant_corner`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sdf/test_mesh_blend.py)
+- [`tests/ops/sdf/test_mesh_blend.py::test_mesh_sculpt_input`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/sdf/test_mesh_blend.py)
+
+[Related operations](../capabilities.md#sdf) · [Agent guide](../agent-guide.md) · `cadforai describe sdf.from_mesh_blend --format json`
