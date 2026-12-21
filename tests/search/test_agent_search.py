@@ -98,6 +98,8 @@ def test_user_phrases_and_false_matches(tmp_path):
     assert {e.name for e in reg.find("w_note_unverified")} == {"viewer.notes", "viewer.selection"}
     assert {e.name for e in reg.find("W_VIEWER_ELSEWHERE")} == {"viewer.focus", "viewer.selection"}
     assert all("E_REF_NOT_FOUND" in e.errors for e in reg.find("E_REF_NOT_FOUND"))
+    assert reg.find("W_UNITS_ASSUMED")[0].name == "io.read"
+    assert reg.find("W_UNITS_ASSUMED IFC")[0].name == "io.ifc"
 
 
 def test_legacy_manifest_rebuilt_and_third_party_code_search_is_lazy(tmp_path, monkeypatch):

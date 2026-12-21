@@ -53,6 +53,7 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Make a textured model for display | [`asset.materials`, `asset.uv_unwrap`, `asset.texture_bake`, `asset.lod`](domains/meshes-and-sdf.md#prepare-a-textured-model-for-display) → `io.write` | assigned faces, UV area stretch, texture overlap, measured deviations and reopened GLB |
 | Compare a scan with the CAD revision | [`scan.register`](domains/measurement-advanced.md#align-a-scan-and-inspect-the-residuals) → `measure.deviation` → [`view.heatmap`](domains/agent-interfaces.md#read-a-wall-or-deviation-map) | orientation ambiguity, transform, RMS and peak residual, original samples and map reduction |
 | Read a USD scene | [`io.usd`](domains/io.md#read-a-usd-scene) → `measure.summary` | optional OpenUSD requirement, scale, world placement, closed primitives and bounds |
+| Build or scale a building | [`io.ifc`, `arch.wall`, `arch.opening`, `arch.slab`, `arch.stair`, `arch.scale_for_print`](domains/building-models.md) | units, storeys, openings, adjusted walls and reopened mesh |
 | Compare actual toolpaths | `gcode.*` | same printer, material and area of interest |
 | Will it move freely? | `asm.mate`, `asm.pose`, `asm.interference` and [`asm.sweep`](domains/assemblies-and-calculators.md#decide-whether-the-sampling-resolves-the-clearance) | tested range, pair, sampled and lower-bound gaps, overlap, pose and unresolved intervals |
 | Where does the load go? | [`fe.voxel_static`](domains/finite-elements.md#audit-individual-loads-and-supports), then `cad_show` | actual nodes, individual forces, shared constraints, moments about a common origin, grid sensitivity and assumptions |
@@ -2304,12 +2305,13 @@ Source document [capabilities.md](https://raw.githubusercontent.com/DenislavLits
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**262 implemented operations** and [9 reserved interfaces](plugins/wanted.md).
+**268 implemented operations** and [3 reserved interfaces](plugins/wanted.md).
 
 ## io
 
-File exchange · 4 operations
+File exchange · 5 operations
 
+- [`io.ifc`](ops/io.ifc.md) (stable) — Read physical IFC elements into a placed assembly with storey names.
 - [`io.info`](ops/io.info.md) (stable) — What a model file holds from its header and a quick scan: format, unit, counts.
 - [`io.read`](ops/io.read.md) (stable) — Read a model file or inline content (units, names, tags, intents restored).
 - [`io.usd`](ops/io.usd.md) (stable) — Read a USD scene as a labelled millimetre surface.
@@ -2691,6 +2693,16 @@ CAM, nesting · 2 operations
 - [`nest.rect`](ops/nest.rect.md) (stable) — Pack part footprints by bounding rectangles on rectangular stock.
 - [`nest.true_shape`](ops/nest.true_shape.md) (stable) — Pack actual outlines onto sheets with rotation and clearance checks.
 
+## arch
+
+Architecture/BIM · 5 operations
+
+- [`arch.opening`](ops/arch.opening.md) (stable) — Cut a door or window opening through a wall.
+- [`arch.scale_for_print`](ops/arch.scale_for_print.md) (stable) — Scale a building model for printing and thicken walls that end up too thin.
+- [`arch.slab`](ops/arch.slab.md) (stable) — A floor or roof slab from its plan outline.
+- [`arch.stair`](ops/arch.stair.md) (stable) — A straight stair flight with equal risers no higher than a maximum.
+- [`arch.wall`](ops/arch.wall.md) (stable) — A wall along a centre-line polyline, mitred at the corners.
+
 ## asset
 
 Assets (rendering) · 4 operations
@@ -2735,6 +2747,11 @@ Cost · 3 operations
 ## Implemented operation signatures
 
 ```text
+arch.opening(wall, at_mm, width_mm, height_mm) -> removed_mm3 [stable]
+arch.scale_for_print(model, scale_ratio, min_wall_mm) -> thickened_walls min_wall_mm [stable]
+arch.slab(outline_mm, thickness_mm, voids_mm=None, top_z_mm=0) -> area_mm2 volume_mm3 [stable]
+arch.stair(total_rise_mm, max_riser_mm, tread_mm, width_mm) -> risers riser_mm [stable]
+arch.wall(path_mm, height_mm, thickness_mm, base_z_mm=0) -> volume_mm3 length_mm [stable]
 asm.add_joint(asm, name, kind, parent, child, origin_mm, axis=+z) -> dof [stable]
 asm.bom(asm, material=default) -> total_mass_g [stable]
 asm.cam_follower(cam, follower, axis=+z, steps=360, roller_r_mm=None, fit_circle=True) -> lift_max_mm [stable]
@@ -2837,6 +2854,7 @@ gen.grid_bin(units_x, units_y, units_z, grid_mm=42, height_unit_mm=7, clearance_
 gen.hinge_box(inner_mm, wall_mm=2, printer=printer:fdm_generic_0.4) -> outer_mm range_max_deg [stable]
 gen.knob(d_mm, h_mm, shaft_d_mm, grip=none|knurl|flutes) -> volume_mm3 [stable]
 gen.vessel(mid_radius_mm, height_mm, wall_mm, floor_mm, twist_deg=0, ...) -> wall_width_min_mm wall_width_max_mm capacity_ml [stable]
+io.ifc(path, units=None) -> elements volume_mm3 [stable]
 io.info(path=None, content=None, format=None, encoding=text|base64) -> format units_declared [stable]
 io.read(path=None, content=None, format=None, encoding=text|base64, units=None, ...) -> kind volume_mm3 area_mm2 [stable]
 io.usd(path, units=None, frame=None) -> prims volume_mm3 [stable]
@@ -4055,6 +4073,97 @@ use a separate measurement if a downstream calculation needs full precision.
 
 The joint graph must be acyclic. Motion is kinematic and does not simulate gravity, forces or collision
 response.
+
+---
+
+Source document [domains/building-models.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/building-models.md)
+
+# Building geometry and printable scale models
+
+Use the `arch` operations for a reproducible plan, solids, openings and a
+scaled mesh. All coordinates are millimetres. Z is up. The dimensions are
+design inputs. Building code, structural capacity, headroom and access
+requirements need separate review.
+
+## Build a room and check its openings
+
+In a fresh workspace, run these calls through `cad_call`. Use the actual
+`models.out` returned by each call if the version numbers differ.
+
+| Operation | Parameters |
+|---|---|
+| [arch.wall](../ops/arch.wall.md) | `{"path_mm":[[0,0],[3000,0],[3000,3000]],"height_mm":2500,"thickness_mm":200,"save_as":"walls"}` |
+| [arch.opening](../ops/arch.opening.md) | `{"wall":"walls@v1","at_mm":[-1500,0],"width_mm":900,"height_mm":2100,"save_as":"walls"}` |
+| [arch.opening](../ops/arch.opening.md) | `{"wall":"walls@v2","at_mm":[1500,700],"width_mm":1100,"height_mm":1400,"save_as":"walls"}` |
+| [arch.slab](../ops/arch.slab.md) | `{"outline_mm":[[0,-150],[3150,-150],[3150,3000],[0,3000]],"thickness_mm":100,"save_as":"floor"}` |
+| [asm.create](../ops/asm.create.md) | `{"parts":{"walls":"walls@v3","floor":"floor@v1"},"save_as":"room"}` |
+| [arch.scale_for_print](../ops/arch.scale_for_print.md) | `{"model":"room@v1","scale_ratio":0.01,"min_wall_mm":2.4,"save_as":"room_print"}` |
+
+The wall centerline has two 3 m segments with a mitered corner. Its first
+solid has a volume of 3,000,000,000 mm³. Repeat the first XY point at the
+end of the path for a closed perimeter. Self-intersections and miters that
+consume neighboring segments are rejected.
+
+For an opening, `at_mm` gives the distance along the entire centerline from
+its midpoint and the sill height from the wall base. Negative distance
+moves toward the start. Here the door is centered on segment 0 and the
+window on segment 1. Check `center_mm`, `removed_mm3` and `segment`.
+Each opening must fit on one clear straight segment. A rectangular
+B-rep without wall history uses its longer horizontal axis.
+
+The wall starts at `base_z_mm`. The slab grows down from `top_z_mm`.
+Both elevations default to zero. Provide `voids_mm` as a list of interior
+polygons for stairwells or shafts.
+
+## Add a stair flight
+
+[arch.stair](../ops/arch.stair.md) takes a total height and the largest
+permitted rise in the design. With `total_rise_mm=2800`,
+`max_riser_mm=180`, `tread_mm=280` and `width_mm=1000`, the result has
+16 equal 175 mm risers and 4,480 mm of run. The solid rises along +X and
+extends across +Y. The run includes the upper tread. Check actual floor,
+landing and ceiling geometry before placing the flight.
+
+## Prepare a miniature
+
+For a 1:100 model set `scale_ratio=0.01`. The example above adjusts two
+wall segments and the slab to 2.4 mm. The walls retain their centerline
+and openings. The slab grows downward so the floor level stays fixed.
+Review the `parts` table to see how each component was treated.
+
+- `uniform` keeps the proportional scale.
+- `centerlines` rebuilds an unchanged architectural wall around its original path.
+- `floor` increases slab depth while keeping the top elevation.
+- `section` expands narrow oriented extents about the center. This also
+  works on simple imported wall solids.
+- `dilation` adds material to resolve remaining thin features. It can
+  narrow openings, join parts or change dimensions. Inspect every affected
+  region. The count reports adjusted components for generic geometry.
+
+The final wall minimum is sampled. A value at the exact limit can be marked
+near. Allow margin for your printer. Call `check.solid` and `check.fdm` on
+the result, then `io.write` to STL with `sidecar=false` and `io.read`.
+The example measures 31.5 × 31.5 × 27.4 mm after export. Check the
+door and window with `measure.section` at Z = 10 mm and Z = 23 mm.
+Review gaps, attached bodies and the [slice](slicing.md) before printing.
+
+## Import building information
+
+[io.ifc](../ops/io.ifc.md) and `io.read` accept IFC2X3 and IFC4 STEP files
+with the `ifc` extra installed. Use `cadforai doctor` to check availability.
+The reader uses [IfcOpenShell geometry processing](https://docs.ifcopenshell.org/ifcopenshell-python/geometry_processing.html)
+and [project units](https://docs.ifcopenshell.org/autoapi/ifcopenshell/util/unit/index.html).
+It creates an assembly with a placed mesh for each supported physical
+element. The `parts` table retains part keys, original global identifiers,
+types, element names, storey names, triangle counts and enclosed volumes.
+
+Inspect the `skipped` table and the verdict. Missing bodies and unsupported
+geometry can produce an incomplete assembly. The summed volumes count
+overlapping elements individually. Verify the unit scale and storey placement
+against a known dimension. Use `asm.bom` with an explicit material only
+when it is appropriate for the elements. Material assignments, spaces,
+semantic relationships and drawing annotations are outside this geometry
+import. For scale printing, work in subsets of up to 256 components.
 
 ---
 
@@ -5774,6 +5883,7 @@ io.info(path | content, format=None, encoding=text|base64)
 | glTF, GLB | mesh, UVs, colours, materials, textures | metres (root scale 0.001) | metres |
 | XYZ, PTS | pointcloud | pointcloud | none |
 | USD, USDA, USDC, USDZ `[usd]` | labelled surface | — | stage metres per unit |
+| IFC2X3 and IFC4 `[ifc]` | [assembly with element placements](building-models.md#import-building-information) | — | project length assignment |
 | STEP, IGES, BREP `[brep]` | brep; STEP assemblies -> asm | STEP AP214 with face names; IGES solids | header |
 | DXF | sketch (one layer) or flat | R2000 lines, arcs, circles, polylines, text | `$INSUNITS` 1-24 |
 | SVG | sketch or flat | `viewBox` = bounding box | width + viewBox |
@@ -5845,7 +5955,7 @@ plate, 4 x d5 holes: 4921.460 mm2; a flat's holes may sit on another layer). 2D 
 - `openscad` must be installed (`E_TOOL_MISSING`; `tools.openscad.exe` in `cadforai.json`).
 - Splines, ellipses and Bezier paths read as polylines; SVG `image` is skipped (`W_ATTRIBUTES_LOST`).
 - Byte-identical files at two paths share one cache entry (core issue fix-io/C1): use `--no-cache` to compare them.
-- `io.ifc` requires a building model reader.
+- For IFC geometry, check the per-element import status before using the assembly volume.
 
 ---
 
@@ -11338,12 +11448,21 @@ Source document [validation.md](https://raw.githubusercontent.com/DenislavLitsov
 
 # Example validation
 
-The first examples of 262 implemented operations have 500 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 268 implemented operations have 512 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
 | Operation | Execution | Metric | Expected | Measured | Tolerance |
 | --- | --- | --- | --- | --- | --- |
+| [arch.opening](ops/arch.opening.md) | checked | `removed_mm3` | 378000000.0 | 378000000.0 | 0.378 |
+| [arch.scale_for_print](ops/arch.scale_for_print.md) | checked | `min_wall_mm` | 2.4 | 2.4 | 2.4e-06 |
+| [arch.scale_for_print](ops/arch.scale_for_print.md) | checked | `thickened_walls` | 1 | 1 | 0.0 |
+| [arch.slab](ops/arch.slab.md) | checked | `area_mm2` | 80000000.0 | 80000000.0 | 0.08 |
+| [arch.slab](ops/arch.slab.md) | checked | `volume_mm3` | 16000000000.0 | 15999999999.999996 | 16.0 |
+| [arch.stair](ops/arch.stair.md) | checked | `riser_mm` | 175.0 | 175.0 | 1.7500000000000002e-07 |
+| [arch.stair](ops/arch.stair.md) | checked | `risers` | 16 | 16 | 0.0 |
+| [arch.wall](ops/arch.wall.md) | checked | `length_mm` | 1000.0 | 1000.0 | 1.0000000000000002e-06 |
+| [arch.wall](ops/arch.wall.md) | checked | `volume_mm3` | 500000000.0 | 500000000.0 | 0.5 |
 | [asm.add_joint](ops/asm.add_joint.md) | checked | `dof` | 3 | 3 | 0 |
 | [asm.bom](ops/asm.bom.md) | checked | `total_mass_g` | 27.968 | 27.968 | 1e-08 |
 | [asm.cam_follower](ops/asm.cam_follower.md) | checked | `lift[180].angle_deg` | 180 | 180.0 | 0.00017999999999999998 |
@@ -11545,6 +11664,9 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [gen.vessel](ops/gen.vessel.md) | checked | `capacity_ml` | 49.286 | 49.2832053786203 | 0.01 |
 | [gen.vessel](ops/gen.vessel.md) | checked | `wall_width_max_mm` | 1.6 | 1.6000000000000036 | 0.005 |
 | [gen.vessel](ops/gen.vessel.md) | checked | `wall_width_min_mm` | 1.6 | 1.5999048080002316 | 0.005 |
+| [io.ifc](ops/io.ifc.md) | checked | `elements` | 1.0 | 1 | 0.0 |
+| [io.ifc](ops/io.ifc.md) | checked | `storeys` | 1.0 | 1 | 0.0 |
+| [io.ifc](ops/io.ifc.md) | checked | `volume_mm3` | 500000000.0 | 500000000.0 | 0.5 |
 | [io.info](ops/io.info.md) | checked | `points` | 1 | 1 | 0 |
 | [io.read](ops/io.read.md) | checked | `points` | 1 | 1 | 0 |
 | [io.usd](ops/io.usd.md) | checked | `prims` | 1 | 1 | 0 |
@@ -11845,6 +11967,543 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [ws.models](ops/ws.models.md) | checked | `names` | 1 | 1 | 0 |
 | [ws.models](ops/ws.models.md) | checked | `versions` | 2 | 2 | 0 |
 # Implemented operations
+
+---
+
+Source document [ops/arch.opening.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/arch.opening.md)
+
+# arch.opening
+
+Cut a door or window opening through a wall.
+
+**Stable** · version 1.0.0
+
+Requires `brep`.
+
+Accepted model kinds include brep.
+Output model kind is `brep`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `wall` | `BrepIn` | required | the wall solid. |
+| `at_mm` | `tuple[float, float] mm` | required | centre of the opening along the wall (from the wall's middle) and its sill height. |
+| `width_mm` | `float mm >0` | required | opening width. |
+| `height_mm` | `float mm >0` | required | opening height above the sill. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `volume_mm3` | mm3 | scalar | volume remaining in the wall |
+| `center_mm` | mm | vec3 | position of the centre of the cut |
+| `segment` | count | scalar | zero-based wall segment |
+| `removed_mm3` | mm3 | scalar | volume cut out of the wall |
+
+## Interpretation
+
+The first coordinate is the signed distance from the middle of the entire path. The second is the sill above the wall base.
+The opening must fit on one clear straight segment. Plain rectangular solids use their longer horizontal axis.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_KERNEL_MISMATCH`, `E_MODEL_INVALID`, `E_GEOM_OP_FAILED`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `W_ESTIMATE`, `W_NAMES_RESET`.
+
+## Example 1
+
+a 900 x 2100 door through a 200 thick wall: 900 x 2100 x 200 = 3.78e8 mm3
+
+Pass this object to the MCP tool `cad_call`. For `cadforai arch.opening --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "arch.opening",
+  "params": {
+    "at_mm": [
+      0,
+      0
+    ],
+    "height_mm": 2100,
+    "wall": "fixture:box:x_mm=3000,y_mm=200,z_mm=2500,kernel=brep",
+    "width_mm": 900
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "rel": 1e-08
+  },
+  "data": {
+    "center_mm": [
+      0,
+      0,
+      1050
+    ],
+    "removed_mm3": 378000000,
+    "segment": 0,
+    "volume_mm3": 1122000000
+  },
+  "method": "exact_brep",
+  "models": {
+    "out": "opening1@v1"
+  },
+  "ok": true,
+  "op": "arch.opening@1.0.0",
+  "summary": "removed_mm3 378000000, volume_mm3 1122000000, segment 0"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `removed_mm3` | 378000000.0 | 0.378 |
+
+## Verification
+
+- [`tests/ops/arch/test_building.py::test_opening`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/arch/test_building.py)
+- [`tests/ops/arch/test_building.py::test_invalid`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/arch/test_building.py)
+
+[Related operations](../capabilities.md#arch) · [Agent guide](../agent-guide.md) · `cadforai describe arch.opening --format json`
+
+---
+
+Source document [ops/arch.scale_for_print.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/arch.scale_for_print.md)
+
+# arch.scale_for_print
+
+Scale a building model for printing and thicken walls that end up too thin.
+
+**Stable** · version 1.0.0
+
+Accepted model kinds include mesh, brep, asm.
+Output model kind is `mesh`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `model` | `SolidIn \| AsmIn` | required | a building solid or assembly in millimetres. |
+| `scale_ratio` | `float ratio` | required | model scale (0.01 for 1:100). |
+| `min_wall_mm` | `float mm >0` | required | thinnest printable wall after scaling. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `volume_mm3` | mm3 | scalar | volume of the print model |
+| `bodies` | count | scalar | final bodies |
+| `parts` | table | table | component, scaled and adjusted wall, changed count and method |
+| `thickened_walls` | count | scalar | walls thickened to min_wall_mm after scaling |
+| `min_wall_mm` | mm | scalar | thinnest wall of the scaled model |
+
+## Interpretation
+
+Known walls are rebuilt around the original centerline. Thin component extents grow about their centers.
+Internal features may require dilation. Inspect parts and recheck openings after scaling. Minimum wall is sampled.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_KERNEL_MISMATCH`, `E_MODEL_INVALID`, `E_GEOM_OP_FAILED`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `W_ESTIMATE`, `W_NAMES_RESET`.
+
+## Example 1
+
+a 200 mm wall at 1:100 is 200 x 0.01 = 2.0 mm, thickened to the 2.4 mm minimum
+
+Pass this object to the MCP tool `cad_call`. For `cadforai arch.scale_for_print --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "arch.scale_for_print",
+  "params": {
+    "min_wall_mm": 2.4,
+    "model": "fixture:box:x_mm=5000,y_mm=200,z_mm=2500",
+    "scale_ratio": 0.01
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 0.001
+  },
+  "checks": {
+    "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+    ],
+    "rows": [
+      [
+        "arch.min_wall_mm",
+        "near",
+        2.4,
+        2.4,
+        0
+      ]
+    ]
+  },
+  "data": {
+    "bodies": 1,
+    "min_wall_mm": 2.4,
+    "parts": {
+      "cols": [
+        "part",
+        "scaled_mm",
+        "adjusted_mm",
+        "thickened",
+        "method"
+      ],
+      "rows": [
+        [
+          "model",
+          2,
+          2.4,
+          1,
+          "section"
+        ]
+      ]
+    },
+    "thickened_walls": 1,
+    "volume_mm3": 3000
+  },
+  "method": "sampled",
+  "models": {
+    "out": "box@v1"
+  },
+  "ok": true,
+  "op": "arch.scale_for_print@1.0.0",
+  "summary": "1 parts, sampled minimum wall 2.4 mm",
+  "verdict": "warn",
+  "warn": [
+    {
+      "code": "W_NAMES_RESET",
+      "msg": "thickening can change faces. Reselect targets on the new print model."
+    }
+  ]
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `thickened_walls` | 1 | 0.0 |
+| `min_wall_mm` | 2.4 | 2.4e-06 |
+
+## Verification
+
+- [`tests/ops/arch/test_building.py::test_scale_for_print`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/arch/test_building.py)
+- [`tests/ops/arch/test_building.py::test_invalid`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/arch/test_building.py)
+
+[Related operations](../capabilities.md#arch) · [Agent guide](../agent-guide.md) · `cadforai describe arch.scale_for_print --format json`
+
+---
+
+Source document [ops/arch.slab.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/arch.slab.md)
+
+# arch.slab
+
+A floor or roof slab from its plan outline.
+
+**Stable** · version 1.0.0
+
+Requires `brep`.
+
+Creates geometry from input parameters.
+Output model kind is `brep`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `outline_mm` | `list[tuple[float, float]]` | required | plan outline (x, y), any orientation. |
+| `thickness_mm` | `float mm >0` | required | slab thickness, downwards from the top. |
+| `voids_mm` | `list[list[tuple[float, float]]] \| None` | `null` | closed interior outlines to exclude. |
+| `top_z_mm` | `float mm` | `0.0` | elevation of the upper face. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `voids` | count | scalar | number of interior cutouts |
+| `area_mm2` | mm2 | scalar | plan area of the slab |
+| `volume_mm3` | mm3 | scalar | slab volume |
+
+## Interpretation
+
+Extrudes down from top_z_mm. Cutouts must be closed within the outline.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_KERNEL_MISMATCH`, `E_MODEL_INVALID`, `E_GEOM_OP_FAILED`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `W_ESTIMATE`, `W_NAMES_RESET`.
+
+## Example 1
+
+a 10 x 8 m slab 200 thick: 10000 x 8000 x 200 = 1.6e10 mm3
+
+Pass this object to the MCP tool `cad_call`. For `cadforai arch.slab --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "arch.slab",
+  "params": {
+    "outline_mm": [
+      [
+        0,
+        0
+      ],
+      [
+        10000,
+        0
+      ],
+      [
+        10000,
+        8000
+      ],
+      [
+        0,
+        8000
+      ]
+    ],
+    "thickness_mm": 200
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "rel": 1e-08
+  },
+  "data": {
+    "area_mm2": 80000000,
+    "voids": 0,
+    "volume_mm3": 16000000000
+  },
+  "method": "exact_brep",
+  "models": {
+    "out": "slab1@v1"
+  },
+  "ok": true,
+  "op": "arch.slab@1.0.0",
+  "summary": "area_mm2 80000000, volume_mm3 16000000000, voids 0"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `area_mm2` | 80000000.0 | 0.08 |
+| `volume_mm3` | 16000000000.0 | 16.0 |
+
+## Verification
+
+- [`tests/ops/arch/test_building.py::test_slab`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/arch/test_building.py)
+- [`tests/ops/arch/test_building.py::test_invalid`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/arch/test_building.py)
+
+[Related operations](../capabilities.md#arch) · [Agent guide](../agent-guide.md) · `cadforai describe arch.slab --format json`
+
+---
+
+Source document [ops/arch.stair.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/arch.stair.md)
+
+# arch.stair
+
+A straight stair flight with equal risers no higher than a maximum.
+
+**Stable** · version 1.0.0
+
+Requires `brep`.
+
+Creates geometry from input parameters.
+Output model kind is `brep`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `total_rise_mm` | `float mm >0` | required | floor-to-floor height. |
+| `max_riser_mm` | `float mm >0` | required | largest allowed riser. |
+| `tread_mm` | `float mm >0` | required | tread depth (going). |
+| `width_mm` | `float mm >0` | required | stair width. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `volume_mm3` | mm3 | scalar | solid stair volume |
+| `risers` | count | scalar | number of risers |
+| `riser_mm` | mm | scalar | height of each riser |
+| `run_mm` | mm | scalar | horizontal length of the flight |
+
+## Interpretation
+
+The top tread is included. The solid rises along +X and spans +Y. Verify code and site conditions separately.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_KERNEL_MISMATCH`, `E_MODEL_INVALID`, `E_GEOM_OP_FAILED`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `W_ESTIMATE`, `W_NAMES_RESET`.
+
+## Example 1
+
+ceil(2800 / 180) = 16 risers of 2800 / 16 = 175 mm
+
+Pass this object to the MCP tool `cad_call`. For `cadforai arch.stair --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "arch.stair",
+  "params": {
+    "max_riser_mm": 180,
+    "total_rise_mm": 2800,
+    "tread_mm": 280,
+    "width_mm": 1000
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "rel": 1e-08
+  },
+  "data": {
+    "riser_mm": 175,
+    "risers": 16,
+    "run_mm": 4480,
+    "volume_mm3": 6664000000
+  },
+  "method": "exact_brep",
+  "models": {
+    "out": "stair1@v1"
+  },
+  "ok": true,
+  "op": "arch.stair@1.0.0",
+  "summary": "risers 16, riser_mm 175, run_mm 4480"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `risers` | 16 | 0.0 |
+| `riser_mm` | 175.0 | 1.7500000000000002e-07 |
+
+## Verification
+
+- [`tests/ops/arch/test_building.py::test_stair`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/arch/test_building.py)
+- [`tests/ops/arch/test_building.py::test_invalid`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/arch/test_building.py)
+
+[Related operations](../capabilities.md#arch) · [Agent guide](../agent-guide.md) · `cadforai describe arch.stair --format json`
+
+---
+
+Source document [ops/arch.wall.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/arch.wall.md)
+
+# arch.wall
+
+A wall along a centre-line polyline, mitred at the corners.
+
+**Stable** · version 1.0.0
+
+Requires `brep`.
+
+Creates geometry from input parameters.
+Output model kind is `brep`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `path_mm` | `list[tuple[float, float]]` | required | centre line of the wall in plan (x, y). |
+| `height_mm` | `float mm >0` | required | wall height above its base. |
+| `thickness_mm` | `float mm >0` | required | wall thickness, centred on the path. |
+| `base_z_mm` | `float mm` | `0.0` | elevation of the wall base. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `segments` | count | scalar | number of straight segments |
+| `volume_mm3` | mm3 | scalar | wall volume |
+| `length_mm` | mm | scalar | length of the wall's centre line |
+
+## Interpretation
+
+Straight and turning paths are centered on the given plan. Repeat the first point to close a perimeter.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_KERNEL_MISMATCH`, `E_MODEL_INVALID`, `E_GEOM_OP_FAILED`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `W_ESTIMATE`, `W_NAMES_RESET`.
+
+## Example 1
+
+a straight wall: 1000 x 200 x 2500 = 5.0e8 mm3
+
+Pass this object to the MCP tool `cad_call`. For `cadforai arch.wall --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "arch.wall",
+  "params": {
+    "height_mm": 2500,
+    "path_mm": [
+      [
+        0,
+        0
+      ],
+      [
+        1000,
+        0
+      ]
+    ],
+    "thickness_mm": 200
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "rel": 1e-08
+  },
+  "data": {
+    "length_mm": 1000,
+    "segments": 1,
+    "volume_mm3": 500000000
+  },
+  "method": "exact_brep",
+  "models": {
+    "out": "wall1@v1"
+  },
+  "ok": true,
+  "op": "arch.wall@1.0.0",
+  "summary": "volume_mm3 500000000, length_mm 1000, segments 1"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `volume_mm3` | 500000000.0 | 0.5 |
+| `length_mm` | 1000.0 | 1.0000000000000002e-06 |
+
+## Verification
+
+- [`tests/ops/arch/test_building.py::test_wall`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/arch/test_building.py)
+- [`tests/ops/arch/test_building.py::test_invalid`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/arch/test_building.py)
+
+[Related operations](../capabilities.md#arch) · [Agent guide](../agent-guide.md) · `cadforai describe arch.wall --format json`
 
 ---
 
@@ -26076,6 +26735,130 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/gen/test_vessel.py::test_quantity_radius`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_vessel.py)
 
 [Related operations](../capabilities.md#gen) · [Agent guide](../agent-guide.md) · `cadforai describe gen.vessel --format json`
+
+---
+
+Source document [ops/io.ifc.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/io.ifc.md)
+
+# io.ifc
+
+Read physical IFC elements into a placed assembly with storey names.
+
+**Stable** · version 1.0.0
+
+Requires `ifc`.
+
+Creates geometry from input parameters.
+Output model kind is `asm`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `path` | `FileIn` | required | the IFC file (IFC2X3 or IFC4, STEP physical file). |
+| `units` | `str \| None` | `null` | override of the file's length unit (mm, cm, m, in, ft); default the IfcUnitAssignment. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `scale_applied` | factor | scalar | millimetres per file length unit |
+| `ifc_schema` | str | scalar | IFC schema identifier |
+| `parts` | table | table | part keys, element IDs, names, storeys, triangles and volumes |
+| `skipped` | table | table | element keys and reasons for omitting geometry |
+| `elements` | count | scalar | building elements read (walls, slabs, columns, ...) |
+| `storeys` | count | scalar | building storeys |
+| `volume_mm3` | mm3 | scalar | summed volume of the element bodies |
+
+## Interpretation
+
+IFC2X3 and IFC4 STEP files. Units default to IfcUnitAssignment. Review skipped elements before use.
+Part volumes are summed individually. The assembly preserves world placement and element identifiers.
+
+[Diagnostics](../errors.md) include `E_DEP_MISSING`, `E_MODEL_LOAD`, `E_REF_NOT_FOUND`, `E_PATH_OUTSIDE`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_PARAM_RANGE`, `W_UNITS_ASSUMED`, `W_ATTRIBUTES_LOST`.
+
+## Example 1
+
+The bundled IFC wall is 1000 x 200 x 2500 mm on one storey.
+
+Use the bundled IFC4 wall from templates/case_files/ifc_wall.ifc.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai io.ifc --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "io.ifc",
+  "params": {
+    "path": "ifc_wall.ifc"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "data": {
+    "elements": 1,
+    "ifc_schema": "IFC4",
+    "parts": {
+      "cols": [
+        "part",
+        "type",
+        "global_id",
+        "name",
+        "storey",
+        "tris",
+        "volume_mm3"
+      ],
+      "rows": [
+        [
+          "wall_60",
+          "IfcWall",
+          "2cT5ewbiv5ROA6XdjIyQhC",
+          "Wall 1000 x 200 x 2500",
+          "Ground floor",
+          12,
+          500000000
+        ]
+      ]
+    },
+    "scale_applied": 1,
+    "skipped": {
+      "cols": [
+        "part",
+        "type",
+        "reason"
+      ],
+      "rows": []
+    },
+    "storeys": 1,
+    "volume_mm3": 500000000
+  },
+  "method": "tess",
+  "models": {
+    "out": "ifc1@v1"
+  },
+  "ok": true,
+  "op": "io.ifc@1.0.0",
+  "summary": "1 elements, 1 storeys, 0 skipped"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `elements` | 1.0 | 0.0 |
+| `storeys` | 1.0 | 0.0 |
+| `volume_mm3` | 500000000.0 | 0.5 |
+
+## Verification
+
+- [`tests/ops/io/test_ifc.py::test_import`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_ifc.py)
+- [`tests/ops/io/test_ifc.py::test_placement`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_ifc.py)
+
+[Related operations](../capabilities.md#io) · [Agent guide](../agent-guide.md) · `cadforai describe io.ifc --format json`
 
 ---
 
@@ -44618,352 +45401,9 @@ Source document [plugins/wanted.md](https://raw.githubusercontent.com/DenislavLi
 
 These interfaces have examples and acceptance conditions. A provider must implement them before use. See [writing plugins](writing-plugins.md).
 
-- [`arch.opening`](../ops/arch.opening.md) — Cut a door or window opening through a wall.
-- [`arch.scale_for_print`](../ops/arch.scale_for_print.md) — Scale a building model for printing and thicken walls that end up too thin.
-- [`arch.slab`](../ops/arch.slab.md) — A floor or roof slab from its plan outline.
-- [`arch.stair`](../ops/arch.stair.md) — A straight stair flight with equal risers no higher than a maximum.
-- [`arch.wall`](../ops/arch.wall.md) — A wall along a centre-line polyline, mitred at the corners.
 - [`ecad.board_outline`](../ops/ecad.board_outline.md) — Board outline and holes of a KiCad or IDF board file as a sketch.
 - [`frame.member`](../ops/frame.member.md) — A structural member swept along a path, with its mass and end cut angles.
-- [`io.ifc`](../ops/io.ifc.md) — Read an IFC building model: one assembly part per element, placed per storey.
 - [`route.pipe`](../ops/route.pipe.md) — A pipe along a polyline with circular bends at the corners.
-
----
-
-Source document [ops/arch.opening.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/arch.opening.md)
-
-# arch.opening
-
-Cut a door or window opening through a wall.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `brep`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `wall` | `BrepIn` | required | the wall solid. |
-| `at_mm` | `tuple[float, float] mm` | required | centre of the opening along the wall (from the wall's middle) and its sill height. |
-| `width_mm` | `float mm >0` | required | opening width. |
-| `height_mm` | `float mm >0` | required | opening height above the sill. |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `removed_mm3` | mm3 | scalar | volume cut out of the wall |
-
-## Interpretation
-
-Produces the cut B-rep. Reserved contract.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-a 900 x 2100 door through a 200 thick wall: 900 x 2100 x 200 = 3.78e8 mm3
-
-```json
-{
-  "expect": {
-    "removed_mm3": [
-      378000000.0,
-      1e-09
-    ]
-  },
-  "params": {
-    "at_mm": [
-      0,
-      0
-    ],
-    "height_mm": 2100,
-    "wall": "fixture:box:x_mm=3000,y_mm=200,z_mm=2500,kernel=brep",
-    "width_mm": 900
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe arch.opening --format json`
-
----
-
-Source document [ops/arch.scale_for_print.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/arch.scale_for_print.md)
-
-# arch.scale_for_print
-
-Scale a building model for printing and thicken walls that end up too thin.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `mesh`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `model` | `SolidIn` | required | the building model in millimetres. |
-| `scale_ratio` | `float ratio` | required | model scale (0.01 for 1:100). |
-| `min_wall_mm` | `float mm >0` | required | thinnest printable wall after scaling. |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `thickened_walls` | count | scalar | walls thickened to min_wall_mm after scaling |
-| `min_wall_mm` | mm | scalar | thinnest wall of the scaled model |
-
-## Interpretation
-
-Produces a mesh. Reserved contract.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-a 200 mm wall at 1:100 is 200 x 0.01 = 2.0 mm, thickened to the 2.4 mm minimum
-
-```json
-{
-  "expect": {
-    "min_wall_mm": [
-      2.4,
-      1e-06
-    ],
-    "thickened_walls": [
-      1,
-      0.0
-    ]
-  },
-  "params": {
-    "min_wall_mm": 2.4,
-    "model": "fixture:box:x_mm=5000,y_mm=200,z_mm=2500",
-    "scale_ratio": 0.01
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe arch.scale_for_print --format json`
-
----
-
-Source document [ops/arch.slab.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/arch.slab.md)
-
-# arch.slab
-
-A floor or roof slab from its plan outline.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `brep`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `outline_mm` | `list[tuple[float, float]]` | required | plan outline (x, y), any orientation. |
-| `thickness_mm` | `float mm >0` | required | slab thickness, downwards from z = 0. |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `area_mm2` | mm2 | scalar | plan area of the slab |
-| `volume_mm3` | mm3 | scalar | slab volume |
-
-## Interpretation
-
-Produces a B-rep solid. Reserved contract.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-a 10 x 8 m slab 200 thick: 10000 x 8000 x 200 = 1.6e10 mm3
-
-```json
-{
-  "expect": {
-    "area_mm2": [
-      80000000.0,
-      1e-09
-    ],
-    "volume_mm3": [
-      16000000000.0,
-      1e-09
-    ]
-  },
-  "params": {
-    "outline_mm": [
-      [
-        0,
-        0
-      ],
-      [
-        10000,
-        0
-      ],
-      [
-        10000,
-        8000
-      ],
-      [
-        0,
-        8000
-      ]
-    ],
-    "thickness_mm": 200
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe arch.slab --format json`
-
----
-
-Source document [ops/arch.stair.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/arch.stair.md)
-
-# arch.stair
-
-A straight stair flight with equal risers no higher than a maximum.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `brep`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `total_rise_mm` | `float mm >0` | required | floor-to-floor height. |
-| `max_riser_mm` | `float mm >0` | required | largest allowed riser. |
-| `tread_mm` | `float mm >0` | required | tread depth (going). |
-| `width_mm` | `float mm >0` | required | stair width. |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `risers` | count | scalar | number of risers |
-| `riser_mm` | mm | scalar | height of each riser |
-| `run_mm` | mm | scalar | horizontal length of the flight |
-
-## Interpretation
-
-Produces a B-rep solid. Reserved contract.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-ceil(2800 / 180) = 16 risers of 2800 / 16 = 175 mm
-
-```json
-{
-  "expect": {
-    "riser_mm": [
-      175.0,
-      1e-09
-    ],
-    "risers": [
-      16,
-      0.0
-    ]
-  },
-  "params": {
-    "max_riser_mm": 180,
-    "total_rise_mm": 2800,
-    "tread_mm": 280,
-    "width_mm": 1000
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe arch.stair --format json`
-
----
-
-Source document [ops/arch.wall.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/arch.wall.md)
-
-# arch.wall
-
-A wall along a centre-line polyline, mitred at the corners.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `brep`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `path_mm` | `list[tuple[float, float]]` | required | centre line of the wall in plan (x, y). |
-| `height_mm` | `float mm >0` | required | wall height from z = 0. |
-| `thickness_mm` | `float mm >0` | required | wall thickness, centred on the path. |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `volume_mm3` | mm3 | scalar | wall volume |
-| `length_mm` | mm | scalar | length of the wall's centre line |
-
-## Interpretation
-
-Produces a B-rep solid. Reserved contract.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-a straight wall: 1000 x 200 x 2500 = 5.0e8 mm3
-
-```json
-{
-  "expect": {
-    "length_mm": [
-      1000.0,
-      1e-09
-    ],
-    "volume_mm3": [
-      500000000.0,
-      1e-09
-    ]
-  },
-  "params": {
-    "height_mm": 2500,
-    "path_mm": [
-      [
-        0,
-        0
-      ],
-      [
-        1000,
-        0
-      ]
-    ],
-    "thickness_mm": 200
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe arch.wall --format json`
 
 ---
 
@@ -45097,66 +45537,6 @@ Each case gives input parameters and expected values with relative tolerances. A
 ```
 
 [Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe frame.member --format json`
-
----
-
-Source document [ops/io.ifc.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/io.ifc.md)
-
-# io.ifc
-
-Read an IFC building model: one assembly part per element, placed per storey.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `asm`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `path` | `FileIn` | required | the IFC file (IFC2X3 or IFC4, STEP physical file). |
-| `units` | `str \| None` | `null` | override of the file's length unit (mm, cm, m, in, ft); default the IfcUnitAssignment. |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `elements` | count | scalar | building elements read (walls, slabs, columns, ...) |
-| `storeys` | count | scalar | building storeys |
-| `volume_mm3` | mm3 | scalar | summed volume of the element bodies |
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-an IFC4 file with one IfcWall (extruded 1000 x 200 mm rectangle, depth 2500 mm): 1000 x 200 x 2500
-
-```json
-{
-  "expect": {
-    "elements": [
-      1.0,
-      0.0
-    ],
-    "storeys": [
-      1.0,
-      0.0
-    ],
-    "volume_mm3": [
-      500000000.0,
-      1e-09
-    ]
-  },
-  "params": {
-    "path": "tests/data/io/ifc_wall.ifc"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe io.ifc --format json`
 
 ---
 

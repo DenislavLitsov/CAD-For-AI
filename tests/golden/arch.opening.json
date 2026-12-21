@@ -1,0 +1,40 @@
+{
+ "cadforai": 1,
+ "op": "arch.opening",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "wall": "fixture:box:x_mm=3000,y_mm=200,z_mm=2500,kernel=brep",
+    "at_mm": [
+     0,
+     0
+    ],
+    "width_mm": 900,
+    "height_mm": 2100
+   },
+   "envelope": {
+    "ok": true,
+    "op": "arch.opening@1.0.0",
+    "summary": "removed_mm3 378000000, volume_mm3 1122000000, segment 0",
+    "data": {
+     "volume_mm3": 1122000000,
+     "center_mm": [
+      0,
+      0,
+      1050
+     ],
+     "segment": 0,
+     "removed_mm3": 378000000
+    },
+    "models": {
+     "out": "opening1@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-08
+    }
+   }
+  }
+ ]
+}

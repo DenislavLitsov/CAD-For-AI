@@ -44,6 +44,7 @@ io.info(path | content, format=None, encoding=text|base64)
 | glTF, GLB | mesh, UVs, colours, materials, textures | metres (root scale 0.001) | metres |
 | XYZ, PTS | pointcloud | pointcloud | none |
 | USD, USDA, USDC, USDZ `[usd]` | labelled surface | — | stage metres per unit |
+| IFC2X3 and IFC4 `[ifc]` | [assembly with element placements](building-models.md#import-building-information) | — | project length assignment |
 | STEP, IGES, BREP `[brep]` | brep; STEP assemblies -> asm | STEP AP214 with face names; IGES solids | header |
 | DXF | sketch (one layer) or flat | R2000 lines, arcs, circles, polylines, text | `$INSUNITS` 1-24 |
 | SVG | sketch or flat | `viewBox` = bounding box | width + viewBox |
@@ -115,4 +116,4 @@ plate, 4 x d5 holes: 4921.460 mm2; a flat's holes may sit on another layer). 2D 
 - `openscad` must be installed (`E_TOOL_MISSING`; `tools.openscad.exe` in `cadforai.json`).
 - Splines, ellipses and Bezier paths read as polylines; SVG `image` is skipped (`W_ATTRIBUTES_LOST`).
 - Byte-identical files at two paths share one cache entry (core issue fix-io/C1): use `--no-cache` to compare them.
-- `io.ifc` requires a building model reader.
+- For IFC geometry, check the per-element import status before using the assembly volume.

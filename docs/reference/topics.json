@@ -25,6 +25,7 @@
   "benchmark": "benchmark.md",
   "bolt_fit": "recipes/bolt_fit.md",
   "bracket_cnc": "recipes/bracket_cnc.md",
+  "building-models": "domains/building-models.md",
   "calc.beam": "ops/calc.beam.md",
   "calc.bearing_life": "ops/calc.bearing_life.md",
   "calc.bend_allowance": "ops/calc.bend_allowance.md",

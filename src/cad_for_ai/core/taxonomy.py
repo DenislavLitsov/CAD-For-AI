@@ -133,9 +133,7 @@ TAXONOMY: tuple[NamespaceRow, ...] = (
         "cam", "CAM, nesting", "CAM toolpaths: facing, pockets, contours, drilling and post-processing", "ship"
     ),
     NamespaceRow("nest", "CAM, nesting", "rectangular and true-shape nesting of parts on sheets", "ship"),
-    NamespaceRow(
-        "arch", "Architecture/BIM", "walls, slabs, openings, stairs and scaling buildings for print", "planned"
-    ),
+    NamespaceRow("arch", "Architecture/BIM", "walls, slabs, openings, stairs and scaling buildings for print", "ship"),
     NamespaceRow(
         "asset", "Assets (rendering)", "UV unwrapping, levels of detail, texture baking and materials", "ship"
     ),

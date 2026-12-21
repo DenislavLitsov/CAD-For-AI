@@ -2,6 +2,159 @@
   "implemented": [
     {
       "accepts": [
+        "brep"
+      ],
+      "describe": "cadforai describe arch.opening --format json",
+      "domain": "Architecture/BIM",
+      "keywords": [
+        "doorway",
+        "window opening",
+        "cut a wall",
+        "door sill"
+      ],
+      "name": "arch.opening",
+      "produces": "brep",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/arch.opening.md",
+      "requires": [
+        "brep"
+      ],
+      "signature": "arch.opening(wall, at_mm, width_mm, height_mm) -> removed_mm3 [stable]",
+      "stability": "stable",
+      "summary": "Cut a door or window opening through a wall.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "removed_mm3"
+        ],
+        "replay": "cadforai meta.validation op=arch.opening"
+      }
+    },
+    {
+      "accepts": [
+        "mesh",
+        "brep",
+        "asm"
+      ],
+      "describe": "cadforai describe arch.scale_for_print --format json",
+      "domain": "Architecture/BIM",
+      "keywords": [
+        "architectural model",
+        "3d print a building",
+        "scale model",
+        "thicken walls",
+        "miniature"
+      ],
+      "name": "arch.scale_for_print",
+      "produces": "mesh",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/arch.scale_for_print.md",
+      "requires": [],
+      "signature": "arch.scale_for_print(model, scale_ratio, min_wall_mm) -> thickened_walls min_wall_mm [stable]",
+      "stability": "stable",
+      "summary": "Scale a building model for printing and thicken walls that end up too thin.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "min_wall_mm",
+          "thickened_walls"
+        ],
+        "replay": "cadforai meta.validation op=arch.scale_for_print"
+      }
+    },
+    {
+      "accepts": [],
+      "describe": "cadforai describe arch.slab --format json",
+      "domain": "Architecture/BIM",
+      "keywords": [
+        "building slab",
+        "floor plate",
+        "roof",
+        "atrium",
+        "plan polygon"
+      ],
+      "name": "arch.slab",
+      "produces": "brep",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/arch.slab.md",
+      "requires": [
+        "brep"
+      ],
+      "signature": "arch.slab(outline_mm, thickness_mm, voids_mm=None, top_z_mm=0) -> area_mm2 volume_mm3 [stable]",
+      "stability": "stable",
+      "summary": "A floor or roof slab from its plan outline.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "area_mm2",
+          "volume_mm3"
+        ],
+        "replay": "cadforai meta.validation op=arch.slab"
+      }
+    },
+    {
+      "accepts": [],
+      "describe": "cadforai describe arch.stair --format json",
+      "domain": "Architecture/BIM",
+      "keywords": [
+        "architectural staircase",
+        "stairs",
+        "risers",
+        "treads",
+        "building"
+      ],
+      "name": "arch.stair",
+      "produces": "brep",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/arch.stair.md",
+      "requires": [
+        "brep"
+      ],
+      "signature": "arch.stair(total_rise_mm, max_riser_mm, tread_mm, width_mm) -> risers riser_mm [stable]",
+      "stability": "stable",
+      "summary": "A straight stair flight with equal risers no higher than a maximum.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "riser_mm",
+          "risers"
+        ],
+        "replay": "cadforai meta.validation op=arch.stair"
+      }
+    },
+    {
+      "accepts": [],
+      "describe": "cadforai describe arch.wall --format json",
+      "domain": "Architecture/BIM",
+      "keywords": [
+        "architecture",
+        "BIM",
+        "building wall",
+        "room",
+        "mitre",
+        "center line"
+      ],
+      "name": "arch.wall",
+      "produces": "brep",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/arch.wall.md",
+      "requires": [
+        "brep"
+      ],
+      "signature": "arch.wall(path_mm, height_mm, thickness_mm, base_z_mm=0) -> volume_mm3 length_mm [stable]",
+      "stability": "stable",
+      "summary": "A wall along a centre-line polyline, mitred at the corners.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "length_mm",
+          "volume_mm3"
+        ],
+        "replay": "cadforai meta.validation op=arch.wall"
+      }
+    },
+    {
+      "accepts": [
         "asm"
       ],
       "describe": "cadforai describe asm.add_joint --format json",
@@ -3184,6 +3337,38 @@
           "wall_width_min_mm"
         ],
         "replay": "cadforai meta.validation op=gen.vessel"
+      }
+    },
+    {
+      "accepts": [],
+      "describe": "cadforai describe io.ifc --format json",
+      "domain": "File exchange",
+      "keywords": [
+        "IFC file",
+        "building information model",
+        "BIM",
+        "IfcOpenShell",
+        "import architecture",
+        "storeys"
+      ],
+      "name": "io.ifc",
+      "produces": "asm",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/io.ifc.md",
+      "requires": [
+        "ifc"
+      ],
+      "signature": "io.ifc(path, units=None) -> elements volume_mm3 [stable]",
+      "stability": "stable",
+      "summary": "Read physical IFC elements into a placed assembly with storey names.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "elements",
+          "storeys",
+          "volume_mm3"
+        ],
+        "replay": "cadforai meta.validation op=io.ifc"
       }
     },
     {
@@ -8219,71 +8404,6 @@
   "reserved": [
     {
       "accepts": [],
-      "describe": "cadforai describe arch.opening --format json",
-      "domain": "Architecture/BIM",
-      "keywords": [],
-      "name": "arch.opening",
-      "produces": "brep",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/arch.opening.md",
-      "requires": [],
-      "signature": "arch.opening(wall, at_mm, width_mm, height_mm) -> removed_mm3 [planned]",
-      "stability": "planned",
-      "summary": "Cut a door or window opening through a wall."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe arch.scale_for_print --format json",
-      "domain": "Architecture/BIM",
-      "keywords": [],
-      "name": "arch.scale_for_print",
-      "produces": "mesh",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/arch.scale_for_print.md",
-      "requires": [],
-      "signature": "arch.scale_for_print(model, scale_ratio, min_wall_mm) -> thickened_walls min_wall_mm [planned]",
-      "stability": "planned",
-      "summary": "Scale a building model for printing and thicken walls that end up too thin."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe arch.slab --format json",
-      "domain": "Architecture/BIM",
-      "keywords": [],
-      "name": "arch.slab",
-      "produces": "brep",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/arch.slab.md",
-      "requires": [],
-      "signature": "arch.slab(outline_mm, thickness_mm) -> area_mm2 volume_mm3 [planned]",
-      "stability": "planned",
-      "summary": "A floor or roof slab from its plan outline."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe arch.stair --format json",
-      "domain": "Architecture/BIM",
-      "keywords": [],
-      "name": "arch.stair",
-      "produces": "brep",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/arch.stair.md",
-      "requires": [],
-      "signature": "arch.stair(total_rise_mm, max_riser_mm, tread_mm, width_mm) -> risers riser_mm [planned]",
-      "stability": "planned",
-      "summary": "A straight stair flight with equal risers no higher than a maximum."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe arch.wall --format json",
-      "domain": "Architecture/BIM",
-      "keywords": [],
-      "name": "arch.wall",
-      "produces": "brep",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/arch.wall.md",
-      "requires": [],
-      "signature": "arch.wall(path_mm, height_mm, thickness_mm) -> volume_mm3 length_mm [planned]",
-      "stability": "planned",
-      "summary": "A wall along a centre-line polyline, mitred at the corners."
-    },
-    {
-      "accepts": [],
       "describe": "cadforai describe ecad.board_outline --format json",
       "domain": "Electronics enclosures",
       "keywords": [],
@@ -8307,19 +8427,6 @@
       "signature": "frame.member(path_mm, profile, material) -> length_mm mass_g [planned]",
       "stability": "planned",
       "summary": "A structural member swept along a path, with its mass and end cut angles."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe io.ifc --format json",
-      "domain": "File exchange",
-      "keywords": [],
-      "name": "io.ifc",
-      "produces": "asm",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/io.ifc.md",
-      "requires": [],
-      "signature": "io.ifc(path, units=None) -> elements volume_mm3 [planned]",
-      "stability": "planned",
-      "summary": "Read an IFC building model: one assembly part per element, placed per storey."
     },
     {
       "accepts": [],

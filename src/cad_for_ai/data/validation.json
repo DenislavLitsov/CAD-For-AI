@@ -1,4 +1,209 @@
 {
+  "arch.opening": {
+    "checks": {
+      "removed_mm3": {
+        "absolute_tolerance": 0.378,
+        "actual": 378000000.0,
+        "expected": 378000000.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-08
+      },
+      "data": {
+        "center_mm": [
+          0,
+          0,
+          1050
+        ],
+        "removed_mm3": 378000000,
+        "segment": 0,
+        "volume_mm3": 1122000000
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "opening1@v1"
+      },
+      "ok": true,
+      "op": "arch.opening@1.0.0",
+      "summary": "removed_mm3 378000000, volume_mm3 1122000000, segment 0"
+    },
+    "example_key": "bd5af1e819504cb193f07b794ca956f2081e19a407bb4c69c448619554d126a7"
+  },
+  "arch.scale_for_print": {
+    "checks": {
+      "min_wall_mm": {
+        "absolute_tolerance": 2.4e-06,
+        "actual": 2.4,
+        "expected": 2.4
+      },
+      "thickened_walls": {
+        "absolute_tolerance": 0.0,
+        "actual": 1,
+        "expected": 1
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.001
+      },
+      "checks": {
+        "cols": [
+          "id",
+          "status",
+          "value",
+          "limit",
+          "margin"
+        ],
+        "rows": [
+          [
+            "arch.min_wall_mm",
+            "near",
+            2.4,
+            2.4,
+            0
+          ]
+        ]
+      },
+      "data": {
+        "bodies": 1,
+        "min_wall_mm": 2.4,
+        "parts": {
+          "cols": [
+            "part",
+            "scaled_mm",
+            "adjusted_mm",
+            "thickened",
+            "method"
+          ],
+          "rows": [
+            [
+              "model",
+              2,
+              2.4,
+              1,
+              "section"
+            ]
+          ]
+        },
+        "thickened_walls": 1,
+        "volume_mm3": 3000
+      },
+      "method": "sampled",
+      "models": {
+        "out": "box@v1"
+      },
+      "ok": true,
+      "op": "arch.scale_for_print@1.0.0",
+      "summary": "1 parts, sampled minimum wall 2.4 mm",
+      "verdict": "warn",
+      "warn": [
+        {
+          "code": "W_NAMES_RESET",
+          "msg": "thickening can change faces. Reselect targets on the new print model."
+        }
+      ]
+    },
+    "example_key": "5cb97629861d35c4a703d88adeb910ccdebfe5462c22ca009dfd4df515875f56"
+  },
+  "arch.slab": {
+    "checks": {
+      "area_mm2": {
+        "absolute_tolerance": 0.08,
+        "actual": 80000000.0,
+        "expected": 80000000.0
+      },
+      "volume_mm3": {
+        "absolute_tolerance": 16.0,
+        "actual": 15999999999.999996,
+        "expected": 16000000000.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-08
+      },
+      "data": {
+        "area_mm2": 80000000,
+        "voids": 0,
+        "volume_mm3": 16000000000
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "slab1@v1"
+      },
+      "ok": true,
+      "op": "arch.slab@1.0.0",
+      "summary": "area_mm2 80000000, volume_mm3 16000000000, voids 0"
+    },
+    "example_key": "fb69f9f17bc0d4f56042444e15aa915d741487e6f1f92d8ba3bf1e9faa38089c"
+  },
+  "arch.stair": {
+    "checks": {
+      "riser_mm": {
+        "absolute_tolerance": 1.7500000000000002e-07,
+        "actual": 175.0,
+        "expected": 175.0
+      },
+      "risers": {
+        "absolute_tolerance": 0.0,
+        "actual": 16,
+        "expected": 16
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-08
+      },
+      "data": {
+        "riser_mm": 175,
+        "risers": 16,
+        "run_mm": 4480,
+        "volume_mm3": 6664000000
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "stair1@v1"
+      },
+      "ok": true,
+      "op": "arch.stair@1.0.0",
+      "summary": "risers 16, riser_mm 175, run_mm 4480"
+    },
+    "example_key": "930aa41181fceeb3443c3684fa757b9724ece111933e28e55bdd9ddf482d119e"
+  },
+  "arch.wall": {
+    "checks": {
+      "length_mm": {
+        "absolute_tolerance": 1.0000000000000002e-06,
+        "actual": 1000.0,
+        "expected": 1000.0
+      },
+      "volume_mm3": {
+        "absolute_tolerance": 0.5,
+        "actual": 500000000.0,
+        "expected": 500000000.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-08
+      },
+      "data": {
+        "length_mm": 1000,
+        "segments": 1,
+        "volume_mm3": 500000000
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "wall1@v1"
+      },
+      "ok": true,
+      "op": "arch.wall@1.0.0",
+      "summary": "volume_mm3 500000000, length_mm 1000, segments 1"
+    },
+    "example_key": "809c4d43b58e10ee69daa33183773329e54e21ba923d5b9e0eac9038f2202630"
+  },
   "asm.add_joint": {
     "checks": {
       "dof": {
@@ -6577,6 +6782,73 @@
       "summary": "vessel 20 mm, wall 1.600..1.600 mm on 88 layers, capacity 49.28 ml, 10.26 cm3"
     },
     "example_key": "0a1a971b1d6d98f6ceff89863ce9704776e117ee148120ce5ee97ae0adf9d2a9"
+  },
+  "io.ifc": {
+    "checks": {
+      "elements": {
+        "absolute_tolerance": 0.0,
+        "actual": 1,
+        "expected": 1.0
+      },
+      "storeys": {
+        "absolute_tolerance": 0.0,
+        "actual": 1,
+        "expected": 1.0
+      },
+      "volume_mm3": {
+        "absolute_tolerance": 0.5,
+        "actual": 500000000.0,
+        "expected": 500000000.0
+      }
+    },
+    "envelope": {
+      "data": {
+        "elements": 1,
+        "ifc_schema": "IFC4",
+        "parts": {
+          "cols": [
+            "part",
+            "type",
+            "global_id",
+            "name",
+            "storey",
+            "tris",
+            "volume_mm3"
+          ],
+          "rows": [
+            [
+              "wall_60",
+              "IfcWall",
+              "2cT5ewbiv5ROA6XdjIyQhC",
+              "Wall 1000 x 200 x 2500",
+              "Ground floor",
+              12,
+              500000000
+            ]
+          ]
+        },
+        "scale_applied": 1,
+        "skipped": {
+          "cols": [
+            "part",
+            "type",
+            "reason"
+          ],
+          "rows": []
+        },
+        "storeys": 1,
+        "volume_mm3": 500000000
+      },
+      "method": "tess",
+      "models": {
+        "out": "ifc1@v1"
+      },
+      "ok": true,
+      "op": "io.ifc@1.0.0",
+      "summary": "1 elements, 1 storeys, 0 skipped"
+    },
+    "example_key": "7c06d05173623f588e9349c4b11aec8975c2322d1c6dc3b740d2421d8b81dff4",
+    "setup": "Use the bundled IFC4 wall from templates/case_files/ifc_wall.ifc."
   },
   "io.info": {
     "checks": {

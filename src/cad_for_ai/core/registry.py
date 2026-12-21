@@ -1153,6 +1153,10 @@ class Registry:
         if codes:
             cands = [e for e in cands if codes.issubset(e.errors)]
         if not query.strip():
+            # With only a diagnostic code, show the general operations before
+            # specialist readers that need an optional dependency.
+            if codes:
+                return sorted(cands, key=lambda e: (bool(e.requires), e.name))[:limit]
             return sorted(cands, key=lambda e: e.name)[:limit]
         exact = query.strip().strip("`").lower()
         if "." in exact:

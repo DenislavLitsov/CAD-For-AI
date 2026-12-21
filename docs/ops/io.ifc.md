@@ -1,8 +1,10 @@
 # io.ifc
 
-Read an IFC building model: one assembly part per element, placed per storey.
+Read physical IFC elements into a placed assembly with storey names.
 
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
+**Stable** · version 1.0.0
+
+Requires `ifc`.
 
 Creates geometry from input parameters.
 Output model kind is `asm`.
@@ -20,36 +22,98 @@ Output model kind is `asm`.
 
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
+| `scale_applied` | factor | scalar | millimetres per file length unit |
+| `ifc_schema` | str | scalar | IFC schema identifier |
+| `parts` | table | table | part keys, element IDs, names, storeys, triangles and volumes |
+| `skipped` | table | table | element keys and reasons for omitting geometry |
 | `elements` | count | scalar | building elements read (walls, slabs, columns, ...) |
 | `storeys` | count | scalar | building storeys |
 | `volume_mm3` | mm3 | scalar | summed volume of the element bodies |
 
-## Acceptance cases
+## Interpretation
 
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
+IFC2X3 and IFC4 STEP files. Units default to IfcUnitAssignment. Review skipped elements before use.
+Part volumes are summed individually. The assembly preserves world placement and element identifiers.
 
-an IFC4 file with one IfcWall (extruded 1000 x 200 mm rectangle, depth 2500 mm): 1000 x 200 x 2500
+[Diagnostics](../errors.md) include `E_DEP_MISSING`, `E_MODEL_LOAD`, `E_REF_NOT_FOUND`, `E_PATH_OUTSIDE`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_PARAM_RANGE`, `W_UNITS_ASSUMED`, `W_ATTRIBUTES_LOST`.
+
+## Example 1
+
+The bundled IFC wall is 1000 x 200 x 2500 mm on one storey.
+
+Use the bundled IFC4 wall from templates/case_files/ifc_wall.ifc.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai io.ifc --json -` send just `params` on stdin.
 
 ```json
 {
-  "expect": {
-    "elements": [
-      1.0,
-      0.0
-    ],
-    "storeys": [
-      1.0,
-      0.0
-    ],
-    "volume_mm3": [
-      500000000.0,
-      1e-09
-    ]
-  },
+  "op": "io.ifc",
   "params": {
-    "path": "tests/data/io/ifc_wall.ifc"
+    "path": "ifc_wall.ifc"
   }
 }
 ```
 
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe io.ifc --format json`
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "data": {
+    "elements": 1,
+    "ifc_schema": "IFC4",
+    "parts": {
+      "cols": [
+        "part",
+        "type",
+        "global_id",
+        "name",
+        "storey",
+        "tris",
+        "volume_mm3"
+      ],
+      "rows": [
+        [
+          "wall_60",
+          "IfcWall",
+          "2cT5ewbiv5ROA6XdjIyQhC",
+          "Wall 1000 x 200 x 2500",
+          "Ground floor",
+          12,
+          500000000
+        ]
+      ]
+    },
+    "scale_applied": 1,
+    "skipped": {
+      "cols": [
+        "part",
+        "type",
+        "reason"
+      ],
+      "rows": []
+    },
+    "storeys": 1,
+    "volume_mm3": 500000000
+  },
+  "method": "tess",
+  "models": {
+    "out": "ifc1@v1"
+  },
+  "ok": true,
+  "op": "io.ifc@1.0.0",
+  "summary": "1 elements, 1 storeys, 0 skipped"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `elements` | 1.0 | 0.0 |
+| `storeys` | 1.0 | 0.0 |
+| `volume_mm3` | 500000000.0 | 0.5 |
+
+## Verification
+
+- [`tests/ops/io/test_ifc.py::test_import`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_ifc.py)
+- [`tests/ops/io/test_ifc.py::test_placement`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/io/test_ifc.py)
+
+[Related operations](../capabilities.md#io) · [Agent guide](../agent-guide.md) · `cadforai describe io.ifc --format json`

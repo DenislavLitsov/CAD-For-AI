@@ -7,6 +7,12 @@ Engineering correctness and an independent AI's decision to invoke a tool need s
 from cad_for_ai.core.registry import Registry
 
 PROMPTS = {
+    "BIM building wall": {"arch.wall"},
+    "make a door opening": {"arch.opening"},
+    "floor slab with holes": {"arch.slab"},
+    "create stairs with risers": {"arch.stair"},
+    "print a 1:100 building model": {"arch.scale_for_print"},
+    "import IFC building": {"io.ifc"},
     "align a point cloud to the part": {"scan.register"},
     "read USDZ scene": {"io.usd"},
     "heatmap of thin walls": {"view.heatmap"},

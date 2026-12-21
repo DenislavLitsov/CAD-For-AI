@@ -1,0 +1,58 @@
+{
+ "cadforai": 1,
+ "op": "io.ifc",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "path": "ifc_wall.ifc"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "io.ifc@1.0.0",
+    "summary": "1 elements, 1 storeys, 0 skipped",
+    "data": {
+     "scale_applied": 1,
+     "ifc_schema": "IFC4",
+     "parts": {
+      "cols": [
+       "part",
+       "type",
+       "global_id",
+       "name",
+       "storey",
+       "tris",
+       "volume_mm3"
+      ],
+      "rows": [
+       [
+        "wall_60",
+        "IfcWall",
+        "2cT5ewbiv5ROA6XdjIyQhC",
+        "Wall 1000 x 200 x 2500",
+        "Ground floor",
+        12,
+        500000000
+       ]
+      ]
+     },
+     "skipped": {
+      "cols": [
+       "part",
+       "type",
+       "reason"
+      ],
+      "rows": []
+     },
+     "elements": 1,
+     "storeys": 1,
+     "volume_mm3": 500000000
+    },
+    "models": {
+     "out": "ifc1@v1"
+    },
+    "method": "tess"
+   }
+  }
+ ]
+}

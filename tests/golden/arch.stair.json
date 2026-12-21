@@ -1,0 +1,33 @@
+{
+ "cadforai": 1,
+ "op": "arch.stair",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "total_rise_mm": 2800,
+    "max_riser_mm": 180,
+    "tread_mm": 280,
+    "width_mm": 1000
+   },
+   "envelope": {
+    "ok": true,
+    "op": "arch.stair@1.0.0",
+    "summary": "risers 16, riser_mm 175, run_mm 4480",
+    "data": {
+     "volume_mm3": 6664000000,
+     "risers": 16,
+     "riser_mm": 175,
+     "run_mm": 4480
+    },
+    "models": {
+     "out": "stair1@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-08
+    }
+   }
+  }
+ ]
+}

@@ -2,6 +2,7 @@
 
 EXTENSION_MODULES = (
     "cad_for_ai.lib.formats.dxf",
+    "cad_for_ai.lib.formats.ifc",
     "cad_for_ai.lib.formats.meshfmt",
     "cad_for_ai.lib.formats.pointcloud",
     "cad_for_ai.lib.formats.scad",

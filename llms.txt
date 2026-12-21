@@ -32,6 +32,7 @@
 
 - [Agent interfaces: MCP server, warm modes, ASCII views, meta and workspace ops](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/agent-interfaces.md)
 - [Assemblies](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/assemblies-and-calculators.md)
+- [Building geometry and printable scale models](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/building-models.md)
 - [Mechanical calculators for CAD agents](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/calculators.md)
 - [CNC toolpaths and local NC verification](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/cnc-toolpaths.md)
 - [Core: contracts, kernels and runtime](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/core.md)
@@ -98,6 +99,7 @@
 
 ## File exchange
 
+- [io.ifc](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/io.ifc.md) — stable. Read physical IFC elements into a placed assembly with storey names.
 - [io.info](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/io.info.md) — stable. What a model file holds from its header and a quick scan: format, unit, counts.
 - [io.read](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/io.read.md) — stable. Read a model file or inline content (units, names, tags, intents restored).
 - [io.usd](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/io.usd.md) — stable. Read a USD scene as a labelled millimetre surface.
@@ -426,6 +428,14 @@
 
 - [nest.rect](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/nest.rect.md) — stable. Pack part footprints by bounding rectangles on rectangular stock.
 - [nest.true_shape](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/nest.true_shape.md) — stable. Pack actual outlines onto sheets with rotation and clearance checks.
+
+## Architecture/BIM
+
+- [arch.opening](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/arch.opening.md) — stable. Cut a door or window opening through a wall.
+- [arch.scale_for_print](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/arch.scale_for_print.md) — stable. Scale a building model for printing and thicken walls that end up too thin.
+- [arch.slab](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/arch.slab.md) — stable. A floor or roof slab from its plan outline.
+- [arch.stair](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/arch.stair.md) — stable. A straight stair flight with equal risers no higher than a maximum.
+- [arch.wall](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/arch.wall.md) — stable. A wall along a centre-line polyline, mitred at the corners.
 
 ## Assets (rendering)
 

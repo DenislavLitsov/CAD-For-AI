@@ -1,11 +1,20 @@
 # Example validation
 
-The first examples of 262 implemented operations have 500 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 268 implemented operations have 512 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
 | Operation | Execution | Metric | Expected | Measured | Tolerance |
 | --- | --- | --- | --- | --- | --- |
+| [arch.opening](ops/arch.opening.md) | checked | `removed_mm3` | 378000000.0 | 378000000.0 | 0.378 |
+| [arch.scale_for_print](ops/arch.scale_for_print.md) | checked | `min_wall_mm` | 2.4 | 2.4 | 2.4e-06 |
+| [arch.scale_for_print](ops/arch.scale_for_print.md) | checked | `thickened_walls` | 1 | 1 | 0.0 |
+| [arch.slab](ops/arch.slab.md) | checked | `area_mm2` | 80000000.0 | 80000000.0 | 0.08 |
+| [arch.slab](ops/arch.slab.md) | checked | `volume_mm3` | 16000000000.0 | 15999999999.999996 | 16.0 |
+| [arch.stair](ops/arch.stair.md) | checked | `riser_mm` | 175.0 | 175.0 | 1.7500000000000002e-07 |
+| [arch.stair](ops/arch.stair.md) | checked | `risers` | 16 | 16 | 0.0 |
+| [arch.wall](ops/arch.wall.md) | checked | `length_mm` | 1000.0 | 1000.0 | 1.0000000000000002e-06 |
+| [arch.wall](ops/arch.wall.md) | checked | `volume_mm3` | 500000000.0 | 500000000.0 | 0.5 |
 | [asm.add_joint](ops/asm.add_joint.md) | checked | `dof` | 3 | 3 | 0 |
 | [asm.bom](ops/asm.bom.md) | checked | `total_mass_g` | 27.968 | 27.968 | 1e-08 |
 | [asm.cam_follower](ops/asm.cam_follower.md) | checked | `lift[180].angle_deg` | 180 | 180.0 | 0.00017999999999999998 |
@@ -207,6 +216,9 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [gen.vessel](ops/gen.vessel.md) | checked | `capacity_ml` | 49.286 | 49.2832053786203 | 0.01 |
 | [gen.vessel](ops/gen.vessel.md) | checked | `wall_width_max_mm` | 1.6 | 1.6000000000000036 | 0.005 |
 | [gen.vessel](ops/gen.vessel.md) | checked | `wall_width_min_mm` | 1.6 | 1.5999048080002316 | 0.005 |
+| [io.ifc](ops/io.ifc.md) | checked | `elements` | 1.0 | 1 | 0.0 |
+| [io.ifc](ops/io.ifc.md) | checked | `storeys` | 1.0 | 1 | 0.0 |
+| [io.ifc](ops/io.ifc.md) | checked | `volume_mm3` | 500000000.0 | 500000000.0 | 0.5 |
 | [io.info](ops/io.info.md) | checked | `points` | 1 | 1 | 0 |
 | [io.read](ops/io.read.md) | checked | `points` | 1 | 1 | 0 |
 | [io.usd](ops/io.usd.md) | checked | `prims` | 1 | 1 | 0 |

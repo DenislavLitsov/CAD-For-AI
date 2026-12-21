@@ -1,0 +1,75 @@
+{
+ "cadforai": 1,
+ "op": "arch.scale_for_print",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "model": "fixture:box:x_mm=5000,y_mm=200,z_mm=2500",
+    "scale_ratio": 0.01,
+    "min_wall_mm": 2.4
+   },
+   "envelope": {
+    "ok": true,
+    "op": "arch.scale_for_print@1.0.0",
+    "summary": "1 parts, sampled minimum wall 2.4 mm",
+    "verdict": "warn",
+    "data": {
+     "volume_mm3": 3000,
+     "bodies": 1,
+     "parts": {
+      "cols": [
+       "part",
+       "scaled_mm",
+       "adjusted_mm",
+       "thickened",
+       "method"
+      ],
+      "rows": [
+       [
+        "model",
+        2,
+        2.4,
+        1,
+        "section"
+       ]
+      ]
+     },
+     "thickened_walls": 1,
+     "min_wall_mm": 2.4
+    },
+    "checks": {
+     "cols": [
+      "id",
+      "status",
+      "value",
+      "limit",
+      "margin"
+     ],
+     "rows": [
+      [
+       "arch.min_wall_mm",
+       "near",
+       2.4,
+       2.4,
+       0
+      ]
+     ]
+    },
+    "models": {
+     "out": "box@v1"
+    },
+    "method": "sampled",
+    "accuracy": {
+     "abs_mm": 0.001
+    },
+    "warn": [
+     {
+      "code": "W_NAMES_RESET",
+      "msg": "thickening can change faces. Reselect targets on the new print model."
+     }
+    ]
+   }
+  }
+ ]
+}

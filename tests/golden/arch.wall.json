@@ -1,0 +1,40 @@
+{
+ "cadforai": 1,
+ "op": "arch.wall",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "path_mm": [
+     [
+      0,
+      0
+     ],
+     [
+      1000,
+      0
+     ]
+    ],
+    "height_mm": 2500,
+    "thickness_mm": 200
+   },
+   "envelope": {
+    "ok": true,
+    "op": "arch.wall@1.0.0",
+    "summary": "volume_mm3 500000000, length_mm 1000, segments 1",
+    "data": {
+     "segments": 1,
+     "volume_mm3": 500000000,
+     "length_mm": 1000
+    },
+    "models": {
+     "out": "wall1@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-08
+    }
+   }
+  }
+ ]
+}

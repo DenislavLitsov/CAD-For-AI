@@ -2,12 +2,6 @@
 
 These interfaces have examples and acceptance conditions. A provider must implement them before use. See [writing plugins](writing-plugins.md).
 
-- [`arch.opening`](../ops/arch.opening.md) — Cut a door or window opening through a wall.
-- [`arch.scale_for_print`](../ops/arch.scale_for_print.md) — Scale a building model for printing and thicken walls that end up too thin.
-- [`arch.slab`](../ops/arch.slab.md) — A floor or roof slab from its plan outline.
-- [`arch.stair`](../ops/arch.stair.md) — A straight stair flight with equal risers no higher than a maximum.
-- [`arch.wall`](../ops/arch.wall.md) — A wall along a centre-line polyline, mitred at the corners.
 - [`ecad.board_outline`](../ops/ecad.board_outline.md) — Board outline and holes of a KiCad or IDF board file as a sketch.
 - [`frame.member`](../ops/frame.member.md) — A structural member swept along a path, with its mass and end cut angles.
-- [`io.ifc`](../ops/io.ifc.md) — Read an IFC building model: one assembly part per element, placed per storey.
 - [`route.pipe`](../ops/route.pipe.md) — A pipe along a polyline with circular bends at the corners.

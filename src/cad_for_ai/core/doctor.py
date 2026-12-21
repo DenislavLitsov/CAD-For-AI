@@ -30,6 +30,7 @@ REQUIREMENTS: Mapping[str, tuple[str, ...]] = MappingProxyType(
         "mcp": ("mcp",),
         "affinity": ("psutil",),
         "usd": ("pxr",),
+        "ifc": ("ifcopenshell",),
     }
 )
 # requirement name -> the fix of its E_DEP_MISSING.
@@ -42,6 +43,7 @@ INSTALL: Mapping[str, str] = MappingProxyType(
         "mcp": 'pip install "cad-for-ai[mcp]"',
         "affinity": 'pip install "cad-for-ai[affinity]"',
         "usd": 'pip install "cad-for-ai[usd]"',
+        "ifc": 'pip install "cad-for-ai[ifc]"',
     }
 )
 # extras of `cadforai doctor` -> the distributions they need (versions come from metadata, nothing is imported).
@@ -53,6 +55,7 @@ _DISTS: Mapping[str, tuple[str, ...]] = MappingProxyType(
         "mcp": ("mcp",),
         "affinity": ("psutil",),
         "usd": ("usd-core",),
+        "ifc": ("ifcopenshell",),
     }
 )
 

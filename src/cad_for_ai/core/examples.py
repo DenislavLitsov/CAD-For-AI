@@ -19,6 +19,7 @@ def prepare_inputs(name: str, params: Mapping[str, Any], workspace: Path) -> str
             "Save G21, G90, G1 X10 Y0 F600 and G1 X10 Y10 as successive lines in cam_read_square.nc.",
         ),
         "io.usd": ("usd_cube.usda", "Use the bundled 1 cm USD Cube from templates/case_files/usd_cube.usda."),
+        "io.ifc": ("ifc_wall.ifc", "Use the bundled IFC4 wall from templates/case_files/ifc_wall.ifc."),
     }.get(name)
     if sample and params.get("path") == sample[0]:
         from importlib.resources import files

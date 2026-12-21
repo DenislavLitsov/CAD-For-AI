@@ -2,9 +2,11 @@
 
 Cut a door or window opening through a wall.
 
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
+**Stable** · version 1.0.0
 
-Creates geometry from input parameters.
+Requires `brep`.
+
+Accepted model kinds include brep.
 Output model kind is `brep`.
 
 ## Inputs
@@ -22,26 +24,27 @@ Output model kind is `brep`.
 
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
+| `volume_mm3` | mm3 | scalar | volume remaining in the wall |
+| `center_mm` | mm | vec3 | position of the centre of the cut |
+| `segment` | count | scalar | zero-based wall segment |
 | `removed_mm3` | mm3 | scalar | volume cut out of the wall |
 
 ## Interpretation
 
-Produces the cut B-rep. Reserved contract.
+The first coordinate is the signed distance from the middle of the entire path. The second is the sill above the wall base.
+The opening must fit on one clear straight segment. Plain rectangular solids use their longer horizontal axis.
 
-## Acceptance cases
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_KERNEL_MISMATCH`, `E_MODEL_INVALID`, `E_GEOM_OP_FAILED`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `W_ESTIMATE`, `W_NAMES_RESET`.
 
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
+## Example 1
 
 a 900 x 2100 door through a 200 thick wall: 900 x 2100 x 200 = 3.78e8 mm3
 
+Pass this object to the MCP tool `cad_call`. For `cadforai arch.opening --json -` send just `params` on stdin.
+
 ```json
 {
-  "expect": {
-    "removed_mm3": [
-      378000000.0,
-      1e-09
-    ]
-  },
+  "op": "arch.opening",
   "params": {
     "at_mm": [
       0,
@@ -54,4 +57,40 @@ a 900 x 2100 door through a 200 thick wall: 900 x 2100 x 200 = 3.78e8 mm3
 }
 ```
 
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe arch.opening --format json`
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "rel": 1e-08
+  },
+  "data": {
+    "center_mm": [
+      0,
+      0,
+      1050
+    ],
+    "removed_mm3": 378000000,
+    "segment": 0,
+    "volume_mm3": 1122000000
+  },
+  "method": "exact_brep",
+  "models": {
+    "out": "opening1@v1"
+  },
+  "ok": true,
+  "op": "arch.opening@1.0.0",
+  "summary": "removed_mm3 378000000, volume_mm3 1122000000, segment 0"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `removed_mm3` | 378000000.0 | 0.378 |
+
+## Verification
+
+- [`tests/ops/arch/test_building.py::test_opening`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/arch/test_building.py)
+- [`tests/ops/arch/test_building.py::test_invalid`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/arch/test_building.py)
+
+[Related operations](../capabilities.md#arch) · [Agent guide](../agent-guide.md) · `cadforai describe arch.opening --format json`

@@ -54,7 +54,7 @@ def test_missing_without_imports(tools: Any) -> None:
     assert doctor.missing("tool:fakefound") is None
     assert doctor.missing("tool:fakelost") == "the program of tool 'fakelost' was not found"
     assert "yaml" in before or "yaml" not in sys.modules  # find_spec, never import
-    assert set(doctor.REQUIREMENTS) == {"brep", "render", "yaml", "mcp", "affinity", "usd"}
+    assert set(doctor.REQUIREMENTS) == {"brep", "render", "yaml", "mcp", "affinity", "usd", "ifc"}
 
 
 def test_collect(ws: Workspace, tools: Any) -> None:

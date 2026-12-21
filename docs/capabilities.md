@@ -2,12 +2,13 @@
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**262 implemented operations** and [9 reserved interfaces](plugins/wanted.md).
+**268 implemented operations** and [3 reserved interfaces](plugins/wanted.md).
 
 ## io
 
-File exchange · 4 operations
+File exchange · 5 operations
 
+- [`io.ifc`](ops/io.ifc.md) (stable) — Read physical IFC elements into a placed assembly with storey names.
 - [`io.info`](ops/io.info.md) (stable) — What a model file holds from its header and a quick scan: format, unit, counts.
 - [`io.read`](ops/io.read.md) (stable) — Read a model file or inline content (units, names, tags, intents restored).
 - [`io.usd`](ops/io.usd.md) (stable) — Read a USD scene as a labelled millimetre surface.
@@ -388,6 +389,16 @@ CAM, nesting · 2 operations
 
 - [`nest.rect`](ops/nest.rect.md) (stable) — Pack part footprints by bounding rectangles on rectangular stock.
 - [`nest.true_shape`](ops/nest.true_shape.md) (stable) — Pack actual outlines onto sheets with rotation and clearance checks.
+
+## arch
+
+Architecture/BIM · 5 operations
+
+- [`arch.opening`](ops/arch.opening.md) (stable) — Cut a door or window opening through a wall.
+- [`arch.scale_for_print`](ops/arch.scale_for_print.md) (stable) — Scale a building model for printing and thicken walls that end up too thin.
+- [`arch.slab`](ops/arch.slab.md) (stable) — A floor or roof slab from its plan outline.
+- [`arch.stair`](ops/arch.stair.md) (stable) — A straight stair flight with equal risers no higher than a maximum.
+- [`arch.wall`](ops/arch.wall.md) (stable) — A wall along a centre-line polyline, mitred at the corners.
 
 ## asset
 

@@ -1,0 +1,47 @@
+{
+ "cadforai": 1,
+ "op": "arch.slab",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "outline_mm": [
+     [
+      0,
+      0
+     ],
+     [
+      10000,
+      0
+     ],
+     [
+      10000,
+      8000
+     ],
+     [
+      0,
+      8000
+     ]
+    ],
+    "thickness_mm": 200
+   },
+   "envelope": {
+    "ok": true,
+    "op": "arch.slab@1.0.0",
+    "summary": "area_mm2 80000000, volume_mm3 16000000000, voids 0",
+    "data": {
+     "voids": 0,
+     "area_mm2": 80000000,
+     "volume_mm3": 16000000000
+    },
+    "models": {
+     "out": "slab1@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-08
+    }
+   }
+  }
+ ]
+}
