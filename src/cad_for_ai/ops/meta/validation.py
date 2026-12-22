@@ -4,16 +4,15 @@ expectations."""
 from __future__ import annotations
 
 import math
-import re
 from collections.abc import Mapping
 from typing import Any
 
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError, exit_for
+from cad_for_ai.core.examples import resolve_metric
 from cad_for_ai.core.op import Example, Metric, op
 from cad_for_ai.core.result import Check, Result
 
-_PATH_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)|\[(\d+)\]")
 _MISSING_EXIT = 4  # uninstalled dependency, tool or plugin. Broken runs (exit 5) are failures.
 _LIVE_SLICERS = {"slice.detect", "slice.run"}
 
@@ -188,19 +187,8 @@ def _plain(value: Any) -> Any:
 
 
 def _at(data: Mapping[str, Any], path: str) -> Any:
-    """The value at an expectation path: "mass_g", "data.mass_g", "freqs_hz[0]", "a.b[1]" or "seams[0].count";
-    tables ({"cols", "rows"}) are indexed by row and read as records, as the contract kit reads them. None when
-    absent."""
-    text = path.removeprefix("data.")
-    node: Any = data
-    for name, index in _PATH_RE.findall(text):
-        try:
-            if name:
-                node = node[name]
-            elif isinstance(node, Mapping) and set(node) == {"cols", "rows"}:
-                node = dict(zip(node["cols"], node["rows"][int(index)]))
-            else:
-                node = node[int(index)]
-        except (KeyError, IndexError, TypeError):
-            return None
-    return _plain(node)
+    """Use the contract kit's expectation paths. A missing measurement stays absent."""
+    try:
+        return _plain(resolve_metric(data, path))
+    except KeyError:
+        return None

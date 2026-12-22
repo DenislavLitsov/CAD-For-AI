@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Replay original built-in acceptance cases with the contract kit. The kit and
+  `meta.validation` now read both named and numbered columns in expectation paths.
+
 - `gen.hinge_box` results changed. Verify the pin and pocket references before
   marking component-only warnings resolved. Keep print checks on the complete
   box and check the moving clearance on the assembly.

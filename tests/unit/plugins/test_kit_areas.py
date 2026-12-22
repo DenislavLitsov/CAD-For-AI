@@ -547,7 +547,13 @@ def test_resolve_path_and_case_close() -> None:
     }
     assert contract.resolve_path(data, "freqs_hz[1]") == 2600.0
     assert contract.resolve_path(data, "data.best.x") == 3.0
+    assert contract.resolve_path(data, "levels[1]") == {"ratio": 0.5, "tris": 10}
     assert contract.resolve_path(data, "levels[1].tris") == 10
+    assert contract.resolve_path(data, "data.levels[1][1]") == 10
+    assert contract.resolve_path(data, "levels[0][0]") == 1
+    for path in ("levels[2][0]", "levels[0][2]", "levels[0][-1]", "levels[0][0]extra", "levels[0].[0]"):
+        with pytest.raises(KeyError):
+            contract.resolve_path(data, path)
     with pytest.raises(KeyError):
         contract.resolve_path(data, "freqs_hz[5]")
     assert contract.case_close(10.0, 10, 0.0)

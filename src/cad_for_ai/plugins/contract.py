@@ -154,7 +154,6 @@ _SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
 _ERROR_CODE_RE = re.compile(r"^[EW]_[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$")
 _FINDING_CODE_RE = re.compile(r"^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$")
 _ID_RE = re.compile(r"\b([rjp])([:-])([0-9a-f]{8,64})\b")
-_PART_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)((?:\[\d+\])*)$")
 # Words that make a number dimensional when its name has no unit suffix (spec.unit_suffix heuristics).
 DIMENSIONAL_WORDS = frozenset(
     {
@@ -423,36 +422,10 @@ def spec_of(name: str) -> OpSpec:
 
 
 def resolve_path(data: Any, path: str) -> Any:
-    """The value at a metric path in result data: "mass_g", "data.mass_g", "freqs_hz[0]", "levels[1].tris",
-    "best.x". Tables ({"cols", "rows"}) are indexed by row and read as records. Raises KeyError when it is
-    missing."""
-    text = path.removeprefix("data.")
-    node = data
-    for part in text.split("."):
-        match = _PART_RE.match(part)
-        if match is None:
-            raise KeyError(path)
-        key = match.group(1)
-        if isinstance(node, Mapping) and key in node:
-            node = node[key]
-        elif dataclasses.is_dataclass(node) and not isinstance(node, type) and hasattr(node, key):
-            node = getattr(node, key)
-        else:
-            raise KeyError(path)
-        for index in re.findall(r"\[(\d+)\]", match.group(2)):
-            i = int(index)
-            if isinstance(node, Mapping) and set(node) == {"cols", "rows"}:
-                rows = node["rows"]
-                if i >= len(rows):
-                    raise KeyError(path)
-                node = dict(zip(node["cols"], rows[i]))
-            elif isinstance(node, (list, tuple)):
-                if i >= len(node):
-                    raise KeyError(path)
-                node = node[i]
-            else:
-                raise KeyError(path)
-    return node
+    """Read an expectation such as levels[1].tris or levels[1][0]. Raise KeyError for a missing metric."""
+    from cad_for_ai.core.examples import resolve_metric
+
+    return resolve_metric(data, path)
 
 
 def case_close(actual: Any, expected: Any, rel: float) -> bool:
@@ -660,12 +633,11 @@ def check_spec(spec: OpSpec, *, plugin: str | None = None, root: Path | None = N
         out += _validated_by_problems(spec, root)
     if spec.implements:
         out += _implements_problems(spec)
-    if planned:
-        cases = acceptance(spec.name)
-        if not cases:
-            add("interface_case", "an @interface (stability planned) needs >= 1 analytic acceptance Case")
-        for i, case in enumerate(cases, 1):
-            out += _case_problems(spec, case, i)
+    cases = acceptance(spec.name) if planned else _builtin_cases(spec)
+    if planned and not cases:
+        add("interface_case", "an @interface (stability planned) needs >= 1 analytic acceptance Case")
+    for i, case in enumerate(cases, 1):
+        out += _case_problems(spec, case, i)
     return out
 
 
@@ -2379,22 +2351,45 @@ def _flat_values(value: Any) -> list[Any]:
     return [value]
 
 
+def _builtin_cases(spec: OpSpec) -> Sequence[Case]:
+    if spec.origin != "builtin" or spec.stability == "planned":
+        return ()
+    return getattr(spec.func, "__cadforai_acceptance__", ())
+
+
+def _run_builtin_case(spec: OpSpec, case: Case, label: str) -> RunRecord:
+    """Keep bundled acceptance files and generated outputs separate from the caller's project."""
+    with tempfile.TemporaryDirectory(prefix="cad-builtin-case-") as directory:
+        root = Path(directory)
+        # The original exchange contracts name the inputs under tests/data/io.
+        # The same two fixtures ship in the wheel under templates/case_files.
+        path = case.params.get("path")
+        if path in ("tests/data/io/ifc_wall.ifc", "tests/data/io/usd_cube.usda"):
+            copy_case_files(root / "tests" / "data" / "io", [Path(path).name])
+        return run_example(spec, case.params, workspace=root, label=label)
+
+
 def check_accept(spec: OpSpec, *, workspace: Path | None = None) -> list[Problem]:
-    """The accept area: a provider (`implements=`) passes every acceptance Case of its interface (relative
-    tolerances; absolute for expected zeros). Case input files from templates/case_files are copied into the
-    workspace first."""
+    """Replay a provider's interface cases or a built-in's own cases with their original tolerances."""
     from cad_for_ai.core.op import acceptance
 
-    if not spec.implements:
-        return []
-    with contextlib.suppress(Exception):  # imports the interface's module, which registers its cases
-        spec_of(str(spec.implements))
-    cases = acceptance(spec.implements)
-    if not cases:
-        return [Problem("accept", "case_missing", spec.name, f"interface {spec.implements} has no acceptance cases")]
-    out = []  # run_example copies the case input files each case names into the workspace
+    if spec.implements:
+        with contextlib.suppress(Exception):  # import the interface's module to register its cases
+            spec_of(str(spec.implements))
+        cases = acceptance(spec.implements)
+        if not cases:
+            return [
+                Problem("accept", "case_missing", spec.name, f"interface {spec.implements} has no acceptance cases")
+            ]
+    else:
+        cases = _builtin_cases(spec)
+    out = []
     for i, case in enumerate(cases, 1):
-        record = run_example(spec, case.params, workspace=workspace, label=f"case {i}")
+        label = f"case {i}"
+        if spec.implements:
+            record = run_example(spec, case.params, workspace=workspace, label=label)
+        else:
+            record = _run_builtin_case(spec, case, label)
         env = record.env
         if env is None or not env.ok:
             msg = f"{env.error.code} {env.error.msg}" if env is not None and env.error else "no envelope"
@@ -2798,7 +2793,7 @@ def _run_areas(
             report.add(check_geometry(spec, records, workspace=workspace), "geometry")
         if "errors" in chosen:
             report.add(check_errors(spec, workspace=workspace, max_examples=max_examples), "errors")
-        if "accept" in chosen and spec.implements:
+        if "accept" in chosen and (spec.implements or _builtin_cases(spec)):
             report.add(check_accept(spec, workspace=workspace), "accept")
 
 

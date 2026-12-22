@@ -1,7 +1,9 @@
-"""Prepare stateful operation examples without touching the caller's project."""
+"""Prepare isolated operation examples and read their expected measurements."""
 
 from __future__ import annotations
 
+import dataclasses
+import re
 import tempfile
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -9,6 +11,43 @@ from pathlib import Path
 from typing import Any
 
 from cad_for_ai.core.errors import CadError
+
+_METRIC = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)((?:\[[0-9]{1,10}\])*)")
+
+
+def resolve_metric(data: Any, path: str) -> Any:
+    """Resolve an expectation path. A table row can use a column name or a zero-based column index."""
+    node = data
+    for part in path.removeprefix("data.").split("."):
+        match = _METRIC.fullmatch(part)
+        if match is None:
+            raise KeyError(path)
+        key, suffix = match.groups()
+        if isinstance(node, Mapping) and key in node:
+            node = node[key]
+        elif dataclasses.is_dataclass(node) and not isinstance(node, type) and hasattr(node, key):
+            node = getattr(node, key)
+        else:
+            raise KeyError(path)
+        indexes = re.findall(r"\[([0-9]+)\]", suffix)
+        for offset, raw in enumerate(indexes):
+            index = int(raw)
+            table = isinstance(node, Mapping) and set(node) == {"cols", "rows"}
+            values = node["rows"] if table else node
+            if hasattr(values, "tolist"):
+                values = values.tolist()
+            if not isinstance(values, (list, tuple)) or index >= len(values):
+                raise KeyError(path)
+            item = values[index]
+            if table:
+                # Preserve the row sequence until a following [column] can
+                # select its cell, including a cell containing another vector.
+                if not isinstance(item, (list, tuple)) or not isinstance(node["cols"], (list, tuple)):
+                    raise KeyError(path)
+                if offset == len(indexes) - 1:
+                    item = dict(zip(node["cols"], item))
+            node = item
+    return node
 
 
 def prepare_inputs(name: str, params: Mapping[str, Any], workspace: Path) -> str:

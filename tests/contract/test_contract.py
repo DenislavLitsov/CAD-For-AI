@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from cad_for_ai.core.op import acceptance
 from cad_for_ai.plugins import contract
 from cad_for_ai.testing.contract import (
     assert_errors,
@@ -72,11 +73,10 @@ def test_errors(name: str, ws: Any) -> None:
     assert_errors(name, workspace=Path(ws.root), max_examples=ERROR_DRAWS)
 
 
-@pytest.mark.parametrize("name", provider_names() or ["(no providers)"])
+@pytest.mark.parametrize("name", sorted(set(provider_names()) | {name for name in RUNNABLE if acceptance(name)}))
 def test_accept(name: str, ws: Any) -> None:
-    """Providers of reserved contracts (implements=; built-in ops and installed distributions) pass the
-    interface's acceptance cases."""
-    if name == "(no providers)":
-        pytest.skip("no installed op implements a reserved contract")
+    """Exercise each original case independently of the public examples, including built-in implementations."""
     spec = _spec(name)
+    if not spec.implements:
+        assert spec.func.__cadforai_acceptance__ == acceptance(name)
     assert_no_problems(contract.check_accept(spec, workspace=Path(ws.root)), what=name)

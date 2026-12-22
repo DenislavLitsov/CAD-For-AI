@@ -15,6 +15,25 @@ from cad_for_ai.core.types import Length, PosLength
 from cad_for_ai.testing import call, envelope
 
 
+def test_table_cells_use_the_same_paths_in_meta_and_contracts():
+    from cad_for_ai.ops.meta.validation import _at
+    from cad_for_ai.plugins.contract import resolve_path
+
+    data = {"rows": {"cols": ["angle_deg", "position_mm"], "rows": [[0, [1, 2, 3]], [90, [8, 0, 4]]]}}
+    for path, value in [
+        ("rows[0][0]", 0),
+        ("data.rows[1].angle_deg", 90),
+        ("rows[1][1]", [8, 0, 4]),
+        ("rows[1][1][2]", 4),
+        ("rows[0].position_mm[2]", 3),
+    ]:
+        assert _at(data, path) == resolve_path(data, path) == value
+    for path in ("rows[0][2]", "rows[2][0]", "rows[0][1][-1]", "rows[0].position_mm[1]junk", "rows.0"):
+        assert _at(data, path) is None
+        with pytest.raises(KeyError):
+            resolve_path(data, path)
+
+
 @op(
     "x.valtest.bad",
     version="0.1.0",

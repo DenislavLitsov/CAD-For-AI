@@ -108,6 +108,20 @@ def test_builtin_nesting_from_the_cli(capfd: pytest.CaptureFixture[str]) -> None
     assert out["data"]["sheets"] == 1
 
 
+@pytest.mark.parametrize("name", ["fe.positions", "opt.parameters", "cam.post"])
+def test_accept_area_replays_builtin_cases(name, tmp_path, capfd):
+    """Run the original table, pipeline and NC file contracts without changing a caller's files."""
+    project = tmp_path / "work"
+    project.mkdir()
+    existing = project / "square_grbl.nc"
+    existing.write_bytes(b"existing file")
+    code, out = _cli(capfd, "plugin", "test", name, "--areas", "accept", "--no-tests", "--ws", str(project))
+    assert code == 0 and out["ok"] and out["ops"] == [name], out
+    assert out["checks"] == {"accept": 1}
+    assert existing.read_bytes() == b"existing file"
+    assert not (project / "opt_quadratic.cadforai.json").exists()
+
+
 def test_op_name_target_of_a_workspace_plugin(tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> None:
     """`plugin test x.byname.calc` (an op of a workspace plugin file) checks that file: its module is imported from
     the file (no false import error) and its own test file runs."""

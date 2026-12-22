@@ -97,6 +97,27 @@ test (own workspace and per-user directories, `ws` fixture, markers, `--update-g
 errors, geometry, calls and accept, then the target's tests. Flags: `--areas spec,run`, `--no-tests`,
 `--max-examples N`, `--timing` (import budget 0.3 s). Exit 0 when all pass; one JSON line lists the problems.
 
+### Replay an operation's acceptance cases
+
+The `accept` area checks a provider against the interface it implements. For a built-in
+with its own acceptance cases it runs those cases in disposable workspaces, including any
+bundled input files. For example, check the displacement at both ends of a pose sweep.
+
+```sh
+cadforai plugin test fe.positions --areas accept --no-tests
+```
+
+Verify `ok`, `checks.accept` and the operation name in `ops`. A missing check count
+means this command did not exercise an acceptance case. For the documented examples,
+run `cadforai meta.validation op=fe.positions` and inspect `evaluated`, `failed` and
+`skipped`. Each acceptance case uses a relative tolerance, or an absolute tolerance
+when the expected value is zero. An example uses absolute tolerances.
+
+Expectation paths support both `rows[0].max_disp_mm` and `rows[0][1]` on this table.
+The first selects a column by name. The second selects column 1 of row 0. Both indexes
+start at zero. Prefer named columns when the result can change column order. The CLI
+and MCP tools for reading a saved result use [dot-separated field paths](../agent-guide.md#request-one-component-or-a-table-cell).
+
 ### Examples that need earlier results
 
 Prefer a self-contained fixture for the first example. To demonstrate a saved model,
