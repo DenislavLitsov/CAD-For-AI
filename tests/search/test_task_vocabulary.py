@@ -7,6 +7,9 @@ Engineering correctness and an independent AI's decision to invoke a tool need s
 from cad_for_ai.core.registry import Registry
 
 PROMPTS = {
+    "structural frame square tube cut list": {"frame.member"},
+    "pipe routing with tangent bends": {"route.pipe"},
+    "read KiCad PCB outline for enclosure": {"ecad.board_outline"},
     "BIM building wall": {"arch.wall"},
     "make a door opening": {"arch.opening"},
     "floor slab with holes": {"arch.slab"},

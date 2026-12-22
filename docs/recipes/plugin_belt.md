@@ -6,7 +6,7 @@ kernels: [mesh]
 tier: P0
 ---
 
-# Add a belt calculator, implement a reserved operation and test a rule pack
+# Add a belt calculator, implement an interface and test a rule pack
 
 Extend a local workspace with two reviewed Python modules and a declarative mass check.
 
@@ -41,14 +41,18 @@ Change into the directory named by `data.workspace` first. The plugin loader use
 
 ```sh
 cadforai x.belt.length d_small_mm=20 d_large_mm=40 center_mm=100
+cadforai x.drives.reduction module_mm=2 starts=1 d_mm=20 wheel_teeth=30
 cadforai std.worm module_mm=2 starts=1 d_mm=20 wheel_teeth=30
 cadforai check.rules model=fixture:cube pack=drive.basic
 ```
 
-The `std.worm` call resolves to the example's `x.drives.worm` provider. Its 30-to-1 reduction
-and 2π mm lead follow from the single start and axial module. The operation remains reserved
-in workspaces without a provider. The rule pack checks a 2 g limit on a PLA control cube.
+The example defines the interface `x.drives.reduction` and supplies its provider
+`x.drives.worm`. It compares the 30-to-1 reduction with the built-in `std.worm`.
+The 2π mm lead follows from the single start and axial module. The rule pack checks
+a 2 g limit on a PLA control cube.
 
-To start your own implementation in an empty directory, use `cadforai plugin new x.drives --implements std.worm`.
-It generates the signature and acceptance tests. Add the calculation before running the tests.
+To start another implementation while the sample interface is installed, use
+`cadforai plugin new x.alternative --implements x.drives.reduction --dir other`.
+This generates the signature and acceptance tests. Keep providers separate or
+select one explicitly before calling a shared interface.
 See [writing plugins](../plugins/writing-plugins.md) and [reserved contracts](../plugins/interfaces.md).

@@ -1,0 +1,49 @@
+{
+ "cadforai": 1,
+ "op": "ecad.board_outline",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "path": "board_100x80.kicad_pcb"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "ecad.board_outline@1.0.0",
+    "summary": "kicad board, 7967.83 mm2 net area, 4 internal openings",
+    "data": {
+     "format": "kicad",
+     "entities": 5,
+     "thickness_mm": 1.6,
+     "area_mm2": 7967.83,
+     "holes": 4,
+     "outline_mm": [
+      [
+       0,
+       0
+      ],
+      [
+       100,
+       0
+      ],
+      [
+       100,
+       80
+      ],
+      [
+       0,
+       80
+      ]
+     ]
+    },
+    "models": {
+     "out": "board_outline1@v1"
+    },
+    "method": "analytic",
+    "accuracy": {
+     "abs_mm": 1e-06
+    }
+   }
+  }
+ ]
+}

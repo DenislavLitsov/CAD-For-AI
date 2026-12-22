@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib
 import json
 import math
 from pathlib import Path
@@ -16,10 +15,7 @@ from cad_for_ai.plugins import contract
 from cad_for_ai.testing import approx, fixture_model, polygon
 
 ROOT = Path(__file__).resolve().parents[3]
-MODULES = ("cam", "nest", "arch", "asset", "scan", "frame", "route", "mold", "flatten", "opt", "cost", "ecad")
 WORK_PACKAGES = ROOT / "docs" / "design" / "work_packages.json"
-if not WORK_PACKAGES.is_file():
-    pytest.skip("needs docs/design/work_packages.json, which is kept locally", allow_module_level=True)
 
 
 def _mine() -> list[dict]:
@@ -28,31 +24,50 @@ def _mine() -> list[dict]:
     return list(pkg["reserved"])
 
 
-RESERVED = [r["name"] for r in _mine()]
-IMPLEMENTED = {"arch", "asset", "cam", "cost", "flatten", "mold", "nest", "opt", "scan"}
-BUILTIN = [name for name in RESERVED if name.split(".")[0] in IMPLEMENTED]
-PENDING = sorted(set(RESERVED) - set(BUILTIN))
-for _module in MODULES:
-    if _module not in IMPLEMENTED:
-        importlib.import_module(f"cad_for_ai.ops.planned.{_module}")
-for _name in BUILTIN:
+BUILTINS = [
+    "arch.opening",
+    "arch.scale_for_print",
+    "arch.slab",
+    "arch.stair",
+    "arch.wall",
+    "asset.lod",
+    "asset.materials",
+    "asset.texture_bake",
+    "asset.uv_unwrap",
+    "cam.contour",
+    "cam.drill",
+    "cam.face",
+    "cam.pocket",
+    "cam.post",
+    "cam.read",
+    "cost.cnc",
+    "cost.fdm",
+    "cost.sheet",
+    "ecad.board_outline",
+    "flatten.surface",
+    "frame.member",
+    "mold.split",
+    "nest.rect",
+    "nest.true_shape",
+    "opt.parameters",
+    "opt.topology",
+    "route.pipe",
+    "scan.register",
+]
+for _name in BUILTINS:
     active().get(_name)
 
 
-def test_the_28_contracts_of_work_packages_are_declared() -> None:
-    """Each contract belongs to its original namespace."""
-    assert len(RESERVED) == 28
-    for name in RESERVED:
+def test_the_28_contracts_are_builtins() -> None:
+    assert len(BUILTINS) == 28
+    for name in BUILTINS:
         spec = contract.spec_of(name)
-        if name in BUILTIN:
-            assert spec.stability == "stable", name
-            assert spec.module.startswith(f"cad_for_ai.ops.{name.split('.')[0]}.")
-            continue
-        assert spec.stability == "planned", name
-        assert spec.module == f"cad_for_ai.ops.planned.{name.split('.')[0]}"
+        assert spec.stability == "stable", name
+        assert spec.module.startswith(f"cad_for_ai.ops.{name.split('.')[0]}.")
+        assert spec.examples and spec.validated_by
 
 
-@pytest.mark.parametrize("name", RESERVED)
+@pytest.mark.parametrize("name", BUILTINS)
 def test_contract_passes_the_kit(name: str) -> None:
     """Spec and schema areas: name, summary, documented and unit-suffixed params, metrics, >= 1 analytic Case whose
     params validate against the signature and whose fixtures exist."""
@@ -63,28 +78,12 @@ def test_contract_passes_the_kit(name: str) -> None:
     assert cases and all(c.derivation.strip() and c.expect for c in cases)
 
 
-@pytest.mark.parametrize("name", PENDING)
-def test_calling_gives_e_not_implemented_with_the_scaffold_command(name: str) -> None:
-    """The first case's params pass validation, and the call ends in E_NOT_IMPLEMENTED (exit 7) whose fix starts
-    with `cadforai plugin new x.<you> --implements <name>`."""
-    from cad_for_ai.core.errors import exit_for
-    from cad_for_ai.core.execute import execute
-
-    env = execute(name, dict(acceptance(name)[0].params))
-    assert env.error is not None and env.error.code == "E_NOT_IMPLEMENTED"
-    assert exit_for("E_NOT_IMPLEMENTED") == 7
-    assert str(env.error.fix).startswith(f"cadforai plugin new x.<you> --implements {name}")
+def test_catalog_exposes_builtins() -> None:
+    current = {e.name for e in active().find("", limit=10_000)}
+    assert set(BUILTINS) <= current
 
 
-def test_listed_with_planned() -> None:
-    """Ordinary search exposes all shipped providers."""
-
-    planned = {e.name for e in active().find("", planned=True, limit=10_000)}
-    default = {e.name for e in active().find("", limit=10_000)}
-    assert set(RESERVED) <= planned and not set(PENDING) & default
-    assert set(BUILTIN) <= default
-
-
+@pytest.mark.skipif(not WORK_PACKAGES.is_file(), reason="local compatibility inventory unavailable")
 def test_signatures_follow_the_reserved_list() -> None:
     """Every parameter of work_packages.json's signature exists (with the renames recorded in impl-plugins.md:
     path -> path_mm, outline -> outline_mm, parting -> parting_mm), and every listed metric is returned."""
@@ -94,6 +93,7 @@ def test_signatures_follow_the_reserved_list() -> None:
         "arch.slab": {"outline": "outline_mm"},
         "mold.split": {"parting": "parting_mm"},
     }
+    assert sorted(row["name"] for row in _mine()) == BUILTINS
     for row in _mine():
         spec = contract.spec_of(row["name"])
         props = set(spec.params_schema["properties"])
@@ -123,7 +123,7 @@ def test_case_values_are_the_closed_forms() -> None:
     """The expected values are the derivations, recomputed: pocket (400 - 36 (1 - pi/4)) 5, contour 160 + 6 pi,
     drill 10 + 2.5 / tan(59 deg), route 160 + 10 pi, board 8000 - 4 pi 1.6^2, cylinder wall 2 pi 10 20, tube
     (400 - 256) 1000 7.85 / 1000, wall 1000 200 2500, slab 10000 8000 200, door 900 2100 200, stair 2800 / 16."""
-    expect = {name: acceptance(name)[0].expect for name in RESERVED}
+    expect = {name: acceptance(name)[0].expect for name in BUILTINS}
     assert expect["cam.pocket"]["removed_mm3"][0] == approx((400 - 36 * (1 - math.pi / 4)) * 5)
     assert expect["cam.contour"]["path_length_mm"][0] == approx(160 + 6 * math.pi)
     assert expect["cam.drill"]["depth_mm"][0] == approx(10 + 2.5 / math.tan(math.radians(59)))
@@ -208,20 +208,21 @@ def test_case_files_exist_and_hold_the_case_inputs() -> None:
     assert "(gr_rect (start 0 0) (end 100 80)" in board and board.count("gr_circle") == 4
     pipeline = json.loads(files["opt_quadratic.cadforai.json"].read_text(encoding="utf-8"))
     assert pipeline["steps"]["f"]["op"] == "calc.expr"
-    for name in RESERVED:
+    for name in BUILTINS:
         for value in contract._fixture_names(acceptance(name)[0].params):
             assert contract._fixture_known(value), (name, value)
 
 
 @pytest.mark.integration
+@pytest.mark.skipif(not WORK_PACKAGES.is_file(), reason="local compatibility inventory unavailable")
 def test_every_reserved_contract_of_section_2_1_has_a_case() -> None:
-    """On the merged tree all 88 reserved contracts of work_packages.json are registered as planned (or have a
-    provider) and each has >= 1 acceptance case."""
+    """Each of the original 88 interfaces now has a provider with its analytical cases."""
 
     data = json.loads((ROOT / "docs" / "design" / "work_packages.json").read_text(encoding="utf-8"))
     names = [r["name"] for p in data["packages"] for r in p.get("reserved") or ()]
     assert len(names) == 88
     for name in names:
-        active().get(name)
+        spec = active().get(name)
+        assert spec.stability == "stable" and spec.examples and spec.validated_by, name
     missing = [n for n in names if not acceptance(n)]
     assert missing == []

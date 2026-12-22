@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Sweep structural members with mitered cuts, route pipes with tangent
+  bends, and read KiCad and IDF board outlines. All built-in operation
+  interfaces now have implementations. The plugin recipe demonstrates
+  a separate interface supplied by the workspace.
+
 - Construct walls, openings, slabs and stair flights. Import placed IFC
   building elements and prepare print-scale meshes with adjusted walls.
 

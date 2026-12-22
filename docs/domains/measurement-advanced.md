@@ -90,7 +90,8 @@ statistics locally instead of putting the entire file into an agent conversation
 - Per-metric accuracy for sampled values: deviation maxima, curvature medians (`abs_per_mm`), draft areas
   (`rel`). Minima are over the samples: raise `samples` for small features.
 - Clearance beyond `search_mm` reads `search_mm` (`W_ESTIMATE`). Capacity 0 by `voxel`: no basin over ~2 voxels.
-- Features miss split holes, variable blends and chamfers on round edges; bosses, ribs, slots and meshes are beta.
+- Feature recognition can miss split holes, variable blends and chamfers on round edges.
+  Verify the faces of bosses, ribs and slots, especially on triangulated inputs.
 
 ## Align a scan and inspect the residuals
 

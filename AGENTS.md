@@ -31,6 +31,16 @@ account. A remote AI client can still send the context it reads to its provider.
 | Replay a named camera and pose | `viewer.views` then `viewer.focus` with `view_id` | available revision, view ID, joint values and queue status |
 | Prepare a print | `io.write`, `io.read`, `slice.detect`, `slice.config`, `slice.run`, `gcode.stats`, `gcode.fill` | STL scale, effective profile, G-code, compared layers, exclusions and warnings |
 | Arrange a print bed | `print.plate`, `io.write`, `slice.run`, `gcode.fill` | pinned plate, orientation, bed size, edge margin, minimum gap, issues and layer coverage |
+| Price a manufacturing job | `cost.fdm` on a sliced toolpath, `cost.cnc` or `cost.sheet` | supplied rates and currency, quantity sources, allowances and estimates |
+| Plan milling or drilling | `check.cnc`, `cam.face`, `cam.contour`, `cam.pocket`, `cam.drill`, `cam.post`, `cam.read` | modeled stock, tool, preview flag, programmed feeds and endpoint readback. Simulate separately before machining |
+| Create a technical drawing | `draw.views`, `draw.auto_dims`, `draw.gdt`, `draw.sheet`, `draw.pdf` | source revision, dimension coverage, page size and scale |
+| Check dimensional variation | `measure.gdt`, `fit.gdt_stack` | datum, residual margin and projected position allowance |
+| Optimize a part | `design.optimize`, `opt.parameters`, `opt.topology`, `fe.voxel_static` | feasibility, convergence, actual material fraction and stiffness of the retained model |
+| Align a scan and show differences | `scan.register`, `measure.deviation`, `view.heatmap` | transform, ambiguity, RMS, extrema and sample aggregation |
+| Prepare a display asset | `io.usd`, `asset.materials`, `asset.uv_unwrap`, `asset.texture_bake`, `asset.lod` | world placement, assigned faces, UV distortion, PNG coverage and GLB readback |
+| Produce sheet or mold tooling | `sheet.jog`, `sheet.miter`, `sheet.form_tool`, `sheet.unfold`, `flatten.surface`, `nest.true_shape`, `mold.split` | blank area, retained holes, cuts, stock layers, release interference and physical assumptions |
+| Make a building model | `io.ifc`, `arch.wall`, `arch.opening`, `arch.slab`, `arch.stair`, `arch.scale_for_print` | storeys, scale, adjusted walls and minimum printable details |
+| Build a frame or enclosure | `frame.member`, `route.pipe`, `ecad.board_outline` | section mass, cut list, tangent length and PCB mounting holes |
 
 Search with `cadforai ops "task words" --format json --limit 3`, then `cadforai describe OP --schema`.
 Check `available`, `reason` and `stability`. A planned interface needs a loaded provider.

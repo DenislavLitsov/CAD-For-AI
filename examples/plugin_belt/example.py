@@ -42,7 +42,10 @@ def main():
     ):
         run("plugin", "test", target)
     belt = run("x.belt.length", "d_small_mm=20", "d_large_mm=40", "center_mm=100")
-    gear = run("std.worm", "starts=1", "module_mm=2", "d_mm=20", "wheel_teeth=30")
+    args = ("starts=1", "module_mm=2", "d_mm=20", "wheel_teeth=30")
+    gear = run("x.drives.reduction", *args)
+    builtin = run("std.worm", *args)
+    assert gear["data"]["ratio"] == builtin["data"]["ratio"]
     review = run("check.rules", "pack=drive.basic", "model=fixture:cube")
     assert review["verdict"] == "pass"
     return {

@@ -107,7 +107,7 @@ def test_namespaces_and_describe(reg: Registry) -> None:
     rows = {row.namespace: row for row in reg.namespaces()}
     assert rows["measure"].ops == 2
     assert rows["measure"].domain == "Measurement"
-    assert rows["cam"].status == "planned"
+    assert rows["cam"].status == "ship"
     text = reg.describe("measure.fakethick").text()
     lines = text.splitlines()
     assert lines[0] == "measure.fakethick@1.0.0 beta - Measure local wall thickness and list the thinnest places."

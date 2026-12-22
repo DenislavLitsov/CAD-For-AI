@@ -4928,6 +4928,59 @@
     },
     "example_key": "3e7ad249f7d2a245b071c51284e0e731d58b4f015d0d47614d14149832c8c35d"
   },
+  "ecad.board_outline": {
+    "checks": {
+      "area_mm2": {
+        "absolute_tolerance": 0.00796783009122724,
+        "actual": 7967.830091227229,
+        "expected": 7967.830091227241
+      },
+      "holes": {
+        "absolute_tolerance": 0.0,
+        "actual": 4,
+        "expected": 4
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 1e-06
+      },
+      "data": {
+        "area_mm2": 7967.83,
+        "entities": 5,
+        "format": "kicad",
+        "holes": 4,
+        "outline_mm": [
+          [
+            0,
+            0
+          ],
+          [
+            100,
+            0
+          ],
+          [
+            100,
+            80
+          ],
+          [
+            0,
+            80
+          ]
+        ],
+        "thickness_mm": 1.6
+      },
+      "method": "analytic",
+      "models": {
+        "out": "board_outline1@v1"
+      },
+      "ok": true,
+      "op": "ecad.board_outline@1.0.0",
+      "summary": "kicad board, 7967.83 mm2 net area, 4 internal openings"
+    },
+    "example_key": "8acdb637da0e73a66de3812bc8201af66553a5c1fbf159c44edd17efdf88c892",
+    "setup": "Use templates/case_files/board_100x80.kicad_pcb with four 3.2 mm mounting holes."
+  },
   "fe.buckling": {
     "checks": {
       "critical_load_n": {
@@ -5687,6 +5740,59 @@
       "summary": "area_mm2 1256.637, source_area_mm2 1256.637, max_strain_pct 0"
     },
     "example_key": "6445b4455663b14575bef2d0fe505a34246ebb32bc84659dd0e180cb9c535e6e"
+  },
+  "frame.member": {
+    "checks": {
+      "length_mm": {
+        "absolute_tolerance": 1.0000000000000002e-06,
+        "actual": 1000.0,
+        "expected": 1000.0
+      },
+      "mass_g": {
+        "absolute_tolerance": 0.0011304,
+        "actual": 1130.4000000000003,
+        "expected": 1130.4
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "rel": 1e-07
+      },
+      "data": {
+        "area_mm2": 144,
+        "cut_angles_deg": [
+          0,
+          0
+        ],
+        "cuts": {
+          "cols": [
+            "segment",
+            "length_mm",
+            "start_deg",
+            "end_deg"
+          ],
+          "rows": [
+            [
+              0,
+              1000,
+              0,
+              0
+            ]
+          ]
+        },
+        "length_mm": 1000,
+        "mass_g": 1130.4,
+        "volume_mm3": 144000
+      },
+      "method": "exact_brep",
+      "models": {
+        "out": "member1@v1"
+      },
+      "ok": true,
+      "op": "frame.member@1.0.0",
+      "summary": "length_mm 1000, mass_g 1130.4, area_mm2 144"
+    },
+    "example_key": "0913236874f0321d85e6235424abd12b0fedb32985c1d9336924d0b5ba526a8e"
   },
   "gcode.bridges": {
     "checks": {
@@ -12073,6 +12179,69 @@
       "summary": "case R-0001 (asm.interference) added to checks.cadforai.json; does not hold on the source result yet"
     },
     "example_key": "61835af005fc2ae365dee5cebc2d554efcc1c693838c91b49f4beb5c1eaed3c6"
+  },
+  "route.pipe": {
+    "checks": {
+      "bends": {
+        "absolute_tolerance": 0.0,
+        "actual": 1,
+        "expected": 1
+      },
+      "length_mm": {
+        "absolute_tolerance": 1.9141592653589794e-07,
+        "actual": 191.41592653589794,
+        "expected": 191.41592653589794
+      },
+      "min_bend_ratio": {
+        "absolute_tolerance": 2e-09,
+        "actual": 2.0,
+        "expected": 2.0
+      }
+    },
+    "envelope": {
+      "accuracy": {
+        "abs_mm": 0.03,
+        "length_mm": 1e-07
+      },
+      "data": {
+        "arcs": {
+          "cols": [
+            "corner",
+            "angle_deg",
+            "setback_mm",
+            "length_mm",
+            "center_mm"
+          ],
+          "rows": [
+            [
+              1,
+              90,
+              20,
+              31.416,
+              [
+                80,
+                20,
+                0
+              ]
+            ]
+          ]
+        },
+        "bends": 1,
+        "length_mm": 191.416,
+        "min_bend_ratio": 2,
+        "straight_mm": 160,
+        "volume_mm3": 14980.82
+      },
+      "method": "tess",
+      "models": {
+        "out": "pipe1@v1"
+      },
+      "ok": true,
+      "op": "route.pipe@1.0.0",
+      "summary": "PASS length_mm 191.416, bends 1, min_bend_ratio 2",
+      "verdict": "pass"
+    },
+    "example_key": "11f284ffd61b0ba11d9bf25e95bb674bac61feec30b21c934ce1612ea42ca920"
   },
   "scan.register": {
     "checks": {

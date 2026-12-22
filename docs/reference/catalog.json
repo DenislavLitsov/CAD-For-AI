@@ -2314,6 +2314,35 @@
       }
     },
     {
+      "accepts": [],
+      "describe": "cadforai describe ecad.board_outline --format json",
+      "domain": "Electronics enclosures",
+      "keywords": [
+        "KiCad",
+        "PCB",
+        "IDF",
+        "Edge.Cuts",
+        "enclosure outline",
+        "mounting holes"
+      ],
+      "name": "ecad.board_outline",
+      "produces": "sketch",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/ecad.board_outline.md",
+      "requires": [],
+      "signature": "ecad.board_outline(path, include_drills=True, include_vias=False, flip_y=False) -> area_mm2 holes [stable]",
+      "stability": "stable",
+      "summary": "Board outline and holes of a KiCad or IDF board file as a sketch.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "area_mm2",
+          "holes"
+        ],
+        "replay": "cadforai meta.validation op=ecad.board_outline"
+      }
+    },
+    {
       "accepts": [
         "brep",
         "mesh"
@@ -2732,6 +2761,37 @@
           "max_strain_pct"
         ],
         "replay": "cadforai meta.validation op=flatten.surface"
+      }
+    },
+    {
+      "accepts": [],
+      "describe": "cadforai describe frame.member --format json",
+      "domain": "Structural frames, weldments",
+      "keywords": [
+        "structural frame",
+        "steel tubing",
+        "square tube",
+        "weldment",
+        "member cut list",
+        "miter"
+      ],
+      "name": "frame.member",
+      "produces": "brep",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/frame.member.md",
+      "requires": [
+        "brep"
+      ],
+      "signature": "frame.member(path_mm, profile, material, roll_deg=0) -> length_mm mass_g [stable]",
+      "stability": "stable",
+      "summary": "A structural member swept along a path, with its mass and end cut angles.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "length_mm",
+          "mass_g"
+        ],
+        "replay": "cadforai meta.validation op=frame.member"
       }
     },
     {
@@ -6559,6 +6619,35 @@
       }
     },
     {
+      "accepts": [],
+      "describe": "cadforai describe route.pipe --format json",
+      "domain": "Pipe, hose and cable routing",
+      "keywords": [
+        "pipe run",
+        "hose routing",
+        "bend radius",
+        "route a tube",
+        "cable path"
+      ],
+      "name": "route.pipe",
+      "produces": "mesh",
+      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/route.pipe.md",
+      "requires": [],
+      "signature": "route.pipe(points_mm, od_mm, bend_r_mm, wall_mm=None, tol_mm=0.03) -> length_mm bends [stable]",
+      "stability": "stable",
+      "summary": "A pipe along a polyline with circular bends at the corners.",
+      "verification": {
+        "examples": 1,
+        "live_tools": false,
+        "recorded_fields": [
+          "bends",
+          "length_mm",
+          "min_bend_ratio"
+        ],
+        "replay": "cadforai meta.validation op=route.pipe"
+      }
+    },
+    {
       "accepts": [
         "mesh",
         "brep",
@@ -8401,45 +8490,5 @@
       }
     }
   ],
-  "reserved": [
-    {
-      "accepts": [],
-      "describe": "cadforai describe ecad.board_outline --format json",
-      "domain": "Electronics enclosures",
-      "keywords": [],
-      "name": "ecad.board_outline",
-      "produces": "sketch",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/ecad.board_outline.md",
-      "requires": [],
-      "signature": "ecad.board_outline(path) -> area_mm2 holes [planned]",
-      "stability": "planned",
-      "summary": "Board outline and holes of a KiCad or IDF board file as a sketch."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe frame.member --format json",
-      "domain": "Structural frames, weldments",
-      "keywords": [],
-      "name": "frame.member",
-      "produces": "brep",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/frame.member.md",
-      "requires": [],
-      "signature": "frame.member(path_mm, profile, material) -> length_mm mass_g [planned]",
-      "stability": "planned",
-      "summary": "A structural member swept along a path, with its mass and end cut angles."
-    },
-    {
-      "accepts": [],
-      "describe": "cadforai describe route.pipe --format json",
-      "domain": "Pipe, hose and cable routing",
-      "keywords": [],
-      "name": "route.pipe",
-      "produces": "mesh",
-      "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/route.pipe.md",
-      "requires": [],
-      "signature": "route.pipe(points_mm, od_mm, bend_r_mm) -> length_mm bends [planned]",
-      "stability": "planned",
-      "summary": "A pipe along a polyline with circular bends at the corners."
-    }
-  ]
+  "reserved": []
 }

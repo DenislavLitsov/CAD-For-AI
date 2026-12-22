@@ -1,6 +1,6 @@
 ---
 name: cad-for-ai
-description: Use CAD_For_AI to build, inspect, convert and numerically check mechanical CAD files, meshes, manufacturing constraints or moving assemblies using a local MCP server, CLI or Python. Useful for STEP, STL, 3MF, DXF and G-code questions that need reproducible measurements.
+description: Use CAD_For_AI for local mechanical CAD, assemblies, scan alignment, tolerances, engineering analysis, PCB outlines, scale models, FDM slicing and CNC planning over MCP, CLI or Python. Build, convert and check STEP, STL, 3MF, DXF, USD, IFC, KiCad, GLB and G-code with reproducible measurements.
 ---
 
 # CAD for AI
@@ -26,6 +26,20 @@ project directory. With MCP, inspect `cad_session` first and keep file paths wit
 - Assembly → `asm.create`, `asm.mate` for one placement, `asm.pose` for a position, `asm.interference` for
   clearances or `asm.sweep` for travel. Replay `data.at_pose` with the same pair selection.
 - Many parameter combinations → use `design.sweep` or `design.search`. Repeated workflows can use `design.run`.
+- Optimization → `design.optimize` with objective, constraints and bounded variables. Check unknown runs.
+  For `opt.topology` recheck the returned voxel solid with its original supports and loads.
+- Drawings and inspection → `draw.views`, `draw.auto_dims`, `draw.gdt`, `draw.sheet` and `draw.pdf`.
+  Verify the source revision, scale and coverage. Evaluate a tolerance with `measure.gdt`.
+- Scan alignment → `scan.register`, then `measure.deviation` with `align="none"` and `view.heatmap`.
+  Report symmetrical choices and all-point errors alongside any trimmed fit.
+- Milling and drilling → `check.cnc`, then `cam.face`, `cam.pocket`, `cam.contour` or `cam.drill`.
+  Check preview flags and `cam.post` readback with `cam.read`. Simulate the machine setup independently.
+- Production cost → `cost.fdm` on the actual print toolpath, `cost.sheet` on a blank, or `cost.cnc`.
+  Report the supplied rates, currency and estimated quantities.
+- Presentation assets → `io.usd`, `asset.materials`, `asset.uv_unwrap`, `asset.texture_bake`, `asset.lod`.
+  Inspect transfer distances and reopen exported GLB files to verify scale and materials.
+- Building or enclosure → `io.ifc` or `arch.*` for building solids, `frame.member` for cut lists,
+  `route.pipe` for bent centerlines and `ecad.board_outline` for KiCad or IDF drill locations.
 - “This face” or a review pin → use `viewer.selection` or `viewer.notes` in the same project.
 - “Show me where” → use `viewer.focus` with a verified pinned target or result ID and finding letter.
   The person chooses whether to show the callout. A queued callout does not prove they saw it.

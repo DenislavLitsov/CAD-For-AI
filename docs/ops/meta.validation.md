@@ -130,6 +130,6 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 - [`tests/ops/meta/test_validation.py::test_examples_rerun_against_expectations`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/meta/test_validation.py)
 - [`tests/ops/meta/test_validation.py::test_wrong_expectation_fails_and_repaired_passes`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/meta/test_validation.py)
-- [`tests/ops/meta/test_validation.py::test_planned_op_lists_its_cases`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/meta/test_validation.py)
+- [`tests/ops/meta/test_validation.py::test_planned_case_with_text_and_zero`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/meta/test_validation.py)
 
 [Related operations](../capabilities.md#meta) · [Agent guide](../agent-guide.md) · `cadforai describe meta.validation --format json`

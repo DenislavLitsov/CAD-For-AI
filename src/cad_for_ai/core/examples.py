@@ -20,6 +20,10 @@ def prepare_inputs(name: str, params: Mapping[str, Any], workspace: Path) -> str
         ),
         "io.usd": ("usd_cube.usda", "Use the bundled 1 cm USD Cube from templates/case_files/usd_cube.usda."),
         "io.ifc": ("ifc_wall.ifc", "Use the bundled IFC4 wall from templates/case_files/ifc_wall.ifc."),
+        "ecad.board_outline": (
+            "board_100x80.kicad_pcb",
+            "Use templates/case_files/board_100x80.kicad_pcb with four 3.2 mm mounting holes.",
+        ),
     }.get(name)
     if sample and params.get("path") == sample[0]:
         from importlib.resources import files

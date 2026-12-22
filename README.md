@@ -56,6 +56,10 @@ projects. It cannot certify a user's part, printer calibration or manufacturing 
 | Inspect a STEP, STL or 3MF file | Read the file, check scale and closed bodies, compute dimensions, volume and mass. |
 | Review a manufacturing process | Check FDM, CNC or molding constraints, then inspect findings and compare revisions. |
 | Prepare a 3D print | Export and reopen the mesh, slice with a local slicer, check G-code fill and compare toolpaths. |
+| Fit a board, frame or pipe | [Read KiCad or IDF board outlines, lay out structural stock and route pipes](docs/domains/frame-pipe-board.md). Verify hole locations, cut lengths and bend radii. |
+| Prepare a scale model | [Import IFC or make walls, openings and slabs](docs/domains/building-models.md). Check wall thickness after scaling for printing. |
+| Compare a scan to CAD | [Align the scan](docs/domains/measurement-advanced.md#align-a-scan-and-inspect-the-residuals), inspect residuals and return a [text heatmap](docs/domains/agent-interfaces.md#read-a-wall-or-deviation-map). |
+| Create a lightweight visual asset | [Import USD](docs/domains/io.md#read-a-usd-scene), [assign materials, unwrap UVs, bake textures and simplify](docs/domains/meshes-and-sdf.md#prepare-a-textured-model-for-display), then reopen the GLB. |
 | Automate a design decision | Search parameter ranges, record assertions and reproduce an accepted design. |
 | Discuss a face or joint with a person | Read a signed selection or note from the local viewer and return an answer tied to its exact revision. |
 | Size a mechanical component | Look up standard dimensions, calculate fits, evaluate a tolerance stack or estimate loads with documented assumptions. |
@@ -170,6 +174,10 @@ The last command returns `data.mass_g` of **1.24** for a solid 10 mm cube. Use
 `cadforai init --agents` installs a short, updateable guide for agents. See the [quickstart](docs/quickstart.md)
 to build a model and verify its volume after exporting to STL.
 
+Install optional readers with `uv pip install -e ".[mcp,usd,ifc]"` for
+OpenUSD and IfcOpenShell. Use `.[dev]` for the Python development and test
+dependencies. Run `cadforai doctor` in the same environment as the MCP server.
+
 For a quick text preview try [`view.ascii`](docs/ops/view.ascii.md). The interactive
 viewer can **Save PNG** without a separate renderer. To generate PNGs directly from
 Python, the CLI or MCP, install `uv pip install -e ".[mcp,render]"` in your development
@@ -265,6 +273,9 @@ The toolkit is built to be extended by the AI that uses it, without touching the
 - [CNC planning](docs/domains/cnc-toolpaths.md) generates facing, contour, pocket and drill paths.
   Export local NC files and inspect motion, feed times and endpoint readback over MCP.
   Verify the machine setup and simulate the program independently before cutting.
+- [Design optimization](docs/domains/pipelines-and-intent.md#choose-several-dimensions-under-constraints)
+  searches dimensions under constraints. [Topology optimization](docs/domains/finite-elements.md#reduce-material-under-load)
+  reduces material, then solves the retained structure under the original load.
 - [Manufacturing costs](docs/domains/manufacturing-costs.md) use your rates and supplied quantities.
   An agent can price the whole sliced job from OrcaSlicer or PrusaSlicer G-code, estimate CNC time
   and calculate sheet costs from an unfolded blank. Each result identifies estimated inputs.

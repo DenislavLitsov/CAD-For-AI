@@ -1,0 +1,63 @@
+{
+ "cadforai": 1,
+ "op": "frame.member",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "path_mm": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1000,
+      0,
+      0
+     ]
+    ],
+    "profile": "square_tube_20x20x2",
+    "material": "material:steel_generic"
+   },
+   "envelope": {
+    "ok": true,
+    "op": "frame.member@1.0.0",
+    "summary": "length_mm 1000, mass_g 1130.4, area_mm2 144",
+    "data": {
+     "area_mm2": 144,
+     "volume_mm3": 144000,
+     "cuts": {
+      "cols": [
+       "segment",
+       "length_mm",
+       "start_deg",
+       "end_deg"
+      ],
+      "rows": [
+       [
+        0,
+        1000,
+        0,
+        0
+       ]
+      ]
+     },
+     "length_mm": 1000,
+     "mass_g": 1130.4,
+     "cut_angles_deg": [
+      0,
+      0
+     ]
+    },
+    "models": {
+     "out": "member1@v1"
+    },
+    "method": "exact_brep",
+    "accuracy": {
+     "rel": 1e-07
+    }
+   }
+  }
+ ]
+}

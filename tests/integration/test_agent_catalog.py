@@ -239,4 +239,11 @@ def test_full_manual_contains_every_public_topic_once():
         assert manual.count(f"Source document [{source}]") == 1
         body = (ROOT / "docs" / source).read_text("utf8")
         assert "\n".join(line.rstrip() for line in body.strip().splitlines()) in manual
-    assert manual.index("# Implemented operations") < manual.index("# Reserved interfaces requiring a provider")
+    catalog = json.loads((ROOT / "docs/reference/catalog.json").read_text("utf8"))
+    heading = "# Reserved interfaces requiring a provider"
+    if catalog["reserved"]:
+        assert manual.index("# Implemented operations") < manual.index(heading)
+    else:
+        assert heading not in manual
+        assert manual.index("# Implemented operations") < manual.index("Source document [plugins/wanted.md]")
+        assert "All built-in operations have implementations." in manual

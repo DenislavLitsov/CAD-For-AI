@@ -2,7 +2,7 @@
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**268 implemented operations** and [3 reserved interfaces](plugins/wanted.md).
+**271 implemented operations**.
 
 ## io
 
@@ -415,6 +415,18 @@ Scans and reverse engineering · 1 operations
 
 - [`scan.register`](ops/scan.register.md) (stable) — Register a point cloud to a model with a rigid transform (initial alignment, then ICP).
 
+## frame
+
+Structural frames, weldments · 1 operations
+
+- [`frame.member`](ops/frame.member.md) (stable) — A structural member swept along a path, with its mass and end cut angles.
+
+## route
+
+Pipe, hose and cable routing · 1 operations
+
+- [`route.pipe`](ops/route.pipe.md) (stable) — A pipe along a polyline with circular bends at the corners.
+
 ## mold
 
 Mould tooling · 1 operations
@@ -441,3 +453,9 @@ Cost · 3 operations
 - [`cost.cnc`](ops/cost.cnc.md) (stable) — Cost of a CNC job: setup plus machining time.
 - [`cost.fdm`](ops/cost.fdm.md) (stable) — Cost of an FDM print: filament by mass plus printer time.
 - [`cost.sheet`](ops/cost.sheet.md) (stable) — Cost of a sheet part: blank material by mass plus cut length.
+
+## ecad
+
+Electronics enclosures · 1 operations
+
+- [`ecad.board_outline`](ops/ecad.board_outline.md) (stable) — Board outline and holes of a KiCad or IDF board file as a sketch.

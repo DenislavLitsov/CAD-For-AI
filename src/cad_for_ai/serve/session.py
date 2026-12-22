@@ -1111,6 +1111,8 @@ def namespace_map(reg: Any, planned: bool = False) -> str:
     planned_only = [r.namespace for r in rows if r.status == "planned" and not r.ops]
     reserved = sorted(name for r in shipped for name in r.planned)
     lines = _packed([f"{r.namespace} {r.ops}" for r in shipped])
+    if not planned_only and not reserved:
+        return "\n".join([*lines, "planned: none"])
     if planned:
         tail = f"(+{len(reserved)} reserved ops in shipped namespaces, below)"
     else:

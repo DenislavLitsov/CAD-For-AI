@@ -46,7 +46,7 @@ def test_search(capfd) -> None:
     assert "wall" in hits[0]["summary"]
     assert resources.search_docs("fit.print_clearance")[0]["topic"] == "fit.print_clearance"
     assert resources.search_docs("print clearance")[0]["topic"] == "fit.print_clearance"
-    assert resources.search_docs("arch.wall")[0]["kind"] == "reserved"
+    assert resources.search_docs("arch.wall")[0]["kind"] == "operation"
     assert resources.search_docs("viewer")[0]["topic"] == "viewer"
     assert resources.search_docs("stackup")[0]["kind"] == "recipe"
     assert resources.search_docs("...") == []

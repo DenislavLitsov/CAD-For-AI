@@ -138,13 +138,13 @@ TAXONOMY: tuple[NamespaceRow, ...] = (
         "asset", "Assets (rendering)", "UV unwrapping, levels of detail, texture baking and materials", "ship"
     ),
     NamespaceRow("scan", "Scans and reverse engineering", "registering scans to models", "ship"),
-    NamespaceRow("frame", "Structural frames, weldments", "structural members along paths", "planned"),
-    NamespaceRow("route", "Pipe, hose and cable routing", "pipe routes with bends", "planned"),
+    NamespaceRow("frame", "Structural frames, weldments", "structural members along paths", "ship"),
+    NamespaceRow("route", "Pipe, hose and cable routing", "pipe routes with bends", "ship"),
     NamespaceRow("mold", "Mould tooling", "core and cavity splits", "ship"),
     NamespaceRow("flatten", "Developable surfaces, packaging", "flattening developable surfaces", "ship"),
     NamespaceRow("opt", "Optimisation", "topology and parameter optimization", "ship"),
     NamespaceRow("cost", "Cost", "cost estimates for FDM, CNC and sheet-metal parts", "ship"),
-    NamespaceRow("ecad", "Electronics enclosures", "board outlines from KiCad and IDF files", "planned"),
+    NamespaceRow("ecad", "Electronics enclosures", "board outlines from KiCad and IDF files", "ship"),
 )
 
 BY_NAMESPACE: Mapping[str, NamespaceRow] = MappingProxyType({row.namespace: row for row in TAXONOMY})

@@ -60,11 +60,12 @@ refreshed copy and the variable once core issue impl-plugins/CI-1 is fixed).
 
 ## Reserved contracts
 
-28 `@interface` contracts with one analytic case each, in the namespaces `cam` (face, pocket, contour, drill, post,
-read), `nest` (rect, true_shape), `arch` (wall, slab, opening, stair, scale_for_print), `asset` (uv_unwrap, lod,
-texture_bake, materials), `scan.register`, `frame.member`, `route.pipe`, `mold.split`, `flatten.surface`, `opt`
-(topology, parameters), `cost` (fdm, cnc, sheet) and `ecad.board_outline`. Calling one gives E_NOT_IMPLEMENTED
-(exit 7). Case fixtures: `drill_plate`, `cnc_square`, `right_wedge`, `icosphere`, `uv_cube`, `box_cloud`.
+All built-in operations have implementations. Optional packages and external
+tools are reported separately in `available` and `reason`. Extensions may
+declare new interfaces with `@interface` and provide an operation with
+`implements=`. Use `cadforai ops --planned` to see the interfaces declared
+in the active installation. The [belt example](../recipes/plugin_belt.md)
+shows both sides of a workspace-defined interface.
 
 ## Limits
 

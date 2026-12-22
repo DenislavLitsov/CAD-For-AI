@@ -1,6 +1,6 @@
 # Example validation
 
-The first examples of 268 implemented operations have 512 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 271 implemented operations have 519 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -157,6 +157,8 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [draw.sheet](ops/draw.sheet.md) | checked | `sheet_mm[1]` | 297.0 | 297 | 2.97e-07 |
 | [draw.views](ops/draw.views.md) | checked | `views[0].height_mm` | 30.0 | 30.0 | 1e-06 |
 | [draw.views](ops/draw.views.md) | checked | `views[0].width_mm` | 10.0 | 10.0 | 1e-06 |
+| [ecad.board_outline](ops/ecad.board_outline.md) | checked | `area_mm2` | 7967.830091227241 | 7967.830091227229 | 0.00796783009122724 |
+| [ecad.board_outline](ops/ecad.board_outline.md) | checked | `holes` | 4 | 4 | 0.0 |
 | [fe.buckling](ops/fe.buckling.md) | checked | `critical_load_n` | 16278.0 | 16304.30048010931 | 813.9000000000001 |
 | [fe.modal](ops/fe.modal.md) | checked | `freqs_hz[0]` | 417.8 | 419.2792603566551 | 12.534 |
 | [fe.positions](ops/fe.positions.md) | checked | `rows[0].max_disp_mm` | 2.0 | 1.9948489329027024 | 0.06 |
@@ -181,6 +183,8 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [fit.suggest](ops/fit.suggest.md) | checked | `count` | 2 | 2 | 0 |
 | [flatten.surface](ops/flatten.surface.md) | checked | `area_mm2` | 1256.6370614359173 | 1256.6370614359173 | 0.0012566370614359172 |
 | [flatten.surface](ops/flatten.surface.md) | checked | `max_strain_pct` | 0.0 | 0.0 | 1e-06 |
+| [frame.member](ops/frame.member.md) | checked | `length_mm` | 1000.0 | 1000.0 | 1.0000000000000002e-06 |
+| [frame.member](ops/frame.member.md) | checked | `mass_g` | 1130.4 | 1130.4000000000003 | 0.0011304 |
 | [gcode.bridges](ops/gcode.bridges.md) | checked | `unsupported_beads` | 0 | 0 | 0 |
 | [gcode.compare](ops/gcode.compare.md) | checked | `seams_moved` | 0 | 0 | 0 |
 | [gcode.compare](ops/gcode.compare.md) | checked | `travel_delta_m` | 0.0 | 0.0 | 1e-12 |
@@ -393,6 +397,9 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [report.diff](ops/report.diff.md) | checked | `n_changed` | 7 | 7 | 0 |
 | [report.regress](ops/report.regress.md) | checked | `cases` | 1 | 1 | 0 |
 | [report.regress](ops/report.regress.md) | checked | `holds` | False | False | 0 |
+| [route.pipe](ops/route.pipe.md) | checked | `bends` | 1 | 1 | 0.0 |
+| [route.pipe](ops/route.pipe.md) | checked | `length_mm` | 191.41592653589794 | 191.41592653589794 | 1.9141592653589794e-07 |
+| [route.pipe](ops/route.pipe.md) | checked | `min_bend_ratio` | 2.0 | 2.0 | 2e-09 |
 | [scan.register](ops/scan.register.md) | checked | `rms_mm` | 0.0 | 2.2412219527387375e-15 | 1e-06 |
 | [sdf.from_mesh_blend](ops/sdf.from_mesh_blend.md) | checked | `volume_mm3` | 1000.0 | 999.0729166666666 | 10.0 |
 | [sdf.lattice](ops/sdf.lattice.md) | checked | `solid_ratio` | 0.31 | 0.31008678393651196 | 0.01 |

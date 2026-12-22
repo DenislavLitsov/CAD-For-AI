@@ -115,7 +115,7 @@ fe.voxel_static(model, fixtures=[], loads=[], mode=model|printed, toolpath=None,
   load = {"at": ref, "force_n": [x, y, z]} (total) | {"at": ref, "pressure_mpa": p}
 ```
 
-Reserved: `fe.tet_static`, `fe.modal`, `fe.thermal`, `fe.buckling`, `fe.positions` (`cadforai ops --planned`).
+For quadratic elements, thermal analysis or an assembly sweep, [choose a solver](#choose-the-solver).
 
 ```
 cadforai fe.voxel_static model=fixture:bracket fixtures='["plate.side[w]"]' loads='[{"at":"plate.side[e]","force_n":[0,0,-50]}]'

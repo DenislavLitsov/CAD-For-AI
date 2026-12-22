@@ -1,7 +1,7 @@
 # CAD_For_AI full agent manual
 
 Use this manual for offline indexing or detailed reference. The installed registry reports local availability.
-Reserved interfaces appear in a separate final section and need a provider.
+Check each operation's requirements and run meta.validation for reproducible examples.
 
 
 ---
@@ -54,6 +54,7 @@ assembly motion on the user's machine. Return the file or numbers the user needs
 | Compare a scan with the CAD revision | [`scan.register`](domains/measurement-advanced.md#align-a-scan-and-inspect-the-residuals) → `measure.deviation` → [`view.heatmap`](domains/agent-interfaces.md#read-a-wall-or-deviation-map) | orientation ambiguity, transform, RMS and peak residual, original samples and map reduction |
 | Read a USD scene | [`io.usd`](domains/io.md#read-a-usd-scene) → `measure.summary` | optional OpenUSD requirement, scale, world placement, closed primitives and bounds |
 | Build or scale a building | [`io.ifc`, `arch.wall`, `arch.opening`, `arch.slab`, `arch.stair`, `arch.scale_for_print`](domains/building-models.md) | units, storeys, openings, adjusted walls and reopened mesh |
+| Size a frame, pipe or electronics enclosure | [`frame.member`, `route.pipe`, `ecad.board_outline`](domains/frame-pipe-board.md) | stock profile and density, cut angles, bend setbacks, board holes and thickness |
 | Compare actual toolpaths | `gcode.*` | same printer, material and area of interest |
 | Will it move freely? | `asm.mate`, `asm.pose`, `asm.interference` and [`asm.sweep`](domains/assemblies-and-calculators.md#decide-whether-the-sampling-resolves-the-clearance) | tested range, pair, sampled and lower-bound gaps, overlap, pose and unresolved intervals |
 | Where does the load go? | [`fe.voxel_static`](domains/finite-elements.md#audit-individual-loads-and-supports), then `cad_show` | actual nodes, individual forces, shared constraints, moments about a common origin, grid sensitivity and assumptions |
@@ -560,6 +561,10 @@ The [local viewer](viewer.md#export-or-slice-a-model) offers the same export for
 | What will the printer actually do? | [Prepare an enclosure](recipes/enclosure_print.md), [compare slices](recipes/compare_slices.md) or [inspect the printed core](recipes/solid_neck.md) | Slicer settings, toolpaths and evidence at the region of interest |
 | What changed in this revision? | [Compare a scan](recipes/scan_deviation.md) and [save a repeatable test](recipes/regression_case.md) | Input versions, alignment, changes and thresholds |
 | Can an agent act on a selected face? | [Read a viewer selection](domains/viewer-bridge.md) | A versioned model reference and the actual selection |
+| Can I make drawings or paths? | [Create a scaled PDF](domains/sketch-and-drawings.md#issue-a-dimensioned-pdf), [arrange stock](domains/fits-and-cutting.md#nest-several-parts-on-stock) or [verify NC files](domains/cnc-toolpaths.md) | Revision, dimensions, scale, clearance and readback |
+| Can I fit hardware or a circuit board? | [Frame, pipe and PCB workflows](domains/frame-pipe-board.md) | Cut settings, hole positions, thickness and path length |
+| Can I print a model of a building? | [Construct walls or import IFC](domains/building-models.md) | Scale, component placement, openings and adjusted walls |
+| What does manufacturing cost? | [Estimate a print, a machining job or a sheet part](domains/manufacturing-costs.md) | Your rates and currency, measured inputs, assumptions and exclusions |
 | Can I automate a project-specific check? | [Search a parameter range](recipes/design_search.md) or [write a plugin](recipes/plugin_belt.md) | Reproducible inputs, passing and failing examples |
 
 ## Try a measurement
@@ -2305,7 +2310,7 @@ Source document [capabilities.md](https://raw.githubusercontent.com/DenislavLits
 
 Check local availability with `cadforai ops --all --format json`. Each linked page lists inputs, units, output metrics, examples and limitations. Stability describes the software contract. Review the method and accuracy before using a result.
 
-**268 implemented operations** and [3 reserved interfaces](plugins/wanted.md).
+**271 implemented operations**.
 
 ## io
 
@@ -2718,6 +2723,18 @@ Scans and reverse engineering · 1 operations
 
 - [`scan.register`](ops/scan.register.md) (stable) — Register a point cloud to a model with a rigid transform (initial alignment, then ICP).
 
+## frame
+
+Structural frames, weldments · 1 operations
+
+- [`frame.member`](ops/frame.member.md) (stable) — A structural member swept along a path, with its mass and end cut angles.
+
+## route
+
+Pipe, hose and cable routing · 1 operations
+
+- [`route.pipe`](ops/route.pipe.md) (stable) — A pipe along a polyline with circular bends at the corners.
+
 ## mold
 
 Mould tooling · 1 operations
@@ -2744,6 +2761,12 @@ Cost · 3 operations
 - [`cost.cnc`](ops/cost.cnc.md) (stable) — Cost of a CNC job: setup plus machining time.
 - [`cost.fdm`](ops/cost.fdm.md) (stable) — Cost of an FDM print: filament by mass plus printer time.
 - [`cost.sheet`](ops/cost.sheet.md) (stable) — Cost of a sheet part: blank material by mass plus cut length.
+
+## ecad
+
+Electronics enclosures · 1 operations
+
+- [`ecad.board_outline`](ops/ecad.board_outline.md) (stable) — Board outline and holes of a KiCad or IDF board file as a sketch.
 ## Implemented operation signatures
 
 ```text
@@ -2822,6 +2845,7 @@ draw.pdf(target, path, size=A4|A3) -> pages [stable]
 draw.section(model, plane, hatch_mm=2) -> area_mm2 regions [stable]
 draw.sheet(target, size=A3|A4|A2|A1|A0, title=, scale=None) -> sheet_mm scale [stable]
 draw.views(model, views=["front","top","right","iso"], hidden=True, scale=1, gap_mm=10) -> views [stable]
+ecad.board_outline(path, include_drills=True, include_vias=False, flip_y=False) -> area_mm2 holes [stable]
 fe.buckling(model, material, fixtures, loads, n=1, size_mm=None) -> load_factors critical_load_n [stable]
 fe.modal(model, material, fixtures, n=6, size_mm=None) -> freqs_hz mass_g [stable]
 fe.positions(asm, joint, range_deg, steps, material, fixtures, loads, voxel_mm=None) -> min_safety_factor at_deg [stable]
@@ -2835,6 +2859,7 @@ fit.print_clearance(printer=printer:fdm_generic_0.4, ...) -> clearance_mm [stabl
 fit.stackup(chain=[], model=None, intents=[], method=rss|worst|mc, samples=100000, seed=0, sigma=3) -> nominal_mm min_mm max_mm [stable]
 fit.suggest(nominal_mm, purpose) -> rows [stable]
 flatten.surface(model, faces, tol_mm=0.01) -> area_mm2 [stable]
+frame.member(path_mm, profile, material, roll_deg=0) -> length_mm mass_g [stable]
 gcode.bridges(toolpath, model=None) -> unsupported_beads max_unsupported_mm [stable]
 gcode.compare(a, b, model=None, max_time_delta_pct=3, max_travel_delta_m=5, max_solid_fill_short_layers=0) -> seams_moved [stable]
 gcode.coverage(toolpath, model, zones=intents, load_dir=None, along_deg=30, reach_mm=None) -> fill_min_ratio along_min_ratio zones [stable]
@@ -2955,6 +2980,7 @@ print.zones(model, source=intents|tags|auto, tags=[], grow_mm=0.15, reach_mm=4, 
 report.card(model, process=fdm|sla|sls|cnc|molding|sheet|laser, asm=None, gcode=None, run_fe=False, profile=None) -> groups [stable]
 report.diff(a, b) -> changed unchanged n_changed [stable]
 report.regress(from_result, asserts, title, file=checks.cadforai.json, source=, near_policy=fail|warn) -> id file holds [stable]
+route.pipe(points_mm, od_mm, bend_r_mm, wall_mm=None, tol_mm=0.03) -> length_mm bends [stable]
 scan.register(cloud, model, init=pca|none, max_iterations=120, tol_mm=1e-07, trim_ratio=0) -> rms_mm [stable]
 sdf.from_mesh_blend(model, blend_mm, voxel_mm=0.25) -> volume_mm3 [stable]
 sdf.lattice(model, kind=gyroid|schwarz_p|diamond, cell_mm=10, wall_mm=1, skin_mm=1, voxel_mm=None) -> volume_mm3 solid_ratio [stable]
@@ -4938,7 +4964,7 @@ fe.voxel_static(model, fixtures=[], loads=[], mode=model|printed, toolpath=None,
   load = {"at": ref, "force_n": [x, y, z]} (total) | {"at": ref, "pressure_mpa": p}
 ```
 
-Reserved: `fe.tet_static`, `fe.modal`, `fe.thermal`, `fe.buckling`, `fe.positions` (`cadforai ops --planned`).
+For quadratic elements, thermal analysis or an assembly sweep, [choose a solver](#choose-the-solver).
 
 ```
 cadforai fe.voxel_static model=fixture:bracket fixtures='["plate.side[w]"]' loads='[{"at":"plate.side[e]","force_n":[0,0,-50]}]'
@@ -5675,6 +5701,113 @@ known thickness, `stock_thickness_mm` reports the value used. If a maximum is
 specified and the thickness is unavailable, the verdict is `incomplete` unless
 another rule fails. Thickness equal to the maximum is accepted. A higher value
 produces a `LASER_THICKNESS` finding.
+
+---
+
+Source document [domains/frame-pipe-board.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/domains/frame-pipe-board.md)
+
+# Frame members, pipe routes and PCB outlines
+
+Use these operations for stock lengths, a three-dimensional route, or a
+mechanical envelope for a board. Each example is an input object for
+`cad_call`. Read the returned reference before continuing. Use the same
+workspace for every step and pass units explicitly if your design uses
+something other than millimetres.
+
+## Make a frame member and cut list
+
+Call [frame.member](../ops/frame.member.md).
+
+```json
+{
+  "path_mm":[[0,0,0],[1000,0,0],[1000,200,0]],
+  "profile":"square_tube_20x20x2",
+  "material":"material:steel_generic",
+  "save_as":"rail"
+}
+```
+
+The square tube has 144 mm² of metal. The two segments total 1,200 mm
+along the section centroid. At 7.85 g/cm³ this gives 1,356.48 g.
+The ends facing each other at the 90° turn have 45° miters. Both free
+ends are square. The `cuts` table lists each span and both angles,
+measured from a square cut. Inspect `cut_angles_deg` in segment order.
+The member is one swept B-rep. Export STEP, reopen the file and verify
+`measure.mass` with the same material.
+
+Choose `roll_deg` for the first section's rotation about the positive
+path tangent. The section's height axis follows the projected world Z
+axis, or world Y when the path is vertical. Use an open path. Check for
+reversals, short legs, interference and overlapping cuts. Saw kerf, waste,
+fasteners, weld allowances, load capacity and commercial fillet radii
+need separate allowance or measurement.
+
+The same section definitions are available for [standard stock](standard-parts-and-fits.md#stock-lengths-and-mass).
+Examples include `square20`, `rect40x20`, `box30x20x2`, `round16`,
+`tube20x2`, `angle30x20x2`, `channel25x40x3` and `i30x60x3x4`.
+Use the dimensions of the actual stock.
+
+## Calculate a bent pipe or cable path
+
+Call [route.pipe](../ops/route.pipe.md).
+
+```json
+{
+  "points_mm":[[0,0,0],[100,0,0],[100,100,0]],
+  "od_mm":10,
+  "bend_r_mm":20,
+  "wall_mm":1,
+  "save_as":"tube"
+}
+```
+
+Each corner consumes a setback of radius × tan(turn / 2) on both straight
+legs. The centerline gains a circular arc of radius × turn in radians.
+This route has 160 mm of straight spans and 10π mm of arc, totaling
+191.41593 mm. The bend-radius to outside-diameter ratio is 2. Check
+`arcs` for each center, angle and setback. A straight route has no bend
+ratio. Tangencies may touch. Overlapping bends and intersecting pipe walls
+are rejected.
+
+The solid envelope is suitable for cable or hose clearance checks.
+Specify `wall_mm` for a through bore. The length is analytic and
+`volume_mm3` measures the tessellated mesh. Decrease `tol_mm` for finer
+surface chords. Use `check.solid`, export STL or 3MF and measure the
+reopened model. Verify the actual tubing or cable's minimum bend radius,
+end fittings, wall deformation and clearances separately.
+
+## Make a mechanical board envelope
+
+Call [ecad.board_outline](../ops/ecad.board_outline.md) with
+`{"path":"controller.kicad_pcb","save_as":"board_profile"}`.
+Supply the actual local board file. The packaged example
+`board_100x80.kicad_pcb` uses a 100 × 80 mm board with four 3.2 mm holes.
+Run `meta.validation(op="ecad.board_outline")` for a disposable replay.
+
+1. Inspect `area_mm2`, `holes`, `outline_mm` and `thickness_mm`. The
+   example has 7,967.83 mm² net area. The reported outline is a polyline
+   representation. The saved sketch retains exact circular and arc entities.
+2. Run `sketch.info` on the saved sketch. Check hole locations against the
+   enclosure frame. Source XY coordinates are retained by default.
+   `flip_y=true` reflects them about the X axis.
+3. Pass the sketch as `profile` to `part.extrude`, using the actual
+   `distance_mm`. If thickness is absent, obtain it from the board
+   specification. For the 1.6 mm example the volume is 12,748.53 mm³.
+4. Save STEP, reopen and run `measure.features`. Check the hole count
+   and diameters before placing standoffs.
+
+KiCad inputs use [Edge.Cuts and footprint geometry](https://dev-docs.kicad.org/en/file-formats/sexpr-intro/).
+Supported edges include lines, rectangles, polygons, arcs, circles and
+cubic curves. Cubic edges are converted to chords with a 0.01 mm target.
+`include_drills` includes pad drills and oblong slots by default.
+`include_vias` includes explicitly sized via drills when enabled. Duplicate
+circles at the same center and diameter count once.
+
+[IDF 3 board files](https://www.simplifiedsolutionsinc.com/images/idf_v30_spec.pdf)
+use the board outline and optional drilled-hole section, in MM or THOU.
+The importer expects one closed perimeter and disjoint interior openings.
+The sketch omits copper, component bodies and keepouts. Verify connector
+placement and component heights before sizing the housing.
 
 ---
 
@@ -6583,7 +6716,8 @@ statistics locally instead of putting the entire file into an agent conversation
 - Per-metric accuracy for sampled values: deviation maxima, curvature medians (`abs_per_mm`), draft areas
   (`rel`). Minima are over the samples: raise `samples` for small features.
 - Clearance beyond `search_mm` reads `search_mm` (`W_ESTIMATE`). Capacity 0 by `voxel`: no basin over ~2 voxels.
-- Features miss split holes, variable blends and chamfers on round edges; bosses, ribs, slots and meshes are beta.
+- Feature recognition can miss split holes, variable blends and chamfers on round edges.
+  Verify the faces of bosses, ribs and slots, especially on triangulated inputs.
 
 ## Align a scan and inspect the residuals
 
@@ -7530,11 +7664,12 @@ refreshed copy and the variable once core issue impl-plugins/CI-1 is fixed).
 
 ## Reserved contracts
 
-28 `@interface` contracts with one analytic case each, in the namespaces `cam` (face, pocket, contour, drill, post,
-read), `nest` (rect, true_shape), `arch` (wall, slab, opening, stair, scale_for_print), `asset` (uv_unwrap, lod,
-texture_bake, materials), `scan.register`, `frame.member`, `route.pipe`, `mold.split`, `flatten.surface`, `opt`
-(topology, parameters), `cost` (fdm, cnc, sheet) and `ecad.board_outline`. Calling one gives E_NOT_IMPLEMENTED
-(exit 7). Case fixtures: `drill_plate`, `cnc_square`, `right_wedge`, `icosphere`, `uv_cube`, `box_cloud`.
+All built-in operations have implementations. Optional packages and external
+tools are reported separately in `available` and `reason`. Extensions may
+declare new interfaces with `@interface` and provide an operation with
+`implements=`. Use `cadforai ops --planned` to see the interfaces declared
+in the active installation. The [belt example](../recipes/plugin_belt.md)
+shows both sides of a workspace-defined interface.
 
 ## Limits
 
@@ -10852,7 +10987,7 @@ kernels: [mesh]
 tier: P0
 ---
 
-# Add a belt calculator, implement a reserved operation and test a rule pack
+# Add a belt calculator, implement an interface and test a rule pack
 
 Extend a local workspace with two reviewed Python modules and a declarative mass check.
 
@@ -10887,16 +11022,20 @@ Change into the directory named by `data.workspace` first. The plugin loader use
 
 ```sh
 cadforai x.belt.length d_small_mm=20 d_large_mm=40 center_mm=100
+cadforai x.drives.reduction module_mm=2 starts=1 d_mm=20 wheel_teeth=30
 cadforai std.worm module_mm=2 starts=1 d_mm=20 wheel_teeth=30
 cadforai check.rules model=fixture:cube pack=drive.basic
 ```
 
-The `std.worm` call resolves to the example's `x.drives.worm` provider. Its 30-to-1 reduction
-and 2π mm lead follow from the single start and axial module. The operation remains reserved
-in workspaces without a provider. The rule pack checks a 2 g limit on a PLA control cube.
+The example defines the interface `x.drives.reduction` and supplies its provider
+`x.drives.worm`. It compares the 30-to-1 reduction with the built-in `std.worm`.
+The 2π mm lead follows from the single start and axial module. The rule pack checks
+a 2 g limit on a PLA control cube.
 
-To start your own implementation in an empty directory, use `cadforai plugin new x.drives --implements std.worm`.
-It generates the signature and acceptance tests. Add the calculation before running the tests.
+To start another implementation while the sample interface is installed, use
+`cadforai plugin new x.alternative --implements x.drives.reduction --dir other`.
+This generates the signature and acceptance tests. Keep providers separate or
+select one explicitly before calling a shared interface.
 See [writing plugins](../plugins/writing-plugins.md) and [reserved contracts](../plugins/interfaces.md).
 
 ---
@@ -11448,7 +11587,7 @@ Source document [validation.md](https://raw.githubusercontent.com/DenislavLitsov
 
 # Example validation
 
-The first examples of 268 implemented operations have 512 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
+The first examples of 271 implemented operations have 519 recorded comparisons. Each runs in a separate workspace. Numeric expectations use absolute tolerances on stored values. Text and boolean checks use the expected value. A successful call can report a failed or incomplete design check.
 
 Use `cadforai meta.validation op=measure.mass` to replay the examples for one operation. Read `evaluated`, `failed` and `skipped`. Live slicer examples require `live_tools=true`. From a clone, run `python tools/record_examples.py --check` to check the first examples without replacing the evidence. Add `--live-tools` to include slicer recognition and the reference slice.
 
@@ -11605,6 +11744,8 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [draw.sheet](ops/draw.sheet.md) | checked | `sheet_mm[1]` | 297.0 | 297 | 2.97e-07 |
 | [draw.views](ops/draw.views.md) | checked | `views[0].height_mm` | 30.0 | 30.0 | 1e-06 |
 | [draw.views](ops/draw.views.md) | checked | `views[0].width_mm` | 10.0 | 10.0 | 1e-06 |
+| [ecad.board_outline](ops/ecad.board_outline.md) | checked | `area_mm2` | 7967.830091227241 | 7967.830091227229 | 0.00796783009122724 |
+| [ecad.board_outline](ops/ecad.board_outline.md) | checked | `holes` | 4 | 4 | 0.0 |
 | [fe.buckling](ops/fe.buckling.md) | checked | `critical_load_n` | 16278.0 | 16304.30048010931 | 813.9000000000001 |
 | [fe.modal](ops/fe.modal.md) | checked | `freqs_hz[0]` | 417.8 | 419.2792603566551 | 12.534 |
 | [fe.positions](ops/fe.positions.md) | checked | `rows[0].max_disp_mm` | 2.0 | 1.9948489329027024 | 0.06 |
@@ -11629,6 +11770,8 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [fit.suggest](ops/fit.suggest.md) | checked | `count` | 2 | 2 | 0 |
 | [flatten.surface](ops/flatten.surface.md) | checked | `area_mm2` | 1256.6370614359173 | 1256.6370614359173 | 0.0012566370614359172 |
 | [flatten.surface](ops/flatten.surface.md) | checked | `max_strain_pct` | 0.0 | 0.0 | 1e-06 |
+| [frame.member](ops/frame.member.md) | checked | `length_mm` | 1000.0 | 1000.0 | 1.0000000000000002e-06 |
+| [frame.member](ops/frame.member.md) | checked | `mass_g` | 1130.4 | 1130.4000000000003 | 0.0011304 |
 | [gcode.bridges](ops/gcode.bridges.md) | checked | `unsupported_beads` | 0 | 0 | 0 |
 | [gcode.compare](ops/gcode.compare.md) | checked | `seams_moved` | 0 | 0 | 0 |
 | [gcode.compare](ops/gcode.compare.md) | checked | `travel_delta_m` | 0.0 | 0.0 | 1e-12 |
@@ -11841,6 +11984,9 @@ Use `cadforai meta.validation op=measure.mass` to replay the examples for one op
 | [report.diff](ops/report.diff.md) | checked | `n_changed` | 7 | 7 | 0 |
 | [report.regress](ops/report.regress.md) | checked | `cases` | 1 | 1 | 0 |
 | [report.regress](ops/report.regress.md) | checked | `holds` | False | False | 0 |
+| [route.pipe](ops/route.pipe.md) | checked | `bends` | 1 | 1 | 0.0 |
+| [route.pipe](ops/route.pipe.md) | checked | `length_mm` | 191.41592653589794 | 191.41592653589794 | 1.9141592653589794e-07 |
+| [route.pipe](ops/route.pipe.md) | checked | `min_bend_ratio` | 2.0 | 2.0 | 2e-09 |
 | [scan.register](ops/scan.register.md) | checked | `rms_mm` | 0.0 | 2.2412219527387375e-15 | 1e-06 |
 | [sdf.from_mesh_blend](ops/sdf.from_mesh_blend.md) | checked | `volume_mm3` | 1000.0 | 999.0729166666666 | 10.0 |
 | [sdf.lattice](ops/sdf.lattice.md) | checked | `solid_ratio` | 0.31 | 0.31008678393651196 | 0.01 |
@@ -22494,6 +22640,119 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ---
 
+Source document [ops/ecad.board_outline.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/ecad.board_outline.md)
+
+# ecad.board_outline
+
+Board outline and holes of a KiCad or IDF board file as a sketch.
+
+**Stable** · version 1.0.0
+
+Creates geometry from input parameters.
+Output model kind is `sketch`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `path` | `FileIn` | required | the board file (.kicad_pcb, .emn). |
+| `include_drills` | `bool` | `true` | include footprint drill holes and slots or IDF drilled holes. |
+| `include_vias` | `bool` | `false` | include explicitly sized KiCad via drills. |
+| `flip_y` | `bool` | `false` | mirror source Y about the X axis. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `format` | str | scalar | source format |
+| `entities` | count | scalar | number of sketch entities |
+| `thickness_mm` | mm | scalar | board thickness when specified |
+| `area_mm2` | mm2 | scalar | board area without the holes |
+| `holes` | count | scalar | holes and cut-outs inside the outline |
+| `outline_mm` | mm | list | outline points (x, y) |
+
+## Interpretation
+
+Reads one closed perimeter and internal cutouts. Pad drills are included by default. Vias are optional.
+The output sketch preserves input XY unless flip_y is set. Use thickness_mm when extruding.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_MODEL_INVALID`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_GEOM_OP_FAILED`, `E_REF_NOT_FOUND`, `E_PATH_OUTSIDE`, `E_PROFILE_INVALID`, `E_MODEL_LOAD`, `W_ESTIMATE`.
+
+## Example 1
+
+a 100 x 80 board with 4 M3 holes of d3.2: 8000 - 4 pi 1.6^2
+
+Use templates/case_files/board_100x80.kicad_pcb with four 3.2 mm mounting holes.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai ecad.board_outline --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "ecad.board_outline",
+  "params": {
+    "path": "board_100x80.kicad_pcb"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 1e-06
+  },
+  "data": {
+    "area_mm2": 7967.83,
+    "entities": 5,
+    "format": "kicad",
+    "holes": 4,
+    "outline_mm": [
+      [
+        0,
+        0
+      ],
+      [
+        100,
+        0
+      ],
+      [
+        100,
+        80
+      ],
+      [
+        0,
+        80
+      ]
+    ],
+    "thickness_mm": 1.6
+  },
+  "method": "analytic",
+  "models": {
+    "out": "board_outline1@v1"
+  },
+  "ok": true,
+  "op": "ecad.board_outline@1.0.0",
+  "summary": "kicad board, 7967.83 mm2 net area, 4 internal openings"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `area_mm2` | 7967.830091227241 | 0.00796783009122724 |
+| `holes` | 4 | 0.0 |
+
+## Verification
+
+- [`tests/ops/ecad/test_board_outline.py::test_board_outline`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/ecad/test_board_outline.py)
+- [`tests/ops/ecad/test_board_outline.py::test_invalid`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/ecad/test_board_outline.py)
+
+[Related operations](../capabilities.md#ecad) · [Agent guide](../agent-guide.md) · `cadforai describe ecad.board_outline --format json`
+
+---
+
 Source document [ops/fe.buckling.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/fe.buckling.md)
 
 # fe.buckling
@@ -24319,6 +24578,133 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/flatten/test_surface.py::test_patch`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/flatten/test_surface.py)
 
 [Related operations](../capabilities.md#flatten) · [Agent guide](../agent-guide.md) · `cadforai describe flatten.surface --format json`
+
+---
+
+Source document [ops/frame.member.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/frame.member.md)
+
+# frame.member
+
+A structural member swept along a path, with its mass and end cut angles.
+
+**Stable** · version 1.0.0
+
+Requires `brep`.
+
+Creates geometry from input parameters.
+Output model kind is `brep`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `path_mm` | `list[tuple[float, float, float]]` | required | polyline of the member's axis. |
+| `profile` | `str` | required | section designation, e.g. square_tube_20x20x2 (outer x outer x wall, mm). |
+| `material` | `ProfileRef` | required | material profile (density_g_cm3). |
+| `roll_deg` | `float deg` | `0` | rotate the initial cross-section about the positive tangent. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `area_mm2` | mm2 | scalar | analytic stock area |
+| `volume_mm3` | mm3 | scalar | volume of the finished member |
+| `cuts` | table | table | segment spans and the two miter angles |
+| `length_mm` | mm | scalar | length along the path |
+| `mass_g` | g | scalar | member mass |
+| `cut_angles_deg` | deg | list | mitre angle at each end |
+
+## Interpretation
+
+The path follows the section centroid. Cut angles are deviations from a square cut at both ends of each segment.
+Mass uses the exact swept volume. Check interference and fabrication allowances separately.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_MODEL_INVALID`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_GEOM_OP_FAILED`, `E_REF_NOT_FOUND`, `E_PATH_OUTSIDE`, `E_PROFILE_INVALID`, `E_MODEL_LOAD`, `W_ESTIMATE`.
+
+## Example 1
+
+1000 mm of a 20 x 20 x 2 square tube in steel: (400 - 256) mm2 x 1000 mm x 7.85 g/cm3
+
+Pass this object to the MCP tool `cad_call`. For `cadforai frame.member --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "frame.member",
+  "params": {
+    "material": "material:steel_generic",
+    "path_mm": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        1000,
+        0,
+        0
+      ]
+    ],
+    "profile": "square_tube_20x20x2"
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "rel": 1e-07
+  },
+  "data": {
+    "area_mm2": 144,
+    "cut_angles_deg": [
+      0,
+      0
+    ],
+    "cuts": {
+      "cols": [
+        "segment",
+        "length_mm",
+        "start_deg",
+        "end_deg"
+      ],
+      "rows": [
+        [
+          0,
+          1000,
+          0,
+          0
+        ]
+      ]
+    },
+    "length_mm": 1000,
+    "mass_g": 1130.4,
+    "volume_mm3": 144000
+  },
+  "method": "exact_brep",
+  "models": {
+    "out": "member1@v1"
+  },
+  "ok": true,
+  "op": "frame.member@1.0.0",
+  "summary": "length_mm 1000, mass_g 1130.4, area_mm2 144"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `length_mm` | 1000.0 | 1.0000000000000002e-06 |
+| `mass_g` | 1130.4 | 0.0011304 |
+
+## Verification
+
+- [`tests/ops/frame/test_member.py::test_member`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/frame/test_member.py)
+- [`tests/ops/frame/test_member.py::test_invalid`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/frame/test_member.py)
+
+[Related operations](../capabilities.md#frame) · [Agent guide](../agent-guide.md) · `cadforai describe frame.member --format json`
 
 ---
 
@@ -32547,7 +32933,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 - [`tests/ops/meta/test_validation.py::test_examples_rerun_against_expectations`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/meta/test_validation.py)
 - [`tests/ops/meta/test_validation.py::test_wrong_expectation_fails_and_repaired_passes`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/meta/test_validation.py)
-- [`tests/ops/meta/test_validation.py::test_planned_op_lists_its_cases`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/meta/test_validation.py)
+- [`tests/ops/meta/test_validation.py::test_planned_case_with_text_and_zero`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/meta/test_validation.py)
 
 [Related operations](../capabilities.md#meta) · [Agent guide](../agent-guide.md) · `cadforai describe meta.validation --format json`
 
@@ -39165,6 +39551,143 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ---
 
+Source document [ops/route.pipe.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/route.pipe.md)
+
+# route.pipe
+
+A pipe along a polyline with circular bends at the corners.
+
+**Stable** · version 1.0.0
+
+Creates geometry from input parameters.
+Output model kind is `mesh`.
+
+## Inputs
+
+| Parameter | Type and units | Default | Meaning |
+| --- | --- | --- | --- |
+| `points_mm` | `list[tuple[float, float, float]]` | required | corner points of the route. |
+| `od_mm` | `float mm >0` | required | outer diameter of the pipe. |
+| `bend_r_mm` | `float mm >0` | required | centre-line radius of every bend. |
+| `wall_mm` | `float mm >0 \| None` | `null` | wall thickness for a hollow route. |
+| `tol_mm` | `float mm >0` | `0.03` | chord tolerance for the pipe surface. |
+| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
+| `save_as` | string | automatic | workspace name for the produced model |
+
+## Results
+
+| Metric | Unit | Shape | Meaning |
+| --- | --- | --- | --- |
+| `straight_mm` | mm | scalar | total remaining straight spans |
+| `arcs` | table | table | corner, angle, setback, bend length and arc centre |
+| `volume_mm3` | mm3 | scalar | tessellated part volume |
+| `length_mm` | mm | scalar | centre-line length with the bends |
+| `bends` | count | scalar | number of bends |
+| `min_bend_ratio` | ratio | scalar | smallest bend radius over the outer diameter |
+
+## Interpretation
+
+The default solid represents the outside envelope. Provide wall_mm for a pipe with a through bore.
+Corner setbacks are R tan(turn / 2). The reported centre length is analytic. The output mesh is checked for crossings.
+
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_MODEL_INVALID`, `E_GEOM_EMPTY`, `E_TOO_LARGE`, `E_GEOM_OP_FAILED`, `E_REF_NOT_FOUND`, `E_PATH_OUTSIDE`, `E_PROFILE_INVALID`, `E_MODEL_LOAD`, `W_ESTIMATE`.
+
+## Example 1
+
+an L route 100 + 100 with one 90 deg bend of r20: 200 - 2 x 20 + pi x 20 / 2
+
+Pass this object to the MCP tool `cad_call`. For `cadforai route.pipe --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "route.pipe",
+  "params": {
+    "bend_r_mm": 20,
+    "od_mm": 10,
+    "points_mm": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        100,
+        0,
+        0
+      ],
+      [
+        100,
+        100,
+        0
+      ]
+    ]
+  }
+}
+```
+
+Recorded result at normal detail. Local IDs, metadata and machine-specific values are omitted or replaced.
+
+```json
+{
+  "accuracy": {
+    "abs_mm": 0.03,
+    "length_mm": 1e-07
+  },
+  "data": {
+    "arcs": {
+      "cols": [
+        "corner",
+        "angle_deg",
+        "setback_mm",
+        "length_mm",
+        "center_mm"
+      ],
+      "rows": [
+        [
+          1,
+          90,
+          20,
+          31.416,
+          [
+            80,
+            20,
+            0
+          ]
+        ]
+      ]
+    },
+    "bends": 1,
+    "length_mm": 191.416,
+    "min_bend_ratio": 2,
+    "straight_mm": 160,
+    "volume_mm3": 14980.82
+  },
+  "method": "tess",
+  "models": {
+    "out": "pipe1@v1"
+  },
+  "ok": true,
+  "op": "route.pipe@1.0.0",
+  "summary": "PASS length_mm 191.416, bends 1, min_bend_ratio 2",
+  "verdict": "pass"
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `length_mm` | 191.41592653589794 | 1.9141592653589794e-07 |
+| `bends` | 1 | 0.0 |
+| `min_bend_ratio` | 2.0 | 2e-09 |
+
+## Verification
+
+- [`tests/ops/route/test_pipe.py::test_pipe`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/route/test_pipe.py)
+- [`tests/ops/route/test_pipe.py::test_invalid`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/route/test_pipe.py)
+
+[Related operations](../capabilities.md#route) · [Agent guide](../agent-guide.md) · `cadforai describe route.pipe --format json`
+
+---
+
 Source document [ops/scan.register.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/scan.register.md)
 
 # scan.register
@@ -45391,7 +45914,6 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/ws/test_models.py::test_models_lists_versions_in_order`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/ws/test_models.py)
 
 [Related operations](../capabilities.md#ws) · [Agent guide](../agent-guide.md) · `cadforai describe ws.models --format json`
-# Reserved interfaces requiring a provider
 
 ---
 
@@ -45399,224 +45921,4 @@ Source document [plugins/wanted.md](https://raw.githubusercontent.com/DenislavLi
 
 # Extension interfaces
 
-These interfaces have examples and acceptance conditions. A provider must implement them before use. See [writing plugins](writing-plugins.md).
-
-- [`ecad.board_outline`](../ops/ecad.board_outline.md) — Board outline and holes of a KiCad or IDF board file as a sketch.
-- [`frame.member`](../ops/frame.member.md) — A structural member swept along a path, with its mass and end cut angles.
-- [`route.pipe`](../ops/route.pipe.md) — A pipe along a polyline with circular bends at the corners.
-
----
-
-Source document [ops/ecad.board_outline.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/ecad.board_outline.md)
-
-# ecad.board_outline
-
-Board outline and holes of a KiCad or IDF board file as a sketch.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `sketch`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `path` | `FileIn` | required | the board file (.kicad_pcb, .emn). |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `area_mm2` | mm2 | scalar | board area without the holes |
-| `holes` | count | scalar | holes and cut-outs inside the outline |
-| `outline_mm` | mm | list | outline points (x, y) |
-
-## Interpretation
-
-Produces a sketch of the outline and the holes. Reserved contract.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-a 100 x 80 board with 4 M3 holes of d3.2: 8000 - 4 pi 1.6^2
-
-```json
-{
-  "expect": {
-    "area_mm2": [
-      7967.830091227241,
-      1e-06
-    ],
-    "holes": [
-      4,
-      0.0
-    ]
-  },
-  "params": {
-    "path": "board_100x80.kicad_pcb"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe ecad.board_outline --format json`
-
----
-
-Source document [ops/frame.member.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/frame.member.md)
-
-# frame.member
-
-A structural member swept along a path, with its mass and end cut angles.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `brep`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `path_mm` | `list[tuple[float, float, float]]` | required | polyline of the member's axis. |
-| `profile` | `str` | required | section designation, e.g. square_tube_20x20x2 (outer x outer x wall, mm). |
-| `material` | `ProfileRef` | required | material profile (density_g_cm3). |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `length_mm` | mm | scalar | length along the path |
-| `mass_g` | g | scalar | member mass |
-| `cut_angles_deg` | deg | list | mitre angle at each end |
-
-## Interpretation
-
-Produces a B-rep solid. Reserved contract.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-1000 mm of a 20 x 20 x 2 square tube in steel: (400 - 256) mm2 x 1000 mm x 7.85 g/cm3
-
-```json
-{
-  "expect": {
-    "length_mm": [
-      1000.0,
-      1e-09
-    ],
-    "mass_g": [
-      1130.4,
-      1e-06
-    ]
-  },
-  "params": {
-    "material": "material:steel_generic",
-    "path_mm": [
-      [
-        0,
-        0,
-        0
-      ],
-      [
-        1000,
-        0,
-        0
-      ]
-    ],
-    "profile": "square_tube_20x20x2"
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe frame.member --format json`
-
----
-
-Source document [ops/route.pipe.md](https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/route.pipe.md)
-
-# route.pipe
-
-A pipe along a polyline with circular bends at the corners.
-
-**Reserved interface. A provider is required before this operation can run.** · version 1.0.0
-
-Creates geometry from input parameters.
-Output model kind is `mesh`.
-
-## Inputs
-
-| Parameter | Type and units | Default | Meaning |
-| --- | --- | --- | --- |
-| `points_mm` | `list[tuple[float, float, float]]` | required | corner points of the route. |
-| `od_mm` | `float mm >0` | required | outer diameter of the pipe. |
-| `bend_r_mm` | `float mm >0` | required | centre-line radius of every bend. |
-| `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
-
-## Results
-
-| Metric | Unit | Shape | Meaning |
-| --- | --- | --- | --- |
-| `length_mm` | mm | scalar | centre-line length with the bends |
-| `bends` | count | scalar | number of bends |
-| `min_bend_ratio` | ratio | scalar | smallest bend radius over the outer diameter |
-
-## Interpretation
-
-Produces the pipe solid. Reserved contract.
-
-## Acceptance cases
-
-Each case gives input parameters and expected values with relative tolerances. A zero target uses an absolute tolerance.
-
-an L route 100 + 100 with one 90 deg bend of r20: 200 - 2 x 20 + pi x 20 / 2
-
-```json
-{
-  "expect": {
-    "bends": [
-      1,
-      0.0
-    ],
-    "length_mm": [
-      191.41592653589794,
-      1e-09
-    ],
-    "min_bend_ratio": [
-      2.0,
-      1e-09
-    ]
-  },
-  "params": {
-    "bend_r_mm": 20,
-    "od_mm": 10,
-    "points_mm": [
-      [
-        0,
-        0,
-        0
-      ],
-      [
-        100,
-        0,
-        0
-      ],
-      [
-        100,
-        100,
-        0
-      ]
-    ]
-  }
-}
-```
-
-[Related operations](../plugins/wanted.md) · [Agent guide](../agent-guide.md) · `cadforai describe route.pipe --format json`
+All built-in operations have implementations. Some require optional packages or local tools. See [capabilities](../capabilities.md) for operations and [writing plugins](writing-plugins.md) to add new interfaces.

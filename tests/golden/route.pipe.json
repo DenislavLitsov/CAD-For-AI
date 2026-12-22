@@ -1,0 +1,73 @@
+{
+ "cadforai": 1,
+ "op": "route.pipe",
+ "version": "1.0.0",
+ "examples": [
+  {
+   "params": {
+    "points_mm": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      100,
+      0,
+      0
+     ],
+     [
+      100,
+      100,
+      0
+     ]
+    ],
+    "od_mm": 10,
+    "bend_r_mm": 20
+   },
+   "envelope": {
+    "ok": true,
+    "op": "route.pipe@1.0.0",
+    "summary": "PASS length_mm 191.416, bends 1, min_bend_ratio 2",
+    "verdict": "pass",
+    "data": {
+     "straight_mm": 160,
+     "arcs": {
+      "cols": [
+       "corner",
+       "angle_deg",
+       "setback_mm",
+       "length_mm",
+       "center_mm"
+      ],
+      "rows": [
+       [
+        1,
+        90,
+        20,
+        31.416,
+        [
+         80,
+         20,
+         0
+        ]
+       ]
+      ]
+     },
+     "volume_mm3": 14980.82,
+     "length_mm": 191.416,
+     "bends": 1,
+     "min_bend_ratio": 2
+    },
+    "models": {
+     "out": "pipe1@v1"
+    },
+    "method": "tess",
+    "accuracy": {
+     "abs_mm": 0.03,
+     "length_mm": 1e-07
+    }
+   }
+  }
+ ]
+}

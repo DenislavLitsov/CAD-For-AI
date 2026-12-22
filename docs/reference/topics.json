@@ -111,6 +111,7 @@
   "fits-and-cutting": "domains/fits-and-cutting.md",
   "fixtures": "plugins/fixtures.md",
   "flatten.surface": "ops/flatten.surface.md",
+  "frame-pipe-board": "domains/frame-pipe-board.md",
   "frame.member": "ops/frame.member.md",
   "gcode-twin": "domains/gcode-twin.md",
   "gcode.bridges": "ops/gcode.bridges.md",

@@ -26,6 +26,10 @@ The [local viewer](viewer.md#export-or-slice-a-model) offers the same export for
 | What will the printer actually do? | [Prepare an enclosure](recipes/enclosure_print.md), [compare slices](recipes/compare_slices.md) or [inspect the printed core](recipes/solid_neck.md) | Slicer settings, toolpaths and evidence at the region of interest |
 | What changed in this revision? | [Compare a scan](recipes/scan_deviation.md) and [save a repeatable test](recipes/regression_case.md) | Input versions, alignment, changes and thresholds |
 | Can an agent act on a selected face? | [Read a viewer selection](domains/viewer-bridge.md) | A versioned model reference and the actual selection |
+| Can I make drawings or paths? | [Create a scaled PDF](domains/sketch-and-drawings.md#issue-a-dimensioned-pdf), [arrange stock](domains/fits-and-cutting.md#nest-several-parts-on-stock) or [verify NC files](domains/cnc-toolpaths.md) | Revision, dimensions, scale, clearance and readback |
+| Can I fit hardware or a circuit board? | [Frame, pipe and PCB workflows](domains/frame-pipe-board.md) | Cut settings, hole positions, thickness and path length |
+| Can I print a model of a building? | [Construct walls or import IFC](domains/building-models.md) | Scale, component placement, openings and adjusted walls |
+| What does manufacturing cost? | [Estimate a print, a machining job or a sheet part](domains/manufacturing-costs.md) | Your rates and currency, measured inputs, assumptions and exclusions |
 | Can I automate a project-specific check? | [Search a parameter range](recipes/design_search.md) or [write a plugin](recipes/plugin_belt.md) | Reproducible inputs, passing and failing examples |
 
 ## Try a measurement

@@ -37,7 +37,7 @@ _LIVE_SLICERS = {"slice.detect", "slice.run"}
     validated_by=(
         "tests/ops/meta/test_validation.py::test_examples_rerun_against_expectations",
         "tests/ops/meta/test_validation.py::test_wrong_expectation_fails_and_repaired_passes",
-        "tests/ops/meta/test_validation.py::test_planned_op_lists_its_cases",
+        "tests/ops/meta/test_validation.py::test_planned_case_with_text_and_zero",
     ),
     examples=[
         Example(

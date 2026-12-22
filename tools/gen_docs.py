@@ -200,7 +200,7 @@ def build(reg: Registry) -> dict[str, str]:
         "# CAD_For_AI full agent manual",
         "",
         "Use this manual for offline indexing or detailed reference. The installed registry reports local availability.",
-        "Reserved interfaces appear in a separate final section and need a provider.",
+        "Check each operation's requirements and run meta.validation for reproducible examples.",
         "",
     ]
     capability = [
@@ -241,10 +241,16 @@ def build(reg: Registry) -> dict[str, str]:
         raise ValueError(
             f"Update recorded examples with tools/record_examples.py for {sorted(set(implemented) ^ set(results))}"
         )
-    capability += [
-        f"**{len(implemented)} implemented operations** and [{len(reserved)} reserved interfaces](plugins/wanted.md).",
-        "",
-    ]
+    count = f"**{len(implemented)} implemented operations**"
+    if reserved:
+        count += f" and [{len(reserved)} reserved interfaces](plugins/wanted.md)"
+    else:
+        wanted[2] = (
+            "All built-in operations have implementations. Some require optional packages or local tools. "
+            "See [capabilities](../capabilities.md) for operations and [writing plugins](writing-plugins.md) "
+            "to add new interfaces."
+        )
+    capability.extend([count + ".", ""])
     for ns in reg.namespaces():
         if not ns.ops:
             continue
@@ -306,9 +312,7 @@ def build(reg: Registry) -> dict[str, str]:
         codes.append(f"| `{code}` | {info.exit} | {cell(info.doc)} | {cell(info.fix)} |")
     codes.extend(["", "## Finding codes", "", "| Code | Unit | Meaning |", "| --- | --- | --- |"])
     codes.extend(f"| `{code}` | {f.unit} | {cell(f.doc)} |" for code, f in sorted(errors.FINDINGS.items()))
-    index.extend(
-        ["", "## Extensions", "", f"- [Reserved interfaces]({RAW}/docs/plugins/wanted.md) — require a provider"]
-    )
+    index.extend(["", "## Extensions", "", f"- [Extension interfaces]({RAW}/docs/plugins/wanted.md)"])
     for path, lines in [
         ("docs/errors.md", codes),
         ("docs/capabilities.md", capability),
@@ -337,7 +341,8 @@ def build(reg: Registry) -> dict[str, str]:
     full.append("# Implemented operations")
     for name in implemented:
         include(f"ops/{name}.md")
-    full.append("# Reserved interfaces requiring a provider")
+    if reserved:
+        full.append("# Reserved interfaces requiring a provider")
     include("plugins/wanted.md")
     for name in reserved:
         include(f"ops/{name}.md")

@@ -68,6 +68,8 @@ def _namespace_map(fmt: str) -> str:
         )
     lines = _wrap([f"{r.namespace} {r.ops}" for r in shipped])
     tail = f"(+{reserved} reserved ops in shipped namespaces; --planned to list)"
+    if not planned_only and not reserved:
+        return "\n".join([*lines, "planned: none"])
     lines.append(f"planned: {' '.join(planned_only)} {tail}" if planned_only else f"planned: {tail}")
     return "\n".join(lines)
 
