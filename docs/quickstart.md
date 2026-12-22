@@ -18,8 +18,21 @@ checkout. If your system lacks a compatible B-rep kernel, the mesh example still
 The base package selects the B-rep dependency on Python 3.11 through 3.14 for Windows x64,
 Linux x86-64 or ARM64 with compatible manylinux support, and macOS on Intel or Apple Silicon.
 This selection follows the [published OCP wheels](https://pypi.org/project/cadquery-ocp-novtk/#files).
-It describes available packages. Check your installation with the procedure below.
+The kernel imports OCP directly and currently needs `build123d` 0.14.x. If you have an older
+checkout with a different binding installed, rerun the install command above and then run
+`cadforai view --self-test` to verify the solid modeling and viewer dependencies.
 Python 3.10 uses the mesh workflow by default.
+
+For the optional geometry readers, renderer and general tetrahedral mesher, install
+`uv pip install -e ".[all]"`. Use `cadforai ops --all --format json` to check availability
+before choosing a workflow. You can also install individual extras such as `.[mcp,usd]`.
+
+- Linux wheels for the IFC reader require glibc 2.31 or newer. On older systems use
+  `.[mcp]` and add only the extras your workflow needs.
+- On Linux ARM64 the `all` and `dev` extras omit Netgen and select OpenUSD on Python
+  3.11 or newer. The [built-in prism mesher](domains/finite-elements.md#choose-the-solver)
+  works without Netgen.
+- OrcaSlicer, PrusaSlicer and OpenSCAD are separate local applications.
 
 ## Ten commands in an empty project directory
 

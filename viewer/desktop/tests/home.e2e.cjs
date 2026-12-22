@@ -40,6 +40,12 @@ async function launch(t, broken = false, testEngine) {
     ...(!broken && { CADFORAI_COMMAND: testEngine ? command({ CADFORAI_COMMAND: testEngine }) : command() }),
   };
   delete env.FLATPAK_ID;
+  // The browser suite can supply fixed slicers. The desktop tests need the
+  // same editable selection a fresh user profile would show.
+  for (const id of ["ORCA", "PRUSA"]) {
+    delete env["CADFORAI_VIEWER_" + id + "_EXE"];
+    delete env["CADFORAI_VIEWER_" + id + "_SHA256"];
+  }
   let app;
   t.after(async () => {
     try {

@@ -84,6 +84,7 @@ _RETURNS = {
     ),
     keywords=(
         "machining",
+        "machinability",
         "milling",
         "3-axis",
         "undercut",

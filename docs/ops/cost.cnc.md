@@ -107,6 +107,34 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | `cost_money` | 130.0 | 1.3e-07 |
 | `time_h` | 2.0 | 2e-09 |
 
+## Example 2
+
+A 12 mm stock cube leaves 728 mm3 to remove. At 10 mm/s the estimated 664 mm path takes 66.4 s.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai cost.cnc --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "cost.cnc",
+  "params": {
+    "feed_mm_s": 10,
+    "machine": "machine:cnc_3axis_generic",
+    "model": "fixture:cube",
+    "rate_money_per_h": 60,
+    "setup_money": 10,
+    "stock_extra_mm": 1
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `stock_mm3` | 1728 | 1e-06 |
+| `removed_mm3` | 728 | 1e-06 |
+| `rough_path_mm` | 364 | 1e-06 |
+| `finish_path_mm` | 300 | 1e-06 |
+| `cost_money` | 11.10666667 | 1e-07 |
+
 ## Verification
 
 - [`tests/ops/cost/test_manufacturing.py::test_supplied`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/cost/test_manufacturing.py)

@@ -26,7 +26,7 @@ Output model kind is `surface`.
 | `closed` | count | scalar | number of closed oriented prims |
 | `scale_applied` | factor | scalar | millimetres per file unit |
 | `up_axis` | str | scalar | source up axis |
-| `time_code` | factor | scalar | sampled time code |
+| `time_code` | factor | scalar | dimensionless sample coordinate on the USD stage timeline |
 | `nodes` | table | table | prim paths and triangle counts, closed status and volume |
 | `prims` | count | scalar | geometry prims read (meshes and primitive shapes) |
 | `tris` | count | scalar | triangles after tessellating primitive shapes |

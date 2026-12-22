@@ -29,6 +29,22 @@ def test_hinge_box():
     assert printed.volume_mm3() == pytest.approx(sum(result.models[k].volume_mm3() for k in ("base", "lid")))
 
 
+def test_missing_hinge_target_is_an_error(monkeypatch):
+    from cad_for_ai.lib.gen import hinged
+
+    original = hinged.resolves
+
+    def missing_assembly_pocket(model, target):
+        if model.kind == "asm" and target.endswith(".pocket"):
+            return False
+        return original(model, target)
+
+    monkeypatch.setattr(hinged, "resolves", missing_assembly_pocket)
+    with pytest.raises(CadError) as error:
+        call("gen.hinge_box", inner_mm=[36, 24, 16], wall_mm=2)
+    assert error.value.code == "E_GEOM_OP_FAILED" and "pocket" in error.value.msg
+
+
 @pytest.mark.parametrize(("inner", "wall"), [([50, 30, 20], 2), ([24, 18, 12], 1.6), ([80, 20, 8], 1.2)])
 def test_hinge_fit(inner, wall):
     result = call("gen.hinge_box", inner_mm=inner, wall_mm=wall)

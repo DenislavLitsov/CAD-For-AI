@@ -6806,20 +6806,20 @@
         "out": "hinge_box1@v1"
       },
       "ok": true,
-      "op": "gen.hinge_box@1.0.0",
-      "summary": "outer_mm (54, 34, 24), range_max_deg 180, joint lid_open (intent lost)",
+      "op": "gen.hinge_box@1.0.1",
+      "summary": "outer_mm (54, 34, 24), range_max_deg 180, joint lid_open",
       "warn": [
         {
           "code": "W_INTENT_LOST",
-          "msg": "gen.hinge_box: intent hinge_box1_hinge_clearance removed (target hinge_box1_hinge.pocket gone); intent hinge_box1_hinge_z_gap_layers removed (target hinge_box1_hinge.pocket gone)"
+          "msg": "gen.hinge_box: intent hinge_box1_hinge_clearance removed (target hinge_box1_hinge.pocket gone); intent hinge_box1_hinge_z_gap_layers removed (target hinge_box1_hinge.pocket gone) (resolved: individual trays omit checks for the other tray. Use models.out for print checks and models.assembly for motion)"
         },
         {
           "code": "W_INTENT_LOST",
-          "msg": "gen.hinge_box: intent hinge_box1_hinge_clearance removed (target hinge_box1_hinge.pin gone); intent hinge_box1_hinge_z_gap_layers removed (target hinge_box1_hinge.pin gone); intent hinge_box1_hinge_solid_zone removed (target hinge_box1_hinge.pin gone)"
+          "msg": "gen.hinge_box: intent hinge_box1_hinge_clearance removed (target hinge_box1_hinge.pin gone); intent hinge_box1_hinge_z_gap_layers removed (target hinge_box1_hinge.pin gone); intent hinge_box1_hinge_solid_zone removed (target hinge_box1_hinge.pin gone) (resolved: individual trays omit checks for the other tray. Use models.out for print checks and models.assembly for motion)"
         }
       ]
     },
-    "example_key": "e0ad39dc8809318554689d911d1c813abe2f79104b3dffc5edfde5bf3430be12"
+    "example_key": "4c65f95d4f12f3d585281928e647ddb0fa9c1ecfb5d75d3811323345e7e11f4b"
   },
   "gen.knob": {
     "checks": {

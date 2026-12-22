@@ -201,6 +201,28 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | `trapped_powder_volume_mm3` | 2144.661 | 42.89322 |
 | `escape_holes` | 0 | 0.0 |
 
+## Example 2
+
+A 10 mm cube exceeds the requested 8 mm section limit. Review the failing section check.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai check.mjf --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "check.mjf",
+  "params": {
+    "max_section_mm": 8,
+    "model": "fixture:cube",
+    "printer": "printer:mjf_generic_pa12"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `thick_section_max_mm` | 10 | 0.3 |
+| `section_margin_mm` | -2 | 0.3 |
+
 ## Verification
 
 - [`tests/ops/check/test_processes.py::test_mjf`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_processes.py)

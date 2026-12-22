@@ -26,12 +26,13 @@ dependencies = [
   "numpy>=1.26", "scipy>=1.11", "manifold3d>=4.0,<5", "trimesh>=4.4", "shapely>=2.0", "scikit-image>=0.22", "networkx>=3.2",
   "pillow>=9.1", "reportlab>=4.2,<5",
   # tools/ocp_marker.py derives this selection from the cadquery-ocp-novtk 8.0.x wheel tags.
-  # Check the resolved dependencies and exercise the installed package with tools/check_install.py.
-  "build123d>=0.14,<0.16; python_version >= '3.11' and python_version < '3.15' and ((sys_platform == 'win32' and platform_machine == 'AMD64') or (sys_platform == 'linux' and platform_machine == 'x86_64') or (sys_platform == 'linux' and platform_machine == 'aarch64') or (sys_platform == 'darwin' and platform_machine == 'arm64') or (sys_platform == 'darwin' and platform_machine == 'x86_64'))",
+  # Our kernel imports OCP directly. build123d 0.15 switched to nanocct.
+  # Keep the brep extra on the same series and test the wheel with tools/check_install.py.
+  "build123d>=0.14,<0.15; python_version >= '3.11' and python_version < '3.15' and ((sys_platform == 'win32' and platform_machine == 'AMD64') or (sys_platform == 'linux' and platform_machine == 'x86_64') or (sys_platform == 'linux' and platform_machine == 'aarch64') or (sys_platform == 'darwin' and platform_machine == 'arm64') or (sys_platform == 'darwin' and platform_machine == 'x86_64'))",
 ]
 
 [project.optional-dependencies]
-brep = ["build123d>=0.14,<0.16"]
+brep = ["build123d>=0.14,<0.15"]
 # Earlier FastMCP versions import a private Pydantic helper removed in recent releases.
 mcp = ["mcp>=1.21.1,<3", "pyyaml>=6", "tomli>=2; python_version < '3.11'"]
 render = ["pyvista>=0.44"]
@@ -41,7 +42,13 @@ tetra = ["netgen-mesher>=6.2.2603,<6.3"]
 usd = ["usd-core>=25.5,<27"]
 ifc = ["ifcopenshell>=0.8.2,<0.9"]
 plugin-dev = ["pytest>=8", "hypothesis>=6.100", "jsonschema>=4.21"]
-all = ["cad-for-ai[mcp,render,yaml,affinity,tetra,usd,ifc]"]
+all = [
+  "cad-for-ai[mcp,render,yaml,affinity,ifc]",
+  # Linux ARM64 lacks Netgen wheels, and OpenUSD starts at CPython 3.11 there.
+  # Leave explicit [tetra] and [usd] requests intact for custom installations.
+  "cad-for-ai[tetra]; sys_platform != 'linux' or platform_machine != 'aarch64'",
+  "cad-for-ai[usd]; sys_platform != 'linux' or platform_machine != 'aarch64' or python_version >= '3.11'",
+]
 docs = ["mkdocs>=1.6,<2", "mkdocs-material>=9.5,<10", "pyyaml>=6"]
 dev = ["cad-for-ai[all,plugin-dev]", "pytest-xdist>=3.5", "pytest-timeout>=2.3", "ruff>=0.6", "pypdf>=5"]
 

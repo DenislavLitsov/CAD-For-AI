@@ -24,7 +24,7 @@ MODULES = (
     "cad_for_ai.cli.commands.daemon",
     "cad_for_ai.ops.view.ascii",
     "cad_for_ai.ops.view.render",
-    "cad_for_ai.ops.view.planned",
+    "cad_for_ai.ops.view.heatmap",
     "cad_for_ai.ops.meta.doctor",
     "cad_for_ai.ops.meta.units",
     "cad_for_ai.ops.meta.validation",

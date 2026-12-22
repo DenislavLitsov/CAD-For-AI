@@ -2,7 +2,7 @@
 
 A print-in-place box whose lid turns on a print.pip_hinge.
 
-**Stable** · version 1.0.0
+**Stable** · version 1.0.1
 
 Creates geometry from input parameters.
 Output model kind is `mesh`.
@@ -34,6 +34,8 @@ Output model kind is `mesh`.
 
 Print models.out flat at 180 degrees. Open models.assembly to move lid_open from 0 to 180.
 outer_mm describes the closed trays. closed_size_mm includes the hinge. Verify clearances with a gauge.
+A resolved component warning means a single tray cannot check the full hinge. Verify the print
+using check.intent on models.out with the sliced toolpath.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_GEOM_OP_FAILED`, `E_PROFILE_INVALID`.
 
@@ -94,16 +96,16 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "hinge_box1@v1"
   },
   "ok": true,
-  "op": "gen.hinge_box@1.0.0",
-  "summary": "outer_mm (54, 34, 24), range_max_deg 180, joint lid_open (intent lost)",
+  "op": "gen.hinge_box@1.0.1",
+  "summary": "outer_mm (54, 34, 24), range_max_deg 180, joint lid_open",
   "warn": [
     {
       "code": "W_INTENT_LOST",
-      "msg": "gen.hinge_box: intent hinge_box1_hinge_clearance removed (target hinge_box1_hinge.pocket gone); intent hinge_box1_hinge_z_gap_layers removed (target hinge_box1_hinge.pocket gone)"
+      "msg": "gen.hinge_box: intent hinge_box1_hinge_clearance removed (target hinge_box1_hinge.pocket gone); intent hinge_box1_hinge_z_gap_layers removed (target hinge_box1_hinge.pocket gone) (resolved: individual trays omit checks for the other tray. Use models.out for print checks and models.assembly for motion)"
     },
     {
       "code": "W_INTENT_LOST",
-      "msg": "gen.hinge_box: intent hinge_box1_hinge_clearance removed (target hinge_box1_hinge.pin gone); intent hinge_box1_hinge_z_gap_layers removed (target hinge_box1_hinge.pin gone); intent hinge_box1_hinge_solid_zone removed (target hinge_box1_hinge.pin gone)"
+      "msg": "gen.hinge_box: intent hinge_box1_hinge_clearance removed (target hinge_box1_hinge.pin gone); intent hinge_box1_hinge_z_gap_layers removed (target hinge_box1_hinge.pin gone); intent hinge_box1_hinge_solid_zone removed (target hinge_box1_hinge.pin gone) (resolved: individual trays omit checks for the other tray. Use models.out for print checks and models.assembly for motion)"
     }
   ]
 }
@@ -119,6 +121,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 - [`tests/ops/gen/test_accessories.py::test_hinge_box`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_accessories.py)
 - [`tests/ops/gen/test_accessories.py::test_hinge_fit`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_accessories.py)
+- [`tests/ops/gen/test_accessories.py::test_missing_hinge_target_is_an_error`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_accessories.py)
 - [`tests/integration/test_generated_accessories.py::test_assembly_reopens`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_generated_accessories.py)
 
 [Related operations](../capabilities.md#gen) · [Agent guide](../agent-guide.md) · `cadforai describe gen.hinge_box --format json`

@@ -95,7 +95,9 @@ Use pinned references from the actual response if those names already exist.
 
 Check `min_gap_mm`, `min_gap_lower_mm`, `max_overlap_mm3` and `unresolved_intervals`
 from the sweep. The printed model carries separate checks for pin clearance, empty layers
-above the pins and reinforcement. Supply the actual sliced toolpath as `gcode` to
+above the pins and reinforcement. A resolved `W_INTENT_LOST` for the individual trays
+records that a single tray cannot check the gap between two parts. Run the print checks
+on the full `models.out` reference. Supply the actual sliced toolpath as `gcode` to
 `check.intent` for the last check. Use `gcode.coverage` to examine both fill and direction.
 Small layers near a pin tip can have high fill with too few lines along the pin.
 Treat failed checks as open manufacturing issues. Verify the fit on a physical gauge

@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import { extname, join, relative, resolve, isAbsolute } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
+import { runInNewContext } from "node:vm";
 import { chromium, firefox, webkit } from "playwright";
 import AxeBuilder from "@axe-core/playwright";
 
@@ -24,6 +25,25 @@ const types = {
 const topics = JSON.parse(readFileSync(join(directory, "reference", "topics.json"), "utf8"));
 const read = (file) => readFileSync(join(directory, file), "utf8");
 
+test("numeric suffixes keep distinct search keys, including on a second load", () => {
+  const patch = readFileSync(new URL("../../../tools/manual/token-set.js", import.meta.url), "utf8");
+  const prototype = {
+    toString() {
+      return "ambiguous";
+    },
+  };
+  const self = { lunr: { TokenSet: { prototype } } };
+  runInNewContext(patch, { self });
+  const key = (edges, final = false) => prototype.toString.call({ edges, final });
+  const shared = { 0: { id: 123 }, 4: { id: 56 } };
+  assert.notEqual(key({ 0: { id: 123456 } }), key(shared));
+  assert.notEqual(key(shared), key(shared, true));
+  assert.equal(key({ b: { id: 3 }, a: { id: 1 } }), key({ a: { id: 1 }, b: { id: 3 } }));
+  const first = prototype.toString;
+  runInNewContext(patch, { self });
+  assert.equal(prototype.toString, first);
+});
+
 // Exercise the real packaged worker. Testing all exact queries through the
 // worker complements a smaller number of interactive searches and clicks.
 async function checkRanking(page, t) {
@@ -41,6 +61,23 @@ async function checkRanking(page, t) {
     ["check gcode", "ops/gcode.fill.html"],
     ["wall thickness", "ops/measure.thickness.html"],
     ["mass", "ops/measure.mass.html"],
+    ["3 axis milling", "ops/check.cnc.html"],
+    ["five axis", "ops/check.cnc5.html"],
+    ["hinged enclosure", "ops/gen.hinge_box.html"],
+    ["hinge pins", "ops/print.pip_hinge.html"],
+    ["split model", "ops/print.split_for_bed.html"],
+    ["four bar", "ops/asm.solve.html"],
+    ["natural frequencies", "ops/fe.modal.html"],
+    ["laser cutting cost", "ops/cost.sheet.html"],
+    ["PCB outline", "ops/ecad.board_outline.html"],
+    ["routing a tube", "ops/route.pipe.html"],
+    ["USDZ", "ops/io.usd.html"],
+    ["support blocker", "ops/print.support_blocker.html"],
+    ["lathe", "ops/check.turning.html"],
+    ["heat map", "ops/view.heatmap.html"],
+    ["cable clip", "ops/gen.cable_clip.html"],
+    ["timing pulley", "ops/std.pulley.html"],
+    ["slice with OrcaSlicer", "ops/slice.run.html"],
   ];
   await page.waitForFunction(() => window.__index?.docs?.length > 0);
   const misses = await page.evaluate(
@@ -254,6 +291,10 @@ for (const [type, offline] of modes) {
       await capture("overview");
       const violations = (await audit("overview")) || [];
       await checkCopy("overview");
+      for (const operation of ["check.cnc", "check.cnc5", "fit.iso286", "sheet.jog"]) {
+        await search(operation);
+        await checkCopy(operation);
+      }
       await search("gcode.fill");
       await limits();
       await capture("operation");

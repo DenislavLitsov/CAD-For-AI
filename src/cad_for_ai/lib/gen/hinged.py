@@ -10,6 +10,7 @@ import numpy as np
 
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.kernel.asm import AsmModel, Joint, PartRef
+from cad_for_ai.kernel.carry import resolves
 from cad_for_ai.kernel.mesh import MeshModel
 
 if TYPE_CHECKING:
@@ -135,6 +136,22 @@ def build(ctx: Ctx, inner: tuple[float, ...], wall: float, printer: str) -> tupl
         joints=(joint,),
         intents=intents,
     ).with_parts({"base": base, "lid": lid})
+    # Automatic carry also tries to attach both sides' checks to each separate
+    # tray. Verify the actual print and motion targets before explaining those
+    # component warnings. An unresolved target on the box is a geometry error.
+    for model in (printed, base, assembly):
+        for intent in model.intents:
+            for target in intent.targets:
+                if not resolves(model, target):
+                    raise CadError(
+                        "E_GEOM_OP_FAILED",
+                        f"hinge target {target} missing from {intent.id}",
+                        "increase the tray dimensions or review the hinge clearance",
+                    )
+    ctx.resolve_warning(
+        "W_INTENT_LOST",
+        "individual trays omit checks for the other tray. Use models.out for print checks and models.assembly for motion",
+    )
     low, high = printed.bbox()
     nominal_gap = next(float(i.params["min_gap_mm"]) for i in body.intents if i.kind == "clearance")
     models = {"out": printed, "base": base, "lid": lid, "assembly": assembly}

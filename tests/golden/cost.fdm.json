@@ -45,6 +45,64 @@
     },
     "method": "analytic"
    }
+  },
+  {
+   "params": {
+    "model": "fixture:cube",
+    "printer": "printer:fdm_generic_0.4",
+    "material": "material:pla",
+    "price_money_per_kg": 25,
+    "rate_money_per_h": 1,
+    "flow_mm3_s": 5,
+    "overhead_ratio": 0.25
+   },
+   "envelope": {
+    "ok": true,
+    "op": "cost.fdm@1.0.0",
+    "summary": "USD 0.051513429 estimated (estimate)",
+    "verdict": "warn",
+    "data": {
+     "currency": "USD",
+     "estimated": true,
+     "basis": {
+      "cols": [
+       "quantity",
+       "source"
+      ],
+      "rows": [
+       [
+        "mass_g",
+        "mid-layer sections, walls, dense skins and profile infill, excluding supports and waste"
+       ],
+       [
+        "time_h",
+        "deposited volume / mean extrusion flow, plus the time overhead"
+       ]
+      ]
+     },
+     "material_money": 0.02,
+     "machine_money": 0.04,
+     "deposited_mm3": 512.85,
+     "layers": 50,
+     "layer_mm": 0.2,
+     "density_g_cm3": 1.24,
+     "flow_mm3_s": 5,
+     "overhead_ratio": 0.25,
+     "cost_money": 0.05,
+     "mass_g": 0.636,
+     "time_h": 0.036
+    },
+    "method": "estimate",
+    "accuracy": {
+     "layer_mm": 0.2
+    },
+    "warn": [
+     {
+      "code": "W_ESTIMATE",
+      "msg": "Estimated mass_g, time_h. See data.basis and replace with measured values for quoting."
+     }
+    ]
+   }
   }
  ]
 }

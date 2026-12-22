@@ -41,6 +41,7 @@ _TESTS = "tests/ops/measure/test_thickness.py::"
         "gap",
         "slot",
         "minimum wall",
+        "thin walls for printing",
         "inscribed sphere",
         "width",
         "wall thickness map",

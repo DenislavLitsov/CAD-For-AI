@@ -8,7 +8,7 @@ from typing import Any
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError, register_finding
 from cad_for_ai.core.extensions import fixture
-from cad_for_ai.core.op import Case, Metric, op
+from cad_for_ai.core.op import Case, Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Angle, Dir3, MeshIn, NonNegLength, Point2, Point3, PosLength, ProfileRef, SolidIn
 from cad_for_ai.lib.printcheck.envelope import BED_METRICS, CAVITY_METRICS
@@ -385,6 +385,13 @@ def cnc5(
     return analyze(ctx, model, machine, tilt_max_deg, step_deg)
 
 
+_SEALED_MJF = Case(
+    params={"model": "fixture:hollow_sphere", "printer": "printer:sls_generic_pa12"},
+    expect={"trapped_powder_volume_mm3": (2144.661, 0.02), "escape_holes": (0, 0.0)},
+    derivation="hollow sphere 10/8 without escape holes traps its cavity, 4/3 pi 8^3 = 2144.661 mm3",
+)
+
+
 @op(
     "check.mjf",
     version="1.0.0",
@@ -401,12 +408,14 @@ def cnc5(
         "min_wall_mm": Metric("mm", "thinnest wall", priority=0),
         "escape_holes": Metric("count", "holes into cavities of at least the printer's minimum"),
     },
-    acceptance=[
-        Case(
-            params={"model": "fixture:hollow_sphere", "printer": "printer:sls_generic_pa12"},
-            expect={"trapped_powder_volume_mm3": (2144.661, 0.02), "escape_holes": (0, 0.0)},
-            derivation="hollow sphere 10/8 without escape holes traps its cavity, 4/3 pi 8^3 = 2144.661 mm3",
-        )
+    acceptance=[_SEALED_MJF],
+    examples=[
+        _SEALED_MJF.example(),
+        Example(
+            {"model": "fixture:cube", "printer": "printer:mjf_generic_pa12", "max_section_mm": 8},
+            expect={"thick_section_max_mm": (10, 0.3), "section_margin_mm": (-2, 0.3)},
+            note="A 10 mm cube exceeds the requested 8 mm section limit. Review the failing section check.",
+        ),
     ],
     stability="stable",
     cost="slow",

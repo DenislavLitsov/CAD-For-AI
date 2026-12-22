@@ -4,7 +4,7 @@ build123d is a default dependency only where OCP wheels exist. This tool reads t
 cadquery-ocp-novtk release, maps their tags to (sys_platform, platform_machine) pairs and Python versions, and
 prints the requirement line for pyproject.toml, for example:
 
-    build123d>=0.14,<0.16; python_version >= '3.11' and python_version < '3.15' and ((sys_platform == 'win32' and
+    build123d>=0.14,<0.15; python_version >= '3.11' and python_version < '3.15' and ((sys_platform == 'win32' and
     platform_machine == 'AMD64') or (sys_platform == 'linux' and platform_machine == 'x86_64') or (...))
 
 Usage (Python 3.10+, standard library only):
@@ -32,7 +32,7 @@ from typing import Any
 
 PACKAGE = "cadquery-ocp-novtk"
 PINNED_MINOR = "8.0"
-REQUIREMENT = "build123d>=0.14,<0.16"
+REQUIREMENT = "build123d>=0.14,<0.15"
 PY_RANGE = (11, 14)  # B-rep on Python 3.11-3.14
 # marker order of the platform alternatives
 PLATFORMS = (

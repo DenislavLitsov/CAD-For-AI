@@ -635,7 +635,8 @@ def check_spec(spec: OpSpec, *, plugin: str | None = None, root: Path | None = N
             words = key.split("_")
             hit = sorted(set(words) & DIMENSIONAL_WORDS)
             counted = unit == "count" and words[-1] in COUNTED_WORDS
-            explicit_factor = unit == "factor" and words[-1] in ("factor", "factors")
+            # A USD time code is a coordinate. The stage defines its conversion to seconds.
+            explicit_factor = unit == "factor" and (words[-1] in ("factor", "factors") or key == "time_code")
             if hit and unit in ("count", "factor") and not (counted or explicit_factor):
                 add("unit_suffix", f"metric {key!r} looks dimensional ({hit[0]}) but has no unit suffix", "warn")
     if not planned and not spec.examples:

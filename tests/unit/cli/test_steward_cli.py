@@ -55,6 +55,15 @@ def _planned() -> None:
         raise NotImplementedError
 
 
+def test_planned_op_from_the_cli(reg: Registry, cli_ws: Path, capfd: pytest.CaptureFixture[str]) -> None:
+    """A user-defined interface with no provider keeps the exit code and scaffold hint."""
+    _planned()
+    code, text = _run(capfd, "measure.plannedfake", "model=fixture:cube")
+    out = json.loads(text)
+    assert code == 7 and out["error"]["code"] == "E_NOT_IMPLEMENTED"
+    assert out["error"]["fix"].startswith("cadforai plugin new x.<you> --implements measure.plannedfake")
+
+
 def test_ops_planned_lists_providers(
     reg: Registry, cli_ws: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> None:

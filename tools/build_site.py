@@ -21,6 +21,7 @@ import sys
 import tempfile
 import zipfile
 from html.parser import HTMLParser
+from itertools import pairwise
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote, urlsplit
 
@@ -257,12 +258,30 @@ SEARCH_TERMS = {
     "ops/io.read.html": ["STL", "STEP", "3MF", "open file", "import file"],
     "ops/gcode.fill.html": ["check gcode", "check G-code", "missing layers", "under extrusion", "check fill"],
     "ops/io.write.html": ["export STL", "export STEP", "export 3MF"],
+    "ops/arch.scale_for_print.html": ["scale model", "thicken walls", "miniature building"],
+    "ops/asm.solve.html": ["four bar", "closed linkage", "solve constraints"],
+    "ops/check.cnc.html": ["3 axis milling", "three axis CNC", "3 axis CNC"],
+    "ops/check.cnc5.html": ["5 axis milling", "five axis CNC", "tilted cutter"],
+    "ops/cost.sheet.html": ["laser cutting cost", "sheet metal cost"],
+    "ops/draw.pdf.html": ["technical drawing", "drawing PDF", "vector export"],
+    "ops/ecad.board_outline.html": ["PCB outline", "circuit board", "KiCad"],
+    "ops/fe.modal.html": ["natural frequencies", "vibration modes"],
+    "ops/gen.hinge_box.html": ["hinged enclosure", "box with lid", "clamshell"],
+    "ops/io.usd.html": ["OpenUSD", "USDZ", "USD stage"],
+    "ops/print.pip_hinge.html": ["hinge pins", "print in place hinge"],
+    "ops/print.split_for_bed.html": ["split model", "oversized print", "divide for printing"],
+    "ops/print.support_blocker.html": ["support blocker", "prevent supports"],
+    "ops/route.pipe.html": ["routing a tube", "pipe run", "bend radius"],
 }
 
 
 def rank_search(index: dict, catalog: dict) -> None:
     """Prefer operation titles for exact lookups while keeping guides in the results."""
-    titles = {f"ops/{item['name']}.html": 3 for item in catalog["implemented"]}
+    # Material also matches longer names with the same prefix. Keep check.cnc
+    # ahead of check.cnc5 while leaving the longer name searchable on its own.
+    names = sorted(item["name"] for item in catalog["implemented"])
+    prefixes = {name for name, following in pairwise(names) if following.startswith(name)}
+    titles = {f"ops/{name}.html": 4 if name in prefixes else 3 for name in names}
     titles.update({f"ops/{item['name']}.html": 2 for item in catalog["reserved"]})
     titles.update({"quickstart.html": 3, "connect.html": 2})
     # Material normally weights tags more than headings. Task synonyms are
@@ -289,7 +308,12 @@ def local_assets(site: Path) -> None:
     serialized = json.dumps(index, ensure_ascii=False, separators=(",", ":"))
     check_text("search/search_index.json", serialized)
     index_path.write_text(serialized, encoding="utf-8", newline="\n")
+    # Apply the same numeric-token fix to the HTTP worker and its offline copy.
     worker = workers[0].read_text(encoding="utf-8")
+    token_keys = read_public(ROOT, "tools/manual/token-set.js")
+    if not worker.endswith(token_keys):
+        worker += "\n" + token_keys
+        workers[0].write_text(worker, encoding="utf-8", newline="\n")
     script = read_public(ROOT, "tools/manual/search.js")
     if script.count("__BUNDLED_WORKER__") != 1:
         raise ValueError("Missing or repeated offline worker placeholder")

@@ -101,11 +101,11 @@ def test_usage_errors_exit_2(tmp_path: Path, capfd: pytest.CaptureFixture[str]) 
     assert code == 1 and out["problems"]["top"][0]["check"] == "load"
 
 
-def test_planned_op_from_the_cli(capfd: pytest.CaptureFixture[str]) -> None:
-    """A reserved contract called from the CLI exits 7 with the scaffold command in its fix."""
+def test_builtin_nesting_from_the_cli(capfd: pytest.CaptureFixture[str]) -> None:
+    """Rectangular nesting now runs without installing a workspace provider."""
     code, out = _cli(capfd, "nest.rect", 'parts=["fixture:cube"]', "sheet_mm=[100,100]")
-    assert code == 7 and out["error"]["code"] == "E_NOT_IMPLEMENTED"
-    assert out["error"]["fix"].startswith("cadforai plugin new x.<you> --implements nest.rect")
+    assert code == 0 and out["ok"]
+    assert out["data"]["sheets"] == 1
 
 
 def test_op_name_target_of_a_workspace_plugin(tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> None:

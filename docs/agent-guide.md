@@ -258,6 +258,9 @@ the tool's text content. The equivalent CLI command is `cadforai describe design
 Check `available` first. If false, read `reason` and `requires` before choosing a different operation.
 A search with `include_planned=true` or `ops --planned` also returns reserved interfaces.
 An interface with `stability="planned"` and `available=false` needs a provider.
+If an installed update and a running server disagree about a built-in operation,
+[compare their catalogs and reconnect](connect.md#refresh-the-operation-list-after-an-update)
+before suggesting another installation.
 For a linkage, [solve the closure](domains/assemblies-and-calculators.md#solve-a-linkage-and-replay-the-result)
 with `asm.solve`. Inspect the residual and remaining degrees of freedom, then pass the
 independent pose values to `asm.pose`. Use `asm.add_joint` for a ball, planar or cylindrical

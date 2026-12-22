@@ -11,6 +11,12 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
+from packaging.requirements import Requirement
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:
+    import tomli as tomllib
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -33,12 +39,41 @@ THREE = ["win_amd64", "manylinux_2_31_x86_64", "macosx_11_0_arm64"]
 CURRENT = [*THREE, "manylinux_2_28_aarch64", "macosx_11_0_x86_64"]
 
 
+def test_default_and_explicit_brep_install_use_the_ocp_binding(tool: ModuleType) -> None:
+    """Both routes need build123d with the OCP imports used by our kernel."""
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    default = [dep.partition(";")[0] for dep in project["dependencies"] if dep.startswith("build123d")]
+    extra = project["optional-dependencies"]["brep"]
+    assert default == extra == [tool.REQUIREMENT] == ["build123d>=0.14,<0.15"]
+
+
+@pytest.mark.parametrize(
+    "platform,machine,python,expected",
+    [
+        ("linux", "aarch64", "3.10", set()),
+        ("linux", "aarch64", "3.14", {"usd"}),
+        ("linux", "x86_64", "3.10", {"tetra", "usd"}),
+        ("win32", "AMD64", "3.14", {"tetra", "usd"}),
+        ("darwin", "arm64", "3.14", {"tetra", "usd"}),
+    ],
+)
+def test_optional_native_wheels_in_all_and_dev(platform, machine, python, expected):
+    extras = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["optional-dependencies"]
+    environment = {"sys_platform": platform, "platform_machine": machine, "python_version": python}
+    assert any("all" in Requirement(item).extras for item in extras["dev"])
+    selected = set()
+    for requirement in map(Requirement, extras["all"]):
+        if requirement.marker is None or requirement.marker.evaluate(environment):
+            selected.update(requirement.extras)
+    assert selected == {"mcp", "affinity", "render", "yaml", "ifc"} | expected
+
+
 def test_original_three_platforms_share_one_version_range(tool: ModuleType) -> None:
     """Keep the original three-platform case as an offline generator check."""
     files = [*_wheels(THREE, [10, 11, 12, 13, 14]), "cadquery_ocp_novtk-8.0.1.tar.gz"]
     line = tool.requirement(files)
     assert line == (
-        "build123d>=0.14,<0.16; python_version >= '3.11' and python_version < '3.15' and "
+        "build123d>=0.14,<0.15; python_version >= '3.11' and python_version < '3.15' and "
         "((sys_platform == 'win32' and platform_machine == 'AMD64') or "
         "(sys_platform == 'linux' and platform_machine == 'x86_64') or "
         "(sys_platform == 'darwin' and platform_machine == 'arm64'))"

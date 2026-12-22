@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from cad_for_ai.core.ctx import Ctx
-from cad_for_ai.core.op import Case, Metric, op
+from cad_for_ai.core.op import Case, Example, Metric, op
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import (
     BrepIn,
@@ -23,6 +23,20 @@ from cad_for_ai.core.types import (
     SolidIn,
     Speed,
     ToolpathIn,
+)
+
+_FDM_QUOTE = Case(
+    params={
+        "model": "fixture:cube",
+        "printer": "printer:fdm_generic_0.4",
+        "material": "material:pla",
+        "price_money_per_kg": 25,
+        "rate_money_per_h": 1,
+        "mass_g": 100,
+        "time_h": 2,
+    },
+    expect={"cost_money": (4.5, 1e-9), "mass_g": (100.0, 1e-9), "time_h": (2.0, 1e-9)},
+    derivation="100 g at 25 per kg plus 2 h at 1 per h: 0.1 x 25 + 2 x 1 = 4.5",
 )
 
 
@@ -45,20 +59,28 @@ from cad_for_ai.core.types import (
         "mass_g": Metric("g", "printed mass", priority=0),
         "time_h": Metric("h", "print time", priority=0),
     },
-    acceptance=[
-        Case(
-            params={
+    acceptance=[_FDM_QUOTE],
+    examples=[
+        _FDM_QUOTE.example(),
+        Example(
+            {
                 "model": "fixture:cube",
                 "printer": "printer:fdm_generic_0.4",
                 "material": "material:pla",
                 "price_money_per_kg": 25,
                 "rate_money_per_h": 1,
-                "mass_g": 100,
-                "time_h": 2,
+                "flow_mm3_s": 5,
+                "overhead_ratio": 0.25,
             },
-            expect={"cost_money": (4.5, 1e-9), "mass_g": (100.0, 1e-9), "time_h": (2.0, 1e-9)},
-            derivation="100 g at 25 per kg plus 2 h at 1 per h: 0.1 x 25 + 2 x 1 = 4.5",
-        )
+            expect={
+                "layers": (50, 0),
+                "deposited_mm3": (512.854936, 1e-5),
+                "mass_g": (0.63594012, 1e-6),
+                "time_h": (0.03561493, 1e-7),
+                "cost_money": (0.05151343, 1e-7),
+            },
+            note="Eight full layers and 42 layers with two walls and 15% infill. Time includes 25% overhead.",
+        ),
     ],
     stability="stable",
     cost="slow",
@@ -138,6 +160,19 @@ def fdm(
     )
 
 
+_CNC_QUOTE = Case(
+    params={
+        "model": "fixture:cube",
+        "machine": "machine:cnc_3axis_generic",
+        "rate_money_per_h": 60,
+        "setup_money": 10,
+        "time_h": 2,
+    },
+    expect={"cost_money": (130.0, 1e-9), "time_h": (2.0, 1e-9)},
+    derivation="a 2 h job at 60 per h plus 10 setup: 2 x 60 + 10 = 130",
+)
+
+
 @op(
     "cost.cnc",
     version="1.0.0",
@@ -159,18 +194,27 @@ def fdm(
         "cost_money": Metric("money", "setup plus machine time", priority=0),
         "time_h": Metric("h", "machining time", priority=0),
     },
-    acceptance=[
-        Case(
-            params={
+    acceptance=[_CNC_QUOTE],
+    examples=[
+        _CNC_QUOTE.example(),
+        Example(
+            {
                 "model": "fixture:cube",
                 "machine": "machine:cnc_3axis_generic",
                 "rate_money_per_h": 60,
                 "setup_money": 10,
-                "time_h": 2,
+                "stock_extra_mm": 1,
+                "feed_mm_s": 10,
             },
-            expect={"cost_money": (130.0, 1e-9), "time_h": (2.0, 1e-9)},
-            derivation="a 2 h job at 60 per h plus 10 setup: 2 x 60 + 10 = 130",
-        )
+            expect={
+                "stock_mm3": (1728, 1e-6),
+                "removed_mm3": (728, 1e-6),
+                "rough_path_mm": (364, 1e-6),
+                "finish_path_mm": (300, 1e-6),
+                "cost_money": (11.10666667, 1e-7),
+            },
+            note="A 12 mm stock cube leaves 728 mm3 to remove. At 10 mm/s the estimated 664 mm path takes 66.4 s.",
+        ),
     ],
     stability="stable",
     cost="slow",
@@ -242,6 +286,20 @@ def cnc(
     )
 
 
+_SHEET_QUOTE = Case(
+    params={
+        "model": "fixture:box:x_mm=100,y_mm=100,z_mm=1,kernel=brep",
+        "sheet": "sheet:steel_1mm",
+        "price_money_per_kg": 2,
+        "cut_money_per_m": 1,
+        "mass_g": 1000,
+        "cut_length_m": 1.5,
+    },
+    expect={"cost_money": (3.5, 1e-9), "mass_g": (1000.0, 1e-9), "cut_length_m": (1.5, 1e-9)},
+    derivation="a 1 kg blank at 2 per kg plus 1.5 m of cut at 1 per m: 1 x 2 + 1.5 x 1 = 3.5",
+)
+
+
 @op(
     "cost.sheet",
     version="1.0.0",
@@ -258,19 +316,24 @@ def cnc(
         "mass_g": Metric("g", "blank mass", priority=0),
         "cut_length_m": Metric("m", "cut path length", priority=0),
     },
-    acceptance=[
-        Case(
-            params={
+    acceptance=[_SHEET_QUOTE],
+    examples=[
+        _SHEET_QUOTE.example(),
+        Example(
+            {
                 "model": "fixture:box:x_mm=100,y_mm=100,z_mm=1,kernel=brep",
                 "sheet": "sheet:steel_1mm",
                 "price_money_per_kg": 2,
                 "cut_money_per_m": 1,
-                "mass_g": 1000,
-                "cut_length_m": 1.5,
             },
-            expect={"cost_money": (3.5, 1e-9), "mass_g": (1000.0, 1e-9), "cut_length_m": (1.5, 1e-9)},
-            derivation="a 1 kg blank at 2 per kg plus 1.5 m of cut at 1 per m: 1 x 2 + 1.5 x 1 = 3.5",
-        )
+            expect={
+                "blank_area_mm2": (10000, 1e-6),
+                "cut_length_m": (0.4, 1e-8),
+                "mass_g": (78.5, 1e-6),
+                "cost_money": (0.557, 1e-8),
+            },
+            note="A 100 mm square of 1 mm steel weighs 78.5 g and has 400 mm of edges to cut.",
+        ),
     ],
     stability="stable",
     cost="slow",

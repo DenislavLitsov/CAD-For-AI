@@ -38,6 +38,58 @@
     },
     "method": "analytic"
    }
+  },
+  {
+   "params": {
+    "model": "fixture:cube",
+    "machine": "machine:cnc_3axis_generic",
+    "rate_money_per_h": 60,
+    "setup_money": 10,
+    "stock_extra_mm": 1,
+    "feed_mm_s": 10
+   },
+   "envelope": {
+    "ok": true,
+    "op": "cost.cnc@1.0.0",
+    "summary": "USD 11.106667 estimated (estimate)",
+    "verdict": "warn",
+    "data": {
+     "currency": "USD",
+     "estimated": true,
+     "basis": {
+      "cols": [
+       "quantity",
+       "source"
+      ],
+      "rows": [
+       [
+        "time_h",
+        "bounding stock roughing plus full-surface finishing at the estimating feed. Excludes rapids, tool changes and stops"
+       ]
+      ]
+     },
+     "setup_money": 10,
+     "machine_money": 1.11,
+     "stock_mm3": 1728,
+     "stock_extra_mm": 1,
+     "removed_mm3": 728,
+     "rough_path_mm": 364,
+     "finish_path_mm": 300,
+     "feed_mm_s": 10,
+     "cut_width_mm": 2,
+     "cut_depth_mm": 1,
+     "finish_step_mm": 2,
+     "cost_money": 11.11,
+     "time_h": 0.018
+    },
+    "method": "estimate",
+    "warn": [
+     {
+      "code": "W_ESTIMATE",
+      "msg": "Estimated time_h. See data.basis and replace with measured values for quoting."
+     }
+    ]
+   }
   }
  ]
 }

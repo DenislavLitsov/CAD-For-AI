@@ -210,7 +210,12 @@ def test_offline_assets_use_exactly_one_local_worker_and_match_the_public_index(
     worker = "self.postMessage('hello')"
     (workers / "search.A.js").write_text(worker, encoding="utf-8")
     site["local_assets"](tmp_path)
-    assert worker in (search / "offline.js").read_text(encoding="utf-8")
+    patched = (workers / "search.A.js").read_text(encoding="utf-8")
+    assert patched.startswith(worker)
+    assert patched.endswith((ROOT / "tools/manual/token-set.js").read_text(encoding="utf-8"))
+    assert json.dumps(patched) in (search / "offline.js").read_text(encoding="utf-8")
+    site["local_assets"](tmp_path)
+    assert (workers / "search.A.js").read_text(encoding="utf-8") == patched
     site["verify"](tmp_path, ["index.md"])
     (search / "search_index.js").write_text("var __index={}", encoding="utf-8")
     with pytest.raises(ValueError, match="does not match"):
@@ -238,6 +243,18 @@ def test_operation_search_emphasizes_names_without_promoting_missing_providers()
     assert available["tags"] == ["existing", "spur gears", "printed gears"]
     assert "boost" not in recipe and "boost" not in section and "tags" not in reserved
     assert index["config"]["fields"]["tags"]["boost"] < 1000
+
+
+def test_search_distinguishes_short_names_from_longer_variants():
+    names = ["check.cnc5", "mesh.boolean_exact", "check.cnc", "mesh.boolean", "measure.mass"]
+    catalog = {"implemented": [{"name": name} for name in names], "reserved": []}
+    docs = {name: {"location": f"ops/{name}.html"} for name in names}
+    index = {"config": {"fields": {"title": {"boost": 1000}, "tags": {}}}, "docs": list(docs.values())}
+    site["rank_search"](index, catalog)
+    for short, long in (("check.cnc", "check.cnc5"), ("mesh.boolean", "mesh.boolean_exact")):
+        assert docs[short]["boost"] > docs[long]["boost"] == docs["measure.mass"]["boost"]
+    assert "3 axis milling" in docs["check.cnc"]["tags"]
+    assert "5 axis milling" in docs["check.cnc5"]["tags"]
 
 
 def test_archive_refuses_an_existing_file_or_non_zip_destination(tmp_path):

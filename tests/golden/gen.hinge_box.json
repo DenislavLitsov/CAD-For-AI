@@ -1,7 +1,7 @@
 {
  "cadforai": 1,
  "op": "gen.hinge_box",
- "version": "1.0.0",
+ "version": "1.0.1",
  "examples": [
   {
    "params": {
@@ -14,8 +14,8 @@
    },
    "envelope": {
     "ok": true,
-    "op": "gen.hinge_box@1.0.0",
-    "summary": "outer_mm (54, 34, 24), range_max_deg 180, joint lid_open (intent lost)",
+    "op": "gen.hinge_box@1.0.1",
+    "summary": "outer_mm (54, 34, 24), range_max_deg 180, joint lid_open",
     "data": {
      "outer_mm": [
       54,
@@ -51,11 +51,11 @@
     "warn": [
      {
       "code": "W_INTENT_LOST",
-      "msg": "gen.hinge_box: intent hinge_box1_hinge_clearance removed (target hinge_box1_hinge.pocket gone); intent hinge_box1_hinge_z_gap_layers removed (target hinge_box1_hinge.pocket gone)"
+      "msg": "gen.hinge_box: intent hinge_box1_hinge_clearance removed (target hinge_box1_hinge.pocket gone); intent hinge_box1_hinge_z_gap_layers removed (target hinge_box1_hinge.pocket gone) (resolved: individual trays omit checks for the other tray. Use models.out for print checks and models.assembly for motion)"
      },
      {
       "code": "W_INTENT_LOST",
-      "msg": "gen.hinge_box: intent hinge_box1_hinge_clearance removed (target hinge_box1_hinge.pin gone); intent hinge_box1_hinge_z_gap_layers removed (target hinge_box1_hinge.pin gone); intent hinge_box1_hinge_solid_zone removed (target hinge_box1_hinge.pin gone)"
+      "msg": "gen.hinge_box: intent hinge_box1_hinge_clearance removed (target hinge_box1_hinge.pin gone); intent hinge_box1_hinge_z_gap_layers removed (target hinge_box1_hinge.pin gone); intent hinge_box1_hinge_solid_zone removed (target hinge_box1_hinge.pin gone) (resolved: individual trays omit checks for the other tray. Use models.out for print checks and models.assembly for motion)"
      }
     ]
    }

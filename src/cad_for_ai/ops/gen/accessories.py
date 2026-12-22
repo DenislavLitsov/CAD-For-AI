@@ -166,7 +166,7 @@ def grid_bin(
 
 @op(
     "gen.hinge_box",
-    version="1.0.0",
+    version="1.0.1",
     returns={
         "outer_mm": Metric("mm", "closed tray size excluding the hinge", shape="vec3", priority=0),
         "range_max_deg": Metric("deg", "how far the lid opens", priority=0),
@@ -193,6 +193,7 @@ def grid_bin(
     validated_by=[
         "tests/ops/gen/test_accessories.py::test_hinge_box",
         "tests/ops/gen/test_accessories.py::test_hinge_fit",
+        "tests/ops/gen/test_accessories.py::test_missing_hinge_target_is_an_error",
         "tests/integration/test_generated_accessories.py::test_assembly_reopens",
     ],
 )
@@ -209,6 +210,8 @@ def hinge_box(
     Notes:
         Print models.out flat at 180 degrees. Open models.assembly to move lid_open from 0 to 180.
         outer_mm describes the closed trays. closed_size_mm includes the hinge. Verify clearances with a gauge.
+        A resolved component warning means a single tray cannot check the full hinge. Verify the print
+        using check.intent on models.out with the sliced toolpath.
     """
     from cad_for_ai.lib.gen.hinged import build
 

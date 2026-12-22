@@ -16,7 +16,7 @@ from cad_for_ai.core.types import FileIn
         "closed": Metric("count", "number of closed oriented prims"),
         "scale_applied": Metric("factor", "millimetres per file unit"),
         "up_axis": Metric("str", "source up axis"),
-        "time_code": Metric("factor", "sampled time code"),
+        "time_code": Metric("factor", "dimensionless sample coordinate on the USD stage timeline"),
         "nodes": Metric("table", "prim paths and triangle counts, closed status and volume", shape="table"),
         "prims": Metric("count", "geometry prims read (meshes and primitive shapes)", priority=0),
         "tris": Metric("count", "triangles after tessellating primitive shapes"),

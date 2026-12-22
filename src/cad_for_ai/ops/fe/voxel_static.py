@@ -154,6 +154,8 @@ _PRINTED_EXTRA_MM = 0.6  # labels reach this much further in printed mode (beads
         "printed beads",
         "printed strength",
         "support reactions",
+        "distributed load",
+        "point load",
         "load placement",
         "moment balance",
         "mesh refinement",

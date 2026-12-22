@@ -107,6 +107,31 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | `mass_g` | 1000.0 | 1.0000000000000002e-06 |
 | `cut_length_m` | 1.5 | 1.5000000000000002e-09 |
 
+## Example 2
+
+A 100 mm square of 1 mm steel weighs 78.5 g and has 400 mm of edges to cut.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai cost.sheet --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "cost.sheet",
+  "params": {
+    "cut_money_per_m": 1,
+    "model": "fixture:box:x_mm=100,y_mm=100,z_mm=1,kernel=brep",
+    "price_money_per_kg": 2,
+    "sheet": "sheet:steel_1mm"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `blank_area_mm2` | 10000 | 1e-06 |
+| `cut_length_m` | 0.4 | 1e-08 |
+| `mass_g` | 78.5 | 1e-06 |
+| `cost_money` | 0.557 | 1e-08 |
+
 ## Verification
 
 - [`tests/ops/cost/test_manufacturing.py::test_supplied`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/cost/test_manufacturing.py)

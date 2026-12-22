@@ -1297,6 +1297,7 @@
       "domain": "Manufacturing checks",
       "keywords": [
         "machining",
+        "machinability",
         "milling",
         "3-axis",
         "undercut",
@@ -1510,7 +1511,7 @@
       "stability": "stable",
       "summary": "Multi Jet Fusion print check: trapped powder, the thinnest wall and escape holes.",
       "verification": {
-        "examples": 1,
+        "examples": 2,
         "live_tools": false,
         "recorded_fields": [
           "escape_holes",
@@ -1861,7 +1862,7 @@
       "stability": "stable",
       "summary": "Cost of a CNC job: setup plus machining time.",
       "verification": {
-        "examples": 1,
+        "examples": 2,
         "live_tools": false,
         "recorded_fields": [
           "cost_money",
@@ -1894,7 +1895,7 @@
       "stability": "stable",
       "summary": "Cost of an FDM print: filament by mass plus printer time.",
       "verification": {
-        "examples": 1,
+        "examples": 2,
         "live_tools": false,
         "recorded_fields": [
           "cost_money",
@@ -1926,7 +1927,7 @@
       "stability": "stable",
       "summary": "Cost of a sheet part: blank material by mass plus cut length.",
       "verification": {
-        "examples": 1,
+        "examples": 2,
         "live_tools": false,
         "recorded_fields": [
           "cost_money",
@@ -2525,6 +2526,8 @@
         "printed beads",
         "printed strength",
         "support reactions",
+        "distributed load",
+        "point load",
         "load placement",
         "moment balance",
         "mesh refinement",
@@ -4295,6 +4298,7 @@
         "gap",
         "slot",
         "minimum wall",
+        "thin walls for printing",
         "inscribed sphere",
         "width",
         "wall thickness map",

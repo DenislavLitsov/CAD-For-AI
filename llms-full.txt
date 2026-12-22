@@ -268,6 +268,9 @@ the tool's text content. The equivalent CLI command is `cadforai describe design
 Check `available` first. If false, read `reason` and `requires` before choosing a different operation.
 A search with `include_planned=true` or `ops --planned` also returns reserved interfaces.
 An interface with `stability="planned"` and `available=false` needs a provider.
+If an installed update and a running server disagree about a built-in operation,
+[compare their catalogs and reconnect](connect.md#refresh-the-operation-list-after-an-update)
+before suggesting another installation.
 For a linkage, [solve the closure](domains/assemblies-and-calculators.md#solve-a-linkage-and-replay-the-result)
 with `asm.solve`. Inspect the residual and remaining degrees of freedom, then pass the
 independent pose values to `asm.pose`. Use `asm.add_joint` for a ball, planar or cylindrical
@@ -692,8 +695,21 @@ checkout. If your system lacks a compatible B-rep kernel, the mesh example still
 The base package selects the B-rep dependency on Python 3.11 through 3.14 for Windows x64,
 Linux x86-64 or ARM64 with compatible manylinux support, and macOS on Intel or Apple Silicon.
 This selection follows the [published OCP wheels](https://pypi.org/project/cadquery-ocp-novtk/#files).
-It describes available packages. Check your installation with the procedure below.
+The kernel imports OCP directly and currently needs `build123d` 0.14.x. If you have an older
+checkout with a different binding installed, rerun the install command above and then run
+`cadforai view --self-test` to verify the solid modeling and viewer dependencies.
 Python 3.10 uses the mesh workflow by default.
+
+For the optional geometry readers, renderer and general tetrahedral mesher, install
+`uv pip install -e ".[all]"`. Use `cadforai ops --all --format json` to check availability
+before choosing a workflow. You can also install individual extras such as `.[mcp,usd]`.
+
+- Linux wheels for the IFC reader require glibc 2.31 or newer. On older systems use
+  `.[mcp]` and add only the extras your workflow needs.
+- On Linux ARM64 the `all` and `dev` extras omit Netgen and select OpenUSD on Python
+  3.11 or newer. The [built-in prism mesher](domains/finite-elements.md#choose-the-solver)
+  works without Netgen.
+- OrcaSlicer, PrusaSlicer and OpenSCAD are separate local applications.
 
 ## Ten commands in an empty project directory
 
@@ -1174,6 +1190,27 @@ session's folder mode, script and plugin flags and `viewer_folder`. This last
 field compares the reported project with the active viewer project. A null
 value means the comparison was unavailable. The client tag aids diagnostics
 only. A state report cannot authenticate the application.
+
+### Refresh the operation list after an update
+
+An open MCP connection can still be running the earlier engine, including when its
+executable path points to an editable checkout. A connected status confirms recent
+activity. To check for a version mismatch, run these commands with the same executable
+the client uses.
+
+```sh
+cadforai --version
+cadforai ops "frame.member" --limit 1 --format json
+cadforai ops --planned --format json
+```
+
+In the current base catalog, `frame.member` is stable and the planned list is empty.
+Local plugins can add their own interfaces. Ask the client for `cad_find("frame.member")`
+and `cad_describe("frame.member", format="json")`. If the terminal finds the operation
+and the client still calls it planned, reconnect the CAD MCP server in the client or
+restart the client, then repeat the lookup. Changing folders with `cad_session` keeps
+the same server process. If both tools report a missing dependency, inspect the
+operation's `requires` and `reason` in the selected Python environment.
 
 ## 4. Work on the same part
 
@@ -4872,8 +4909,9 @@ tetrahedra with quadratic interpolation. The built-in mesher sweeps a triangulat
 of an axis-aligned prism. Other shapes use [Netgen](https://pypi.org/project/netgen-mesher/)
 in a separate local process. Install the optional mesher in the same environment as the
 CLI and MCP server with `python -m pip install "cad-for-ai[tetra]"` or, from a checkout,
-`uv pip install -e ".[tetra]"`. The `all` and `dev` extras include it. A general B-rep goes
-through a temporary STEP file and a mesh through a temporary STL. Neither is uploaded.
+`uv pip install -e ".[tetra]"`. The `all` and `dev` extras include Netgen except on Linux ARM64,
+where the built-in prism mesher is available. The general mesher uses a temporary STEP file
+for B-reps and a temporary STL for meshes. These files stay local.
 
 Check `mesh_method`, `size_mm`, `elements`, `nodes`, `mesh_volume_mm3` and
 `volume_error_ratio`. The latter compares the integrated mesh volume with the input
@@ -7778,7 +7816,9 @@ Use pinned references from the actual response if those names already exist.
 
 Check `min_gap_mm`, `min_gap_lower_mm`, `max_overlap_mm3` and `unresolved_intervals`
 from the sweep. The printed model carries separate checks for pin clearance, empty layers
-above the pins and reinforcement. Supply the actual sliced toolpath as `gcode` to
+above the pins and reinforcement. A resolved `W_INTENT_LOST` for the individual trays
+records that a single tray cannot check the gap between two parts. Run the print checks
+on the full `models.out` reference. Supply the actual sliced toolpath as `gcode` to
 `check.intent` for the last check. Use `gcode.coverage` to examine both fill and direction.
 Small layers near a pin tip can have high fill with too few lines along the pin.
 Treat failed checks as open manufacturing issues. Verify the fit on a physical gauge
@@ -18718,6 +18758,28 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | `trapped_powder_volume_mm3` | 2144.661 | 42.89322 |
 | `escape_holes` | 0 | 0.0 |
 
+## Example 2
+
+A 10 mm cube exceeds the requested 8 mm section limit. Review the failing section check.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai check.mjf --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "check.mjf",
+  "params": {
+    "max_section_mm": 8,
+    "model": "fixture:cube",
+    "printer": "printer:mjf_generic_pa12"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `thick_section_max_mm` | 10 | 0.3 |
+| `section_margin_mm` | -2 | 0.3 |
+
 ## Verification
 
 - [`tests/ops/check/test_processes.py::test_mjf`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_processes.py)
@@ -20841,6 +20903,34 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | `cost_money` | 130.0 | 1.3e-07 |
 | `time_h` | 2.0 | 2e-09 |
 
+## Example 2
+
+A 12 mm stock cube leaves 728 mm3 to remove. At 10 mm/s the estimated 664 mm path takes 66.4 s.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai cost.cnc --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "cost.cnc",
+  "params": {
+    "feed_mm_s": 10,
+    "machine": "machine:cnc_3axis_generic",
+    "model": "fixture:cube",
+    "rate_money_per_h": 60,
+    "setup_money": 10,
+    "stock_extra_mm": 1
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `stock_mm3` | 1728 | 1e-06 |
+| `removed_mm3` | 728 | 1e-06 |
+| `rough_path_mm` | 364 | 1e-06 |
+| `finish_path_mm` | 300 | 1e-06 |
+| `cost_money` | 11.10666667 | 1e-07 |
+
 ## Verification
 
 - [`tests/ops/cost/test_manufacturing.py::test_supplied`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/cost/test_manufacturing.py)
@@ -20968,6 +21058,35 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | `mass_g` | 100.0 | 1.0000000000000001e-07 |
 | `time_h` | 2.0 | 2e-09 |
 
+## Example 2
+
+Eight full layers and 42 layers with two walls and 15% infill. Time includes 25% overhead.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai cost.fdm --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "cost.fdm",
+  "params": {
+    "flow_mm3_s": 5,
+    "material": "material:pla",
+    "model": "fixture:cube",
+    "overhead_ratio": 0.25,
+    "price_money_per_kg": 25,
+    "printer": "printer:fdm_generic_0.4",
+    "rate_money_per_h": 1
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `layers` | 50 | 0 |
+| `deposited_mm3` | 512.854936 | 1e-05 |
+| `mass_g` | 0.63594012 | 1e-06 |
+| `time_h` | 0.03561493 | 1e-07 |
+| `cost_money` | 0.05151343 | 1e-07 |
+
 ## Verification
 
 - [`tests/ops/cost/test_manufacturing.py::test_supplied`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/cost/test_manufacturing.py)
@@ -21087,6 +21206,31 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | `cost_money` | 3.5 | 3.5000000000000003e-09 |
 | `mass_g` | 1000.0 | 1.0000000000000002e-06 |
 | `cut_length_m` | 1.5 | 1.5000000000000002e-09 |
+
+## Example 2
+
+A 100 mm square of 1 mm steel weighs 78.5 g and has 400 mm of edges to cut.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai cost.sheet --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "cost.sheet",
+  "params": {
+    "cut_money_per_m": 1,
+    "model": "fixture:box:x_mm=100,y_mm=100,z_mm=1,kernel=brep",
+    "price_money_per_kg": 2,
+    "sheet": "sheet:steel_1mm"
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `blank_area_mm2` | 10000 | 1e-06 |
+| `cut_length_m` | 0.4 | 1e-08 |
+| `mass_g` | 78.5 | 1e-06 |
+| `cost_money` | 0.557 | 1e-08 |
 
 ## Verification
 
@@ -26807,7 +26951,7 @@ Source document [ops/gen.hinge_box.md](https://raw.githubusercontent.com/Denisla
 
 A print-in-place box whose lid turns on a print.pip_hinge.
 
-**Stable** · version 1.0.0
+**Stable** · version 1.0.1
 
 Creates geometry from input parameters.
 Output model kind is `mesh`.
@@ -26839,6 +26983,8 @@ Output model kind is `mesh`.
 
 Print models.out flat at 180 degrees. Open models.assembly to move lid_open from 0 to 180.
 outer_mm describes the closed trays. closed_size_mm includes the hinge. Verify clearances with a gauge.
+A resolved component warning means a single tray cannot check the full hinge. Verify the print
+using check.intent on models.out with the sliced toolpath.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_GEOM_OP_FAILED`, `E_PROFILE_INVALID`.
 
@@ -26899,16 +27045,16 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "out": "hinge_box1@v1"
   },
   "ok": true,
-  "op": "gen.hinge_box@1.0.0",
-  "summary": "outer_mm (54, 34, 24), range_max_deg 180, joint lid_open (intent lost)",
+  "op": "gen.hinge_box@1.0.1",
+  "summary": "outer_mm (54, 34, 24), range_max_deg 180, joint lid_open",
   "warn": [
     {
       "code": "W_INTENT_LOST",
-      "msg": "gen.hinge_box: intent hinge_box1_hinge_clearance removed (target hinge_box1_hinge.pocket gone); intent hinge_box1_hinge_z_gap_layers removed (target hinge_box1_hinge.pocket gone)"
+      "msg": "gen.hinge_box: intent hinge_box1_hinge_clearance removed (target hinge_box1_hinge.pocket gone); intent hinge_box1_hinge_z_gap_layers removed (target hinge_box1_hinge.pocket gone) (resolved: individual trays omit checks for the other tray. Use models.out for print checks and models.assembly for motion)"
     },
     {
       "code": "W_INTENT_LOST",
-      "msg": "gen.hinge_box: intent hinge_box1_hinge_clearance removed (target hinge_box1_hinge.pin gone); intent hinge_box1_hinge_z_gap_layers removed (target hinge_box1_hinge.pin gone); intent hinge_box1_hinge_solid_zone removed (target hinge_box1_hinge.pin gone)"
+      "msg": "gen.hinge_box: intent hinge_box1_hinge_clearance removed (target hinge_box1_hinge.pin gone); intent hinge_box1_hinge_z_gap_layers removed (target hinge_box1_hinge.pin gone); intent hinge_box1_hinge_solid_zone removed (target hinge_box1_hinge.pin gone) (resolved: individual trays omit checks for the other tray. Use models.out for print checks and models.assembly for motion)"
     }
   ]
 }
@@ -26924,6 +27070,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 - [`tests/ops/gen/test_accessories.py::test_hinge_box`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_accessories.py)
 - [`tests/ops/gen/test_accessories.py::test_hinge_fit`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_accessories.py)
+- [`tests/ops/gen/test_accessories.py::test_missing_hinge_target_is_an_error`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/gen/test_accessories.py)
 - [`tests/integration/test_generated_accessories.py::test_assembly_reopens`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_generated_accessories.py)
 
 [Related operations](../capabilities.md#gen) · [Agent guide](../agent-guide.md) · `cadforai describe gen.hinge_box --format json`
@@ -27621,7 +27768,7 @@ Output model kind is `surface`.
 | `closed` | count | scalar | number of closed oriented prims |
 | `scale_applied` | factor | scalar | millimetres per file unit |
 | `up_axis` | str | scalar | source up axis |
-| `time_code` | factor | scalar | sampled time code |
+| `time_code` | factor | scalar | dimensionless sample coordinate on the USD stage timeline |
 | `nodes` | table | table | prim paths and triangle counts, closed status and volume |
 | `prims` | count | scalar | geometry prims read (meshes and primitive shapes) |
 | `tris` | count | scalar | triangles after tessellating primitive shapes |

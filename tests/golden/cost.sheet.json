@@ -44,6 +44,55 @@
     },
     "method": "analytic"
    }
+  },
+  {
+   "params": {
+    "model": "fixture:box:x_mm=100,y_mm=100,z_mm=1,kernel=brep",
+    "sheet": "sheet:steel_1mm",
+    "price_money_per_kg": 2,
+    "cut_money_per_m": 1
+   },
+   "envelope": {
+    "ok": true,
+    "op": "cost.sheet@1.0.0",
+    "summary": "USD 0.557 estimated (estimate)",
+    "verdict": "warn",
+    "data": {
+     "currency": "USD",
+     "estimated": true,
+     "basis": {
+      "cols": [
+       "quantity",
+       "source"
+      ],
+      "rows": [
+       [
+        "mass_g",
+        "net unfolded area times sheet thickness and density. Excludes drop and scrap"
+       ],
+       [
+        "cut_length_m",
+        "unfolded inner and outer cutting contours. Excludes lead-ins, kerf and piercing"
+       ]
+      ]
+     },
+     "material_money": 0.16,
+     "cutting_money": 0.4,
+     "blank_area_mm2": 10000,
+     "thickness_mm": 1,
+     "density_g_cm3": 7.85,
+     "cost_money": 0.56,
+     "mass_g": 78.5,
+     "cut_length_m": 0.4
+    },
+    "method": "estimate",
+    "warn": [
+     {
+      "code": "W_ESTIMATE",
+      "msg": "Estimated mass_g, cut_length_m. See data.basis and replace with measured values for quoting."
+     }
+    ]
+   }
   }
  ]
 }

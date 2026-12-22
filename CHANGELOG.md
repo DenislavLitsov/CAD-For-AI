@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- `gen.hinge_box` results changed. Verify the pin and pocket references before
+  marking component-only warnings resolved. Keep print checks on the complete
+  box and check the moving clearance on the assembly.
+
+- Keep the default and optional B-rep installations on build123d 0.14.x.
+  This restores the OCP imports used for solid modeling on a fresh install.
+  Select optional native dependencies according to Linux ARM64 wheel availability.
+
+- Prioritize exact names in the manual when a longer operation shares the same
+  prefix. Improve discovery for CNC machinability, structural supports under
+  distributed and point loads, and thin walls before printing.
+  Keep numeric search terms distinct so sheet and fit searches retain their results.
+
+- `cost.fdm`, `cost.cnc`, `cost.sheet` and `check.mjf` example results changed.
+  Additional examples demonstrate geometry-based estimates and the section
+  margin of a cube above the configured powder-bed limit.
+
 - Sweep structural members with mitered cuts, route pipes with tangent
   bends, and read KiCad and IDF board outlines. All built-in operation
   interfaces now have implementations. The plugin recipe demonstrates

@@ -9,9 +9,16 @@ pytestmark = pytest.mark.integration
 def test_assembly_reopens(ws, mcp_workflow):
     async def workflow(tool):
         made = await tool("gen.hinge_box", inner_mm=[50, 30, 20], save_as="case", feature="shell")
+        assert "intent lost" not in made["summary"]
+        details = ws.result(made["id"])
+        losses = [warning for warning in details["warn"] if warning["code"] == "W_INTENT_LOST"]
+        assert losses and all("models.out" in warning["resolved"] for warning in losses)
         refs = made["models"]
         assert refs["assembly"] == "case-assembly@v1"
         assert refs["out"] == "case@v1"
+        assert {i.kind for i in ws.load(refs["out"]).intents} == {"clearance", "z_gap_layers", "solid_zone"}
+        assert {i.kind for i in ws.load(refs["base"]).intents} == {"solid_zone"}
+        assert not ws.load(refs["lid"]).intents
         rig = ws.load(refs["assembly"])
         assert rig.joint_values() == {"lid_open": 0}
         for target in ("out", "assembly"):

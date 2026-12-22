@@ -407,6 +407,27 @@ field compares the reported project with the active viewer project. A null
 value means the comparison was unavailable. The client tag aids diagnostics
 only. A state report cannot authenticate the application.
 
+### Refresh the operation list after an update
+
+An open MCP connection can still be running the earlier engine, including when its
+executable path points to an editable checkout. A connected status confirms recent
+activity. To check for a version mismatch, run these commands with the same executable
+the client uses.
+
+```sh
+cadforai --version
+cadforai ops "frame.member" --limit 1 --format json
+cadforai ops --planned --format json
+```
+
+In the current base catalog, `frame.member` is stable and the planned list is empty.
+Local plugins can add their own interfaces. Ask the client for `cad_find("frame.member")`
+and `cad_describe("frame.member", format="json")`. If the terminal finds the operation
+and the client still calls it planned, reconnect the CAD MCP server in the client or
+restart the client, then repeat the lookup. Changing folders with `cad_session` keeps
+the same server process. If both tools report a missing dependency, inspect the
+operation's `requires` and `reason` in the selected Python environment.
+
 ## 4. Work on the same part
 
 Open a project folder with `cadforai view .`, select a face, and ask the agent to

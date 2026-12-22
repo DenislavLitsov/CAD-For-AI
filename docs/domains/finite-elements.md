@@ -23,8 +23,9 @@ tetrahedra with quadratic interpolation. The built-in mesher sweeps a triangulat
 of an axis-aligned prism. Other shapes use [Netgen](https://pypi.org/project/netgen-mesher/)
 in a separate local process. Install the optional mesher in the same environment as the
 CLI and MCP server with `python -m pip install "cad-for-ai[tetra]"` or, from a checkout,
-`uv pip install -e ".[tetra]"`. The `all` and `dev` extras include it. A general B-rep goes
-through a temporary STEP file and a mesh through a temporary STL. Neither is uploaded.
+`uv pip install -e ".[tetra]"`. The `all` and `dev` extras include Netgen except on Linux ARM64,
+where the built-in prism mesher is available. The general mesher uses a temporary STEP file
+for B-reps and a temporary STL for meshes. These files stay local.
 
 Check `mesh_method`, `size_mm`, `elements`, `nodes`, `mesh_volume_mm3` and
 `volume_error_ratio`. The latter compares the integrated mesh volume with the input

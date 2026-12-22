@@ -114,6 +114,35 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 | `mass_g` | 100.0 | 1.0000000000000001e-07 |
 | `time_h` | 2.0 | 2e-09 |
 
+## Example 2
+
+Eight full layers and 42 layers with two walls and 15% infill. Time includes 25% overhead.
+
+Pass this object to the MCP tool `cad_call`. For `cadforai cost.fdm --json -` send just `params` on stdin.
+
+```json
+{
+  "op": "cost.fdm",
+  "params": {
+    "flow_mm3_s": 5,
+    "material": "material:pla",
+    "model": "fixture:cube",
+    "overhead_ratio": 0.25,
+    "price_money_per_kg": 25,
+    "printer": "printer:fdm_generic_0.4",
+    "rate_money_per_h": 1
+  }
+}
+```
+
+| Expected metric | Value | Absolute tolerance |
+| --- | --- | --- |
+| `layers` | 50 | 0 |
+| `deposited_mm3` | 512.854936 | 1e-05 |
+| `mass_g` | 0.63594012 | 1e-06 |
+| `time_h` | 0.03561493 | 1e-07 |
+| `cost_money` | 0.05151343 | 1e-07 |
+
 ## Verification
 
 - [`tests/ops/cost/test_manufacturing.py::test_supplied`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/cost/test_manufacturing.py)

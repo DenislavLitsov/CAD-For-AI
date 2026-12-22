@@ -141,6 +141,9 @@ def test_count_metrics_that_look_dimensional(tmp_path: Path, sandbox: object) ->
     assert warned("countzones", "thick_zones") == []
     assert warned("loadfactors", "load_factors", "factor") == []
     assert warned("loadfactor", "load_factor", "factor") == []
+    assert warned("usdframe", "time_code", "factor") == []
+    assert warned("duration", "elapsed_time", "factor")
+    assert warned("timecount", "time_code", "count")
     assert warned("loadcount", "load_factor")
     assert warned("badfactor", "load_size", "factor")
     assert warned("badzones", "thick_zones", "factor")
