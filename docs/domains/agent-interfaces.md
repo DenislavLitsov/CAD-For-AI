@@ -130,7 +130,8 @@ ws.gc(keep_versions=5, max_cache_gb=None) -> freed_mb objects_removed versions_r
 `meta.units value="300 K" to=F` gives 80.33 F; `value_text` has 7 digits (`value` shows 4); `value=torque` (or a
 unit, or `?`) lists spellings. `meta.validation` re-runs an op's examples (no verdict when none ran). `ws.gc` evicts
 the cache to `max_cache_gb` (else `settings.cache_gb`), then removes objects no kept version uses (it keeps the
-newest `keep_versions` per name and anything used in the last minute); `freed_mb` counts both.
+newest `keep_versions` per name and anything used in the last minute); `freed_mb` counts both. It deletes for good
+and therefore refuses in a folder that nobody named (`E_WS_NOT_NAMED`).
 
 ## Search
 

@@ -32,6 +32,8 @@ ACTIVE_STALE_S = 30.0
 SESSION_HEARTBEAT_S = 30.0
 SESSION_STALE_S = 90.0
 _RESTRICTED: contextvars.ContextVar[bool | None] = contextvars.ContextVar("cadforai_restricted", default=None)
+_ASSUMED: contextvars.ContextVar[tuple[Path, str] | None] = contextvars.ContextVar("cadforai_assumed", default=None)
+ASSUMED_ENV = "CADFORAI_WORKSPACE_ASSUMED"
 
 
 @contextlib.contextmanager
@@ -522,6 +524,38 @@ def policy(value: bool) -> Iterator[None]:
         yield
     finally:
         _RESTRICTED.reset(token)
+
+
+@contextlib.contextmanager
+def assume(folder: tuple[Path, str] | None) -> Iterator[None]:
+    """Remember for a call and everything inside it that nobody named its folder (None: somebody did), and the channel
+    it came through, which decides how to name one. Steps, jobs and pool workers get the folder handed on with their
+    options, where it looks like a named one."""
+    token = _ASSUMED.set(folder)
+    try:
+        yield
+    finally:
+        _ASSUMED.reset(token)
+
+
+def assumed() -> tuple[Path, str] | None:
+    """The folder of the running call and its channel when nobody named the folder (assume)."""
+    return _ASSUMED.get()
+
+
+def hand_on(env: dict[str, str], root: str, *, assumed: bool) -> None:
+    """Give a child process its folder. When nobody named that one, say so: whatever the child runs or starts would take
+    CADFORAI_WORKSPACE for a name that somebody gave (named_by_env)."""
+    env["CADFORAI_WORKSPACE"] = root
+    env.pop(ASSUMED_ENV, None)
+    if assumed:
+        env[ASSUMED_ENV] = root
+
+
+def named_by_env() -> bool:
+    """Whether CADFORAI_WORKSPACE names a folder, and is not just the one that was handed on to this process."""
+    env = os.environ.get("CADFORAI_WORKSPACE", "").strip()
+    return env not in ("", os.environ.get(ASSUMED_ENV, "").strip())
 
 
 def restriction(root: Path | None = None) -> bool:

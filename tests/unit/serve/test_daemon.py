@@ -142,6 +142,14 @@ def test_forwarded_calls_use_and_name_the_same_folder(ws: Any, tmp_path: Path, m
         answer = client.forward(["meta.units", "value=1 in"], cwd=elsewhere.as_posix())
         assert json.loads(answer[1])["meta"]["workspace"] == root.as_posix()
         assert not (elsewhere / ".cadforai").exists()
+        monkeypatch.setenv("CADFORAI_WORKSPACE", str(root))
+        for handed_on in (True, False):  # a program of a design script, whose folder nobody named, and a user's own
+            if handed_on:
+                monkeypatch.setenv("CADFORAI_WORKSPACE_ASSUMED", str(root))
+            else:
+                monkeypatch.delenv("CADFORAI_WORKSPACE_ASSUMED")
+            reply = json.loads(client.forward(["ws.gc"], cwd=elsewhere.as_posix())[1])
+            assert reply["ok"] is not handed_on and ("E_WS_NOT_NAMED" in json.dumps(reply)) is handed_on
     finally:
         _end(root, info.get("pid"))
 

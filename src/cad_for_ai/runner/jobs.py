@@ -150,14 +150,15 @@ def _status_from(data: Mapping[str, Any]) -> JobStatus:
     return JobStatus(**values)
 
 
-def _child_env(root: Path) -> dict[str, str]:
+def _child_env(root: Path, *, assumed: bool) -> dict[str, str]:
+    from cad_for_ai.core import link
     from cad_for_ai.runner.lease import LEASE_CPUS_ENV, LEASE_PER_SLOT_ENV
     from cad_for_ai.runner.pool import _child_pythonpath
     from cad_for_ai.runner.worker import AUTHKEY_ENV, NAME_ENV
 
     drop = (AUTHKEY_ENV, NAME_ENV, LEASE_CPUS_ENV, LEASE_PER_SLOT_ENV)
     env = {k: v for k, v in os.environ.items() if k not in drop}
-    env["CADFORAI_WORKSPACE"] = root.as_posix()
+    link.hand_on(env, root.as_posix(), assumed=assumed)
     env["PYTHONIOENCODING"] = "utf-8"
     pythonpath = _child_pythonpath()
     if pythonpath:
@@ -224,7 +225,8 @@ def start_job(op: str, params: Mapping[str, Any], opts: CallOptions) -> str:
     )
     _write_json(d / "status.json", asdict(JobStatus(id=jid, state="queued", op=str(op), updated=now)))
     argv.append(fs_id(jid))
-    proc, detached = _spawn_runner(argv, cwd=cwd, env=_child_env(root), log=d / "runner.log")
+    env = _child_env(root, assumed=context["assumed"] is not None)
+    proc, detached = _spawn_runner(argv, cwd=cwd, env=env, log=d / "runner.log")
     reap_detached(proc)
     warn = [] if detached else [{"code": "W_JOB_NOT_DETACHED", "msg": _NOT_DETACHED_MSG}]
     _write_json(d / "launch.json", {"pid": proc.pid, "detached": detached, "warn": warn, "started": now})

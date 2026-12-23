@@ -228,6 +228,70 @@ def test_a_server_that_starts_a_project_says_so(projects, monkeypatch):
         session.close()
 
 
+def test_the_cleanup_needs_a_folder_the_client_named(projects):
+    """A server that follows the viewer deletes no old versions there. The client can name the folder and repeat the
+    call. That holds for this folder only: the session goes on following the viewer."""
+    a, b, *_ = projects
+    _active(a)
+    link.session_start("jsonl")
+    agent = AgentSession(transport="jsonl")
+    agent.start()
+    try:
+        error = _call(agent, op="ws.gc", params={"keep_versions": 1})["error"]
+        assert (
+            error["code"] == "E_WS_NOT_NAMED" and f'session request with "workspace": "{a.as_posix()}"' in error["fix"]
+        )
+        agent.configure(workspace=str(a))
+        assert agent.following and _call(agent, op="ws.gc", params={"keep_versions": 1})["ok"]
+        _active(b)
+        moved = _call(agent, op="ws.gc", params={"keep_versions": 1})
+        assert moved["error"]["code"] == "E_WS_NOT_NAMED" and b.as_posix() in moved["error"]["msg"]
+        link.clear_active(1, "a")
+        agent.configure(workspace=str(Path.home()))  # cannot hold a project: the per-user default stands in for it
+        default = _call(agent, op="ws.gc", params={"keep_versions": 1})["error"]
+        assert default["code"] == "E_WS_NOT_NAMED" and (data_dir() / "workspace").as_posix() in default["fix"]
+        agent.configure(workspace=str(data_dir() / "workspace"))
+        assert _call(agent, op="ws.gc", params={"keep_versions": 1})["ok"]
+    finally:
+        agent.close()
+
+
+def test_a_folder_handed_on_to_a_server_is_not_a_named_one(projects, monkeypatch):
+    """A design script can start a server. It gets the folder of the call from the toolkit, not from a user."""
+    a, *_ = projects
+    monkeypatch.setenv("CADFORAI_WORKSPACE", str(a))
+    for handed_on in (True, False):
+        if handed_on:
+            monkeypatch.setenv("CADFORAI_WORKSPACE_ASSUMED", str(a))
+        else:
+            monkeypatch.delenv("CADFORAI_WORKSPACE_ASSUMED")
+        agent = AgentSession(transport="jsonl")
+        agent.start()
+        try:
+            assert _call(agent, op="ws.gc", params={"keep_versions": 1})["ok"] is not handed_on
+        finally:
+            agent.close()
+
+
+def test_naming_a_folder_counts_for_the_client_that_did_it(projects):
+    """HTTP clients share a server. A cleanup needs the word of the client that asks for it. A client without a session
+    number cannot give it: the next request could come from anybody. It is told what does help."""
+    a, *_ = projects
+    _active(a)
+    server = AgentSession(transport="streamable-http")
+    server.start()
+    cleanup = {"op": "ws.gc", "params": {"keep_versions": 1}}
+    try:
+        alice, bob = server.for_client(), server.for_client()
+        assert f'cad_session(workspace="{a.as_posix()}")' in _call(alice, **cleanup)["error"]["fix"]
+        alice.configure(workspace=str(a))
+        assert _call(alice, **cleanup)["ok"] and _call(bob, **cleanup)["error"]["code"] == "E_WS_NOT_NAMED"
+        fix = _call(server.for_client(keeps_choices=False), **cleanup)["error"]["fix"]
+        assert f'start the server with --ws "{a.as_posix()}"' in fix and "cad_session" not in fix
+    finally:
+        server.close()
+
+
 def test_every_http_client_is_told_about_the_folder(projects):
     a, *_ = projects
     _active(a)

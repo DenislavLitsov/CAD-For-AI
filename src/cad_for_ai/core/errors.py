@@ -563,6 +563,14 @@ _CORE_CODES: tuple[tuple[str, int, str, str, bool, str | None], ...] = (
         None,
     ),
     (
+        "E_WS_NOT_NAMED",
+        2,
+        "name the folder (--ws DIR, cad_session or cad.session) and repeat the call",
+        "ws.gc deletes only in a folder that somebody named",
+        False,
+        None,
+    ),
+    (
         "E_PATH_OUTSIDE",
         2,
         "use a path inside the workspace or add settings.allow_roots",

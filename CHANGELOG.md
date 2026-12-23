@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `cadforai ws gc` and `ws.gc` refuse to run in a folder that nobody named (`E_WS_NOT_NAMED`).
+  They delete old versions for good, and without `--ws` that could be the project open in the
+  viewer or one above the current directory. The error gives the folder and the words that name
+  it. Jobs, recipes, servers, plugins and design scripts follow the same rule. An empty `--ws`
+  (a variable that is not set) or `workspace=""` names nothing, also when a server starts.
+
 - The first calls of a session work when a client sends them together. Calls that load parts
   of the same package (build123d, scipy, shapely, pyvista) used to get in each other's way.
   They failed with an internal error or the advice to reinstall the package, and some packages

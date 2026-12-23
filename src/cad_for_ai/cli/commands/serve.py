@@ -33,10 +33,11 @@ def run(args: argparse.Namespace) -> int:
     from cad_for_ai.core.stdio import protect_stdout
 
     out = protect_stdout()
+    folder = args.ws or None  # an empty --ws names nothing, as in the other commands
     if args.mode == "jsonl":
         from cad_for_ai.serve.jsonl import serve
 
-        return serve(out=out, workspace=args.ws)
+        return serve(out=out, workspace=folder)
     from cad_for_ai.mcp.server import serve as serve_mcp
 
     expose = [o.strip() for o in str(args.expose or "").split(",") if o.strip()]
@@ -46,6 +47,6 @@ def run(args: argparse.Namespace) -> int:
         expose=expose,
         allow_scripts=bool(args.allow_scripts),
         allow_plugins=bool(args.allow_plugins),
-        workspace=args.ws,
+        workspace=folder,
         stdout=out,
     )

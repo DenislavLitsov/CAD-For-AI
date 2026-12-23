@@ -25,8 +25,11 @@ Free disk space: evict old cache entries, then remove objects no kept version us
 Kept: the newest keep_versions of every name, parts of kept assemblies, models of results named by
 baselines and indexes, and anything used or written in the last minute. Evicting an entry deletes its
 produced files and unnamed models; freed_mb counts both steps.
+What is removed is gone for good, so the folder must be named (--ws, workspace=, cad_session, cad.session
+or CADFORAI_WORKSPACE). In a folder found in another way, such as the project of the viewer, the call is
+refused.
 
-[Diagnostics](../errors.md) include `E_PARAM_RANGE`.
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_WS_NOT_NAMED`.
 
 ## Example 1
 
@@ -71,5 +74,6 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/ws/test_gc.py::test_gc_keeps_the_newest_versions`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/ws/test_gc.py)
 - [`tests/ops/ws/test_gc.py::test_gc_counts_what_eviction_frees`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/ws/test_gc.py)
 - [`tests/ops/ws/test_gc.py::test_gc_rejects_keeping_nothing`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/ws/test_gc.py)
+- [`tests/unit/core/test_folder_notes.py::test_the_cleanup_needs_a_named_folder`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/unit/core/test_folder_notes.py)
 
 [Related operations](../capabilities.md#ws) · [Agent guide](../agent-guide.md) · `cadforai describe ws.gc --format json`

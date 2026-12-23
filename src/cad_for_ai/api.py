@@ -61,7 +61,7 @@ def call(
         parallel=parallel,
         job=bool(extra.get("job", False)),
         crosscheck=bool(extra.get("crosscheck", False)),
-        workspace=Path(workspace) if workspace is not None else None,
+        workspace=Path(workspace) if workspace not in (None, "") else None,  # "": a variable that is not set
     )
     return execute(op, params, opts)
 
@@ -78,6 +78,8 @@ def session(workspace: str | os.PathLike[str] | None = None, **defaults: Any) ->
     """Set the workspace and default params for later calls (e.g. printer="printer:fdm_generic_0.4")."""
     from cad_for_ai.core.execute import set_session
 
+    if workspace == "":  # a variable that is not set names no folder
+        workspace = None
     if workspace is not None:
         root = Path(workspace).resolve()
     else:

@@ -24,12 +24,13 @@ from cad_for_ai.core.types import Range, Unit
     cost="fast",
     cacheable=False,
     stability="stable",
-    errors=("E_PARAM_RANGE",),
+    errors=("E_PARAM_RANGE", "E_WS_NOT_NAMED"),
     keywords=("garbage", "clean", "cleanup", "disk", "space", "delete", "prune", "cache", "free"),
     validated_by=(
         "tests/ops/ws/test_gc.py::test_gc_keeps_the_newest_versions",
         "tests/ops/ws/test_gc.py::test_gc_counts_what_eviction_frees",
         "tests/ops/ws/test_gc.py::test_gc_rejects_keeping_nothing",
+        "tests/unit/core/test_folder_notes.py::test_the_cleanup_needs_a_named_folder",
     ),
     examples=[
         Example(
@@ -54,10 +55,14 @@ def gc(
         Kept: the newest keep_versions of every name, parts of kept assemblies, models of results named by
         baselines and indexes, and anything used or written in the last minute. Evicting an entry deletes its
         produced files and unnamed models; freed_mb counts both steps.
+        What is removed is gone for good, so the folder must be named (--ws, workspace=, cad_session, cad.session
+        or CADFORAI_WORKSPACE). In a folder found in another way, such as the project of the viewer, the call is
+        refused.
     """
-    from cad_for_ai.core.workspace import GC_GRACE_S
+    from cad_for_ai.core.workspace import GC_GRACE_S, need_named_folder
 
     ws = ctx.workspace
+    need_named_folder(ws, "ws.gc")
     limit = float(max_cache_gb) if max_cache_gb is not None else float(getattr(ctx.settings, "cache_gb", 2.0))
     over = float(ws.cache.stats().get("size_mb", 0.0)) * 1e6 > limit * 1e9
     before = _outputs(ws) if over else (0, 0)

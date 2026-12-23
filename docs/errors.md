@@ -71,6 +71,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `E_VIEW_UNVERIFIED` | 3 | unverified annotation | ask the user to confirm the note in the viewer |
 | `E_VIEW_WORKER` | 3 | geometry worker stopped or timed out | retry with a smaller model |
 | `E_WS_GONE` | 2 | the workspace moved or was deleted | ask the user to open the project again in the CAD_For_AI viewer |
+| `E_WS_NOT_NAMED` | 2 | ws.gc deletes only in a folder that somebody named | name the folder (--ws DIR, cad_session or cad.session) and repeat the call |
 | `W_ALIGN_LIFTED` | 0 | model.align to=bed: part of the model lay below the chosen face, so the model was lifted onto the bed | pick a face on the outside of the part (its convex hull) to rest it on the bed |
 | `W_ATTRIBUTES_LOST` | 0 | UVs, colours or materials dropped | avoid the voxel repair fallback |
 | `W_AUTO_TESSELLATED` | 0 | a B-rep was tessellated | pass a mesh, or accept accuracy.abs_mm |

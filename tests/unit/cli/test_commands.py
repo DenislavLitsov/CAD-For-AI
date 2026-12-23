@@ -154,6 +154,83 @@ def test_commands_say_which_folder_nobody_named(
     assert json.loads(out) and "W_FOLDER_ASSUMED" not in out and '"workspace"' not in out
 
 
+@pytest.fixture
+def owner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The project open in the viewer, with three versions of a part written an hour ago. No command names a folder."""
+    import os
+    import time
+
+    from cad_for_ai.core import link
+    from cad_for_ai.core.workspace import Workspace, discover, forget_history
+    from cad_for_ai.testing import fixture_model
+
+    root = tmp_path / "owner"
+    for size in (1, 2, 3):
+        Workspace(root).save(fixture_model("cube", size_mm=size)[0], "part", op="test", result=None)
+    for file in (root / ".cadforai" / "objects").rglob("*"):
+        os.utime(file, (time.time() - 3600,) * 2)
+    monkeypatch.delenv("CADFORAI_WORKSPACE")
+    monkeypatch.setenv("CADFORAI_START_DIR", "-")
+    assert link.write_active(root, pid=1, inst="a", app="test", version="1", take=True)
+    assert discover().workspace.root == root
+    forget_history()
+    return root
+
+
+def _versions(root: Path) -> list[int]:
+    from cad_for_ai.core.workspace import Workspace
+
+    return [row["v"] for row in Workspace(root).models("part", None)]
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["ws", "gc", "--keep", "1"],
+        ["ws.gc", "keep_versions=1"],
+        ["ws.gc", "keep_versions=1", "--job"],
+        ["call", "ws.gc,ws.info", "keep_versions=1", "--parallel"],
+        ["run", "tidy.json"],
+        ["run", "tidy.json", "--job"],
+    ],
+    ids=" ".join,
+)
+def test_the_cleanup_needs_a_named_folder(
+    cli: Callable[..., tuple[int, bytes, str]], owner: Path, argv: list[str]
+) -> None:
+    """Old versions are deleted for good, so every form of the cleanup refuses in a folder that nobody named, and gives the
+    words that name it. With those it runs."""
+
+    def answer(*more: str) -> tuple[int, dict]:
+        code, out, _ = cli(*argv, *more)
+        found = json.loads(out)
+        if "--job" in argv:
+            code, out, _ = cli("job", "wait", found["job"], "--timeout", "90")
+            found = json.loads(out)
+        return code, found[0] if isinstance(found, list) else found
+
+    steps = {"tidy": {"op": "ws.gc", "with": {"keep_versions": 1}}}
+    (owner / "tidy.json").write_text(json.dumps({"cadforai": 1, "name": "tidy", "steps": steps}), encoding="utf-8")
+    argv = [str(owner / word) if word == "tidy.json" else word for word in argv]
+    code, found = answer()
+    if argv[0] == "run":
+        (error,) = found["data"]["failed"]
+        assert code == 1 and error["error"] == "E_WS_NOT_NAMED"
+    else:
+        error = found["error"]
+        assert code == 2 and error["code"] == "E_WS_NOT_NAMED" and owner.as_posix() in error["msg"]
+    assert error["fix"].endswith(f'--ws "{owner.as_posix()}"') and _versions(owner) == [1, 2, 3]
+    assert answer("--ws", owner.as_posix())[0] == 0 and _versions(owner) == [3]
+
+
+def test_an_empty_ws_names_no_folder(cli: Callable[..., tuple[int, bytes, str]], owner: Path) -> None:
+    """--ws with a variable that is not set: the folder is found as without it, so the cleanup refuses there."""
+    request = b'{"op": "ws.gc", "params": {"keep_versions": 1}}\n'
+    for argv in (["ws", "gc", "--keep", "1"], ["ws.gc", "keep_versions=1"], ["serve", "jsonl"]):
+        _, out, _ = cli(*argv, "--ws", "", input=request)
+        assert b"E_WS_NOT_NAMED" in out and owner.as_posix().encode() in out and _versions(owner) == [1, 2, 3]
+
+
 def test_ws_init_says_when_it_is_another_folder(
     reg: Registry, capfd: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

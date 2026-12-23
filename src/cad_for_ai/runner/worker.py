@@ -195,7 +195,9 @@ def task_context(opts: CallOptions | None = None) -> dict[str, Any]:
     from cad_for_ai.core.workspace import reads_confined
 
     workspace, defaults = execute.session_state()
-    ws, resolved = execute.resolve_call(opts or execute.CallOptions())
+    opts = opts or execute.CallOptions()
+    ws, resolved = execute.resolve_call(opts)
+    assumed = execute.assumed_folder(ws, execute.folder_named(opts))
     layers: Sequence[Any] = ()
     pipeline = getattr(execute, "_PIPELINE", None)  # the pipeline-defaults context variable of design.run
     if pipeline is not None:
@@ -217,6 +219,7 @@ def task_context(opts: CallOptions | None = None) -> dict[str, Any]:
         "plugins": plugins,
         "root": ws.root.as_posix(),
         "restricted": bool(resolved.restricted),
+        "assumed": [assumed[0].as_posix(), assumed[1]] if assumed else None,
         "confined": bool(reads_confined()),
         "call": link.call_id.get(),
     }
@@ -234,6 +237,8 @@ def apply_context(context: Mapping[str, Any]) -> Iterator[None]:
     with contextlib.ExitStack() as stack:
         stack.callback(link.call_id.reset, link.call_id.set(context.get("call")))
         stack.enter_context(link.policy(bool(context.get("restricted"))))
+        assumed = context.get("assumed")
+        stack.enter_context(link.assume((Path(assumed[0]), str(assumed[1])) if assumed else None))
         if context.get("confined"):
             stack.enter_context(confined())
         cwd = context.get("cwd")

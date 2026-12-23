@@ -4,8 +4,9 @@ Workspace commands; `ws init` prints a one-line hint about `cadforai init --agen
 init and info the workspace report (root, default, models, versions, results, cache_mb, jobs_running), models a
 table {"cols", "rows"} of name, v, kind, hash, op, time, gc what was freed: first the result cache is evicted down
 to settings.cache_gb (least recently used entries with their produced files and unnamed objects:
-cache_entries_evicted), then unreferenced objects are removed (objects_removed, freed_mb, versions_removed). When
-neither --ws nor CADFORAI_WORKSPACE named the workspace, the line also says which one it was.
+cache_entries_evicted), then unreferenced objects are removed (objects_removed, freed_mb, versions_removed). gc runs
+only with --ws or CADFORAI_WORKSPACE, because it deletes for good. When neither named the workspace, the other lines
+also say which one it was.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     """Add this command's arguments to its subparser."""
     from cad_for_ai.cli.args import add_common_flags
 
-    p.add_argument("action", choices=("init", "info", "models", "gc"))
+    p.add_argument("action", choices=("init", "info", "models", "gc"), help="gc deletes old versions and needs --ws")
     p.add_argument("name", nargs="?", help="models: only this name")
     p.add_argument("--kind", help="models: only this model kind")
     p.add_argument("--keep", type=int, default=5, help="gc: versions kept per name (default 5)")
@@ -56,9 +57,14 @@ def run(args: argparse.Namespace) -> int:
             cols = ["name", "v", "kind", "hash", "op", "time"]
             out = {"cols": cols, "rows": [[r.get(c) for c in cols] for r in rows]}
         else:
+            from cad_for_ai.core import link
             from cad_for_ai.core.config import load_settings
-            from cad_for_ai.core.workspace import GC_GRACE_S
+            from cad_for_ai.core.execute import CallOptions, assumed_folder, folder_named
+            from cad_for_ai.core.workspace import GC_GRACE_S, need_named_folder
 
+            named = folder_named(CallOptions(workspace=Path(args.ws) if args.ws else None))
+            with link.assume(assumed_folder(ws, named)):
+                need_named_folder(ws, "ws gc")
             if int(args.keep) < 1:
                 raise CadError(
                     "E_PARAM_RANGE", f"--keep must be >= 1, not {args.keep}", "pass --keep 1 or more", param="--keep"

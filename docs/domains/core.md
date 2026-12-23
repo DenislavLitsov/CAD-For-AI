@@ -108,7 +108,9 @@ application dir, with the same warning.
 
 Models are versioned (`bracket@v3`); identical calls return the same id with `meta.cached` (the key covers
 `unitless_files`, and an input file by its path and content); a cached call names its models again, as a fresh run
-would; `cadforai ws gc` also evicts the cache down to `settings.cache_gb`.
+would; `cadforai ws gc` also evicts the cache down to `settings.cache_gb`. It deletes old versions for good, so it
+(and `ws.gc`) runs only in a folder that somebody named: with `--ws`, `workspace=`, a session or `CADFORAI_WORKSPACE`.
+In any other it refuses with `E_WS_NOT_NAMED`.
 - Default names: an op changing a model keeps its name (`bracket@v4`); an op making another kind of model from it (a
   flat, a sketch, a toolpath) saves `<input>-<op>` (`l_sheet-unfold`), so the input's name keeps meaning the input.
 

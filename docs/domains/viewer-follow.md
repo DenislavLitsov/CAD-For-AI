@@ -24,6 +24,9 @@ CLI operations and the Python API. The first matching choice wins.
 | 7 | Last project this process followed, then the last AI project used locally | Keep working there if the folder still exists. |
 | 8 | Per-user data directory under `workspace/` | Fall back to an isolated default project. |
 
+The first three choices name a folder. `ws.gc` and `cadforai ws gc` delete old versions for good and run only in a
+named one. In a folder found by the later rules they refuse with `E_WS_NOT_NAMED` and say how to name it.
+
 An explicit workspace already selected in a running server can be changed through `cad_session` within the
 server’s limits. A persistent `--ws` or `CADFORAI_WORKSPACE` pin keeps automatic viewer changes from moving
 the server. Remove those launch pins before using automatic following.

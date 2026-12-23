@@ -69,6 +69,7 @@ if TYPE_CHECKING:
 __all__ = [
     "MAX_DEPTH",
     "CallOptions",
+    "assumed_folder",
     "cache_status",
     "client_session",
     "execute",
@@ -2141,8 +2142,19 @@ def _add_notices(env: Envelope, notices: Sequence[Mapping[str, Any]]) -> None:
 
 def folder_named(opts: CallOptions) -> bool:
     """Whether the caller said which folder to work in: in the call, for its session or for the whole process."""
-    env = os.environ.get("CADFORAI_WORKSPACE", "").strip()
-    return opts.workspace is not None or session_state()[0] is not None or bool(env)
+    return opts.workspace is not None or session_state()[0] is not None or link.named_by_env()
+
+
+def assumed_folder(ws: Workspace, named: bool) -> tuple[Path, str] | None:
+    """What link.assume remembers of a call in `ws`: None when somebody named that folder. A call inside another one
+    works in the folder of that one and is as named as that. Nobody ever named the per-user default (is_default): it is
+    used when there is no other folder, and in place of a home or system folder."""
+    from cad_for_ai.core.workspace import current
+
+    outer = link.assumed()
+    if ws.is_default or (outer is None and current() is None and not named):
+        return ws.root, str(link.actor()["via"])
+    return outer
 
 
 def folder_of(opts: CallOptions, *, reply: bool = True) -> tuple[Workspace, str | None, list[dict[str, str]]]:
@@ -2222,6 +2234,7 @@ def execute(name: str, params: Mapping[str, Any], opts: CallOptions = CallOption
         _check_options(opts)
         ws, opts = resolve_call(opts)
         stack.enter_context(link.policy(bool(opts.restricted)))
+        stack.enter_context(link.assume(assumed_folder(ws, named)))
         if not RUNNER_PROCESS and link.call_id.get() is None:
             link.session_touch(ws.root, opts.workspace_mode or "pinned")
             token = link.call_id.set(f"{os.getpid()}-{next(_CALLS)}")

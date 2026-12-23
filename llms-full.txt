@@ -3841,7 +3841,8 @@ ws.gc(keep_versions=5, max_cache_gb=None) -> freed_mb objects_removed versions_r
 `meta.units value="300 K" to=F` gives 80.33 F; `value_text` has 7 digits (`value` shows 4); `value=torque` (or a
 unit, or `?`) lists spellings. `meta.validation` re-runs an op's examples (no verdict when none ran). `ws.gc` evicts
 the cache to `max_cache_gb` (else `settings.cache_gb`), then removes objects no kept version uses (it keeps the
-newest `keep_versions` per name and anything used in the last minute); `freed_mb` counts both.
+newest `keep_versions` per name and anything used in the last minute); `freed_mb` counts both. It deletes for good
+and therefore refuses in a folder that nobody named (`E_WS_NOT_NAMED`).
 
 ## Search
 
@@ -4914,7 +4915,9 @@ application dir, with the same warning.
 
 Models are versioned (`bracket@v3`); identical calls return the same id with `meta.cached` (the key covers
 `unitless_files`, and an input file by its path and content); a cached call names its models again, as a fresh run
-would; `cadforai ws gc` also evicts the cache down to `settings.cache_gb`.
+would; `cadforai ws gc` also evicts the cache down to `settings.cache_gb`. It deletes old versions for good, so it
+(and `ws.gc`) runs only in a folder that somebody named: with `--ws`, `workspace=`, a session or `CADFORAI_WORKSPACE`.
+In any other it refuses with `E_WS_NOT_NAMED`.
 - Default names: an op changing a model keeps its name (`bracket@v4`); an op making another kind of model from it (a
   flat, a sketch, a toolpath) saves `<input>-<op>` (`l_sheet-unfold`), so the input's name keeps meaning the input.
 
@@ -9209,6 +9212,9 @@ CLI operations and the Python API. The first matching choice wins.
 | 7 | Last project this process followed, then the last AI project used locally | Keep working there if the folder still exists. |
 | 8 | Per-user data directory under `workspace/` | Fall back to an isolated default project. |
 
+The first three choices name a folder. `ws.gc` and `cadforai ws gc` delete old versions for good and run only in a
+named one. In a folder found by the later rules they refuse with `E_WS_NOT_NAMED` and say how to name it.
+
 An explicit workspace already selected in a running server can be changed through `cad_session` within the
 server’s limits. A persistent `--ws` or `CADFORAI_WORKSPACE` pin keeps automatic viewer changes from moving
 the server. Remove those launch pins before using automatic following.
@@ -9649,6 +9655,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `E_VIEW_UNVERIFIED` | 3 | unverified annotation | ask the user to confirm the note in the viewer |
 | `E_VIEW_WORKER` | 3 | geometry worker stopped or timed out | retry with a smaller model |
 | `E_WS_GONE` | 2 | the workspace moved or was deleted | ask the user to open the project again in the CAD_For_AI viewer |
+| `E_WS_NOT_NAMED` | 2 | ws.gc deletes only in a folder that somebody named | name the folder (--ws DIR, cad_session or cad.session) and repeat the call |
 | `W_ALIGN_LIFTED` | 0 | model.align to=bed: part of the model lay below the chosen face, so the model was lifted onto the bed | pick a face on the outside of the part (its convex hull) to rest it on the bed |
 | `W_ATTRIBUTES_LOST` | 0 | UVs, colours or materials dropped | avoid the voxel repair fallback |
 | `W_AUTO_TESSELLATED` | 0 | a B-rep was tessellated | pass a mesh, or accept accuracy.abs_mm |
@@ -45960,8 +45967,11 @@ Free disk space: evict old cache entries, then remove objects no kept version us
 Kept: the newest keep_versions of every name, parts of kept assemblies, models of results named by
 baselines and indexes, and anything used or written in the last minute. Evicting an entry deletes its
 produced files and unnamed models; freed_mb counts both steps.
+What is removed is gone for good, so the folder must be named (--ws, workspace=, cad_session, cad.session
+or CADFORAI_WORKSPACE). In a folder found in another way, such as the project of the viewer, the call is
+refused.
 
-[Diagnostics](../errors.md) include `E_PARAM_RANGE`.
+[Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_WS_NOT_NAMED`.
 
 ## Example 1
 
@@ -46006,6 +46016,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/ws/test_gc.py::test_gc_keeps_the_newest_versions`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/ws/test_gc.py)
 - [`tests/ops/ws/test_gc.py::test_gc_counts_what_eviction_frees`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/ws/test_gc.py)
 - [`tests/ops/ws/test_gc.py::test_gc_rejects_keeping_nothing`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/ws/test_gc.py)
+- [`tests/unit/core/test_folder_notes.py::test_the_cleanup_needs_a_named_folder`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/unit/core/test_folder_notes.py)
 
 [Related operations](../capabilities.md#ws) · [Agent guide](../agent-guide.md) · `cadforai describe ws.gc --format json`
 

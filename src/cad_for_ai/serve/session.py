@@ -323,6 +323,7 @@ class AgentSession:
         self.explicit: Path | None = Path(workspace) if workspace is not None else None
         self.chosen: Path | None = None
         self.following = False
+        self.asked: Path | None = None  # the folder the client named last, also when that is the viewer's
         self._folder: contextvars.ContextVar[_Folder | None] = contextvars.ContextVar("session_folder", default=None)
         self._latest: _Folder | None = None
         self._pin: Path | None = None
@@ -352,7 +353,7 @@ class AgentSession:
         from cad_for_ai.core.workspace import Told
 
         own = copy.copy(self)
-        own.chosen, own.following = None, False
+        own.chosen, own.following, own.asked = None, False, None
         own.defaults = dict(self.defaults)
         own.client = None
         own.announced = False
@@ -374,7 +375,9 @@ class AgentSession:
             mode = "chosen" if self.chosen is not None else "pinned"
         else:
             found = discover(following=self.following)
-            ws, mode, named = found.workspace, found.mode, found.source == "environment"
+            ws, mode = found.workspace, found.mode
+            asked = self.asked is not None and link.same_folder(self.asked, ws.root)
+            named = asked or link.named_by_env()
         error = link.check_call(ws.root, mode, pin=self._pin)
         if error is not None:
             raise error
@@ -400,6 +403,7 @@ class AgentSession:
             with (
                 using(folder.ws),
                 link.policy(folder.restricted),
+                link.assume(self._assumed(folder)),
                 confined(self.confine),
                 client_session(*self._layer(folder.ws.root)),
             ):
@@ -451,6 +455,14 @@ class AgentSession:
         if self._home is None:
             self._home = decide_workspace(self.explicit, None)
         return self._home
+
+    def _via(self) -> str:
+        return "jsonl" if self.transport == "jsonl" else "mcp"
+
+    def _assumed(self, folder: _Folder) -> tuple[Path, str] | None:
+        """For link.assume. A client whose choices are not kept (for_client) cannot name a folder, only its server can."""
+        channel = self._via() if self.keeps_choices else "server"
+        return None if folder.named and not folder.ws.is_default else (folder.ws.root, channel)
 
     def http(self) -> bool:
         """True for the streamable-http transport (scripts and workspace plugins off unless allowed)."""
@@ -552,7 +564,7 @@ class AgentSession:
 
         if folder is None:
             return []
-        via = "jsonl" if self.transport == "jsonl" else "mcp"
+        via = self._via()
         return folder_notes(folder.ws, folder.mode, folder.restricted, named=folder.named, told=self._told, via=via)[1]
 
     def with_note(self, text: str) -> str:
@@ -701,6 +713,7 @@ class AgentSession:
     ) -> CallRecord:
         """Check the call (multi-call split, script policy, options) and start it in a thread; CadError for a
         malformed call."""
+        from cad_for_ai.core import link
         from cad_for_ai.core.errors import CadError
         from cad_for_ai.core.execute import client_session, split_multicall
 
@@ -728,13 +741,13 @@ class AgentSession:
         record = CallRecord(label, render)
         record.folder = folder
         record.inline_images = not multi and bool(values.get("inline")) and _resolves_to(names[0], "view.render")
-        layer = self._layer(self.workspace().root)
+        layer, assumed = self._layer(self.workspace().root), link.assumed()
 
-        def work(rec: CallRecord) -> Any:
+        def work(rec: CallRecord) -> Any:  # in a thread that knows nothing of this request
             envs = []
             for i, (name, p) in enumerate(pairs):
                 hook = _scaled(rec, i, len(pairs))
-                with client_session(*layer):
+                with client_session(*layer), link.assume(assumed):
                     envs.append(self._execute(name, p, opts, rec, hook))
             return envs if multi else envs[0]
 
@@ -884,7 +897,7 @@ class AgentSession:
         from cad_for_ai.core.execute import execute
         from cad_for_ai.runner import task_hooks
 
-        channel = "jsonl" if self.transport == "jsonl" else "mcp"
+        channel = self._via()
         with link.via(channel), wsmod.confined(self.confine), task_hooks(on_progress=hook, cancel=record.cancel_event):
             return execute(name, dict(params), opts)
 
@@ -1163,6 +1176,7 @@ class AgentSession:
             out["client"] = {"name": self.client.name, "version": self.client.version}
         self.announce(folder)
         if target is not None:  # nothing is left to say about the folder, unless it is another one than asked for
+            self.asked = target
             self._last_change = None
             self._told.folder = ws.root if link.same_folder(target, ws.root) else None
         if self._last_change is None and (warnings := self._folder_warnings(folder)):

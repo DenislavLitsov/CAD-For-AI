@@ -666,6 +666,26 @@ def folder_notes(
     return label, warnings
 
 
+def need_named_folder(ws: Workspace, action: str) -> None:
+    """Refuse an action that deletes for good in a folder that nobody named (link.assume): it may be the project of the
+    viewer or one above the current directory, and the reply that says so would come too late."""
+    folder, via = link.assumed() or (None, "")
+    if folder != ws.root:
+        return
+    root = ws.root.as_posix()
+    name = {
+        "cli": f'--ws "{root}"',
+        "mcp": f'cad_session(workspace="{root}")',
+        "server": f'start the server with --ws "{root}"',
+        "jsonl": f'a session request with "workspace": "{root}"',
+    }.get(via, f'cad.session(workspace="{root}")')
+    raise CadError(
+        "E_WS_NOT_NAMED",
+        f"{action} deletes for good, and nobody named the folder. It would be {root}",
+        f"when this is the folder to clean up, name it and repeat the call: {name}",
+    )
+
+
 def _start(start: Path | None = None) -> tuple[Path | None, str]:
     base = start if start is not None else link.start_dir()
     if base is not None:
