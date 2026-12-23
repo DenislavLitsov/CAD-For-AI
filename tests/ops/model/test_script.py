@@ -81,6 +81,47 @@ def test_script_errors(ws: Any) -> None:
     assert info.value.code == "E_TOOL_FAILED" and "ZeroDivisionError" in info.value.msg and "line 3" in info.value.msg
 
 
+def test_script_works_in_the_project_of_the_call(ws: Any, tmp_path: Path) -> None:
+    """A script that uses the toolkit itself reads and saves in the project the call was made for, not in the one the
+    environment names: cad.load gives the 77 mm part of `other` (the environment's project has an 11 mm part of that
+    name), and what cad.call saves is there too."""
+    other = CallOptions(workspace=tmp_path / "other")
+    for length, options in ((11, CallOptions()), (77, other)):
+        size = {"shape": "box", "size_mm": [length, 5, 5], "save_as": "blank"}
+        assert execute("mesh.primitive", size, options).ok
+    source = (
+        "import cad_for_ai as cad\n"
+        "def build():\n"
+        "    made = cad.call('mesh.primitive', shape='box', size_mm=[3, 3, 3], save_as='made_in_script')\n"
+        "    assert made.ok, made\n"
+        "    return cad.load('blank')\n"
+    )
+    env = execute("model.script", {"source": source, "save_as": "result"}, other)
+    assert env.ok, env.error
+    size = execute("measure.bbox", {"model": "result"}, other)
+    assert size.data["size_mm"] == [77, 5, 5]
+
+    def names(options: CallOptions) -> set[str]:
+        table = execute("ws.models", {}, options).data["rows"]
+        return {row[table["cols"].index("name")] for row in table["rows"]}
+
+    assert names(other) == {"blank", "made_in_script", "result"}
+    assert names(CallOptions()) == {"blank"}
+
+
+def test_a_wrong_name_from_the_toolkit_is_an_error_of_the_script(ws: Any) -> None:
+    """A name that cad_for_ai does not have is a mistake in the script. A missing package is not: that one can be
+    installed."""
+    source = "from cad_for_ai.script import tagg\ndef build():\n    return None\n"
+    with pytest.raises(CadError) as info:
+        call("model.script", source=source)
+    assert info.value.code == "E_TOOL_FAILED" and "'tagg'" in info.value.msg and "line 1" in info.value.msg
+    assert "install" not in f"{info.value.msg} {info.value.fix}"
+    with pytest.raises(CadError) as info:
+        call("model.script", source="import not_a_package\ndef build():\n    return None\n")
+    assert info.value.code == "E_DEP_MISSING" and "not_a_package" in info.value.fix
+
+
 def test_labels_survive_booleans(ws: Any) -> None:
     """label() stamps a manifold before a boolean: the cut box keeps lid.top ... names, and the cutter's wall is
     named pin.surface; tag() of a labelled region stores its names."""

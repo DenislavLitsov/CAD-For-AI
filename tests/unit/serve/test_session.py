@@ -327,6 +327,87 @@ def test_http_session_stays_in_its_workspace(ws: Any, tmp_path: Path) -> None:
         http.close()
 
 
+@pytest.fixture
+def server(ws: Any) -> Any:
+    """An HTTP server that several clients use."""
+    session = AgentSession(workspace=ws.root, transport="streamable-http")
+    session.start()
+    yield session
+    session.close()
+
+
+def test_clients_of_one_server_have_their_own_defaults(server: Any) -> None:
+    """A 10 mm cube of the default material PLA weighs 1.24 g. After Alice chose steel (7.85 g/cm3) hers weighs
+    7.85 g and Bob's still 1.24 g, also when both calls run at the same time. Her choice does not reach the
+    process-wide session either."""
+    from cad_for_ai.core.execute import session_state
+
+    alice, bob = server.for_client(), server.for_client()
+    cube = {"model": "fixture:cube"}
+    assert _call(bob, "measure.mass", cube)["data"]["mass_g"] == 1.24
+    answer = json.loads(alice.configure(defaults={"material": "material:steel_generic"})[0])
+    assert answer["defaults"] == {"material": "material:steel_generic"}
+    records = [client.start_call("measure.mass", cube) for client in (alice, bob, alice, bob)]
+    assert all(record.wait(60) for record in records)
+    masses = [json.loads(record.render(record.future.result(), None))["data"]["mass_g"] for record in records]
+    assert masses == [7.85, 1.24, 7.85, 1.24]
+    assert json.loads(bob.configure()[0])["defaults"] == {}
+    assert "material" not in session_state()[1]
+
+
+def test_clients_of_one_server_have_their_own_folder(server: Any) -> None:
+    """Alice moves to a subfolder. Bob's parts stay where they were, his replies speak of no move, and each client's
+    first reply names its own folder. Call threads, jobs and added tools belong to the server."""
+    root = Path(server.workspace().root)
+    alice, bob = server.for_client(), server.for_client()
+    box = {"shape": "box", "size_mm": [1, 2, 3]}
+    assert _call(bob, "mesh.primitive", {**box, "save_as": "early"})["meta"]["workspace"] == root.as_posix()
+    assert json.loads(alice.configure(workspace="sub")[0])["workspace"] == (root / "sub").as_posix()
+    assert _call(alice, "mesh.primitive", {**box, "save_as": "hers"})["ok"]
+    later = _call(bob, "measure.volume", {"model": "early"})
+    assert later["ok"] and later["data"]["volume_mm3"] == 6 and "warn" not in later
+    assert _call(alice, "measure.volume", {"model": "early"})["error"]["code"] == "E_REF_NOT_FOUND"
+    assert json.loads(bob.show("hers"))["error"]["code"] == "E_REF_NOT_FOUND"
+    names = {c: {row[0] for row in _call(c, "ws.models")["data"]["rows"]["rows"]} for c in (alice, bob)}
+    assert names == {alice: {"hers"}, bob: {"early"}}
+    alice.configure(expose=["measure.mass"])
+    assert bob.exposed == ["measure.mass"] and bob.jobs is alice.jobs and bob.runner is server.runner
+
+
+def test_a_client_without_a_session_number_cannot_leave_choices_behind(server: Any) -> None:
+    """Requests that carry no session number cannot be told apart. A folder or a default from one of them would reach
+    the others, so it is refused with a way out; reading the state and adding tools still work."""
+    root = Path(server.workspace().root)
+    guest = server.for_client(keeps_choices=False)
+    for arguments in ({"defaults": {"material": "material:steel_generic"}}, {"workspace": "sub"}):
+        error = json.loads(guest.configure(**arguments)[0])["error"]
+        assert error["code"] == "E_PARAM_CONFLICT" and error["param"] in arguments and "each call" in error["fix"]
+    assert not (root / "sub").exists() and guest.defaults == {}
+    state = json.loads(guest.configure(workspace=str(root), defaults={}, expose=["measure.mass"])[0])
+    assert state["workspace"] == root.as_posix() and state["exposed"] == ["measure.mass"]
+
+
+def test_clients_share_the_folder_when_the_server_loads_plugin_files(ws: Any) -> None:
+    """Plugin files are loaded for the whole process. A client that moved to another folder would swap the
+    operations under the calls of the others."""
+    server = AgentSession(workspace=ws.root, transport="streamable-http", allow_plugins=True)
+    server.start()
+    try:
+        error = json.loads(server.for_client().configure(workspace="sub")[0])["error"]
+        assert error["code"] == "E_PATH_OUTSIDE" and "--ws" in error["fix"]
+        assert not (Path(ws.root) / "sub").exists()
+    finally:
+        server.close()
+
+
+def test_a_move_the_agent_asked_for_is_not_blamed_on_the_viewer(agent: Any, tmp_path: Path) -> None:
+    """cad_session names the new folder in its own answer. The next reply says nothing about the viewer."""
+    assert _call(agent, "meta.units", {"value": "1 in"})["ok"]
+    agent.configure(workspace=str(tmp_path / "other"))
+    reply = _call(agent, "meta.units", {"value": "2 in"})
+    assert reply["ok"] and "warn" not in reply and "workspace" not in reply["meta"]
+
+
 def test_file_refs_are_confined(ws: Any, tmp_path: Path) -> None:
     """A file outside the workspace is E_PATH_OUTSIDE for a confined session (the MCP and jsonl default) and readable
     for an unconfined one."""
@@ -348,6 +429,32 @@ def test_file_refs_are_confined(ws: Any, tmp_path: Path) -> None:
     env = _call(free, "view.ascii", {"model": stl.as_posix()})
     free.close()
     assert env["ok"], env
+
+
+def test_a_server_reads_the_projects_file_when_the_start_folder_has_one_too(
+    ws: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The server runs in another folder that holds a 30 mm part.stl. The 10 mm part.stl of the project is read by its
+    name, without an error about a file the agent never asked for."""
+    start = tmp_path / "start"
+    start.mkdir()
+    monkeypatch.chdir(start)
+    session = AgentSession(workspace=ws.root)
+    session.start()
+    try:
+        for size, folder in ((30, start), (10, Path(ws.root))):
+            assert _call(session, "mesh.primitive", {"shape": "box", "size_mm": [size] * 3, "save_as": "cube"})["ok"]
+            assert _call(session, "io.write", {"model": "cube", "path": "part.stl"})["ok"]
+            if folder != Path(ws.root):
+                (Path(ws.root) / "part.stl").rename(folder / "part.stl")
+        for params in ({"path": "part.stl", "units": "mm"}, {"path": "./part.stl", "units": "mm"}):
+            reply = _call(session, "io.read", params)
+            assert reply["ok"], reply
+            assert reply["data"]["volume_mm3"] == 1000 and "W_FILE_SHADOWED" not in json.dumps(reply)
+        (Path(ws.root) / "part.stl").unlink()
+        assert _call(session, "io.read", {"path": "part.stl"})["error"]["code"] == "E_PATH_OUTSIDE"
+    finally:
+        session.close()
 
 
 def test_server_jobs(agent: Any) -> None:

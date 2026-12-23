@@ -13,6 +13,7 @@ import json
 import subprocess
 import sys
 import textwrap
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -96,6 +97,146 @@ def test_typed_inputs_remain_typed(reg: Registry, capfd: pytest.CaptureFixture[s
     code, out = _run(capfd, "call", "x.clitest.echo,x.clitest.verdict", "x.clitest.echo.label=6200", "value=0")
     first, second = json.loads(out)
     assert code == 0 and first["data"]["label"] == "6200" and second["data"]["value"] == 0
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["x.clitest.echo"],
+        ["call", "x.clitest.echo,x.clitest.verdict"],
+        ["x.clitest.echo", "--job"],
+        ["ws", "models"],
+        ["ws", "gc"],
+        ["ws", "info"],
+        ["show", "blank"],
+        ["show", "ws"],
+        ["job", "ls"],
+        ["profile", "ls", "printer"],
+        ["plugin", "new", "x.belt.length"],
+        ["show", "elsewhere"],
+        ["job", "wait", "j:0123abcd"],
+        ["ws", "gc", "--keep", "0"],
+        ["profile", "show", "printer:elsewhere"],
+        ["call", "x.clitest.missing,x.clitest.echo"],
+        ["run", "elsewhere.cadforai.json", "--set", "=1"],
+        ["verify"],
+    ],
+    ids=" ".join,
+)
+def test_commands_say_which_folder_nobody_named(
+    reg: Registry, capfd: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, argv: list[str]
+) -> None:
+    """With the viewer open and no --ws, a command works in the viewer's project. Its answer names the folder and how to
+    choose another one, also when it did not find what it looked for there. With --ws there is nothing to say."""
+    from cad_for_ai.core import link
+    from cad_for_ai.core.workspace import Workspace, discover, forget_history
+    from cad_for_ai.testing import fixture_model
+
+    owner = tmp_path / "owner"
+    Workspace(owner).save(fixture_model("cube")[0], "blank", op="test", result=None)
+    monkeypatch.delenv("CADFORAI_WORKSPACE")
+    monkeypatch.setenv("CADFORAI_START_DIR", "-")
+    assert link.write_active(owner, pid=1, inst="a", app="test", version="1", take=True)
+    assert discover().workspace.root == owner  # before a command writes anywhere
+    forget_history()
+    if "--job" in argv:
+        monkeypatch.setattr("cad_for_ai.runner.jobs.start_job", lambda op, params, opts: "j:0123abcd")
+    code, out = _run(capfd, *argv)
+    answer = json.loads(out)
+    answer = answer[0] if isinstance(answer, list) else answer
+    assert (code == 0) is answer.get("ok", True), out
+    *more, note = answer["warn"]  # a plugin written into a folder the user has not trusted is ignored there
+    assert [w["code"] for w in more] == (["W_FOLDER_RESTRICTED"] if argv[0] == "plugin" else [])
+    assert note["code"] == "W_FOLDER_ASSUMED" and owner.as_posix() in note["msg"] and "--ws DIR" in note["msg"]
+    assert owner.as_posix() in (answer.get("workspace"), answer.get("root"), answer.get("meta", {}).get("workspace"))
+    forget_history()
+    _, out = _run(capfd, *argv, "--ws", str(owner))
+    assert json.loads(out) and "W_FOLDER_ASSUMED" not in out and '"workspace"' not in out
+
+
+def test_ws_init_says_when_it_is_another_folder(
+    reg: Registry, capfd: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`ws init` makes a folder a project on purpose, so a new project is no news. That it was another folder than the
+    one the user meant is: the home directory cannot hold a project, and started there it takes the viewer's project."""
+    from cad_for_ai.core import link
+    from cad_for_ai.core.paths import data_dir
+    from cad_for_ai.core.workspace import forget_history
+
+    def init(*argv: str) -> dict:
+        forget_history()
+        code, out = _run(capfd, "ws", "init", *argv)
+        assert code == 0
+        return json.loads(out)
+
+    owner, new = tmp_path / "owner", tmp_path / "new"
+    owner.mkdir()
+    new.mkdir()
+    monkeypatch.delenv("CADFORAI_WORKSPACE")
+    monkeypatch.setenv("CADFORAI_START_DIR", str(new))
+    for answer in (init(), init(), init("--ws", str(owner))):
+        assert "warn" not in answer and not answer["default"]
+    assert (new / ".cadforai").is_dir()
+    default = (data_dir() / "workspace").as_posix()
+    replaced = init("--ws", str(Path.home()))
+    assert replaced["root"] == default and [w["code"] for w in replaced["warn"]] == ["W_FOLDER_ASSUMED"]
+    assert f"working in {default} instead" in replaced["warn"][0]["msg"]
+    monkeypatch.setenv("CADFORAI_START_DIR", "-")
+    assert link.write_active(owner, pid=1, inst="a", app="test", version="1", take=True)
+    viewers = init()
+    assert viewers["root"] == owner.as_posix() and "the project of the CAD_For_AI viewer" in viewers["warn"][0]["msg"]
+
+
+def test_a_plugin_skipped_in_the_viewers_folder_is_explained(
+    cli: Callable[..., tuple[int, bytes, str]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cli_plugin: Path
+) -> None:
+    """The user has not trusted the folder in the viewer. The plugin itself is fine: nothing asks to fix it."""
+    from cad_for_ai.core import link
+    from cad_for_ai.core.workspace import discover, forget_history
+
+    owner = tmp_path / "owner"
+    (owner / "cadforai_plugins").mkdir(parents=True)
+    (owner / "cadforai_plugins" / "clitest.py").write_bytes(cli_plugin.read_bytes())
+    monkeypatch.delenv("CADFORAI_WORKSPACE")
+    monkeypatch.setenv("CADFORAI_START_DIR", "-")
+    assert link.write_active(owner, pid=1, inst="a", app="test", version="1", take=True)
+    assert discover().workspace.root == owner
+    forget_history()
+    code, out, _ = cli("x.clitest.echo")
+    answer = json.loads(out)
+    assert code == 4 and answer["error"]["code"] == "E_PLUGIN_INCOMPATIBLE"
+    assert answer["error"]["fix"] == "ask the user to review and trust this folder in the CAD_For_AI viewer"
+    assert [w["code"] for w in answer["warn"]] == ["W_FOLDER_RESTRICTED", "W_FOLDER_ASSUMED"]
+    assert "cadforai_plugins/clitest.py" in answer["warn"][0]["msg"]
+    assert answer["meta"]["workspace"] == owner.as_posix()
+
+
+def test_a_pipeline_follows_the_folder_rules_of_a_single_command(
+    cli: Callable[..., tuple[int, bytes, str]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Scripts of a folder that nobody named and the user has not trusted stay off, in `cadforai run` as in
+    `cadforai model.script`. The reply says why and who can change it. With --ws the same pipeline runs."""
+    from cad_for_ai.core import link
+    from cad_for_ai.core.workspace import discover, forget_history
+
+    owner = tmp_path / "owner"
+    owner.mkdir()
+    (owner / "part.py").write_text(
+        "from manifold3d import Manifold\ndef build():\n    return Manifold.cube((1, 2, 3))\n"
+    )
+    steps = {"part": {"op": "model.script", "with": {"script": "part.py"}}}
+    (owner / "part.cadforai.json").write_text(json.dumps({"cadforai": 1, "name": "part", "steps": steps}))
+    monkeypatch.delenv("CADFORAI_WORKSPACE")
+    monkeypatch.setenv("CADFORAI_START_DIR", "-")
+    assert link.write_active(owner, pid=1, inst="a", app="test", version="1", take=True)
+    assert discover().workspace.root == owner
+    forget_history()
+    for argv in (["model.script", "script=part.py"], ["run", "part.cadforai.json"]):
+        code, out, _ = cli(*argv)
+        assert code != 0 and b"E_SCRIPTS_DISABLED" in out and b"ask the user to review and trust this folder" in out
+        assert [w["code"] for w in json.loads(out)["warn"]] == ["W_FOLDER_ASSUMED"]
+    code, out, _ = cli("run", "part.cadforai.json", "--ws", str(owner))
+    assert code == 0 and json.loads(out)["verdict"] == "pass"
 
 
 def test_commands_are_discovered_by_listing_modules() -> None:

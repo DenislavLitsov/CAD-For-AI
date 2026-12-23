@@ -287,7 +287,8 @@ suggested plugin automatically.
 Read
 `parameters` for the JSON Schema, `returns` for metric units and shapes and `examples` for
 calls with expected values. Omit `schema` or `examples` to reduce the response when you need
-only the output fields or the first example. The first reply can also carry `meta.workspace`.
+only the output fields or the first example. The first reply can also carry `meta.workspace`
+and, when nobody named the folder, `warn`.
 
 An example with `setup` needs earlier results. To reproduce it manually, use a fresh temporary
 workspace and pass each setup object to `cad_call` in order. Check that each prerequisite completed.
@@ -3319,7 +3320,7 @@ possible to show the human exactly what was measured.
 | Form | Meaning | Where to use it |
 | --- | --- | --- |
 | `fixture:cylinder` | Built-in sample geometry | Test an operation without project files |
-| `housing.step` | File resolved in the current workspace | A read-only measurement or the input to `io.read` |
+| `housing.step` | File of the project folder, else of the current directory | A read-only measurement or the input to `io.read` |
 | `pin` | Most recent saved version under a name | Interactive work on the latest revision |
 | `pin@v1` | An explicit version of that model | A repeatable check or comparison |
 | `pin@v1::journal` | Named entity or tag on that version | A radius, area or distance measurement |
@@ -3327,6 +3328,12 @@ possible to show the human exactly what was measured.
 | `point(0,0,0)` | A geometric construction | A distance from a model-independent origin |
 | `r:ID` | One stored response | `cadforai show` or MCP `cad_show` |
 | `$block` | A pipeline step's main output model | Inside [design.run](../ops/design.run.md) |
+
+[io.write](../ops/io.write.md) puts a relative file name into the project folder, and reading looks there first.
+A program started in another directory that holds a file of the same name still reads the project's file. A path
+that leads out of the project folder, such as `../part.stl`, starts at the current directory instead. When a name
+means two files, the reply carries `W_FILE_SHADOWED` with the full path of the other one. Servers skip files outside
+the workspace.
 
 Use the exact names returned by the operation. For example, `models.section` is a flat
 cross section. A call that creates several parts can return several named roles.
@@ -3625,9 +3632,18 @@ when they need to share a part. Use separate workspaces for unrelated projects.
 ## Confirm the project before writing
 
 Run `cadforai ws info` in the intended folder. A command-line `--ws DIR` takes
-precedence over `CADFORAI_WORKSPACE`. Otherwise discovery looks for a project marker
-such as `.cadforai` or `cadforai.json`. Home and system directory safeguards can select
-a per-user location. In an MCP client, confirm the active workspace with `cad_session`.
+precedence over `CADFORAI_WORKSPACE`. Otherwise discovery looks for a project marker,
+`.cadforai` or `cadforai.json`, in the current directory and above it. Without one the
+current directory becomes a project with the first call. In a home, system or application
+folder (on Windows also the temporary folder) the project of the viewer is used, open or
+last shown, and a per-user location when there is none. The
+[full order](../domains/viewer-follow.md#choose-a-workspace) applies to the command line,
+Python and servers alike.
+
+When you did not name a folder, the first reply of a process shows it in `meta.workspace`.
+`W_FOLDER_ASSUMED` warns that models go to the viewer's project or to a new one, and
+`W_VIEWER_CLOSED` that they go to the project the viewer showed last. Name the folder
+if you expected another one. In an MCP client, confirm the active workspace with `cad_session`.
 
 In Python, `session(Path.cwd())` selects the current directory. For isolated tests,
 pass a temporary directory as `workspace=` on every `call` that belongs to the test.
@@ -3707,14 +3723,21 @@ cad_session(workspace=None, defaults=None, expose=None)
   object. Read availability, requirements, expected metrics and first-response workspace metadata.
   Add `schema=true` for input validation and `examples=true` for every example. See the
   [agent workflow](../agent-guide.md#let-an-agent-discover-and-verify-a-workflow) for replay.
+- Calls can be sent together, the first ones of a session too.
 - After `wait_s` a running call answers `{"job": "j:..."}`; `cad_job(id, "wait")` returns its envelope.
   `ctx.progress` becomes progress notifications; a client cancellation reaches `ctx.check_cancel`.
 - `expose=["measure.mass"]` adds the tool `measure_mass` (the op's schema) and sends `tools/list_changed`.
 - Resources `cadforai://docs/{topic}`, `ops/{name}`, `errors/{code}`, `ws/out/{+path}` (a produced file, by name
   or envelope path), `ws/results/{id}` (unrounded); prompts `design_loop`, `independent_review`, `new_plugin`.
 - Inline inputs: `model.script(source=...)`, `io.read(content=..., format=..., encoding="text"|"base64")`.
-- Workspace: `--ws`, `CADFORAI_WORKSPACE` or discovery (home or system folders: the per-user default), stated in
-  the first response (`meta.workspace`) and by `cad_session`.
+- Workspace: `--ws`, `CADFORAI_WORKSPACE`, else the project at or above the start folder, the start folder itself, the
+  project of the viewer, or a per-user default ([order](viewer-follow.md#choose-a-workspace)). The first response
+  states it (`meta.workspace`), as `cad_session` does. `W_FOLDER_ASSUMED` or `W_VIEWER_CLOSED` says when nobody named
+  the folder and it is the viewer's project or a new one.
+- Over streamable-http each client has its own folder and defaults from `cad_session`; jobs and exposed tools are
+  shared. A client without a session number (`Mcp-Session-Id`, absent in protocol 2026-07-28) cannot be recognised
+  again: pass the parameters with each call, or start one server per folder. With `--allow-plugins` all clients stay
+  in one folder.
 - Safety: stdout is protected; file refs stay in the workspace and `allow_roots`. streamable-http binds 127.0.0.1,
   keeps `cad_session` there, and without `--allow-scripts` / `--allow-plugins` refuses `model.script` and pipelines
   with `plugins:` (`E_SCRIPTS_DISABLED`) and skips workspace plugins: the process runs with
@@ -4866,11 +4889,17 @@ set it) loads no plugin file at all in that process; installed distributions sti
 
 ## Workspace and cache
 
-`--ws DIR` > `CADFORAI_WORKSPACE` > nearest `.cadforai/` or `cadforai.json` > cwd (home and system dirs, and a cwd
-inside a system or application dir, use a per-user default). Models are versioned (`bracket@v3`); identical calls
-return the same id with `meta.cached` (the key covers `unitless_files`, and an input file by its path and content);
-a cached call names its models again, as a fresh run would; `cadforai ws gc` also evicts the cache down to
-`settings.cache_gb`.
+`--ws DIR` > `CADFORAI_WORKSPACE` > the nearest `.cadforai/` or `cadforai.json` at or above the start folder (the cwd
+or `CADFORAI_START_DIR`) > the start folder itself, which the first call makes a project (never a home, system or
+application dir) > the project open in the [viewer](viewer-follow.md#choose-a-workspace), or the one it showed last >
+a per-user default. When nobody named the folder, the first reply of a process says which one it was in
+`meta.workspace` (`workspace` in the plain answers of commands such as `cadforai show`), with `W_FOLDER_ASSUMED` or
+`W_VIEWER_CLOSED` for the viewer's project or a new one. The per-user default also replaces a named home, system or
+application dir, with the same warning.
+
+Models are versioned (`bracket@v3`); identical calls return the same id with `meta.cached` (the key covers
+`unitless_files`, and an input file by its path and content); a cached call names its models again, as a fresh run
+would; `cadforai ws gc` also evicts the cache down to `settings.cache_gb`.
 - Default names: an op changing a model keeps its name (`bracket@v4`); an op making another kind of model from it (a
   flat, a sketch, a toolpath) saves `<input>-<op>` (`l_sheet-unfold`), so the input's name keeps meaning the input.
 
@@ -9340,7 +9369,11 @@ mesh normals. Use the original geometry to establish dimensions or verify a desi
 ## Agent response rules
 
 - Read `meta.workspace` on the first envelope and after a change. For text responses, read the leading
-  `workspace:` line. The JSON-lines wrapper also provides `workspace` when it changes.
+  `workspace:` line. The JSON-lines wrapper also provides `workspace` when it changes. The command line and
+  Python show it in the first reply of a process when nobody named the folder.
+- On `W_FOLDER_ASSUMED`, nobody named a folder and the work went to the project the viewer shows, or the start
+  location was made a new project. The message names the folder and how to choose another. Check that it is
+  the intended one before saving more models.
 - On `W_FOLDER_CHANGED`, stop reusing the previous project's references. Read the new workspace report,
   identify the intended model again and check its version before making changes.
 - On `W_VIEWER_CLOSED`, a fresh process resumed the last saved AI project. Check with the human if the task
@@ -9614,6 +9647,8 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `W_DEVIATION_UNSIGNED` | 0 | both are point clouds and a has no normals: deviations are unsigned | give a a surface or normals (a mesh, B-rep or a scan with normals) |
 | `W_ESTIMATE` | 0 | the value is an estimate | use a more exact method when one exists |
 | `W_FE_LARGE_DISPLACEMENT` | 0 | the part moves more than 5 % of its size: the linear (small displacement) result is not valid | treat the deflection as qualitative: stiffen the part or lower the load until it moves under 5 % |
+| `W_FILE_SHADOWED` | 0 | a relative name means two files, seen from the project folder and from the current directory | pass the full path of the file you mean |
+| `W_FOLDER_ASSUMED` | 0 | no usable folder was named: the viewer's project, a new one or the default is used | name the folder: --ws DIR, workspace=DIR, cad_session or CADFORAI_WORKSPACE |
 | `W_FOLDER_CHANGED` | 0 | the user changed the viewer project | re-check model names, refs and note ids in this workspace |
 | `W_FOLDER_RESTRICTED` | 0 | an untrusted folder's plugins or settings were ignored | ask the user to press Trust this folder in the CAD_For_AI viewer |
 | `W_GCODE_NO_FEATURES` | 0 | the G-code names no features: every extrusion counts as the object; walls, seams and solid layers unknown | slice with feature comments on (;TYPE:, the default of OrcaSlicer, PrusaSlicer and Cura) |
@@ -9655,7 +9690,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `W_TAG_LOST` | 0 | a tag no longer resolves | re-create the tag with model.tag |
 | `W_UNITS_ASSUMED` | 0 | unitless file read as mm | pass units= when reading the file |
 | `W_VERSION_RACE` | 0 | the model name moved meanwhile | apply the retry patch (pass name@vN) |
-| `W_VIEWER_CLOSED` | 0 | the viewer closed and the last project is in use | ask the user to open the viewer to watch |
+| `W_VIEWER_CLOSED` | 0 | nobody named a folder and the viewer is closed: its last project is used | ask the user to open the viewer to watch, or name another folder |
 | `W_VIEWER_ELSEWHERE` | 0 | the viewer shows another workspace | check the current folder with the user |
 | `W_VIEW_EMPTY` | 0 | the model has geometry but the picture shows no cell of it | pick another view or section_mm, or check the model with measure.summary |
 
@@ -45978,7 +46013,7 @@ No parameters required.
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
 | `root` | path | scalar | the workspace root |
-| `default` | bool | scalar | the per-user default workspace (the server started in a home or system folder) |
+| `default` | bool | scalar | the per-user default workspace (no usable folder was named, found or shown) |
 | `models` | count | scalar | model names |
 | `versions` | count | scalar | stored model versions |
 | `results` | count | scalar | stored results |
@@ -45987,7 +46022,8 @@ No parameters required.
 
 ## Interpretation
 
-A server started in a root, home or system folder works in the per-user default workspace.
+Unnamed, it is the project at or above the start folder, the start folder itself (never a home or system
+folder), the viewer's project, or the per-user default.
 
 ## Example 1
 

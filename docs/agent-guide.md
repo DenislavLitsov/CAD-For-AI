@@ -277,7 +277,8 @@ suggested plugin automatically.
 Read
 `parameters` for the JSON Schema, `returns` for metric units and shapes and `examples` for
 calls with expected values. Omit `schema` or `examples` to reduce the response when you need
-only the output fields or the first example. The first reply can also carry `meta.workspace`.
+only the output fields or the first example. The first reply can also carry `meta.workspace`
+and, when nobody named the folder, `warn`.
 
 An example with `setup` needs earlier results. To reproduce it manually, use a fresh temporary
 workspace and pass each setup object to `cad_call` in order. Check that each prerequisite completed.

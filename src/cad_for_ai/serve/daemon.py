@@ -47,6 +47,7 @@ DAEMON_IDLE_S = 1800.0
 START_TIMEOUT_S = 60.0
 ENV_FORWARDED = (
     "CADFORAI_WORKSPACE",
+    "CADFORAI_START_DIR",
     "CADFORAI_WORKERS",
     "CADFORAI_MAX_WORKERS",
     "CADFORAI_DETAIL",
@@ -412,7 +413,9 @@ class _Daemon:
     def run(self, request: Mapping[str, Any]) -> tuple[int, str]:
         """Run `cadforai <argv>` as the client would, in its cwd and CADFORAI_* environment."""
         from cad_for_ai.cli.main import main as cli_main
+        from cad_for_ai.core.workspace import forget_history
 
+        forget_history()
         argv = [str(a) for a in request.get("argv") or ()]
         cwd = str(request.get("cwd") or self.root)
         env = request.get("env") or {}

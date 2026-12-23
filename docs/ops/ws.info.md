@@ -13,7 +13,7 @@ No parameters required.
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
 | `root` | path | scalar | the workspace root |
-| `default` | bool | scalar | the per-user default workspace (the server started in a home or system folder) |
+| `default` | bool | scalar | the per-user default workspace (no usable folder was named, found or shown) |
 | `models` | count | scalar | model names |
 | `versions` | count | scalar | stored model versions |
 | `results` | count | scalar | stored results |
@@ -22,7 +22,8 @@ No parameters required.
 
 ## Interpretation
 
-A server started in a root, home or system folder works in the per-user default workspace.
+Unnamed, it is the project at or above the start folder, the start folder itself (never a home or system
+folder), the viewer's project, or the per-user default.
 
 ## Example 1
 

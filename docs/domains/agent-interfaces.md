@@ -27,14 +27,21 @@ cad_session(workspace=None, defaults=None, expose=None)
   object. Read availability, requirements, expected metrics and first-response workspace metadata.
   Add `schema=true` for input validation and `examples=true` for every example. See the
   [agent workflow](../agent-guide.md#let-an-agent-discover-and-verify-a-workflow) for replay.
+- Calls can be sent together, the first ones of a session too.
 - After `wait_s` a running call answers `{"job": "j:..."}`; `cad_job(id, "wait")` returns its envelope.
   `ctx.progress` becomes progress notifications; a client cancellation reaches `ctx.check_cancel`.
 - `expose=["measure.mass"]` adds the tool `measure_mass` (the op's schema) and sends `tools/list_changed`.
 - Resources `cadforai://docs/{topic}`, `ops/{name}`, `errors/{code}`, `ws/out/{+path}` (a produced file, by name
   or envelope path), `ws/results/{id}` (unrounded); prompts `design_loop`, `independent_review`, `new_plugin`.
 - Inline inputs: `model.script(source=...)`, `io.read(content=..., format=..., encoding="text"|"base64")`.
-- Workspace: `--ws`, `CADFORAI_WORKSPACE` or discovery (home or system folders: the per-user default), stated in
-  the first response (`meta.workspace`) and by `cad_session`.
+- Workspace: `--ws`, `CADFORAI_WORKSPACE`, else the project at or above the start folder, the start folder itself, the
+  project of the viewer, or a per-user default ([order](viewer-follow.md#choose-a-workspace)). The first response
+  states it (`meta.workspace`), as `cad_session` does. `W_FOLDER_ASSUMED` or `W_VIEWER_CLOSED` says when nobody named
+  the folder and it is the viewer's project or a new one.
+- Over streamable-http each client has its own folder and defaults from `cad_session`; jobs and exposed tools are
+  shared. A client without a session number (`Mcp-Session-Id`, absent in protocol 2026-07-28) cannot be recognised
+  again: pass the parameters with each call, or start one server per folder. With `--allow-plugins` all clients stay
+  in one folder.
 - Safety: stdout is protected; file refs stay in the workspace and `allow_roots`. streamable-http binds 127.0.0.1,
   keeps `cad_session` there, and without `--allow-scripts` / `--allow-plugins` refuses `model.script` and pipelines
   with `plugins:` (`E_SCRIPTS_DISABLED`) and skips workspace plugins: the process runs with

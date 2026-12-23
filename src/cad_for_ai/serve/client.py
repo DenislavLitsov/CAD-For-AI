@@ -35,7 +35,8 @@ def workspace_of(argv: Sequence[str], cwd: str) -> Path:
         if not path.is_absolute():
             path = Path(cwd) / path
         return Workspace.find(explicit=path).root
-    return Workspace.find(start=Path(cwd)).root
+    # CADFORAI_START_DIR replaces the current directory as the start of the search, here as in the daemon.
+    return Workspace.find(start=None if os.environ.get("CADFORAI_START_DIR") else Path(cwd)).root
 
 
 def _wants_stdin(argv: Sequence[str]) -> bool:
@@ -80,6 +81,9 @@ def forward(argv: list[str], *, cwd: str) -> tuple[int, str] | None:
             raw = stream.read() if stream is not None else (sys.stdin.read() if sys.stdin else "").encode("utf-8")
             stdin = base64.b64encode(raw).decode("ascii")
         env = {k: os.environ[k] for k in daemon.ENV_FORWARDED if k in os.environ}
+        start = env.get("CADFORAI_START_DIR", "")
+        if start.startswith("env:"):  # a variable of this process, unknown to the daemon
+            env["CADFORAI_START_DIR"] = os.environ.get(start[4:], "")
         request = {"argv": list(argv), "cwd": cwd, "env": env, "stdin": stdin, "version": daemon._version()}
         conn.send_bytes(json.dumps(request).encode("utf-8"))
         answer = json.loads(conn.recv_bytes().decode("utf-8"))

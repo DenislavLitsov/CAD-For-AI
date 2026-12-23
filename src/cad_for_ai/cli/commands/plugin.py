@@ -87,7 +87,7 @@ def _write(obj: Any) -> None:
 
 
 def _new(args: argparse.Namespace) -> int:
-    from cad_for_ai.cli import prepare, workspace_root
+    from cad_for_ai.cli import prepare, say_folder, workspace_root
     from cad_for_ai.plugins import scaffold
 
     if args.implements:
@@ -114,7 +114,8 @@ def _new(args: argparse.Namespace) -> int:
         if pn.op:
             nxt.append(f"cadforai describe {pn.full}")
         nxt.append(f"cadforai plugin test {plugin_file}")
-    _write({"ok": True, "files": shown, "next": nxt})
+    out = {"ok": True, "files": shown, "next": nxt}
+    _write(out if args.dir or args.package else say_folder(out, args.ws))
     return 0
 
 

@@ -39,7 +39,7 @@ def _status_dict(st: Any) -> dict[str, Any]:
 
 def run(args: argparse.Namespace) -> int:
     """Run the command and return its exit code (section 5.1)."""
-    from cad_for_ai.cli import workspace_root
+    from cad_for_ai.cli import say_folder, workspace_root
     from cad_for_ai.cli.args import default_detail
     from cad_for_ai.cli.format import dumps_line, error_envelope, exit_code, format_envelope, write_line
     from cad_for_ai.core.errors import CadError
@@ -55,7 +55,8 @@ def run(args: argparse.Namespace) -> int:
 
         if action == "ls":
             rows = [[st.id, st.op, st.state, st.done, st.of, st.current] for st in jobs.list_jobs()]
-            write_line(dumps_line({"jobs": {"cols": ["id", "op", "state", "done", "of", "current"], "rows": rows}}))
+            table = {"cols": ["id", "op", "state", "done", "of", "current"], "rows": rows}
+            write_line(dumps_line(say_folder({"jobs": table}, args.ws)))
             return 0
         jid = str(args.job or "")
         if not jid.startswith("j:"):
@@ -66,22 +67,23 @@ def run(args: argparse.Namespace) -> int:
                 param="job",
             )
         if action == "status":
-            write_line(dumps_line(_status_dict(jobs.status(jid, workspace=root))))
+            write_line(dumps_line(say_folder(_status_dict(jobs.status(jid, workspace=root)), args.ws)))
             return 0
         if action == "cancel":
-            write_line(dumps_line(_status_dict(jobs.cancel(jid, workspace=root))))
+            write_line(dumps_line(say_folder(_status_dict(jobs.cancel(jid, workspace=root)), args.ws)))
             return 0
         timeout = float(args.timeout) if action == "wait" else 0.0
         if timeout < 0:
             raise CadError("E_PARAM_RANGE", "--timeout must be >= 0", "pass --timeout 30", param="timeout")
         answer = jobs.wait(jid, timeout, workspace=root)
     except CadError as err:
-        env = error_envelope(label, err)
+        env = say_folder(error_envelope(label, err), args.ws)
         write_line(format_envelope(env))
         return exit_code(env)
     if isinstance(answer, jobs.JobStatus):
-        write_line(dumps_line(_status_dict(answer)))
+        write_line(dumps_line(say_folder(_status_dict(answer), args.ws)))
         return 0
+    say_folder(answer, args.ws)
     detail = args.detail or default_detail()
     write_line(format_envelope(answer, detail=detail))
     return exit_code(answer)

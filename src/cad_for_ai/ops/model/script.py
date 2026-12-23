@@ -89,11 +89,12 @@ def script(
     from cad_for_ai.pipeline import scripts
 
     if not bool(getattr(ctx.settings, "allow_scripts", True)):
-        raise CadError(
-            "E_SCRIPTS_DISABLED",
-            "design scripts are disabled here (settings.allow_scripts is false)",
-            "set allow_scripts true in cadforai.json, or start the server with --allow-scripts",
-        )
+        why = "settings.allow_scripts is false"
+        fix = "set allow_scripts true in cadforai.json, or start the server with --allow-scripts"
+        if getattr(ctx.settings, "sources", {}).get("settings.allow_scripts") == "restricted":
+            why = "the user has not trusted this folder"  # its own cadforai.json cannot switch them on
+            fix = "ask the user to review and trust this folder in the CAD_For_AI viewer"
+        raise CadError("E_SCRIPTS_DISABLED", f"design scripts are disabled here ({why})", fix)
     if script is None and source is None:
         raise CadError(
             "E_PARAM_MISSING",

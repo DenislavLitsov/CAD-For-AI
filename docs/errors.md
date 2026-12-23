@@ -84,6 +84,8 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `W_DEVIATION_UNSIGNED` | 0 | both are point clouds and a has no normals: deviations are unsigned | give a a surface or normals (a mesh, B-rep or a scan with normals) |
 | `W_ESTIMATE` | 0 | the value is an estimate | use a more exact method when one exists |
 | `W_FE_LARGE_DISPLACEMENT` | 0 | the part moves more than 5 % of its size: the linear (small displacement) result is not valid | treat the deflection as qualitative: stiffen the part or lower the load until it moves under 5 % |
+| `W_FILE_SHADOWED` | 0 | a relative name means two files, seen from the project folder and from the current directory | pass the full path of the file you mean |
+| `W_FOLDER_ASSUMED` | 0 | no usable folder was named: the viewer's project, a new one or the default is used | name the folder: --ws DIR, workspace=DIR, cad_session or CADFORAI_WORKSPACE |
 | `W_FOLDER_CHANGED` | 0 | the user changed the viewer project | re-check model names, refs and note ids in this workspace |
 | `W_FOLDER_RESTRICTED` | 0 | an untrusted folder's plugins or settings were ignored | ask the user to press Trust this folder in the CAD_For_AI viewer |
 | `W_GCODE_NO_FEATURES` | 0 | the G-code names no features: every extrusion counts as the object; walls, seams and solid layers unknown | slice with feature comments on (;TYPE:, the default of OrcaSlicer, PrusaSlicer and Cura) |
@@ -125,7 +127,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `W_TAG_LOST` | 0 | a tag no longer resolves | re-create the tag with model.tag |
 | `W_UNITS_ASSUMED` | 0 | unitless file read as mm | pass units= when reading the file |
 | `W_VERSION_RACE` | 0 | the model name moved meanwhile | apply the retry patch (pass name@vN) |
-| `W_VIEWER_CLOSED` | 0 | the viewer closed and the last project is in use | ask the user to open the viewer to watch |
+| `W_VIEWER_CLOSED` | 0 | nobody named a folder and the viewer is closed: its last project is used | ask the user to open the viewer to watch, or name another folder |
 | `W_VIEWER_ELSEWHERE` | 0 | the viewer shows another workspace | check the current folder with the user |
 | `W_VIEW_EMPTY` | 0 | the model has geometry but the picture shows no cell of it | pick another view or section_mm, or check the model with measure.summary |
 

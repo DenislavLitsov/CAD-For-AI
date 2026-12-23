@@ -497,6 +497,22 @@ def test_step_warnings(ws: Any) -> None:
     assert "steps a, b" in warn["msg"]
 
 
+def test_a_failed_step_says_which_of_two_files_it_read(
+    ws: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The project's part.stl is damaged and the current directory holds another file of that name. The error alone
+    would send an agent to the wrong one."""
+    start = tmp_path / "start"
+    start.mkdir()
+    for folder in (Path(ws.root), start):
+        (folder / "part.stl").write_text("solid damaged", encoding="utf-8")
+    monkeypatch.chdir(start)
+    env = envelope("design.run", steps={"a": {"op": "io.read", "with": {"path": "part.stl"}}})
+    assert env["verdict"] == "fail"
+    (warn,) = env["warn"]
+    assert warn["code"] == "W_FILE_SHADOWED" and warn["msg"].startswith("steps a: read the project's part.stl")
+
+
 def test_candidates(ws: Any) -> None:
     """Whole-file validation names every problem in candidates rows (never cut by the 120-token error rule): a
     misspelt param whose value is a $ reference (materal), save on an op that produces no model (reported at

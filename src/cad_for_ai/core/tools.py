@@ -261,10 +261,12 @@ def _snapshot(root: Path) -> dict[str, tuple[int, int]]:
     return out
 
 
-def _child_env(adapter: ToolAdapter, cpus: Sequence[int]) -> dict[str, str]:
+def _child_env(adapter: ToolAdapter, cpus: Sequence[int], workspace: Any) -> dict[str, str]:
     from cad_for_ai.runner.cpu import thread_env
 
     env = {k: v for k, v in os.environ.items() if k not in _PRIVATE_ENV}
+    if workspace is not None:  # a program that uses the toolkit itself (a design script) works in the call's project
+        env["CADFORAI_WORKSPACE"] = str(workspace.root)
     env.update(thread_env(len(cpus) or 1))
     return env
 
@@ -335,7 +337,7 @@ def _run_once(
             stdin=subprocess.DEVNULL,
             stdout=out,
             stderr=subprocess.STDOUT,
-            env=_child_env(adapter, cpus),
+            env=_child_env(adapter, cpus, _workspace_of(ctx)),
             close_fds=True,
             **spawn_options(),
         )

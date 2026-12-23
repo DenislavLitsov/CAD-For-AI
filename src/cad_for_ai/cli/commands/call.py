@@ -55,7 +55,7 @@ def _job_line(op: str, jid: str, opts: CallOptions) -> dict[str, Any]:
 
 
 def _execute_all(pairs: Sequence[tuple[str, dict[str, Any]]], opts: CallOptions) -> list[Envelope]:
-    from cad_for_ai.core.execute import execute
+    from cad_for_ai.core.execute import execute, folder_of, name_folder
 
     if opts.parallel and len(pairs) > 1:
         from cad_for_ai.runner.pool import get_pool
@@ -63,7 +63,9 @@ def _execute_all(pairs: Sequence[tuple[str, dict[str, Any]]], opts: CallOptions)
         pool = get_pool()
         serial = dataclasses.replace(opts, parallel=False)
         futures = [pool.submit(op, params, serial) for op, params in pairs]
-        return [f.result() for f in futures]
+        envs = [f.result() for f in futures]
+        name_folder(envs[0], *folder_of(opts)[1:])
+        return envs
     return [execute(op, params, opts) for op, params in pairs]
 
 
@@ -71,11 +73,16 @@ def _fix_unknown(env: Envelope, op: str) -> Envelope:
     """An unknown x.<plugin>.* op whose plugin is broken reports the plugin's error instead."""
     from cad_for_ai.cli import broken_plugin_error
     from cad_for_ai.cli.format import error_envelope
+    from cad_for_ai.core.execute import name_folder
 
     if env.ok or env.error is None or env.error.code != "E_OP_UNKNOWN":
         return env
     err = broken_plugin_error(op)
-    return error_envelope(op, err) if err is not None else env
+    if err is None:
+        return env
+    fixed = error_envelope(op, err)
+    name_folder(fixed, env.meta.get("workspace"), env.warn)  # the replaced answer had said where it looked
+    return fixed
 
 
 def _call_pairs(
@@ -118,7 +125,7 @@ def _call_pairs(
 
 def run_ops(names: Sequence[str], words: Sequence[str], args: argparse.Namespace, *, multi: bool) -> int:
     """Run one op (one envelope) or a multi-call (an array of envelopes) and print the result line."""
-    from cad_for_ai.cli import prepare
+    from cad_for_ai.cli import prepare, say_folder
     from cad_for_ai.cli.args import call_options, call_params
     from cad_for_ai.cli.format import dumps_line, error_envelope, exit_code, format_envelope, write_line
     from cad_for_ai.core.errors import CadError
@@ -130,7 +137,7 @@ def run_ops(names: Sequence[str], words: Sequence[str], args: argparse.Namespace
         prepare(args)
         pairs = _call_pairs(names, params, words, multi)
     except CadError as err:
-        env = error_envelope(label, err)
+        env = say_folder(error_envelope(label, err), args.ws)
         write_line(format_envelope(env, fmt=getattr(args, "format", "json")))
         return exit_code(env)
     if opts.job:
@@ -141,9 +148,10 @@ def run_ops(names: Sequence[str], words: Sequence[str], args: argparse.Namespace
             try:
                 lines.append(_job_line(op, start_job(op, p, opts), opts))
             except CadError as err:
-                env = error_envelope(op, err, p)
+                env = say_folder(error_envelope(op, err, p), opts.workspace)
                 write_line(format_envelope(env))
                 return exit_code(env)
+        say_folder(lines[0], opts.workspace)
         write_line(dumps_line(lines if multi else lines[0]))
         return 0
     envs = [_fix_unknown(env, op) for env, (op, _) in zip(_execute_all(pairs, opts), pairs)]

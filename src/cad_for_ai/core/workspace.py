@@ -555,16 +555,32 @@ class Discovery:
 
 
 @dataclass
+class Told:
+    """What the replies to one caller (this process, or one client of a server) have said about its folder."""
+
+    folder: Path | None = None
+    started: set[Path] = field(default_factory=set)
+    restricted: set[Path] = field(default_factory=set)
+
+
+@dataclass
 class _History:
     followed: set[Path] = field(default_factory=set)
     last: Path | None = None
     reopened: Path | None = None
-    warned: set[Path] = field(default_factory=set)
+    started: set[Path] = field(default_factory=set)  # unmarked start folders: the first write makes them projects
+    told: Told = field(default_factory=Told)  # in replies
+    warned: Told = field(default_factory=Told)  # in Python warnings, by functions that have no reply
 
 
 @lru_cache(maxsize=8)
 def _history(state_dir: Path) -> _History:
     return _History()
+
+
+def forget_history() -> None:
+    """Go on as a new process would: the daemon runs each command line as if it were a program of its own."""
+    _history.cache_clear()
 
 
 _LAST: contextvars.ContextVar[Discovery | None] = contextvars.ContextVar("cadforai_discovery", default=None)
@@ -581,26 +597,44 @@ def followed(root: Path) -> bool:
     return root in roots or any(link.same_folder(root, p) for p in roots.copy())
 
 
+def folder_label(ws: Workspace) -> str:
+    """The folder as a reply names it (meta.workspace): its path, marked when it is the per-user default."""
+    return ws.root.as_posix() + (" (per-user default workspace)" if ws.is_default else "")
+
+
 _WARNING_LOCK = threading.Lock()
+_CHOOSE = {"cli": "--ws DIR", "mcp": "cad_session(workspace=DIR)", "jsonl": "the workspace of a session request"}
 
 
-def folder_warnings(root: Path, mode: str, restricted: bool) -> list[dict[str, str]]:
-    """Transient client notices. Never store these as a property of a cached CAD result."""
+def folder_notes(
+    ws: Workspace,
+    mode: str,
+    restricted: bool,
+    *,
+    named: bool,
+    told: Told | None = None,
+    via: str = "python",
+    reply: bool = True,
+) -> tuple[str | None, list[dict[str, str]]]:
+    """What a reply says about the folder it comes from, once per caller (`told`, by default this process). Python
+    warnings (reply=False) are counted apart: they can go unseen, so the first reply after them says it all the same.
+
+    - when nobody named the folder, its label, so no second call is needed to see where the files are;
+    - a warning that says how to choose another one when it is the project of the viewer (W_FOLDER_ASSUMED,
+      W_VIEWER_CLOSED), was made a project just now or replaces a named folder that cannot hold one, such as the home
+      directory (W_FOLDER_ASSUMED): nobody would look for models there;
+    - W_FOLDER_RESTRICTED when its plugins or settings were ignored.
+
+    Transient client notices. Never store these as a property of a cached CAD result."""
     from cad_for_ai.core.paths import state_dir
 
-    warnings = []
+    root, label, warnings = ws.root, None, []
     with _WARNING_LOCK:
         history = _history(state_dir())
-        if mode == "sticky" and history.reopened == root:
-            history.reopened = None
-            warnings.append(
-                {
-                    "code": "W_VIEWER_CLOSED",
-                    "msg": f"the CAD_For_AI viewer is closed. Working in {root.as_posix()}, the folder it showed last",
-                }
-            )
-        if restricted and root not in history.warned and (items := link.restricted_content(root)):
-            history.warned.add(root)
+        if told is None:
+            told = history.told if reply else history.warned
+        if restricted and root not in told.restricted and (items := link.restricted_content(root)):
+            told.restricted.add(root)
             warnings.append(
                 {
                     "code": "W_FOLDER_RESTRICTED",
@@ -609,7 +643,27 @@ def folder_warnings(root: Path, mode: str, restricted: bool) -> list[dict[str, s
                     + ")",
                 }
             )
-    return warnings
+        if named and not ws.is_default:
+            return None, warnings
+        code, text = "W_FOLDER_ASSUMED", ""
+        choose = f"Choose another with {_CHOOSE.get(via, 'cad.session(workspace=DIR)')}"
+        if told.folder != root:
+            told.folder, label = root, folder_label(ws)
+            if named:
+                text = f"a drive, home or system folder cannot hold a project: working in {root.as_posix()} instead"
+            elif mode == "sticky" and history.reopened == root:
+                code = "W_VIEWER_CLOSED"
+                text = f"the CAD_For_AI viewer is closed. Working in {root.as_posix()}, the folder it showed last"
+            elif mode in ("follow", "sticky"):
+                text = f"no folder was named: working in {root.as_posix()}, the project of the CAD_For_AI viewer"
+                if mode == "follow" and via in ("mcp", "jsonl"):  # a session stays in the project the user opened
+                    choose = "The user chooses another one there"
+        if not named and root in history.started and root not in told.started and ws.state.is_dir():
+            told.started.add(root)
+            text = f"no folder was named: started a new project in {root.as_posix()}"
+        if text:
+            warnings.append({"code": code, "msg": f"{text}. {choose}"})
+    return label, warnings
 
 
 def _start(start: Path | None = None) -> tuple[Path | None, str]:
@@ -649,6 +703,8 @@ def discover(start: Path | None = None, *, following: bool = False) -> Discovery
         pin, source = _start(start)
         if pin is not None:
             result = Discovery(_instance(pin, False), "pinned", source)
+            if source == "start":
+                _history(state_dir()).started.add(result.workspace.root)
             _LAST.set(result)
             return result
     history = _history(state_dir())
@@ -1149,7 +1205,7 @@ class Workspace:
                 raise CadError(
                     "E_REF_NOT_FOUND",
                     f"no file {parsed.value}",
-                    "check the path (relative paths are read from the current directory or the workspace root)",
+                    "check the path (a relative path is looked up in the project folder, then in the current directory)",
                 )
             from cad_for_ai.core.cache import file_digest
 
@@ -1261,17 +1317,50 @@ class Workspace:
         return hits[0], str(record.get("kind", ""))
 
     def file_path(self, value: str) -> Path:
-        """The path of a file ref: relative paths are read from the current directory, else from the root; inside
-        `confined()` the path_in rules apply (E_PATH_OUTSIDE)."""
-        raw = Path(value)
-        if raw.is_absolute():
-            found = raw
+        """The path of a file ref. A relative name means the file of the project, where io.write puts it; only a name
+        the project does not have is read from the current directory. A path that leads out of the project folder
+        (../part.stl) is no file of the project: it starts at the current directory. Inside `confined()` the path_in
+        rules decide which files count (E_PATH_OUTSIDE when they leave none)."""
+        return self._files_named(value)[0]
+
+    def file_warning(self, value: str) -> dict[str, str] | None:
+        """W_FILE_SHADOWED when a relative name means two files, one seen from the project folder and one seen from the
+        current directory: the caller may have meant the one that `file_path` passes over. It depends on the place a
+        call is made from, so it never belongs into a stored answer."""
+        found = self._files_named(value)
+        if len(found) < 2 or link.same_folder(*found):
+            return None
+        name, read, other = Path(value).as_posix(), *(p.as_posix() for p in found)
+        if self._leads_out(name):
+            msg = f"read {read}, which is {name} seen from the current directory; seen from the project folder it is "
         else:
-            candidates = [Path.cwd() / raw, self.root / raw]
-            found = next((c for c in candidates if c.exists()), candidates[-1])
-        if _CONFINE.get():
-            return self.path_in(found)
-        return Path(os.path.abspath(found))
+            msg = f"read the project's {name}; the current directory has another one, read it by its full path "
+        return {"code": "W_FILE_SHADOWED", "msg": msg + other}
+
+    def _leads_out(self, value: str) -> bool:
+        """Whether a relative path, seen from the project folder, lies outside of it."""
+        return os.path.isabs(self.rel(self.root / value))
+
+    def _files_named(self, value: str) -> list[Path]:
+        """The files a file ref can mean, the one to read first (without any: the path that was looked for)."""
+        raw = Path(value)
+        candidates = [raw if raw.is_absolute() else self.root / raw]
+        if not raw.is_absolute():
+            with contextlib.suppress(OSError):  # a current directory that was deleted
+                candidates.insert(0 if self._leads_out(value) else 1, Path.cwd() / raw)
+        # A folder of that name hides no file.
+        found = [c for c in candidates if c.is_file()] or [c for c in candidates if c.exists()] or candidates[:1]
+        if not _CONFINE.get():
+            return [Path(os.path.abspath(c)) for c in found]
+        allowed, refused = [], None
+        for c in found:
+            try:
+                allowed.append(self.path_in(c))
+            except CadError as err:
+                refused = refused or err
+        if refused is not None and not allowed:
+            raise refused
+        return allowed
 
     def load(self, ref: str | ModelHandle, *, ctx: Any = None) -> Model:
         """Load a model by ref or handle (workspace names and hashes, files imported once and cached by digest,
@@ -1286,6 +1375,8 @@ class Workspace:
                 model, _ = get_fixture(parsed.value, **dict(parsed.params or {}))
                 return model
             handle = self.resolve(ref)
+            if parsed.kind == "file" and _CURRENT.get() is None and (note := self.file_warning(parsed.value)):
+                _warn(ctx, note["code"], note["msg"])  # inside a call its envelope says it
         else:
             handle = ref
         if handle.name is None and handle.path != Path() and not self._is_object_path(handle.path):

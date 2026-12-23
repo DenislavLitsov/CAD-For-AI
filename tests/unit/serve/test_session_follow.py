@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 import time
+from pathlib import Path
 
 import pytest
 
 from cad_for_ai.core import link
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.execute import session_state
+from cad_for_ai.core.paths import data_dir
 from cad_for_ai.core.registry import Registry, use_registry
 from cad_for_ai.serve import jsonl
 from cad_for_ai.serve.session import AgentSession
@@ -146,6 +148,100 @@ def test_last_ai_once(projects):
         assert "warn" not in _call(session)
     finally:
         session.close()
+
+
+def test_first_answer_says_why_it_is_this_folder(projects):
+    """An agent starts with a search, a description or cad_session. Each says that the folder is the viewer's and who can
+    change it; the calls after it and a change of the project do not repeat it."""
+    a, b, _, _ = projects
+    for first in ({"cmd": "find", "query": "hexagon nut"}, {"cmd": "session"}, {}, "description"):
+        _active(a)
+        link.session_start("jsonl")
+        session = AgentSession(transport="jsonl")
+        session.start()
+        try:
+            described = first == "description"
+            text = session.describe("meta.units", format="json") if described else json.dumps(_call(session, **first))
+            assert text.count("W_FOLDER_ASSUMED") == 1 and a.as_posix() in text
+            assert "The user chooses another one there" in text
+            assert "warn" not in _call(session)
+            _active(b)
+            assert [w["code"] for w in _call(session)["warn"]] == ["W_FOLDER_CHANGED"]
+            assert "warn" not in _call(session)
+        finally:
+            session.close()
+
+
+def test_a_client_that_names_the_viewers_folder_is_not_told_nobody_did(projects):
+    a, b, *_ = projects
+    _active(a)
+    session = AgentSession()
+    session.start()
+    try:
+        answer = _call(session, cmd="session", workspace=str(a))
+        assert answer["workspace"] == a.as_posix() and "warn" not in answer
+        assert session.following and "warn" not in _call(session)
+        _active(b)
+        assert [w["code"] for w in _call(session)["warn"]] == ["W_FOLDER_CHANGED"]
+    finally:
+        session.close()
+
+
+def test_a_session_does_not_move_silently_to_another_folder_than_the_one_asked_for(projects):
+    """The home directory and a drive cannot hold a project: the session goes to the per-user default instead. The
+    answer says so, also when the session works there already. The calls after it do not repeat it."""
+    a, *_ = projects
+    default = (data_dir() / "workspace").as_posix()
+    session = AgentSession(workspace=a)
+    session.start()
+    try:
+        assert "warn" not in _call(session)
+        for asked in (Path.home(), Path.home().anchor, Path.home()):
+            answer = _call(session, cmd="session", workspace=str(asked))
+            assert answer["workspace"] == default and answer["default"]
+            (note,) = answer["warn"]
+            assert note["code"] == "W_FOLDER_ASSUMED"
+            assert f"cannot hold a project: working in {default} instead" in note["msg"]
+            assert "warn" not in _call(session)
+        for asked in (default, a):  # these can be had, the per-user default as well
+            answer = _call(session, cmd="session", workspace=str(asked))
+            assert answer["workspace"] == Path(asked).as_posix() and "warn" not in answer
+            assert "warn" not in _call(session)
+    finally:
+        session.close()
+
+
+def test_a_server_that_starts_a_project_says_so(projects, monkeypatch):
+    """Started in an unmarked folder, the server makes it a project with the first operation, not with a search."""
+    a, *_ = projects
+    monkeypatch.setenv("CADFORAI_START_DIR", str(a))
+    session = AgentSession()
+    session.start()
+    try:
+        assert _call(session, cmd="find", query="hexagon nut").startswith(f"workspace: {a.as_posix()}\n")
+        assert not (a / ".cadforai").exists()
+        (note,) = _call(session)["warn"]
+        assert note["code"] == "W_FOLDER_ASSUMED" and f"new project in {a.as_posix()}" in note["msg"]
+        assert "cad_session(workspace=DIR)" in note["msg"]
+        assert "warn" not in _call(session)
+    finally:
+        session.close()
+
+
+def test_every_http_client_is_told_about_the_folder(projects):
+    a, *_ = projects
+    _active(a)
+    server = AgentSession(transport="streamable-http")
+    server.start()
+    try:
+        for client in (server.for_client(), server.for_client()):
+            assert [w["code"] for w in _call(client)["warn"]] == ["W_FOLDER_ASSUMED"]
+            assert "warn" not in _call(client)
+        guests = [_call(server.for_client(keeps_choices=False)) for _ in range(2)]
+        assert all(reply["meta"]["workspace"] == a.as_posix() for reply in guests)
+        assert "warn" in guests[0] and "warn" not in guests[1]  # nobody knows whether it is the same client
+    finally:
+        server.close()
 
 
 def test_signed_hint_and_safe_mode(agent, projects, monkeypatch):

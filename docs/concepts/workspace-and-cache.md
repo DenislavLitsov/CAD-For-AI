@@ -7,9 +7,18 @@ when they need to share a part. Use separate workspaces for unrelated projects.
 ## Confirm the project before writing
 
 Run `cadforai ws info` in the intended folder. A command-line `--ws DIR` takes
-precedence over `CADFORAI_WORKSPACE`. Otherwise discovery looks for a project marker
-such as `.cadforai` or `cadforai.json`. Home and system directory safeguards can select
-a per-user location. In an MCP client, confirm the active workspace with `cad_session`.
+precedence over `CADFORAI_WORKSPACE`. Otherwise discovery looks for a project marker,
+`.cadforai` or `cadforai.json`, in the current directory and above it. Without one the
+current directory becomes a project with the first call. In a home, system or application
+folder (on Windows also the temporary folder) the project of the viewer is used, open or
+last shown, and a per-user location when there is none. The
+[full order](../domains/viewer-follow.md#choose-a-workspace) applies to the command line,
+Python and servers alike.
+
+When you did not name a folder, the first reply of a process shows it in `meta.workspace`.
+`W_FOLDER_ASSUMED` warns that models go to the viewer's project or to a new one, and
+`W_VIEWER_CLOSED` that they go to the project the viewer showed last. Name the folder
+if you expected another one. In an MCP client, confirm the active workspace with `cad_session`.
 
 In Python, `session(Path.cwd())` selects the current directory. For isolated tests,
 pass a temporary directory as `workspace=` on every `call` that belongs to the test.

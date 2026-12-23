@@ -143,6 +143,29 @@ def test_iges_round_trip_sews_a_solid(tmp_path: Path) -> None:
     assert back.meta["restored"] == "sidecar" and sorted(back.names.names()) == sorted(box.names.names())
 
 
+@pytest.mark.parametrize(("units", "flag"), [("mm", 2), ("in", 1)])
+def test_iges_header_names_no_user(tmp_path: Path, units: str, flag: int) -> None:
+    """OCCT writes the login name of the computer's user into global parameter 21 (author). The file names the
+    toolkit there, and neither the login name nor the computer name is anywhere in it; the unit stays as asked."""
+    import getpass
+    import socket
+
+    from OCP.IFSelect import IFSelect_RetDone
+    from OCP.IGESControl import IGESControl_Reader
+
+    box, _ = fixture_model("box", kernel="brep")
+    target = tmp_path / "box.igs"
+    step.write_iges(box, target, units=units, ctx=Ctx(op="io.write"))
+    text = target.read_text(encoding="latin-1")
+    for name in (getpass.getuser(), socket.gethostname()):
+        assert f"{len(name)}H{name}" not in text
+    with step._Statics({}):  # keeps OCCT's statistics off stdout
+        reader = IGESControl_Reader()
+        assert reader.ReadFile(str(target)) == IFSelect_RetDone
+    header = reader.IGESModel().GlobalSection()
+    assert header.AuthorName().ToCString() == "CAD_For_AI" and header.UnitFlag() == flag
+
+
 def test_step_assembly_read_and_write(tmp_path: Path) -> None:
     """An asm of two boxes (one moved by x 50) writes as a STEP assembly and reads back as an asm with both parts at
     their placements; as_kind=brep gives one compound of 2 solids and 2 x 6000 mm3."""

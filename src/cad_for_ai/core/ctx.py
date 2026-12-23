@@ -277,6 +277,7 @@ class Ctx:
         self.depth = depth
         self.intermediate = False  # generator construction step, never inferred from a user's name alone
         self.warnings: list[dict[str, Any]] = []
+        self.notices: list[dict[str, str]] = []  # hints about this one call: shown in its reply, never stored
         self.deps: dict[str, str] = {}  # cache dependencies: "profile:<ref>", "table:<name>", "op:<name>" -> digest
         self.produced: dict[str, Any] = {}  # role -> Model saved through ctx.save
         self.saved: dict[str, ModelHandle] = {}  # role -> the workspace version ctx.save wrote
@@ -593,9 +594,12 @@ class Ctx:
         import contextvars
         from concurrent.futures import ThreadPoolExecutor
 
+        from cad_for_ai.core.imports import in_turn
+
         def run(item: T) -> R:
             self.check_cancel()
-            return fn(item)
+            with in_turn():  # a call that began in a process with a single thread has not set the turns up
+                return fn(item)
 
         context = contextvars.copy_context()
         with ThreadPoolExecutor(max_workers=workers) as pool:

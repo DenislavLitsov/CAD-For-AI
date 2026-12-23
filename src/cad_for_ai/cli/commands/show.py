@@ -102,7 +102,7 @@ def _model(ref: str, path: str, ws: Any) -> tuple[dict[str, Any] | None, Any]:
 
 def run(args: argparse.Namespace) -> int:
     """Run the command and return its exit code (section 5.1)."""
-    from cad_for_ai.cli import workspace_root
+    from cad_for_ai.cli import say_folder, workspace_root
     from cad_for_ai.cli.format import dumps_line, error_envelope, exit_code, format_envelope, write_line
     from cad_for_ai.core.errors import CadError
     from cad_for_ai.core.execute import set_session
@@ -127,8 +127,9 @@ def run(args: argparse.Namespace) -> int:
                 data, env = _page("ws", args.path, args.page, dumps_line(ws.info())), None
             else:
                 data, env = _model(ref, args.path, ws)
+        say_folder(data if env is None else env, args.ws)
     except CadError as err:
-        env = error_envelope(f"show {ref}", err)
+        env = say_folder(error_envelope(f"show {ref}", err), args.ws)
         write_line(format_envelope(env))
         return exit_code(env)
     if env is not None:

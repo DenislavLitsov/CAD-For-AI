@@ -98,11 +98,17 @@ set it) loads no plugin file at all in that process; installed distributions sti
 
 ## Workspace and cache
 
-`--ws DIR` > `CADFORAI_WORKSPACE` > nearest `.cadforai/` or `cadforai.json` > cwd (home and system dirs, and a cwd
-inside a system or application dir, use a per-user default). Models are versioned (`bracket@v3`); identical calls
-return the same id with `meta.cached` (the key covers `unitless_files`, and an input file by its path and content);
-a cached call names its models again, as a fresh run would; `cadforai ws gc` also evicts the cache down to
-`settings.cache_gb`.
+`--ws DIR` > `CADFORAI_WORKSPACE` > the nearest `.cadforai/` or `cadforai.json` at or above the start folder (the cwd
+or `CADFORAI_START_DIR`) > the start folder itself, which the first call makes a project (never a home, system or
+application dir) > the project open in the [viewer](viewer-follow.md#choose-a-workspace), or the one it showed last >
+a per-user default. When nobody named the folder, the first reply of a process says which one it was in
+`meta.workspace` (`workspace` in the plain answers of commands such as `cadforai show`), with `W_FOLDER_ASSUMED` or
+`W_VIEWER_CLOSED` for the viewer's project or a new one. The per-user default also replaces a named home, system or
+application dir, with the same warning.
+
+Models are versioned (`bracket@v3`); identical calls return the same id with `meta.cached` (the key covers
+`unitless_files`, and an input file by its path and content); a cached call names its models again, as a fresh run
+would; `cadforai ws gc` also evicts the cache down to `settings.cache_gb`.
 - Default names: an op changing a model keeps its name (`bracket@v4`); an op making another kind of model from it (a
   flat, a sketch, a toolpath) saves `<input>-<op>` (`l_sheet-unfold`), so the input's name keeps meaning the input.
 

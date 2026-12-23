@@ -39,7 +39,7 @@ def run(args: argparse.Namespace) -> int:
     """Run the command and return its exit code (section 5.1)."""
     import dataclasses
 
-    from cad_for_ai.cli import prepare
+    from cad_for_ai.cli import prepare, say_folder
     from cad_for_ai.cli.args import call_options, parse_kv
     from cad_for_ai.cli.format import dumps_line, error_envelope, exit_code, format_envelope, write_line
     from cad_for_ai.core.errors import CadError
@@ -63,9 +63,9 @@ def run(args: argparse.Namespace) -> int:
         if args.dry_run:
             params["dry_run"] = True
         opts = call_options(args)
-        opts = dataclasses.replace(opts, workspace=root, job=bool(args.job))
+        opts = dataclasses.replace(opts, job=bool(args.job))
     except CadError as err:
-        env = error_envelope("design.run", err)
+        env = say_folder(error_envelope("design.run", err), args.ws)
         write_line(format_envelope(env))
         return exit_code(env)
     if opts.job:
@@ -74,7 +74,7 @@ def run(args: argparse.Namespace) -> int:
         try:
             jid = start_job("design.run", params, opts)
         except CadError as err:
-            env = error_envelope("design.run", err, params)
+            env = say_folder(error_envelope("design.run", err, params), args.ws)
             write_line(format_envelope(env))
             return exit_code(env)
         line = {"job": jid, "op": "design.run", "state": "queued"}
@@ -82,7 +82,7 @@ def run(args: argparse.Namespace) -> int:
             line["state"] = status(jid, workspace=root).state
         except CadError:
             pass
-        write_line(dumps_line(line))
+        write_line(dumps_line(say_folder(line, args.ws)))
         return 0
     from cad_for_ai.core.execute import execute
 

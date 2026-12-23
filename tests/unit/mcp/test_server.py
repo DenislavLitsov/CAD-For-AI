@@ -44,6 +44,35 @@ def _text(result: Any) -> str:
     return str(result.content[0].text)
 
 
+def test_the_session_of_a_request(ws: Any) -> None:
+    """Over HTTP a session number leads to the same session every time. The number of remembered clients is bounded, but
+    a client that chose something is never forgotten: its next call would silently lose the choice. Requests without a
+    number get a new session each, and a stdio server has one for all."""
+    import types
+
+    from cad_for_ai.mcp import server as mcp_server
+    from cad_for_ai.serve.session import AgentSession
+
+    def ctx(number: str | None) -> Any:
+        headers = {"mcp-session-id": number} if number else {}
+        return types.SimpleNamespace(
+            request_context=types.SimpleNamespace(request=types.SimpleNamespace(headers=headers))
+        )
+
+    http = AgentSession(workspace=ws.root, transport="streamable-http")
+    who = mcp_server._Clients(http)
+    chosen = who(ctx("chose"))
+    chosen.defaults["material"] = "material:steel_generic"
+    assert who(ctx("chose")) is chosen and who(ctx("other")) is who(ctx("other")) is not chosen
+    for i in range(3 * mcp_server._CLIENTS_KEPT):
+        who(ctx(f"n{i}"))
+    assert len(who.known) <= mcp_server._CLIENTS_KEPT + 1 and who(ctx("chose")) is chosen
+    first, second = who(ctx(None)), who(None)
+    assert first is not second and not first.keeps_choices and first.jobs is second.jobs is http.jobs
+    stdio = AgentSession(workspace=ws.root)
+    assert mcp_server._Clients(stdio)(ctx("any")) is stdio
+
+
 def test_listing_and_instruction_budgets(needs_mcp: None, agent: Any) -> None:
     """Seven tools whose listing costs <= 1,000 tokens; the instructions <= 200 (estimate_tokens = bytes / 3.5)."""
     from cad_for_ai.mcp.instructions import INSTRUCTIONS
@@ -233,6 +262,47 @@ def test_expose_adds_a_direct_tool(needs_mcp: None, agent: Any) -> None:
     assert error["code"] == "E_PARAM_UNKNOWN" and error["retry"] == {"to": "cm"}
 
 
+@pytest.mark.parametrize("transport", ["stdio", "streamable-http"])
+@pytest.mark.parametrize("viewer", ["open", "moved on", "closed"])
+def test_a_server_with_exposed_ops_still_explains_its_folder(
+    needs_mcp: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, viewer: str, transport: str
+) -> None:
+    """`serve mcp --expose OPS` adds the tools before a client connects. What there is to say about a folder that
+    nobody named reaches the first client all the same, and only once. It never hears of a folder that the viewer has
+    left before."""
+    from cad_for_ai.core import link
+    from cad_for_ai.mcp.server import build_server
+    from cad_for_ai.serve.session import AgentSession
+
+    (tmp_path / "cadforai.json").write_text('{"settings": {"allow_scripts": true}}', encoding="utf-8")
+    monkeypatch.delenv("CADFORAI_WORKSPACE", raising=False)
+    monkeypatch.setenv("CADFORAI_START_DIR", "-")
+    assert link.write_active(tmp_path, pid=1, inst="a", app="test", version="1", take=True)
+    if viewer == "closed":
+        link.clear_active(1, "a")
+    if viewer == "moved on":
+        (tmp_path / "before").mkdir()
+        assert link.write_active(tmp_path / "before", pid=1, inst="a", app="test", version="1", take=True)
+    session = AgentSession(transport=transport)
+    session.start()
+    server = build_server(session, expose=["meta.units"])
+    if viewer == "moved on":
+        assert link.write_active(tmp_path, pid=1, inst="a", app="test", version="1", take=True)
+
+    async def main() -> list[dict]:
+        async with _client(server) as client:
+            return [json.loads(_text(await client.call_tool("meta_units", {"value": v}))) for v in ("1 in", "2 in")]
+
+    try:
+        first, second = _run(main)
+    finally:
+        session.close()
+    assert first["data"]["canonical_value"] == 25.4 and first["meta"]["workspace"] == tmp_path.as_posix()
+    why = "W_VIEWER_CLOSED" if viewer == "closed" else "W_FOLDER_ASSUMED"
+    assert [w["code"] for w in first["warn"]] == ["W_FOLDER_RESTRICTED", why]
+    assert "warn" not in second
+
+
 def test_inline_inputs_and_produced_files(needs_mcp: None, agent: Any) -> None:
     """model.script(source=...) and io.read(content=...) go through cad_call (both stubbed here: they belong to other
     packages); a file an op produces is readable as cadforai://ws/out/<name> and by the path its envelope gives,
@@ -262,9 +332,11 @@ def test_inline_inputs_and_produced_files(needs_mcp: None, agent: Any) -> None:
     assert [json.loads(item.text) for item in items] == [{"values": [0, 1, 2, 3]}] * 2
 
 
-def test_http_refuses_scripts_unless_allowed(needs_mcp: None, ws: Any) -> None:
+def test_http_refuses_scripts_unless_allowed(needs_mcp: None, ws: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     """Over streamable-http, model.script (inline source or file) and pipelines with a model.script step are refused
-    with E_SCRIPTS_DISABLED; with --allow-scripts the call goes through."""
+    with E_SCRIPTS_DISABLED; with --allow-scripts the call goes through, so that is what the fix names. Allowing
+    scripts in the viewer would not help: it is this server that keeps them off."""
+    from cad_for_ai.mcp.server import http_switches
     from cad_for_ai.serve.session import AgentSession
 
     def calls(session: Any) -> list[dict]:
@@ -290,16 +362,21 @@ def test_http_refuses_scripts_unless_allowed(needs_mcp: None, ws: Any) -> None:
 
         return [json.loads(t) for t in _run(main)]
 
+    for name in ("CADFORAI_ALLOW_SCRIPTS", "CADFORAI_ALLOW_PLUGINS"):
+        monkeypatch.setenv(name, "")
     with stub_op("model.script", returns={"parts": 1}), stub_op("design.run", returns={"run": "r:00000002"}):
-        closed = AgentSession(workspace=ws.root, transport="streamable-http")
+        http_switches(allow_scripts=False, allow_plugins=False)
+        closed = AgentSession(workspace=ws.root, transport="streamable-http", allow_scripts=False)
         closed.start()
         refused = calls(closed)
         closed.close()
+        monkeypatch.setenv("CADFORAI_ALLOW_SCRIPTS", "")
         opened = AgentSession(workspace=ws.root, transport="streamable-http", allow_scripts=True)
         opened.start()
         allowed = calls(opened)
         opened.close()
     assert [e["error"]["code"] for e in refused] == ["E_SCRIPTS_DISABLED"] * 4
+    assert all(e["error"]["fix"].startswith("restart the server with --allow-scripts") for e in refused)
     assert all(e["ok"] for e in allowed)
 
 

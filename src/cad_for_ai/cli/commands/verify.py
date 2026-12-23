@@ -26,22 +26,20 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
 
 def run(args: argparse.Namespace) -> int:
     """Run the command and return its exit code (section 5.1)."""
-    import dataclasses
-
-    from cad_for_ai.cli import prepare
+    from cad_for_ai.cli import prepare, say_folder
     from cad_for_ai.cli.args import call_options
     from cad_for_ai.cli.format import error_envelope, exit_code, format_envelope, write_line
     from cad_for_ai.core.errors import CadError
     from cad_for_ai.core.execute import execute
 
     try:
-        root = prepare(args)
+        prepare(args)
         params: dict = {"file": str(args.file)}
         if args.ids:
             params["ids"] = [s.strip() for s in str(args.ids).split(",") if s.strip()]
-        opts = dataclasses.replace(call_options(args), workspace=root)
+        opts = call_options(args)
     except CadError as err:
-        env = error_envelope("check.regress", err)
+        env = say_folder(error_envelope("check.regress", err), args.ws)
         write_line(format_envelope(env))
         return exit_code(env)
     env = execute("check.regress", params, opts)

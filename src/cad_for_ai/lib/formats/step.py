@@ -1052,12 +1052,17 @@ def write_iges(
     leaves gaps), unit from units=; names, tags and intents in the sidecar."""
     _require(ctx)
     from OCP.IGESControl import IGESControl_Writer
+    from OCP.TCollection import TCollection_HAsciiString
 
     path = Path(path)
     shape = _shape_for(model, str(opts.get("sheet", "solid")))
     _init("iges")
     with _Statics({"write.iges.brep.mode": 1}):
         wr = IGESControl_Writer(_IGES_WRITE_UNIT[units], 1)
+        # OCCT enters the login name of this computer as the author. An exchange file goes to other people.
+        header = wr.Model().GlobalSection()
+        header.SetAuthorName(TCollection_HAsciiString("CAD_For_AI"))
+        wr.Model().SetGlobalSection(header)
         wr.AddShape(shape)
         wr.ComputeModel()
         if not wr.Write(str(path)):

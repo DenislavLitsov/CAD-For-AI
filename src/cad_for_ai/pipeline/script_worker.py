@@ -379,22 +379,21 @@ def main(argv: list[str] | None = None) -> int:
         result = _run(job)
     except _ScriptError as err:
         result = {"error": err.record}
-    except ImportError as exc:
-        traceback.print_exc()
-        missing = getattr(exc, "name", None) or str(exc)
-        result = {
-            "error": {
-                "code": "E_DEP_MISSING",
-                "msg": f"the design script imports {missing}, which is not installed",
-                "fix": f"install {missing} in the environment of cad-for-ai",
-            }
-        }
     except BaseException as exc:  # noqa: BLE001 - the script's own failure is reported as a result
         traceback.print_exc()
         from cad_for_ai.core.errors import CadError
 
+        missing = (exc.name or str(exc)) if isinstance(exc, ImportError) else ""
         if isinstance(exc, CadError):
             result = {"error": {"code": exc.code, "msg": exc.msg, "fix": exc.fix or "see the tool log"}}
+        elif missing and missing.split(".")[0] != "cad_for_ai":  # a wrong name from the toolkit is a script error
+            result = {
+                "error": {
+                    "code": "E_DEP_MISSING",
+                    "msg": f"the design script imports {missing}, which is not installed",
+                    "fix": f"install {missing} in the environment of cad-for-ai",
+                }
+            }
         else:
             where = _script_frame(exc, Path(job.get("script", "")))
             result = {

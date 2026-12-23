@@ -563,6 +563,7 @@ class _Engine:
         if not envelope.ok:
             err = envelope.error
             self._error(st, err.code if err else "E_INTERNAL", err.msg if err else "failed", err)
+            self._keep_critical(st, envelope.warn)
             st.rid = envelope.id
             return
         full = dict(envelope.full or json.loads(envelope.to_json("full")))
@@ -587,14 +588,18 @@ class _Engine:
             st.failed.append({"step": node.id, "verdict": "fail", "summary": _one_line(full.get("summary"))})
         self._assert(node, st, full)
 
-    def _absorb(self, st: NodeState, full: Mapping[str, Any]) -> None:
+    def _keep_critical(self, st: NodeState, warnings: Sequence[Any]) -> None:
         from cad_for_ai.core.errors import code_info
-        from cad_for_ai.lib.intent.compile import result_env
 
-        for w in full.get("warn") or ():
+        for w in warnings:
             info = code_info(str(w.get("code"))) if isinstance(w, Mapping) else None
             if info is not None and info.critical:
                 st.notes.append({"code": info.code, "msg": str(w.get("msg") or "")})
+
+    def _absorb(self, st: NodeState, full: Mapping[str, Any]) -> None:
+        from cad_for_ai.lib.intent.compile import result_env
+
+        self._keep_critical(st, full.get("warn") or ())
         st.method = str(full.get("method") or "") or None
         st.env = result_env(full)
         st.env["id"] = full.get("id")

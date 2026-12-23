@@ -17,6 +17,7 @@ import pytest
 import cad_for_ai as cad
 from cad_for_ai import call
 from cad_for_ai.core import execute as execute_mod
+from cad_for_ai.core import imports
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Metric, op
 from cad_for_ai.core.registry import Registry, use_registry
@@ -110,6 +111,114 @@ def test_stl_files_are_imported_once(reg: Registry, ws: Workspace) -> None:
     if fmt == "stl-core":  # the core reader names faces by segmentation (WP-io's reader has its own naming)
         assert all(n.startswith("part.f") for n in loaded.names.names())
     assert [w["code"] for w in warned] == ["W_UNITS_ASSUMED"]
+
+
+def test_two_files_of_one_name_read_the_projects_and_say_so(
+    ws: Workspace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The project holds a 4 mm part.stl, the folder the program runs in one of 9 mm: the project's file is measured
+    (io.write would have put it there) and the reply names the other one. The hint belongs to the call, not to the
+    stored answer: a cached answer has it when, and only when, the second file is there."""
+    start = tmp_path / "start"
+    start.mkdir()
+    ours, theirs = _stl(ws.root / "part.stl", 4.0), _stl(start / "part.stl", 9.0)
+    monkeypatch.chdir(start)
+
+    def ask() -> tuple[bool, list[str]]:
+        reply = call("measure.bbox", model="part.stl")
+        assert reply.ok and reply.data["size_mm"] == [4, 4, 4], reply
+        found = [w["msg"] for w in json.loads(str(reply))["warn"] if w["code"] == "W_FILE_SHADOWED"]
+        return bool(reply.meta.get("cached")), found
+
+    cached, notes = ask()
+    assert not cached and len(notes) == 1
+    assert notes[0].endswith(theirs.as_posix())
+    stored = ws.result(call("measure.bbox", model="part.stl").id)
+    assert [w["code"] for w in stored["warn"]] == ["W_UNITS_ASSUMED"]
+    theirs.rename(start / "other.stl")
+    assert ask() == (True, [])
+    (start / "other.stl").rename(theirs)
+    assert ask() == (True, notes)
+    brief = json.loads(str(call("measure.bbox", model="part.stl", detail="summary")))
+    assert "W_FILE_SHADOWED" in brief["warn"]
+    read = call("io.read", path="part.stl", units="mm")  # a parameter that is a file name, not a model
+    assert read.data["volume_mm3"] == 64 and [w["code"] for w in read.warn] == ["W_FILE_SHADOWED"]
+    only = _stl(start / "only.stl", 9.0)
+    assert call("measure.bbox", model="only.stl").data["size_mm"] == [9, 9, 9]  # that folder still counts
+    assert [w["code"] for w in call("measure.bbox", model=only.as_posix()).warn] == ["W_UNITS_ASSUMED"]
+    ours.write_bytes(b"solid broken")
+    failed = json.loads(str(call("io.read", path="part.stl", units="mm")))
+    assert not failed["ok"] and [w["code"] for w in failed["warn"]] == ["W_FILE_SHADOWED"]
+    assert failed["error"]["fix"].endswith("(or pass format=)")  # the hint does not cut the explanation short
+    ours.unlink()
+    _stl(ours, 4.0)
+    with pytest.warns(guards.KernelWarning) as caught:  # a load outside a call has no reply to put it in
+        assert cad.load("part.stl").bbox()[1][0] == 4
+    assert "W_FILE_SHADOWED" in [w.message.code for w in caught]
+
+
+def test_op_code_that_uses_the_public_api_stays_in_the_project_of_its_call(
+    reg: Registry, ws: Workspace, tmp_path: Path
+) -> None:
+    """cad.load, cad.save and cad.call inside an op read and write the project of that call, also while the session
+    names another one: 20 mm is the cube of `other`, the session's project has a 10 mm cube of the same name."""
+    other = Workspace.find(explicit=tmp_path / "other")
+    for project, size in ((ws, 10), (other, 20)):
+        project.save(fixture_model("cube", size_mm=size)[0], "blank", op="test", result=None)
+    _size_op()
+
+    @op("mesh.usesapi", version="1.0.0", returns={"x_mm": Metric("mm", "x extent")}, cacheable=False)
+    def uses_api() -> dict:
+        """Measure and copy the model named blank through the public API."""
+        cad.save(cad.load("blank"), "copy")
+        return {"x_mm": cad.call("measure.fakebox", model="blank").data["x_mm"]}
+
+    cad.session(workspace=ws.root)
+    assert call("mesh.usesapi", workspace=other.root).data["x_mm"] == 20
+    assert set(other.names()) == {"blank", "copy"} and set(ws.names()) == {"blank"}
+    assert call("mesh.usesapi").data["x_mm"] == 10  # without a named project the session's one counts
+
+
+@pytest.fixture
+def turns(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, bool]]:
+    """What reads and writes models, and whether it waits for its turn to load packages while it does."""
+    seen: list[tuple[str, bool]] = []
+
+    def spy(name: str) -> None:
+        method = getattr(Workspace, name)
+
+        def spied(self: Workspace, *args: object, **kwargs: object) -> object:
+            seen.append((name, imports._WAITS.get()))
+            return method(self, *args, **kwargs)
+
+        monkeypatch.setattr(Workspace, name, spied)
+
+    spy("save")
+    spy("load")
+    return seen
+
+
+def test_a_call_loads_packages_in_turn_until_its_models_are_saved(
+    reg: Registry, ws: Workspace, turns: list[tuple[str, bool]]
+) -> None:
+    """Saving a model can load a package as well (a plugin's kind of model, for example), so the whole call takes its
+    turn with others, not only the operation."""
+
+    @op("mesh.fakecube", version="1.0.0", returns={"n": Metric("count", "models")}, produces="mesh")
+    def cube() -> Result:
+        """Make a cube."""
+        turns.append(("operation", imports._WAITS.get()))
+        return Result(data={"n": 1}, models={"out": fixture_model("cube")[0]})
+
+    assert call("mesh.fakecube", save_as="block").models == {"out": "block@v1"}
+    assert turns == [("operation", True), ("save", True)] and not imports._WAITS.get()
+
+
+def test_functions_without_an_operation_load_packages_in_turn(ws: Workspace, turns: list[tuple[str, bool]]) -> None:
+    cad.save(fixture_model("cube")[0], "block")
+    cad.load("block")
+    cad.show("block", "tags")
+    assert turns == [("save", True), ("load", True), ("load", True)]
 
 
 def test_in_memory_models_are_keyed_by_their_version_hash(reg: Registry, ws: Workspace) -> None:

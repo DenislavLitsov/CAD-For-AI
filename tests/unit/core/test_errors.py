@@ -5,7 +5,10 @@ the extension index, and the Error object shape."""
 
 from __future__ import annotations
 
+import importlib
 import subprocess
+from importlib import _bootstrap
+from pathlib import Path
 
 import pytest
 
@@ -93,6 +96,55 @@ def test_wrap_import_errors_name_the_module_and_extra() -> None:
     assert err.code == "E_DEP_MISSING" and "vtkCommonCore" in err.msg
     err = wrap(ModuleNotFoundError("No module named 'yaml'", name="yaml"), op="design.run")
     assert err.fix == 'pip install "cad-for-ai[yaml]"'
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        ImportError(
+            "cannot import name 'Material' from partially initialized module 'cad_for_ai.kernel.mesh'",
+            name="cad_for_ai.kernel.mesh",
+        ),
+        ModuleNotFoundError("No module named 'cad_for_ai.kernel.gone'", name="cad_for_ai.kernel.gone"),
+    ],
+)
+def test_wrap_never_asks_to_install_the_package_itself(exc: ImportError) -> None:
+    """A module of the toolkit that does not load is a fault of the toolkit (with a log to report), not a missing
+    dependency: an agent must not start to repair a healthy installation."""
+    err = wrap(exc, op="mesh.primitive")
+    assert err.code == "E_INTERNAL"
+    assert err.msg.startswith(f"mesh.primitive: module '{exc.name}' did not load (")
+    assert err.fix == "run the call again; if it fails again, report it with the log file named in log"
+
+
+def _vanished_package(folder: Path, monkeypatch: pytest.MonkeyPatch) -> KeyError:
+    """What an import raises when its package goes away meanwhile, as it does when it fails in another thread."""
+    (folder / "vanishing.py").write_text("import sys; del sys.modules[__name__]", encoding="utf-8")
+    monkeypatch.syspath_prepend(folder)
+    with pytest.raises(KeyError) as info:
+        importlib.import_module("vanishing")
+    return info.value
+
+
+def test_wrap_packages_that_threads_have_half_loaded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Threads that import parts of one package at the same time can break each other's import. The installation is
+    fine, so the reply never asks to install, upgrade or reinstall anything."""
+    circular = "(most likely due to a circular import)"
+    again = "run the call again; if it fails again, restart the server or program"
+    for exc in (
+        ImportError(
+            f"cannot import name 'Shape' from partially initialized module 'b3d.topology' {circular}", name="b3d"
+        ),
+        AttributeError(f"partially initialized module 'pyvista' from 'x.py' has no attribute 'Plotter' {circular}"),
+        AttributeError(f"cannot access submodule 'linalg' of module 'scipy' {circular}"),
+        _bootstrap._DeadlockError("deadlock detected by _ModuleLock('IPython.utils') at 2447073310160"),
+        _vanished_package(tmp_path, monkeypatch),
+    ):
+        err = wrap(exc, op="part.fillet")
+        assert err.code == "E_INTERNAL" and err.fix == again, exc
+        assert err.msg.startswith(f"part.fillet: a package was loaded only in part ({type(exc).__name__}: "), exc
+    ours = wrap(KeyError("thickness_mm"), op="part.fillet")  # an ordinary mistake of an operation
+    assert ours.msg == "part.fillet: KeyError: 'thickness_mm'" and ours.fix != again
 
 
 def test_wrap_other_mappings() -> None:

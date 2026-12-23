@@ -156,7 +156,7 @@ def info(
             raise CadError(
                 "E_REF_NOT_FOUND",
                 f"no file {Path(path).as_posix()}",
-                "check the path (relative paths are read from the current directory or the workspace root)",
+                "check the path (a relative path is looked up in the project folder, then in the current directory)",
                 param="path",
             )
         spec = meshfmt.find_extension("reader", format, file)

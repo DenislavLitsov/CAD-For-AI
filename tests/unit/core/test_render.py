@@ -415,6 +415,32 @@ def test_error_envelopes_stay_within_120_tokens() -> None:
     assert f"{len(names) - len(error['allowed'])} more allowed values" in error["msg"]
 
 
+def test_what_is_said_about_the_folder_does_not_shorten_an_error() -> None:
+    """A long path of the project or of a second file of the same name comes on top of the 120 tokens: the message
+    and the fix stay whole. Another warning still gives way to them."""
+    path = "D:/projects/customer/2026/gearbox/housing/variants/wide/part.stl"
+    error = {
+        "code": "E_MODEL_LOAD",
+        "msg": "part.stl holds no triangles",
+        "fix": "check that the file is complete and of the format its extension says (or pass format=)",
+    }
+    full = {
+        "ok": False,
+        "op": "io.read@1.0.0",
+        "id": "r:0123abcd",
+        "warn": [
+            {"code": "W_FILE_SHADOWED", "msg": f"read the project's part.stl; another one is {path} " * 3},
+            {"code": "W_FOLDER_RESTRICTED", "msg": "settings were ignored " * 8},
+            {"code": "W_PLUGIN_SHADOWED", "msg": "x.fake.op from dist:fake==1 shadows the built-in op " * 5},
+        ],
+        "error": error,
+        "meta": {"v": 1, "workspace": path},
+    }
+    shown = json.loads(render(full))
+    assert shown["error"] == error and shown["meta"]["workspace"] == path
+    assert [w["code"] for w in shown["warn"]] == ["W_FILE_SHADOWED", "W_FOLDER_RESTRICTED"]
+
+
 def test_documented_mass_envelope_is_reproduced_byte_for_byte() -> None:
     """The measure.mass example of section 9 (137 tokens there), from full-precision values."""
     expected = (

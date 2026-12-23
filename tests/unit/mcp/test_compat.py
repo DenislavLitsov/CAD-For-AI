@@ -125,8 +125,37 @@ def test_the_1x_path_with_a_stub_module(mcp1: types.ModuleType, ws: Any) -> None
         assert json.loads(text)["data"]["canonical_value"] == 25.4
         compat.run_http(server, host="127.0.0.1", port=8123)
         assert server.ran == ["streamable-http"] and (server.settings.host, server.settings.port) == ("127.0.0.1", 8123)
+        assert not hasattr(server.settings, "session_idle_timeout")
+        server.settings.session_idle_timeout = 1800.0  # mcp 1.30 ends a session after half an hour
+        compat.run_http(server, host="127.0.0.1", port=8123)
+        assert server.settings.session_idle_timeout == 86400
     finally:
         session.close()
+
+
+def test_an_http_client_keeps_its_session_for_a_day(needs_mcp: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    """mcp 2.x ends a session after half an hour without a request. The client opens a new one by itself, and the
+    folder and defaults the agent had chosen would be gone without a word."""
+    from cad_for_ai.mcp import compat
+
+    server = compat.make_server("test", "", "1")
+    seen: dict[str, Any] = {}
+    monkeypatch.setattr(server, "run", lambda transport, **options: seen.update(options, transport=transport))
+    compat.run_http(server, host="127.0.0.1", port=8123)
+    assert seen == {"transport": "streamable-http", "host": "127.0.0.1", "port": 8123, "session_idle_timeout": 86400}
+
+
+def test_the_session_number_of_a_request() -> None:
+    """The header the library gives every HTTP client of a handshake protocol; None without one."""
+    from cad_for_ai.mcp import compat
+
+    def ctx(headers: Any) -> Any:
+        request = types.SimpleNamespace(headers=headers)
+        return types.SimpleNamespace(request_context=types.SimpleNamespace(request=request))
+
+    assert compat.session_number(ctx({"mcp-session-id": "abc"})) == "abc"
+    for other in (ctx({}), ctx(None), types.SimpleNamespace(), None):
+        assert compat.session_number(other) is None
 
 
 def test_annotations_on_2x(needs_mcp: None) -> None:

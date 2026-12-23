@@ -269,7 +269,8 @@ def wrap(exc: BaseException, *, op: str) -> CadError:
     """Map any exception to a CadError: the one mapping place of section 4.8.
 
     ManifoldError / Error enum, OCP Standard_Failure and StdFail_NotDone, build123d ValueError, ImportError /
-    ModuleNotFoundError / OSError "DLL load failed" -> E_DEP_MISSING naming the module and its extra, OSError,
+    ModuleNotFoundError / OSError "DLL load failed" -> E_DEP_MISSING naming the module and its extra (a module of
+    cad_for_ai itself, or a package that is there but was loaded only in part -> E_INTERNAL), OSError,
     subprocess errors, MemoryError -> their codes; unmapped -> E_INTERNAL with the traceback written to
     .cadforai/logs/<fs id>.txt (never inlined). A CadError with an unknown code is looked up through the manifest's
     extension index; still unknown -> exit 10.
@@ -355,6 +356,14 @@ def _innermost_module(exc: BaseException) -> str:
     return name
 
 
+def _loaded_in_part(exc: BaseException) -> bool:
+    """Whether an import failed although nothing is missing: threads that import parts of one package at the same time
+    can break each other's import (core.imports), and what is loaded by then can stay as it is until the process ends."""
+    if isinstance(exc, KeyError):  # a package that this import needs failed in the other thread and is gone
+        return _innermost_module(exc) in ("importlib._bootstrap", "_frozen_importlib")
+    return "most likely due to a circular import" in str(exc) or type(exc).__name__ == "_DeadlockError"
+
+
 def _is_occ(exc: BaseException) -> bool:
     for cls in type(exc).__mro__:
         mod = getattr(cls, "__module__", "") or ""
@@ -378,6 +387,12 @@ def _map(exc: BaseException, op: str) -> CadError:
             f"{op}: the op called sys.exit({_short(repr(exc.code), 40)})",
             "ops return a Result or raise CadError; they never exit the process",
         )
+    if _loaded_in_part(exc):
+        return CadError(
+            "E_INTERNAL",
+            f"{op}: a package was loaded only in part ({kind}: {text})",
+            "run the call again; if it fails again, restart the server or program",
+        )
     if isinstance(exc, ImportError):
         module = getattr(exc, "name", None) or _dll_module(str(exc))
         if "DLL load failed" in str(exc):
@@ -385,6 +400,12 @@ def _map(exc: BaseException, op: str) -> CadError:
                 "E_DEP_MISSING",
                 f"{op}: module '{module}' failed to load ({text})",
                 _dep_fix(module),
+            )
+        if module.split(".")[0] == "cad_for_ai":  # our own fault: nothing to install or reinstall
+            return CadError(
+                "E_INTERNAL",
+                f"{op}: module '{module}' did not load ({text})",
+                "run the call again; if it fails again, report it with the log file named in log",
             )
         if isinstance(exc, ModuleNotFoundError) or "No module named" in str(exc):
             return CadError("E_DEP_MISSING", f"{op}: needs module '{module}', which is not installed", _dep_fix(module))
@@ -651,6 +672,14 @@ _CORE_CODES: tuple[tuple[str, int, str, str, bool, str | None], ...] = (
         True,
         "version moved",
     ),
+    (
+        "W_FILE_SHADOWED",
+        0,
+        "pass the full path of the file you mean",
+        "a relative name means two files, seen from the project folder and from the current directory",
+        True,
+        None,
+    ),
     ("W_JOB_NOT_DETACHED", 0, "keep the parent running until the job ends", "job ends with its parent", False, None),
     (
         "W_FOLDER_CHANGED",
@@ -661,11 +690,19 @@ _CORE_CODES: tuple[tuple[str, int, str, str, bool, str | None], ...] = (
         "workspace changed",
     ),
     (
+        "W_FOLDER_ASSUMED",
+        0,
+        "name the folder: --ws DIR, workspace=DIR, cad_session or CADFORAI_WORKSPACE",
+        "no usable folder was named: the viewer's project, a new one or the default is used",
+        True,
+        None,
+    ),
+    (
         "W_VIEWER_CLOSED",
         0,
-        "ask the user to open the viewer to watch",
-        "the viewer closed and the last project is in use",
-        False,
+        "ask the user to open the viewer to watch, or name another folder",
+        "nobody named a folder and the viewer is closed: its last project is used",
+        True,
         None,
     ),
     (

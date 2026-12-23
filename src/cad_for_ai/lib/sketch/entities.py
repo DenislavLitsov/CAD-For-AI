@@ -761,7 +761,7 @@ def missing_glyphs(text: str, font: str, font_path: str | None) -> list[str]:
 
 
 def resolve_file(ctx: Any, value: str) -> Any:
-    """The path of a file parameter: the workspace's rule (relative to the current directory, else the root;
+    """The path of a file parameter: the workspace's rule (relative to the root, else the current directory;
     confined inside core.workspace.confined), or the value itself for a Ctx without a workspace."""
     from pathlib import Path
 

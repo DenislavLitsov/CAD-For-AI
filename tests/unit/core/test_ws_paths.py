@@ -111,6 +111,93 @@ def test_file_refs_are_confined_only_inside_confined(ws: Workspace, tmp_path: Pa
         assert ws.file_path("near.stl") == Path(os.path.realpath(inside))
 
 
+def test_a_file_name_means_the_projects_file_first(
+    ws: Workspace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A relative name is read where io.write puts it, in the project folder, and only then in the folder the program
+    was started in. `file_warning` names the other file when there are two."""
+    start = tmp_path / "start"
+    start.mkdir()
+    for folder, names in ((ws.root, ("part.stl", "ours.stl")), (start, ("part.stl", "theirs.stl"))):
+        for name in names:
+            (folder / name).write_bytes(folder.name.encode())
+    monkeypatch.chdir(start)
+    assert ws.file_path("part.stl") == ws.root / "part.stl"
+    assert ws.file_path("./part.stl") == ws.root / "part.stl"
+    note = ws.file_warning("part.stl")
+    assert note["code"] == "W_FILE_SHADOWED" and note["msg"].endswith((start / "part.stl").as_posix())
+    assert ws.file_path("theirs.stl") == start / "theirs.stl" and ws.file_warning("theirs.stl") is None
+    assert ws.file_path("ours.stl") == ws.root / "ours.stl" and ws.file_warning("ours.stl") is None
+    assert ws.file_path("nowhere.stl") == ws.root / "nowhere.stl" and ws.file_warning("nowhere.stl") is None
+    full = (start / "part.stl").as_posix()
+    assert ws.file_path(full) == start / "part.stl" and ws.file_warning(full) is None
+    monkeypatch.chdir(ws.root)
+    assert ws.file_warning("part.stl") is None  # one and the same file
+
+
+def test_a_path_that_leaves_the_project_starts_at_the_current_directory(
+    ws: Workspace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Seen from the project folder ../part.stl lies outside, so it is no file of the project. A program started in
+    parts/ means the project's own part.stl by it, also when another one lies above the project."""
+    parts = ws.root / "parts"
+    parts.mkdir()
+    (ws.root / "part.stl").write_bytes(b"ours")
+    monkeypatch.chdir(parts)
+    assert ws.file_path("../part.stl") == ws.root / "part.stl" and ws.file_warning("../part.stl") is None
+    (tmp_path / "part.stl").write_bytes(b"theirs")
+    assert ws.file_path("../part.stl") == ws.root / "part.stl"
+    msg = ws.file_warning("../part.stl")["msg"]
+    assert msg.startswith(
+        f"read {(ws.root / 'part.stl').as_posix()}, which is ../part.stl seen from the current directory"
+    )
+    assert msg.endswith((tmp_path / "part.stl").as_posix()) and "project's" not in msg
+    # A path that comes back into the project is one of its own files, wherever the program was started.
+    (parts / "part.stl").write_bytes(b"a part")
+    assert ws.file_path("parts/../part.stl") == ws.root / "part.stl"
+    assert ws.file_path("../parts/part.stl") == parts / "part.stl"
+    monkeypatch.chdir(tmp_path)
+    assert ws.file_path("ws/part.stl") == ws.root / "part.stl"
+    assert ws.file_path("../nowhere.stl") == tmp_path.parent / "nowhere.stl"
+
+
+def test_a_folder_does_not_hide_a_file(ws: Workspace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    start = tmp_path / "start"
+    start.mkdir()
+    (ws.root / "thing.stl").mkdir()
+    (start / "thing.stl").write_bytes(b"x")
+    monkeypatch.chdir(start)
+    assert ws.file_path("thing.stl") == start / "thing.stl" and ws.file_warning("thing.stl") is None
+
+
+def test_a_server_skips_files_outside_the_project(
+    ws: Workspace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Inside confined() a file of the start folder counts only when it lies in the project: the project's file of
+    that name is read without an error, and without it the reply still names the file outside."""
+    start = tmp_path / "start"
+    start.mkdir()
+    for path in (ws.root / "part.stl", start / "part.stl", start / "theirs.stl"):
+        path.write_bytes(b"x")
+    monkeypatch.chdir(start)
+    with confined():
+        assert ws.file_path("part.stl") == Path(os.path.realpath(ws.root / "part.stl"))
+        assert ws.file_warning("part.stl") is None
+        with pytest.raises(CadError) as info:
+            ws.file_path("theirs.stl")
+        assert info.value.code == "E_PATH_OUTSIDE" and (start / "theirs.stl").as_posix() in info.value.msg
+        with pytest.raises(CadError) as info:
+            ws.file_path("../start/part.stl")
+        assert info.value.code == "E_PATH_OUTSIDE"
+    parts = ws.root / "parts"
+    parts.mkdir()
+    (parts / "part.stl").write_bytes(b"y")
+    monkeypatch.chdir(parts)
+    with confined():
+        assert Path(os.path.realpath(parts / "part.stl")).as_posix() in ws.file_warning("part.stl")["msg"]
+        assert ws.file_path("../part.stl") == Path(os.path.realpath(ws.root / "part.stl"))
+
+
 def test_out_paths_have_no_colon_and_stay_inside(ws: Workspace) -> None:
     path = ws.out_path("r:91ab03c4", "Plate Top!", "GCODE")
     assert path.name == "r-91ab03c4-plate_top.gcode"

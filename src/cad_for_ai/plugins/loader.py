@@ -246,6 +246,7 @@ def _load_dist(ep: Any) -> PluginRecord:
 
 
 def _load_py(path: Path) -> PluginRecord:
+    from cad_for_ai.core.imports import in_turn
     from cad_for_ai.core.op import loading_origin
 
     key = f"file:{path.as_posix()}"
@@ -276,7 +277,7 @@ def _load_py(path: Path) -> PluginRecord:
         previous = sys.modules.get(module_name)
         sys.modules[module_name] = module
         try:
-            with loading_origin(origin, digest=digest):
+            with in_turn(prepare=False), loading_origin(origin, digest=digest):
                 # Execute the exact bytes that identified this version. Timestamp bytecode
                 # caches cannot distinguish equal-size edits made in the same second.
                 exec(compile(data, str(path), "exec", dont_inherit=True), module.__dict__)  # noqa: S102 - approved file plugin

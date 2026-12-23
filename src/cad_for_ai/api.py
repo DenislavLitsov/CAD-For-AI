@@ -182,21 +182,23 @@ ops: OpsProxy = OpsProxy()
 def load(ref: str) -> Model:
     """Load any model ref (section 4.9): fixtures, the produced models of this process's results, workspace names
     and versions, files and r:ID refs of the session's (or the discovered) workspace."""
+    from cad_for_ai.core.imports import in_turn
     from cad_for_ai.core.refs import parse_model_ref
 
     parsed = parse_model_ref(ref)
-    if parsed.kind == "fixture":
-        from cad_for_ai.kernel.fixtures import get_fixture
+    with in_turn():
+        if parsed.kind == "fixture":
+            from cad_for_ai.kernel.fixtures import get_fixture
 
-        model, _ = get_fixture(parsed.value, **dict(parsed.params or {}))
-        return model
-    if parsed.kind == "result":
-        from cad_for_ai.core import execute
+            model, _ = get_fixture(parsed.value, **dict(parsed.params or {}))
+            return model
+        if parsed.kind == "result":
+            from cad_for_ai.core import execute
 
-        found = execute.result_model(f"r:{parsed.value}", parsed.path)
-        if found is not None:
-            return found
-    return _workspace().load(ref)
+            found = execute.result_model(f"r:{parsed.value}", parsed.path)
+            if found is not None:
+                return found
+        return _workspace().load(ref)
 
 
 def _session_workspace() -> Path | None:
@@ -207,10 +209,20 @@ def _session_workspace() -> Path | None:
 
 
 def _workspace() -> Any:
-    """The session's workspace, else the discovered one (4.11)."""
-    from cad_for_ai.core.workspace import Workspace
+    """The running call's workspace, else the session's, else the discovered one (4.11). load, save and show have no
+    envelope: what one would say about a folder nobody named is issued as a Python warning."""
+    from cad_for_ai.core.execute import CallOptions, folder_of
+    from cad_for_ai.core.workspace import current
 
-    return Workspace.find(explicit=_session_workspace())
+    running = current()
+    if running is not None:
+        return running
+    ws, _, notes = folder_of(CallOptions(), reply=False)
+    for note in notes:
+        from cad_for_ai.kernel.guards import warn
+
+        warn(note["code"], note["msg"])
+    return ws
 
 
 _WORD_RE = re.compile(r"[a-z][a-z0-9_]*")
@@ -225,16 +237,19 @@ def save(obj: Model | Any, name: str, *, feature: str | None = None, tags: Mappi
     B-rep with "<feature>.face~k" faces. `tags` (tag -> selector, 4.9) are stored with the model; saving the content
     of the latest version again returns that version."""
     from cad_for_ai.core.errors import CadError
+    from cad_for_ai.core.imports import in_turn
 
     if feature is not None and (not isinstance(feature, str) or not _WORD_RE.fullmatch(feature)):
         raise CadError(
             "E_PARAM_TYPE", f"feature {feature!r} must match [a-z][a-z0-9_]*", "use a lowercase id", param="feature"
         )
     word = feature or _feature_of(name)
-    model = _as_model(obj, word)
-    if tags:
-        model = model.evolve(tags={**dict(model.tags), **_checked_tags(tags)})
-    handle = _workspace().save(model, name, op="cad.save", result=None)
+    with in_turn():
+        model = _as_model(obj, word)
+        if tags:
+            model = model.evolve(tags={**dict(model.tags), **_checked_tags(tags)})
+        handle = _workspace().save(model, name, op="cad.save", result=None)
+        _workspace()  # once more: the save may have made the start folder a project
     return str(handle)
 
 
@@ -319,6 +334,7 @@ def show(ref: str, path: str = "", page: int = 0) -> dict[str, Any]:
     Unknown refs and paths raise CadError (E_REF_NOT_FOUND, E_PARAM_TYPE); a page out of range E_PARAM_RANGE."""
     from cad_for_ai.core import execute
     from cad_for_ai.core.errors import CadError
+    from cad_for_ai.core.imports import in_turn
     from cad_for_ai.core.render import dumps, stored_envelope
 
     if not isinstance(ref, str) or not ref.strip():
@@ -332,7 +348,8 @@ def show(ref: str, path: str = "", page: int = 0) -> dict[str, Any]:
     ws = _workspace()
     if ref == "ws":
         return _page(ref, path, page, dumps(_drill(ws.info(), path, ref, "models")))
-    return _show_model(ref, path, ws)
+    with in_turn():
+        return _show_model(ref, path, ws)
 
 
 def _drill(node: Any, sub: str, ref: str, example: str) -> Any:

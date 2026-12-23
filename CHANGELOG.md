@@ -2,6 +2,49 @@
 
 ## Unreleased
 
+- The first calls of a session work when a client sends them together. Calls that load parts
+  of the same package (build123d, scipy, shapely, pyvista) used to get in each other's way.
+  They failed with an internal error or the advice to reinstall the package, and some packages
+  stayed broken until the server was restarted. Calls now load outside packages one after the
+  other, and so do the threads of a single call. On the command line `check.intent` could report
+  a healthy part as failed for this reason. An error about a package that was loaded only in
+  part, or about the toolkit itself, no longer asks to reinstall anything.
+
+- A relative file name means the file in the project folder, where `io.write` puts it,
+  and only then one in the current directory. It was the other way round, so a part could be
+  exported and an older file of the same name read back. A path that leads out of the project
+  folder, such as `../part.stl`, still starts at the current directory. `W_FILE_SHADOWED`
+  names the second file when a name means two. A server skips a file outside the workspace
+  when the project has one of that name. It used to refuse the call.
+
+- A design script (`model.script`) and code in plugin operations that call the toolkit
+  themselves read and save models in the project of the call. They used the project
+  named by `CADFORAI_WORKSPACE` or the session, even when the call was for another one.
+
+- When nobody names a folder, the first reply of a process shows the one it used in
+  `meta.workspace`, on the command line, in Python and in servers. `W_FOLDER_ASSUMED` warns
+  when models go to the project of the viewer or to a new project, and `W_VIEWER_CLOSED`
+  when they go to the one it showed last. Both say how to choose another folder. A warning
+  also tells when a named home or system folder was replaced by the per-user default. The
+  order in which folders are considered has not changed. The daemon now follows
+  `CADFORAI_START_DIR` too.
+
+- `cadforai run` and `cadforai verify` treat a folder that nobody named as single commands do.
+  Scripts, plugins and tool settings of a project shown in the viewer stay off until the user
+  trusts the folder. Until now `run` used its scripts anyway. A folder named with `--ws` works as
+  before. `model.script`, and an operation of a plugin that was left out, say when this is the
+  reason. The error no longer asks to fix the plugin.
+
+- Clients of one HTTP server (`serve mcp --transport streamable-http`) no longer share the
+  folder and the default parameters set with `cad_session`. One client's material used to
+  change the masses another one got. A client that sends no session number cannot set
+  them any more and passes the parameters with each call. A move the agent asked for is no
+  longer reported as a change made in the viewer. A server that refuses `model.script` names
+  `--allow-scripts` as the way to allow it, not a setting in the viewer.
+
+- IGES files written by `io.write` name CAD_For_AI as their author. Until now the header
+  held the login name of the computer's user.
+
 - `print.arrange` puts every model on a plate. Repeated models are numbered past the
   names other models already have. Before, `leg`, `leg` and `leg_2` lost one part.
   Parts that fit the bed as given are placed instead of refused, beside others when

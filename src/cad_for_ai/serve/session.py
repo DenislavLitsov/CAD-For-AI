@@ -1,9 +1,11 @@
 """The agent session of a warm server (MCP, section 6; jsonl, section 5.4): workspace, defaults, exposed ops, calls,
 jobs and the client's identity.
 
-One `AgentSession` serves one server process. Each request resolves one project and policy for all its checks,
-execution, and response. Only explicit choices are written to the session layer, so an unpinned server can follow
-the viewer between requests. The client's MCP initialize clientInfo is kept once a request has carried it.
+One `AgentSession` serves one client of one server process. A server with several clients (HTTP) makes one per client
+from its own (for_client): they share the call threads, jobs, plugins and policy, each has its own folder and defaults.
+Each request resolves one project and policy for all its checks, execution, and response. Only explicit choices are
+written to the session layer, so an unpinned server can follow the viewer between requests. The client's MCP initialize
+clientInfo is kept once a request has carried it.
 
 Calls run in this process, in threads of a CallRunner, inside `core.workspace.confined()` (file refs stay in the
 workspace and settings.allow_roots) and `runner.task_hooks(on_progress, cancel)`: the op's ctx.progress reaches the
@@ -18,6 +20,7 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import copy
 import dataclasses
 import json
 import os
@@ -26,7 +29,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import wraps
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Concatenate, ParamSpec, TypeVar
@@ -72,8 +75,8 @@ def dumps(obj: Any) -> str:
 
 def decide_workspace(explicit: str | Path | None = None, chosen: str | Path | None = None) -> Workspace:
     """The server's workspace: `chosen` (cad_session), else `explicit` (--ws), else CADFORAI_WORKSPACE and discovery
-    from the current directory; a filesystem root, the home directory or a system or application directory gives
-    the per-user default workspace (section 4.11). The one place that decides it."""
+    (core.workspace.discover: the start folder's project, the viewer's, the per-user default). The one place that
+    decides it."""
     from cad_for_ai.core.workspace import Workspace
 
     target = chosen if chosen is not None else explicit
@@ -93,6 +96,17 @@ class _Folder:
     ws: Workspace
     mode: str
     restricted: bool
+    named: bool = field(default=False, compare=False)  # --ws, CADFORAI_WORKSPACE or cad_session(workspace=...)
+
+
+@dataclass
+class _Loaded:
+    """The folder whose plugin files this process has loaded, and the trust they were loaded under."""
+
+    folder: _Folder | None = None
+    trust_stamp: float = 0.0
+    files: bool | None = None
+    lock: Any = field(default_factory=threading.RLock)
 
 
 _P = ParamSpec("_P")
@@ -304,18 +318,19 @@ class AgentSession:
         confine: bool = True,
         max_threads: int = 8,
     ) -> None:
+        from cad_for_ai.core.workspace import Told
+
         self.explicit: Path | None = Path(workspace) if workspace is not None else None
         self.chosen: Path | None = None
         self.following = False
         self._folder: contextvars.ContextVar[_Folder | None] = contextvars.ContextVar("session_folder", default=None)
         self._latest: _Folder | None = None
         self._pin: Path | None = None
-        self._trust_stamp = 0.0
-        self._file_plugins: bool | None = None
-        self._sync_lock = threading.RLock()
+        self._loaded = _Loaded()
         self._announced_root: Path | None = None
         self._last_change: tuple[Path, Path] | None = None
         self._viewer_seen: tuple[int, int] | None = None
+        self._told = Told()
         self._home: Workspace | None = None  # the workspace before any cad_session choice (start())
         self.transport = transport
         self._allow_scripts = allow_scripts
@@ -328,22 +343,42 @@ class AgentSession:
         self.jobs = JobTable()
         self.runner = CallRunner(max_threads)
         self._announce_lock = threading.RLock()
+        self.keeps_choices = True
+
+    def for_client(self, *, keeps_choices: bool = True) -> AgentSession:
+        """This server for one of its clients: the folder, the defaults, the client's name and what its replies have
+        said already are its own, everything else stays the server's. keeps_choices=False: requests of this client
+        cannot be told from those of others, so cad_session refuses a folder or a default from it."""
+        from cad_for_ai.core.workspace import Told
+
+        own = copy.copy(self)
+        own.chosen, own.following = None, False
+        own.defaults = dict(self.defaults)
+        own.client = None
+        own.announced = False
+        own._latest = own._announced_root = own._last_change = own._viewer_seen = None
+        if keeps_choices:  # else the notices go to the first request only; every reply names the folder
+            own._told = Told()
+        own._announce_lock = threading.RLock()
+        own.keeps_choices = keeps_choices
+        return own
 
     # -- workspace and policy ------------------------------------------------------------------------------------
     def _resolve(self) -> _Folder:
         from cad_for_ai.core import link
         from cad_for_ai.core.workspace import discover
 
-        if self.chosen is not None or self.explicit is not None:
+        named = self.chosen is not None or self.explicit is not None
+        if named:
             ws = decide_workspace(self.explicit, self.chosen)
             mode = "chosen" if self.chosen is not None else "pinned"
         else:
             found = discover(following=self.following)
-            ws, mode = found.workspace, found.mode
+            ws, mode, named = found.workspace, found.mode, found.source == "environment"
         error = link.check_call(ws.root, mode, pin=self._pin)
         if error is not None:
             raise error
-        return _Folder(ws, mode, link.restricted(ws.root, mode))
+        return _Folder(ws, mode, link.restricted(ws.root, mode), named)
 
     def workspace(self) -> Workspace:
         """Return the request's snapshot even if another window takes ownership mid-call."""
@@ -352,6 +387,7 @@ class AgentSession:
     @contextlib.contextmanager
     def _scope(self, *, startup: bool = False) -> Iterator[_Folder]:
         from cad_for_ai.core import link
+        from cad_for_ai.core.execute import client_session
         from cad_for_ai.core.workspace import confined, using
 
         current = self._folder.get()
@@ -361,7 +397,12 @@ class AgentSession:
         folder = self._resolve()
         token = self._folder.set(folder)
         try:
-            with using(folder.ws), link.policy(folder.restricted), confined(self.confine):
+            with (
+                using(folder.ws),
+                link.policy(folder.restricted),
+                confined(self.confine),
+                client_session(*self._layer(folder.ws.root)),
+            ):
                 self._sync_folder(folder)
                 if not startup:
                     link.session_touch(folder.ws.root, folder.mode)
@@ -369,23 +410,29 @@ class AgentSession:
         finally:
             self._folder.reset(token)
 
+    def _layer(self, root: Path) -> tuple[Path | None, dict[str, Any]]:
+        """The session layer of this client's calls: the folder when somebody chose it, and the defaults."""
+        return root if self.explicit is not None or self.chosen is not None else None, dict(self.defaults)
+
     def _session_layer(self, root: Path) -> None:
         from cad_for_ai.core.execute import set_session
 
-        set_session(root if self.explicit is not None or self.chosen is not None else None, self.defaults)
+        if not self.http():  # the clients of an HTTP server have a layer each, which goes with their calls
+            set_session(*self._layer(root))
 
     def _sync_folder(self, folder: _Folder) -> None:
         from cad_for_ai.core import link
         from cad_for_ai.core.registry import active
         from cad_for_ai.plugins.loader import forget_file, load_plugins, workspace_files
 
-        with self._sync_lock:
+        loaded = self._loaded
+        with loaded.lock:
             stamp = link.trust_mtime()
-            old = self._latest
+            old = loaded.folder
             ws = folder.ws
             scripts = self.scripts_allowed(ws)
             plugins = self.plugins_allowed(ws)
-            if old != folder or self._trust_stamp != stamp or plugins != self._file_plugins:
+            if old != folder or loaded.trust_stamp != stamp or plugins != loaded.files:
                 if old is not None:
                     files = workspace_files(old.ws.root)
                     for path in files:
@@ -394,8 +441,8 @@ class AgentSession:
                         active().reload()
                 active().manifest()
                 load_plugins(workspace=ws.root, allow_files=plugins, restricted=folder.restricted)
-                self._latest, self._trust_stamp = folder, stamp
-                self._file_plugins = plugins
+                loaded.folder, loaded.trust_stamp, loaded.files = folder, stamp, plugins
+            self._latest = folder
             link.session_update(scripts=scripts, plugins=plugins, following=folder.mode in ("follow", "sticky"))
 
     def home(self) -> Workspace:
@@ -455,8 +502,9 @@ class AgentSession:
 
     def workspace_note(self, ws: Workspace | None = None) -> str:
         """The workspace as the first response states it: its path, marked when it is the per-user default."""
-        ws = ws or self.workspace()
-        return ws.root.as_posix() + (" (per-user default workspace)" if ws.is_default else "")
+        from cad_for_ai.core.workspace import folder_label
+
+        return folder_label(ws or self.workspace())
 
     def announce(self, folder: _Folder | None = None) -> str | None:
         """Repeat the workspace note after every project change."""
@@ -478,6 +526,14 @@ class AgentSession:
             self.announced = True
         return self.workspace_note(ws)
 
+    def forget_replies(self) -> None:
+        """Take back what replies have said about the folder. A server that sets itself up with configure() before a
+        client connects has told nobody yet."""
+        from cad_for_ai.core.workspace import Told
+
+        self.announced, self._told = False, Told()
+        self._announced_root = self._last_change = None
+
     @property
     def announced_root(self) -> Path | None:
         return self._announced_root
@@ -491,11 +547,23 @@ class AgentSession:
             hint, self._viewer_seen = link.viewer_hint(folder.ws.root, self._viewer_seen)
             return hint
 
+    def _folder_warnings(self, folder: _Folder | None) -> list[dict[str, str]]:
+        from cad_for_ai.core.workspace import folder_notes
+
+        if folder is None:
+            return []
+        via = "jsonl" if self.transport == "jsonl" else "mcp"
+        return folder_notes(folder.ws, folder.mode, folder.restricted, named=folder.named, told=self._told, via=via)[1]
+
     def with_note(self, text: str) -> str:
         """Prefix a text answer with "workspace: ..." when it is the session's first response."""
         note = self.announce()
-        hint = self._viewer_hint(self._folder.get() or self._latest)
-        return (f"workspace: {note}\n" if note else "") + (hint + "\n" if hint else "") + text
+        folder = self._folder.get() or self._latest
+        hint = self._viewer_hint(folder)
+        lines = [f"workspace: {note}"] if note else []
+        if note and self._last_change is None:  # after a change the next envelope explains it (W_FOLDER_CHANGED)
+            lines += [f"{w['code']}: {w['msg']}" for w in self._folder_warnings(folder)]
+        return "".join(line + "\n" for line in [*lines, *([hint] if hint else [])]) + text
 
     # -- errors --------------------------------------------------------------------------------------------------
     def error_text(self, label: str, err: CadError) -> str:
@@ -553,9 +621,12 @@ class AgentSession:
                 doc = description.as_dict(schema=bool(schema))
                 if not examples:
                     doc["examples"] = doc["examples"][:1]
+                folder = self._folder.get() or self._latest
                 if note := self.announce():
                     doc.setdefault("meta", {})["workspace"] = note
-                if hint := self._viewer_hint(self._folder.get() or self._latest):
+                    if self._last_change is None and (warnings := self._folder_warnings(folder)):
+                        doc["warn"] = warnings
+                if hint := self._viewer_hint(folder):
                     doc.setdefault("meta", {})["viewer"] = hint
                 return json.dumps(doc, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
             if format != "text":
@@ -606,9 +677,11 @@ class AgentSession:
                 continue  # unknown ops are reported by execute
             if resolved in SCRIPT_OPS:
                 fix = "restart the server with --allow-scripts, or use the stdio transport"
-                if os.environ.get("CADFORAI_ALLOW_SCRIPTS", "").strip().lower() in ("0", "false", "off", "no"):
+                own = self.http() and not self._allow_scripts  # this server itself keeps them off (http_switches)
+                off = os.environ.get("CADFORAI_ALLOW_SCRIPTS", "").strip().lower() in ("0", "false", "off", "no")
+                if off and not own:
                     fix = "ask the user to allow Python scripts for this AI app in the CAD_For_AI viewer (Connect your AI), then restart this app's MCP server"
-                elif (folder := self._folder.get()) and folder.restricted:
+                elif not own and (folder := self._folder.get()) and folder.restricted:
                     fix = "ask the user to review and trust this folder in the CAD_For_AI viewer"
                 raise CadError(
                     "E_SCRIPTS_DISABLED",
@@ -629,7 +702,7 @@ class AgentSession:
         """Check the call (multi-call split, script policy, options) and start it in a thread; CadError for a
         malformed call."""
         from cad_for_ai.core.errors import CadError
-        from cad_for_ai.core.execute import split_multicall
+        from cad_for_ai.core.execute import client_session, split_multicall
 
         names = [n.strip() for n in str(op or "").split(",") if n.strip()]
         if not names:
@@ -655,12 +728,14 @@ class AgentSession:
         record = CallRecord(label, render)
         record.folder = folder
         record.inline_images = not multi and bool(values.get("inline")) and _resolves_to(names[0], "view.render")
+        layer = self._layer(self.workspace().root)
 
         def work(rec: CallRecord) -> Any:
             envs = []
             for i, (name, p) in enumerate(pairs):
                 hook = _scaled(rec, i, len(pairs))
-                envs.append(self._execute(name, p, opts, rec, hook))
+                with client_session(*layer):
+                    envs.append(self._execute(name, p, opts, rec, hook))
             return envs if multi else envs[0]
 
         return self.runner.start(record, work)
@@ -817,7 +892,6 @@ class AgentSession:
         """The envelope as the CLI would print it with the call's options; `note` (or the first response's
         announcement) becomes meta.workspace."""
         from cad_for_ai.core.render import render_dict
-        from cad_for_ai.core.workspace import folder_warnings
 
         folder = folder or self._folder.get() or self._latest
         full: dict[str, Any] = dict(env.full or json.loads(env.to_json("full")))
@@ -834,8 +908,8 @@ class AgentSession:
                     }
                 )
                 self._last_change = None
-            if folder and folder.mode in ("follow", "sticky"):
-                notices.extend(folder_warnings(folder.ws.root, folder.mode, folder.restricted))
+                self._told.folder = new
+            notices.extend(self._folder_warnings(folder))
             if notices:
                 full["warn"] = [*notices, *(full.get("warn") or [])]
         opts = env.render_options or {}
@@ -1005,6 +1079,13 @@ class AgentSession:
                     "with --ws for another one",
                     param="workspace",
                 ) from err
+            if self.plugins_allowed() and not link.same_folder(target, self.workspace().root):
+                raise CadError(  # another client's call could run the other folder's operation of the same name
+                    "E_PATH_OUTSIDE",
+                    "plugin files are on (--allow-plugins) and loaded for the whole server, so its clients share one folder",
+                    f"start another server with --ws {target.as_posix()}",
+                    param="workspace",
+                )
         if target.exists() and not target.is_dir():
             raise CadError(
                 "E_PARAM_RANGE", f"{target.as_posix()} is a file", "pass a directory as workspace", param="workspace"
@@ -1028,16 +1109,20 @@ class AgentSession:
     ) -> tuple[str, list[str]]:
         """cad_session: set the workspace and default params, expose ops; returns (answer, newly exposed ops). The
         answer always states the workspace path. A new workspace is created when missing; one that cannot be (or,
-        over HTTP, one outside the start workspace and its allow_roots) is refused and the previous one kept."""
+        over HTTP, one outside the start workspace and its allow_roots) is refused and the previous one kept. So is
+        a choice of a client that sends no session number (for_client): it would reach other clients."""
         from cad_for_ai.core import link
         from cad_for_ai.core.errors import CadError
         from cad_for_ai.core.registry import active
 
         added: list[str] = []
+        target: Path | None = None
         previous = self.chosen, self.following
         try:
             if defaults is not None and not isinstance(defaults, Mapping):
                 raise CadError("E_PARAM_TYPE", "defaults must be an object", 'pass {"name": value}', param="defaults")
+            if not self.keeps_choices:
+                self._refuse_choices(workspace, defaults)
             if workspace is not None and str(workspace).strip():
                 target = self._workspace_target(str(workspace))
                 self.following = link.is_ai_folder(target)
@@ -1077,7 +1162,28 @@ class AgentSession:
         if self.client is not None:
             out["client"] = {"name": self.client.name, "version": self.client.version}
         self.announce(folder)
+        if target is not None:  # nothing is left to say about the folder, unless it is another one than asked for
+            self._last_change = None
+            self._told.folder = ws.root if link.same_folder(target, ws.root) else None
+        if self._last_change is None and (warnings := self._folder_warnings(folder)):
+            out["warn"] = warnings
         return dumps(out), added
+
+    def _refuse_choices(self, workspace: str | None, defaults: Mapping[str, Any] | None) -> None:
+        from cad_for_ai.core import link
+        from cad_for_ai.core.errors import CadError
+
+        param = "defaults" if any(value is not None for value in (defaults or {}).values()) else None
+        here = self.workspace().root
+        if workspace is not None and str(workspace).strip() and not link.same_folder(here / str(workspace), here):
+            param = "workspace"
+        if param is not None:
+            raise CadError(
+                "E_PARAM_CONFLICT",
+                "this client sends no session number (Mcp-Session-Id), so its choice would also reach other clients",
+                "pass the parameters with each call; for another folder start a server with --ws DIR",
+                param=param,
+            )
 
 
 # ---------------------------------------------------------------------------------------------------------------

@@ -26,7 +26,7 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
 
 def run(args: argparse.Namespace) -> int:
     """Run the command and return its exit code (section 5.1)."""
-    from cad_for_ai.cli import prepare
+    from cad_for_ai.cli import prepare, say_folder
     from cad_for_ai.cli.format import dumps_line, error_envelope, exit_code, format_envelope, write_line
     from cad_for_ai.core import profiles
     from cad_for_ai.core.errors import CadError
@@ -56,8 +56,8 @@ def run(args: argparse.Namespace) -> int:
                     "data": dict(prof.data),
                 }
     except CadError as err:
-        env = error_envelope(f"profile {args.action}", err)
+        env = say_folder(error_envelope(f"profile {args.action}", err), args.ws)
         write_line(format_envelope(env))
         return exit_code(env)
-    write_line(dumps_line(out))
+    write_line(dumps_line(say_folder(out, args.ws)))
     return 0

@@ -117,6 +117,35 @@ def test_cli_process_forwards_with_cwd_and_stdin(ws: Any, running: dict[str, Any
     assert _served(root) == 2  # run in-process: not forwarded
 
 
+def test_forwarded_calls_use_and_name_the_same_folder(ws: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The daemon of the viewer's project serves a client that starts elsewhere and skips its start folder. Each command
+    line is a program of its own to its user: every one names the folder, and none makes the start folder a project."""
+    from cad_for_ai.core import link
+
+    root = Path(ws.root)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    info = daemon.start(root, idle_s=600)
+    try:
+        monkeypatch.delenv("CADFORAI_WORKSPACE")
+        monkeypatch.setenv("CADFORAI_START_DIR", "-")
+        assert link.write_active(root, pid=1, inst="a", app="test", version="1", take=True)
+        for _ in range(2):
+            answer = client.forward(["meta.units", "value=1 in"], cwd=elsewhere.as_posix())
+            assert answer is not None
+            reply = json.loads(answer[1])
+            assert reply["meta"]["workspace"] == root.as_posix()
+            assert [w["code"] for w in reply["warn"]] == ["W_FOLDER_ASSUMED"] and "--ws DIR" in reply["warn"][0]["msg"]
+        assert _served(root) == 2 and not (elsewhere / ".cadforai").exists()
+        monkeypatch.setenv("CADFORAI_START_DIR", "env:MY_CAD_START")
+        monkeypatch.setenv("MY_CAD_START", str(root))
+        answer = client.forward(["meta.units", "value=1 in"], cwd=elsewhere.as_posix())
+        assert json.loads(answer[1])["meta"]["workspace"] == root.as_posix()
+        assert not (elsewhere / ".cadforai").exists()
+    finally:
+        _end(root, info.get("pid"))
+
+
 def test_wrong_authkey_and_other_version(ws: Any, running: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
     """A connection with a wrong authkey is refused (AuthenticationError) and the daemon goes on serving; a client
     whose cad_for_ai version differs ignores the daemon (forward returns None, so the CLI runs in-process), and so

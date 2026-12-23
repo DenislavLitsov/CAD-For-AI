@@ -30,6 +30,7 @@ __all__ = [
     "LIST_STATS_KEYS",
     "META_KEYS",
     "PAGE_CHARS",
+    "PLACE_WARNINGS",
     "SUMMARY_BUDGET_TOKENS",
     "SUMMARY_MAX_CHARS",
     "dumps",
@@ -97,6 +98,11 @@ LIST_LIMIT = 12
 _FINDINGS_SHOWN = (5, 3, 1)
 _WARN_NORMAL = 5
 _WARN_SHRUNK = 3
+# Warnings about the place a call was made from, not about its result. An agent sees each of them once, so they stay in
+# an error envelope and take no room from the explanation of the error.
+PLACE_WARNINGS = frozenset(
+    {"W_FILE_SHADOWED", "W_FOLDER_ASSUMED", "W_FOLDER_CHANGED", "W_FOLDER_RESTRICTED", "W_VIEWER_CLOSED"}
+)
 
 
 def estimate_tokens(text: str) -> int:
@@ -618,12 +624,18 @@ def _shrink_summary(env: dict[str, Any], budget: int) -> dict[str, Any]:
     return env
 
 
+def _about_place(w: Any) -> bool:
+    return (str(w.get("code", "")) if isinstance(w, Mapping) else str(w)) in PLACE_WARNINGS
+
+
 def _error_tokens(env: Mapping[str, Any]) -> int:
-    """The tokens of an error envelope without its candidate rows (the 120-token rule of 4.8 excludes them)."""
+    """The tokens of an error envelope without its candidate rows (the 120-token rule of 4.8 excludes them) and
+    without what it says about the folder and files of the call (PLACE_WARNINGS)."""
     probe = dict(env)
     error = env.get("error")
     if isinstance(error, Mapping):
         probe["error"] = {k: v for k, v in error.items() if k != "candidates"}
+    probe["warn"] = [w for w in env.get("warn") or () if not _about_place(w)]
     return estimate_tokens(dumps(_ordered(probe)))
 
 
@@ -632,8 +644,8 @@ def _cut(text: str, keep: int) -> str:
 
 
 def _shrink_error(env: dict[str, Any], budget: int) -> dict[str, Any]:
-    """Keep an error envelope within `budget` tokens (candidate rows excluded). code, param, retry, did_you_mean,
-    log and candidates are always kept. In this order, until it fits: non-critical warnings go; the per-param
+    """Keep an error envelope within `budget` tokens (_error_tokens). code, param, retry, did_you_mean, log,
+    candidates and PLACE_WARNINGS are always kept. In this order, until it fits: non-critical warnings go; the per-param
     `allowed` entries of a multi-problem error go, largest first; a fix's trailing "(param, ...)" list goes (msg
     names each param); the problems of a multi-problem msg beyond the first are counted ("+N more"); a long
     `allowed` value list is cut (msg says how many more); then fix and msg are shortened, and `allowed` dropped."""
@@ -648,7 +660,11 @@ def _shrink_error(env: dict[str, Any], budget: int) -> dict[str, Any]:
 
     warns = env.get("warn")
     if isinstance(warns, list) and warns:
-        kept = [w for w in warns if (_critical_warning(w) if isinstance(w, Mapping) else _critical(str(w)))]
+        kept = [
+            w
+            for w in warns
+            if _about_place(w) or (_critical_warning(w) if isinstance(w, Mapping) else _critical(str(w)))
+        ]
         if kept:
             env["warn"] = kept
         else:
@@ -840,6 +856,14 @@ def render_dict(
     since: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The rendered envelope as an ordered dict (what `render` serialises)."""
+    meta = dict(full.get("meta") or {})
+    folder = meta.pop("workspace", None)
+    if folder:  # which folder a reply comes from is shown at every detail and takes no room from the answer
+        env = render_dict(
+            {**full, "meta": meta}, detail=detail, budget_tokens=budget_tokens, fields=fields, since=since
+        )
+        env["meta"] = {**env.get("meta", {}), "workspace": folder}
+        return _ordered(env)
     if detail not in ("summary", "normal", "full"):
         detail = "normal"
     error_budget = ERROR_BUDGET_TOKENS if budget_tokens is None else min(int(budget_tokens), ERROR_BUDGET_TOKENS)
@@ -882,7 +906,8 @@ def render(
     meta.cached; normal adds the rest within `budget_tokens` (default 600), shrinking in order: findings 5 -> 3 -> 1,
     lists over 12 -> {n, min, p05, p50, p95, max}, priority 2 then 1 metrics -> `more`, non-critical warnings beyond
     3 dropped. `since` (the earlier full envelope) replaces data and checks by `changed`; `fields` projects paths.
-    Error envelopes (summary and normal detail, and projections) stay within 120 tokens, candidate rows excluded.
+    Error envelopes (summary and normal detail, and projections) stay within 120 tokens, candidate rows, place
+    warnings and meta.workspace excluded.
     meta.ms appears only at detail=full. Identical inputs give identical bytes excluding meta and volatile metrics.
 
     Lists shortened to statistics keep their full values in results/<fs id>.json (`cadforai show r:ID
@@ -899,7 +924,8 @@ def _text_value(value: Any) -> str:
 
 def render_text(full: Mapping[str, Any], *, detail: Detail = "normal") -> str:
     """The --format text form: "PASS check.fdm r:91ab03c4 | <summary>", then "key value" lines per metric,
-    "check <id> <status> <value> <limit>", "finding <code> <sev> at x,y,z ref <ref>" and "warn <code>"."""
+    "check <id> <status> <value> <limit>", "finding <code> <sev> at x,y,z ref <ref>", "warn <code>" (with its message
+    when it is about the folder or files of the call) and "workspace <folder>" when nobody named one."""
     env = render_dict(full, detail=detail)
     if not env.get("ok"):
         head = "ERROR"
@@ -946,10 +972,14 @@ def render_text(full: Mapping[str, Any], *, detail: Detail = "normal") -> str:
             lines.append(f"{key[:-1]} {role} {ref}")
     warns = env.get("warn") or []
     for w in warns:
-        lines.append(f"warn {w['code'] if isinstance(w, Mapping) else w}")
+        code = w["code"] if isinstance(w, Mapping) else w
+        said = f" {w['msg']}" if isinstance(w, Mapping) and code in PLACE_WARNINGS else ""
+        lines.append(f"warn {code}{said}")
     if env.get("more"):
         lines.append("more " + " ".join(env["more"]))
     if (env.get("meta") or {}).get("cached"):
         lines.append("cached true")
+    if (env.get("meta") or {}).get("workspace"):
+        lines.append(f"workspace {env['meta']['workspace']}")
     text = "\n".join(lines)
     return text.encode("ascii", "replace").decode("ascii")

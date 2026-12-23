@@ -4,7 +4,8 @@ Workspace commands; `ws init` prints a one-line hint about `cadforai init --agen
 init and info the workspace report (root, default, models, versions, results, cache_mb, jobs_running), models a
 table {"cols", "rows"} of name, v, kind, hash, op, time, gc what was freed: first the result cache is evicted down
 to settings.cache_gb (least recently used entries with their produced files and unnamed objects:
-cache_entries_evicted), then unreferenced objects are removed (objects_removed, freed_mb, versions_removed).
+cache_entries_evicted), then unreferenced objects are removed (objects_removed, freed_mb, versions_removed). When
+neither --ws nor CADFORAI_WORKSPACE named the workspace, the line also says which one it was.
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ def run(args: argparse.Namespace) -> int:
     """Run the command and return its exit code (section 5.1)."""
     from pathlib import Path
 
+    from cad_for_ai.cli import say_folder
     from cad_for_ai.cli.format import dumps_line, error_envelope, exit_code, format_envelope, write_line
     from cad_for_ai.core.errors import CadError
     from cad_for_ai.core.workspace import Workspace
@@ -41,8 +43,12 @@ def run(args: argparse.Namespace) -> int:
         ws = Workspace.find(explicit=Path(args.ws) if args.ws else None)
         out: Any
         if args.action == "init":
+            # Asked before init() makes the folder a project: a new project is what the user wants, another folder is not.
+            warn = say_folder({"root": None}, args.ws).get("warn")
             out = dict(ws.init())
             out["hint"] = "cadforai init --agents adds a CAD_For_AI section to this project's AGENTS.md"
+            if warn:
+                out["warn"] = warn
         elif args.action == "info":
             out = ws.info()
         elif args.action == "models":
@@ -59,8 +65,10 @@ def run(args: argparse.Namespace) -> int:
                 )
             evicted = ws.cache.evict(float(load_settings(ws.root).cache_gb), grace_s=GC_GRACE_S)
             out = {**ws.gc(keep_versions=int(args.keep)), "cache_entries_evicted": evicted}
+        if args.action != "init":
+            say_folder(out, args.ws)
     except CadError as err:
-        env = error_envelope(f"ws {args.action}", err)
+        env = say_folder(error_envelope(f"ws {args.action}", err), args.ws)
         write_line(format_envelope(env))
         return exit_code(env)
     write_line(dumps_line(out))

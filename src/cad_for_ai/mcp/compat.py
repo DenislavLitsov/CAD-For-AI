@@ -34,6 +34,7 @@ __all__ = [
     "report_progress",
     "run_http",
     "run_stdio",
+    "session_number",
     "set_tool_schema",
     "tool_schemas",
 ]
@@ -300,6 +301,15 @@ def client_info(ctx: Any) -> tuple[str | None, str | None] | None:
     return getattr(info, "name", None), getattr(info, "version", None)
 
 
+def session_number(ctx: Any) -> str | None:
+    """The Mcp-Session-Id of an HTTP request; None on stdio and for a client whose protocol version has none."""
+    try:
+        headers = ctx.request_context.request.headers
+        return headers.get("mcp-session-id") or None
+    except Exception:  # noqa: BLE001 - outside a request, a transport without headers, or a stub context
+        return None
+
+
 def _lowlevel(server: Any) -> Any:
     return getattr(server, "_lowlevel_server", None) or server._mcp_server
 
@@ -354,12 +364,18 @@ def run_stdio(server: Any, stdout: Any) -> None:
 
 
 def run_http(server: Any, *, host: str, port: int) -> None:
-    """Serve streamable HTTP on host:port (127.0.0.1 only, chosen by the caller)."""
+    """Serve streamable HTTP on host:port (127.0.0.1 only, chosen by the caller). A client keeps its session, and with
+    it the folder and defaults it chose, for a day without a request. The library ends it after half an hour, and the
+    client then opens a new one without telling the agent."""
+    day_s = 24 * 3600.0
     if generation(server) == 2:
-        server.run("streamable-http", host=host, port=port)
+        keep = _accepted(server.run_streamable_http_async, {"session_idle_timeout": day_s})
+        server.run("streamable-http", host=host, port=port, **keep)
         return
     settings = getattr(server, "settings", None)
     if settings is not None:
         settings.host = host
         settings.port = port
+        if hasattr(settings, "session_idle_timeout"):  # older versions never end a session
+            settings.session_idle_timeout = day_s
     server.run("streamable-http")

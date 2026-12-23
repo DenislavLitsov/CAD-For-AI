@@ -7,7 +7,7 @@ possible to show the human exactly what was measured.
 | Form | Meaning | Where to use it |
 | --- | --- | --- |
 | `fixture:cylinder` | Built-in sample geometry | Test an operation without project files |
-| `housing.step` | File resolved in the current workspace | A read-only measurement or the input to `io.read` |
+| `housing.step` | File of the project folder, else of the current directory | A read-only measurement or the input to `io.read` |
 | `pin` | Most recent saved version under a name | Interactive work on the latest revision |
 | `pin@v1` | An explicit version of that model | A repeatable check or comparison |
 | `pin@v1::journal` | Named entity or tag on that version | A radius, area or distance measurement |
@@ -15,6 +15,12 @@ possible to show the human exactly what was measured.
 | `point(0,0,0)` | A geometric construction | A distance from a model-independent origin |
 | `r:ID` | One stored response | `cadforai show` or MCP `cad_show` |
 | `$block` | A pipeline step's main output model | Inside [design.run](../ops/design.run.md) |
+
+[io.write](../ops/io.write.md) puts a relative file name into the project folder, and reading looks there first.
+A program started in another directory that holds a file of the same name still reads the project's file. A path
+that leads out of the project folder, such as `../part.stl`, starts at the current directory instead. When a name
+means two files, the reply carries `W_FILE_SHADOWED` with the full path of the other one. Servers skip files outside
+the workspace.
 
 Use the exact names returned by the operation. For example, `models.section` is a flat
 cross section. A call that creates several parts can return several named roles.

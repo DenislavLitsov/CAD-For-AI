@@ -12,7 +12,7 @@ from cad_for_ai.core.result import Result
     version="1.0.0",
     returns={
         "root": Metric("path", "the workspace root", priority=0, volatile=True),
-        "default": Metric("bool", "the per-user default workspace (the server started in a home or system folder)"),
+        "default": Metric("bool", "the per-user default workspace (no usable folder was named, found or shown)"),
         "models": Metric("count", "model names", priority=0),
         "versions": Metric("count", "stored model versions"),
         "results": Metric("count", "stored results", volatile=True),
@@ -37,7 +37,8 @@ def info(ctx: Ctx) -> Result:
     """Describe the workspace: root, models, versions, stored results, cache size, running jobs.
 
     Notes:
-        A server started in a root, home or system folder works in the per-user default workspace.
+        Unnamed, it is the project at or above the start folder, the start folder itself (never a home or system
+        folder), the viewer's project, or the per-user default.
     """
     report = ctx.workspace.info()
     data = {

@@ -53,6 +53,7 @@ from typing import TYPE_CHECKING, Any
 
 from cad_for_ai.core import link
 from cad_for_ai.core.errors import CadError, ErrorInfo
+from cad_for_ai.core.imports import in_turn
 from cad_for_ai.core.types import Detail
 
 if TYPE_CHECKING:
@@ -69,8 +70,12 @@ __all__ = [
     "MAX_DEPTH",
     "CallOptions",
     "cache_status",
+    "client_session",
     "execute",
+    "folder_named",
+    "folder_of",
     "in_process",
+    "name_folder",
     "pipeline_defaults",
     "requirement_error",
     "session_state",
@@ -125,6 +130,7 @@ class _Session:
 
 _SESSION = _Session()
 _SESSION_LOCK = threading.RLock()
+_CLIENT: contextvars.ContextVar[_Session | None] = contextvars.ContextVar("cadforai_client_session", default=None)
 _PIPELINE: contextvars.ContextVar[tuple[Mapping[str, Any], ...]] = contextvars.ContextVar(
     "cadforai_pipeline_defaults", default=()
 )
@@ -138,9 +144,21 @@ def set_session(workspace: Path | None, defaults: Mapping[str, Any]) -> None:
 
 
 def session_state() -> tuple[Path | None, dict[str, Any]]:
-    """(workspace, defaults) of the current session layer."""
+    """(workspace, defaults) of the current session layer: the one of `client_session`, else the process's."""
     with _SESSION_LOCK:
-        return _SESSION.workspace, dict(_SESSION.defaults)
+        layer = _CLIENT.get() or _SESSION
+        return layer.workspace, dict(layer.defaults)
+
+
+@contextlib.contextmanager
+def client_session(workspace: Path | None, defaults: Mapping[str, Any]) -> Iterator[None]:
+    """The session layer of the calls made inside the block, in place of the process's: a server gives every call the
+    choices of the client that sent it, so clients of one server do not change each other's results."""
+    token = _CLIENT.set(_Session(workspace, dict(defaults)))
+    try:
+        yield
+    finally:
+        _CLIENT.reset(token)
 
 
 @contextlib.contextmanager
@@ -173,11 +191,11 @@ def in_process() -> Iterator[None]:
 
 
 def _call_workspace(opts: CallOptions) -> Workspace:
-    """opts.workspace > the session's workspace > discovery (4.11)."""
-    from cad_for_ai.core.workspace import Workspace
+    """opts.workspace > the workspace of the running call > the session's workspace > discovery (4.11)."""
+    from cad_for_ai.core.workspace import Workspace, current
 
     session_ws, _ = session_state()
-    explicit = opts.workspace if opts.workspace is not None else session_ws
+    explicit = opts.workspace if opts.workspace is not None or current() is not None else session_ws
     return Workspace.find(explicit=Path(explicit)) if explicit is not None else Workspace.find()
 
 
@@ -186,9 +204,11 @@ def resolve_call(opts: CallOptions) -> tuple[Workspace, CallOptions]:
     from cad_for_ai.core import workspace
 
     session_root, _ = session_state()
-    if opts.workspace is not None or session_root is not None or workspace.current() is not None:
+    nested = workspace.current() is not None
+    if opts.workspace is not None or session_root is not None or nested:
         ws = _call_workspace(opts)
-        mode = opts.workspace_mode or ("chosen" if opts.workspace is None and session_root is not None else "pinned")
+        chosen = opts.workspace is None and session_root is not None and not nested
+        mode = opts.workspace_mode or ("chosen" if chosen else "pinned")
     else:
         found = workspace.discover()
         ws, mode = found.workspace, found.mode
@@ -532,6 +552,7 @@ class _Resolved:
     inputs: list[str] = field(default_factory=list)
     profiles: list[str] = field(default_factory=list)
     pinned: dict[str, ModelHandle] = field(default_factory=dict)
+    notices: list[dict[str, str]] = field(default_factory=list)  # W_FILE_SHADOWED: about this call, never stored
 
 
 def _resolve_refs(spec: OpSpec, params: Mapping[str, Any], ws: Workspace) -> _Resolved:
@@ -697,6 +718,8 @@ def _model_key(text: str, res: _Resolved, ws: Workspace) -> str:
         return text  # not there (yet): the text keys the call; ctx.load raises E_REF_NOT_FOUND if the op reads it
     res.pinned[text] = handle
     res.inputs.append(handle.hash)
+    if parsed.kind == "file" and (note := ws.file_warning(parsed.value)):
+        res.notices.append(note)
     if parsed.kind == "file":  # what a file reads as depends on its path too (name, format, sidecar): fix-io/C1
         return f"model:{ws.rel(handle.path)}:{handle.hash}"
     return f"model:{handle.hash}"
@@ -727,6 +750,8 @@ def _file_key(text: str, res: _Resolved, ws: Workspace) -> str:
     path = ws.file_path(text)
     if not path.is_file():
         return text
+    if note := ws.file_warning(text):
+        res.notices.append(note)
     digest = file_digest(path)
     res.inputs.append(digest)
     return f"file:{ws.rel(path)}:{digest}"
@@ -1448,6 +1473,7 @@ def _run_resolved(
         pinned=resolved.pinned,
         defaulted=keyed.defaulted,
     )
+    ctx.notices = resolved.notices
     # Generators request a nested save under their own feature prefix. Only
     # these records may be grouped as steps in the viewer. Keep user-supplied
     # look-alike names visible and preserve the original revision history.
@@ -1466,7 +1492,10 @@ def _run_resolved(
     raw = dict(params)
     try:
         out = _dispatch(spec, typed, ctx, opts, raw)
-    except (CadError, KeyboardInterrupt):
+    except CadError as err:
+        err.notices = ctx.notices  # type: ignore[attr-defined]  # which file was read matters most when it fails
+        raise
+    except KeyboardInterrupt:
         raise
     except BaseException as exc:  # incl. SystemExit: an op, plugin or library calling sys.exit
         from cad_for_ai.core.errors import wrap
@@ -2102,6 +2131,39 @@ def _error_envelope(
     return _envelope_from_full(full, None, opts, None)
 
 
+def _add_notices(env: Envelope, notices: Sequence[Mapping[str, Any]]) -> None:
+    """Put hints about this one call first among its warnings. The stored answer (and the one kept in memory) stays
+    without them: they would be wrong for the next call that gets it from the cache."""
+    if notices:
+        env.warn = [*(dict(n) for n in notices), *env.warn]
+        env.full = {**env.full, "warn": env.warn}
+
+
+def folder_named(opts: CallOptions) -> bool:
+    """Whether the caller said which folder to work in: in the call, for its session or for the whole process."""
+    env = os.environ.get("CADFORAI_WORKSPACE", "").strip()
+    return opts.workspace is not None or session_state()[0] is not None or bool(env)
+
+
+def folder_of(opts: CallOptions, *, reply: bool = True) -> tuple[Workspace, str | None, list[dict[str, str]]]:
+    """The folder of a call with what its reply has to say about it (workspace.folder_notes), for the functions and
+    commands that answer without an envelope or build it themselves."""
+    from cad_for_ai.core.workspace import folder_notes
+
+    named = folder_named(opts)
+    ws, opts = resolve_call(opts)
+    mode, via = opts.workspace_mode or "pinned", link.actor()["via"]
+    return ws, *folder_notes(ws, mode, bool(opts.restricted), named=named, via=via, reply=reply)
+
+
+def name_folder(env: Envelope, label: str | None, notes: Sequence[Mapping[str, Any]]) -> None:
+    """Put the notes about its folder into a reply: the warnings and meta.workspace (label)."""
+    _add_notices(env, notes)
+    if label is not None:
+        env.meta = {**env.meta, "workspace": label}
+        env.full = {**env.full, "meta": env.meta}
+
+
 def _start_event(ws: Workspace, name: str, params: Mapping[str, Any]) -> None:
     """Record the first typed model ref without coercing arguments, loading geometry or logging source."""
     from cad_for_ai.core import workspace
@@ -2154,6 +2216,8 @@ def execute(name: str, params: Mapping[str, Any], opts: CallOptions = CallOption
     env = None
     stack = contextlib.ExitStack()
     start = time.perf_counter()
+    named = folder_named(opts)
+    served = opts.workspace_mode is not None  # a server resolved the folder and names it in its own reply
     try:
         _check_options(opts)
         ws, opts = resolve_call(opts)
@@ -2166,12 +2230,13 @@ def execute(name: str, params: Mapping[str, Any], opts: CallOptions = CallOption
             env = _start_job(name, params, opts, ws)
             return env
         since_full = _load_result(opts.since, opts) if opts.since else None
+        stack.enter_context(in_turn())  # packages this call loads, up to the saving of its models
         run = _run(name, params, opts, None, ws=ws)
         spec = run.spec
         if run.hit is not None:  # 6 a verified hit: the stored envelope, re-rendered
             full = _cached_full(run.full, run.hit, run.converted, run.ms)
-        elif run.pooled:  # 7 a pool worker ran, saved and stored it
-            full = dict(run.full)
+        elif run.pooled:  # 7 a pool worker ran, saved and stored it (and said the same about the files it read)
+            full = {**run.full, "warn": [w for w in run.full.get("warn") or () if w not in run.ctx.notices]}
         else:
             # 9 save produced models, store the result, write the cache entry
             from cad_for_ai.core import workspace
@@ -2183,8 +2248,10 @@ def execute(name: str, params: Mapping[str, Any], opts: CallOptions = CallOption
         # 10 render (Envelope.__str__ / to_json render at the requested detail within the budget)
         shown = _shown(opts, run.ctx.settings)
         env = _envelope_from_full(full, run.result, shown, since_full, workspace=run.ctx.workspace)
+        _add_notices(env, run.ctx.notices)
     except CadError as err:
-        env = _error_envelope(name, params, err, _shown(opts), spec or getattr(err, "spec", None))
+        notices = getattr(err, "notices", ())
+        env = _error_envelope(name, params, err, _shown(opts), spec or getattr(err, "spec", None), notices)
     except (Exception, SystemExit) as exc:  # noqa: BLE001 - execute never raises: unexpected exceptions -> E_INTERNAL
         from cad_for_ai.core.errors import wrap
 
@@ -2196,13 +2263,11 @@ def execute(name: str, params: Mapping[str, Any], opts: CallOptions = CallOption
         stack.close()
         if token is not None and ws is not None:
             try:
-                from cad_for_ai.core.workspace import folder_warnings
+                if env is not None and not served:
+                    from cad_for_ai.core.workspace import folder_notes
 
-                if env is not None and (opts.restricted or opts.workspace_mode == "sticky"):
-                    warnings = folder_warnings(ws.root, opts.workspace_mode or "pinned", bool(opts.restricted))
-                    if warnings:
-                        env.warn = [*warnings, *env.warn]
-                        env.full = {**env.full, "warn": env.warn}
+                    mode, via = opts.workspace_mode or "pinned", link.actor()["via"]
+                    name_folder(env, *folder_notes(ws, mode, bool(opts.restricted), named=named, via=via))
                 ws.append_event(
                     {
                         "ev": "end",
@@ -2359,6 +2424,7 @@ def _nested_call(parent: Ctx, name: str, params: Mapping[str, Any]) -> Result:
         run = _run(name, params, opts, parent)
     except CadError as err:
         raise _nested_error(parent, name, params, err) from err
+    parent.notices += [n for n in run.ctx.notices if n not in parent.notices]
     parent.deps[f"op:{run.spec.name}@{run.spec.version}"] = run.spec.code_digest
     deps = dict(run.hit.deps) if run.hit is not None else dict(run.ctx.deps)
     for key, digest in deps.items():

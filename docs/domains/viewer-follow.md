@@ -199,7 +199,11 @@ mesh normals. Use the original geometry to establish dimensions or verify a desi
 ## Agent response rules
 
 - Read `meta.workspace` on the first envelope and after a change. For text responses, read the leading
-  `workspace:` line. The JSON-lines wrapper also provides `workspace` when it changes.
+  `workspace:` line. The JSON-lines wrapper also provides `workspace` when it changes. The command line and
+  Python show it in the first reply of a process when nobody named the folder.
+- On `W_FOLDER_ASSUMED`, nobody named a folder and the work went to the project the viewer shows, or the start
+  location was made a new project. The message names the folder and how to choose another. Check that it is
+  the intended one before saving more models.
 - On `W_FOLDER_CHANGED`, stop reusing the previous project's references. Read the new workspace report,
   identify the intended model again and check its version before making changes.
 - On `W_VIEWER_CLOSED`, a fresh process resumed the last saved AI project. Check with the human if the task

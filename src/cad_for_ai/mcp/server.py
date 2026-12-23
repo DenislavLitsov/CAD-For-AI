@@ -38,6 +38,7 @@ _ANNOTATIONS: dict[str, dict[str, bool]] = {
     "cad_session": {},
 }
 _PROGRESS_EVERY_S = 0.1
+_CLIENTS_KEPT = 256  # HTTP clients remembered before those that chose nothing are dropped
 
 
 class _Wake:
@@ -112,13 +113,37 @@ async def _thread(fn: Callable[..., Any], *args: Any) -> Any:
     return await anyio.to_thread.run_sync(functools.partial(fn, *args))
 
 
-def _note_client(session: Any, ctx: Any) -> None:
-    if session.client is None and ctx is not None:
+class _Clients:
+    """The AgentSession that answers a request (called with its ctx). A stdio server has one client. Over HTTP each
+    client has its own, found by the session number the MCP library gives it (Mcp-Session-Id), so its folder and
+    defaults apply to its calls only. Requests without a number (protocol 2026-07-28 has none) could come from
+    anybody: each is answered from the start folder and names it."""
+
+    def __init__(self, session: Any) -> None:
+        self.server = session
+        self.known: dict[str, Any] = {}
+        self.lock = threading.Lock()
+
+    def __call__(self, ctx: Any) -> Any:
         from cad_for_ai.mcp import compat
 
-        found = compat.client_info(ctx)
-        if found is not None:
-            session.note_client(*found)
+        own = self.server
+        if own.http():
+            number = compat.session_number(ctx)
+            own = own.for_client(keeps_choices=False) if number is None else self._own(number)
+        if own.client is None and ctx is not None:
+            found = compat.client_info(ctx)
+            if found is not None:
+                own.note_client(*found)
+        return own
+
+    def _own(self, number: str) -> Any:
+        with self.lock:
+            if number not in self.known:
+                if len(self.known) >= _CLIENTS_KEPT:  # never forget a choice: later calls would silently lose it
+                    self.known = {n: s for n, s in self.known.items() if s.chosen or s.following or s.defaults}
+                self.known[number] = self.server.for_client()
+            return self.known[number]
 
 
 def _annotate(fn: Callable[..., Any], ctx_class: type, **types: Any) -> Callable[..., Any]:
@@ -128,19 +153,17 @@ def _annotate(fn: Callable[..., Any], ctx_class: type, **types: Any) -> Callable
     return fn
 
 
-def _tools(session: Any, server: Any, ctx_class: type) -> dict[str, Callable[..., Any]]:
+def _tools(who: _Clients, server: Any, ctx_class: type) -> dict[str, Callable[..., Any]]:
     from cad_for_ai.core.errors import CadError
     from cad_for_ai.mcp import compat
 
     async def cad_find(query="", namespace="", include_planned=False, limit=15, ctx=None):  # type: ignore[no-untyped-def]
-        _note_client(session, ctx)
-        return await _thread(session.find, query, namespace, include_planned, limit)
+        return await _thread(who(ctx).find, query, namespace, include_planned, limit)
 
     async def cad_describe(op, schema=False, examples=False, format="text", ctx=None):  # type: ignore[no-untyped-def]
-        _note_client(session, ctx)
-        return await _thread(session.describe, op, schema, examples, format)
+        return await _thread(who(ctx).describe, op, schema, examples, format)
 
-    async def finish(record: Any, wait_s: float, ctx: Any) -> Any:
+    async def finish(session: Any, record: Any, wait_s: float, ctx: Any) -> Any:
         if not await wait_record(record, wait_s, ctx):
             return session.job_handle(record)
         text = await _thread(session.result_text, record)
@@ -150,23 +173,23 @@ def _tools(session: Any, server: Any, ctx_class: type) -> dict[str, Callable[...
         return text
 
     async def cad_call(op, params=None, detail="normal", fields=None, since=None, wait_s=30.0, ctx=None):  # type: ignore[no-untyped-def]
-        _note_client(session, ctx)
+        session = who(ctx)
         try:
             record = await _thread(session.start_call, op, params, detail, fields, since)
         except CadError as err:
             return session.error_text(str(op), err)
-        return await finish(record, wait_s, ctx)
+        return await finish(session, record, wait_s, ctx)
 
     async def cad_run(pipeline=None, steps=None, vars=None, only=None, wait_s=30.0, ctx=None):  # type: ignore[no-untyped-def]
-        _note_client(session, ctx)
+        session = who(ctx)
         try:
             record = await _thread(session.start_run, pipeline, steps, vars, only)
         except CadError as err:
             return session.error_text("design.run", err)
-        return await finish(record, wait_s, ctx)
+        return await finish(session, record, wait_s, ctx)
 
     async def cad_job(job="", action="status", timeout_s=30.0, ctx=None):  # type: ignore[no-untyped-def]
-        _note_client(session, ctx)
+        session = who(ctx)
         record = session.jobs.get(job) if job else None
         if record is not None and action == "wait":
             await wait_record(record, timeout_s, None, cancel_on_abort=False)
@@ -174,14 +197,12 @@ def _tools(session: Any, server: Any, ctx_class: type) -> dict[str, Callable[...
         return await _thread(session.job, job, action, timeout_s)
 
     async def cad_show(ref, path="", page=0, ctx=None):  # type: ignore[no-untyped-def]
-        _note_client(session, ctx)
-        return await _thread(session.show, ref, path, page)
+        return await _thread(who(ctx).show, ref, path, page)
 
     async def cad_session(workspace=None, defaults=None, expose=None, ctx=None):  # type: ignore[no-untyped-def]
-        _note_client(session, ctx)
-        text, added = await _thread(session.configure, workspace, defaults, expose)
+        text, added = await _thread(who(ctx).configure, workspace, defaults, expose)
         for op in added:
-            _add_direct_tool(session, server, ctx_class, op)
+            _add_direct_tool(who, server, ctx_class, op)
         if added and ctx is not None:
             await compat.notify_tools_changed(ctx)
         return text
@@ -224,7 +245,7 @@ def direct_tool_name(op: str) -> str:
     return op.replace(".", "_")
 
 
-def _add_direct_tool(session: Any, server: Any, ctx_class: type, op: str) -> str:
+def _add_direct_tool(who: _Clients, server: Any, ctx_class: type, op: str) -> str:
     """Add op as a tool of its own (its parameters, with units, as the input schema); returns the tool name. Every
     argument the client sends goes to the op, so a misspelled one is E_PARAM_UNKNOWN (with retry), never dropped."""
     from cad_for_ai.core.registry import active
@@ -237,7 +258,7 @@ def _add_direct_tool(session: Any, server: Any, ctx_class: type, op: str) -> str
 
     async def direct(**kwargs: Any) -> Any:
         ctx = kwargs.pop("ctx", None)
-        _note_client(session, ctx)
+        session = who(ctx)
         params = {k: v for k, v in kwargs.items() if v is not None}
         from cad_for_ai.core.errors import CadError
 
@@ -272,7 +293,7 @@ def _add_direct_tool(session: Any, server: Any, ctx_class: type, op: str) -> str
     return name
 
 
-def _resources(session: Any, server: Any) -> None:
+def _resources(who: _Clients, server: Any, ctx_class: type) -> None:
     from cad_for_ai.mcp import compat, resources
 
     def docs(topic: str) -> str:
@@ -284,14 +305,16 @@ def _resources(session: Any, server: Any) -> None:
     def errors(code: str) -> str:
         return resources.read_error(code)
 
-    def out(path: str) -> str | bytes:
-        return resources.read_out(session.workspace().root, path)
+    def out(path: str, ctx: Any = None) -> str | bytes:
+        return resources.read_out(who(ctx).workspace().root, path)
 
-    def results(id: str) -> str:
-        return resources.read_result(session.workspace().root, id)
+    def results(id: str, ctx: Any = None) -> str:
+        return resources.read_result(who(ctx).workspace().root, id)
 
     for fn, ann in ((docs, "topic"), (ops, "name"), (errors, "code"), (out, "path"), (results, "id")):
         fn.__annotations__ = {ann: str, "return": str | bytes if fn is out else str}
+        if fn in (out, results):  # files of the client's own folder
+            fn.__annotations__["ctx"] = ctx_class | None
     compat.add_resource(server, "cadforai://docs/{topic}", docs, name="docs", description="Markdown docs by topic")
     compat.add_resource(server, "cadforai://ops/{name}", ops, name="ops", description="describe text of an op")
     compat.add_resource(server, "cadforai://errors/{code}", errors, name="errors", description="an error code")
@@ -330,17 +353,18 @@ def build_server(session: Any, *, expose: Sequence[str] = ()) -> Any:
 
     server = compat.make_server(SERVER_NAME, INSTRUCTIONS, str(cad_for_ai.__version__))
     ctx_class = compat.context_class(server)
-    for name, fn in _tools(session, server, ctx_class).items():
+    who = _Clients(session)
+    for name, fn in _tools(who, server, ctx_class).items():
         compat.add_tool(
             server, fn, name=name, description=TOOLS[name], annotations=compat.annotations(**_ANNOTATIONS[name])
         )
-    _resources(session, server)
+    _resources(who, server, ctx_class)
     _prompts(server)
     if expose:
         _, added = session.configure(expose=list(expose))
         for op in added:
-            _add_direct_tool(session, server, ctx_class, op)
-        session.announced = False
+            _add_direct_tool(who, server, ctx_class, op)
+        session.forget_replies()
     return server
 
 
