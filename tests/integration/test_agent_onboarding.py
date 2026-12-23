@@ -37,16 +37,17 @@ def test_agent_install_and_read(ws):
 def test_quickstart_from_empty_directory(ws):
     text = (ROOT / "docs/quickstart.md").read_text(encoding="utf-8")
     cmds = [line for line in text.splitlines() if line.startswith("cadforai ")]
-    assert len(cmds) == 10
+    assert cmds[0] == "cadforai connect self-test" and len(cmds) == 11
     replies = []
     for line in cmds:
         args = shlex.split(line)
         replies.append(cli(ws, *args[1:]))
-    assert "measure.thickness" in replies[1]
-    assert json.loads(replies[5])["data"]["mass_g"] == pytest.approx(7.44)
-    assert json.loads(replies[6])["verdict"] == "pass"
+    assert json.loads(replies[0])["ok"]
+    assert "measure.thickness" in replies[2]
+    assert json.loads(replies[6])["data"]["mass_g"] == pytest.approx(7.44)
+    assert json.loads(replies[7])["verdict"] == "pass"
     assert (ws.root / "block.stl").is_file()
-    for i in [4, 9]:
+    for i in [5, 10]:
         summary = json.loads(replies[i])["data"]
         assert summary["size_mm"] == [10, 20, 30]
         assert summary["volume_mm3"] == 6000 and summary["area_mm2"] == 2200
