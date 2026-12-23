@@ -1,6 +1,7 @@
 # Every push to main becomes one new version on PyPI and on GitHub.
 #
 # - No release for a push: write [skip ci] into the message of its last commit.
+#   GitHub looks for these words in the whole message, so do not quote them in a commit that should be released.
 # - Next stage: change SERIES to 0.1.0b, later to 0.1.0rc.
 # - The test suite runs on the developer's computer, not here. This only builds the package and checks
 #   that it installs and answers, because a version on PyPI can never be replaced.
