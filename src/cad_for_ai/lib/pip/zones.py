@@ -33,6 +33,7 @@ __all__ = [
     "ICO_DIRS",
     "ICO_INRADIUS",
     "direction_deg",
+    "face_group_ids",
     "face_groups",
     "neck_points",
     "parse_direction",
@@ -164,6 +165,12 @@ def direction_deg(d: np.ndarray | None) -> float | None:
 
 def face_groups(verts: np.ndarray, tris: np.ndarray, mask: np.ndarray) -> list[np.ndarray]:
     """Vertex coordinates of each connected group (shared vertices) of the triangles where mask is true."""
+    v = np.asarray(verts, dtype=np.float64)
+    return [v[ids] for ids in face_group_ids(tris, mask)]
+
+
+def face_group_ids(tris: np.ndarray, mask: np.ndarray) -> list[np.ndarray]:
+    """Vertex indices of each connected group (shared vertices) of the triangles where mask is true."""
     t = np.asarray(tris, dtype=np.int64)[np.asarray(mask, dtype=bool)]
     if len(t) == 0:
         return []
@@ -184,8 +191,7 @@ def face_groups(verts: np.ndarray, tris: np.ndarray, mask: np.ndarray) -> list[n
     groups: dict[int, list[int]] = {}
     for vid in np.unique(t).tolist():
         groups.setdefault(find(vid), []).append(vid)
-    v = np.asarray(verts, dtype=np.float64)
-    return [v[np.asarray(ids)] for _, ids in sorted(groups.items(), key=lambda kv: min(kv[1]))]
+    return [np.asarray(ids) for _, ids in sorted(groups.items(), key=lambda kv: min(kv[1]))]
 
 
 def neck_points(

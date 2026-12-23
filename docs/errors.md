@@ -107,9 +107,13 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `W_PART_NO_EFFECT` | 0 | a union or cut left the volume unchanged: the tool misses the model or lies inside it | move the tool so that it overlaps the model (check its position and the op) |
 | `W_PART_PROFILE_OFF_PATH` | 0 | the sweep profile lies far from the path's start, so the solid does not follow the path | draw the profile at the path's start, across the path |
 | `W_PLUGIN_SHADOWED` | 0 | plugin op shadows a built-in | rename the plugin op to x.<plugin>.<op> |
+| `W_PRINT_LOOSE_BODIES` | 0 | print.split_for_bed: a part consists of several separate bodies | print and join each body on its own, or turn the model so that the cuts fall elsewhere |
+| `W_PRINT_NO_DOWEL` | 0 | print.split_for_bed: a glue joint has no room for a dowel | use a smaller dowel_mm, or align the parts there by hand |
 | `W_PRINT_NO_ZONES` | 0 | print.zones found nothing to make a zone of | add a solid_zone intent (model.intent kind=solid_zone), or pass source=tags with tags, or source=auto |
+| `W_PRINT_ONE_DOWEL` | 0 | print.split_for_bed: a glue joint has room for one dowel only, so it can turn about it | use a smaller dowel_mm, or hold the parts straight while the glue sets |
 | `W_PRINT_PIP_LOOSE` | 0 | a print-in-place joint's parts can slide apart along the axis | put an a knuckle on both sides of a b knuckle (or b on both sides of a) |
 | `W_PRINT_PIP_OVERHANG` | 0 | a print-in-place joint leaves a face flatter than 45 deg over an air gap | keep \|stop_deg\| <= 45, or support the stop face |
+| `W_PRINT_RELIEF_REDUCED` | 0 | print.relieve_first_layer: walls too thin for the inset keep their full width and their elephant foot | repeat with the smaller inset_mm on the part before the relief (the message names both), or trim it by hand |
 | `W_REF_UNSTABLE` | 0 | resolved by fingerprint or raw index | use stable names or tags |
 | `W_RUNS_ERRORED` | 0 | pipeline runs of a sweep or search errored; their values are unknown | read msg: fix the step named there, or narrow the range or grid |
 | `W_SKETCH_POLYLINE` | 0 | the result lost its true arcs: polylines at tess_tol_mm | offset by less, or simplify the outline, to keep exact arcs |

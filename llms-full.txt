@@ -7737,13 +7737,15 @@ print.pip_hinge(origin_mm, axis=+x, knuckles, pin_r_mm=2, fit_radial_mm, fit_fac
 print.pip_swivel(at_mm, heading_deg=0, scale=1, fit_radial_mm, fit_face_mm, stop_deg=30, printer)
     -> neck_r_mm ring_gap_mm stop_deg ring_r_mm ring_h_mm joint       models as pip_hinge
 print.fit_gauge(fits_mm=[0.2..0.5], kind=pin|slot|hinge) -> fits (fit_mm gap_mm x_mm) samples   models.out
-print.relieve_first_layer(model, depth_mm=0.4, inset_mm=depth, printer) -> relieved_area_mm2 layers volume_mm3
+print.relieve_first_layer(model, depth_mm=0.4, inset_mm=depth, printer)
+    -> relieved_area_mm2 layers kept (x_mm y_mm width_mm area_mm2 layer) volume_mm3
 print.zones(model, source=intents|tags|auto, tags=[], grow_mm=0.15, reach_mm=4, printer)
     -> zones (name role direction_deg volume_mm3)                     models.zone_<name>
 print.orient(model, printer, candidates=auto|faces, top_k=3)
     -> rows (rotation_deg overhang_mm2 support_est_mm3 height_mm bed_contact_mm2 islands)
 print.place(model, printer, rotate_deg=0, at_mm=bed centre) -> fits_bed plate_transform bbox_min_mm bbox_max_mm
-print.split_for_bed(model, printer, joint=flat|dowel, dowel_mm=3, clearance_mm=0.15) -> parts cuts pieces pins
+print.split_for_bed(model, printer, joint=flat|dowel, dowel_mm=3, clearance_mm=0.15)
+    -> parts cuts pieces bodies pins
 print.support_blocker(model, region) -> zones volume_mm3                models.zone_1 ...
 print.arrange(models, printer, gap_mm=5, rotate=true) -> plates placed (model plate x_mm y_mm rotation_deg)
     utilisation_ratio                                                 models.plate<k> (assemblies)
@@ -7785,6 +7787,14 @@ parameter is radial. Socket depth is 1.5 times the pin diameter. `data.pins` lis
 neighbours, insertion axis, centre, pin length, diameter, hole depth and clearance. Print each
 `models.pinN` separately. `volume_mm3` excludes pins and subtracts `socket_volume_mm3`.
 Measure a fit coupon before gluing. A thin or interrupted wall can require smaller pins or flat joints.
+
+A cut can leave several loose bodies in one part, such as the two legs of a U. `data.bodies` counts them
+per part in the order of `data.pieces`, and `W_PRINT_LOOSE_BODIES` names the parts. Every body gets its own
+two dowels, placed far apart so that the joint cannot turn. Read the warnings before printing:
+`W_PRINT_ONE_DOWEL` names joints with room for one dowel only, and `W_PRINT_NO_DOWEL` names joints without
+any. When a whole cut has no room for a dowel, the call fails and gives the place. Walls that slant away
+behind the cut leave little room, so turn a slim bar parallel to an axis first, or use smaller dowels. A cut
+that only passes between separate solids needs none, and the summary says so.
 
 For [support blockers](slicing.md#exclude-supports-in-a-selected-region), keep each zone with
 its input revision and review the resulting toolpath before printing.
@@ -7870,7 +7880,15 @@ cadforai print.zones model=plate source=auto       # zones for sparse necks
 - **Orient.** Axis directions and the largest planar faces down, on exact layer sections: overhang (a 45 deg chamfer
   raises none), support = steep area x height over what is below, islands.
 - **Place, arrange.** Footprint centre to the plate point, lowest point to z 0; `FDM_BED_FIT` carries a fix.
-  Shelves of minimum-area rectangles `gap_mm` apart and `gap_mm`/2 inside the bed's edges, a new plate when full.
+  Shelves of rectangles `gap_mm` apart and `gap_mm`/2 inside the bed's edges, a new plate when full. A part takes its
+  smallest rectangle that fits. A bar longer than the bed is turned as far as it takes to fit. Repeated models are
+  numbered (`leg`, `leg_2`), skipping names that other models already have.
+- **Fit gauge.** The plate of pins or slots has a cut corner at the smallest fit. Hinge samples come off the bed one by
+  one and carry 1, 2, 3 ... notches in the edge of one leaf, counted from the smallest fit.
+- **First-layer relief.** Stepped 45 deg chamfer along each layer's own outline. Walls, ribs, pins and webs that would
+  keep less than one line stay at full width. `kept` lists them, `W_PRINT_RELIEF_REDUCED` names the largest `inset_mm`
+  that relieves them too. Their elephant foot stays: trim it by hand, or repeat with that inset on the part before the
+  relief. The warning names its version (`model=bracket@v1`), because a second relief of the same part adds to the first.
 - **Vessel.** Rings of the wall centre `r(theta, z)` (an expression, `"30"` for a cylinder, or `[[z_mm, r_mm]]`)
   offset +-wall/2 in their plane; columns from a 0.002 mm chord tolerance; capacity exact for the mesh.
 - **Generators** call `part.*` and `std.hole_spec`; steps save as `<feature>_tmp_*`. Bracket holes keep 1 mm to
@@ -8211,9 +8229,12 @@ No printer command is sent by this operation.
 ## Exclude supports in a selected region
 
 Call [print.support_blocker](../ops/print.support_blocker.md) on a pinned solid and a
-face or body selector. Each connected group becomes an axis-aligned box. A planar face
-with zero extent along an axis gets 0.5 mm on each side along that axis. Inspect these
-boxes for neighbouring geometry, particularly on curved or angled selections.
+face or body selector. Each connected group becomes an axis-aligned box. Slicers cut the
+model and the blocker at the middle of every layer. The box of a slot, pocket or cross hole
+therefore reaches 0.5 mm above its roof, so that the first layer of the roof is blocked as
+well. A box is at least 1 mm thick along every axis, as across a flat face. It ends at the
+selected faces otherwise. Inspect these boxes for neighbouring geometry, particularly on
+curved or angled selections.
 
 Use the returned `models.zone_1` and any other zone references in `slice.run`.
 These two MCP calls illustrate the sequence. Replace the sample bracket and zone
@@ -9616,9 +9637,13 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `W_PART_NO_EFFECT` | 0 | a union or cut left the volume unchanged: the tool misses the model or lies inside it | move the tool so that it overlaps the model (check its position and the op) |
 | `W_PART_PROFILE_OFF_PATH` | 0 | the sweep profile lies far from the path's start, so the solid does not follow the path | draw the profile at the path's start, across the path |
 | `W_PLUGIN_SHADOWED` | 0 | plugin op shadows a built-in | rename the plugin op to x.<plugin>.<op> |
+| `W_PRINT_LOOSE_BODIES` | 0 | print.split_for_bed: a part consists of several separate bodies | print and join each body on its own, or turn the model so that the cuts fall elsewhere |
+| `W_PRINT_NO_DOWEL` | 0 | print.split_for_bed: a glue joint has no room for a dowel | use a smaller dowel_mm, or align the parts there by hand |
 | `W_PRINT_NO_ZONES` | 0 | print.zones found nothing to make a zone of | add a solid_zone intent (model.intent kind=solid_zone), or pass source=tags with tags, or source=auto |
+| `W_PRINT_ONE_DOWEL` | 0 | print.split_for_bed: a glue joint has room for one dowel only, so it can turn about it | use a smaller dowel_mm, or hold the parts straight while the glue sets |
 | `W_PRINT_PIP_LOOSE` | 0 | a print-in-place joint's parts can slide apart along the axis | put an a knuckle on both sides of a b knuckle (or b on both sides of a) |
 | `W_PRINT_PIP_OVERHANG` | 0 | a print-in-place joint leaves a face flatter than 45 deg over an air gap | keep \|stop_deg\| <= 45, or support the stop face |
+| `W_PRINT_RELIEF_REDUCED` | 0 | print.relieve_first_layer: walls too thin for the inset keep their full width and their elephant foot | repeat with the smaller inset_mm on the part before the relief (the message names both), or trim it by hand |
 | `W_REF_UNSTABLE` | 0 | resolved by fingerprint or raw index | use stable names or tags |
 | `W_RUNS_ERRORED` | 0 | pipeline runs of a sweep or search errored; their values are unknown | read msg: fix the step named there, or narrow the range or grid |
 | `W_SKETCH_POLYLINE` | 0 | the result lost its true arcs: polylines at tess_tol_mm | offset by less, or simplify the outline, to keep exact arcs |
@@ -37915,7 +37940,7 @@ Output model kind is `asm`.
 | `models` | `list[MeshIn]` | required | the parts (B-reps are tessellated); each appears once. |
 | `printer` | `ProfileRef` | `"printer:fdm_generic_0.4"` | printer profile whose bed_mm is the plate. |
 | `gap_mm` | `float mm >=0` | `5.0` | least distance between parts (half of it to the bed's edges). |
-| `rotate` | `bool` | `true` | also try each part turned 90 deg. |
+| `rotate` | `bool` | `true` | also try each part turned 90 deg, and at another angle when the bed takes it only that way. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -37929,11 +37954,12 @@ Output model kind is `asm`.
 
 ## Interpretation
 
-Each part is turned so its minimum-area bounding rectangle is axis-aligned; rectangles fill rows (shelves)
-gap_mm apart and gap_mm / 2 inside the bed's edges; a new plate opens when one is full; each layout is
-centred on the bed. x_mm, y_mm: centre of the turned footprint, rotation_deg: turn about z (slice.run's
-convention). models.plate<k>: assembly of plate k's parts (lowest points on z = 0), intents and tags lifted
-part-qualified (part/target).
+Each part is turned so its smallest bounding rectangle that fits is axis-aligned; rectangles fill
+rows (shelves) gap_mm apart and gap_mm / 2 inside the bed's edges; a new plate opens when one is full; each
+layout is centred on the bed. x_mm, y_mm: centre of the turned footprint, rotation_deg: turn about z
+(slice.run's convention). models.plate<k>: assembly of plate k's parts (lowest points on z = 0), intents and
+tags lifted part-qualified (part/target). Parts are named after their models; a repeated name counts up to
+a free one (leg, leg_2, ...).
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`.
 
@@ -38015,6 +38041,9 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/print/test_arrange.py::test_plate_assemblies_and_intents`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_arrange.py)
 - [`tests/ops/print/test_arrange.py::test_too_large_part`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_arrange.py)
 - [`tests/ops/print/test_arrange.py::test_parts_keep_half_a_gap_from_the_bed_edges`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_arrange.py)
+- [`tests/ops/print/test_arrange.py::test_every_model_is_on_a_plate`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_arrange.py)
+- [`tests/ops/print/test_arrange.py::test_part_that_fits_as_given_is_placed`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_arrange.py)
+- [`tests/ops/print/test_arrange.py::test_part_that_fits_only_at_an_angle_is_turned`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_arrange.py)
 
 [Related operations](../capabilities.md#print) · [Agent guide](../agent-guide.md) · `cadforai describe print.arrange --format json`
 
@@ -38049,10 +38078,12 @@ Output model kind is `mesh`.
 
 ## Interpretation
 
-Samples lie along x (a corner notch marks the smallest fit); faces are named <feature>.<role>[<fit>]
-(pin/hole, key/slot, hinge_a/hinge_b), so the agent can measure any sample. gap_mm is the kernel's min_gap
-between the sample's two parts (polygon-exact construction: it equals the label). Print it with the
-printer's settings; the smallest sample that moves freely is the fit to use (fit.pip_radial_mm and others).
+Samples lie along x, smallest fit first. The plate of pins and slots has a cut corner at the smallest fit
+(face <feature>.mark). Hinge samples come off the bed one by one: the k-th has k notches in one leaf (in a
+long gauge a wide notch counts five). Faces are named <feature>.<role>[<fit>] (pin/hole, key/slot,
+hinge_a/hinge_b/mark), so the agent can measure any sample. gap_mm is the kernel's min_gap between the
+sample's two parts (polygon-exact construction: it equals the label). Print it with the printer's settings;
+the smallest sample that moves freely is the fit to use (fit.pip_radial_mm and others).
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`.
 
@@ -38123,6 +38154,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 - [`tests/ops/print/test_fit_gauge.py::test_pin_gaps_equal_labels`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_fit_gauge.py)
 - [`tests/ops/print/test_fit_gauge.py::test_slot_and_hinge_gaps_equal_labels`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_fit_gauge.py)
+- [`tests/ops/print/test_fit_gauge.py::test_a_cut_corner_marks_the_smallest_fit`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_fit_gauge.py)
+- [`tests/ops/print/test_fit_gauge.py::test_loose_hinge_samples_can_be_told_apart`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_fit_gauge.py)
 - [`tests/ops/print/test_fit_gauge.py::test_bad_fits`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_fit_gauge.py)
 - [`tests/ops/print/test_fit_gauge.py::test_hinge_gauge_takes_every_fit_up_to_2_mm`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_fit_gauge.py)
 
@@ -38892,7 +38925,7 @@ Output model kind is `mesh`.
 | `model` | `MeshIn` | required | the part (a B-rep is tessellated); its lowest point is the bed. |
 | `depth_mm` | `float mm >0` | `0.4` | height of the relief: the layers whose tops lie within it (at least the first). |
 | `inset_mm` | `float mm >0 \| None` | `null` | inward offset of the first layer's outline (default depth_mm: a 45 deg stepped chamfer). |
-| `printer` | `ProfileRef` | `"printer:fdm_generic_0.4"` | printer profile (first_layer_mm, layer_mm). |
+| `printer` | `ProfileRef` | `"printer:fdm_generic_0.4"` | printer profile (first_layer_mm, layer_mm, line_width_mm). |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -38902,13 +38935,16 @@ Output model kind is `mesh`.
 | --- | --- | --- | --- |
 | `relieved_area_mm2` | mm2 | scalar | first-layer area removed (exact sections before and after) |
 | `layers` | count | scalar | layers pulled in |
+| `kept` | table | table | places too thin for the inset, which keep their width: x_mm y_mm width_mm area_mm2 layer (lowest kept) |
 | `volume_mm3` | mm3 | scalar | volume of the relieved part |
 
 ## Interpretation
 
 Layer i (bottom z_i) is pulled in by inset x (depth - z_i) / depth along its own exact section, corners
-mitred; holes grow by the same amount. The cut faces are named <feature>.relief. An inset that removes a
-whole layer outline is E_PARAM_RANGE.
+mitred; holes grow by the same amount. The cut faces are named <feature>.relief. A wall, rib or pin that
+the inset would leave narrower than one line keeps its full width, and so its elephant foot: kept and a
+warning name the place and the largest inset_mm that relieves it too. Repeat with it on the part before the
+relief: insets add up. An inset that leaves no line of the first layer is E_PARAM_RANGE.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`.
 
@@ -38935,6 +38971,16 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "abs_mm": 1e-06
   },
   "data": {
+    "kept": {
+      "cols": [
+        "x_mm",
+        "y_mm",
+        "width_mm",
+        "area_mm2",
+        "layer"
+      ],
+      "rows": []
+    },
     "layers": 2,
     "relieved_area_mm2": 31.36,
     "volume_mm3": 7990.56
@@ -38960,6 +39006,10 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/print/test_relieve_first_layer.py::test_hole_grows_and_names`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_relieve_first_layer.py)
 - [`tests/ops/print/test_relieve_first_layer.py::test_too_large_inset`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_relieve_first_layer.py)
 - [`tests/ops/print/test_relieve_first_layer.py::test_steep_sides_lose_only_their_own_inset`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_relieve_first_layer.py)
+- [`tests/ops/print/test_relieve_first_layer.py::test_a_thin_rib_keeps_its_first_layer`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_relieve_first_layer.py)
+- [`tests/ops/print/test_relieve_first_layer.py::test_nothing_narrower_than_a_line_is_left`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_relieve_first_layer.py)
+- [`tests/ops/print/test_relieve_first_layer.py::test_the_advice_starts_from_the_part_before_the_relief`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_relieve_first_layer.py)
+- [`tests/ops/print/test_relieve_first_layer.py::test_a_part_of_thin_walls_only_is_refused`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_relieve_first_layer.py)
 
 [Related operations](../capabilities.md#print) · [Agent guide](../agent-guide.md) · `cadforai describe print.relieve_first_layer --format json`
 
@@ -38982,7 +39032,7 @@ Output model kind is `mesh`.
 | --- | --- | --- | --- |
 | `model` | `MeshIn` | required | the part (a B-rep is tessellated). |
 | `printer` | `ProfileRef` | `"printer:fdm_generic_0.4"` | printer profile whose bed_mm the pieces must fit. |
-| `joint` | `flat\|dowel` | `"flat"` | flat cut faces, or dowel holes in each cut face (pins printed separately). |
+| `joint` | `flat\|dowel` | `"flat"` | flat cut faces, or two dowel holes in each glued face (pins printed separately). |
 | `dowel_mm` | `float mm >0` | `3` | pin diameter for dowel joints. |
 | `clearance_mm` | `float mm >=0` | `0.15` | radial gap around a pin. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
@@ -38998,6 +39048,7 @@ Output model kind is `mesh`.
 | `socket_volume_mm3` | mm3 | scalar | material removed for dowels |
 | `cuts` | table | table | face name, axis and coordinate of each cut |
 | `pieces` | table | table | part name, rotation for placement, turned size and volume |
+| `bodies` | count | list | separate bodies of each part, in the order of pieces |
 | `pins` | table | table | pin, neighbouring parts, axis, centre, diameter, length, socket depth and radial clearance |
 
 ## Interpretation
@@ -39005,6 +39056,9 @@ Output model kind is `mesh`.
 Tries equal-spaced XYZ grids in order of fewest planes. Up to 128 pieces and 256 grids.
 Keep original coordinates. Use pieces.rotate_deg with print.place on each part.
 Dowel holes reduce material. Print pin models separately. Test the clearance before assembly.
+A cut can leave several loose bodies in one part (see bodies). Each gets its own two dowels. A warning
+names joints with room for one dowel or none. A cut without any dowel is an error, unless it only passes
+between separate solids.
 
 [Diagnostics](../errors.md) include `E_TOO_LARGE`, `E_PROFILE_INVALID`, `E_GEOM_OP_FAILED`, `E_PARAM_RANGE`, `E_GEOM_EMPTY`.
 
@@ -39031,6 +39085,10 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "rel": 1e-07
   },
   "data": {
+    "bodies": [
+      1,
+      1
+    ],
     "cuts": {
       "cols": [
         "name",
@@ -39101,7 +39159,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "ok": true,
   "op": "print.split_for_bed@1.0.0",
-  "summary": "parts 2, volume_mm3 160000, input_volume_mm3 160000"
+  "summary": "2 parts from 1 cut, flat joints"
 }
 ```
 
@@ -39115,6 +39173,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/print/test_prepare.py::test_two_halves`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_prepare.py)
 - [`tests/ops/print/test_prepare.py::test_dowel`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_prepare.py)
 - [`tests/ops/print/test_prepare.py::test_grid`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_prepare.py)
+- [`tests/ops/print/test_split_dowels.py::test_every_cut_of_a_bar_gets_two_dowels`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_split_dowels.py)
+- [`tests/ops/print/test_split_dowels.py::test_every_loose_leg_gets_its_own_dowels`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_split_dowels.py)
+- [`tests/ops/print/test_split_dowels.py::test_two_dowels_far_apart`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_split_dowels.py)
+- [`tests/ops/print/test_split_dowels.py::test_a_slanted_bar_gets_the_dowels_it_has_room_for`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_split_dowels.py)
+- [`tests/ops/print/test_split_dowels.py::test_a_loose_body_without_room_is_named`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_split_dowels.py)
+- [`tests/ops/print/test_split_dowels.py::test_a_cut_between_separate_solids_needs_no_dowel`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_split_dowels.py)
 
 [Related operations](../capabilities.md#print) · [Agent guide](../agent-guide.md) · `cadforai describe print.split_for_bed --format json`
 
@@ -39149,7 +39213,9 @@ Output model kind is `mesh`.
 
 ## Interpretation
 
-Each connected region gets a box in source coordinates. A flat selection spans 1 mm across its plane.
+Each connected region gets a box in source coordinates. A slicer cuts every layer at its middle, so the
+box of faces reaches 0.5 mm above the highest one that looks down (the roof of a slot or hole). It is at
+least 1 mm thick across a flat selection. A whole body gets its own bounding box.
 Pass models.zone_1 and other returned references to slice.run support_blockers on the same input.
 
 [Diagnostics](../errors.md) include `E_PARAM_TYPE`, `E_PARAM_RANGE`, `E_REF_NOT_FOUND`, `E_GEOM_EMPTY`, `E_TOO_LARGE`.
@@ -39199,6 +39265,9 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ## Verification
 
 - [`tests/ops/print/test_prepare.py::test_blockers`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_prepare.py)
+- [`tests/ops/print/test_prepare.py::test_blocker_of_a_hollow_reaches_its_roof`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_prepare.py)
+- [`tests/ops/print/test_prepare.py::test_blocker_leaves_the_neighbours_alone`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_prepare.py)
+- [`tests/ops/print/test_prepare.py::test_blocker_of_a_face_that_is_flat_only_to_rounding`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_prepare.py)
 - [`tests/ops/print/test_prepare.py::test_qualified_region`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_prepare.py)
 - [`tests/ops/slice/test_run.py::test_support_blockers_follow_parent`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 

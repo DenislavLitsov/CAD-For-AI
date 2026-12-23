@@ -16,13 +16,15 @@ print.pip_hinge(origin_mm, axis=+x, knuckles, pin_r_mm=2, fit_radial_mm, fit_fac
 print.pip_swivel(at_mm, heading_deg=0, scale=1, fit_radial_mm, fit_face_mm, stop_deg=30, printer)
     -> neck_r_mm ring_gap_mm stop_deg ring_r_mm ring_h_mm joint       models as pip_hinge
 print.fit_gauge(fits_mm=[0.2..0.5], kind=pin|slot|hinge) -> fits (fit_mm gap_mm x_mm) samples   models.out
-print.relieve_first_layer(model, depth_mm=0.4, inset_mm=depth, printer) -> relieved_area_mm2 layers volume_mm3
+print.relieve_first_layer(model, depth_mm=0.4, inset_mm=depth, printer)
+    -> relieved_area_mm2 layers kept (x_mm y_mm width_mm area_mm2 layer) volume_mm3
 print.zones(model, source=intents|tags|auto, tags=[], grow_mm=0.15, reach_mm=4, printer)
     -> zones (name role direction_deg volume_mm3)                     models.zone_<name>
 print.orient(model, printer, candidates=auto|faces, top_k=3)
     -> rows (rotation_deg overhang_mm2 support_est_mm3 height_mm bed_contact_mm2 islands)
 print.place(model, printer, rotate_deg=0, at_mm=bed centre) -> fits_bed plate_transform bbox_min_mm bbox_max_mm
-print.split_for_bed(model, printer, joint=flat|dowel, dowel_mm=3, clearance_mm=0.15) -> parts cuts pieces pins
+print.split_for_bed(model, printer, joint=flat|dowel, dowel_mm=3, clearance_mm=0.15)
+    -> parts cuts pieces bodies pins
 print.support_blocker(model, region) -> zones volume_mm3                models.zone_1 ...
 print.arrange(models, printer, gap_mm=5, rotate=true) -> plates placed (model plate x_mm y_mm rotation_deg)
     utilisation_ratio                                                 models.plate<k> (assemblies)
@@ -64,6 +66,14 @@ parameter is radial. Socket depth is 1.5 times the pin diameter. `data.pins` lis
 neighbours, insertion axis, centre, pin length, diameter, hole depth and clearance. Print each
 `models.pinN` separately. `volume_mm3` excludes pins and subtracts `socket_volume_mm3`.
 Measure a fit coupon before gluing. A thin or interrupted wall can require smaller pins or flat joints.
+
+A cut can leave several loose bodies in one part, such as the two legs of a U. `data.bodies` counts them
+per part in the order of `data.pieces`, and `W_PRINT_LOOSE_BODIES` names the parts. Every body gets its own
+two dowels, placed far apart so that the joint cannot turn. Read the warnings before printing:
+`W_PRINT_ONE_DOWEL` names joints with room for one dowel only, and `W_PRINT_NO_DOWEL` names joints without
+any. When a whole cut has no room for a dowel, the call fails and gives the place. Walls that slant away
+behind the cut leave little room, so turn a slim bar parallel to an axis first, or use smaller dowels. A cut
+that only passes between separate solids needs none, and the summary says so.
 
 For [support blockers](slicing.md#exclude-supports-in-a-selected-region), keep each zone with
 its input revision and review the resulting toolpath before printing.
@@ -149,7 +159,15 @@ cadforai print.zones model=plate source=auto       # zones for sparse necks
 - **Orient.** Axis directions and the largest planar faces down, on exact layer sections: overhang (a 45 deg chamfer
   raises none), support = steep area x height over what is below, islands.
 - **Place, arrange.** Footprint centre to the plate point, lowest point to z 0; `FDM_BED_FIT` carries a fix.
-  Shelves of minimum-area rectangles `gap_mm` apart and `gap_mm`/2 inside the bed's edges, a new plate when full.
+  Shelves of rectangles `gap_mm` apart and `gap_mm`/2 inside the bed's edges, a new plate when full. A part takes its
+  smallest rectangle that fits. A bar longer than the bed is turned as far as it takes to fit. Repeated models are
+  numbered (`leg`, `leg_2`), skipping names that other models already have.
+- **Fit gauge.** The plate of pins or slots has a cut corner at the smallest fit. Hinge samples come off the bed one by
+  one and carry 1, 2, 3 ... notches in the edge of one leaf, counted from the smallest fit.
+- **First-layer relief.** Stepped 45 deg chamfer along each layer's own outline. Walls, ribs, pins and webs that would
+  keep less than one line stay at full width. `kept` lists them, `W_PRINT_RELIEF_REDUCED` names the largest `inset_mm`
+  that relieves them too. Their elephant foot stays: trim it by hand, or repeat with that inset on the part before the
+  relief. The warning names its version (`model=bracket@v1`), because a second relief of the same part adds to the first.
 - **Vessel.** Rings of the wall centre `r(theta, z)` (an expression, `"30"` for a cylinder, or `[[z_mm, r_mm]]`)
   offset +-wall/2 in their plane; columns from a 0.002 mm chord tolerance; capacity exact for the mesh.
 - **Generators** call `part.*` and `std.hole_spec`; steps save as `<feature>_tmp_*`. Bracket holes keep 1 mm to

@@ -14,7 +14,7 @@ Output model kind is `asm`.
 | `models` | `list[MeshIn]` | required | the parts (B-reps are tessellated); each appears once. |
 | `printer` | `ProfileRef` | `"printer:fdm_generic_0.4"` | printer profile whose bed_mm is the plate. |
 | `gap_mm` | `float mm >=0` | `5.0` | least distance between parts (half of it to the bed's edges). |
-| `rotate` | `bool` | `true` | also try each part turned 90 deg. |
+| `rotate` | `bool` | `true` | also try each part turned 90 deg, and at another angle when the bed takes it only that way. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
 | `save_as` | string | automatic | workspace name for the produced model |
 
@@ -28,11 +28,12 @@ Output model kind is `asm`.
 
 ## Interpretation
 
-Each part is turned so its minimum-area bounding rectangle is axis-aligned; rectangles fill rows (shelves)
-gap_mm apart and gap_mm / 2 inside the bed's edges; a new plate opens when one is full; each layout is
-centred on the bed. x_mm, y_mm: centre of the turned footprint, rotation_deg: turn about z (slice.run's
-convention). models.plate<k>: assembly of plate k's parts (lowest points on z = 0), intents and tags lifted
-part-qualified (part/target).
+Each part is turned so its smallest bounding rectangle that fits is axis-aligned; rectangles fill
+rows (shelves) gap_mm apart and gap_mm / 2 inside the bed's edges; a new plate opens when one is full; each
+layout is centred on the bed. x_mm, y_mm: centre of the turned footprint, rotation_deg: turn about z
+(slice.run's convention). models.plate<k>: assembly of plate k's parts (lowest points on z = 0), intents and
+tags lifted part-qualified (part/target). Parts are named after their models; a repeated name counts up to
+a free one (leg, leg_2, ...).
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`.
 
@@ -114,5 +115,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/print/test_arrange.py::test_plate_assemblies_and_intents`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_arrange.py)
 - [`tests/ops/print/test_arrange.py::test_too_large_part`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_arrange.py)
 - [`tests/ops/print/test_arrange.py::test_parts_keep_half_a_gap_from_the_bed_edges`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_arrange.py)
+- [`tests/ops/print/test_arrange.py::test_every_model_is_on_a_plate`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_arrange.py)
+- [`tests/ops/print/test_arrange.py::test_part_that_fits_as_given_is_placed`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_arrange.py)
+- [`tests/ops/print/test_arrange.py::test_part_that_fits_only_at_an_angle_is_turned`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_arrange.py)
 
 [Related operations](../capabilities.md#print) · [Agent guide](../agent-guide.md) · `cadforai describe print.arrange --format json`

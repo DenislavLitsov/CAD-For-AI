@@ -465,6 +465,9 @@ GAUGE_LEAF_MM = 12.0
 GAUGE_LEAF_T_MM = 2.0
 GAUGE_GAP_MM = 5.0  # between neighbouring samples
 GAUGE_FACE_EXTRA_MM = 0.1  # the face fit is the sample's fit + this
+GAUGE_MARK_MM = 1.0  # width of a sample's notches and of the teeth between them
+GAUGE_MARK_DEEP_MM = 1.5
+GAUGE_MARK_FIVE_MM = 2.5  # width of a notch that counts five, used when single ones would not fit the edge
 
 
 @dataclass(frozen=True)
@@ -496,17 +499,38 @@ def _gauge_hinge(f: float) -> _GaugeHinge:
     return _GaugeHinge(fit=fit, pin_r=pin_r, knuckle=knuckle, leaf=leaf, r_k=r_k)
 
 
+def _gauge_mark(number: int, x: float, length: float) -> manifold3d.Manifold:
+    """The notches that tell sample `number` (1 = the smallest fit) from the others once it is off the bed: `number` of
+    them in the middle of the leaf's edge at x (y 0 .. length), or, when so many do not fit there, a wide one for every
+    five. More than any bed holds get narrower."""
+    room = length - 2.0
+    fives, ones = 0, number
+    if (2 * number - 1) * GAUGE_MARK_MM > room:
+        fives, ones = divmod(number, 5)
+    widths = [GAUGE_MARK_FIVE_MM] * fives + [GAUGE_MARK_MM] * ones
+    total = sum(widths) + GAUGE_MARK_MM * (len(widths) - 1)
+    scale = min(1.0, room / total)
+    y = (length - scale * total) / 2.0
+    cuts = []
+    for width in widths:
+        cut = manifold3d.Manifold.cube((2.0 * GAUGE_MARK_DEEP_MM, scale * width, GAUGE_LEAF_T_MM + 2.0))
+        cuts.append(cut.translate((x - GAUGE_MARK_DEEP_MM, y, -1.0)))
+        y += scale * (width + GAUGE_MARK_MM)
+    return union(cuts)
+
+
 def gauge_samples(fits: Sequence[float], name: Any) -> tuple[manifold3d.Manifold, list[Any]]:
     """Fit-gauge hinge samples (lib/pip/fit.gauge kind "hinge"): per fit a hinge a b a on an axis along +y with
     fit_radial = the fit (sizes from _gauge_hinge: 6 mm knuckles and r 1.5 pins for the usual fits), part a with a
-    leaf GAUGE_LEAF_T_MM thick on one side, part b on the other; samples GAUGE_GAP_MM apart along x. Labels:
-    hinge_a[<fit>] and hinge_b[<fit>]; min_gap between the two parts is the fit."""
+    leaf GAUGE_LEAF_T_MM thick on one side, part b on the other; samples GAUGE_GAP_MM apart along x, the k-th with k
+    notches in the edge of leaf a. Labels: hinge_a[<fit>], hinge_b[<fit>] and mark[<fit>]; min_gap between the two
+    parts is the fit."""
     from cad_for_ai.lib.pip.fit import GaugeSample, fit_key
 
     parts, samples = [], []
     x = 0.0
     previous = None
-    for f in fits:
+    for number, f in enumerate(fits, 1):
         g = _gauge_hinge(float(f))
         if previous is not None:
             x += previous.leaf + GAUGE_GAP_MM + g.leaf
@@ -527,6 +551,7 @@ def gauge_samples(fits: Sequence[float], name: Any) -> tuple[manifold3d.Manifold
         key = fit_key(f)
         part_a = labelled((leaf_a - solids.cut_a) + solids.add_a, name("hinge_a", key))
         part_b = labelled((leaf_b - solids.cut_b) + solids.add_b, name("hinge_b", key))
+        part_a = part_a - labelled(_gauge_mark(number, x + g.leaf, length), name("mark", key))
         parts += [part_a, part_b]
         samples.append(GaugeSample(fit_mm=float(f), x_mm=x, mover=part_b, holder=part_a))
     return union(parts), samples

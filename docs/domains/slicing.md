@@ -75,9 +75,12 @@ No printer command is sent by this operation.
 ## Exclude supports in a selected region
 
 Call [print.support_blocker](../ops/print.support_blocker.md) on a pinned solid and a
-face or body selector. Each connected group becomes an axis-aligned box. A planar face
-with zero extent along an axis gets 0.5 mm on each side along that axis. Inspect these
-boxes for neighbouring geometry, particularly on curved or angled selections.
+face or body selector. Each connected group becomes an axis-aligned box. Slicers cut the
+model and the blocker at the middle of every layer. The box of a slot, pocket or cross hole
+therefore reaches 0.5 mm above its roof, so that the first layer of the roof is blocked as
+well. A box is at least 1 mm thick along every axis, as across a flat face. It ends at the
+selected faces otherwise. Inspect these boxes for neighbouring geometry, particularly on
+curved or angled selections.
 
 Use the returned `models.zone_1` and any other zone references in `slice.run`.
 These two MCP calls illustrate the sequence. Replace the sample bracket and zone

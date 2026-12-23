@@ -10,7 +10,8 @@ everywhere (parallel facets) when the hole's apothem is the pin's apothem plus t
 is r + fit / cos(pi / n). The same holds for revolved profiles: a revolution with n segments is, in each sector's
 mid-plane, the profile scaled by cos(pi / n) in r, so offsetting the scaled profile gives exact facet gaps.
 
-Fit gauge samples (one per fit, laid along x at a fixed pitch, smallest fit first; a corner notch marks that end):
+Fit gauge samples (one per fit, laid along x at a fixed pitch, smallest fit first; the plate of pins and slots has a
+cut corner at that end, hinges come off the bed one by one and are told apart by 1, 2, 3 ... notches):
 - pin: an n-gon pin (d 6, 2 mm proud of a 4 mm plate) standing in its hole; the pin's clearance is the fit;
 - slot: a 4 mm key (10 mm long) in a slot through the plate, the fit on both sides and the fit + 1 mm at the ends;
 - hinge: a small two-part pip hinge (lib/pip/hinge) whose radial fit is the sample's fit.
@@ -29,6 +30,7 @@ import manifold3d
 import numpy as np
 
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.kernel import guards
 
 __all__ = [
     "DEFAULTS",
@@ -54,7 +56,7 @@ KEY_W_MM = 4.0
 KEY_L_MM = 10.0
 SLOT_END_MM = 1.0  # extra room at a key's ends beyond its fit
 WALL_MM = 5.0  # material between neighbouring samples
-NOTCH_MM = 2.0
+NOTCH_MM = 2.0  # legs of the cut corner at the smallest fit
 
 
 @dataclass(frozen=True)
@@ -190,7 +192,7 @@ def drop_specks(m: manifold3d.Manifold, min_volume: float = 0.01) -> manifold3d.
     pieces = [p for p in m.decompose() if p.volume() >= min_volume]
     if len(pieces) == 1:
         return pieces[0]
-    return manifold3d.Manifold.compose(pieces) if pieces else manifold3d.Manifold()
+    return manifold3d.Manifold.batch_boolean(pieces, manifold3d.OpType.Add) if pieces else manifold3d.Manifold()
 
 
 # --- the fit gauge ---------------------------------------------------------------------------------------------------
@@ -246,7 +248,8 @@ def gauge(
 
 def _notch(x0: float, y1: float, z1: float, label: int) -> manifold3d.Manifold:
     """A 45 deg corner notch at (x0, y1) marking the smallest fit's end."""
-    tri = manifold3d.CrossSection([[(x0 - 1.0, y1 + 1.0), (x0 + NOTCH_MM, y1 + 1.0), (x0 - 1.0, y1 - NOTCH_MM - 1.0)]])
+    reach = NOTCH_MM + 1.0  # the triangle stands 1 mm out of the plate on both sides
+    tri = guards.section([np.array([(x0 - 1.0, y1 + 1.0), (x0 - 1.0, y1 - reach), (x0 + reach, y1 + 1.0)])])
     return labelled(manifold3d.Manifold.extrude(tri, z1 + 2.0).translate((0.0, 0.0, -1.0)), label)
 
 

@@ -10,7 +10,7 @@
    "envelope": {
     "ok": true,
     "op": "print.split_for_bed@1.0.0",
-    "summary": "parts 2, volume_mm3 160000, input_volume_mm3 160000",
+    "summary": "2 parts from 1 cut, flat joints",
     "data": {
      "parts": 2,
      "volume_mm3": 160000,
@@ -60,6 +60,10 @@
        ]
       ]
      },
+     "bodies": [
+      1,
+      1
+     ],
      "pins": {
       "cols": [
        "model",

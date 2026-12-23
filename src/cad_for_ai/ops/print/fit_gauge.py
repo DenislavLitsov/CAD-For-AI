@@ -27,6 +27,8 @@ COLS = ["fit_mm", "gap_mm", "x_mm"]
     validated_by=(
         "tests/ops/print/test_fit_gauge.py::test_pin_gaps_equal_labels",
         "tests/ops/print/test_fit_gauge.py::test_slot_and_hinge_gaps_equal_labels",
+        "tests/ops/print/test_fit_gauge.py::test_a_cut_corner_marks_the_smallest_fit",
+        "tests/ops/print/test_fit_gauge.py::test_loose_hinge_samples_can_be_told_apart",
         "tests/ops/print/test_fit_gauge.py::test_bad_fits",
         "tests/ops/print/test_fit_gauge.py::test_hinge_gauge_takes_every_fit_up_to_2_mm",
     ),
@@ -51,10 +53,12 @@ def fit_gauge(
             knuckles grow with large fits).
 
     Notes:
-        Samples lie along x (a corner notch marks the smallest fit); faces are named <feature>.<role>[<fit>]
-        (pin/hole, key/slot, hinge_a/hinge_b), so the agent can measure any sample. gap_mm is the kernel's min_gap
-        between the sample's two parts (polygon-exact construction: it equals the label). Print it with the
-        printer's settings; the smallest sample that moves freely is the fit to use (fit.pip_radial_mm and others).
+        Samples lie along x, smallest fit first. The plate of pins and slots has a cut corner at the smallest fit
+        (face <feature>.mark). Hinge samples come off the bed one by one: the k-th has k notches in one leaf (in a
+        long gauge a wide notch counts five). Faces are named <feature>.<role>[<fit>] (pin/hole, key/slot,
+        hinge_a/hinge_b/mark), so the agent can measure any sample. gap_mm is the kernel's min_gap between the
+        sample's two parts (polygon-exact construction: it equals the label). Print it with the printer's settings;
+        the smallest sample that moves freely is the fit to use (fit.pip_radial_mm and others).
     """
     from cad_for_ai.kernel.mesh import MeshModel
     from cad_for_ai.kernel.names import NameTable
@@ -69,11 +73,12 @@ def fit_gauge(
     rows = [[s.fit_mm, g, s.x_mm] for s, g in zip(samples, gaps)]
     worst = max(abs(g - s.fit_mm) for s, g in zip(samples, gaps))
     agree = "equal their labels (< 1e-9 mm)" if worst < 1e-9 else f"within {worst:.2g} mm of their labels"
+    marks = f" (1 to {len(samples)} notches)" if kind == "hinge" and len(samples) > 1 else ""
     return Result(
         data={"fits": {"cols": list(COLS), "rows": rows}, "samples": len(samples)},
         models={"out": model},
         summary=(
-            f"{kind} gauge, {len(samples)} samples {', '.join(lib.fit_key(s.fit_mm) for s in samples)} mm; "
+            f"{kind} gauge, {len(samples)} samples {', '.join(lib.fit_key(s.fit_mm) for s in samples)} mm{marks}; "
             f"measured gaps {agree}"
         ),
         method="exact_mesh",

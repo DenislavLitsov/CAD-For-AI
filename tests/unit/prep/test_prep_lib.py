@@ -61,6 +61,32 @@ def test_min_area_rect_of_a_turned_rectangle() -> None:
     assert len(arrange.convex_hull(square)) == 4
 
 
+def test_bed_rect_is_the_smallest_that_fits() -> None:
+    """A 200 x 150 triangle with its corner cut by 5: the smallest rectangle lies along the 250 mm slanted side (area 250
+    x 120 less the cut), which only a 260 mm bed takes; a 220 mm bed takes 200 x 150 as given. A 300 x 40 bar fits a 250
+    mm bed from 42 deg on, inside a margin of 2.5 mm from 44 deg on, and not at all without other turns. A plate 1e-7 mm
+    longer than the bed fits like in bed_fit, and pack accepts it."""
+    corner = np.array([[5, 0], [200, 0], [0, 150], [0, 5]], dtype=float)
+    a, w, d = arrange.min_area_rect(corner)
+    assert w == approx(250.0) and d < 120.0 and a == approx(math.degrees(math.atan2(150, 200)))
+    assert arrange.bed_rect(corner, 260.0, 260.0) == (a, w, d)
+    assert arrange.bed_rect(corner, 220.0, 220.0) == (0.0, 200.0, 150.0)
+    assert arrange.bed_rect(corner, 150.0, 200.0) == (0.0, 200.0, 150.0)  # turned 90 deg by the packer
+    assert arrange.bed_rect(corner, 150.0, 200.0, rotate=False) is None
+    assert arrange.bed_rect(corner, 252.0, 252.0, 1.0) == (a, w, d)  # the slanted side also fits inside the margin
+    assert arrange.bed_rect(corner, 252.0, 252.0, 5.0) == (0.0, 200.0, 150.0)  # there it would need the whole bed
+    bar = np.array([[0, 0], [300, 0], [300, 40], [0, 40]], dtype=float)
+    for gap, turn in ((0.0, 42.0), (5.0, 44.0), (20.0, 42.0)):
+        rect = arrange.bed_rect(bar, 250.0, 250.0, gap)
+        c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+        assert rect == approx((turn, 300 * c + 40 * s, 300 * s + 40 * c))
+    assert arrange.bed_rect(bar, 250.0, 250.0, rotate=False) is None and arrange.bed_rect(bar, 230.0, 230.0) is None
+    noisy = np.array([[0, 0], [220 + 1e-7, 0], [220 + 1e-7, 50], [0, 50]], dtype=float)
+    turn, w, d = arrange.bed_rect(noisy, 220.0, 220.0, 5.0)
+    (spot,) = arrange.pack([arrange.Item(0, w, d, turn)], 220.0, 220.0, 5.0)
+    assert (spot.rotation_deg, spot.x, spot.y) == (0.0, approx(110.0), approx(110.0))
+
+
 def test_shelf_packing() -> None:
     """Shelves: four 50 x 50 rects on 220 x 220 with gap 5 fill one shelf (4 x 50 + 3 x 5 = 215 <= 220), centred:
     x = 110 - 107.5 + 25 + 55 k; a 150 x 100 rect three times needs two plates (two shelves of 100 + 5 + 100 = 205

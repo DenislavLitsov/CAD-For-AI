@@ -2,10 +2,12 @@
 
 import math
 
+import manifold3d
 import numpy as np
 import pytest
 
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.kernel.mesh import MeshModel
 from cad_for_ai.testing import call, fixture_model
 
 BAR = "fixture:box:x_mm=400,y_mm=40,z_mm=10"
@@ -78,6 +80,98 @@ def test_blockers():
     bodies = a.evolve(manifold=a.manifold + a.translate((24, 0, 0)).manifold)
     both = call("print.support_blocker", model=bodies, region="all")
     assert both.data == pytest.approx({"zones": 2, "volume_mm3": 2000})
+
+
+def _solid(shape, name):
+    return MeshModel.from_manifold(shape, feature=name, roles_by_normal=True)
+
+
+def _box(size, at=(0, 0, 0)):
+    return manifold3d.Manifold.cube(size, True).translate(at)
+
+
+def _supported(model, zones, layer):
+    """Overhang area (mm2) a slicer still supports: it cuts part and blockers at the middle of every layer, and the new
+    area of layer k beyond layer k - 1 (grown by one layer height: 45 deg) counts unless a blocker covers it there."""
+    man, left, before = model.manifold, 0.0, None
+    (_, _, lo), (_, _, hi) = model.bbox()
+    for k in range(math.ceil((hi - lo) / layer - 1e-9)):
+        z = lo + (k + 0.5) * layer
+        cut = man.slice(z)
+        if before is not None:
+            new = cut - before.offset(layer, manifold3d.JoinType.Miter, 3.0)
+            for zone in zones:
+                new = new - zone.manifold.slice(z)
+            left += new.area()
+        before = cut
+    return left
+
+
+@pytest.mark.parametrize("roof", [0.0, 0.07, 0.13])
+@pytest.mark.parametrize("layer", [0.2, 0.45])
+@pytest.mark.parametrize(
+    ("hollow", "most"),
+    [
+        (_box((40, 60, 10)), 5.0),  # a slot through the block
+        (_box((30, 40, 12), (0, -20, 0)), 6.0),  # a pocket from the side
+        (manifold3d.Manifold.cylinder(60, 4, 4, 48, True).rotate((90, 0, 0)), 4.0),  # cross holes
+        (manifold3d.Manifold.cylinder(60, 10, 10, 64, True).rotate((90, 0, 0)), 10.0),
+    ],
+    ids=["slot", "pocket", "hole8", "hole20"],
+)
+def test_blocker_of_a_hollow_reaches_its_roof(hollow, most, layer, roof):
+    """A blocker for all faces of a slot, pocket or cross hole leaves no overhang of its roof supported, also when the
+    roof lies between two layer heights. Beside the hollow the box ends exactly at it."""
+    part = _solid(_box((60, 40, 30)), "block").boolean(
+        _solid(hollow.translate((0, 0, roof)), "void"), "cut", feature="cut"
+    )
+    result = call("print.support_blocker", model=part, region="faces(of=void)")
+    (zone,) = result.models.values()
+    assert _supported(part, [], layer) > 20
+    assert _supported(part, [zone], layer) == pytest.approx(0, abs=1e-6)
+    lo, hi = np.asarray(zone.bbox())
+    v, t, labels = part.arrays()
+    faces = v[np.unique(t[np.isin(labels, [i for i, name in part.names.items() if name.startswith("void.")])])]
+    assert lo == pytest.approx(faces.min(axis=0)) and hi[:2] == pytest.approx(faces.max(axis=0)[:2])
+    assert faces.max(axis=0)[2] == pytest.approx(roof + most) and hi[2] == pytest.approx(roof + most + 0.5)
+
+
+def test_blocker_leaves_the_neighbours_alone():
+    """Blocking one of two ledges side by side keeps the support of the other, and a blocker on the wall below a ledge
+    reaches neither above the wall nor, sideways, more than 0.5 mm."""
+    stem = _solid(_box((10, 40, 30), (0, 0, 15)), "stem")
+    ledges = [_solid(_box((20, 20, 5), (15, y, 27.5)), name) for name, y in (("left", -10), ("right", 10))]
+    part = stem.boolean(ledges, "union", feature="part")
+    (zone,) = call("print.support_blocker", model=part, region="left.bottom").models.values()
+    assert np.asarray(zone.bbox()) == pytest.approx(np.array([[5, -20, 24.5], [25, 0, 25.5]]))
+    assert _supported(part, [], 0.2) - _supported(part, [zone], 0.2) == pytest.approx(19.8 * 20, rel=0.02)
+    (wall,) = call("print.support_blocker", model=part, region="stem.side[+x]").models.values()
+    assert np.asarray(wall.bbox()) == pytest.approx(np.array([[4.5, -20, 0], [5.5, 20, 25]]))
+
+
+@pytest.mark.parametrize("deg", [12, 30, 45, 90])
+def test_blocker_of_a_face_that_is_flat_only_to_rounding(deg):
+    """A table stored tilted in single precision (STL, PLY) and set upright again: its underside and its side are flat to
+    about 1e-6 mm only, and still get the full 1 mm across the face."""
+    table = _solid(_box((40, 30, 4), (0, 0, 12)), "slab").boolean(
+        _solid(_box((10, 10, 20)), "leg"), "union", feature="t"
+    )
+    turned = table.transform(np.array(_turn_x(deg)))
+    v, t, labels = turned.arrays()
+    stored = MeshModel.from_arrays(v.astype(np.float32).astype(float), t, labels, turned.names)
+    upright = stored.transform(np.array(_turn_x(-deg)))
+    (under,) = call("print.support_blocker", model=upright, region="slab.bottom").models.values()
+    lo, hi = np.asarray(under.bbox())
+    assert hi - lo == pytest.approx([40, 30, 1.0], abs=1e-4) and (lo + hi)[2] / 2 == pytest.approx(10, abs=1e-4)
+    assert under.manifold.slice(10.1).area() == pytest.approx(1200, abs=0.01)
+    (side,) = call("print.support_blocker", model=upright, region="slab.side[+y]").models.values()
+    lo, hi = np.asarray(side.bbox())
+    assert hi - lo == pytest.approx([40, 1.0, 4], abs=1e-4) and (lo + hi)[1] / 2 == pytest.approx(15, abs=1e-4)
+
+
+def _turn_x(deg):
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    return [[1, 0, 0, 0], [0, c, -s, 0], [0, s, c, 0], [0, 0, 0, 1]]
 
 
 def test_qualified_region():

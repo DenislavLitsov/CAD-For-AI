@@ -46,6 +46,36 @@ def test_blocker_suppresses_support_extrusion(ws, slicer):
     assert after["outer_wall"] == pytest.approx(before["outer_wall"], rel=0.1)
 
 
+@pytest.mark.slicer
+@pytest.mark.parametrize("slicer", ["orca", "prusa"])
+def test_blocker_for_a_whole_slot_stops_its_support(ws, slicer):
+    """A slot 40 mm wide through a block: its roof gets support, and none with a blocker for all faces of the slot. The
+    slicer cuts the first layer of the roof above the roof, where a box that ended at it blocked nothing."""
+    import manifold3d
+
+    from cad_for_ai.core.registry import requirement_missing
+    from cad_for_ai.kernel.mesh import MeshModel
+    from cad_for_ai.testing import call
+
+    if missing := requirement_missing("tool:" + slicer):
+        pytest.skip(str(missing))
+    block = MeshModel.from_manifold(manifold3d.Manifold.cube((60, 40, 30), True), feature="block")
+    slot = MeshModel.from_manifold(manifold3d.Manifold.cube((40, 60, 10), True), feature="slot")
+    part = block.boolean(slot, "cut", feature="cut")
+    zones = list(call("print.support_blocker", model=part, region="faces(of=slot)").models.values())
+    overrides = {"enable_support": "1"} if slicer == "orca" else {"support_material": "1"}
+
+    def support(blockers):
+        r = call(
+            "slice.run", model=part, slicer=slicer, support_blockers=blockers, compare_to="none", overrides=overrides
+        )
+        features = call("gcode.stats", toolpath=r.models["toolpath"]).data["features"]["rows"]
+        return sum(vol for name, vol, *_ in features if name.startswith("support"))
+
+    assert support([]) > 1000
+    assert support(zones) == pytest.approx(0, abs=1)
+
+
 @pytest.mark.mcp
 def test_split_place_and_reopen_export(mcp_workflow):
     async def workflow(tool):

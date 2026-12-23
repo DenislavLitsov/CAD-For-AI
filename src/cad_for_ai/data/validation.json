@@ -11807,6 +11807,16 @@
         "abs_mm": 1e-06
       },
       "data": {
+        "kept": {
+          "cols": [
+            "x_mm",
+            "y_mm",
+            "width_mm",
+            "area_mm2",
+            "layer"
+          ],
+          "rows": []
+        },
         "layers": 2,
         "relieved_area_mm2": 31.36,
         "volume_mm3": 7990.56
@@ -11839,6 +11849,10 @@
         "rel": 1e-07
       },
       "data": {
+        "bodies": [
+          1,
+          1
+        ],
         "cuts": {
           "cols": [
             "name",
@@ -11909,7 +11923,7 @@
       },
       "ok": true,
       "op": "print.split_for_bed@1.0.0",
-      "summary": "parts 2, volume_mm3 160000, input_volume_mm3 160000"
+      "summary": "2 parts from 1 cut, flat joints"
     },
     "example_key": "49b1d7461239f30224f4b2a42ff4331f794262de93e508551209fd26a46e74ba"
   },

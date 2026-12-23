@@ -33,6 +33,8 @@ def test_labelled_union_and_specks() -> None:
     assert set(np.unique(np.asarray(u.to_mesh64().face_id)).tolist()) == {7, 9}
     tiny = manifold3d.Manifold.cube((0.1, 0.1, 0.1)).translate((10.0, 0.0, 0.0))
     assert len(fit.drop_specks(a + tiny).decompose()) == 1
+    apart = a + manifold3d.Manifold.cube((1.0, 1.0, 1.0)).translate((5.0, 0.0, 0.0))
+    assert fit.drop_specks(apart + tiny).volume() == approx(9.0)
     assert fit.polygon_circumradius(math.cos(math.pi / 8), 8) == approx(1.0)
 
 

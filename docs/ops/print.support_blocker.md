@@ -25,7 +25,9 @@ Output model kind is `mesh`.
 
 ## Interpretation
 
-Each connected region gets a box in source coordinates. A flat selection spans 1 mm across its plane.
+Each connected region gets a box in source coordinates. A slicer cuts every layer at its middle, so the
+box of faces reaches 0.5 mm above the highest one that looks down (the roof of a slot or hole). It is at
+least 1 mm thick across a flat selection. A whole body gets its own bounding box.
 Pass models.zone_1 and other returned references to slice.run support_blockers on the same input.
 
 [Diagnostics](../errors.md) include `E_PARAM_TYPE`, `E_PARAM_RANGE`, `E_REF_NOT_FOUND`, `E_GEOM_EMPTY`, `E_TOO_LARGE`.
@@ -75,6 +77,9 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ## Verification
 
 - [`tests/ops/print/test_prepare.py::test_blockers`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_prepare.py)
+- [`tests/ops/print/test_prepare.py::test_blocker_of_a_hollow_reaches_its_roof`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_prepare.py)
+- [`tests/ops/print/test_prepare.py::test_blocker_leaves_the_neighbours_alone`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_prepare.py)
+- [`tests/ops/print/test_prepare.py::test_blocker_of_a_face_that_is_flat_only_to_rounding`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_prepare.py)
 - [`tests/ops/print/test_prepare.py::test_qualified_region`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_prepare.py)
 - [`tests/ops/slice/test_run.py::test_support_blockers_follow_parent`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/slice/test_run.py)
 

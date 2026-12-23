@@ -13,7 +13,7 @@ Output model kind is `mesh`.
 | --- | --- | --- | --- |
 | `model` | `MeshIn` | required | the part (a B-rep is tessellated). |
 | `printer` | `ProfileRef` | `"printer:fdm_generic_0.4"` | printer profile whose bed_mm the pieces must fit. |
-| `joint` | `flat\|dowel` | `"flat"` | flat cut faces, or dowel holes in each cut face (pins printed separately). |
+| `joint` | `flat\|dowel` | `"flat"` | flat cut faces, or two dowel holes in each glued face (pins printed separately). |
 | `dowel_mm` | `float mm >0` | `3` | pin diameter for dowel joints. |
 | `clearance_mm` | `float mm >=0` | `0.15` | radial gap around a pin. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
@@ -29,6 +29,7 @@ Output model kind is `mesh`.
 | `socket_volume_mm3` | mm3 | scalar | material removed for dowels |
 | `cuts` | table | table | face name, axis and coordinate of each cut |
 | `pieces` | table | table | part name, rotation for placement, turned size and volume |
+| `bodies` | count | list | separate bodies of each part, in the order of pieces |
 | `pins` | table | table | pin, neighbouring parts, axis, centre, diameter, length, socket depth and radial clearance |
 
 ## Interpretation
@@ -36,6 +37,9 @@ Output model kind is `mesh`.
 Tries equal-spaced XYZ grids in order of fewest planes. Up to 128 pieces and 256 grids.
 Keep original coordinates. Use pieces.rotate_deg with print.place on each part.
 Dowel holes reduce material. Print pin models separately. Test the clearance before assembly.
+A cut can leave several loose bodies in one part (see bodies). Each gets its own two dowels. A warning
+names joints with room for one dowel or none. A cut without any dowel is an error, unless it only passes
+between separate solids.
 
 [Diagnostics](../errors.md) include `E_TOO_LARGE`, `E_PROFILE_INVALID`, `E_GEOM_OP_FAILED`, `E_PARAM_RANGE`, `E_GEOM_EMPTY`.
 
@@ -62,6 +66,10 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "rel": 1e-07
   },
   "data": {
+    "bodies": [
+      1,
+      1
+    ],
     "cuts": {
       "cols": [
         "name",
@@ -132,7 +140,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "ok": true,
   "op": "print.split_for_bed@1.0.0",
-  "summary": "parts 2, volume_mm3 160000, input_volume_mm3 160000"
+  "summary": "2 parts from 1 cut, flat joints"
 }
 ```
 
@@ -146,5 +154,11 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/print/test_prepare.py::test_two_halves`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_prepare.py)
 - [`tests/ops/print/test_prepare.py::test_dowel`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_prepare.py)
 - [`tests/ops/print/test_prepare.py::test_grid`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_prepare.py)
+- [`tests/ops/print/test_split_dowels.py::test_every_cut_of_a_bar_gets_two_dowels`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_split_dowels.py)
+- [`tests/ops/print/test_split_dowels.py::test_every_loose_leg_gets_its_own_dowels`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_split_dowels.py)
+- [`tests/ops/print/test_split_dowels.py::test_two_dowels_far_apart`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_split_dowels.py)
+- [`tests/ops/print/test_split_dowels.py::test_a_slanted_bar_gets_the_dowels_it_has_room_for`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_split_dowels.py)
+- [`tests/ops/print/test_split_dowels.py::test_a_loose_body_without_room_is_named`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_split_dowels.py)
+- [`tests/ops/print/test_split_dowels.py::test_a_cut_between_separate_solids_needs_no_dowel`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_split_dowels.py)
 
 [Related operations](../capabilities.md#print) · [Agent guide](../agent-guide.md) · `cadforai describe print.split_for_bed --format json`

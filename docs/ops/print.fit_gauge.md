@@ -25,10 +25,12 @@ Output model kind is `mesh`.
 
 ## Interpretation
 
-Samples lie along x (a corner notch marks the smallest fit); faces are named <feature>.<role>[<fit>]
-(pin/hole, key/slot, hinge_a/hinge_b), so the agent can measure any sample. gap_mm is the kernel's min_gap
-between the sample's two parts (polygon-exact construction: it equals the label). Print it with the
-printer's settings; the smallest sample that moves freely is the fit to use (fit.pip_radial_mm and others).
+Samples lie along x, smallest fit first. The plate of pins and slots has a cut corner at the smallest fit
+(face <feature>.mark). Hinge samples come off the bed one by one: the k-th has k notches in one leaf (in a
+long gauge a wide notch counts five). Faces are named <feature>.<role>[<fit>] (pin/hole, key/slot,
+hinge_a/hinge_b/mark), so the agent can measure any sample. gap_mm is the kernel's min_gap between the
+sample's two parts (polygon-exact construction: it equals the label). Print it with the printer's settings;
+the smallest sample that moves freely is the fit to use (fit.pip_radial_mm and others).
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`.
 
@@ -99,6 +101,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 - [`tests/ops/print/test_fit_gauge.py::test_pin_gaps_equal_labels`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_fit_gauge.py)
 - [`tests/ops/print/test_fit_gauge.py::test_slot_and_hinge_gaps_equal_labels`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_fit_gauge.py)
+- [`tests/ops/print/test_fit_gauge.py::test_a_cut_corner_marks_the_smallest_fit`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_fit_gauge.py)
+- [`tests/ops/print/test_fit_gauge.py::test_loose_hinge_samples_can_be_told_apart`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_fit_gauge.py)
 - [`tests/ops/print/test_fit_gauge.py::test_bad_fits`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_fit_gauge.py)
 - [`tests/ops/print/test_fit_gauge.py::test_hinge_gauge_takes_every_fit_up_to_2_mm`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_fit_gauge.py)
 

@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- `print.arrange` puts every model on a plate. Repeated models are numbered past the
+  names other models already have. Before, `leg`, `leg` and `leg_2` lost one part.
+  Parts that fit the bed as given are placed instead of refused, beside others when
+  there is room. A bar longer than the bed is turned as far as it takes to fit.
+
+- `print.split_for_bed` results changed. Every cut gets dowels. Cuts at positions such
+  as 116.667 mm often had none. Each loose body gets two of its own, placed far apart,
+  also in frames, tubes, profiles and bars that lie at an angle. The new list `bodies`
+  counts the separate bodies of each part. Warnings name joints with room for one dowel
+  only or for none. Such a joint stops the call only when its cut gets no dowel at all.
+
+- `print.relieve_first_layer` results changed. Walls, ribs, pins and webs keep their full
+  width where the inset would leave less than one printed line. Before, they lost their
+  first layer without a warning. The new table `kept` lists these places, and a warning
+  gives the largest inset that relieves them too and the model version to repeat with. A
+  part with no wall wide enough for the inset is refused with that value.
+
+- `print.support_blocker` boxes for a slot, pocket or cross hole reach 0.5 mm above the
+  roof. Slicers put supports under the first layer of the roof before. Faces that are flat
+  only to rounding, as after an STL import and a turn, get a box 1 mm thick. Make blockers
+  for such regions again that an earlier version saved.
+
+- `print.fit_gauge` cuts the corner that marks the smallest fit. Loose hinge samples carry
+  1, 2, 3 and more notches to tell them apart.
+
 - Replay original built-in acceptance cases with the contract kit. The kit and
   `meta.validation` now read both named and numbered columns in expectation paths.
 

@@ -42,6 +42,9 @@ _WORD = re.compile(r"[^a-z0-9_]+")
         "tests/ops/print/test_arrange.py::test_plate_assemblies_and_intents",
         "tests/ops/print/test_arrange.py::test_too_large_part",
         "tests/ops/print/test_arrange.py::test_parts_keep_half_a_gap_from_the_bed_edges",
+        "tests/ops/print/test_arrange.py::test_every_model_is_on_a_plate",
+        "tests/ops/print/test_arrange.py::test_part_that_fits_as_given_is_placed",
+        "tests/ops/print/test_arrange.py::test_part_that_fits_only_at_an_angle_is_turned",
     ),
     examples=[
         Example(
@@ -64,14 +67,15 @@ def arrange(
         models: the parts (B-reps are tessellated); each appears once.
         printer: printer profile whose bed_mm is the plate.
         gap_mm: least distance between parts (half of it to the bed's edges).
-        rotate: also try each part turned 90 deg.
+        rotate: also try each part turned 90 deg, and at another angle when the bed takes it only that way.
 
     Notes:
-        Each part is turned so its minimum-area bounding rectangle is axis-aligned; rectangles fill rows (shelves)
-        gap_mm apart and gap_mm / 2 inside the bed's edges; a new plate opens when one is full; each layout is
-        centred on the bed. x_mm, y_mm: centre of the turned footprint, rotation_deg: turn about z (slice.run's
-        convention). models.plate<k>: assembly of plate k's parts (lowest points on z = 0), intents and tags lifted
-        part-qualified (part/target).
+        Each part is turned so its smallest bounding rectangle that fits is axis-aligned; rectangles fill
+        rows (shelves) gap_mm apart and gap_mm / 2 inside the bed's edges; a new plate opens when one is full; each
+        layout is centred on the bed. x_mm, y_mm: centre of the turned footprint, rotation_deg: turn about z
+        (slice.run's convention). models.plate<k>: assembly of plate k's parts (lowest points on z = 0), intents and
+        tags lifted part-qualified (part/target). Parts are named after their models; a repeated name counts up to
+        a free one (leg, leg_2, ...).
     """
     import numpy as np
 
@@ -88,10 +92,10 @@ def arrange(
     areas = []
     for i, (mesh, name) in enumerate(zip(meshes, names)):
         verts = np.asarray(mesh.arrays()[0])  # type: ignore[attr-defined]
-        turn, w, d = lib.min_area_rect(verts[:, :2])
-        fits = (w <= bx + 1e-9 and d <= by + 1e-9) or (rotate and d <= bx + 1e-9 and w <= by + 1e-9)
-        if not fits:
-            raise _too_large(name, i, verts, w, d, bx, by, rotate)
+        rect = lib.bed_rect(verts[:, :2], bx, by, float(gap_mm), bool(rotate))
+        if rect is None:
+            raise _too_large(name, i, verts, bx, by, float(gap_mm), bool(rotate))
+        turn, w, d = rect
         height = float(verts[:, 2].max() - verts[:, 2].min())
         if height > bz + 1e-6:
             raise CadError(
@@ -115,6 +119,9 @@ def arrange(
     for k in range(plates):
         parts = per_plate[k]
         out_models[f"plate{k + 1}"] = _plate_asm(parts)
+    on_plates = sum(len(asm.parts) for asm in out_models.values())
+    if on_plates != len(models):  # the user would print a plate with a part missing
+        raise CadError("E_INTERNAL", f"the plates hold {on_plates} of {len(models)} models", "report it")
     util = sum(areas) / (plates * bx * by)
     return Result(
         data={"plates": plates, "placed": {"cols": list(COLS), "rows": rows}, "utilisation_ratio": util},
@@ -126,11 +133,12 @@ def arrange(
 
 
 def _part_names(models: list[Any]) -> list[str]:
-    """Part names [a-z][a-z0-9_]* from the refs (workspace names, fixture names, file stems), numbered when they
-    repeat (box, box_2, ...); refs without a usable name become part<k>."""
+    """Part names [a-z][a-z0-9_]* from the refs (workspace names, fixture names, file stems); refs without a usable
+    name become part<k>. The first model of a name keeps it, the next ones are counted up to a name no other model
+    has (leg, leg_3, leg_2 for leg, leg, leg_2), so every part of a plate has a name of its own."""
     from cad_for_ai.core.refs import parse_model_ref
 
-    raw: list[str] = []
+    given: list[str | None] = []
     for k, m in enumerate(models):
         base = ""
         if isinstance(m, str):
@@ -145,15 +153,22 @@ def _part_names(models: list[Any]) -> list[str]:
         else:
             base = str((getattr(m, "meta", {}) or {}).get("name") or "")
         word = _WORD.sub("_", base.lower()).strip("_")
-        if not word or not word[0].isalpha():
-            word = f"part{k + 1}"
-        raw.append(word[:40])
+        given.append(word[:40] if word and word[0].isalpha() else None)
+    taken = {word for word in given if word is not None}
+    unplaced = set(taken)  # given names whose first model is still to come
+    count: dict[str, int] = {}
     out: list[str] = []
-    seen: dict[str, int] = {}
-    for word in raw:
-        n = seen.get(word, 0) + 1
-        seen[word] = n
-        out.append(word if n == 1 else f"{word}_{n}")
+    for k, word in enumerate(given):
+        name = word or f"part{k + 1}"
+        if word in unplaced:
+            unplaced.remove(name)
+        else:
+            stem = name
+            while name in taken:
+                count[stem] = count.get(stem, 1) + 1
+                name = f"{stem}_{count[stem]}"
+            taken.add(name)
+        out.append(name)
     return out
 
 
@@ -167,28 +182,21 @@ def _plate_asm(parts: dict[str, tuple[Any, np.ndarray]]) -> AsmModel:
     ).with_parts({name: mesh for name, (mesh, _) in parts.items()})
 
 
-def _too_large(
-    name: str, i: int, verts: np.ndarray, w: float, d: float, bx: float, by: float, rotate: bool
-) -> CadError:
-    """E_PARAM_RANGE for a part whose bounding rectangle fits neither way; names a z turn that fits when one does."""
-    from cad_for_ai.kernel.bed import bed_fit
+def _too_large(name: str, i: int, verts: np.ndarray, bx: float, by: float, gap: float, rotate: bool) -> CadError:
+    """E_PARAM_RANGE for a part that arrange cannot place; the retry allows turns when one of them fits."""
+    from cad_for_ai.lib.prep import arrange as lib
 
-    if not rotate and d <= bx and w <= by:
+    turned = None if rotate else lib.bed_rect(verts[:, :2], bx, by, gap)
+    if turned is not None:
+        (spot,) = lib.pack([lib.Item(0, turned[1], turned[2], turned[0])], bx, by, gap)
         return CadError(
             "E_PARAM_RANGE",
-            f"model {i} ({name}) fits the {bx:g} x {by:g} bed only turned 90 deg",
+            f"model {i} ({name}) fits the {bx:g} x {by:g} bed only turned {spot.rotation_deg:g} deg",
             "allow turns: rotate=true",
             param="rotate",
             retry={"rotate": True},
         )
-    _, turn = bed_fit(verts[:, :2], (bx, by))
-    if turn is not None:
-        return CadError(
-            "E_PARAM_RANGE",
-            f"model {i} ({name}) fits the {bx:g} x {by:g} bed only turned {turn:g} deg, which arrange does not try",
-            f"place it alone: print.place rotate_deg={turn:g}",
-            param="models",
-        )
+    _, w, d = lib.min_area_rect(verts[:, :2])
     return CadError(
         "E_PARAM_RANGE",
         f"model {i} ({name}, {w:.1f} x {d:.1f} mm) does not fit the {bx:g} x {by:g} bed",
