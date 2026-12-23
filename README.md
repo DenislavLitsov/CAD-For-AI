@@ -21,7 +21,8 @@ JSON with units and accuracy, then reuse model references to revise the design.
 [review draft angles for injection molding](docs/recipes/molding_review.md) or
 [prepare a 3D print](docs/agent-guide.md#export-stl-slice-and-check-g-code-over-mcp).
 
-**Development checkout.** Install from source. Interfaces can still change before release.
+**Alpha version.** [Install it](#install) with `uv tool install --python 3.14 "cad-for-ai[mcp]"`. Interfaces can
+still change, and some results are still being corrected. Check important numbers in a second way.
 
 **Documentation** · [Overview](docs/index.md) · [Agent guide](docs/agent-guide.md) ·
 [MCP tools](docs/domains/agent-interfaces.md) · [Agent skill](skills/cad-for-ai/SKILL.md) · [Plugins](docs/plugins)
@@ -118,16 +119,14 @@ Review machine-specific settings and the toolpath before printing.
 
 ## Review a real model together
 
-After installing the Python package below, build the local web interface once with Node.js and npm.
+The [installed package](#install) includes the viewer. Check it, then open the current folder.
 
 ```sh
-npm --prefix viewer/web ci
-npm --prefix viewer/web run build
-uv run --no-sync cadforai view --self-test
-uv run --no-sync cadforai view .
+cadforai view --self-test
+cadforai view .
 ```
 
-To start without a CAD file, replace the last command with `uv run --no-sync cadforai view --sample`.
+To start without a CAD file, replace the last command with `cadforai view --sample`.
 This creates a new project with a five-part gearbox and two plate revisions. Play **hinge** to
 see the lid turn on a captive pin. Play **input** to drive the two coupled gears. Select a face
 in **Browse faces**, then ask an agent to measure it. The model updates as the agent saves revisions.
@@ -158,30 +157,47 @@ A stand-alone `cadforai view part.stl` is a read-only preview.
 See the [viewer guide](docs/viewer.md), [desktop launcher](viewer/desktop) and
 [workspace choice for AI clients](docs/domains/viewer-follow.md).
 
-## Try it from a clone
+## Install
 
-With [uv](https://docs.astral.sh/uv/) installed, run these commands from the repository root.
+With [uv](https://docs.astral.sh/uv/) installed, one command brings a suitable Python, the CAD kernel,
+the MCP server and the viewer.
 
 ```sh
-uv venv --python 3.14
-uv pip install -e ".[mcp]"
-uv run --no-sync cadforai ops "wall thickness" --limit 3
-uv run --no-sync cadforai measure.mass model=fixture:cube material=material:pla --fields mass_g
+uv tool install --python 3.14 "cad-for-ai[mcp]"
+cadforai connect self-test
+cadforai ops "wall thickness" --limit 3
+cadforai measure.mass model=fixture:cube material=material:pla --fields mass_g
 ```
+
+If the terminal does not find `cadforai`, run `uv tool update-shell` and open a new terminal.
+`uv tool upgrade cad-for-ai` brings the newest version.
 
 The last command returns `data.mass_g` of **1.24** for a solid 10 mm cube. Use
 `cadforai describe measure.mass --schema` to see the accepted inputs. In a separate design project,
 `cadforai init --agents` installs a short, updateable guide for agents. See the [quickstart](docs/quickstart.md)
 to build a model and verify its volume after exporting to STL.
 
-Install optional readers with `uv pip install -e ".[mcp,usd,ifc]"` for
-OpenUSD and IfcOpenShell. Use `.[dev]` for the Python development and test
-dependencies. Run `cadforai doctor` in the same environment as the MCP server.
+For OpenUSD and IfcOpenShell files install `"cad-for-ai[mcp,usd,ifc]"` in the same way.
+Run `cadforai doctor` in the same environment as the MCP server.
 
 For a quick text preview try [`view.ascii`](docs/ops/view.ascii.md). The interactive
 viewer can **Save PNG** without a separate renderer. To generate PNGs directly from
-Python, the CLI or MCP, install `uv pip install -e ".[mcp,render]"` in your development
-environment and check [`view.render`](docs/ops/view.render.md) for availability.
+Python, the CLI or MCP, install `"cad-for-ai[mcp,render]"` and check
+[`view.render`](docs/ops/view.render.md) for availability.
+
+### From a clone
+
+Run these commands from the repository root. The viewer needs Node.js and npm once.
+
+```sh
+uv venv --python 3.14
+uv pip install -e ".[mcp]"
+npm --prefix viewer/web ci
+npm --prefix viewer/web run build
+uv run --no-sync cadforai view --self-test
+```
+
+Use `.[dev]` for the Python development and test dependencies.
 
 ## Bring your own AI
 
@@ -308,3 +324,5 @@ cross-process tests because a build updates the development version in the sourc
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+<!-- mcp-name: com.cadforai/cad-for-ai -->

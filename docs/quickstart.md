@@ -2,9 +2,22 @@
 
 Run a complete local inspection without uploading a file or configuring an AI provider.
 
+## Install the package
+
+With [uv](https://docs.astral.sh/uv/) installed, run these two commands in any folder.
+
+```sh
+uv tool install --python 3.14 "cad-for-ai[mcp]"
+cadforai connect self-test
+```
+
+This includes the browser viewer. If the terminal does not find `cadforai`, run
+`uv tool update-shell` and open a new terminal. `uv tool upgrade cad-for-ai` brings the
+newest version. This is an alpha version, so check important numbers in a second way.
+
 ## Install from a checkout
 
-This is a development build. From the repository directory, use Python 3.14 with uv.
+To change the toolkit itself, use Python 3.14 with uv in the repository directory.
 
 ```sh
 uv venv --python 3.14
@@ -27,6 +40,8 @@ For the optional geometry readers, renderer and general tetrahedral mesher, inst
 `uv pip install -e ".[all]"`. Use `cadforai ops --all --format json` to check availability
 before choosing a workflow. You can also install individual extras such as `.[mcp,usd]`.
 
+- On Linux the B-rep kernel uses system libraries that a server without a desktop may lack.
+  On Debian and Ubuntu install `libgl1`, `libx11-6` and `libexpat1`.
 - Linux wheels for the IFC reader require glibc 2.31 or newer. On older systems use
   `.[mcp]` and add only the extras your workflow needs.
 - On Linux ARM64 the `all` and `dev` extras omit Netgen and select OpenUSD on Python

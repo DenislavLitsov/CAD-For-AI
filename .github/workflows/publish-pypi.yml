@@ -1,0 +1,158 @@
+# Every push to main becomes one new version on PyPI and on GitHub.
+#
+# - No release for a push: write [skip ci] into the message of its last commit.
+# - Next stage: change SERIES to 0.1.0b, later to 0.1.0rc.
+# - The test suite runs on the developer's computer, not here. This only builds the package and checks
+#   that it installs and answers, because a version on PyPI can never be replaced.
+# - PyPI trusts this file by its name and by the environment "pypi". Renaming either one stops the upload.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  SERIES: 0.1.0a
+
+jobs:
+  build:
+    name: Build
+    if: github.repository == 'DenislavLitsov/CAD-For-AI' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Choose the version
+        id: version
+        run: |
+          version="$(uv run --no-project --python 3.14 tools/release.py version "$SERIES")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version $version" >> "$GITHUB_STEP_SUMMARY"
+      - name: Build the viewer
+        run: |
+          npm --prefix viewer/web ci --no-audit --no-fund
+          npm --prefix viewer/web run build
+      - name: Build the package
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          SETUPTOOLS_SCM_PRETEND_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p notes
+          uv run --no-project --python 3.14 tools/release.py notes "$VERSION" > notes/notes.md
+          uv run --no-project --python 3.14 tools/release.py readme
+          uv build
+          (cd dist && sha256sum -- *.whl *.tar.gz) > notes/SHA256SUMS.txt
+      - name: Check the contents of both files
+        run: uv run --no-project --python 3.14 tools/check_distribution.py dist/*.whl dist/*.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notes
+          path: notes/
+          if-no-files-found: error
+
+  install:
+    name: Install on ${{ matrix.os }}
+    needs: build
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: dist
+      - name: System libraries of the CAD kernel
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends libgl1 libx11-6 libexpat1
+      - name: Install the package like a new user and call it over MCP
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          uv venv --no-project --python 3.14 .venv
+          uv pip install "$(ls dist/*.whl)[mcp]"
+          uv run --no-project python -I tools/check_install.py --version "$VERSION" --expect-brep --expect-mcp
+
+  pypi:
+    name: PyPI
+    needs: [build, install]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: pypi
+      url: https://pypi.org/project/cad-for-ai/${{ needs.build.outputs.version }}/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  github:
+    name: GitHub release
+    needs: [build, pypi]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notes
+          path: notes
+      - name: Create the release and its tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: >-
+          gh release create "v$VERSION" dist/*.whl dist/*.tar.gz notes/SHA256SUMS.txt
+          --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease
+          --title "CAD for AI $VERSION" --notes-file notes/notes.md

@@ -34,7 +34,7 @@ The [local viewer](viewer.md#export-or-slice-a-model) offers the same export for
 
 ## Try a measurement
 
-With the [checkout installed](quickstart.md), run this command in an empty project directory.
+With the [package installed](quickstart.md), run this command in an empty project directory.
 The built-in box is 10 × 20 × 30 mm. Its volume is 6,000 mm³. At a supplied density of
 2.7 g/cm³ it weighs **16.2 g** as a solid.
 

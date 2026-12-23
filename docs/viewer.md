@@ -23,8 +23,8 @@ cd ../..
 cadforai view .
 ```
 
-A wheel built with the web assets already includes the local UI. In that case run `cadforai view`
-directly. A WebGL 2 browser is required. Once installed, the real viewer uses bundled scripts
+The [published package](quickstart.md#install-the-package) already includes the local UI. In that
+case run `cadforai view` directly. A WebGL 2 browser is required. Once installed, the real viewer uses bundled scripts
 and styles and can run offline. Close the terminal process with Ctrl+C when finished.
 
 | Command | Scope |

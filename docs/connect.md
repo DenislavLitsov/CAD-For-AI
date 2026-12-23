@@ -108,11 +108,11 @@ returned ID in the same workspace with `cadforai show r:ID data.volume_mm3`.
 
 ## 1. Check the environment
 
-Follow the [installation guide](quickstart.md) in the repository checkout.
-Activate the environment that will remain available to the client.
+Follow the [installation guide](quickstart.md). A package installed with `uv tool install`
+is available to every client. In a repository checkout, activate the environment that will
+remain available to the client and run `uv pip install -e ".[mcp]"` first.
 
 ```sh
-uv pip install -e ".[mcp]"
 cadforai connect list
 cadforai connect detect
 cadforai connect status
