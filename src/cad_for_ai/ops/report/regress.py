@@ -111,7 +111,8 @@ def regress(
     ]
     holds = all(o.status in ("pass", "near") for o in outcomes)
     rel = ws.rel(path)
-    note = "holds now" if holds else "does not hold on the source result yet"
+    unreadable = next((o.error for o in outcomes if o.error), None)
+    note = "holds now" if holds else unreadable or "does not hold on the source result yet"
     return Result(
         data={"id": case_id, "file": rel, "cases": len(cases), "holds": holds},
         files={"checks": rel},

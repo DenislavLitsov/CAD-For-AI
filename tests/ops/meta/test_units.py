@@ -76,24 +76,24 @@ def test_summary_has_seven_digits() -> None:
     assert env["summary"] == "2 kN = 449.6179 lbf (force)"
 
 
-def test_value_text_keeps_seven_digits() -> None:
-    """99 in = 99 x 25.4 = 2514.6 mm. Envelopes round numbers without a unit suffix to 4 significant digits (the
-    section 4.2 table: "other floats 4 significant"), so data.value shows 2515; value_text carries 7 significant
-    digits, "2514.6", and the Result keeps the computed value."""
+def test_the_reply_keeps_the_digits() -> None:
+    """99 in = 99 x 25.4 = 2514.6 mm, and 1 lbf = 4.4482216152605 N: the only purpose of the operation is the number, so
+    the reply has 12 digits of it (value_text: 7)."""
     from cad_for_ai.testing import envelope
 
     env = envelope("meta.units", value="99 in")
     assert env["data"]["value_text"] == "2514.6"
-    assert env["data"]["value"] == 2515
+    assert env["data"]["value"] == 2514.6 and env["data"]["canonical_value"] == 2514.6
+    assert envelope("meta.units", value="1 lbf")["data"]["value"] == 4.44822161526
     assert call("meta.units", value="99 in").data["value"] == approx(2514.6, rel=1e-12)
 
 
 def test_listing() -> None:
-    """A dimension, a unit without a number, or '?' lists spellings instead of converting: torque has N*mm Nmm N*m
+    """A dimension, a unit without a number, or '?' lists spellings instead of converting: torque has N*mm Nmm N*cm
     Nm lbf*in with internal unit nmm; N*mm belongs to torque and to energy; '?' lists every convertible dimension
     once with its internal unit (length mm, angle deg, force n), and no money units (never converted)."""
     torque = call("meta.units", value="torque").data
-    assert torque["units"]["rows"] == [["torque", "nmm", "N*mm Nmm N*m Nm lbf*in"]]
+    assert torque["units"]["rows"] == [["torque", "nmm", "N*mm Nmm N*cm Ncm N*m Nm lbf*in"]]
     assert (torque["dimension"], torque["canonical_unit"]) == ("torque", "nmm")
     both = call("meta.units", value="N*mm").data["units"]["rows"]
     assert [row[0] for row in both] == ["torque", "energy"]

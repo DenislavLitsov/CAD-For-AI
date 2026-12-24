@@ -69,7 +69,7 @@
       ]
      },
      "setup_money": 10,
-     "machine_money": 1.11,
+     "machine_money": 1.107,
      "stock_mm3": 1728,
      "stock_extra_mm": 1,
      "removed_mm3": 728,
@@ -80,7 +80,7 @@
      "cut_depth_mm": 1,
      "finish_step_mm": 2,
      "cost_money": 11.11,
-     "time_h": 0.018
+     "time_h": 0.01844
     },
     "method": "estimate",
     "warn": [

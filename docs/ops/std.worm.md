@@ -56,7 +56,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "data": {
     "axial_pitch_mm": 6.283,
-    "lead_angle_deg": 5.71,
+    "lead_angle_deg": 5.711,
     "lead_mm": 6.283,
     "ratio": 30,
     "wheel_pitch_d_mm": 60
@@ -64,7 +64,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "method": "analytic",
   "ok": true,
   "op": "std.worm@1.0.0",
-  "summary": "lead_angle_deg 5.71, ratio 30, lead_mm 6.283"
+  "summary": "lead_angle_deg 5.711, ratio 30, lead_mm 6.283"
 }
 ```
 

@@ -145,6 +145,7 @@ def regress(ctx: Ctx, file: FileIn = "checks.cadforai.json", ids: list[str] | No
         cases = [c for c in cases if str(c.get("id")) in ids]
     checks: list[Check] = []
     rows: list[list[Any]] = []
+    reasons: dict[str, str | None] = {}  # why an assertion could not be evaluated
     for i, case in enumerate(cases):
         ctx.progress(i / max(1, len(cases)), f"{i}/{len(cases)} {case.get('id')}")
         outcome = run_case(case, lambda op_name, params: case_envelope(ctx, op_name, params))
@@ -159,19 +160,24 @@ def regress(ctx: Ctx, file: FileIn = "checks.cadforai.json", ids: list[str] | No
 
                     check.tol = check_tol(check, outcome.accuracy)
             else:
-                check = Check(cid, value=bool(out.result), limit=True, cmp="==", why=out.error)
+                value, limit = out.shown()
+                check = Check(cid, value=value, limit=limit, cmp="==", why=out.error)
             check.status, check.margin = out.status, out.margin  # type: ignore[assignment]
             checks.append(check)
         worst = outcome.worst()
-        value = worst.value if worst is not None else None
-        limit = worst.limit if worst is not None else None
+        if worst is None:
+            value, limit = None, None
+        else:
+            value, limit = worst.shown() if worst.error else (worst.value, worst.limit)
+            reasons[outcome.id] = worst.error
         rows.append([outcome.id, outcome.status, _cell(value), _cell(limit)])
     failed = sum(1 for r in rows if r[1] == "fail")
     counts = [(k, sum(1 for r in rows if r[1] == k)) for k in ("pass", "near", "warn", "fail")]
     summary = f"{len(rows)} cases: " + ", ".join(f"{n} {k}" for k, n in counts if n or k == "pass")
     worst_row = next((r for r in rows if r[1] == "fail"), None)
     if worst_row is not None:
-        summary = f"FAIL {summary} ({worst_row[0]})"
+        reason = reasons.get(worst_row[0])
+        summary = f"FAIL {summary} ({worst_row[0]}{f': {reason}' if reason else ''})"
     return Result(
         data={"cases": {"cols": ["id", "status", "value", "limit"], "rows": rows}, "failed": failed},
         checks=checks,

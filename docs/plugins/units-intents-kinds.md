@@ -13,7 +13,8 @@ register_unit("n_per_m", dimension="force/length", si_factor=1.0, strings={"N/m"
 
 - `strings`: accepted spellings -> SI factor (or `(factor, offset)` for temperatures); `"2 kN/m"` converts to 2000
   and is echoed in `meta.converted`; another dimension gives E_UNIT_DIMENSION.
-- `step` is the envelope rounding step of values in this unit (None: significant digits).
+- `step` is the step to which replies round values in this unit. Values below 1000 steps keep four digits (None: six
+  digits for all).
 - Register the unit before an op or profile kind that uses it is registered (import order in your module).
 
 A rate parameter can use its complete registered unit symbol as the name when the symbol

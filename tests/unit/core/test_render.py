@@ -27,7 +27,8 @@ def test_rounding_by_suffix_and_accuracy() -> None:
     assert round_value("thickness_mm", 1.23456789, accuracy={"abs_mm": 0.1}) == 1.23  # 10^(floor(log10 0.1) - 1)
     assert round_value("thickness_mm", 1.23456789, accuracy={"thickness_mm": 0.1}) == 1.23
     assert round_value("volume_mm3", 18544.212345) == 18544.21
-    assert round_value("x_mm", 123456.789) == 123456.8  # at most 7 significant digits
+    assert round_value("x_mm", 12345.6789) == 12345.68  # at most 7 significant digits
+    assert round_value("x_mm", 123456789.4) == 123456789  # that never cuts whole millimetres
     assert round_value("mass_kg", 1.234567) == 1.2346  # step 0.0001
     assert round_value("angle_deg", 44.00499) == 44.0
     assert round_value("factor", 0.123456) == 0.1235  # unsuffixed floats: 4 significant
@@ -43,6 +44,99 @@ def test_rounding_by_suffix_and_accuracy() -> None:
     stats = round_value("thickness_mm", {"n": 4, "min": 1.00049, "max": 2.123456})
     assert stats == {"n": 4, "min": 1.0, "max": 2.123}  # nested keys inherit the unit
     assert round_value("mass_g", 50.0691234, accuracy={"rel": 1e-9}) == 50.069
+
+
+def test_small_values_keep_four_digits() -> None:
+    """The step of a unit (0.01 MPa, 0.001 mm, 0.1 mm/s) suits large values: below 1000 steps four digits count."""
+    assert round_value("pressure_limit_mpa", 0.016) == 0.016
+    assert round_value("pressure_margin_mpa", -0.0040000001) == -0.004
+    assert round_value("pressure_limit_mpa", 0.00349876) == 0.003499
+    assert round_value("ixx_mm4", 0.00675) == 0.00675
+    assert round_value("strain_ratio", 3.6e-05) == 3.6e-05
+    assert round_value("speed_mm_s", 0.0333333333) == 0.03333
+    assert round_value("speed_mm_s", 0.052) == 0.052
+    assert round_value("speed_mm_s", 52.35987755983) == 52.36
+    assert round_value("time_s", 0.034567) == 0.03457
+    assert round_value("wall_mm", 0.344123) == 0.3441
+    assert round_value("wall_mm", 12.344123) == 12.344
+    assert round_value("stress_mpa", 101.23456) == 101.23
+    # the accuracy of the operation still ends the digits: +-0.01 mm carries no fourth digit here
+    assert round_value("wall_mm", 0.344123, accuracy={"abs_mm": 0.01}) == 0.344
+    assert round_value("wall_mm", 0.0344123, accuracy={"abs_mm": 0.01}) == 0.034
+
+
+def test_whole_numbers_stay_whole() -> None:
+    assert round_value("cycles", 24691.0) == 24691
+    assert round_value("cycles", 123456.789) == 123457
+    assert round_value("cycles", 1234.5) == 1234
+    assert round_value("factor", 237.65) == 237.7
+    assert round_value("volume_mm3", 123456789.0) == 123456789
+
+
+def test_noise_around_zero_is_zero() -> None:
+    """What doubles leave of zero, relative to the part, to the vector or to the sides of a check, is no result."""
+    assert round_value("pressure_margin_mpa", 1.7e-18) == 0
+    assert round_value("volume_removed_mm3", 3e-7, size_mm=17.3) == 0  # 1e-9 x 17.3^3 = 5e-6 mm3
+    assert round_value("volume_removed_mm3", 0.004, size_mm=17.3) == 0.004
+    assert round_value("volume_removed_mm3", 1000.0, size_mm=1e5) == 1000  # a pocket in a building
+    assert round_value("tilt_deg", 8.5377e-07, size_mm=50.0) == 0  # acos(1 - 1e-16)
+    assert round_value("residual_ratio", 4.334e-08, size_mm=50.0) == 0
+    # a stress, a strain or the twist of a shaft is small without being noise, however large the part
+    assert round_value("stress_mpa", 5.1234e-07, size_mm=1000.0) == 5.123e-07
+    assert round_value("strain_ratio", 5e-07, size_mm=1000.0) == 5e-07
+    assert round_value("twist_deg", 2.3e-06) == 2.3e-06
+    assert round_value("com_mm", [1.234e-7, 0.03456, 12.5]) == [0, 0.035, 12.5]
+    assert round_value("velocity_mm_s", [0.0, 2.1e-18, 0.03333333]) == [0, 0, 0.03333]
+    assert round_value("axis", [6.123233995736766e-17, 0.0, 1.0]) == [0, 0, 1]
+    assert round_value("inertia_g_mm2", [[7140.0712, 3.2e-7], [3.2e-7, 21955.0]]) == [[7140.07, 0], [0, 21955]]
+    full = _full(
+        checks=[{"id": "calc.max_stress_mpa", "status": "pass", "value": 0.3, "limit": 0.1 + 0.2, "unit": "mpa"}]
+    )
+    full["checks"][0]["margin"] = full["checks"][0]["limit"] - 0.3
+    assert json.loads(render(full))["checks"]["rows"][0][2:] == [0.3, 0.3, 0]
+
+
+def test_balanced_forces_leave_no_digits() -> None:
+    """Two supports push against each other with 10 N. What the solver leaves of the sum, of its moment and of a third
+    support is zero, and a load of a millionth of a newton in a reply of its own is not."""
+    rows = [["left", [0, 0, 10.0]], ["right", [0, 2e-7, -10.0]], ["top", [-6.86e-7, 1e-6, 3.2e-6]]]
+    data = {"reaction_force_n": [2.355e-6, 0, -1e-7], "reaction_moment_nmm": [3.18e-6, 0, 0], "arm_nmm": [0, 400.0, 0]}
+    data |= {"fixture_reactions": {"cols": ["at", "force_n"], "rows": rows}, "stress_mpa": 2.1e-6}
+    shown = json.loads(render(_full(data=data)))["data"]
+    assert shown["reaction_force_n"] == [0, 0, 0] and shown["reaction_moment_nmm"] == [0, 0, 0]
+    assert [row[1] for row in shown["fixture_reactions"]["rows"]] == [[0, 0, 10], [0, 0, -10], [0, 0, 0]]
+    assert shown["stress_mpa"] == 2.1e-06
+    assert json.loads(render(_full(data={"applied_force_n": [0, 0, 1e-6]})))["data"]["applied_force_n"] == [0, 0, 1e-06]
+
+
+def test_independent_values_of_a_list_are_rounded_one_by_one() -> None:
+    """Gaps of 0.4 um and 12.5 mm are two results; the components of a position are one."""
+    data = {"gaps_mm": [0.000412345, 12.5], "at_mm": [0.000412345, 12.5, 0]}
+    metrics = {"gaps_mm": {"unit": "mm", "shape": "list"}, "at_mm": {"unit": "mm", "shape": "vec3"}}
+    shown = json.loads(render(_full(data=data, metrics=metrics)))["data"]
+    assert shown == {"gaps_mm": [0.0004123, 12.5], "at_mm": [0, 12.5, 0]}
+
+
+def test_values_to_calculate_with_keep_their_digits() -> None:
+    """A metric declared exact and everything called pose: relative error below 1e-9, whatever a name ends in."""
+    third = 1000 / 3
+    pose = {"slide_mm": -1198.4765915529238, "lid_s": 112.38, "rod": 1.4e-15, "crank": 175.0}
+    rows = [["n1", pose], ["n2", {"hinge": third}]]
+    data = {
+        "value": third,
+        "small": 1.23456789012e-7,
+        "plate_transform": [[0.70710678118654757, 6.1e-17], [123.4567891234, 1]],
+    }
+    data |= {"pose": pose, "notes": {"cols": ["id", "pose"], "rows": rows}, "view": {"pose": pose, "zoom": 2.123456}}
+    metrics = {k: {"unit": "factor", "exact": True} for k in ("value", "small")}
+    for detail in ("normal", "full"):
+        shown = json.loads(render(_full(data=data, metrics=metrics), detail=detail))["data"]
+        assert shown["value"] == 333.333333333 and shown["small"] == 1.23456789012e-7
+        assert shown["plate_transform"] == [[0.707106781, 0], [123.456789123, 1]]
+        for found in (shown["pose"], shown["notes"]["rows"][0][1], shown["view"]["pose"]):
+            assert found == {"slide_mm": -1198.476591552924, "lid_s": 112.38, "rod": 0, "crank": 175}
+        assert abs(shown["notes"]["rows"][1][1]["hinge"] - third) < 1e-9
+        assert shown["view"]["zoom"] == 2.123
 
 
 def _full(**extra: Any) -> dict[str, Any]:
@@ -258,7 +352,7 @@ def test_select_vector_and_named_table_cells_in_display_units() -> None:
     result = json.loads(render(full, fields=fields))
     assert result["data"] == {
         "com_mm": {"2": 3.457},
-        "applied": {"rows": {"0": {"force_n": {"2": 8.01}}, "1": {"1": {"0": -1}}}},
+        "applied": {"rows": {"0": {"force_n": {"2": 8.006}}, "1": {"1": {"0": -1}}}},
         "faces": {"2": "edge"},
     }
     assert rows[0][1][2] == 8.00612

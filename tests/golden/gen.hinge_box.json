@@ -24,7 +24,7 @@
      ],
      "range_max_deg": 180,
      "joint": "lid_open",
-     "pin_gap_mm": 0.346,
+     "pin_gap_mm": 0.3462,
      "rim_gap_mm": 0.45,
      "print_size_mm": [
       54,

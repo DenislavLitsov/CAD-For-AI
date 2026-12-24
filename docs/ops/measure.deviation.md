@@ -69,7 +69,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "a_to_b_max_mm": 0.5,
     "b_to_a_max_mm": 0.5,
     "hausdorff_mm": 0.5,
-    "mean_mm": 0.271,
+    "mean_mm": 0.2715,
     "overlap_ratio": 0.9091,
     "p95_mm": 0.5,
     "rms_mm": 0.366,

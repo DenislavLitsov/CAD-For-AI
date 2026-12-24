@@ -6,7 +6,8 @@ outputs in index order), `$<step>[i]` (one item of a foreach step), `$<step>.<pa
 `$mass.data.mass_g` or `$slice.files.gcode`; for a foreach step the list of the items' values), `$vars.<name>`,
 `$item.<name>`, `$inputs.<name>` (composite ops) and `$baseline.<step>.<path>`. A string value that starts with "="
 is an expression (section 4.14) over vars, item, inputs, steps.<id> and baseline.<id>. Both are found anywhere in
-nested lists and mappings.
+nested lists and mappings. The value of an expression is given in the unit that the name it is for ends in:
+{"time_h": "=90min"} is 1.5.
 """
 
 from __future__ import annotations
@@ -14,9 +15,12 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from cad_for_ai.core.errors import CadError
+
+if TYPE_CHECKING:
+    from cad_for_ai.core.quantity import Ending
 
 __all__ = [
     "ROOTS",
@@ -26,6 +30,7 @@ __all__ = [
     "parse_dollar",
     "resolve_value",
     "scan",
+    "unit_of",
 ]
 
 ROOTS = ("vars", "item", "inputs", "baseline")
@@ -113,18 +118,39 @@ def scan(value: Any) -> tuple[list[str], list[str]]:
     return dollars, exprs
 
 
-def resolve_value(value: Any, dollar: Callable[[str], Any], expr: Callable[[str], Any]) -> Any:
-    """`value` with every $ reference and = expression replaced (nested lists and mappings included)."""
+def unit_of(name: str, declared: bool = False) -> Ending:
+    """The units that a name can end in. The name of a parameter (`declared`) surely ends in one or none; a name that the
+    user chose can end in a letter without meaning the unit, like box_h for a height."""
+    from cad_for_ai.core.endings import ending
+    from cad_for_ai.core.quantity import Trust
+    from cad_for_ai.core.units import suffix_of
+
+    if not declared:
+        return ending(name)
+    symbol = suffix_of(name)
+    return () if symbol is None else ((symbol, Trust.SURE),)
+
+
+def resolve_value(
+    value: Any,
+    dollar: Callable[[str], Any],
+    expr: Callable[[str, Ending], Any],
+    unit: Ending = (),
+    declared: bool = False,
+) -> Any:
+    """`value` with every $ reference and = expression replaced (nested lists and mappings included). `expr` gets the
+    source and the unit its value is for: `unit`, else that of the closest key that names one. `declared`: the keys of
+    `value` are parameter names."""
     if isinstance(value, str):
         if value.startswith("$"):
             return dollar(value)
         if value.startswith("="):
-            return expr(value[1:])
+            return expr(value[1:], unit)
         return value
     if isinstance(value, Mapping):
-        return {k: resolve_value(v, dollar, expr) for k, v in value.items()}
+        return {k: resolve_value(v, dollar, expr, unit_of(str(k), declared) or unit) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
-        return [resolve_value(v, dollar, expr) for v in value]
+        return [resolve_value(v, dollar, expr, unit) for v in value]
     return value
 
 

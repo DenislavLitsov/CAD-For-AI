@@ -33,7 +33,7 @@ Choose at most one of `pipeline`, `steps`.
 
 ## Interpretation
 
-Failed assertions fail their step; op errors skip the dependents.
+Failed assertions fail their step; op errors skip the dependents. A limit may have a unit (l10_h >= 2000h).
 
 [Diagnostics](../errors.md) include `E_PIPELINE_INVALID`, `E_PIPELINE_CYCLE`, `E_PARAM_RANGE`, `W_OUTPUT_UNRESOLVED`.
 

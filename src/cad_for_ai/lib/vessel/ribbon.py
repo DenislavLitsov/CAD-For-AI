@@ -1,7 +1,7 @@
 """Open-top vessels with a wall of constant width on every layer (section 8.6, gen.vessel).
 
 The wall's centre line is a radius function r(theta, z) (theta in degrees about z, z in mm): an expression of the
-core expression language (section 4.14, evaluated on numpy arrays) or a [[z_mm, r_mm], ...] table interpolated in
+core expression language (section 4.14, evaluated on arrays of points) or a [[z_mm, r_mm], ...] table interpolated in
 z. Every ring of the mesh is the centre line at one height, offset by +-wall/2 in its own (horizontal) plane along
 the ring's vertex normals, so a horizontal slice through the wall is wall_mm wide wherever it is taken; the rings
 are then stitched into one closed surface:
@@ -108,13 +108,15 @@ _NP_FUNCS: dict[str, Callable[..., Any]] = {
     "degrees": np.degrees,
     "exp": np.exp,
     "log": np.log,
+    "min": np.minimum,
+    "max": np.maximum,
 }
 
 
 def radius_function(mid_radius: str | Sequence[Sequence[float]]) -> RadiusFn:
     """r(theta_deg, z_mm) on numpy arrays, from an expression in theta and z or a [[z_mm, r_mm], ...] table."""
     if isinstance(mid_radius, str):
-        from cad_for_ai.core.expr import compile_expr
+        from cad_for_ai.core.expr import compile_expr, evaluate
 
         try:
             expr = compile_expr(mid_radius)
@@ -126,7 +128,7 @@ def radius_function(mid_radius: str | Sequence[Sequence[float]]) -> RadiusFn:
                 param="mid_radius_mm",
             ) from None
         names = {n.id for n in ast.walk(expr.tree) if isinstance(n, ast.Name)}
-        unknown = sorted(names - {"z", "theta", "pi"} - set(_NP_FUNCS) - {"min", "max"})
+        unknown = sorted(names - {"z", "theta", "pi"} - set(_NP_FUNCS))
         if unknown:
             raise CadError(
                 "E_EXPR_INVALID",
@@ -134,11 +136,15 @@ def radius_function(mid_radius: str | Sequence[Sequence[float]]) -> RadiusFn:
                 'write r in z and theta, e.g. "30 + 2*sin(radians(6*theta))"',
                 param="mid_radius_mm",
             )
-        tree = expr.tree.body
+        _reject_other_than_numbers(expr.tree.body, mid_radius)
 
         def fn(theta: np.ndarray, z: np.ndarray) -> np.ndarray:
-            with np.errstate(all="ignore"):
-                value = _eval(tree, {"theta": theta, "z": z, "pi": math.pi}, mid_radius)
+            points = {"theta": np.asarray(theta), "z": np.asarray(z)}
+            try:
+                with np.errstate(all="ignore"):
+                    value = evaluate(expr, points, "mm", functions=_NP_FUNCS)
+            except CadError as err:
+                raise CadError(err.code, f"mid_radius_mm: {err.msg}", err.fix, param="mid_radius_mm") from None
             return np.broadcast_to(np.asarray(value, dtype=np.float64), np.shape(theta)).copy()
 
         return fn
@@ -165,50 +171,19 @@ def radius_function(mid_radius: str | Sequence[Sequence[float]]) -> RadiusFn:
     return table
 
 
-def _eval(node: ast.AST, env: dict[str, Any], src: str) -> Any:
-    """Vectorised evaluation of a checked numeric expression tree (core.expr already rejected everything else)."""
-    if isinstance(node, ast.Constant):
-        if isinstance(node.value, bool) or not isinstance(node.value, (int, float)):
+def _reject_other_than_numbers(tree: ast.AST, src: str) -> None:
+    """The formula runs on all points at once, so it can calculate but not compare, choose or list."""
+    for node in ast.walk(tree):
+        allowed = isinstance(node, (ast.Name, ast.BinOp, ast.operator, ast.UAdd, ast.USub, ast.Load))
+        if isinstance(node, ast.Constant):
+            allowed = isinstance(node.value, (int, float)) and not isinstance(node.value, bool)
+        elif isinstance(node, ast.UnaryOp):
+            allowed = not isinstance(node.op, ast.Not)
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            pair = node.func.id in ("min", "max")
+            allowed = node.func.id in _NP_FUNCS and (len(node.args) >= 2 if pair else len(node.args) == 1)
+        if not allowed:
             raise _not_numeric(src)
-        return float(node.value)
-    if isinstance(node, ast.Name):
-        return env[node.id]
-    if isinstance(node, ast.UnaryOp):
-        v = _eval(node.operand, env, src)
-        if isinstance(node.op, ast.USub):
-            return -v
-        if isinstance(node.op, ast.UAdd):
-            return +v
-        raise _not_numeric(src)
-    if isinstance(node, ast.BinOp):
-        a, b = _eval(node.left, env, src), _eval(node.right, env, src)
-        op = node.op
-        if isinstance(op, ast.Add):
-            return a + b
-        if isinstance(op, ast.Sub):
-            return a - b
-        if isinstance(op, ast.Mult):
-            return a * b
-        if isinstance(op, ast.Div):
-            return a / b
-        if isinstance(op, ast.FloorDiv):
-            return np.floor_divide(a, b)
-        if isinstance(op, ast.Mod):
-            return np.mod(a, b)
-        if isinstance(op, ast.Pow):
-            return np.power(a, b)
-        raise _not_numeric(src)
-    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-        args = [_eval(a, env, src) for a in node.args]
-        name = node.func.id
-        if name in _NP_FUNCS and len(args) == 1:
-            return _NP_FUNCS[name](args[0])
-        if name in ("min", "max") and len(args) >= 2:
-            out = args[0]
-            for a in args[1:]:
-                out = np.minimum(out, a) if name == "min" else np.maximum(out, a)
-            return out
-    raise _not_numeric(src)
 
 
 def _not_numeric(src: str) -> CadError:

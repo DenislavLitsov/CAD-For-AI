@@ -53,12 +53,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "data": {
     "j_mm4": 981.75,
     "max_shear_mpa": 50.93,
-    "twist_deg": 0.74
+    "twist_deg": 0.736
   },
   "method": "analytic",
   "ok": true,
   "op": "calc.torsion@1.0.0",
-  "summary": "max_shear_mpa 50.93, twist_deg 0.74, j_mm4 981.75"
+  "summary": "max_shear_mpa 50.93, twist_deg 0.736, j_mm4 981.75"
 }
 ```
 

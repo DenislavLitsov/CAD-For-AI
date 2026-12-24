@@ -11,11 +11,11 @@
    "envelope": {
     "ok": true,
     "op": "mesh.smooth@1.0.0",
-    "summary": "PASS mesh.volume_change_pct 0.18 pct",
+    "summary": "PASS mesh.volume_change_pct 0.1788 pct",
     "verdict": "pass",
     "data": {
-     "volume_delta_pct": 0.18,
-     "max_move_mm": 0.08,
+     "volume_delta_pct": 0.1788,
+     "max_move_mm": 0.08034,
      "tris": 5040
     },
     "checks": {
@@ -30,9 +30,9 @@
       [
        "mesh.volume_change_pct",
        "pass",
-       0.18,
+       0.1788,
        2,
-       1.82
+       1.821
       ]
      ]
     },

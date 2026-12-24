@@ -114,7 +114,7 @@ def run(
         save_baseline: store the run as this baseline.
 
     Notes:
-        Failed assertions fail their step; op errors skip the dependents.
+        Failed assertions fail their step; op errors skip the dependents. A limit may have a unit (l10_h >= 2000h).
     """
     from cad_for_ai.lib.intent.compile import least_exact
     from cad_for_ai.pipeline.execute import critical_warnings, run_pipeline

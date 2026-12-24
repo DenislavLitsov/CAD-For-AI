@@ -30,7 +30,7 @@ _CUBE = json.dumps(
     "design.search",
     version="1.0.0",
     returns={
-        "best": Metric("factor", "the var value found (in the var's own unit)", priority=0),
+        "best": Metric("factor", "the var value found (in the var's own unit)", priority=0, exact=True),
         "value": Metric("factor", "objective at best (boundary: the constraint's left side)", priority=0),
         "evaluations": Metric("table", "every run: <var> objective constraint_ok (null: errored) [error]", "table"),
         "converged": Metric("bool", "the bracket is narrower than tol"),

@@ -71,7 +71,7 @@ to another operation or `viewer.focus`. Keep that string when sharing an exact r
 or raises on failure. Its `accuracy` dictionary describes the uncertainty of the measurement.
 For example, after a motion check read `sweep.unwrap().accuracy["abs_mm"]` and keep
 `sweep.verdict` and `sweep.data["at_pose"]` alongside it.
-If `unresolved_intervals` is positive, read `data.review_interval` at full precision.
+If `unresolved_intervals` is positive, read `data.review_interval`.
 Use [the two recorded poses](domains/assemblies-and-calculators.md#recheck-an-unresolved-interval)
 as a shorter path with the same assembly and limits. Read `first_contact_pose` for the
 first contact and `at_pose` for the closest sampled pose. A zero sampled overlap alone
@@ -187,10 +187,13 @@ visible with a projection.
 
 ### Read exact numbers without rerunning the model
 
-The normal response rounds measurements for display. Full detail includes additional
+The normal response rounds measurements for display: to a fixed step of each unit, such as
+0.001 mm or 0.01 MPa, and small values to four digits. Full detail includes additional
 fields, still formatted for display. Use `cad_show` for the stored digits when comparing
 near a tolerance or passing a coordinate to another operation. Extra digits do not change
-the measurement's uncertainty.
+the measurement's uncertainty. Joint positions (`pose`, `at_pose`), 4 × 4 transforms, the
+`best` values of a search, the `value` of `calc.expr` and `meta.units`, and recipe outputs
+without a unit in their name keep the digits that the next call needs.
 
 1. Keep the successful result's complete `id`, including `r:`. Use the same workspace.
 2. Read a path such as `data.volume_mm3`, `data.at_pose` or `data.point_a_mm.2` with

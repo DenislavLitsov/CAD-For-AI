@@ -147,15 +147,15 @@
       9.992
      ],
      "clearance_range_mm": [
-      0.012,
-      0.024
+      0.01225,
+      0.02375
      ],
      "hole_margin_mm": 0.004,
-     "shaft_margin_mm": 0.001,
+     "shaft_margin_mm": 0.001248,
      "axis_offset_mm": 0,
      "radial_gap_range_mm": [
-      0.006,
-      0.012
+      0.00612,
+      0.01188
      ],
      "radial_margin_mm": null
     },
@@ -361,10 +361,10 @@
      "shaft_margin_mm": 0.001,
      "axis_offset_mm": 0.002,
      "radial_gap_range_mm": [
-      0.003,
-      0.013
+      0.0025,
+      0.0135
      ],
-     "radial_margin_mm": 0,
+     "radial_margin_mm": -0.0005,
      "radial_margin_um": -0.5
     },
     "checks": {
@@ -393,9 +393,9 @@
       [
        "fit.radial_margin_mm",
        "fail",
+       -0.0005,
        0,
-       0,
-       0
+       -0.0005
       ]
      ]
     },

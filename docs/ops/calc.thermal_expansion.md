@@ -47,13 +47,13 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "rel": 1e-10
   },
   "data": {
-    "delta_mm": 0.116,
-    "strain_ratio": 0.0012
+    "delta_mm": 0.1155,
+    "strain_ratio": 0.001155
   },
   "method": "analytic",
   "ok": true,
   "op": "calc.thermal_expansion@1.0.0",
-  "summary": "delta_mm 0.116, strain_ratio 0.0012"
+  "summary": "delta_mm 0.1155, strain_ratio 0.001155"
 }
 ```
 

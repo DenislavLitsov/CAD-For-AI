@@ -66,10 +66,10 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ```json
 {
   "data": {
-    "deflection_ratio": 0.0396,
+    "deflection_ratio": 0.03961,
     "large_deflection": false,
-    "max_deflection_mm": 0.079,
-    "max_stress_mpa": 7.18,
+    "max_deflection_mm": 0.07922,
+    "max_stress_mpa": 7.183,
     "solution": "levy",
     "thick_plate": false,
     "thickness_ratio": 0.02
@@ -77,7 +77,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "method": "estimate",
   "ok": true,
   "op": "calc.plate@1.3.0",
-  "summary": "max_deflection_mm 0.079, max_stress_mpa 7.18, solution levy"
+  "summary": "max_deflection_mm 0.07922, max_stress_mpa 7.183, solution levy"
 }
 ```
 

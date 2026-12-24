@@ -81,7 +81,7 @@ to another operation or `viewer.focus`. Keep that string when sharing an exact r
 or raises on failure. Its `accuracy` dictionary describes the uncertainty of the measurement.
 For example, after a motion check read `sweep.unwrap().accuracy["abs_mm"]` and keep
 `sweep.verdict` and `sweep.data["at_pose"]` alongside it.
-If `unresolved_intervals` is positive, read `data.review_interval` at full precision.
+If `unresolved_intervals` is positive, read `data.review_interval`.
 Use [the two recorded poses](domains/assemblies-and-calculators.md#recheck-an-unresolved-interval)
 as a shorter path with the same assembly and limits. Read `first_contact_pose` for the
 first contact and `at_pose` for the closest sampled pose. A zero sampled overlap alone
@@ -197,10 +197,13 @@ visible with a projection.
 
 ### Read exact numbers without rerunning the model
 
-The normal response rounds measurements for display. Full detail includes additional
+The normal response rounds measurements for display: to a fixed step of each unit, such as
+0.001 mm or 0.01 MPa, and small values to four digits. Full detail includes additional
 fields, still formatted for display. Use `cad_show` for the stored digits when comparing
 near a tolerance or passing a coordinate to another operation. Extra digits do not change
-the measurement's uncertainty.
+the measurement's uncertainty. Joint positions (`pose`, `at_pose`), 4 × 4 transforms, the
+`best` values of a search, the `value` of `calc.expr` and `meta.units`, and recipe outputs
+without a unit in their name keep the digits that the next call needs.
 
 1. Keep the successful result's complete `id`, including `r:`. Use the same workspace.
 2. Read a path such as `data.volume_mm3`, `data.at_pose` or `data.point_a_mm.2` with
@@ -2847,7 +2850,7 @@ calc.bearing_life(c_n, p_n, speed_rpm, kind=ball|roller, required_life_h=None) -
 calc.bend_allowance(thickness_mm, radius_mm, angle_deg, k_factor) -> allowance_mm deduction_mm [stable]
 calc.bolt(size, pitch_mm=None, grade=8.8, ...) -> preload_n utilisation_ratio worst_utilisation_ratio preload_margin_n [stable]
 calc.column(length_mm, i_mm4, area_mm2, k_factor=1, e_mpa=None, material=default, yield_mpa=None) -> critical_load_n [stable]
-calc.expr(expr, vars=None) -> value [stable]
+calc.expr(expr, vars=None) -> value unit [stable]
 calc.fatigue(sigma_a_mpa, sigma_m_mpa, se_mpa, uts_mpa, yield_mpa=None, criterion=goodman|gerber|soderberg, ...) -> safety_factor [stable]
 calc.gear_pair(module_mm, teeth_1, teeth_2, width_mm, pressure_deg=20, ...) -> center_distance_mm contact_ratio torque_margin_nmm [stable]
 calc.pin(d_mm, load_n, shear_planes=1, thickness_mm=None, material=default) -> shear_stress_mpa [stable]
@@ -3446,7 +3449,9 @@ cadforai run block.cadforai.json --set height_mm=32
 The reference `$block` passes the output model from one step to the next.
 `$mass.data.mass_g` reads one metric from the second step. In a failed check,
 `data.failed` identifies the assertion and both values. An execution error
-skips dependent steps. Read [design.run](../ops/design.run.md) for all parameters.
+skips dependent steps. A limit may be written in another unit, such as `0.017kg`.
+See [units in formulas and limits](../domains/pipelines-and-intent.md#units-in-formulas-and-limits).
+Read [design.run](../ops/design.run.md) for all parameters.
 Via MCP, supply the same object as `pipeline` to `cad_run`.
 
 ## Keep a requirement with the geometry
@@ -3873,7 +3878,7 @@ ws.models(name=None, kind=None) -> rows(name v kind hash op time) names versions
 ws.gc(keep_versions=5, max_cache_gb=None) -> freed_mb objects_removed versions_removed cache_entries_evicted
 ```
 
-`meta.units value="300 K" to=F` gives 80.33 F; `value_text` has 7 digits (`value` shows 4); `value=torque` (or a
+`meta.units value="300 K" to=F` gives 80.33 F; `value` has 12 digits, `value_text` 7; `value=torque` (or a
 unit, or `?`) lists spellings. `meta.validation` re-runs an op's examples (no verdict when none ran). `ws.gc` evicts
 the cache to `max_cache_gb` (else `settings.cache_gb`), then removes objects no kept version uses (it keeps the
 newest `keep_versions` per name and anything used in the last minute); `freed_mb` counts both. It deletes for good
@@ -4009,9 +4014,9 @@ the crank to a quarter turn and makes the coupler and rocker tips meet.
 ```
 
 Expect a rocker angle of about 109.3494°, zero remaining degrees of freedom and
-`residual_mm` below 0.000001. Use `cad_show` on `data.pose` to read the full-precision
-coordinates and pass them to `asm.pose` on the same input. A pose with rounded angles
-can introduce a visible closure error. The solver leaves the original tree intact.
+`residual_mm` below 0.000001. Pass `data.pose` as the reply prints it to `asm.pose` on
+the same input. Keep all digits: rounded by hand, the angles leave a visible closure
+error. The solver leaves the original tree intact.
 Re-solve each drive value when following a closed mechanism through a motion.
 Linear interpolation of solved endpoints can break the closure in between.
 
@@ -4132,9 +4137,8 @@ sliding contact exposes the overlap. Recompute the actual spacing on every run.
 ### Recheck an unresolved interval
 
 The following example uses a hinge with a persistent common edge. A finer check can
-still be incomplete. Use the actual returned values to replay poses. Displayed CLI
-numbers can be rounded, so read the full saved field with `cadforai show r:ID data.review_interval`
-or use the full Python result as below.
+still be incomplete. Use the actual returned values to replay poses. The reply prints them with
+the digits this needs.
 
 ```python
 from cad_for_ai import call
@@ -4739,9 +4743,12 @@ assert fits.data["value"] is True
   represents a 50°C increase. Use a coefficient appropriate for the temperature range.
 - `calc.expr` runs the same bounded language as pipeline conditions. Use numbers, lists, arithmetic,
   comparisons and functions such as `within`, `sqrt`, `sum`, `sin` and `radians`. Literals like `1in`,
-  `1.5kN` and `20MPa` convert to internal units. The evaluator does no dimensional analysis. Use explicit
-  conversions for angles in trigonometric functions. Variable values come from the supplied JSON object.
-  The language rejects arbitrary calls, comprehensions and private attributes with `E_EXPR_INVALID`.
+  `1.5kN` and `20MPa` are converted into the unit of the name they meet, so `l10_h >= 2000h` compares hours.
+  Values of different kinds are refused, and so is a formula with two readings. `unit` tells what `value` is in, and
+  is absent when a variable without a unit leaves it open. `value` keeps 12 digits, so it can go into the next calculation. See
+  [units in formulas](pipelines-and-intent.md#units-in-formulas-and-limits). Variable values come from the
+  supplied JSON object. The language rejects arbitrary calls, comprehensions and private attributes with
+  `E_EXPR_INVALID`.
 
 ---
 
@@ -5020,9 +5027,8 @@ face. Positive pressure acts inward. Area integration distributes the load over 
 ```
 
 The beam estimate is 2 mm. Compare `max_disp_mm` with that estimate and
-`reaction_force_n` with [0, 0, 10]. Read the stored digits with `cad_show` for small
-displacements. The peak stress is the largest von Mises value at the four integration
-points of each tetrahedron. `peak_at_mm` refers to an integration point.
+`reaction_force_n` with [0, 0, 10]. The peak stress is the largest von Mises value at the
+four integration points of each tetrahedron. `peak_at_mm` refers to an integration point.
 `max_disp_at_mm` refers to a node. Large deflections, yielding, contact, sharp corners
 and peaks at a fixed face need independent engineering review.
 
@@ -5547,8 +5553,8 @@ For example, send this measured case to `cad_call` without creating CAD geometry
 
 The smallest allowed bore is 10.003 mm and the largest shaft is 9.994 mm.
 Half their difference minus 0.002 mm gives 0.0025 mm radial clearance. Both
-size checks pass and the 0.003 mm radial requirement fails. Use `radial_margin_um`
-to see the −0.5 µm shortfall even when millimetre display rounding hides it.
+size checks pass and the 0.003 mm radial requirement fails. `radial_margin_um` shows the
+−0.5 µm shortfall.
 
 The 10 mm example above shows why the choice matters. The 72-sided bore has a fitted
 diameter of 10 mm, yet the distance across the flats is 10 × cos(π/72) ≈ 9.990482 mm.
@@ -5574,8 +5580,7 @@ For a higher-resolution example, pass this payload to `cad_call` in a scratch wo
 ```
 
 Both size checks pass for these inputs. The fitted gap is 0.018 mm and the conservative
-range is approximately 0.01225 to 0.02375 mm. Use `cad_show` on
-`data.clearance_range_mm` for full precision. Radial extrema can occur at different
+range is approximately 0.01225 to 0.02375 mm. Radial extrema can occur at different
 angles or heights. This range cannot determine the actual assembled gap, alignment,
 surface texture, temperature response or physical process variation. Use assembly checks
 for placement and measured production data for manufacturing decisions.
@@ -5982,7 +5987,6 @@ cadforai gcode.thermal_history 'toolpath=fixture:gcode_square_loop:side_mm=20,fe
 An 80 mm loop at 20 mm/s takes four seconds. The layer duration includes its travel moves.
 Inspect `layers` for start time, duration, occupied cells receiving material and first reheats.
 The times follow commanded feeds. They exclude acceleration, pauses and temperature waits.
-Read stored values with `cad_show` when the display rounds short durations.
 
 The model deposits each layer at the midpoint of its printing moves. It uses the bead
 occupancy from `gcode.voxelize`, mixes incoming material into partly occupied cells and
@@ -7582,13 +7586,94 @@ design.search(pipeline, var, range, goal=boundary|min|max, constraint=None, obje
 - `pipeline`: a `*.cadforai.json|yaml` file, or the pipeline (an object, or JSON text). Step keys: `op with assert
   needs foreach when save timeout_s retries repeat continue`.
 - `"$plate"` is a step's `models.out`; `"$mass.data.mass_g"`, `"$load[1].data.safety_factor"`, `"$vars.t_mm"`,
-  `"$item.f_n"`, `"$baseline.mass.data.mass_g"`; `"=vars.h_mm ** 4 / 12"` is an expression.
+  `"$item.f_n"`, `"$baseline.mass.data.mass_g"`; `"=vars.h_mm ** 4 / 12"` is an expression
+  ([units](#units-in-formulas-and-limits)).
 - Validation runs first: every problem is a `candidates` row of one `E_PIPELINE_INVALID`. Unknown vars (`--set`,
   grid keys) and metric names are errors.
 - An op error skips its dependents, a failed assertion does not. `matrix: {r_mm: [1, 2]}` runs every step per
   combination (`plate@0..1`, `save: b` -> `b-0..1`); `foreach` expands one step (`load[0]`, `load[1]`).
 - `baseline: last` compares with the previous run (`vs_baseline`: the 10 largest changes).
 - Sweep points run in parallel; search bisects (`boundary`) or uses golden section (`min`, `max`).
+
+### Units in formulas and limits
+
+Assertions, `when`, `=` values, `constraint`, `objective`, `metrics`, rule packs, `assert` intents, regression cases
+and [calc.expr](../ops/calc.expr.md) share one formula language. A name has the unit it ends in. End every name in its
+unit and leave all conversions out: then none of the special cases below can come up.
+
+| You write | It means |
+| --- | --- |
+| `l10_h >= 2000h`, `time_h <= 90min` | The limit is converted into the unit of the name. A failed limit shows both sides in that unit. |
+| `l10_h >= 2000` | A number without a unit counts in the unit of the name beside it. |
+| `1in + vars.gap` | Beside a written unit it counts in the standard unit of that kind: mm, mm2, mm3, g, s, N, N mm, MPa, deg. |
+| `area_mm2 >= pi * 5mm**2` | 25π mm². The power belongs to the value. `5mm2` is 5 mm², and `10N/mm**2` is 10 MPa. |
+| `torque_nmm >= 5000N*mm` | `N*mm` and `N*m` are torques. Beside a name in joules they are energies. |
+| `sin(30deg)`, `sin(turn_deg)` | The sine of that angle. A number without a unit is in radians. In `exp(mu * wrap_deg)` the angle counts in radians, too. |
+| `max_temp_degc - 20C <= 45K` | A rise of 45 K. Beside a difference of two temperatures every value in K is a difference, also `vars.limit_k`. `max_temp_degc <= 350K` compares with a temperature, 76.85 °C. |
+| `max_temp_degc <= 350K - 20K` | 56.85 °C. In a sum, a value in K from 200 on is a temperature and a smaller one a difference. |
+| `l10_h / 1000h >= 1.5` | A share of a limit, or a safety factor. A quotient of one kind is a pure number, whatever its units are. `100 * mass_g / 0.5kg <= 85pct` compares two percentages. |
+| `"time_h": "=90min"` | 1.5. A formula gives a parameter or an output in the unit of its name. |
+| `"vars": {"wall_mm": "2", "gap_mm": "0.5 cm"}` | Numbers in quotes are numbers. |
+| `load_n <= vars.limit_kn` | A variable may end in any spelling of a unit, such as `length_cm`, `e_gpa`, `stress_n_mm2`, `vc_m_min`, `time_hours` or `gap_microns`. Words may follow it: `load_kn_max`, `load_kn_per_bolt`. A unit that [meta.units](../ops/meta.units.md) does not know is none: `speed_mph` is a plain number. |
+| `vars.slope_mm_per_m * vars.span_m` | A length in mm. A rate has the unit that its name states, such as `cte_um_per_m_k`, `dose_ml_per_l`, `loss_pct_per_h`, `tolerance_ppm` or `inch_to_mm`. |
+| `vars.spindle_rpm * vars.pitch_mm` | A feed in mm/min. Beside a speed, turns are counted. |
+| `100 * 19 * vars.box_l` | `box_l` is a plain number. See [names that end in a letter](#names-that-end-in-a-letter). |
+
+Different kinds are refused with `E_EXPR_INVALID`, such as `mass_g <= 5mm` or `torque_nmm <= 5N`. So are arithmetic
+and `<`, `<=`, `>`, `>=` on other text. `==`, `!=` and `in` compare text as before.
+
+A limit gives one verdict. A comma makes two values of it, so `20,000h` and `0,35mm` are refused: write `20000h` and
+`0.35mm`. An assertion that gives a list or only calculates a number, such as `l10_h - 5000` or `abs(size_mm[0] - 50)`,
+fails.
+
+You can convert names by hand. `time_s / 3600 <= 5h`, `time_s / 60 / 60 <= 5h` and `sin(turn_deg * pi / 180)` are
+right, because these numbers are the step between the two units. Several steps may follow each other, and a percentage
+may stand between them with its 100: `vars.load_lbf * 4.448 / 1000 <= 2kN`,
+`volume_mm3 * vars.infill_pct / 100 / 1000 <= 50ml`. In a sum, convert every part:
+`vars.hours * 3600 + vars.minutes * 60`. Steps such as 4.448 or 0.01745 may be rounded, but 99 is not 100.
+
+Any other number is a factor. A constant of a handbook is read with its geometry: `31.42 * vars.d_cm` is a
+circumference in mm (10 π), and `3.142 * vars.d_cm` one in cm. Whole numbers in variables, `len(...)` and calculated
+numbers count pieces, so `span_mm / vars.holes >= 1cm` compares the distance of the holes, also of ten. Give a variable
+that converts a name that says so, such as `mm_per_inch`.
+
+A formula with two readings is refused, and the error says how to write each of them:
+
+- A step to a third unit: `time_s / 60 <= 5h`. A step in one part of a sum only: `vars.a_kn * 1000 + vars.b_kn <= 1500N`.
+- A step with another number in it. `vars.load_kn * 250 <= 500N` can be a quarter of the load in N or 250 loads.
+- Ten between mm and cm beside a written limit. `span_mm / 10 >= 1cm` can be the distance of ten holes or the span in cm.
+- A hundred that can belong to a percentage: `area_mm2 * vars.fill / 100 <= 5cm2`. End the name of a percentage in `_pct`.
+- One beside a percentage. The 1 in `1 + vars.shrink_pct` can be the whole or one percent. Write
+  `1 + vars.shrink_pct / 100` or `100 + vars.shrink_pct`.
+- A rate. `bow_mm <= 3 * vars.span_m`, `bow_mm / vars.span_m <= 3` and `"drop_mm": "=vars.slope * vars.span_m"` can
+  mean so many mm on each metre or a plain number. Write `3mm/1m`, or call the variable `slope_mm_per_m`.
+- A number without a unit, converted by hand beside a written limit: `a * b * c / 1000 <= 500ml`. Leave the `/ 1000` out.
+- A temperature or a difference: `max_temp_degc - 20 <= 300K`. Write `20C` for a temperature and `20K` for a difference.
+
+Names alone may hide a unit in a factor: `mass_g + 100*max_deflection_mm` is a weighted objective and
+`length_mm / 60 <= time_s` a feed of 60 mm/s. Without a factor, `mass_g + max_deflection_mm` is refused. A variable
+without a unit in its name fits any kind, so `volume_mm3 <= 20mm * 30mm * vars.h` works. Beside a written unit the others
+must fit together: `density_g_cm3 * 20mm * 30mm * vars.h <= 50g` is refused, because g/cm³ times mm³ is not in grams.
+
+### Names that end in a letter
+
+The names of results always end in their unit. Variables, outputs, `foreach` names and joints have names that you choose,
+and `box_h` is a height, not a time in hours. These rules hold for them, also when they come back in `outputs`, `best` or
+`pose`:
+
+| Name | It is |
+| --- | --- |
+| `load_n`, `mass_g`, `time_h`, `thickness_m`, `volume_l`, `temp_k` | in that unit, because another word says so |
+| `box_l`, `box_h`, `hole_d`, `hole_n`, `slot_m3` | a plain number in every product, as in `100 * 19 * vars.box_l` |
+| `box_h <= 90min`, `volume_mm3 <= box_l` | refused: alone beside a time or a volume it can be a unit after all |
+| `limit_h`, `max_l`, `tank_l`, `print_h`, `pipe_m` | in hours, litres or metres beside a time, a volume or a length, refused in a product |
+| `time_min`, `length_in` | minutes or the shortest time, inches or an inner length: refused beside another unit. `max_time_min` is in minutes |
+| `limit_k`, `margin_k`, `bed_c` | a temperature or a difference, like `45K` and `45C`: what stands beside it decides |
+| `load_lb`, `torque_ft_lb`, `gap_mm_min` | pounds of mass or of force, a minimum or a speed: whichever fits the other side |
+| `d_m`, `wall_m`, `r_in`, `wall_min` | a mean, inner and a minimum: a plain number, unless `d_m` stands beside a limit in metres |
+| `foot`, `feet`, `flow_meter`, `hole_cc` | parts and distances of a design. They are units behind a word for a length or a volume: `length_feet`, `volume_cc` |
+
+A name such as `box_height_mm` or `limit_time_h` is always clear. So is a value with its unit: `"tank_l": "2 l"`.
 
 ## Choose several dimensions under constraints
 
@@ -9084,8 +9169,9 @@ if pick["active"] and pick["verified"] and pick["latest"] and pick["viewer"] == 
 ```
 
 A pick records the assembly frame at the instant of selection. A subsequent slider change leaves the pick
-unchanged. Pass its `pose` to an operation accepting that parameter, such as `asm.interference`. A
-`W_REF_UNSTABLE` warning means you should recheck the referenced feature before editing.
+unchanged. Pass its `pose` as printed to an operation accepting that parameter, such as `asm.interference`. It keeps
+the digits that a joint at its end stop needs. A `W_REF_UNSTABLE` warning means you should recheck the referenced
+feature before editing.
 
 ## Edit a selected face and verify the revision
 
@@ -10109,9 +10195,12 @@ runs every check's op on the model and evaluates its assertion.
 - `rules` is the pack name (`check.rules model=part pack=cnc.shop_basic`), `version` is semver, `source` says where
   the limits come from.
 - `checks[].id` is unique `[a-z][a-z0-9_]*`; `op` is any registered op; `with` adds parameters besides the model.
-- `assert` is one expression over the op's result: metric names with their units (`min_gap_mm >= 0.35`), unit
-  literals (`1.5mm`), `within(x, target, tol)`, `checks["fdm.islands"].status`, `abs min max len`.
+- `assert` is one expression over the op's result: metric names with their units (`min_gap_mm >= 0.35`), limits with a
+  unit (`time_h <= 90min`, converted into the [unit of the name](../domains/pipelines-and-intent.md#units-in-formulas-and-limits)),
+  `within(x, target, tol)`, `checks["fdm.islands"].status`, `abs min max len`.
 - `sev` is `fail` (the pack fails) or `warn`; `why` is echoed in the result.
+- A limit that cannot be evaluated, such as `mass_g <= 5mm`, fails. Its value is then `E_EXPR_INVALID`, and the summary
+  gives the reason.
 - Result: a `rules` table (id status value limit) and `failed`.
 - Files: `cadforai_profiles/rules/<name>.json` in the workspace, `rules/` in a plugin's data directories, or the
   package's `data/rules/`. Schema `rules-1`.
@@ -10190,7 +10279,8 @@ register_unit("n_per_m", dimension="force/length", si_factor=1.0, strings={"N/m"
 
 - `strings`: accepted spellings -> SI factor (or `(factor, offset)` for temperatures); `"2 kN/m"` converts to 2000
   and is echoed in `meta.converted`; another dimension gives E_UNIT_DIMENSION.
-- `step` is the envelope rounding step of values in this unit (None: significant digits).
+- `step` is the step to which replies round values in this unit. Values below 1000 steps keep four digits (None: six
+  digits for all).
 - Register the unit before an op or profile kind that uses it is registered (import order in your module).
 
 A rate parameter can use its complete registered unit symbol as the name when the symbol
@@ -10310,6 +10400,8 @@ def length(d_small_mm: PosLength, d_large_mm: PosLength, center_mm: PosLength) -
     arc = math.pi * total + 2 * delta * math.asin(delta / center_mm)
     return {"length_mm": 2 * tangent + arc}
 ```
+
+Replies round numbers for display. `Metric(..., exact=True)` keeps 12 digits of a number that the next call needs.
 
 The contract kit checks that:
 - dimensional parameters and metrics carry unit suffixes (`_mm _deg _mm2 _g _n`) and unit types; every parameter
@@ -13159,57 +13251,57 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
         ],
         [
           1,
-          0.001,
+          0.0007615,
           0
         ],
         [
           2,
-          0.003,
+          0.003046,
           0
         ],
         [
           3,
-          0.007,
+          0.006852,
           0
         ],
         [
           4,
-          0.012,
+          0.01218,
           0
         ],
         [
           5,
-          0.019,
+          0.01903,
           0
         ],
         [
           6,
-          0.027,
+          0.02739,
           0
         ],
         [
           7,
-          0.037,
+          0.03727,
           0
         ],
         [
           8,
-          0.049,
+          0.04866,
           0
         ],
         [
           9,
-          0.062,
+          0.06156,
           0
         ],
         [
           10,
-          0.076,
+          0.07596,
           0
         ],
         [
           11,
-          0.092,
+          0.09186,
           0
         ]
       ]
@@ -13761,9 +13853,9 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     },
     "dof": 0,
     "pose": {
-      "coupler": -69.22,
+      "coupler": -69.21804841649,
       "crank": 90,
-      "rocker": 109.3
+      "rocker": 109.349407845944
     },
     "residual_mm": 0
   },
@@ -13919,8 +14011,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     },
     "interference_range_deg": null,
     "max_overlap_mm3": 0,
-    "max_relative_travel_mm": 0.529,
-    "max_step_deg": 0.63,
+    "max_relative_travel_mm": 0.5286,
+    "max_step_deg": 0.625,
     "min_gap_lower_mm": 0,
     "min_gap_mm": 0,
     "pair": [
@@ -13940,8 +14032,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       "to_pose": {
         "hinge": 0.625
       },
-      "to_ratio": 0.006944444444444444,
-      "travel_mm": 0.5285581832067339
+      "to_ratio": 0.00694444444444,
+      "travel_mm": 0.528558183207
     },
     "unresolved_intervals": 144
   },
@@ -14188,17 +14280,17 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "rel": 1e-09
   },
   "data": {
-    "speed_mm_s": 52.4,
+    "speed_mm_s": 52.36,
     "velocity_mm_s": [
       0,
-      52.4,
+      52.36,
       0
     ]
   },
   "method": "analytic",
   "ok": true,
   "op": "asm.velocity@1.0.0",
-  "summary": "speed_mm_s 52.4, velocity_mm_s (0, 52.4, 0)"
+  "summary": "speed_mm_s 52.36, velocity_mm_s (0, 52.36, 0)"
 }
 ```
 
@@ -14594,7 +14686,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "atlas_scale_mm": 30.294,
     "coverage_ratio": 0.6538,
     "islands": 6,
-    "padding_ratio": 0.0016,
+    "padding_ratio": 0.001617,
     "stretch_ratio": 0
   },
   "method": "analytic",
@@ -14690,7 +14782,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "rel": 1e-10
   },
   "data": {
-    "end_slope_deg": 1.72,
+    "end_slope_deg": 1.719,
     "max_deflection_mm": 2,
     "max_moment_nmm": 1000,
     "max_shear_n": 10,
@@ -15170,18 +15262,21 @@ Evaluate a bounded formula with unit literals, names and math functions.
 
 | Parameter | Type and units | Default | Meaning |
 | --- | --- | --- | --- |
-| `expr` | `str` | required | e.g. pi * (d/2)**2, 1in + 3mm or within(x, 2, 0.1). |
-| `vars` | `dict \| None` | `null` | JSON values addressed by name or vars.name. |
+| `expr` | `str` | required | e.g. pi * (d/2)**2, 1in + 3mm, l10_h >= 2000h or within(x, 2, 0.1). |
+| `vars` | `dict \| None` | `null` | JSON values addressed by name or vars.name; l10_h and gap_mm have the unit they end in, box_h has none. |
 
 ## Results
 
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
-| `value` | factor | scalar | evaluated expression in internal units |
+| `value` | factor | scalar | the value, with 12 digits |
+| `unit` | str | scalar | unit of value (mm, mpa, nmm, h), absent when the formula leaves it open |
 
 ## Interpretation
 
-Literals convert to internal units. No dimensional analysis. Trig takes radians.
+A literal converts into the unit of the name it meets. Different kinds (mm and g) are refused. A number
+without a unit counts in the unit beside it, next to a literal in mm, g, s, N, MPa, deg. 5mm**2 is 25 mm2,
+5mm2 is 5 mm2, N*mm a torque. sin, cos and tan take 30deg or radians.
 
 [Diagnostics](../errors.md) include `E_EXPR_INVALID`.
 
@@ -15206,12 +15301,13 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ```json
 {
   "data": {
+    "unit": "mm",
     "value": 26
   },
   "method": "analytic",
   "ok": true,
   "op": "calc.expr@1.0.0",
-  "summary": "value 26"
+  "summary": "value 26 mm"
 }
 ```
 
@@ -15223,6 +15319,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 - [`tests/ops/calc/test_formulas.py::test_expr`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_formulas.py)
 - [`tests/ops/calc/test_formulas.py::test_invalid_expression`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_formulas.py)
+- [`tests/ops/calc/test_formulas.py::test_expr_reply`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/calc/test_formulas.py)
 
 [Related operations](../capabilities.md#calc) · [Agent guide](../agent-guide.md) · `cadforai describe calc.expr --format json`
 
@@ -15416,10 +15513,10 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "contact_ratio": 1.6352,
     "coupling_ratio": -0.5,
     "gear_stresses_mpa": [
-      7.76,
-      6.42
+      7.764,
+      6.423
     ],
-    "lewis_stress_mpa": 7.76,
+    "lewis_stress_mpa": 7.764,
     "normal_force_n": 53.21,
     "pitch_d1_mm": 40,
     "pitch_d2_mm": 80,
@@ -15565,8 +15662,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "bearing_stress_mpa": null,
     "material_profile": "material:pla",
     "shear_area_mm2": 19.635,
-    "shear_equivalent_mpa": 8.82,
-    "shear_stress_mpa": 5.09,
+    "shear_equivalent_mpa": 8.821,
+    "shear_stress_mpa": 5.093,
     "utilisation_ratio": 0.1604,
     "yield_mpa": 55
   },
@@ -15661,10 +15758,10 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 ```json
 {
   "data": {
-    "deflection_ratio": 0.0396,
+    "deflection_ratio": 0.03961,
     "large_deflection": false,
-    "max_deflection_mm": 0.079,
-    "max_stress_mpa": 7.18,
+    "max_deflection_mm": 0.07922,
+    "max_stress_mpa": 7.183,
     "solution": "levy",
     "thick_plate": false,
     "thickness_ratio": 0.02
@@ -15672,7 +15769,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "method": "estimate",
   "ok": true,
   "op": "calc.plate@1.3.0",
-  "summary": "max_deflection_mm 0.079, max_stress_mpa 7.18, solution levy"
+  "summary": "max_deflection_mm 0.07922, max_stress_mpa 7.183, solution levy"
 }
 ```
 
@@ -16022,12 +16119,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "data": {
     "allowed_deflection_mm": 1.34,
-    "deflection_force_n": 3.33,
+    "deflection_force_n": 3.333,
     "deflection_mm": 1.34,
     "entry_locked": false,
     "entry_margin_deg": 43.3,
     "locking_angle_deg": 73.3,
-    "mating_force_n": 3.54,
+    "mating_force_n": 3.537,
     "release_locked": true,
     "release_margin_deg": -16.7,
     "remaining_deflection_mm": 0,
@@ -16289,13 +16386,13 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "rel": 1e-10
   },
   "data": {
-    "delta_mm": 0.116,
-    "strain_ratio": 0.0012
+    "delta_mm": 0.1155,
+    "strain_ratio": 0.001155
   },
   "method": "analytic",
   "ok": true,
   "op": "calc.thermal_expansion@1.0.0",
-  "summary": "delta_mm 0.116, strain_ratio 0.0012"
+  "summary": "delta_mm 0.1155, strain_ratio 0.001155"
 }
 ```
 
@@ -16369,12 +16466,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "data": {
     "j_mm4": 981.75,
     "max_shear_mpa": 50.93,
-    "twist_deg": 0.74
+    "twist_deg": 0.736
   },
   "method": "analytic",
   "ok": true,
   "op": "calc.torsion@1.0.0",
-  "summary": "max_shear_mpa 50.93, twist_deg 0.74, j_mm4 981.75"
+  "summary": "max_shear_mpa 50.93, twist_deg 0.736, j_mm4 981.75"
 }
 ```
 
@@ -16557,7 +16654,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "preview": true,
     "rapid_length_mm": 61.765,
     "safe_z_mm": 15,
-    "time_s": 22.4
+    "time_s": 22.38
   },
   "method": "toolpath",
   "models": {
@@ -16706,7 +16803,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "preview": true,
     "rapid_length_mm": 171.009,
     "safe_z_mm": 15,
-    "time_s": 66,
+    "time_s": 66.01,
     "tip_mm": 1.502
   },
   "method": "toolpath",
@@ -19453,7 +19550,8 @@ Run a rule pack (data/rules/<pack>.json) against a model: one check per rule.
 
 A pack is {"rules": name, "version", "checks": [{"id", "op", "with", "assert", "sev", "why"}]}; each op
 runs once per distinct with; inside the op's accuracy band a rule is near (warn). An assertion naming a
-metric its op does not return is E_EXPR_INVALID; an op that fails, or a metric it did not return, fails.
+metric its op does not return is E_EXPR_INVALID; an op or a limit that cannot be evaluated fails with its
+error code as value.
 
 [Diagnostics](../errors.md) include `E_REF_NOT_FOUND`, `E_SCHEMA_INVALID`, `E_EXPR_INVALID`, `E_PARAM_RANGE`.
 
@@ -20700,9 +20798,9 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       [
         "turning.radial_error_mm",
         "pass",
-        0.01,
+        0.009518,
         0.02,
-        0.01
+        0.01048
       ],
       [
         "turning.undercut_area_mm2",
@@ -20737,17 +20835,17 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
           15,
           10,
           9.99,
-          0.01
+          0.009518
         ],
         [
           40,
           5,
           4.991,
-          0.009
+          0.009122
         ]
       ]
     },
-    "radial_error_mm": 0.01,
+    "radial_error_mm": 0.009518,
     "sampled_bands": 2,
     "turnable": true,
     "undercut_area_mm2": 0
@@ -21688,7 +21786,7 @@ Choose at most one of `pipeline`, `steps`.
 
 ## Interpretation
 
-Failed assertions fail their step; op errors skip the dependents.
+Failed assertions fail their step; op errors skip the dependents. A limit may have a unit (l10_h >= 2000h).
 
 [Diagnostics](../errors.md) include `E_PIPELINE_INVALID`, `E_PIPELINE_CYCLE`, `E_PARAM_RANGE`, `W_OUTPUT_UNRESOLVED`.
 
@@ -22042,8 +22140,8 @@ Run a pipeline at every grid point of its vars in parallel and tabulate metrics.
 
 ## Interpretation
 
-Points run in parallel on the pool's workers. Unknown vars or metric names are errors; a metric a run
-cannot read (its step errored) is null, with W_RUNS_ERRORED.
+Points run in parallel on the pool's workers. Unknown vars or metric names are errors. W_RUNS_ERRORED names
+metrics a run cannot read (null: its step errored) and assertions that cannot be judged (the run fails).
 
 [Diagnostics](../errors.md) include `E_PIPELINE_INVALID`, `E_EXPR_INVALID`, `E_PARAM_RANGE`, `W_RUNS_ERRORED`.
 
@@ -23138,7 +23236,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "critical_load_n": 16304.3,
     "elements": 5814,
     "load_factors": [
-      16300
+      16304
     ],
     "mesh_method": "swept_section",
     "mesh_volume_mm3": 157078.5,
@@ -23146,7 +23244,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "reference_load_n": 1,
     "residual_ratio": 0,
     "size_mm": 9.997,
-    "volume_error_ratio": 0.0004
+    "volume_error_ratio": 0.0003948
   },
   "files": {
     "field": ".cadforai/out/r-<id>-field.npz",
@@ -23155,7 +23253,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "method": "quadratic_tetrahedra",
   "ok": true,
   "op": "fe.buckling@1.0.0",
-  "summary": "load_factors (16300), critical_load_n 16304.3, size_mm 9.997"
+  "summary": "load_factors (16304), critical_load_n 16304.3, size_mm 9.997"
 }
 ```
 
@@ -23382,25 +23480,25 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
           0,
           1.995,
           7.973,
-          5.64
+          5.644
         ],
         [
           30,
           2,
           6.14,
-          7.33
+          7.328
         ],
         [
           60,
           2,
           6.14,
-          7.33
+          7.328
         ],
         [
           90,
           1.995,
           7.844,
-          5.64
+          5.644
         ]
       ]
     },
@@ -23545,7 +23643,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       10
     ],
     "max_disp_mm": 1.997,
-    "max_von_mises_mpa": 5.49,
+    "max_von_mises_mpa": 5.494,
     "mesh_method": "swept_section",
     "mesh_volume_mm3": 10000,
     "nodes": 2989,
@@ -23562,7 +23660,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "residual_ratio": 0,
     "safety_factor": 8.19,
     "size_mm": 3.333,
-    "strain_energy_nmm": 9.96,
+    "strain_energy_nmm": 9.955,
     "volume_error_ratio": 0
   },
   "files": {
@@ -23572,7 +23670,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "method": "quadratic_tetrahedra",
   "ok": true,
   "op": "fe.tet_static@1.0.0",
-  "summary": "max_disp_mm 1.997, max_von_mises_mpa 5.49, safety_factor 8.19"
+  "summary": "max_disp_mm 1.997, max_von_mises_mpa 5.494, safety_factor 8.19"
 }
 ```
 
@@ -23857,8 +23955,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "force_scale_n": 10,
     "iterations": 0,
     "max_disp_mm": 1.139,
-    "max_disp_ratio": 0.0114,
-    "max_interlayer_tension_mpa": 2.47,
+    "max_disp_ratio": 0.01139,
+    "max_interlayer_tension_mpa": 2.469,
     "max_point_snap_mm": null,
     "max_von_mises_mpa": 5.64,
     "moment_balance_ratio": 0,
@@ -23909,7 +24007,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
         "sev": "info",
         "size": 0.1026,
         "unit": "mpa",
-        "value": 5.64
+        "value": 5.644
       }
     ]
   },
@@ -24373,7 +24471,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "min_mm": 19.7,
     "nominal_mm": 20,
     "range_mm": 0.6,
-    "std_mm": 0.058,
+    "std_mm": 0.05774,
     "zones": {
       "cols": [
         "name",
@@ -24653,8 +24751,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "max_mm": 30.224,
     "min_mm": 29.776,
     "nominal_mm": 30,
-    "range_mm": 0.447,
-    "std_mm": 0.075
+    "range_mm": 0.4472,
+    "std_mm": 0.07454
   },
   "method": "analytic",
   "ok": true,
@@ -25761,7 +25859,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       -0.262,
       0
     ],
-    "extruded_mm3": 1.92,
+    "extruded_mm3": 1.924,
     "layers": 1,
     "moves": 3,
     "slicer": "",
@@ -26101,38 +26199,38 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
           "solid_infill",
           137.16,
           1.685,
-          56.2
+          56.15
         ],
         [
           "outer_wall",
           12.73,
-          0.156,
-          5.2
+          0.1564,
+          5.213
         ],
         [
           "inner_wall",
           12.2,
-          0.15,
-          5
+          0.1499,
+          4.996
         ],
         [
           "skirt",
-          8.47,
+          8.467,
           0.104,
-          3.5
+          3.467
         ],
         [
           "travel",
           0,
-          0.226,
-          1.5
+          0.2262,
+          1.545
         ]
       ]
     },
     "layers": 2,
     "retractions": 0,
-    "time_s": 71.4,
-    "travel_m": 0.226,
+    "time_s": 71.38,
+    "travel_m": 0.2262,
     "z_hops": 0
   },
   "method": "toolpath",
@@ -26235,8 +26333,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       "voxel_mm": 0.5
     },
     "cooled_count": 0,
-    "layer_time_max_s": 5,
-    "layer_time_min_s": 4,
+    "layer_time_max_s": 4.963,
+    "layer_time_min_s": 4.02,
     "layers": {
       "cols": [
         "layer",
@@ -26249,35 +26347,35 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
         [
           0,
           0,
-          5,
+          4.963,
           160,
           0
         ],
         [
           1,
-          5,
-          4,
+          4.963,
+          4.02,
           160,
           0
         ],
         [
           2,
-          9,
-          4,
+          8.983,
+          4.02,
           320,
           0
         ],
         [
           3,
           13,
-          4,
+          4.02,
           160,
           0
         ],
         [
           4,
-          17,
-          4,
+          17.02,
+          4.02,
           160,
           0
         ]
@@ -26292,7 +26390,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "method": "transient_voxel",
   "ok": true,
   "op": "gcode.thermal_history@1.0.0",
-  "summary": "layer_time_min_s 4, layer_time_max_s 5, reheat_count 0"
+  "summary": "layer_time_min_s 4.02, layer_time_max_s 4.963, reheat_count 0"
 }
 ```
 
@@ -27181,7 +27279,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       34,
       24
     ],
-    "pin_gap_mm": 0.346,
+    "pin_gap_mm": 0.3462,
     "print_size_mm": [
       54,
       77.201,
@@ -28824,7 +28922,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "a_to_b_max_mm": 0.5,
     "b_to_a_max_mm": 0.5,
     "hausdorff_mm": 0.5,
-    "mean_mm": 0.271,
+    "mean_mm": 0.2715,
     "overlap_ratio": 0.9091,
     "p95_mm": 0.5,
     "rms_mm": 0.366,
@@ -32796,16 +32894,16 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       [
         "mesh.volume_change_pct",
         "pass",
-        0.18,
+        0.1788,
         2,
-        1.82
+        1.821
       ]
     ]
   },
   "data": {
-    "max_move_mm": 0.08,
+    "max_move_mm": 0.08034,
     "tris": 5040,
-    "volume_delta_pct": 0.18
+    "volume_delta_pct": 0.1788
   },
   "method": "exact_mesh",
   "models": {
@@ -32813,7 +32911,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "ok": true,
   "op": "mesh.smooth@1.0.0",
-  "summary": "PASS mesh.volume_change_pct 0.18 pct",
+  "summary": "PASS mesh.volume_change_pct 0.1788 pct",
   "verdict": "pass"
 }
 ```
@@ -33022,8 +33120,8 @@ Read a quantity such as '0.25 in' in its internal unit, or in the unit `to`.
 
 ## Interpretation
 
-Envelopes round value to 4 significant digits; value_text has 7. A spelling of two dimensions is read
-in the dimension of to (N*mm: torque, else energy).
+value has 12 digits, value_text 7. A spelling of two dimensions is read in the dimension of to (N*mm: a
+torque, an energy with to=J).
 
 [Diagnostics](../errors.md) include `E_UNIT_UNKNOWN`, `E_UNIT_DIMENSION`, `E_PARAM_TYPE`.
 
@@ -33070,7 +33168,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ## Example 2
 
-the spellings of torque: N*mm Nmm N*m Nm lbf*in (internal nmm)
+the spellings of torque: N*mm Nmm N*cm Ncm N*m Nm lbf*in (internal nmm)
 
 Pass this object to the MCP tool `cad_call`. For `cadforai meta.units --json -` send just `params` on stdin.
 
@@ -34775,7 +34873,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       ],
       "rows": [
         [
-          0.833,
+          0.8333,
           0,
           0
         ],
@@ -34844,7 +34942,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       0,
       1
     ],
-    "release_step_mm": 0.833,
+    "release_step_mm": 0.8333,
     "section_search": "piecewise"
   },
   "method": "sampled",
@@ -35416,7 +35514,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "data": {
     "cells": 1280,
-    "compliance_j": 0.017,
+    "compliance_j": 0.0166,
     "converged": true,
     "history": {
       "cols": [
@@ -35428,391 +35526,79 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       "rows": [
         [
           1,
-          0.176,
+          0.1759,
           0.4,
           0.2
         ],
         [
           2,
-          0.091,
+          0.09115,
           0.4,
           0.2
         ],
         [
           3,
-          0.059,
+          0.05898,
           0.4,
           0.1989
         ],
         [
           4,
-          0.051,
+          0.0514,
           0.4,
           0.1703
         ],
         [
           5,
-          0.049,
+          0.04923,
           0.4,
           0.1637
         ],
         [
           6,
-          0.048,
+          0.04818,
           0.4,
           0.2
         ],
         [
           7,
-          0.047,
+          0.04685,
           0.4,
           0.1669
         ],
         [
           8,
-          0.044,
+          0.04421,
           0.4,
           0.2
         ],
         [
           9,
-          0.041,
+          0.0414,
           0.4,
           0.1835
         ],
         [
           10,
-          0.037,
+          0.03693,
           0.4,
           0.2
         ],
         [
           11,
-          0.033,
+          0.03263,
           0.4,
           0.2
         ],
         [
           12,
-          0.029,
+          0.02865,
           0.4,
           0.2
-        ],
-        [
-          13,
-          0.026,
-          0.4,
-          0.2
-        ],
-        [
-          14,
-          0.024,
-          0.4,
-          0.1581
-        ],
-        [
-          15,
-          0.023,
-          0.4,
-          0.1445
-        ],
-        [
-          16,
-          0.023,
-          0.4,
-          0.1086
-        ],
-        [
-          17,
-          0.022,
-          0.4,
-          0.08537
-        ],
-        [
-          18,
-          0.022,
-          0.4,
-          0.0675
-        ],
-        [
-          19,
-          0.022,
-          0.4,
-          0.06157
-        ],
-        [
-          20,
-          0.022,
-          0.4,
-          0.05823
-        ],
-        [
-          21,
-          0.022,
-          0.4,
-          0.05993
-        ],
-        [
-          22,
-          0.022,
-          0.4,
-          0.06203
-        ],
-        [
-          23,
-          0.022,
-          0.4,
-          0.06021
-        ],
-        [
-          24,
-          0.022,
-          0.4,
-          0.06469
-        ],
-        [
-          25,
-          0.022,
-          0.4,
-          0.06412
-        ],
-        [
-          26,
-          0.022,
-          0.4,
-          0.06897
-        ],
-        [
-          27,
-          0.022,
-          0.4,
-          0.07064
-        ],
-        [
-          28,
-          0.021,
-          0.4,
-          0.07094
-        ],
-        [
-          29,
-          0.021,
-          0.4,
-          0.07078
-        ],
-        [
-          30,
-          0.021,
-          0.4,
-          0.06935
-        ],
-        [
-          31,
-          0.021,
-          0.4,
-          0.06991
-        ],
-        [
-          32,
-          0.021,
-          0.4,
-          0.07115
-        ],
-        [
-          33,
-          0.021,
-          0.4,
-          0.06953
-        ],
-        [
-          34,
-          0.021,
-          0.4,
-          0.06977
-        ],
-        [
-          35,
-          0.021,
-          0.4,
-          0.06903
-        ],
-        [
-          36,
-          0.021,
-          0.4,
-          0.06755
-        ],
-        [
-          37,
-          0.021,
-          0.4,
-          0.0679
-        ],
-        [
-          38,
-          0.021,
-          0.4,
-          0.06617
-        ],
-        [
-          39,
-          0.021,
-          0.4,
-          0.06662
-        ],
-        [
-          40,
-          0.021,
-          0.4,
-          0.06526
-        ],
-        [
-          41,
-          0.021,
-          0.4,
-          0.06557
-        ],
-        [
-          42,
-          0.021,
-          0.4,
-          0.0646
-        ],
-        [
-          43,
-          0.021,
-          0.4,
-          0.06491
-        ],
-        [
-          44,
-          0.021,
-          0.4,
-          0.06551
-        ],
-        [
-          45,
-          0.021,
-          0.4,
-          0.06603
-        ],
-        [
-          46,
-          0.021,
-          0.4,
-          0.06758
-        ],
-        [
-          47,
-          0.021,
-          0.4,
-          0.07094
-        ],
-        [
-          48,
-          0.021,
-          0.4,
-          0.07565
-        ],
-        [
-          49,
-          0.021,
-          0.4,
-          0.08349
-        ],
-        [
-          50,
-          0.02,
-          0.4,
-          0.09284
-        ],
-        [
-          51,
-          0.02,
-          0.4,
-          0.103
-        ],
-        [
-          52,
-          0.02,
-          0.4,
-          0.06917
-        ],
-        [
-          53,
-          0.02,
-          0.4,
-          0.06198
-        ],
-        [
-          54,
-          0.02,
-          0.4,
-          0.04987
-        ],
-        [
-          55,
-          0.02,
-          0.4,
-          0.04061
-        ],
-        [
-          56,
-          0.02,
-          0.4,
-          0.03446
-        ],
-        [
-          57,
-          0.02,
-          0.4,
-          0.02918
-        ],
-        [
-          58,
-          0.02,
-          0.4,
-          0.02481
-        ],
-        [
-          59,
-          0.02,
-          0.4,
-          0.02119
-        ],
-        [
-          60,
-          0.02,
-          0.4,
-          0.01799
-        ],
-        [
-          61,
-          0.02,
-          0.4,
-          0.01516
-        ],
-        [
-          62,
-          0.02,
-          0.4,
-          0.01271
-        ],
-        [
-          63,
-          0.02,
-          0.4,
-          0.0106
-        ],
-        [
-          64,
-          0.02,
-          0.4,
-          0.008816
         ]
       ]
     },
-    "initial_compliance_j": 0.009,
+    "initial_compliance_j": 0.009449,
     "iterations": 64,
     "kept_cells": 512,
     "preserved_cells": 64,
@@ -35830,7 +35616,13 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "ok": true,
   "op": "opt.topology@1.0.0",
-  "summary": "volume_ratio 0.4, target_ratio 0.4, compliance_j 0.017"
+  "summary": "volume_ratio 0.4, target_ratio 0.4, compliance_j 0.0166",
+  "truncated": {
+    "data.history": [
+      12,
+      64
+    ]
+  }
 }
 ```
 
@@ -40134,16 +39926,16 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "rms_mm": 0,
     "transform": [
       [
-        0.9962,
-        0.08716,
+        0.996194698,
+        0.087155743,
         0,
-        -1.171
+        -1.170506184
       ],
       [
-        -0.08716,
-        0.9962,
+        -0.087155743,
+        0.996194698,
         0,
-        -1.905
+        -1.905233653
       ],
       [
         0,
@@ -43577,7 +43369,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "tip_d_mm": 46.567,
     "transverse_module_mm": 2.128,
     "transverse_pressure_deg": 21.17,
-    "twist_deg": 9.8,
+    "twist_deg": 9.798,
     "volume_mm3": 13934.73
   },
   "method": "tess",
@@ -45326,7 +45118,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "data": {
     "axial_pitch_mm": 6.283,
-    "lead_angle_deg": 5.71,
+    "lead_angle_deg": 5.711,
     "lead_mm": 6.283,
     "ratio": 30,
     "wheel_pitch_d_mm": 60
@@ -45334,7 +45126,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "method": "analytic",
   "ok": true,
   "op": "std.worm@1.0.0",
-  "summary": "lead_angle_deg 5.71, ratio 30, lead_mm 6.283"
+  "summary": "lead_angle_deg 5.711, ratio 30, lead_mm 6.283"
 }
 ```
 

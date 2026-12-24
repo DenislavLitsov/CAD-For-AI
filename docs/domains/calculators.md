@@ -431,6 +431,9 @@ assert fits.data["value"] is True
   represents a 50°C increase. Use a coefficient appropriate for the temperature range.
 - `calc.expr` runs the same bounded language as pipeline conditions. Use numbers, lists, arithmetic,
   comparisons and functions such as `within`, `sqrt`, `sum`, `sin` and `radians`. Literals like `1in`,
-  `1.5kN` and `20MPa` convert to internal units. The evaluator does no dimensional analysis. Use explicit
-  conversions for angles in trigonometric functions. Variable values come from the supplied JSON object.
-  The language rejects arbitrary calls, comprehensions and private attributes with `E_EXPR_INVALID`.
+  `1.5kN` and `20MPa` are converted into the unit of the name they meet, so `l10_h >= 2000h` compares hours.
+  Values of different kinds are refused, and so is a formula with two readings. `unit` tells what `value` is in, and
+  is absent when a variable without a unit leaves it open. `value` keeps 12 digits, so it can go into the next calculation. See
+  [units in formulas](pipelines-and-intent.md#units-in-formulas-and-limits). Variable values come from the
+  supplied JSON object. The language rejects arbitrary calls, comprehensions and private attributes with
+  `E_EXPR_INVALID`.

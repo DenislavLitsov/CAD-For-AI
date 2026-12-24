@@ -13,9 +13,10 @@
    "envelope": {
     "ok": true,
     "op": "calc.expr@1.0.0",
-    "summary": "value 26",
+    "summary": "value 26 mm",
     "data": {
-     "value": 26
+     "value": 26,
+     "unit": "mm"
     },
     "method": "analytic"
    }

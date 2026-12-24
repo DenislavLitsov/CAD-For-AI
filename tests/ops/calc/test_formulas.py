@@ -55,3 +55,94 @@ def test_expr() -> None:
 def test_invalid_expression(expr: str) -> None:
     with pytest.raises(CadError, match="E_EXPR_INVALID"):
         call("calc.expr", expr=expr)
+
+
+def test_expr_reply() -> None:
+    """What an agent reads: the sum itself with its unit, not four digits of it (237.65, 1234.56 + 254 = 1488.56)."""
+    for text, value, unit in (
+        ("237.35 + 0.3", 237.65, None),
+        ("120.45 + 0.3", 120.75, None),
+        ("12345.5*2", 24691, None),
+        ("123456.789", 123456.789, None),
+        ("99999.5", 99999.5, None),
+        ("1234.56mm + 10in", 1488.56, "mm"),
+        ("5000N*mm", 5000, "nmm"),
+        ("1kN/20mm**2", 2.5, "mpa"),
+        ("2000h", 7200000, "s"),
+        ("[237.65, 1in]", [237.65, 25.4], None),
+        ("0.1 + 0.2 - 0.3", 0, None),
+        ("cos(90deg)", 0, None),
+        ("1e-15 * 2", 2e-15, None),
+    ):
+        for detail in ("normal", "full"):
+            reply = envelope("calc.expr", expr=text, detail=detail)
+            assert reply["data"] == ({"value": value, "unit": unit} if unit else {"value": value}), text
+        if not isinstance(value, list):
+            assert reply["summary"] == f"value {value:.12g}" + (f" {unit}" if unit else "")
+    third = envelope("calc.expr", expr="1000/3")["data"]["value"]
+    assert abs(third - 1000 / 3) <= 1e-9 * third
+
+
+def test_expr_with_converted_and_unclear_values() -> None:
+    """500 lbf are 2.22 kN, 5 % are 1.25 times 4 %, 420 g are 84 % of 0.5 kg, and 60 - 20 = 40 K exceed 35 K."""
+    given = {
+        "load_lbf": 500,
+        "strain_pct": 4,
+        "mass_g": 420,
+        "top_degc": 60,
+        "limit_k": 35,
+        "foot": 12,
+        "gap_microns": 40,
+    }
+    for text, value in (
+        ("load_lbf * 4.448 / 1000 <= 2kN", False),
+        ("5pct / strain_pct", 1.25),
+        ("100 * mass_g / 0.5kg <= 85pct", True),
+        ("top_degc - 20C <= limit_k", False),
+        ("20mm + foot", 32),
+        ("gap_microns >= 50um", False),
+    ):
+        assert envelope("calc.expr", expr=text, vars=given)["data"]["value"] == value, text
+    for text, advice in (
+        ("mass_g <= 1,000g", "write 1000 instead of 1,000"),
+        ("load_lbf * 2224 <= 2000N", "to convert, leave the step out"),
+    ):
+        reply = envelope("calc.expr", expr=text, vars=given)
+        assert reply["error"]["code"] == "E_EXPR_INVALID" and advice in reply["error"]["fix"], reply["error"]
+
+
+def test_expr_names_a_rate() -> None:
+    """12 mm over 2 m are 6 mm/m. Beside a plain number the formula would have two readings, but with its unit the value
+    has one, and the next formula goes on with it."""
+    given = {"drop_mm": 12, "span_m": 2, "flat_um": 30, "size_mm": 10, "all_mm": 24}
+    for text, data in (
+        ("drop_mm / span_m", {"value": 6, "unit": "mm/m"}),
+        ("flat_um / size_mm", {"value": 3, "unit": "um/mm"}),
+        ("drop_mm / all_mm", {"value": 0.5}),
+        ("drop_mm / span_m / 1000", {"value": 0.006}),
+    ):
+        reply = envelope("calc.expr", expr=text, vars=given)
+        assert reply["data"] == data and reply["summary"] == " ".join(["value", *map(str, data.values())]), text
+        assert envelope("calc.expr", expr="r.value <= 5", vars={"r": reply["data"]})["data"]["value"] is (
+            data["value"] <= 5
+        )
+    beside_one = envelope("calc.expr", expr="r.value <= 5mm/1m", vars={"r": {"value": 6, "unit": "mm/m"}})
+    assert beside_one["data"]["value"] is False
+    assert "a rate or a pure number" in envelope("calc.expr", expr="drop_mm / span_m <= 5", vars=given)["error"]["msg"]
+
+
+def test_expr_unit_is_left_out_when_it_is_open() -> None:
+    """d has no unit, so pi/4 d^2 x 5 mm may be a volume; a value converted by hand is not in the unit of its name."""
+    for text, given in (
+        ("pi*(d/2)**2 * 5mm", {"d": 20}),
+        ("time_s / 3600", {"time_s": 18000}),
+        ("mass_g + 100*sag_mm", {"mass_g": 5, "sag_mm": 0.1}),
+        ("a / b", {"a": 3, "b": 4}),
+        ("wall_mm / gap_mm", {"wall_mm": 3, "gap_mm": 4}),
+        ("wall_mm <= 3mm", {"wall_mm": 3}),
+    ):
+        assert set(envelope("calc.expr", expr=text, vars=given)["data"]) == {"value"}, text
+    assert envelope("calc.expr", expr="life.l10_h + 500h", vars={"life": {"l10_h": 2083.33}})["data"] == {
+        "value": 2583.33,
+        "unit": "h",
+    }

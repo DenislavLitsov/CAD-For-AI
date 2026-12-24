@@ -352,57 +352,57 @@
             ],
             [
               1,
-              0.001,
+              0.0007615,
               0
             ],
             [
               2,
-              0.003,
+              0.003046,
               0
             ],
             [
               3,
-              0.007,
+              0.006852,
               0
             ],
             [
               4,
-              0.012,
+              0.01218,
               0
             ],
             [
               5,
-              0.019,
+              0.01903,
               0
             ],
             [
               6,
-              0.027,
+              0.02739,
               0
             ],
             [
               7,
-              0.037,
+              0.03727,
               0
             ],
             [
               8,
-              0.049,
+              0.04866,
               0
             ],
             [
               9,
-              0.062,
+              0.06156,
               0
             ],
             [
               10,
-              0.076,
+              0.07596,
               0
             ],
             [
               11,
-              0.092,
+              0.09186,
               0
             ]
           ]
@@ -650,9 +650,9 @@
         },
         "dof": 0,
         "pose": {
-          "coupler": -69.22,
+          "coupler": -69.21804841649,
           "crank": 90,
-          "rocker": 109.3
+          "rocker": 109.349407845944
         },
         "residual_mm": 0
       },
@@ -719,8 +719,8 @@
         },
         "interference_range_deg": null,
         "max_overlap_mm3": 0,
-        "max_relative_travel_mm": 0.529,
-        "max_step_deg": 0.63,
+        "max_relative_travel_mm": 0.5286,
+        "max_step_deg": 0.625,
         "min_gap_lower_mm": 0,
         "min_gap_mm": 0,
         "pair": [
@@ -740,8 +740,8 @@
           "to_pose": {
             "hinge": 0.625
           },
-          "to_ratio": 0.006944444444444444,
-          "travel_mm": 0.5285581832067339
+          "to_ratio": 0.00694444444444,
+          "travel_mm": 0.528558183207
         },
         "unresolved_intervals": 144
       },
@@ -777,17 +777,17 @@
         "rel": 1e-09
       },
       "data": {
-        "speed_mm_s": 52.4,
+        "speed_mm_s": 52.36,
         "velocity_mm_s": [
           0,
-          52.4,
+          52.36,
           0
         ]
       },
       "method": "analytic",
       "ok": true,
       "op": "asm.velocity@1.0.0",
-      "summary": "speed_mm_s 52.4, velocity_mm_s (0, 52.4, 0)"
+      "summary": "speed_mm_s 52.36, velocity_mm_s (0, 52.36, 0)"
     },
     "example_key": "0586efd63c18fbd637536ca50ae399e9d7c7c6b90e9639c4265ca302e183500d"
   },
@@ -956,7 +956,7 @@
         "atlas_scale_mm": 30.294,
         "coverage_ratio": 0.6538,
         "islands": 6,
-        "padding_ratio": 0.0016,
+        "padding_ratio": 0.001617,
         "stretch_ratio": 0
       },
       "method": "analytic",
@@ -987,7 +987,7 @@
         "rel": 1e-10
       },
       "data": {
-        "end_slope_deg": 1.72,
+        "end_slope_deg": 1.719,
         "max_deflection_mm": 2,
         "max_moment_nmm": 1000,
         "max_shear_n": 10,
@@ -1144,12 +1144,13 @@
     },
     "envelope": {
       "data": {
+        "unit": "mm",
         "value": 26
       },
       "method": "analytic",
       "ok": true,
       "op": "calc.expr@1.0.0",
-      "summary": "value 26"
+      "summary": "value 26 mm"
     },
     "example_key": "e31182c7355f7dea8d9e5dc24cc02901fddb4b3c4c5e21b0b0d8c74653236c08"
   },
@@ -1229,10 +1230,10 @@
         "contact_ratio": 1.6352,
         "coupling_ratio": -0.5,
         "gear_stresses_mpa": [
-          7.76,
-          6.42
+          7.764,
+          6.423
         ],
-        "lewis_stress_mpa": 7.76,
+        "lewis_stress_mpa": 7.764,
         "normal_force_n": 53.21,
         "pitch_d1_mm": 40,
         "pitch_d2_mm": 80,
@@ -1282,8 +1283,8 @@
         "bearing_stress_mpa": null,
         "material_profile": "material:pla",
         "shear_area_mm2": 19.635,
-        "shear_equivalent_mpa": 8.82,
-        "shear_stress_mpa": 5.09,
+        "shear_equivalent_mpa": 8.821,
+        "shear_stress_mpa": 5.093,
         "utilisation_ratio": 0.1604,
         "yield_mpa": 55
       },
@@ -1310,10 +1311,10 @@
     },
     "envelope": {
       "data": {
-        "deflection_ratio": 0.0396,
+        "deflection_ratio": 0.03961,
         "large_deflection": false,
-        "max_deflection_mm": 0.079,
-        "max_stress_mpa": 7.18,
+        "max_deflection_mm": 0.07922,
+        "max_stress_mpa": 7.183,
         "solution": "levy",
         "thick_plate": false,
         "thickness_ratio": 0.02
@@ -1321,7 +1322,7 @@
       "method": "estimate",
       "ok": true,
       "op": "calc.plate@1.3.0",
-      "summary": "max_deflection_mm 0.079, max_stress_mpa 7.18, solution levy"
+      "summary": "max_deflection_mm 0.07922, max_stress_mpa 7.183, solution levy"
     },
     "example_key": "1f805bed536e98270ae7f76b80eedb408e02b8354503ca088285310d1f6c6fdb"
   },
@@ -1427,12 +1428,12 @@
       },
       "data": {
         "allowed_deflection_mm": 1.34,
-        "deflection_force_n": 3.33,
+        "deflection_force_n": 3.333,
         "deflection_mm": 1.34,
         "entry_locked": false,
         "entry_margin_deg": 43.3,
         "locking_angle_deg": 73.3,
-        "mating_force_n": 3.54,
+        "mating_force_n": 3.537,
         "release_locked": true,
         "release_margin_deg": -16.7,
         "remaining_deflection_mm": 0,
@@ -1500,13 +1501,13 @@
         "rel": 1e-10
       },
       "data": {
-        "delta_mm": 0.116,
-        "strain_ratio": 0.0012
+        "delta_mm": 0.1155,
+        "strain_ratio": 0.001155
       },
       "method": "analytic",
       "ok": true,
       "op": "calc.thermal_expansion@1.0.0",
-      "summary": "delta_mm 0.116, strain_ratio 0.0012"
+      "summary": "delta_mm 0.1155, strain_ratio 0.001155"
     },
     "example_key": "a3d5fa12668463f884e684887a14a4d3a1d23f86e32c2d04afdaa3f1e0795233"
   },
@@ -1530,12 +1531,12 @@
       "data": {
         "j_mm4": 981.75,
         "max_shear_mpa": 50.93,
-        "twist_deg": 0.74
+        "twist_deg": 0.736
       },
       "method": "analytic",
       "ok": true,
       "op": "calc.torsion@1.0.0",
-      "summary": "max_shear_mpa 50.93, twist_deg 0.74, j_mm4 981.75"
+      "summary": "max_shear_mpa 50.93, twist_deg 0.736, j_mm4 981.75"
     },
     "example_key": "df0fcfaae4d491c358655603db2eda97e95f81fc03aaf61320d52cddb9e810a2"
   },
@@ -1589,7 +1590,7 @@
         "preview": true,
         "rapid_length_mm": 61.765,
         "safe_z_mm": 15,
-        "time_s": 22.4
+        "time_s": 22.38
       },
       "method": "toolpath",
       "models": {
@@ -1672,7 +1673,7 @@
         "preview": true,
         "rapid_length_mm": 171.009,
         "safe_z_mm": 15,
-        "time_s": 66,
+        "time_s": 66.01,
         "tip_mm": 1.502
       },
       "method": "toolpath",
@@ -3870,9 +3871,9 @@
           [
             "turning.radial_error_mm",
             "pass",
-            0.01,
+            0.009518,
             0.02,
-            0.01
+            0.01048
           ],
           [
             "turning.undercut_area_mm2",
@@ -3907,17 +3908,17 @@
               15,
               10,
               9.99,
-              0.01
+              0.009518
             ],
             [
               40,
               5,
               4.991,
-              0.009
+              0.009122
             ]
           ]
         },
-        "radial_error_mm": 0.01,
+        "radial_error_mm": 0.009518,
         "sampled_bands": 2,
         "turnable": true,
         "undercut_area_mm2": 0
@@ -4998,7 +4999,7 @@
         "critical_load_n": 16304.3,
         "elements": 5814,
         "load_factors": [
-          16300
+          16304
         ],
         "mesh_method": "swept_section",
         "mesh_volume_mm3": 157078.5,
@@ -5006,7 +5007,7 @@
         "reference_load_n": 1,
         "residual_ratio": 0,
         "size_mm": 9.997,
-        "volume_error_ratio": 0.0004
+        "volume_error_ratio": 0.0003948
       },
       "files": {
         "field": ".cadforai/out/r-<id>-field.npz",
@@ -5015,7 +5016,7 @@
       "method": "quadratic_tetrahedra",
       "ok": true,
       "op": "fe.buckling@1.0.0",
-      "summary": "load_factors (16300), critical_load_n 16304.3, size_mm 9.997"
+      "summary": "load_factors (16304), critical_load_n 16304.3, size_mm 9.997"
     },
     "example_key": "189ea89372f861564b86fd09e5810baa91340651fea899708c22361d84d98904"
   },
@@ -5090,25 +5091,25 @@
               0,
               1.995,
               7.973,
-              5.64
+              5.644
             ],
             [
               30,
               2,
               6.14,
-              7.33
+              7.328
             ],
             [
               60,
               2,
               6.14,
-              7.33
+              7.328
             ],
             [
               90,
               1.995,
               7.844,
-              5.64
+              5.644
             ]
           ]
         },
@@ -5165,7 +5166,7 @@
           10
         ],
         "max_disp_mm": 1.997,
-        "max_von_mises_mpa": 5.49,
+        "max_von_mises_mpa": 5.494,
         "mesh_method": "swept_section",
         "mesh_volume_mm3": 10000,
         "nodes": 2989,
@@ -5182,7 +5183,7 @@
         "residual_ratio": 0,
         "safety_factor": 8.19,
         "size_mm": 3.333,
-        "strain_energy_nmm": 9.96,
+        "strain_energy_nmm": 9.955,
         "volume_error_ratio": 0
       },
       "files": {
@@ -5192,7 +5193,7 @@
       "method": "quadratic_tetrahedra",
       "ok": true,
       "op": "fe.tet_static@1.0.0",
-      "summary": "max_disp_mm 1.997, max_von_mises_mpa 5.49, safety_factor 8.19"
+      "summary": "max_disp_mm 1.997, max_von_mises_mpa 5.494, safety_factor 8.19"
     },
     "example_key": "dbcb93a51e3054d932a13e047436df1a6b1a04b3f5387180041645a63227e61c"
   },
@@ -5314,8 +5315,8 @@
         "force_scale_n": 10,
         "iterations": 0,
         "max_disp_mm": 1.139,
-        "max_disp_ratio": 0.0114,
-        "max_interlayer_tension_mpa": 2.47,
+        "max_disp_ratio": 0.01139,
+        "max_interlayer_tension_mpa": 2.469,
         "max_point_snap_mm": null,
         "max_von_mises_mpa": 5.64,
         "moment_balance_ratio": 0,
@@ -5366,7 +5367,7 @@
             "sev": "info",
             "size": 0.1026,
             "unit": "mpa",
-            "value": 5.64
+            "value": 5.644
           }
         ]
       },
@@ -5536,7 +5537,7 @@
         "min_mm": 19.7,
         "nominal_mm": 20,
         "range_mm": 0.6,
-        "std_mm": 0.058,
+        "std_mm": 0.05774,
         "zones": {
           "cols": [
             "name",
@@ -5657,8 +5658,8 @@
         "max_mm": 30.224,
         "min_mm": 29.776,
         "nominal_mm": 30,
-        "range_mm": 0.447,
-        "std_mm": 0.075
+        "range_mm": 0.4472,
+        "std_mm": 0.07454
       },
       "method": "analytic",
       "ok": true,
@@ -6191,7 +6192,7 @@
           -0.262,
           0
         ],
-        "extruded_mm3": 1.92,
+        "extruded_mm3": 1.924,
         "layers": 1,
         "moves": 3,
         "slicer": "",
@@ -6351,38 +6352,38 @@
               "solid_infill",
               137.16,
               1.685,
-              56.2
+              56.15
             ],
             [
               "outer_wall",
               12.73,
-              0.156,
-              5.2
+              0.1564,
+              5.213
             ],
             [
               "inner_wall",
               12.2,
-              0.15,
-              5
+              0.1499,
+              4.996
             ],
             [
               "skirt",
-              8.47,
+              8.467,
               0.104,
-              3.5
+              3.467
             ],
             [
               "travel",
               0,
-              0.226,
-              1.5
+              0.2262,
+              1.545
             ]
           ]
         },
         "layers": 2,
         "retractions": 0,
-        "time_s": 71.4,
-        "travel_m": 0.226,
+        "time_s": 71.38,
+        "travel_m": 0.2262,
         "z_hops": 0
       },
       "method": "toolpath",
@@ -6416,8 +6417,8 @@
           "voxel_mm": 0.5
         },
         "cooled_count": 0,
-        "layer_time_max_s": 5,
-        "layer_time_min_s": 4,
+        "layer_time_max_s": 4.963,
+        "layer_time_min_s": 4.02,
         "layers": {
           "cols": [
             "layer",
@@ -6430,35 +6431,35 @@
             [
               0,
               0,
-              5,
+              4.963,
               160,
               0
             ],
             [
               1,
-              5,
-              4,
+              4.963,
+              4.02,
               160,
               0
             ],
             [
               2,
-              9,
-              4,
+              8.983,
+              4.02,
               320,
               0
             ],
             [
               3,
               13,
-              4,
+              4.02,
               160,
               0
             ],
             [
               4,
-              17,
-              4,
+              17.02,
+              4.02,
               160,
               0
             ]
@@ -6473,7 +6474,7 @@
       "method": "transient_voxel",
       "ok": true,
       "op": "gcode.thermal_history@1.0.0",
-      "summary": "layer_time_min_s 4, layer_time_max_s 5, reheat_count 0"
+      "summary": "layer_time_min_s 4.02, layer_time_max_s 4.963, reheat_count 0"
     },
     "example_key": "f97a7bc7ac1f75c3dde10323810b5af90f55a59460ad065a9cda9afd7a8988d0"
   },
@@ -6788,7 +6789,7 @@
           34,
           24
         ],
-        "pin_gap_mm": 0.346,
+        "pin_gap_mm": 0.3462,
         "print_size_mm": [
           54,
           77.201,
@@ -7337,7 +7338,7 @@
         "a_to_b_max_mm": 0.5,
         "b_to_a_max_mm": 0.5,
         "hausdorff_mm": 0.5,
-        "mean_mm": 0.271,
+        "mean_mm": 0.2715,
         "overlap_ratio": 0.9091,
         "p95_mm": 0.5,
         "rms_mm": 0.366,
@@ -9008,16 +9009,16 @@
           [
             "mesh.volume_change_pct",
             "pass",
-            0.18,
+            0.1788,
             2,
-            1.82
+            1.821
           ]
         ]
       },
       "data": {
-        "max_move_mm": 0.08,
+        "max_move_mm": 0.08034,
         "tris": 5040,
-        "volume_delta_pct": 0.18
+        "volume_delta_pct": 0.1788
       },
       "method": "exact_mesh",
       "models": {
@@ -9025,7 +9026,7 @@
       },
       "ok": true,
       "op": "mesh.smooth@1.0.0",
-      "summary": "PASS mesh.volume_change_pct 0.18 pct",
+      "summary": "PASS mesh.volume_change_pct 0.1788 pct",
       "verdict": "pass"
     },
     "example_key": "e21d99143dc8da153fed4c2a1f003765c8bf1bbbc500527f0ec0a2936ea8c3eb"
@@ -9844,7 +9845,7 @@
           ],
           "rows": [
             [
-              0.833,
+              0.8333,
               0,
               0
             ],
@@ -9913,7 +9914,7 @@
           0,
           1
         ],
-        "release_step_mm": 0.833,
+        "release_step_mm": 0.8333,
         "section_search": "piecewise"
       },
       "method": "sampled",
@@ -10198,7 +10199,7 @@
       },
       "data": {
         "cells": 1280,
-        "compliance_j": 0.017,
+        "compliance_j": 0.0166,
         "converged": true,
         "history": {
           "cols": [
@@ -10210,391 +10211,79 @@
           "rows": [
             [
               1,
-              0.176,
+              0.1759,
               0.4,
               0.2
             ],
             [
               2,
-              0.091,
+              0.09115,
               0.4,
               0.2
             ],
             [
               3,
-              0.059,
+              0.05898,
               0.4,
               0.1989
             ],
             [
               4,
-              0.051,
+              0.0514,
               0.4,
               0.1703
             ],
             [
               5,
-              0.049,
+              0.04923,
               0.4,
               0.1637
             ],
             [
               6,
-              0.048,
+              0.04818,
               0.4,
               0.2
             ],
             [
               7,
-              0.047,
+              0.04685,
               0.4,
               0.1669
             ],
             [
               8,
-              0.044,
+              0.04421,
               0.4,
               0.2
             ],
             [
               9,
-              0.041,
+              0.0414,
               0.4,
               0.1835
             ],
             [
               10,
-              0.037,
+              0.03693,
               0.4,
               0.2
             ],
             [
               11,
-              0.033,
+              0.03263,
               0.4,
               0.2
             ],
             [
               12,
-              0.029,
+              0.02865,
               0.4,
               0.2
-            ],
-            [
-              13,
-              0.026,
-              0.4,
-              0.2
-            ],
-            [
-              14,
-              0.024,
-              0.4,
-              0.1581
-            ],
-            [
-              15,
-              0.023,
-              0.4,
-              0.1445
-            ],
-            [
-              16,
-              0.023,
-              0.4,
-              0.1086
-            ],
-            [
-              17,
-              0.022,
-              0.4,
-              0.08537
-            ],
-            [
-              18,
-              0.022,
-              0.4,
-              0.0675
-            ],
-            [
-              19,
-              0.022,
-              0.4,
-              0.06157
-            ],
-            [
-              20,
-              0.022,
-              0.4,
-              0.05823
-            ],
-            [
-              21,
-              0.022,
-              0.4,
-              0.05993
-            ],
-            [
-              22,
-              0.022,
-              0.4,
-              0.06203
-            ],
-            [
-              23,
-              0.022,
-              0.4,
-              0.06021
-            ],
-            [
-              24,
-              0.022,
-              0.4,
-              0.06469
-            ],
-            [
-              25,
-              0.022,
-              0.4,
-              0.06412
-            ],
-            [
-              26,
-              0.022,
-              0.4,
-              0.06897
-            ],
-            [
-              27,
-              0.022,
-              0.4,
-              0.07064
-            ],
-            [
-              28,
-              0.021,
-              0.4,
-              0.07094
-            ],
-            [
-              29,
-              0.021,
-              0.4,
-              0.07078
-            ],
-            [
-              30,
-              0.021,
-              0.4,
-              0.06935
-            ],
-            [
-              31,
-              0.021,
-              0.4,
-              0.06991
-            ],
-            [
-              32,
-              0.021,
-              0.4,
-              0.07115
-            ],
-            [
-              33,
-              0.021,
-              0.4,
-              0.06953
-            ],
-            [
-              34,
-              0.021,
-              0.4,
-              0.06977
-            ],
-            [
-              35,
-              0.021,
-              0.4,
-              0.06903
-            ],
-            [
-              36,
-              0.021,
-              0.4,
-              0.06755
-            ],
-            [
-              37,
-              0.021,
-              0.4,
-              0.0679
-            ],
-            [
-              38,
-              0.021,
-              0.4,
-              0.06617
-            ],
-            [
-              39,
-              0.021,
-              0.4,
-              0.06662
-            ],
-            [
-              40,
-              0.021,
-              0.4,
-              0.06526
-            ],
-            [
-              41,
-              0.021,
-              0.4,
-              0.06557
-            ],
-            [
-              42,
-              0.021,
-              0.4,
-              0.0646
-            ],
-            [
-              43,
-              0.021,
-              0.4,
-              0.06491
-            ],
-            [
-              44,
-              0.021,
-              0.4,
-              0.06551
-            ],
-            [
-              45,
-              0.021,
-              0.4,
-              0.06603
-            ],
-            [
-              46,
-              0.021,
-              0.4,
-              0.06758
-            ],
-            [
-              47,
-              0.021,
-              0.4,
-              0.07094
-            ],
-            [
-              48,
-              0.021,
-              0.4,
-              0.07565
-            ],
-            [
-              49,
-              0.021,
-              0.4,
-              0.08349
-            ],
-            [
-              50,
-              0.02,
-              0.4,
-              0.09284
-            ],
-            [
-              51,
-              0.02,
-              0.4,
-              0.103
-            ],
-            [
-              52,
-              0.02,
-              0.4,
-              0.06917
-            ],
-            [
-              53,
-              0.02,
-              0.4,
-              0.06198
-            ],
-            [
-              54,
-              0.02,
-              0.4,
-              0.04987
-            ],
-            [
-              55,
-              0.02,
-              0.4,
-              0.04061
-            ],
-            [
-              56,
-              0.02,
-              0.4,
-              0.03446
-            ],
-            [
-              57,
-              0.02,
-              0.4,
-              0.02918
-            ],
-            [
-              58,
-              0.02,
-              0.4,
-              0.02481
-            ],
-            [
-              59,
-              0.02,
-              0.4,
-              0.02119
-            ],
-            [
-              60,
-              0.02,
-              0.4,
-              0.01799
-            ],
-            [
-              61,
-              0.02,
-              0.4,
-              0.01516
-            ],
-            [
-              62,
-              0.02,
-              0.4,
-              0.01271
-            ],
-            [
-              63,
-              0.02,
-              0.4,
-              0.0106
-            ],
-            [
-              64,
-              0.02,
-              0.4,
-              0.008816
             ]
           ]
         },
-        "initial_compliance_j": 0.009,
+        "initial_compliance_j": 0.009449,
         "iterations": 64,
         "kept_cells": 512,
         "preserved_cells": 64,
@@ -10612,7 +10301,13 @@
       },
       "ok": true,
       "op": "opt.topology@1.0.0",
-      "summary": "volume_ratio 0.4, target_ratio 0.4, compliance_j 0.017"
+      "summary": "volume_ratio 0.4, target_ratio 0.4, compliance_j 0.0166",
+      "truncated": {
+        "data.history": [
+          12,
+          64
+        ]
+      }
     },
     "example_key": "3e25978bab3905602e64b322626072ddd18d40a96392af73b7a7d468c2bf1f69"
   },
@@ -12295,16 +11990,16 @@
         "rms_mm": 0,
         "transform": [
           [
-            0.9962,
-            0.08716,
+            0.996194698,
+            0.087155743,
             0,
-            -1.171
+            -1.170506184
           ],
           [
-            -0.08716,
-            0.9962,
+            -0.087155743,
+            0.996194698,
             0,
-            -1.905
+            -1.905233653
           ],
           [
             0,
@@ -13587,7 +13282,7 @@
         "tip_d_mm": 46.567,
         "transverse_module_mm": 2.128,
         "transverse_pressure_deg": 21.17,
-        "twist_deg": 9.8,
+        "twist_deg": 9.798,
         "volume_mm3": 13934.73
       },
       "method": "tess",
@@ -14204,7 +13899,7 @@
       },
       "data": {
         "axial_pitch_mm": 6.283,
-        "lead_angle_deg": 5.71,
+        "lead_angle_deg": 5.711,
         "lead_mm": 6.283,
         "ratio": 30,
         "wheel_pitch_d_mm": 60
@@ -14212,7 +13907,7 @@
       "method": "analytic",
       "ok": true,
       "op": "std.worm@1.0.0",
-      "summary": "lead_angle_deg 5.71, ratio 30, lead_mm 6.283"
+      "summary": "lead_angle_deg 5.711, ratio 30, lead_mm 6.283"
     },
     "example_key": "cd0a4853696f093af6a5b139b463e2a36a1983d88b6e3fc1a3dd1242ffa08723"
   },

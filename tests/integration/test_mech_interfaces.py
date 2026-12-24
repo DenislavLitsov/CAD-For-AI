@@ -49,7 +49,7 @@ async def _exercise(call: Callable[..., Awaitable[dict]]) -> None:
     clash = await call("asm.interference", asm=assembly, pose={"slide": -4})
     assert clash["data"]["max_overlap_mm3"] == 200
     motion = await call("asm.sweep", asm=assembly, joint="slide", range_mm=[-1.123789, 3], pairs=[["base", "block"]])
-    assert motion["data"]["min_gap_mm"] == 0.876
+    assert motion["data"]["min_gap_mm"] == 0.8762  # 2 - 1.123789
     assert motion["data"]["at_pose"] == {"slide": -1.123789}
     replay = await call("asm.interference", asm=assembly, pose=motion["data"]["at_pose"])
     assert replay["data"]["min_gap_mm"] == motion["data"]["min_gap_mm"]

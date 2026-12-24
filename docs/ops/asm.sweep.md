@@ -125,8 +125,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     },
     "interference_range_deg": null,
     "max_overlap_mm3": 0,
-    "max_relative_travel_mm": 0.529,
-    "max_step_deg": 0.63,
+    "max_relative_travel_mm": 0.5286,
+    "max_step_deg": 0.625,
     "min_gap_lower_mm": 0,
     "min_gap_mm": 0,
     "pair": [
@@ -146,8 +146,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       "to_pose": {
         "hinge": 0.625
       },
-      "to_ratio": 0.006944444444444444,
-      "travel_mm": 0.5285581832067339
+      "to_ratio": 0.00694444444444,
+      "travel_mm": 0.528558183207
     },
     "unresolved_intervals": 144
   },

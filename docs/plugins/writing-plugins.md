@@ -73,6 +73,8 @@ def length(d_small_mm: PosLength, d_large_mm: PosLength, center_mm: PosLength) -
     return {"length_mm": 2 * tangent + arc}
 ```
 
+Replies round numbers for display. `Metric(..., exact=True)` keeps 12 digits of a number that the next call needs.
+
 The contract kit checks that:
 - dimensional parameters and metrics carry unit suffixes (`_mm _deg _mm2 _g _n`) and unit types; every parameter
   has an `Args:` line; the summary is <= 90 ASCII characters; no reserved parameter names;

@@ -24,19 +24,19 @@
    "envelope": {
     "ok": true,
     "op": "fe.buckling@1.0.0",
-    "summary": "load_factors (16300), critical_load_n 16304.3, size_mm 9.997",
+    "summary": "load_factors (16304), critical_load_n 16304.3, size_mm 9.997",
     "data": {
      "size_mm": 9.997,
      "elements": 5814,
      "nodes": 11227,
      "mesh_method": "swept_section",
      "mesh_volume_mm3": 157078.5,
-     "volume_error_ratio": 0.0004,
+     "volume_error_ratio": 0.0003948,
      "residual_ratio": 0,
      "reference_load_n": 1,
      "balance_error_ratio": 0,
      "load_factors": [
-      16300
+      16304
      ],
      "critical_load_n": 16304.3
     },

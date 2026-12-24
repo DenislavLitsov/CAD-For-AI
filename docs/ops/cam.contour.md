@@ -76,7 +76,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "preview": true,
     "rapid_length_mm": 61.765,
     "safe_z_mm": 15,
-    "time_s": 22.4
+    "time_s": 22.38
   },
   "method": "toolpath",
   "models": {

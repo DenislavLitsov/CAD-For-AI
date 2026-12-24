@@ -25,8 +25,8 @@ Read a quantity such as '0.25 in' in its internal unit, or in the unit `to`.
 
 ## Interpretation
 
-Envelopes round value to 4 significant digits; value_text has 7. A spelling of two dimensions is read
-in the dimension of to (N*mm: torque, else energy).
+value has 12 digits, value_text 7. A spelling of two dimensions is read in the dimension of to (N*mm: a
+torque, an energy with to=J).
 
 [Diagnostics](../errors.md) include `E_UNIT_UNKNOWN`, `E_UNIT_DIMENSION`, `E_PARAM_TYPE`.
 
@@ -73,7 +73,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 
 ## Example 2
 
-the spellings of torque: N*mm Nmm N*m Nm lbf*in (internal nmm)
+the spellings of torque: N*mm Nmm N*cm Ncm N*m Nm lbf*in (internal nmm)
 
 Pass this object to the MCP tool `cad_call`. For `cadforai meta.units --json -` send just `params` on stdin.
 

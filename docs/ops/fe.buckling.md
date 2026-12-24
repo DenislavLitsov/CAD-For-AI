@@ -83,7 +83,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "critical_load_n": 16304.3,
     "elements": 5814,
     "load_factors": [
-      16300
+      16304
     ],
     "mesh_method": "swept_section",
     "mesh_volume_mm3": 157078.5,
@@ -91,7 +91,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "reference_load_n": 1,
     "residual_ratio": 0,
     "size_mm": 9.997,
-    "volume_error_ratio": 0.0004
+    "volume_error_ratio": 0.0003948
   },
   "files": {
     "field": ".cadforai/out/r-<id>-field.npz",
@@ -100,7 +100,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "method": "quadratic_tetrahedra",
   "ok": true,
   "op": "fe.buckling@1.0.0",
-  "summary": "load_factors (16300), critical_load_n 16304.3, size_mm 9.997"
+  "summary": "load_factors (16304), critical_load_n 16304.3, size_mm 9.997"
 }
 ```
 

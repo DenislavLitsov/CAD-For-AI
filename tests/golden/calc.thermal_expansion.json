@@ -12,10 +12,10 @@
    "envelope": {
     "ok": true,
     "op": "calc.thermal_expansion@1.0.0",
-    "summary": "delta_mm 0.116, strain_ratio 0.0012",
+    "summary": "delta_mm 0.1155, strain_ratio 0.001155",
     "data": {
-     "delta_mm": 0.116,
-     "strain_ratio": 0.0012
+     "delta_mm": 0.1155,
+     "strain_ratio": 0.001155
     },
     "method": "analytic",
     "accuracy": {

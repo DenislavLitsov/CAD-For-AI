@@ -15,12 +15,12 @@
    "envelope": {
     "ok": true,
     "op": "calc.plate@1.3.0",
-    "summary": "max_deflection_mm 0.079, max_stress_mpa 7.18, solution levy",
+    "summary": "max_deflection_mm 0.07922, max_stress_mpa 7.183, solution levy",
     "data": {
-     "max_deflection_mm": 0.079,
-     "max_stress_mpa": 7.18,
+     "max_deflection_mm": 0.07922,
+     "max_stress_mpa": 7.183,
      "solution": "levy",
-     "deflection_ratio": 0.0396,
+     "deflection_ratio": 0.03961,
      "thickness_ratio": 0.02,
      "large_deflection": false,
      "thick_plate": false
@@ -66,19 +66,19 @@
    "envelope": {
     "ok": true,
     "op": "calc.plate@1.3.0",
-    "summary": "FAIL calc.max_stress_mpa 9.38 mpa > 7.5 mpa, calc.max_deflection_mm 0.038 mm",
+    "summary": "FAIL calc.max_stress_mpa 9.375 mpa > 7.5 mpa, calc.max_deflection_mm 0.03809 mm",
     "verdict": "fail",
     "data": {
-     "max_deflection_mm": 0.038,
-     "max_stress_mpa": 9.38,
+     "max_deflection_mm": 0.03809,
+     "max_stress_mpa": 9.375,
      "solution": "kirchhoff",
-     "deflection_ratio": 0.019,
+     "deflection_ratio": 0.01904,
      "thickness_ratio": 0.02,
      "large_deflection": false,
      "thick_plate": false,
-     "pressure_limit_mpa": 0.02,
+     "pressure_limit_mpa": 0.016,
      "governing_limit": "stress",
-     "pressure_margin_mpa": 0
+     "pressure_margin_mpa": -0.004
     },
     "checks": {
      "cols": [
@@ -92,16 +92,16 @@
       [
        "calc.max_stress_mpa",
        "fail",
-       9.38,
+       9.375,
        7.5,
-       -1.88
+       -1.875
       ],
       [
        "calc.max_deflection_mm",
        "pass",
-       0.038,
+       0.03809,
        0.1,
-       0.062
+       0.06191
       ]
      ]
     },

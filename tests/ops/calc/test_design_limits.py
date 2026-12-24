@@ -5,8 +5,9 @@ import math
 
 import pytest
 
+import cad_for_ai as cad
 from cad_for_ai.core.errors import CadError
-from cad_for_ai.testing import call
+from cad_for_ai.testing import call, envelope
 
 
 @pytest.mark.parametrize("size,d", [("M4", 4), ("M6", 6), ("M12", 12)])
@@ -153,3 +154,32 @@ def test_invalid_limit_is_actionable(op, params):
     with pytest.raises(CadError) as err:
         call(op, **params)
     assert err.value.code in {"E_PARAM_RANGE", "E_PARAM_CONFLICT"} and err.value.fix
+
+
+def test_the_reply_keeps_small_results() -> None:
+    """What an agent reads, not the result in memory. Clamped disc: limit 4 s t^2 / (3 a^2) = 4 x 7.5 x 4 / 7500 =
+    0.016 MPa. Strip of 3 x 0.3 mm: 3 x 0.3^3 / 12 = 0.00675 mm4. Steel (12e-6/K) warmed by 3 K: strain 3.6e-5."""
+    disc = {"case": "fixed_circ_uniform", "a_mm": 50, "t_mm": 2, "pressure_mpa": 0.02, "e_mpa": 70000}
+    for detail in ("normal", "full"):
+        data = envelope("calc.plate", **disc, stress_limit_mpa=7.5, deflection_limit_mm=0.1, detail=detail)["data"]
+        assert data["pressure_limit_mpa"] == 0.016 and data["pressure_margin_mpa"] == -0.004
+    strip = envelope("calc.section", shape="rect", dims={"b_mm": 3, "h_mm": 0.3})["data"]
+    assert strip["ixx_mm4"] == 0.00675
+    warm = envelope("calc.thermal_expansion", length_mm=50, delta_c=3, alpha_per_c=12e-6)
+    assert warm["data"]["strain_ratio"] == 3.6e-05 and warm["data"]["delta_mm"] == 0.0018
+    # the number of one reply goes into the next call: 0.05 N on a strip of 10 mm
+    beam = {"case": "cantilever_end", "length_mm": 10, "load_n": 0.05, "e_mpa": 3500}
+    read = envelope("calc.beam", **beam, i_mm4=strip["ixx_mm4"], c_mm=0.15)["data"]["max_deflection_mm"]
+    assert read == pytest.approx(0.05 * 10**3 / (3 * 3500 * 0.00675), rel=1e-3)
+
+
+def test_no_cover_is_shown_with_a_wrong_pressure_limit() -> None:
+    """Covers of 60 to 400 mm, 1.5 to 5 mm thick: the limit in the reply is the computed one within 0.1 percent."""
+    for a, b, t, e, limit in itertools.product((60, 150, 400), (60, 400), (1.5, 3, 5), (3500, 70000), (20, 160)):
+        if a > b:
+            continue
+        cover = {"case": "ss_rect_uniform", "a_mm": a, "b_mm": b, "t_mm": t, "e_mpa": e, "stress_limit_mpa": limit}
+        result = cad.call("calc.plate", **cover, pressure_mpa=0.001)
+        shown, exact = result.to_dict()["data"], result.unwrap().data
+        for key in ("pressure_limit_mpa", "pressure_margin_mpa", "max_stress_mpa"):
+            assert shown[key] == pytest.approx(exact[key], rel=1e-3), (cover, key)

@@ -78,7 +78,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       34,
       24
     ],
-    "pin_gap_mm": 0.346,
+    "pin_gap_mm": 0.3462,
     "print_size_mm": [
       54,
       77.201,

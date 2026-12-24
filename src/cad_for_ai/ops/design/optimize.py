@@ -21,7 +21,7 @@ _CANTILEVER = (
         "feasible_count": Metric("count", "number of feasible designs evaluated"),
         "unknown_count": Metric("count", "runs with missing or errored evidence"),
         "search_method": Metric("str", "search method actually used"),
-        "best": Metric("factor", "the vars at the optimum, var -> value", shape="map"),
+        "best": Metric("factor", "the vars at the optimum, var -> value", shape="map", exact=True),
         "value": Metric("factor", "the objective at the optimum"),
         "evaluations": Metric("table", "every run: <vars> objective feasible", shape="table"),
     },

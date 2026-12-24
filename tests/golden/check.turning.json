@@ -24,7 +24,7 @@
       0,
       1
      ],
-     "radial_error_mm": 0.01,
+     "radial_error_mm": 0.009518,
      "profile": {
       "cols": [
        "axis_mm",
@@ -37,13 +37,13 @@
         15,
         10,
         9.99,
-        0.01
+        0.009518
        ],
        [
         40,
         5,
         4.991,
-        0.009
+        0.009122
        ]
       ]
      },
@@ -64,9 +64,9 @@
       [
        "turning.radial_error_mm",
        "pass",
-       0.01,
+       0.009518,
        0.02,
-       0.01
+       0.01048
       ],
       [
        "turning.undercut_area_mm2",

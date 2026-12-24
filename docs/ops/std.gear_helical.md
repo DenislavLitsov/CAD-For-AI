@@ -73,7 +73,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "tip_d_mm": 46.567,
     "transverse_module_mm": 2.128,
     "transverse_pressure_deg": 21.17,
-    "twist_deg": 9.8,
+    "twist_deg": 9.798,
     "volume_mm3": 13934.73
   },
   "method": "tess",

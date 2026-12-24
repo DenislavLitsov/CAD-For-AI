@@ -168,7 +168,10 @@ class Description:
             "requires": list(self.requires),
             "summary": self.summary,
             "signature": self.sig,
-            "returns": {key: vars(metric) for key, metric in self.returns.items()},
+            "returns": {
+                key: {k: v for k, v in vars(metric).items() if k != "exact" or v}
+                for key, metric in self.returns.items()
+            },
             "errors": self.errors,
             "findings": self.findings,
             "notes": self.notes,

@@ -61,7 +61,7 @@ def _extra(ctx: Ctx, asm: AsmModel, samples: list[Sample], calls: list[dict]) ->
         "max_relative_travel_mm": Metric("mm", "largest pair travel bound between adjacent samples"),
         "unresolved_intervals": Metric("count", "intervals with a possible hidden clearance violation", priority=0),
         "review_interval": Metric(
-            "factor", "free endpoint poses, path ratios, pair and travel bound to recheck", "map"
+            "factor", "free endpoint poses, path ratios, pair and travel bound to recheck", "map", exact=True
         ),
         "at_deg": Metric("deg", "revolute coordinate at minimum"),
         "at_mm": Metric("mm", "prismatic coordinate at minimum"),

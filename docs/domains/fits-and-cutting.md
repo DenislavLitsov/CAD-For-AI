@@ -60,8 +60,8 @@ For example, send this measured case to `cad_call` without creating CAD geometry
 
 The smallest allowed bore is 10.003 mm and the largest shaft is 9.994 mm.
 Half their difference minus 0.002 mm gives 0.0025 mm radial clearance. Both
-size checks pass and the 0.003 mm radial requirement fails. Use `radial_margin_um`
-to see the −0.5 µm shortfall even when millimetre display rounding hides it.
+size checks pass and the 0.003 mm radial requirement fails. `radial_margin_um` shows the
+−0.5 µm shortfall.
 
 The 10 mm example above shows why the choice matters. The 72-sided bore has a fitted
 diameter of 10 mm, yet the distance across the flats is 10 × cos(π/72) ≈ 9.990482 mm.
@@ -87,8 +87,7 @@ For a higher-resolution example, pass this payload to `cad_call` in a scratch wo
 ```
 
 Both size checks pass for these inputs. The fitted gap is 0.018 mm and the conservative
-range is approximately 0.01225 to 0.02375 mm. Use `cad_show` on
-`data.clearance_range_mm` for full precision. Radial extrema can occur at different
+range is approximately 0.01225 to 0.02375 mm. Radial extrema can occur at different
 angles or heights. This range cannot determine the actual assembled gap, alignment,
 surface texture, temperature response or physical process variation. Use assembly checks
 for placement and measured production data for manufacturing decisions.

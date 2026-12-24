@@ -216,3 +216,26 @@ def test_unknown_names(ws: Any) -> None:
             call("design.search", pipeline=pipe, var="s", range=(1, 2), goal="max", objective="vol.mas_g")
         assert info.value.param == "objective"
     assert calls == []
+
+
+@pytest.mark.parametrize("limit", [0.3, 0.5, 0.6, 0.8])
+@pytest.mark.parametrize("name", ["t_mm", "t"])
+def test_the_printed_best_meets_its_limit(ws: Any, limit: float, name: str) -> None:
+    """A cantilever of 100 x 20 x t mm (E 2000 MPa) sags 5000 / t^3 mm under 50 N. The agent puts the thickness of the
+    reply back into the recipe; four digits of it missed the limit in every other case."""
+
+    def recipe(value: float) -> dict[str, Any]:
+        beam = {"case": "cantilever_end", "length_mm": 100, "load_n": 50, "e_mpa": 2000}
+        beam |= {"i_mm4": f"=20*vars.{name}**3/12", "c_mm": f"=vars.{name}/2"}
+        steps = {"b": {"op": "calc.beam", "with": beam, "assert": [f"max_deflection_mm <= {limit}"]}}
+        return {"cadforai": 1, "name": "plate", "vars": {name: value}, "steps": steps}
+
+    asked = {"pipeline": recipe(30.0), "objective": f"vars.{name}"}
+    limits = [f"b.max_deflection_mm <= {limit}"]
+    found = [
+        envelope("design.search", pipeline=recipe(30.0), var=name, range=[1, 60], constraint=limits[0])["data"]["best"],
+        envelope("design.optimize", **asked, vars={name: [1, 60]}, constraints=limits)["data"]["best"][name],
+    ]
+    for thickness in found:
+        assert thickness == pytest.approx((5000 / limit) ** (1 / 3), abs=0.02)
+        assert envelope("design.run", pipeline=recipe(thickness))["verdict"] != "fail"

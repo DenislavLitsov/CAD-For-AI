@@ -78,7 +78,8 @@ def rules(ctx: Ctx, model: ModelRef, pack: str, profile: ProfileRef | None = Non
     Notes:
         A pack is {"rules": name, "version", "checks": [{"id", "op", "with", "assert", "sev", "why"}]}; each op
         runs once per distinct with; inside the op's accuracy band a rule is near (warn). An assertion naming a
-        metric its op does not return is E_EXPR_INVALID; an op that fails, or a metric it did not return, fails.
+        metric its op does not return is E_EXPR_INVALID; an op or a limit that cannot be evaluated fails with its
+        error code as value.
     """
     from cad_for_ai.core.registry import active
     from cad_for_ai.core.result import check_status
@@ -153,7 +154,8 @@ def rules(ctx: Ctx, model: ModelRef, pack: str, profile: ProfileRef | None = Non
 
             check.tol = check_tol(check, result.accuracy) if check.unit else None
         else:
-            check = Check(rid, value=bool(worst.result), limit=True, cmp="==", sev=sev, why=worst.error or why)  # type: ignore[arg-type]
+            value, limit = worst.shown()
+            check = Check(rid, value=value, limit=limit, cmp="==", sev=sev, why=worst.error or why)  # type: ignore[arg-type]
         if worst.error:  # unreadable (a metric the op did not return): a failed rule whatever its sev
             check.sev = "fail"
         check.status, check.margin = status, worst.margin  # type: ignore[assignment]

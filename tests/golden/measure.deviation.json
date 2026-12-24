@@ -17,7 +17,7 @@
      "hausdorff_mm": 0.5,
      "a_to_b_max_mm": 0.5,
      "b_to_a_max_mm": 0.5,
-     "mean_mm": 0.271,
+     "mean_mm": 0.2715,
      "rms_mm": 0.366,
      "p95_mm": 0.5,
      "overlap_ratio": 0.9091,

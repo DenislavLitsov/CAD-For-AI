@@ -60,3 +60,19 @@ def test_off_bed_and_too_tall() -> None:
     assert tall["verdict"] == "fail" and tall["findings"]["top"][0]["size"] == approx(50.0)
     assert "fix" not in tall["findings"]["top"][0]
     assert call("print.place", model="fixture:box:x_mm=20,y_mm=20,z_mm=200").data["fits_bed"] is True
+
+
+def test_the_printed_transform_can_be_passed_on() -> None:
+    """The plate transform of the reply goes into gcode.read, which refuses a matrix that scales. A turn of 37 deg with
+    four digits did: cos 37 deg = 0.79863551."""
+    from cad_for_ai.lib.gcode import synth
+
+    box = "fixture:box:x_mm=40,y_mm=20,z_mm=10"
+    matrix = envelope("print.place", model=box, rotate_deg=37, at_mm=[101.23456, 98.7])["data"]["plate_transform"]
+    turn = math.radians(37)
+    assert np.asarray(matrix)[:2, :2] == approx(
+        np.array([[math.cos(turn), -math.sin(turn)], [math.sin(turn), math.cos(turn)]]), rel=1e-9
+    )
+    assert matrix[0][3] == 101.23456 and matrix[0][2] == 0
+    read = envelope("gcode.read", content=synth.box_print(10, 10, 0.4), plate_transform=matrix)
+    assert read["ok"], read["error"]

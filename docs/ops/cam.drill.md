@@ -113,7 +113,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "preview": true,
     "rapid_length_mm": 171.009,
     "safe_z_mm": 15,
-    "time_s": 66,
+    "time_s": 66.01,
     "tip_mm": 1.502
   },
   "method": "toolpath",

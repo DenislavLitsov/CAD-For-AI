@@ -68,8 +68,9 @@ if pick["active"] and pick["verified"] and pick["latest"] and pick["viewer"] == 
 ```
 
 A pick records the assembly frame at the instant of selection. A subsequent slider change leaves the pick
-unchanged. Pass its `pose` to an operation accepting that parameter, such as `asm.interference`. A
-`W_REF_UNSTABLE` warning means you should recheck the referenced feature before editing.
+unchanged. Pass its `pose` as printed to an operation accepting that parameter, such as `asm.interference`. It keeps
+the digits that a joint at its end stop needs. A `W_REF_UNSTABLE` warning means you should recheck the referenced
+feature before editing.
 
 ## Edit a selected face and verify the revision
 

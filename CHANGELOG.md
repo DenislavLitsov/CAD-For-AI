@@ -2,6 +2,67 @@
 
 ## Unreleased
 
+- Limits and formulas read units correctly. A limit is converted into the unit of the name it is
+  compared with. `l10_h >= 2000h`, `time_h <= 90min`, `capacity_ml >= 250ml` and
+  `radial_margin_um >= 50um` compared hours with seconds or millilitres with cubic millimetres
+  before, so a part that breaks its limit could pass and a good one fail. `5000N*mm` is 5000 N mm
+  (it was 5), `5mm**2` is 25 mm2 (it was 5) and `sin(30deg)` is 0.5. A failed limit is shown in the
+  unit that was compared. This holds for recipes, searches, rule packs, `assert` requirements,
+  regression cases, the radius of `gen.vessel` and `calc.expr`, which now names the unit of its
+  value. Recipes with such limits can get another verdict than before.
+
+- Names in formulas count with their unit. A parameter or an output gets the number in the unit of
+  its name, so `"time_h": "=90min"` is 1.5. A variable may end in any spelling of a unit, such as
+  `limit_kn`, `length_cm`, `vc_m_min` or `torque_ft_lb`, also in a rate such as `slope_mm_per_m`,
+  `load_kn_per_bolt` or `tolerance_ppm`, while `box_l` and `box_h` stay plain numbers in
+  `100 * 19 * vars.box_l`. A rise such as `max_temp_degc - 20C` is compared with `45K` and with
+  `vars.limit_k` as a difference, and `spindle_rpm * pitch_mm` is a feed in mm/min. The simplest
+  rule is to end every name in its unit and to leave conversions out. The guide "Pipelines and
+  intent" lists what each spelling means.
+
+- What a formula converts by hand is not converted again, in one step or in several, with a
+  percentage, a safety factor and in sums: `vars.load_lbf * 4.448 / 1000 <= 2kN` compares two loads
+  in kN, `volume_mm3 * vars.infill_pct / 100 / 1000 <= 50ml` two volumes in ml, and
+  `vars.hours * 3600 + vars.minutes * 60` is a time in seconds. Constants of handbooks are read with
+  their geometry: `31.42 * vars.d_cm` is a circumference in mm, as before.
+
+- Formulas refuse what has no clear answer, and the error says how to write what is meant: values of
+  different kinds (`mass_g <= 5mm`), a factor that converts to a third unit (`time_s / 60 <= 5h`)
+  or can hold a conversion (`"load_n": "=vars.load_kn * 250"`), ten between mm and cm
+  (`length_mm / 10 >= 1cm`), so many mm on each metre or a plain number (`bow_mm / vars.span_m <= 3`),
+  one beside a percentage (`1 + vars.shrink_pct`), names such as `box_h`, `time_min` or `length_in`
+  beside another unit of that kind, a letter that is both a unit and a variable (`2t` with a
+  variable `t`), and arithmetic or an order comparison on text. Numbers in quotes are numbers.
+  `inner + 2*wall` with `"50"` and `"2"` is 54 (it was 5022), and `"10mm" <= "9mm"` is false.
+
+- A limit without a verdict no longer passes. `l10_h >= 20,000h` and `min_gap_mm >= 0,35mm` passed
+  whatever the part was, because the comma makes a pair of values. They are refused now, and an
+  assertion that gives a list or only calculates a number (`abs(size_mm[0] - 50)`) fails. In
+  `check.rules`, `check.intent` and `check.regress` a limit that cannot be evaluated has the value
+  `E_EXPR_INVALID` instead of false, and the summary gives the reason. `design.sweep` warns with the
+  reason, too.
+
+- New units: `kWh`, `mg`, `oz`, `ppm` and `permille`. Formulas also take `100m/min`, `9.81m/s2`,
+  `60N*cm` and a blank before the unit (`mass_g <= 17 g`). `meta.units` results changed: the lists
+  of spellings are longer.
+
+- Replies keep four digits of small values. The fixed step of a unit (0.01 MPa, 0.01 mm4,
+  0.1 mm/s) showed a pressure limit of 0.016 MPa as 0.02 and a speed of 0.03 mm/s as 0. Joint
+  positions (`asm.solve`, `viewer.selection`, `viewer.notes`, `viewer.views`), 4 x 4 transforms,
+  the best values of searches, the values of `calc.expr` and `meta.units`, and recipe outputs
+  without a unit in their name keep all digits that the next call needs. `calc.expr` answers 237.65
+  for 237.35 + 0.3 instead of 237.7. A solved linkage closes again when its pose is passed to
+  `asm.pose`. The computed values are the same, only the digits shown are different. A long
+  history table of `opt.topology` no longer fits a normal reply and shows its first 12 rows:
+  - `asm.cam_follower`, `asm.solve`, `asm.sweep`, `asm.velocity`, `asset.uv_unwrap` results changed.
+  - `calc.beam`, `calc.bolt`, `calc.expr`, `calc.gear_pair`, `calc.pin`, `calc.plate` results changed.
+  - `calc.snap_fit`, `calc.spring`, `calc.thermal_expansion`, `calc.torsion` results changed.
+  - `cam.contour`, `cam.drill`, `check.laser`, `check.sheet`, `check.turning` results changed.
+  - `cost.cnc`, `cost.fdm`, `cost.sheet`, `fit.check`, `fit.gdt_stack` results changed.
+  - `fit.stackup`, `fe.buckling`, `fe.positions`, `fe.tet_static` results changed.
+  - `fe.voxel_static`, `opt.topology`, `gcode.read`, `gcode.stats` results changed.
+  - `gcode.thermal_history`, `gen.hinge_box`, `mesh.smooth`, `measure.deviation` results changed.
+  - `model.convert`, `mold.split`, `scan.register`, `std.gear_helical`, `std.worm` results changed.
 - A stored answer is used again only while everything it was made from is unchanged. This now covers zones, prints and
   parts that a call or a requirement knows only by name, files named in a text, the default material and printer, the
   currency, OpenSCAD includes that were missing, and whatever inner checks read. When an inner check failed for a

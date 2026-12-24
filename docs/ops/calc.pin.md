@@ -78,8 +78,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "bearing_stress_mpa": null,
     "material_profile": "material:pla",
     "shear_area_mm2": 19.635,
-    "shear_equivalent_mpa": 8.82,
-    "shear_stress_mpa": 5.09,
+    "shear_equivalent_mpa": 8.821,
+    "shear_stress_mpa": 5.093,
     "utilisation_ratio": 0.1604,
     "yield_mpa": 55
   },

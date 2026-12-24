@@ -22,13 +22,94 @@ design.search(pipeline, var, range, goal=boundary|min|max, constraint=None, obje
 - `pipeline`: a `*.cadforai.json|yaml` file, or the pipeline (an object, or JSON text). Step keys: `op with assert
   needs foreach when save timeout_s retries repeat continue`.
 - `"$plate"` is a step's `models.out`; `"$mass.data.mass_g"`, `"$load[1].data.safety_factor"`, `"$vars.t_mm"`,
-  `"$item.f_n"`, `"$baseline.mass.data.mass_g"`; `"=vars.h_mm ** 4 / 12"` is an expression.
+  `"$item.f_n"`, `"$baseline.mass.data.mass_g"`; `"=vars.h_mm ** 4 / 12"` is an expression
+  ([units](#units-in-formulas-and-limits)).
 - Validation runs first: every problem is a `candidates` row of one `E_PIPELINE_INVALID`. Unknown vars (`--set`,
   grid keys) and metric names are errors.
 - An op error skips its dependents, a failed assertion does not. `matrix: {r_mm: [1, 2]}` runs every step per
   combination (`plate@0..1`, `save: b` -> `b-0..1`); `foreach` expands one step (`load[0]`, `load[1]`).
 - `baseline: last` compares with the previous run (`vs_baseline`: the 10 largest changes).
 - Sweep points run in parallel; search bisects (`boundary`) or uses golden section (`min`, `max`).
+
+### Units in formulas and limits
+
+Assertions, `when`, `=` values, `constraint`, `objective`, `metrics`, rule packs, `assert` intents, regression cases
+and [calc.expr](../ops/calc.expr.md) share one formula language. A name has the unit it ends in. End every name in its
+unit and leave all conversions out: then none of the special cases below can come up.
+
+| You write | It means |
+| --- | --- |
+| `l10_h >= 2000h`, `time_h <= 90min` | The limit is converted into the unit of the name. A failed limit shows both sides in that unit. |
+| `l10_h >= 2000` | A number without a unit counts in the unit of the name beside it. |
+| `1in + vars.gap` | Beside a written unit it counts in the standard unit of that kind: mm, mm2, mm3, g, s, N, N mm, MPa, deg. |
+| `area_mm2 >= pi * 5mm**2` | 25π mm². The power belongs to the value. `5mm2` is 5 mm², and `10N/mm**2` is 10 MPa. |
+| `torque_nmm >= 5000N*mm` | `N*mm` and `N*m` are torques. Beside a name in joules they are energies. |
+| `sin(30deg)`, `sin(turn_deg)` | The sine of that angle. A number without a unit is in radians. In `exp(mu * wrap_deg)` the angle counts in radians, too. |
+| `max_temp_degc - 20C <= 45K` | A rise of 45 K. Beside a difference of two temperatures every value in K is a difference, also `vars.limit_k`. `max_temp_degc <= 350K` compares with a temperature, 76.85 °C. |
+| `max_temp_degc <= 350K - 20K` | 56.85 °C. In a sum, a value in K from 200 on is a temperature and a smaller one a difference. |
+| `l10_h / 1000h >= 1.5` | A share of a limit, or a safety factor. A quotient of one kind is a pure number, whatever its units are. `100 * mass_g / 0.5kg <= 85pct` compares two percentages. |
+| `"time_h": "=90min"` | 1.5. A formula gives a parameter or an output in the unit of its name. |
+| `"vars": {"wall_mm": "2", "gap_mm": "0.5 cm"}` | Numbers in quotes are numbers. |
+| `load_n <= vars.limit_kn` | A variable may end in any spelling of a unit, such as `length_cm`, `e_gpa`, `stress_n_mm2`, `vc_m_min`, `time_hours` or `gap_microns`. Words may follow it: `load_kn_max`, `load_kn_per_bolt`. A unit that [meta.units](../ops/meta.units.md) does not know is none: `speed_mph` is a plain number. |
+| `vars.slope_mm_per_m * vars.span_m` | A length in mm. A rate has the unit that its name states, such as `cte_um_per_m_k`, `dose_ml_per_l`, `loss_pct_per_h`, `tolerance_ppm` or `inch_to_mm`. |
+| `vars.spindle_rpm * vars.pitch_mm` | A feed in mm/min. Beside a speed, turns are counted. |
+| `100 * 19 * vars.box_l` | `box_l` is a plain number. See [names that end in a letter](#names-that-end-in-a-letter). |
+
+Different kinds are refused with `E_EXPR_INVALID`, such as `mass_g <= 5mm` or `torque_nmm <= 5N`. So are arithmetic
+and `<`, `<=`, `>`, `>=` on other text. `==`, `!=` and `in` compare text as before.
+
+A limit gives one verdict. A comma makes two values of it, so `20,000h` and `0,35mm` are refused: write `20000h` and
+`0.35mm`. An assertion that gives a list or only calculates a number, such as `l10_h - 5000` or `abs(size_mm[0] - 50)`,
+fails.
+
+You can convert names by hand. `time_s / 3600 <= 5h`, `time_s / 60 / 60 <= 5h` and `sin(turn_deg * pi / 180)` are
+right, because these numbers are the step between the two units. Several steps may follow each other, and a percentage
+may stand between them with its 100: `vars.load_lbf * 4.448 / 1000 <= 2kN`,
+`volume_mm3 * vars.infill_pct / 100 / 1000 <= 50ml`. In a sum, convert every part:
+`vars.hours * 3600 + vars.minutes * 60`. Steps such as 4.448 or 0.01745 may be rounded, but 99 is not 100.
+
+Any other number is a factor. A constant of a handbook is read with its geometry: `31.42 * vars.d_cm` is a
+circumference in mm (10 π), and `3.142 * vars.d_cm` one in cm. Whole numbers in variables, `len(...)` and calculated
+numbers count pieces, so `span_mm / vars.holes >= 1cm` compares the distance of the holes, also of ten. Give a variable
+that converts a name that says so, such as `mm_per_inch`.
+
+A formula with two readings is refused, and the error says how to write each of them:
+
+- A step to a third unit: `time_s / 60 <= 5h`. A step in one part of a sum only: `vars.a_kn * 1000 + vars.b_kn <= 1500N`.
+- A step with another number in it. `vars.load_kn * 250 <= 500N` can be a quarter of the load in N or 250 loads.
+- Ten between mm and cm beside a written limit. `span_mm / 10 >= 1cm` can be the distance of ten holes or the span in cm.
+- A hundred that can belong to a percentage: `area_mm2 * vars.fill / 100 <= 5cm2`. End the name of a percentage in `_pct`.
+- One beside a percentage. The 1 in `1 + vars.shrink_pct` can be the whole or one percent. Write
+  `1 + vars.shrink_pct / 100` or `100 + vars.shrink_pct`.
+- A rate. `bow_mm <= 3 * vars.span_m`, `bow_mm / vars.span_m <= 3` and `"drop_mm": "=vars.slope * vars.span_m"` can
+  mean so many mm on each metre or a plain number. Write `3mm/1m`, or call the variable `slope_mm_per_m`.
+- A number without a unit, converted by hand beside a written limit: `a * b * c / 1000 <= 500ml`. Leave the `/ 1000` out.
+- A temperature or a difference: `max_temp_degc - 20 <= 300K`. Write `20C` for a temperature and `20K` for a difference.
+
+Names alone may hide a unit in a factor: `mass_g + 100*max_deflection_mm` is a weighted objective and
+`length_mm / 60 <= time_s` a feed of 60 mm/s. Without a factor, `mass_g + max_deflection_mm` is refused. A variable
+without a unit in its name fits any kind, so `volume_mm3 <= 20mm * 30mm * vars.h` works. Beside a written unit the others
+must fit together: `density_g_cm3 * 20mm * 30mm * vars.h <= 50g` is refused, because g/cm³ times mm³ is not in grams.
+
+### Names that end in a letter
+
+The names of results always end in their unit. Variables, outputs, `foreach` names and joints have names that you choose,
+and `box_h` is a height, not a time in hours. These rules hold for them, also when they come back in `outputs`, `best` or
+`pose`:
+
+| Name | It is |
+| --- | --- |
+| `load_n`, `mass_g`, `time_h`, `thickness_m`, `volume_l`, `temp_k` | in that unit, because another word says so |
+| `box_l`, `box_h`, `hole_d`, `hole_n`, `slot_m3` | a plain number in every product, as in `100 * 19 * vars.box_l` |
+| `box_h <= 90min`, `volume_mm3 <= box_l` | refused: alone beside a time or a volume it can be a unit after all |
+| `limit_h`, `max_l`, `tank_l`, `print_h`, `pipe_m` | in hours, litres or metres beside a time, a volume or a length, refused in a product |
+| `time_min`, `length_in` | minutes or the shortest time, inches or an inner length: refused beside another unit. `max_time_min` is in minutes |
+| `limit_k`, `margin_k`, `bed_c` | a temperature or a difference, like `45K` and `45C`: what stands beside it decides |
+| `load_lb`, `torque_ft_lb`, `gap_mm_min` | pounds of mass or of force, a minimum or a speed: whichever fits the other side |
+| `d_m`, `wall_m`, `r_in`, `wall_min` | a mean, inner and a minimum: a plain number, unless `d_m` stands beside a limit in metres |
+| `foot`, `feet`, `flow_meter`, `hole_cc` | parts and distances of a design. They are units behind a word for a length or a volume: `length_feet`, `volume_cc` |
+
+A name such as `box_height_mm` or `limit_time_h` is always clear. So is a value with its unit: `"tank_l": "2 l"`.
 
 ## Choose several dimensions under constraints
 

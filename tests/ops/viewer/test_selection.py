@@ -13,7 +13,7 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.registry import Registry
 from cad_for_ai.core.render import estimate_tokens
 from cad_for_ai.core.workspace import Workspace
-from cad_for_ai.lib.viewer import presence, store
+from cad_for_ai.lib.viewer import presence, store, views
 from cad_for_ai.testing import fixture_model
 
 
@@ -125,3 +125,48 @@ def test_viewer_search(tmp_path: Path) -> None:
     for name in ("CAD_For_AI", "CAD-For-AI", "CAD For AI"):
         assert registry.find(f"selected in the {name} viewer", limit=1)[0].name == "viewer.selection"
         assert registry.find(f"notes in the {name} viewer", limit=1)[0].name == "viewer.notes"
+
+
+@pytest.mark.parametrize(("joint", "limit"), [("hinge", 112.38), ("lid_s", 127.26), ("slide_mm", 100 / 3)])
+def test_a_pose_at_an_end_stop_can_be_passed_on(ws: Workspace, joint: str, limit: float) -> None:
+    """A pick, a note and a view at a stop that no four digits describe: the agent reads the pose in the reply and the
+    next operation accepts it. The name of a joint does not change its digits."""
+    kind = (
+        {"kind": "revolute", "range_deg": [0, limit]}
+        if joint == "hinge"
+        else {"kind": "prismatic", "range_mm": [0, limit]}
+    )
+    parts = {"base": "fixture:cube", "lid": "fixture:cube"}
+    link = {"name": joint, "parent": "base", "child": "lid", "axis": "+x", **kind}
+    made = call("asm.create", parts=parts, joints=[link], save_as="rig")
+    assert made.ok, made.error
+    pose = {joint: limit}
+    store.write_selection(ws, {"model": "rig", "v": 1, "pose": pose, "items": []}, base_rev=0)
+    pin = {"model": "rig", "v": 1, "pose": pose, "ref": "lid/cube.top", "at_mm": [0, 0, 10], "text": "at the stop"}
+    store.update_notes(ws, "add", pin, base_rev=0)
+    camera = {
+        "eye_mm": [120, -160, 80],
+        "target_mm": [0, 0, 2],
+        "up": [0, 0, 1],
+        "ortho": True,
+        "fov_deg": 30,
+        "zoom": 2.5,
+    }
+    flags = {"xray": False, "edges": True, "grid": True, "section": False, "axis": "z", "flip": False, "level": 0.5}
+    record = {"label": "open", "model": "rig", "v": 1, "hash": ws.resolve("rig@v1").hash, "pose": pose, "hidden": []}
+    view = views.change(ws, "save", {**record, "explode": 0, "camera": camera, "flags": flags}, base_rev=0)["views"][0]
+
+    def reply(op: str, **params: object) -> dict:
+        return json.loads(str(call(op, **params)))["data"]
+
+    shown = reply("viewer.views", view_id=view["id"])
+    for found in (
+        reply("viewer.selection")["pose"],
+        reply("viewer.selection", detail="full")["pose"],
+        reply("viewer.notes")["notes"]["rows"][0][4],
+        shown["views"]["rows"][0][4],
+        shown["view"]["pose"],
+    ):
+        assert found[joint] == pytest.approx(limit, abs=1e-10)
+        replay = call("asm.interference", asm="rig@v1", pose=found)
+        assert replay.ok, replay.error

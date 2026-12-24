@@ -76,10 +76,10 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "contact_ratio": 1.6352,
     "coupling_ratio": -0.5,
     "gear_stresses_mpa": [
-      7.76,
-      6.42
+      7.764,
+      6.423
     ],
-    "lewis_stress_mpa": 7.76,
+    "lewis_stress_mpa": 7.764,
     "normal_force_n": 53.21,
     "pitch_d1_mm": 40,
     "pitch_d2_mm": 80,

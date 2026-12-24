@@ -96,7 +96,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       10
     ],
     "max_disp_mm": 1.997,
-    "max_von_mises_mpa": 5.49,
+    "max_von_mises_mpa": 5.494,
     "mesh_method": "swept_section",
     "mesh_volume_mm3": 10000,
     "nodes": 2989,
@@ -113,7 +113,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "residual_ratio": 0,
     "safety_factor": 8.19,
     "size_mm": 3.333,
-    "strain_energy_nmm": 9.96,
+    "strain_energy_nmm": 9.955,
     "volume_error_ratio": 0
   },
   "files": {
@@ -123,7 +123,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "method": "quadratic_tetrahedra",
   "ok": true,
   "op": "fe.tet_static@1.0.0",
-  "summary": "max_disp_mm 1.997, max_von_mises_mpa 5.49, safety_factor 8.19"
+  "summary": "max_disp_mm 1.997, max_von_mises_mpa 5.494, safety_factor 8.19"
 }
 ```
 

@@ -21,8 +21,8 @@ Run a pipeline at every grid point of its vars in parallel and tabulate metrics.
 
 ## Interpretation
 
-Points run in parallel on the pool's workers. Unknown vars or metric names are errors; a metric a run
-cannot read (its step errored) is null, with W_RUNS_ERRORED.
+Points run in parallel on the pool's workers. Unknown vars or metric names are errors. W_RUNS_ERRORED names
+metrics a run cannot read (null: its step errored) and assertions that cannot be judged (the run fails).
 
 [Diagnostics](../errors.md) include `E_PIPELINE_INVALID`, `E_EXPR_INVALID`, `E_PARAM_RANGE`, `W_RUNS_ERRORED`.
 

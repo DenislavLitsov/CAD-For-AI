@@ -41,7 +41,9 @@ def test_all_workflows(tmp_path):
     assert report["passed"] == 12 and report["round_trips"] == 19
     tasks = {t["id"]: t for t in report["tasks"]}
     hinge = tasks["02_hinge_motion"]["calls"]
-    assert hinge[2]["values"]["data.min_gap_mm"] == hinge[3]["values"]["data.min_gap_mm"]
+    # 0.348470 mm: a sweep declares a coarser accuracy than the check of one pose, so its reply has a digit less
+    sweep, pose = (call["values"]["data.min_gap_mm"] for call in hinge[2:4])
+    assert sweep == pytest.approx(0.34847, abs=5e-4) and pose == pytest.approx(0.34847, abs=5e-5)
     for task in ("08_molding", "11_travel", "12_card"):
         assert tasks[task]["calls"][-1]["exit"] == 1
 

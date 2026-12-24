@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Annotated
 import pytest
 
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.expr import compile_expr, evaluate
 from cad_for_ai.core.op import Metric, OpSpecError, op
 from cad_for_ai.core.registry import Registry, use_registry
 from cad_for_ai.core.schema import coerce
@@ -28,6 +29,7 @@ from cad_for_ai.core.units import (
     suffix_of,
     unit_info,
     units,
+    version,
 )
 
 if TYPE_CHECKING:
@@ -229,8 +231,9 @@ def test_format_number() -> None:
 
 
 def test_register_unit_is_honoured_by_coercion_and_the_suffix_rule(tmp_path) -> None:
-    """A plugin unit (torque per length, N*mm/mm; 1 N*m/m = 1 N*mm/mm) works in suffix_of, convert, @op rules
+    """A plugin unit (torque per length, N*mm/mm; 1 N*m/m = 1 N*mm/mm) works in suffix_of, convert, @op rules, formulas
     and coercion with a meta.converted note."""
+    before = version()
     register_unit(
         "nmm_per_mm",
         dimension="torque/length",
@@ -245,6 +248,9 @@ def test_register_unit_is_honoured_by_coercion_and_the_suffix_rule(tmp_path) -> 
         strings={"N*mm/mm": 1.0, "N*m/m": 1.0, "kN*m/m": 1000.0},
         step=0.001,
     )
+    assert version() == before + 1  # what follows from the table of units is worked out again
+    for text, holds in (("m_nmm_per_mm <= 2kN*m/m", False), ("m_nmm_per_mm / 1000 <= 2.6kN*m/m", True)):
+        assert evaluate(compile_expr(text), {"data": {"m_nmm_per_mm": 2500.0}}) is holds
     assert suffix_of("moment_nmm_per_mm") == "nmm_per_mm"
     assert convert("2 kN*m/m", "nmm_per_mm") == (2000.0, "2 kN*m/m -> 2000")
     with pytest.raises(ValueError):

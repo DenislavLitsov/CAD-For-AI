@@ -32,7 +32,7 @@
    "envelope": {
     "ok": true,
     "op": "meta.units@1.0.0",
-    "summary": "torque (internal nmm): N*mm Nmm N*m Nm lbf*in",
+    "summary": "torque (internal nmm): N*mm Nmm N*cm Ncm N*m Nm lbf*in",
     "data": {
      "canonical_unit": "nmm",
      "dimension": "torque",
@@ -46,7 +46,7 @@
        [
         "torque",
         "nmm",
-        "N*mm Nmm N*m Nm lbf*in"
+        "N*mm Nmm N*cm Ncm N*m Nm lbf*in"
        ]
       ]
      }

@@ -81,8 +81,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "max_mm": 30.224,
     "min_mm": 29.776,
     "nominal_mm": 30,
-    "range_mm": 0.447,
-    "std_mm": 0.075
+    "range_mm": 0.4472,
+    "std_mm": 0.07454
   },
   "method": "analytic",
   "ok": true,

@@ -13,9 +13,9 @@
    "envelope": {
     "ok": true,
     "op": "std.worm@1.0.0",
-    "summary": "lead_angle_deg 5.71, ratio 30, lead_mm 6.283",
+    "summary": "lead_angle_deg 5.711, ratio 30, lead_mm 6.283",
     "data": {
-     "lead_angle_deg": 5.71,
+     "lead_angle_deg": 5.711,
      "ratio": 30,
      "lead_mm": 6.283,
      "axial_pitch_mm": 6.283,

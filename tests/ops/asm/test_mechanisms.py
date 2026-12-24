@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from cad_for_ai.core.errors import CadError
-from cad_for_ai.testing import call, fixture_model
+from cad_for_ai.testing import call, envelope, fixture_model
 
 
 def _loop(branch="open"):
@@ -203,3 +203,66 @@ def test_cam_errors():
     remote = fixture_model("cube")[0].translate((10, 20, 0))
     with pytest.raises(CadError):
         call("asm.cam_follower", cam=remote, follower="knife")
+
+
+def test_the_printed_pose_closes_the_linkage_again(ws):
+    """A slider crank of 600 and 1800 mm: the agent passes the pose of the reply to asm.pose. The slide stands at
+    600 cos(175 deg) + sqrt(1800^2 - (600 sin(175 deg))^2) - 2400 = -1198.4766 mm; four digits left 1.2 mm of gap."""
+    call(
+        "asm.create",
+        parts=dict.fromkeys(["frame", "crank", "rod", "carriage"], "fixture:cube"),
+        joints=[
+            {"name": "crank", "kind": "revolute", "parent": "frame", "child": "crank"},
+            {"name": "rod", "kind": "revolute", "parent": "crank", "child": "rod", "origin_mm": [600, 0, 0]},
+            {"name": "slide", "kind": "prismatic", "parent": "frame", "child": "carriage", "axis": "+x"},
+        ],
+        save_as="gantry",
+    )
+    pin = [2400, 0, 0]
+    loop = [{"joint": "crank", "angle_deg": 175}, {"coincident": ["rod", "carriage"], "points_mm": [pin, pin]}]
+    t = math.radians(175)
+    exact = 600 * math.cos(t) + math.sqrt(1800**2 - (600 * math.sin(t)) ** 2) - 2400
+    for detail in ("normal", "full"):
+        pose = envelope("asm.solve", asm="gantry", constraints=loop, detail=detail)["data"]["pose"]
+        assert pose["slide"] == pytest.approx(exact, abs=1e-8) and pose["crank"] == 175
+        call("asm.pose", asm="gantry", pose=pose, save_as="posed")
+        placed = ws.load("posed").pose({})
+        gap = placed["rod"] @ [*pin, 1] - placed["carriage"] @ [*pin, 1]
+        assert np.linalg.norm(gap) < 1e-7
+
+
+@pytest.mark.parametrize("limit", [33.337, 7.7777, 104.96, 100 / 3, 1198.4765915529238])
+def test_a_solved_end_stop_is_accepted_when_it_is_replayed(ws, limit):
+    slide = {"kind": "prismatic", "name": "gap", "parent": "base", "child": "slide", "axis": "+x"}
+    call(
+        "asm.create",
+        parts={"base": "fixture:cube", "slide": "fixture:cube"},
+        joints=[{**slide, "range_mm": [0, limit]}],
+        save_as="rail",
+    )
+    loop = {"coincident": ["base", "slide"], "points_mm": [[limit, 0, 0], [0, 0, 0]]}
+    pose = envelope("asm.solve", asm="rail", constraints=[loop])["data"]["pose"]
+    assert pose["gap"] == pytest.approx(limit, abs=1e-6)
+    assert envelope("asm.pose", asm="rail", pose=pose)["ok"]
+
+
+def test_slow_speeds_are_not_shown_as_zero(ws):
+    """A lead screw of 2 mm pitch at 1 rpm moves its nut by 2 mm/min = 0.0333 mm/s; a point 2.5 mm from its hinge at
+    1 deg/s by 2.5 pi / 180 = 0.0436 mm/s."""
+    call(
+        "asm.create",
+        parts={"frame": "fixture:cube", "nut": "fixture:cube"},
+        joints=[{"name": "screw", "kind": "cylindrical", "parent": "frame", "child": "nut", "axis": "+z"}],
+        couplings=[{"driver": "screw.rz", "driven": "screw.z", "ratio": 2 / 360}],
+        save_as="spindle",
+    )
+    drive = {"asm": "spindle", "joint": "screw.rz", "part": "nut", "point_mm": [0, 0, 0]}
+    reply = envelope("asm.velocity", **drive, rate="1 rpm")
+    assert reply["data"] == {"speed_mm_s": 0.03333, "velocity_mm_s": [0, 0, 0.03333]}
+    assert reply["summary"].startswith("speed_mm_s 0.03333")
+    hinge = {"asm": "fixture:asm_hinge", "joint": "hinge", "part": "lid", "point_mm": [-17.5, 0, 10]}
+    slow = envelope("asm.velocity", **hinge, rate="1 deg/s")["data"]
+    assert slow["speed_mm_s"] == pytest.approx(2.5 * math.pi / 180, rel=1e-3)
+    for rate, speed in (("0.04 mm/s", 0.04), ("0.051 mm/s", 0.051), ("2 mm/min", 0.03333), ("60 mm/s", 60)):
+        rail = {"asm": _joint("planar").models["out"], "joint": "pivot.y", "part": "lid", "point_mm": [0, 0, 10]}
+        assert envelope("asm.velocity", **rail, rate=rate)["data"]["speed_mm_s"] == speed

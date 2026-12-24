@@ -24,7 +24,7 @@
      "max_moment_nmm": 1000,
      "max_stress_mpa": 6,
      "max_shear_n": 10,
-     "end_slope_deg": 1.72
+     "end_slope_deg": 1.719
     },
     "method": "analytic",
     "accuracy": {

@@ -152,8 +152,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "force_scale_n": 10,
     "iterations": 0,
     "max_disp_mm": 1.139,
-    "max_disp_ratio": 0.0114,
-    "max_interlayer_tension_mpa": 2.47,
+    "max_disp_ratio": 0.01139,
+    "max_interlayer_tension_mpa": 2.469,
     "max_point_snap_mm": null,
     "max_von_mises_mpa": 5.64,
     "moment_balance_ratio": 0,
@@ -204,7 +204,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
         "sev": "info",
         "size": 0.1026,
         "unit": "mpa",
-        "value": 5.64
+        "value": 5.644
       }
     ]
   },

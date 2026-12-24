@@ -114,9 +114,9 @@ the crank to a quarter turn and makes the coupler and rocker tips meet.
 ```
 
 Expect a rocker angle of about 109.3494°, zero remaining degrees of freedom and
-`residual_mm` below 0.000001. Use `cad_show` on `data.pose` to read the full-precision
-coordinates and pass them to `asm.pose` on the same input. A pose with rounded angles
-can introduce a visible closure error. The solver leaves the original tree intact.
+`residual_mm` below 0.000001. Pass `data.pose` as the reply prints it to `asm.pose` on
+the same input. Keep all digits: rounded by hand, the angles leave a visible closure
+error. The solver leaves the original tree intact.
 Re-solve each drive value when following a closed mechanism through a motion.
 Linear interpolation of solved endpoints can break the closure in between.
 
@@ -237,9 +237,8 @@ sliding contact exposes the overlap. Recompute the actual spacing on every run.
 ### Recheck an unresolved interval
 
 The following example uses a hinge with a persistent common edge. A finer check can
-still be incomplete. Use the actual returned values to replay poses. Displayed CLI
-numbers can be rounded, so read the full saved field with `cadforai show r:ID data.review_interval`
-or use the full Python result as below.
+still be incomplete. Use the actual returned values to replay poses. The reply prints them with
+the digits this needs.
 
 ```python
 from cad_for_ai import call

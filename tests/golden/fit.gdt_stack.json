@@ -30,7 +30,7 @@
     "summary": "worst stack 19.7 to 20.3 mm, 1 position zones",
     "data": {
      "nominal_mm": 20,
-     "std_mm": 0.058,
+     "std_mm": 0.05774,
      "contributions": {
       "cols": [
        "name",

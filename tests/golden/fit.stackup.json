@@ -26,8 +26,8 @@
      "nominal_mm": 30,
      "min_mm": 29.776,
      "max_mm": 30.224,
-     "range_mm": 0.447,
-     "std_mm": 0.075,
+     "range_mm": 0.4472,
+     "std_mm": 0.07454,
      "contributions": {
       "cols": [
        "name",
@@ -67,8 +67,8 @@
      "nominal_mm": 10,
      "min_mm": 9.899,
      "max_mm": 10.1,
-     "range_mm": 0.201,
-     "std_mm": 0.033,
+     "range_mm": 0.2011,
+     "std_mm": 0.03334,
      "contributions": {
       "cols": [
        "name",

@@ -101,9 +101,9 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     },
     "dof": 0,
     "pose": {
-      "coupler": -69.22,
+      "coupler": -69.21804841649,
       "crank": 90,
-      "rocker": 109.3
+      "rocker": 109.349407845944
     },
     "residual_mm": 0
   },

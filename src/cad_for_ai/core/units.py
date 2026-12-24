@@ -27,11 +27,14 @@ from cad_for_ai.core.extensions import extension_owner, record_extension
 
 __all__ = [
     "UnitInfo",
+    "close_spellings",
     "convert",
     "dimension_of",
     "format_number",
     "internal_unit",
+    "internal_units",
     "parse_quantity",
+    "readings",
     "register_unit",
     "registered_unit",
     "spelling_factor",
@@ -39,6 +42,7 @@ __all__ = [
     "suffix_of",
     "unit_info",
     "units",
+    "version",
 ]
 
 
@@ -65,9 +69,10 @@ _UNITS: dict[str, UnitInfo] = {}
 _SUFFIXES: list[str] = []  # registered symbols, longest first (suffix_of)
 _BY_SPELLING: dict[str, list[tuple[str, tuple[float, float]]]] = {}  # spelling -> [(symbol, (factor, offset))]
 _BY_LOWER: dict[str, list[str]] = {}  # lowercased spelling -> spellings
+_VERSION = [0]  # grows with every registered unit
 
-# Dimension -> the internal unit of section 2.7 (mm, mm2, mm3, deg, g, N, MPa, s, ...): what unit literals in
-# expressions (section 4.14) convert to.
+# Dimension -> the internal unit of section 2.7 (mm, mm2, mm3, deg, g, N, MPa, s, ...): in an expression (section 4.14)
+# the unit of a literal beside numbers without one.
 _INTERNAL: dict[str, str] = {}
 
 
@@ -180,6 +185,7 @@ def _registering_module() -> str:
 
 
 def _rebuild_indexes() -> None:
+    _VERSION[0] += 1
     _SUFFIXES[:] = sorted(_UNITS, key=lambda sym: (-len(sym), sym))
     _BY_SPELLING.clear()
     _BY_LOWER.clear()
@@ -229,6 +235,11 @@ def units() -> list[UnitInfo]:
         return [_UNITS[sym] for sym in sorted(_UNITS)]
 
 
+def version() -> int:
+    """A number that changes whenever a unit is registered: what follows from the table can be kept as long as it stays."""
+    return _VERSION[0]
+
+
 def suffix_of(name: str) -> str | None:
     """The longest registered unit suffix `name` ends with ("inertia_g_mm2" -> "g_mm2", "speed_mm_s" -> "mm_s")."""
     for sym in _SUFFIXES:
@@ -253,6 +264,12 @@ def internal_unit(dimension: str) -> str | None:
     return _INTERNAL.get(dimension)
 
 
+def internal_units() -> list[tuple[str, str]]:
+    """(dimension, internal unit symbol) of every dimension that has one, in the order of the table (torque before
+    energy, a temperature before a difference)."""
+    return list(_INTERNAL.items())
+
+
 def parse_quantity(text: str) -> tuple[float, str | None]:
     """Split a quantity string: "0.25 in" -> (0.25, "in"), "30deg" -> (30.0, "deg"), "12" -> (12.0, None).
 
@@ -270,9 +287,39 @@ def parse_quantity(text: str) -> tuple[float, str | None]:
     return value, (unit if unit else None)
 
 
+def readings(spelling: str) -> list[tuple[str, float, float]]:
+    """(unit symbol, SI factor, SI offset) of every unit that lists `spelling`, the unit that has exactly this size
+    first: N*mm is the torque unit nmm before it is a thousandth of a joule. A unit symbol as names end in it (g_cm3,
+    pct) counts too. Empty for an unknown spelling. Capitals may differ in words ("mpa"), not in single letters: k is
+    not K, M is not m."""
+    key = _normalise(spelling)
+    if key not in _BY_SPELLING and len(key) > 1:
+        options = _BY_LOWER.get(key.lower(), [])
+        key = options[0] if len(options) == 1 else key
+    info = _UNITS.get(key)
+    if key not in _BY_SPELLING and info is not None and info.convertible:
+        return [(key, info.si_factor, info.offset)]
+    return _own_size_first(_BY_SPELLING.get(key, []))
+
+
+def close_spellings(spelling: str) -> list[str]:
+    """Known spellings that look like a wrong one: the same letters with other capitals first."""
+    key = _normalise(spelling)[:40]
+    return _BY_LOWER.get(key.lower(), []) or difflib.get_close_matches(key, list(_BY_SPELLING), n=3, cutoff=0.6)
+
+
+def _own_size_first(found: list[tuple[str, tuple[float, float]]]) -> list[tuple[str, float, float]]:
+    def other_size(item: tuple[str, tuple[float, float]]) -> bool:
+        info = _UNITS[item[0]]
+        return item[1] != (info.si_factor, info.offset)
+
+    return [(symbol, factor, offset) for symbol, (factor, offset) in sorted(found, key=other_size)]
+
+
 def spelling_factor(spelling: str, symbol: str | None = None) -> tuple[str, float, float]:
     """Resolve a unit spelling to (unit symbol, SI factor, SI offset): the unit `symbol`'s own spellings first, then
-    every registered spelling (exact, then case-insensitive). Unknown -> E_UNIT_UNKNOWN with did_you_mean."""
+    every registered spelling (exact, then case-insensitive), the unit of exactly this size first. Unknown ->
+    E_UNIT_UNKNOWN with did_you_mean."""
     key = _normalise(spelling)
     if symbol is not None:
         info = _UNITS.get(symbol)
@@ -300,10 +347,8 @@ def spelling_factor(spelling: str, symbol: str | None = None) -> tuple[str, floa
         dim = _UNITS[symbol].dimension
         same = [c for c in candidates if _UNITS[c[0]].dimension == dim]
         if same:
-            sym, (f, o) = same[0]
-            return sym, f, o
-    sym, (f, o) = candidates[0]
-    return sym, f, o
+            return _own_size_first(same)[0]
+    return _own_size_first(candidates)[0]
 
 
 def format_number(value: float) -> str:
@@ -453,13 +498,25 @@ _builtin(
     0.01,
     internal=True,
 )
-_builtin("g", "mass", 1e-3, {"g": 1e-3, "kg": 1.0, "lb": 0.45359237}, 0.001, internal=True)
+_builtin(
+    "g",
+    "mass",
+    1e-3,
+    {"g": 1e-3, "kg": 1.0, "mg": 1e-6, "lb": 0.45359237, "oz": 0.45359237 / 16},
+    0.001,
+    internal=True,
+)
 _builtin("kg", "mass", 1.0, {"kg": 1.0, "g": 1e-3, "lb": 0.45359237, "t": 1e3}, 0.0001)
 _builtin("g_mm2", "inertia", 1e-9, {"g*mm2": 1e-9, "kg*m2": 1.0}, 0.01, internal=True)
 _builtin("g_cm3", "density", 1e3, {"g/cm3": 1e3, "kg/m3": 1.0}, 0.0001, internal=True)
 _builtin("n", "force", 1.0, {"N": 1.0, "kN": 1e3, "lbf": _LBF}, 0.01, internal=True)
 _builtin(
-    "nmm", "torque", 1e-3, {"N*mm": 1e-3, "Nmm": 1e-3, "N*m": 1.0, "Nm": 1.0, "lbf*in": _LBF * _IN}, 0.01, internal=True
+    "nmm",
+    "torque",
+    1e-3,
+    {"N*mm": 1e-3, "Nmm": 1e-3, "N*cm": 1e-2, "Ncm": 1e-2, "N*m": 1.0, "Nm": 1.0, "lbf*in": _LBF * _IN},
+    0.01,
+    internal=True,
 )
 _builtin("n_per_mm", "force/length", 1e3, {"N/mm": 1e3, "N/m": 1.0}, 0.0001, internal=True)
 _builtin("nmm_per_deg", "torque/angle", 1e-3 / _DEG, {"N*mm/deg": 1e-3 / _DEG, "N*m/rad": 1.0}, 0.0001, internal=True)
@@ -480,7 +537,7 @@ _builtin(
     0.01,
     internal=True,
 )
-_builtin("j", "energy", 1.0, {"J": 1.0, "kJ": 1e3, "Wh": 3600.0, "N*mm": 1e-3}, 0.001, internal=True)
+_builtin("j", "energy", 1.0, {"J": 1.0, "kJ": 1e3, "Wh": 3600.0, "kWh": 3.6e6, "N*mm": 1e-3}, 0.001, internal=True)
 _builtin("w", "power", 1.0, {"W": 1.0, "kW": 1e3}, 0.01, internal=True)
 _builtin("s", "time", 1.0, {"s": 1.0, "min": 60.0, "h": 3600.0, "ms": 1e-3}, 0.1, internal=True)
 _builtin("h", "time", 3600.0, {"h": 3600.0, "min": 60.0, "s": 1.0, "d": 86400.0}, 0.001)
@@ -531,5 +588,5 @@ _builtin("money", "money", 1.0, {}, 0.01, convertible=False)
 _builtin("money_per_kg", "money/mass", 1.0, {}, 0.01, convertible=False)
 _builtin("money_per_h", "money/time", 1.0, {}, 0.01, convertible=False)
 _builtin("money_per_m", "money/length", 1.0, {}, 0.01, convertible=False)
-_builtin("pct", "ratio", 0.01, {"%": 0.01}, 0.01)
+_builtin("pct", "ratio", 0.01, {"%": 0.01, "permille": 1e-3, "ppm": 1e-6}, 0.01)
 _builtin("ratio", "ratio", 1.0, {}, 0.0001, internal=True)

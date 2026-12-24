@@ -47,7 +47,9 @@ cadforai run block.cadforai.json --set height_mm=32
 The reference `$block` passes the output model from one step to the next.
 `$mass.data.mass_g` reads one metric from the second step. In a failed check,
 `data.failed` identifies the assertion and both values. An execution error
-skips dependent steps. Read [design.run](../ops/design.run.md) for all parameters.
+skips dependent steps. A limit may be written in another unit, such as `0.017kg`.
+See [units in formulas and limits](../domains/pipelines-and-intent.md#units-in-formulas-and-limits).
+Read [design.run](../ops/design.run.md) for all parameters.
 Via MCP, supply the same object as `pipeline` to `cad_run`.
 
 ## Keep a requirement with the geometry

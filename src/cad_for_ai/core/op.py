@@ -110,7 +110,8 @@ class Metric:
     facts) are excluded from golden files and byte-identity checks. crosscheck (2.5 rule 5): None compares the
     metric between the B-rep and its tessellation when the result declares a positive band for it; True compares
     it always, exactly when its band is 0 (counts both kernels must agree on: genus, voids); False never (counts
-    that differ by nature: B-rep edges against triangle edges).
+    that differ by nature: B-rep edges against triangle edges). exact: the reply keeps 12 digits, for a number that the
+    caller goes on calculating with (4.2).
     """
 
     unit: str
@@ -119,6 +120,7 @@ class Metric:
     priority: int = 1
     volatile: bool = False
     crosscheck: bool | None = None
+    exact: bool = False
 
 
 @dataclass(frozen=True)

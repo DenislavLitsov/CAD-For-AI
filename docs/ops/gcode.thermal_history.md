@@ -74,8 +74,8 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       "voxel_mm": 0.5
     },
     "cooled_count": 0,
-    "layer_time_max_s": 5,
-    "layer_time_min_s": 4,
+    "layer_time_max_s": 4.963,
+    "layer_time_min_s": 4.02,
     "layers": {
       "cols": [
         "layer",
@@ -88,35 +88,35 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
         [
           0,
           0,
-          5,
+          4.963,
           160,
           0
         ],
         [
           1,
-          5,
-          4,
+          4.963,
+          4.02,
           160,
           0
         ],
         [
           2,
-          9,
-          4,
+          8.983,
+          4.02,
           320,
           0
         ],
         [
           3,
           13,
-          4,
+          4.02,
           160,
           0
         ],
         [
           4,
-          17,
-          4,
+          17.02,
+          4.02,
           160,
           0
         ]
@@ -131,7 +131,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   "method": "transient_voxel",
   "ok": true,
   "op": "gcode.thermal_history@1.0.0",
-  "summary": "layer_time_min_s 4, layer_time_max_s 5, reheat_count 0"
+  "summary": "layer_time_min_s 4.02, layer_time_max_s 4.963, reheat_count 0"
 }
 ```
 

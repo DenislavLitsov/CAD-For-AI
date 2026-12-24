@@ -130,10 +130,12 @@ def test_node_and_depth_limits() -> None:
         ("1 / 0", "division by zero"),
         ("unknown_name", "unknown name 'unknown_name'"),
         ("data.nokey", "no key 'nokey'"),
-        ("'a' * 100000", "repetition"),
+        ("[1] * 100000", "repetition"),
+        ("'a' * 100000", "'a' is text"),
         ("2 ** x", "exponent"),
         ("data.thin.top[5]", "out of range"),
-        ("'a' < 1", "cannot compare"),
+        ("None < 1", "cannot compare"),
+        ("'a' < 1", "'a' is text"),
     ],
 )
 def test_evaluation_errors(text: str, fragment: str) -> None:

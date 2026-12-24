@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from cad_for_ai.core.ctx import Ctx
@@ -130,13 +131,7 @@ def _radius(ctx: Ctx, value: Any) -> ribbon.RadiusFn:
     """The radius function; a plain quantity string ("30 mm", "3 cm") is read as a constant radius in mm."""
     from cad_for_ai.lib.vessel import ribbon
 
-    try:
-        return ribbon.radius_function(value)
-    except CadError as err:
-        if not isinstance(value, str) or err.code != "E_EXPR_INVALID":
-            raise
-        try:
-            number = ctx.convert(value, "mm", "mid_radius_mm")
-        except CadError:
-            raise err from None
-        return ribbon.radius_function(repr(float(number)))
+    if isinstance(value, str):
+        with contextlib.suppress(CadError):  # anything else is a formula in z and theta
+            value = repr(float(ctx.convert(value, "mm", "mid_radius_mm")))
+    return ribbon.radius_function(value)

@@ -65,7 +65,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "rel": 1e-10
   },
   "data": {
-    "end_slope_deg": 1.72,
+    "end_slope_deg": 1.719,
     "max_deflection_mm": 2,
     "max_moment_nmm": 1000,
     "max_shear_n": 10,

@@ -74,6 +74,27 @@ def test_metrics_read_step_data(ws: Any) -> None:
     assert info.value.code == "E_EXPR_INVALID"
 
 
+def test_an_assertion_that_cannot_be_judged_is_named(ws: Any) -> None:
+    """A fail in the table can be a bad part or a limit that nobody can read: the warning tells which, with the reason."""
+    step = {"op": "calc.expr", "with": {"expr": "span_mm / 2", "vars": {"span_mm": "$vars.span_mm"}}}
+    pipeline = {"cadforai": 1, "name": "p", "vars": {"span_mm": 105}, "steps": {"b": step}}
+    for limit, reason in (
+        ("vars.span_mm / 10 >= 1cm", "10 can be a number of pieces"),
+        ("vars.span_mm <= 5kg", "a mass in g"),
+    ):
+        step["assert"] = [limit]
+        reply = envelope("design.sweep", pipeline=pipeline, grid={"span_mm": [50, 105]}, metrics=["b.value"])
+        assert reply["data"]["rows"]["rows"] == [[50, 25, "fail"], [105, 52.5, "fail"]]
+        (warning,) = reply["warn"]
+        assert warning["code"] == "W_RUNS_ERRORED" and warning["msg"].startswith(
+            "2 of 2 runs have an assertion that cannot"
+        )
+        assert "span_mm=50" in warning["msg"] and limit in warning["msg"] and reason in warning["msg"]
+        assert "2 with an unreadable assertion" in reply["summary"]
+    step["assert"] = ["vars.span_mm >= 10cm"]
+    assert "warn" not in envelope("design.sweep", pipeline=pipeline, grid={"span_mm": [50, 105]}, metrics=["b.value"])
+
+
 def test_unknown_names_are_rejected(ws: Any) -> None:
     """A grid key the pipeline neither declares nor reads is E_PARAM_RANGE (a misspelt var would run the defaults
     and read as "no effect"); a metric no step returns is E_EXPR_INVALID before anything runs; a point whose step

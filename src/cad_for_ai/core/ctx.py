@@ -296,6 +296,8 @@ class Ctx:
         self._rng: Any = None
         self._loaded: list[Any] = []  # models read through load(): the inputs kernel.carry unites (execute step 8)
         self._submitted: list[tuple[Any, Any]] = []  # (pool, future) of ctx.submit: pending ones cancel at cleanup
+        # size of the model the result is about, [] until somebody asks: what is noise beside it is shown as 0
+        self._size_mm: list[float | None] = []
 
     # -- attributes ----------------------------------------------------------------------------------------------
     @property

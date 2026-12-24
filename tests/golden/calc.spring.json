@@ -44,7 +44,7 @@
    "envelope": {
     "ok": true,
     "op": "calc.spring@1.1.0",
-    "summary": "rate_n_per_mm 0.9912, stress_at_solid_mpa 231.18, working_force_n 2.97",
+    "summary": "rate_n_per_mm 0.9912, stress_at_solid_mpa 231.18, working_force_n 2.974",
     "data": {
      "rate_n_per_mm": 0.9912,
      "solid_length_mm": 12,
@@ -53,7 +53,7 @@
      "stress_at_solid_mpa": 231.18,
      "working_length_mm": 17,
      "remaining_travel_mm": 5,
-     "working_force_n": 2.97,
+     "working_force_n": 2.974,
      "working_stress_mpa": 86.69
     },
     "method": "analytic",

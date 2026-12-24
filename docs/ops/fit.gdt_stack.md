@@ -91,7 +91,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "min_mm": 19.7,
     "nominal_mm": 20,
     "range_mm": 0.6,
-    "std_mm": 0.058,
+    "std_mm": 0.05774,
     "zones": {
       "cols": [
         "name",

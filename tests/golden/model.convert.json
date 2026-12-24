@@ -36,10 +36,10 @@
    "envelope": {
     "ok": true,
     "op": "model.convert@1.0.0",
-    "summary": "volume_delta_pct -0.02, max_dev_mm 0.002, chord_tol_mm 0.05",
+    "summary": "volume_delta_pct -0.0223, max_dev_mm 0.002, chord_tol_mm 0.05",
     "data": {
      "chord_tol_mm": 0.05,
-     "volume_delta_pct": -0.02,
+     "volume_delta_pct": -0.0223,
      "max_dev_mm": 0.002,
      "tris": 66278,
      "faces": 1

@@ -47,9 +47,8 @@ face. Positive pressure acts inward. Area integration distributes the load over 
 ```
 
 The beam estimate is 2 mm. Compare `max_disp_mm` with that estimate and
-`reaction_force_n` with [0, 0, 10]. Read the stored digits with `cad_show` for small
-displacements. The peak stress is the largest von Mises value at the four integration
-points of each tetrahedron. `peak_at_mm` refers to an integration point.
+`reaction_force_n` with [0, 0, 10]. The peak stress is the largest von Mises value at the
+four integration points of each tetrahedron. `peak_at_mm` refers to an integration point.
 `max_disp_at_mm` refers to a node. Large deflections, yielding, contact, sharp corners
 and peaks at a fixed face need independent engineering review.
 

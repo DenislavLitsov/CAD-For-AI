@@ -92,7 +92,7 @@
      "model_k_factor": 0.5,
      "profile_k_factor": null,
      "shop_k_factor": 0.325,
-     "max_allowance_change_mm": 0.55,
+     "max_allowance_change_mm": 0.5498,
      "tightest_rule": "min_bend_radius_mm",
      "tightest_margin_mm": 0
     },
@@ -115,9 +115,9 @@
       [
        "sheet.max_allowance_change_mm",
        "fail",
-       0.55,
+       0.5498,
        0.3,
-       -0.25
+       -0.2498
       ],
       [
        "sheet.min_bend_radius_mm",
@@ -146,8 +146,8 @@
         0,
         0.73
        ],
-       "size": 0.25,
-       "value": 0.55,
+       "size": 0.2498,
+       "value": 0.5498,
        "limit": 0.3,
        "unit": "mm",
        "ref": "fl.bend[base.edge[e]]",

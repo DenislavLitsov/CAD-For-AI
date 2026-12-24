@@ -1399,15 +1399,31 @@ def _model_inputs(params: Mapping[str, Any], ctx: Ctx) -> list[Any]:
     return inputs
 
 
-def _summary(spec: OpSpec, result: Result, verdict: str | None, warnings: Sequence[Mapping[str, Any]]) -> str:
+def _model_size(result: Result, ctx: Ctx, typed: Mapping[str, Any]) -> float | None:
+    """The size of the model a result is about: the one it produced, else an input. Measured once per call."""
+    if not ctx._size_mm:
+        produced = [m for m in result.models.values() if not isinstance(m, str)]
+        ctx._size_mm.append(_size_mm(produced + _model_inputs(typed, ctx)))
+    return ctx._size_mm[0]
+
+
+def _summary(
+    spec: OpSpec,
+    result: Result,
+    verdict: str | None,
+    warnings: Sequence[Mapping[str, Any]],
+    size_mm: Callable[[], float | None] = lambda: None,
+) -> str:
     from cad_for_ai.core.errors import code_info
-    from cad_for_ai.core.render import SUMMARY_MAX_CHARS, round_value
+    from cad_for_ai.core.render import SUMMARY_MAX_CHARS, dumps, round_value
     from cad_for_ai.core.units import format_number
 
     def text(key: str, value: Any, unit: str | None = None) -> str:
-        rounded = round_value(key, value, accuracy=result.accuracy, unit=unit)
+        metric = spec.returns.get(key)
+        exact = metric is not None and metric.exact
+        rounded = round_value(key, value, accuracy=result.accuracy, size_mm=size_mm(), unit=unit, exact=exact)
         if isinstance(rounded, float):
-            return format_number(rounded)
+            return dumps(rounded) if exact else format_number(rounded)
         if isinstance(rounded, (list, tuple)):
             return "(" + ", ".join(text(key, v, unit) for v in rounded) + ")"
         if isinstance(rounded, dict):
@@ -1423,7 +1439,9 @@ def _summary(spec: OpSpec, result: Result, verdict: str | None, warnings: Sequen
         for c in checks[:3]:
             unit = f" {c.unit}" if c.unit else ""
             piece = f"{c.id} {text(c.id.split('.')[-1], c.value, c.unit or None)}{unit}"
-            if c.status == "near" and c.margin is not None and c.margin < 0:
+            if c.why and str(c.value).startswith("E_"):  # not a bad part but a check that could not run: say why
+                piece += f": {c.why}"
+            elif c.status == "near" and c.margin is not None and c.margin < 0:
                 piece += f" (near, {text(c.id.split('.')[-1], c.margin, c.unit or None)}{unit})"
             elif c.status in ("fail", "warn") and c.limit is not None:
                 limit = text(c.id.split(".")[-1], c.limit, c.unit or None)
@@ -1823,11 +1841,15 @@ def _crosscheck(spec: OpSpec, result: Result, ctx: Ctx, typed: Mapping[str, Any]
     params = {k: v for k, v in typed.items() if not (v is None and k in grouped)}
     params["model"] = mesh
     opts = CallOptions(cache=False, workspace=ctx.workspace.root if ctx._workspace is not None else None)
+
+    def size() -> float | None:
+        return _model_size(result, ctx, typed)
+
     try:
         other = _run(f"{spec.name}@{spec.version.split('.')[0]}", params, opts, ctx).result
     except CadError as err:
         ctx.warn("W_CROSSCHECK_MISMATCH", f"the run on the tessellation failed: {err.code}: {err.msg}"[:300])
-        result.summary = _summary(spec, result, result.verdict, ctx.warnings)
+        result.summary = _summary(spec, result, result.verdict, ctx.warnings, size)
         return
     mismatches: list[str] = []
     for key, a in result.data.items():
@@ -1850,7 +1872,7 @@ def _crosscheck(spec: OpSpec, result: Result, ctx: Ctx, typed: Mapping[str, Any]
             f"B-rep and its tessellation at {tol:.3g} mm disagree: " + "; ".join(mismatches[:3]),
             metrics=[m.split(" ", 1)[0] for m in mismatches],
         )
-        result.summary = _summary(spec, result, result.verdict, ctx.warnings)
+        result.summary = _summary(spec, result, result.verdict, ctx.warnings, size)
 
 
 def _postconditions(spec: OpSpec, result: Result, ctx: Ctx, typed: Mapping[str, Any]) -> None:
@@ -1900,7 +1922,7 @@ def _postconditions(spec: OpSpec, result: Result, ctx: Ctx, typed: Mapping[str, 
         apply_status(check, result.accuracy)
     result.findings = sort_findings(_cluster_findings(list(result.findings)))
     result.verdict = derive_verdict(result.checks, result.findings, result.verdict)
-    result.summary = _summary(spec, result, result.verdict, ctx.warnings)
+    result.summary = _summary(spec, result, result.verdict, ctx.warnings, lambda: _model_size(result, ctx, typed))
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -2089,10 +2111,9 @@ def _full(run: _Run, opts: CallOptions) -> dict[str, Any]:
                 handle = _save_handle(ctx, model, role, None)
                 run.handles[role] = handle
                 models[role] = str(handle)
+    size = _model_size(result, ctx, run.typed)
     if len(ctx.warnings) > before:  # W_VERSION_RACE: its marker joins the summary
-        result.summary = _summary(spec, result, result.verdict, ctx.warnings)
-    produced = [m for m in result.models.values() if not isinstance(m, str)]
-    size = _size_mm(produced + _model_inputs(run.typed, ctx))
+        result.summary = _summary(spec, result, result.verdict, ctx.warnings, lambda: size)
     warnings = _dedupe_warnings(ctx.warnings)
     params = _jsonable(run.typed)
     full: dict[str, Any] = {
@@ -2120,6 +2141,7 @@ def _full(run: _Run, opts: CallOptions) -> dict[str, Any]:
         "converted_by_op": list(ctx.converted),  # the op's own conversions (Ctx.note_conversion): kept on hits
         "metrics": {
             k: {"unit": m.unit, "priority": m.priority, "volatile": m.volatile, "shape": m.shape}
+            | ({"exact": True} if m.exact else {})
             for k, m in spec.returns.items()
         },
         "size_mm": size,

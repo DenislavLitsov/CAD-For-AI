@@ -38,10 +38,12 @@ from cad_for_ai.pipeline.spec import Pipeline, Step
 
 if TYPE_CHECKING:
     from cad_for_ai.core.ctx import Ctx
+    from cad_for_ai.core.quantity import Ending
 
 __all__ = ["NodeState", "RunOutcome", "critical_warnings", "run_pipeline", "status_counts"]
 
 _SUMMARY_CHARS = 80
+_ERROR_CHARS = 160  # the advice of a refused formula stands in its second half
 _VERDICT_OF = {"fail": "fail", "error": "fail", "incomplete": "incomplete", "warn": "warn"}
 
 
@@ -198,9 +200,9 @@ def critical_warnings(states: Sequence[NodeState], runs: int = 1) -> list[dict[s
     return out
 
 
-def _one_line(text: Any) -> str:
+def _one_line(text: Any, most: int = _SUMMARY_CHARS) -> str:
     line = " ".join(str(text or "").split())
-    return line if len(line) <= _SUMMARY_CHARS else line[: _SUMMARY_CHARS - 3] + "..."
+    return line if len(line) <= most else line[: most - 3] + "..."
 
 
 class _Engine:
@@ -255,7 +257,8 @@ class _Engine:
                 resolved = refs.resolve_value(
                     value,
                     lambda text: self._vars_ref(text, vars_),
-                    lambda src: self._evaluate(src, {"vars": dict(vars_)}),
+                    lambda src, unit: self._evaluate(src, {"vars": dict(vars_)}, unit),
+                    refs.unit_of(str(key)),
                 )
             else:
                 resolved = value
@@ -347,10 +350,10 @@ class _Engine:
             "has_baseline": self.baseline_run is not None,
         }
 
-    def _evaluate(self, src: str, env: Mapping[str, Any]) -> Any:
+    def _evaluate(self, src: str, env: Mapping[str, Any], unit: Ending = ()) -> Any:
         from cad_for_ai.core.expr import compile_expr, evaluate
 
-        return evaluate(compile_expr(src), env)
+        return evaluate(compile_expr(src), env, unit)
 
     def dollar(self, node: Node, text: str) -> Any:
         ref = refs.parse_dollar(text)
@@ -439,7 +442,8 @@ class _Engine:
         params = refs.resolve_value(
             node.step.params,
             lambda text: self.dollar(node, text),
-            lambda src: self._evaluate(src, env),
+            lambda src, unit: self._evaluate(src, env, unit),
+            declared=True,
         )
         if node.step.save:
             name = node.step.save
@@ -535,7 +539,7 @@ class _Engine:
     def _error(self, st: NodeState, code: str, msg: str, err: Any = None) -> None:
         st.status = "error"
         st.summary = _one_line(f"{code}: {msg}")
-        entry: dict[str, Any] = {"step": st.node.id, "error": code, "msg": _one_line(msg)}
+        entry: dict[str, Any] = {"step": st.node.id, "error": code, "msg": _one_line(msg, _ERROR_CHARS)}
         for key in ("fix", "param", "did_you_mean", "retry"):
             value = getattr(err, key, None) if err is not None else None
             if value:
@@ -630,7 +634,7 @@ class _Engine:
                 if out.status != "fail":
                     entry["status"] = out.status
                 if out.error:
-                    entry["error"] = _one_line(out.error)
+                    entry["error"] = _one_line(out.error, _ERROR_CHARS)
                 st.failed.append(entry)
         worst = worst_status(statuses)
         if worst == "fail":
@@ -666,11 +670,15 @@ class _Engine:
         node = Node(id="outputs", step=Step(id="outputs", op=""), k=k, vars=dict(self.vars))
         try:
             return refs.resolve_value(
-                value, lambda t: self.dollar(node, t), lambda s: self._evaluate(s, self.expr_env(node))
+                value,
+                lambda t: self.dollar(node, t),
+                lambda s, unit: self._evaluate(s, self.expr_env(node), unit),
+                refs.unit_of(key),
             )
         except CadError as err:
             where = f"outputs.{key}" + (f"@{k}" if k is not None else "")
-            self.out_warnings.append({"code": "W_OUTPUT_UNRESOLVED", "msg": _one_line(f"{where} is null: {err.msg}")})
+            text = _one_line(f"{where} is null: {err.msg}", _ERROR_CHARS)
+            self.out_warnings.append({"code": "W_OUTPUT_UNRESOLVED", "msg": text})
             return None
 
     def _outputs(self) -> dict[str, Any]:

@@ -24,7 +24,7 @@
    "envelope": {
     "ok": true,
     "op": "fe.tet_static@1.0.0",
-    "summary": "max_disp_mm 1.997, max_von_mises_mpa 5.49, safety_factor 8.19",
+    "summary": "max_disp_mm 1.997, max_von_mises_mpa 5.494, safety_factor 8.19",
     "data": {
      "size_mm": 3.333,
      "elements": 1620,
@@ -43,7 +43,7 @@
       0,
       10
      ],
-     "strain_energy_nmm": 9.96,
+     "strain_energy_nmm": 9.955,
      "balance_error_ratio": 0,
      "peak_at_mm": [
       -47.588,
@@ -56,7 +56,7 @@
       10
      ],
      "max_disp_mm": 1.997,
-     "max_von_mises_mpa": 5.49,
+     "max_von_mises_mpa": 5.494,
      "safety_factor": 8.19
     },
     "files": {

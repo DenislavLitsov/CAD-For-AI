@@ -66,16 +66,16 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       [
         "mesh.volume_change_pct",
         "pass",
-        0.18,
+        0.1788,
         2,
-        1.82
+        1.821
       ]
     ]
   },
   "data": {
-    "max_move_mm": 0.08,
+    "max_move_mm": 0.08034,
     "tris": 5040,
-    "volume_delta_pct": 0.18
+    "volume_delta_pct": 0.1788
   },
   "method": "exact_mesh",
   "models": {
@@ -83,7 +83,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "ok": true,
   "op": "mesh.smooth@1.0.0",
-  "summary": "PASS mesh.volume_change_pct 0.18 pct",
+  "summary": "PASS mesh.volume_change_pct 0.1788 pct",
   "verdict": "pass"
 }
 ```

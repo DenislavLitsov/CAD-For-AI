@@ -35,6 +35,24 @@ def test_radius_expression_and_table() -> None:
     assert info.value.code == "E_PARAM_RANGE"
 
 
+def test_radius_expression_with_units() -> None:
+    """The formula follows the rules of every other formula: angles keep their unit (sin 30 deg = 0.5), a power belongs
+    to the value (30 mm squared + z squared at z = 40 is 50 squared), and a radius is a length."""
+    at = (np.array([0.0, 60.0]), np.array([40.0, 40.0]))
+    for text, radii in (
+        ("30mm + 1cm*sin(30deg)", [35, 35]),
+        ("3cm + 2mm*sin(radians(theta) + 30deg)", [31, 32]),
+        ("sqrt(30mm**2 + z**2)", [50, 50]),
+        ("30 + 2*sin(theta*pi/180)", [30, 30 + math.sqrt(3)]),
+        ("30 + 3*abs(radians(theta) - pi)", [30 + 3 * math.pi, 30 + 2 * math.pi]),  # 3 mm for each radian
+    ):
+        assert ribbon.radius_function(text)(*at) == approx(np.array(radii, dtype=float), rel=1e-12)
+    for text, part in (("30deg", "length"), ("30mm + 5g", "mass"), ("theta > 3", "not a number"), ("1/0", "zero")):
+        with pytest.raises(CadError) as info:
+            ribbon.radius_function(text)(*at)
+        assert info.value.code == "E_EXPR_INVALID" and part in info.value.msg and info.value.param == "mid_radius_mm"
+
+
 def test_offset_ring_and_fold() -> None:
     """A regular 8-gon of circumradius 10 offset by 1 along its vertex normals is the 8-gon of circumradius 11 (the
     normals are radial); 60 ribs of depth 3 on r 30 (rib slopes about 1:1 over 1.6 mm) offset by -2 reverse

@@ -90,8 +90,8 @@ def sweep(ctx: Ctx, pipeline: str | dict, grid: dict[str, list], metrics: list[s
         metrics: expressions per run, e.g. "mass.mass_g".
 
     Notes:
-        Points run in parallel on the pool's workers. Unknown vars or metric names are errors; a metric a run
-        cannot read (its step errored) is null, with W_RUNS_ERRORED.
+        Points run in parallel on the pool's workers. Unknown vars or metric names are errors. W_RUNS_ERRORED names
+        metrics a run cannot read (null: its step errored) and assertions that cannot be judged (the run fails).
     """
     from cad_for_ai.lib.intent.compile import least_exact
     from cad_for_ai.pipeline.calls import available_workers, run_parallel
@@ -119,15 +119,20 @@ def sweep(ctx: Ctx, pipeline: str | dict, grid: dict[str, list], metrics: list[s
     workers = available_workers(ctx)
     states: list[Any] = []
     unread: list[str] = []
+    unjudged: list[str] = []
 
     def one(point: dict[str, Any]) -> list[Any]:
         outcome = run_pipeline(ctx, spec, vars_override=point, baseline="none", workers=1, record=False)
         values, errors = evaluate_metrics(outcome.states, {**spec.vars, **point}, list(metrics))
         states.extend(outcome.states)
+        failed = [f for f in outcome.failed if "error" in f]
+        where = ", ".join(f"{k}={point[k]}" for k in grid)
         if errors:
-            failed = [f for f in outcome.failed if "error" in f]
-            why = f"{failed[0]['step']}: {failed[0]['error']}" if failed else errors[0]
-            unread.append(", ".join(f"{k}={point[k]}" for k in grid) + f" ({why})")
+            unread.append(
+                f"{where} ({failed[0]['step']}: {failed[0]['error']})" if failed else f"{where} ({errors[0]})"
+            )
+        elif failed and "assert" in failed[0]:
+            unjudged.append(f"{where} ({failed[0]['step']}: {failed[0]['assert']}: {failed[0]['error']})")
         return [*[point[k] for k in grid], *values, outcome.verdict]
 
     rows = run_parallel(ctx, one, points, workers)
@@ -137,11 +142,18 @@ def sweep(ctx: Ctx, pipeline: str | dict, grid: dict[str, list], metrics: list[s
     if unread:
         listed = "; ".join(unread[:3])
         ctx.warn("W_RUNS_ERRORED", f"{len(unread)} of {len(points)} runs left metrics null: {listed}"[:300])
+    if unjudged:
+        text = (
+            f"{len(unjudged)} of {len(points)} runs have an assertion that cannot be judged: {min(unjudged, key=len)}"
+        )
+        ctx.warn("W_RUNS_ERRORED", text[:300])
     verdicts = [r[-1] for r in rows]
     failing = sum(1 for v in verdicts if v == "fail")
     summary = f"{len(rows)} runs of {spec.name}: {len(rows) - failing} without failures, {failing} failing"
     if unread:
         summary += f", {len(unread)} with null metrics"
+    if unjudged:
+        summary += f", {len(unjudged)} with an unreadable assertion"
     return Result(
         data={"rows": {"cols": [*grid.keys(), *metrics, "verdict"], "rows": rows}, "evaluations": len(rows)},
         summary=summary,

@@ -61,7 +61,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "atlas_scale_mm": 30.294,
     "coverage_ratio": 0.6538,
     "islands": 6,
-    "padding_ratio": 0.0016,
+    "padding_ratio": 0.001617,
     "stretch_ratio": 0
   },
   "method": "analytic",

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.quantity import Trust
 from cad_for_ai.pipeline import refs
 from cad_for_ai.pipeline.load import parse_json, parse_yaml, read_document
 
@@ -34,8 +35,20 @@ def test_scan_resolve_and_paths() -> None:
     dollars, exprs = refs.scan(params)
     assert dollars == ["$x", "$y.data.v"] and exprs == ["2 + 3"]
     assert refs.is_dynamic(params) and not refs.is_dynamic({"d": "plain", "e": [1, 2]})
-    out = refs.resolve_value(params, lambda t: t.upper(), lambda s: eval(s))
+    out = refs.resolve_value(params, lambda t: t.upper(), lambda s, unit: eval(s))
     assert out == {"a": "$X", "b": [1, 5, {"c": "$Y.DATA.V"}], "d": "plain"}
+    asked = {"load_n": "=a", "size_mm": ["=b", {"x": "=c", "box_h": "=d"}], "count": "=e", "vars": {"wait_h": "=f"}}
+    units = refs.resolve_value(asked, str, lambda s, unit: (s, *(symbol for symbol, _ in unit)), declared=True)
+    assert units == {
+        "load_n": ("a", "n"),
+        "size_mm": [("b", "mm"), {"x": ("c", "mm"), "box_h": ("d", "h")}],
+        "count": ("e",),
+        "vars": {"wait_h": ("f", "h")},
+    }
+    # a parameter surely ends in its unit, a name that somebody chose may not
+    assert refs.unit_of("time_h", declared=True) == refs.unit_of("time_h") == (("h", Trust.SURE),)
+    assert refs.unit_of("box_h", declared=True) == (("h", Trust.SURE),) != refs.unit_of("box_h")
+    assert refs.unit_of("count", declared=True) == refs.unit_of("count") == ()
     env = {"data": {"mass_g": 50.0, "list": [10, 20]}}
     assert refs.get_path(env, ("data", "list", 1)) == 20
     with pytest.raises(CadError) as info:

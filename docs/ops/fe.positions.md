@@ -99,25 +99,25 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
           0,
           1.995,
           7.973,
-          5.64
+          5.644
         ],
         [
           30,
           2,
           6.14,
-          7.33
+          7.328
         ],
         [
           60,
           2,
           6.14,
-          7.33
+          7.328
         ],
         [
           90,
           1.995,
           7.844,
-          5.64
+          5.644
         ]
       ]
     },

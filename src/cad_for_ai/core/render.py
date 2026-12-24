@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Mapping, Sequence
+from types import MappingProxyType
 from typing import Any
 
 from cad_for_ai.core.types import Detail
@@ -90,9 +91,12 @@ DEFAULT_BUDGET_TOKENS = 600  # detail=normal; detail=summary targets <= 60 token
 SUMMARY_BUDGET_TOKENS = 60  # detail=summary: failing check rows are dropped (last first) beyond it
 ERROR_BUDGET_TOKENS = 120  # error envelopes, candidate rows not counted (sections 4.8 and 9)
 PAGE_CHARS = 4000  # detail=full is stored and paged by cadforai show / cad_show
-MAX_SIGNIFICANT = 7
-UNITLESS_SIGNIFICANT = 4
+MAX_SIGNIFICANT = 7  # of a value with a unit, and never less than its whole part
+LEAST_SIGNIFICANT = 4  # what the step of a unit must leave; also the digits of a value without a unit
 STEPLESS_SIGNIFICANT = 6
+EXACT_SIGNIFICANT = 12  # of metrics the caller goes on calculating with (Metric.exact)
+POSE_DECIMALS = 12  # joint readings in mm or deg: below the 1e-9 that a joint limit tolerates
+TRANSFORM_DECIMALS = 9  # of a 4x4 matrix: 1e-6 mm at a distance of a metre, and still a rotation for the next call
 POSITION_STEP = 0.01  # `at` and `extent`
 LIST_LIMIT = 12
 _FINDINGS_SHOWN = (5, 3, 1)
@@ -203,42 +207,138 @@ def _round_to_step(x: float, step: float) -> float:
     return float(f"{round(x / step) * step:.12g}")
 
 
+def _exponent(x: float) -> int:
+    return math.floor(math.log10(abs(x)))
+
+
 def _significant(x: float, digits: int) -> float:
+    """`x` with `digits` digits, and at least its whole part: 24691.0 stays 24691."""
     if x == 0 or not math.isfinite(x):
         return x
-    return round(x, digits - 1 - math.floor(math.log10(abs(x))))
+    return round(x, max(0, digits - 1 - _exponent(x)))
+
+
+_LENGTH_POWERS: Mapping[str | None, int] = {None: 1, "mm": 1, "mm2": 2, "mm3": 3, "mm4": 4}
+# What is zero for quantities without a length when they are measured on a model: acos of a cosine one rounding error
+# below 1 gives 1.2e-6 deg, and solvers leave relative residuals of 1e-8 that differ from computer to computer.
+_MODEL_NOISE: Mapping[str | None, float] = {"deg": 1e-5, "ratio": 1e-7, "pct": 1e-5}
+
+
+def _balance_noise(data: Mapping[str, Any]) -> dict[str, float]:
+    """Unit -> what counts as zero in the force and moment vectors of a reply. Loads and reactions balance each other,
+    so a millionth of the largest is what the solver left of zero, also where a whole vector is zero."""
+    from cad_for_ai.core.units import suffix_of
+
+    largest: dict[str, float] = {}
+
+    def walk(key: str, value: Any) -> None:
+        if isinstance(value, Mapping):
+            table = set(value) == {"cols", "rows"}
+            for k, v in zip(value["cols"], zip(*value["rows"])) if table else value.items():
+                walk(str(k), v)
+        elif isinstance(value, (list, tuple)) and (unit := suffix_of(key)) in ("n", "nmm"):
+            for vector in (value, *(v for v in value if isinstance(v, (list, tuple)))):
+                largest[unit] = max(largest.get(unit, 0.0), _largest(vector))
+
+    walk("", data)
+    return {unit: 1e-6 * most for unit, most in largest.items()}
+
+
+def _is_noise(
+    x: float, unit: str | None, step: float | None, size_mm: float | None, largest: float, zero: float = 0.0
+) -> bool:
+    """Whether a value is what the arithmetic left of zero: far below the step of its unit, the largest component of
+    its vector or, for a value measured on a model, the size of that model. `zero`: what the reply takes for zero in
+    vectors of this unit."""
+    if abs(x) < 1e-12 * largest or (step is not None and abs(x) < 1e-9 * step) or (largest and abs(x) < zero):
+        return True
+    if not size_mm:
+        return False
+    power = _LENGTH_POWERS.get(unit)
+    if power is None:
+        return abs(x) < _MODEL_NOISE.get(unit, 0.0)
+    floor = 1e-9 * size_mm**power
+    return abs(x) < (floor if power == 1 or step is None else min(floor, step / 2))
 
 
 def _round_float(
-    x: float, key: str, unit: str | None, accuracy: Mapping[str, float] | None, size_mm: float | None, pos: bool
+    x: float,
+    key: str,
+    unit: str | None,
+    accuracy: Mapping[str, float] | None,
+    size_mm: float | None,
+    pos: bool,
+    largest: float = 0.0,
+    zero: float = 0.0,
+    plain: int = LEAST_SIGNIFICANT,
 ) -> float | int | None:
+    """`largest`: the largest component of the vector that `x` is part of, which sets the digits of all of them.
+    `plain`: the digits of a value without a unit."""
+    from cad_for_ai.core.units import step_of
+
     x = float(x)  # a numpy float stays a Python float through the rounding
     if not math.isfinite(x):
         return None
-    if size_mm and abs(x) < 1e-9 * size_mm:
+    step = step_of(unit)
+    if x == 0 or _is_noise(x, unit, step, size_mm, largest, zero):
         return 0
     if pos:
         y = _round_to_step(x, POSITION_STEP)
         y = _significant(y, MAX_SIGNIFICANT)
-    elif unit is not None:
-        from cad_for_ai.core.units import step_of
-
-        step = step_of(unit)
-        if step is None:
-            y = _significant(x, STEPLESS_SIGNIFICANT)
-        else:
-            acc_step = _accuracy_step(key, unit, accuracy, x)
-            if acc_step is not None:
-                step = max(step, acc_step)
-            y = _round_to_step(x, step)
-            y = _significant(y, MAX_SIGNIFICANT)
+    elif unit is None:
+        y = _significant(x, plain)
+    elif step is None:
+        y = _significant(x, STEPLESS_SIGNIFICANT)
     else:
-        y = _significant(x, UNITLESS_SIGNIFICANT)
+        step = min(step, 10.0 ** (_exponent(max(abs(x), largest)) - LEAST_SIGNIFICANT + 1))
+        acc_step = _accuracy_step(key, unit, accuracy, x)
+        if acc_step is not None:
+            step = max(step, acc_step)
+        y = _round_to_step(x, step)
+        y = _significant(y, MAX_SIGNIFICANT)
+    return _tidy(y)
+
+
+def _tidy(y: float) -> float | int:
     if y == 0:
         return 0
     if float(y).is_integer() and abs(y) < 2**53:
         return int(y)
     return y
+
+
+def _keep_digits(value: Any, decimals: int | None, largest: float = 0.0) -> Any:
+    """Numbers that are used again: with `decimals`, else with 12 digits. Noise is 0."""
+    if isinstance(value, float):
+        x = float(value)
+        if not math.isfinite(x):
+            return None
+        if x == 0 or abs(x) < 1e-12 * largest:
+            return 0
+        return _tidy(_significant(x, EXACT_SIGNIFICANT) if decimals is None else round(x, decimals))
+    if isinstance(value, Mapping):
+        return {k: _keep_digits(v, _placement_decimals(str(k)) or decimals) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_keep_digits(v, decimals, largest or _largest(value)) for v in value]
+    tolist = getattr(value, "tolist", None)
+    return _keep_digits(tolist(), decimals) if callable(tolist) else value
+
+
+def _placement_decimals(key: str) -> int | None:
+    """The decimals of joint readings (pose, at_pose) and of 4x4 matrices (transform, plate_transform), which the agent
+    passes to the next call; None for any other key."""
+    last = key.rsplit("_", 1)[-1]
+    return {"pose": POSE_DECIMALS, "transform": TRANSFORM_DECIMALS}.get(last)
+
+
+def _largest(values: Sequence[Any]) -> float:
+    """The largest component of a vector (2 to 4 numbers) or of a matrix of such rows, 0 for other lists."""
+    if not 2 <= len(values) <= 4:
+        return 0.0
+    if all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in values):
+        return max((abs(float(v)) for v in values if math.isfinite(v)), default=0.0)
+    rows = [_largest(v) for v in values if isinstance(v, (list, tuple))]
+    return max(rows) if len(rows) == len(values) and all(rows) else 0.0
 
 
 def round_value(
@@ -248,39 +348,59 @@ def round_value(
     accuracy: Mapping[str, float] | None = None,
     size_mm: float | None = None,
     unit: str | None = None,
+    exact: bool = False,
+    vector: bool = True,
+    largest: float = 0.0,
+    zeros: Mapping[str, float] = MappingProxyType({}),
+    plain: int = LEAST_SIGNIFICANT,
 ) -> Any:
-    """Round a metric by its key's unit suffix (4.2): step = max(suffix step, 10^(floor(log10(accuracy)) - 1)).
+    """Round a metric by its key's unit suffix (4.2): to the step of the unit while that leaves four digits, else to
+    four digits, and never finer than one decade below the declared accuracy.
 
-    At most 7 significant digits; vectors and matrices element-wise; `at` and `extent` to 0.01 mm; |x| < 1e-9 x
-    size_mm -> 0; -0.0 -> 0; NaN and inf -> None (the caller warns W_NONFINITE); unsuffixed floats 4 significant.
-    `unit` is the inherited unit for nested keys without a suffix (the stats of a `_mm` list keep mm).
+    At most 7 significant digits, but whole numbers stay whole; a vector or matrix is rounded by its largest component
+    (`vector` False: a list of independent values, one by one); `at` and `extent` to 0.01 mm; noise around zero is 0
+    (_is_noise, with `zeros` from _balance_noise); NaN and inf -> None (the caller warns W_NONFINITE); unsuffixed floats
+    `plain` significant, the sides of a comparison (lhs, rhs) 7. `unit` is the inherited unit for nested keys without a
+    suffix (the stats of a `_mm` list keep mm). Metrics declared `exact` keep 12 digits. So do joint readings (`pose`,
+    `..._pose`), which rounding can push out of the range of their joint, and whose keys are names of the user even when
+    they end in a unit; 4x4 matrices (`transform`, `..._transform`) keep 9 decimals.
     """
     from cad_for_ai.core.units import suffix_of
 
+    decimals = _placement_decimals(key)
+    if decimals is not None:
+        return _keep_digits(value, decimals)
+    if exact:
+        return _keep_digits(value, None)
+    if key in ("lhs", "rhs"):  # 237.65 <= 237.6 has failed, not 237.7 <= 237.6
+        plain = MAX_SIGNIFICANT
     own = suffix_of(key) if key else None
     eff = own or unit
     pos = key in ("at", "extent")
+
+    def inner(name: str, item: Any, most: float = 0.0) -> Any:
+        return round_value(
+            name, item, accuracy=accuracy, size_mm=size_mm, unit=eff, largest=most, zeros=zeros, plain=plain
+        )
+
     if value is None or isinstance(value, (bool, str)):
         return value
     if isinstance(value, int):
         return value
     if isinstance(value, float):
-        return _round_float(value, key, eff, accuracy, size_mm, pos)
+        return _round_float(value, key, eff, accuracy, size_mm, pos, largest, zeros.get(eff or "", 0.0), plain)
     if isinstance(value, Mapping):
         if set(value) == {"cols", "rows"} and isinstance(value.get("rows"), list):
             cols = list(value["cols"])
-            rows = []
-            for row in value["rows"]:
-                rows.append(
-                    [round_value(str(c), v, accuracy=accuracy, size_mm=size_mm, unit=eff) for c, v in zip(cols, row)]
-                )
-            return {"cols": cols, "rows": rows}
-        return {k: round_value(str(k), v, accuracy=accuracy, size_mm=size_mm, unit=eff) for k, v in value.items()}
+            return {"cols": cols, "rows": [[inner(str(c), v) for c, v in zip(cols, row)] for row in value["rows"]]}
+        return {k: inner(str(k), v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
-        return [round_value(key, v, accuracy=accuracy, size_mm=size_mm, unit=eff) for v in value]
+        most = (largest or _largest(value)) if vector else 0.0
+        return [inner(key, v, most) for v in value]
     tolist = getattr(value, "tolist", None)
     if callable(tolist):
-        return round_value(key, tolist(), accuracy=accuracy, size_mm=size_mm, unit=unit)
+        how = {"vector": vector, "largest": largest, "zeros": zeros, "plain": plain}
+        return round_value(key, tolist(), accuracy=accuracy, size_mm=size_mm, unit=unit, **how)
     return value
 
 
@@ -341,21 +461,13 @@ def _data(full: Mapping[str, Any], detail: str) -> tuple[dict[str, Any], list[st
     data = full.get("data") or {}
     accuracy = full.get("accuracy") or {}
     size = full.get("size_mm")
+    zeros = _balance_noise(data)
     shown: dict[str, Any] = {}
     hidden: list[str] = []
     for key, value in data.items():
         meta = _metric_meta(full, key)
         if detail != "full" and int(meta.get("priority", 1)) >= 2:
             hidden.append(f"data.{key}")
-            continue
-        # A sweep pose is a reusable input. Rounding can move a joint past its limit, and the keys
-        # are user-defined joint names even when they happen to end in a unit suffix.
-        if (
-            key in {"at_pose", "first_contact_pose", "first_overlap_pose", "review_interval"}
-            and str(full.get("op", "")).partition("@")[0] == "asm.sweep"
-            and isinstance(value, Mapping)
-        ):
-            shown[key] = dict(value)
             continue
         # A bisected crossing can have a very small positive volume. It is the
         # evidence distinguishing penetration from simple tangency.
@@ -364,20 +476,42 @@ def _data(full: Mapping[str, Any], detail: str) -> tuple[dict[str, Any], list[st
             continue
         unit = meta.get("unit") if isinstance(meta.get("unit"), str) else None
         unit = unit if unit is not None and unit not in NON_UNIT_METRICS else None
-        shown[key] = _tables(round_value(key, value, accuracy=accuracy, size_mm=size, unit=unit))
+        shown[key] = _tables(
+            round_value(
+                key,
+                value,
+                accuracy=accuracy,
+                size_mm=size,
+                unit=unit,
+                exact=bool(meta.get("exact")),
+                vector=meta.get("shape") != "list",
+                zeros=zeros,
+                # the outputs of a recipe have names of the user: without a unit nobody knows what four digits lose
+                plain=EXACT_SIGNIFICANT if meta.get("unit") == "ref" else LEAST_SIGNIFICANT,
+            )
+        )
     return shown, hidden
 
 
 def _check_row(c: Mapping[str, Any], accuracy: Mapping[str, Any], size: Any) -> list[Any]:
     unit = c.get("unit") or None
     key = c.get("id", "").split(".", 1)[-1]
+    # a margin is a difference: what is left of two equal numbers is no margin
+    sides = [abs(v) for v in (c.get("value"), c.get("limit")) if isinstance(v, (int, float))]
     return [
         c.get("id"),
         c.get("status"),
         round_value(key, c.get("value"), accuracy=accuracy, size_mm=size, unit=unit),
         round_value(key, c.get("limit"), accuracy=accuracy, size_mm=size, unit=unit),
-        round_value(key, c.get("margin"), accuracy=accuracy, size_mm=size, unit=unit),
+        _round_margin(key, c.get("margin"), sides, accuracy=accuracy, size_mm=size, unit=unit),
     ]
+
+
+def _round_margin(key: str, margin: Any, sides: Sequence[float], **how: Any) -> Any:
+    """A margin rounded as its value and limit are; 0 when it is only their rounding error."""
+    if isinstance(margin, float) and abs(margin) <= 1e-12 * max(sides, default=0.0):
+        return 0
+    return round_value(key, margin, **how)
 
 
 def _finding(f: Mapping[str, Any], size: Any, *, exact: bool = False) -> dict[str, Any]:

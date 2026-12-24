@@ -101,7 +101,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       ],
       "rows": [
         [
-          0.833,
+          0.8333,
           0,
           0
         ],
@@ -170,7 +170,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       0,
       1
     ],
-    "release_step_mm": 0.833,
+    "release_step_mm": 0.8333,
     "section_search": "piecewise"
   },
   "method": "sampled",

@@ -66,38 +66,38 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
           "solid_infill",
           137.16,
           1.685,
-          56.2
+          56.15
         ],
         [
           "outer_wall",
           12.73,
-          0.156,
-          5.2
+          0.1564,
+          5.213
         ],
         [
           "inner_wall",
           12.2,
-          0.15,
-          5
+          0.1499,
+          4.996
         ],
         [
           "skirt",
-          8.47,
+          8.467,
           0.104,
-          3.5
+          3.467
         ],
         [
           "travel",
           0,
-          0.226,
-          1.5
+          0.2262,
+          1.545
         ]
       ]
     },
     "layers": 2,
     "retractions": 0,
-    "time_s": 71.4,
-    "travel_m": 0.226,
+    "time_s": 71.38,
+    "travel_m": 0.2262,
     "z_hops": 0
   },
   "method": "toolpath",

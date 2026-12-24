@@ -80,17 +80,17 @@
        ]
       ]
      },
-     "material_money": 0.02,
-     "machine_money": 0.04,
+     "material_money": 0.0159,
+     "machine_money": 0.03561,
      "deposited_mm3": 512.85,
      "layers": 50,
      "layer_mm": 0.2,
      "density_g_cm3": 1.24,
      "flow_mm3_s": 5,
      "overhead_ratio": 0.25,
-     "cost_money": 0.05,
-     "mass_g": 0.636,
-     "time_h": 0.036
+     "cost_money": 0.05151,
+     "mass_g": 0.6359,
+     "time_h": 0.03561
     },
     "method": "estimate",
     "accuracy": {

@@ -18,7 +18,7 @@
      "moves": 13,
      "cut_length_mm": 66.009,
      "rapid_length_mm": 171.009,
-     "time_s": 66,
+     "time_s": 66.01,
      "preview": true,
      "safe_z_mm": 15,
      "holes": {

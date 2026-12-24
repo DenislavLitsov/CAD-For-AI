@@ -73,7 +73,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       -0.262,
       0
     ],
-    "extruded_mm3": 1.92,
+    "extruded_mm3": 1.924,
     "layers": 1,
     "moves": 3,
     "slicer": "",

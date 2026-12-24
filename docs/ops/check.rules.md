@@ -23,7 +23,8 @@ Run a rule pack (data/rules/<pack>.json) against a model: one check per rule.
 
 A pack is {"rules": name, "version", "checks": [{"id", "op", "with", "assert", "sev", "why"}]}; each op
 runs once per distinct with; inside the op's accuracy band a rule is near (warn). An assertion naming a
-metric its op does not return is E_EXPR_INVALID; an op that fails, or a metric it did not return, fails.
+metric its op does not return is E_EXPR_INVALID; an op or a limit that cannot be evaluated fails with its
+error code as value.
 
 [Diagnostics](../errors.md) include `E_REF_NOT_FOUND`, `E_SCHEMA_INVALID`, `E_EXPR_INVALID`, `E_PARAM_RANGE`.
 

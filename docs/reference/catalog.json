@@ -751,7 +751,7 @@
       "produces": null,
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/calc.expr.md",
       "requires": [],
-      "signature": "calc.expr(expr, vars=None) -> value [stable]",
+      "signature": "calc.expr(expr, vars=None) -> value unit [stable]",
       "stability": "stable",
       "summary": "Evaluate a bounded formula with unit literals, names and math functions.",
       "verification": {

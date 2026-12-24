@@ -263,7 +263,7 @@
      "bed_excess_mm": null,
      "stock_thickness_mm": 2,
      "max_thickness_mm": null,
-     "est_time_s": 10
+     "est_time_s": 10.02
     },
     "checks": {
      "cols": [
@@ -321,7 +321,7 @@
        "fail",
        4.745,
        4.9,
-       -0.155
+       -0.1548
       ]
      ]
     },
@@ -336,7 +336,7 @@
         7.36,
         1
        ],
-       "size": 0.155,
+       "size": 0.1548,
        "value": 4.745,
        "limit": 4.9,
        "unit": "mm",

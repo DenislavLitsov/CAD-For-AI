@@ -71,9 +71,9 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
       [
         "turning.radial_error_mm",
         "pass",
-        0.01,
+        0.009518,
         0.02,
-        0.01
+        0.01048
       ],
       [
         "turning.undercut_area_mm2",
@@ -108,17 +108,17 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
           15,
           10,
           9.99,
-          0.01
+          0.009518
         ],
         [
           40,
           5,
           4.991,
-          0.009
+          0.009122
         ]
       ]
     },
-    "radial_error_mm": 0.01,
+    "radial_error_mm": 0.009518,
     "sampled_bands": 2,
     "turnable": true,
     "undercut_area_mm2": 0

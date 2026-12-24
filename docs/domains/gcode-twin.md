@@ -42,7 +42,6 @@ cadforai gcode.thermal_history 'toolpath=fixture:gcode_square_loop:side_mm=20,fe
 An 80 mm loop at 20 mm/s takes four seconds. The layer duration includes its travel moves.
 Inspect `layers` for start time, duration, occupied cells receiving material and first reheats.
 The times follow commanded feeds. They exclude acceleration, pauses and temperature waits.
-Read stored values with `cad_show` when the display rounds short durations.
 
 The model deposits each layer at the midpoint of its printing moves. It uses the bead
 occupancy from `gcode.voxelize`, mixes incoming material into partly occupied cells and

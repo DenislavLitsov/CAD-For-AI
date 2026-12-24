@@ -62,17 +62,17 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     "rel": 1e-09
   },
   "data": {
-    "speed_mm_s": 52.4,
+    "speed_mm_s": 52.36,
     "velocity_mm_s": [
       0,
-      52.4,
+      52.36,
       0
     ]
   },
   "method": "analytic",
   "ok": true,
   "op": "asm.velocity@1.0.0",
-  "summary": "speed_mm_s 52.4, velocity_mm_s (0, 52.4, 0)"
+  "summary": "speed_mm_s 52.36, velocity_mm_s (0, 52.36, 0)"
 }
 ```
 

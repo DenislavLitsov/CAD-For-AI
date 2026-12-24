@@ -42,10 +42,10 @@ class _Reading:
     "meta.units",
     version="1.0.0",
     returns={
-        "value": Metric("factor", "the quantity in the target unit", priority=0),
+        "value": Metric("factor", "the quantity in the target unit", priority=0, exact=True),
         "value_text": Metric("str", "value with 7 significant digits", priority=0),
         "unit": Metric("str", "the target unit (to, else the internal unit)", priority=0),
-        "canonical_value": Metric("factor", "the quantity in the internal unit of its dimension"),
+        "canonical_value": Metric("factor", "the quantity in the internal unit of its dimension", exact=True),
         "canonical_unit": Metric("str", "the internal unit symbol (mm, deg, g, n, mpa, ...)"),
         "dimension": Metric("str", "length, angle, mass, force, pressure, ..."),
         "units": Metric("table", "dimension, unit and spellings, when value names no quantity", shape="table"),
@@ -70,7 +70,7 @@ class _Reading:
         Example(
             {"value": "torque"},
             expect={"canonical_unit": ("nmm", 0), "dimension": ("torque", 0)},
-            note="the spellings of torque: N*mm Nmm N*m Nm lbf*in (internal nmm)",
+            note="the spellings of torque: N*mm Nmm N*cm Ncm N*m Nm lbf*in (internal nmm)",
         ),
     ],
 )
@@ -82,8 +82,8 @@ def units(value: str, to: str | None = None) -> Result:
         to: a unit symbol (mm, n_per_mm) or spelling (in, kN, psi); default the internal unit.
 
     Notes:
-        Envelopes round value to 4 significant digits; value_text has 7. A spelling of two dimensions is read
-        in the dimension of to (N*mm: torque, else energy).
+        value has 12 digits, value_text 7. A spelling of two dimensions is read in the dimension of to (N*mm: a
+        torque, an energy with to=J).
     """
     text = value.strip() if isinstance(value, str) else ""
     if not text:

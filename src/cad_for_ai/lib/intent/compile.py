@@ -1,12 +1,12 @@
 """Intent compilation for check.intent (sections 4.10.1 and 8.15) and the assertion rule shared by pipelines, rule
 packs, regression cases and the `assert` intent kind (section 4.14 with the near band of section 4.6).
 
-Assertions. `assess(expr, env, accuracy=, near_policy=, sev=)` evaluates one expression over an envelope-like mapping
-(a bare metric name reads data.<name>). A single comparison whose metric side is a path ending in a unit-suffixed
-key (`min_gap_mm >= 0.35mm`, `0.35 <= data.min_gap_mm`) is judged by the normative check rule: the tolerance band
-comes from `accuracy` (the metric's own entry, else abs_<unit>), so a value inside the band is `near` (or `fail`
-on the failing side with near_policy "fail"). Any other expression passes when truthy and gets `sev` otherwise. An
-expression that cannot be evaluated (a missing metric) fails with its message.
+Assertions. `assess(expr, env, accuracy=, near_policy=, sev=)` evaluates one expression over an envelope-like mapping (a
+bare metric name reads data.<name>). A single comparison whose metric side is a path ending in a unit-suffixed key
+(`min_gap_mm >= 0.35mm`, `0.35 <= data.min_gap_mm`) is judged by the normative check rule: the tolerance band comes from
+`accuracy` (the metric's own entry, else abs_<unit>), so a value inside the band is `near` (or `fail` on the failing
+side with near_policy "fail"). Any other expression passes when truthy and gets `sev` otherwise. An expression that
+cannot be evaluated (a missing metric) or gives no verdict (a list, l10_h - 5000) fails with its message.
 
 Intents. `compile_intents(intents, subject)` turns each intent into a Plan: an ordered list of op calls with the
 checks to apply to their results, or the reason it cannot be checked now (`missing` names the op that supplies the
@@ -34,7 +34,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from cad_for_ai.core.errors import CadError
-from cad_for_ai.core.expr import Expr, compile_expr, evaluate, explain
+from cad_for_ai.core.expr import Expr, compile_expr, evaluate, judge
 from cad_for_ai.core.result import Check, check_status, check_tol
 
 __all__ = [
@@ -149,11 +149,15 @@ def worst_status(statuses: Sequence[str]) -> str:
 
 
 def _is_number(x: Any) -> bool:
-    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(float(x))
+    """Whether a value has a margin: no truth value, no NaN and nothing beyond the range of floats (1000 ** 128)."""
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and abs(x) < 1e300
 
 
 # ---------------------------------------------------------------------------------------------------------------
 # assertions
+
+
+_UNREADABLE = "E_EXPR_INVALID"
 
 
 @dataclass(frozen=True)
@@ -171,6 +175,11 @@ class Outcome:
     margin: float | None = None
     error: str | None = None
     metric: str | None = None
+
+    def shown(self) -> tuple[Any, Any]:
+        """(value, limit) of a check without two numbers. An assertion that could not be evaluated says nothing about
+        the part, so its value is the code of the error."""
+        return (_UNREADABLE, "ok") if self.error else (bool(self.result), True)
 
     def record(self) -> dict[str, Any]:
         """A compact JSON-safe record: {"assert", "status", "lhs", "rhs"} (+ "error")."""
@@ -207,6 +216,20 @@ def metric_key(node: ast.AST) -> str | None:
     return None
 
 
+def _is_variable(node: ast.AST) -> bool:
+    """Whether a path starts at the variables of a recipe: tg_degc - max_temp_degc >= vars.min_margin_k has its limit
+    there."""
+    while isinstance(node, (ast.Attribute, ast.Subscript)):
+        node = node.value
+    return isinstance(node, ast.Name) and node.id in ("vars", "item")
+
+
+def _parts(body: ast.AST) -> list[ast.expr]:
+    """The operands of and / or, which give the value of one of them; any other expression is its only part."""
+    values = body.values if isinstance(body, ast.BoolOp) else [body]
+    return [value for value in values if isinstance(value, ast.expr) and not isinstance(value, ast.Compare)]
+
+
 def assess(
     src: str | Expr,
     env: Mapping[str, Any],
@@ -224,16 +247,15 @@ def assess(
     body = expr.tree.body
     try:
         if isinstance(body, ast.Compare) and len(body.ops) == 1 and type(body.ops[0]) in _CMP:
-            info = explain(expr, env)
-            lhs, rhs, result = info["lhs"], info["rhs"], bool(info["result"])
-            cmp = _CMP[type(body.ops[0])]
+            found, (lhs, rhs), counted = judge(expr, env)
+            result, cmp = bool(found), _CMP[type(body.ops[0])]
             left, right = metric_key(body.left), metric_key(body.comparators[0])
-            value, limit, key = lhs, rhs, left
-            if left is None and right is not None:
-                value, limit, key, cmp = rhs, lhs, right, _MIRROR[cmp]
+            value, limit, key = lhs, rhs, left or right
+            if left is None and right is not None and not _is_variable(body.comparators[0]):
+                value, limit, cmp = rhs, lhs, _MIRROR[cmp]
             from cad_for_ai.core.units import suffix_of
 
-            unit = (suffix_of(key) or "") if key else ""
+            unit = counted if key and suffix_of(key) else ""  # d_m can be a mean diameter in mm
             if _is_number(value) and _is_number(limit):
                 check = Check(
                     id=f"assert.{key or 'value'}",
@@ -245,10 +267,17 @@ def assess(
                     near_policy=near_policy,  # type: ignore[arg-type]
                 )
                 status, margin = check_status(check, dict(accuracy or {}))
+                if status != "near" and (status == "pass") is not result:  # the last digit of a converted number
+                    status = "pass" if result else sev
                 return Outcome(text, status, result, value, limit, cmp, unit, margin, metric=key)
             return Outcome(text, "pass" if result else sev, result, value, limit, cmp, unit, metric=key)
-        result = bool(evaluate(expr, env))
-        return Outcome(text, "pass" if result else sev, result)
+        value = evaluate(expr, env)
+        if isinstance(value, (list, tuple)):  # a list is true whatever it holds
+            raise CadError(_UNREADABLE, f"{text!r} gives a list, not a verdict: compare one value with a limit")
+        named = all(isinstance(part, (ast.Name, ast.Attribute, ast.Subscript)) for part in _parts(body))
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and not named:
+            raise CadError(_UNREADABLE, f"{text!r} gives a number, not a verdict: compare it with a limit")
+        return Outcome(text, "pass" if value else sev, bool(value))
     except CadError as err:
         return Outcome(text, "fail", False, error=err.msg)
 
@@ -1204,7 +1233,7 @@ def _evaluate_spec(spec: CheckSpec, env: Mapping[str, Any], accuracy: Mapping[st
     if spec.metric in data:
         return data[spec.metric], ""
     try:
-        return evaluate(compile_expr(spec.metric), env), ""
+        return evaluate(compile_expr(spec.metric), env, spec.unit or None), ""
     except CadError as err:
         return None, err.msg
 
@@ -1290,7 +1319,8 @@ def run_plans(
             return IntentRow(plan.intent, "measured", measured[0], None, used, "", [], accuracy, method=method)
         worst = min(checks, key=lambda c: STATUS_ORDER.get(str(c.status), 99))
         status = str(worst.status)
-        return IntentRow(plan.intent, status, worst.value, worst.limit, used, "", checks, accuracy, method=method)
+        why = str(worst.why) if worst.value == _UNREADABLE else ""
+        return IntentRow(plan.intent, status, worst.value, worst.limit, used, why, checks, accuracy, method=method)
 
     plans = list(plans)
     if mapper is None:
@@ -1305,7 +1335,8 @@ def _judge(spec: CheckSpec, plan: Plan, env: Mapping[str, Any], accuracy: Mappin
         out = assess(spec.metric, env, accuracy=accuracy, near_policy=plan.near_policy, sev=plan.sev)
         value, limit, cmp, unit = out.value, out.limit, out.cmp or "==", out.unit
         if out.cmp is None or not (_is_number(value) and _is_number(limit)):
-            value, limit, cmp, unit = bool(out.result), True, "==", ""
+            value, limit = out.shown()
+            cmp, unit = "==", ""
         error = out.error
     else:
         value, error_text = _evaluate_spec(spec, env, accuracy, plan)

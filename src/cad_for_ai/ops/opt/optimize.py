@@ -122,7 +122,7 @@ def topology(
         "feasible_count": Metric("count", "number of feasible designs evaluated"),
         "unknown_count": Metric("count", "runs with missing or errored evidence"),
         "search_method": Metric("str", "search method actually used"),
-        "best": Metric("factor", "best value of each variable", shape="map", priority=0),
+        "best": Metric("factor", "best value of each variable", shape="map", priority=0, exact=True),
         "value": Metric("factor", "objective at the best point", priority=0),
         "evaluations": Metric("count", "pipeline runs"),
     },
