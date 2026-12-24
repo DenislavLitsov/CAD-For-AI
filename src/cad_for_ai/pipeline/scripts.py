@@ -3,9 +3,8 @@
 log), then names, tags and assembles what it returned.
 
 - Inline `source` is stored as .cadforai/scripts/<sha256>.py and runs like a file.
-- The workspace modules a script imports (an AST scan of import statements, followed through the modules it finds
-  in the script's folder or the workspace root) are recorded as dependencies of the call, so editing one turns a
-  cache hit into a miss.
+- What the script read (files, modules, models it loaded through the toolkit: script_reads) is recorded as
+  dependencies of the call, so changing any of it turns a cache hit into a miss.
 - B-rep parts: tagged faces keep "<part>.<tag>"; the others inherit the names of the previous version of the same
   output by fingerprint re-matching (section 2.6, confidence >= 0.9), and new faces get "<part>.face[<k>]" with an
   unused k. A moved hole keeps its name.
@@ -15,7 +14,6 @@ log), then names, tags and assembles what it returned.
 
 from __future__ import annotations
 
-import ast
 import hashlib
 import json
 import math
@@ -30,7 +28,7 @@ from cad_for_ai.core.tools import ToolAdapter, ToolRun
 if TYPE_CHECKING:
     from cad_for_ai.core.ctx import Ctx
 
-__all__ = ["ScriptRunner", "imported_modules", "name_brep", "run_script", "script_intents"]
+__all__ = ["ScriptRunner", "name_brep", "run_script", "script_intents"]
 
 
 class ScriptRunner(ToolAdapter):
@@ -60,38 +58,6 @@ class ScriptRunner(ToolAdapter):
         result["_parts_dir"] = str(run.workdir / "parts")
         result["_log"] = str(run.log)
         return result
-
-
-def imported_modules(script: Path, search: Sequence[Path], limit: int = 64) -> list[Path]:
-    """Workspace modules (files in `search` folders) imported by the script, followed transitively."""
-    found: list[Path] = []
-    todo = [script]
-    seen: set[Path] = set()
-    while todo and len(found) < limit:
-        path = todo.pop()
-        if path in seen:
-            continue
-        seen.add(path)
-        try:
-            tree = ast.parse(path.read_bytes())
-        except (OSError, SyntaxError, ValueError):
-            continue
-        names: list[str] = []
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                names += [a.name for a in node.names]
-            elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-                names.append(node.module)
-        for name in names:
-            parts = name.split(".")
-            for base in search:
-                candidates = [base.joinpath(*parts).with_suffix(".py"), base.joinpath(*parts, "__init__.py")]
-                for cand in candidates:
-                    if cand.is_file() and cand not in seen:
-                        found.append(cand)
-                        todo.append(cand)
-                        break
-    return sorted(set(found))
 
 
 def _face_key(name: str, part: str) -> int | None:
@@ -199,9 +165,11 @@ def script_intents(
 
 
 def run_script(ctx: Ctx, script: Path, params: Mapping[str, Any], entry: str, single: str) -> Mapping[str, Any]:
-    """Run the script in a child process within the call's remaining time; returns the worker's result record
-    (raises the script's CadError, E_TIMEOUT when it runs out of time)."""
+    """Run the script in a child process within the call's remaining time and record what it read as dependencies of
+    the call; returns the worker's result record (raises the script's CadError, E_TIMEOUT when it runs out of time)."""
+    from cad_for_ai.core import execute
     from cad_for_ai.core.tools import run_tool
+    from cad_for_ai.pipeline.script_reads import record_reads
 
     job = {
         "script": str(script),
@@ -209,6 +177,9 @@ def run_script(ctx: Ctx, script: Path, params: Mapping[str, Any], entry: str, si
         "params": dict(params),
         "root": str(ctx.workspace.root),
         "single": single,
+        # the default parameters that only this process knows: of the session, and of the recipes around this call
+        "session": execute._jsonable(execute.session_state()[1]),
+        "recipes": [execute._jsonable(layer) for layer in execute.pipeline_layers()],
     }
     remaining = ctx.remaining_s()
     timeout = remaining if remaining is not None else 600.0
@@ -224,6 +195,7 @@ def run_script(ctx: Ctx, script: Path, params: Mapping[str, Any], entry: str, si
             allowed=error.get("allowed"),
             log=_log_ref(ctx, result.get("_log")),
         )
+    record_reads(ctx, result["read"])
     return result
 
 

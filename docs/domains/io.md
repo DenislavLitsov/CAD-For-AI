@@ -115,5 +115,4 @@ plate, 4 x d5 holes: 4921.460 mm2; a flat's holes may sit on another layer). 2D 
 
 - `openscad` must be installed (`E_TOOL_MISSING`; `tools.openscad.exe` in `cadforai.json`).
 - Splines, ellipses and Bezier paths read as polylines; SVG `image` is skipped (`W_ATTRIBUTES_LOST`).
-- Byte-identical files at two paths share one cache entry (core issue fix-io/C1): use `--no-cache` to compare them.
 - For IFC geometry, check the per-element import status before using the assembly volume.

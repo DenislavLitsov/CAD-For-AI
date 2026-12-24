@@ -152,9 +152,10 @@ _MAX_SOURCES = 256
 
 
 def source_files(path: Path) -> list[Path]:
-    """The files an OpenSCAD source reads besides itself, found next to the file that names them: include <...> and
-    use <...> (followed recursively) and the file arguments of import() and surface(). Library folders (OPENSCADPATH)
-    are not searched; comments are not parsed, so a commented-out include may be listed (harmless: a dependency)."""
+    """The files an OpenSCAD source reads besides itself, or looks for in vain, next to the file that names them:
+    include <...> and use <...> (followed recursively) and the file arguments of import() and surface(). Library
+    folders (OPENSCADPATH) are not searched; comments are not parsed, so a commented-out include may be listed
+    (harmless: a dependency)."""
     seen: set[Path] = set()
     out: list[Path] = []
     todo = [Path(path)]
@@ -168,7 +169,7 @@ def source_files(path: Path) -> list[Path]:
         found += [(m.group(1), False) for m in _FILE_ARG_RE.finditer(text)]
         for name, follow in found:
             target = (src.parent / name.strip()).resolve()
-            if target in seen or not target.is_file():
+            if target in seen or target.is_dir():
                 continue
             seen.add(target)
             out.append(target)

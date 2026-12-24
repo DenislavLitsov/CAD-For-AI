@@ -147,7 +147,12 @@ model.script(script=None, source=None, params={}, entry="build") -> parts tags i
 
 A child process (`E_TIMEOUT`; `allow_scripts=false`: `E_SCRIPTS_DISABLED`) returns build123d or CadQuery shapes,
 Manifolds, trimesh meshes or a dict of parts (saved as `<base>-<part>`; `<base>` is `save_as`, else the file
-stem). Helpers in `cad_for_ai.script`: `P design tag label intent`. A composite op is a pipeline file in
+stem). Helpers in `cad_for_ai.script`: `P design tag label intent`. Calls it makes itself (`cad.call`) use the
+defaults of the recipe around it, then those of the session. What the script sets with `cad.session(...)` goes before
+both and replaces the session's. A repeated call runs the script again when a file it opened, asked about or listed, a
+module or installed package it imported or a model it loaded has changed, or a file it wrote is gone. A script that
+starts another program, opens a network connection, calls an op that is never stored (`io.write`) or changes what it
+looked at (a counter in a file) runs every time. A composite op is a pipeline file in
 `cadforai_plugins/` with `op: {name: x.<plugin>.<op>, version}`, `inputs` (read as `$inputs.<name>`) and
 `returns: {key: {from: "$step.data.key"}}`. A pipeline's `plugins:` list is refused (`E_SCRIPTS_DISABLED`)
 where plugin files are off (`allow_plugins` false, `CADFORAI_ALLOW_PLUGINS=0`).

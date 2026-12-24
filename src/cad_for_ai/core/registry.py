@@ -1032,6 +1032,16 @@ class Registry:
     def get(self, name: str) -> OpSpec:
         """Resolve "measure.mass", "measure.mass@1", aliases and interface -> provider; imports the module; unknown
         -> E_OP_UNKNOWN with did_you_mean (difflib, cutoff 0.6)."""
+        try:
+            return self._get(name)
+        except CadError as err:
+            if err.code in ("E_OP_UNKNOWN", "E_OP_VERSION"):
+                from cad_for_ai.core.reads import ABSENT, record
+
+                record(f"op:{name}", ABSENT)  # an op that goes on without it answers differently once it is there
+            raise
+
+    def _get(self, name: str) -> OpSpec:
         if not isinstance(name, str) or not name:
             raise CadError("E_OP_UNKNOWN", f"no op named {name!r}", "find the op with: cadforai ops <task words>")
         base, _, version = name.partition("@")

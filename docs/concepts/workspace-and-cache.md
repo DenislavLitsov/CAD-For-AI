@@ -47,14 +47,49 @@ name can reuse a version number. Count history rows when you need revisions.
 
 ## Interpret repeated calls
 
-A cache hit can return the same result ID and `meta.cached`. The runtime can save
-a returned model under a name again on a cache hit. A previous run's ID alone
-therefore says little about what a bare name means now.
+A cache hit returns the stored answer with the same result ID and `meta.cached`. The
+runtime can save a returned model under a name again on a cache hit. A previous run's ID
+alone therefore says little about what a bare name means now.
+
+A stored answer is used again only while everything it was made from is unchanged. That is
+more than the parameters of the call. It includes a zone, a print or another part that a
+requirement knows by name, a file named in a text, profiles and tables, the default material
+and printer, the currency, and whatever an inner check read. After a change the same call
+calculates again and gets a new result ID. The earlier ID keeps the earlier answer, so
+[report.diff](../ops/report.diff.md) can compare the two. When an inner check failed for a
+temporary reason, such as a locked file or a full disk, the same call checks again. An
+operation defined in your own script or notebook runs at every call; a different answer
+gets a new result ID there too.
+
+An edit belongs to the model named in the call. Two models with equal content each get their
+own new version, even when the same operation is applied to both.
+
+A design script is followed through every file it opens, asks about or lists, in any folder,
+every module it imports and every model it loads. Installed packages count by their version:
+after one was installed, upgraded or removed, scripts run again. Files that a script writes
+are written again when they are gone. Models that it saves itself, with `cad.save` or an
+inner `save_as`, are not saved again by a stored answer, so return the parts you want to keep.
+A script that searches the whole project folder also meets the records of the toolkit in
+`.cadforai`. They grow with every call and do not count; the files in `.cadforai/out` do.
+
+The answer of a script is stored when another run would find what this one found. A script
+that looks for a file and then creates it therefore runs a second time before its answer is
+stored. These scripts run every time:
+
+- a script that changes what it looked at, for example a counter in a file, a log it adds to
+  or outputs that it numbers after the files already there
+- a script that starts another program, opens a network connection or uses a library that
+  reads files out of sight, such as `h5py` or `ifcopenshell`
+- a script that calls an operation whose answer is never stored, such as `io.write` or
+  `model.info`, or an operation in another workspace
+
+The clock, file times, random numbers, environment variables and files of the operating
+system are not followed, nor what a script learns from an error that it catches while it
+moves, creates or deletes a file. Use `--no-cache` to request a fresh calculation there and
+when checking repeated measurements or external tool behaviour.
 
 For reproducible comparisons, keep the input reference, operation version, units,
-profile, tool version and settings. A geometry edit, a changed source file or a
-different option may invalidate the comparison. Use `--no-cache` to request a fresh
-calculation when checking repeated measurements or external tool behaviour.
+profile, tool version and settings.
 
 To repeat a computation outside the workspace, keep the source geometry, scripts,
 settings and any exported metadata together. A local `r:` identifier has meaning

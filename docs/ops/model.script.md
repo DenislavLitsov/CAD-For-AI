@@ -34,6 +34,8 @@ Choose at most one of `script`, `source`.
 
 A child process, killed at the timeout; allow_scripts=false refuses it. Several parts are saved as
 <base>-<part>, models.out their assembly; <base> is save_as, else the file stem (inline script_<sha8>).
+A repeated call runs again when a file, module, package or model the script used has changed, or a file it
+wrote; always when it starts a program or calls an op that is never stored (io.write).
 
 [Diagnostics](../errors.md) include `E_SCRIPTS_DISABLED`, `E_TIMEOUT`, `E_TOOL_FAILED`, `E_PARAM_UNKNOWN`, `E_DEP_MISSING`, `E_REF_NOT_FOUND`.
 
@@ -110,5 +112,6 @@ Pass this object to the MCP tool `cad_call`. For `cadforai model.script --json -
 - [`tests/ops/model/test_script.py::test_duck_typed_val_wrapped_is_accepted`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_script.py)
 - [`tests/ops/model/test_script.py::test_names_stable_when_a_parameter_moves_a_hole`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_script.py)
 - [`tests/ops/model/test_script.py::test_parts_tags_and_intents`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_script.py)
+- [`tests/ops/model/test_script.py::test_what_a_script_reads_is_a_cache_dependency`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_script.py)
 
 [Related operations](../capabilities.md#model) · [Agent guide](../agent-guide.md) · `cadforai describe model.script --format json`

@@ -130,6 +130,9 @@ def _trashed(entries: list[dict[str, Any]]) -> bool:
 
 def _check_not_trashed(name: str, entries: list[dict[str, Any]]) -> None:
     if _trashed(entries):
+        from cad_for_ai.core import reads
+
+        reads.record(f"once:{name} is in the Trash", reads.UNSURE)  # an op may go on without saving
         raise CadError(
             "E_PARAM_CONFLICT",
             f"Model {name!r} is in Trash and its name is reserved.",
@@ -1100,10 +1103,22 @@ class Workspace:
 
     def names(self, *, include_trashed: bool = False) -> dict[str, list[dict[str, Any]]]:
         """A copy of the active name histories. Include Trash for recovery and storage management."""
+        self._listed()
         names = self._names()
         if not include_trashed:
             names = {name: entries for name, entries in names.items() if not _trashed(entries)}
         return copy.deepcopy(names)
+
+    def _listed(self) -> None:
+        """An op that lists the names depends on every later save (4.12)."""
+        from cad_for_ai.core import reads
+
+        if reads.recorder() is not None:
+            from cad_for_ai.core.cache import file_digest
+
+            path = self.state / "names.json"
+            digest = file_digest(path) if path.is_file() else reads.ABSENT
+            self._record(f"file:{STATE_DIR}/names.json", digest)
 
     def trashed_names(self) -> set[str]:
         """Names reserved by recoverable histories."""
@@ -1188,6 +1203,7 @@ class Workspace:
     def models(self, name: str | None = None, kind: str | None = None) -> list[dict[str, Any]]:
         """Rows {name, v, kind, hash, op, time} of every stored version (ws.models), optionally of one name or
         kind, sorted by name and version."""
+        self._listed()
         rows = []
         for n, entries in sorted(self._names().items()):
             if _trashed(entries):
@@ -1218,7 +1234,7 @@ class Workspace:
 
         parsed = parse_model_ref(ref)
         if parsed.kind == "name":
-            return self._resolve_name(parsed.value, parsed.version)
+            return self._read_name(parsed.value, parsed.version)
         if parsed.kind == "file":
             path = self.file_path(parsed.value)
             if not path.is_file():
@@ -1265,6 +1281,28 @@ class Workspace:
                 allowed=sorted(models),
             )
         return ref
+
+    def _read_name(self, name: str, version: str | None) -> ModelHandle:
+        """_resolve_name, recorded as a dependency of the running op (4.12): the content the name stands for now,
+        ABSENT when there is none. A ref by its whole content hash (assembly parts) can never mean anything else."""
+        if version is not None and _HASH_RE.match(version):
+            return self._resolve_name(name, version)
+        from cad_for_ai.core import reads
+
+        key = f"model:{name}" if version in (None, "latest") else f"model:{name}@{version}"
+        try:
+            handle = self._resolve_name(name, version)
+        except CadError as err:
+            self._record(key, reads.ABSENT if err.code == "E_REF_NOT_FOUND" else reads.UNSURE)
+            raise
+        self._record(key, handle.hash)
+        return handle
+
+    def _record(self, key: str, digest: str) -> None:
+        """Record what an op read in this workspace. The answer of an op that belongs to another one is not reused."""
+        from cad_for_ai.core import reads
+
+        reads.record(key, reads.UNSURE if reads.elsewhere(reads.recorder(), self.root) else digest)
 
     def _resolve_name(self, name: str, version: str | None) -> ModelHandle:
         entries = self._names().get(name) or []
@@ -1340,8 +1378,27 @@ class Workspace:
         """The path of a file ref. A relative name means the file of the project, where io.write puts it; only a name
         the project does not have is read from the current directory. A path that leads out of the project folder
         (../part.stl) is no file of the project: it starts at the current directory. Inside `confined()` the path_in
-        rules decide which files count (E_PATH_OUTSIDE when they leave none)."""
-        return self._files_named(value)[0]
+        rules decide which files count (E_PATH_OUTSIDE when they leave none). Asked by an op, the file becomes a
+        dependency of the call (4.12)."""
+        from cad_for_ai.core import reads
+
+        found = self._files_named(value)[0]
+        if reads.recorder() is not None:
+            self._record(f"path:{value}", self._state_of(found))
+        return found
+
+    def file_state(self, value: str) -> str:
+        """What a file text stands for now (the dependency "path:<text>"): the file it leads to and its sha256,
+        ABSENT when there is none."""
+        return self._state_of(self.file_path(value))
+
+    def _state_of(self, path: Path) -> str:
+        from cad_for_ai.core.cache import file_digest
+        from cad_for_ai.core.reads import ABSENT, UNSURE
+
+        if path.is_file():
+            return f"{self.rel(path)}:{file_digest(path)}"
+        return UNSURE if path.exists() else ABSENT  # a folder can change without a sign
 
     def file_warning(self, value: str) -> dict[str, str] | None:
         """W_FILE_SHADOWED when a relative name means two files, one seen from the project folder and one seen from the
@@ -1372,13 +1429,17 @@ class Workspace:
         found = [c for c in candidates if c.is_file()] or [c for c in candidates if c.exists()] or candidates[:1]
         if not _CONFINE.get():
             return [Path(os.path.abspath(c)) for c in found]
+        from cad_for_ai.core import reads
+
         allowed, refused = [], None
         for c in found:
             try:
-                allowed.append(self.path_in(c))
+                with reads.recording(None):  # no part of the answer when another one is allowed
+                    allowed.append(self.path_in(c))
             except CadError as err:
                 refused = refused or err
         if refused is not None and not allowed:
+            self._record(f"once:{value} lies outside", reads.UNSURE)
             raise refused
         return allowed
 
@@ -1451,13 +1512,17 @@ class Workspace:
         skip the import and replay its warnings.
 
         The reader gets the call's Ctx, or (loads outside a call: cad.load, Envelope.model, assembly parts) a Ctx
-        with this workspace's settings; the index key holds the unitless_files setting that reader sees. Files the
-        reader recorded as dependencies (ctx.deps "file:..." keys: sidecars, textures, includes, files it found
-        missing) are kept with the index entry: an entry whose dependency changed is read again, and a reuse adds
-        them to the calling Ctx's dependencies, so the call's cache entry follows them too (core issue fix-io/C1)."""
+        with this workspace's settings; the index key holds the unitless_files setting that reader sees. What the
+        reader recorded as dependencies (ctx.deps: sidecars, textures, includes, files it found missing, the program
+        that rendered the file) is kept with the index entry: an entry whose dependency changed is read again, and a
+        reuse adds them to the calling Ctx's dependencies, so the call's cache entry follows them too (core issue
+        fix-io/C1)."""
         from cad_for_ai.core.cache import dep_digest, file_digest
+        from cad_for_ai.core.reads import note, recorder
 
         p = Path(path)
+        caller = getattr(ctx, "deps", None)  # a load without a Ctx still belongs to the running op
+        caller = caller if isinstance(caller, dict) else recorder()
         digest = file_digest(p)
         spec = _reader_for(p)
         fmt = spec.fmt if spec is not None else ("stl-core" if p.suffix.lower() == ".stl" else None)
@@ -1478,15 +1543,14 @@ class Workspace:
             if all(dep_digest(str(k), self) == v for k, v in deps.items()):
                 for w in rec.get("warn") or ():
                     _warn(ctx, str(w.get("code", "")), str(w.get("msg", "")))
-                ctx_deps = getattr(ctx, "deps", None)
-                if isinstance(ctx_deps, dict):
+                if caller is not None:
                     for k, v in deps.items():
-                        ctx_deps.setdefault(str(k), str(v))
+                        note(caller, str(k), str(v))
                 return self.load_object(rec["hash"])
         from cad_for_ai.kernel import guards
 
         direct: list[dict[str, Any]] = []  # warnings the reader already gave to `ctx`
-        read_deps: dict[str, str] = {}  # file dependencies the reader recorded
+        read_deps: dict[str, str] = {}  # dependencies the reader recorded
         with guards.collect_warnings() as sink:
             if spec is not None:
                 before = len(getattr(reader_ctx, "warnings", []))
@@ -1497,8 +1561,11 @@ class Workspace:
                 read_deps = {
                     str(k): str(v)
                     for k, v in after.items()
-                    if str(k).startswith("file:") and (k not in known or known[k] != v)
+                    if str(k).startswith(("file:", "tool:")) and (k not in known or known[k] != v)
                 }
+                if caller is not None:
+                    for k, v in read_deps.items():
+                        note(caller, k, v)
                 if ctx is not None:
                     direct = given
                 else:
@@ -1554,8 +1621,11 @@ class Workspace:
         """Save a new version of `name`, atomic and locked; `parent` = the version hash the op read. When the name's
         latest version moved meanwhile, the save still succeeds and warns W_VERSION_RACE (trust-critical) with retry
         {"model": "<name>@v<parent's v>"}. Saving the content of the latest version again returns that version."""
+        from cad_for_ai.core.reads import record_saved
+
         _check_name(name)
         h = self.store_object(model)
+        record_saved(name, h)  # reading it back is no dependency of the running op
         race: int | None = None
         with self._model_writes() as batch:
             if not self.has_object(h):  # a concurrent gc removed an old, then unnamed, copy meanwhile
@@ -1596,6 +1666,8 @@ class Workspace:
         match = re.fullmatch(r"([a-z][a-z0-9_-]{0,63})@v(\d+)", ref) if isinstance(ref, str) else None
         if match is None:
             return ref
+        from cad_for_ai.core.reads import record_saved
+
         name, wanted = match.group(1), int(match.group(2))
 
         def find_version(entries: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -1608,6 +1680,8 @@ class Workspace:
                     f"Model data changed after checking cached version {ref}",
                     "Check the restored project and its versions before retrying.",
                 )
+            if entry is not None:
+                record_saved(name, str(entry["hash"]))
             return entry
 
         if self._model_batch is None:  # single-output cache hits usually need no write lock
@@ -1670,6 +1744,9 @@ class Workspace:
         path = self.result_path(rid)
         data = read_json(path)
         if not isinstance(data, dict):
+            from cad_for_ai.core import reads
+
+            self._record(f"once:no result {rid}", reads.UNSURE)  # the same call can make it again
             raise CadError(
                 "E_REF_NOT_FOUND",
                 f"no stored result {rid}",
@@ -1770,6 +1847,9 @@ class Workspace:
                     return Path(real)
             except ValueError:  # another drive
                 continue
+        from cad_for_ai.core import reads
+
+        self._record(f"once:{raw} lies outside", reads.UNSURE)  # for this caller, and until the settings allow it
         raise CadError(
             "E_PATH_OUTSIDE",
             f"{str(raw).replace(chr(92), '/')} lies outside the workspace",

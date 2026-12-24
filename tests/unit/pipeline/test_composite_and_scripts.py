@@ -13,7 +13,7 @@ import pytest
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import loading_origin
 from cad_for_ai.pipeline.composite import load_composite
-from cad_for_ai.pipeline.scripts import imported_modules, script_intents
+from cad_for_ai.pipeline.scripts import script_intents
 
 
 def _composite(**over: Any) -> dict[str, Any]:
@@ -103,9 +103,9 @@ def test_script_helpers_record() -> None:
         intent("clearance", "lid", min_gap_mm=1)
 
 
-def test_script_intents_and_imports(tmp_path: Path) -> None:
+def test_script_intents() -> None:
     """Recorded intents get ids <kind>_<n>; part names read as <part>/all on assemblies and all on single parts;
-    an invalid intent is E_PARAM_RANGE. The AST scan finds workspace modules imported by a script, transitively."""
+    an invalid intent is E_PARAM_RANGE."""
     records = [
         {"kind": "clearance", "targets": ["lid", "base"], "params": {"min_gap_mm": 0.3}},
         {"kind": "clearance", "targets": ["lid.face[2]", "base/base.rim"], "params": {"min_gap_mm": 0.2}},
@@ -118,12 +118,6 @@ def test_script_intents_and_imports(tmp_path: Path) -> None:
     with pytest.raises(CadError) as info:
         script_intents([{"kind": "clearance", "targets": ["a"], "params": {}}], ["a"], True, "s")
     assert info.value.code == "E_PARAM_RANGE"
-    (tmp_path / "helpers.py").write_text("import shapes_lib\n", encoding="utf-8")
-    (tmp_path / "shapes_lib.py").write_text("X = 1\n", encoding="utf-8")
-    script = tmp_path / "design.py"
-    script.write_text("import os\nfrom helpers import thing\n", encoding="utf-8")
-    found = imported_modules(script, [tmp_path])
-    assert [p.name for p in found] == ["helpers.py", "shapes_lib.py"]
 
 
 @pytest.mark.brep

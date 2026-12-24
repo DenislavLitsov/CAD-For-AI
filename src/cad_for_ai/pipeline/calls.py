@@ -6,9 +6,8 @@ overlays, in_process() blocks, runner tasks). Calls run on threads (`run_paralle
 context (pipeline default layers, in_process(), the session); at most `workers` at once. `available_workers` is the
 worker count the core pool plans (settings.workers, CPU affinity / cpus_per_worker, CADFORAI_MAX_WORKERS).
 
-`probe` answers a dry run: whether the cache holds a valid entry for a call, without running it. The core has no
-public probe (core issue impl-pipeline/PIPE-1), so it mirrors execute's steps 3-6 with the core's helpers and
-answers None when they are not available.
+`probe` answers a dry run: whether the cache holds a valid entry for a call, without running it
+(core.execute.cache_status, which computes the key as the call would).
 """
 
 from __future__ import annotations
@@ -127,40 +126,11 @@ def run_parallel(
 
 def probe(ctx: Ctx, op: str, params: Mapping[str, Any], *, step_id: str | None = None) -> dict[str, Any] | None:
     """The stored full envelope of a valid cache entry for this call, {} when there is none (a miss), None when it
-    cannot be told (an uncacheable op, a parameter problem, or core helpers missing)."""
+    cannot be told (an uncacheable op, a parameter problem)."""
+    from cad_for_ai.core.execute import CallOptions, cache_status
+
     try:
-        from cad_for_ai.core import execute as ex
-        from cad_for_ai.core import schema, workspace
-        from cad_for_ai.core.cache import KEY_SETTINGS, cache_key
-        from cad_for_ai.core.registry import active
-    except ImportError:  # pragma: no cover - the core always has them
-        return None
-    ws = ctx.workspace
-    settings = ctx.settings
-    try:
-        spec = active().get(op)
-        opts = ex.CallOptions(cache=True, workspace=Path(ws.root), step_id=step_id)
-        if not ex._cacheable(spec, opts):
-            return None
-        token = schema.CURRENCY.set(str(getattr(settings, "currency", "USD") or "USD"))
-        try:
-            with workspace.using(ws):
-                typed, _ = schema.coerce(spec, dict(params), ex._defaults(settings))
-                feature = typed.pop("feature", None)
-                save_as = typed.pop("save_as", None)
-                resolved = ex._resolve_refs(spec, typed, ws)
-                key_params = {**resolved.key_params, "__feature": feature, "__save_as": save_as, "__step": step_id}
-                key = cache_key(
-                    spec,
-                    key_params,
-                    inputs=resolved.inputs,
-                    profiles=resolved.profiles,
-                    settings={k: getattr(settings, k, None) for k in KEY_SETTINGS},
-                    extra=ex._tool_extra(spec, settings),
-                )
-                found = ex._cache_lookup(spec, key, opts, ws)
-        finally:
-            schema.CURRENCY.reset(token)
+        cached, full = cache_status(op, params, CallOptions(workspace=Path(ctx.workspace.root), step_id=step_id))
     except Exception:  # noqa: BLE001 - a dry run never fails on a probe: the status is unknown
         return None
-    return dict(found[0]) if found is not None else {}
+    return None if cached is None else full or {}

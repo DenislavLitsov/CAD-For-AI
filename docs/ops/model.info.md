@@ -127,6 +127,7 @@ Pass this object to the MCP tool `cad_call`. For `cadforai model.info --json -` 
 
 - [`tests/ops/model/test_info.py::test_fixture_info`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_info.py)
 - [`tests/ops/model/test_info.py::test_workspace_versions_tags_intents`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_info.py)
+- [`tests/ops/model/test_info.py::test_names_with_equal_content`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_info.py)
 - [`tests/ops/model/test_info.py::test_assembly_parts`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_info.py)
 
 [Related operations](../capabilities.md#model) · [Agent guide](../agent-guide.md) · `cadforai describe model.info --format json`

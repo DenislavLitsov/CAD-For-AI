@@ -80,11 +80,12 @@ def test_missing_openscad_is_tool_missing(tmp_path: Path, ws: object) -> None:
 
 def test_source_files_follow_includes(tmp_path: Path) -> None:
     """The files a source reads besides itself: include <a.scad> (followed: it uses lib/b.scad), import("m.stl") and
-    surface(file="h.dat"); a missing include is skipped (review rev-io-correct F17: they are cache dependencies)."""
+    surface(file="h.dat"). They are cache dependencies. A missing include is one as well: OpenSCAD goes on without it,
+    and the part is another one as soon as the file is there."""
     (tmp_path / "lib").mkdir()
     (tmp_path / "main.scad").write_text('include <a.scad>\ninclude <gone.scad>\nimport("m.stl");\n')
     (tmp_path / "a.scad").write_text('use <lib/b.scad>\nsurface(file = "h.dat");\n')
     for name in ("lib/b.scad", "m.stl", "h.dat"):
         (tmp_path / name).write_text("x")
     got = sorted(p.relative_to(tmp_path.resolve()).as_posix() for p in scad.source_files(tmp_path / "main.scad"))
-    assert got == ["a.scad", "h.dat", "lib/b.scad", "m.stl"]
+    assert got == ["a.scad", "gone.scad", "h.dat", "lib/b.scad", "m.stl"]

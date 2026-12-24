@@ -1,22 +1,38 @@
 """The result cache (section 4.12): keys with code digests, recorded dependency digests and verified hits.
 
 cache.sqlite in .cadforai/ (WAL mode, busy_timeout 5000 ms) maps key -> rid, dependency digests and output digests.
-A cacheable run gets the id "r:" + key[:8] (lengthened on collision); an uncached run gets
-"r:" + sha256(key + ":" + run_counter)[:8]. Nondeterministic ops are cached and warn W_CACHED_NONDETERMINISTIC.
+A cacheable run gets the id "r:" + key[:8] (lengthened on collision); an uncached run, and a run whose earlier
+answer was made from something that has changed since, gets "r:" + sha256(key + ":" + run_counter)[:8].
+Nondeterministic ops are cached and warn W_CACHED_NONDETERMINISTIC.
 
 The key covers the geometry settings of section 4.12 (tess_tol_mm, tess_angle_deg, max_tris, seed) and
 settings.unitless_files, the unit the runtime and the readers give STL and other unitless files, so a changed unit
-never serves a result computed in the old one (KEY_SETTINGS).
+never serves a result computed in the old one (KEY_SETTINGS). KEY_FORMAT is raised when stored answers of the
+versions before cannot be trusted; their results stay readable.
 
-A hit is verified before it is served: every recorded dependency digest is recomputed (profiles after `inherits`,
-std tables, rule packs, quirks and tool data, input files, nested ops' code digests; files memoised by path + size +
-mtime_ns) and every output (stored model objects, produced files with their sha256) must still exist; any mismatch
-drops the entry. Dependency keys: "profile:<kind>:<id>", "table:<name>" and "<area>:<name>" (data files),
-"op:<name>@<version>" (nested ops), "file:<path>" (input files; workspace-relative POSIX or absolute; the digest
-ABSENT records a file that did not exist, so creating it later invalidates the entry: file_dep) and
-"tool_data:<tool>" (a ToolAdapter's data file given by path, core.tools). Any other key cannot be re-validated, so
-an entry recording one is never served. Output keys: "model:<hash>", "version:<name>@v<N>" and
-"file:<workspace-relative path>". The version binding catches a restored history even if the blobs survived.
+A hit is verified before it is served: every recorded dependency digest is recomputed (files memoised by path + size
++ mtime_ns; no geometry is loaded) and every output (stored model objects, produced files with their sha256) must
+still exist; any mismatch drops the entry. A dependency is whatever a run read besides its key, recorded where it is
+read (core.reads), inner calls included:
+
+- "profile:<kind>:<id>" (after `inherits`), "table:<name>" and "<area>:<name>": profiles, std tables, data files;
+- "model:<name>[@<version>]": a model the op looked up by itself (a zone, a part of a requirement): its content hash;
+- "path:<text>": a file named by a text (Workspace.file_path): where it is found now, and its sha256;
+- "file:<path>": a file read beside another (a sidecar, an include; workspace-relative POSIX or absolute: file_dep), or
+  whatever a design script found under that name (FOLDER for a folder);
+- "folder:<path>": the names in a folder that a design script listed (folder_names);
+- "packages:<path>": the packages installed in a site-packages folder a design script uses (installed_packages);
+- "setting:<field>[.<name>]": a setting read through ctx.settings (currency, defaults.printer, tools.orca);
+- "defaults:<parameters>": the configured defaults for the parameters a caller left open in an inner call;
+- "session:<defaults> <one of the two above>": the same for a run that chose its own session defaults (cad.session);
+- "op:<name>@<version>": the code of an inner op; "provider:<interface>": the op config picks for an interface;
+- "fixture:<name>": the code of a plugin's fixture; "tool:<name>": an external program (file and configuration);
+- "tool_data:<tool>": a ToolAdapter's data file given by path (core.tools).
+
+The digest ABSENT records something that was looked for and is not there, so adding it later invalidates the entry.
+Any other key, and the digest UNSURE, cannot be re-validated: an entry recording one is never served. Output keys:
+"model:<hash>", "version:<name>@v<N>" and "file:<workspace-relative path>". The version binding catches a restored
+history even if the blobs survived.
 
 settings.cache_gb bounds the cache: `cadforai ws gc` evicts down to it, and the runtime checks it after storing a
 result (at most once a minute per workspace and process; `evict` first compares the recorded total with the limit).
@@ -40,15 +56,19 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.reads import ABSENT, FOLDER, UNSURE, folder_names, installed_packages, recording
 
 if TYPE_CHECKING:
+    from cad_for_ai.core.config import Settings
     from cad_for_ai.core.op import OpSpec
     from cad_for_ai.core.workspace import Workspace
 
 __all__ = [
     "ABSENT",
     "GEOMETRY_SETTINGS",
+    "KEY_FORMAT",
     "KEY_SETTINGS",
+    "UNSURE",
     "Cache",
     "Hit",
     "cache_key",
@@ -56,10 +76,11 @@ __all__ = [
     "file_dep",
     "file_digest",
     "kernel_versions",
+    "value_digest",
 ]
 
+KEY_FORMAT = 2  # 2: the names of the input models in the key, and every read outside it recorded
 GEOMETRY_SETTINGS: tuple[str, ...] = ("tess_tol_mm", "tess_angle_deg", "max_tris", "seed")
-ABSENT = "absent"  # the digest of a file dependency that did not exist (dep_digest gives it while it still does not)
 # Every setting the key covers: the geometry settings and the unit unitless input files are read in.
 KEY_SETTINGS: tuple[str, ...] = (*GEOMETRY_SETTINGS, "unitless_files")
 BUSY_TIMEOUT_MS = 5000
@@ -162,6 +183,11 @@ def _canonical(value: Any) -> str:
     return json.dumps(_jsonable(value), sort_keys=True, separators=(",", ":"), ensure_ascii=True)
 
 
+def value_digest(value: Any) -> str:
+    """sha256 of a value's canonical JSON (a setting, a set of defaults)."""
+    return hashlib.sha256(_canonical(value).encode("ascii")).hexdigest()
+
+
 def _setting(settings: Any, key: str) -> Any:
     if isinstance(settings, Mapping):
         return settings.get(key)
@@ -177,14 +203,15 @@ def cache_key(
     settings: Mapping[str, Any],
     extra: Mapping[str, str] = MappingProxyType({}),
 ) -> str:
-    """sha256 over: op name + spec.version + spec.code_digest; canonical JSON of coerced params with refs replaced by
-    version hashes; input version hashes; file digests (memoised by path + size + mtime_ns); profile digests after
-    `inherits`; geometry settings (tess_tol_mm, tess_angle_deg, max_tris, seed) and unitless_files (the unit of
-    unitless input files); kernel versions (manifold3d, OCP, build123d); the full cad_for_ai version (with its local
-    VCS part); extra (tool version + effective config hash)."""
+    """sha256 over: KEY_FORMAT; op name + spec.version + spec.code_digest; canonical JSON of coerced params with refs
+    replaced by model names and version hashes; input version hashes; file digests (memoised by path + size +
+    mtime_ns); profile digests after `inherits`; geometry settings (tess_tol_mm, tess_angle_deg, max_tris, seed) and
+    unitless_files (the unit of unitless input files); kernel versions (manifold3d, OCP, build123d); the full
+    cad_for_ai version (with its local VCS part); extra (tool version + effective config hash)."""
     from cad_for_ai.core.registry import _package_version
 
     doc = {
+        "format": KEY_FORMAT,
         "op": spec.name,
         "version": spec.version,
         "code": spec.code_digest,
@@ -199,36 +226,88 @@ def cache_key(
     return hashlib.sha256(_canonical(doc).encode("ascii")).hexdigest()
 
 
-def dep_digest(key: str, workspace: Workspace | None = None) -> str | None:
-    """The current digest of a recorded dependency, or None when it no longer resolves (a hit is then dropped); a
-    file that does not exist gives ABSENT (valid for a dependency recorded as missing, file_dep)."""
+# What the lookups below raise for something that is not there.
+_NOT_THERE = ("E_REF_NOT_FOUND", "E_PROFILE_NOT_FOUND", "E_OP_UNKNOWN", "E_OP_VERSION")
+
+
+def dep_digest(key: str, workspace: Workspace | None = None, settings: Settings | None = None) -> str | None:
+    """The current digest of a recorded dependency: ABSENT for something that is not there (valid for a dependency
+    recorded as missing), None when it cannot be told (a hit is then dropped). `settings` are the call's; without
+    them the workspace's effective settings with the session defaults count. Looking records nothing."""
     kind, _, rest = key.partition(":")
     try:
-        if kind == "op":
-            return _op_digest(rest)
-        if kind == "profile":
-            from cad_for_ai.core.profiles import profile_digest
-
-            return profile_digest(rest)
-        if kind == "table":
-            from cad_for_ai.core.resources import data_digest
-
-            return data_digest("std", rest)
-        if kind in _DATA_AREAS:
-            from cad_for_ai.core.resources import data_digest
-
-            return data_digest(kind, rest)  # type: ignore[arg-type]
-        if kind == "file":
-            path = Path(rest)
-            if not path.is_absolute() and workspace is not None:
-                path = workspace.root / rest
-            if path.is_file():
-                return file_digest(path)
-            return ABSENT if not path.exists() else None
-        if kind == "tool_data":
-            return _tool_data_digest(rest)
-    except (CadError, OSError, ValueError, NotImplementedError):
+        with recording(None):
+            return _current_digest(kind, rest, workspace, settings)
+    except CadError as err:
+        return ABSENT if err.code in _NOT_THERE else None
+    except (OSError, ValueError, NotImplementedError):
         return None
+
+
+def _current_digest(kind: str, rest: str, workspace: Workspace | None, settings: Settings | None) -> str | None:
+    if kind == "model":
+        return workspace.resolve(rest).hash if workspace is not None else None
+    if kind == "path":
+        return workspace.file_state(rest) if workspace is not None else None
+    chosen: Mapping[str, Any] = {}
+    if kind == "session":
+        from cad_for_ai.core import config
+
+        chosen, end = json.JSONDecoder().raw_decode(rest)
+        kind, _, rest = rest[end + 1 :].partition(":")
+        settings = config.load_settings(workspace.root if workspace is not None else None, session=chosen)
+    if kind in ("setting", "defaults", "tool"):
+        from cad_for_ai.core import execute
+
+        if settings is None:
+            settings = execute._settings(execute.CallOptions(), workspace)
+        if kind == "tool":
+            return execute._program_digest(rest, settings)
+        # What the run chose itself goes before the pipelines around it, as it did in the run.
+        defaults = {**execute._defaults(settings), **chosen}
+        if kind == "defaults":
+            return execute._defaults_digest(rest.split(","), defaults)
+        from cad_for_ai.core.config import setting_digest
+
+        return setting_digest(settings, rest, defaults)
+    if kind == "op":
+        return _op_digest(rest)
+    if kind == "provider":
+        from cad_for_ai.core.registry import active
+
+        entry = active().manifest().get(rest)
+        return (entry.provider if entry is not None else None) or ABSENT
+    if kind == "fixture":
+        from cad_for_ai.core.execute import _fixture_digest
+
+        return _fixture_digest(rest) or ABSENT
+    if kind == "profile":
+        from cad_for_ai.core.profiles import profile_digest
+
+        return profile_digest(rest)
+    if kind == "table":
+        from cad_for_ai.core.resources import data_digest
+
+        return data_digest("std", rest)
+    if kind in _DATA_AREAS:
+        from cad_for_ai.core.resources import data_digest
+
+        return data_digest(kind, rest)  # type: ignore[arg-type]
+    if kind == "file":
+        path = Path(rest)
+        if not path.is_absolute() and workspace is not None:
+            path = workspace.root / rest
+        if path.is_file():
+            return file_digest(path)
+        if path.is_dir():
+            return FOLDER
+        return ABSENT if not path.exists() else None
+    if kind == "packages":
+        return value_digest(installed_packages(rest))
+    if kind == "folder":
+        return value_digest(folder_names(workspace.root / rest if workspace is not None else rest))
+    if kind == "tool_data":
+        return _tool_data_digest(rest)
     return None
 
 
@@ -256,12 +335,13 @@ def _tool_data_digest(name: str) -> str | None:
 
 
 def _op_digest(name_version: str) -> str | None:
-    """The code digest of op `name@version` as registered now (in-process specs win over the manifest)."""
+    """The code digest of op `name@version` as registered now (in-process specs win over the manifest). A name
+    without a full version was asked for and missing: E_OP_UNKNOWN or E_OP_VERSION while it still is."""
     from cad_for_ai.core.registry import active
 
     name, _, version = name_version.rpartition("@")
-    if not name:
-        return None
+    if not name or "." not in version:
+        return str(active().get(name_version).code_digest)
     major = version.split(".")[0]
     entries = active().manifest()
     entry = entries.get(f"{name}@{major}") or entries.get(name)
@@ -287,13 +367,15 @@ class Hit:
 
 
 class Cache:
-    """The workspace's cache.sqlite; safe for concurrent processes (busy timeout)."""
+    """The workspace's cache.sqlite; safe for concurrent processes (busy timeout). `settings` are those of the call
+    that asks, for the dependencies on settings and defaults (dep_digest)."""
 
-    def __init__(self, workspace: Workspace | str | os.PathLike[str]) -> None:
+    def __init__(self, workspace: Workspace | str | os.PathLike[str], settings: Settings | None = None) -> None:
         from cad_for_ai.core.workspace import Workspace
 
         self.workspace = workspace if isinstance(workspace, Workspace) else Workspace(workspace)
         self.path = self.workspace.state / "cache.sqlite"
+        self.settings = settings
 
     def _connect(self, *, create: bool) -> sqlite3.Connection | None:
         if not create and not self.path.is_file():
@@ -320,9 +402,9 @@ class Cache:
                 con.close()
 
     def get(self, key: str) -> Hit | None:
-        """Updates last_used; re-validates every recorded dependency digest (tables, profiles, rule packs, data files,
-        nested ops' code digests: memoised by path + size + mtime_ns) and that every output object and file still
-        exists with its recorded digest; any mismatch drops the entry and returns None."""
+        """Updates last_used; re-validates every recorded dependency digest (dep_digest) and that every output object
+        and file still exists with its recorded digest; any mismatch drops the entry and returns None (the entry of a
+        changed dependency is kept under another key, for `evict` only)."""
         with self._db(create=False) as con:
             if con is None:
                 return None
@@ -337,7 +419,12 @@ class Cache:
                 outputs = dict(json.loads(outputs_text))
             except (TypeError, ValueError):
                 deps, outputs = {}, {"corrupt": ""}
-            if self.invalid(rid, deps, outputs) is not None:
+            reason = self.invalid(rid, deps, outputs)
+            if reason is not None and reason.startswith("dependency"):
+                # The next run gets an id of its own, so this result and its files stay until they are evicted.
+                con.execute("UPDATE OR REPLACE entries SET key = ? WHERE key = ?", (f"past:{rid}", key))
+                return None
+            if reason is not None:
                 con.execute("DELETE FROM entries WHERE key = ?", (key,))
                 return None
             con.execute("UPDATE entries SET last_used = ? WHERE key = ?", (time.time(), key))
@@ -349,15 +436,29 @@ class Cache:
             op=str(op),
         )
 
+    def outdated(self, rid: str) -> bool:
+        """Whether something that result `rid` was made from had changed when its call was asked again (`get`)."""
+        with self._db(create=False) as con:
+            if con is None:
+                return False
+            return con.execute("SELECT 1 FROM entries WHERE key = ?", (f"past:{rid}",)).fetchone() is not None
+
+    def stale(self, deps: Mapping[str, str]) -> str | None:
+        """The first of the recorded dependencies `deps` that is not what it was, or None."""
+        for dep, digest in deps.items():
+            if digest == UNSURE or dep_digest(dep, self.workspace, self.settings) != digest:
+                return dep
+        return None
+
     def invalid(self, rid: str, deps: Mapping[str, str], outputs: Mapping[str, str]) -> str | None:
         """Why an entry can no longer be served (None when it can): its stored result, a dependency digest or an
         output changed or disappeared."""
         ws = self.workspace
         if not ws.has_result(rid):
             return f"result {rid} is gone"
-        for dep, digest in deps.items():
-            if dep_digest(dep, ws) != digest:
-                return f"dependency {dep} changed"
+        changed = self.stale(deps)
+        if changed is not None:
+            return f"dependency {changed} changed"
         for out, digest in outputs.items():
             kind, _, rest = out.partition(":")
             if kind == "model":

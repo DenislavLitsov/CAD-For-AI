@@ -41,6 +41,32 @@ def test_workspace_versions_tags_intents() -> None:
     assert env["summary"].startswith("block@v2: mesh, hash ")
 
 
+def test_names_with_equal_content() -> None:
+    """Two names hold the same box, and alpha is changed and then saved with its first content again: each question
+    is answered for the name and version it asked about, with the op that made that version (an op without an input
+    model leaves no record in the model itself)."""
+
+    def box(name: str, z_mm: float) -> None:
+        call("mesh.primitive", shape="box", size_mm=[10, 10, z_mm], feature="b", save_as=name)
+
+    box("alpha", 4)
+    box("beta", 4)
+    for _ in range(2):
+        for name in ("alpha", "beta", "beta@v1"):
+            d = call("model.info", model=name).data
+            assert (d["name"], d["version"]) == (name[:-3] if "@" in name else name, 1)
+    box("alpha", 5)
+    box("alpha", 4)
+    env = envelope("model.info", model="alpha")
+    assert (env["data"]["name"], env["data"]["version"]) == ("alpha", 3)
+    assert env["summary"].startswith("alpha@v3: mesh, hash ") and "made by mesh.primitive" in env["summary"]
+    assert call("model.info", model="alpha@v1").data["version"] == 1
+    moved = call("model.transform", model="beta", translate_mm=[0, 0, 0], save_as="gamma").models["out"]
+    assert moved.version_hash()[:8] == env["data"]["hash"]
+    makers = [call("model.info", model=name).data["provenance_op"] for name in ("beta", "gamma")]
+    assert makers == ["mesh.primitive", "model.transform"]
+
+
 def test_assembly_parts() -> None:
     """An assembly lists its parts with their source and material."""
     from cad_for_ai.kernel.asm import AsmModel, PartRef

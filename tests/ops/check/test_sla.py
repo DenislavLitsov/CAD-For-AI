@@ -119,13 +119,17 @@ def test_peel_area_and_walls() -> None:
 
 def test_default_printer_falls_back_to_resin() -> None:
     """The configured default printer (printer:fdm_generic_0.4) is not a resin printer: check.sla uses its own
-    default printer:sla_generic_msla and says so (W_CHECK_DEFAULT_PRINTER); an fdm printer passed by another name
-    is an error naming the parameter."""
+    default printer:sla_generic_msla and says so (W_CHECK_DEFAULT_PRINTER), also for the default printer of the recipe
+    it is a step of; an fdm printer passed by another name is an error naming the parameter."""
     from cad_for_ai.core.errors import CadError
+    from cad_for_ai.core.execute import pipeline_defaults
     from cad_for_ai.testing import envelope, profile
 
     env = envelope("check.sla", model="fixture:cube")
     assert any(w["code"] == "W_CHECK_DEFAULT_PRINTER" for w in env.get("warn", []))
+    with pipeline_defaults({"printer": "printer:fdm_generic_0.6"}):
+        env = envelope("check.sla", model="fixture:cube")
+    assert any("printer:fdm_generic_0.6" in w["msg"] for w in env.get("warn", []) if "PRINTER" in w["code"]), env
     with profile("printer", "other_fdm", {"inherits": "fdm_generic_0.4"}) as other, pytest.raises(CadError) as info:
         call("check.sla", model="fixture:cube", printer=other)
     assert info.value.param == "printer" and info.value.retry == {"printer": "printer:sla_generic_msla"}

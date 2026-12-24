@@ -198,11 +198,6 @@ def task_context(opts: CallOptions | None = None) -> dict[str, Any]:
     opts = opts or execute.CallOptions()
     ws, resolved = execute.resolve_call(opts)
     assumed = execute.assumed_folder(ws, execute.folder_named(opts))
-    layers: Sequence[Any] = ()
-    pipeline = getattr(execute, "_PIPELINE", None)  # the pipeline-defaults context variable of design.run
-    if pipeline is not None:
-        with contextlib.suppress(LookupError):
-            layers = pipeline.get()
     try:
         from cad_for_ai.plugins.loader import loaded_files
 
@@ -215,7 +210,7 @@ def task_context(opts: CallOptions | None = None) -> dict[str, Any]:
             "workspace": Path(workspace).as_posix() if workspace is not None else None,
             "defaults": to_json_value(defaults, "session"),
         },
-        "pipeline": [to_json_value(dict(layer), "pipeline") for layer in layers],
+        "pipeline": [to_json_value(dict(layer), "pipeline") for layer in execute.pipeline_layers()],
         "plugins": plugins,
         "root": ws.root.as_posix(),
         "restricted": bool(resolved.restricted),

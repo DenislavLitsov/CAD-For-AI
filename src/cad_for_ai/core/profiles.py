@@ -578,7 +578,7 @@ def load_profile(ref: str) -> Profile:
     package data; "inherits" chains deep-merged; cycles or missing required keys -> E_PROFILE_INVALID (every problem
     listed); unknown -> E_PROFILE_NOT_FOUND."""
     from cad_for_ai.core.ctx import overlay_profile
-    from cad_for_ai.core.resources import record
+    from cad_for_ai.core.reads import ABSENT, UNSURE, record
 
     found = overlay_profile(ref)
     if found is not None:
@@ -591,8 +591,12 @@ def load_profile(ref: str) -> Profile:
         memo = _MEMO.get(key)
     profile = memo[1] if memo is not None and _still_current(kind, memo[0]) else None
     if profile is None:
-        chain = _chain(kind, pid)
-        profile = _build(info, kind, pid, chain)
+        try:
+            chain = _chain(kind, pid)
+            profile = _build(info, kind, pid, chain)
+        except CadError as err:  # an op that goes on without the profile depends on it staying away
+            record(f"profile:{ref}", ABSENT if err.code == "E_PROFILE_NOT_FOUND" else UNSURE)
+            raise
         files = tuple((cid, str(path), _stat(path)) for cid, path, _, _ in chain)
         with _MEMO_LOCK:
             if len(_MEMO) > 256:

@@ -350,6 +350,11 @@ def convert(value: float | str, symbol: str, *, currency: str = "USD") -> tuple[
     if not text.isascii():
         text = f"{format_number(number)} {_normalise(spelling)}"
     if not info.convertible:
+        from cad_for_ai.core.cache import value_digest
+        from cad_for_ai.core.reads import record
+
+        # Taken or refused by the setting: a stored answer that converted this text depends on it (4.12).
+        record("setting:currency", value_digest(currency))
         code = spelling.strip()
         if _CURRENCY_RE.match(code) and code.upper() == currency.upper():
             return number, None

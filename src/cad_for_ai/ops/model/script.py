@@ -44,6 +44,7 @@ _EXAMPLE_SOURCE = (
         "tests/ops/model/test_script.py::test_duck_typed_val_wrapped_is_accepted",
         "tests/ops/model/test_script.py::test_names_stable_when_a_parameter_moves_a_hole",
         "tests/ops/model/test_script.py::test_parts_tags_and_intents",
+        "tests/ops/model/test_script.py::test_what_a_script_reads_is_a_cache_dependency",
     ),
     examples=[
         Example({"source": _EXAMPLE_SOURCE}, expect={"intents": (1, 0.0)}, note="a 10 mm cube with a max_mass intent"),
@@ -81,10 +82,11 @@ def script(
     Notes:
         A child process, killed at the timeout; allow_scripts=false refuses it. Several parts are saved as
         <base>-<part>, models.out their assembly; <base> is save_as, else the file stem (inline script_<sha8>).
+        A repeated call runs again when a file, module, package or model the script used has changed, or a file it
+        wrote; always when it starts a program or calls an op that is never stored (io.write).
     """
     import re
 
-    from cad_for_ai.core.cache import file_digest
     from cad_for_ai.kernel.model import Provenance, load_model
     from cad_for_ai.pipeline import scripts
 
@@ -116,11 +118,6 @@ def script(
                 "E_REF_NOT_FOUND", f"no script file {script}", "pass a .py file of the workspace", param="script"
             )
         label = ws.rel(path)
-    for module in scripts.imported_modules(path, [path.parent, ws.root]):
-        try:
-            ctx.deps[f"file:{ws.rel(module)}"] = file_digest(module)
-        except (OSError, CadError):
-            continue
     base, named = _base_name(ctx, path, source is not None)
     part_name = re.sub(r"[^a-z0-9_]", "_", base)  # a single part's name (its faces' feature): no "-"
     result = scripts.run_script(ctx, path, params, entry, part_name)
@@ -228,8 +225,12 @@ def _check_targets(ctx: Ctx, model: Any, intents: Any, parts: list[str]) -> None
 
 
 def _previous(ws: Any, name: str) -> Any:
-    """The latest saved version of `name` (the previous output of this script), or None."""
+    """The latest saved version of `name` (the previous output of this script), or None. It only passes its face
+    names on; as a dependency it would make every repeat a new run, because the run itself replaces it."""
+    from cad_for_ai.core.reads import recording
+
     try:
-        return ws.load(ws.resolve(name))
+        with recording(None):
+            return ws.load(ws.resolve(name))
     except CadError:
         return None

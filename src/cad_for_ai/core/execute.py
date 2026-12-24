@@ -5,19 +5,21 @@ Every call runs in a workspace (4.11): opts.workspace, else the session's, else 
   their sha256, r:ID refs through the stored result, fixtures by their canonical ref); input files by digest;
   profile params by their digest after `inherits`. The resolved handles are pinned on the Ctx, so ctx.load reads
   the versions the key was computed from.
-- 6: the cache key (core.cache.cache_key) covers the op's code digest, the params with refs replaced, input hashes,
-  profile digests, geometry settings, kernel and package versions, and tool versions of `tool:` requirements. A
-  verified hit returns the stored envelope with meta.cached = true (W_CACHED_NONDETERMINISTIC for nondeterministic
-  entries). Ops of origin "local" (scripts, notebooks, tests) and "stub" never use the cache: their code digest
-  cannot see closures or redefinitions; their ids stay deterministic.
+- 6: the cache key (core.cache.cache_key) covers the op's code digest, the params with refs replaced by the model's
+  name and content, input hashes, profile digests, geometry settings, kernel and package versions, and tool versions
+  of `tool:` requirements. A verified hit returns the stored envelope with meta.cached = true
+  (W_CACHED_NONDETERMINISTIC for nondeterministic entries). Ops of origin "local" (scripts, notebooks, tests) and
+  "stub" never use the cache: their code digest cannot see closures or redefinitions. The same answer keeps its id.
 - 7: in-process, or in a pool worker (cad_for_ai.runner.pool.get_pool().submit) when opts.parallel or cost "heavy"
   asks for it, unless the op runs_in="main", the call is nested, the process is itself a runner task, a param
   holds an in-memory model, or the call runs inside `in_process()` (testing.call). Heavy in-process calls hold a
   CPU slot (runner.lease.hold); runs_in="main" ops hold none (the work they submit leases its own). A runner task's
   progress callback and cancel event (runner.task_hooks) reach the top-level Ctx directly.
 - 9: produced models are saved as named versions (4.11 default names, W_VERSION_RACE), the full envelope is stored
-  in results/<fs id>.json, and the cache entry records dependency digests (ctx.deps: profiles, tables, data, nested
-  ops) and output digests (model objects, produced files); the cache is kept under settings.cache_gb.
+  in results/<fs id>.json, and the cache entry records dependency digests (ctx.deps: whatever the run read besides
+  its key, core.cache) and output digests (model objects, produced files); the cache is kept under settings.cache_gb.
+  An inner call (ctx.call, or a call an op makes itself) hands everything it read to its caller, the models it names
+  and the defaults that filled it included, whether it ran, failed or came from the cache.
 - crosscheck=true (2.5 rule 5): ops taking both kernels whose `model` is a B-rep run again on its tessellation;
   metrics differing beyond the two runs' declared accuracy bands warn W_CROSSCHECK_MISMATCH.
 - job=true starts the call as a detached job (runner.jobs.start_job) after steps 1-4 and returns an envelope whose
@@ -28,6 +30,7 @@ Every call runs in a workspace (4.11): opts.workspace, else the session's, else 
 
 Default layers (section 4.13): op defaults < config "defaults" < session defaults (`set_session`, used by
 cad.session and MCP cad_session) < pipeline defaults (`pipeline_defaults`, used by design.run) < explicit params.
+Session defaults set inside a pipeline, by a design script that is one of its steps, go before that pipeline's.
 """
 
 from __future__ import annotations
@@ -78,6 +81,7 @@ __all__ = [
     "in_process",
     "name_folder",
     "pipeline_defaults",
+    "pipeline_layers",
     "requirement_error",
     "session_state",
     "set_session",
@@ -127,6 +131,7 @@ class CallOptions:
 class _Session:
     workspace: Path | None = None
     defaults: dict[str, Any] = field(default_factory=dict)
+    pipelines: tuple[Mapping[str, Any], ...] = ()  # the default layers of those that `set_session` was called in
 
 
 _SESSION = _Session()
@@ -139,9 +144,14 @@ _PIPELINE: contextvars.ContextVar[tuple[Mapping[str, Any], ...]] = contextvars.C
 
 def set_session(workspace: Path | None, defaults: Mapping[str, Any]) -> None:
     """Set the session layer (layer 5 of 4.13): the workspace and default params of later calls in this process."""
+    from cad_for_ai.core import reads
+
     with _SESSION_LOCK:
         _SESSION.workspace = workspace
         _SESSION.defaults = dict(defaults)
+        _SESSION.pipelines = _PIPELINE.get()
+    if _CLIENT.get() is None and reads.recorder() is not None:  # a design script chooses for the calls it makes
+        reads.record_session(json.dumps(_jsonable(dict(defaults)), sort_keys=True, default=str))
 
 
 def session_state() -> tuple[Path | None, dict[str, Any]]:
@@ -170,6 +180,18 @@ def pipeline_defaults(defaults: Mapping[str, Any]) -> Iterator[None]:
         yield
     finally:
         _PIPELINE.reset(token)
+
+
+def pipeline_layers() -> tuple[Mapping[str, Any], ...]:
+    """The default layers that go before the session's, the innermost last: those of the pipelines around the running
+    call. Session defaults that were set inside a pipeline come after it, because that choice is nearer to the call."""
+    layers = _PIPELINE.get()
+    session = _CLIENT.get() or _SESSION
+    around = len(session.pipelines)
+    # The same mappings, not equal ones: a later run of that pipeline is around the session again.
+    if around and [id(layer) for layer in layers[:around]] == [id(layer) for layer in session.pipelines]:
+        return (*layers[:around], session.defaults, *layers[around:])
+    return layers
 
 
 _IN_PROCESS: contextvars.ContextVar[bool] = contextvars.ContextVar("cadforai_in_process", default=False)
@@ -463,32 +485,58 @@ def _error_id(name: str, params: Mapping[str, Any], code: str) -> str:
 
 
 def _cacheable(spec: OpSpec, opts: CallOptions) -> bool:
-    """Whether the cache may serve and store this call (4.12): cacheable ops with cache on, never local or stub
-    ops (their digests cannot see closures, notebook cells or redefinitions in one file)."""
-    return bool(spec.cacheable and opts.cache and spec.origin not in _UNCACHED_ORIGINS)
+    """Whether the cache may serve and store this call (4.12): storable ops with cache on."""
+    return bool(opts.cache and _storable(spec))
+
+
+def _storable(spec: OpSpec) -> bool:
+    """Cacheable ops, never local or stub ops (their digests cannot see closures, notebook cells or redefinitions
+    in one file)."""
+    return bool(spec.cacheable and spec.origin not in _UNCACHED_ORIGINS)
 
 
 _KEY_IN_RESULT = re.compile(rb'"key":"([0-9a-f]{64})"')
 
 
-def _result_id(spec: OpSpec, key: str, opts: CallOptions, ws: Workspace | None = None) -> str:
+def _result_id(
+    spec: OpSpec, key: str, opts: CallOptions, ws: Workspace | None = None, settings: Settings | None = None
+) -> str:
     """Cacheable runs: "r:" + key[:8], lengthened while another key holds that id. Uncached runs: "r:" +
-    sha256(key + ":" + run_counter)[:8] from the workspace's run counter (4.12)."""
+    sha256(key + ":" + run_counter)[:8] from the workspace's run counter (4.12). An id stands for one answer: when
+    the stored one was made from something that has changed since, the new run gets an id like an uncached run and
+    the earlier result stays."""
     if spec.cacheable and opts.cache:
         if ws is None:
             return "r:" + key[:8]
         for n in range(8, 65, 2):
             rid = "r:" + key[:n]
             stored = _stored_key(ws, rid)
-            if stored is None or stored == key:
+            if stored is None or (stored == key and _repeats(spec, ws, rid, settings)):
                 return rid
-        return "r:" + key
+            if stored == key:
+                break
     counter = ws.next_run_counter() if ws is not None else next(_COUNTER)
     while True:
         rid = "r:" + hashlib.sha256(f"{key}:{counter}".encode()).hexdigest()[:8]
         if ws is None or not ws.has_result(rid):
             return rid
         counter = ws.next_run_counter()  # pragma: no cover - a 32-bit collision with an earlier run
+
+
+def _repeats(spec: OpSpec, ws: Workspace, rid: str, settings: Settings | None) -> bool:
+    """Whether running a stored call again can only give the stored answer: nothing it was made from has changed
+    (its cache entry was evicted, or a file it produced was deleted). Not when it has changed and is back now: other
+    versions of the models lie in between. For a local op it cannot be told before the run (_keep_id)."""
+    from cad_for_ai.core.cache import Cache
+
+    if spec.origin in _UNCACHED_ORIGINS:
+        return False
+    try:
+        deps = dict(ws.result(rid).get("deps") or {})
+    except (CadError, OSError, TypeError, ValueError):
+        return False
+    cache = Cache(ws, settings)
+    return cache.stale(deps) is None and not cache.outdated(rid)
 
 
 def _stored_key(ws: Workspace, rid: str) -> str | None:
@@ -526,9 +574,16 @@ def _feature(
 
 def _defaults(settings: Settings) -> dict[str, Any]:
     merged = dict(getattr(settings, "defaults", {}) or {})
-    for layer in _PIPELINE.get():
+    for layer in pipeline_layers():
         merged.update(layer)
     return merged
+
+
+def _defaults_digest(names: Sequence[str], defaults: Mapping[str, Any]) -> str:
+    """The digest of the dependency "defaults:<names>": the configured defaults of these parameters."""
+    from cad_for_ai.core.cache import value_digest
+
+    return value_digest({name: defaults[name] for name in names if name in defaults})
 
 
 def _deadline(spec: OpSpec, settings: Settings, opts: CallOptions) -> float | None:
@@ -708,6 +763,7 @@ def _model_key(text: str, res: _Resolved, ws: Workspace) -> str:
 
     parsed = parse_model_ref(text)
     if parsed.kind == "fixture":  # a fixture is an input whose definition is code: its module's digest keys it (G1)
+        _record_fixture(parsed.value)
         return f"{fixture_ref(parsed.value, parsed.params or {})}#{_fixture_digest(parsed.value)}"
     if parsed.kind == "step":
         return text
@@ -723,7 +779,27 @@ def _model_key(text: str, res: _Resolved, ws: Workspace) -> str:
         res.notices.append(note)
     if parsed.kind == "file":  # what a file reads as depends on its path too (name, format, sidecar): fix-io/C1
         return f"model:{ws.rel(handle.path)}:{handle.hash}"
-    return f"model:{handle.hash}"
+    # The name belongs to the question: what a call makes of a model is saved under it, and the stored answer names
+    # it. The version does not: a name that holds the same content again gives the same answer.
+    return f"model:{handle.name}:{handle.hash}" if handle.name is not None else f"model:{handle.hash}"
+
+
+def _record_fixture(name: str) -> None:
+    """Record the code of a plugin's fixture as a dependency of the running op (4.12). The package's own fixtures
+    change with the package version, which every key holds."""
+    from cad_for_ai.core import reads
+
+    if reads.recorder() is None:
+        return
+    try:
+        from cad_for_ai.kernel.fixtures import _spec
+
+        if _spec(name).module.split(".")[0] == "cad_for_ai":
+            return
+    except CadError:
+        reads.record(f"fixture:{name}", reads.ABSENT)
+        return
+    reads.record(f"fixture:{name}", _fixture_digest(name))
 
 
 def _fixture_digest(name: str) -> str:
@@ -786,6 +862,25 @@ def _tool_extra(spec: OpSpec, settings: Settings) -> dict[str, str]:
     return out
 
 
+def _program_digest(name: str, settings: Settings) -> str:
+    """The digest of the dependency "tool:<name>": which file the adapter runs now (path, size, mtime_ns) and its
+    configuration; ABSENT when there is none. Nothing is started, unlike for the version in the key."""
+    from cad_for_ai.core.cache import value_digest
+    from cad_for_ai.core.reads import ABSENT, UNSURE
+    from cad_for_ai.core.registry import active
+
+    adapter = active().extension("tool", name)
+    exe = adapter().find(settings) if adapter is not None else None
+    if exe is None:
+        return ABSENT
+    try:
+        st = Path(exe).stat()
+    except OSError:
+        return UNSURE
+    conf = dict((getattr(settings, "tools", {}) or {}).get(name, {}))
+    return value_digest([str(exe), st.st_size, st.st_mtime_ns, conf])
+
+
 def _tool_version(name: str, settings: Settings) -> str:
     """The program version of tool adapter `name` (memoised by executable and mtime). When the probe finds no
     version, the executable's size and mtime_ns stand in for it ("unknown:<size>:<mtime_ns>"), so replacing the
@@ -829,12 +924,19 @@ def _names_of(handle: ModelHandle | None, ws: Workspace) -> list[str]:
 # step 6: cache lookup
 
 
-def _cache_lookup(spec: OpSpec, key: str, opts: CallOptions, ws: Workspace) -> tuple[dict[str, Any], Hit] | None:
-    """Step 6: a verified hit's stored full envelope and the hit, or None."""
+def _cache_lookup(
+    spec: OpSpec, key: str, opts: CallOptions, ws: Workspace, settings: Settings | None = None
+) -> tuple[dict[str, Any], Hit] | None:
+    """Step 6: a verified hit's stored full envelope and the hit, or None (`settings`: the call's, against which the
+    settings and defaults an answer was made from are compared)."""
+    from cad_for_ai.core.cache import Cache
+    from cad_for_ai.core.reads import recording
+
     if not _cacheable(spec, opts):
         return None
     try:
-        hit = ws.cache.get(key)
+        with recording(None):  # looking whether an answer still holds is no read of a running op
+            hit = Cache(ws, settings).get(key)
     except Exception:  # noqa: BLE001 - an unreadable cache is a miss, never a failed call
         return None
     if hit is None:
@@ -1102,6 +1204,7 @@ def _submit(ctx: Ctx, name: str, params: Mapping[str, Any]) -> Future[Envelope]:
     pool = get_pool()
     fut: Future[Envelope] = pool.submit(name, dict(params), opts, on_progress=ctx.on_progress)
     ctx._submitted.append((pool, fut))
+    ctx.once(f"{name} runs in a worker")
     return fut
 
 
@@ -1131,7 +1234,7 @@ def _slot(spec: OpSpec, ctx: Ctx) -> Iterator[None]:
 
 
 def _run_in_process(spec: OpSpec, params: dict[str, Any], ctx: Ctx) -> Any:
-    from cad_for_ai.core import resources, workspace
+    from cad_for_ai.core import reads, workspace
     from cad_for_ai.core.schema import analyze
 
     target = getattr(spec.func, "__cadforai_typed__", spec.func)
@@ -1143,7 +1246,7 @@ def _run_in_process(spec: OpSpec, params: dict[str, Any], ctx: Ctx) -> Any:
     ws = ctx._workspace
     with contextlib.ExitStack() as stack:
         stack.enter_context(_slot(spec, ctx))
-        stack.enter_context(resources.recording(ctx.deps))
+        stack.enter_context(reads.recording(ctx.deps))
         if ws is not None:
             stack.enter_context(workspace.using(ws))
         kernel_warnings = stack.enter_context(collect() if callable(collect) else contextlib.nullcontext([]))
@@ -1395,29 +1498,65 @@ def _run(
 ) -> _Run:
     """Steps 1-8 (raises CadError). The caller saves and stores (step 9) and renders (execute) or unwraps
     (ctx.call)."""
-    from cad_for_ai.core import schema, workspace
+    from cad_for_ai.core import reads, schema, workspace
     from cad_for_ai.core.registry import active
 
     t0 = time.perf_counter()
     if ws is None:
         ws = parent._workspace if parent is not None and parent._workspace is not None else _call_workspace(opts)
-    settings = parent.settings if parent is not None else _settings(opts, ws)
+    settings = parent._settings if parent is not None else _settings(opts, ws)
+    # what the op making this call depends on (None: no op made it)
+    caller = parent.deps if parent is not None else reads.recorder()
+    if caller is not None and reads.elsewhere(caller, ws.root):
+        reads.note(caller, f"once:{name} ran in another workspace", reads.UNSURE)
+    spec = None
     token = schema.CURRENCY.set(str(getattr(settings, "currency", "USD") or "USD"))
     try:
-        with workspace.using(ws):
-            # 1 resolve the name
-            spec = active().get(name)
+        with workspace.using(ws), reads.recording(caller):
             try:
-                return _run_resolved(spec, params, opts, parent, settings, t0, ws)
+                # 1 resolve the name
+                spec = active().get(name)
+                _record_op(name, spec)
+                return _run_resolved(spec, params, opts, parent, settings, t0, ws, caller)
             except CadError as err:
-                err.spec = spec  # type: ignore[attr-defined]  # the error envelope names op@version
+                if spec is not None:
+                    err.spec = spec  # type: ignore[attr-defined]  # the error envelope names op@version
+                if _temporary(err.code):
+                    reads.record(f"once:{name} {err.code}", reads.UNSURE)
                 raise
             except (Exception, SystemExit) as exc:  # unexpected failures of steps 2-8 also name op@version
-                with contextlib.suppress(Exception):
-                    exc._cadforai_spec = spec  # type: ignore[union-attr]
+                if spec is not None:
+                    with contextlib.suppress(Exception):
+                        exc._cadforai_spec = spec  # type: ignore[union-attr]
+                reads.record(f"once:{name} E_INTERNAL", reads.UNSURE)
                 raise
     finally:
         schema.CURRENCY.reset(token)
+
+
+def _record_op(name: str, spec: OpSpec) -> None:
+    """The code of an inner op, and which op config picked for an interface, as dependencies of the calling op."""
+    from cad_for_ai.core.reads import record, recorder
+    from cad_for_ai.core.registry import active
+
+    if recorder() is None:
+        return
+    record(f"op:{spec.name}@{spec.version}", str(spec.code_digest))
+    asked = name.partition("@")[0]
+    if asked != spec.name:
+        entry = active().manifest().get(asked)
+        if entry is not None and entry.provider is not None:
+            record(f"provider:{asked}", entry.provider)
+
+
+def _temporary(code: str) -> bool:
+    """An error that tells about this moment or this installation, not about the question: a missing or broken program
+    or package, no time or memory left, a reserved contract, a bug (exit 4 to 7 and 10), or a file or project folder
+    that cannot be read now. An answer of an op that went on after such an inner error is not stored: nothing it could
+    be compared with tells when it would differ."""
+    from cad_for_ai.core.errors import exit_for
+
+    return code in ("E_MODEL_LOAD", "E_WS_GONE") or exit_for(code) in (4, 5, 6, 7, 10)
 
 
 def _run_resolved(
@@ -1428,7 +1567,9 @@ def _run_resolved(
     settings: Settings,
     t0: float,
     ws: Workspace,
+    caller: dict[str, str] | None,
 ) -> _Run:
+    from cad_for_ai.core import reads
     from cad_for_ai.core.ctx import Ctx
 
     if spec.stability == "planned":
@@ -1443,7 +1584,8 @@ def _run_resolved(
     typed, converted, resolved, key = keyed.typed, keyed.converted, keyed.resolved, keyed.key
     explicit_feature, save_as = keyed.feature, keyed.save_as
     cache_ok = _cacheable(spec, opts)
-    rid = _result_id(spec, key, opts, ws)
+    if not _storable(spec):  # cache=False alone hides nothing from a caller: what the run reads is recorded as well
+        reads.record(f"once:{spec.name} is not stored", reads.UNSURE)
     deadline = _deadline(spec, settings, opts)
     if parent is not None and parent.deadline is not None:
         deadline = parent.deadline if deadline is None else min(deadline, parent.deadline)
@@ -1470,7 +1612,6 @@ def _run_resolved(
         params=typed,
         opts=opts,
         depth=(parent.depth + 1) if parent is not None else 0,
-        rid=rid,
         pinned=resolved.pinned,
         defaulted=keyed.defaulted,
     )
@@ -1480,16 +1621,19 @@ def _run_resolved(
     # look-alike names visible and preserve the original revision history.
     ctx.intermediate = bool(parent is not None and save_as and save_as.startswith(parent.feature + "_tmp_"))
     # 6 cache lookup
-    found = _cache_lookup(spec, key, opts, ws) if cache_ok else None
+    found = _cache_lookup(spec, key, opts, ws, settings) if cache_ok else None
     if found is not None:
         full, hit = found
         full = _renew_names(full, ws, hit)
+        if caller is not None:
+            reads.absorb(caller, hit.deps)
         load = parent is not None  # nested callers get Model objects; top-level results load them on access
         result = _result_from_full(full, ws, load_models=load)
         _bind_models(result, ws)
         ms = round((time.perf_counter() - t0) * 1000)
         return _Run(spec, result, ctx, typed, list(converted), key, hit.rid, ms, full, hit, cache_ok=cache_ok)
     # 7 run
+    ctx.rid = rid = _result_id(spec, key, opts, ws, settings)
     raw = dict(params)
     try:
         out = _dispatch(spec, typed, ctx, opts, raw)
@@ -1508,8 +1652,13 @@ def _run_resolved(
         raise err from exc
     finally:
         ctx.cleanup()
+        if caller is not None:  # also after an error: the calling op may go on without this answer
+            reads.absorb(caller, ctx.deps)
     if isinstance(out, _Pooled):
         env = out.envelope
+        if caller is not None:
+            read = (env.full or {}).get("deps")  # a failed run does not say what it read
+            reads.absorb(caller, read if isinstance(read, Mapping) else {f"once:{spec.name}": reads.UNSURE})
         if not env.ok:
             if env.error is not None:
                 raise env.error.to_error()
@@ -1550,6 +1699,7 @@ def _keyed(
     from cad_for_ai.core.cache import KEY_SETTINGS, cache_key
 
     filled: set[str] = set()
+    _record_defaults(spec, params, settings)  # before one of them can fail
     typed, converted = schema.coerce(spec, dict(params), _defaults(settings), filled=filled)
     explicit_feature = typed.pop("feature", None)
     save_as = typed.pop("save_as", None)
@@ -1580,6 +1730,19 @@ def _keyed(
     return _Keyed(typed, list(converted), resolved, key, explicit_feature, save_as, frozenset(filled))
 
 
+def _record_defaults(spec: OpSpec, params: Mapping[str, Any], settings: Settings) -> None:
+    """The configured defaults of the parameters an inner call leaves open, set or not, as a dependency of the
+    calling op (its own key holds those of its own parameters only)."""
+    from cad_for_ai.core import reads
+    from cad_for_ai.core.schema import _typed_params
+
+    if reads.recorder() is None:
+        return
+    left_open = sorted(p.name for p in _typed_params(spec)[0] or () if p.name not in params)
+    if left_open:
+        reads.record("defaults:" + ",".join(left_open), _defaults_digest(left_open, _defaults(settings)))
+
+
 def cache_status(
     name: str, params: Mapping[str, Any], opts: CallOptions = CallOptions()
 ) -> tuple[bool | None, dict[str, Any] | None]:
@@ -1587,8 +1750,8 @@ def cache_status(
     full envelope) for a valid hit (dependencies and outputs re-validated as a hit is), (False, None) for a miss,
     (None, None) when it cannot be told (the op is not cacheable, cache=False, or a step before the lookup fails:
     an unknown op, a missing requirement, a parameter or reference problem). The key is execute's (same steps,
-    same layers of defaults, opts.workspace, opts.step_id); nothing is run, saved or stored."""
-    from cad_for_ai.core import schema, workspace
+    same layers of defaults, opts.workspace, opts.step_id); nothing is run, saved, stored or recorded."""
+    from cad_for_ai.core import reads, schema, workspace
     from cad_for_ai.core.registry import active
 
     try:
@@ -1597,7 +1760,7 @@ def cache_status(
         settings = _settings(opts, ws)
         token = schema.CURRENCY.set(str(getattr(settings, "currency", "USD") or "USD"))
         try:
-            with workspace.using(ws):
+            with workspace.using(ws), reads.recording(None):
                 spec = active().get(name)
                 if spec.stability == "planned" or not _cacheable(spec, opts):
                     return None, None
@@ -1605,7 +1768,7 @@ def cache_status(
                     if requirement_error(req, spec, op=spec.name) is not None:
                         return None, None
                 keyed = _keyed(spec, params, opts, settings, ws, nested=False)
-                found = _cache_lookup(spec, keyed.key, opts, ws)
+                found = _cache_lookup(spec, keyed.key, opts, ws, settings)
         finally:
             schema.CURRENCY.reset(token)
     except CadError:
@@ -1962,9 +2125,59 @@ def _full(run: _Run, opts: CallOptions) -> dict[str, Any]:
         "size_mm": size,
         "params": params,
         "inputs": _stored_inputs(run, params),
-        "deps": dict(sorted(ctx.deps.items())),
+        "deps": _stored_deps(spec, ctx),
     }
+    if spec.origin in _UNCACHED_ORIGINS and opts.cache and ctx._workspace is not None:
+        _keep_id(run, full, ctx._workspace)
     return full
+
+
+# What a result says; the rest of the stored envelope tells how the run was made.
+_ANSWER = ("summary", "verdict", "data", "checks", "findings", "models", "method", "accuracy", "warn")
+
+
+def _keep_id(run: _Run, full: dict[str, Any], ws: Workspace) -> None:
+    """A local op runs at every call, under an id of its own: that a number or a helper beside it has changed leaves no
+    trace before the run. When it gives the stored answer once more, the answer keeps its id, and the files this run
+    wrote (the same again) go."""
+    from cad_for_ai.core.cache import file_digest
+    from cad_for_ai.core.workspace import _dumps
+
+    rid, stored = "", ""
+    for n in range(8, 65, 2):
+        rid = "r:" + run.key[:n]
+        stored = _stored_key(ws, rid)
+        if stored in (run.key, None):
+            break
+    if stored is None or run.ctx.saved:  # what the op saved itself names this run in its history
+        return
+    try:
+        old, new = dict(ws.result(rid)), json.loads(_dumps(full))
+        volatile = {name for name, metric in run.spec.returns.items() if metric.volatile}
+        for said in (old, new) if volatile else ():  # the time a run took is no part of its answer
+            said["data"] = {name: value for name, value in said["data"].items() if name not in volatile}
+            said["summary"] = None
+        files = {name: (ws.root / path, ws.root / full["files"].get(name, "")) for name, path in old["files"].items()}
+        if old["files"].keys() != full["files"].keys() or any(old[part] != new[part] for part in _ANSWER):
+            return
+        if any(file_digest(before) != file_digest(now) for before, now in files.values()):
+            return
+    except (CadError, OSError, KeyError, TypeError, AttributeError):  # an answer that cannot be compared
+        return
+    for before, now in files.values():
+        if before != now:
+            now.unlink(missing_ok=True)
+    full["files"] = run.result.files = dict(old["files"])
+    full["id"] = run.rid = run.ctx.rid = rid
+
+
+def _stored_deps(spec: OpSpec, ctx: Ctx) -> dict[str, str]:
+    """The dependencies kept with a result. That a nondeterministic run can differ from itself is one of them, so a
+    second run gets its own id (_result_id); the cache entry serves the first one with a warning (4.12)."""
+    from cad_for_ai.core.reads import UNSURE
+
+    varies = {} if spec.deterministic and not ctx.nondeterministic else {"once:nondeterministic": UNSURE}
+    return dict(sorted({**ctx.deps, **varies}.items()))
 
 
 def _store(run: _Run, full: Mapping[str, Any]) -> None:
@@ -2016,7 +2229,7 @@ def _store(run: _Run, full: Mapping[str, Any]) -> None:
         get_logger("cad_for_ai.core.cache").warning("cache write failed: %s", exc)
         return
     try:
-        _keep_cache_bounded(ws, ctx.settings, run.key)
+        _keep_cache_bounded(ws, ctx._settings, run.key)
     except Exception as exc:  # noqa: BLE001 - a failed eviction leaves the cache larger, never fails the call
         from cad_for_ai.core.log import get_logger
 
@@ -2259,7 +2472,7 @@ def execute(name: str, params: Mapping[str, Any], opts: CallOptions = CallOption
                 _store(run, full)
         _remember(full, run.result, ws.root)
         # 10 render (Envelope.__str__ / to_json render at the requested detail within the budget)
-        shown = _shown(opts, run.ctx.settings)
+        shown = _shown(opts, run.ctx._settings)
         env = _envelope_from_full(full, run.result, shown, since_full, workspace=run.ctx.workspace)
         _add_notices(env, run.ctx.notices)
     except CadError as err:
@@ -2434,16 +2647,10 @@ def _nested_call(parent: Ctx, name: str, params: Mapping[str, Any]) -> Result:
     workspace = parent._workspace.root if parent._workspace is not None else parent_opts.workspace
     opts = CallOptions(cache=parent_opts.cache, timeout_s=remaining, workspace=workspace)
     try:
-        run = _run(name, params, opts, parent)
+        run = _run(name, params, opts, parent)  # which gives the parent everything the call read
     except CadError as err:
         raise _nested_error(parent, name, params, err) from err
     parent.notices += [n for n in run.ctx.notices if n not in parent.notices]
-    parent.deps[f"op:{run.spec.name}@{run.spec.version}"] = run.spec.code_digest
-    deps = dict(run.hit.deps) if run.hit is not None else dict(run.ctx.deps)
-    for key, digest in deps.items():
-        parent.deps.setdefault(key, digest)
-    if not run.cache_ok or run.ctx.uncacheable:
-        parent.uncacheable.append(f"{run.spec.name} ran uncached")
     if not run.spec.deterministic or run.ctx.nondeterministic or (run.hit is not None and not run.hit.deterministic):
         parent.nondeterministic = True
     if run.hit is not None:
@@ -2453,8 +2660,11 @@ def _nested_call(parent: Ctx, name: str, params: Mapping[str, Any]) -> Result:
     for w in run.ctx.warnings:
         parent.warnings.append(dict(w))
     if parent._workspace is not None:
-        full = _full(run, opts)
-        _store(run, full)
+        from cad_for_ai.core.reads import recording
+
+        with recording(parent.deps):  # the versions saved here are the parent's own
+            full = _full(run, opts)
+            _store(run, full)
     return run.result
 
 

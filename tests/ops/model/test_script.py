@@ -318,8 +318,8 @@ def test_cached_script_cannot_return_a_collected_assembly(ws):
 
 
 def test_imported_workspace_module_is_a_cache_dependency(ws: Any) -> None:
-    """The cache key covers the workspace modules a script imports (8.15, AST scan): a second identical call is a
-    hit; editing dims.py (SIZE 10 -> 12) makes the next call a miss with V = 12^3 = 1728 mm3."""
+    """The stored answer follows the workspace modules a script imports (8.15): a second identical call is a hit;
+    editing dims.py (SIZE 10 -> 12) makes the next call a miss with V = 12^3 = 1728 mm3."""
     from cad_for_ai.testing import envelope
 
     root = Path(ws.root)
@@ -336,8 +336,255 @@ def test_imported_workspace_module_is_a_cache_dependency(ws: Any) -> None:
     assert ws.load(edited["models"]["out"]).volume_mm3() == pytest.approx(1728.0)
 
 
+def _bar(body: str, *imports: str) -> str:
+    """A script whose build() makes a bar of 5 x 5 mm; `body` sets its length `n`."""
+    lines = ["import manifold3d as m3d", *imports, "", "def build(**params):", *(f"    {b}" for b in body.split("\n"))]
+    return "\n".join([*lines, "    return m3d.Manifold.cube((float(n), 5, 5))", ""])
+
+
+_READS = {
+    "a JSON file": (
+        "sizes.json",
+        '{"n": 10}',
+        '{"n": 33}',
+        _bar("n = json.load(open('sizes.json'))['n']", "import json"),
+    ),
+    "a table read with pathlib": (
+        "data/sizes.csv",
+        "n,10\n",
+        "n,33\n",
+        _bar("n = (Path('data') / 'sizes.csv').read_text().split(',')[1]", "from pathlib import Path"),
+    ),
+    "an array": ("sizes.txt", "10\n", "33\n", _bar("n = np.loadtxt('sizes.txt')", "import numpy as np")),
+    "a file named in params": (
+        "sizes.txt",
+        "10",
+        "33",
+        _bar("name = params['table'] + '.txt'\nn = open(name).read()"),
+    ),
+    "from folder import module": ("lib/gears.py", "N = 10\n", "N = 33\n", _bar("n = gears.N", "from lib import gears")),
+    "a relative import": ("pkg/sizes.py", "N = 10\n", "N = 33\n", _bar("n = pkg.N", "import pkg")),
+    "a module looked for in vain": (
+        "local_sizes.py",
+        None,
+        "N = 33\n",
+        _bar("n = N", "try:\n    from local_sizes import N\nexcept ImportError:\n    N = 10"),
+    ),
+    "a file looked for in vain": (
+        "override.json",
+        None,
+        "{}",
+        _bar("n = 33 if Path('override.json').exists() else 10", "from pathlib import Path"),
+    ),
+    "a computed name looked for in vain": (
+        "sizes.json",
+        None,
+        "{}",
+        _bar("n = 33 if os.path.isfile(params['table'] + '.json') else 10", "import os"),
+    ),
+    "a folder that is listed": (
+        "cuts/b.csv",
+        None,
+        "1\n",
+        _bar("n = 10 + 23 * (len(list(Path('cuts').glob('*.csv'))) - 1)", "from pathlib import Path"),
+    ),
+    "a module on a path of its own": (
+        "vendor/shop.py",
+        "N = 10\n",
+        "N = 33\n",
+        _bar("n = shop.N", "import sys", "sys.path.append('vendor')", "import shop"),
+    ),
+}
+
+
+@pytest.mark.parametrize("case", _READS)
+def test_what_a_script_reads_is_a_cache_dependency(ws: Any, case: str) -> None:
+    """The bar is 10 mm long, and 33 mm after the one file behind it was changed (or added). The unchanged call comes
+    from the store, also after the project got other files and models; the changed one runs again, under its own id."""
+    from cad_for_ai.testing import envelope
+
+    root = Path(ws.root)
+    name, before, after, script = _READS[case]
+    for file, text in (("part.py", script), ("pkg/__init__.py", "from .sizes import N\n"), ("cuts/a.csv", "1\n")):
+        (root / file).parent.mkdir(exist_ok=True)
+        (root / file).write_text(text, encoding="utf-8")
+    (root / name).parent.mkdir(exist_ok=True)
+    if before is not None:
+        (root / name).write_text(before, encoding="utf-8")
+    args = {"script": "part.py", "params": {"table": "sizes"}}
+
+    def length(env: dict[str, Any]) -> float:
+        assert env["ok"], env
+        return float(ws.load(env["models"]["out"]).bbox()[1][0])
+
+    first = envelope("model.script", **args)
+    assert length(first) == 10.0
+    call("mesh.primitive", shape="box", size_mm=[1, 2, 3], save_as="other")
+    (root / "notes.txt").write_text("not read", encoding="utf-8")
+    again = envelope("model.script", **args)
+    assert again["meta"].get("cached") is True and again["id"] == first["id"]
+    (root / name).write_text(after, encoding="utf-8")
+    changed = envelope("model.script", **args)
+    assert length(changed) == 33.0 and not changed["meta"].get("cached") and changed["id"] != first["id"]
+    assert envelope("model.script", **args)["meta"].get("cached") is True
+    assert length(ws.result(first["id"])) == 10.0
+
+
+@pytest.mark.brep
+@pytest.mark.parametrize("suffix", ["step", "brep", "stl", "3mf"])
+def test_geometry_files_a_script_imports_are_dependencies(ws: Any, suffix: str) -> None:
+    """The CAD library opens these files itself, not through Python; the name is put together at run time, so no text
+    of the script shows it. The part is 10 mm long, then 20 mm."""
+    import build123d as bd
+
+    from cad_for_ai.testing import envelope
+
+    read = "bd.Mesher().read(path)[0]" if suffix == "3mf" else f"bd.import_{suffix}(path)"
+    script = f"""
+import build123d as bd
+
+def build(name="blank"):
+    path = "in/" + name + "." + "{suffix}"
+    shape = {read}
+    return bd.Box(shape.bounding_box().size.X, 5, 5)
+"""
+    (Path(ws.root) / "in").mkdir()
+
+    def export(shape: Any, path: str) -> None:
+        if suffix != "3mf":
+            getattr(bd, f"export_{suffix}")(shape, path)
+            return
+        mesher = bd.Mesher()
+        mesher.add_shape(shape)
+        mesher.write(path)
+
+    def length() -> tuple[float, bool]:
+        env = envelope("model.script", source=script, save_as="bar")
+        assert env["ok"], env
+        lo, hi = ws.load(env["models"]["out"]).bbox()
+        return round(hi[0] - lo[0], 6), bool(env["meta"].get("cached"))
+
+    export(bd.Box(10, 5, 5), str(Path(ws.root) / "in" / f"blank.{suffix}"))
+    assert [length(), length()] == [(10.0, False), (10.0, True)]
+    export(bd.Box(20, 5, 5), str(Path(ws.root) / "in" / f"blank.{suffix}"))
+    assert [length(), length()] == [(20.0, False), (20.0, True)]
+
+
+def test_models_a_script_loads_are_dependencies(ws: Any) -> None:
+    """A script builds on the saved part "blank" and on a mass that depends on the default material. A new version of
+    the part, and another default material, each make the script run again; its own intermediate part does not."""
+    import json
+
+    from cad_for_ai.testing import envelope
+
+    script = """
+import cad_for_ai as cad
+
+def build():
+    cad.call("model.transform", model="blank", translate_mm=[0, 0, 1], save_as="scratch")
+    grams = cad.call("measure.mass", model="blank").data["mass_g"]
+    return cad.load("scratch").evolve(tags={"heavy" if grams > 5 else "light": "all"})
+"""
+
+    def blank(length: float) -> None:
+        call("mesh.primitive", shape="box", size_mm=[length, 10, 10], save_as="blank")
+
+    def run() -> tuple[float, list[str], bool]:
+        env = envelope("model.script", source=script, save_as="built")
+        assert env["ok"], env
+        model = ws.load(env["models"]["out"])
+        return round(model.volume_mm3()), list(model.tags), bool(env["meta"].get("cached"))
+
+    blank(10)
+    assert [run(), run()] == [(1000, ["light"], False), (1000, ["light"], True)]
+    call("mesh.primitive", shape="box", size_mm=[3, 3, 3], save_as="scratch")  # overwritten by the script
+    assert run() == (1000, ["light"], True)
+    blank(12)
+    assert [run(), run()] == [(1200, ["light"], False), (1200, ["light"], True)]
+    (Path(ws.root) / "cadforai.json").write_text(json.dumps({"defaults": {"material": "material:steel_generic"}}))
+    assert [run(), run()] == [(1200, ["heavy"], False), (1200, ["heavy"], True)]
+
+
+def test_a_script_that_lists_the_folder_it_writes_to(ws: Any) -> None:
+    """The second run finds the report of the first one in the folder, the third would find the same again: from then on
+    the repeats come from the store. A scratch file that comes and goes in between is no change, a file of somebody else
+    is one."""
+    from cad_for_ai.testing import envelope
+
+    body = """n = 10 + len([f for f in os.listdir('.') if f.endswith('.csv')])
+open('report.txt', 'w').write(str(n))
+open('scratch.tmp', 'w').write('x')
+os.listdir('.')
+os.remove('scratch.tmp')"""
+    source = _bar(body, "import os")
+
+    def run() -> tuple[float, bool]:
+        env = envelope("model.script", source=source, save_as="bar")
+        assert env["ok"], env
+        return ws.load(env["models"]["out"]).bbox()[1][0], bool(env["meta"].get("cached"))
+
+    assert [run(), run(), run()] == [(10.0, False), (10.0, False), (10.0, True)]
+    (Path(ws.root) / "a.csv").write_text("1", encoding="utf-8")
+    assert [run(), run()] == [(11.0, False), (11.0, True)]
+
+
+def test_files_a_script_writes_are_there_after_a_repeat(ws: Any) -> None:
+    """A cut list that was deleted (or edited) is written again by the same call; while it is there, the call comes
+    from the store."""
+    from cad_for_ai.testing import envelope
+
+    source = _bar("n = 10\nopen('cutlist.txt', 'w').write('4 x M3')")
+    target = Path(ws.root) / "cutlist.txt"
+    for spoil in (None, target.unlink, lambda: target.write_text("5 x M3", encoding="utf-8")):
+        if spoil is not None:
+            spoil()
+        assert not envelope("model.script", source=source)["meta"].get("cached")
+        assert target.read_text(encoding="utf-8") == "4 x M3"
+        assert envelope("model.script", source=source)["meta"].get("cached") is True
+
+
+@pytest.mark.brep
+def test_geometry_files_a_script_exports_are_there_after_a_repeat(ws: Any) -> None:
+    """The CAD library writes these files itself, under names put together at run time."""
+    from cad_for_ai.testing import envelope
+
+    source = """
+import build123d as bd
+
+def build(name="part"):
+    box = bd.Box(10, 5, 5)
+    bd.export_step(box, name + ".step")
+    bd.export_stl(box, name + ".stl")
+    bd.export_gltf(box, name + ".glb", binary=True)
+    return box
+"""
+    assert envelope("model.script", source=source)["ok"]
+    for suffix in ("step", "stl", "glb"):
+        assert envelope("model.script", source=source)["meta"].get("cached") is True
+        (Path(ws.root) / f"part.{suffix}").unlink()
+        assert not envelope("model.script", source=source)["meta"].get("cached")
+        assert (Path(ws.root) / f"part.{suffix}").is_file()
+
+
+def test_a_script_that_asks_another_program_runs_every_time(ws: Any) -> None:
+    """What a started program reads cannot be seen, so its answer is never used again: here a length the program
+    takes from a file."""
+    from cad_for_ai.testing import envelope
+
+    source = _bar(
+        "code = 'print(open(chr(110)).read())'\nn = subprocess.run([sys.executable, '-c', code], capture_output=True).stdout",
+        "import subprocess",
+        "import sys",
+    )
+    for text in ("10", "33"):
+        (Path(ws.root) / "n").write_text(text, encoding="utf-8")
+        env = envelope("model.script", source=source, save_as="bar")
+        assert env["ok"] and ws.load(env["models"]["out"]).bbox()[1][0] == float(text)
+
+
 def test_stale_bytecode_cannot_override_the_script_or_its_imports(ws: Any) -> None:
-    """Same-size edits with identical timestamps must run the new source, even inside a package."""
+    """Same-size edits with identical timestamps must run the new source, even inside a package or in a folder the
+    script adds to its path."""
     import os
     import py_compile
 
@@ -346,16 +593,21 @@ def test_stale_bytecode_cannot_override_the_script_or_its_imports(ws: Any) -> No
     folder.mkdir()
     package = root / "dimensions"
     package.mkdir()
-    script = """import manifold3d as m3d
+    script = """import sys
+import manifold3d as m3d
 import width
 
 def build():
     from dimensions import height
-    return m3d.Manifold.cube((11, width.Y, height.Z))
+    sys.path.append("vendor")
+    import depth
+    return m3d.Manifold.cube((11, width.Y, height.Z + depth.D))
 """
     stale = {}
+    (root / "vendor").mkdir()
     for path, current, old in (
         (folder / "part.py", script, script.replace("11", "21")),
+        (root / "vendor" / "depth.py", "D = 0\n", "D = 5\n"),
         (folder / "width.py", "Y = 12\n", "Y = 22\n"),
         (package / "__init__.py", "BASE = 10\n", "BASE = 20\n"),
         (package / "height.py", "from . import BASE\nZ = BASE + 3\n", "from . import BASE\nZ = BASE + 4\n"),

@@ -13,24 +13,23 @@ refreshed on request), then data/. Plugin data dirs are the `Plugin.data` entrie
 Dependency recording: `load_json` and profiles.load_profile record "<area>:<name>" ("table:<name>" for std tables)
 and "profile:<kind>:<id>" with their digests into the recorder the runtime installs around each op run
 (`recording`), so cached results are invalidated by edited data (4.12). testing.table overlays come first for std
-tables; their digest is the sha256 of their canonical JSON, a file's digest is the sha256 of its bytes.
+tables; their digest is the sha256 of their canonical JSON, a file's digest is the sha256 of its bytes (core.reads
+has the recorder).
 """
 
 from __future__ import annotations
 
-import contextlib
-import contextvars
 import difflib
 import hashlib
 import importlib.util
 import json
 import re
 import threading
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, Literal
 
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.reads import ABSENT, record, recording
 
 __all__ = [
     "AREAS",
@@ -53,28 +52,10 @@ AREAS: tuple[str, ...] = ("profiles", "std", "rules", "quirks", "tools", "index"
 AREA_SCHEMAS = {"std": "std-table-1", "rules": "rules-1", "index": "plugin-index-1"}
 
 _NAME_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.\-]*(/[A-Za-z0-9_][A-Za-z0-9_.\-]*)?$")
-_RECORDER: contextvars.ContextVar[dict[str, str] | None] = contextvars.ContextVar("cadforai_deps", default=None)
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# dependency recording
-
-
-@contextlib.contextmanager
-def recording(deps: dict[str, str]) -> Iterator[dict[str, str]]:
-    """Record the digests of data and profiles read inside the block into `deps` (the runtime's op runs)."""
-    token = _RECORDER.set(deps)
-    try:
-        yield deps
-    finally:
-        _RECORDER.reset(token)
-
-
-def record(key: str, digest: str) -> None:
-    """Record one dependency digest into the active recorder (no-op outside an op run)."""
-    deps = _RECORDER.get()
-    if deps is not None and digest:
-        deps[key] = digest
+# dependency keys
 
 
 def dep_key(area: str, name: str) -> str:
@@ -304,7 +285,15 @@ def load_json(area: str, name: str) -> Any:
         if overlay is not None:
             record(dep_key(area, name), _json_digest(overlay))
             return overlay
-    path = find_data(area, name)  # type: ignore[arg-type]
+    try:
+        path = find_data(area, name)  # type: ignore[arg-type]
+    except CadError as err:
+        if err.code == "E_REF_NOT_FOUND":  # an op that goes on without it depends on it staying away
+            record(dep_key(area, name), ABSENT)
+        raise
+    from cad_for_ai.core.cache import file_digest
+
+    record(dep_key(area, name), file_digest(path))  # an unusable file too: an op may go on without it
     raw = _read_text(path)
     try:
         data = json.loads(raw.decode("utf-8"))
@@ -313,9 +302,6 @@ def load_json(area: str, name: str) -> Any:
             "E_SCHEMA_INVALID", f"{area}/{path.name}: not valid UTF-8 JSON ({exc})", "fix the data file's JSON"
         ) from exc
     _validate(area, path, data)
-    from cad_for_ai.core.cache import file_digest
-
-    record(dep_key(area, name), file_digest(path))
     return data
 
 

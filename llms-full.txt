@@ -3687,14 +3687,49 @@ name can reuse a version number. Count history rows when you need revisions.
 
 ## Interpret repeated calls
 
-A cache hit can return the same result ID and `meta.cached`. The runtime can save
-a returned model under a name again on a cache hit. A previous run's ID alone
-therefore says little about what a bare name means now.
+A cache hit returns the stored answer with the same result ID and `meta.cached`. The
+runtime can save a returned model under a name again on a cache hit. A previous run's ID
+alone therefore says little about what a bare name means now.
+
+A stored answer is used again only while everything it was made from is unchanged. That is
+more than the parameters of the call. It includes a zone, a print or another part that a
+requirement knows by name, a file named in a text, profiles and tables, the default material
+and printer, the currency, and whatever an inner check read. After a change the same call
+calculates again and gets a new result ID. The earlier ID keeps the earlier answer, so
+[report.diff](../ops/report.diff.md) can compare the two. When an inner check failed for a
+temporary reason, such as a locked file or a full disk, the same call checks again. An
+operation defined in your own script or notebook runs at every call; a different answer
+gets a new result ID there too.
+
+An edit belongs to the model named in the call. Two models with equal content each get their
+own new version, even when the same operation is applied to both.
+
+A design script is followed through every file it opens, asks about or lists, in any folder,
+every module it imports and every model it loads. Installed packages count by their version:
+after one was installed, upgraded or removed, scripts run again. Files that a script writes
+are written again when they are gone. Models that it saves itself, with `cad.save` or an
+inner `save_as`, are not saved again by a stored answer, so return the parts you want to keep.
+A script that searches the whole project folder also meets the records of the toolkit in
+`.cadforai`. They grow with every call and do not count; the files in `.cadforai/out` do.
+
+The answer of a script is stored when another run would find what this one found. A script
+that looks for a file and then creates it therefore runs a second time before its answer is
+stored. These scripts run every time:
+
+- a script that changes what it looked at, for example a counter in a file, a log it adds to
+  or outputs that it numbers after the files already there
+- a script that starts another program, opens a network connection or uses a library that
+  reads files out of sight, such as `h5py` or `ifcopenshell`
+- a script that calls an operation whose answer is never stored, such as `io.write` or
+  `model.info`, or an operation in another workspace
+
+The clock, file times, random numbers, environment variables and files of the operating
+system are not followed, nor what a script learns from an error that it catches while it
+moves, creates or deletes a file. Use `--no-cache` to request a fresh calculation there and
+when checking repeated measurements or external tool behaviour.
 
 For reproducible comparisons, keep the input reference, operation version, units,
-profile, tool version and settings. A geometry edit, a changed source file or a
-different option may invalidate the comparison. Use `--no-cache` to request a fresh
-calculation when checking repeated measurements or external tool behaviour.
+profile, tool version and settings.
 
 To repeat a computation outside the workspace, keep the source geometry, scripts,
 settings and any exported metadata together. A local `r:` identifier has meaning
@@ -4914,10 +4949,15 @@ a per-user default. When nobody named the folder, the first reply of a process s
 application dir, with the same warning.
 
 Models are versioned (`bracket@v3`); identical calls return the same id with `meta.cached` (the key covers
-`unitless_files`, and an input file by its path and content); a cached call names its models again, as a fresh run
-would; `cadforai ws gc` also evicts the cache down to `settings.cache_gb`. It deletes old versions for good, so it
-(and `ws.gc`) runs only in a folder that somebody named: with `--ws`, `workspace=`, a session or `CADFORAI_WORKSPACE`.
-In any other it refuses with `E_WS_NOT_NAMED`.
+`unitless_files`, an input file by its path and content, and a model by its name and content); a cached call names its
+models again, as a fresh run would; `cadforai ws gc` also evicts the cache down to `settings.cache_gb`. It deletes old
+versions for good, so it (and `ws.gc`) runs only in a folder that somebody named: with `--ws`, `workspace=`, a session
+or `CADFORAI_WORKSPACE`. In any other it refuses with `E_WS_NOT_NAMED`.
+- A stored answer is used again only while everything else it was made from is unchanged too: models, prints and files
+  an op looks up by name, profiles and tables, settings (currency, default material and printer), and what inner calls
+  read. After a change, or when an inner call failed for a temporary reason (a locked file), the call runs again under a
+  new id; the earlier id keeps the earlier answer. Ops of your own script or notebook run at every call; a different
+  answer gets a new id.
 - Default names: an op changing a model keeps its name (`bracket@v4`); an op making another kind of model from it (a
   flat, a sketch, a toolpath) saves `<input>-<op>` (`l_sheet-unfold`), so the input's name keeps meaning the input.
 
@@ -6172,7 +6212,6 @@ plate, 4 x d5 holes: 4921.460 mm2; a flat's holes may sit on another layer). 2D 
 
 - `openscad` must be installed (`E_TOOL_MISSING`; `tools.openscad.exe` in `cadforai.json`).
 - Splines, ellipses and Bezier paths read as polylines; SVG `image` is skipped (`W_ATTRIBUTES_LOST`).
-- Byte-identical files at two paths share one cache entry (core issue fix-io/C1): use `--no-cache` to compare them.
 - For IFC geometry, check the per-element import status before using the assembly volume.
 
 ---
@@ -7668,7 +7707,12 @@ model.script(script=None, source=None, params={}, entry="build") -> parts tags i
 
 A child process (`E_TIMEOUT`; `allow_scripts=false`: `E_SCRIPTS_DISABLED`) returns build123d or CadQuery shapes,
 Manifolds, trimesh meshes or a dict of parts (saved as `<base>-<part>`; `<base>` is `save_as`, else the file
-stem). Helpers in `cad_for_ai.script`: `P design tag label intent`. A composite op is a pipeline file in
+stem). Helpers in `cad_for_ai.script`: `P design tag label intent`. Calls it makes itself (`cad.call`) use the
+defaults of the recipe around it, then those of the session. What the script sets with `cad.session(...)` goes before
+both and replaces the session's. A repeated call runs the script again when a file it opened, asked about or listed, a
+module or installed package it imported or a model it loaded has changed, or a file it wrote is gone. A script that
+starts another program, opens a network connection, calls an op that is never stored (`io.write`) or changes what it
+looked at (a counter in a file) runs every time. A composite op is a pipeline file in
 `cadforai_plugins/` with `op: {name: x.<plugin>.<op>, version}`, `inputs` (read as `$inputs.<name>`) and
 `returns: {key: {from: "$step.data.key"}}`. A pipeline's `plugins:` list is refused (`E_SCRIPTS_DISABLED`)
 where plugin files are off (`allow_plugins` false, `CADFORAI_ALLOW_PLUGINS=0`).
@@ -10279,6 +10323,13 @@ The contract kit checks that:
   give the same rounded envelope (<= 600 tokens, summary <= 160 characters);
 - module level imports only the standard library, numpy, manifold3d and `cad_for_ai.plugin`;
 - produced models are valid, non-empty and have every face named; `ctx.call` targets exist.
+
+An answer is stored and used again while its parameters and everything the op read through `ctx` are unchanged:
+`ctx.load`, `ctx.workspace.file_path`, `ctx.settings`, `ctx.profile`, `ctx.table`, `ctx.data` and `ctx.call` record it.
+Report a file you open another way with `ctx.file_dep(path)`. Work in parallel with `ctx.map`: on a thread that the op
+starts itself, `ctx.workspace` and `cad_for_ai.call` do not know which call they belong to. Set `cacheable=False` for an
+op that acts on the outside world or reads something that changes without a sign, such as the clock or a network
+service.
 
 ## Testing
 
@@ -34176,6 +34227,7 @@ Pass this object to the MCP tool `cad_call`. For `cadforai model.info --json -` 
 
 - [`tests/ops/model/test_info.py::test_fixture_info`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_info.py)
 - [`tests/ops/model/test_info.py::test_workspace_versions_tags_intents`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_info.py)
+- [`tests/ops/model/test_info.py::test_names_with_equal_content`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_info.py)
 - [`tests/ops/model/test_info.py::test_assembly_parts`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_info.py)
 
 [Related operations](../capabilities.md#model) · [Agent guide](../agent-guide.md) · `cadforai describe model.info --format json`
@@ -34341,6 +34393,8 @@ Choose at most one of `script`, `source`.
 
 A child process, killed at the timeout; allow_scripts=false refuses it. Several parts are saved as
 <base>-<part>, models.out their assembly; <base> is save_as, else the file stem (inline script_<sha8>).
+A repeated call runs again when a file, module, package or model the script used has changed, or a file it
+wrote; always when it starts a program or calls an op that is never stored (io.write).
 
 [Diagnostics](../errors.md) include `E_SCRIPTS_DISABLED`, `E_TIMEOUT`, `E_TOOL_FAILED`, `E_PARAM_UNKNOWN`, `E_DEP_MISSING`, `E_REF_NOT_FOUND`.
 
@@ -34417,6 +34471,7 @@ Pass this object to the MCP tool `cad_call`. For `cadforai model.script --json -
 - [`tests/ops/model/test_script.py::test_duck_typed_val_wrapped_is_accepted`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_script.py)
 - [`tests/ops/model/test_script.py::test_names_stable_when_a_parameter_moves_a_hole`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_script.py)
 - [`tests/ops/model/test_script.py::test_parts_tags_and_intents`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_script.py)
+- [`tests/ops/model/test_script.py::test_what_a_script_reads_is_a_cache_dependency`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/model/test_script.py)
 
 [Related operations](../capabilities.md#model) · [Agent guide](../agent-guide.md) · `cadforai describe model.script --format json`
 

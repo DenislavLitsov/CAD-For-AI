@@ -86,6 +86,13 @@ The contract kit checks that:
 - module level imports only the standard library, numpy, manifold3d and `cad_for_ai.plugin`;
 - produced models are valid, non-empty and have every face named; `ctx.call` targets exist.
 
+An answer is stored and used again while its parameters and everything the op read through `ctx` are unchanged:
+`ctx.load`, `ctx.workspace.file_path`, `ctx.settings`, `ctx.profile`, `ctx.table`, `ctx.data` and `ctx.call` record it.
+Report a file you open another way with `ctx.file_dep(path)`. Work in parallel with `ctx.map`: on a thread that the op
+starts itself, `ctx.workspace` and `cad_for_ai.call` do not know which call they belong to. Set `cacheable=False` for an
+op that acts on the outside world or reads something that changes without a sign, such as the clock or a network
+service.
+
 ## Testing
 
 `cad_for_ai.testing`: `call(op, **params)` (in-process), `envelope`, `approx`, `fixture_model`, `polygon(n)`,

@@ -33,10 +33,12 @@ __all__ = [
     "SETTINGS_KEYS",
     "Layer",
     "Settings",
+    "SettingsView",
     "config_schema",
     "effective",
     "load_settings",
     "overlay",
+    "setting_digest",
 ]
 
 Layer = Literal["package", "user", "workspace", "env", "overlay", "session", "pipeline", "call"]
@@ -100,6 +102,91 @@ class Settings:
     sources: Mapping[str, str] = field(
         default_factory=lambda: MappingProxyType({})
     )  # dotted key -> the Layer that set it (config show --why)
+
+
+class SettingsView:
+    """The settings as an op sees them (ctx.settings), its `defaults` with those of the recipes around the call. Every
+    value it reads that the cache key does not hold (cache.KEY_SETTINGS) is noted in `deps` as "setting:<field>", or
+    "setting:<field>.<name>" for one entry of defaults, tools, providers and the other sections, so a stored answer is
+    not used after that value changed."""
+
+    def __init__(self, settings: Any, deps: dict[str, str]) -> None:
+        self._settings = settings
+        self._deps = deps
+
+    def __getattr__(self, name: str) -> Any:
+        from cad_for_ai.core.cache import KEY_SETTINGS, value_digest
+        from cad_for_ai.core.reads import note
+
+        if name.startswith("_"):  # asked by copy and pickle before the view is set up
+            raise AttributeError(name)
+        value = getattr(self._settings, name)
+        if name == "defaults":
+            from cad_for_ai.core.execute import _defaults
+
+            value = _defaults(self._settings)
+        if name in KEY_SETTINGS or callable(value):
+            return value
+        if isinstance(value, Mapping):
+            return _SectionView(name, value, self._deps)
+        note(self._deps, f"setting:{name}", value_digest(value))
+        return value
+
+    def __repr__(self) -> str:
+        return repr(self._settings)
+
+
+class _SectionView(Mapping[str, Any]):
+    """One section of a SettingsView: notes the entries looked up (also missing ones), or all when it is listed."""
+
+    def __init__(self, field: str, data: Mapping[str, Any], deps: dict[str, str]) -> None:
+        self._field = field
+        self._data = data
+        self._deps = deps
+
+    def _note(self, key: str, value: Any) -> None:
+        from cad_for_ai.core.cache import value_digest
+        from cad_for_ai.core.reads import ABSENT, note
+
+        note(self._deps, key, ABSENT if value is _MISSING else value_digest(value))
+
+    def __getitem__(self, key: str) -> Any:
+        value = self._data.get(key, _MISSING)
+        self._note(f"setting:{self._field}.{key}", value)
+        if value is _MISSING:
+            raise KeyError(key)
+        return value
+
+    def __iter__(self) -> Iterator[str]:
+        self._note(f"setting:{self._field}", self._data)
+        return iter(self._data)
+
+    def __len__(self) -> int:
+        self._note(f"setting:{self._field}", self._data)
+        return len(self._data)
+
+    def __bool__(self) -> bool:  # `ctx.settings.defaults or {}` asks for no entry
+        return bool(self._data)
+
+    def copy(self) -> dict[str, Any]:
+        """All entries, as the read-only mapping of the settings gives them."""
+        return dict(self)
+
+
+_MISSING = object()
+
+
+def setting_digest(settings: Any, key: str, defaults: Mapping[str, Any]) -> str:
+    """The digest of a dependency "setting:<key>" as `settings` has it now, and `defaults` for those of the call (ABSENT
+    for an entry that is not set)."""
+    from cad_for_ai.core.cache import value_digest
+    from cad_for_ai.core.reads import ABSENT
+
+    field, _, name = key.partition(".")
+    value = defaults if field == "defaults" else getattr(settings, field, _MISSING)
+    if name and value is not _MISSING:
+        value = value.get(name, _MISSING) if isinstance(value, Mapping) else _MISSING
+    return ABSENT if value is _MISSING else value_digest(value)
 
 
 # The keys of the "settings" block (the Settings fields up to timeouts_s).

@@ -28,10 +28,12 @@ from cad_for_ai.core.types import ModelRef
     },
     cost="instant",
     stability="stable",
+    cacheable=False,  # the answer is about a name; another name, or a later version, can hold the same content
     keywords=("provenance", "lineage", "version", "hash", "tags", "intents", "names", "what is this"),
     validated_by=(
         "tests/ops/model/test_info.py::test_fixture_info",
         "tests/ops/model/test_info.py::test_workspace_versions_tags_intents",
+        "tests/ops/model/test_info.py::test_names_with_equal_content",
         "tests/ops/model/test_info.py::test_assembly_parts",
     ),
     examples=[
@@ -71,6 +73,7 @@ def info(ctx: Ctx, model: ModelRef) -> Result:
     m = ctx.load(model)
     name, version = _identity(ctx, model)
     prov = m.provenance
+    made_by = _made_by(ctx, name, version, prov.op if prov is not None else None)
     data: dict[str, Any] = {"kind": m.kind}
     if name:
         data["name"] = name
@@ -78,10 +81,10 @@ def info(ctx: Ctx, model: ModelRef) -> Result:
         data["version"] = version
     data["hash"] = m.version_hash()[:8]
     data["units_source"] = (prov.units_source if prov is not None else None) or m.meta.get("units_source") or "native"
-    if prov is not None:
-        data["provenance_op"] = prov.op
-        if prov.lineage:
-            data["lineage"] = list(prov.lineage)
+    if made_by:
+        data["provenance_op"] = made_by
+    if prov is not None and prov.lineage:
+        data["lineage"] = list(prov.lineage)
     if m.tags:
         data["tags"] = {
             k: (v if not str(v).startswith("fp:") else "fp:(fingerprint)") for k, v in sorted(m.tags.items())
@@ -97,8 +100,8 @@ def info(ctx: Ctx, model: ModelRef) -> Result:
         data["parts"] = {"cols": ["part", "source", "material"], "rows": rows}
     label = f"{name}@v{version}" if name and version is not None else (name or m.kind)
     text = f"{label}: {m.kind}, hash {data['hash']}"
-    if prov is not None:
-        text += f", made by {prov.op}"
+    if made_by:
+        text += f", made by {made_by}"
     text += f", {len(names)} names"
     if m.tags:
         text += f", {len(m.tags)} tags"
@@ -127,6 +130,19 @@ def _identity(ctx: Ctx, ref: Any) -> tuple[str | None, int | None]:
     except (NotImplementedError, CadError):
         return (parsed.value if parsed.kind == "name" else None), None
     return handle.name, handle.version
+
+
+def _made_by(ctx: Ctx, name: str | None, version: int | None, recorded: str | None) -> str | None:
+    """The op that made this version: the one the history names, else the one recorded in the model. Equal content is
+    stored once, with the record of whoever stored it first, and an op without an input model leaves none."""
+    if name is None or version is None:
+        return recorded
+    entries = ctx.workspace.names(include_trashed=True).get(name) or ()
+    label = next((str(e.get("op") or "") for e in entries if e.get("v") == version), "")
+    made, versioned, _ = label.partition("@")  # "cad.save" and the viewer's edits are no ops
+    if not versioned or (recorded or "").partition("@")[0] == made:
+        return recorded
+    return made
 
 
 def _names(m: Any) -> list[str]:

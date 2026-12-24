@@ -107,10 +107,15 @@ a per-user default. When nobody named the folder, the first reply of a process s
 application dir, with the same warning.
 
 Models are versioned (`bracket@v3`); identical calls return the same id with `meta.cached` (the key covers
-`unitless_files`, and an input file by its path and content); a cached call names its models again, as a fresh run
-would; `cadforai ws gc` also evicts the cache down to `settings.cache_gb`. It deletes old versions for good, so it
-(and `ws.gc`) runs only in a folder that somebody named: with `--ws`, `workspace=`, a session or `CADFORAI_WORKSPACE`.
-In any other it refuses with `E_WS_NOT_NAMED`.
+`unitless_files`, an input file by its path and content, and a model by its name and content); a cached call names its
+models again, as a fresh run would; `cadforai ws gc` also evicts the cache down to `settings.cache_gb`. It deletes old
+versions for good, so it (and `ws.gc`) runs only in a folder that somebody named: with `--ws`, `workspace=`, a session
+or `CADFORAI_WORKSPACE`. In any other it refuses with `E_WS_NOT_NAMED`.
+- A stored answer is used again only while everything else it was made from is unchanged too: models, prints and files
+  an op looks up by name, profiles and tables, settings (currency, default material and printer), and what inner calls
+  read. After a change, or when an inner call failed for a temporary reason (a locked file), the call runs again under a
+  new id; the earlier id keeps the earlier answer. Ops of your own script or notebook run at every call; a different
+  answer gets a new id.
 - Default names: an op changing a model keeps its name (`bracket@v4`); an op making another kind of model from it (a
   flat, a sketch, a toolpath) saves `<input>-<op>` (`l_sheet-unfold`), so the input's name keeps meaning the input.
 

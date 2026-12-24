@@ -5,23 +5,26 @@ params against @design (unit strings converted, bounds, unknown names), calls th
 cad_for_ai.script.recording(), converts every part to a kernel model and saves it into the job's output folder:
 B-rep faces are named "<part>.<tag>" when tagged and "<part>.face[<k>]" otherwise (model.script re-matches them
 against the previous version), manifolds keep the names of `label`, trimesh meshes become meshes or surfaces.
-result.json holds the parts, tags and intents, or {"error": {...}} (the script's own exceptions are E_TOOL_FAILED
-naming the line; the traceback goes to the tool log).
+result.json holds the parts, tags, intents and what the script read (script_reads), or {"error": {...}} (the script's
+own exceptions are E_TOOL_FAILED naming the line; the traceback goes to the tool log).
 """
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import json
 import os
 import re
 import sys
 import traceback
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from importlib.machinery import ModuleSpec, PathFinder, SourceFileLoader
 from pathlib import Path
 from types import CodeType
 from typing import Any
+
+from cad_for_ai.pipeline.script_reads import ScriptReads
 
 __all__ = ["main"]
 
@@ -42,20 +45,19 @@ class _DesignSourceLoader(SourceFileLoader):
         return self.source_to_code(self.get_data(filename), filename)
 
 
-def _use_design_sources(root: Path, folder: Path) -> None:
-    """Keep normal import resolution in this one-shot worker, bypassing bytecode only for design sources."""
+def _use_design_sources(reads: ScriptReads) -> None:
+    """Keep normal import resolution in this one-shot worker, bypassing bytecode only for design sources. `reads` notes
+    what the design looks for, and observes the file readers of the CAD libraries as they are loaded."""
 
     class DesignPathFinder(PathFinder):
         @classmethod
         def find_spec(cls, fullname: str, path: Any = None, target: Any = None) -> ModuleSpec | None:
             spec = super().find_spec(fullname, path, target)
-            if spec is not None and isinstance(spec.loader, SourceFileLoader):
-                # Match the import root, not every file under root (which can include the project's .venv).
-                source = Path(spec.loader.path)
-                directory = source.parent.parent if spec.submodule_search_locations is not None else source.parent
-                package = fullname.split(".")[:-1]
-                if any(directory == base.joinpath(*package) for base in (root, folder)):
-                    spec.loader = _DesignSourceLoader(fullname, str(source))
+            reads.sought(fullname, path, spec.origin if spec is not None else None)
+            if spec is not None and isinstance(spec.loader, SourceFileLoader) and reads.is_own(spec.loader.path):
+                spec.loader = _DesignSourceLoader(fullname, spec.loader.path)
+            if spec is not None and spec.loader is not None:
+                reads.observe(fullname, spec.loader)
             return spec
 
     sys.meta_path[sys.meta_path.index(PathFinder)] = DesignPathFinder
@@ -312,8 +314,6 @@ def _convert(obj: Any, part: str, rec: Any) -> tuple[Any, dict[str, str]]:
 
 
 def _run(job: Mapping[str, Any]) -> dict[str, Any]:
-    from cad_for_ai.script import recording
-
     root = Path(job["root"])
     script = Path(job["script"])
     out_dir = Path(job["out"])
@@ -321,7 +321,35 @@ def _run(job: Mapping[str, Any]) -> dict[str, Any]:
     for entry in (str(root), str(script.parent)):
         if entry not in sys.path:
             sys.path.insert(0, entry)
-    _use_design_sources(root, script.parent)
+    reads = ScriptReads(root, script.parent, out_dir.parent)
+    _use_design_sources(reads)
+    with _defaults(job), reads.watching():
+        result = _build(job, script, out_dir)
+    result["read"] = reads.report(script, dict(job.get("params") or {}))
+    return result
+
+
+@contextlib.contextmanager
+def _defaults(job: Mapping[str, Any]) -> Iterator[None]:
+    """The default parameters of the caller's session and recipes, for the calls the script makes (as the workers of
+    the pool get them: runner.worker.apply_context)."""
+    layers = job.get("recipes") or ()
+    if not layers and not job.get("session"):
+        yield  # without the import of the runtime, which most scripts do not need
+        return
+    from cad_for_ai.core import execute
+
+    execute.set_session(execute.session_state()[0], job.get("session") or {})
+    with contextlib.ExitStack() as stack:
+        for layer in layers:
+            stack.enter_context(execute.pipeline_defaults(layer))
+        yield
+
+
+def _build(job: Mapping[str, Any], script: Path, out_dir: Path) -> dict[str, Any]:
+    """Load the script, call its entry function and save the parts it returns."""
+    from cad_for_ai.script import recording
+
     module = _load_module(script)
     entry_name = str(job.get("entry") or "build")
     fn = getattr(module, entry_name, None)

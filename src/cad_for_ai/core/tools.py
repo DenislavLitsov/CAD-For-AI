@@ -161,8 +161,10 @@ class ToolAdapter:
                 except (OSError, ValueError):
                     return {}
                 if ctx is not None:
+                    from cad_for_ai.core.reads import note
+
                     digest = hashlib.sha256(json.dumps(data, sort_keys=True).encode("utf-8")).hexdigest()
-                    ctx.deps[f"tool_data:{self.name}"] = digest
+                    note(ctx.deps, f"tool_data:{self.name}", digest)
                 return data if isinstance(data, Mapping) else {}
         rel = raw.replace("\\", "/")
         rel = rel.removeprefix("data/")
@@ -375,6 +377,17 @@ def _run_once(
     return int(rc), seconds
 
 
+def _note_program(ctx: Ctx, adapter: ToolAdapter) -> None:
+    """The program a registered adapter runs is a cache dependency of the call: another version may answer
+    differently."""
+    from cad_for_ai.core.execute import _program_digest
+    from cad_for_ai.core.reads import note
+    from cad_for_ai.core.registry import active
+
+    if active().extension("tool", adapter.name) is not None:
+        note(ctx.deps, f"tool:{adapter.name}", _program_digest(adapter.name, ctx._settings))
+
+
 def run_tool(
     adapter: ToolAdapter, job: Any, *, ctx: Ctx, timeout_s: float, repeat: int = 1
 ) -> tuple[Mapping[str, Any], ToolRun]:
@@ -397,6 +410,7 @@ def run_tool(
             f"install it, or set tools.{adapter.name}.exe in cadforai.json; cadforai doctor lists the tools found",
         )
     adapter.data(ctx)  # the data file (exit codes, quirks) becomes a cache dependency of the call
+    _note_program(ctx, adapter)
     deadline = time.monotonic() + max(0.0, float(timeout_s))
     base = ctx.tmpdir()
     runs: list[ToolRun] = []

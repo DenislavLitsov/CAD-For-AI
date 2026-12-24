@@ -112,10 +112,32 @@ def test_hits_recheck_dependencies(ws: Workspace) -> None:
         ws.store_result("r:0000bbbb", {"key": "b" * 64, "ok": True, "op": "t@1.0.0", "id": "r:0000bbbb"})
         ws.cache.put("b" * 64, "r:0000bbbb", op="t@1.0.0", size=1, deterministic=True, deps=recorded, outputs={})
         assert ws.cache.get("b" * 64) is not None
-    assert dep_digest("table:fake_drills", ws) is None  # the overlay is gone: the table no longer resolves
+    assert dep_digest("table:fake_drills", ws) == "absent"  # the overlay is gone: the table no longer resolves
     assert ws.cache.get("b" * 64) is None
     assert dep_digest("op:calc.nothing@1.0.0", ws) is None
     assert dep_digest("unknown:x", ws) is None
+
+
+def test_the_files_of_an_outdated_answer_stay_until_they_are_evicted(ws: Workspace) -> None:
+    """The run after a changed dependency has an id of its own, so the earlier result keeps its file. The file is
+    still counted in the cache and goes with the least recently used entries."""
+    from cad_for_ai.core.cache import file_dep
+
+    rid = "r:0000eeee"
+    table_file = ws.root / "sizes.txt"
+    table_file.write_text("10", encoding="utf-8")
+    out = ws.out_path(rid, "report", "json")
+    out.write_text("{}", encoding="utf-8")
+    ws.store_result(rid, {"key": "e" * 64, "ok": True, "op": "t@1.0.0", "id": rid})
+    outputs = {f"file:{ws.rel(out)}": file_digest(out)}
+    deps = dict([file_dep(table_file)])
+    ws.cache.put("e" * 64, rid, op="t@1.0.0", size=1_000_000, deterministic=True, deps=deps, outputs=outputs)
+    table_file.write_text("20", encoding="utf-8")
+    assert ws.cache.get("e" * 64) is None and out.is_file()
+    assert ws.cache.stats() == {"entries": 1, "size_mb": 1.0}
+    table_file.write_text("10", encoding="utf-8")
+    assert ws.cache.get("e" * 64) is None  # it is not served again
+    assert ws.cache.evict(max_gb=0.0) == 1 and not out.exists()
 
 
 def test_missing_objects_and_results_drop_entries(ws: Workspace) -> None:

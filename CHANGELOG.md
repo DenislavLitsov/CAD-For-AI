@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- A stored answer is used again only while everything it was made from is unchanged. This now covers zones, prints and
+  parts that a call or a requirement knows only by name, files named in a text, the default material and printer, the
+  currency, OpenSCAD includes that were missing, and whatever inner checks read. When an inner check failed for a
+  temporary reason, such as a locked file or a full disk, the same call checks again. The run after a change gets its
+  own result ID, and the earlier ID keeps the earlier answer, also for operations defined in your own script or
+  notebook. Answers stored by earlier versions are calculated once more. Saved models and results of earlier versions
+  stay readable.
+
+- An edit without `save_as` belongs to the model named in the call. Two models with equal content each get their own
+  new version. `model.info` answers for the name and version it was asked about and names the operation that made it.
+
+- `model.script` runs again after a change to any file its script opened, asked about or listed, in any folder, to a
+  module or installed package it imported or a model it loaded, and after a file it wrote was deleted. A script runs
+  every time when it starts another program, opens a network connection, calls an operation that is never stored, such
+  as `io.write`, or changes what it looked at, such as a counter in a file.
+
+- Calls that a design script makes itself (`cad.call`) use the default material, printer and other defaults of the
+  session or recipe the script runs in. They were ignored before. What the script sets with `cad.session(...)` goes
+  first.
+
+- The default printer of a recipe reaches every step. `fe.voxel_static` with `infill=homogenised` took the shells and
+  infill of the project's default printer instead. `check.sla` and `check.sls` refused a recipe whose default printer
+  prints filament, although they accept it as the default of a project. They now warn and use a printer of their own.
+
 - `cadforai ws gc` and `ws.gc` refuse to run in a folder that nobody named (`E_WS_NOT_NAMED`).
   They delete old versions for good, and without `--ws` that could be the project open in the
   viewer or one above the current directory. The error gives the folder and the words that name

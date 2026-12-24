@@ -5,7 +5,9 @@ compose other ops with `call` (in-process) or `submit` (the process pool, for ru
 and progress, and write files only through `tmpdir`, `out_path` and `artifact`.
 
 The runtime (core.execute) gives every call its workspace, its result id and the model refs it resolved in step 5,
-so `load` reads the versions the cache key was computed from. A Ctx built by hand without a workspace (unit tests
+so `load` reads the versions the cache key was computed from. What an op reads besides them (a model or file it only
+knows by a text, a setting, a table, an inner call) is recorded in `deps` where it is read, and a stored answer is
+used again only while all of it is unchanged. A Ctx built by hand without a workspace (unit tests
 calling an op function directly) is detached: fixtures and in-memory models load, but workspace refs, out_path,
 artifact and index need `workspace=` (they raise NotImplementedError saying so), and `save` returns the default name.
 Overlays of testing.profile and testing.table (`overlay_profile`, `overlay_table`) are consulted first by
@@ -30,6 +32,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.reads import UNSURE, Deps, note, recorder, recording
 
 if TYPE_CHECKING:
     from concurrent.futures import Future
@@ -231,7 +234,7 @@ class Ctx:
     # <op short><digits> in the input model's name table (n = 1 without an input model); deterministic across runs
     save_as: str | None  # workspace name for the produced model
     cpus: tuple[int, ...]  # CPUs this call may use (the leased slot)
-    settings: Settings  # effective config (4.13)
+    settings: Settings  # effective config (4.13); what the op reads of it becomes a dependency (4.12)
     workspace: Workspace
     rng: numpy.random.Generator  # seeded from settings.seed and the cache key
 
@@ -256,15 +259,17 @@ class Ctx:
         pinned: Mapping[str, ModelHandle] | None = None,
         defaulted: Iterable[str] = (),
     ) -> None:
+        from cad_for_ai.core.config import Settings as _Settings
+        from cad_for_ai.core.config import SettingsView
+
         self.op = op
         self.spec = spec
         self.feature = feature
         self.save_as = save_as
-        if settings is None:
-            from cad_for_ai.core.config import Settings as _Settings
-
-            settings = _Settings()
-        self.settings = settings
+        # cache dependencies, what the op read besides its key: "profile:<ref>", "model:<name>", ... -> digest
+        self.deps = Deps(str(workspace.root) if workspace is not None else None)
+        self._settings = settings if settings is not None else _Settings()  # for the runtime, which records nothing
+        self.settings = SettingsView(self._settings, self.deps)  # type: ignore[assignment]
         self._workspace = workspace
         self._cpus: tuple[int, ...] = tuple(cpus)  # empty: computed on first use (a cache hit never needs it)
         self.deadline = deadline
@@ -278,10 +283,8 @@ class Ctx:
         self.intermediate = False  # generator construction step, never inferred from a user's name alone
         self.warnings: list[dict[str, Any]] = []
         self.notices: list[dict[str, str]] = []  # hints about this one call: shown in its reply, never stored
-        self.deps: dict[str, str] = {}  # cache dependencies: "profile:<ref>", "table:<name>", "op:<name>" -> digest
         self.produced: dict[str, Any] = {}  # role -> Model saved through ctx.save
         self.saved: dict[str, ModelHandle] = {}  # role -> the workspace version ctx.save wrote
-        self.uncacheable: list[str] = []  # why this result must not be cached (uncacheable nested calls)
         self.nondeterministic = False  # a nested op is nondeterministic (W_CACHED_NONDETERMINISTIC on hits)
         self.progress_log: list[tuple[float, str]] = []
         # parameters filled from config, session or pipeline defaults (4.13), not passed by the caller nor op defaults
@@ -295,6 +298,16 @@ class Ctx:
         self._submitted: list[tuple[Any, Any]] = []  # (pool, future) of ctx.submit: pending ones cancel at cleanup
 
     # -- attributes ----------------------------------------------------------------------------------------------
+    @property
+    def uncacheable(self) -> list[str]:
+        """Why this result is not stored: what it met that cannot be compared later (`once`)."""
+        return [key for key, digest in list(self.deps.items()) if digest == UNSURE]
+
+    def once(self, reason: str) -> None:
+        """Do not store this call's answer: `reason` says what it depends on that can change without a sign (a time
+        limit that ran out, a program that is not installed). Callers of this call are not stored either."""
+        self.deps[f"once:{reason}"] = UNSURE
+
     @property
     def workspace(self) -> Workspace:  # type: ignore[override]
         """The call's workspace (every Ctx the runtime builds has one)."""
@@ -319,7 +332,7 @@ class Ctx:
         if self._rng is None:
             import numpy as np
 
-            seed = int(getattr(self.settings, "seed", 0) or 0)
+            seed = int(getattr(self._settings, "seed", 0) or 0)
             salt = int(hashlib.sha256((self.key or self.op).encode("utf-8")).hexdigest()[:16], 16)
             self._rng = np.random.default_rng([seed, salt])
         return self._rng  # type: ignore[no-any-return]
@@ -330,8 +343,10 @@ class Ctx:
         surface: lossless; surface -> mesh when the triangles form a closed manifold; mesh -> brep:
         E_KERNEL_MISMATCH (fix: model.convert to=brep)."""
         self.check_cancel()
+        deps = recorder()  # None on a thread that the op has started itself
         try:
-            model = self._load_ref(ref) if isinstance(ref, str) else ref
+            with recording(self.deps if deps is None else deps):
+                model = self._load_ref(ref) if isinstance(ref, str) else ref
             if not any(m is model for m in self._loaded):
                 self._loaded.append(model)
             return self._convert(model, want)
@@ -358,8 +373,10 @@ class Ctx:
 
         parsed = parse_model_ref(ref)
         if parsed.kind == "fixture":
+            from cad_for_ai.core.execute import _record_fixture
             from cad_for_ai.kernel.fixtures import get_fixture
 
+            _record_fixture(parsed.value)
             model, _ = get_fixture(parsed.value, **dict(parsed.params or {}))
             return model
         if parsed.kind == "result":
@@ -397,9 +414,9 @@ class Ctx:
 
             mesh = convert.to_mesh(
                 model,
-                tol_mm=float(getattr(self.settings, "tess_tol_mm", 0.01)),
-                angle_deg=float(getattr(self.settings, "tess_angle_deg", 2.0)),
-                max_tris=int(getattr(self.settings, "max_tris", 5_000_000)),
+                tol_mm=float(getattr(self._settings, "tess_tol_mm", 0.01)),
+                angle_deg=float(getattr(self._settings, "tess_angle_deg", 2.0)),
+                max_tris=int(getattr(self._settings, "max_tris", 5_000_000)),
                 ctx=self,
             )
             if kind == "brep":
@@ -496,7 +513,8 @@ class Ctx:
         from cad_for_ai.core.profiles import load_profile
 
         found = load_profile(ref)
-        self.deps[f"profile:{ref}"] = str(getattr(found, "digest", "") or _json_digest(getattr(found, "data", {})))
+        digest = str(getattr(found, "digest", "") or _json_digest(getattr(found, "data", {})))
+        note(self.deps, f"profile:{ref}", digest)
         return found
 
     def table(self, name: str, key: str | None = None) -> Any:
@@ -504,7 +522,7 @@ class Ctx:
         from cad_for_ai.core.resources import data_digest, dep_key, load_json
 
         data = load_json("std", name)
-        self.deps[dep_key("std", name)] = data_digest("std", name)
+        note(self.deps, dep_key("std", name), data_digest("std", name))
         if key is None:
             return data
         return _table_row(name, data, key)
@@ -520,12 +538,13 @@ class Ctx:
         strings converted and echoed in meta.converted under `path`; E_UNIT_* errors name `path`."""
         from cad_for_ai.core.units import convert
 
+        currency = str(getattr(self._settings, "currency", "USD") or "USD")  # convert records it for an amount
         try:
-            number, note = convert(value, unit, currency=str(getattr(self.settings, "currency", "USD") or "USD"))
+            number, noted = convert(value, unit, currency=currency)
         except CadError as err:
             raise CadError(err.code, f"{path}: {err.msg}", err.fix, did_you_mean=err.did_you_mean) from None
-        if note:
-            self.note_conversion(path, note)
+        if noted:
+            self.note_conversion(path, noted)
         return float(number)
 
     def file_dep(self, path: str | os.PathLike[str]) -> str:
@@ -535,7 +554,7 @@ class Ctx:
         from cad_for_ai.core.cache import file_dep
 
         key, digest = file_dep(path)
-        self.deps[key] = digest
+        note(self.deps, key, digest)
         return digest
 
     def data(self, area: str, name: str) -> Any:
@@ -543,7 +562,7 @@ class Ctx:
         from cad_for_ai.core.resources import data_digest, dep_key, load_json
 
         data = load_json(area, name)
-        self.deps[dep_key(area, name)] = data_digest(area, name)
+        note(self.deps, dep_key(area, name), data_digest(area, name))
         return data
 
     # -- environment -------------------------------------------------------------------------------------------------
@@ -554,6 +573,7 @@ class Ctx:
 
         err = execute.requirement_error(name, self.spec, op=self.op)
         if err is not None:
+            self.once(f"{name} is not installed")  # an op may go on without it
             raise err
 
     def tool(self, name: str) -> ToolAdapter:
@@ -656,10 +676,13 @@ class Ctx:
         self.check_cancel()
 
     def check_cancel(self) -> None:
-        """Raise E_CANCELLED or E_TIMEOUT when the call was cancelled or ran out of time."""
+        """Raise E_CANCELLED or E_TIMEOUT when the call was cancelled or ran out of time (an op that catches it and
+        answers with what it has is not stored: the time limit is no part of the question)."""
         if self.cancel_event.is_set():
+            self.once("cancelled")
             raise CadError("E_CANCELLED", f"{self.op}: cancelled", "run the call again")
         if self.deadline is not None and time.monotonic() > self.deadline:
+            self.once("out of time")
             raise CadError(
                 "E_TIMEOUT",
                 f"{self.op}: timed out",
@@ -706,10 +729,12 @@ class Ctx:
         return ws.rel(path)
 
     def index(self, name: str) -> IndexStore:
-        """The locked JSON key-value store .cadforai/index/<name>.json."""
+        """The locked JSON key-value store .cadforai/index/<name>.json (a dependency of the call as it is now)."""
         if self._workspace is None:
             raise NotImplementedError(f"Ctx.index: {_DETACHED}")
-        return self._workspace.index(name)  # type: ignore[no-any-return]
+        store = self._workspace.index(name)
+        self.file_dep(store.path)
+        return store  # type: ignore[no-any-return]
 
     # -- runtime -------------------------------------------------------------------------------------------------
     def remaining_s(self) -> float | None:

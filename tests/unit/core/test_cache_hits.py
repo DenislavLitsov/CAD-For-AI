@@ -201,8 +201,9 @@ def test_editing_a_table_read_through_ctx_table_turns_a_hit_into_a_miss(reg: Reg
     edited = call("x.fakecache.lookup")
     assert edited.meta.get("cached") is False
     assert edited.data == {"pitch_mm": 0.55}
-    assert edited.id == first.id  # same inputs, same id; the stored result is replaced
-    assert call("x.fakecache.lookup").meta["cached"] is True
+    assert edited.id != first.id and ws.result(first.id)["data"] == {"pitch_mm": 0.5}  # an id stands for one answer
+    again = call("x.fakecache.lookup")
+    assert again.meta["cached"] is True and again.id == edited.id
 
 
 ARTIFACT = (
