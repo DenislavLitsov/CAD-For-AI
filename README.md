@@ -4,7 +4,8 @@
 Describe a product to your AI agent, explore variations in 3D and ask for changes to individual
 parts or assemblies. Build parametric models locally and export STEP, DXF, STL or 3MF files. **Made for AI**
 
-**Start here** · [Install and build your first part](docs/quickstart.md) ·
+**Start here** · [Website and documentation](https://cadforai.com) ·
+[Install and build your first part](docs/quickstart.md) ·
 [Connect an AI agent](docs/connect.md) · [Design an L bracket](docs/recipes/bracket_cnc.md) ·
 [Open the viewer](docs/viewer.md)
 

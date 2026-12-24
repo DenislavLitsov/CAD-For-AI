@@ -56,8 +56,8 @@ dev = ["cad-for-ai[all,plugin-dev]", "pytest-xdist>=3.5", "pytest-timeout>=2.3",
 cadforai = "cad_for_ai.cli.main:main"
 
 [project.urls]
-Homepage = "https://github.com/DenislavLitsov/CAD-For-AI"
-Documentation = "https://github.com/DenislavLitsov/CAD-For-AI/blob/main/docs/agent-guide.md"
+Homepage = "https://cadforai.com"
+Documentation = "https://cadforai.com/docs"
 Source = "https://github.com/DenislavLitsov/CAD-For-AI"
 Issues = "https://github.com/DenislavLitsov/CAD-For-AI/issues"
 Changelog = "https://github.com/DenislavLitsov/CAD-For-AI/blob/main/CHANGELOG.md"
