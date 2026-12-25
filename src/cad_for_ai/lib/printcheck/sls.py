@@ -41,6 +41,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from cad_for_ai.core.errors import CadError, register_error
+from cad_for_ai.kernel.guards import below
 from cad_for_ai.lib.printcheck.cluster import Spot
 
 if TYPE_CHECKING:
@@ -456,12 +457,12 @@ def walls(grid: VoxelGrid, model: MeshModel | None = None, max_samples: int = MA
 
 
 def thin_rows(wall: Walls, limit_mm: float) -> list[tuple[float, float, float, float]]:
-    """(x, y, z, thickness) of every wall sample thinner than limit_mm: the exact rays (the spheres when no ray
-    crosses a wall), the same samples min_mm reads."""
+    """(x, y, z, thickness) of every wall sample thinner than limit_mm (guards.below): the exact rays (the spheres when
+    no ray crosses a wall), the same samples min_mm reads."""
     rows = wall.thin if wall.thin is not None else wall.samples
     if rows is None:
         return []
-    return [(float(x), float(y), float(z), float(t)) for x, y, z, t in rows if t < limit_mm]
+    return [(float(x), float(y), float(z), float(t)) for x, y, z, t in rows if below(t, limit_mm)]
 
 
 # --- clearance and profiles ------------------------------------------------------------------------------------------

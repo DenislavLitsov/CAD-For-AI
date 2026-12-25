@@ -38,6 +38,7 @@ from cad_for_ai.core.check_files import APART, as_judged
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.expr import Expr, compile_expr, evaluate, reads
 from cad_for_ai.core.expr import judge as judge_sides
+from cad_for_ai.core.render import shortened
 from cad_for_ai.core.result import Check, check_status, check_tol
 
 __all__ = [
@@ -132,6 +133,9 @@ _CMP: Mapping[type, str] = {ast.Lt: "<", ast.LtE: "<=", ast.Gt: ">", ast.GtE: ">
 _MIRROR: Mapping[str, str] = {"<": ">", "<=": ">=", ">": "<", ">=": "<=", "==": "==", "!=": "!="}
 _ENVELOPE_KEYS = ("data", "checks", "verdict", "findings", "models", "files", "ok", "error", "warn", "summary")
 _CLEARANCE_SEARCH_MM = 5.0  # measure.clearance's default search_mm (section 8.10)
+_SWEEP_DEG = 0.01  # how exactly asm.sweep finds an angle
+_SWEEP_STEP_MM = 1.0  # travel between two samples of parts that keep touching: two walls that meet are thicker
+_REASON_CHARS = 200  # of the reason that a row and its check hold
 
 
 def missing_params(kind: str, params: Mapping[str, Any]) -> list[str]:
@@ -511,6 +515,8 @@ class Plan:
     missing: str | None = None  # the op that supplies the missing evidence
     why: str = ""
     sev: str = "fail"
+    reason: Callable[[Mapping[str, Any]], str] | None = None  # says in words why the last call does not meet the intent
+    accuracy: tuple[str, ...] | None = None  # what the checks need of the op's accuracy, None for all of it
 
 
 @dataclass
@@ -819,31 +825,85 @@ def _compile_z_gap(plan: Plan, s: Subject) -> Plan:
     if found is None:
         return plan
     arg, (a, b) = found
-    params = {"model": arg, "between": [a, b], "z_gap_layers": layers}
+    params: dict[str, Any] = {"model": arg, "between": [a, b], "z_gap_layers": layers}
+    printer = plan.intent.params.get("printer")
+    if printer:  # the one it was made for: another printer has other layers
+        params["printer"] = str(printer)
+        try:
+            if s.ctx is not None:
+                s.ctx.profile(params["printer"])
+        except CadError as err:
+            if err.code != "E_PROFILE_NOT_FOUND":
+                raise
+            return _unchecked(plan, None, f"{printer}, the printer it is made for, has no profile here")
     plan.steps.append((Call("check.fdm", params), [CheckSpec("z_gap_min_layers", ">=", layers, "")]))
     return plan
 
 
 def _compile_stop(plan: Plan, s: Subject) -> Plan:
+    """The parts block each other when the joint, turned from home, reaches at_deg, and not before: the first overlap on
+    the way to a little beyond at_deg. A first touch says nothing, because a closed lid rests on its base."""
+    from cad_for_ai.kernel.guards import LENGTH_MM
+
     p = plan.intent.params
     a, b = plan.intent.targets
-    joint = p.get("joint")
-    at_deg = _num(p, "at_deg")
-    tol = _num(p, "tol_deg", 0.5) or 0.0
+    joint, at_deg = str(p.get("joint") or ""), _num(p, "at_deg")
+    tol = max(_num(p, "tol_deg", 0.5) or 0.0, _SWEEP_DEG)
     if not joint or at_deg is None:
         return _unchecked(plan, "model.intent", "stop intents need joint and at_deg")
-    if s.asm_ref is None:
+    asm = s.model if s.asm is None and s.is_asm else s.asm
+    if asm is None:
         return _unchecked(plan, "asm.create", f"the stop of joint {joint} needs an assembly")
-    params: dict[str, Any] = {"asm": s.asm_ref, "joint": str(joint)}
+    link = next((j for j in asm.coordinate_joints() if j.name == joint), None)  # asm.sweep names an unknown one
+    if link and link.kind == "prismatic":
+        return _unchecked(plan, "model.intent", f"a stop is an angle, and {joint} moves in mm")
+    home = link.home if link else 0.0
+    side = math.copysign(1.0, at_deg - home)
+    if math.isclose(at_deg, home, abs_tol=1e-9):  # the stop is the home position, so the range has to tell the side
+        ends = link.range if link and link.range else (home, home)
+        if ends[0] == ends[1] or home not in ends:
+            why = f"the stop is the home position of {joint}, and its range does not tell on which side"
+            return _unchecked(plan, "model.intent", why)
+        side = -1.0 if home == ends[0] else 1.0
+    end = at_deg + side * max(2.0 * tol, 1.0)
+    # the solids stop the joint, not the range that it was given, which often ends at the stop
+    free = asm.evolve(joints=tuple(replace(j, range=None) for j in asm.joints))
+    params: dict[str, Any] = {"asm": free, "joint": joint, "range_deg": [home, end], "touch_mm": LENGTH_MM}
+    params["contact_step_mm"] = _SWEEP_STEP_MM
     pa, pb = s.part_of(a), s.part_of(b)
     if pa is not None and pb is not None and pa != pb:
         params["pairs"] = [[pa, pb]]
 
-    def off(env: Mapping[str, Any]) -> float:
-        first = (env.get("data") or {}).get("first_contact_deg")
-        return abs(float(first) - float(at_deg)) if _is_number(first) else math.inf
+    def at_rest(data: Mapping[str, Any]) -> bool:
+        return (data.get("first_overlap_pose") or {}).get(joint) == home
 
-    check = CheckSpec("first_contact_deg", "<=", tol, "deg", value_fn=off)
+    def found(env: Mapping[str, Any]) -> float | str:
+        data = env.get("data") or {}
+        if at_rest(data) and abs(at_deg - home) <= tol:
+            return "stuck"  # at the right angle, and wrong all the same
+        angle = data.get("first_overlap_deg")
+        return float(angle) if _is_number(angle) else math.inf
+
+    named = str(plan.intent.id).startswith(f"{joint}_")  # the id stands before the reason
+    who = "the joint" if named else joint
+
+    def reason(env: Mapping[str, Any]) -> str:
+        data = env.get("data") or {}
+        angle = data.get("first_overlap_deg")
+        if angle is None:
+            none = f"{'no stop' if named else f'nothing stops {joint}'} up to {end:g} deg"
+            return f"{none}: {plan.intent.why}" if plan.intent.why else none
+        parts = " and ".join(str(ref).partition("/")[0] for ref in data.get("first_overlap_pair") or ())
+        if at_rest(data):
+            shared = float(data.get("first_overlap_mm3") or 0.0)
+            return f"{parts} overlap by {shared:.4g} mm3 at home ({home:g} deg), before {who} turns"
+        if side * (at_deg - angle) > 0:
+            return f"{parts} block {who} at {angle:.2f} deg, before the stop at {at_deg:g} deg"
+        return f"{parts} block {who} only at {angle:.2f} deg, not at {at_deg:g} deg"
+
+    plan.near_policy = "pass"  # tol_deg says how far off is still right
+    plan.reason, plan.accuracy = reason, ("abs_deg",)
+    check = CheckSpec("first_overlap_deg", "==", at_deg, "deg", value_fn=found, band=lambda accuracy: tol)
     plan.steps.append((Call("asm.sweep", params), [check]))
     return plan
 
@@ -1504,13 +1564,16 @@ def run_plans(
                     limit="ok",
                     cmp="==",
                     sev="fail",
-                    why=f"{call_spec.op}: {err.msg}"[:200],
+                    why=shortened(f"{call_spec.op}: {err.msg}", _REASON_CHARS),
                 )
                 check.status, check.margin = "fail", None
-                return IntentRow(plan.intent, "error", err.code, None, call_spec.op, err.msg[:120], [check])
+                why = shortened(err.msg, _REASON_CHARS)
+                return IntentRow(plan.intent, "error", err.code, None, call_spec.op, why, [check])
             prev = result
             env = result_env(result)
             accuracy = dict(getattr(result, "accuracy", {}) or {})
+            if plan.accuracy is not None:
+                accuracy = {key: accuracy[key] for key in plan.accuracy if key in accuracy}
             method = getattr(result, "method", None) or method
             asked = [spec.metric for spec in specs if spec.assertion]
             judged = iter(judge(asked, result, accuracy=accuracy, near_policy=plan.near_policy, sev=plan.sev)[0])
@@ -1528,11 +1591,14 @@ def run_plans(
                 return IntentRow(plan.intent, "unchecked", op="model.intent", why=why)
             return IntentRow(plan.intent, "measured", measured[0], None, used, "", [], accuracy, method=method)
         if unread:
-            code, why = unread.shown()[0], str(unread.error)[:120]
+            code, why = unread.shown()[0], shortened(str(unread.error), _REASON_CHARS)
             return IntentRow(plan.intent, "error", code, None, used, why, checks, accuracy, method=method)
         worst = min(checks, key=lambda c: STATUS_ORDER.get(str(c.status), 99))
         status = str(worst.status)
-        return IntentRow(plan.intent, status, worst.value, worst.limit, used, "", checks, accuracy, method=method)
+        why = ""
+        if plan.reason is not None and status != "pass":
+            worst.why = why = shortened(plan.reason(env), _REASON_CHARS)
+        return IntentRow(plan.intent, status, worst.value, worst.limit, used, why, checks, accuracy, method=method)
 
     plans = list(plans)
     if mapper is None:
@@ -1570,7 +1636,7 @@ def _check(spec: CheckSpec, plan: Plan, out: Outcome, accuracy: Mapping[str, Any
     if out.error:
         check.sev, check.tol = "fail", None
         check.status, check.margin = "fail", None
-        check.why = str(out.error)[:200]
+        check.why = shortened(str(out.error), _REASON_CHARS)
     else:
         check.status, check.margin = check_status(check, dict(accuracy))  # type: ignore[assignment]
     return check

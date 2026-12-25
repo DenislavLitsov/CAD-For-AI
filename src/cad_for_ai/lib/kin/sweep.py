@@ -50,6 +50,7 @@ class Clearance:
     pair: Pair
     gap: float
     overlap: float
+    depth: float = 0.0  # of the overlap in mm, measured when some depth counts as contact
 
 
 # A large search radius can make the native triangle traversal nearly quadratic.
@@ -57,8 +58,11 @@ class Clearance:
 _DENSE = 250_000
 
 
-def _contact_gap(gap: float, left: np.ndarray, right: np.ndarray) -> float:
-    """Absorb roundoff from rigid placement at a shared edge, well below the reported accuracy."""
+def _contact_gap(gap: float, left: np.ndarray, right: np.ndarray, touch: Touch | None = None) -> float:
+    """Absorb roundoff from rigid placement at a shared edge, well below the reported accuracy, and what the caller
+    allows as contact."""
+    if touch is not None and gap <= touch.depth:
+        return 0.0
     if not 0 < gap <= 1e-9:
         return gap
     scale = max(float(np.max(np.abs(left))), float(np.max(np.abs(right))))
@@ -68,8 +72,49 @@ def _contact_gap(gap: float, left: np.ndarray, right: np.ndarray) -> float:
     return 0.0 if gap <= 8 * math.ulp(scale) else gap
 
 
+@dataclass
+class Touch:
+    """What counts as contact although it is a gap or shared volume. Parts read from files with 32-bit numbers and round
+    parts made of facets stand a little apart where they touch, or share thin pieces: gaps and pieces up to `depth` mm,
+    and larger films that are on average no thicker than what the parts share before they move (`film`, see
+    Scene.settle)."""
+
+    depth: float = 0.0
+    film: float = 0.0
+
+    def real(self, common: Any) -> tuple[float, float]:
+        """(volume, largest depth) of the pieces of a shared solid that are no contact."""
+        total = deepest = 0.0
+        for piece in common.decompose():
+            volume = float(piece.volume())
+            if volume > 0 and _mean_depth(piece) > self.film and (depth := _width(piece)) > self.depth:
+                total, deepest = total + volume, max(deepest, depth)
+        return total, deepest
+
+
+def _mean_depth(solid: Any) -> float:
+    return 2.0 * float(solid.volume()) / max(float(solid.surface_area()), 1e-300)
+
+
+def _width(solid: Any) -> float:
+    """The least distance between two planes that hold a solid, along the normals of its largest faces."""
+    mesh = solid.to_mesh64()
+    points = np.asarray(mesh.vert_properties, dtype=np.float64)[:, :3]
+    a, b, c = points[np.asarray(mesh.tri_verts, dtype=np.int64)].transpose(1, 0, 2)
+    normals = np.cross(b - a, c - a)
+    size = np.linalg.norm(normals, axis=1)
+    largest = np.argsort(-size)[:64]
+    along = points @ (normals[largest] / np.maximum(size[largest], 1e-300)[:, None]).T
+    return float(np.ptp(along, axis=0).min())
+
+
 def _measure(
-    pair: Pair, placed: dict[str, Any], boxes: dict[str, np.ndarray], search: float, limit: float = math.inf
+    pair: Pair,
+    placed: dict[str, Any],
+    boxes: dict[str, np.ndarray],
+    search: float,
+    limit: float = math.inf,
+    touch: Touch | None = None,
 ) -> Clearance:
     """Exact overlap and gap, capped only when a sweep has proved a larger gap irrelevant."""
     a, b = pair
@@ -82,7 +127,7 @@ def _measure(
         if not common.is_empty():
             overlap = float(common.volume())
             if overlap > 0:
-                return Clearance(pair, 0.0, overlap)
+                return Clearance(pair, 0.0, *(touch.real(common) if touch else (overlap,)))
     lower = math.hypot(*np.maximum(separation, 0))
     if lower >= limit:
         return Clearance(pair, limit, 0.0)
@@ -96,14 +141,14 @@ def _measure(
         gap = left.min_gap(right, radius)
         if gap >= radius and radius < upper:
             gap = left.min_gap(right, upper)
-        return Clearance(pair, _contact_gap(float(gap), x, y), 0.0)
+        return Clearance(pair, _contact_gap(float(gap), x, y, touch), 0.0)
     scale = max(float(np.max(x[1] - x[0])), float(np.max(y[1] - y[0])))
     increment = max(scale / 256, math.ulp(lower))
     radius = min(upper, lower + min(search, increment))
     while True:
         gap = float(left.min_gap(right, radius))
         if gap < math.nextafter(radius, 0.0):
-            return Clearance(pair, _contact_gap(gap, x, y), 0.0)
+            return Clearance(pair, _contact_gap(gap, x, y, touch), 0.0)
         if radius >= upper:
             return Clearance(pair, upper, 0.0)
         increment = max(increment, 2 * (radius - lower))
@@ -113,10 +158,11 @@ def _measure(
 class Scene:
     """Load each selected solid once and apply the kernel's forward kinematics for each sample."""
 
-    def __init__(self, ctx: Ctx, asm: AsmModel, pairs: list[Pair], search: float = 2.0):
+    def __init__(self, ctx: Ctx, asm: AsmModel, pairs: list[Pair], search: float = 2.0, touch: float = 0.0):
         self.asm = asm
         self.pairs = pairs
         self.search = search
+        self.touch = Touch(touch) if touch > 0 else None
         self.solids = {}
         self.tol = 0.0
         for name in sorted({p for pair in pairs for p in pair}):
@@ -135,6 +181,18 @@ class Scene:
         # these hints, but can reuse a value only on an exact transform match.
         self._parts: dict[str, tuple[bytes, Any, np.ndarray]] = {}
         self._results: dict[Pair, tuple[bytes, bytes, Clearance, bool]] = {}
+
+    def settle(self, pose: Pose) -> None:
+        """Learn from the pose before the motion how thick a film is that the parts share where they rest on each other.
+        It can hang together with a real overlap later, and only its mean depth, which stays the same while the parts
+        slide, tells one from the other."""
+        if self.touch is None:
+            return
+        frames = self.asm.pose(pose)
+        for a, b in self.pairs:
+            common = self.solids[a].transform(frames[a][:3]) ^ self.solids[b].transform(frames[b][:3])
+            depths = [_mean_depth(piece) for piece in common.decompose() if piece.volume() > 0]
+            self.touch.film = max([self.touch.film, *(1.01 * d for d in depths if d <= self.touch.depth)])
 
     def measure(
         self,
@@ -176,7 +234,7 @@ class Scene:
             else:
                 # Leave slack for a slightly different closest gap at the next pose.
                 cutoff = limit + 10 * RESOLUTION
-                result = _measure(pair, placed, boxes, self.search, cutoff)
+                result = _measure(pair, placed, boxes, self.search, cutoff, self.touch)
                 self._results[pair] = keys[a], keys[b], result, result.gap < cutoff
             measured[pair] = result
             best = min(best, result.gap)
@@ -187,6 +245,8 @@ class Scene:
 # difficult trajectory fails explicitly instead of returning a partial result.
 RESOLUTION = 0.001
 MAX_POSES = 20000
+# Poses that a contact step may ask for. Parts of some metres get longer steps then, and no error.
+CONTACT_POSES = 4000
 
 
 def keyframes(
@@ -292,6 +352,10 @@ class Sample:
     def overlap(self) -> float:
         return max(v.overlap for v in self.values)
 
+    @property
+    def depth(self) -> float:
+        return max(v.depth for v in self.values)
+
 
 def _too_many() -> CadError:
     return CadError("E_TOO_LARGE", f"sweep exceeds {MAX_POSES} poses", "split the range or select fewer pairs")
@@ -376,8 +440,15 @@ def sample_motion(
     required: float,
     step_mm: float = 1.0,
     max_relative_step_mm: float | None = None,
+    contact_step_mm: float | None = None,
 ) -> list[Sample]:
-    """Sample the path, subdivide possible crossings, refine local minima and contact boundaries."""
+    """Sample the path, subdivide possible crossings, refine local minima and contact boundaries.
+
+    Where the parts keep touching, or stand closer than they move between two samples, no gap rules out an overlap in
+    between. By default contact is halved three times and a small gap down to RESOLUTION. contact_step_mm is for those
+    who look for an overlap and not for the smallest gap: both are halved until the relative travel is no longer than
+    that, so what is thicker, both parts together, cannot pass between two samples. Spare probes go on from there, and
+    what a gap has ruled out is left alone."""
     cache: dict[float, Sample] = {}
     last = len(frames) - 1
     free = free_joints(scene.asm)
@@ -421,6 +492,11 @@ def sample_motion(
             cache[t] = evaluate(t, neighbors)
         return cache[t]
 
+    def least(a: Sample, b: Sample) -> float:
+        """The smallest gap that is possible between two neighboring samples."""
+        travel = {pair: (b.t - a.t) * speed for pair, speed in bounds[int(a.t)].items()}
+        return min((x.gap + y.gap - travel[x.pair]) / 2 for x, y in zip(a.values, b.values))
+
     grid = [0.0]
     for i, (a, b) in enumerate(itertools.pairwise(frames)):
         q0, q1 = scene.asm.joint_values(a), scene.asm.joint_values(b)
@@ -454,10 +530,15 @@ def sample_motion(
         necessary = False
         for x, y in zip(cache[lo].values, cache[hi].values):
             travel = (hi - lo) * limits[x.pair]
-            if travel <= RESOLUTION or x.overlap or y.overlap:
+            # Who looks for an overlap wants the first one, which can come before the one at the end.
+            if travel <= RESOLUTION or x.overlap or (y.overlap and contact_step_mm is None):
                 continue
             lower = (x.gap + y.gap - travel) / 2
-            if x.gap == 0 or y.gap == 0:
+            if contact_step_mm is not None:
+                if lower <= 0:
+                    necessary |= travel > contact_step_mm and len(cache) < CONTACT_POSES
+                    probe |= depth < 3 or max(x.gap, y.gap) > 0
+            elif x.gap == 0 or y.gap == 0:
                 # Landing exactly on one edge of a short collision window is
                 # different from sliding along a surface. If the other end is
                 # clearly separated and travel permits penetration, keep
@@ -483,9 +564,12 @@ def sample_motion(
         ordered = sorted(cache.values(), key=lambda s: s.t)
         refinement_grid = [sample.t for sample in ordered]
         golden = (math.sqrt(5) - 1) / 2
-        for a, mid, b in zip(ordered, ordered[1:], ordered[2:]):
+        minima = zip(ordered, ordered[1:], ordered[2:]) if contact_step_mm is None else ()
+        for a, mid, b in minima:
             if mid.gap == 0 or mid.gap > min(a.gap, b.gap) or mid.gap >= max(a.gap, b.gap) - 1e-10:
                 continue
+            if min(least(a, mid), least(mid, b)) > max(best, required):
+                continue  # the smallest gap lies elsewhere, often where the parts touch
             lo, hi = a.t, b.t
             for _ in range(35):
                 left = hi - (hi - lo) * golden
@@ -513,6 +597,20 @@ def sample_motion(
                     if hi.t - lo.t <= 1e-7:
                         break
     return sorted(cache.values(), key=lambda s: s.t)
+
+
+def onset(samples: list[Sample], touch: float = 0.0) -> float | None:
+    """The t at which the first overlap begins, None without one. Where a depth of `touch` counts as contact, the first
+    sample that counts lies a little past it. The depth grows evenly with the motion, for a face, an edge and a corner
+    alike, so two samples lead back to its start."""
+    overlap = [s for s in samples if s.overlap > 0]
+    if not overlap:
+        return None
+    first = overlap[0]
+    later = next((s for s in overlap if s.depth > 2 * first.depth), None)
+    if first is samples[0] or later is None or not 0 < first.depth < 2 * touch:
+        return first.t
+    return max(0.0, first.t - first.depth * (later.t - first.t) / (later.depth - first.depth))
 
 
 def _in_contact(sample: Sample) -> bool:

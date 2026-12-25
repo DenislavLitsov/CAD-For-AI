@@ -24,6 +24,28 @@ def test_fit_from_printer() -> None:
     assert [fit.fit_key(v) for v in (0.25, 0.3, 1.0, 0.125)] == ["0.25", "0.3", "1", "0.125"]
 
 
+def test_fits_of_the_profile_leave_two_layers_empty() -> None:
+    """Two layers of 0.28 mm are 0.56 mm high. A gap taken square to 45 deg faces is sqrt(2) times as high as wide, so
+    it needs 0.396 mm, rounded up to 0.40; under a flat ceiling 0.56 are enough. What the caller gives stays, and so
+    does the face fit, unless one part prints over the other with it. Powder has no strands that could sag."""
+    prof = {"fit.pip_radial_mm": 0.35, "fit.pip_face_mm": 0.45, "fit.pip_bridge_mm": 0.6}
+    for layer, want in ((0.12, (0.35, 0.45, 0.6)), (0.2, (0.35, 0.45, 0.6)), (0.28, (0.4, 0.45, 0.6))):
+        got = fit.Fit.from_printer({**prof, "layer_mm": layer})
+        assert (got.radial, got.face, got.bridge) == approx(want)
+        assert got.widened == (("radial",) if layer == 0.28 else ())
+    coarse = {**prof, "layer_mm": 0.35}
+    for over, face in ((("radial", "bridge"), 0.45), (("radial", "face", "bridge"), 0.5)):
+        got = fit.Fit.from_printer(coarse, over=over)
+        assert (got.radial, got.face, got.bridge) == approx((0.5, face, 0.7)) and got.widened == over
+    given = fit.Fit.from_printer(coarse, radial=0.35, face=0.45, bridge=0.5, over=("radial", "face", "bridge"))
+    assert (given.radial, given.face, given.bridge, given.widened) == (0.35, 0.45, 0.5, ())
+    assert [fit.least_fit(name, 0.35) for name in ("radial", "face", "bridge")] == approx([0.495, 0.495, 0.7], abs=1e-3)
+    powder = fit.Fit.from_printer({**coarse, "process": "sls"})
+    assert (powder.radial, powder.bridge, powder.widened) == (0.35, 0.6, ())
+    assert [fit.strand_layer(p) for p in (coarse, {**coarse, "process": "sls"}, None)] == [0.35, 0, 0]
+    assert fit.printer_gap({"fit.pip_radial_mm": 0.3}) == 0.3 and fit.printer_gap(None) == 0.35
+
+
 def test_labelled_union_and_specks() -> None:
     """labelled() stamps one face id on every triangle (kept through a boolean); drop_specks removes bodies below
     the volume limit; polygon_circumradius inverts the apothem."""

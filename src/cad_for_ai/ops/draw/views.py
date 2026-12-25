@@ -134,5 +134,5 @@ def views(
         models={"out": save_derived(ctx, model, flat, "views")},
         method="exact_brep" if exact else "sampled",
         accuracy={"abs_mm": 0.01 if exact else PIECE_MM},
-        summary=f"{len(rows)} view(s): {sizes}"[:160],
+        summary=f"{len(rows)} view(s): {sizes}",
     )

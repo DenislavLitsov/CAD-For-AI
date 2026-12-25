@@ -73,6 +73,7 @@ def _extra(ctx: Ctx, asm: AsmModel, samples: list[Sample], calls: list[dict]) ->
         "first_contact_path_ratio": Metric("ratio", "first detected contact along the keyframe path"),
         "first_contact_pose": Metric("factor", "free joint readings at first detected contact", "map"),
         "first_contact_pair": Metric("ref", "one touching or overlapping pair at first detected contact", "list"),
+        "first_overlap_deg": Metric("deg", "angle at which the parts begin to overlap"),
         "first_overlap_pose": Metric("factor", "first sampled pose with positive shared volume", "map"),
         "first_overlap_pair": Metric("ref", "pair with the largest volume at first detected overlap", "list"),
         "first_overlap_path_ratio": Metric("ratio", "fraction of the full sweep at first detected overlap"),
@@ -107,10 +108,14 @@ def _extra(ctx: Ctx, asm: AsmModel, samples: list[Sample], calls: list[dict]) ->
         "tests/ops/asm/test_sweep.py::test_path",
         "tests/ops/asm/test_sweep.py::test_slide_fixture_has_closed_form_gap_in_either_direction",
         "tests/ops/asm/test_sweep.py::test_rotating_shared_edge_stays_in_contact",
+        "tests/ops/asm/test_sweep.py::test_the_angle_of_the_first_overlap_leads_back_to_the_start",
+        "tests/ops/asm/test_sweep.py::test_overlap_up_to_a_depth_can_count_as_contact",
         "tests/ops/asm/test_sweep_resolution.py::test_coupled_contact_order_and_replay",
         "tests/ops/asm/test_sweep_resolution.py::test_narrow_obstruction_on_touching_rail_requires_a_finer_linear_step",
         "tests/ops/asm/test_sweep_resolution.py::test_relative_step_and_first_penetration_on_guide",
         "tests/ops/asm/test_sweep_resolution.py::test_relative_grid_accounts_for_both_moving_parts",
+        "tests/ops/asm/test_sweep_resolution.py::test_a_contact_step_finds_what_stands_in_the_way_of_a_long_flap",
+        "tests/ops/asm/test_sweep_resolution.py::test_a_gap_below_the_touch_depth_is_contact",
     ),
     examples=[
         Example(
@@ -176,6 +181,8 @@ def sweep(
     also: list[dict] = [],  # noqa: B006
     step_mm: PosLength = 1.0,
     max_relative_step_mm: PosLength | None = None,
+    touch_mm: NonNegLength = 0.0,
+    contact_step_mm: PosLength | None = None,
 ) -> Result:
     """Find the smallest gap over a joint range or a path of assembly poses.
 
@@ -190,6 +197,9 @@ def sweep(
         max_relative_step_mm: optional bound on relative point travel per interval for every selected pair.
         pairs: auto skips rigid pairs. Or use all or explicit part pairs.
         min_gap_mm: optional required gap.
+        touch_mm: gaps and shared volume up to this depth count as contact, for parts from STL files. Defaults to 0.
+        contact_step_mm: look for overlap, not for the smallest gap: where parts keep touching, or nearly, sample once
+            per this relative travel.
         refine: refine local minima and first contact.
         also: extra checks per pose, e.g. [{"op":"measure.mass","with":{"material":"material:pla"}}].
 
@@ -206,6 +216,7 @@ def sweep(
         keyframes,
         maximum_steps,
         motion_bounds,
+        onset,
         sample_motion,
         select_pairs,
     )
@@ -224,9 +235,12 @@ def sweep(
             raise CadError(
                 "E_PARAM_RANGE", "no relative motion", "select pairs=all to include rigid pairs", param="pairs"
             )
-    scene = Scene(ctx, model, selected)
+    scene = Scene(ctx, model, selected, touch=touch_mm)
+    scene.settle(frames[0])
     required = min_gap_mm or 0.0
-    samples = sample_motion(ctx, scene, frames, bounds, step, refine, required, step_mm, max_relative_step_mm)
+    samples = sample_motion(
+        ctx, scene, frames, bounds, step, refine, required, step_mm, max_relative_step_mm, contact_step_mm
+    )
     closest = min(samples, key=lambda s: (s.gap, -s.overlap))
     span = coverage(samples, bounds, required)
     lower = span.lower
@@ -270,6 +284,9 @@ def sweep(
         data["at_deg"] = closest.pose[joint]
         data["first_contact_deg"] = contact[0].pose[joint] if contact else None
         data["interference_range_deg"] = [overlap[0].pose[joint], overlap[-1].pose[joint]] if overlap else None
+        met = onset(samples, touch_mm)
+        if met is not None:
+            data["first_overlap_deg"] = (1 - met) * frames[0][joint] + met * frames[-1][joint]
     else:
         data["at_mm"] = closest.pose[joint]
         data["first_contact_mm"] = contact[0].pose[joint] if contact else None
@@ -283,12 +300,16 @@ def sweep(
     if not peak and closest.gap >= required and lower < required and verdict != "fail":
         verdict = "incomplete"
         ctx.warn("W_LOW_RESOLUTION", "cannot rule out a clearance violation between samples; narrow the range")
+    where = ""
+    if overlap and joint is not None:
+        ends = [f"{s.pose[joint]:.4g}" for s in (overlap[0], overlap[-1])]
+        where = f" between {ends[0]} and {ends[1]} {free_joints(model)[joint].unit}"
     uncertainty = max(RESOLUTION, closest.gap - max(0.0, lower))
     return Result(
         data=data,
         checks=checks,
         verdict=verdict,
-        summary=f"{len(samples)} poses, min gap {closest.gap:.6g} mm, max overlap {peak:.6g} mm3",
+        summary=f"{len(samples)} poses, min gap {closest.gap:.6g} mm, max overlap {peak:.6g} mm3{where}",
         method="sampled",
         accuracy={"abs_mm": uncertainty + 2 * scene.tol, "abs_deg": 0.01 if refine else step},
     )

@@ -127,18 +127,26 @@ def test_intents_names_and_scale(ws: Any) -> None:
     """feature sw1: models out (pin + ring, two bodies, the intents), add_a, cut_a, add_b (the solid zone), cut_b
     and zone save as sw1, sw1-add_a ... sw1-zone; the intents sw1_clearance (range +-30 deg; the designed 0.35 less
     the head's facet loss between aligned poses 4 (1 - cos(pi/64)) = 0.0048 and the 0.002 band, rounded down:
-    0.3431), sw1_z_gap_layers, sw1_stop and sw1_solid_zone (along the heading, reach 1.6 r = 4) resolve on out; the
-    joint turns b about +z. scale 0.85 makes the neck 2.125 and the ring 1.6 x 2.125 + 0.35 / cos(pi/64) + 1.6."""
+    0.3431), sw1_z_gap_layers, a stop for each side (sw1_stop at +30, sw1_stop_minus at -30 deg) and sw1_solid_zone
+    (along the heading, reach 1.6 r = 4) resolve on out; the joint turns b about +z. scale 0.85 makes the neck 2.125
+    and the ring 1.6 x 2.125 + 0.35 / cos(pi/64) + 1.6."""
     env = envelope("print.pip_swivel", at_mm=[0, 0, 0], feature="sw1")
     assert env["models"]["out"] == "sw1@v1" and env["models"]["zone"] == "sw1-zone@v1"
     assert sorted(env["models"]) == ["add_a", "add_b", "cut_a", "cut_b", "out", "zone"]
     res = call("print.pip_swivel", at_mm=[0, 0, 0], heading_deg=90, feature="sw1")
     out = res.models["out"]
-    assert [i.id for i in out.intents] == ["sw1_clearance", "sw1_z_gap_layers", "sw1_stop", "sw1_solid_zone"]
+    assert [i.id for i in out.intents] == [
+        "sw1_clearance",
+        "sw1_z_gap_layers",
+        "sw1_stop",
+        "sw1_stop_minus",
+        "sw1_solid_zone",
+    ]
     assert all(resolves(out, t) for i in out.intents for t in i.targets)
     by_id = {i.id: i for i in out.intents}
     assert by_id["sw1_clearance"].params["range_deg"] == [-30.0, 30.0]
     assert by_id["sw1_clearance"].params["min_gap_mm"] == 0.3431
+    assert [by_id[k].params["at_deg"] for k in ("sw1_stop", "sw1_stop_minus")] == [30.0, -30.0]
     assert by_id["sw1_solid_zone"].params["direction"] == [0.0, 1.0, 0.0]
     assert by_id["sw1_solid_zone"].params["reach_mm"] == approx(4.0)
     assert out.bodies() == 2 and res.data["joint"]["axis"] == [0.0, 0.0, 1.0]

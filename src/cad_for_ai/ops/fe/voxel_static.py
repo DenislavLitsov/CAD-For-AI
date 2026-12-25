@@ -1338,7 +1338,7 @@ def _results(ctx: Ctx, **kw: Any) -> Result:
         method="voxel",
         verdict=verdict,
         accuracy=accuracy,
-        summary=summary[:150],
+        summary=summary,
         raw=raw,
     )
 

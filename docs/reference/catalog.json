@@ -6293,7 +6293,7 @@
       "produces": "mesh",
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.pip_hinge.md",
       "requires": [],
-      "signature": "print.pip_hinge(origin_mm, axis=+x, knuckles, pin_r_mm=2, ...) -> knuckles radial_gap_mm face_gap_mm range_min_deg range_max_deg [stable]",
+      "signature": "print.pip_hinge(origin_mm, axis=+x, knuckles, ...) -> knuckles radial_gap_mm face_gap_mm min_gap_mm range_min_deg range_max_deg [stable]",
       "stability": "stable",
       "summary": "Print-in-place hinge: 45 deg pins, stop, zones.",
       "verification": {
@@ -6324,7 +6324,7 @@
       "produces": "mesh",
       "reference": "https://raw.githubusercontent.com/DenislavLitsov/CAD-For-AI/main/docs/ops/print.pip_swivel.md",
       "requires": [],
-      "signature": "print.pip_swivel(at_mm, heading_deg=0, scale=1, fit_radial_mm=None, fit_face_mm=None, ...) -> neck_r_mm ring_gap_mm stop_deg [stable]",
+      "signature": "print.pip_swivel(at_mm, heading_deg=0, scale=1, fit_radial_mm=None, ...) -> neck_r_mm ring_gap_mm min_gap_mm stop_deg ring_span_mm [stable]",
       "stability": "stable",
       "summary": "Print-in-place swivel: a headed pin of part b in a ring of part a; b turns about z.",
       "verification": {

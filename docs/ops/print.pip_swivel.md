@@ -27,7 +27,9 @@ Output model kind is `mesh`.
 | --- | --- | --- | --- |
 | `neck_r_mm` | mm | scalar | radius of the narrow shaft under the pin head |
 | `ring_gap_mm` | mm | scalar | gap round the pin and between b's face and the ring (polygon-exact) |
+| `min_gap_mm` | mm | scalar | smallest gap in the joint as printed, the stop faces included |
 | `stop_deg` | deg | scalar | turn to each side at which the bodies meet |
+| `ring_span_mm` | mm | scalar | free span of the ring's first layers over the tongue's slot |
 | `ring_r_mm` | mm | scalar | outer radius of the ring |
 | `ring_h_mm` | mm | scalar | height of the ring |
 | `joint` | str | map | revolute joint for asm.create: name kind parent child origin_mm axis range_deg |
@@ -35,7 +37,7 @@ Output model kind is `mesh`.
 ## Interpretation
 
 part = (body - cut_<p>) + add_<p>; models.out carries the intents. A scale too small for the fits is
-E_PARAM_RANGE (retry: the least scale).
+E_PARAM_RANGE (retry: the least scale). The ring prints in the air over ring_span_mm; too far warns.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`.
 
@@ -88,10 +90,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
         30
       ]
     },
+    "min_gap_mm": 0.35,
     "neck_r_mm": 2.5,
     "ring_gap_mm": 0.35,
     "ring_h_mm": 11.95,
     "ring_r_mm": 5.95,
+    "ring_span_mm": 11.984,
     "stop_deg": 30
   },
   "method": "exact_mesh",
@@ -105,7 +109,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "ok": true,
   "op": "print.pip_swivel@1.0.0",
-  "summary": "swivel pip_swivel1: neck r 2.50 mm, ring r 5.95 x 11.95 mm, gap 0.35 mm, stop +-30 deg"
+  "summary": "swivel pip_swivel1: neck r 2.50 mm, ring r 5.95 x 11.95 mm, gap 0.35 mm, stop +-30 deg, spans 12 mm over its slot"
 }
 ```
 
@@ -123,5 +127,9 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/print/test_pip_swivel.py::test_intents_names_and_scale`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_pip_swivel.py)
 - [`tests/ops/print/test_pip_swivel.py::test_small_scale_is_refused`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_pip_swivel.py)
 - [`tests/ops/print/test_pip_swivel.py::test_bad_inputs`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_pip_swivel.py)
+- [`tests/ops/print/test_pip_gaps.py::test_the_gap_leaves_two_layers_of_the_printer_empty`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_pip_gaps.py)
+- [`tests/ops/print/test_pip_gaps.py::test_a_small_swing_reports_the_gap_of_the_bodies`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_pip_gaps.py)
+- [`tests/ops/print/test_pip_gaps.py::test_the_reply_tells_how_far_the_ring_hangs_free`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_pip_gaps.py)
+- [`tests/integration/test_moving_joints.py::test_the_swivel_of_the_guide_passes_its_own_checks`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_moving_joints.py)
 
 [Related operations](../capabilities.md#print) · [Agent guide](../agent-guide.md) · `cadforai describe print.pip_swivel --format json`

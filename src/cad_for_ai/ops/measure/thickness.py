@@ -186,7 +186,7 @@ def thickness(
         )
         files["samples"] = ctx.artifact("samples", output.getvalue(), ext="csv")
         raw["samples"] = rows
-    return Result(data=data, summary=summary[:160], method="sampled", accuracy=accuracy, files=files, raw=raw)
+    return Result(data=data, summary=summary, method="sampled", accuracy=accuracy, files=files, raw=raw)
 
 
 def _empty(of: str, method: str, restricted: bool) -> CadError:

@@ -2,6 +2,53 @@
 
 ## Unreleased
 
+- `check.intent` looks for a `stop` from the home position on, the pose in which a joint prints. The
+  parts have to block each other at `at_deg` and not before. A correct swivel always failed, because
+  the search began at its other stop, and so did a lid that rests on its base when it is closed. A
+  hinge with a negative stop passed although its parts were stuck together. The row shows the angle
+  that was found, and the summary says in words what is wrong, also when nothing stops the joint.
+  `reasons` holds these texts by requirement, and what is missing for one that could not be judged.
+
+- `print.pip_hinge` results changed. With a stop the range also covers the side on which nothing
+  holds the hinge (-180 to 30 deg for `stop_deg=30`, 0 to 30 before). Bodies that are higher than
+  the axis meet earlier on that side. `asm.sweep` over the joint and the motion in `report.card` fail
+  then and say between which angles: give the joint the range that is left. `min_gap_mm` is the
+  smallest gap in the joint as printed. With a small stop angle it is less than the printer keeps
+  open, and `W_PRINT_PIP_FUSE` names the smallest angle that works. `stop_z_mm` tells how high part a
+  has to be for part b to land on it.
+
+- `print.pip_swivel` results changed. It writes a stop requirement for each side and gives
+  `min_gap_mm` as well. `ring_span_mm` is the length over which the first layers of the ring print
+  in the air, and `W_PRINT_PIP_BRIDGE` warns when they can sag onto the tongue.
+
+- Hinges, swivels and `gen.hinge_box` leave two layers of their printer empty where one part prints
+  over the other. For a profile with layers of 0.25 mm or more the default gap was too low. It grows
+  now, from 0.35 to 0.40 mm for 0.28 mm layers. A gap given in the call stays, with a warning. The
+  requirement names the printer, so `check.intent` counts that printer's layers.
+
+- Walls, gaps and spans at their limit pass. The last digit of a computed length made `check.fdm`
+  fail a gap of exactly 0.35 mm and `check.casting` a wall of exactly the minimum. `check.sla`,
+  `check.sls`, `check.mjf`, `check.dmls`, `check.cnc`, `check.molding` and `check.weld` had the same
+  fault. A length that misses its limit by up to 0.001 mm meets it. One that is measured less exactly,
+  like the wall of a tube, is near its limit then.
+
+- Layer checks leave out a last layer that slicers do not print: what ends less than half a layer
+  above the last full one. The round knuckles of the default hinge ended 0.0006 mm above a layer and
+  failed `check.fdm` as too thin. The tip of a round top that a layer just cuts is no thin wall
+  either. A sheet thinner than half a layer fails now also when it is alone. Plugins that use
+  `LayerPlan` get the same layers.
+
+- `asm.sweep` results changed. The summary says between which positions the parts overlap, and
+  `first_overlap_deg` is the angle at which they begin to block each other. With `touch_mm` gaps and
+  shared volume up to that depth count as contact, for parts from STL files. `contact_step_mm` finds a
+  thin obstacle in the way of parts that keep touching, like a large lid on the edge of its base. A
+  sweep in which the parts touch somewhere takes fewer poses and is up to four times as fast.
+
+- `check.fdm` is much faster on parts with many separate small features. A plate with 64 domes takes
+  4 s instead of 80 s.
+
+- A summary that is too long ends after a whole word. It could end in the middle of a number.
+
 - A face named with its part in front is the same face everywhere. On an exact part,
   `bracket::hole.wall` or `bracket@v2::hole.wall` meant the neighbour in the list of faces, without a
   warning, wherever an operation reads the triangles: `fe.voxel_static` held and loaded other faces

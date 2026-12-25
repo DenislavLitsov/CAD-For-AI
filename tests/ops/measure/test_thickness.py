@@ -67,6 +67,17 @@ def test_hollow_sphere_is_ro_minus_ri() -> None:
         assert res.data[key] == approx(10.0 - 8.0, abs=tol)
 
 
+def test_a_long_name_does_not_halve_the_last_number() -> None:
+    """The summary names the part. With a long name the line is full before its end, "(ray, 20000 samples)", and ends
+    after a whole word."""
+    plate = m3d.Manifold.cube((40, 20, 1.23)) + m3d.Manifold.cube((3, 20, 12.345))
+    for length in range(60, 100, 3):
+        env = envelope("measure.thickness", model=MeshModel.from_manifold(plate, feature="a" * length), samples=20000)
+        text = env["summary"]
+        assert len(text) <= 160 and text.endswith(("(ray, 20000 samples)", " ...")), text
+        assert not {"2", "20", "200", "2000"} & {word.strip("(),") for word in text.split()}
+
+
 def test_shelled_box_ray_is_two() -> None:
     """A closed box 20 x 20 x 20 shelled to 16 x 16 x 16 inside: every wall is (20 - 16) / 2 = 2.000 thick, exactly
     (axis-aligned faces, rays along the normals); the largest values are rays leaving a face near the outer edges

@@ -479,7 +479,7 @@ def run(
         models={"toolpath": tp_ref},
         files=files,
         verdict=verdict,
-        summary=summary[:160],
+        summary=summary,
         method="slicer",
         accuracy=accuracy,
     )

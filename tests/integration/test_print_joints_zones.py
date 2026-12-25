@@ -63,7 +63,8 @@ def test_hinge_zone_intents_make_slicer_zones(ws: Any) -> None:
 
 def test_fdm_check_of_a_printed_hinge_plate(ws: Any) -> None:
     """A hinge printed between two flat leaves (part = (leaf - cut) + add): one plate of two bodies; the real check.fdm
-    finds no gap that fuses (xy gaps >= the printer's pip_radial_mm 0.35) and no z gap under 2 layers."""
+    finds no gap that fuses (xy gaps >= the printer's pip_radial_mm 0.35) and no z gap under 2 layers, and nothing else
+    fails: the toolkit's own hinge at its default size is fit to print."""
     import manifold3d
 
     from cad_for_ai.kernel.mesh import MeshModel
@@ -79,3 +80,6 @@ def test_fdm_check_of_a_printed_hinge_plate(ws: Any) -> None:
     res = call("check.fdm", model=plate)
     codes = {f.code for f in res.findings}
     assert "FDM_GAP_FUSE" not in codes and "FDM_Z_GAP" not in codes
+    assert res.verdict == "warn" and not [f.code for f in res.findings if f.sev == "fail"]
+    status = {c.id: c.status for c in res.checks}
+    assert status["fdm.xy_gap_min_mm"] == status["fdm.z_gap_min_layers"] == status["fdm.thin_under_1line_mm2"] == "pass"

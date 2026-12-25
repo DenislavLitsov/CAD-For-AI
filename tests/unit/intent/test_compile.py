@@ -3,13 +3,13 @@ evidence rules, plugin compile functions and running plans."""
 
 from __future__ import annotations
 
-import math
 from typing import Any
 
 import pytest
 
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.result import Result
+from cad_for_ai.kernel.asm import AsmModel, Joint, PartRef
 from cad_for_ai.kernel.model import Intent, Provenance, register_intent_kind
 from cad_for_ai.lib.intent.compile import (
     Subject,
@@ -104,8 +104,7 @@ def test_evidence_rules() -> None:
 
 
 def test_assembly_targets_and_joints() -> None:
-    """On an assembly a bare part name is <part>/all; joint clearances sweep the joint over the parts' pair; a stop
-    checks |first contact - at_deg| <= tol_deg."""
+    """On an assembly a bare part name is <part>/all; joint clearances sweep the joint over the parts' pair."""
     asm = _Asm({"lid": _Part("lid@v1"), "base": _Part("base@v1")})
     subject = _subject(model=asm, asm_ref=_REF, asm=asm)
     (plan,) = compile_intents([Intent("cl", "clearance", ("lid", "base"), {"min_gap_mm": 0.3})], subject)
@@ -116,14 +115,99 @@ def test_assembly_targets_and_joints() -> None:
     (plan,) = compile_intents([swing], subject)
     call = plan.steps[0][0]
     assert call.op == "asm.sweep" and call.params["pairs"] == [["lid", "base"]] and call.params["range_deg"] == [0, 90]
-    (plan,) = compile_intents(
-        [Intent("st", "stop", ("lid", "base"), {"joint": "h", "at_deg": 90, "tol_deg": 0.5})], subject
-    )
-    check = plan.steps[0][1][0]
-    assert check.value_fn({"data": {"first_contact_deg": 90.3}}) == pytest.approx(0.3)
-    assert check.value_fn({"data": {"first_contact_deg": None}}) == math.inf
     (plan,) = compile_intents([Intent("k", "keep_out", ("lid",), {"min_gap_mm": 1})], subject)
     assert [s[0].params["b"] for s in plan.steps] == ["part@v1::base/all"]
+
+
+def _hinged(limits: tuple[float, float] | None = (-20.0, 90.0), home: float = 10.0) -> AsmModel:
+    parts = {name: PartRef("0" * 64, f"{name}@v1") for name in ("lid", "base")}
+    joint = Joint("h", "revolute", "base", "lid", (0, 0, 0), (0, 0, 1), limits, home)
+    return AsmModel(parts=parts, joints=(joint,))
+
+
+def test_a_stop_is_looked_for_from_home() -> None:
+    """The sweep starts at the home position (10 deg), goes a little beyond at_deg to either side, and is not held back
+    by the joint's range. The stop is where the parts begin to overlap, tol_deg is how far off it may be."""
+    asm = _hinged()
+    subject = _subject(model=asm, asm_ref=_REF, asm=asm)
+    for at, end in ((90.0, 91.0), (-20.0, -21.0), (45.0, 46.0)):
+        (plan,) = compile_intents([Intent("st", "stop", ("lid", "base"), {"joint": "h", "at_deg": at})], subject)
+        ((call, _),) = plan.steps
+        assert call.op == "asm.sweep" and call.params["range_deg"] == [10.0, end]
+        assert call.params["pairs"] == [["lid", "base"]]
+        assert call.params["asm"].joints[0].range is None and asm.joints[0].range == (-20.0, 90.0)
+        for off, status in ((0.0, "pass"), (0.4, "pass"), (-0.4, "pass"), (0.6, "fail"), (-0.6, "fail")):
+            data = {"first_overlap_deg": at + off, "first_overlap_pose": {"h": at + off}}
+            (row,) = run_plans([plan], lambda op, params, data=data: Result(data=data))
+            assert (row.status, row.value, row.limit) == (status, at + off, at)
+    wide = Intent("st", "stop", ("lid", "base"), {"joint": "h", "at_deg": 90, "tol_deg": 5})
+    (plan,) = compile_intents([wide], subject)
+    assert plan.steps[0][0].params["range_deg"] == [10.0, 100.0]
+
+
+def test_a_stop_fails_with_a_reason() -> None:
+    """Too early, too late, at rest and nowhere: each failing row says in words what was found."""
+    asm = _hinged()
+    params = {"joint": "h", "at_deg": 90}
+    subject = _subject(model=asm, asm_ref=_REF, asm=asm)
+    (plan,) = compile_intents([Intent("st", "stop", ("lid", "base"), params, why="the lid lands on the base")], subject)
+    pair = {"first_overlap_pair": ["lid/all", "base/all"], "first_overlap_mm3": 12.0}
+    for angle, words in (
+        (60.0, "lid and base block h at 60.00 deg, before the stop at 90 deg"),
+        (90.8, "lid and base block h only at 90.80 deg, not at 90 deg"),
+        (10.0, "lid and base overlap by 12 mm3 at home (10 deg), before h turns"),
+        (None, "nothing stops h up to 91 deg: the lid lands on the base"),
+    ):
+        found = {} if angle is None else {"first_overlap_deg": angle, "first_overlap_pose": {"h": angle}, **pair}
+        (row,) = run_plans([plan], lambda op, params, found=found: Result(data=found))
+        assert (row.status, row.why, row.checks[0].why) == ("fail", words, words)
+    (plan,) = compile_intents([Intent("h_stop", "stop", ("lid", "base"), params)], subject)  # the id names the joint
+    (row,) = run_plans([plan], lambda op, params: Result(data={}))
+    assert row.why == "no stop up to 91 deg"
+    close = Intent("st", "stop", ("lid", "base"), {"joint": "h", "at_deg": 10.2})
+    (plan,) = compile_intents([close], subject)
+    stuck = {"first_overlap_deg": 10.0, "first_overlap_pose": {"h": 10.0}, **pair}
+    (row,) = run_plans([plan], lambda op, params: Result(data=stuck))
+    assert (row.status, row.value) == ("fail", "stuck")  # within tol_deg of the stop, and no less stuck
+
+
+def test_a_stop_states_the_accuracy_of_its_angle() -> None:
+    """The sweep that looks for the stop knows the smallest gap to 0.34 mm only. The row compares an angle."""
+    asm = _hinged()
+    need = Intent("st", "stop", ("lid", "base"), {"joint": "h", "at_deg": 90})
+    (plan,) = compile_intents([need], _subject(model=asm, asm_ref=_REF, asm=asm))
+    for data in ({}, {"first_overlap_deg": 90.0, "first_overlap_pose": {"h": 90.0}}):
+        swept = Result(data=data, accuracy={"abs_mm": 0.34, "abs_deg": 0.01})
+        (row,) = run_plans([plan], lambda op, params, swept=swept: swept)
+        assert row.accuracy == {"abs_deg": 0.01}
+
+
+def test_the_reason_of_a_failed_call_is_not_cut_inside_a_word() -> None:
+    """A row holds the whole message of a call that failed, or as many words as 200 characters hold."""
+    (plan,) = compile_intents([Intent("w", "min_wall", ("all",), {"min_mm": 1})], _subject())
+    for words in (20, 60):
+        message = " ".join(["12.75 mm"] * words)
+
+        def fail(op: str, params: dict[str, Any], message: str = message) -> Result:
+            raise CadError("E_GEOM_EMPTY", message, "use a solid part")
+
+        (row,) = run_plans([plan], fail)
+        assert row.status == "error" and message.startswith(row.why.removesuffix(" ..."))
+        assert (row.why == message) is (words == 20) and len(row.why) <= 200
+        assert set(row.why.removesuffix(" ...").split()) == {"12.75", "mm"}
+
+
+def test_a_stop_at_home_needs_an_end_of_the_range() -> None:
+    """At one end of the range the other side is meant. In the middle, or without a range, nobody can tell the side."""
+    at_home = Intent("st", "stop", ("lid", "base"), {"joint": "h", "at_deg": 10})
+    for limits, expected in (((10.0, 90.0), [10.0, 9.0]), ((-20.0, 10.0), [10.0, 11.0])):
+        asm = _hinged(limits)
+        (plan,) = compile_intents([at_home], _subject(model=asm, asm_ref=_REF, asm=asm))
+        assert plan.steps[0][0].params["range_deg"] == expected
+    for limits in ((-20.0, 90.0), (10.0, 10.0), None):
+        asm = _hinged(limits)
+        (plan,) = compile_intents([at_home], _subject(model=asm, asm_ref=_REF, asm=asm))
+        assert (plan.status, plan.missing) == ("unchecked", "model.intent") and "side" in plan.why
 
 
 def test_fe_load_cases() -> None:

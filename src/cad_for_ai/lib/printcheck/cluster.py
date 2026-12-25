@@ -16,14 +16,16 @@ import hashlib
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
+
+from cad_for_ai.kernel.guards import LENGTH_MM, below
 
 if TYPE_CHECKING:
     import manifold3d
 
-    from cad_for_ai.core.result import Finding
+    from cad_for_ai.core.result import Check, Finding
     from cad_for_ai.kernel.mesh import MeshModel
 
 __all__ = [
@@ -36,6 +38,7 @@ __all__ = [
     "cluster_spots",
     "cs_centroid",
     "findings_from",
+    "length_check",
     "num",
     "piece_table",
     "section_key",
@@ -249,6 +252,28 @@ def findings_from(
     return out
 
 
+def length_check(
+    id: str,
+    value: float,
+    limit: float,
+    cmp: Literal[">=", "<="] = ">=",
+    *,
+    accuracy: float = LENGTH_MM,
+    near_policy: Literal["warn", "fail"] = "warn",
+    **more: Any,
+) -> Check:
+    """The check row of a wall, a gap or a span, by the same rule as its findings (guards.below): a length that misses
+    its limit by no more than LENGTH_MM meets it. One that is measured less exactly is near the limit up to `accuracy`,
+    on both sides, so that a thicker wall is never judged worse than a thinner one."""
+    from cad_for_ai.core.result import Check
+
+    policy: Literal["warn", "fail", "pass"] = near_policy
+    if not (below(value, limit) or below(limit, value)):
+        policy = "pass" if accuracy <= LENGTH_MM else "warn"
+    tol = max(accuracy, LENGTH_MM * (1 + 1e-9))
+    return Check(id, value, limit, cmp, "mm", tol=tol, near_policy=policy, **more)
+
+
 def num(x: float | None, digits: int = 3) -> str:
     """A number for a summary: `digits` significant digits, plain decimals (1120, 0.597, 12.4); "-" for None."""
     if x is None:
@@ -271,7 +296,7 @@ def summary_line(
     incomplete: bool = False,
 ) -> str:
     """The op's summary (section 9 rule 1): the verdict the runtime will derive (4.6 statuses of the checks with
-    this accuracy, the findings' severities), then the key numbers `parts`, at most 160 characters."""
+    this accuracy, the findings' severities), then the key numbers `parts`. The runtime shortens a long one."""
     import dataclasses
 
     from cad_for_ai.core.result import check_status, derive_verdict
@@ -283,7 +308,7 @@ def summary_line(
         done.append(copy)
     verdict = derive_verdict(done, findings, "incomplete" if incomplete else None)
     text = "; ".join(p for p in parts if p)
-    return f"{verdict.upper() if verdict else ''} {text}".strip()[:160]
+    return f"{verdict.upper() if verdict else ''} {text}".strip()
 
 
 def _clean(x: float) -> float:

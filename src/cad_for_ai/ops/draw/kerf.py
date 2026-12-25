@@ -130,5 +130,5 @@ def kerf(ctx: Ctx, target: FlatIn, kerf_mm: PosLength, layer: str = "CUT") -> Re
         method="analytic" if paths.exact else "tess",
         accuracy={"abs_mm": 1e-9 if paths.exact else 0.01},
         summary=f"kerf {kerf_mm:g} mm: {outer} outer, {inner} inner contour(s); area {after:.6g} mm2 "
-        f"({after - before:+.6g})"[:160],
+        f"({after - before:+.6g})",
     )

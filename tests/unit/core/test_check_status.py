@@ -46,6 +46,20 @@ def test_near_policy_fail_keeps_near_on_the_passing_side() -> None:
     assert check_status(check)[0] == "near"
 
 
+def test_near_policy_pass_meets_the_limit_inside_the_band() -> None:
+    for value, cmp, margin in (
+        (0.344, ">=", -0.006),
+        (0.356, ">=", 0.006),
+        (0.356, "<=", -0.006),
+        (0.344, "==", -0.006),
+    ):
+        check = Check("fdm.xy_gap_mm", value, 0.35, cmp, "mm", tol=0.01, near_policy="pass")  # type: ignore[arg-type]
+        assert check_status(check) == ("pass", pytest.approx(margin))
+    for value, cmp in ((0.339, ">="), (0.361, "<="), (0.339, "==")):
+        check = Check("fdm.xy_gap_mm", value, 0.35, cmp, "mm", tol=0.01, near_policy="pass")  # type: ignore[arg-type]
+        assert check_status(check)[0] == "fail"
+
+
 def test_outside_band_fails() -> None:
     status, margin = check_status(Check("asm.min_gap_mm", 0.30, 0.35, ">=", unit="mm", tol=0.01))
     assert status == "fail"

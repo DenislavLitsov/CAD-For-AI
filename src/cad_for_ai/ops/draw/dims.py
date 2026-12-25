@@ -68,5 +68,5 @@ def dims(ctx: Ctx, target: FlatIn, style: Literal["overall", "holes", "both"] = 
         models={"out": flat},
         method="analytic",
         accuracy={"abs_mm": 1e-6},
-        summary=f"{len(rows)} dimension(s): {text}"[:160],
+        summary=f"{len(rows)} dimension(s): {text}",
     )

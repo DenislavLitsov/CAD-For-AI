@@ -1291,7 +1291,7 @@ def _marked(summary: str, code: str, *, wanted: bool = True) -> str:
     """The summary with the marker of a trust-critical warning in brackets at its end ("... (version moved)"), or,
     unless it is `wanted`, without this marker."""
     from cad_for_ai.core.errors import code_info
-    from cad_for_ai.core.render import SUMMARY_MAX_CHARS
+    from cad_for_ai.core.render import SUMMARY_MAX_CHARS, shortened
 
     marker = getattr(code_info(code), "marker", None)
     if not marker:
@@ -1303,7 +1303,7 @@ def _marked(summary: str, code: str, *, wanted: bool = True) -> str:
         return summary if marker not in listed else (f"{body} ({rest})" if rest else body).strip()
     if marker in listed or f"({marker})" in summary:
         return summary
-    return f"{_cut_at(summary, SUMMARY_MAX_CHARS - len(marker) - 3)} ({marker})".strip()
+    return f"{shortened(summary, SUMMARY_MAX_CHARS - len(marker) - 3)} ({marker})".strip()
 
 
 def _cached_full(
@@ -1786,7 +1786,7 @@ def _summary(
     size_mm: Callable[[], float | None] = lambda: None,
 ) -> str:
     from cad_for_ai.core.errors import code_info
-    from cad_for_ai.core.render import SUMMARY_MAX_CHARS, dumps, round_value
+    from cad_for_ai.core.render import SUMMARY_MAX_CHARS, dumps, round_value, shortened
     from cad_for_ai.core.units import format_number
 
     def text(key: str, value: Any, unit: str | None = None) -> str:
@@ -1845,19 +1845,14 @@ def _summary(
         ):
             markers.append(info.marker)
     tail = f" ({', '.join(markers)})" if markers else ""
-    note = _cut_at(result.note or "", _NOTE_MAX_CHARS)
+    note = shortened(result.note or "", _NOTE_MAX_CHARS)
     if note not in body:  # it is there when the summary is made again with later warnings
         tail = f"; {note}{tail}"
     body = body.encode("ascii", "replace").decode("ascii")
-    return (_cut_at(body, SUMMARY_MAX_CHARS - len(tail)) + tail).strip()
+    return (shortened(body, SUMMARY_MAX_CHARS - len(tail)) + tail).strip()
 
 
 _NOTE_MAX_CHARS = 90  # of Result.note: the numbers before it have the rest of the line
-
-
-def _cut_at(text: str, room: int) -> str:
-    """The text when it fits into `room` characters, else its beginning."""
-    return text if len(text) <= room else text[: max(0, room - 3)].rstrip() + "..."
 
 
 # The relation a violated check shows in a generated summary ("7.85 g > 1.25 g" for a failed "<=").

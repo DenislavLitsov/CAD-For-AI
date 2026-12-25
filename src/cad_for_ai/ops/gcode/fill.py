@@ -143,7 +143,7 @@ def fill(ctx: Ctx, toolpath: ToolpathIn, model: MeshIn | AsmIn, min_ratio: Ratio
         files=files,
         method="toolpath",
         accuracy={"rel": 1e-4, "abs_ratio": _ABS_RATIO},
-        summary=_summary(layers, judged, plain, low, missing, worst, limit, known)[:160],
+        summary=_summary(layers, judged, plain, low, missing, worst, limit, known),
     )
 
 

@@ -133,7 +133,7 @@ def read(
         models={"out": produced},
         method="toolpath",
         accuracy={"abs_mm": 0.01, "rel": 1e-6},
-        summary=summary[:160],
+        summary=summary,
     )
 
 

@@ -26,6 +26,7 @@ Check every design intent of a model through the ops it compiles to.
 | `warned` | count | scalar | intents whose sev-warn check does not hold (present when > 0) |
 | `unchecked` | count | scalar | intents without the evidence they need (op names the supplier) |
 | `measured` | count | scalar | dimension intents without a nominal: value reported only (present when > 0) |
+| `reasons` | str | map | by intent, in words: what is wrong, or missing to judge it (present if any) |
 
 ## Interpretation
 
@@ -166,5 +167,10 @@ Pass this object to the MCP tool `cad_call`. For `cadforai check.intent --json -
 - [`tests/ops/check/test_intent.py::test_fe_case_runs_once_for_loads_and_deflection`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_intent.py)
 - [`tests/ops/check/test_intent.py::test_negative_control_clearance`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_intent.py)
 - [`tests/ops/check/test_intent.py::test_kinds_keep_fixtures`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_intent.py)
+- [`tests/ops/check/test_stop_intent.py::test_a_lid_that_rests_on_its_base_stops_at_the_wall`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_stop_intent.py)
+- [`tests/ops/check/test_stop_intent.py::test_what_blocks_the_lid_before_the_stop_fails_it`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_stop_intent.py)
+- [`tests/ops/check/test_stop_intent.py::test_parts_that_overlap_at_rest_are_stuck`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_stop_intent.py)
+- [`tests/ops/check/test_stop_intent.py::test_a_thin_tab_in_the_way_of_a_large_door_is_found`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_stop_intent.py)
+- [`tests/ops/check/test_stop_intent.py::test_a_long_reason_is_cut_between_words_and_kept_whole`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_stop_intent.py)
 
 [Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.intent --format json`

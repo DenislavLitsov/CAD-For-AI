@@ -2,8 +2,8 @@
 cad_for_ai.kernel package imports it, so any kernel import registers them).
 
 check.intent compiles them (WP-pipeline, lib/intent/compile.py; table in 8.15) into op calls: clearance ->
-measure.clearance or asm.sweep over the joint; z_gap_layers -> check.fdm between=[a, b]; stop -> asm.sweep
-first_contact_deg; solid_zone -> print.zones + gcode.coverage; no_seam -> gcode.seams; min_wall -> measure.thickness;
+measure.clearance or asm.sweep over the joint; z_gap_layers -> check.fdm between=[a, b]; stop -> asm.sweep from home,
+first_overlap_deg; solid_zone -> print.zones + gcode.coverage; no_seam -> gcode.seams; min_wall -> measure.thickness;
 fit -> fit.check; symmetry -> measure.symmetry; load / fixture -> fe.voxel_static; max_mass -> measure.mass;
 bed_face -> model.align then check.fdm; keep_out -> measure.clearance; dimension -> measure.distance or
 measure.radius; envelope -> measure.bbox; min_radius -> measure.curvature; draft -> measure.draft; contact ->
@@ -61,12 +61,17 @@ BUILTIN_INTENT_SPECS: Mapping[str, tuple[str, Mapping[str, str], str, str]] = Ma
             "fail",
             "a and b keep at least min_gap_mm apart (over range_deg of joint when given)",
         ),
-        "z_gap_layers": ("2", {"min_layers": "int"}, "warn", "at least min_layers print layers between a and b"),
+        "z_gap_layers": (
+            "2",
+            {"min_layers": "int", "printer": "profile"},
+            "warn",
+            "at least min_layers print layers of the printer it is made for stay empty between a and b",
+        ),
         "stop": (
             "2",
             {"joint": "str", "at_deg": "deg", "tol_deg": "deg"},
             "fail",
-            "a and b first touch when joint reaches at_deg (+- tol_deg)",
+            "a and b block each other when joint, turned from home, reaches at_deg (+- tol_deg), and not before",
         ),
         "solid_zone": (
             "1",

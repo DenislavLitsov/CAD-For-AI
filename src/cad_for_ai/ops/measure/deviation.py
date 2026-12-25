@@ -154,7 +154,7 @@ def deviation(
         "b_to_a_max_mm": ld.sig2_up(max_b),
         "hausdorff_mm": ld.sig2_up(max_b if side == "b" else (max_a if side == "a" else max(max_a, max_b))),
     }
-    return Result(data=data, files=files, summary=summary[:160], method="sampled", accuracy=accuracy)
+    return Result(data=data, files=files, summary=summary, method="sampled", accuracy=accuracy)
 
 
 def _geom(ctx: Ctx, model: Any) -> ld.Geom:

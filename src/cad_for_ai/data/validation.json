@@ -11388,6 +11388,7 @@
         },
         "knuckle_r_mm": 3.801,
         "knuckles": 3,
+        "min_gap_mm": 0.35,
         "radial_gap_mm": 0.35,
         "range_max_deg": 180,
         "range_min_deg": -180
@@ -11452,10 +11453,12 @@
             30
           ]
         },
+        "min_gap_mm": 0.35,
         "neck_r_mm": 2.5,
         "ring_gap_mm": 0.35,
         "ring_h_mm": 11.95,
         "ring_r_mm": 5.95,
+        "ring_span_mm": 11.984,
         "stop_deg": 30
       },
       "method": "exact_mesh",
@@ -11469,7 +11472,7 @@
       },
       "ok": true,
       "op": "print.pip_swivel@1.0.0",
-      "summary": "swivel pip_swivel1: neck r 2.50 mm, ring r 5.95 x 11.95 mm, gap 0.35 mm, stop +-30 deg"
+      "summary": "swivel pip_swivel1: neck r 2.50 mm, ring r 5.95 x 11.95 mm, gap 0.35 mm, stop +-30 deg, spans 12 mm over its slot"
     },
     "example_key": "8325caa40c5cf6c85ec4d37d7b5bffff6c0c46bcf172d95e5960f627bc736c01"
   },

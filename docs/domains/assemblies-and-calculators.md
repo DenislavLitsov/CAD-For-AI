@@ -216,8 +216,19 @@ so a long arm may need many more evaluations. Check the returned maximum.
 | `unresolved_intervals`, `review_interval` | Number of intervals where acceptable endpoints can hide a violation. If positive, start with the supplied pair and the two free-joint poses. Recheck the rest before drawing a conclusion about the full path. |
 | `first_contact_pose`, `first_contact_pair` | First sampled contact in travel order. Replay separately from `at_pose`, which can be deeper into a collision. If contact starts at the initial pose, first contact is that starting pose. |
 | `first_overlap_pose`, `first_overlap_pair`, `first_overlap_mm3`, `first_overlap_path_ratio` | First detected positive shared volume. On a rail this can occur much later than first contact. Replay the supplied pose and pair using `asm.interference`. Absent when there is no sampled penetration. |
+| `first_overlap_deg` | For a hinge, the angle at which the parts begin to block each other. A closed lid touches its base at 0 deg and reaches its stop at 90 deg: `first_contact_deg` is 0, `first_overlap_deg` is 90. |
 | `first_contact_mm`, `first_contact_deg`, `first_contact_path_ratio` | Position along the requested motion. A missing contact has no measured position. Path ratios use equal-duration intervals. |
 | `interference_range_mm`, `interference_range_deg` | First and last sampled overlap in traversal order. There can be clear stretches between them. The values decrease for a reverse stroke. |
+
+Parts read from STL files can share a film of 0.0000004 mm where they rest on each other, or stand that far apart,
+because the file rounds its numbers. With `touch_mm=0.001` a gap or shared volume that is no thicker than this counts as
+contact. The angle of the first overlap is still the one at which the parts meet. The default 0 counts every shared
+volume.
+
+While parts keep touching, or stand closer than they move between two samples, no gap rules out an overlap in between.
+`contact_step_mm=1` looks for overlap there once per 1 mm of relative travel: what is thicker than that, both parts
+together, cannot pass unseen. It needs far fewer poses than `max_relative_step_mm`, which shortens every interval. The
+sweep spends up to 4,000 poses on it, so parts of some metres get longer steps. The smallest gap is not refined then.
 
 For the numeric bound, consider two neighbouring gaps `a` and `b`. If one part can move
 at most `d` mm relative to the other between those samples, the gap at any intermediate

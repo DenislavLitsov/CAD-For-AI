@@ -115,7 +115,7 @@ def silhouette(
         accuracy = {"abs_mm": sig2_up(1e-9 * max(sil.width_mm, sil.height_mm, 1.0))}
         method = "exact_mesh"
     out = ls.save_named(ctx, model, sketch, "silhouette")
-    return Result(data=data, models={"out": out}, summary=summary[:160], method=method, accuracy=accuracy)
+    return Result(data=data, models={"out": out}, summary=summary, method=method, accuracy=accuracy)
 
 
 def _sketch(loops: list[np.ndarray], frame: np.ndarray) -> Any:

@@ -27,8 +27,10 @@ if TYPE_CHECKING:
     from cad_for_ai.core.ctx import Ctx
 
 __all__ = [
+    "LENGTH_MM",
     "Cluster",
     "KernelWarning",
+    "below",
     "checked",
     "cluster",
     "collect_warnings",
@@ -175,6 +177,16 @@ def section(
     return cs
 
 
+LENGTH_MM = 1e-3  # how exactly walls, gaps and layer sections are measured
+
+
+def below(value: float, limit: float, tol: float = LENGTH_MM) -> bool:
+    """Whether a measured value lies below its limit by more than its accuracy. At the limit is not below it, and the
+    last digit of a computed length says nothing (0.34999999999999865 against 0.35). For an upper limit turn it round:
+    below(limit, value)."""
+    return float(limit) - float(value) > tol * (1.0 + 1e-9)
+
+
 def _number(x: Any) -> bool:
     return isinstance(x, (int, float, np.integer, np.floating)) and not isinstance(x, (bool, np.bool_))
 
@@ -184,7 +196,7 @@ def status(
 ) -> tuple[str, float | None]:
     """The normative rule of 4.6 -> (status, margin): margin = limit - value for <= <, value - limit for >= >,
     -|value - limit| for == on numbers, None otherwise; near when tol > 0 and |margin| <= tol (fail instead when
-    near_policy is fail and margin < 0); sev when violated; else pass.
+    near_policy is fail and margin < 0, pass when it is pass); sev when violated; else pass.
 
     A value equal to its limit is not violated for <=, >= and ==. limit None (nothing to compare) passes; value None
     (not measured) gives `sev`. Non-finite margins are returned as None."""
@@ -192,8 +204,8 @@ def status(
         raise ValueError(f"cmp must be one of <= < >= > == !=, not {cmp!r}")
     if sev not in ("fail", "warn"):
         raise ValueError(f"sev must be 'fail' or 'warn', not {sev!r}")
-    if near_policy not in ("warn", "fail"):
-        raise ValueError(f"near_policy must be 'warn' or 'fail', not {near_policy!r}")
+    if near_policy not in ("warn", "fail", "pass"):
+        raise ValueError(f"near_policy must be 'warn', 'fail' or 'pass', not {near_policy!r}")
     if limit is None:
         return "pass", None
     if value is None:
@@ -225,7 +237,7 @@ def status(
     if tol_f > 0 and margin is not None and abs(margin) <= tol_f:
         if near_policy == "fail" and margin < 0:
             return "fail", margin
-        return "near", margin
+        return ("pass" if near_policy == "pass" else "near"), margin
     if violated:
         return sev, margin
     return "pass", margin

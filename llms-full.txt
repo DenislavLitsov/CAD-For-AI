@@ -3032,8 +3032,8 @@ part.variable_fillet(model, edge, radii_mm) -> volume_mm3 [stable]
 print.arrange(models, printer=printer:fdm_generic_0.4, gap_mm=5, rotate=True) -> plates placed utilisation_ratio [stable]
 print.fit_gauge(fits_mm=[0.2,0.25,0.3,0.35,0.4,0.5], kind=pin|slot|hinge) -> fits [stable]
 print.orient(model, printer=printer:fdm_generic_0.4, candidates=auto|faces, top_k=3) -> rows [stable]
-print.pip_hinge(origin_mm, axis=+x, knuckles, pin_r_mm=2, ...) -> knuckles radial_gap_mm face_gap_mm range_min_deg range_max_deg [stable]
-print.pip_swivel(at_mm, heading_deg=0, scale=1, fit_radial_mm=None, fit_face_mm=None, ...) -> neck_r_mm ring_gap_mm stop_deg [stable]
+print.pip_hinge(origin_mm, axis=+x, knuckles, ...) -> knuckles radial_gap_mm face_gap_mm min_gap_mm range_min_deg range_max_deg [stable]
+print.pip_swivel(at_mm, heading_deg=0, scale=1, fit_radial_mm=None, ...) -> neck_r_mm ring_gap_mm min_gap_mm stop_deg ring_span_mm [stable]
 print.place(model, printer=printer:fdm_generic_0.4, rotate_deg=0, at_mm=None) -> fits_bed bbox_min_mm bbox_max_mm [stable]
 print.plate(models, placements=None, printer=printer:fdm_generic_0.4, ...) -> ready min_gap_mm min_edge_mm placed issues [stable]
 print.relieve_first_layer(model, depth_mm=0.4, inset_mm=None, printer=printer:fdm_generic_0.4) -> relieved_area_mm2 [stable]
@@ -4251,8 +4251,19 @@ so a long arm may need many more evaluations. Check the returned maximum.
 | `unresolved_intervals`, `review_interval` | Number of intervals where acceptable endpoints can hide a violation. If positive, start with the supplied pair and the two free-joint poses. Recheck the rest before drawing a conclusion about the full path. |
 | `first_contact_pose`, `first_contact_pair` | First sampled contact in travel order. Replay separately from `at_pose`, which can be deeper into a collision. If contact starts at the initial pose, first contact is that starting pose. |
 | `first_overlap_pose`, `first_overlap_pair`, `first_overlap_mm3`, `first_overlap_path_ratio` | First detected positive shared volume. On a rail this can occur much later than first contact. Replay the supplied pose and pair using `asm.interference`. Absent when there is no sampled penetration. |
+| `first_overlap_deg` | For a hinge, the angle at which the parts begin to block each other. A closed lid touches its base at 0 deg and reaches its stop at 90 deg: `first_contact_deg` is 0, `first_overlap_deg` is 90. |
 | `first_contact_mm`, `first_contact_deg`, `first_contact_path_ratio` | Position along the requested motion. A missing contact has no measured position. Path ratios use equal-duration intervals. |
 | `interference_range_mm`, `interference_range_deg` | First and last sampled overlap in traversal order. There can be clear stretches between them. The values decrease for a reverse stroke. |
+
+Parts read from STL files can share a film of 0.0000004 mm where they rest on each other, or stand that far apart,
+because the file rounds its numbers. With `touch_mm=0.001` a gap or shared volume that is no thicker than this counts as
+contact. The angle of the first overlap is still the one at which the parts meet. The default 0 counts every shared
+volume.
+
+While parts keep touching, or stand closer than they move between two samples, no gap rules out an overlap in between.
+`contact_step_mm=1` looks for overlap there once per 1 mm of relative travel: what is thicker than that, both parts
+together, cannot pass unseen. It needs far fewer poses than `max_relative_step_mm`, which shortens every interval. The
+sweep spends up to 4,000 poses on it, so parts of some metres get longer steps. The smallest gap is not refined then.
 
 For the numeric bound, consider two neighbouring gaps `a` and `b`. If one part can move
 at most `d` mm relative to the other between those samples, the gap at any intermediate
@@ -6874,7 +6885,14 @@ input mesh and resolution before interpreting a missing wall thickness.
 
 ## Accuracy
 
+- A wall, a gap or a span meets its limit when it misses it by no more than 0.001 mm, in every check on this page. A gap
+  of 0.349 mm passes a limit of 0.35, one of 0.345 mm fails. What is measured less exactly is near the limit up to its
+  accuracy, on both sides: a bridge up to 0.05 mm, the wall of a tube up to about 0.01 mm.
 - check.fdm: abs_mm 1e-3, abs_mm2 0.01, ratios 0.005; `overhang_mm2` bounds curved surfaces' cut-off ring.
+- Layers: slicers cut every layer in its middle. What ends less than half a layer above the last full one is not
+  printed, and the layer checks leave it out as well. A sheet thinner than half the first layer has no layer:
+  `FDM_NO_LAYER`. Where a layer just cuts the tip of a round top, the tip is no thin wall. It has to be wide enough a
+  quarter of a layer lower and gone a quarter higher.
 - Thinnest walls exact; thick side voxel / 2; hole widths +- one voxel; trapped volumes and areas (exact for whole
   faces) within their `accuracy` entry; min_inner_radius_mm +- 0.5 %.
 
@@ -8022,8 +8040,8 @@ check.intent(model, kinds=None, gcode=None, run_fe=False, asm=None, pose={}) -> 
 
 Kinds (targets; params, * required) and their ops: clearance (a, b; min_gap_mm*, joint, range_deg), contact (a,
 b; max_gap_mm), keep_out (region; min_gap_mm*): measure.clearance, asm.sweep with a joint; stop (a, b; joint*,
-at_deg*, tol_deg): asm.sweep; min_wall (region; min_mm*): measure.thickness; z_gap_layers (a, b; min_layers),
-bed_face (face): check.fdm; fit (hole, shaft; fit): fit.check; symmetry (plane, tol_mm), max_mass (max_g*,
+at_deg*, tol_deg): asm.sweep; min_wall (region; min_mm*): measure.thickness; z_gap_layers (a, b; min_layers,
+printer), bed_face (face): check.fdm; fit (hole, shaft; fit): fit.check; symmetry (plane, tol_mm), max_mass (max_g*,
 material), envelope (max_size_mm*), dimension (a [, b]; nominal_mm, plus_mm, minus_mm), min_radius (min_mm*),
 draft (min_deg, pull): measure.*; solid_zone (region; direction): gcode.coverage; no_seam: gcode.seams; load
 (force_n* or pressure_mpa*, case), fixture (dofs: z is a roller), max_deflection (max_mm*): fe.voxel_static;
@@ -8037,6 +8055,33 @@ refused. The verdict is `incomplete` when evidence is missing (no `run_fe`, no `
 installed: its row names it) or there are no intents. A row with status `error` could not be judged: it holds an error
 code instead of a value, and the summary gives the reason. The check leaves the model and its versions as they are.
 A requirement between two parts belongs to an assembly: `asm.create`, then targets such as `lid/lid.bottom`.
+
+### Check where a joint stops
+
+A `stop` holds when the two parts block each other at `at_deg` and not before. `check.intent` needs the assembly
+(`asm=`). It turns the joint from its home position, for a printed joint the pose on the bed, to a little beyond
+`at_deg`, whatever range the joint has. The first angle at which the parts overlap is the stop. Touching is not enough,
+because a closed lid rests on its base.
+
+| The row says | Meaning |
+| --- | --- |
+| `pass`, value 30, limit 30 | The parts block each other within `tol_deg` (0.5) of `at_deg`. |
+| `fail`, value 6.08, "before the stop at 30 deg" | Something is in the way. |
+| `fail`, value 0, "overlap by 110 mm3 at home" | The parts are stuck where they are printed, for example because a cut was forgotten. |
+| `fail`, no value, "no stop up to 31 deg" | The parts pass each other. The text goes on with what the requirement says about it, for a printed hinge how high part a has to be and on which side. |
+
+A joint with stops on both sides has one requirement for each. When `at_deg` is the home position itself, the end of the
+joint's range at that position tells which side is meant.
+
+A lid that turns on the edge of its base touches it in every pose, so no gap shows that something stands between two of
+them. The motion is then looked at every 1 mm of travel, less often for parts of some metres. What gets in the way is
+found when it and the moving part are thicker than that together. Two sheets of 0.4 mm can still pass each other unseen.
+
+The summary has room for one reason, that of the worst requirement. `reasons` holds all of them, by requirement: what is
+wrong where the numbers of its row do not say it, or what is missing to judge it.
+
+`z_gap_layers` counts the empty layers of its `printer`, the one the joint was made for. Without one it takes the
+default printer of the project. When the profile is not there any more, the requirement stays unchecked.
 
 ### Distinguish a measurement from a passing requirement
 
@@ -8231,10 +8276,10 @@ placement, plate packing, and generated vessels, brackets and enclosures, as num
 
 ```
 print.pip_hinge(origin_mm, axis=+x, knuckles, pin_r_mm=2, fit_radial_mm, fit_face_mm, fit_bridge_mm, stop_deg, printer)
-    -> knuckles radial_gap_mm face_gap_mm range_min_deg range_max_deg knuckle_r_mm joint
+    -> knuckles radial_gap_mm face_gap_mm min_gap_mm range_min_deg range_max_deg stop_z_mm knuckle_r_mm joint
        models.out add_a cut_a add_b cut_b zone
 print.pip_swivel(at_mm, heading_deg=0, scale=1, fit_radial_mm, fit_face_mm, stop_deg=30, printer)
-    -> neck_r_mm ring_gap_mm stop_deg ring_r_mm ring_h_mm joint       models as pip_hinge
+    -> neck_r_mm ring_gap_mm min_gap_mm stop_deg ring_span_mm ring_r_mm ring_h_mm joint       models as pip_hinge
 print.fit_gauge(fits_mm=[0.2..0.5], kind=pin|slot|hinge) -> fits (fit_mm gap_mm x_mm) samples   models.out
 print.relieve_first_layer(model, depth_mm=0.4, inset_mm=depth, printer)
     -> relieved_area_mm2 layers kept (x_mm y_mm width_mm area_mm2 layer) volume_mm3
@@ -8364,14 +8409,55 @@ cadforai check.intent model=hinge1                 # its intents
 cadforai print.zones model=plate source=auto       # zones for sparse necks
 ```
 
+Build each part as (body - cut) + add, put both into an assembly with the returned joint and run both checks:
+
+```python
+from cad_for_ai import call
+
+knuckles = [{"length_mm": 8, "part": p} for p in "aba"]
+hinge = call("print.pip_hinge", origin_mm=[0, 0, 4], knuckles=knuckles, stop_deg=30, feature="hinge1", save_as="hinge1")
+parts = {}
+for part, y in (("a", 0), ("b", -25)):  # a lies on +w = z x axis, the side that part b folds towards
+    body = call("mesh.primitive", shape="box", size_mm=[24, 25, 4], center=False).models["out"]
+    body = call("model.transform", model=body, translate_mm=[0, y, 0]).models["out"]
+    body = call("mesh.boolean", a=body, b=hinge.models["cut_" + part], op="cut").models["out"]
+    body = call("mesh.boolean", a=body, b=hinge.models["add_" + part], op="union", save_as="leaf_" + part)
+    parts[part] = body.models["out"]
+call("asm.create", parts=parts, joints=[hinge.data["joint"]], save_as="moving")
+call("mesh.boolean", a=parts["a"], b=parts["b"], op="union", save_as="plate")
+print(call("check.intent", model="hinge1", asm="moving").summary)
+print(call("check.fdm", model="plate").summary)
+```
+
+Three requirements pass, and the solid zone of the pins stays unchecked until there is a toolpath. `check.fdm` fails
+nothing. It warns about the hollow neck between the pockets and about knuckles that stand close to each other on the
+first layer, for which there is [print.relieve_first_layer](../ops/print.relieve_first_layer.md).
+
+The cuts clear the knuckles only. Bodies that are longer than the row of knuckles need a gap of their own beside it.
+Without one they print as one piece there, and the stop requirement fails at 0 deg. The reply of the joint holds what
+else the bodies have to respect:
+
+| Read | Meaning |
+|---|---|
+| `min_gap_mm` | The smallest gap in the joint as printed. The nearer a stop is to the printed pose, the closer its two faces stand on the bed. What is closer than the printer's `fit.pip_radial_mm` fuses: `W_PRINT_PIP_FUSE` names the smallest `stop_deg` that works, 14.2 deg for the hinge above and 3.2 deg for the swivel. |
+| `stop_z_mm` | The heights between which part b lands on part a's body. A body that ends below the first one is passed over: with an axis at 4 mm and a stop at 30 deg it has to be higher than 2.44 mm, at 45 deg higher than 3.86 mm. The higher it reaches, up to the second one, the larger the face that takes the load. The stop requirement says the same seen from the axis, so it stays true when the hinge is moved: "part a's top must be < 1.56 mm below the axis, on the side b folds to". |
+| `range_min_deg`, `range_max_deg` | A hinge stops on one side only, so with `stop_deg=30` its range is -180 to 30 deg. Other parts have to hold it the other way. Bodies higher than the axis meet earlier. With a 12 mm body beside a 4 mm leaf `asm.sweep` over the joint fails, and with it the motion in `report.card`: they overlap "between -180 and -90 deg". Pass the joint with the range that is left, `{**joint, "range_deg": [-89, 30]}`. |
+| `ring_span_mm` | Over the tongue's slot the swivel's ring starts in the air. The gap below should take the sag of up to 1.22 times the printer's `bridge_max_mm`, an estimate: sag grows with the square of the span. The default spans 12.0 mm of 12.2 mm. A wider swing or a larger scale warns with `W_PRINT_PIP_BRIDGE`. Powder and resin hold the ring, so their printers get no warning. `check.fdm` lists every bridge above `bridge_max_mm`, this one too. |
+
 ## How it works
 
 - **Joints.** Part p = (body - cut_p) + add_p; fits default to the printer's `fit.pip_*_mm`. `models.out` (add_a +
-  add_b) carries `<feature>_clearance`, `_z_gap_layers`, `_stop`, `_solid_zone`; `data.joint` feeds `asm.create`.
+  add_b) carries `<feature>_clearance`, `_z_gap_layers`, `_stop` (the swivel also `_stop_minus` for the other side) and
+  `_solid_zone`; `data.joint` feeds `asm.create`.
+- **Layers.** Where one part prints over the other, two layers have to stay empty. Over a 45 deg face a gap is 1.41
+  times as high as it is wide, so 0.35 mm are enough for layers up to 0.247 mm. A profile with thicker layers gets
+  wider fits (0.40 mm for 0.28 mm layers), and the summary says so. A fit given in the call stays, with a warning. The
+  face gap of a hinge counts only with a stop: a body of part a that is higher than the knuckles follows their round
+  tops then. Printers for powder and resin have no such rule.
 - **Hinge.** Horizontal axis, axis height >= `knuckle_r_mm`; a knuckle without `start_mm` follows the previous one.
   45 deg pyramid pins in pockets `fit_radial` off their facets, `fit_bridge` over them: no face over air is flatter
   than 45 deg. A pin must reach max(2.5 nozzles, `fit_radial`) into its b knuckle (else a retry closes the gaps).
-  A stop lands the knuckle on part a's body, on the +w = z x axis side for stop > 0.
+  A stop lands the knuckle on part a's body, on the +w = z x axis side for stop > 0. The other way the hinge is free.
 - **Swivel.** A headed pin (neck r 2.5 mm x `scale`) in a ring with a 45 deg roof, a tongue through a slot; sizes
   follow from the neck, fits, nozzle and layer; too small a scale is refused with the least one.
 - **Zones.** Each face group's hull grown `reach_mm` + `grow_mm` all round (what `gcode.coverage` measures);
@@ -8487,6 +8573,7 @@ scale, volume and closed-body count. STL files require an explicit millimetre as
 
 - Joint gaps are polygon-exact; clearance intents ask for the gap less the facet loss and 0.002 mm.
 - Swivel cuts reach 40 neck radii from the axis; hinge stops within 90 deg (overhang warning past 45).
+- `min_gap_mm` of a small stop is exact to 0.001 mm and never larger than the solids' own gap.
 - Orientation resolution is one layer; support is an estimate. Brackets and enclosures need B-rep.
 
 ---
@@ -10157,6 +10244,8 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `W_PRINT_NO_DOWEL` | 0 | print.split_for_bed: a glue joint has no room for a dowel | use a smaller dowel_mm, or align the parts there by hand |
 | `W_PRINT_NO_ZONES` | 0 | print.zones found nothing to make a zone of | add a solid_zone intent (model.intent kind=solid_zone), or pass source=tags with tags, or source=auto |
 | `W_PRINT_ONE_DOWEL` | 0 | print.split_for_bed: a glue joint has room for one dowel only, so it can turn about it | use a smaller dowel_mm, or hold the parts straight while the glue sets |
+| `W_PRINT_PIP_BRIDGE` | 0 | the ring of a print-in-place swivel spans more over the tongue's slot than the gap below it takes | use a smaller stop_deg or a smaller scale, as the warning says |
+| `W_PRINT_PIP_FUSE` | 0 | a print-in-place joint's parts lie too close as printed: under two empty layers, or under the printer's gap | use the fit or the stop_deg that the warning names |
 | `W_PRINT_PIP_LOOSE` | 0 | a print-in-place joint's parts can slide apart along the axis | put an a knuckle on both sides of a b knuckle (or b on both sides of a) |
 | `W_PRINT_PIP_OVERHANG` | 0 | a print-in-place joint leaves a face flatter than 45 deg over an air gap | keep \|stop_deg\| <= 45, or support the stop face |
 | `W_PRINT_RELIEF_REDUCED` | 0 | print.relieve_first_layer: walls too thin for the inset keep their full width and their elephant foot | repeat with the smaller inset_mm on the part before the relief (the message names both), or trim it by hand |
@@ -14305,6 +14394,8 @@ Read the measurements and findings in the result.
 | `also` | `list[dict]` | `[]` | extra checks per pose, e.g. [{"op":"measure.mass","with":{"material":"material:pla"}}]. |
 | `step_mm` | `float mm >0` | `1.0` | maximum initial step for any linear joint, including driven axes. Defaults to 1 mm. |
 | `max_relative_step_mm` | `float mm >0 \| None` | `null` | optional bound on relative point travel per interval for every selected pair. |
+| `touch_mm` | `float mm >=0` | `0.0` | gaps and shared volume up to this depth count as contact, for parts from STL files. Defaults to 0. |
+| `contact_step_mm` | `float mm >0 \| None` | `null` | look for overlap, not for the smallest gap: where parts keep touching, or nearly, sample once per this relative travel. |
 
 ## Results
 
@@ -14328,6 +14419,7 @@ Read the measurements and findings in the result.
 | `first_contact_path_ratio` | ratio | scalar | first detected contact along the keyframe path |
 | `first_contact_pose` | factor | map | free joint readings at first detected contact |
 | `first_contact_pair` | ref | list | one touching or overlapping pair at first detected contact |
+| `first_overlap_deg` | deg | scalar | angle at which the parts begin to overlap |
 | `first_overlap_pose` | factor | map | first sampled pose with positive shared volume |
 | `first_overlap_pair` | ref | list | pair with the largest volume at first detected overlap |
 | `first_overlap_path_ratio` | ratio | scalar | fraction of the full sweep at first detected overlap |
@@ -14601,10 +14693,14 @@ Pass this object to the MCP tool `cad_call`. For `cadforai asm.sweep --json -` s
 - [`tests/ops/asm/test_sweep.py::test_path`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
 - [`tests/ops/asm/test_sweep.py::test_slide_fixture_has_closed_form_gap_in_either_direction`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
 - [`tests/ops/asm/test_sweep.py::test_rotating_shared_edge_stays_in_contact`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
+- [`tests/ops/asm/test_sweep.py::test_the_angle_of_the_first_overlap_leads_back_to_the_start`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
+- [`tests/ops/asm/test_sweep.py::test_overlap_up_to_a_depth_can_count_as_contact`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
 - [`tests/ops/asm/test_sweep_resolution.py::test_coupled_contact_order_and_replay`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep_resolution.py)
 - [`tests/ops/asm/test_sweep_resolution.py::test_narrow_obstruction_on_touching_rail_requires_a_finer_linear_step`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep_resolution.py)
 - [`tests/ops/asm/test_sweep_resolution.py::test_relative_step_and_first_penetration_on_guide`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep_resolution.py)
 - [`tests/ops/asm/test_sweep_resolution.py::test_relative_grid_accounts_for_both_moving_parts`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep_resolution.py)
+- [`tests/ops/asm/test_sweep_resolution.py::test_a_contact_step_finds_what_stands_in_the_way_of_a_long_flap`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep_resolution.py)
+- [`tests/ops/asm/test_sweep_resolution.py::test_a_gap_below_the_touch_depth_is_contact`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep_resolution.py)
 
 [Related operations](../capabilities.md#asm) · [Agent guide](../agent-guide.md) · `cadforai describe asm.sweep --format json`
 
@@ -18883,6 +18979,8 @@ Pass this object to the MCP tool `cad_call`. For `cadforai check.fdm --json -` s
 - [`tests/ops/check/test_fdm.py::test_neck_sparse_core_predicted_fill`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_fdm.py)
 - [`tests/ops/check/test_fdm.py::test_z_gap_counts_empty_mid_planes`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_fdm.py)
 - [`tests/ops/check/test_fdm.py::test_xy_gap_against_pip_radial`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_fdm.py)
+- [`tests/ops/check/test_fdm.py::test_what_ends_below_the_middle_of_a_layer_is_not_judged`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_fdm.py)
+- [`tests/ops/check/test_lengths_at_the_limit.py::test_a_gap_of_exactly_the_least_is_wide_enough`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_lengths_at_the_limit.py)
 
 [Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.fdm --format json`
 
@@ -18918,6 +19016,7 @@ Check every design intent of a model through the ops it compiles to.
 | `warned` | count | scalar | intents whose sev-warn check does not hold (present when > 0) |
 | `unchecked` | count | scalar | intents without the evidence they need (op names the supplier) |
 | `measured` | count | scalar | dimension intents without a nominal: value reported only (present when > 0) |
+| `reasons` | str | map | by intent, in words: what is wrong, or missing to judge it (present if any) |
 
 ## Interpretation
 
@@ -19058,6 +19157,11 @@ Pass this object to the MCP tool `cad_call`. For `cadforai check.intent --json -
 - [`tests/ops/check/test_intent.py::test_fe_case_runs_once_for_loads_and_deflection`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_intent.py)
 - [`tests/ops/check/test_intent.py::test_negative_control_clearance`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_intent.py)
 - [`tests/ops/check/test_intent.py::test_kinds_keep_fixtures`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_intent.py)
+- [`tests/ops/check/test_stop_intent.py::test_a_lid_that_rests_on_its_base_stops_at_the_wall`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_stop_intent.py)
+- [`tests/ops/check/test_stop_intent.py::test_what_blocks_the_lid_before_the_stop_fails_it`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_stop_intent.py)
+- [`tests/ops/check/test_stop_intent.py::test_parts_that_overlap_at_rest_are_stuck`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_stop_intent.py)
+- [`tests/ops/check/test_stop_intent.py::test_a_thin_tab_in_the_way_of_a_large_door_is_found`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_stop_intent.py)
+- [`tests/ops/check/test_stop_intent.py::test_a_long_reason_is_cut_between_words_and_kept_whole`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_stop_intent.py)
 
 [Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.intent --format json`
 
@@ -38856,7 +38960,7 @@ Output model kind is `mesh`.
 | --- | --- | --- | --- |
 | `origin_mm` | `tuple[float, float, float] mm` | required | axis point; z: height. |
 | `axis` | `Dir3` | `"+x"` | horizontal. |
-| `knuckles` | `list[dict]` | required | [{start_mm, length_mm, part a\|b}]. |
+| `knuckles` | `list[dict]` | required | [{length_mm, part a\|b, start_mm?}]. |
 | `pin_r_mm` | `float mm >0` | `2.0` | pin radius. |
 | `fit_radial_mm` | `float mm >0 \| None` | `null` | pin gap. |
 | `fit_face_mm` | `float mm >0 \| None` | `null` | face gap. |
@@ -38873,15 +38977,17 @@ Output model kind is `mesh`.
 | `knuckles` | count | scalar | knuckles built |
 | `radial_gap_mm` | mm | scalar | pin-to-pocket gap square to the 45 deg facets (polygon-exact) |
 | `face_gap_mm` | mm | scalar | smallest gap between an a and a b knuckle face |
+| `min_gap_mm` | mm | scalar | smallest gap in the joint as printed, the stop face included |
 | `range_min_deg` | deg | scalar | joint range start (the printed pose is 0) |
-| `range_max_deg` | deg | scalar | joint range end |
+| `range_max_deg` | deg | scalar | joint range end; a stop holds on its own side only |
+| `stop_z_mm` | mm | list | heights between which b lands on a's body at the stop: it must reach above the first |
 | `knuckle_r_mm` | mm | scalar | knuckle radius (the axis height must be at least this) |
-| `joint` | str | map | revolute joint for asm.create: name kind parent child origin_mm axis range_deg |
+| `joint` | str | map | revolute joint for asm.create: name kind parent child origin_mm axis range_deg (narrow it to what the bodies allow) |
 
 ## Interpretation
 
-start_mm: along axis from origin_mm, default last end. p = (body - cut_p) + add_p; intents on out.
-stop_deg > 0: a's body on +w = z x axis.
+p = (body - cut_p) + add_p; intents on out.
+stop_deg > 0: a's body on +w = z x axis, above stop_z_mm; other way free.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`.
 
@@ -38951,6 +39057,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     },
     "knuckle_r_mm": 3.801,
     "knuckles": 3,
+    "min_gap_mm": 0.35,
     "radial_gap_mm": 0.35,
     "range_max_deg": 180,
     "range_min_deg": -180
@@ -38984,6 +39091,11 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/print/test_pip_hinge.py::test_no_flat_downward_face_over_air`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_pip_hinge.py)
 - [`tests/ops/print/test_pip_hinge.py::test_intents_and_model_names`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_pip_hinge.py)
 - [`tests/ops/print/test_pip_hinge.py::test_pins_must_reach_their_b_knuckle`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_pip_hinge.py)
+- [`tests/ops/print/test_pip_gaps.py::test_the_gap_leaves_two_layers_of_the_printer_empty`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_pip_gaps.py)
+- [`tests/ops/print/test_pip_gaps.py::test_a_small_stop_reports_the_gap_that_is_really_there`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_pip_gaps.py)
+- [`tests/ops/print/test_pip_gaps.py::test_the_reply_tells_how_high_part_a_has_to_be`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_pip_gaps.py)
+- [`tests/ops/print/test_pip_gaps.py::test_a_stop_holds_on_one_side_only`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_pip_gaps.py)
+- [`tests/integration/test_moving_joints.py::test_the_hinge_of_the_guide_passes_its_own_checks`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_moving_joints.py)
 
 [Related operations](../capabilities.md#print) · [Agent guide](../agent-guide.md) · `cadforai describe print.pip_hinge --format json`
 
@@ -39020,7 +39132,9 @@ Output model kind is `mesh`.
 | --- | --- | --- | --- |
 | `neck_r_mm` | mm | scalar | radius of the narrow shaft under the pin head |
 | `ring_gap_mm` | mm | scalar | gap round the pin and between b's face and the ring (polygon-exact) |
+| `min_gap_mm` | mm | scalar | smallest gap in the joint as printed, the stop faces included |
 | `stop_deg` | deg | scalar | turn to each side at which the bodies meet |
+| `ring_span_mm` | mm | scalar | free span of the ring's first layers over the tongue's slot |
 | `ring_r_mm` | mm | scalar | outer radius of the ring |
 | `ring_h_mm` | mm | scalar | height of the ring |
 | `joint` | str | map | revolute joint for asm.create: name kind parent child origin_mm axis range_deg |
@@ -39028,7 +39142,7 @@ Output model kind is `mesh`.
 ## Interpretation
 
 part = (body - cut_<p>) + add_<p>; models.out carries the intents. A scale too small for the fits is
-E_PARAM_RANGE (retry: the least scale).
+E_PARAM_RANGE (retry: the least scale). The ring prints in the air over ring_span_mm; too far warns.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`.
 
@@ -39081,10 +39195,12 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
         30
       ]
     },
+    "min_gap_mm": 0.35,
     "neck_r_mm": 2.5,
     "ring_gap_mm": 0.35,
     "ring_h_mm": 11.95,
     "ring_r_mm": 5.95,
+    "ring_span_mm": 11.984,
     "stop_deg": 30
   },
   "method": "exact_mesh",
@@ -39098,7 +39214,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "ok": true,
   "op": "print.pip_swivel@1.0.0",
-  "summary": "swivel pip_swivel1: neck r 2.50 mm, ring r 5.95 x 11.95 mm, gap 0.35 mm, stop +-30 deg"
+  "summary": "swivel pip_swivel1: neck r 2.50 mm, ring r 5.95 x 11.95 mm, gap 0.35 mm, stop +-30 deg, spans 12 mm over its slot"
 }
 ```
 
@@ -39116,6 +39232,10 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/print/test_pip_swivel.py::test_intents_names_and_scale`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_pip_swivel.py)
 - [`tests/ops/print/test_pip_swivel.py::test_small_scale_is_refused`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_pip_swivel.py)
 - [`tests/ops/print/test_pip_swivel.py::test_bad_inputs`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_pip_swivel.py)
+- [`tests/ops/print/test_pip_gaps.py::test_the_gap_leaves_two_layers_of_the_printer_empty`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_pip_gaps.py)
+- [`tests/ops/print/test_pip_gaps.py::test_a_small_swing_reports_the_gap_of_the_bodies`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_pip_gaps.py)
+- [`tests/ops/print/test_pip_gaps.py::test_the_reply_tells_how_far_the_ring_hangs_free`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_pip_gaps.py)
+- [`tests/integration/test_moving_joints.py::test_the_swivel_of_the_guide_passes_its_own_checks`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_moving_joints.py)
 
 [Related operations](../capabilities.md#print) · [Agent guide](../agent-guide.md) · `cadforai describe print.pip_swivel --format json`
 

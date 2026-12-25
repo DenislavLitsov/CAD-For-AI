@@ -124,5 +124,5 @@ def create(
         accuracy={"abs_mm": 1e-6},
         summary=(
             f"{text[sol.status]}: dof {sol.dof}{note}; {summary.profiles} profile(s), area {summary.area_mm2:.6g} mm2"
-        )[:160],
+        ),
     )

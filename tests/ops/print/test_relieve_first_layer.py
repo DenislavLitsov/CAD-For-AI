@@ -335,3 +335,16 @@ def test_too_large_inset() -> None:
         call("print.relieve_first_layer", model="fixture:cube", inset_mm=6)
     assert info.value.code == "E_PARAM_RANGE" and info.value.param == "inset_mm"
     assert call("print.relieve_first_layer", model="fixture:cube", inset_mm=0.4).data["layers"] == 2
+
+
+def test_a_sheet_that_does_not_print_is_refused() -> None:
+    """Slicers cut the first layer of 0.2 mm in its middle. A sheet of 0.05 mm ends below that, so there is nothing to
+    relieve. One of 0.12 mm has a first layer: 20 x 12 mm lose 0.4 mm on each side, 240 - 19.2 x 11.2 = 24.96 mm2."""
+    with pytest.raises(CadError) as info:
+        call("print.relieve_first_layer", model=_tall(_rect(0, 0, 20, 12), 0.05))
+    assert (
+        info.value.code == "E_PARAM_RANGE" and "0.05 mm high" in info.value.msg and "nothing prints" in info.value.msg
+    )
+    assert call("print.relieve_first_layer", model=_tall(_rect(0, 0, 20, 12), 0.12)).data[
+        "relieved_area_mm2"
+    ] == approx(24.96, abs=1e-6)

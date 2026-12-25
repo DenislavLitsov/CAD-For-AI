@@ -7,6 +7,7 @@ from __future__ import annotations
 import ast
 import json
 import math
+import re
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +18,7 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.op import Metric, op
 from cad_for_ai.core.registry import Registry, use_registry
 from cad_for_ai.core.render import ENVELOPE_KEYS, dumps, estimate_tokens, render, render_text, round_value
-from cad_for_ai.core.result import Check, apply_status
+from cad_for_ai.core.result import Check, Result, apply_status
 
 SRC = Path(__file__).resolve().parents[3] / "src" / "cad_for_ai"
 
@@ -410,6 +411,44 @@ def test_trust_critical_marker_ends_the_generated_summary(tmp_path: Path) -> Non
         assert json.loads(env.to_json("summary"))["warn"] == ["W_UNITS_ASSUMED"]
         assert json.loads(render(env.full, fields=["mass_g"]))["warn"] == ["W_UNITS_ASSUMED"]
         assert {w["code"] for w in json.loads(env.to_json("normal", budget_tokens=1))["warn"]} >= {"W_UNITS_ASSUMED"}
+
+
+def test_a_long_summary_ends_after_a_whole_word(tmp_path: Path) -> None:
+    """A summary holds 160 characters, with the marker of a critical warning. What does not fit goes word by word: cut
+    anywhere, "needs 12.75 mm" could end as "needs 1"."""
+    with use_registry(Registry(packages=(), plugins=False, cache_dir=tmp_path)):
+
+        @op("measure.fakelong", version="1.0.0", returns={"mass_g": Metric("g", "mass", priority=0)})
+        def fake(ctx: Ctx, words: int = 1, warn: bool = False) -> Result:
+            """A result with a long summary.
+
+            Args:
+                words: how many.
+                warn: with a critical warning.
+            """
+            if warn:
+                ctx.warn("W_UNITS_ASSUMED", "STL read as mm")
+            return Result(data={"mass_g": 1.0}, summary=" ".join(["needs 12.75 mm"] * words))
+
+        for warn, tail in ((False, ""), (True, " (units assumed)")):
+            assert call("measure.fakelong", words=3, warn=warn).summary == " ".join(["needs 12.75 mm"] * 3) + tail
+            for words in range(9, 14):
+                text = call("measure.fakelong", words=words, warn=warn).summary
+                whole = " ".join(["needs 12.75 mm"] * words)
+                if len(whole + tail) <= 160:
+                    assert text == whole + tail
+                    continue
+                kept = text.removesuffix(tail).removesuffix(" ...")
+                assert 145 <= len(text) <= 160 and text.endswith(" ..." + tail)
+                assert whole.startswith(kept + " ") and set(kept.split()) == {"needs", "12.75", "mm"}
+
+
+def test_operations_leave_the_shortening_to_the_runtime() -> None:
+    """The runtime ends a long summary after a whole word. An operation that cuts its own at 160 characters before
+    gives half a number: "ray, 200" for 20000 samples."""
+    cut = re.compile(r"\[\s*:\s*(?:1[56]\d|SUMMARY_MAX_CHARS)\s*\]")
+    files = [p for folder in ("ops", "lib/printcheck", "lib/std") for p in (SRC / folder).rglob("*.py")]
+    assert len(files) > 100 and [p.name for p in files if cut.search(p.read_text(encoding="utf-8"))] == []
 
 
 def test_text_format() -> None:

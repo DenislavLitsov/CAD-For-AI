@@ -292,7 +292,7 @@ def molding(
     }
     if ratio is not None and wall.min_mm:
         accuracy["wall_ratio"] = r((voxel / 2.0 + ratio * wall.min_accuracy_mm) / wall.min_mm)
-    checks = _checks(data, min_wall, max_wall, max_ratio)
+    checks = _checks(data, accuracy, min_wall, max_wall, max_ratio)
     if size_tolerance_mm is not None:
         if abs(data["max_size_error_mm"] - size_tolerance_mm) <= 8 * math.ulp(max(data["target_size_mm"])):
             data["max_size_error_mm"] = size_tolerance_mm
@@ -348,7 +348,9 @@ def molding(
     )
 
 
-def _checks(data: dict[str, Any], min_wall: float, max_wall: Any, max_ratio: Any) -> list[Check]:
+def _checks(data: dict[str, Any], acc: dict[str, float], min_wall: float, max_wall: Any, max_ratio: Any) -> list[Check]:
+    from cad_for_ai.lib.printcheck.cluster import length_check
+
     out = [
         Check(
             "mold.undercut_area_mm2",
@@ -363,9 +365,10 @@ def _checks(data: dict[str, Any], min_wall: float, max_wall: Any, max_ratio: Any
     if data["area_below_draft_mm2"] is not None:
         out.insert(0, Check("mold.area_below_draft_mm2", data["area_below_draft_mm2"], 0.0, "<=", unit="mm2", tol=0.0))
     if data["wall_min_mm"] is not None:
-        out.append(Check("mold.wall_min_mm", data["wall_min_mm"], min_wall, ">=", unit="mm"))
+        out.append(length_check("mold.wall_min_mm", data["wall_min_mm"], min_wall, accuracy=acc["wall_min_mm"]))
     if data["wall_max_mm"] is not None and max_wall is not None:
-        out.append(Check("mold.wall_max_mm", data["wall_max_mm"], float(max_wall), "<=", unit="mm", sev="warn"))
+        widest, tol = data["wall_max_mm"], acc["abs_mm"]
+        out.append(length_check("mold.wall_max_mm", widest, float(max_wall), "<=", accuracy=tol, sev="warn"))
     if data["wall_ratio"] is not None and max_ratio is not None:
         out.append(Check("mold.wall_ratio", data["wall_ratio"], float(max_ratio), "<=", unit="ratio", sev="warn"))
     out.append(Check("mold.thick_zones", data["thick_zones"], 0, "<=", sev="warn", why="thick zones sink and warp"))

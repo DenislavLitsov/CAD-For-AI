@@ -15,7 +15,8 @@ dense tessellations stay fast; identical consecutive sections (prismatic layers)
 - Thin: the residue of a morphological opening of radius line/2 (narrower than one line) and line (two lines),
   reported as the union of the residues projected on xy. Pieces the opening removes whole (a pin, a fin) always
   count; only the specks it shaves off the convex corners of a region that stays (under SPECK_RATIO r^2: a right
-  angle leaves r^2 (1 - pi/4), corners down to about 65 deg less than r^2) are dropped. What is narrower than one
+  angle leaves r^2 (1 - pi/4), corners down to about 65 deg less than r^2) are dropped. So is the tip of a round top
+  that a layer just cuts: wide enough a quarter of the layer lower, gone a quarter higher. What is narrower than one
   line is narrower than two: the 2-line residue includes the 1-line residue.
 - Bridges: unsupported new area anchored on two or more sides (two anchor pieces, or its farthest point inside the
   hull of the anchors); span = 2 x the largest distance to the support below (raster distance transform).
@@ -37,6 +38,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from functools import cache
 from typing import TYPE_CHECKING, Any
 
 import manifold3d
@@ -217,7 +219,7 @@ def build_layers(
         )
     tops = bed_z + plan.tops(height)
     zs = bed_z + plan.mids(height)
-    bottoms = np.concatenate([[bed_z], tops[:-1]])
+    bottoms = np.concatenate([[bed_z], tops])[:-1]
     m = model.manifold
     sections, keys = stack_sections(m, zs, tick=tick)
     pieces: list[list[dict[str, Any]]] = []
@@ -405,6 +407,25 @@ def _region_spots(region: manifold3d.CrossSection, z: float, min_area: float = S
     return out
 
 
+class _Near:
+    """The pieces of a section with their boxes, so that a small piece is compared with what lies near it only."""
+
+    def __init__(self, cs: manifold3d.CrossSection) -> None:
+        self.pieces = cs.decompose()
+        self.boxes = np.array([p.bounds() for p in self.pieces], dtype=np.float64).reshape(-1, 4)
+
+    def around(self, piece: manifold3d.CrossSection) -> manifold3d.CrossSection:
+        """The pieces whose boxes meet the box of `piece`."""
+        x0, y0, x1, y1 = piece.bounds()
+        b = self.boxes
+        near = np.flatnonzero((b[:, 0] <= x1) & (b[:, 1] <= y1) & (b[:, 2] >= x0) & (b[:, 3] >= y0))
+        return manifold3d.CrossSection.batch_boolean([self.pieces[i] for i in near], manifold3d.OpType.Add)
+
+    def meets(self, piece: manifold3d.CrossSection) -> bool:
+        """Whether `piece` shares some area with the section."""
+        return not (piece ^ self.around(piece)).is_empty()
+
+
 # --- islands -----------------------------------------------------------------------------------------------------
 
 
@@ -415,11 +436,12 @@ def island_spots(layers: Layers, news: Sequence[manifold3d.CrossSection], share:
         new = news[k]
         if layers.same(k) or new.is_empty() or new.area() <= TINY_MM2:
             continue
+        under_air = _Near(new)
         for piece in layers.pieces[k]:
             area = piece["area"]
             if area < min_area:
                 continue
-            loose = piece["cs"] ^ new
+            loose = piece["cs"] ^ under_air.around(piece["cs"])
             unsupported = float(loose.area())
             if area - unsupported < share * area:
                 # at the largest unsupported part (the underside), not at the support's centroid
@@ -430,6 +452,24 @@ def island_spots(layers: Layers, news: Sequence[manifold3d.CrossSection], share:
 
 
 # --- thin regions ------------------------------------------------------------------------------------------------
+
+
+def _tips(layers: Layers, k: int, radius: float) -> Callable[[manifold3d.CrossSection], bool]:
+    """Tells of a thin piece of layer k whether it is only the tip of a wider top: a quarter of the layer above the cut
+    nothing is left of it, and a quarter below the model is wide enough all over it, corner specks aside. A raised line
+    is as thin as its tip, but higher. The two sections are cut when the first piece asks, once for all of a layer."""
+    cut = float(layers.zs[k])
+    quarter = (cut - float(layers.bottoms[k])) / 2.0
+    above = cache(lambda: _Near(layers.section_at(cut + quarter)))
+    wide_below = cache(lambda: _Near(opening(layers.section_at(cut - quarter), radius)))
+
+    def is_tip(piece: manifold3d.CrossSection) -> bool:
+        if above().meets(piece):
+            return False
+        left = float((piece - wide_below().around(piece)).area())
+        return left <= min(SPECK_RATIO * radius * radius, float(piece.area()) / 2.0)
+
+    return is_tip
 
 
 def _thin(
@@ -450,13 +490,15 @@ def _thin(
         if not layers.same(k):
             last = []
             if not cs.is_empty():
-                kept = opening(cs, radius)
-                resid = cs - kept
-                for piece in resid.decompose():
+                opened = opening(cs, radius)
+                kept, is_tip = _Near(opened), _tips(layers, k, radius)
+                for piece in (cs - opened).decompose():
                     area = float(piece.area())
                     if area <= TINY_MM2:
                         continue
-                    if area < speck and not kept.is_empty() and not (offset(piece, BAND_MM) ^ kept).is_empty():
+                    if area < speck and kept.meets(offset(piece, BAND_MM)):
+                        continue
+                    if is_tip(piece):
                         continue
                     cx, cy = anchor(piece)
                     last.append((piece, cx, cy, area))

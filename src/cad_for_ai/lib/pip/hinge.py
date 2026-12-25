@@ -24,8 +24,11 @@ rule, so a positive turn swings the knuckles' lower part towards +w.
   from 0 to s (hulls of stations whose chords stay within 0.002 mm of the arcs) plus a gabled n-gon of radius
   R + fit_face over the round top, less the stop region (beyond the knuckle's leading face at s and more than
   sqrt((R + f)^2 - R^2) below the axis in that pose): the leading face lands flat on part a's body exactly at s.
-  Part a's body must lie on the side the knuckles turn into (+w for s > 0). The stop face is a ceiling flatter than
-  45 deg beyond |s| = 45 deg (warned by the op).
+  Part a's body must lie on the side the knuckles turn into (+w for s > 0) and reach above the lower end of the zone
+  in which the face lands (stop_zone), or part b passes over it. The stop face is a ceiling flatter than 45 deg beyond
+  |s| = 45 deg (warned by the op). It turns back by s to where the knuckle rests, so for a small s it stands closer to
+  it than the fits (stop_gap; the op warns and names least_stop). A stop holds on its own side only: the other way the
+  joint folds freely until the bodies meet.
 - cut_b (to subtract from part b's body): the full-turn clearance round each a knuckle (grown by fit_face along u)
   and the pockets.
 - zone: each pin grown by fit.zone_grow (inside its pocket's gap) plus its root reaching into the a knuckle.
@@ -55,7 +58,10 @@ __all__ = [
     "Knuckle",
     "build",
     "frame",
+    "least_stop",
     "parse_knuckles",
+    "stop_gap",
+    "stop_zone",
     "teardrop",
 ]
 
@@ -111,6 +117,8 @@ class HingeSolids:
     engage_mm: float = 0.0  # the least reach of a pin into its b knuckle
     cone_dirs: list[int] = field(default_factory=list)  # +1 / -1 per pin (direction along u into b)
     labels: Mapping[str, int] = field(default_factory=dict)
+    stop_gap: float | None = None  # between the stop face and the resting knuckle
+    stop_z: tuple[float, float] | None = None  # heights between which the leading face lands on part a's body
 
 
 def parse_knuckles(items: Sequence[Mapping[str, Any]]) -> tuple[Knuckle, ...]:
@@ -184,6 +192,35 @@ def frame(origin: Sequence[float], axis: Sequence[float]) -> np.ndarray:
     m[:3, 3] = [float(origin[0]), float(origin[1]), float(origin[2])]
     m[np.abs(m) < 1e-15] = 0.0
     return m
+
+
+def _stop_corner(r: float, face: float) -> float:
+    """How far below the axis the stop face begins, in the pose at the stop: there the leading face leaves the round top
+    of the clearance."""
+    return math.sqrt((r + face) ** 2 - r * r)
+
+
+def stop_gap(r: float, face: float, stop_deg: float) -> float:
+    """The gap between the stop face and the knuckle in the printed pose. Its upper corner, on the circle r + face, is
+    the nearest point. Turned back by the stop angle it stands beside the knuckle's upright side, or above the axis."""
+    s = math.radians(abs(float(stop_deg)))
+    below = _stop_corner(r, face)
+    x, y = r * math.cos(s) + below * math.sin(s), r * math.sin(s) - below * math.cos(s)
+    return x - r if y <= 0 else math.hypot(x, y) - r
+
+
+def least_stop(r: float, face: float, gap: float) -> float:
+    """The smallest stop angle (deg) whose stop face keeps `gap` (at most `face`) from the resting knuckle."""
+    return math.degrees(math.atan2(_stop_corner(r, face), r) - math.acos((r + min(gap, face)) / (r + face)))
+
+
+def stop_zone(r: float, h: float, face: float, stop_deg: float) -> tuple[float, float]:
+    """The heights over the bed between which the leading face of part b lands on part a's body at the stop: from the
+    knuckle's bottom corner up to where the clearance round its top begins. A body that ends below the lower one is
+    passed over."""
+    s = math.radians(abs(float(stop_deg)))
+    side = h + r * math.sin(s)
+    return side - h * math.cos(s), side - _stop_corner(r, face) * math.cos(s)
 
 
 def _circle(r: float, n: int) -> manifold3d.CrossSection:
@@ -372,12 +409,14 @@ def build(spec: Hinge) -> HingeSolids:
 
     stop = spec.stop_deg
     turning = teardrop((turn_r + f.face) / cos_n, -h - BELOW_BED_MM, n)
+    rest_gap = zone_z = None
     if stop is None:
         clear_a, stop_region = turning, None
         rng = (-180.0, 180.0)
     else:
         clear_a, stop_region = _swept_clearance(r_k, h, f.face, float(stop), n)
-        rng = (min(0.0, float(stop)), max(0.0, float(stop)))
+        rng = (-180.0, float(stop)) if stop > 0 else (float(stop), 180.0)
+        rest_gap, zone_z = stop_gap(r_k, f.face, stop), stop_zone(r_k, h, f.face, stop)
     cut_a_parts = []
     for k in knuckles:
         if k.part != "b":
@@ -418,6 +457,8 @@ def build(spec: Hinge) -> HingeSolids:
         engage_mm=engage,
         cone_dirs=dirs,
         labels=labels,
+        stop_gap=rest_gap,
+        stop_z=zone_z,
     )
 
 
@@ -448,7 +489,7 @@ def _swept_clearance(
     a = math.radians(stop)
     nrm = np.array([side * math.cos(a), side * math.sin(a)])  # the leading face's normal in the stop pose
     tng = np.array([-math.sin(a), math.cos(a)])  # the knuckle's up direction in the stop pose
-    y0 = math.sqrt((r + face) ** 2 - r * r)
+    y0 = _stop_corner(r, face)
     big = 10.0 * (r + h + face + 10.0)
     corners = [r * nrm - y0 * tng, (r + big) * nrm - y0 * tng, (r + big) * nrm - big * tng, r * nrm - big * tng]
     pts = [(float(p[0]), float(p[1])) for p in corners]

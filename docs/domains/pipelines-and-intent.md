@@ -181,8 +181,8 @@ check.intent(model, kinds=None, gcode=None, run_fe=False, asm=None, pose={}) -> 
 
 Kinds (targets; params, * required) and their ops: clearance (a, b; min_gap_mm*, joint, range_deg), contact (a,
 b; max_gap_mm), keep_out (region; min_gap_mm*): measure.clearance, asm.sweep with a joint; stop (a, b; joint*,
-at_deg*, tol_deg): asm.sweep; min_wall (region; min_mm*): measure.thickness; z_gap_layers (a, b; min_layers),
-bed_face (face): check.fdm; fit (hole, shaft; fit): fit.check; symmetry (plane, tol_mm), max_mass (max_g*,
+at_deg*, tol_deg): asm.sweep; min_wall (region; min_mm*): measure.thickness; z_gap_layers (a, b; min_layers,
+printer), bed_face (face): check.fdm; fit (hole, shaft; fit): fit.check; symmetry (plane, tol_mm), max_mass (max_g*,
 material), envelope (max_size_mm*), dimension (a [, b]; nominal_mm, plus_mm, minus_mm), min_radius (min_mm*),
 draft (min_deg, pull): measure.*; solid_zone (region; direction): gcode.coverage; no_seam: gcode.seams; load
 (force_n* or pressure_mpa*, case), fixture (dofs: z is a roller), max_deflection (max_mm*): fe.voxel_static;
@@ -196,6 +196,33 @@ refused. The verdict is `incomplete` when evidence is missing (no `run_fe`, no `
 installed: its row names it) or there are no intents. A row with status `error` could not be judged: it holds an error
 code instead of a value, and the summary gives the reason. The check leaves the model and its versions as they are.
 A requirement between two parts belongs to an assembly: `asm.create`, then targets such as `lid/lid.bottom`.
+
+### Check where a joint stops
+
+A `stop` holds when the two parts block each other at `at_deg` and not before. `check.intent` needs the assembly
+(`asm=`). It turns the joint from its home position, for a printed joint the pose on the bed, to a little beyond
+`at_deg`, whatever range the joint has. The first angle at which the parts overlap is the stop. Touching is not enough,
+because a closed lid rests on its base.
+
+| The row says | Meaning |
+| --- | --- |
+| `pass`, value 30, limit 30 | The parts block each other within `tol_deg` (0.5) of `at_deg`. |
+| `fail`, value 6.08, "before the stop at 30 deg" | Something is in the way. |
+| `fail`, value 0, "overlap by 110 mm3 at home" | The parts are stuck where they are printed, for example because a cut was forgotten. |
+| `fail`, no value, "no stop up to 31 deg" | The parts pass each other. The text goes on with what the requirement says about it, for a printed hinge how high part a has to be and on which side. |
+
+A joint with stops on both sides has one requirement for each. When `at_deg` is the home position itself, the end of the
+joint's range at that position tells which side is meant.
+
+A lid that turns on the edge of its base touches it in every pose, so no gap shows that something stands between two of
+them. The motion is then looked at every 1 mm of travel, less often for parts of some metres. What gets in the way is
+found when it and the moving part are thicker than that together. Two sheets of 0.4 mm can still pass each other unseen.
+
+The summary has room for one reason, that of the worst requirement. `reasons` holds all of them, by requirement: what is
+wrong where the numbers of its row do not say it, or what is missing to judge it.
+
+`z_gap_layers` counts the empty layers of its `printer`, the one the joint was made for. Without one it takes the
+default printer of the project. When the profile is not there any more, the requirement stays unchecked.
 
 ### Distinguish a measurement from a passing requirement
 

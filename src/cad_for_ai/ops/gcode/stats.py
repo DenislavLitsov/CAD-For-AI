@@ -79,7 +79,7 @@ def stats(ctx: Ctx, toolpath: ToolpathIn) -> Result:
         f"{st.layers} layers, {_duration(st.time_s)}, travel {st.travel_m:.2f} m, {st.retractions} retractions, "
         f"{st.z_hops} z hops; mm3 {top}"
     )
-    return Result(data=data, method="toolpath", accuracy={"rel": 1e-6}, summary=summary[:160])
+    return Result(data=data, method="toolpath", accuracy={"rel": 1e-6}, summary=summary)
 
 
 def _duration(seconds: float) -> str:

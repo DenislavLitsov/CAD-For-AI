@@ -303,7 +303,8 @@ def check(
         checks=checks,
         method="analytic" if basis == "measured" else "estimate" if bore.mesh or pin.mesh else "exact_brep",
         accuracy={"abs_mm": bore.residual + pin.residual},
-        summary=f"{nominal_mm:g} {fit.strip()} {detail}, hole {'ok' if data['hole_ok'] else 'outside'}, shaft {'ok' if data['shaft_ok'] else 'outside'}"[
-            :160
-        ],
+        summary=(
+            f"{nominal_mm:g} {fit.strip()} {detail}, hole {'ok' if data['hole_ok'] else 'outside'}, "
+            f"shaft {'ok' if data['shaft_ok'] else 'outside'}"
+        ),
     )

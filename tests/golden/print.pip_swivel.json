@@ -14,11 +14,13 @@
    "envelope": {
     "ok": true,
     "op": "print.pip_swivel@1.0.0",
-    "summary": "swivel pip_swivel1: neck r 2.50 mm, ring r 5.95 x 11.95 mm, gap 0.35 mm, stop +-30 deg",
+    "summary": "swivel pip_swivel1: neck r 2.50 mm, ring r 5.95 x 11.95 mm, gap 0.35 mm, stop +-30 deg, spans 12 mm over its slot",
     "data": {
      "neck_r_mm": 2.5,
      "ring_gap_mm": 0.35,
+     "min_gap_mm": 0.35,
      "stop_deg": 30,
+     "ring_span_mm": 11.984,
      "ring_r_mm": 5.95,
      "ring_h_mm": 11.95,
      "joint": {

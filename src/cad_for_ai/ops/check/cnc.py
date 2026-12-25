@@ -387,6 +387,8 @@ def _holes(ctx: Ctx, model: Any, drills: list[lib.Tool], extra_mm: float = 0) ->
 def _checks(
     data: dict[str, Any], acc: dict[str, float], corner_limit: float, max_ratio: float, min_wall: float
 ) -> list[Check]:
+    from cad_for_ai.lib.printcheck.cluster import length_check
+
     out = [
         Check(
             "cnc.inaccessible_area_mm2",
@@ -424,7 +426,8 @@ def _checks(
             )
         )
     if data["thin_wall_min_mm"] is not None:
-        out.append(Check("cnc.thin_wall_min_mm", data["thin_wall_min_mm"], min_wall, ">=", unit="mm", sev="warn"))
+        thin, tol = data["thin_wall_min_mm"], acc["thin_wall_min_mm"]
+        out.append(length_check("cnc.thin_wall_min_mm", thin, min_wall, accuracy=tol, sev="warn"))
     if data["deep_holes"] is not None:
         out.append(Check("cnc.deep_holes", data["deep_holes"], 0, "<=", sev="warn"))
         out.append(Check("cnc.nonstandard_drills", data["nonstandard_drills"], 0, "<=", sev="warn"))

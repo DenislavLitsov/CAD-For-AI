@@ -260,4 +260,4 @@ def _listing(text: str) -> Result:
         summary = f"{rows[0][0]} (internal {rows[0][1]}): {rows[0][2]}"
     else:
         summary = f"{len(rows)} dimensions: " + ", ".join(f"{r[0]} {r[1]}" for r in rows)
-    return Result(data=data, summary=summary[:160], method="units table")
+    return Result(data=data, summary=summary, method="units table")

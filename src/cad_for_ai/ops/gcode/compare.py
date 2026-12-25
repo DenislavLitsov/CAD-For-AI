@@ -170,7 +170,7 @@ def compare(
         files=files,
         method="toolpath",
         accuracy={"rel": 1e-6, "abs_mm": SEAM_MOVED_MM},
-        summary=_summary(cmp)[:160],
+        summary=_summary(cmp),
     )
 
 

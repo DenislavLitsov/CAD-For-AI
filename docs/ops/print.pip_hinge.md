@@ -13,7 +13,7 @@ Output model kind is `mesh`.
 | --- | --- | --- | --- |
 | `origin_mm` | `tuple[float, float, float] mm` | required | axis point; z: height. |
 | `axis` | `Dir3` | `"+x"` | horizontal. |
-| `knuckles` | `list[dict]` | required | [{start_mm, length_mm, part a\|b}]. |
+| `knuckles` | `list[dict]` | required | [{length_mm, part a\|b, start_mm?}]. |
 | `pin_r_mm` | `float mm >0` | `2.0` | pin radius. |
 | `fit_radial_mm` | `float mm >0 \| None` | `null` | pin gap. |
 | `fit_face_mm` | `float mm >0 \| None` | `null` | face gap. |
@@ -30,15 +30,17 @@ Output model kind is `mesh`.
 | `knuckles` | count | scalar | knuckles built |
 | `radial_gap_mm` | mm | scalar | pin-to-pocket gap square to the 45 deg facets (polygon-exact) |
 | `face_gap_mm` | mm | scalar | smallest gap between an a and a b knuckle face |
+| `min_gap_mm` | mm | scalar | smallest gap in the joint as printed, the stop face included |
 | `range_min_deg` | deg | scalar | joint range start (the printed pose is 0) |
-| `range_max_deg` | deg | scalar | joint range end |
+| `range_max_deg` | deg | scalar | joint range end; a stop holds on its own side only |
+| `stop_z_mm` | mm | list | heights between which b lands on a's body at the stop: it must reach above the first |
 | `knuckle_r_mm` | mm | scalar | knuckle radius (the axis height must be at least this) |
-| `joint` | str | map | revolute joint for asm.create: name kind parent child origin_mm axis range_deg |
+| `joint` | str | map | revolute joint for asm.create: name kind parent child origin_mm axis range_deg (narrow it to what the bodies allow) |
 
 ## Interpretation
 
-start_mm: along axis from origin_mm, default last end. p = (body - cut_p) + add_p; intents on out.
-stop_deg > 0: a's body on +w = z x axis.
+p = (body - cut_p) + add_p; intents on out.
+stop_deg > 0: a's body on +w = z x axis, above stop_z_mm; other way free.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`.
 
@@ -108,6 +110,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
     },
     "knuckle_r_mm": 3.801,
     "knuckles": 3,
+    "min_gap_mm": 0.35,
     "radial_gap_mm": 0.35,
     "range_max_deg": 180,
     "range_min_deg": -180
@@ -141,5 +144,10 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
 - [`tests/ops/print/test_pip_hinge.py::test_no_flat_downward_face_over_air`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_pip_hinge.py)
 - [`tests/ops/print/test_pip_hinge.py::test_intents_and_model_names`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_pip_hinge.py)
 - [`tests/ops/print/test_pip_hinge.py::test_pins_must_reach_their_b_knuckle`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_pip_hinge.py)
+- [`tests/ops/print/test_pip_gaps.py::test_the_gap_leaves_two_layers_of_the_printer_empty`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_pip_gaps.py)
+- [`tests/ops/print/test_pip_gaps.py::test_a_small_stop_reports_the_gap_that_is_really_there`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_pip_gaps.py)
+- [`tests/ops/print/test_pip_gaps.py::test_the_reply_tells_how_high_part_a_has_to_be`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_pip_gaps.py)
+- [`tests/ops/print/test_pip_gaps.py::test_a_stop_holds_on_one_side_only`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/print/test_pip_gaps.py)
+- [`tests/integration/test_moving_joints.py::test_the_hinge_of_the_guide_passes_its_own_checks`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/integration/test_moving_joints.py)
 
 [Related operations](../capabilities.md#print) · [Agent guide](../agent-guide.md) · `cadforai describe print.pip_hinge --format json`

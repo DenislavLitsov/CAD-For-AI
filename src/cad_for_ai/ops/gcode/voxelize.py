@@ -128,7 +128,7 @@ def voxelize(ctx: Ctx, toolpath: ToolpathIn, voxel_mm: PosLength = 0.1, region: 
         files=files,
         method="voxel",
         accuracy={"voxel_mm": v, "abs_mm": v / 2.0},
-        summary=summary[:160],
+        summary=summary,
         raw={"voxels": vox},
     )
 

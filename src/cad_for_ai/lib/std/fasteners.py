@@ -206,7 +206,7 @@ class Form:
         return Result(
             data=data,
             models={"out": model},
-            summary=summary[:155],
+            summary=summary,
             method="exact_brep" if self.brep else "tess",
             accuracy={"abs_mm": self.tol},
         )

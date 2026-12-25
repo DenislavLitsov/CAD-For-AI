@@ -201,9 +201,7 @@ def search(
         summary = f"{var} = {best.x:.6g} ({note}); {memo.count} runs{'' if converged else ', not converged'}"
     else:
         summary = f"no {var} found in [{lo:g}, {hi:g}]: {note}; {memo.count} runs"
-    return Result(
-        data=data, summary=summary[:160], method=least_exact([s.method for s in states]), accuracy={"best": width}
-    )
+    return Result(data=data, summary=summary, method=least_exact([s.method for s in states]), accuracy={"best": width})
 
 
 def _close(name: str, known: list[str]) -> list[str]:

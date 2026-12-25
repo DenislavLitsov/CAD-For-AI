@@ -421,7 +421,14 @@ input mesh and resolution before interpreting a missing wall thickness.
 
 ## Accuracy
 
+- A wall, a gap or a span meets its limit when it misses it by no more than 0.001 mm, in every check on this page. A gap
+  of 0.349 mm passes a limit of 0.35, one of 0.345 mm fails. What is measured less exactly is near the limit up to its
+  accuracy, on both sides: a bridge up to 0.05 mm, the wall of a tube up to about 0.01 mm.
 - check.fdm: abs_mm 1e-3, abs_mm2 0.01, ratios 0.005; `overhang_mm2` bounds curved surfaces' cut-off ring.
+- Layers: slicers cut every layer in its middle. What ends less than half a layer above the last full one is not
+  printed, and the layer checks leave it out as well. A sheet thinner than half the first layer has no layer:
+  `FDM_NO_LAYER`. Where a layer just cuts the tip of a round top, the tip is no thin wall. It has to be wide enough a
+  quarter of a layer lower and gone a quarter higher.
 - Thinnest walls exact; thick side voxel / 2; hole widths +- one voxel; trapped volumes and areas (exact for whole
   faces) within their `accuracy` entry; min_inner_radius_mm +- 0.5 %.
 

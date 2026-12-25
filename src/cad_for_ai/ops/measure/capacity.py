@@ -136,7 +136,7 @@ def capacity(ctx: Ctx, model: SolidIn, up: Dir3 = "+z", voxel_mm: PosLength | No
     else:
         accuracy = {"abs_mm": 1e-6, "rel": 1e-9}
         method = "exact_mesh"
-    return Result(data=data, summary=summary[:160], method=method, accuracy=accuracy)
+    return Result(data=data, summary=summary, method=method, accuracy=accuracy)
 
 
 def _fmt(p: list[float] | None) -> str:

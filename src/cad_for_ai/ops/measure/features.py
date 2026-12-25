@@ -117,7 +117,7 @@ def features(ctx: Ctx, model: SolidIn, kinds: list[str] | str = "all") -> Result
         counts[kind] = len(rows)
     data["counts"] = counts
     summary = ", ".join(f"{n} {k if n != 1 else _ONE[k]}" for k, n in counts.items())
-    return Result(data=data, summary=summary[:160], method=method, accuracy=accuracy)
+    return Result(data=data, summary=summary, method=method, accuracy=accuracy)
 
 
 def _kinds(kinds: Any) -> list[str]:

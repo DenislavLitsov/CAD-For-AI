@@ -64,6 +64,7 @@ def test_coupled_contact_order_and_replay(stroke, entry, exit_at):
     assert sweep.verdict == "fail"
     assert data["first_contact_mm"] == pytest.approx(entry, abs=1e-6)
     assert data["interference_range_mm"] == pytest.approx([entry, exit_at], abs=1e-6)
+    assert sweep.summary.endswith(f"mm3 between {entry:.4g} and {exit_at:.4g} mm")
     assert data["max_step_mm"] == pytest.approx(0.5)
     assert data["max_step_deg"] == pytest.approx(22.5)
     assert data["max_relative_travel_mm"] == pytest.approx(0.75)
@@ -206,3 +207,79 @@ def test_relative_grid_accounts_for_both_moving_parts():
     with pytest.raises(CadError) as err:
         call("asm.sweep", **params, max_relative_step_mm=1e-8)
     assert err.value.code == "E_TOO_LARGE"
+
+
+def _flap(length: float, tab_at_deg: float | None = None, apart: float = 0.0) -> AsmModel:
+    """A flap 1 mm thick on a base, turned up about its lower edge, which stays on the edge of the base all the time, or
+    `apart` mm over it. A tab of 1 mm hangs in the way: the far edge of the flap's upper side meets it after tab_at_deg."""
+    base = m3d.Manifold.cube((length, 20, 10)).translate((0, 0, -10 - apart))
+    if tab_at_deg is not None:
+        x, a = 0.8 * length, math.radians(tab_at_deg)
+        base += m3d.Manifold.cube((10, 10, 1)).translate((x - 10, 5, x * math.tan(a) + 1 / math.cos(a)))
+    flap = m3d.Manifold.cube((length, 20, 1))
+    return _assembly({"base": base, "flap": flap}, [Joint("turn", "revolute", "base", "flap", (0, 0, 0), (0, -1, 0))])
+
+
+def test_a_contact_step_finds_what_stands_in_the_way_of_a_long_flap():
+    """The flap touches its base in every pose, so the gap is always 0 and rules nothing out. A 600 mm flap moves 6 mm
+    between two samples and passes over a tab. Sampled every 1 mm it meets the tab, at the angle that the geometry
+    gives. A 40 mm flap moves less than that anyway and takes no more poses."""
+    params = {"joint": "turn", "range_deg": [0, 60]}
+    for angle in (4.5, 9.5, 15.0, 20.0):
+        rig = _flap(600, angle)
+        plain = call("asm.sweep", asm=rig, **params)
+        assert plain.verdict == "incomplete" and "first_overlap_deg" not in plain.data
+        found = call("asm.sweep", asm=rig, contact_step_mm=1, **params)
+        assert found.verdict == "fail" and found.data["first_overlap_deg"] == pytest.approx(angle, abs=0.01)
+        assert found.data["poses"] < 2000
+    small = _flap(40)
+    assert (
+        call("asm.sweep", asm=small, contact_step_mm=1, **params).data["poses"]
+        == call("asm.sweep", asm=small, **params).data["poses"]
+    )
+
+
+def test_a_contact_step_gives_a_very_long_arm_longer_steps():
+    """A flap of 20 m moves 21 m in 60 deg. The sweep spends 4,000 poses on it, and says how far the parts move between
+    two of them."""
+    data = call("asm.sweep", asm=_flap(20_000), joint="turn", range_deg=[0, 60], contact_step_mm=1).data
+    assert 4000 <= data["poses"] < 4600
+    assert 5 < data["max_relative_travel_mm"] < 21_000 / 1500 and data["max_overlap_mm3"] == 0
+
+
+def test_only_the_smallest_gap_is_refined():
+    """A pin with 48 sides turns in a bore of 48 sides that is 0.35 mm wider: the gap has a small minimum every 7.5 deg,
+    0.3385 mm where the pin's corners stand before the middle of the bore's faces. An arm on the pin lands on a post
+    after 60 deg. That contact is the smallest gap, so nothing is gained by searching for the exact place of the others.
+    Instead of the post a peg can stand beside the way of the arm, an edge towards the axis. The corners of the arm pass
+    it at 0.02 mm, atan(2 / 30) before and behind its middle, and that place is searched for."""
+    post = m3d.Manifold.cube((10, 6, 10)).translate((15, 2, 11)).rotate((0, 0, 60))
+    peg = m3d.Manifold.cube((2, 2, 10), center=True).rotate((0, 0, 45))
+    peg = peg.translate((math.hypot(30, 2) + 0.02 + math.sqrt(2), 0, 13)).rotate((0, 0, 33.3))
+    ring = m3d.Manifold.cylinder(10, 9, 9, 48) - m3d.Manifold.cylinder(12, 5.35, 5.35, 48).translate((0, 0, -1))
+    pin = m3d.Manifold.cylinder(20, 5, 5, 48) + m3d.Manifold.cube((30, 4, 5)).translate((0, -2, 11))
+    found = []
+    for obstacle in (post, peg):
+        solids = {"frame": ring + obstacle, "arm": pin}
+        rig = _assembly(solids, [Joint("turn", "revolute", "frame", "arm", (0, 0, 0), (0, 0, 1))])
+        found.append(call("asm.sweep", asm=rig, joint="turn", range_deg=[1, 60]).data)
+    lands, passes = found
+    assert lands["min_gap_mm"] == lands["max_overlap_mm3"] == 0 and lands["poses"] < 150
+    assert lands["first_contact_deg"] == pytest.approx(60, abs=0.01)
+    assert passes["min_gap_mm"] == pytest.approx(0.02, abs=1e-6)
+    assert abs(passes["at_deg"] - 33.3) == pytest.approx(math.degrees(math.atan2(2, 30)), abs=0.01)
+
+
+def test_a_gap_below_the_touch_depth_is_contact():
+    """The flap turns 0.0000005 mm over the edge of its base, as parts from STL files do. Such a gap would have to be
+    ruled out in steps of 0.001 mm of travel. With touch_mm the parts touch, and the sweep ends like that of a flap that
+    lies on the edge."""
+    rig, params = _flap(40, apart=5e-7), {"joint": "turn", "range_deg": [0, 60]}
+    with pytest.raises(CadError) as err:
+        call("asm.sweep", asm=rig, **params)
+    assert err.value.code == "E_TOO_LARGE"
+    data = call("asm.sweep", asm=rig, touch_mm=0.001, **params).data
+    assert data["min_gap_mm"] == 0 and data["first_contact_deg"] == 0 and data["max_overlap_mm3"] == 0
+    assert data["poses"] == call("asm.sweep", asm=_flap(40), **params).data["poses"]
+    apart = call("asm.sweep", asm=_flap(40, apart=0.05), touch_mm=0.001, **params).data
+    assert apart["min_gap_mm"] == pytest.approx(0.05, abs=1e-6)

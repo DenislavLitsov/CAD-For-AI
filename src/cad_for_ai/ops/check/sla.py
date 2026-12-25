@@ -116,7 +116,7 @@ def sla(
     from cad_for_ai.kernel.layers import LayerPlan
     from cad_for_ai.lib.printcheck import sla as lib
     from cad_for_ai.lib.printcheck import sls as vox
-    from cad_for_ai.lib.printcheck.cluster import LabelNamer, cluster_spots, num, summary_line
+    from cad_for_ai.lib.printcheck.cluster import LabelNamer, cluster_spots, length_check, num, summary_line
 
     source = ctx.load(model)
     mesh = ctx.load(source, "mesh")
@@ -183,7 +183,7 @@ def sla(
                 )
             )
     if wall.min_mm is not None:
-        checks.append(Check("sla.min_wall_mm", wall.min_mm, min_wall, ">=", unit="mm"))
+        checks.append(length_check("sla.min_wall_mm", wall.min_mm, min_wall, accuracy=wall.min_accuracy_mm))
     r = vox.round_up
     accuracy = {
         "fits_bed_rotated_deg": 1.0,

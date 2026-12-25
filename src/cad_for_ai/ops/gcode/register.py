@@ -97,5 +97,5 @@ def register_op(ctx: Ctx, toolpath: ToolpathIn, model: MeshIn) -> Result:
         checks=checks,
         method="toolpath",
         accuracy={"abs_mm": accuracy_of(reg), "abs_deg": turn_acc},
-        summary=summary_of(reg)[:160],
+        summary=summary_of(reg),
     )

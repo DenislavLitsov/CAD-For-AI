@@ -75,4 +75,4 @@ def lookup(ctx: Ctx, table: str, key: str | None = None) -> Result:
         data = {"rows": tab}
         summary = f"{name}, {len(tab['rows'])} rows"
     data["source"] = source if isinstance(source, str) else "unspecified"
-    return Result(data=data, summary=summary[:155], method="analytic", accuracy={"rel": 0.0})
+    return Result(data=data, summary=summary, method="analytic", accuracy={"rel": 0.0})

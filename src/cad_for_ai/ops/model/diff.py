@@ -106,7 +106,7 @@ def diff(ctx: Ctx, a: ModelRef, b: ModelRef) -> Result:
     summary = f"faces: {', '.join(parts)}; volume {data['d_volume_mm3']:+.3f} mm3{lead}"
     method = "exact_brep" if ma.kind == "brep" else ("tess" if tess else "exact_mesh")
     accuracy = {"abs_mm": sig2_up(tol), "abs_mm3": sig2_up(vol_tol), "abs_mm2": sig2_up(area_tol)}
-    return Result(data=data, summary=summary[:160], method=method, accuracy=accuracy)
+    return Result(data=data, summary=summary, method=method, accuracy=accuracy)
 
 
 def _clean(x: float, tol: float) -> float:

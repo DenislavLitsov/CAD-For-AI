@@ -104,6 +104,8 @@ _RETURNS = {
         "tests/ops/check/test_fdm.py::test_neck_sparse_core_predicted_fill",
         "tests/ops/check/test_fdm.py::test_z_gap_counts_empty_mid_planes",
         "tests/ops/check/test_fdm.py::test_xy_gap_against_pip_radial",
+        "tests/ops/check/test_fdm.py::test_what_ends_below_the_middle_of_a_layer_is_not_judged",
+        "tests/ops/check/test_lengths_at_the_limit.py::test_a_gap_of_exactly_the_least_is_wide_enough",
     ),
     examples=[
         Example({"model": "fixture:t_bar"}, expect={"islands": (1, 0)}),
@@ -166,7 +168,7 @@ def fdm(
     data["islands"] = len(islands)
     data = {key: data.get(key) for key in _RETURNS}
     findings = _findings(rep, islands, rules, namer)
-    checks = _checks(data, rules)
+    checks = _checks(data, rules, rep.resolution_mm)
     method = "tess" if getattr(source, "kind", "mesh") == "brep" else "exact_mesh"
     accuracy = {
         "abs_mm": 1e-3,
@@ -177,7 +179,10 @@ def fdm(
         "fits_bed_rotated_deg": 1.0,
         "bridge_max_span_mm": round_up(rep.resolution_mm),
     }
-    summary = summary_line(checks, findings, accuracy, _parts(data))
+    parts = _parts(data)
+    if unprinted := len(rep.spots["no_layer"]):
+        parts.insert(0, f"{unprinted} {'body prints' if unprinted == 1 else 'bodies print'} nothing")
+    summary = summary_line(checks, findings, accuracy, parts)
     files = {}
     raw = {}
     if overhang_file:
@@ -299,6 +304,7 @@ def _between(ctx: Ctx, mesh: Any, between: list[str]) -> list[set[int]]:
 
 
 def _findings(rep: lib.FdmReport, islands: list[Place], rules: lib.FdmRules, namer: LabelNamer) -> list[Finding]:
+    from cad_for_ai.kernel.guards import below
     from cad_for_ai.lib.printcheck.cluster import Spot, cluster_spots, findings_from
 
     out: list[Finding] = []
@@ -349,7 +355,7 @@ def _findings(rep: lib.FdmReport, islands: list[Place], rules: lib.FdmRules, nam
     )
     gaps = [g for g in rep.gaps if g["layers"] < rules.z_gap_layers]
     out += _gap_findings(gaps, rules, namer)
-    fuse = [s for s in rep.spots["xy_gap"] if s.size < rules.pip_radial_mm]
+    fuse = [s for s in rep.spots["xy_gap"] if below(s.size, rules.pip_radial_mm)]
     out += findings_from(
         cluster_spots([Spot(s.x, s.y, s.z, rules.pip_radial_mm - s.size, value=s.size) for s in fuse]),
         "FDM_GAP_FUSE",
@@ -397,7 +403,7 @@ def _findings(rep: lib.FdmReport, islands: list[Place], rules: lib.FdmRules, nam
         size=lambda p: p.size_max,
         hint=f"narrower than two {rules.line_inner_mm:g} mm lines: fragile",
     )
-    long = [s for s in rep.spots["bridge"] if s.size > rules.bridge_max_mm]
+    long = [s for s in rep.spots["bridge"] if below(rules.bridge_max_mm, s.size, rep.resolution_mm)]
     out += findings_from(
         cluster_spots(long),
         "FDM_BRIDGE",
@@ -410,7 +416,7 @@ def _findings(rep: lib.FdmReport, islands: list[Place], rules: lib.FdmRules, nam
         hint=f"bridge over {rules.bridge_max_mm:g} mm: add a pillar or support",
     )
     limit = rules.elephant_foot_mm + rules.line_outer_mm
-    close = [s for s in rep.spots["first_layer_gap"] if s.size < limit]
+    close = [s for s in rep.spots["first_layer_gap"] if below(s.size, limit)]
     out += findings_from(
         cluster_spots([Spot(s.x, s.y, s.z, limit - s.size, value=s.size) for s in close]),
         "FDM_FIRST_LAYER_GAP",
@@ -487,7 +493,9 @@ def _zone_fix(place: Place, ref: str | None, rules: lib.FdmRules) -> dict[str, A
     }
 
 
-def _checks(data: dict[str, Any], rules: lib.FdmRules) -> list[Check]:
+def _checks(data: dict[str, Any], rules: lib.FdmRules, span_accuracy: float) -> list[Check]:
+    from cad_for_ai.lib.printcheck.cluster import length_check
+
     out = [
         Check("fdm.islands", data["islands"], 0, "<=", why="layers that start in mid-air need support"),
         Check("fdm.bodies_off_bed", data["bodies_off_bed"], 0, "<="),
@@ -496,7 +504,7 @@ def _checks(data: dict[str, Any], rules: lib.FdmRules) -> list[Check]:
     if data["z_gap_min_layers"] is not None:
         out.append(Check("fdm.z_gap_min_layers", data["z_gap_min_layers"], rules.z_gap_layers, ">="))
     if data["xy_gap_min_mm"] is not None:
-        out.append(Check("fdm.xy_gap_min_mm", data["xy_gap_min_mm"], rules.pip_radial_mm, ">=", unit="mm"))
+        out.append(length_check("fdm.xy_gap_min_mm", data["xy_gap_min_mm"], rules.pip_radial_mm))
     # zero-limit areas: specks are dropped before summing, so any residue is real (tol 0, no near band at 0)
     out.append(Check("fdm.thin_under_1line_mm2", data["thin_under_1line_mm2"], 0.0, "<=", unit="mm2", tol=0.0))
     out.append(Check("fdm.overhang_mm2", data["overhang_mm2"], 0.0, "<=", unit="mm2", sev="warn", tol=0.0))
@@ -516,14 +524,11 @@ def _checks(data: dict[str, Any], rules: lib.FdmRules) -> list[Check]:
             )
         )
     if data["bridge_max_span_mm"] is not None:
+        span = data["bridge_max_span_mm"]
         out.append(
-            Check(
-                "fdm.bridge_max_span_mm", data["bridge_max_span_mm"], rules.bridge_max_mm, "<=", unit="mm", sev="warn"
-            )
+            length_check("fdm.bridge_max_span_mm", span, rules.bridge_max_mm, "<=", accuracy=span_accuracy, sev="warn")
         )
     if data["first_layer_gap_min_mm"] is not None:
         limit = rules.elephant_foot_mm + rules.line_outer_mm
-        out.append(
-            Check("fdm.first_layer_gap_min_mm", data["first_layer_gap_min_mm"], limit, ">=", unit="mm", sev="warn")
-        )
+        out.append(length_check("fdm.first_layer_gap_min_mm", data["first_layer_gap_min_mm"], limit, sev="warn"))
     return out

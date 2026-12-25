@@ -117,5 +117,5 @@ def info(ctx: Ctx, sketch: SketchIn) -> Result:
         findings=findings,
         method="analytic",
         accuracy={"abs_mm": 0.002},
-        summary="; ".join(parts)[:160],
+        summary="; ".join(parts),
     )

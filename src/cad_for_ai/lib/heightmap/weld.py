@@ -10,7 +10,9 @@ import numpy as np
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.result import Check, Finding, Result
+from cad_for_ai.kernel.guards import below
 from cad_for_ai.kernel.sections import face_frame
+from cad_for_ai.lib.printcheck.cluster import length_check
 
 
 def _plane(ctx: Ctx, model: Any, ref: str):
@@ -160,7 +162,7 @@ def weld(ctx: Ctx, ref: Any, welds: list[dict], limit: float, diameter: float, s
     for i, request in enumerate(welds):
         ctx.progress(i / len(welds), f"checking weld {i + 1}/{len(welds)}")
         gap, ok, at, blocked, count, direction = _root(ctx, model, mesh, request, diameter, stand_off)
-        if gap > limit:
+        if below(limit, gap):
             issues.append(
                 Finding(
                     "WELD_GAP",
@@ -211,7 +213,7 @@ def weld(ctx: Ctx, ref: Any, welds: list[dict], limit: float, diameter: float, s
         },
         method="sampled",
         checks=[
-            Check("weld.gap_max_mm", maximum, limit, unit="mm", tol=1e-6, near_policy="fail"),
+            length_check("weld.gap_max_mm", maximum, limit, "<="),
             Check("weld.access_ok", accessible, True, "=="),
         ],
         findings=issues,

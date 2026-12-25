@@ -16,11 +16,13 @@ Every size follows from one length, the neck radius r = NECK_R_MM x scale, and f
   over the tongue, swept about the axis over +-(stop + a margin that leaves one more line width at the bore), so
   the tongue never reaches the slot's ends before the bodies meet;
 - bridge relief: the ring's first two layers over the slot span it unsupported, so the bore there is one line
-  width wider, closing at 45 deg above;
+  width wider, closing at 45 deg above. The span grows with the stop angle and the scale (ring_span); the op warns when
+  its layers can sag as far as the tongue;
 - keep wedges: part a keeps the half plane behind the axis (heading + 180 deg) narrowed by stop/2 on each side;
   part b the half plane towards heading narrowed the same way, outside the ring's clearance (an n-gon f_radial
-  outside the ring). Turned by +-stop, b's wedge face lands flat on a's. The wedges act within TRIM_K r of the
-  axis and TRIM_K r over the bed;
+  outside the ring). Turned by +-stop, b's wedge face lands flat on a's, so with a small stop the two faces stand close
+  as printed (rest_gap; the op warns and names least_stop). The wedges act within TRIM_K r of the axis and TRIM_K r
+  over the bed;
 - zone: the pin and the tongue grown by fit.zone_grow (0.15 mm, less than every fit).
 
 Heights: the slot reaches f_bridge over the tongue; the seat rises max(SEAT_K r, 4 layers + a line) over the
@@ -53,8 +55,13 @@ __all__ = [
     "SwivelSizes",
     "SwivelSolids",
     "build",
+    "least_stop",
     "min_scale",
+    "rest_gap",
+    "ring_span",
     "sizes",
+    "slot_margin",
+    "tongue_gap",
 ]
 
 SEGMENTS = 64
@@ -210,6 +217,51 @@ def min_scale(fit: Fit, line: float, layer: float, n: int = SEGMENTS) -> float:
     return max(s for s, _ in _needs(fit, line, layer, n))
 
 
+def slot_margin(sz: SwivelSizes) -> float:
+    """How much farther than the stop the tongue's slot is swept (rad): one more line width at the bore."""
+    return sz.line / (sz.neck_r + sz.fit.radial)
+
+
+def _nearest_r(sz: SwivelSizes) -> float:
+    """Where part b's body begins: the apothem of its clearance round the ring."""
+    return sz.clear_r * math.cos(math.pi / sz.n)
+
+
+def rest_gap(sz: SwivelSizes, stop_deg: float) -> float:
+    """The gap between the stop faces of the two bodies in the printed pose, nearest at the ring."""
+    return _nearest_r(sz) * math.sin(math.radians(float(stop_deg)))
+
+
+def least_stop(sz: SwivelSizes, gap: float) -> float:
+    """The smallest stop angle (deg) whose stop faces stand `gap` apart in the printed pose."""
+    return math.degrees(math.asin(min(1.0, gap / _nearest_r(sz))))
+
+
+def tongue_gap(sz: SwivelSizes, stop_deg: float) -> float:
+    """The gap round the tongue as printed. Over it there is the bridge fit. Beside it the nearest point is the slot's
+    corner at the bore, farther off than the face fit, because the slot is swept beyond the stop."""
+    turn = math.radians(float(stop_deg)) + slot_margin(sz)
+    half = sz.tongue_w / 2.0
+    side = half + sz.fit.face
+    bore = sz.neck_r * math.cos(math.pi / sz.n) + sz.fit.radial
+    along = math.sqrt(max(bore * bore - side * side, 0.0))
+    x, y = along * math.cos(turn) - side * math.sin(turn), along * math.sin(turn) + side * math.cos(turn)
+    start = math.sqrt(sz.neck_r**2 - half**2)  # where the tongue comes out of the neck
+    return min(sz.fit.bridge, math.hypot(max(start - x, 0.0), max(y - half, 0.0)))
+
+
+def ring_span(sz: SwivelSizes, stop_deg: float) -> float:
+    """The free span of the ring's first layers over the slot: twice the distance of their farthest point, the middle of
+    the front edge, from the material beside the slot (as check.fdm measures bridges)."""
+    turn = math.radians(float(stop_deg)) + slot_margin(sz)
+    side = sz.tongue_w / 2.0 + sz.fit.face  # of the slot, from the middle of the tongue at its last position
+    bore = sz.neck_r + (sz.fit.radial + sz.line) / math.cos(math.pi / sz.n)
+    inner, outer = (math.sqrt(max(r * r - side * side, 0.0)) for r in (bore, sz.ring_r))
+    along = min(max(sz.ring_r * math.cos(turn), inner), outer)  # the nearest point of the slot's end wall
+    x, y = along * math.cos(turn) - side * math.sin(turn), along * math.sin(turn) + side * math.cos(turn)
+    return 2.0 * math.hypot(sz.ring_r - x, y)
+
+
 def _section(points: list[tuple[float, float]]) -> manifold3d.CrossSection:
     signed = sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(points, points[1:] + points[:1]))
     return manifold3d.CrossSection([points if signed > 0 else points[::-1]])
@@ -313,7 +365,7 @@ def build(spec: Swivel) -> SwivelSolids:
     ring = labelled(_rect_solid(sz.ring_r, 0.0, sz.ring_h, n), labels["ring"])
     cavity = labelled(_revolve(_cavity_profile(sz), n), labels["cavity"])
     # slot: the tongue's section widened by f_face, swept over +-(stop + margin)
-    margin = math.degrees(sz.line / (sz.neck_r + f.radial))
+    margin = math.degrees(slot_margin(sz))
     width = sz.tongue_w + 2.0 * f.face
     length = sz.clear_r + 1.0
     stations = sweep_stations(stop + margin, math.hypot(length, width / 2.0))

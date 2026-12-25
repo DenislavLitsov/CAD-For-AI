@@ -136,7 +136,7 @@ def screw(
         gap = tap_depth_mm - reach
         data["bottom_clearance_mm"] = 0.0 if abs(gap) <= eps else gap
         result.checks.append(Check("std.bottom_clearance_mm", data["bottom_clearance_mm"], 0, ">", "mm", tol=0))
-    result.summary = f"{standard} {size} {hand}-hand, {engagement:g} mm nominal engagement, {reach:g} mm reach"[:155]
+    result.summary = f"{standard} {size} {hand}-hand, {engagement:g} mm nominal engagement, {reach:g} mm reach"
     return result
 
 

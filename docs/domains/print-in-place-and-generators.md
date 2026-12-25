@@ -11,10 +11,10 @@ placement, plate packing, and generated vessels, brackets and enclosures, as num
 
 ```
 print.pip_hinge(origin_mm, axis=+x, knuckles, pin_r_mm=2, fit_radial_mm, fit_face_mm, fit_bridge_mm, stop_deg, printer)
-    -> knuckles radial_gap_mm face_gap_mm range_min_deg range_max_deg knuckle_r_mm joint
+    -> knuckles radial_gap_mm face_gap_mm min_gap_mm range_min_deg range_max_deg stop_z_mm knuckle_r_mm joint
        models.out add_a cut_a add_b cut_b zone
 print.pip_swivel(at_mm, heading_deg=0, scale=1, fit_radial_mm, fit_face_mm, stop_deg=30, printer)
-    -> neck_r_mm ring_gap_mm stop_deg ring_r_mm ring_h_mm joint       models as pip_hinge
+    -> neck_r_mm ring_gap_mm min_gap_mm stop_deg ring_span_mm ring_r_mm ring_h_mm joint       models as pip_hinge
 print.fit_gauge(fits_mm=[0.2..0.5], kind=pin|slot|hinge) -> fits (fit_mm gap_mm x_mm) samples   models.out
 print.relieve_first_layer(model, depth_mm=0.4, inset_mm=depth, printer)
     -> relieved_area_mm2 layers kept (x_mm y_mm width_mm area_mm2 layer) volume_mm3
@@ -144,14 +144,55 @@ cadforai check.intent model=hinge1                 # its intents
 cadforai print.zones model=plate source=auto       # zones for sparse necks
 ```
 
+Build each part as (body - cut) + add, put both into an assembly with the returned joint and run both checks:
+
+```python
+from cad_for_ai import call
+
+knuckles = [{"length_mm": 8, "part": p} for p in "aba"]
+hinge = call("print.pip_hinge", origin_mm=[0, 0, 4], knuckles=knuckles, stop_deg=30, feature="hinge1", save_as="hinge1")
+parts = {}
+for part, y in (("a", 0), ("b", -25)):  # a lies on +w = z x axis, the side that part b folds towards
+    body = call("mesh.primitive", shape="box", size_mm=[24, 25, 4], center=False).models["out"]
+    body = call("model.transform", model=body, translate_mm=[0, y, 0]).models["out"]
+    body = call("mesh.boolean", a=body, b=hinge.models["cut_" + part], op="cut").models["out"]
+    body = call("mesh.boolean", a=body, b=hinge.models["add_" + part], op="union", save_as="leaf_" + part)
+    parts[part] = body.models["out"]
+call("asm.create", parts=parts, joints=[hinge.data["joint"]], save_as="moving")
+call("mesh.boolean", a=parts["a"], b=parts["b"], op="union", save_as="plate")
+print(call("check.intent", model="hinge1", asm="moving").summary)
+print(call("check.fdm", model="plate").summary)
+```
+
+Three requirements pass, and the solid zone of the pins stays unchecked until there is a toolpath. `check.fdm` fails
+nothing. It warns about the hollow neck between the pockets and about knuckles that stand close to each other on the
+first layer, for which there is [print.relieve_first_layer](../ops/print.relieve_first_layer.md).
+
+The cuts clear the knuckles only. Bodies that are longer than the row of knuckles need a gap of their own beside it.
+Without one they print as one piece there, and the stop requirement fails at 0 deg. The reply of the joint holds what
+else the bodies have to respect:
+
+| Read | Meaning |
+|---|---|
+| `min_gap_mm` | The smallest gap in the joint as printed. The nearer a stop is to the printed pose, the closer its two faces stand on the bed. What is closer than the printer's `fit.pip_radial_mm` fuses: `W_PRINT_PIP_FUSE` names the smallest `stop_deg` that works, 14.2 deg for the hinge above and 3.2 deg for the swivel. |
+| `stop_z_mm` | The heights between which part b lands on part a's body. A body that ends below the first one is passed over: with an axis at 4 mm and a stop at 30 deg it has to be higher than 2.44 mm, at 45 deg higher than 3.86 mm. The higher it reaches, up to the second one, the larger the face that takes the load. The stop requirement says the same seen from the axis, so it stays true when the hinge is moved: "part a's top must be < 1.56 mm below the axis, on the side b folds to". |
+| `range_min_deg`, `range_max_deg` | A hinge stops on one side only, so with `stop_deg=30` its range is -180 to 30 deg. Other parts have to hold it the other way. Bodies higher than the axis meet earlier. With a 12 mm body beside a 4 mm leaf `asm.sweep` over the joint fails, and with it the motion in `report.card`: they overlap "between -180 and -90 deg". Pass the joint with the range that is left, `{**joint, "range_deg": [-89, 30]}`. |
+| `ring_span_mm` | Over the tongue's slot the swivel's ring starts in the air. The gap below should take the sag of up to 1.22 times the printer's `bridge_max_mm`, an estimate: sag grows with the square of the span. The default spans 12.0 mm of 12.2 mm. A wider swing or a larger scale warns with `W_PRINT_PIP_BRIDGE`. Powder and resin hold the ring, so their printers get no warning. `check.fdm` lists every bridge above `bridge_max_mm`, this one too. |
+
 ## How it works
 
 - **Joints.** Part p = (body - cut_p) + add_p; fits default to the printer's `fit.pip_*_mm`. `models.out` (add_a +
-  add_b) carries `<feature>_clearance`, `_z_gap_layers`, `_stop`, `_solid_zone`; `data.joint` feeds `asm.create`.
+  add_b) carries `<feature>_clearance`, `_z_gap_layers`, `_stop` (the swivel also `_stop_minus` for the other side) and
+  `_solid_zone`; `data.joint` feeds `asm.create`.
+- **Layers.** Where one part prints over the other, two layers have to stay empty. Over a 45 deg face a gap is 1.41
+  times as high as it is wide, so 0.35 mm are enough for layers up to 0.247 mm. A profile with thicker layers gets
+  wider fits (0.40 mm for 0.28 mm layers), and the summary says so. A fit given in the call stays, with a warning. The
+  face gap of a hinge counts only with a stop: a body of part a that is higher than the knuckles follows their round
+  tops then. Printers for powder and resin have no such rule.
 - **Hinge.** Horizontal axis, axis height >= `knuckle_r_mm`; a knuckle without `start_mm` follows the previous one.
   45 deg pyramid pins in pockets `fit_radial` off their facets, `fit_bridge` over them: no face over air is flatter
   than 45 deg. A pin must reach max(2.5 nozzles, `fit_radial`) into its b knuckle (else a retry closes the gaps).
-  A stop lands the knuckle on part a's body, on the +w = z x axis side for stop > 0.
+  A stop lands the knuckle on part a's body, on the +w = z x axis side for stop > 0. The other way the hinge is free.
 - **Swivel.** A headed pin (neck r 2.5 mm x `scale`) in a ring with a 45 deg roof, a tongue through a slot; sizes
   follow from the neck, fits, nozzle and layer; too small a scale is refused with the least one.
 - **Zones.** Each face group's hull grown `reach_mm` + `grow_mm` all round (what `gcode.coverage` measures);
@@ -267,4 +308,5 @@ scale, volume and closed-body count. STL files require an explicit millimetre as
 
 - Joint gaps are polygon-exact; clearance intents ask for the gap less the facet loss and 0.002 mm.
 - Swivel cuts reach 40 neck radii from the axis; hinge stops within 90 deg (overhang warning past 45).
+- `min_gap_mm` of a small stop is exact to 0.001 mm and never larger than the solids' own gap.
 - Orientation resolution is one layer; support is an estimate. Brackets and enclosures need B-rep.

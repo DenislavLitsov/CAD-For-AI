@@ -2,8 +2,9 @@
 
 Check status is normative (4.6): margin = limit - value for "<=" "<", value - limit for ">=" ">", -|value - limit|
 for "==" on numbers, null for "!=", booleans and strings; a value equal to its limit passes "<=", ">=", "=="; status
-is "near" when tol > 0 and |margin| <= tol ("fail" instead when near_policy is "fail" and margin < 0), else check.sev
-when violated, else "pass". The runtime sets `status`, `margin`, the verdict and a generated summary.
+is "near" when tol > 0 and |margin| <= tol ("fail" instead when near_policy is "fail" and margin < 0, "pass" when it
+is "pass"), else check.sev when violated, else "pass". The runtime sets `status`, `margin`, the verdict and a generated
+summary.
 """
 
 from __future__ import annotations
@@ -55,7 +56,8 @@ class Check:
     unit: str = ""  # unit symbol, "" for counts, booleans and strings
     sev: Literal["fail", "warn"] = "fail"  # status when violated beyond the tolerance
     tol: float | None = None  # accuracy band; None -> the op's accuracy for `unit`
-    near_policy: Literal["warn", "fail"] = "warn"  # "fail": a near result on the failing side fails
+    # "fail": a near result on the failing side fails; "pass": tol is how far off the limit is still met
+    near_policy: Literal["warn", "fail", "pass"] = "warn"
     at: Vec3 | None = None
     ref: str | None = None
     why: str | None = None
@@ -168,7 +170,7 @@ def check_status(check: Check, accuracy: Mapping[str, float] | None = None) -> t
     if tol > 0 and margin is not None and abs(margin) <= tol:
         if check.near_policy == "fail" and margin < 0:
             return "fail", margin
-        return "near", margin
+        return ("pass" if check.near_policy == "pass" else "near"), margin
     if violated:
         return check.sev, margin
     return "pass", margin

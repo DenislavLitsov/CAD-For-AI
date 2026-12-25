@@ -80,5 +80,5 @@ def gaps(ctx: Ctx, toolpath: ToolpathIn, model: MeshIn, min_gap_mm: NonNegLength
         findings=findings,
         method="toolpath",
         accuracy={"abs_mm": _ABS_MM},
-        summary=summary[:160],
+        summary=summary,
     )

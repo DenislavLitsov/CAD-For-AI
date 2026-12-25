@@ -106,7 +106,7 @@ def coverage(
         findings=findings,
         method="toolpath",
         accuracy={"abs_ratio": tol, "abs_mm": 2.0 * pitch},
-        summary=summary[:160],
+        summary=summary,
     )
 
 

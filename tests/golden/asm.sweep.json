@@ -338,7 +338,7 @@
    "envelope": {
     "ok": true,
     "op": "asm.sweep@1.2.0",
-    "summary": "3 poses, min gap 0 mm, max overlap 50 mm3",
+    "summary": "3 poses, min gap 0 mm, max overlap 50 mm3 between 9.75 and 9.5 mm",
     "verdict": "fail",
     "data": {
      "poses": 3,

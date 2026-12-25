@@ -91,5 +91,5 @@ def seams(ctx: Ctx, toolpath: ToolpathIn, model: MeshIn, near_mm: PosLength = 0.
         findings=rep.findings,
         method="toolpath",
         accuracy={"abs_mm": accuracy_of(reg)},
-        summary=summary[:160],
+        summary=summary,
     )

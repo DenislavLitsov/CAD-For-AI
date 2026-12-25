@@ -82,11 +82,13 @@ def _first_contact(part_a: manifold3d.Manifold, part_b: manifold3d.Manifold, sto
 def test_stop_lands_at_stop_deg() -> None:
     """With stop_deg 30, part a = (a block round the hinge - cut_a) + add_a and part b = add_b: b's knuckle turns
     freely and its leading face lands flat on a's body exactly at 30 deg (first contact 30 +- 0.1 deg; before it the
-    gap stays open, beyond it they overlap). The same with stop_deg -20 on the other side."""
+    gap stays open, beyond it they overlap). The same with stop_deg -20 on the other side. The joint's range ends at
+    the stop and is free the other way."""
     block = manifold3d.Manifold.cube((24.0, 30.0, 12.0)).translate((0.0, -15.0, 0.0))
     for stop in (30.0, -20.0):
         res = _hinge(stop_deg=stop)
-        assert (res.data["range_min_deg"], res.data["range_max_deg"]) == (min(0.0, stop), max(0.0, stop))
+        limits = (-180.0, stop) if stop > 0 else (stop, 180.0)
+        assert (res.data["range_min_deg"], res.data["range_max_deg"]) == limits
         part_a = (block - res.models["cut_a"].manifold) + res.models["add_a"].manifold
         part_b = res.models["add_b"].manifold
         assert len(part_a.decompose()) == 1 and (part_a ^ part_b).volume() == 0.0
@@ -159,7 +161,7 @@ def test_intents_and_model_names(ws: Any) -> None:
     """feature hinge1 with a stop: the joint model out carries hinge1_clearance, hinge1_z_gap_layers, hinge1_stop
     and hinge1_solid_zone (every target resolves on it), add_a the solid zone; the models save as hinge1 (out),
     hinge1-add_a, hinge1-cut_a, hinge1-add_b, hinge1-cut_b and hinge1-zone; the joint is revolute a -> b about the
-    axis with range 0..30 deg; no intent is lost."""
+    axis with range -180..30 deg (nothing holds it on the other side); no intent is lost."""
     env = envelope("print.pip_hinge", origin_mm=[0, 0, 4], knuckles=ABA, stop_deg=30, feature="hinge1")
     assert env["models"] == {
         "out": "hinge1@v1",
@@ -178,7 +180,8 @@ def test_intents_and_model_names(ws: Any) -> None:
     by_id = {i.id: i for i in out.intents}
     # the designed 0.35 less the facets' loss between aligned poses (2 (1 - cos(pi/64)) / sqrt(2) = 0.0017) and the
     # 0.002 measuring band, rounded down: 0.3462
-    assert by_id["hinge1_clearance"].params == {"min_gap_mm": 0.3462, "joint": "hinge1", "range_deg": [0.0, 30.0]}
+    assert by_id["hinge1_clearance"].params == {"min_gap_mm": 0.3462, "joint": "hinge1", "range_deg": [-180.0, 30.0]}
+    assert by_id["hinge1_z_gap_layers"].params == {"min_layers": 2, "printer": "printer:fdm_generic_0.4"}
     assert by_id["hinge1_stop"].params["at_deg"] == 30.0
     assert by_id["hinge1_solid_zone"].params["direction"] == [1.0, 0.0, 0.0]
     assert [i.id for i in res.models["add_a"].intents] == ["hinge1_solid_zone"]
@@ -190,7 +193,7 @@ def test_intents_and_model_names(ws: Any) -> None:
         "child": "b",
         "origin_mm": [0.0, 0.0, 4.0],
         "axis": [1.0, 0.0, 0.0],
-        "range_deg": [0.0, 30.0],
+        "range_deg": [-180.0, 30.0],
         "home_deg": 0.0,
     }
 

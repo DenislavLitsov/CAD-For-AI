@@ -108,5 +108,5 @@ def bridges(ctx: Ctx, toolpath: ToolpathIn, model: MeshIn | None = None) -> Resu
         findings=findings,
         method="toolpath",
         accuracy={"abs_mm": 0.1},
-        summary=summary[:160],
+        summary=summary,
     )

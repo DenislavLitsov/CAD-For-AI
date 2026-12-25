@@ -10,9 +10,10 @@ import numpy as np
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.result import Check, Finding, Result
+from cad_for_ai.kernel.guards import below
 from cad_for_ai.kernel.layers import LayerPlan
 from cad_for_ai.lib.printcheck import fdm, sls
-from cad_for_ai.lib.printcheck.cluster import LabelNamer, surface_samples
+from cad_for_ai.lib.printcheck.cluster import LabelNamer, length_check, surface_samples
 from cad_for_ai.lib.printcheck.envelope import build_volume, cavity_review, positive_dimensions, powder_findings
 
 
@@ -30,11 +31,11 @@ def _wall_data(ctx, mesh, limit, process, key):
         samples = wall.thin if wall.thin is not None else wall.samples
         at = tuple(float(x) for x in samples[samples[:, 3].argmin(), :3])
         checks.append(
-            Check(
-                process + "." + key, wall.min_mm, limit, ">=", "mm", at=at, tol=wall.min_accuracy_mm, near_policy="fail"
+            length_check(
+                process + "." + key, wall.min_mm, limit, accuracy=wall.min_accuracy_mm, near_policy="fail", at=at
             )
         )
-        if wall.min_mm < limit:
+        if below(wall.min_mm, limit):
             issues.append(
                 Finding(
                     process.upper() + "_WALL",

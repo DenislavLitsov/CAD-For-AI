@@ -118,6 +118,8 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `W_PRINT_NO_DOWEL` | 0 | print.split_for_bed: a glue joint has no room for a dowel | use a smaller dowel_mm, or align the parts there by hand |
 | `W_PRINT_NO_ZONES` | 0 | print.zones found nothing to make a zone of | add a solid_zone intent (model.intent kind=solid_zone), or pass source=tags with tags, or source=auto |
 | `W_PRINT_ONE_DOWEL` | 0 | print.split_for_bed: a glue joint has room for one dowel only, so it can turn about it | use a smaller dowel_mm, or hold the parts straight while the glue sets |
+| `W_PRINT_PIP_BRIDGE` | 0 | the ring of a print-in-place swivel spans more over the tongue's slot than the gap below it takes | use a smaller stop_deg or a smaller scale, as the warning says |
+| `W_PRINT_PIP_FUSE` | 0 | a print-in-place joint's parts lie too close as printed: under two empty layers, or under the printer's gap | use the fit or the stop_deg that the warning names |
 | `W_PRINT_PIP_LOOSE` | 0 | a print-in-place joint's parts can slide apart along the axis | put an a knuckle on both sides of a b knuckle (or b on both sides of a) |
 | `W_PRINT_PIP_OVERHANG` | 0 | a print-in-place joint leaves a face flatter than 45 deg over an air gap | keep \|stop_deg\| <= 45, or support the stop face |
 | `W_PRINT_RELIEF_REDUCED` | 0 | print.relieve_first_layer: walls too thin for the inset keep their full width and their elephant foot | repeat with the smaller inset_mm on the part before the relief (the message names both), or trim it by hand |

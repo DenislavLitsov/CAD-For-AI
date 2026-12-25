@@ -405,6 +405,95 @@ def test_body_no_layer_cuts_does_not_print() -> None:
             assert len(found) == 1 and found[0].size == pytest.approx(h) and res.verdict == "fail"
 
 
+@pytest.mark.parametrize(("over", "layers"), [(0.0006, 38), (0.05, 38), (0.099, 38), (0.11, 39), (0.19, 39)])
+def test_what_ends_below_the_middle_of_a_layer_is_not_judged(over: float, layers: int) -> None:
+    """A round bar of radius 3.8 on a foot, its top a little over the 38 full layers of 0.2 mm (7.6 mm). Slicers cut
+    layer 39 at 7.7 mm: a bar that ends below has none, and the sliver above 7.6 mm is no thin wall. From there on the
+    layer is there, and what it prints is wider than a line."""
+    top = 7.6 + over
+    bar = m3d.Manifold.cylinder(12, 3.8, 3.8, 256).rotate((90, 0, 0)).translate((0, 6, top - 3.8))
+    foot = m3d.Manifold.cube((7.6, 12, top - 3.8)).translate((-3.8, -6, 0))
+    res = call("check.fdm", model=MeshModel.from_manifold(bar + foot, feature="knuckle"))
+    assert res.data["layers"] == layers
+    assert res.data["thin_under_1line_mm2"] == 0 and "FDM_THIN_1LINE" not in _codes(res)
+
+
+@pytest.mark.parametrize("over", [0.0006, 0.003, 0.012, 0.05, 0.095])
+def test_a_round_top_beside_something_higher_is_no_thin_wall(over: float) -> None:
+    """The bar again, now beside a 12 mm block, so that the layers go on above it. Its top lies just over the middle of
+    layer 39 (7.7 mm), where the bar is only 0.14 mm wide for 0.0006 mm. A quarter of a layer lower it is 1.2 mm wide:
+    the bar gets lower there by less than a layer, and no wall is missing."""
+    top = 7.7 + over
+    bar = m3d.Manifold.cylinder(12, 3.8, 3.8, 256).rotate((90, 0, 0)).translate((0, 6, top - 3.8))
+    foot = m3d.Manifold.cube((7.6, 12, top - 3.8)).translate((-3.8, -6, 0))
+    block = m3d.Manifold.cube((10, 12, 12)).translate((3.8, -6, 0))
+    res = call("check.fdm", model=MeshModel.from_manifold(bar + foot + block, feature="knuckle"))
+    assert res.data["thin_under_1line_mm2"] == 0 and res.data["thin_under_2lines_mm2"] == 0
+    assert not {"FDM_THIN_1LINE", "FDM_THIN_2LINES"} & set(_codes(res))
+
+
+@pytest.mark.parametrize("plate_mm", [2.0, 2.04, 2.07, 2.099, 2.15])
+def test_raised_lines_of_one_layer_are_still_too_thin(plate_mm: float) -> None:
+    """Letters of one layer height on a plate: a stroke of 0.3 mm does not print, and it ends in its layer like a round
+    top does. So does a 0.3 mm web of three layers. A stroke of 1.2 mm is wide enough. That holds wherever the top of
+    the plate lies in its layer, also just under the cut (2.1 mm), where a little lower all is wide."""
+    plate = m3d.Manifold.cube((20, 10, plate_mm))
+    for width, high, thin in ((0.3, 0.2, True), (0.3, 0.6, True), (1.2, 0.2, False)):
+        stroke = m3d.Manifold.cube((8, width, high + 0.5)).translate((5, 4, plate_mm - 0.5))
+        res = call("check.fdm", model=MeshModel.from_manifold(plate + stroke, feature="sign"))
+        assert ("FDM_THIN_1LINE" in _codes(res)) is thin, (width, high)
+        assert res.data["thin_under_1line_mm2"] == pytest.approx(8 * width if thin else 0, abs=0.01)
+
+
+@pytest.mark.parametrize("over", [0.002, 0.02, 0.045])
+def test_a_raised_line_that_just_reaches_the_cut_is_too_thin(over: float) -> None:
+    """The stroke ends a little over the middle of its layer (2.1 mm), beside a block that goes on above. A quarter of
+    a layer higher it is gone, like the tip of a round top. But a quarter lower it is just as thin: a wall that does not
+    print, 8 x 0.3 mm. One of 1.2 mm is wide enough."""
+    plate = m3d.Manifold.cube((20, 10, 2)) + m3d.Manifold.cube((4, 10, 6))
+    for width, thin in ((0.3, True), (1.2, False)):
+        stroke = m3d.Manifold.cube((8, width, 1.1 + over)).translate((8, 4, 1))
+        res = call("check.fdm", model=MeshModel.from_manifold(plate + stroke, feature="sign"))
+        assert ("FDM_THIN_1LINE" in _codes(res)) is thin
+        assert res.data["thin_under_1line_mm2"] == pytest.approx(8 * width if thin else 0, abs=0.01)
+
+
+def test_many_thin_pins_take_no_more_sections_than_a_few(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Slanted pins of 0.36 mm: every layer holds other thin pieces, and to tell the tip of a round top from a wall two
+    more sections of a layer are enough for all of them. One for each piece made a brush of 225 pins take 87 s."""
+    from cad_for_ai.lib.printcheck.fdm import Layers
+
+    cut = Layers.section_at
+    heights: list[float] = []
+    monkeypatch.setattr(Layers, "section_at", lambda self, z: (heights.append(z), cut(self, z))[1])
+
+    def brush(n: int) -> tuple[int, float]:
+        pin = m3d.Manifold.cylinder(4, 0.18, 0.18, 8).rotate((12, 0, 0))
+        pins = m3d.Manifold.batch_boolean(
+            [pin.translate((2 * i, 2 * j, 0.5)) for i in range(n) for j in range(n)], m3d.OpType.Add
+        )
+        solid = m3d.Manifold.cube((2 * n + 2, 2 * n + 4, 1)).translate((-2, -3, 0)) + pins
+        heights.clear()
+        res = call("check.fdm", model=MeshModel.from_manifold(solid, feature="brush"))
+        return len(heights), res.data["thin_under_1line_mm2"]
+
+    (few, four), (many, thirty_six) = brush(2), brush(6)
+    assert 0 < few == many
+    assert thirty_six == pytest.approx(9 * four, rel=0.01) and four > 1
+
+
+@pytest.mark.parametrize(("sheet_mm", "prints"), [(0.05, False), (0.09, False), (0.12, True), (0.2, True)])
+def test_a_thin_sheet_is_judged_alone_as_beside_a_block(sheet_mm: float, prints: bool) -> None:
+    """The first layer is cut at 0.1 mm. A sheet that ends below prints nothing, alone or next to a 10 mm cube, and the
+    summary says so."""
+    sheet = m3d.Manifold.cube((20, 20, sheet_mm))
+    cube = m3d.Manifold.cube((10, 10, 10)).translate((30, 0, 0))
+    for solid in (sheet, sheet + cube):
+        res = call("check.fdm", model=MeshModel.from_manifold(solid, feature="sheet"))
+        assert ("FDM_NO_LAYER" in _codes(res)) is not prints and (res.verdict == "fail") is not prints
+        assert ("1 body prints nothing" in res.summary) is not prints
+
+
 def test_gentle_neck_is_a_neck() -> None:
     """An hourglass column: two 64-gon cones meeting at a waist of r 2.8 (the neck fixture's 5.6 mm) that widen
     linearly to r 2.9 at +-4 mm (area +7.3 %) and on to r 6, on a 14 x 14 x 3 base. The waist is a local minimum of

@@ -131,7 +131,7 @@ def draft(ctx: Ctx, model: SolidIn, pull: Dir3 = "+z", min_draft_deg: Angle = 1.
     else:
         method = "exact_mesh" if got.exact else "tess"
     accuracy = {"abs_deg": sig2_up(max(sampled, 1e-6)), "rel": sig2_up(max(rel, 1e-9))}
-    return Result(data=data, summary=summary[:160], method=method, accuracy=accuracy)
+    return Result(data=data, summary=summary, method=method, accuracy=accuracy)
 
 
 def _deg(f: float) -> float:

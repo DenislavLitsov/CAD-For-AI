@@ -74,7 +74,7 @@ def _summary(data: dict[str, Any]) -> str:
     text += f" (missing {', '.join(lacking[:3])})" if lacking else ""
     text += f"; tools {len(tools) - len(broken)}/{len(tools)} ok"
     text += f" ({', '.join(broken[:3])})" if broken else ""
-    return text[:160]
+    return text
 
 
 def doctor_keys() -> tuple[str, ...]:

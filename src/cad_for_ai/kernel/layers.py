@@ -2,10 +2,12 @@
 from exact Manifold.slice, never a dropped layer (regression R-core-0003).
 
 Heights are measured from the bed: layer i spans (top[i-1], top[i]] with top[-1] = 0, and a model is sliced
-relative to its lowest point (as placed on the bed by a slicer). A plan covering a height H has
-1 + ceil((H - first_mm) / height_mm) layers (ceil(H / h) when first_mm = height_mm). The last layer can pass the
-model's top (a 20.1 mm part at 0.2 mm layers ends with the layer 20.0..20.2); it is sliced in the middle of the part
-it prints (20.05), never at its nominal middle, which would lie on the flat top (an empty Manifold.slice).
+relative to its lowest point (as placed on the bed by a slicer). Slicers cut every layer in its middle and stop where
+that lies above the part, so a part of height H has the layers whose middle it reaches: what ends less than half a
+layer above the last full one is not printed (20.05 mm at 0.2 mm layers: 100 layers, 20.15 mm: 101), and a sheet
+thinner than half the first layer has no layer at all. A last layer that passes the model's top (20.0..20.2 of the
+20.15 mm part) is sliced in the middle of the part it prints (20.075), not at its nominal middle, which can lie on the
+flat top (an empty Manifold.slice) and close to the tip of a round part, where it is narrower than what is printed.
 """
 
 from __future__ import annotations
@@ -26,7 +28,7 @@ if TYPE_CHECKING:
 
 __all__ = ["LayerPlan", "layer_sections"]
 
-_LAYER_EPS = 1e-6  # a model reaching a layer top within 1e-6 of a layer height needs no extra layer
+_REACH_MM = 1e-4  # a part reaches the middle of a layer when it misses it by no more (files with 32-bit numbers)
 
 
 @dataclass(frozen=True)
@@ -47,33 +49,28 @@ class LayerPlan:
             object.__setattr__(self, "z_tops_mm", tops)
 
     def count(self, z_max_mm: float) -> int:
-        """Number of layers needed to cover z_max_mm."""
+        """Number of layers that a part of height z_max_mm prints."""
         return len(self.tops(z_max_mm))
 
     def tops(self, z_max_mm: float) -> np.ndarray:
-        """Layer top heights up to z_max_mm (the last layer reaches or passes it)."""
-        z = float(z_max_mm)
-        if z <= 0:
+        """The top heights of the layers that a part of height z_max_mm prints: those whose middle it reaches."""
+        if z_max_mm <= 0:
             return np.zeros(0)
-        if self.z_tops_mm is not None:
-            tops = np.asarray(self.z_tops_mm, dtype=np.float64)
-            k = int(np.searchsorted(tops, z - _LAYER_EPS * max(1.0, z), side="left"))
-            if k < len(tops):
-                return tops[: k + 1].copy()
-            # extend past the explicit tops with the last layer height
-            last_h = tops[-1] - (tops[-2] if len(tops) > 1 else 0.0)
-            extra = math.ceil((z - tops[-1]) / last_h - _LAYER_EPS)
-            return np.concatenate([tops, tops[-1] + last_h * np.arange(1, extra + 1)])
-        if z <= self.first_mm * (1 + _LAYER_EPS):
-            return np.array([self.first_mm])
-        n = 1 + math.ceil((z - self.first_mm) / self.height_mm - _LAYER_EPS)
-        return self.first_mm + self.height_mm * np.arange(n, dtype=np.float64)
+        z = float(z_max_mm) + _REACH_MM
+        tops = np.asarray(self.z_tops_mm or (self.first_mm,), dtype=np.float64)
+        middles = (np.concatenate([[0.0], tops[:-1]]) + tops) / 2.0
+        if z < middles[-1]:
+            return tops[: int(np.searchsorted(middles, z, side="right"))]
+        # above the explicit tops the last of their heights goes on
+        height = self.height_mm if self.z_tops_mm is None else tops[-1] - (tops[-2] if len(tops) > 1 else 0.0)
+        more = max(0, math.floor((z - tops[-1]) / height + 0.5))
+        return np.concatenate([tops, tops[-1] + height * np.arange(1, more + 1)])
 
     def mids(self, z_max_mm: float) -> np.ndarray:
         """Slicing heights at mid-layer, as slicers do; a last layer that passes z_max_mm is sliced in the middle of
         the part it prints, (bottom + z_max_mm) / 2, so its slice lies strictly inside (0, z_max_mm)."""
         tops = self.tops(z_max_mm)
-        bottoms = np.concatenate([[0.0], tops[:-1]])
+        bottoms = np.concatenate([[0.0], tops])[:-1]
         return (bottoms + np.minimum(tops, float(z_max_mm))) / 2.0
 
     @classmethod
@@ -106,7 +103,7 @@ class LayerPlan:
 
 def layer_sections(model: MeshModel, plan: LayerPlan, ctx: Ctx | None = None) -> list[manifold3d.CrossSection]:
     """One exact CrossSection per layer at plan.mids() of the model's height, measured from its lowest point (the
-    last, partial layer in the middle of what it prints); no layer is ever missing (ctx.map when given)."""
+    last, partial layer in the middle of what it prints); no layer that prints is ever missing (ctx.map when given)."""
     lo, hi = model.bbox()
     zs = lo[2] + plan.mids(hi[2] - lo[2])
     m = model.manifold

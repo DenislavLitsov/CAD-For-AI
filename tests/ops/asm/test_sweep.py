@@ -101,6 +101,60 @@ def test_thin_wall() -> None:
     _replay(rig, result.data)
 
 
+def test_overlap_up_to_a_depth_can_count_as_contact() -> None:
+    """A block turns about an upright axis on a floor that reaches 0.00005 mm into it, towards a wall whose face is 6 mm
+    from the axis. Its corner (8, 1) reaches that face at asin(6 / sqrt(65)) - atan(1 / 8) = 40.966 deg. Shared volume
+    counts from the start, or from the wall on when 0.001 mm of depth is contact, and the angle is not read later
+    because of it, although the film under the block hangs together with the corner in the wall."""
+    film = 0.00005
+    floor = m3d.Manifold.cube((40, 40, 10), center=True).translate((0, 0, -5 + film))
+    wall = m3d.Manifold.cube((40, 6, 10), center=True).translate((0, 9, 5))
+    block = m3d.Manifold.cube((16, 2, 4), center=True).translate((0, 0, 2))
+    met = math.degrees(math.asin(6 / math.hypot(8, 1)) - math.atan(1 / 8))
+    rig = _rig(floor + wall, block)
+    plain = call("asm.sweep", asm=rig, joint="hinge", range_deg=[0, 60]).data
+    assert plain["first_overlap_deg"] == 0 and plain["first_overlap_mm3"] == pytest.approx(32 * film, rel=1e-6)
+    for span in ([0, 60], [0, -60]):
+        data = call("asm.sweep", asm=rig, joint="hinge", range_deg=span, touch_mm=0.001).data
+        assert data["first_overlap_deg"] == pytest.approx(math.copysign(met, span[1]), abs=0.03)
+        assert abs(data["first_overlap_pose"]["hinge"]) >= abs(data["first_overlap_deg"])
+        assert data["first_overlap_mm3"] > 0 and data["first_contact_deg"] == 0
+    free = call("asm.sweep", asm=rig, joint="hinge", range_deg=[0, 40], touch_mm=0.001).data
+    assert free["max_overlap_mm3"] == 0 and "first_overlap_deg" not in free
+
+
+@pytest.mark.parametrize(("touch_mm", "late"), [(0.0, 0.0), (0.001, 0.05), (0.05, 2.0)])
+def test_the_angle_of_the_first_overlap_leads_back_to_the_start(touch_mm: float, late: float) -> None:
+    """The same block without a floor, beside a wall 6 mm away. With some depth allowed, the first pose that counts is
+    up to 2 deg late, and the angle is right all the same. So is that of a face that lands flat: an arm of 4 mm width
+    reaches the side of a post after 30 deg."""
+    wall = m3d.Manifold.cube((40, 6, 10), center=True).translate((0, 9, 5))
+    block = m3d.Manifold.cube((16, 2, 4), center=True).translate((0, 0, 2))
+    corner = math.degrees(math.asin(6 / math.hypot(8, 1)) - math.atan(1 / 8))
+    post = m3d.Manifold.cube((10, 6, 10)).translate((15, 2, 0)).rotate((0, 0, 30))
+    arm = m3d.Manifold.cube((30, 4, 5)).translate((0, -2, 0))
+    for solids, met in (((wall, block), corner), ((post, arm), 30.0)):
+        data = call("asm.sweep", asm=_rig(*solids), joint="hinge", range_deg=[0, 60], touch_mm=touch_mm).data
+        assert data["first_overlap_deg"] == pytest.approx(met, abs=0.01)
+        assert 0 <= data["first_overlap_pose"]["hinge"] - met < late + 0.01
+
+
+def test_a_dent_beside_a_resting_face_is_no_contact() -> None:
+    """The block rests on a floor that is 0.00005 mm too high, and a small bump beside the floor reaches 0.05 mm into
+    it."""
+    floor = m3d.Manifold.cube((12, 40, 10), center=True).translate((0, 0, -5 + 0.00005))
+    block = m3d.Manifold.cube((16, 2, 4), center=True).translate((0, 0, 2))
+    bump = m3d.Manifold.cube((0.5, 0.5, 5)).translate((7, 0, -4.95))
+    foot = m3d.Manifold.cube((8, 1, 1)).translate((0, 0, -4.9))
+    for solid, volume in ((floor, None), (floor + foot + bump, 0.25 * 0.05)):
+        rig = _rig(solid, block)
+        data = call("asm.sweep", asm=rig, joint="hinge", range_deg=[0, 3], touch_mm=0.001).data
+        if volume is None:
+            assert data["max_overlap_mm3"] == 0
+        else:
+            assert data["first_overlap_deg"] == 0 and data["first_overlap_mm3"] == pytest.approx(volume, rel=1e-6)
+
+
 def test_path() -> None:
     wall = m3d.Manifold.cube((2, 60, 30), center=True).translate((26, 0, 0))
     sphere = m3d.Manifold.sphere(1, 32).translate((20, 0, 0))

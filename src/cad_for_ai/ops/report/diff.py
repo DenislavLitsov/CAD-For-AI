@@ -101,6 +101,6 @@ def diff(ctx: Ctx, a: ResultRef, b: ResultRef) -> Result:
             "n_changed": len(rows),
         },
         files=files,
-        summary=summary[:160],
+        summary=summary,
         method="analytic",
     )

@@ -29,6 +29,8 @@ class FakeCtx:
         (0.344, 0.35, ">=", 0.01, "warn", ("near", -0.006)),
         (0.344, 0.35, ">=", 0.01, "fail", ("fail", -0.006)),
         (0.356, 0.35, ">=", 0.01, "fail", ("near", 0.006)),  # near_policy fail only on the failing side
+        (0.344, 0.35, ">=", 0.01, "pass", ("pass", -0.006)),  # near_policy pass: tol is how far off still meets it
+        (0.30, 0.35, ">=", 0.01, "pass", ("fail", -0.05)),
         (0.30, 0.35, ">=", 0.01, "warn", ("fail", -0.05)),
         (1.0, 1.0, "<", 0.0, "warn", ("fail", 0.0)),  # '<' at equality with tol 0 fails
         (3.0, 1.0, "<=", 0.0, "warn", ("fail", -2.0)),

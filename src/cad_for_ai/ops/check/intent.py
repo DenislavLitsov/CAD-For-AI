@@ -41,6 +41,7 @@ def _part_in(asm: Any, model: Any, ref: str | None) -> str | None:
         "warned": Metric("count", "intents whose sev-warn check does not hold (present when > 0)"),
         "unchecked": Metric("count", "intents without the evidence they need (op names the supplier)", priority=0),
         "measured": Metric("count", "dimension intents without a nominal: value reported only (present when > 0)"),
+        "reasons": Metric("str", "by intent, in words: what is wrong, or missing to judge it (present if any)", "map"),
     },
     cost="slow",
     stability="stable",
@@ -57,6 +58,11 @@ def _part_in(asm: Any, model: Any, ref: str | None) -> str | None:
         "tests/ops/check/test_intent.py::test_fe_case_runs_once_for_loads_and_deflection",
         "tests/ops/check/test_intent.py::test_negative_control_clearance",
         "tests/ops/check/test_intent.py::test_kinds_keep_fixtures",
+        "tests/ops/check/test_stop_intent.py::test_a_lid_that_rests_on_its_base_stops_at_the_wall",
+        "tests/ops/check/test_stop_intent.py::test_what_blocks_the_lid_before_the_stop_fails_it",
+        "tests/ops/check/test_stop_intent.py::test_parts_that_overlap_at_rest_are_stuck",
+        "tests/ops/check/test_stop_intent.py::test_a_thin_tab_in_the_way_of_a_large_door_is_found",
+        "tests/ops/check/test_stop_intent.py::test_a_long_reason_is_cut_between_words_and_kept_whole",
     ),
     examples=[
         Example(
@@ -187,6 +193,8 @@ def intent(
         data["warned"] = count["warn"]
     if count["measured"]:
         data["measured"] = count["measured"]
+    if reasons := {r.intent.id: r.why for r in counted if r.why and r.status != "pass"}:
+        data["reasons"] = reasons
     checks = [c for r in rows for c in r.checks if c.status != "pass"]  # the passes are counted, not listed
     compared = [r for r in counted if r.status not in ("unchecked", "measured")]
     verdict = "incomplete" if count["unchecked"] or not counted else None
@@ -202,7 +210,7 @@ def intent(
         data=data,
         checks=checks,
         verdict=verdict,
-        summary=_summary(rows, counted, count, checks)[:160],
+        summary=_summary(rows, counted, count, checks),
         method=least_exact([r.method for r in rows]),
         accuracy=accuracy,
     )

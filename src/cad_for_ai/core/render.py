@@ -41,6 +41,7 @@ __all__ = [
     "render_dict",
     "render_text",
     "round_value",
+    "shortened",
     "stored_envelope",
     "to_table",
 ]
@@ -773,6 +774,11 @@ def _error_tokens(env: Mapping[str, Any]) -> int:
         probe["error"] = {k: v for k, v in error.items() if k != "candidates"}
     probe["warn"] = [w for w in env.get("warn") or () if not _about_place(w)]
     return estimate_tokens(dumps(_ordered(probe)))
+
+
+def shortened(text: str, limit: int) -> str:
+    """The text, or as many whole words of it as `limit` characters hold: half a number would be a wrong one."""
+    return text if len(text) <= limit else text[: max(0, limit - 4)].rsplit(" ", 1)[0] + " ..."
 
 
 def _cut(text: str, keep: int) -> str:

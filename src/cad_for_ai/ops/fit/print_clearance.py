@@ -43,5 +43,5 @@ def print_clearance(
         data={"clearance_mm": value, "source": f"{printer} {key}"},
         method="analytic",
         accuracy={"rel": 0.0},
-        summary=f"{joint} clearance {value:g} mm from {printer}"[:160],
+        summary=f"{joint} clearance {value:g} mm from {printer}",
     )

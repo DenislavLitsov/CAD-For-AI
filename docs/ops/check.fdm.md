@@ -284,5 +284,7 @@ Pass this object to the MCP tool `cad_call`. For `cadforai check.fdm --json -` s
 - [`tests/ops/check/test_fdm.py::test_neck_sparse_core_predicted_fill`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_fdm.py)
 - [`tests/ops/check/test_fdm.py::test_z_gap_counts_empty_mid_planes`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_fdm.py)
 - [`tests/ops/check/test_fdm.py::test_xy_gap_against_pip_radial`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_fdm.py)
+- [`tests/ops/check/test_fdm.py::test_what_ends_below_the_middle_of_a_layer_is_not_judged`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_fdm.py)
+- [`tests/ops/check/test_lengths_at_the_limit.py::test_a_gap_of_exactly_the_least_is_wide_enough`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/check/test_lengths_at_the_limit.py)
 
 [Related operations](../capabilities.md#check) · [Agent guide](../agent-guide.md) · `cadforai describe check.fdm --format json`

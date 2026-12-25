@@ -23,6 +23,8 @@ Read the measurements and findings in the result.
 | `also` | `list[dict]` | `[]` | extra checks per pose, e.g. [{"op":"measure.mass","with":{"material":"material:pla"}}]. |
 | `step_mm` | `float mm >0` | `1.0` | maximum initial step for any linear joint, including driven axes. Defaults to 1 mm. |
 | `max_relative_step_mm` | `float mm >0 \| None` | `null` | optional bound on relative point travel per interval for every selected pair. |
+| `touch_mm` | `float mm >=0` | `0.0` | gaps and shared volume up to this depth count as contact, for parts from STL files. Defaults to 0. |
+| `contact_step_mm` | `float mm >0 \| None` | `null` | look for overlap, not for the smallest gap: where parts keep touching, or nearly, sample once per this relative travel. |
 
 ## Results
 
@@ -46,6 +48,7 @@ Read the measurements and findings in the result.
 | `first_contact_path_ratio` | ratio | scalar | first detected contact along the keyframe path |
 | `first_contact_pose` | factor | map | free joint readings at first detected contact |
 | `first_contact_pair` | ref | list | one touching or overlapping pair at first detected contact |
+| `first_overlap_deg` | deg | scalar | angle at which the parts begin to overlap |
 | `first_overlap_pose` | factor | map | first sampled pose with positive shared volume |
 | `first_overlap_pair` | ref | list | pair with the largest volume at first detected overlap |
 | `first_overlap_path_ratio` | ratio | scalar | fraction of the full sweep at first detected overlap |
@@ -319,9 +322,13 @@ Pass this object to the MCP tool `cad_call`. For `cadforai asm.sweep --json -` s
 - [`tests/ops/asm/test_sweep.py::test_path`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
 - [`tests/ops/asm/test_sweep.py::test_slide_fixture_has_closed_form_gap_in_either_direction`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
 - [`tests/ops/asm/test_sweep.py::test_rotating_shared_edge_stays_in_contact`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
+- [`tests/ops/asm/test_sweep.py::test_the_angle_of_the_first_overlap_leads_back_to_the_start`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
+- [`tests/ops/asm/test_sweep.py::test_overlap_up_to_a_depth_can_count_as_contact`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep.py)
 - [`tests/ops/asm/test_sweep_resolution.py::test_coupled_contact_order_and_replay`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep_resolution.py)
 - [`tests/ops/asm/test_sweep_resolution.py::test_narrow_obstruction_on_touching_rail_requires_a_finer_linear_step`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep_resolution.py)
 - [`tests/ops/asm/test_sweep_resolution.py::test_relative_step_and_first_penetration_on_guide`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep_resolution.py)
 - [`tests/ops/asm/test_sweep_resolution.py::test_relative_grid_accounts_for_both_moving_parts`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep_resolution.py)
+- [`tests/ops/asm/test_sweep_resolution.py::test_a_contact_step_finds_what_stands_in_the_way_of_a_long_flap`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep_resolution.py)
+- [`tests/ops/asm/test_sweep_resolution.py::test_a_gap_below_the_touch_depth_is_contact`](https://github.com/DenislavLitsov/CAD-For-AI/blob/main/tests/ops/asm/test_sweep_resolution.py)
 
 [Related operations](../capabilities.md#asm) · [Agent guide](../agent-guide.md) · `cadforai describe asm.sweep --format json`

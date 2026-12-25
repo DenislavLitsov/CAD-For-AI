@@ -108,7 +108,7 @@ def validation(ctx: Ctx, op: str, live_tools: bool = False) -> Result:
     return Result(
         data=data,
         checks=checks,
-        summary=summary[:160],
+        summary=summary,
         method="examples",
         verdict="incomplete" if ran and skipped else None,
     )

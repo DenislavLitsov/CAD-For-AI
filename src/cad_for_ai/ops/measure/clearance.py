@@ -100,7 +100,7 @@ def clearance(ctx: Ctx, a: EntitySel, b: EntitySel, search_mm: PosLength = 5.0, 
         summary = f"min gap {got.min_gap_mm:.3f} mm between {got.ref_a or 'a'} and {got.ref_b or 'b'}"
     method = "exact_brep" if got.exact else ("tess" if tess > 0 else "exact_mesh")
     accuracy = {"abs_mm": float(f"{max(tess, 1e-6):.2g}")}
-    return Result(data=data, summary=summary[:160], method=method, accuracy=accuracy)
+    return Result(data=data, summary=summary, method=method, accuracy=accuracy)
 
 
 def _mesh_of(ctx: Ctx, model: Any) -> tuple[Any, float]:

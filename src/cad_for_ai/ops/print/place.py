@@ -136,4 +136,4 @@ def _summary(p: lib.Placement, bed: tuple[float, float, float], rotate: float, f
     text = (
         f"FAIL {x1 - x0:.1f} x {y1 - y0:.1f} x {z1:.1f} mm overshoots the {size} bed by {p.overshoot_mm:.1f} mm; {hint}"
     )
-    return text[:160]
+    return text

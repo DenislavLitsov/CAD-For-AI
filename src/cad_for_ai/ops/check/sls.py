@@ -112,8 +112,9 @@ def sls(
 
 def analyze_powder(ctx, mesh, printer, prof, process, required_openings, opening_loss_mm, max_section_mm):
     """Use the selected powder process limits and a shared geometry engine."""
+    from cad_for_ai.kernel.guards import below
     from cad_for_ai.lib.printcheck import sls as lib
-    from cad_for_ai.lib.printcheck.cluster import LabelNamer, num, summary_line
+    from cad_for_ai.lib.printcheck.cluster import LabelNamer, length_check, num, summary_line
 
     positive_dimensions(prof, ("min_wall_mm", "min_escape_hole_mm"))
     capacity, bed_check, bed_issue = build_volume(mesh, printer, prof, process)
@@ -151,9 +152,9 @@ def analyze_powder(ctx, mesh, printer, prof, process, required_openings, opening
     }
     checks = [Check(f"{process}.trapped_powder_volume_mm3", cav.trapped_volume_mm3, 0.0, "<=", unit="mm3", tol=0.0)]
     if clear is not None:
-        checks.append(Check(f"{process}.min_clearance_mm", clear, min_clear, ">=", unit="mm", tol=1e-6))
+        checks.append(length_check(f"{process}.min_clearance_mm", clear, min_clear))
     if wall.min_mm is not None:
-        checks.append(Check(f"{process}.min_wall_mm", wall.min_mm, min_wall, ">=", unit="mm"))
+        checks.append(length_check(f"{process}.min_wall_mm", wall.min_mm, min_wall, accuracy=wall.min_accuracy_mm))
     checks.extend(opening_checks)
     findings = _findings(cav, wall, clear_spots, min_wall, min_clear, min_hole, namer, process)
     findings.extend(issues)
@@ -168,17 +169,17 @@ def analyze_powder(ctx, mesh, printer, prof, process, required_openings, opening
         if max_section_mm is not None:
             data["section_margin_mm"] = max_section_mm - wall.max_mm
             checks.append(
-                Check(
+                length_check(
                     f"{process}.thick_section_max_mm",
                     wall.max_mm,
                     max_section_mm,
-                    unit="mm",
-                    tol=voxel,
+                    "<=",
+                    accuracy=voxel,
                     at=at,
                     near_policy="fail",
                 )
             )
-            if wall.max_mm > max_section_mm:
+            if below(max_section_mm, wall.max_mm):
                 findings.append(
                     Finding(
                         f"{process.upper()}_THICK_SECTION",
@@ -242,11 +243,12 @@ def _findings(
     namer: LabelNamer,
     process: str = "sls",
 ) -> list[Finding]:
+    from cad_for_ai.kernel.guards import below
     from cad_for_ai.lib.printcheck import sls as lib
     from cad_for_ai.lib.printcheck.cluster import Spot, cluster_spots, findings_from
 
     out = powder_findings(cav, namer, process, min_hole)
-    close = [Spot(s.x, s.y, s.z, min_clear - s.size, value=s.size) for s in clear_spots if s.size < min_clear]
+    close = [Spot(s.x, s.y, s.z, min_clear - s.size, value=s.size) for s in clear_spots if below(s.size, min_clear)]
     out += findings_from(
         cluster_spots(close),
         f"{process.upper()}_CLEARANCE",

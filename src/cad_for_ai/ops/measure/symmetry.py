@@ -113,4 +113,4 @@ def symmetry(
     axes_txt = f"{len(axis_rows)} ax{'es' if len(axis_rows) != 1 else 'is'}"
     summary = f"{planes_txt}, {axes_txt} (highest: {order_txt}) through {c}"
     accuracy = {"abs_mm": sig2_up(max(tol, 1e-6))}
-    return Result(data=data, summary=summary[:160], method="sampled", accuracy=accuracy)
+    return Result(data=data, summary=summary, method="sampled", accuracy=accuracy)

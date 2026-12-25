@@ -94,6 +94,13 @@ def relieve_first_layer(
     lo, hi = mesh.bbox()  # type: ignore[attr-defined]
     height = float(hi[2] - lo[2])
     tops = plan.tops(height)
+    if not len(tops):
+        raise CadError(
+            "E_PARAM_RANGE",
+            f"the part is {height:.3g} mm high, less than half the first layer ({plan.first_mm:g} mm): nothing prints",
+            "make the part thicker, or pass a printer with a thinner first layer",
+            param="model",
+        )
     relief = lib.relief_cutter(mesh.manifold, tops, float(depth_mm), inset, line)  # type: ignore[attr-defined]
     kept = {"cols": list(KEPT_COLS), "rows": [[k.x_mm, k.y_mm, k.width_mm, k.area_mm2, k.layer] for k in relief.kept]}
     first_mid = float(lo[2]) + min(float(tops[0]), height) / 2.0

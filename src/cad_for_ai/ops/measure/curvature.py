@@ -290,4 +290,4 @@ def _summary(data: dict[str, Any]) -> str:
     cx, cc = data["min_convex_radius_mm"], data["min_concave_radius_mm"]
     tail = f"; min convex r {cx:.3f} mm" if cx is not None else "; nothing convex"
     tail += f", min concave r {cc:.3f} mm" if cc is not None else ", nothing concave"
-    return (head + tail)[:160]
+    return head + tail

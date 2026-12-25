@@ -174,5 +174,5 @@ def twin(
         findings=findings,
         method="toolpath",
         accuracy={"abs_mm": accuracy_of(reg), "abs_ratio": tol},
-        summary=", ".join(parts)[:160],
+        summary=", ".join(parts),
     )

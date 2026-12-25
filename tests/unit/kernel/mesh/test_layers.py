@@ -33,7 +33,8 @@ def test_plan_tops_mids_and_counts() -> None:
     assert plan.count(20.0) == 100
     assert plan.tops(1.0) == pytest.approx([0.2, 0.4, 0.6, 0.8, 1.0])
     assert plan.mids(1.0) == pytest.approx([0.1, 0.3, 0.5, 0.7, 0.9])
-    assert plan.count(1.01) == 6  # a partial last layer still prints
+    assert plan.count(1.01) == 5  # slicers cut layer 6 at 1.1, above the part: it prints nothing
+    assert plan.count(1.11) == 6
     assert plan.count(0.0) == 0
     first = LayerPlan(first_mm=0.3, height_mm=0.2)
     assert first.tops(1.0) == pytest.approx([0.3, 0.5, 0.7, 0.9, 1.1])
@@ -98,10 +99,49 @@ def test_sphere_slices_follow_the_midpoint_rule() -> None:
     assert abs(total - model.volume_mm3()) <= bound
 
 
+@pytest.mark.parametrize(
+    ("height", "layers"),
+    [
+        (20.0, 100),
+        (20.0006, 100),  # the top of a round knuckle that ends just above a layer
+        (float(np.float32(20.2)), 101),  # a box read from an STL file: 20.200000762939453
+        (float(np.float32(20.4)), 102),  # 20.399999618530273
+        (20.05, 100),
+        (20.0989, 100),
+        (20.11, 101),
+        (20.15, 101),
+        (0.05, 0),  # thinner than half a layer: nothing prints
+        (0.0989, 0),
+        (0.11, 1),
+        (0.29, 1),
+    ],
+)
+def test_a_part_that_ends_below_the_middle_of_a_layer_has_no_such_layer(height: float, layers: int) -> None:
+    """Slicers cut every layer in its middle (print_z + height / 2) and stop where that lies above the part, so what
+    ends less than half a layer above the last full one is not printed. The same with explicit layer heights, where the
+    last one repeats above them, and for a first layer of another height."""
+    plan = LayerPlan()
+    assert plan.count(height) == len(plan.mids(height)) == layers
+    assert all(0 < z < height for z in plan.mids(height))
+    box = MeshModel.from_manifold(m3.Manifold.cube((10.0, 10.0, height)), feature="slab")
+    sections = layer_sections(box, plan)
+    assert [cs.area() for cs in sections] == pytest.approx([100.0] * layers, rel=1e-12)
+
+
+def test_the_last_layer_of_a_plan_with_other_heights() -> None:
+    """First layer 0.3 then 0.2; heights read from a toolpath (0.2, 0.3, 0.5), the last of which goes on above."""
+    first = LayerPlan(first_mm=0.3, height_mm=0.2)
+    assert [first.count(z) for z in (0.14, 0.16, 0.39, 0.41, 0.59, 0.61)] == [0, 1, 1, 2, 2, 3]
+    read = LayerPlan(z_tops_mm=(0.2, 0.3, 0.5))
+    assert [read.count(z) for z in (0.09, 0.11, 0.24, 0.26, 0.39, 0.41, 0.59, 0.61, 0.79, 0.81)] == [
+        *(0, 1, 1, 2, 2, 3, 3, 4, 4, 5),
+    ]
+
+
 @pytest.mark.parametrize(("height", "layers"), [(20.1, 101), (20.3, 102), (2.5, 13), (0.1, 1)])
 def test_a_partial_top_layer_is_sliced_inside_the_part(height: float, layers: int) -> None:
-    """A flat top at a mid-layer height (H = k h + h/2) ends with a layer that passes the top: 1 + ceil((H - 0.2) /
-    0.2) layers (101 for 20.1, 102 for 20.3, 13 for 2.5, 1 for 0.1). Its nominal middle would lie on the top face,
+    """A flat top exactly in the middle of a layer (H = k h + h/2) still ends with that layer: 101 for 20.1, 102 for
+    20.3, 13 for 2.5, 1 for 0.1 (in a slicer the last digit decides). Its nominal middle would lie on the top face,
     where Manifold.slice is empty (R-core-0003: no layer is missing); it is sliced in the middle of the part it
     prints, (bottom + H) / 2, so every layer of the 10 x 10 box has the full 100 mm2."""
     plan = LayerPlan()

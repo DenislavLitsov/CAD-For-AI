@@ -5,6 +5,12 @@ Fit: clearances in mm measured square to the surfaces. radial = around pins and 
 flat faces sliding past each other, bridge = under ceilings the slicer bridges. Defaults come from the printer
 profile's fit.pip_radial_mm, fit.pip_face_mm and fit.pip_bridge_mm; explicit values win.
 
+Layers: where one part prints over the other, EMPTY_LAYERS layers have to stay empty between them, or they fuse. A gap
+taken square to a 45 deg face is sqrt(2) times as high as it is wide. A profile can have thicker layers than its fits
+were made for (it inherits them), so a fit that comes from the profile grows to what its layers need (least_fit). The
+face fit lies beside the other part, except round the knuckles of a hinge with a stop. Powder and resin fill the gap,
+so nothing has to be counted there (strand_layer).
+
 Polygon-exact clearances: an n-gon pin of circumradius r inside an n-gon hole of the same phase is fit away from it
 everywhere (parallel facets) when the hole's apothem is the pin's apothem plus the fit, i.e. the hole's circumradius
 is r + fit / cos(pi / n). The same holds for revolved profiles: a revolution with n segments is, in each sector's
@@ -34,20 +40,29 @@ from cad_for_ai.kernel import guards
 
 __all__ = [
     "DEFAULTS",
+    "EMPTY_LAYERS",
     "Fit",
     "GaugeSample",
     "fit_key",
     "gauge",
     "guaranteed_gap",
     "labelled",
+    "least_fit",
+    "low_gaps",
     "ngon_prism",
     "polygon_circumradius",
+    "printer_gap",
+    "round_up",
+    "strand_layer",
     "sweep_stations",
     "union",
+    "wider_for",
     "zone_grow",
 ]
 
 DEFAULTS = {"radial": 0.35, "face": 0.45, "bridge": 0.6}
+EMPTY_LAYERS = 2  # between two parts that print over each other
+RISE = {"radial": math.sqrt(2.0), "face": math.sqrt(2.0), "bridge": 1.0}  # height of a gap over 45 deg faces, ceilings
 SEGMENTS = 64  # n-gon segments of round parts
 PLATE_MM = 4.0
 PIN_R_MM = 3.0
@@ -66,6 +81,7 @@ class Fit:
     radial: float = DEFAULTS["radial"]
     face: float = DEFAULTS["face"]
     bridge: float = DEFAULTS["bridge"]
+    widened: tuple[str, ...] = ()  # the fits of the profile that its layers made wider
 
     @classmethod
     def from_printer(
@@ -74,21 +90,27 @@ class Fit:
         radial: float | None = None,
         face: float | None = None,
         bridge: float | None = None,
+        over: Iterable[str] = ("radial", "bridge"),
     ) -> Fit:
         """The printer profile's pip fits (fit.pip_radial_mm, fit.pip_face_mm, fit.pip_bridge_mm), explicit values
-        first, the generic defaults when the profile has none."""
+        first, the generic defaults when the profile has none. Fits in `over`, with which one part prints over the
+        other, leave EMPTY_LAYERS of the profile's layers empty when they were not given (`widened` names those that
+        had to grow for it)."""
+        layer = strand_layer(profile)
+        widened = []
 
-        def pick(given: float | None, key: str, default: float) -> float:
+        def pick(given: float | None, key: str) -> float:
             if given is not None:
                 return float(given)
             value = _profile_get(profile, f"fit.pip_{key}_mm")
-            return float(value) if isinstance(value, (int, float)) and value > 0 else default
+            fit = float(value) if isinstance(value, (int, float)) and value > 0 else DEFAULTS[key]
+            if key not in over or fit >= least_fit(key, layer) - 1e-9:
+                return fit
+            widened.append(key)
+            return round_up(least_fit(key, layer))
 
-        out = cls(
-            radial=pick(radial, "radial", DEFAULTS["radial"]),
-            face=pick(face, "face", DEFAULTS["face"]),
-            bridge=pick(bridge, "bridge", DEFAULTS["bridge"]),
-        )
+        picked = {key: pick(given, key) for key, given in (("radial", radial), ("face", face), ("bridge", bridge))}
+        out = cls(**picked, widened=tuple(widened))
         for name in ("radial", "face", "bridge"):
             if not getattr(out, name) > 0:
                 raise CadError(
@@ -104,6 +126,47 @@ def _profile_get(profile: Any, key: str) -> Any:
         return profile.get(key) if hasattr(profile, "get") else profile[key]
     except (KeyError, TypeError):
         return None
+
+
+def strand_layer(profile: Any) -> float:
+    """The layer height of a printer that lays strands, which sag onto each other over a gap; 0 for powder and resin."""
+    strands = (_profile_get(profile, "process") or "fdm") == "fdm"
+    return float(_profile_get(profile, "layer_mm") or 0.0) if strands else 0.0
+
+
+def printer_gap(profile: Any) -> float:
+    """The gap that the printer keeps open between two parts beside each other: what is closer fuses (check.fdm)."""
+    return float(_profile_get(profile, "fit.pip_radial_mm") or DEFAULTS["radial"])
+
+
+def least_fit(key: str, layer_mm: float) -> float:
+    """The least radial, face or bridge fit that leaves EMPTY_LAYERS layers empty where one part prints over the
+    other."""
+    return EMPTY_LAYERS * float(layer_mm) / RISE[key]
+
+
+def round_up(value_mm: float) -> float:
+    """A fit rounded up to 0.01 mm."""
+    return math.ceil(float(value_mm) * 100.0 - 1e-6) / 100.0
+
+
+def low_gaps(fit: Fit, layer_mm: float, keys: Iterable[str]) -> str | None:
+    """What to say about the fits among `keys` that leave fewer than EMPTY_LAYERS layers empty; None when all do."""
+    low = [key for key in keys if getattr(fit, key) < least_fit(key, layer_mm) - 1e-9]
+    if not low:
+        return None
+    gaps = " and ".join(f"fit_{key}_mm {getattr(fit, key):g}" for key in low)
+    better = " and ".join(f"fit_{key}_mm >= {round_up(least_fit(key, layer_mm)):g}" for key in low)
+    where = " (part a does when its body is higher than the knuckles)" if low == ["face"] else ""
+    return (
+        f"{gaps} {'leaves' if len(low) == 1 else 'leave'} fewer than {EMPTY_LAYERS} layers of {float(layer_mm):g} mm "
+        f"empty where one part prints over the other{where}, so they fuse: use {better}"
+    )
+
+
+def wider_for(fit: Fit, layer_mm: float, *keys: str) -> str:
+    """What a summary adds behind the gaps `keys` when they are not the profile's, because of its layers."""
+    return f" (for {EMPTY_LAYERS} layers of {float(layer_mm):g} mm)" if set(keys) & set(fit.widened) else ""
 
 
 def fit_key(value: float) -> str:
