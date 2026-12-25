@@ -19,7 +19,7 @@
      "slivers_removed": 0
     },
     "models": {
-     "out": "boolean1@v1"
+     "out": "cube@v1"
     },
     "method": "exact_mesh",
     "accuracy": {

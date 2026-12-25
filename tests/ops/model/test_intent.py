@@ -149,6 +149,26 @@ def test_required_params(ws: Any) -> None:
     assert wall.data["converted"] == ["params.min_mm: 0.04 in -> 1.016"]
 
 
+@pytest.mark.brep
+def test_targets_are_stored_without_the_name_of_the_part(ws: Any) -> None:
+    """A distance is measured now, between the faces that are named, and the requirement goes on under another name; a
+    target on another part or version is refused."""
+    from cad_for_ai.testing import fixture_model
+
+    for name, x in (("bar", 40), ("bar", 44), ("base", 50)):
+        ws.save(fixture_model("box", x_mm=x, y_mm=24, z_mm=10, kernel="brep")[0], name, op="test", result=None)
+    given = {"model": "bar", "kind": "dimension", "params": {"plus_mm": 0.1}}
+    res = call("model.intent", **given, targets=["bar::box.side[-x]", "bar@v2::box.side[+x]"])
+    assert res.data["nominal_mm"] == pytest.approx(44)
+    assert res.models["out"].intents[0].targets == ("box.side[-x]", "box.side[+x]")
+    for other in ("base::box.side[+x]", "bar@v1::box.side[+x]"):
+        with pytest.raises(CadError) as info:
+            call("model.intent", **given, targets=["box.side[-x]", other])
+        assert (info.value.code, info.value.param) == ("E_PARAM_CONFLICT", "targets")
+        # a requirement between two parts has a place: the assembly. For two versions of one part it is no advice
+        assert ("asm.create" in info.value.fix) == other.startswith("base")
+
+
 def test_targets_picked_by_a_point_are_stored_by_name(ws: Any) -> None:
     """A target near a point means the face it picked now, so its name is stored (also with blanks in the selector); a
     selector without a place stays as written."""

@@ -60,7 +60,7 @@
      }
     },
     "models": {
-     "out": "add_joint1@v1"
+     "out": "asm_free_lid@v1"
     },
     "method": "analytic",
     "accuracy": {

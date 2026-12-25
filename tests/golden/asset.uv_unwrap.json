@@ -20,7 +20,7 @@
      "stretch_ratio": 0
     },
     "models": {
-     "out": "cube@v1"
+     "out": "cube-uv_unwrap@v1"
     },
     "method": "analytic",
     "accuracy": {

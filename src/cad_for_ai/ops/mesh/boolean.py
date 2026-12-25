@@ -14,6 +14,8 @@ from cad_for_ai.core.types import MeshIn
     "mesh.boolean",
     version="1.0.0",
     produces="mesh",
+    edits="a",
+    derives_when=("op", "intersect"),
     accepts=("mesh", "brep"),
     returns={
         "volume_mm3": Metric("mm3", "volume of the result", priority=0),

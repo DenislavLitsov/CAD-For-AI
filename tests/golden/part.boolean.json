@@ -18,7 +18,7 @@
      "bodies": 1
     },
     "models": {
-     "out": "boolean1@v1"
+     "out": "box@v1"
     },
     "method": "exact_brep",
     "accuracy": {

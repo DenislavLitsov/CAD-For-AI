@@ -46,17 +46,6 @@ def _face_boxes(verts: np.ndarray, tris: np.ndarray, mask: np.ndarray) -> list[t
 def blockers(ctx: Ctx, source: MeshModel, region: str) -> dict[str, MeshModel]:
     """One bounded box per connected face group or selected body."""
     sel = ctx.entities(region, source)
-    if sel.model is not source:
-        if sel.model is None or ctx.load(sel.model, "mesh").version_hash() != source.version_hash():
-            raise CadError(
-                "E_PARAM_RANGE",
-                "the region belongs to another model",
-                "select a face or body of the input revision",
-                param="region",
-            )
-        # A qualified B-rep selection uses face indices. Resolve it on the actual mesh labels.
-        if sel.model.kind == "brep":
-            sel = ctx.entities(region.split("::", 1)[-1], source)
     if sel.kind == "face":
         v, t, labels = source.arrays()
         boxes = _face_boxes(v, t, np.isin(labels, list(sel.ids)))

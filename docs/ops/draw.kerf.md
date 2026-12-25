@@ -15,7 +15,7 @@ Output model kind is `flat`.
 | `kerf_mm` | `float mm >0` | required | width of material the cut removes. |
 | `layer` | `str` | `"CUT"` | the layer to compensate (replaced by the tool path). |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the name of target with -kerf added) |
 
 ## Results
 
@@ -64,7 +64,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "models": {
-    "out": "kerf1@v1"
+    "out": "flat_square-kerf@v1"
   },
   "ok": true,
   "op": "draw.kerf@1.0.0",

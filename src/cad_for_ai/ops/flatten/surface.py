@@ -154,10 +154,8 @@ def flatten(ctx: Ctx, solid: Any, faces: str, tolerance: float) -> Result:
     if solid.kind not in ("mesh", "brep"):
         raise CadError("E_KERNEL_MISMATCH", "flattening needs a solid", "choose a B-rep or triangle mesh")
     sel = ctx.entities(faces, solid)
-    if sel.kind != "face" or (sel.model is not solid and sel.model.version_hash() != solid.version_hash()):
-        raise CadError(
-            "E_PARAM_TYPE", "flattening needs faces of this revision", "choose faces on this part", param="faces"
-        )
+    if sel.kind != "face":
+        raise CadError("E_PARAM_TYPE", "flattening needs faces", "choose faces on this part", param="faces")
     if not sel.ids:
         raise CadError("E_REF_NOT_FOUND", "empty face selection", "check model.faces", param="faces")
     meta = {"source": "flatten.surface", "source_hash": solid.version_hash(), "faces": list(sel.names)}

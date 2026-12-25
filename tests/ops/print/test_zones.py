@@ -197,3 +197,38 @@ def test_zone_direction_from_a_horizontal_intent() -> None:
     lo, hi = res.models["zone_bar"].bbox()
     g = 4.1 / ICO_INRADIUS
     assert (hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) == (approx(2 * g), approx(10 + 2 * g), approx(10 + 2 * g))
+
+
+@pytest.mark.brep
+def test_the_zone_of_a_named_face_of_an_exact_part(ws: Any) -> None:
+    """A plate 50 x 24 x 4 with a post d 8 at x = 12 up to z = 14: the zone round the post's wall holds the post and reaches
+    1.15 mm beyond it, whether the plate stands in front of the face or not. It was laid round the plate's side."""
+    plate = fixture_model("box", x_mm=50, y_mm=24, z_mm=4, kernel="brep")[0]
+    post = call("model.transform", model="fixture:cylinder:r_mm=4,h_mm=14,kernel=brep", translate_mm=[12, 0, 0])
+    call("part.boolean", a=plate, b=post.models["out"], op="union", save_as="foot")
+    cad.save(call("part.boolean", a=plate, b=post.models["out"], op="union").models["out"], "foot")
+    reach = 1.15 / ICO_INRADIUS
+    for front in ("", "foot::", "foot@v1::"):
+        res = call("print.zones", model="foot", source="tags", tags=[f"{front}cylinder.wall"], reach_mm=1.0)
+        assert [row[0] for row in res.data["zones"]["rows"]] == ["cylinder_wall"]  # called after the face
+        lo, hi = res.models["zone_cylinder_wall"].bbox()
+        assert (lo[0], hi[0], hi[2]) == approx((12 - 4 - reach, 12 + 4 + reach, 14 + reach), abs=0.02)
+    cad.save(plate, "plate")
+    with pytest.raises(CadError) as info:
+        call("print.zones", model="foot", source="tags", tags=["cylinder.wall", "plate::box.top"], reach_mm=1.0)
+    assert (info.value.code, info.value.param) == ("E_PARAM_CONFLICT", "tags")
+
+
+@pytest.mark.brep
+def test_the_zone_of_a_requirement_with_the_part_in_front(ws: Any) -> None:
+    """A solid_zone that an older version stored with the name the part had then, on an exact part of another name."""
+    neck = fixture_model("cylinder", r_mm=3, h_mm=12, kernel="brep")[0]
+    zone = Intent("solid", "solid_zone", ("rod@v1::cylinder.bottom",), {"reach_mm": 1.0, "direction": [0, 0, 1]})
+    cad.save(neck.evolve(intents=(zone,)), "axle")
+    lo, hi = call("print.zones", model="axle").models["zone_solid"].bbox()
+    assert hi[2] == approx(1.15 / ICO_INRADIUS, abs=0.02) and lo[2] < 0  # round the bottom at z = 0, not the wall
+    # when rod is another part and nothing says that the axle was made from it, its bottom is not that of the axle
+    cad.save(fixture_model("cylinder", r_mm=3, h_mm=20, kernel="brep")[0], "rod")
+    with pytest.raises(CadError) as info:
+        call("print.zones", model="axle", source="intents")
+    assert info.value.code == "E_PARAM_CONFLICT" and "rod@v1" in info.value.msg and "axle@v1" in info.value.msg

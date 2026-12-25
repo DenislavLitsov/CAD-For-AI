@@ -134,6 +134,11 @@ For an STL include `units=mm` only after confirming the scale. Use `model=part` 
 reports that name. A raw face index belongs to a single geometry version. A fixture is test input,
 never the user's file.
 
+A face may carry the name of its part: with `model=part`, `hole.wall[0]` and `part::hole.wall[0]` are the same
+face, and one of another part or version is refused. An operation that changes a part saves its next version
+under the same name (`part@v2`). One that makes something else of it, such as a drawing, a coloured surface or an
+optimised copy, saves `part-<operation>`. `meta.read` in the reply says which version a plain name stood for.
+
 Keep the complete `models` mapping when a tool returns multiple outputs. Use
 `gen.enclosure`'s `models.out` to check motion and `models.base` or `models.lid` to
 export a part. With a plane cut, `mesh.split` returns `models.above` and `models.below`.

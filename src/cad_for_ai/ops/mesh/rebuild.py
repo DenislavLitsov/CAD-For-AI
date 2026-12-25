@@ -84,6 +84,8 @@ def retopology(ctx: Ctx, model: MeshIn, edge_mm: PosLength, quads: bool = True) 
     version="1.0.0",
     returns={"volume_mm3": Metric("mm3", "volume of the result (exact rational arithmetic)", priority=0)},
     produces="mesh",
+    edits="a",
+    derives_when=("op", "intersect"),
     acceptance=[
         Case(
             {"a": "fixture:cube", "b": "fixture:mesh_cube_shifted:dx_mm=5", "op": "cut"},

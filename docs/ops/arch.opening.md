@@ -18,7 +18,7 @@ Output model kind is `brep`.
 | `width_mm` | `float mm >0` | required | opening width. |
 | `height_mm` | `float mm >0` | required | opening height above the sill. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of wall) |
 
 ## Results
 
@@ -76,7 +76,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "exact_brep",
   "models": {
-    "out": "opening1@v1"
+    "out": "box@v1"
   },
   "ok": true,
   "op": "arch.opening@1.0.0",

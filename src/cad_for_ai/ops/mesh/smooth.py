@@ -62,15 +62,14 @@ def smooth(
         CAD meshes (few large triangles) collapse under Taubin; remesh them first (mesh.remesh) or pin faces (keep).
     """
     from cad_for_ai.lib.meshops import smooth as sm
+    from cad_for_ai.lib.meshops.labels import selected_faces
 
     if iterations < 0:
         raise CadError("E_PARAM_RANGE", "iterations must be >= 0", "pass iterations >= 0", param="iterations")
     mesh = ctx.load(model, "mesh")
     before = mesh.volume_mm3()  # type: ignore[attr-defined]
     if method == "taubin":
-        pinned: tuple[int, ...] = ()
-        if keep is not None:
-            pinned = tuple(int(i) for i in ctx.entities(keep, mesh).ids)
+        pinned = selected_faces(ctx, keep, mesh, "keep") if keep is not None else ()  # type: ignore[arg-type]
         out, move = sm.taubin(mesh, iterations, pinned)
     else:
         if keep is not None:

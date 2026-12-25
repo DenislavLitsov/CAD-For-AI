@@ -114,6 +114,14 @@ def build_plate(
             source = source.part_model(part)
         elif "part" in settings:
             raise _problem(f"{name} is not an assembly. Omit part.")
+        if ctx is not None and isinstance(settings.get("face"), str):  # "rig::lid/lid.top" is lid.top of the part lid
+            face = ctx.selector(settings["face"], models[name])
+            front, slash, local = face.partition("/")
+            if slash and front != settings.get("part"):
+                raise _problem(
+                    f"{face} is on another part than {settings.get('part') or name}. Choose a face of this one."
+                )
+            settings = {**settings, "face": local if slash else face}
         if source.kind not in {"mesh", "brep", "surface"}:
             raise CadError(
                 "E_KERNEL_MISMATCH", f"{name} needs a solid.", "Use a closed mesh or solid B-rep.", param="models"

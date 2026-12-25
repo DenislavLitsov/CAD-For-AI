@@ -56,6 +56,14 @@ def test_default_names() -> None:
     assert default_name("part.fillet", "fillet1", None, "bracket@v3") == "bracket"
     assert default_name("print.pip_hinge", "hinge1", None, None, "add_a") == "hinge1-add_a"
     assert default_name("io.read", "read1", None, "parts/My Part.STL") == "my_part"
+
+
+def test_a_long_name_does_not_swallow_what_is_added_to_it() -> None:
+    """Names have at most 64 characters. "<input>-topology" was cut at the end and became the name of the input."""
+    long = "b" * 64
+    assert default_name("opt.topology", "topology1", None, long, derived=True) == "b" * 55 + "-topology"
+    roles = {default_name("gen.enclosure", "enclosure1", long, None, role) for role in ("out", "base", "lid")}
+    assert roles == {long, "b" * 59 + "-base", "b" * 60 + "-lid"}
     assert sanitize_name("3D Part") == "m3d_part"
     assert len(sanitize_name("x" * 100)) == 64
 

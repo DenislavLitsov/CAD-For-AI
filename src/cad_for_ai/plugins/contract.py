@@ -6,7 +6,8 @@ Areas and what they check (each problem is a `Problem(area, check, target, msg, 
   (longest-suffix rule, plus parameters and metrics that look dimensional but carry no unit), reserved parameter
   names, None defaults, returns, >= 1 example, registered error and finding codes (declared ones and every literal
   code in the module source; a plugin's own codes carry its prefix E_X_<P>_ / W_X_<P>_ / X_<P>_), validated_by
-  of stable ops, and >= 1 analytic Case (a finite number to match) for every @interface.
+  of stable ops, >= 1 analytic Case (a finite number to match) for every @interface, and for an op that gets a model
+  of the kind it makes under another name than `model`, whether it edits this one or derives something from it.
 - import: a fresh interpreter installs a meta-path finder over the heavy libraries (HEAVY_MODULES), records what
   `import cad_for_ai` pulls in, then imports the modules with those libraries blocked; each attempt is charged to
   the module whose code made it, or to the target being imported when that module is not a target ("scipy via
@@ -629,6 +630,13 @@ def check_spec(spec: OpSpec, *, plugin: str | None = None, root: Path | None = N
             add("code", f"declared finding code {code} is not registered (register_finding in the op module)")
     if spec.stability == "stable" and not spec.validated_by:
         add("validated_by", "a stable op needs validated_by (>= 1 analytic test id)")
+    if (main := _undeclared_input(spec)) is not None:
+        add(
+            "main_input",
+            f"the op makes a model from the one in {main!r}: declare edits={main!r} when it changes this model (the "
+            f"result is its next version), derives={main!r} when it makes something else of it",
+            "fail" if spec.origin == "builtin" else "warn",
+        )
     if root is not None:
         out += _validated_by_problems(spec, root)
     if spec.implements:
@@ -639,6 +647,25 @@ def check_spec(spec: OpSpec, *, plugin: str | None = None, root: Path | None = N
     for i, case in enumerate(cases, 1):
         out += _case_problems(spec, case, i)
     return out
+
+
+def _undeclared_input(spec: OpSpec) -> str | None:
+    """The parameter that takes a single model of the kind the op makes and is not called `model`, when the op does not
+    say what it does with it. The result is then called after the op, and who goes on with the plain name of the input
+    starts from the old one again."""
+    from cad_for_ai.core.ctx import PART_KINDS
+    from cad_for_ai.core.schema import _typed_params
+
+    if spec.produces is None or spec.edits or spec.derives or _is_planned(spec) or spec.origin.startswith("composite:"):
+        return None
+    made = PART_KINDS if spec.produces in PART_KINDS else {spec.produces}
+
+    def taken(kinds: Sequence[str]) -> bool:
+        return "any" in kinds or (bool(kinds) if spec.produces == "any" else bool(made & set(kinds)))
+
+    single = [p for p in _typed_params(spec)[0] or () if p.required and p.node.kind == "str" and p.node.ref is not None]
+    mains = [p.name for p in single if not p.node.ref.entity and taken(p.node.ref.kinds)]
+    return mains[0] if mains and "model" not in mains else None
 
 
 def _param_problems(spec: OpSpec) -> list[Problem]:

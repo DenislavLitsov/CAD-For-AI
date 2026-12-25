@@ -15,7 +15,7 @@ Output model kind is `mesh`.
 | `scale_ratio` | `float ratio` | required | model scale (0.01 for 1:100). |
 | `min_wall_mm` | `float mm >0` | required | thinnest printable wall after scaling. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the name of model with -scale_for_print added) |
 
 ## Results
 
@@ -102,7 +102,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "sampled",
   "models": {
-    "out": "box@v1"
+    "out": "box-scale_for_print@v1"
   },
   "ok": true,
   "op": "arch.scale_for_print@1.0.0",

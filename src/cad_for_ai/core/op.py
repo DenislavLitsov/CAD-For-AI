@@ -17,7 +17,7 @@ import os
 import re
 import sys
 import threading
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
@@ -193,6 +193,21 @@ class OpSpec:
     # | "local" (scripts and tests outside a plugin) | "stub" (testing.stub_op)
     code_digest: str  # digest of the op's code (4.12): module + imported lib modules, or the composite file
     module: str  # import path for lazy loading
+    edits: str | None = None  # the parameter whose model the op changes: what it makes is the next version of it (4.11)
+    derives: str | None = None  # the parameter from which it makes something else, which is saved as "<input>-<op>"
+    derives_when: tuple[str, Any] | None = None  # (parameter, value): with this value an op that edits derives as well
+
+    @property
+    def main_input(self) -> str:
+        """The parameter that a result without a name of its own is called after."""
+        return self.edits or self.derives or "model"
+
+    def derived(self, params: Mapping[str, Any]) -> bool:
+        """Whether a call with these parameters makes something else of the main input than its next version."""
+        if self.derives_when is None:
+            return self.derives is not None
+        name, value = self.derives_when
+        return bool(params.get(name) == value)
 
     def __getattribute__(self, name: str) -> Any:
         # @op stores a _LazyDigest: the digest is computed on first read (a cache key, the manifest), not at import
@@ -682,6 +697,9 @@ def build_spec(
     keywords: Sequence[str] = (),
     deprecated: str | None = None,
     exclusive: Sequence[Sequence[str]] = (),
+    edits: str | None = None,
+    derives: str | None = None,
+    derives_when: tuple[str, Any] | None = None,
     domain: str | None = None,
     origin: str | None = None,
     digest: str | None = None,
@@ -754,6 +772,23 @@ def build_spec(
             if member not in declared:
                 problems.append(f"exclusive: {member!r} is not a parameter")
         groups.append(members)
+    if edits is not None and derives is not None:
+        problems.append("edits and derives exclude each other: an op changes its main input or makes something else")
+    takes_model = {p.name for p in analysis.params if any(_whole_model(ref, known) for ref in p.node.refs())}
+    for key, value in (("edits", edits), ("derives", derives)):
+        if value is not None and produces is None:
+            problems.append(f"{key}: the op produces no model")
+        elif value is not None and value not in takes_model:
+            problems.append(f"{key}: {value!r} is not a parameter that takes a model")
+    if derives_when is not None:
+        chosen, value = derives_when
+        node = next((p.node for p in analysis.params if p.name == chosen), None)
+        if edits is None:
+            problems.append("derives_when goes with edits: it names the exception")
+        elif node is None:
+            problems.append(f"derives_when: {chosen!r} is not a parameter")
+        elif node.kind == "literal" and value not in node.values:
+            problems.append(f"derives_when: {chosen} is never {value!r}")
     for code in errors:
         if not _ERROR_CODE_RE.match(code):
             problems.append(f"errors: {code!r} is not an E_*/W_* code")
@@ -774,7 +809,11 @@ def build_spec(
     mod = module or str(getattr(func, "__module__", "") or "")
     if problems:
         raise OpSpecError(name, problems)
-    schema = build_schema(analysis.params, inject_feature=produces is not None)
+    other = f"the name of {derives or edits} with -{name.split('.')[-1]} added"
+    called = other if derives else f"the next version of {edits}" if edits else None
+    if derives_when is not None:
+        called = f"{called}; for {derives_when[0]}={derives_when[1]} {other}"
+    schema = build_schema(analysis.params, inject_feature=produces is not None, called=called)
     for i, example in enumerate(examples_, 1):
         if not isinstance(example.result_from, Mapping):
             problems.append(f"example {i} result_from must map parameters to setup calls")
@@ -829,6 +868,9 @@ def build_spec(
         origin=origin_,
         code_digest=digest or _LazyDigest(mod, origin_, func),  # type: ignore[arg-type]
         module=mod,
+        edits=edits,
+        derives=derives,
+        derives_when=derives_when,
     )
     example_problems: list[str] = []
     for i, ex in enumerate(examples_):
@@ -839,6 +881,11 @@ def build_spec(
     if example_problems:
         raise OpSpecError(name, example_problems)
     return spec
+
+
+def _whole_model(ref: Any, known: Collection[str]) -> bool:
+    """Whether a parameter with this Ref takes a model, not an entity on one, a profile or a file."""
+    return not ref.entity and any(kind in known or kind == "any" for kind in ref.kinds)
 
 
 def _register(spec: OpSpec) -> None:
@@ -873,6 +920,9 @@ def op(
     keywords: Sequence[str] = (),
     deprecated: str | None = None,
     exclusive: Sequence[Sequence[str]] = (),
+    edits: str | None = None,
+    derives: str | None = None,
+    derives_when: tuple[str, Any] | None = None,
     domain: str | None = None,
 ) -> Callable[[F], F]:
     """Register `func` as op `name`; return it unchanged (tests may call it directly with a Ctx).
@@ -887,6 +937,9 @@ def op(
     - docstring: summary line <= 90 chars; "Args:" with one line per parameter; optional "Notes:"
     - produces != None injects optional `feature: str` and `save_as: str` into the schema (ctx.feature, ctx.save_as)
     - every name in `exclusive` is a declared parameter; `accepts`/`produces` and Ref kinds are registered kinds
+    - a result that nobody names (save_as) is the next version of the parameter `model`. edits="wall": of that one
+      instead. derives="model": the op makes something else of it, saved as "<input>-<op>", so that the name of the
+      input keeps meaning the input. derives_when=("op", "intersect"), beside edits: it does so with this value only
     - stability "stable" requires validated_by (>= 1 analytic test id) and >= 1 example
     - acceptance preserves an interface's analytic cases and supplies examples unless explicit examples are given
     Return a Result, or a mapping of metrics (wrapped as Result(data=...)).
@@ -918,6 +971,9 @@ def op(
             keywords=keywords,
             deprecated=deprecated,
             exclusive=exclusive,
+            edits=edits,
+            derives=derives,
+            derives_when=derives_when,
             domain=domain,
         )
         _register(spec)

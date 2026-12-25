@@ -206,7 +206,7 @@
     "warn": [
      {
       "code": "W_ESTIMATE",
-      "msg": "steps beam: Deflection exceeds 10% of span. Verify with a large-deflection mo..."
+      "msg": "steps beam: Deflection exceeds 10% of span. Verify with a large-deflection model."
      }
     ]
    }

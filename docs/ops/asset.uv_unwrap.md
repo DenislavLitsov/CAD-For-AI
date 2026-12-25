@@ -66,7 +66,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "models": {
-    "out": "cube@v1"
+    "out": "cube-uv_unwrap@v1"
   },
   "ok": true,
   "op": "asset.uv_unwrap@1.0.0",

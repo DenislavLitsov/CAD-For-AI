@@ -153,6 +153,9 @@ def _stub_spec(name: str, real: Any, func: Callable[..., Any], returns: Mapping[
         origin="stub",
         code_digest=hashlib.sha256(f"stub:{name}".encode()).hexdigest(),
         module=__name__,
+        edits=real.edits if real is not None else None,
+        derives=real.derives if real is not None else None,
+        derives_when=real.derives_when if real is not None else None,
     )
 
 

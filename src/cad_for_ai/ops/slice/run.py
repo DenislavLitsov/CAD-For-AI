@@ -191,7 +191,7 @@ def run(
         material: filament.
         process: slicer preset.
         overrides: native keys, last ("40%").
-        zones: intents, auto, none or ["tag", ...].
+        zones: intents, auto, none or ["tag", ...]; "lid::tag" is for the model lid only.
         rotate_deg: turn about Z.
         at_mm: footprint centre (default: plate centre).
         runs: runs compared for determinism.
@@ -282,7 +282,7 @@ def run(
             placed.append(p)
             matrices.append(m)
     _check_fits(placed, (bx0, by0, bx1, by1), cfg, at_mm, centre, float(rotate_deg))
-    zone_list = _zones(ctx, refs, zones, printer, matrices, [s[1] for s in spots])
+    zone_list = _zones(ctx, refs, sources, zones, printer, matrices, [s[1] for s in spots])
     if support_blockers:
         zone_list.extend(_blockers(ctx, support_blockers, ctx.load(sources[0], "mesh"), matrices[0]))
     try:
@@ -726,9 +726,27 @@ def _blockers(ctx: Ctx, refs: list[MeshIn], source: Any, matrix: np.ndarray) -> 
     return result
 
 
+def _own_tags(ctx: Ctx, tags: list[str], sources: list[Any]) -> list[list[str]]:
+    """The tags for each model: one with a model in front ("lid::mount") is for that model, the others are for all."""
+    own: list[list[str]] = [[] for _ in sources]
+    for tag in tags:
+        refused = []
+        for source, mine in zip(sources, own):
+            try:
+                mine.append(ctx.selector(tag, source))
+            except CadError as err:
+                if err.code != "E_PARAM_CONFLICT":
+                    raise
+                refused.append(err)
+        if len(refused) == len(sources):
+            raise refused[0]
+    return own
+
+
 def _zones(
     ctx: Ctx,
     refs: list[Any],
+    sources: list[Any],
     zones: Any,
     printer: str,
     matrices: list[np.ndarray],
@@ -738,9 +756,12 @@ def _zones(
     if zones == "none" or zones is None or zones == []:
         return []
     out: list[Zone] = []
-    for ref, matrix, rot in zip(refs, matrices, rotations):
-        if isinstance(zones, list):
-            res = ctx.call("print.zones", model=ref, source="tags", tags=list(zones), printer=printer)
+    tags = _own_tags(ctx, zones, sources) if isinstance(zones, list) else [None] * len(refs)
+    for ref, own, matrix, rot in zip(refs, tags, matrices, rotations):
+        if own is not None:
+            if not own:
+                continue
+            res = ctx.call("print.zones", model=ref, source="tags", tags=own, printer=printer)
         else:
             res = ctx.call("print.zones", model=ref, source=str(zones), printer=printer)
         table = res.data.get("zones") or {}

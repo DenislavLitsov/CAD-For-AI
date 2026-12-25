@@ -57,7 +57,7 @@ def fillet(ctx: Ctx, model: BrepIn, edges: EdgeSel, radius_mm: PosLength) -> Res
     from cad_for_ai.lib.part import features
 
     base = features.load_brep(ctx, model)
-    sel = features.selected(ctx, edges if edges != "all" else "edges(all)", base, "edge", "edges")
+    sel = features.selected(ctx, edges, base, "edge", "edges")
     ids, skipped = features.blend_edges(base, list(sel.ids))
     if skipped:
         more = f" (+{len(skipped) - 1} more)" if len(skipped) > 1 else ""

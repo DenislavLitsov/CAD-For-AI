@@ -208,7 +208,8 @@ the cost of an individual concave pair.
 
 Use the `asset` operations to make presentation copies of a part. Keep
 the original mechanical revision for subsequent design work. B-reps are
-tessellated. Each painted or unwrapped model has kind `surface`.
+tessellated. Each painted or unwrapped model has kind `surface` and is saved
+beside the part, as `<model>-materials` or `<model>-uv_unwrap` without `save_as`.
 
 The following calls work through `cad_call` in a fresh workspace. Use the
 actual returned model and file references when repeating them.

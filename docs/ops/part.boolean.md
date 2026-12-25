@@ -17,7 +17,7 @@ Output model kind is `brep`.
 | `b` | `BrepIn \| list[BrepIn]` | required | the second solid, or a list of solids (cut and union use them all at once, intersect one by one). |
 | `op` | `union\|cut\|intersect` | required | union, cut or intersect. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of a; for op=intersect the name of a with -boolean added) |
 
 ## Results
 
@@ -62,7 +62,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "exact_brep",
   "models": {
-    "out": "boolean1@v1"
+    "out": "box@v1"
   },
   "ok": true,
   "op": "part.boolean@1.0.0",

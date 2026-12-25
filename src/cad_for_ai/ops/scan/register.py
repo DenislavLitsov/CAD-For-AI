@@ -146,6 +146,7 @@ _MOVED_BOX = Case(
     ],
     accepts=("mesh", "brep", "pointcloud"),
     produces="pointcloud",
+    edits="cloud",
     mem_mb=1800,
 )
 def register(

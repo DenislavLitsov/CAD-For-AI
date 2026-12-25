@@ -19,7 +19,7 @@ Output model kind is `pointcloud`.
 | `trim_ratio` | `float ratio` | `0.0` | fraction of distant points to discard from fitting, less than 0.5. |
 | `max_rms_mm` | `float mm >0 \| None` | `null` | largest rms distance of all scan points that you accept. Without it there is no verdict. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of cloud) |
 
 ## Results
 
@@ -136,7 +136,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "sampled",
   "models": {
-    "out": "box-register@v1"
+    "out": "box_cloud@v1"
   },
   "ok": true,
   "op": "scan.register@1.0.0",

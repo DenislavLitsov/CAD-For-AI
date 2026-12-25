@@ -13,10 +13,10 @@ SERVER_NAME = "cad-for-ai"
 INSTRUCTIONS = (
     "CAD_For_AI: CAD modeling, measurement, manufacturing checks, slicing and FE as numbers. Loop: cad_find('task "
     "words') -> cad_describe(op) -> cad_call(op, params); batch with cad_run (parallel pipelines with assertions); "
-    "finish with report.card. Units are in names (_mm _deg _g _n _mpa); '0.25 in' is converted. Models: 'bracket', "
-    "'bracket@v3' or a path. Entities: 'bracket::hole.wall[0]', 'bracket::faces(type=cyl,r=5)', 'box::lid/pin.wall'. "
-    "Read summary and verdict first; drill down with cad_show(id, path). Errors carry fix and retry: apply them. "
-    "since=<id> returns only changes. Long work returns a job: cad_job(id, 'wait')."
+    "finish with report.card. Units are in names (_mm _deg _g _n _mpa); '0.25 in' is converted. Models: 'bracket' "
+    "(newest), 'bracket@v3' or a path. Entities: 'bracket::hole.wall[0]', 'bracket::faces(type=cyl,r=5)', "
+    "'box::lid/pin.wall'. Read summary and verdict first; drill down with cad_show(id, path). Errors carry fix and retry: "
+    "apply them. since=<id> returns only changes. Long work returns a job: cad_job(id, 'wait')."
     " 'This'/'selected' = viewer.selection; pins: viewer.notes."
 )
 

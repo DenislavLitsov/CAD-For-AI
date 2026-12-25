@@ -181,3 +181,41 @@ def test_near_result_warns() -> None:
         assert next(f for f in res.findings if f.code == "GCODE_ZONE_FILL").sev == verdict and res.verdict == verdict
     far = call("gcode.coverage", toolpath="fixture:gcode_neck", model=neck, zones=["bodies()"])
     assert next(f for f in far.findings if f.code == "GCODE_ZONE_FILL").sev == "fail" and far.verdict == "fail"
+
+
+@pytest.mark.brep
+def test_named_faces_of_an_exact_part(ws) -> None:
+    """The zone round a face of an exact bar is that of its mesh, with the bar's name in front too. Lines along y run
+    beside the walls +-x and end at the walls +-y, so that the faces have different ratios. A version in front
+    ("bar@v1::...") was taken for a zone model."""
+    given = {"toolpath": "fixture:gcode_zone_bar:infill_along=y", "load_dir": "+y", "reach_mm": 1.0}
+    mesh, _ = fixture_model("box", x_mm=6, y_mm=20, z_mm=4)
+    ws.save(fixture_model("box", x_mm=6, y_mm=20, z_mm=4, kernel="brep")[0], "bar", op="test", result=None)
+    seen = set()
+    for face in ("box.side[-x]", "box.side[+x]", "box.side[-y]", "box.side[+y]", "box.bottom", "box.top"):
+        right = call("gcode.coverage", **given, model=mesh, zones=[face]).data
+        for front in ("", "bar::", "bar@v1::"):
+            data = call("gcode.coverage", **given, model="bar", zones=[front + face]).data
+            assert data["zones"]["rows"][0][1:] == pytest.approx(right["zones"]["rows"][0][1:]), front + face
+        seen.add(round(right["fill_min_ratio"], 4))
+    assert len(seen) >= 4
+
+
+@pytest.mark.brep
+def test_a_zone_model_and_the_face_of_another_part(ws) -> None:
+    """ "zone::all" is the whole zone model, like its name alone; a single face of another part is refused."""
+    given = {"toolpath": "fixture:gcode_zone_bar:infill_along=y", "model": "bar", "load_dir": "+y"}
+    ws.save(fixture_model("box", x_mm=6, y_mm=20, z_mm=4, kernel="brep")[0], "bar", op="test", result=None)
+    ws.save(fixture_model("box", x_mm=6, y_mm=8, z_mm=4)[0], "zone", op="test", result=None)
+    right = call("gcode.coverage", **given, zones=["zone"]).data["zones"]["rows"][0][1:]
+    for text in ("zone@v1", "zone::all", "zone@v1::all"):
+        assert call("gcode.coverage", **given, zones=[text]).data["zones"]["rows"][0][1:] == pytest.approx(right)
+    with pytest.raises(CadError) as info:
+        call("gcode.coverage", **given, zones=["zone::box.top"])
+    assert info.value.code == "E_PARAM_CONFLICT" and "zone@v1" in info.value.msg and "bar@v1" in info.value.msg
+    # so is one that an older version stored as a requirement of the bar
+    wrong = ws.load("bar").evolve(intents=(Intent("solid", "solid_zone", ("zone::box.top",), {}),))
+    ws.save(wrong, "bar", op="test", result=None, parent=ws.resolve("bar").hash)
+    with pytest.raises(CadError) as info:
+        call("gcode.coverage", **given, zones="intents")
+    assert info.value.code == "E_PARAM_CONFLICT" and "zone@v1" in info.value.msg and "bar@v2" in info.value.msg

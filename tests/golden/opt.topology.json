@@ -122,7 +122,7 @@
      "compliance_j": 0.0166
     },
     "models": {
-     "out": "box@v1"
+     "out": "box-topology@v1"
     },
     "files": {
      "distribution": ".cadforai/out/r-<id>-distribution.npz"

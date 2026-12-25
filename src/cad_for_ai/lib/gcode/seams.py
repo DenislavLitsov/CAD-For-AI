@@ -276,9 +276,9 @@ def _no_seam_labels(ctx: Any, mesh: MeshModel) -> tuple[set[int], bool, list[str
     lost: list[str] = []
     no_seam = [it for it in getattr(mesh, "intents", ()) if it.kind == "no_seam"]
     for it in no_seam:
-        for target in it.targets:
+        for target in ctx.targets(it, mesh):
             try:
-                sel = ctx.entities(str(target), mesh)
+                sel = ctx.entities(target, mesh)
             except (CadError, NotImplementedError):
                 sel = None
             ids = [int(i) for i in getattr(sel, "ids", ())] if getattr(sel, "kind", None) == "face" else []

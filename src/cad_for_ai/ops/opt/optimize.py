@@ -14,6 +14,7 @@ from cad_for_ai.core.types import PosLength, ProfileRef, Ratio, SolidIn
     "opt.topology",
     version="1.0.0",
     produces="mesh",
+    derives="model",
     returns={
         "initial_compliance_j": Metric("j", "compliance of the unsimplified solid"),
         "voxel_mm": Metric("mm", "cell size"),

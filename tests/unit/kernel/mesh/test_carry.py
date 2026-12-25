@@ -271,18 +271,13 @@ def test_resolves_names_edges_tags_and_lineage_of_inputs() -> None:
 
 
 def test_carry_with_a_ctx_warns_through_it() -> None:
-    class Ctx:
-        def __init__(self) -> None:
-            self.seen: list[str] = []
+    from cad_for_ai.core.ctx import Ctx
 
-        def warn(self, code: str, msg: str, **data: object) -> None:
-            self.seen.append(code)
-
-    ctx = Ctx()
+    ctx = Ctx(op="mesh.split")
     start = box("box").evolve(intents=(KEEP,))
     _, below = start.split_plane((0.0, 0.0, 1.0), 0.0, feature="sp")
-    carry([start], below, op="mesh.split", ctx=ctx)  # type: ignore[arg-type]
-    assert ctx.seen == ["W_INTENT_LOST"]
+    carry([start], below, op="mesh.split", ctx=ctx)
+    assert [w["code"] for w in ctx.warnings] == ["W_INTENT_LOST"]
     names = NameTable({1: "a.b"})
     assert names.ids("a.b") == [1]
 

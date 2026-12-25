@@ -49,6 +49,22 @@ If a model named `pin` already existed, use the actual version in `models.out`.
 The selector in [model.tag](../ops/model.tag.md) is relative to the supplied model.
 The `entity` parameter in [measure.radius](../ops/measure.radius.md) needs the model prefix.
 
+## Put the part in front of a face
+
+An operation that works on one part takes its faces with or without the part in front. With `model=pin@v1`, the texts
+`cylinder.top`, `pin::cylinder.top` and `pin@v1::cylinder.top` mean the same face. A name without a version means the
+version in the call. The face of another part or of another version is refused with `E_PARAM_CONFLICT`, because the faces
+of a part are counted and the same number is another face there. To use the plane, the axis or a point of another part,
+say so: `part.mirror` accepts `plane=lid::plane(lid.top)`.
+
+```sh
+cadforai mesh.hollow model=pin@v1 wall_mm=1 open_faces=pin::cylinder.top save_as=cup
+```
+
+In an assembly, name the part and then its face, `lid/lid.top`, or `hinge::lid/lid.top` with the assembly in front.
+[model.tag](../ops/model.tag.md) and [model.intent](../ops/model.intent.md) store the face without the name of the part,
+so that they stay valid when the part gets another name.
+
 ## What a tag means after the next step
 
 A tag means the faces, edges or bodies it was put on, and so does a target of a requirement

@@ -16,7 +16,7 @@ Output model kind is `flat`.
 | `target` | `FlatIn` | required | the drawing of the model. |
 | `model` | `BrepIn` | required | the B-rep whose features are dimensioned. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of target) |
 
 ## Results
 
@@ -28,7 +28,8 @@ Output model kind is `flat`.
 ## Interpretation
 
 Requires a matching top view or XY sketch. The table gives signed hole coordinates relative to the centre.
-Check fully_dimensioned. Other solids and features can give partial coverage.
+Check fully_dimensioned. Other solids and features can give partial coverage. A drawing that has these
+dimensions already stays as it is.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_GEOM_EMPTY`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_MODEL_INVALID`, `E_KERNEL_MISMATCH`, `E_TOO_LARGE`, `E_REF_NOT_FOUND`, `E_REF_AMBIGUOUS`.
 
@@ -137,7 +138,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "exact_brep",
   "models": {
-    "out": "bracket-auto_dims@v1"
+    "out": "sketch_plate-auto_dims@v1"
   },
   "ok": true,
   "op": "draw.auto_dims@0.1.0",

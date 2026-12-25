@@ -90,6 +90,26 @@ The contract kit checks that:
 - module level imports only the standard library, numpy, manifold3d and `cad_for_ai.plugin`;
 - produced models are valid, non-empty and have every face named; `ctx.call` targets exist.
 
+### Name the main input
+
+What an op makes is saved as the next version of the model in its parameter `model`, so that a second call on the same
+name goes on from the first. When that parameter has another name, say so: `@op(..., produces="brep", edits="wall")`.
+When the op makes something else of the model, such as a variant, a pose or a sheet, declare `derives="model"`: the
+result is `<input>-<op>`, and the name of the input keeps meaning the input. Kinds of their own (a drawing or a toolpath
+of a solid) need no declaration. An op that changes its input except for one value of a parameter, as the booleans do
+for `op=intersect`, adds `derives_when=("op", "intersect")` to `edits`.
+
+The name of the part is for the result of your op. A boolean that it makes on the way with `ctx.call` is saved as
+`plate-boolean`, and `plate` stays what it was. Go on from the model that the call returns, not from the name.
+
+### Resolve faces on the model you work on
+
+`ctx.entities(ref, model)` returns ids that belong to `model`: pass the mesh when you read triangles, the exact solid
+when you read faces. The caller may put the part in front of the face (`lid::lid.top`). Another part or version is
+refused with both names. `ctx.selector(ref, model)` gives the text without the part, for a selector that you store.
+`ctx.targets(intent, model)` gives the targets of a requirement that the model brings with it in the same form. Older
+versions stored a part in front of them. One that is stored for another part keeps it, and `ctx.entities` refuses it.
+
 An answer is stored and used again while its parameters and everything the op read through `ctx` are unchanged:
 `ctx.load`, `ctx.workspace.file_path`, `ctx.settings`, `ctx.profile`, `ctx.table`, `ctx.data` and `ctx.call` record it.
 Report a file you open another way with `ctx.file_dep(path)`. Work in parallel with `ctx.map`: on a thread that the op

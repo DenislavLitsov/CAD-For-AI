@@ -23,7 +23,7 @@ from cad_for_ai.core.result import Check, Result
 from cad_for_ai.kernel.mesh import MeshModel
 from cad_for_ai.kernel.toolpath import COLUMNS, FDM_COLUMNS, FEATURES, ToolpathModel
 from cad_for_ai.lib.slicers.project3mf import read_project_3mf
-from cad_for_ai.testing import approx, call, envelope, stub_op
+from cad_for_ai.testing import approx, call, envelope, fixture_model, stub_op
 
 DATA = Path(__file__).resolve().parents[2] / "data" / "slicers"
 FAKE = DATA / "fake_slicer.py"
@@ -286,6 +286,32 @@ def test_zones_become_modifier_parts(fake: Any, ws: Any) -> None:
     (x0, y0, z0), (x1, y1, z1) = parts[1]["bounds_mm"]
     assert ((x0 + x1) / 2, (y0 + y1) / 2, z0, z1) == approx((110.0, 110.0, -1.0, 11.0), abs=1e-6)
     assert res.data["rotation_deg"] == 30.0
+
+
+def test_a_zone_with_a_model_in_front_is_for_that_model(fake: Any, ws: Any) -> None:
+    """Two parts on a plate: a face named alone gets a zone on both, "lid::box.top" on the lid only. The face was looked up
+    on the lid and its number then used on the other part too."""
+    for name, x in (("lid", 20), ("base", 30), ("spare", 10)):
+        ws.save(fixture_model("box", x_mm=x, y_mm=12, z_mm=4)[0], name, op="test", result=None)
+    _, _, x, y, _ = call("print.arrange", models=["lid", "base"]).data["placed"]["rows"][0]
+    table = {"cols": ["name", "role", "direction_deg", "volume_mm3"], "rows": []}
+    with (
+        stub_op("print.zones", returns={"zones": table}) as calls,
+        stub_op("gcode.read", fn=reader(walls(x - 5, y - 5, x + 5, y + 5, 4))),
+        stub_op("gcode.fill", fn=no_low),
+    ):
+        given = {"model": ["lid", "base"], "compare_to": "none"}
+        call("slice.run", **given, zones=["lid::box.top", "box.bottom"])
+        assert [(c["model"], c["tags"]) for c in calls] == [
+            ("lid", ["box.top", "box.bottom"]),
+            ("base", ["box.bottom"]),
+        ]
+        calls.clear()
+        call("slice.run", **given, zones=["base@v1::box.top"])
+        assert [(c["model"], c["tags"]) for c in calls] == [("base", ["box.top"])]
+        with pytest.raises(CadError) as info:
+            call("slice.run", **given, zones=["spare::box.top"])
+    assert (info.value.code, info.value.param) == ("E_PARAM_CONFLICT", "zones") and "spare@v1" in info.value.msg
 
 
 def test_support_blockers_follow_parent(fake: Any, ws: Any) -> None:

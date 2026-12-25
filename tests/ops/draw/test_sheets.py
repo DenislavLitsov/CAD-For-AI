@@ -5,7 +5,7 @@ import pytest
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.kernel.fixtures import build_bracket
 from cad_for_ai.lib.draw.sheet import bounds
-from cad_for_ai.testing import call
+from cad_for_ai.testing import call, fixture_model
 
 
 @pytest.mark.brep
@@ -25,6 +25,31 @@ def test_plate():
     with pytest.raises(CadError) as err:
         call("draw.auto_dims", model=changed, target=drawing)
     assert err.value.code == "E_PARAM_CONFLICT"
+
+
+@pytest.mark.brep
+def test_dimensioning_a_drawing_again_changes_nothing(ws):
+    """The dimensions are added to the drawing, so its plain name means the dimensioned one from then on. The same call
+    again finds them there: it gives the same answer and the same drawing, with what was added since."""
+    from cad_for_ai import call as run
+
+    ws.save(build_bracket(holes=[(-18, -9), (13, 8)]), "plate", op="test", result=None)
+    run("draw.views", model="plate", views=["top"]).unwrap()
+    given = {"target": "plate-views", "model": "plate"}
+    first = run("draw.auto_dims", **given)
+    again = run("draw.auto_dims", **given)
+    assert again.ok, again.error
+    assert first.models == again.models == {"out": "plate-views@v2"} and not again.meta["cached"]
+    assert again.data == first.data and again.verdict == first.verdict == "pass"
+    assert "had them already" in again.summary and "already" not in first.summary
+    frame = {"kind": "flatness", "value_mm": 0.02, "ref": "plate.end"}
+    run("draw.gdt", **given, frames=[frame]).unwrap()
+    assert run("draw.auto_dims", **given).models == {"out": "plate-views@v3"}
+    layers = ws.load("plate-views").layers
+    assert len(layers["DIM"]) == len(ws.load("plate-views@v2").layers["DIM"]) and layers["GDT"]
+    # of a part that has changed since, the drawing shows the old shape: that is still refused
+    run("part.hole", model="plate", face="plate.end", at_mm=[[0, 0]], diameter_mm=4).unwrap()
+    assert run("draw.auto_dims", **given).error.code == "E_PARAM_CONFLICT"
 
 
 @pytest.mark.brep
@@ -131,3 +156,18 @@ def test_pdf_path(ws):
             call("draw.pdf", target="fixture:flat_square", path=path)
         assert err.value.code in {"E_PATH_OUTSIDE", "E_PARAM_RANGE"}
         assert not (ws.root / path).exists()
+
+
+@pytest.mark.brep
+def test_a_tolerance_frame_names_the_face_not_the_part(ws) -> None:
+    """The frame of a bore shows the number the hole has in the drawing and the name of the face, also when the part
+    stands in front of it."""
+    ws.save(fixture_model("bracket")[0], "plate", op="test", result=None)
+    drawn = call("draw.auto_dims", target="fixture:sketch_plate", model="plate").models["out"]
+    frames = []
+    for front in ("", "plate::", "plate@v1::"):
+        frame = {"kind": "position", "value_mm": 0.1, "ref": f"{front}hole.wall[0]", "datums": [f"{front}plate.end"]}
+        res = call("draw.gdt", target=drawn, model="plate", frames=[frame])
+        assert [row["ref"] for row in res.data["frames"]] == ["hole.wall[0]"]
+        frames.append([e["s"] for layer in res.models["out"].layers.values() for e in layer if e["type"] == "text"])
+    assert frames[0] == frames[1] == frames[2] and any("H1  /  hole.wall[0]" in s for s in frames[0])

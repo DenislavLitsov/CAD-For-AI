@@ -25,7 +25,7 @@ Choose at most one of `pipeline`, `steps`.
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
 | `run` | ref | scalar | run id: .cadforai/runs/<fs id>/run.json |
-| `steps` | table | table | per step: step status summary cached |
+| `steps` | table | table | per step: step status summary cached model |
 | `failed` | table | list | failures: step with assert lhs rhs (lhs_<unit> rhs_<unit> for unit metrics), error msg fix, or verdict (inner: the failure in a recipe inside) |
 | `vs_baseline` | table | table | largest changes vs the baseline run: path a b delta_pct |
 | `baseline` | ref | scalar | the baseline run compared with |
@@ -34,9 +34,10 @@ Choose at most one of `pipeline`, `steps`.
 ## Interpretation
 
 Failed assertions fail their step; op errors skip the dependents. A limit may have a unit (l10_h >= 2000h).
+Steps that change the same $step make variants of it under one name; W_VERSION_RACE says which one it means.
 The verdict covers assertions and steps with a verdict of their own. A run without either has none.
 
-[Diagnostics](../errors.md) include `E_PIPELINE_INVALID`, `E_PIPELINE_CYCLE`, `E_PARAM_RANGE`, `W_OUTPUT_UNRESOLVED`.
+[Diagnostics](../errors.md) include `E_PIPELINE_INVALID`, `E_PIPELINE_CYCLE`, `E_PARAM_RANGE`, `W_OUTPUT_UNRESOLVED`, `W_VERSION_RACE`.
 
 ## Example 1
 

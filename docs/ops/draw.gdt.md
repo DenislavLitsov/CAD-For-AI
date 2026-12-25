@@ -17,7 +17,7 @@ Output model kind is `flat`.
 | `model` | `BrepIn` | required | the B-rep the frames refer to. |
 | `frames` | `list[dict]` | required | [{kind (flatness, position, ...), value_mm, ref (face name), datums}]. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of target) |
 
 ## Results
 
@@ -71,7 +71,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "models": {
-    "out": "bracket-gdt@v1"
+    "out": "sketch_plate-gdt@v1"
   },
   "ok": true,
   "op": "draw.gdt@0.1.0",

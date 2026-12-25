@@ -92,7 +92,7 @@ def zones(
     mesh = ctx.load(model, "mesh")
     specs: list[dict[str, Any]] = []
     if source == "intents":
-        specs = _intent_specs(mesh, float(reach_mm))
+        specs = _intent_specs(ctx, mesh, float(reach_mm))
         if not specs:
             ctx.warn("W_PRINT_NO_ZONES", "the model has no solid_zone intents")
     elif source == "tags":
@@ -103,7 +103,8 @@ def zones(
                 "pass tags=[<tag or face selector>, ...]",
                 param="tags",
             )
-        specs = [{"name": _word(t), "targets": [t], "direction": None, "reach": float(reach_mm)} for t in tags]
+        own = [ctx.selector(t, mesh) for t in tags]  # the zone is called after the face, however its part was named
+        specs = [{"name": _word(t), "targets": [t], "direction": None, "reach": float(reach_mm)} for t in own]
     else:
         specs = _auto_specs(ctx, model, mesh, printer, float(reach_mm))
         if not specs:
@@ -191,7 +192,7 @@ def _unique(name: str, taken: set[str]) -> str:
     return out
 
 
-def _intent_specs(mesh: Any, reach_mm: float) -> list[dict[str, Any]]:
+def _intent_specs(ctx: Ctx, mesh: Any, reach_mm: float) -> list[dict[str, Any]]:
     from cad_for_ai.lib.pip import zones as lib
 
     out = []
@@ -203,7 +204,7 @@ def _intent_specs(mesh: Any, reach_mm: float) -> list[dict[str, Any]]:
         out.append(
             {
                 "name": intent.id,
-                "targets": list(intent.targets),
+                "targets": list(ctx.targets(intent, mesh)),
                 "direction": lib.parse_direction(params.get("direction")),
                 "reach": float(reach) if isinstance(reach, (int, float)) and reach > 0 else reach_mm,
             }

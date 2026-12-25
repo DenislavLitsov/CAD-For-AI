@@ -1225,3 +1225,118 @@ def test_homogenised_infill_softens_the_core(mat: str) -> None:
     i_eff = 10**4 / 12 - 0.85 * 8**4 / 12
     assert soft.data["max_disp_mm"] / solid.data["max_disp_mm"] == pytest.approx((10**4 / 12) / i_eff, rel=0.05)
     assert int((soft.raw["fem"].elem_mat == 1).sum()) == 196 * 16 * 16
+
+
+def _column(ws: object) -> str:
+    """col@v1, an exact column 10 x 14 x 70 mm, and base@v1, another part."""
+    save(fixture_model("box", x_mm=30, y_mm=20, z_mm=8, kernel="brep")[0], "base")
+    return save(fixture_model("box", x_mm=10, y_mm=14, z_mm=70, kernel="brep")[0], "col")
+
+
+@pytest.mark.brep
+@pytest.mark.parametrize("front", ["", "col::", "col@v1::"])
+def test_an_exact_part_named_in_front_of_its_faces(mat: str, ws: object, front: str) -> None:
+    """The column is held at its foot and pushed at its head with 15 N along x. The head moves
+    F L^3 / (3 E I) + 1.2 F L / (G A) = 0.735 + 0.012 mm, with I = 14 x 10^3 / 12 and G = E / 2.6 (3 %: the grid), and the
+    foot is what is held: the top loaded sideways and the bottom clamped, however the part is named."""
+    res = call(
+        "fe.voxel_static",
+        model=_column(ws),
+        material=mat,
+        voxel_mm=2,
+        fixtures=[{"at": f"{front}box.bottom", "dofs": "xyz"}],
+        loads=[{"at": f"{front}faces(max=z)", "force_n": [15, 0, 0]}],
+    )
+    exact = 15 * 70**3 / (3 * E * 14 * 10**3 / 12) + 1.2 * 15 * 70 / (E / 2.6 * 140)
+    assert res.data["max_disp_mm"] == pytest.approx(exact, rel=0.03)
+    fem, fixed, force = res.raw["fem"], res.raw["fixed"], res.raw["f"]
+    held, loaded = (np.unique(np.flatnonzero(dofs) // 3) for dofs in (fixed, force))
+    assert np.ptp(fem.node_xyz[held, 2]) == 0 and fem.node_xyz[held, 2].max() == pytest.approx(0)
+    assert fem.node_xyz[loaded, 2].min() == pytest.approx(70)
+
+
+@pytest.mark.brep
+@pytest.mark.parametrize("corner", ["vertex(near=(5,7,70))", "box.side[+x]^box.top"])
+def test_corners_and_edges_of_an_exact_part_named_in_front(mat: str, ws: object, corner: str) -> None:
+    """Single corners and edges have other numbers in the exact solid and in its triangles too: the load acts on the
+    ones that are named, at x = 5 and z = 70."""
+    given = {"model": _column(ws), "material": mat, "voxel_mm": 5, "fixtures": ["box.bottom"]}
+    res = call("fe.voxel_static", **given, loads=[{"at": f"col::{corner}", "force_n": [0, 0, -9]}])
+    at = res.raw["fem"].node_xyz[np.unique(np.flatnonzero(res.raw["f"]) // 3)]
+    assert (
+        len(at) >= 1
+        and at[:, 0] == pytest.approx(np.full(len(at), 5))
+        and at[:, 2] == pytest.approx(np.full(len(at), 70))
+    )
+
+
+@pytest.mark.brep
+def test_a_face_of_another_part_or_version_is_refused(mat: str, ws: object) -> None:
+    ref = _column(ws)
+    save(fixture_model("box", x_mm=10, y_mm=15, z_mm=70, kernel="brep")[0], "col")
+    good = {"fixtures": ["box.bottom"], "loads": [{"at": "box.top", "force_n": [0, 0, -9]}]}
+    for model, other in ((ref, "base@v1"), (ref, "col@v2"), ("col@v2", "col@v1")):
+        for param, value in (
+            ("fixtures", [f"{other}::box.bottom"]),
+            ("loads", [{"at": f"{other}::box.top", "force_n": [0, 0, -9]}]),
+        ):
+            with pytest.raises(CadError) as info:
+                call("fe.voxel_static", model=model, material=mat, voxel_mm=5, **{**good, param: value})
+            assert (info.value.code, info.value.param) == ("E_PARAM_CONFLICT", param)
+            assert other in info.value.msg and model in info.value.msg
+
+
+@pytest.mark.brep
+def test_requirements_stored_with_the_name_of_their_part(mat: str, ws: object) -> None:
+    """Older versions kept "col@v1::box.top" as the target of a load. The part has another name now; its load is still on
+    the top and its support at the bottom."""
+    _column(ws)
+    column = ws.load("col").evolve(  # type: ignore[attr-defined]
+        intents=(
+            Intent("foot", "fixture", ("col::box.bottom",), {}),
+            Intent("push", "load", ("col@v1::box.top", "col@v1::box.side[+x]"), {"force_n": [15, 0, 0]}),
+        )
+    )
+    ws.save(column, "pillar", op="test", result=None, parent=ws.resolve("col").hash)  # type: ignore[attr-defined]
+    old = call("fe.voxel_static", model="pillar", material=mat, voxel_mm=5)
+    plain = call(
+        "fe.voxel_static",
+        model="col@v1",
+        material=mat,
+        voxel_mm=5,
+        fixtures=["box.bottom"],
+        loads=[{"at": "box.top+box.side[+x]", "force_n": [15, 0, 0]}],
+    )
+    assert old.data["max_disp_mm"] == pytest.approx(plain.data["max_disp_mm"], rel=1e-9)
+    assert old.data["safety_factor"] == pytest.approx(plain.data["safety_factor"], rel=1e-9)
+    # stored with another part, they are about the column: this part has no load and no support
+    save(fixture_model("box", x_mm=10, y_mm=10, z_mm=30, kernel="brep")[0].evolve(intents=column.intents), "stone")
+    with pytest.raises(CadError) as info:
+        call("fe.voxel_static", model="stone", material=mat, voxel_mm=5)
+    assert (info.value.code, info.value.param) == ("E_PARAM_CONFLICT", "fixtures")
+    assert "col@v1" in info.value.msg and "stone@v1" in info.value.msg
+
+
+def test_a_part_of_another_assembly_is_refused(mat: str, ws: object) -> None:
+    """An assembly passed as the model: "<name of the assembly>::<part>/<face>" is the form with the name in front. It was
+    cut off unread, so that another assembly or part went through."""
+    from cad_for_ai.ops.fe import continuum as _continuum  # noqa: F401 - registers fixture:fe_spin_beam
+
+    save(call("model.transform", model="fixture:fe_spin_beam", translate_mm=[0, 0, 5]).models["out"], "other")
+    save(fixture_model("fe_spin_beam")[0], "rig")
+
+    def solve(front: str) -> Result:
+        return call(
+            "fe.voxel_static",
+            model="rig",
+            material=mat,
+            voxel_mm=5,
+            fixtures=["beam/box.side[-x]"],
+            loads=[{"at": f"{front}beam/box.side[+x]", "force_n": [0, 0, -10]}],
+        )
+
+    assert solve("rig::").data["max_disp_mm"] == solve("").data["max_disp_mm"] == solve("rig@v1::").data["max_disp_mm"]
+    with pytest.raises(CadError) as info:
+        solve("other::")
+    assert (info.value.code, info.value.param) == ("E_PARAM_CONFLICT", "loads")
+    assert "other@v1" in info.value.msg and "rig@v1" in info.value.msg

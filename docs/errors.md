@@ -132,7 +132,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `W_SLIVERS_REMOVED` | 0 | tiny bodies removed | check operands for coincident faces |
 | `W_TAG_LOST` | 0 | a tag no longer resolves | re-create the tag with model.tag |
 | `W_UNITS_ASSUMED` | 0 | unitless file read as mm | pass units= when reading the file |
-| `W_VERSION_RACE` | 0 | the model name moved meanwhile | apply the retry patch (pass name@vN) |
+| `W_VERSION_RACE` | 0 | the model name moved meanwhile, or an older version was named: later changes are not in the result | compare the versions named in msg; a retry patch pins the version that was read |
 | `W_VIEWER_CLOSED` | 0 | nobody named a folder and the viewer is closed: its last project is used | ask the user to open the viewer to watch, or name another folder |
 | `W_VIEWER_ELSEWHERE` | 0 | the viewer shows another workspace | check the current folder with the user |
 | `W_VIEW_EMPTY` | 0 | the model has geometry but the picture shows no cell of it | pick another view or section_mm, or check the model with measure.summary |

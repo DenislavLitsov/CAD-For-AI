@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
-import numpy as np
+from typing import Any
 
+import numpy as np
+import pytest
+
+from cad_for_ai.core.errors import CadError
 from cad_for_ai.testing import approx, call, envelope, fixture_model
 
 
@@ -50,10 +54,6 @@ def test_normals_method() -> None:
     cylinder pi r^2 h from the inscribed 32-gon prism; keep is E_PARAM_CONFLICT with this method."""
     import math
 
-    import pytest
-
-    from cad_for_ai.core.errors import CadError
-
     model, _ = fixture_model("cylinder", r_mm=5, h_mm=20, segments=32)
     res = call("mesh.smooth", model=model, method="normals")
     prism = model.volume_mm3()
@@ -96,3 +96,33 @@ def test_volume_change_check_warns_on_coarse_meshes() -> None:
     assert env["verdict"] == "warn"
     env = envelope("mesh.smooth", model="fixture:sphere")
     assert env["verdict"] == "pass" and abs(env["data"]["volume_delta_pct"]) < 2.0
+
+
+@pytest.mark.brep
+@pytest.mark.parametrize("front", ["", "pin::", "pin@v1::"])
+@pytest.mark.parametrize(("face", "z"), [("bottom", 0.0), ("top", 20.0)])
+def test_the_named_end_of_an_exact_part_stays(ws: Any, front: str, face: str, z: float) -> None:
+    """An exact cylinder r 10 x 20: the kept end stays flat at its height with its rim at r 10, and the other one moves."""
+    ws.save(fixture_model("cylinder", r_mm=10, h_mm=20, kernel="brep")[0], "pin", op="test", result=None)
+    res = call("mesh.smooth", model="pin", iterations=3, keep=f"{front}cylinder.{face}")
+    verts, tris, labels = res.models["out"].arrays()
+    ends = {
+        name: verts[np.unique(tris[labels == res.models["out"].names.ids(f"cylinder.{name}")[0]])]
+        for name in ("top", "bottom")
+    }
+    kept, free = ends.pop(face), next(iter(ends.values()))
+    assert np.abs(kept[:, 2] - z).max() < 1e-9 and np.hypot(kept[:, 0], kept[:, 1]).max() == approx(10, abs=1e-6)
+    assert np.abs(free[:, 2] - (20.0 - z)).max() > 0.1
+
+
+@pytest.mark.brep
+def test_keep_takes_faces_and_all_is_every_face(ws: Any) -> None:
+    """keep=all kept nothing, because it selects the body; an edge was read as the face with its number."""
+    box = call("mesh.remesh", model="fixture:box", edge_mm=3).models["out"]
+    assert call("mesh.smooth", model=box, iterations=3).data["max_move_mm"] > 0.1
+    for every in ("all", "faces(all)", "bodies()"):
+        assert call("mesh.smooth", model=box, iterations=3, keep=every).data["max_move_mm"] == 0
+    for keep in ("box.top^box.side[+x]", "vertices(max=z)"):
+        with pytest.raises(CadError) as info:
+            call("mesh.smooth", model=box, iterations=3, keep=keep)
+        assert (info.value.code, info.value.param) == ("E_PARAM_TYPE", "keep")

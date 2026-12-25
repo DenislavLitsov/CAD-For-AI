@@ -691,8 +691,8 @@ _CORE_CODES: tuple[tuple[str, int, str, str, bool, str | None], ...] = (
     (
         "W_VERSION_RACE",
         0,
-        "apply the retry patch (pass name@vN)",
-        "the model name moved meanwhile",
+        "compare the versions named in msg; a retry patch pins the version that was read",
+        "the model name moved meanwhile, or an older version was named: later changes are not in the result",
         True,
         "version moved",
     ),

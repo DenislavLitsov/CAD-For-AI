@@ -19,7 +19,7 @@ Output model kind is `asm`.
 | `origin_mm` | `tuple[float, float, float] mm` | required | joint origin in the home assembly frame. |
 | `axis` | `Dir3` | `"+z"` | cylinder axis, ball reference axis or plane normal. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of asm) |
 
 ## Results
 
@@ -107,7 +107,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "models": {
-    "out": "add_joint1@v1"
+    "out": "asm_free_lid@v1"
   },
   "ok": true,
   "op": "asm.add_joint@1.0.0",

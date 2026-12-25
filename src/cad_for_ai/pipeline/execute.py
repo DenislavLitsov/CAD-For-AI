@@ -16,27 +16,31 @@ Record: runs/r-<hex>/run.json with every node's result (dry runs, sweeps and sea
 baseline comparison (pipeline.baseline). The trust-critical warnings of the steps' envelopes (W_UNITS_ASSUMED,
 W_VERSION_RACE, ...) are kept per node (`NodeState.notes`) and `critical_warnings` merges them into one warning per
 code naming the steps, which the calling op re-raises with ctx.warn. An output whose reference cannot be resolved is
-null with W_OUTPUT_UNRESOLVED.
+null with W_OUTPUT_UNRESOLVED. Steps that start from the same step and change it save versions of one name:
+pipeline.variants says at the end of the run which of them the name means.
 """
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import math
 import threading
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from cad_for_ai.core.errors import CadError
+from cad_for_ai.core.reads import recording
 from cad_for_ai.core.result import Check
 from cad_for_ai.pipeline import baseline as baselines
 from cad_for_ai.pipeline import calls, refs
 from cad_for_ai.pipeline.plan import COST_WEIGHTS, Node, expand, select
 from cad_for_ai.pipeline.spec import Pipeline, Step
+from cad_for_ai.pipeline.variants import VERSION_RE, Made, left_out, whole_models
 
 if TYPE_CHECKING:
     from cad_for_ai.core.ctx import Ctx
@@ -45,8 +49,12 @@ if TYPE_CHECKING:
 __all__ = ["NodeState", "RunOutcome", "checks_passed", "critical_warnings", "run_pipeline", "status_counts"]
 
 _SUMMARY_CHARS = 80
-_ERROR_CHARS = 160  # the advice of a refused formula stands in its second half
+_ERROR_CHARS = 160  # of an error or a warning: the advice stands in its second half
 _VERDICT_OF = {"fail": "fail", "error": "fail", "incomplete": "incomplete", "warn": "warn"}
+# Kinds that hold the parts they are made of. A drawing, a toolpath, an outline or a coloured surface only shows them.
+# So do two solids: a zone for the slicer, and what an op makes beside a part (OpSpec.derived: an overlap, a lighter
+# part).
+_HOLDS_PARTS = frozenset({"brep", "mesh", "asm"})
 
 
 @dataclass
@@ -71,12 +79,17 @@ class NodeState:
     method: str | None = None  # the method of the step's result
     ms: int = 0
     deterministic: bool | None = None
+    made: Made | None = None  # the models it saved, and what they were made from
+    plain: tuple[str, ...] = ()  # the versions that plain names in its parameters stood for
     judged: int = 0  # assertions evaluated, plus one when the op gave a verdict of its own
     held: int = 0  # those that pass
 
     def row(self) -> list[Any]:
-        """[step, status, summary, cached] (the steps table of design.run)."""
-        return [self.node.id, self.status, self.summary, self.cached]
+        """[step, status, summary, cached, model] (the steps table of design.run). The model is what "$step" means; a
+        step that makes several others and no main one has them all, and a step that is only planned has none yet."""
+        models = ((self.env or {}).get("models") or {}) if self.status != "planned" else {}
+        model = models.get("out") or ", ".join(map(str, models.values())) or None
+        return [self.node.id, self.status, self.summary, self.cached, model]
 
     def record(self) -> dict[str, Any]:
         """The node's entry of run.json."""
@@ -214,12 +227,17 @@ def checks_passed(held: int, judged: int, sev: Literal["fail", "warn"] = "warn")
     return [Check("design.checks_passed", held, judged, "==", sev=sev, why=why)]
 
 
-def critical_warnings(states: Sequence[NodeState], runs: int = 1) -> list[dict[str, Any]]:
+def critical_warnings(
+    states: Sequence[NodeState], runs: int = 1, told: Sequence[Mapping[str, Any]] = ()
+) -> list[dict[str, Any]]:
     """The trust-critical warnings of the steps' envelopes, one per code: {"code", "msg", "steps"}; msg names the
-    steps (and how many of `runs` pipeline runs raised it, for sweeps and searches) and quotes the first message."""
+    steps (and how many of `runs` pipeline runs raised it, for sweeps and searches) and quotes the first message.
+    `told`: warnings of the run itself that the caller passes on in full (RunOutcome.warnings)."""
     by_code: dict[str, dict[str, Any]] = {}
     for st in states:
         for w in st.notes:
+            if w in told:
+                continue
             code = str(w.get("code"))
             entry = by_code.setdefault(code, {"code": code, "first": str(w.get("msg") or ""), "steps": [], "n": 0})
             if st.node.base not in entry["steps"]:
@@ -230,7 +248,8 @@ def critical_warnings(states: Sequence[NodeState], runs: int = 1) -> list[dict[s
         where = f"steps {', '.join(entry['steps'][:6])}"
         if runs > 1:
             where += f" ({entry['n']} of the runs' steps)"
-        out.append({"code": code, "msg": _one_line(f"{where}: {entry['first']}"), "steps": list(entry["steps"])})
+        msg = _one_line(f"{where}: {entry['first']}", _ERROR_CHARS)
+        out.append({"code": code, "msg": msg, "steps": list(entry["steps"])})
     return out
 
 
@@ -624,6 +643,8 @@ class _Engine:
                 msg = f"{node.id}: {step.op} gave {len(set(digests))} different outputs in {repeat} runs"
                 st.warnings.append({"code": "W_NONDETERMINISTIC", "msg": msg})
         self._absorb(st, full)
+        st.plain = tuple((full.get("meta") or {}).get("read") or ())
+        st.made = self._made(node, params, full)
         own = full.get("verdict")
         st.status = {"fail": "fail", "incomplete": "incomplete", "warn": "warn"}.get(str(own), "ok")
         st.judged, st.held = int(own in ("pass", "warn", "fail")), int(own == "pass")
@@ -636,6 +657,55 @@ class _Engine:
         elif inner is not None:
             st.hidden.append(entry)
         self._assert(node, st, full)
+
+    def _made(self, node: Node, params: Mapping[str, Any], full: Mapping[str, Any]) -> Made | None:
+        """What a step has saved and what it was made from; None when it saved no version of a name."""
+        from cad_for_ai.core.ctx import default_name, derives_kind
+
+        roles = {role: ref for role, ref in (full.get("models") or {}).items() if VERSION_RE.fullmatch(str(ref))}
+        if not roles:
+            return None
+        plain = self.states[node.id].plain
+        spec, main = self.spec(node.step.op), roles.pop("out", None)
+        given, source, edits = params.get(spec.main_input), None, False
+        if main is not None and isinstance(given, str) and not spec.derived(params):
+            source = next(whole_models(given, plain), None)
+            edits = main.partition("@")[0] == default_name(node.step.op, node.base, None, given, "out")
+            if source is not None and derives_kind(self._version(source, "kind"), self._version(main, "kind")):
+                source, edits = None, False
+        models = (*([main] if main is not None else []), *roles.values())
+        read = frozenset(whole_models(params, plain))
+        if main is None:
+            shows = all(role.startswith("zone") for role in roles)
+        else:  # what two variants have in common has the cuts of both: under the name of the part it is the part
+            shows = spec.derived(params) and main.partition("@")[0] not in {ref.partition("@")[0] for ref in read}
+        if shows or self._version(models[0], "kind") not in _HOLDS_PARTS:
+            read = frozenset(ref for ref in read if self._version(ref, "kind") not in _HOLDS_PARTS)
+        return Made(node.id, models, read, source, edits)
+
+    def _called_like_steps(self, states: Sequence[NodeState]) -> Iterator[dict[str, Any]]:
+        """W_VERSION_RACE for a step that has read a model by the id of another step, but not what that one has made: it
+        has changed a model and saved it under the name of this one. The model is of an earlier run, as a rule."""
+        made = {ref for s in states if s.made is not None for ref in s.made.models}
+        for st in states:
+            for ref in st.plain:
+                name = ref.partition("@")[0]
+                step = self.p.steps.get(name)
+                maker = next((s.made for s in states if s.node.base == name and s.node.k == st.node.k), None)
+                if step is None or maker is None or name == st.node.base or ref in made or ref in maker.read:
+                    continue
+                if step.save is None and maker.models[0].partition("@")[0] != name:
+                    msg = (
+                        f"{st.node.id} has read {ref}, which no step of this run has made: the step {name} has saved "
+                        f"{maker.models[0]}. Write ${name} for that, or give it the name with save: {name}"
+                    )
+                    yield {"code": "W_VERSION_RACE", "msg": msg, "step": st.node.id}
+
+    def _version(self, ref: str, what: str) -> str:
+        """The "hash" or "kind" of a model version; the ref itself when it cannot be found any more."""
+        with contextlib.suppress(CadError), recording(None):  # looking it up is no part of the answer
+            return str(getattr(self.ws.resolve(ref), what))
+        return ref
 
     def _keep_critical(self, st: NodeState, warnings: Sequence[Any]) -> None:
         from cad_for_ai.core.errors import code_info
@@ -699,6 +769,10 @@ class _Engine:
         verdict = None if self.dry_run else _run_verdict(states)
         outputs = {} if self.dry_run else self._outputs()
         warnings += self.out_warnings
+        made = [s.made for s in states if s.made is not None]
+        for w in [*left_out(made, lambda ref: self._version(ref, "hash")), *self._called_like_steps(states)]:
+            warnings.append(w)
+            self.states[w["step"]].notes.append(w)  # for those who sum up many runs (critical_warnings)
         compared = None
         if self.baseline_run is not None and not self.dry_run:
             compared = baselines.compare(self.baseline_run, {s.node.id: s.record() for s in states})

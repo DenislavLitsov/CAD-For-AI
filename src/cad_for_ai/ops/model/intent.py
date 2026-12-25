@@ -119,6 +119,20 @@ def _target(model: Any, target: str) -> str:
     return f"{target}/all" if parts and target in parts else target
 
 
+def _own(ctx: Ctx, ref: Any, model: Any, target: str) -> str:
+    """The target without the name of the model in front. Who names another part may want a requirement between the two:
+    then the refusal says that an assembly is the place for it."""
+    from cad_for_ai.core.refs import split_model
+
+    try:
+        return ctx.selector(target, model)
+    except CadError as err:
+        other = str(split_model(target)[0]).partition("@")[0]
+        if err.code == "E_PARAM_CONFLICT" and model.kind != "asm" and other != str(ref).partition("@")[0]:
+            err.fix = f"for two parts make an assembly (asm.create) and name <part>/<selector>, or {err.fix}"
+        raise
+
+
 @op(
     "model.intent",
     version="1.0.0",
@@ -226,7 +240,7 @@ def intent(
     record = Intent(
         id=iid,
         kind=kind,
-        targets=tuple(_target(loaded, str(t)) for t in targets),
+        targets=tuple(_target(loaded, _own(ctx, model, loaded, str(t))) for t in targets),
         params=values,
         why=why,
         source="agent",

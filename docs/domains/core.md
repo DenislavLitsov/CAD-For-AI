@@ -57,6 +57,9 @@ Conventions both kernels share:
 - Planar sections cut the closed solid: a face lying in the plane is part of the section (`xy`, `plane:z=5`,
   `plane(<planar face>)`); B-rep sections keep true arcs.
 - `PlaneSpec` values (`xy`, `plane:z=5`, `bracket::plane(plate.end)`) are selectors, never model names.
+- On an op that works on `bracket`, `bracket::plate.end` is `plate.end`; without a version it means the version of the
+  call. A face, edge, vertex or body of another part or version is `E_PARAM_CONFLICT`, its number would be another face
+  here. A plane, axis or point of another part is a place and allowed. Tags and intents store the selector alone.
 - `model.convert to=brep method=primitives` builds exact planes only; curved regions answer `E_NOT_IMPLEMENTED`
   with the retry `method=faceted`.
 - A name that several faces hold (two operands with a `primitive1.top`, or a face cut in two) becomes pieces `~1`,
@@ -143,8 +146,20 @@ or `CADFORAI_WORKSPACE`. In any other it refuses with `E_WS_NOT_NAMED`.
 - At the path that the answer tells, such code finds what the folder in the project would hold in the user's own run. A
   file that it puts beside the export is found under its name afterwards. One that it asks for there is a copy of the
   project's. A list of that folder is refused while the project has more files in it.
-- Default names: an op changing a model keeps its name (`bracket@v4`); an op making another kind of model from it (a
-  flat, a sketch, a toolpath) saves `<input>-<op>` (`l_sheet-unfold`), so the input's name keeps meaning the input.
+- Default names: an op that changes a model saves the next version of its main input (`bracket@v4`), whatever the
+  parameter is called (`model`, `a`, `wall`, `asm`, `sketch`, `target`), so two calls on the plain name keep both
+  changes. An op that makes something else of it saves `<input>-<op>`, and the input's name keeps meaning the input:
+  another kind of model (a flat, a sketch, a toolpath, a display surface: `l_sheet-unfold`, `peg-materials`), a
+  variant, a pose or a sheet of it (`beam-topology`, `house-scale_for_print`, `rig-pose`, `plate-views-sheet`), or what
+  it has in common with another part (`op=intersect` of the booleans: `case-boolean`).
+- When a call names an older version itself (`bracket@v2`), its result is the newest one all the same. `W_VERSION_RACE`
+  says up to which version changes are missing in it, also when the answer comes from the store. To see what a change
+  has removed, `part.boolean a=bracket@v2 b=bracket op=cut save_as=removed` leaves the name alone. For the steps of a
+  recipe see [pipelines](pipelines-and-intent.md#pipelines).
+- An exact solid that comes back as triangles (`print.place`, `mesh.hollow`, `mesh.boolean`) is an edit as well: the name
+  then stands for the mesh. `W_AUTO_TESSELLATED` says which version is the exact part (`the exact part is bracket@v2`),
+  and so does the error of an op that needs an exact solid. Use that version for STEP files and further features.
+- `meta.read` lists the versions that the plain names of a call stood for (`block` was `block@v2`).
 
 ## Accuracy and limits
 

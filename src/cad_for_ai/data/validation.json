@@ -23,7 +23,7 @@
       },
       "method": "exact_brep",
       "models": {
-        "out": "opening1@v1"
+        "out": "box@v1"
       },
       "ok": true,
       "op": "arch.opening@1.0.0",
@@ -92,7 +92,7 @@
       },
       "method": "sampled",
       "models": {
-        "out": "box@v1"
+        "out": "box-scale_for_print@v1"
       },
       "ok": true,
       "op": "arch.scale_for_print@1.0.0",
@@ -257,7 +257,7 @@
       },
       "method": "analytic",
       "models": {
-        "out": "add_joint1@v1"
+        "out": "asm_free_lid@v1"
       },
       "ok": true,
       "op": "asm.add_joint@1.0.0",
@@ -532,7 +532,7 @@
       },
       "method": "analytic",
       "models": {
-        "out": "mate1@v1"
+        "out": "asm_hinge@v1"
       },
       "ok": true,
       "op": "asm.mate@1.0.0",
@@ -597,7 +597,7 @@
       },
       "method": "analytic",
       "models": {
-        "out": "pose1@v1"
+        "out": "asm_hinge-pose@v1"
       },
       "ok": true,
       "op": "asm.pose@1.0.0",
@@ -893,7 +893,7 @@
       },
       "method": "analytic",
       "models": {
-        "out": "cube@v1"
+        "out": "cube-materials@v1"
       },
       "ok": true,
       "op": "asset.materials@1.0.0",
@@ -961,7 +961,7 @@
       },
       "method": "analytic",
       "models": {
-        "out": "cube@v1"
+        "out": "cube-uv_unwrap@v1"
       },
       "ok": true,
       "op": "asset.uv_unwrap@1.0.0",
@@ -4761,7 +4761,7 @@
       },
       "method": "exact_brep",
       "models": {
-        "out": "bracket-auto_dims@v1"
+        "out": "sketch_plate-auto_dims@v1"
       },
       "ok": true,
       "op": "draw.auto_dims@0.1.0",
@@ -4811,7 +4811,7 @@
       },
       "method": "analytic",
       "models": {
-        "out": "dims1@v1"
+        "out": "flat_square@v1"
       },
       "ok": true,
       "op": "draw.dims@1.0.0",
@@ -4845,7 +4845,7 @@
       },
       "method": "analytic",
       "models": {
-        "out": "bracket-gdt@v1"
+        "out": "sketch_plate-gdt@v1"
       },
       "ok": true,
       "op": "draw.gdt@0.1.0",
@@ -4878,7 +4878,7 @@
       },
       "method": "analytic",
       "models": {
-        "out": "kerf1@v1"
+        "out": "flat_square-kerf@v1"
       },
       "ok": true,
       "op": "draw.kerf@1.0.0",
@@ -4978,7 +4978,7 @@
       },
       "method": "analytic",
       "models": {
-        "out": "sheet1@v1"
+        "out": "flat_square-sheet@v1"
       },
       "ok": true,
       "op": "draw.sheet@0.1.0",
@@ -8709,7 +8709,7 @@
       },
       "method": "exact_mesh",
       "models": {
-        "out": "boolean1@v1"
+        "out": "cube@v1"
       },
       "ok": true,
       "op": "mesh.boolean@1.0.0",
@@ -8734,7 +8734,7 @@
       },
       "method": "rational_csg",
       "models": {
-        "out": "boolean_exact1@v1"
+        "out": "cube@v1"
       },
       "ok": true,
       "op": "mesh.boolean_exact@1.0.0",
@@ -8910,7 +8910,7 @@
       },
       "method": "exact_mesh",
       "models": {
-        "out": "minkowski1@v1"
+        "out": "cube@v1"
       },
       "ok": true,
       "op": "mesh.minkowski@1.3.0",
@@ -10488,7 +10488,7 @@
       },
       "method": "simp",
       "models": {
-        "out": "box@v1"
+        "out": "box-topology@v1"
       },
       "ok": true,
       "op": "opt.topology@1.0.0",
@@ -10520,7 +10520,7 @@
       },
       "method": "exact_brep",
       "models": {
-        "out": "boolean1@v1"
+        "out": "box@v1"
       },
       "ok": true,
       "op": "part.boolean@1.0.0",
@@ -12288,7 +12288,7 @@
       },
       "method": "sampled",
       "models": {
-        "out": "box-register@v1"
+        "out": "box_cloud@v1"
       },
       "ok": true,
       "op": "scan.register@1.0.0",
@@ -12695,7 +12695,7 @@
       },
       "method": "analytic",
       "models": {
-        "out": "boolean1@v1"
+        "out": "sketch_rect@v1"
       },
       "ok": true,
       "op": "sketch.boolean@1.0.0",
@@ -12795,7 +12795,7 @@
       },
       "method": "analytic",
       "models": {
-        "out": "fillet1@v1"
+        "out": "sketch_rect@v1"
       },
       "ok": true,
       "op": "sketch.fillet@1.0.0",
@@ -12948,7 +12948,7 @@
       },
       "method": "analytic",
       "models": {
-        "out": "offset1@v1"
+        "out": "sketch_rect@v1"
       },
       "ok": true,
       "op": "sketch.offset@1.0.0",

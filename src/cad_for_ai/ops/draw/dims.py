@@ -15,6 +15,7 @@ from cad_for_ai.core.types import FlatIn
     "draw.dims",
     version="1.0.0",
     produces="flat",
+    edits="target",
     accepts=("flat", "sketch"),
     returns={
         "dims": Metric("table", "dimensions: kind (width height diameter distance) value_mm at_mm ref", shape="table"),

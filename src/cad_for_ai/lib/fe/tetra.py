@@ -43,10 +43,6 @@ class Tetrahedra:
 
     def select(self, ctx: Ctx, text: str) -> np.ndarray:
         sel = ctx.entities(text, self.source)
-        if sel.model is not self.source and (
-            sel.model is None or sel.model.version_hash() != self.source.version_hash()
-        ):
-            raise CadError("E_PARAM_RANGE", "the selection belongs to a different revision", "use a face on this model")
         if sel.kind == "body" and set(sel.ids) == {0}:
             return np.arange(len(self.faces))
         if sel.kind != "face":

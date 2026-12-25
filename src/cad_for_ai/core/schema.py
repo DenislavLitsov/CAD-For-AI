@@ -629,9 +629,11 @@ def params_schema(func: Callable[..., Any]) -> dict[str, Any]:
     return build_schema(analysis.params)
 
 
-def build_schema(params: Sequence[ParamInfo], *, inject_feature: bool = False) -> dict[str, Any]:
+def build_schema(
+    params: Sequence[ParamInfo], *, inject_feature: bool = False, called: str | None = None
+) -> dict[str, Any]:
     """The object schema of analysed parameters; inject_feature adds the optional `feature` and `save_as` of
-    producing ops."""
+    producing ops, `called` says what the result is called without save_as."""
     props = {p.name: _param_schema(p) for p in params}
     if inject_feature:
         props["feature"] = {
@@ -642,7 +644,7 @@ def build_schema(params: Sequence[ParamInfo], *, inject_feature: bool = False) -
         props["save_as"] = {
             "type": "string",
             "pattern": _SAVE_AS_RE.pattern,
-            "description": "workspace name for the produced model",
+            "description": "workspace name for the produced model" + (f" (default: {called})" if called else ""),
         }
     out: dict[str, Any] = {"$schema": SCHEMA_DIALECT, "type": "object", "properties": props}
     req = [p.name for p in params if p.required]

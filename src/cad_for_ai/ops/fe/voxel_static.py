@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
+from dataclasses import replace
+from functools import partial
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from cad_for_ai.core.ctx import Ctx
@@ -452,7 +455,7 @@ def _solve_grid(
     cases: list[str] = []
     case = ""
     if from_intents and (not fixture_specs or not load_specs):
-        i_fix, i_load, cases, case = fe_loads.from_intents(mesh if part_qual is None else loaded)
+        i_fix, i_load, cases, case = fe_loads.from_intents(mesh if part_qual is None else loaded, ctx)
         if part_qual is not None:
             i_fix = [
                 fe_loads.Fixture(at=_strip_part(f.at, part_qual), dofs=f.dofs)
@@ -654,24 +657,21 @@ def _round_down(x: float) -> float:
 
 
 def _strip_part(ref: str, part: str) -> str:
-    text = ref.split("::", 1)[-1]
-    if text == part:
+    if ref == part:
         return "all"
-    if text.startswith(part + "/"):
-        return text[len(part) + 1 :] or "all"
-    return text
+    if ref.startswith(part + "/"):
+        return ref[len(part) + 1 :] or "all"
+    return ref
 
 
 def _in_part(ref: str, part: str) -> bool:
-    text = ref.split("::", 1)[-1]
-    return text == part or text.startswith(part + "/")
+    return ref == part or ref.startswith(part + "/")
 
 
 def _ref_part(ref: str, parts: Any) -> str | None:
-    text = ref.split("::", 1)[-1]
-    if text in parts:
-        return text
-    head, sep, _ = text.partition("/")
+    if ref in parts:
+        return ref
+    head, sep, _ = ref.partition("/")
     if sep and head in parts:
         return head
     return None
@@ -681,12 +681,13 @@ def _asm_part(ctx: Ctx, asm: Any, fixtures: list[Any], loads: list[Any], from_in
     """The one part every ref names (<part>/<selector>), placed at the assembly's home pose, and the refs local to it."""
     import numpy as np
 
-    from cad_for_ai.lib.fe.loads import Fixture, Load
-
     parts = list(asm.parts)
+    fixtures = [replace(x, at=_named(partial(ctx.selector, x.at, asm), "fixtures")) for x in fixtures]
+    loads = [replace(x, at=_named(partial(ctx.selector, x.at, asm), "loads")) for x in loads]
     refs = [x.at for x in fixtures] + [x.at for x in loads]
     if not refs and from_intents:
-        refs = [t for it in getattr(asm, "intents", ()) if it.kind in ("fixture", "load") for t in it.targets]
+        held = [it for it in getattr(asm, "intents", ()) if it.kind in ("fixture", "load")]
+        refs = [t for it in held for t in ctx.targets(it, asm)]
     named = {_ref_part(r, parts) for r in refs}
     if None in named or len(named) != 1:
         raise CadError(
@@ -699,8 +700,8 @@ def _asm_part(ctx: Ctx, asm: Any, fixtures: list[Any], loads: list[Any], from_in
     (part,) = named
     assert part is not None
     placed = ctx.load(asm.part_model(part), "mesh").transform(np.asarray(asm.pose({})[part], dtype=np.float64))
-    fix_local = [Fixture(at=_strip_part(x.at, part), dofs=x.dofs) for x in fixtures]
-    load_local = [Load(at=_strip_part(x.at, part), force_n=x.force_n, pressure_mpa=x.pressure_mpa) for x in loads]
+    fix_local = [replace(x, at=_strip_part(x.at, part)) for x in fixtures]
+    load_local = [replace(x, at=_strip_part(x.at, part)) for x in loads]
     return part, placed, fix_local, load_local
 
 
@@ -886,10 +887,10 @@ def _element_ops(mat: Any, mode: str, grid: Any) -> list[Any]:
     return out
 
 
-def _select(ctx: Ctx, at: str, mesh: Any, param: str) -> Any:
-    """ctx.entities on the solved mesh; reference errors name the parameter that holds the ref."""
+def _named(resolve: Callable[[], Any], param: str) -> Any:
+    """What resolving a ref gives; reference errors name the parameter that holds it."""
     try:
-        return ctx.entities(at, model=mesh)
+        return resolve()
     except CadError as exc:
         if exc.param not in (None, "model"):
             raise
@@ -926,7 +927,7 @@ def _place(
     for param, specs in (("fixtures", fixture_specs), ("loads", load_specs)):
         for s in specs:
             if (param, s.at) not in selections:
-                selections[(param, s.at)] = _select(ctx, s.at, mesh, param)
+                selections[(param, s.at)] = _named(partial(ctx.entities, s.at, mesh), param)
     dropped = 0
     for _ in range(2):
         quads = exposed_quads(fem)

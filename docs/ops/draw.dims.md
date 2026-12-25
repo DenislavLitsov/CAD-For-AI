@@ -14,7 +14,7 @@ Output model kind is `flat`.
 | `target` | `FlatIn` | required | a flat (views: VISIBLE_<v>/HIDDEN_<v>; other layers each a view) or a sketch. |
 | `style` | `overall\|holes\|both` | `"both"` | overall, holes or both. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of target) |
 
 ## Results
 
@@ -73,7 +73,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "models": {
-    "out": "dims1@v1"
+    "out": "flat_square@v1"
   },
   "ok": true,
   "op": "draw.dims@1.0.0",

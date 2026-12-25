@@ -69,6 +69,7 @@ def _profile_regions(model: Any, param: str = "sketch") -> tuple[list[Region], A
     "sketch.offset",
     version="1.0.0",
     produces="sketch",
+    edits="sketch",
     accepts=("sketch", "flat"),
     returns={
         "area_mm2": Metric("mm2", "area after the offset", priority=0),
@@ -152,6 +153,7 @@ def _vertex_points(model: Any, vertices: list[str]) -> list[tuple[float, float]]
     "sketch.fillet",
     version="1.0.0",
     produces="sketch",
+    edits="sketch",
     accepts=("sketch", "flat"),
     returns={
         "area_mm2": Metric("mm2", "area after filleting", priority=0),
@@ -267,6 +269,8 @@ def _moved(regions: list[Region], m: np.ndarray) -> list[Region]:
     "sketch.boolean",
     version="1.0.0",
     produces="sketch",
+    edits="a",
+    derives_when=("op", "intersect"),
     accepts=("sketch", "flat"),
     returns={
         "area_mm2": Metric("mm2", "area of the result", priority=0),

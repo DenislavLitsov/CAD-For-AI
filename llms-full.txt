@@ -144,6 +144,11 @@ For an STL include `units=mm` only after confirming the scale. Use `model=part` 
 reports that name. A raw face index belongs to a single geometry version. A fixture is test input,
 never the user's file.
 
+A face may carry the name of its part: with `model=part`, `hole.wall[0]` and `part::hole.wall[0]` are the same
+face, and one of another part or version is refused. An operation that changes a part saves its next version
+under the same name (`part@v2`). One that makes something else of it, such as a drawing, a coloured surface or an
+optimised copy, saves `part-<operation>`. `meta.read` in the reply says which version a plain name stood for.
+
 Keep the complete `models` mapping when a tool returns multiple outputs. Use
 `gen.enclosure`'s `models.out` to check motion and `models.base` or `models.lid` to
 export a part. With a plane cut, `mesh.split` returns `models.above` and `models.below`.
@@ -3382,6 +3387,22 @@ If a model named `pin` already existed, use the actual version in `models.out`.
 The selector in [model.tag](../ops/model.tag.md) is relative to the supplied model.
 The `entity` parameter in [measure.radius](../ops/measure.radius.md) needs the model prefix.
 
+## Put the part in front of a face
+
+An operation that works on one part takes its faces with or without the part in front. With `model=pin@v1`, the texts
+`cylinder.top`, `pin::cylinder.top` and `pin@v1::cylinder.top` mean the same face. A name without a version means the
+version in the call. The face of another part or of another version is refused with `E_PARAM_CONFLICT`, because the faces
+of a part are counted and the same number is another face there. To use the plane, the axis or a point of another part,
+say so: `part.mirror` accepts `plane=lid::plane(lid.top)`.
+
+```sh
+cadforai mesh.hollow model=pin@v1 wall_mm=1 open_faces=pin::cylinder.top save_as=cup
+```
+
+In an assembly, name the part and then its face, `lid/lid.top`, or `hinge::lid/lid.top` with the assembly in front.
+[model.tag](../ops/model.tag.md) and [model.intent](../ops/model.intent.md) store the face without the name of the part,
+so that they stay valid when the part gets another name.
+
 ## What a tag means after the next step
 
 A tag means the faces, edges or bodies it was put on, and so does a target of a requirement
@@ -3757,6 +3778,24 @@ faces move by 1 mm. Reversing the inputs reverses the signed differences.
 points to the result that saved the model. Saving identical content to the current
 name can reuse a version number. Count history rows when you need revisions.
 
+## Know what a result is called
+
+Without `save_as`, an operation that changes a part saves the next version under the same name. It does not matter how
+the parameter is called: `part.hole model=plate`, `part.boolean a=plate`, `arch.opening wall=house` and
+`asm.mate asm=rig` all go on from the plain name, and a second call keeps the first change. An operation that makes
+something else leaves the name alone and adds its own: `plate-views` is a drawing of `plate`, `beam-topology` a lighter
+beam, `peg-materials` a coloured surface for a picture. A second setting therefore starts from the same part again.
+An intersection is saved in this way too (`case-boolean`), because it is often made only to see how far two parts
+overlap. `model.history` lists the earlier versions. The page of an operation says under `save_as` what its result is
+called.
+
+A reply shows in `meta.read` which version a plain name stood for. When several people or steps work on one part, pass
+the exact reference from `models.out` on. A change to an older version that you name yourself (`plate@v1`) becomes the
+newest one, and the reply warns that what changed in between is not in it.
+
+An exact part can come back as triangles, for example from `print.place` or `mesh.hollow`. The name then stands for the
+mesh. The warning says which version is the exact part, such as `plate@v2`. Use this one for a STEP file or a fillet.
+
 ## Check a part without changing it
 
 Operations that check, measure or report leave the names and versions of a project as they
@@ -3786,7 +3825,11 @@ that you run yourself.
 
 A cache hit returns the stored answer with the same result ID and `meta.cached`. The
 runtime can save a returned model under a name again on a cache hit. A previous run's ID
-alone therefore says little about what a bare name means now.
+alone therefore says little about what a bare name means now. When a repeated change of an
+older version (`part.hole model=plate@v1`) takes the name back, its reply says up to which
+version changes are missing in it (`W_VERSION_RACE`), just as a fresh calculation would. A call
+that makes the part anew, or that chooses the name with `save_as`, starts the name again without
+a warning.
 
 A stored answer is used again only while everything it was made from is unchanged. That is
 more than the parameters of the call. It includes a zone, a print or another part that a
@@ -5015,6 +5058,9 @@ Conventions both kernels share:
 - Planar sections cut the closed solid: a face lying in the plane is part of the section (`xy`, `plane:z=5`,
   `plane(<planar face>)`); B-rep sections keep true arcs.
 - `PlaneSpec` values (`xy`, `plane:z=5`, `bracket::plane(plate.end)`) are selectors, never model names.
+- On an op that works on `bracket`, `bracket::plate.end` is `plate.end`; without a version it means the version of the
+  call. A face, edge, vertex or body of another part or version is `E_PARAM_CONFLICT`, its number would be another face
+  here. A plane, axis or point of another part is a place and allowed. Tags and intents store the selector alone.
 - `model.convert to=brep method=primitives` builds exact planes only; curved regions answer `E_NOT_IMPLEMENTED`
   with the retry `method=faceted`.
 - A name that several faces hold (two operands with a `primitive1.top`, or a face cut in two) becomes pieces `~1`,
@@ -5101,8 +5147,20 @@ or `CADFORAI_WORKSPACE`. In any other it refuses with `E_WS_NOT_NAMED`.
 - At the path that the answer tells, such code finds what the folder in the project would hold in the user's own run. A
   file that it puts beside the export is found under its name afterwards. One that it asks for there is a copy of the
   project's. A list of that folder is refused while the project has more files in it.
-- Default names: an op changing a model keeps its name (`bracket@v4`); an op making another kind of model from it (a
-  flat, a sketch, a toolpath) saves `<input>-<op>` (`l_sheet-unfold`), so the input's name keeps meaning the input.
+- Default names: an op that changes a model saves the next version of its main input (`bracket@v4`), whatever the
+  parameter is called (`model`, `a`, `wall`, `asm`, `sketch`, `target`), so two calls on the plain name keep both
+  changes. An op that makes something else of it saves `<input>-<op>`, and the input's name keeps meaning the input:
+  another kind of model (a flat, a sketch, a toolpath, a display surface: `l_sheet-unfold`, `peg-materials`), a
+  variant, a pose or a sheet of it (`beam-topology`, `house-scale_for_print`, `rig-pose`, `plate-views-sheet`), or what
+  it has in common with another part (`op=intersect` of the booleans: `case-boolean`).
+- When a call names an older version itself (`bracket@v2`), its result is the newest one all the same. `W_VERSION_RACE`
+  says up to which version changes are missing in it, also when the answer comes from the store. To see what a change
+  has removed, `part.boolean a=bracket@v2 b=bracket op=cut save_as=removed` leaves the name alone. For the steps of a
+  recipe see [pipelines](pipelines-and-intent.md#pipelines).
+- An exact solid that comes back as triangles (`print.place`, `mesh.hollow`, `mesh.boolean`) is an edit as well: the name
+  then stands for the mesh. `W_AUTO_TESSELLATED` says which version is the exact part (`the exact part is bracket@v2`),
+  and so does the error of an op that needs an exact solid. Use that version for STEP files and further features.
+- `meta.read` lists the versions that the plain names of a call stood for (`block` was `block@v2`).
 
 ## Accuracy and limits
 
@@ -5597,6 +5655,7 @@ solid. This MCP parameter object keeps 40% of a 100 × 20 × 10 mm cantilever.
 The 1,280-cell grid leaves 512 cells, including the 64 cells touching the two
 selected faces. The output is a closed voxel mesh. Keep its `models.out` reference
 and check `volume_ratio`, `compliance_j`, `initial_compliance_j` and `converged`.
+Without `save_as` it is `<model>-topology`, so a second setting starts from the same design space.
 Lower compliance means a stiffer response for the same forces and supports.
 Run `fe.voxel_static` on that reference with the same material, grid, fixture and
 load using `at` for the loaded face. Twice the strain energy in N·mm divided by
@@ -7428,7 +7487,8 @@ the cost of an individual concave pair.
 
 Use the `asset` operations to make presentation copies of a part. Keep
 the original mechanical revision for subsequent design work. B-reps are
-tessellated. Each painted or unwrapped model has kind `surface`.
+tessellated. Each painted or unwrapped model has kind `surface` and is saved
+beside the part, as `<model>-materials` or `<model>-uv_unwrap` without `save_as`.
 
 The following calls work through `cad_call` in a fresh workspace. Use the
 actual returned model and file references when repeating them.
@@ -7805,6 +7865,16 @@ design.search(pipeline, var, range, goal=boundary|min|max, constraint=None, obje
 - `"$plate"` is a step's `models.out`; `"$mass.data.mass_g"`, `"$load[1].data.safety_factor"`, `"$vars.t_mm"`,
   `"$item.f_n"`, `"$baseline.mass.data.mass_g"`; `"=vars.h_mm ** 4 / 12"` is an expression
   ([units](#units-in-formulas-and-limits)).
+- Refer to a result by its step (`$body`). In the workspace a step is called as any call is: a step that changes a
+  model saves the next version of it (`plate@v2`), one that makes a new model is called after the step. `save: body`
+  gives it a name of its own. The table `steps` shows under `model` what each step has saved. `body` without the `$` is a
+  model of the workspace. When that is one from before the run, although a step has this id, `W_VERSION_RACE` says so.
+- Steps that change the same step make variants: `left` and `right`, both with `a: $plate`, are two plates with one cut
+  each. `plate` alone means the one that was saved last, which can be either. `W_VERSION_RACE` says which one it is and
+  which are missing in it. For one part with both cuts let the second step start from the first (`a: $left`). For
+  variants give each its own name with `save:`. Nothing is said when every variant can be found under another name: two
+  copies of `$pin` that are moved and cut from the plate are where they belong. A drawing, a zone for the slicer or an
+  overlap that is made of a variant does not hold it.
 - Validation runs first: every problem is a `candidates` row of one `E_PIPELINE_INVALID`. Unknown vars (`--set`,
   grid keys) and metric names are errors.
 - An op error skips its dependents, a failed assertion does not. `matrix: {r_mm: [1, 2]}` runs every step per
@@ -7966,6 +8036,7 @@ A dimension without `nominal_mm` stores the value measured now. An `assert` on a
 refused. The verdict is `incomplete` when evidence is missing (no `run_fe`, no `gcode`, no assembly, an op not
 installed: its row names it) or there are no intents. A row with status `error` could not be judged: it holds an error
 code instead of a value, and the summary gives the reason. The check leaves the model and its versions as they are.
+A requirement between two parts belongs to an assembly: `asm.create`, then targets such as `lid/lid.bottom`.
 
 ### Distinguish a measurement from a passing requirement
 
@@ -8489,7 +8560,9 @@ draw.kerf(target, kerf_mm, layer=CUT) -> area_change_mm2 contours_outer contours
 ```
 
 - Front looks along +y, top along -z, right along -x; first-angle layout. Drawings of `blockb` are saved as
-  `blockb-views` / `-section` (sketches `-sketch`), so `blockb` stays the solid.
+  `blockb-views` / `-section` (sketches `-sketch`), so `blockb` stays the solid. `draw.dims`, `draw.auto_dims` and
+  `draw.gdt` save the next version of the drawing in `target`; `draw.sheet` and `draw.kerf` save `<target>-sheet` and
+  `<target>-kerf`. `draw.auto_dims` leaves a drawing that it has dimensioned already as it is.
 - B-reps: exact hidden-line removal. Meshes: feature edges and silhouettes, hidden per 0.5 mm piece.
 - `draw.kerf`: each contour moves kerf/2 (round corners): contours closer than the kerf overlap
   (`SKETCH_KERF_GAP`), holes narrower than it are left out (`SKETCH_KERF_HOLE_LOST`); open contours are
@@ -10098,7 +10171,7 @@ Read `error.fix` in the actual result for a correction specific to that call. Ex
 | `W_SLIVERS_REMOVED` | 0 | tiny bodies removed | check operands for coincident faces |
 | `W_TAG_LOST` | 0 | a tag no longer resolves | re-create the tag with model.tag |
 | `W_UNITS_ASSUMED` | 0 | unitless file read as mm | pass units= when reading the file |
-| `W_VERSION_RACE` | 0 | the model name moved meanwhile | apply the retry patch (pass name@vN) |
+| `W_VERSION_RACE` | 0 | the model name moved meanwhile, or an older version was named: later changes are not in the result | compare the versions named in msg; a retry patch pins the version that was read |
 | `W_VIEWER_CLOSED` | 0 | nobody named a folder and the viewer is closed: its last project is used | ask the user to open the viewer to watch, or name another folder |
 | `W_VIEWER_ELSEWHERE` | 0 | the viewer shows another workspace | check the current folder with the user |
 | `W_VIEW_EMPTY` | 0 | the model has geometry but the picture shows no cell of it | pick another view or section_mm, or check the model with measure.summary |
@@ -10682,6 +10755,26 @@ The contract kit checks that:
   give the same rounded envelope (<= 600 tokens, summary <= 160 characters);
 - module level imports only the standard library, numpy, manifold3d and `cad_for_ai.plugin`;
 - produced models are valid, non-empty and have every face named; `ctx.call` targets exist.
+
+### Name the main input
+
+What an op makes is saved as the next version of the model in its parameter `model`, so that a second call on the same
+name goes on from the first. When that parameter has another name, say so: `@op(..., produces="brep", edits="wall")`.
+When the op makes something else of the model, such as a variant, a pose or a sheet, declare `derives="model"`: the
+result is `<input>-<op>`, and the name of the input keeps meaning the input. Kinds of their own (a drawing or a toolpath
+of a solid) need no declaration. An op that changes its input except for one value of a parameter, as the booleans do
+for `op=intersect`, adds `derives_when=("op", "intersect")` to `edits`.
+
+The name of the part is for the result of your op. A boolean that it makes on the way with `ctx.call` is saved as
+`plate-boolean`, and `plate` stays what it was. Go on from the model that the call returns, not from the name.
+
+### Resolve faces on the model you work on
+
+`ctx.entities(ref, model)` returns ids that belong to `model`: pass the mesh when you read triangles, the exact solid
+when you read faces. The caller may put the part in front of the face (`lid::lid.top`). Another part or version is
+refused with both names. `ctx.selector(ref, model)` gives the text without the part, for a selector that you store.
+`ctx.targets(intent, model)` gives the targets of a requirement that the model brings with it in the same form. Older
+versions stored a part in front of them. One that is stored for another part keeps it, and `ctx.entities` refuses it.
 
 An answer is stored and used again while its parameters and everything the op read through `ctx` are unchanged:
 `ctx.load`, `ctx.workspace.file_path`, `ctx.settings`, `ctx.profile`, `ctx.table`, `ctx.data` and `ctx.call` record it.
@@ -12727,7 +12820,7 @@ Output model kind is `brep`.
 | `width_mm` | `float mm >0` | required | opening width. |
 | `height_mm` | `float mm >0` | required | opening height above the sill. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of wall) |
 
 ## Results
 
@@ -12785,7 +12878,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "exact_brep",
   "models": {
-    "out": "opening1@v1"
+    "out": "box@v1"
   },
   "ok": true,
   "op": "arch.opening@1.0.0",
@@ -12825,7 +12918,7 @@ Output model kind is `mesh`.
 | `scale_ratio` | `float ratio` | required | model scale (0.01 for 1:100). |
 | `min_wall_mm` | `float mm >0` | required | thinnest printable wall after scaling. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the name of model with -scale_for_print added) |
 
 ## Results
 
@@ -12912,7 +13005,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "sampled",
   "models": {
-    "out": "box@v1"
+    "out": "box-scale_for_print@v1"
   },
   "ok": true,
   "op": "arch.scale_for_print@1.0.0",
@@ -13265,7 +13358,7 @@ Output model kind is `asm`.
 | `origin_mm` | `tuple[float, float, float] mm` | required | joint origin in the home assembly frame. |
 | `axis` | `Dir3` | `"+z"` | cylinder axis, ball reference axis or plane normal. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of asm) |
 
 ## Results
 
@@ -13353,7 +13446,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "models": {
-    "out": "add_joint1@v1"
+    "out": "asm_free_lid@v1"
   },
   "ok": true,
   "op": "asm.add_joint@1.0.0",
@@ -13861,7 +13954,7 @@ Output model kind is `asm`.
 | `value_deg` | `float deg \| None` | `null` | angle only, between normals (0..180) or axes (0..90). |
 | `move` | `str \| None` | `null` | instance to reposition, default b's part. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of asm) |
 
 ## Results
 
@@ -13909,7 +14002,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "models": {
-    "out": "mate1@v1"
+    "out": "asm_hinge@v1"
   },
   "ok": true,
   "op": "asm.mate@1.0.0",
@@ -13950,7 +14043,7 @@ Output model kind is `any`.
 | `pose` | `dict[str, float \| str]` | required | free joints and absolute values in deg or mm, e.g. {"hinge": "30deg"}. |
 | `merge` | `bool` | `false` | union the placed solids into a mesh, tessellating B-reps. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the name of asm with -pose added) |
 
 ## Results
 
@@ -14028,7 +14121,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "models": {
-    "out": "pose1@v1"
+    "out": "asm_hinge-pose@v1"
   },
   "ok": true,
   "op": "asm.pose@1.0.0",
@@ -14811,7 +14904,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "models": {
-    "out": "cube@v1"
+    "out": "cube-materials@v1"
   },
   "ok": true,
   "op": "asset.materials@1.0.0",
@@ -14994,7 +15087,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "models": {
-    "out": "cube@v1"
+    "out": "cube-uv_unwrap@v1"
   },
   "ok": true,
   "op": "asset.uv_unwrap@1.0.0",
@@ -22200,7 +22293,7 @@ Choose at most one of `pipeline`, `steps`.
 | Metric | Unit | Shape | Meaning |
 | --- | --- | --- | --- |
 | `run` | ref | scalar | run id: .cadforai/runs/<fs id>/run.json |
-| `steps` | table | table | per step: step status summary cached |
+| `steps` | table | table | per step: step status summary cached model |
 | `failed` | table | list | failures: step with assert lhs rhs (lhs_<unit> rhs_<unit> for unit metrics), error msg fix, or verdict (inner: the failure in a recipe inside) |
 | `vs_baseline` | table | table | largest changes vs the baseline run: path a b delta_pct |
 | `baseline` | ref | scalar | the baseline run compared with |
@@ -22209,9 +22302,10 @@ Choose at most one of `pipeline`, `steps`.
 ## Interpretation
 
 Failed assertions fail their step; op errors skip the dependents. A limit may have a unit (l10_h >= 2000h).
+Steps that change the same $step make variants of it under one name; W_VERSION_RACE says which one it means.
 The verdict covers assertions and steps with a verdict of their own. A run without either has none.
 
-[Diagnostics](../errors.md) include `E_PIPELINE_INVALID`, `E_PIPELINE_CYCLE`, `E_PARAM_RANGE`, `W_OUTPUT_UNRESOLVED`.
+[Diagnostics](../errors.md) include `E_PIPELINE_INVALID`, `E_PIPELINE_CYCLE`, `E_PARAM_RANGE`, `W_OUTPUT_UNRESOLVED`, `W_VERSION_RACE`.
 
 ## Example 1
 
@@ -22678,7 +22772,7 @@ Output model kind is `flat`.
 | `target` | `FlatIn` | required | the drawing of the model. |
 | `model` | `BrepIn` | required | the B-rep whose features are dimensioned. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of target) |
 
 ## Results
 
@@ -22690,7 +22784,8 @@ Output model kind is `flat`.
 ## Interpretation
 
 Requires a matching top view or XY sketch. The table gives signed hole coordinates relative to the centre.
-Check fully_dimensioned. Other solids and features can give partial coverage.
+Check fully_dimensioned. Other solids and features can give partial coverage. A drawing that has these
+dimensions already stays as it is.
 
 [Diagnostics](../errors.md) include `E_PARAM_RANGE`, `E_GEOM_EMPTY`, `E_PARAM_TYPE`, `E_PARAM_CONFLICT`, `E_MODEL_INVALID`, `E_KERNEL_MISMATCH`, `E_TOO_LARGE`, `E_REF_NOT_FOUND`, `E_REF_AMBIGUOUS`.
 
@@ -22799,7 +22894,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "exact_brep",
   "models": {
-    "out": "bracket-auto_dims@v1"
+    "out": "sketch_plate-auto_dims@v1"
   },
   "ok": true,
   "op": "draw.auto_dims@0.1.0",
@@ -22843,7 +22938,7 @@ Output model kind is `flat`.
 | `target` | `FlatIn` | required | a flat (views: VISIBLE_<v>/HIDDEN_<v>; other layers each a view) or a sketch. |
 | `style` | `overall\|holes\|both` | `"both"` | overall, holes or both. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of target) |
 
 ## Results
 
@@ -22902,7 +22997,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "models": {
-    "out": "dims1@v1"
+    "out": "flat_square@v1"
   },
   "ok": true,
   "op": "draw.dims@1.0.0",
@@ -22946,7 +23041,7 @@ Output model kind is `flat`.
 | `model` | `BrepIn` | required | the B-rep the frames refer to. |
 | `frames` | `list[dict]` | required | [{kind (flatness, position, ...), value_mm, ref (face name), datums}]. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of target) |
 
 ## Results
 
@@ -23000,7 +23095,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "models": {
-    "out": "bracket-gdt@v1"
+    "out": "sketch_plate-gdt@v1"
   },
   "ok": true,
   "op": "draw.gdt@0.1.0",
@@ -23041,7 +23136,7 @@ Output model kind is `flat`.
 | `kerf_mm` | `float mm >0` | required | width of material the cut removes. |
 | `layer` | `str` | `"CUT"` | the layer to compensate (replaced by the tool path). |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the name of target with -kerf added) |
 
 ## Results
 
@@ -23090,7 +23185,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "models": {
-    "out": "kerf1@v1"
+    "out": "flat_square-kerf@v1"
   },
   "ok": true,
   "op": "draw.kerf@1.0.0",
@@ -23306,7 +23401,7 @@ Output model kind is `flat`.
 | `title` | `str` | `""` | text of the title block. |
 | `scale` | `float \| None` | `null` | drawing scale; None picks the largest standard scale that fits. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the name of target with -sheet added) |
 
 ## Results
 
@@ -23351,7 +23446,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "models": {
-    "out": "sheet1@v1"
+    "out": "flat_square-sheet@v1"
   },
   "ok": true,
   "op": "draw.sheet@0.1.0",
@@ -31962,7 +32057,7 @@ Output model kind is `mesh`.
 | `op` | `union\|cut\|intersect` | required | union, cut (a minus b) or intersect. |
 | `expect_bodies` | `int \| None` | `null` | the body count required (else E_GEOM_BODIES). |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of a; for op=intersect the name of a with -boolean added) |
 
 ## Results
 
@@ -32009,7 +32104,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "exact_mesh",
   "models": {
-    "out": "boolean1@v1"
+    "out": "cube@v1"
   },
   "ok": true,
   "op": "mesh.boolean@1.0.0",
@@ -32051,7 +32146,7 @@ Output model kind is `mesh`.
 | `b` | `MeshIn` | required | the second operand. |
 | `op` | `union\|cut\|intersect` | required | union, cut (a minus b) or intersect. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of a; for op=intersect the name of a with -boolean_exact added) |
 
 ## Results
 
@@ -32097,7 +32192,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "rational_csg",
   "models": {
-    "out": "boolean_exact1@v1"
+    "out": "cube@v1"
   },
   "ok": true,
   "op": "mesh.boolean_exact@1.0.0",
@@ -32514,7 +32609,7 @@ Output model kind is `mesh`.
 | `max_body_pairs` | `int >=1 \| None` | `null` | optional maximum product of the two input body counts, checked before the sum. |
 | `max_triangle_pairs` | `int >=1 \| None` | `null` | optional cap on the product of input triangle counts before the kernel runs. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of a) |
 
 ## Results
 
@@ -32587,7 +32682,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "exact_mesh",
   "models": {
-    "out": "minkowski1@v1"
+    "out": "cube@v1"
   },
   "ok": true,
   "op": "mesh.minkowski@1.3.0",
@@ -36004,7 +36099,7 @@ Output model kind is `mesh`.
 | `voxel_mm` | `float mm >0 \| None` | `null` | edge of the design cells. Default uses the part size. |
 | `iterations` | `int` | `70` | maximum density updates. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the name of model with -topology added) |
 
 ## Results
 
@@ -36167,7 +36262,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "simp",
   "models": {
-    "out": "box@v1"
+    "out": "box-topology@v1"
   },
   "ok": true,
   "op": "opt.topology@1.0.0",
@@ -36215,7 +36310,7 @@ Output model kind is `brep`.
 | `b` | `BrepIn \| list[BrepIn]` | required | the second solid, or a list of solids (cut and union use them all at once, intersect one by one). |
 | `op` | `union\|cut\|intersect` | required | union, cut or intersect. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of a; for op=intersect the name of a with -boolean added) |
 
 ## Results
 
@@ -36260,7 +36355,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "exact_brep",
   "models": {
-    "out": "boolean1@v1"
+    "out": "box@v1"
   },
   "ok": true,
   "op": "part.boolean@1.0.0",
@@ -40484,7 +40579,7 @@ Output model kind is `pointcloud`.
 | `trim_ratio` | `float ratio` | `0.0` | fraction of distant points to discard from fitting, less than 0.5. |
 | `max_rms_mm` | `float mm >0 \| None` | `null` | largest rms distance of all scan points that you accept. Without it there is no verdict. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of cloud) |
 
 ## Results
 
@@ -40601,7 +40696,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "sampled",
   "models": {
-    "out": "box-register@v1"
+    "out": "box_cloud@v1"
   },
   "ok": true,
   "op": "scan.register@1.0.0",
@@ -41786,7 +41881,7 @@ Output model kind is `sketch`.
 | `b` | `SketchIn` | required | second sketch, on the same plane (any in-plane frame). |
 | `op` | `union\|cut\|intersect` | required | union, cut or intersect. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of a; for op=intersect the name of a with -boolean added) |
 
 ## Results
 
@@ -41827,7 +41922,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "models": {
-    "out": "boolean1@v1"
+    "out": "sketch_rect@v1"
   },
   "ok": true,
   "op": "sketch.boolean@1.0.0",
@@ -42068,7 +42163,7 @@ Output model kind is `sketch`.
 | `radius_mm` | `float mm >0` | required | fillet radius. |
 | `vertices` | `list[str] \| str` | `"all"` | all, or corners as named points: e0.p1 (the end of entity e0), a list or "e0.p1,e2.p0". |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of sketch) |
 
 ## Results
 
@@ -42106,7 +42201,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "models": {
-    "out": "fillet1@v1"
+    "out": "sketch_rect@v1"
   },
   "ok": true,
   "op": "sketch.fillet@1.0.0",
@@ -42429,7 +42524,7 @@ Output model kind is `sketch`.
 | `distance_mm` | `float mm` | required | offset distance; > 0 grows the material, < 0 shrinks it (holes move the other way). |
 | `join` | `round\|miter\|square` | `"round"` | corner joins where the outline opens: round (arc), miter (sharp; cut at 5 d if longer), square (cut at d). |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of sketch) |
 
 ## Results
 
@@ -42469,7 +42564,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "models": {
-    "out": "offset1@v1"
+    "out": "sketch_rect@v1"
   },
   "ok": true,
   "op": "sketch.offset@1.0.0",
@@ -43339,7 +43434,7 @@ Output model kind is `toolpath`.
 | `material` | `ProfileRef` | `"material:pla"` | filament. |
 | `process` | `ProfileRef \| None` | `null` | slicer preset. |
 | `overrides` | `dict` | `{}` | native keys, last ("40%"). |
-| `zones` | `intents\|auto\|none \| list[str]` | `"none"` | intents, auto, none or ["tag", ...]. |
+| `zones` | `intents\|auto\|none \| list[str]` | `"none"` | intents, auto, none or ["tag", ...]; "lid::tag" is for the model lid only. |
 | `rotate_deg` | `float deg` | `0` | turn about Z. |
 | `at_mm` | `tuple[float, float] mm \| None` | `null` | footprint centre (default: plate centre). |
 | `runs` | `int >=1 <=10` | `1` | runs compared for determinism. |

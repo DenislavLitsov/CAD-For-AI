@@ -72,6 +72,7 @@ def tag(ctx: Ctx, model: ModelRef, name: str, select: str) -> Result:
             param="name",
             retry={"name": free},
         )
+    select = ctx.selector(select, loaded)  # the part can get another name, and its tags go with it
     selection = ctx.entities(select, loaded)
     ids = tuple(selection.ids)
     names = [str(n) for n in selection.names]

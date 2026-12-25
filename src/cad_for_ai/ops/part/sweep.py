@@ -77,7 +77,7 @@ def sweep(
     feature = ctx.feature
     sketch = features.as_sketch(ctx.load(profile))
     base = features.load_brep(ctx, model) if model is not None else None
-    sel = ctx.entities(path, base)
+    sel = ctx.entities(path, base, foreign=True)  # the rail is a sketch, or edges of any solid
     spine = features.path_wire(sel)
     gap, start, size = features.path_gap(features.profile_faces(sketch), spine)
     if gap > max(size, 1e-6):

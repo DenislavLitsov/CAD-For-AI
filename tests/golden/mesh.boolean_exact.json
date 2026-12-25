@@ -17,7 +17,7 @@
      "volume_mm3": 500
     },
     "models": {
-     "out": "boolean_exact1@v1"
+     "out": "cube@v1"
     },
     "method": "rational_csg",
     "accuracy": {

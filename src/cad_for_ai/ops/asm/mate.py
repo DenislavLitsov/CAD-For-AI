@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Literal
 from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Example, Metric, op
-from cad_for_ai.core.refs import parse_entity_ref, split_model
+from cad_for_ai.core.refs import parse_entity_ref
 from cad_for_ai.core.result import Result
 from cad_for_ai.core.types import Angle, AsmIn, EntitySel, Length
 
@@ -33,13 +33,11 @@ def _frame(ctx: Ctx, asm: AsmModel, ref: str, param: str) -> _Frame:
 
     from cad_for_ai.kernel.select import entity_at
 
-    parsed = parse_entity_ref(ref)
+    path = ctx.selector(ref, asm)
+    parsed = parse_entity_ref(path)
     part = parsed.qual
     if not part:
         raise CadError("E_REF_SYNTAX", f"{ref!r} has no part", "use part/face, e.g. lid/lid.bottom", param=param)
-    model, path, _ = split_model(ref)
-    if model is not None and ctx.load(model, "asm").version_hash() != asm.version_hash():
-        raise CadError("E_PARAM_CONFLICT", f"{model} differs from asm", "select both entities on asm", param=param)
     try:
         sel = ctx.entities(path, model=asm, one=True)
         if sel.kind == "plane" and parsed.selector.text.startswith("plane("):
@@ -144,6 +142,7 @@ def _solve(fixed: _Frame, moving: _Frame, kind: str, gap: float, angle: float) -
     version="1.0.0",
     accepts=("asm",),
     produces="asm",
+    edits="asm",
     returns={
         "moved": Metric("str", "repositioned part", priority=0),
         "residual_mm": Metric("mm", "linear mismatch after placement", priority=0),

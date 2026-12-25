@@ -70,6 +70,7 @@ def _union(ctx: Ctx, assembly: AsmModel, placed: dict[str, np.ndarray]) -> Model
     version="1.0.0",
     accepts=("asm",),
     produces="any",
+    derives="asm",
     returns={
         "transforms": Metric("table", "part, translation_mm and extrinsic xyz rotation_deg", shape="table"),
     },

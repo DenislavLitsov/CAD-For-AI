@@ -16,6 +16,7 @@ from cad_for_ai.core.types import MeshIn, Range
     "mesh.minkowski",
     version="1.3.0",
     produces="mesh",
+    edits="a",
     accepts=("mesh", "brep"),
     returns={
         "volume_mm3": Metric("mm3", "volume of the Minkowski sum", priority=0),

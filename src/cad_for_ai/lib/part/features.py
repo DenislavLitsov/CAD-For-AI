@@ -2356,9 +2356,12 @@ def load_brep(ctx: Any, ref: Any, *, param: str = "model", sheet_ok: bool = Fals
 
 
 def selected(ctx: Any, text: str, model: Any, kind: str, param: str, *, one: bool = False) -> Any:
-    """The entities a selector picks on `model` (a Selection of `kind`): E_PARAM_TYPE for other kinds, and
-    E_PARAM_RANGE when the selector names another model. Edge selectors also find stored free-edge names
-    (base.edge[e1], fl.edge[tip], with ~~k), which kernel.select reads as face names (core issue impl-part/C1)."""
+    """The entities a selector picks on `model` (a Selection of `kind`): E_PARAM_TYPE for other kinds. `all` for edges
+    is every edge. Edge selectors also find stored free-edge names (base.edge[e1], fl.edge[tip], with ~~k), which
+    kernel.select reads as face names (core issue impl-part/C1)."""
+    text = ctx.selector(text, model)
+    if kind == "edge" and text == "all":
+        text = "edges(all)"
     try:
         sel = ctx.entities(text, model, one=True if one else None)
     except CadError as exc:
@@ -2367,14 +2370,6 @@ def selected(ctx: Any, text: str, model: Any, kind: str, param: str, *, one: boo
             if found is not None:
                 return _edge_selection(model, found, one, param)
         raise
-    other = sel.model is not None and sel.model is not model
-    if other and sel.model.version_hash() != model.version_hash():
-        raise CadError(
-            "E_PARAM_RANGE",
-            f"{param} selects entities of another model",
-            f"select {kind}s of the op's model (a bare selector, without '<model>::')",
-            param=param,
-        )
     if sel.kind != kind:
         found = free_edges_named(model, text) if kind == "edge" else None
         if found is not None:
@@ -2444,12 +2439,13 @@ def plane_of(ctx: Any, text: str, model: Any, param: str) -> tuple[np.ndarray, n
     sel = ctx.entities(text, model, one=True)
     if sel.kind != "plane":
         planar = sel.kind == "face" and len(sel.ids) == 1 and model.face_props(sel.ids[0]).type == "plane"
+        plane = f"plane({ctx.selector(text, model)})"  # the name of the part cannot stand inside the brackets
         raise CadError(
             "E_PARAM_TYPE",
             f"{param} is a {sel.kind}, not a plane",
-            f"use plane({text})" if planar else "use xy, yz, xz, plane:z=5 or plane(<face>)",
+            f"use {plane}" if planar else "use xy, yz, xz, plane:z=5 or plane(<face>)",
             param=param,
-            retry={param: f"plane({text})"} if planar else None,
+            retry={param: plane} if planar else None,
         )
     o, _x, n = plane_frame(model, sel)
     return np.asarray(o, dtype=float), np.asarray(n, dtype=float)

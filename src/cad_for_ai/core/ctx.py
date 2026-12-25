@@ -43,10 +43,11 @@ if TYPE_CHECKING:
     from cad_for_ai.core.config import Settings
     from cad_for_ai.core.op import Kind, OpSpec
     from cad_for_ai.core.profiles import Profile
+    from cad_for_ai.core.refs import SelectorAst
     from cad_for_ai.core.result import Envelope, Result
     from cad_for_ai.core.tools import ToolAdapter
     from cad_for_ai.core.workspace import IndexStore, ModelHandle, Workspace
-    from cad_for_ai.kernel.model import Model, Selection
+    from cad_for_ai.kernel.model import Intent, Model, Selection
 
 __all__ = [
     "PART_KINDS",
@@ -186,9 +187,11 @@ PART_KINDS = frozenset({"brep", "mesh", "surface"})
 def derives_kind(input_kind: str | None, output_kind: str | None) -> bool:
     """True when a model of `output_kind` made from a model of `input_kind` is another artifact (a drawing, a sketch,
     a flat, a toolpath of a solid...), not a new version of the input: the kinds differ and are not both part
-    geometry (PART_KINDS)."""
+    geometry (PART_KINDS). A surface made from a solid is one as well: it is for display and has no volume."""
     if not input_kind or not output_kind or input_kind == output_kind:
         return False
+    if output_kind == "surface" and input_kind in ("brep", "mesh"):
+        return True
     return not (input_kind in PART_KINDS and output_kind in PART_KINDS)
 
 
@@ -201,8 +204,7 @@ def default_name(
     derives_kind: sheet.unfold's flat, a silhouette sketch) names its out model "<input name>-<op short>", so the
     input's name keeps meaning the input."""
     if derived and role == "out" and not save_as:
-        base = default_name(op, feature, None, model_param, "out")
-        return sanitize_name(f"{base}-{op.split('.')[-1]}")[:64]
+        return _with_suffix(default_name(op, feature, None, model_param, "out"), op.split(".")[-1])
     base = None
     if save_as:
         base = save_as
@@ -222,9 +224,15 @@ def default_name(
         source = (getattr(model_param, "meta", {}) or {}).get("name")
         base = source if isinstance(source, str) else None
     base = sanitize_name(base or feature)
-    if role == "out":
-        return base
-    return sanitize_name(f"{base}-{role}")[:64]
+    return base if role == "out" else _with_suffix(base, role)
+
+
+def _with_suffix(base: str, suffix: str) -> str:
+    """The model name "<base>-<suffix>". Of a long one the base is cut: else the result could take the name of its input
+    or of another role."""
+    from cad_for_ai.core.workspace import NAME_MAX
+
+    return sanitize_name(f"{base[: max(1, NAME_MAX - 1 - len(suffix))]}-{suffix}")
 
 
 class Ctx:
@@ -282,6 +290,7 @@ class Ctx:
         self.opts = opts
         self.depth = depth
         self.intermediate = False  # generator construction step, never inferred from a user's name alone
+        self.substep = False  # a step on the way of another op, whose code makes this call (execute._OP_CODE)
         # what the check around this call has saved, which only the check sees (workspace.private_names)
         self.private: Mapping[str, dict[str, str]] = {}
         self.copies: tuple[dict[tuple[str, str], str], ...] = ()  # workspace.copies, with its own when it makes some
@@ -369,17 +378,18 @@ class Ctx:
             raise
 
     def param_of(self, value: Any) -> str | None:
-        """The name of this call's parameter that holds `value` (a ref string or a Model, directly or as a list
-        item), or None."""
-        for name, current in self.params.items():
-            if current is value or (isinstance(value, str) and isinstance(current, str) and current == value):
-                return str(name)
-            if isinstance(current, (list, tuple)) and any(
-                item is value or (isinstance(value, str) and isinstance(item, str) and item == value)
-                for item in current
-            ):
-                return str(name)
-        return None
+        """The name of this call's parameter that holds `value` (a ref string or a Model): directly or as a list item,
+        else somewhere inside ({"at": ref}, {ref: "paint_red"}); or None."""
+
+        def holds(item: Any, depth: int) -> bool:
+            if item is value or (isinstance(value, str) and isinstance(item, str) and item == value):
+                return True
+            if isinstance(item, Mapping):
+                return depth > 1 and any(holds(x, depth - 1) for pair in item.items() for x in pair)
+            return depth > 0 and isinstance(item, (list, tuple)) and any(holds(x, depth - 1) for x in item)
+
+        found = (str(name) for depth in (1, 6) for name, current in self.params.items() if holds(current, depth))
+        return next(found, None)
 
     def _load_ref(self, ref: str) -> Model:
         from cad_for_ai.core.refs import parse_model_ref
@@ -433,19 +443,73 @@ class Ctx:
                 ctx=self,
             )
             if kind == "brep":
-                self.warn("W_AUTO_TESSELLATED", f"{self.op}: the B-rep input was tessellated for a mesh op")
+                self._tessellated(model)
             return mesh
         if want == "brep" and kind in ("mesh", "surface"):
+            exact = self.exact_version(model)
             raise CadError(
                 "E_KERNEL_MISMATCH",
                 f"{self.op} needs a B-rep; got a {kind} (meshes never become B-reps implicitly)",
-                "convert it first: model.convert to=brep method=faceted|primitives",
+                (f"use {exact}, the last exact version (later changes are not in it), or " if exact else "")
+                + "convert it first: model.convert to=brep method=faceted|primitives",
             )
         if want in ("mesh", "brep") and kind in ("brep", "mesh", "surface"):
             fix = f"convert it with model.convert to={want}, or pass a {want} model"
         else:  # model.convert turns B-reps, meshes and surfaces into meshes or B-reps only
             fix = f"pass a {want} model: no op converts a {kind} into a {want} implicitly"
         raise CadError("E_KERNEL_MISMATCH", f"{self.op} needs a {want} model; got a {kind}", fix)
+
+    def _tessellated(self, model: Model) -> None:
+        """W_AUTO_TESSELLATED for a B-rep read as triangles, once for all tools; for the part itself with `replaced`."""
+        msg, exact = f"{self.op}: the B-rep input was tessellated for a mesh op", self.replaced(model)
+        if exact is not None:
+            msg += f"; the exact part is {exact}"
+        elif any(w["code"] == "W_AUTO_TESSELLATED" for w in self.warnings):
+            return
+        self.warn("W_AUTO_TESSELLATED", msg)
+
+    def replaced(self, model: Model) -> str | None:
+        """The version ("bracket@v2") that `model` is, when the mesh this op makes of it takes over its name: the name
+        stands for triangles from then on, so the reply says where the exact part is. None when the name goes on
+        meaning `model`: it is a tool, the result has a name of its own, or no version was read."""
+        main, spec = self.main_input, self.spec
+        handle = self._pinned.get(main) if isinstance(main, str) and self._read.get(main) is model else None
+        if handle is None or handle.name is None or self.save_as not in (None, handle.name):
+            return None
+        return str(handle) if spec and spec.produces in ("mesh", "any") and not self.derived else None
+
+    def exact_version(self, model: Model) -> str | None:
+        """The last version of the part's name before `model` that holds an exact solid ("bracket@v2"), for the fix of
+        an op that cannot use triangles; None when there is none, or `model` has no name."""
+        for ref, _ in self._sources(model):
+            handle = self._pinned.get(ref or "")
+            if handle is None or handle.name is None or handle.version is None:
+                continue
+            with recording(None):  # advice for the caller, no part of an answer
+                rows = self.workspace.models(handle.name, "brep")
+            older = {row["v"]: str(row["op"]) for row in rows if row["v"] < handle.version}
+            # what model.convert made of triangles has flat facets: only when there is no better one
+            true = [v for v, op in older.items() if not op.startswith("model.convert")]
+            if older:
+                return f"{handle.name}@v{max(true or older)}"
+        return None
+
+    @property
+    def derived(self) -> bool:
+        """Whether the result is saved as "<input>-<op>" and the name of the main input goes on meaning the input: the
+        op makes something else of it (OpSpec.derived), or the call is a step inside of another op. The name is for the
+        result of that one then, else the next call on the plain name would start from the step. An op whose main input
+        is called `model` has always saved such a step under its name."""
+        spec, main = self.spec, self.main_input
+        if spec is None or spec.derived(self.params):
+            return spec is not None
+        named = isinstance(main, str) or (getattr(main, "meta", None) or {}).get("name")
+        return bool(self.substep and spec.edits is not None and named)
+
+    @property
+    def main_input(self) -> Any:
+        """The model the op was given to change, or to make something from (OpSpec.main_input): a ref or a Model."""
+        return self.params.get(getattr(self.spec, "main_input", "model"))
 
     def entities(
         self,
@@ -454,9 +518,16 @@ class Ctx:
         *,
         one: bool | None = None,
         pose: Mapping[str, float | str] | None = None,
+        foreign: bool = False,
     ) -> Selection:
         """Resolve "model::[qual/]selector" or a selector relative to `model` (rules of 4.9); assembly geometry in the
         assembly frame at `pose` (home pose when None).
+
+        With `model`, a name in front must be that part: "lid::lid.top" and "lid@v2::lid.top" give what "lid.top" gives,
+        and the ids are always those of `model` itself (an exact solid counts its faces from 0, the mesh made from it
+        has labels from 1). A name without a version means the version that was passed. Any other part or version is
+        E_PARAM_CONFLICT, except for a plane, an axis or a point on it, which is a place and no entity of `model`, and
+        with foreign=True (the path of a sweep), which selects on the part that is named.
 
         The value of a PlaneSpec parameter (Ref kinds plane, point or axis only) is always a selector, as in
         coercion, so "xy" is the plane, not a model named xy. Without a model, the model-free constructs "xy", "yz",
@@ -468,13 +539,146 @@ class Ctx:
         model_text, _, _ = split_model(ref)
         parsed = parse_entity_value(ref, has_model=model is not None, kinds=self._ref_kinds(ref))
         target = model
-        if parsed.model is not None:
+        if parsed.model is not None and (model is None or not self._is_part(str(model_text), model)):
+            if model is not None and not foreign and not _is_place(parsed.selector):
+                raise self._other_part(ref, model)
             target = self.load(model_text if model_text is not None else ref)
         from cad_for_ai.kernel.select import select
 
         if target is None:  # model-free constructs only (E_REF_SYNTAX "names no model" otherwise)
             return select(None, parsed.selector, one=one)
         return select(target, parsed.selector, qual=parsed.qual, one=one, pose=pose)
+
+    def selector(self, ref: str, model: Model) -> str:
+        """An entity ref on `model` without the part's own name in front ("lid@v2::lid.top" -> "lid.top"): the form in
+        which a tag or a requirement is stored with the part. E_PARAM_CONFLICT for another part, as in entities."""
+        from cad_for_ai.core.refs import split_model
+
+        name, rest, _ = split_model(ref)
+        if name is None or self._is_part(name, model):
+            return rest
+        raise self._other_part(ref, model)
+
+    def targets(self, intent: Intent, model: Model) -> tuple[str, ...]:
+        """The targets of a requirement that is stored with `model`, as selectors on it. Older versions stored a name in
+        front of them (Intent.selectors), as a rule the one that the part had then. When the workspace has a model of
+        this name and the part was never called so, the requirement is about that other part: the targets stay as they
+        are, so that nobody takes a face of the other part for one of this."""
+        own = intent.selectors
+        if own == intent.targets or self._workspace is None:
+            return own
+        from cad_for_ai.core.refs import split_model
+
+        def called(ref: str) -> str:  # "lid" for lid@v2, and for the file parts/lid.step
+            return default_name(self.op, ref, None, ref)
+
+        name, versions = called(str(split_model(intent.targets[0])[0])), []
+        for ref, part in self._sources(model):
+            handle = self._pinned.get(ref or "")
+            named = handle if handle is not None and handle.name is not None else None
+            if name == (named.name if named else called(ref) if ref else None):
+                return own
+            versions.append(str(named) if named and named.version is not None else part.version_hash())
+        try:
+            self.workspace.resolve(name)  # the answer depends on this name, and not on every later save
+        except CadError as err:
+            if err.code != "E_REF_NOT_FOUND":
+                raise
+            if name not in self.workspace.trashed_names():
+                return own
+        with recording(None):  # what a version was made from does not change any more
+            return own if self.workspace.was_called(name, intent, versions) else intent.targets
+
+    def _sources(self, model: Model) -> list[tuple[str | None, Model]]:
+        """What `model` was made from in this call: (ref, model as read) of the input it is or, for the mesh of an exact
+        solid, was tessellated from; the op's main input for a model that the op has moved or cut. The ref is None for
+        a model that was passed in memory."""
+        from cad_for_ai.kernel.convert import exact_source
+
+        exact = exact_source(model)
+        for one in (model, exact):
+            refs: list[tuple[str | None, Model]] = [(ref, m) for ref, m in self._read.items() if m is one]
+            if refs:
+                return refs
+            if any(m is one for m in self._loaded):
+                break
+        else:
+            main = self.main_input
+            if main is not None:
+                return [(main, self.load(main)) if isinstance(main, str) else (None, main)]
+        return [(None, m) for m in (model, exact) if m is not None]
+
+    def _is_part(self, name: str, model: Model) -> bool:
+        """Whether the model ref `name`, in front of a selector on `model`, is that part (entities): the ref it was read
+        by, its name without a version, or another ref to the same content."""
+        from cad_for_ai.core.refs import parse_model_ref
+
+        sources, asked = self._sources(model), parse_model_ref(name)
+        bare = asked.value if asked.kind == "name" and asked.version is None else None
+        for ref, _ in sources:
+            handle = self._pinned.get(ref or "")
+            called = handle.name if handle is not None else (ref or "").partition("@")[0]
+            if name == ref or (bare is not None and bare == called):
+                return True
+        if asked.value in (getattr(model, "parts", None) or ()):
+            return False  # a part of the assembly: its faces are "<part>/<selector>"
+        named = self.load(name)
+        for ref, part in sources:
+            if named is part or (named.kind == part.kind and named.version_hash() == part.version_hash()):
+                return True
+            if ref is None and bare is not None and self._workspace is not None:
+                with contextlib.suppress(CadError):  # an older version of it that was passed in memory
+                    if self._workspace.resolve(f"{bare}@{part.version_hash()}").version is not None:
+                        return True
+        return False
+
+    def _other_part(self, ref: str, model: Model) -> CadError:
+        """The refusal of an entity on another part or version than `model`, with both names."""
+        from cad_for_ai.core.refs import split_model
+
+        def shown(text: str) -> str:
+            handle = self._pinned.get(text)
+            if handle is None and self._workspace is not None:
+                with contextlib.suppress(CadError):
+                    handle = self._workspace.resolve(text)
+            return str(handle) if handle is not None and handle.name is not None else text
+
+        front, rest, _ = split_model(ref)
+        name = str(front).partition("@")[0]
+        used = self._sources(model)[0][0]
+        this = shown(used) if used is not None else f"the {model.kind} that was passed"
+        parts = sorted(getattr(model, "parts", None) or ())
+        other, param, retry = str(front) if name in parts else shown(str(front)), self.param_of(ref), None
+        if self._ref_kinds(ref) == ("plane",):  # a plane may come from any part, but this is a face
+            retry = {param: f"{front}::plane({rest})"} if param else None
+            fix = f"for the plane of that face write {front}::plane({rest})"
+        elif name == this.partition("@")[0]:
+            fix = f"leave the version out: {rest!r} means {this} (model.faces shows whether the face is still there)"
+        elif parts:
+            fits = self._parts_from(model, str(front))
+            if name in parts and name not in fits:
+                fits.append(name)  # another part that is called so in the assembly
+            fix = "name the part of the assembly, <part>/<selector>"
+            if fits:
+                fix += ": " + " or ".join(f"{part}/{rest}" for part in fits[:4])
+            else:
+                fix += f"; its parts are {', '.join(parts[:8])}{', ...' if len(parts) > 8 else ''}"
+        else:
+            fix = f"select on {this} (model.faces lists its faces), or pass {other} as the model"
+        msg = f"{ref!r} is on {other}, but {self.op} works on {this}"
+        return CadError("E_PARAM_CONFLICT", msg, fix, param=param, retry=retry)
+
+    def _parts_from(self, assembly: Any, ref: str) -> list[str]:
+        """The parts of an assembly that are the model `ref`, else those that are another version of it: their names
+        have nothing to do with the name of the model. Empty when there is none."""
+        with contextlib.suppress(CadError), recording(None):  # advice for the caller, no part of an answer
+            handle, named = self.workspace.resolve(ref), self._read.get(ref)
+            same = handle.hash if named is None else named.version_hash()  # the hash of a file is not that of its model
+            earlier = [row["hash"] for row in self.workspace.models(handle.name)] if handle.name else []
+            for hashes in ([same], earlier):
+                if found := [name for name, part in sorted(assembly.parts.items()) if part.hash in hashes]:
+                    return found
+        return []
 
     def _ref_kinds(self, value: str) -> tuple[str, ...] | None:
         """The Ref kinds of this op's parameter that holds `value` (directly or as a list item), else None."""
@@ -784,6 +988,14 @@ class Ctx:
         for path in self._tmpdirs:
             shutil.rmtree(path, ignore_errors=True)
         self._tmpdirs.clear()
+
+
+def _is_place(selector: SelectorAst) -> bool:
+    """True for a plane, an axis or a point: geometry that stands for itself, whatever model it was taken from."""
+    term = selector.terms[0]
+    if term.kind == "group" and term.sub is not None:
+        return len(selector.terms) == 1 and _is_place(term.sub)
+    return len(selector.terms) == 1 and term.kind in ("plane", "axis", "point")
 
 
 def _node_ref(node: Any, value: str) -> Any:

@@ -481,6 +481,7 @@ solid. This MCP parameter object keeps 40% of a 100 × 20 × 10 mm cantilever.
 The 1,280-cell grid leaves 512 cells, including the 64 cells touching the two
 selected faces. The output is a closed voxel mesh. Keep its `models.out` reference
 and check `volume_ratio`, `compliance_j`, `initial_compliance_j` and `converged`.
+Without `save_as` it is `<model>-topology`, so a second setting starts from the same design space.
 Lower compliance means a stiffer response for the same forces and supports.
 Run `fe.voxel_static` on that reference with the same material, grid, fixture and
 load using `at` for the loaded face. Twice the strain energy in N·mm divided by

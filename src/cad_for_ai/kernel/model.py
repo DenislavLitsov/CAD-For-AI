@@ -298,6 +298,19 @@ class Intent:
     def __hash__(self) -> int:
         return hash((self.id, self.kind, self.targets, self.why, self.source, self.near_policy))
 
+    @property
+    def selectors(self) -> tuple[str, ...]:
+        """The targets as selectors on the model that has the intent: a model in front of all of them
+        ("bracket@v1::bracket.top", as older versions stored it) is the part under the name it had then. When they name
+        different models, or only one of them does, the intent is about two parts, and the targets stay as they are. Who
+        resolves them asks Ctx.targets, which knows whether the part has ever had this name."""
+        from cad_for_ai.core.refs import split_model
+
+        split = [split_model(t) for t in self.targets]
+        fronts = [(front or "").partition("@") for front, _, _ in split]
+        names, versions = {name for name, _, _ in fronts}, {version for _, _, version in fronts if version}
+        return tuple(rest for _, rest, _ in split) if len(names) == 1 and len(versions) < 2 else self.targets
+
     def to_dict(self) -> dict[str, Any]:
         """JSON-safe form (stored in meta records, sidecars and 3MF/glTF metadata)."""
         out: dict[str, Any] = {

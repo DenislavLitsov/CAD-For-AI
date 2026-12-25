@@ -66,7 +66,7 @@
      ]
     },
     "models": {
-     "out": "box-register@v1"
+     "out": "box_cloud@v1"
     },
     "files": {
      "residuals": ".cadforai/out/r-<id>-residuals.npz"
@@ -207,7 +207,7 @@
      ]
     },
     "models": {
-     "out": "box-register@v2"
+     "out": "box_cloud@v2"
     },
     "files": {
      "residuals": ".cadforai/out/r-<id>-residuals.npz"
@@ -312,7 +312,7 @@
      ]
     },
     "models": {
-     "out": "box-register@v3"
+     "out": "box_cloud@v3"
     },
     "files": {
      "residuals": ".cadforai/out/r-<id>-residuals.npz"

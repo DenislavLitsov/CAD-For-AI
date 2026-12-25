@@ -41,9 +41,7 @@ def _conditions(
 
     def select(ref: str) -> Any:
         selection = ctx.entities(ref, mesh)
-        if selection.kind != "face" or (
-            selection.model is not mesh and selection.model.version_hash() != mesh.version_hash()
-        ):
+        if selection.kind != "face":
             raise CadError(
                 "E_PARAM_TYPE",
                 "constraints must select design-space faces",

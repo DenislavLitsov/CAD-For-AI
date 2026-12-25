@@ -302,7 +302,8 @@ def resolve_zones(
             for it in intents:
                 p = dict(it.params)
                 direction = forced if forced is not None else load_direction(p.get("direction"))
-                zone = _zone_from(ctx, mesh, str(it.targets[0]), float(reach_mm or p.get("reach_mm") or 4.0))
+                target = ctx.targets(it, mesh)[0]
+                zone = _zone_from(ctx, mesh, target, float(reach_mm or p.get("reach_mm") or 4.0))
                 out.append(
                     Zone(
                         name=it.id,
@@ -312,7 +313,7 @@ def resolve_zones(
                         load_dir=direction,
                         min_fill=float(p.get("min_fill_ratio", 0.9) if p.get("min_fill_ratio") is not None else 0.9),
                         min_along=float(p.get("min_along_ratio", 0.7) if p.get("min_along_ratio") is not None else 0.7),
-                        ref=str(it.targets[0]),
+                        ref=target,
                         near_policy=str(it.near_policy or "warn"),
                     )
                 )
@@ -344,22 +345,25 @@ def _is_model_ref(text: str) -> bool:
 
     if text.startswith(("fixture:", "r:", "file:", "$")) or "@" in text:
         return True
-    return "(" not in text and "::" not in text and is_file_ref(text)
+    return "(" not in text and is_file_ref(text)
 
 
 def _zone_from(ctx: Any, mesh: MeshModel, text: str, reach: float) -> Zone:
-    """A zone volume from a model ref, or bodies or faces selected on the model."""
+    """A zone volume from a model ref ("zone", "zone::all"), or bodies or faces selected on the model."""
     from cad_for_ai.core.errors import CadError
+    from cad_for_ai.core.refs import split_model
 
-    if _is_model_ref(text):
+    named, rest, _ = split_model(text)
+    if named is None and _is_model_ref(text):
         return Zone(name=text, volume=_zone_volume(ctx.load(text, "mesh")), reach_mm=reach)
     try:
         sel = ctx.entities(text, mesh)
     except CadError as exc:
-        if exc.code not in ("E_REF_NOT_FOUND", "E_REF_SYNTAX"):
+        whole = named is not None and rest == "all"
+        if exc.code not in ("E_REF_NOT_FOUND", "E_REF_SYNTAX") and not (whole and exc.code == "E_PARAM_CONFLICT"):
             raise
         try:
-            found = ctx.load(text, "mesh")
+            found = ctx.load(named if whole else text, "mesh")
         except (CadError, NotImplementedError):
             raise exc from None
         return Zone(name=text, volume=_zone_volume(found), reach_mm=reach)

@@ -74,7 +74,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "models": {
-    "out": "cube@v1"
+    "out": "cube-materials@v1"
   },
   "ok": true,
   "op": "asset.materials@1.0.0",

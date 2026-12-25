@@ -15,7 +15,7 @@ Output model kind is `sketch`.
 | `distance_mm` | `float mm` | required | offset distance; > 0 grows the material, < 0 shrinks it (holes move the other way). |
 | `join` | `round\|miter\|square` | `"round"` | corner joins where the outline opens: round (arc), miter (sharp; cut at 5 d if longer), square (cut at d). |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of sketch) |
 
 ## Results
 
@@ -55,7 +55,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "models": {
-    "out": "offset1@v1"
+    "out": "sketch_rect@v1"
   },
   "ok": true,
   "op": "sketch.offset@1.0.0",

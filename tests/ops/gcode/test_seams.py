@@ -3,6 +3,8 @@ no_seam check's negative control."""
 
 from __future__ import annotations
 
+import pytest
+
 from cad_for_ai.kernel.model import Intent
 from cad_for_ai.lib.gcode import synth
 from cad_for_ai.ops.gcode import read as _read  # noqa: F401 - registers the toolpath fixtures
@@ -75,3 +77,29 @@ def test_unknown_seams_do_not_pass(ws: object) -> None:
     env = envelope("gcode.seams", toolpath="fixture:gcode_box:seam=+x", model=lost)
     assert env["checks"]["rows"][0][1:3] == ["warn", None] and env["verdict"] == "warn"
     assert "W_INTENT_LOST" in {w["code"] for w in env["warn"]}
+
+
+@pytest.mark.brep
+def test_no_seam_on_a_named_face_of_an_exact_part(ws: object) -> None:
+    """20 seams on the side +x of an exact box. The requirement is on that side or on another one, and it was written with
+    or without the part in front, by this version or by an older one, which stored the name with it."""
+    ws.save(fixture_model("box", x_mm=20, y_mm=20, z_mm=4, kernel="brep")[0], "bx", op="test", result=None)  # type: ignore[attr-defined]
+    for face, seams in (("box.side[+x]", 20), ("box.side[-x]", 0), ("box.side[-y]", 0), ("box.top", 0)):
+        for front in ("", "bx::", "bx@v1::"):
+            made = call("model.intent", model="bx@v1", kind="no_seam", targets=[front + face]).models["out"]
+            assert made.intents[0].targets == (face,)
+            old = made.evolve(intents=(Intent("old", "no_seam", (front + face,), {}),))
+            for model in (made, old):
+                came_from = ws.resolve("bx@v1").hash  # type: ignore[attr-defined]
+                ws.save(model, "case", op="test", result=None, parent=came_from, seen=None)  # type: ignore[attr-defined]
+                res = call("gcode.seams", toolpath="fixture:gcode_box:z_mm=4,seam=+x", model="case", near_mm=0.25)
+                assert res.data["seams_on_tagged_faces"] == seams, (front, face)
+                assert res.checks[0].status == ("warn" if seams else "pass")
+    # stored with a part that has nothing to do with bx, the requirement is about bx: this part is not said to be clean
+    stone = fixture_model("box", x_mm=20, y_mm=20, z_mm=4)[0].evolve(
+        intents=(Intent("old", "no_seam", ("bx::box.side[-x]",), {}),)
+    )
+    ws.save(stone, "stone", op="test", result=None)  # type: ignore[attr-defined]
+    told = envelope("gcode.seams", toolpath="fixture:gcode_box:z_mm=4,seam=+x", model="stone", near_mm=0.25)
+    assert told["checks"]["rows"][0][:3] == ["gcode.seams_on_tagged_faces", "warn", None]
+    assert "W_INTENT_LOST" in [w["code"] for w in told["warn"]] and "bx::box.side[-x]" in told["warn"][-1]["msg"]

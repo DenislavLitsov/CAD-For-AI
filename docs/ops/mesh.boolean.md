@@ -16,7 +16,7 @@ Output model kind is `mesh`.
 | `op` | `union\|cut\|intersect` | required | union, cut (a minus b) or intersect. |
 | `expect_bodies` | `int \| None` | `null` | the body count required (else E_GEOM_BODIES). |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of a; for op=intersect the name of a with -boolean added) |
 
 ## Results
 
@@ -63,7 +63,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "exact_mesh",
   "models": {
-    "out": "boolean1@v1"
+    "out": "cube@v1"
   },
   "ok": true,
   "op": "mesh.boolean@1.0.0",

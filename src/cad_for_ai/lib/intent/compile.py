@@ -31,7 +31,7 @@ import math
 import re
 import threading
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from cad_for_ai.core.check_files import APART, as_judged
@@ -692,6 +692,18 @@ def _unchecked(plan: Plan, missing: str | None, why: str) -> Plan:
     return plan
 
 
+def _two_models(targets: Sequence[str]) -> str | None:
+    """Why targets that name another model than this one are not checked, None for all others (see Ctx.targets)."""
+    from cad_for_ai.core.refs import split_model
+
+    if all(split_model(t)[0] is None for t in targets):
+        return None
+    return (
+        f"the targets name another model ({', '.join(targets)}): put the parts into an assembly and name "
+        "<part>/<selector>, or leave the name out for this part"
+    )
+
+
 def _on_one_model(plan: Plan, s: Subject, targets: Sequence[str], solid: bool = True) -> tuple[Any, list[str]] | None:
     """(model param, local selectors) of targets measured on one model; on an assembly that is the part holding
     every target. Marks the plan unchecked (and returns None) when the targets span parts, or when a solid-only
@@ -1218,6 +1230,10 @@ def _compile_fe(plans: list[Plan], s: Subject) -> None:
                 _unchecked(p, "model.intent", "no load intent in this load case")
             continue
         load_targets = [t for p in case_loads for t in p.intent.targets]
+        if (why := _two_models([*supports, *load_targets])) is not None:
+            for p in members:
+                _unchecked(p, "asm.create", why)
+            continue
         try:
             local = s.local([*supports, *load_targets])
         except CadError as err:
@@ -1273,6 +1289,9 @@ def compile_intents(intents: Sequence[Any], subject: Subject) -> list[Plan]:
 
     plans: list[Plan] = []
     for intent in intents:
+        targets = intent.selectors if subject.ctx is None else subject.ctx.targets(intent, subject.model)
+        if targets != intent.targets:
+            intent = replace(intent, targets=targets)
         try:
             info = intent_kind(intent.kind)
             default_policy = info.near_policy
@@ -1285,6 +1304,9 @@ def compile_intents(intents: Sequence[Any], subject: Subject) -> list[Plan]:
             _unchecked(plan, None, f"intent kind {intent.kind!r} is not registered (load its plugin)")
             continue
         if intent.kind in FE_KINDS:
+            continue
+        if (why := _two_models(intent.targets)) is not None:
+            _unchecked(plan, "asm.create", why)
             continue
         compiler = _BUILTIN.get(intent.kind)
         try:

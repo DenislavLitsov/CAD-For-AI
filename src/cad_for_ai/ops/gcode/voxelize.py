@@ -64,6 +64,7 @@ def voxelize(ctx: Ctx, toolpath: ToolpathIn, voxel_mm: PosLength = 0.1, region: 
     """
     import numpy as np
 
+    from cad_for_ai.core.refs import parse_entity_value
     from cad_for_ai.lib.gcode.beads import beads_of, plate_to_model, raster_section
     from cad_for_ai.lib.gcode.register import check_residual, load_toolpath, register, warn_registration
     from cad_for_ai.lib.gcode.voxelize import footprint_ratio, volume_of, voxelize_beads
@@ -77,15 +78,17 @@ def voxelize(ctx: Ctx, toolpath: ToolpathIn, voxel_mm: PosLength = 0.1, region: 
     bounds = None
     if region is not None:
         sel = ctx.entities(region)
-        mesh = getattr(sel, "model", None)
-        if mesh is None or getattr(mesh, "kind", None) not in ("mesh", "brep"):
+        solid = getattr(sel, "model", None)
+        if getattr(solid, "kind", None) not in ("mesh", "brep") or sel.kind not in ("face", "body"):
             raise CadError(
                 "E_PARAM_TYPE",
-                "region must select entities of a solid model (model::selector)",
+                f"region must select faces or bodies of a solid model (model::selector), not the {sel.kind} {region!r}",
                 "pass region='<model>::all' or '<model>::faces(...)'",
                 param="region",
             )
-        mesh = ctx.load(mesh, "mesh")
+        mesh = ctx.load(solid, "mesh")
+        if mesh is not solid:  # an exact solid counts its faces from 0, the mesh made from it has labels from 1
+            sel = ctx.entities(parse_entity_value(region, has_model=False).selector.text, mesh)
         reg = register(tp, mesh)
         check_residual(reg, param="region")
         warn_registration(ctx, reg)

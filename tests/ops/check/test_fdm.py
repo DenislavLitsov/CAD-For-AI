@@ -5,6 +5,7 @@ its repaired version passes). Mesh expectations are polygon-exact; tolerances co
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import manifold3d as m3d
 import numpy as np
@@ -471,3 +472,22 @@ def test_configured_resin_printer_falls_back() -> None:
     finally:
         execute.set_session(*saved)
     assert env["ok"] and any(w["code"] == "W_CHECK_DEFAULT_PRINTER" for w in env.get("warn", []))
+
+
+@pytest.mark.brep
+def test_gaps_between_named_faces_of_an_exact_part(ws: Any) -> None:
+    """Three exact blocks in one part, 0.5 and 1.2 mm apart: a face stands for the block that has it, also with the part
+    in front of it."""
+    blocks = [
+        call(
+            "model.transform", model=f"fixture:box:x_mm=10,y_mm={y},z_mm=8,kernel=brep", translate_mm=[x, 0, 0]
+        ).models["out"]
+        for x, y in ((0, 12), (10.5, 14), (21.7, 16))
+    ]
+    ws.save(call("part.boolean", a=blocks[0], b=blocks[1:], op="union").models["out"], "row", op="test", result=None)
+    for pair, gap in (((1, 2), 0.5), ((2, 3), 1.2)):
+        for faces in (("top", "top"), ("side[-x]", "bottom"), ("side[+y]", "side[+x]")):
+            for front in ("", "row::", "row@v1::"):
+                between = [f"{front}box.{face}~{k}" for face, k in zip(faces, pair)]
+                res = call("check.fdm", model="row", between=between)
+                assert res.data["xy_gap_min_mm"] == pytest.approx(gap, abs=1e-6), between

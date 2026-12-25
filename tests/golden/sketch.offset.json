@@ -17,7 +17,7 @@
      "area_change_mm2": 252.566
     },
     "models": {
-     "out": "offset1@v1"
+     "out": "sketch_rect@v1"
     },
     "method": "analytic",
     "accuracy": {

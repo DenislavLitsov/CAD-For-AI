@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import numpy as np
 import pytest
 
 from cad_for_ai.core.errors import CadError
-from cad_for_ai.testing import approx, call, envelope
+from cad_for_ai.testing import approx, call, envelope, fixture_model
 
 
 def test_sphere_cavity() -> None:
@@ -80,3 +81,35 @@ def test_wall_thicker_than_the_part() -> None:
     with pytest.raises(CadError) as info:
         call("mesh.hollow", model="fixture:cube", wall_mm=6, voxel_mm=0.5)
     assert info.value.code == "E_GEOM_EMPTY" and info.value.param == "wall_mm" and "wall_mm" in info.value.fix
+
+
+@pytest.mark.brep
+@pytest.mark.parametrize("front", ["", "case::", "case@v1::"])
+@pytest.mark.parametrize("face", ["top", "bottom", "side[+x]", "side[-x]", "side[+y]", "side[-y]"])
+def test_the_named_face_of_an_exact_part_opens(ws: Any, face: str, front: str) -> None:
+    """An exact box 40 x 24 x 10 with wall 2, opened at one face: of this face only the rim is left, its area less that of
+    the opening, 2 mm smaller on every side; the other five keep their area."""
+    ws.save(fixture_model("box", x_mm=40, y_mm=24, z_mm=10, kernel="brep")[0], "case", op="test", result=None)
+    out = call("mesh.hollow", model="case", wall_mm=2, voxel_mm=0.5, open_faces=f"{front}box.{face}").models["out"]
+    sides = {"top": (40, 24), "bottom": (40, 24), "side[+x]": (24, 10), "side[-x]": (24, 10)}
+    for name in ("top", "bottom", "side[+x]", "side[-x]", "side[+y]", "side[-y]"):
+        a, b = sides.get(name, (40, 10))
+        area = a * b - ((a - 4) * (b - 4) if name == face else 0)
+        (label,) = out.names.ids(f"box.{name}")
+        assert out.face_props(label).area_mm2 == approx(area, abs=0.5 * (a + b)), name
+
+
+@pytest.mark.brep
+def test_open_faces_takes_faces_of_this_part_only(ws: Any) -> None:
+    """An edge was read as the face with its number; a face of another part as the one that has its number here."""
+    for name, z in (("case", 10), ("lid", 6)):
+        ws.save(fixture_model("box", x_mm=40, y_mm=24, z_mm=z, kernel="brep")[0], name, op="test", result=None)
+    for faces, code in (
+        ("box.top^box.side[+x]", "E_PARAM_TYPE"),
+        ("vertices(max=z)", "E_PARAM_TYPE"),
+        ("all", "E_PARAM_RANGE"),  # every face is open
+        ("lid::box.top", "E_PARAM_CONFLICT"),
+    ):
+        with pytest.raises(CadError) as info:
+            call("mesh.hollow", model="case", wall_mm=2, voxel_mm=1, open_faces=faces)
+        assert (info.value.code, info.value.param) == (code, "open_faces"), faces

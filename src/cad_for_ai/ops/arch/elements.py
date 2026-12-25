@@ -126,6 +126,7 @@ def slab(
     "arch.opening",
     version="1.0.0",
     produces="brep",
+    edits="wall",
     returns={
         "volume_mm3": Metric("mm3", "volume remaining in the wall"),
         "center_mm": Metric("mm", "position of the centre of the cut", shape="vec3"),
@@ -239,6 +240,7 @@ def stair(
     "arch.scale_for_print",
     version="1.0.0",
     produces="mesh",
+    derives="model",
     returns={
         "volume_mm3": Metric("mm3", "volume of the print model"),
         "bodies": Metric("count", "final bodies"),

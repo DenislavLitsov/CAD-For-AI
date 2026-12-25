@@ -92,3 +92,65 @@ def test_bad_chain(params: dict) -> None:
     with pytest.raises(CadError) as err:
         call("fit.stackup", **params)
     assert err.value.code.startswith("E_PARAM")
+
+
+@pytest.mark.brep
+def test_a_chain_of_requirements_stored_with_the_name_of_their_part(ws) -> None:
+    """The targets are measured on the part that has them, not on the version that was called so when they were stored."""
+    from cad_for_ai.kernel.model import Intent
+    from cad_for_ai.testing import fixture_model
+
+    old, _ = fixture_model("box", x_mm=40, y_mm=24, z_mm=10, kernel="brep")
+    ws.save(old, "bar", op="test", result=None)
+    ends = ("bar@v1::box.side[-x]", "bar@v1::box.side[+x]")
+    longer = fixture_model("box", x_mm=44, y_mm=24, z_mm=10, kernel="brep")[0].evolve(
+        intents=(Intent("length", "dimension", ends, {"plus_mm": 0.1, "minus_mm": 0.1}),)
+    )
+    ws.save(longer, "beam", op="test", result=None, parent=ws.resolve("bar").hash)
+    res = call("fit.stackup", model="beam", intents=["length"])
+    assert res.data["nominal_mm"] == pytest.approx(44) and "with faces of" not in res.summary
+
+
+@pytest.mark.brep
+def test_a_dimension_to_another_part_is_measured_to_that_part(ws) -> None:
+    """Older versions also stored a face of another part as the second target: from the top of the base at z = 10 to the
+    top of the lid at z = 14.5. Read as a face of the base it would be 0."""
+    from cad_for_ai.kernel.model import Intent
+    from cad_for_ai.testing import fixture_model
+
+    for name, z in (("base", 10), ("lid", 4)):
+        ws.save(fixture_model("box", x_mm=40, y_mm=24, z_mm=z, kernel="brep")[0], name, op="test", result=None)
+    call("model.transform", model="lid", translate_mm=[0, 0, 10.5], save_as="lid")
+    span = Intent("span", "dimension", ("box.top", "lid::box.top"), {"plus_mm": 0.2, "minus_mm": 0.2})
+    ws.save(ws.load("base").evolve(intents=(span,)), "old", op="test", result=None)
+    res = call("fit.stackup", model="old", intents=["span"])
+    assert [res.data[key] for key in ("nominal_mm", "min_mm", "max_mm")] == pytest.approx([4.5, 4.3, 4.7])
+    assert res.summary == "rss stack 4.5 mm, 4.3 to 4.7 mm; with faces of lid: span"
+
+
+@pytest.mark.brep
+def test_a_dimension_of_another_part_is_measured_on_that_part(ws) -> None:
+    """Both targets on the lid, which is 2 mm thick, stored with a base of 10 mm: the chain has the thickness of the lid, and
+    the reply says whose it is."""
+    from cad_for_ai.kernel.model import Intent
+    from cad_for_ai.testing import fixture_model
+
+    for name, z in (("base", 10), ("lid", 2)):
+        ws.save(fixture_model("box", x_mm=40, y_mm=24, z_mm=z, kernel="brep")[0], name, op="test", result=None)
+    tol = {"plus_mm": 0.1, "minus_mm": 0.1}
+    old = ws.load("base").evolve(
+        intents=(
+            Intent("lid_high", "dimension", ("lid::box.top", "lid::box.bottom"), tol),
+            Intent("high", "dimension", ("base::box.top", "base::box.bottom"), tol),
+        )
+    )
+    ws.save(old, "old", op="test", result=None, parent=ws.resolve("base").hash)
+    res = call("fit.stackup", model="old", intents=["lid_high", "high"], method="worst")
+    assert res.data["nominal_mm"] == pytest.approx(12)
+    assert res.summary.endswith("; with faces of lid: lid_high")
+    # many of them leave the numbers of the chain in the summary
+    many = [Intent(f"lid_high_{k}", "dimension", ("lid::box.top", "lid::box.bottom"), tol) for k in range(16)]
+    ws.save(old.evolve(intents=many), "old", op="test", result=None)
+    res = call("fit.stackup", model="old", intents=[i.id for i in many], method="worst")
+    said = "worst stack 32 mm, 30.4 to 33.6 mm; with faces of lid: lid_high_0, lid_high_1 and 14 more"
+    assert res.summary == said

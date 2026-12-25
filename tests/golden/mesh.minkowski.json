@@ -37,7 +37,7 @@
      "bbox_error_mm": 0
     },
     "models": {
-     "out": "minkowski1@v1"
+     "out": "cube@v1"
     },
     "method": "exact_mesh",
     "accuracy": {
@@ -86,7 +86,7 @@
      "bbox_error_mm": 0
     },
     "models": {
-     "out": "minkowski1@v2"
+     "out": "two_boxes@v1"
     },
     "method": "exact_mesh",
     "accuracy": {

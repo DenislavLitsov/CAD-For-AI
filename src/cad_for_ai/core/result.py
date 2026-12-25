@@ -99,6 +99,7 @@ class Result:
     accuracy: dict[str, float] = field(default_factory=dict)  # abs_mm abs_deg rel voxel_mm stress_rel, or metric names
     summary: str | None = None  # <= 160 ASCII chars; generated when None
     raw: dict[str, Any] = field(default_factory=dict)  # arrays, full precision; never serialised
+    note: str | None = None  # a short remark behind the summary, also behind the generated one: ASCII, <= 90 chars
 
 
 # ---------------------------------------------------------------------------------------------------------------

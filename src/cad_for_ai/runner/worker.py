@@ -190,8 +190,8 @@ def task_context(opts: CallOptions | None = None) -> dict[str, Any]:
     """The caller's context a worker or job runner needs to run a call exactly as in-process: the cwd, the session
     layer (workspace and defaults), the pipeline default layers, the file plugins loaded in this process,
     whether file reads are confined to the workspace (core.workspace.confined(): an MCP server's calls, section 6;
-    core issue impl-agent/C1), the calls around this one and the names that only a check among them sees
-    (core.workspace.with_names)."""
+    core issue impl-agent/C1), the calls around this one, whether the code of one of them makes it, and the names that
+    only a check among them sees (core.workspace.with_names)."""
     from cad_for_ai.core import execute, link
     from cad_for_ai.core.workspace import private_names, reads_confined, visible_copies
 
@@ -220,6 +220,7 @@ def task_context(opts: CallOptions | None = None) -> dict[str, Any]:
         "names": {folder: dict(names) for folder, names in private_names().items()},
         "copies": visible_copies(),
         "around": list(execute.calls_around()),
+        "op_code": execute._OP_CODE.get(),
         "call": link.call_id.get(),
     }
 
@@ -242,6 +243,7 @@ def apply_context(context: Mapping[str, Any]) -> Iterator[None]:
             stack.enter_context(confined())
         stack.enter_context(with_names(dict(context.get("names") or {}), copies_from(context.get("copies"))))
         stack.enter_context(execute.inside(context.get("around") or ()))
+        stack.callback(execute._OP_CODE.reset, execute._OP_CODE.set(bool(context.get("op_code"))))
         cwd = context.get("cwd")
         if isinstance(cwd, str) and os.path.isdir(cwd):
             os.chdir(cwd)

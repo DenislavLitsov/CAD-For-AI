@@ -20,7 +20,7 @@
      "scale": 2
     },
     "models": {
-     "out": "sheet1@v1"
+     "out": "flat_square-sheet@v1"
     },
     "method": "analytic"
    }

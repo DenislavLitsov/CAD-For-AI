@@ -65,7 +65,9 @@ draw.kerf(target, kerf_mm, layer=CUT) -> area_change_mm2 contours_outer contours
 ```
 
 - Front looks along +y, top along -z, right along -x; first-angle layout. Drawings of `blockb` are saved as
-  `blockb-views` / `-section` (sketches `-sketch`), so `blockb` stays the solid.
+  `blockb-views` / `-section` (sketches `-sketch`), so `blockb` stays the solid. `draw.dims`, `draw.auto_dims` and
+  `draw.gdt` save the next version of the drawing in `target`; `draw.sheet` and `draw.kerf` save `<target>-sheet` and
+  `<target>-kerf`. `draw.auto_dims` leaves a drawing that it has dimensioned already as it is.
 - B-reps: exact hidden-line removal. Meshes: feature edges and silhouettes, hidden per 0.5 mm piece.
 - `draw.kerf`: each contour moves kerf/2 (round corners): contours closer than the kerf overlap
   (`SKETCH_KERF_GAP`), holes narrower than it are left out (`SKETCH_KERF_HOLE_LOST`); open contours are

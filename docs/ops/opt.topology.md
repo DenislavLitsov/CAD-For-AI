@@ -19,7 +19,7 @@ Output model kind is `mesh`.
 | `voxel_mm` | `float mm >0 \| None` | `null` | edge of the design cells. Default uses the part size. |
 | `iterations` | `int` | `70` | maximum density updates. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the name of model with -topology added) |
 
 ## Results
 
@@ -182,7 +182,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "simp",
   "models": {
-    "out": "box@v1"
+    "out": "box-topology@v1"
   },
   "ok": true,
   "op": "opt.topology@1.0.0",

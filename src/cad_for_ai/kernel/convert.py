@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import weakref
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -30,7 +31,7 @@ if TYPE_CHECKING:
     from cad_for_ai.kernel.mesh import MeshModel
     from cad_for_ai.kernel.model import Model
 
-__all__ = ["chord_tolerance", "deviation_report", "to_brep", "to_mesh"]
+__all__ = ["chord_tolerance", "deviation_report", "exact_source", "to_brep", "to_mesh"]
 
 MAX_FACETED_TRIS = 500_000  # faceted B-reps hold one OCCT face per triangle (about 1 KB each)
 _MAX_ANGLE_DEG = 45.0
@@ -82,7 +83,16 @@ def to_mesh(
             tol_mm=tol,
             angle_deg=angle,
         )
+    mesh._cache["exact"] = weakref.ref(brep)
     return mesh
+
+
+def exact_source(model: Model) -> Model | None:
+    """The exact solid that to_mesh made this mesh from, while it is in memory: the two are one part, but the solid
+    counts its faces from 0 and the mesh has labels from 1. None for every other model, also for a mesh that was moved
+    or cut since."""
+    source = getattr(model, "_cache", {}).get("exact")
+    return None if source is None else source()  # type: ignore[no-any-return]
 
 
 def _choose_resolution(shape: Any, tol0: float, angle0: float, max_tris: int) -> tuple[float, float, Any]:

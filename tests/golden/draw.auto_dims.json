@@ -94,7 +94,7 @@
      ]
     },
     "models": {
-     "out": "bracket-auto_dims@v1"
+     "out": "sketch_plate-auto_dims@v1"
     },
     "method": "exact_brep",
     "accuracy": {

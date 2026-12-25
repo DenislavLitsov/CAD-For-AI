@@ -28,7 +28,7 @@
      "removed_mm3": 378000000
     },
     "models": {
-     "out": "opening1@v1"
+     "out": "box@v1"
     },
     "method": "exact_brep",
     "accuracy": {

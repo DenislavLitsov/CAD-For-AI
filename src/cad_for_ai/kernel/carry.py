@@ -519,7 +519,7 @@ def carry(
     lost: list[Loss] = []
     if any(m.tags or m.intents for m in (output, *inputs)):
         with guards.collect_warnings():  # reading a selector can warn about unstable references: that is the ops' part
-            tags, intents, lost = _united(inputs, output, dict(name_map or {}), cuts=_cuts(ctx))
+            tags, intents, lost = _united(inputs, output, dict(name_map or {}), ctx)
     if losses is not None:
         losses += lost
 
@@ -543,12 +543,12 @@ def carry(
 
 
 def _united(
-    inputs: Sequence[Model], output: Model, renamed: Mapping[str, str | None], *, cuts: bool
+    inputs: Sequence[Model], output: Model, renamed: Mapping[str, str | None], ctx: Ctx | None
 ) -> tuple[dict[str, str], tuple[Intent, ...], list[Loss]]:
-    """The tags and intents of the output and its inputs on the entities of the output, and what is lost. cuts: the
-    inputs after the first one are tools."""
+    """The tags and intents of the output and its inputs on the entities of the output, and what is lost."""
     from cad_for_ai.kernel.select import Selector
 
+    cuts = _cuts(ctx)
     lost: list[Loss] = []
     tags: dict[str, str] = {}  # as carried so far
     brought = []
@@ -598,7 +598,7 @@ def _united(
     intents: list[Intent | None] = [_keep_own_intent(own, staged, lost) for own in own_intents]
     for b, ids, todo in zip(brought, new_ids, todo_intents):
         for at, intent in todo:
-            kept = _carry_intent(b, intent, ids, lost)
+            kept = _carry_intent(b, intent, ids, lost, ctx)
             if kept is None or any(_same_intent(i, kept) for i in intents):
                 continue
             taken = {i.id for i in intents if i is not None} | _lost_ids("intent", b.index, lost, alike)
@@ -758,7 +758,9 @@ def _keep_own_intent(intent: Intent | None, staged: Model, lost: list[Loss]) -> 
     return _settle(intent, found, -1, lost)
 
 
-def _carry_intent(brought: _Brought, intent: Intent, new_ids: Mapping[str, str], lost: list[Loss]) -> Intent | None:
+def _carry_intent(
+    brought: _Brought, intent: Intent, new_ids: Mapping[str, str], lost: list[Loss], ctx: Ctx | None
+) -> Intent | None:
     """The intent on the entities its targets select on its input; None when it can no longer be checked. What a tool
     asks is about its own faces only."""
     from cad_for_ai.kernel.intents import of_new_faces
@@ -766,7 +768,8 @@ def _carry_intent(brought: _Brought, intent: Intent, new_ids: Mapping[str, str],
     source = brought.source
     new: New = "" if source.tool else of_new_faces(intent.kind)
     found: list[tuple[str, Found]] = []
-    for target in intent.targets:
+    # Older versions stored the name of the part in front of a target, and one with a model in front is not followed.
+    for target in intent.selectors if ctx is None else ctx.targets(intent, source.model):
         try:
             found.append((target, source.follow(target, new_ids, new=new)))
         except CadError as exc:

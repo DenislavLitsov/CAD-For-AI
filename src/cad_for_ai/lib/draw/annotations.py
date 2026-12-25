@@ -82,8 +82,8 @@ def _source(target: Any, solid: Any) -> tuple[dict, dict]:
 
 def auto_dims(target: Any, solid: Any) -> Result:
     layers, meta = _source(target, solid)
-    if meta.get("auto_dimensions"):
-        raise CadError("E_PARAM_CONFLICT", "already dimensioned", "use the drawing before draw.auto_dims")
+    # Called again, because its plain name means the dimensioned drawing after the first call: it stays as it is.
+    done = bool(meta.get("auto_dimensions"))
     sizes, center, holes, radii, known = _features(solid)
     if len(holes) + len(radii) > 500:
         raise CadError("E_TOO_LARGE", "too many dimensions", "dimension groups of up to 500 features")
@@ -196,7 +196,8 @@ def auto_dims(target: Any, solid: Any) -> Result:
         auto_dimensions=True, hole_ids=identifiers, schedule=[sx, y - 1.6 * h, h], dimension_origin_mm=center.tolist()
     )
     return Result(
-        models={"out": drawn(target, layers, meta)},
+        models={"out": target if done else drawn(target, layers, meta)},
+        note="the drawing had them already" if done else None,
         data={"dims": values, "fully_dimensioned": bool(known)},
         checks=[
             Check(

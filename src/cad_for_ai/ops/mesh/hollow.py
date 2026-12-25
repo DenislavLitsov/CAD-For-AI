@@ -55,14 +55,12 @@ def hollow(
         faces are <feature>.inner. An enclosed cavity needs a drain hole for resin or powder processes.
     """
     from cad_for_ai.lib.meshops import offset as off
+    from cad_for_ai.lib.meshops.labels import selected_faces
 
     mesh = ctx.load(model, "mesh")
     lo, hi = mesh.bbox()
     v = float(voxel_mm) if voxel_mm is not None else off.auto_voxel(lo, hi)
-    open_labels: tuple[int, ...] = ()
-    if open_faces is not None:
-        sel = ctx.entities(open_faces, mesh)
-        open_labels = tuple(int(i) for i in sel.ids)
+    open_labels = selected_faces(ctx, open_faces, mesh, "open_faces") if open_faces is not None else ()  # type: ignore[arg-type]
     ctx.progress(0.1, "distance field")
     out, _ = off.hollow(mesh, float(wall_mm), v, feature=ctx.feature, open_labels=open_labels, ctx=ctx)  # type: ignore[arg-type]
     before = mesh.volume_mm3()  # type: ignore[attr-defined]

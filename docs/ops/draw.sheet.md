@@ -16,7 +16,7 @@ Output model kind is `flat`.
 | `title` | `str` | `""` | text of the title block. |
 | `scale` | `float \| None` | `null` | drawing scale; None picks the largest standard scale that fits. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the name of target with -sheet added) |
 
 ## Results
 
@@ -61,7 +61,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "models": {
-    "out": "sheet1@v1"
+    "out": "flat_square-sheet@v1"
   },
   "ok": true,
   "op": "draw.sheet@0.1.0",

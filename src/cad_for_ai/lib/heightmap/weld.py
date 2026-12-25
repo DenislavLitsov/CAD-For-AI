@@ -17,7 +17,7 @@ def _plane(ctx: Ctx, model: Any, ref: str):
     if not isinstance(ref, str):
         raise CadError("E_PARAM_TYPE", "weld face must be a selector", "use a named planar face", param="welds")
     target = ctx.entities(ref, model, one=True)
-    if target.kind != "face" or (target.model is not model and target.model.version_hash() != model.version_hash()):
+    if target.kind != "face":
         raise CadError("E_PARAM_TYPE", "expected a face on this model", "select two planar joint faces", param="welds")
     face = model.face_props(target.ids[0])
     if face.type != "plane":

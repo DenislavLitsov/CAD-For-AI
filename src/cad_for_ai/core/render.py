@@ -84,7 +84,7 @@ FINDING_KEYS: tuple[str, ...] = (
 )
 ERROR_KEYS: tuple[str, ...] = ("code", "msg", "fix", "param", "retry", "did_you_mean", "allowed", "candidates", "log")
 CHECK_COLS: tuple[str, ...] = ("id", "status", "value", "limit", "margin")
-META_KEYS: tuple[str, ...] = ("cached", "v", "converted", "job", "workspace", "ms")
+META_KEYS: tuple[str, ...] = ("cached", "v", "converted", "read", "job", "workspace", "ms")
 LIST_STATS_KEYS: tuple[str, ...] = ("n", "min", "p05", "p50", "p95", "max")
 SUMMARY_MAX_CHARS = 160
 DEFAULT_BUDGET_TOKENS = 600  # detail=normal; detail=summary targets <= 60 tokens, error envelopes <= 120
@@ -579,6 +579,8 @@ def _meta(full: Mapping[str, Any], detail: str) -> dict[str, Any]:
             continue
         if value in (None, "", [], {}):
             continue
+        if key == "read" and detail != "full" and len(value) > LIST_LIMIT:  # an assembly of many parts
+            value = [*value[:LIST_LIMIT], f"+{len(value) - LIST_LIMIT}"]
         out[key] = value
     return out
 
@@ -1111,6 +1113,8 @@ def render_text(full: Mapping[str, Any], *, detail: Detail = "normal") -> str:
         lines.append(f"warn {code}{said}")
     if env.get("more"):
         lines.append("more " + " ".join(env["more"]))
+    if (env.get("meta") or {}).get("read"):
+        lines.append("read " + " ".join(env["meta"]["read"]))
     if (env.get("meta") or {}).get("cached"):
         lines.append("cached true")
     if (env.get("meta") or {}).get("workspace"):

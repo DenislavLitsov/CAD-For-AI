@@ -44,7 +44,8 @@ def positions(
             param="joint",
             allowed=sorted(moving),
         )
-    applied = parse_loads(loads)
+    fixtures = [ctx.selector(at, model) for at in fixtures]
+    applied = [replace(load, at=ctx.selector(load.at, model)) for load in parse_loads(loads)]
     targets = [*fixtures, *(load.at for load in applied)]
     parts = {target.partition("/")[0] for target in targets}
     if len(parts) != 1 or not parts <= set(model.parts) or any(not t.partition("/")[2] for t in targets):

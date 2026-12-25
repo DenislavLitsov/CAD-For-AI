@@ -96,7 +96,9 @@ def convert(
             accuracy = {"rel": 1e-9}
             method_used = "exact_mesh"
         data.update(tris=mesh.tris(), faces=len(mesh.names.names()))  # type: ignore[attr-defined]
-        return Result(data=data, models={"out": mesh}, method=method_used, accuracy=accuracy)
+        exact = ctx.replaced(src) if kind == "brep" else None
+        note = f"the exact part is {exact}" if exact else None
+        return Result(data=data, models={"out": mesh}, method=method_used, accuracy=accuracy, note=note)
     # to == "brep"
     if kind == "brep":
         return Result(

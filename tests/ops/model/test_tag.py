@@ -70,6 +70,25 @@ def test_point_selector_stores_a_fingerprint(ws: Any) -> None:
     assert select(model, "spot").names == ("box.top",)
 
 
+@pytest.mark.brep
+def test_a_tag_belongs_to_its_part_not_to_its_name(ws: Any) -> None:
+    """The part in front of the selector is this part, and it is not stored: the tag goes on with the part under any
+    name. A face of another part is refused; it was stored, and then read as a face of this one."""
+    from cad_for_ai.testing import fixture_model
+
+    for name, z in (("lid", 10), ("lid", 11), ("base", 6)):
+        ws.save(fixture_model("box", x_mm=40, y_mm=24, z_mm=z, kernel="brep")[0], name, op="test", result=None)
+    for select_text, stored in (("lid::box.top", "box.top"), ("lid@v2::faces(max=z)", "faces(max=z)")):
+        model = call("model.tag", model="lid@v2", name="seat", select=select_text).models["out"]
+        assert model.tags["seat"] == stored and select(model, "seat").names == ("box.top",)
+    near = call("model.tag", model="lid@v2", name="seat", select="lid::face(near=(0,0,20))").models["out"]
+    assert select(near, "seat").names == ("box.top",)
+    for other in ("base::box.top", "lid@v1::box.top"):
+        with pytest.raises(CadError) as info:
+            call("model.tag", model="lid@v2", name="seat", select=other)
+        assert (info.value.code, info.value.param) == ("E_PARAM_CONFLICT", "select")
+
+
 _BOXES = ["mesh", pytest.param("brep", marks=pytest.mark.brep)]
 _RIM = "box.side[+x]^box.top"
 _PLACES = [

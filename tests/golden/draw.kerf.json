@@ -19,7 +19,7 @@
      "area_mm2": 2520.031
     },
     "models": {
-     "out": "kerf1@v1"
+     "out": "flat_square-kerf@v1"
     },
     "method": "analytic",
     "accuracy": {

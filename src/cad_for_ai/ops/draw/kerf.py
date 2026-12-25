@@ -21,6 +21,7 @@ for _code in ("SKETCH_KERF_HOLE_LOST", "SKETCH_KERF_GAP"):
     "draw.kerf",
     version="1.0.0",
     produces="flat",
+    derives="target",
     accepts=("flat", "sketch"),
     returns={
         "area_change_mm2": Metric("mm2", "area inside the tool paths minus the part's area", priority=0),

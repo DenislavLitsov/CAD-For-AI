@@ -17,7 +17,7 @@ Output model kind is `toolpath`.
 | `material` | `ProfileRef` | `"material:pla"` | filament. |
 | `process` | `ProfileRef \| None` | `null` | slicer preset. |
 | `overrides` | `dict` | `{}` | native keys, last ("40%"). |
-| `zones` | `intents\|auto\|none \| list[str]` | `"none"` | intents, auto, none or ["tag", ...]. |
+| `zones` | `intents\|auto\|none \| list[str]` | `"none"` | intents, auto, none or ["tag", ...]; "lid::tag" is for the model lid only. |
 | `rotate_deg` | `float deg` | `0` | turn about Z. |
 | `at_mm` | `tuple[float, float] mm \| None` | `null` | footprint centre (default: plate centre). |
 | `runs` | `int >=1 <=10` | `1` | runs compared for determinism. |

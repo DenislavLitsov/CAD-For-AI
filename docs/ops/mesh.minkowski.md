@@ -16,7 +16,7 @@ Output model kind is `mesh`.
 | `max_body_pairs` | `int >=1 \| None` | `null` | optional maximum product of the two input body counts, checked before the sum. |
 | `max_triangle_pairs` | `int >=1 \| None` | `null` | optional cap on the product of input triangle counts before the kernel runs. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of a) |
 
 ## Results
 
@@ -89,7 +89,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "exact_mesh",
   "models": {
-    "out": "minkowski1@v1"
+    "out": "cube@v1"
   },
   "ok": true,
   "op": "mesh.minkowski@1.3.0",

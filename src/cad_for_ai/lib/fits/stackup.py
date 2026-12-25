@@ -22,14 +22,16 @@ class Link:
         return self.half / (math.sqrt(3) if self.uniform else sigma)
 
 
-def measured_chain(ctx: Ctx, model: str, intents: list[str]) -> list[dict]:
-    """Resolve selectors on this model revision, including in-memory models."""
+def measured_chain(ctx: Ctx, model: str, intents: list[str]) -> tuple[list[dict], str | None]:
+    """The links, resolved on this model revision, including in-memory models, and a remark on those that older versions
+    stored with faces of another part: these are measured on that part as it is now."""
     part = ctx.load(model)
     by_id = {i.id: i for i in part.intents if i.kind == "dimension"}
     # Pin every measurement to the loaded geometry. The object store also supports inline
     # models and does not create names or change any existing workspace version.
     ref = f"stackup@{ctx.workspace.store_object(part)}"
     links = []
+    foreign: list[tuple[str, str]] = []  # (the other part, the link)
     for name in intents:
         if name not in by_id:
             raise CadError(
@@ -40,7 +42,9 @@ def measured_chain(ctx: Ctx, model: str, intents: list[str]) -> list[dict]:
                 allowed=sorted(by_id)[:20],
             )
         intent = by_id[name]
-        targets = [t if "::" in t else f"{ref}::{t}" for t in intent.targets]
+        stored = ctx.targets(intent, part)
+        foreign += [(t.partition("::")[0], name) for t in stored if "::" in t]
+        targets = [t if "::" in t else f"{ref}::{t}" for t in stored]
         if len(targets) == 2:
             nominal = ctx.call("measure.distance", a=targets[0], b=targets[1]).data["distance_mm"]
         elif len(targets) == 1:
@@ -63,7 +67,11 @@ def measured_chain(ctx: Ctx, model: str, intents: list[str]) -> list[dict]:
                 "minus_mm": abs(p.get("minus_mm", 0)),
             }
         )
-    return links
+    if not foreign:
+        return links, None
+    parts, names = (list(dict.fromkeys(column)) for column in zip(*foreign))
+    more = f" and {len(names) - 2} more" if len(names) > 2 else ""
+    return links, f"with faces of {', '.join(parts)}: {', '.join(names[:2])}{more}"
 
 
 def parse_chain(ctx: Ctx, chain: list[dict]) -> list[Link]:

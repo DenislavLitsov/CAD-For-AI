@@ -15,7 +15,7 @@ Output model kind is `mesh`.
 | `b` | `MeshIn` | required | the second operand. |
 | `op` | `union\|cut\|intersect` | required | union, cut (a minus b) or intersect. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of a; for op=intersect the name of a with -boolean_exact added) |
 
 ## Results
 
@@ -61,7 +61,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "rational_csg",
   "models": {
-    "out": "boolean_exact1@v1"
+    "out": "cube@v1"
   },
   "ok": true,
   "op": "mesh.boolean_exact@1.0.0",

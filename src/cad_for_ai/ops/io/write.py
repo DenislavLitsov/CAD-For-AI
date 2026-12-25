@@ -108,10 +108,13 @@ def _accepted(ctx: Ctx, model: Any, spec: Any, tol_mm: float, angle_deg: float, 
     if kind in ("sketch", "flat") and ({"sketch", "flat"} & set(spec.accepts)):
         other = "flat" if kind == "sketch" else "sketch"
         return meshfmt.convert_kind(model, other, ctx=ctx, tol_mm=tol_mm, angle_deg=angle_deg), "analytic", {}
+    last = ctx.exact_version(model) if "brep" in spec.accepts and kind in ("mesh", "surface") else None
     raise CadError(
         "E_KERNEL_MISMATCH",
         f"{spec.fmt} files hold {', '.join(spec.accepts)}; the model is a {kind}",
-        "convert it first (model.convert), or " + _MESH_FORMATS_FIX,
+        (f"write {last}, the last exact version (later changes are not in it), convert" if last else "convert")
+        + " it first (model.convert), or "
+        + _MESH_FORMATS_FIX,
         param="format",
     )
 

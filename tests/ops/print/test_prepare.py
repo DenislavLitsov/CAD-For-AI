@@ -180,7 +180,7 @@ def test_qualified_region():
     assert result.data["zones"] == 1 and result.models["zone_1"].bbox()[0][2] == pytest.approx(9.5)
     with pytest.raises(CadError) as err:
         call("print.support_blocker", model="fixture:cube", region="fixture:box::all")
-    assert err.value.code == "E_PARAM_RANGE"
+    assert err.value.code == "E_PARAM_CONFLICT" and "fixture:box" in err.value.msg and "fixture:cube" in err.value.msg
     with pytest.raises(CadError):
         call("print.support_blocker", model="fixture:cube", region="edges(all)")
 

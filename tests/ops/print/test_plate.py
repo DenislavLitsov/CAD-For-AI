@@ -11,7 +11,7 @@ from cad_for_ai.core.errors import CadError
 from cad_for_ai.kernel.mesh import MeshModel
 from cad_for_ai.kernel.plate import Bed, inspect_plate, plate_bed
 from cad_for_ai.lib.prep.plate import build_plate, edit_settings
-from cad_for_ai.testing import call
+from cad_for_ai.testing import call, fixture_model
 
 BOX = "fixture:box:x_mm=40,y_mm=10,z_mm=3"
 
@@ -65,6 +65,40 @@ def test_auto_turn_and_face_down():
         edge_mm=5,
         rotate=False,
     ).ok
+
+
+@pytest.mark.brep
+def test_face_down_with_the_part_in_front(ws):
+    """The face may carry the name of its model, as the viewer gives it; one of another model is refused."""
+    for kernel in ("brep", "mesh"):
+        ws.save(fixture_model("box", x_mm=40, y_mm=24, z_mm=10, kernel=kernel)[0], kernel, op="test", result=None)
+        for face, size in (("side[+x]", [24, 10, 40]), ("side[-y]", [40, 10, 24]), ("top", [40, 24, 10])):
+            made = [
+                call("print.plate", models={"a": kernel}, placements={"a": {"face": f"{front}box.{face}"}})
+                for front in ("", f"{kernel}::", f"{kernel}@v1::")
+            ]
+            turns = [r.models["out"].placements["a"] for r in made]
+            assert np.array_equal(turns[0], turns[1]) and np.array_equal(turns[0], turns[2])
+            assert made[1].data["placed"]["rows"][0][3] == pytest.approx(size)
+    ws.save(call("asm.create", parts={"foot": "brep", "lid": "mesh"}).models["out"], "rig", op="test", result=None)
+
+    def laid(face: str) -> object:
+        made = call("print.plate", models={"a": "rig"}, placements={"a": {"part": "lid", "face": face}})
+        return made.data["placed"]["rows"][0][3]
+
+    # the face of a part of an assembly, as every other operation takes it, and as the refusal of its model advises
+    with pytest.raises(CadError) as info:
+        laid("mesh::box.side[+x]")
+    advised = str(info.value.fix).rsplit(" ", 1)[1]
+    assert (info.value.code, advised) == ("E_PARAM_CONFLICT", "lid/box.side[+x]")
+    assert laid(advised) == laid("rig::lid/box.side[+x]") == laid("box.side[+x]") == [24, 10, 40]
+    for other in ("foot/box.top", "rig::foot/box.top"):
+        with pytest.raises(CadError, match="foot/box.top is on another part than lid"):
+            laid(other)
+    with pytest.raises(CadError) as info:
+        call("print.plate", models={"a": "brep"}, placements={"a": {"face": "mesh::box.top"}})
+    assert (info.value.code, info.value.param) == ("E_PARAM_CONFLICT", "placements")
+    assert "mesh@v1" in info.value.msg and "brep@v1" in info.value.msg
 
 
 def test_actual_footprints():

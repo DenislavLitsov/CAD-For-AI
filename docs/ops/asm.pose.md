@@ -15,7 +15,7 @@ Output model kind is `any`.
 | `pose` | `dict[str, float \| str]` | required | free joints and absolute values in deg or mm, e.g. {"hinge": "30deg"}. |
 | `merge` | `bool` | `false` | union the placed solids into a mesh, tessellating B-reps. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the name of asm with -pose added) |
 
 ## Results
 
@@ -93,7 +93,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "models": {
-    "out": "pose1@v1"
+    "out": "asm_hinge-pose@v1"
   },
   "ok": true,
   "op": "asm.pose@1.0.0",

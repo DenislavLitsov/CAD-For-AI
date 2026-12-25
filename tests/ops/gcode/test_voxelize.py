@@ -6,14 +6,16 @@ from __future__ import annotations
 import io
 import math
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
 
+from cad_for_ai.core.errors import CadError
 from cad_for_ai.lib.gcode import synth
 from cad_for_ai.ops.gcode import read as _read  # noqa: F401 - registers gcode.read and the toolpath fixtures
 from cad_for_ai.ops.gcode import voxelize as _voxelize  # noqa: F401 - registers gcode.voxelize
-from cad_for_ai.testing import call
+from cad_for_ai.testing import call, fixture_model
 
 W, H = 0.45, 0.2
 
@@ -128,3 +130,39 @@ def test_too_many_voxels_suggest_a_size() -> None:
     assert info.value.code == "E_TOO_LARGE" and info.value.param == "voxel_mm"
     assert info.value.retry == {"voxel_mm": pytest.approx(0.016)}
     assert math.ceil(20 / 0.016) ** 2 * math.ceil(2 / 0.016) <= 200_000_000
+
+
+@pytest.mark.brep
+@pytest.mark.parametrize(
+    ("face", "low", "high"),
+    [
+        ("side[-x]", (-3, -10, 0), (-3, 10, 4)),
+        ("side[+x]", (3, -10, 0), (3, 10, 4)),
+        ("side[-y]", (-3, -10, 0), (3, -10, 4)),
+        ("side[+y]", (-3, 10, 0), (3, 10, 4)),
+        ("bottom", (-3, -10, 0), (3, 10, 0)),
+        ("top", (-3, -10, 4), (3, 10, 4)),
+    ],
+)
+def test_the_region_is_the_named_face_of_an_exact_part(ws: Any, face: str, low: tuple, high: tuple) -> None:
+    """A bar 6 x 20 x 4 cropped to one face: the grid spans this face and a voxel (0.2 mm) around it, on the exact solid
+    as on its mesh. The exact one gave the face before it in the list."""
+    given = {"toolpath": "fixture:gcode_zone_bar:infill_along=y", "voxel_mm": 0.2}
+    grids = []
+    for name, kernel in (("solid", "brep"), ("mesh", "mesh")):
+        ws.save(fixture_model("box", x_mm=6, y_mm=20, z_mm=4, kernel=kernel)[0], name, op="test", result=None)
+        vox = call("gcode.voxelize", **given, region=f"{name}::box.{face}").raw["voxels"]
+        for axis in range(3):
+            centres = vox.centers(axis)
+            assert centres[0] - 0.1 >= low[axis] - 0.2 - 1e-6 and centres[-1] + 0.1 <= high[axis] + 0.4 + 1e-6, name
+            assert centres[-1] + 0.1 >= high[axis] and centres[0] - 0.1 <= max(low[axis], 0.0 if axis == 2 else -99)
+        grids.append(vox.occ)
+    assert np.array_equal(*grids)
+
+
+def test_a_region_is_faces_or_bodies(ws: Any) -> None:
+    """An edge or a corner cropped nothing, without a word."""
+    for region in ("fixture:box::box.top^box.side[+x]", "fixture:box::vertices(max=z)"):
+        with pytest.raises(CadError) as info:
+            call("gcode.voxelize", toolpath="fixture:gcode_box:z_mm=0.4", region=region)
+        assert (info.value.code, info.value.param) == ("E_PARAM_TYPE", "region")

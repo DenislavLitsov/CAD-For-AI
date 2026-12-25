@@ -36,7 +36,7 @@ import sys
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -50,7 +50,7 @@ from cad_for_ai.core.errors import CadError
 if TYPE_CHECKING:
     from cad_for_ai.core.cache import Cache
     from cad_for_ai.core.op import Kind
-    from cad_for_ai.kernel.model import Model
+    from cad_for_ai.kernel.model import Intent, Model
 
 __all__ = [
     "CONFIG_FILE",
@@ -102,6 +102,8 @@ _HEX_PREFIX_RE = re.compile(r"^[0-9a-f]{8,64}$")
 _STEM_CLEAN = re.compile(r"[^a-z0-9_-]")
 _EXT_RE = re.compile(r"^[a-z0-9]{1,16}$")
 _RID_RE = re.compile(r"\br:[0-9a-f]{8,64}\b")
+# a whole model among the inputs of a record: "lid@v2", or its hash when it was passed in memory
+_GIVEN_MODEL_RE = re.compile(r'"(?:model:)?([a-z][a-z0-9_-]{0,63}@v\d+|[0-9a-f]{64})"')
 _MODELS_KEPT = 32  # loaded models memoised per workspace (models are immutable)
 _EVENT_LIMIT = 4096
 _EVENT_ROTATE = 8 * 1024 * 1024
@@ -858,9 +860,9 @@ class _ModelBatch:
     """Private to the writer holding workspace.lock. Existing history rows stay immutable."""
 
     names: dict[str, list[dict[str, Any]]]
-    changes: list[tuple[str, list[dict[str, Any]], int | None, Any]] = field(default_factory=list)
+    changes: list[tuple[str, list[dict[str, Any]], tuple[int, int] | None, Any]] = field(default_factory=list)
 
-    def add(self, name: str, entry: dict[str, Any], *, race: int | None = None, ctx: Any = None) -> None:
+    def add(self, name: str, entry: dict[str, Any], *, race: tuple[int, int] | None = None, ctx: Any = None) -> None:
         # Copy only the affected list. Two roles can resolve to the same name and
         # each notification must describe the version that role actually wrote.
         versions = [*self.names.get(name, []), entry]
@@ -1224,16 +1226,7 @@ class Workspace:
             self._commit_names(batch.names, prior_key)
             for name, entries, race, ctx in batch.changes:
                 self._model_event(name, entries, race=race is not None)
-                if race is not None:
-                    retry = {"model": f"{name}@v{race}"}
-                    latest, v = entries[-2]["v"], entries[-1]["v"]
-                    _warn(
-                        ctx,
-                        "W_VERSION_RACE",
-                        f"{name} moved to v{latest} while this op read v{race}; saved as {name}@v{v} from v{race} "
-                        f"(retry {json.dumps(retry, separators=(',', ':'))} pins the version read)",
-                        retry=retry,
-                    )
+                _warn_race(ctx, name, entries[-1]["v"], race)
 
     @contextlib.contextmanager
     def saving_names(self, targets: list[str]) -> Iterator[None]:
@@ -1303,6 +1296,57 @@ class Workspace:
                     }
                 )
         return rows
+
+    def was_called(self, name: str, intent: Intent, models: Iterable[str]) -> bool:
+        """Whether the part with this requirement has had `name` at some time. The way back begins at `models`
+        ("lid@v2", or the hash of a model that was passed in memory) and follows the requirement: a version has it from
+        what its call was given, the tool of a cut as well. From the model that it was stored for, the way goes on along
+        the main input of each call, which is the part itself. The name of a version that ws.gc has removed counts as
+        well. Two equal plates are two parts: a hash that several names share says nothing. The parts of an assembly are
+        no versions of it."""
+        versions = {f"{n}@v{e['v']}": e for n, entries in self._names().items() for e in entries}
+        holders: dict[str, list[str]] = {}
+        for ref, entry in versions.items():
+            holders.setdefault(entry["hash"], []).append(ref)
+
+        def read(path: Path) -> Mapping[str, Any]:
+            with contextlib.suppress(OSError, ValueError):
+                data = read_json(path)
+                return data if isinstance(data, Mapping) else {}
+            return {}
+
+        def has(ref: str) -> bool:
+            digest = versions[ref]["hash"] if ref in versions else ref
+            if not _HASH_RE.match(digest):
+                return False  # a version that is not there any more
+            stem = self.object_stem(digest)
+            stored = read(stem.with_name(stem.name + ".meta.json")).get("intents") or ()
+            return any(i.get("kind") == intent.kind and tuple(i.get("targets") or ()) == intent.targets for i in stored)
+
+        todo, done = [(ref, True) for ref in models], set()  # True: this model has the requirement
+        while todo:
+            ref, holds = todo.pop()
+            if ref in done:
+                continue
+            done.add(ref)
+            if ref.partition("@")[0] == name:
+                return True
+            if ref not in versions:
+                same = holders.get(ref, [])
+                if holds or len({r.partition("@")[0] for r in same}) == 1:
+                    todo += [(r, holds) for r in same]
+                continue
+            entry = versions[ref]
+            inputs = read(self.result_path(entry["result"])).get("inputs") if entry.get("result") else None
+            if isinstance(inputs, Mapping):
+                given = {key: _GIVEN_MODEL_RE.findall(json.dumps(value)) for key, value in inputs.items()}
+                main = given.get(_main_input(str(entry.get("op"))), [])
+            else:  # a script has saved it, or the record is gone
+                given, main = {}, [entry.get("parent") or entry["hash"]]
+            others = [] if entry.get("kind") == "asm" else [r for refs in given.values() for r in refs]
+            before = [(r, True) for r in (*main, *others) if has(r)] if holds else []
+            todo += before or [(r, False) for r in main]
+        return False
 
     # -- resolve and load ------------------------------------------------------------------------------------------
     def resolve(self, ref: str) -> ModelHandle:
@@ -1707,12 +1751,22 @@ class Workspace:
         return h
 
     def save(
-        self, model: Model, name: str, *, op: str, result: str | None, parent: str | None = None, ctx: Any = None
+        self,
+        model: Model,
+        name: str,
+        *,
+        op: str,
+        result: str | None,
+        parent: str | None = None,
+        seen: Collection[str] | None = (),
+        ctx: Any = None,
     ) -> ModelHandle:
         """Save a new version of `name`, atomic and locked; `parent` = the version hash the op read. When the name's
         latest version moved meanwhile, the save still succeeds and warns W_VERSION_RACE (trust-critical) with retry
-        {"model": "<name>@v<parent's v>"}. Saving the content of the latest version again returns that version. Inside
-        a check the object is stored, but the name stays with the project's model (`private`)."""
+        {"model": "<name>@v<parent's v>"} (the parameter of the op's main input), without a retry when the call named
+        the older version itself. `seen`: the hashes of the other models in the result; nothing is missing when the
+        latest version is among them. None: do not look. Saving the content of the latest version again returns that
+        version, with the same warning as the first time."""
         from cad_for_ai.core.reads import record_saved
 
         _check_name(name)
@@ -1723,18 +1777,16 @@ class Workspace:
         if private is not None:
             private[name] = h
             return ModelHandle(name, None, h, model.kind, self.object_stem(h))
-        race: int | None = None
         with self._model_writes() as batch:
             if not self.has_object(h):  # a concurrent gc removed an old, then unnamed, copy meanwhile
                 model.save(self.object_stem(h))
             entries = batch.names.get(name, [])
             _check_not_trashed(name, entries)
+            race = _race(entries, h, parent, seen)
             if entries and entries[-1].get("hash") == h:
                 e = entries[-1]
+                _warn_race(ctx, name, int(e["v"]), race)
                 return ModelHandle(name, int(e["v"]), h, model.kind, self.object_stem(h))
-            if parent is not None and entries and entries[-1].get("hash") != parent:
-                read = [int(e["v"]) for e in entries if e.get("hash") == parent]
-                race = max(read) if read else None
             v = int(entries[-1]["v"]) + 1 if entries else 1
             batch.add(
                 name,
@@ -1759,13 +1811,24 @@ class Workspace:
             for name in names:
                 made.pop((self._folder_key, name), None)
 
-    def renew_name(self, ref: str, *, result: str | None = None, expected_hash: str | None = None) -> str:
+    def renew_name(
+        self,
+        ref: str,
+        *,
+        result: str | None = None,
+        expected_hash: str | None = None,
+        parent: str | None = None,
+        seen: Collection[str] | None = None,
+        ctx: Any = None,
+    ) -> str:
         """Make the name of a version ref "name@vN" point at that version's object again, as saving the same model
         would (a cache hit names what a fresh run names, 4.12): when the name's latest version holds another
         object, a new version with vN's object is added (kind, op and parent copied, `result` the hit's id).
         Returns the ref of the version now holding the object (unchanged when the name still points at it); refs of
         another form, unknown names and versions are returned as given. A verified cache binding must still
-        match the version in the snapshot used for the write. Inside a check only the check sees the name move."""
+        match the version in the snapshot used for the write. `parent`, `seen` and `ctx` are those of the call that is
+        answered, as in save: W_VERSION_RACE tells what is missing now. Inside a check only the
+        check sees the name move."""
         from cad_for_ai.core.reads import record_saved
 
         private = self.private
@@ -1799,15 +1862,21 @@ class Workspace:
             current = self._names().get(name) or []
             _check_not_trashed(name, current)
             version = find_version(current)
-            if version is None or current[-1]["hash"] == version["hash"]:
-                return f"{name}@v{int(current[-1]['v'])}" if version is not None else ref
+            if version is None:
+                return ref
+            if current[-1]["hash"] == version["hash"]:
+                v = int(current[-1]["v"])
+                _warn_race(ctx, name, v, _race(current, version["hash"], parent, seen))
+                return f"{name}@v{v}"
         with self._model_writes() as batch:
             entries = batch.names.get(name) or []
             _check_not_trashed(name, entries)
             entry = find_version(entries)
             if entry is None or (expected_hash is None and not self.has_object(entry["hash"])):
                 return ref
+            race = _race(entries, entry["hash"], parent, seen)
             if entries[-1].get("hash") == entry.get("hash"):
+                _warn_race(ctx, name, int(entries[-1]["v"]), race)
                 return f"{name}@v{int(entries[-1]['v'])}"
             v = int(entries[-1]["v"]) + 1
             batch.add(
@@ -1822,6 +1891,8 @@ class Workspace:
                     **({"intermediate": True} if entry.get("intermediate") is True else {}),
                     "time": round(time.time(), 3),
                 },
+                race=race,
+                ctx=ctx,
             )
         return f"{name}@v{v}"
 
@@ -2220,6 +2291,51 @@ def _tree_bytes(root: Path) -> int:
             with contextlib.suppress(OSError):
                 total += os.path.getsize(os.path.join(dirpath, f))
     return total
+
+
+def _main_input(op: str) -> str:
+    """The parameter with the model that an op ("part.boolean@1.0.0") changes; `model` when it is not installed."""
+    from cad_for_ai.core.registry import active
+
+    with contextlib.suppress(CadError):
+        return active().get(op.partition("@")[0]).main_input
+    return "model"
+
+
+def _race(
+    entries: list[dict[str, Any]], made: str, parent: str | None, seen: Collection[str] | None
+) -> tuple[int, int] | None:
+    """(the version an op has read, the newest one) when the name of its result has moved on and the op has not read
+    what is there now: the changes in between are not in what it made (hash `made`). When the newest version holds this
+    already, the one before it counts. `entries`: the versions of the name; `parent`, `seen`: see Workspace.save."""
+    if parent is None or seen is None or not entries or entries[-1]["hash"] in (parent, *seen):
+        return None
+    before = entries[:-1] if entries[-1]["hash"] == made else entries
+    if not before or before[-1]["hash"] in (parent, *seen):
+        return None
+    read = [int(e["v"]) for e in entries if e["hash"] == parent]
+    return (max(read), int(before[-1]["v"])) if read else None
+
+
+def _warn_race(ctx: Any, name: str, v: int, race: tuple[int, int] | None) -> None:
+    """W_VERSION_RACE for version `v` of a name, when there is a `race`."""
+    if race is None or getattr(getattr(ctx, "opts", None), "step_id", None):
+        return  # a recipe looks at all of its steps together (pipeline.variants): which one is saved last is chance
+    read, latest = race
+    main = getattr(getattr(ctx, "spec", None), "main_input", "model")
+    given = (getattr(ctx, "params", None) or {}).get(main)
+    if given in (None, name, f"{name}@latest"):
+        retry = {main: f"{name}@v{read}"}
+        msg = (
+            f"{name} moved to v{latest} while this op read v{read}; saved as {name}@v{v} from v{read} "
+            f"(retry {json.dumps(retry, separators=(',', ':'))} pins the version read)"
+        )
+        _warn(ctx, "W_VERSION_RACE", msg, retry=retry)
+    else:
+        # The call names this version itself. No retry: the newest version is the result of this very call by now, and
+        # going on from it would make the change twice.
+        msg = f"{name}@v{v} is made from v{read}, as asked: what changed up to v{latest} is not in it"
+        _warn(ctx, "W_VERSION_RACE", msg)
 
 
 def _warn(ctx: Any, code: str, msg: str, **data: Any) -> None:

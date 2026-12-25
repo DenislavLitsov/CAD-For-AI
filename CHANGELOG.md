@@ -2,6 +2,86 @@
 
 ## Unreleased
 
+- A face named with its part in front is the same face everywhere. On an exact part,
+  `bracket::hole.wall` or `bracket@v2::hole.wall` meant the neighbour in the list of faces, without a
+  warning, wherever an operation reads the triangles: `fe.voxel_static` held and loaded other faces
+  and passed a bracket that breaks, `mesh.hollow` opened the bottom instead of the top, `mesh.smooth`
+  kept the wrong end, `print.zones` and `gcode.coverage` looked at another wall, `check.fdm` gave the
+  gap of another pair of bodies, `gcode.voxelize` cropped to the wrong face and `gcode.seams` passed
+  the side that carries the seam. `fe.tet_static`, `fe.modal`, `fe.buckling`, `fe.thermal`,
+  `opt.topology`, `print.plate` and `part.fillet edges=bracket::all` refused the part's own name.
+  Meshes and plain face names were right.
+
+- The face, edge, corner or body of another part or of another version is refused with both names
+  (`E_PARAM_CONFLICT`). Many operations took the entity with the same number on the part they work
+  on. A plane, an axis or a point of another part is still accepted. `slice.run zones=["lid::top"]`
+  makes the zone on the model `lid` only. `print.plate` takes the face of a part of an assembly as
+  `lid/lid.top`, as the other operations do.
+
+- `mesh.hollow open_faces` and `mesh.smooth keep` refuse edges and corners, which were read as the
+  faces with the same numbers, and `keep=all` keeps every face (it kept none). `gcode.voxelize
+  region` takes faces and bodies only.
+
+- `model.tag` and `model.intent` store a face without the name of its part, so tags and requirements
+  stay valid under another name and in an assembly. Stored ones that have the name in front are read
+  without it, and the next operation stores them without it. A requirement with a face of another
+  part was accepted before and could not be checked, or was checked on the wrong part. `model.intent`
+  refuses it now, and a stored one counts as not checked: make an assembly of the parts and name
+  `<part>/<face>`. `fit.stackup` measures a stored dimension on the other part, as before, and says
+  so.
+
+- Two changes on a plain name are both kept. An operation that changes something saves the next
+  version of its main input, whatever the parameter is called: `arch.opening wall=house` gives
+  `house@v2`, and the second opening goes on from it. Results had names such as `opening1`,
+  `boolean1` or `mate1` before, and a second call on the plain name started from the old model again.
+  The numbers in the names of new faces count on as well (`opening2`). In a recipe the step
+  `body: part.boolean a=$plate` saves `plate@v2` and no longer `body`. Write `$body` where a later step
+  uses the result, and add `save: body` when something outside of the recipe uses that name: a `body`
+  of an earlier run stays as it was. A step that reads such an old one by the name of another step gets
+  a warning.
+  A boolean that an operation of a plugin makes on its way with `ctx.call` leaves the part alone and
+  saves `plate-boolean`: the name is for the result of the operation.
+  - `arch.opening`, `asm.add_joint`, `asm.mate`, `part.boolean`, `mesh.boolean` results changed.
+  - `mesh.boolean_exact`, `mesh.minkowski`, `sketch.boolean`, `sketch.fillet` results changed.
+  - `sketch.offset`, `draw.dims`, `draw.auto_dims`, `draw.gdt`, `scan.register` results changed.
+
+- An operation that makes something else leaves the name alone and saves `<input>-<operation>`. A
+  second try of `opt.topology` or `arch.scale_for_print` starts from the same part again and not from
+  the first result, and a part can still be weighed and exported after `asset.materials`. Pass
+  `save_as` to choose the name yourself. The intersection of two parts counts as something else, so a
+  look at how far `case` and `lid` overlap (`part.boolean op=intersect`) saves `case-boolean` and
+  `case` stays the case. When the name of a part is close to the limit of 64 characters, its own end is
+  cut and no longer the added operation or role.
+  - `opt.topology`, `arch.scale_for_print`, `asm.pose`, `draw.sheet`, `draw.kerf` results changed.
+  - `asset.materials` and `asset.uv_unwrap` results changed.
+
+- Replies say which version was used. `meta.read` lists what the plain names of a call stood for
+  (`block@v2`). When an operation answers with triangles for an exact part, the warning names the
+  version that is still exact (`the exact part is bracket@v2`), and so does the refusal of an
+  operation or a STEP export that needs an exact solid.
+
+- Recipes say what each step has saved: the table `steps` has the column `model`. Steps that change
+  the same step, such as three holes with `foreach` on `$plate`, make variants of one part, and the
+  name means only the one that was saved last. The warning now names it and the others, whatever step
+  was faster, and says how to get one part with all changes or a name for each variant. It is left out
+  where every variant can be found under another name: each has a name of its own, or has gone into
+  another part or an assembly, like two pins that are cut from one plate. A drawing, a zone for the
+  slicer or an overlap does not hold a variant. Warnings of single steps are quoted up to 160
+  characters and no longer cut at 80, often before their advice.
+  - `design.run`, `design.optimize` results changed.
+
+- A call that names an older version itself (`plate@v1`) is told that later changes are not in the
+  result, also when its answer comes from the store: such an answer said nothing, or gave the versions
+  of an earlier call. The warning has no retry then. A union that takes the newest version as its
+  second part no longer warns that a version has moved.
+
+- `draw.auto_dims` leaves a drawing that it has dimensioned already as it is and gives its table
+  again. It refused such a drawing before.
+
+- Operations of plugins declare a main input that is not called `model` with `@op(edits="wall")`, or
+  with `derives="model"` when they make something else of it. `derives_when=("op", "intersect")` is
+  for an operation that does so with one value only. `cadforai plugin test` says when the declaration
+  is missing.
 - Checks leave your models alone. `check.intent` and `report.card` turned a part with a `bed_face` requirement onto that
   face and saved it as its newest version. `check.regress` did the same with the result of every case that makes a model,
   so a case could pass once and fail the next time. `asm.sweep`, `check.laser`, `check.rules` and `cost.sheet` left copies

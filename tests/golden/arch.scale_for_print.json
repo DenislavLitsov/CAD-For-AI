@@ -57,7 +57,7 @@
      ]
     },
     "models": {
-     "out": "box@v1"
+     "out": "box-scale_for_print@v1"
     },
     "method": "sampled",
     "accuracy": {

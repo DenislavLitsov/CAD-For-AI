@@ -279,7 +279,7 @@ def pocket(ctx, ref, selection, tool, step, depth, feed, plunge, rpm, clearance,
     model, mesh, p, path, info = _machine(ctx, ref, tool, False, feed, plunge, rpm, clearance)
     levels = _depths(mesh, p, depth, stepdown)
     sel = ctx.entities(selection, model, one=True)
-    if sel.kind != "face" or (sel.model is not model and sel.model.version_hash() != model.version_hash()):
+    if sel.kind != "face":
         raise CadError(
             "E_PARAM_TYPE",
             "pocket target must be one face of this model",
@@ -353,7 +353,7 @@ def contour(ctx, ref, tool, depth, side, feed, plunge, rpm, clearance, stepdown)
 def drill(ctx, ref, holes, tool, feed, rpm, clearance) -> Result:
     model, mesh, p, path, info = _machine(ctx, ref, tool, True, feed, feed, rpm, clearance)
     sel = ctx.entities(holes, model)
-    if sel.kind != "face" or (sel.model is not model and sel.model.version_hash() != model.version_hash()):
+    if sel.kind != "face":
         raise CadError(
             "E_PARAM_TYPE", "select hole wall faces of the same model", "use a cylinder wall selector", param="holes"
         )

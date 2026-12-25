@@ -51,6 +51,7 @@ __all__ = [
     "revolve",
     "role_table",
     "sagitta_count",
+    "selected_faces",
     "slivers_removed",
     "transformed",
     "twist_plan",
@@ -404,6 +405,22 @@ def one_label(model: MeshModel, name: str) -> MeshModel:
     text = str(Name.parse(name))
     labels = np.ones(model.tris(), dtype=np.uint32)
     return model.relabel(labels, NameTable({1: text}))
+
+
+def selected_faces(ctx: Ctx, ref: str, mesh: MeshModel, param: str) -> tuple[int, ...]:
+    """The labels of the faces that `ref` selects on a mesh, every label for the whole part (`all`). E_PARAM_TYPE for
+    edges, points and single bodies: they would be read as the faces with the same numbers, or as none."""
+    sel = ctx.entities(ref, mesh)
+    if sel.kind == "body" and len(sel.ids) == mesh.bodies():
+        return tuple(sorted(mesh.label_groups()))
+    if sel.kind != "face":
+        raise CadError(
+            "E_PARAM_TYPE",
+            f"{param} takes faces, not the {sel.kind} {ref!r}",
+            "use a face name, a tag of faces or faces(...); all means every face",
+            param=param,
+        )
+    return tuple(int(i) for i in sel.ids)
 
 
 def slivers_removed(ctx: Ctx | None, start: int) -> int:

@@ -29,7 +29,7 @@ def _size_example(model: str) -> dict[str, Any]:
     version="1.0.0",
     returns={
         "run": Metric("ref", "run id: .cadforai/runs/<fs id>/run.json", priority=0, volatile=True),
-        "steps": Metric("table", "per step: step status summary cached", shape="table", priority=0),
+        "steps": Metric("table", "per step: step status summary cached model", shape="table", priority=0),
         "failed": Metric(
             "table",
             "failures: step with assert lhs rhs (lhs_<unit> rhs_<unit> for unit metrics), error msg fix, or verdict "
@@ -49,7 +49,7 @@ def _size_example(model: str) -> dict[str, Any]:
     deterministic=False,
     stability="stable",
     exclusive=[("pipeline", "steps")],
-    errors=("E_PIPELINE_INVALID", "E_PIPELINE_CYCLE", "E_PARAM_RANGE", "W_OUTPUT_UNRESOLVED"),
+    errors=("E_PIPELINE_INVALID", "E_PIPELINE_CYCLE", "E_PARAM_RANGE", "W_OUTPUT_UNRESOLVED", "W_VERSION_RACE"),
     keywords=("pipeline", "batch", "workflow", "dag", "matrix", "foreach", "baseline", "assert", "cadforai run"),
     validated_by=(
         "tests/ops/design/test_run.py::test_var_typo",
@@ -116,6 +116,7 @@ def run(
 
     Notes:
         Failed assertions fail their step; op errors skip the dependents. A limit may have a unit (l10_h >= 2000h).
+        Steps that change the same $step make variants of it under one name; W_VERSION_RACE says which one it means.
         The verdict covers assertions and steps with a verdict of their own. A run without either has none.
     """
     from cad_for_ai.core.execute import JUDGES
@@ -151,13 +152,13 @@ def run(
         workers=workers,
         record=not dry_run,
     )
-    for w in [*outcome.warnings, *([] if dry_run else critical_warnings(outcome.states))]:
+    for w in [*outcome.warnings, *([] if dry_run else critical_warnings(outcome.states, told=outcome.warnings))]:
         ctx.warn(str(w.get("code")), str(w.get("msg")))
     if save_baseline and not dry_run and outcome.rid and not ctx.inside(*JUDGES):  # a check leaves the user's alone
         ctx.workspace.set_baseline(save_baseline, outcome.rid)
     data: dict[str, Any] = {
         "run": outcome.rid if not dry_run else None,
-        "steps": {"cols": ["step", "status", "summary", "cached"], "rows": outcome.rows()},
+        "steps": {"cols": ["step", "status", "summary", "cached", "model"], "rows": outcome.rows()},
     }
     if outcome.failed:
         data["failed"] = outcome.failed

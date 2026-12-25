@@ -33,7 +33,7 @@
      "tris_assigned": 2
     },
     "models": {
-     "out": "cube@v1"
+     "out": "cube-materials@v1"
     },
     "method": "analytic"
    }

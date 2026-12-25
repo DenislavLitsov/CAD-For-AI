@@ -152,6 +152,9 @@ _CLIENT: contextvars.ContextVar[_Session | None] = contextvars.ContextVar("cadfo
 _PIPELINE: contextvars.ContextVar[tuple[Mapping[str, Any], ...]] = contextvars.ContextVar(
     "cadforai_pipeline_defaults", default=()
 )
+# Whether the code of an op makes the calls now, as steps on its way (Ctx.derived). The calls of a recipe, of a design
+# script, which has a process of its own, and those that JUDGES run are somebody's own, as on a command line.
+_OP_CODE: contextvars.ContextVar[bool] = contextvars.ContextVar("cadforai_op_code", default=False)
 # The call whose op runs now when that op only reads, else None (_run_in_process).
 _READER: contextvars.ContextVar[Ctx | None] = contextvars.ContextVar("cadforai_reader", default=None)
 # "<op> <key>" of the calls around the running one, the outermost first, also across worker processes (inside).
@@ -754,7 +757,7 @@ def _feature(
     if explicit:
         return explicit
     short = spec.name.split(".")[-1]
-    model = params.get("model")
+    model = params.get(spec.main_input)
     found = list(names)
     table = getattr(model, "names", None)
     if table is not None and hasattr(table, "names"):
@@ -804,6 +807,8 @@ class _Resolved:
     profiles: list[str] = field(default_factory=list)
     pinned: dict[str, ModelHandle] = field(default_factory=dict)
     notices: list[dict[str, str]] = field(default_factory=list)  # W_FILE_SHADOWED: about this call, never stored
+    own: str | None = None  # the ref in `model` (or `asm`), whose entities the others name
+    fronts: dict[str, ModelHandle] = field(default_factory=dict)  # its name alone in front of a face, and its version
 
 
 def _resolve_refs(spec: OpSpec, params: Mapping[str, Any], ws: Workspace) -> _Resolved:
@@ -812,7 +817,8 @@ def _resolve_refs(spec: OpSpec, params: Mapping[str, Any], ws: Workspace) -> _Re
     from cad_for_ai.core.schema import _typed_params
 
     infos, has_model = _typed_params(spec)
-    res = _Resolved()
+    given = (params.get(name) for name in ("model", "asm")) if has_model else ()
+    res = _Resolved(own=next((ref for ref in given if isinstance(ref, str)), None))
     by_name = {p.name: p for p in infos or ()}
     for name, value in params.items():
         p = by_name.get(name)
@@ -820,6 +826,8 @@ def _resolve_refs(spec: OpSpec, params: Mapping[str, Any], ws: Workspace) -> _Re
             res.key_params[name] = _plain(value, res)
         else:
             res.key_params[name] = _walk(p.node, value, res, ws, has_model)
+    for text, handle in res.fronts.items():  # unless the name alone is a model of the call as well: the newest one
+        res.pinned.setdefault(text, handle)
     return res
 
 
@@ -927,7 +935,16 @@ def _resolve_value(ref: Any, value: str, res: _Resolved, ws: Workspace, has_mode
             if has_model or not _names_a_model(value, ref.kinds):
                 return value
             return _model_key(value, res, ws)
-        return f"{_model_key(model_text, res, ws)}::{rest}"
+        if not has_model or "@" in model_text:
+            return f"{_model_key(model_text, res, ws)}::{rest}"
+        if res.own is not None and res.own not in res.pinned:
+            _model_key(res.own, res, ws)
+        own = res.pinned.get(res.own or "")
+        if own is not None and own.name == model_text:
+            # "lid::lid.top" beside model=lid@v1 is a face of v1, whatever the newest version is (Ctx.entities)
+            res.fronts[model_text] = own
+            return f"{_model_key(str(own), res, ws)}::{rest}"
+        return f"~{_model_key(model_text, res, ws)}::{rest}"  # it can also be an older one that was passed in memory
     if kinds <= {"profile"}:
         return _profile_key(value, res)
     if kinds <= {"result"}:
@@ -1223,10 +1240,12 @@ def _needs_past(spec: OpSpec, params: Mapping[str, Any], ctx: Ctx) -> bool:
     return any(from_tagged(m) for m in models if m.kind in drawn or spec.produces not in drawn)
 
 
-def _renew_names(full: dict[str, Any], ws: Workspace, hit: Hit) -> dict[str, Any]:
+def _renew_names(full: dict[str, Any], ws: Workspace, hit: Hit, ctx: Ctx) -> dict[str, Any]:
     """A cache hit names its produced models as a fresh run would (save_as, default names; core issue PIPE-2): each
     "name@vN" whose name has moved to another object since gets a new version holding vN's object
-    (Workspace.renew_name), and the served envelope names that version. The stored result is left as it is."""
+    (Workspace.renew_name), and the served envelope names that version. Whether changes of others are missing in it
+    (W_VERSION_RACE) is worked out for this call too (ctx), and not at all for a nested one, as in a fresh run. The
+    stored result is left as it is."""
     models = full.get("models") or {}
     if not isinstance(models, Mapping) or not models:
         return full
@@ -1234,9 +1253,18 @@ def _renew_names(full: dict[str, Any], ws: Workspace, hit: Hit) -> dict[str, Any
     targets = [ref.split("@v")[0] for ref in models.values() if isinstance(ref, str) and "@v" in ref]
     with ws.saving_names(targets):
         for role, ref in models.items():
+            looked = role == "out" and ctx.depth == 0 and isinstance(ref, str)
+            parent, seen = _goes_on_from(ctx, ref.split("@v")[0]) if looked else (None, None)
             try:
                 renewed[role] = (
-                    ws.renew_name(ref, result=hit.rid, expected_hash=hit.outputs.get(f"version:{ref}"))
+                    ws.renew_name(
+                        ref,
+                        result=hit.rid,
+                        expected_hash=hit.outputs.get(f"version:{ref}"),
+                        parent=parent,
+                        seen=seen,
+                        ctx=ctx,
+                    )
                     if isinstance(ref, str)
                     else ref
                 )
@@ -1248,11 +1276,34 @@ def _renew_names(full: dict[str, Any], ws: Workspace, hit: Hit) -> dict[str, Any
                 ):
                     raise
                 renewed[role] = ref
-    if renewed == dict(models):
+    stored = list(full.get("warn") or ())
+    moved = [_jsonable(w) for w in ctx.warnings if w.get("code") == "W_VERSION_RACE"]
+    warn = [*(w for w in stored if w.get("code") != "W_VERSION_RACE"), *moved]
+    if renewed == dict(models) and warn == stored:
         return full
-    out = dict(full)
-    out["models"] = renewed
+    out = {**full, "models": renewed, "warn": warn}
+    if warn != stored:
+        out["summary"] = _marked(str(full.get("summary") or ""), "W_VERSION_RACE", wanted=bool(moved))
     return out
+
+
+def _marked(summary: str, code: str, *, wanted: bool = True) -> str:
+    """The summary with the marker of a trust-critical warning in brackets at its end ("... (version moved)"), or,
+    unless it is `wanted`, without this marker."""
+    from cad_for_ai.core.errors import code_info
+    from cad_for_ai.core.render import SUMMARY_MAX_CHARS
+
+    marker = getattr(code_info(code), "marker", None)
+    if not marker:
+        return summary
+    body, _, last = f" {summary}".rpartition(" (")
+    listed = last[:-1].split(", ") if last.endswith(")") else []  # _summary puts several markers into one bracket
+    if not wanted:
+        rest = ", ".join(m for m in listed if m != marker)
+        return summary if marker not in listed else (f"{body} ({rest})" if rest else body).strip()
+    if marker in listed or f"({marker})" in summary:
+        return summary
+    return f"{_cut_at(summary, SUMMARY_MAX_CHARS - len(marker) - 3)} ({marker})".strip()
 
 
 def _cached_full(
@@ -1279,17 +1330,7 @@ def _cached_full(
                 }
             )
             out["warn"] = warns
-            from cad_for_ai.core.errors import code_info
-            from cad_for_ai.core.render import SUMMARY_MAX_CHARS
-
-            info = code_info("W_CACHED_NONDETERMINISTIC")
-            marker = f" ({info.marker})" if info is not None and info.marker else ""
-            summary = str(out.get("summary") or "")
-            if marker and marker.strip() not in summary:
-                room = SUMMARY_MAX_CHARS - len(marker)
-                if len(summary) > room:
-                    summary = summary[: max(0, room - 3)].rstrip() + "..."
-                out["summary"] = (summary + marker).strip()
+            out["summary"] = _marked(str(out.get("summary") or ""), "W_CACHED_NONDETERMINISTIC")
     return out
 
 
@@ -1537,6 +1578,8 @@ def _run_in_process(spec: OpSpec, params: dict[str, Any], ctx: Ctx) -> Any:
         stack.enter_context(reads.recording(ctx.deps))
         if ws is not None:
             stack.enter_context(workspace.using(ws))
+        own_steps = spec.produces is not None or (_only_reads(spec) and spec.name not in JUDGES)
+        stack.callback(_OP_CODE.reset, _OP_CODE.set(own_steps))
         stack.enter_context(workspace.with_names(ctx.private, ctx.copies))
         stack.callback(_READER.reset, _READER.set(ctx if _only_reads(spec) else None))
         stack.enter_context(inside(ctx.around))
@@ -1699,9 +1742,9 @@ def _carry(spec: OpSpec, ctx: Ctx, inputs: list[tuple[str, Any]], model: Any, ro
 
 
 def _named_inputs(params: Mapping[str, Any], ctx: Ctx) -> list[tuple[str, Any]]:
-    """(param, model) for every model the op was given or has read, each once: `model` first, which is the part itself, then
-    in the order of the params, whether passed by name or as an object ("a", "b[1]"), then what it read beside them
-    ("")."""
+    """(param, model) for every model the op was given or has read, each once: the main input first (OpSpec.main_input),
+    which is the part itself, then in the order of the params, whether passed by name or as an object ("a", "b[1]"),
+    then what it read beside them ("")."""
     from cad_for_ai.core.refs import split_model
     from cad_for_ai.core.schema import _is_model
 
@@ -1713,7 +1756,8 @@ def _named_inputs(params: Mapping[str, Any], ctx: Ctx) -> list[tuple[str, Any]]:
         if _is_model(value) and not any(value is m for _, m in out):
             out.append((name, value))
 
-    for name, value in sorted(params.items(), key=lambda item: item[0] != "model"):
+    main = getattr(ctx.spec, "main_input", "model")
+    for name, value in sorted(params.items(), key=lambda item: item[0] != main):
         add(name, value)
         for i, item in enumerate(value if isinstance(value, (list, tuple)) else ()):
             add(f"{name}[{i}]", item)
@@ -1801,11 +1845,19 @@ def _summary(
         ):
             markers.append(info.marker)
     tail = f" ({', '.join(markers)})" if markers else ""
+    note = _cut_at(result.note or "", _NOTE_MAX_CHARS)
+    if note not in body:  # it is there when the summary is made again with later warnings
+        tail = f"; {note}{tail}"
     body = body.encode("ascii", "replace").decode("ascii")
-    room = SUMMARY_MAX_CHARS - len(tail)
-    if len(body) > room:
-        body = body[: max(0, room - 3)].rstrip() + "..."
-    return (body + tail).strip()
+    return (_cut_at(body, SUMMARY_MAX_CHARS - len(tail)) + tail).strip()
+
+
+_NOTE_MAX_CHARS = 90  # of Result.note: the numbers before it have the rest of the line
+
+
+def _cut_at(text: str, room: int) -> str:
+    """The text when it fits into `room` characters, else its beginning."""
+    return text if len(text) <= room else text[: max(0, room - 3)].rstrip() + "..."
 
 
 # The relation a violated check shows in a generated summary ("7.85 g > 1.25 g" for a failed "<=").
@@ -1936,7 +1988,7 @@ def _run_resolved(
     deadline = _deadline(spec, settings, opts)
     if parent is not None and parent.deadline is not None:
         deadline = parent.deadline if deadline is None else min(deadline, parent.deadline)
-    model_ref = typed.get("model")
+    model_ref = typed.get(spec.main_input)
     names = _names_of(resolved.pinned.get(model_ref), ws) if isinstance(model_ref, str) else []
     if parent is not None:
         cancel, on_progress = parent.cancel_event, parent.on_progress
@@ -1971,12 +2023,13 @@ def _run_resolved(
     # these records may be grouped as steps in the viewer. Keep user-supplied
     # look-alike names visible and preserve the original revision history.
     ctx.intermediate = bool(parent is not None and save_as and save_as.startswith(parent.feature + "_tmp_"))
+    ctx.substep = _OP_CODE.get()
     # 6 cache lookup
     found = _stored_answer(spec, keyed, opts, ws, settings) if cache_ok else None
     if found is not None and not _needs_past(spec, typed, ctx):
         full, hit = found
         take_names(ws, _names_left(spec, full))
-        full = _renew_names(full, ws, hit)
+        full = _renew_names(full, ws, hit, ctx)
         if caller is not None:
             reads.absorb(caller, hit.deps)
         load = parent is not None  # nested callers get Model objects; top-level results load them on access
@@ -2066,9 +2119,12 @@ def _keyed(
         "__save_as": save_as,
         "__step": opts.step_id,
     }
+    if spec.edits is not None and _OP_CODE.get():  # inside of an op it has another name than for the user (Ctx.derived)
+        key_params["__substep"] = True
     asked: dict[str, set[str]] = {}
     for text, handle in resolved.pinned.items():
-        asked.setdefault(handle.name or text, set()).add(text)
+        if resolved.fronts.get(text) is not handle:  # in front of a face, lid beside model=lid@v1 is no other question
+            asked.setdefault(handle.name or text, set()).add(text)
     if any(len(texts) > 1 for texts in asked.values()):
         # part@v1 against part and part against part@v1 are two questions, also while both hold the same content.
         key_params["__refs"] = [ref for _, ref in _model_refs(spec, typed)]
@@ -2295,12 +2351,15 @@ def _postconditions(spec: OpSpec, result: Result, ctx: Ctx, typed: Mapping[str, 
 
 
 def _base_name(ctx: Ctx, role: str, model: Any = None) -> str:
-    """The default name of a produced model (4.11), using the resolved name of the input `model`; an out model of
-    another kind than the input (ctx.derives_kind) is "<input name>-<op short>"."""
+    """The default name of a produced model (4.11), using the resolved name of the main input; the out model of a call
+    that makes something else of it (Ctx.derived), or a model of another kind (ctx.derives_kind), is
+    "<input name>-<op short>"."""
     from cad_for_ai.core.ctx import default_name, derives_kind
 
-    model_param = ctx.params.get("model")
-    derived = role == "out" and derives_kind(_input_kind(ctx, model_param), getattr(model, "kind", None))
+    model_param = ctx.main_input
+    derived = role == "out" and (
+        ctx.derived or derives_kind(_input_kind(ctx, model_param), getattr(model, "kind", None))
+    )
     if isinstance(model_param, str):
         handle = ctx._pinned.get(model_param)
         if handle is not None and handle.name is not None:
@@ -2309,7 +2368,7 @@ def _base_name(ctx: Ctx, role: str, model: Any = None) -> str:
 
 
 def _input_kind(ctx: Ctx, model_param: Any) -> str | None:
-    """The kind of the call's `model` input without loading it: a Model's kind, a pinned handle's (names, files,
+    """The kind of the call's main input without loading it: a Model's kind, a pinned handle's (names, files,
     r:ID refs), a fixture's kernel; None without a model input."""
     if model_param is None:
         return None
@@ -2340,16 +2399,45 @@ def _save_handle(ctx: Ctx, model: Any, role: str, name: str | None) -> ModelHand
 
     ws: Workspace = ctx.workspace
     target = sanitize_name(name) if name else _base_name(ctx, role, model)
-    parent = None
-    model_param = ctx.params.get("model")
-    if role == "out" and isinstance(model_param, str):
-        handle = ctx._pinned.get(model_param)
-        if handle is not None and handle.name is not None:
-            parent = handle.hash
+    parent, seen = _goes_on_from(ctx, target) if role == "out" else (None, None)
     spec = ctx.spec
     op_label = f"{spec.name}@{spec.version}" if spec is not None else ctx.op
     with with_names(ctx.private, ctx.copies):  # also on a thread that the op has started itself
-        return ws.save(model, target, op=op_label, result=ctx.rid or None, parent=parent, ctx=ctx)
+        return ws.save(model, target, op=op_label, result=ctx.rid or None, parent=parent, seen=seen, ctx=ctx)
+
+
+def _goes_on_from(ctx: Ctx, target: str) -> tuple[str | None, list[str] | None]:
+    """(parent, seen) of Workspace.save for the out model of a call that is saved as `target`: the version it was made
+    from, and all whole models that are in it, by their hashes (what a cut takes away is not). seen is None when the
+    name that was read stays where it is."""
+    model_param = ctx.main_input
+    handle = ctx._pinned.get(model_param) if isinstance(model_param, str) else None
+    if handle is None or handle.name is None:
+        return None, None
+    if target != handle.name:
+        return handle.hash, None
+    from cad_for_ai.kernel.carry import _cuts
+
+    if _cuts(ctx):
+        return handle.hash, []
+    return handle.hash, [h.hash for ref, h in ctx._pinned.items() if ctx.param_of(ref) is not None]
+
+
+def _plain_name(ref: str) -> bool:
+    """Whether a model ref is a name alone ("block", "block@latest"), which means the newest version when it is read."""
+    from cad_for_ai.core.refs import parse_model_ref
+
+    with contextlib.suppress(CadError):
+        parsed = parse_model_ref(ref)
+        return parsed.kind == "name" and parsed.version in (None, "latest")
+    return False
+
+
+def _versions_read(ctx: Ctx) -> list[str]:
+    """Which versions the plain names among the call's model refs were ("block" -> "block@v2"), for meta.read. A ref
+    with a version, a file and a fixture say it themselves."""
+    found = [str(h) for ref, h in ctx._pinned.items() if h.version is not None and _plain_name(ref)]
+    return list(dict.fromkeys(found))
 
 
 def _save_model(ctx: Ctx, model: Any, role: str, name: str | None) -> str:
@@ -2515,6 +2603,7 @@ def _full(run: _Run, opts: CallOptions) -> dict[str, Any]:
             "cached": False,
             "v": ENVELOPE_VERSION,
             "converted": [*run.converted, *ctx.converted],
+            "read": _versions_read(ctx),
             "ms": run.ms,
         },
         "converted_by_op": list(ctx.converted),  # the op's own conversions (Ctx.note_conversion): kept on hits
@@ -2879,6 +2968,8 @@ def execute(name: str, params: Mapping[str, Any], opts: CallOptions = CallOption
             with workspace.using(run.ctx.workspace):
                 full = _full(run, opts)
                 _store(run, full)
+        if run.hit is not None or run.pooled:  # what the names of this call stood for, not those of the stored one
+            full["meta"] = {**(full.get("meta") or {}), "read": _versions_read(run.ctx)}
         _remember(full, run.result, ws.root)
         # 10 render (Envelope.__str__ / to_json render at the requested detail within the budget)
         shown = _shown(opts, run.ctx._settings)

@@ -57,7 +57,7 @@ def chamfer(
     from cad_for_ai.lib.part import features
 
     base = features.load_brep(ctx, model)
-    sel = features.selected(ctx, edges if edges != "all" else "edges(all)", base, "edge", "edges")
+    sel = features.selected(ctx, edges, base, "edge", "edges")
     out = features.chamfer(
         base,
         list(sel.ids),

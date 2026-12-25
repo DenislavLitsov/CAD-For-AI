@@ -13,6 +13,7 @@ import pytest
 from cad_for_ai import call
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.workspace import Workspace
+from cad_for_ai.kernel import guards
 from cad_for_ai.testing import fixture_model
 
 
@@ -128,6 +129,20 @@ def test_repeated_target_preserves_parent_revision_and_event_order(ws: Workspace
         assert ws.renew_name("model@v2") == "model@v4"
     assert [row["v"] for row in events(ws)[-2:]] == [3, 4]
     assert ws.resolve("model").hash == two.hash
+
+
+def test_a_group_of_renewed_names_says_what_one_of_them_lacks(ws: Workspace):
+    """An earlier answer with two outputs is given once more. model@v2 was made from v1, and v3 has come since: that is told
+    when the group is saved, and also the second time, when nothing has to be saved."""
+    first = save(ws, "model", 1)
+    for name, size in (("model", 2), ("model", 3), ("copy", 5), ("copy", 6)):
+        save(ws, name, size)
+    for _ in range(2):
+        with guards.collect_warnings() as said, ws.saving_names(["model", "copy"]):
+            assert ws.renew_name("model@v2", parent=first.hash, seen=[first.hash]) == "model@v4"
+            assert ws.renew_name("copy@v1") == "copy@v3"
+        assert [w["msg"].partition(";")[0] for w in said] == ["model moved to v3 while this op read v1"]
+    assert ws.resolve("model").hash == ws.resolve("model@v2").hash
 
 
 def split(*, cache: bool = True):

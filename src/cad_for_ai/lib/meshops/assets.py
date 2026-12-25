@@ -113,16 +113,14 @@ def materials(ctx: Ctx, ref: Any, assign: dict, palette: dict) -> Result:
             raise CadError(
                 "E_PARAM_RANGE", "invalid material name", "use 1 to 120 printable characters", param="assign"
             )
-        if selector == "all":
+        if ctx.selector(selector, source) == "all":
             labels = list(map(int, np.unique(surf.labels)))
         else:
             selection = ctx.entities(selector, source)
-            if selection.kind != "face" or (
-                selection.model is not source and selection.model.version_hash() != source.version_hash()
-            ):
+            if selection.kind != "face":
                 raise CadError(
                     "E_PARAM_TYPE",
-                    "only faces of this revision can be painted",
+                    "only faces can be painted",
                     "use named faces or tags",
                     param="assign",
                 )

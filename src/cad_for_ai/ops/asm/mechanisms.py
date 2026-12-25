@@ -220,6 +220,7 @@ def cam_follower(
     version="1.0.0",
     accepts=("asm",),
     produces="asm",
+    edits="asm",
     returns={
         "dof": Metric("count", "degrees of freedom of the new joint", priority=0),
         "coordinates": Metric("table", "independent key, unit and axis", shape="table"),

@@ -382,3 +382,114 @@ def test_many_intents(ws: Any) -> None:
     from cad_for_ai.core.render import dumps
 
     assert estimate_tokens(dumps(env)) <= 600
+
+
+@pytest.mark.brep
+def test_requirements_stored_with_the_name_of_their_part(ws: Any) -> None:
+    """Older versions stored the part's name with a target ("bar@v1::box.top"). It means the part that has the
+    requirement, whatever it is called now: the length of the bar is 40 mm and its volume 9.6 cm3."""
+    bar, _ = fixture_model("box", x_mm=40, y_mm=24, z_mm=10, kernel="brep")
+    tol = {"plus_mm": 0.1, "minus_mm": 0.1}
+    old = bar.evolve(
+        intents=(
+            Intent("long", "dimension", ("bar@v1::box.side[-x]", "bar::box.side[+x]"), {"nominal_mm": 40, **tol}),
+            Intent("high", "dimension", ("bar@v1::box.bottom", "bar::box.top"), {"nominal_mm": 12, **tol}),
+            Intent("wall", "min_wall", ("bar::box.top",), {"min_mm": 9.9}),
+        )
+    )
+    ws.save(old, "beam", op="test", result=None)
+    rows = {row[0]: row for row in call("check.intent", model="beam").data["intents"]["rows"]}
+    assert (rows["long"][2], rows["long"][3]) == ("pass", pytest.approx(40))
+    assert (rows["high"][2], rows["high"][3]) == ("fail", pytest.approx(10))  # negative control: it is 10 mm high
+    assert (rows["wall"][2], rows["wall"][3]) == ("pass", pytest.approx(10, rel=1e-3))
+
+
+@pytest.mark.brep
+def test_a_requirement_on_two_parts_is_not_read_as_one_on_this_part(ws: Any) -> None:
+    """Older versions also took a face of another part as the second target. The lid lies 0.5 mm above the base, so 1 mm
+    between the two is not there; between two faces of the base itself it would be. The check says that it cannot tell, and
+    how it can."""
+    for name, z in (("base", 10), ("lid", 4)):
+        ws.save(fixture_model("box", x_mm=40, y_mm=24, z_mm=z, kernel="brep")[0], name, op="test", result=None)
+    call("model.transform", model="lid", translate_mm=[0, 0, 10.5], save_as="lid")
+    gap = {"min_gap_mm": 1.0}
+    old = ws.load("base").evolve(
+        intents=(
+            Intent("gap", "clearance", ("box.top", "lid::box.bottom"), gap),
+            Intent("both", "clearance", ("base::box.top", "lid@v2::box.bottom"), gap),
+            Intent("since", "dimension", ("base@v1::box.top", "base@v2::box.top"), {"nominal_mm": 0}),
+            Intent("foot", "fixture", ("box.bottom",), {}),
+            Intent("push", "load", ("box.top", "lid::box.top"), {"force_n": [0, 0, -10]}),
+        )
+    )
+    ws.save(old, "old", op="test", result=None)
+    checked = call("check.intent", model="old", run_fe=True)
+    rows = _rows(checked)
+    assert checked.verdict == "incomplete"
+    for key in ("gap", "both", "since", "push"):
+        assert (rows[key]["status"], rows[key]["op"]) == ("unchecked", "asm.create"), key
+    said = checked.summary
+    assert "the targets name another model (box.top, lid::box.bottom)" in said
+    # what the text advises works, and finds the gap
+    call("asm.create", parts={"base": "base", "lid": "lid"}, save_as="rig")
+    made = call("model.intent", model="rig", kind="clearance", targets=["base/box.top", "lid/box.bottom"], params=gap)
+    ws.save(made.models["out"], "rig", op="test", result=None)
+    found = _rows(call("check.intent", model="rig"))["clearance_1"]
+    assert (found["status"], found["value"]) == ("fail", pytest.approx(0.5))
+
+
+@pytest.mark.brep
+def test_a_requirement_on_another_part_only(ws: Any) -> None:
+    """Older versions also stored a requirement with the base whose targets are all on the lid. The base is 10 mm high and
+    the lid 2 mm: read on the base, the wall of 3 mm would pass. It counts as not checked. The same requirements of the lid
+    are checked after a cut, under whatever name."""
+    for name, z in (("base", 10), ("lid", 2)):
+        ws.save(fixture_model("box", x_mm=40, y_mm=24, z_mm=z, kernel="brep")[0], name, op="test", result=None)
+    tol = {"plus_mm": 0.1, "minus_mm": 0.1}
+    on_lid = (
+        Intent("wall", "min_wall", ("lid::box.top",), {"min_mm": 3}),
+        Intent("high", "dimension", ("lid::box.top", "lid@v1::box.bottom"), {"nominal_mm": 2, **tol}),
+        Intent("foot", "fixture", ("lid::box.bottom",), {}),
+        Intent("push", "load", ("lid::box.top",), {"force_n": [0, 0, -10]}),
+    )
+    for name in ("base", "lid"):
+        old = ws.load(name).evolve(intents=on_lid)
+        ws.save(old, f"old_{name}", op="test", result=None, parent=ws.resolve(name).hash)
+    checked = call("check.intent", model="old_base", run_fe=True)
+    assert checked.verdict == "incomplete" and "the targets name another model (lid::box.top" in checked.summary
+    rows = _rows(checked)
+    assert {key: rows[key]["status"] for key in ("wall", "high", "push")} == dict.fromkeys(
+        ("wall", "high", "push"), "unchecked"
+    )
+    assert all(rows[key]["value"] is None for key in ("wall", "high", "push"))
+    cut = call("part.boolean", a="old_lid", b="fixture:box:x_mm=4,y_mm=6,z_mm=40,kernel=brep", op="cut")
+    ws.save(cut.models["out"], "cover", op="test", result=None, parent=ws.resolve("old_lid").hash)
+    rows = _rows(call("check.intent", model="cover"))
+    assert (rows["high"]["status"], rows["high"]["value"]) == ("pass", pytest.approx(2))
+    assert (rows["wall"]["status"], rows["wall"]["value"]) == ("fail", pytest.approx(2, rel=1e-3))
+
+
+@pytest.mark.brep
+def test_a_part_with_older_requirements_in_an_assembly(ws: Any) -> None:
+    """The targets get the name of the part in the assembly in front, not beside the name the model once had."""
+    bar, _ = fixture_model("box", x_mm=40, y_mm=24, z_mm=10, kernel="brep")
+    ends = ("bar::box.side[-x]", "bar@v1::box.side[+x]")
+    old = bar.evolve(
+        intents=(
+            Intent("long", "dimension", ends, {"nominal_mm": 40, "plus_mm": 0.1, "minus_mm": 0.1}),
+            Intent("wall", "min_wall", ("bar::box.top",), {"min_mm": 11}),
+        ),
+        tags={"mount": "bar::box.top"},
+    )
+    ws.save(old, "beam", op="test", result=None)
+    ws.save(bar, "foot", op="test", result=None)
+    call("asm.create", parts={"b": "beam", "f": "foot"}, save_as="rig")
+    rig = ws.load("rig")
+    assert {i.id: i.targets for i in rig.intents} == {
+        "long": ("b/box.side[-x]", "b/box.side[+x]"),
+        "wall": ("b/box.top",),
+    }
+    assert rig.tags == {"mount": "b/box.top"}
+    rows = _rows(call("check.intent", model="rig"))
+    assert (rows["long"]["status"], rows["long"]["value"]) == ("pass", pytest.approx(40))
+    assert (rows["wall"]["status"], rows["wall"]["value"]) == ("fail", pytest.approx(10, rel=1e-3))  # negative control

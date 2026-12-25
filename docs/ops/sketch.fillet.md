@@ -15,7 +15,7 @@ Output model kind is `sketch`.
 | `radius_mm` | `float mm >0` | required | fillet radius. |
 | `vertices` | `list[str] \| str` | `"all"` | all, or corners as named points: e0.p1 (the end of entity e0), a list or "e0.p1,e2.p0". |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of sketch) |
 
 ## Results
 
@@ -53,7 +53,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "models": {
-    "out": "fillet1@v1"
+    "out": "sketch_rect@v1"
   },
   "ok": true,
   "op": "sketch.fillet@1.0.0",

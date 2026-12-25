@@ -14,6 +14,7 @@ from cad_for_ai.core.types import BrepIn, FileOut, FlatIn
     "draw.sheet",
     version="0.1.0",
     produces="flat",
+    derives="target",
     returns={
         "sheet_mm": Metric("mm", "sheet size, landscape (width, height)", shape="vec2", priority=0),
         "scale": Metric("factor", "drawing scale chosen or given", priority=0),
@@ -70,6 +71,7 @@ def sheet(
     "draw.gdt",
     version="0.1.0",
     produces="flat",
+    edits="target",
     returns={"frames": Metric("table", "frames placed, one row each: kind value_mm ref", shape="table", priority=0)},
     acceptance=[
         Case(
@@ -173,6 +175,7 @@ def pdf(ctx: Ctx, target: FlatIn, path: FileOut, size: Literal["A4", "A3"] = "A4
     "draw.auto_dims",
     version="0.1.0",
     produces="flat",
+    edits="target",
     returns={
         "dims": Metric(
             "table",
@@ -222,7 +225,8 @@ def auto_dims(ctx: Ctx, target: FlatIn, model: BrepIn) -> Result:
 
     Notes:
         Requires a matching top view or XY sketch. The table gives signed hole coordinates relative to the centre.
-        Check fully_dimensioned. Other solids and features can give partial coverage.
+        Check fully_dimensioned. Other solids and features can give partial coverage. A drawing that has these
+        dimensions already stays as it is.
     """
     from cad_for_ai.lib.draw import annotations
 

@@ -37,14 +37,10 @@ def control(ctx: Ctx, solid: Model, raw: dict, *, annotation: bool = False) -> C
         if not isinstance(name, str) or not name.strip():
             raise CadError("E_PARAM_TYPE", "invalid face selector", "use a face name", param="frame")
         selection = ctx.entities(name, solid)
-        if (
-            selection.kind != "face"
-            or selection.frame is not None
-            or (selection.model is not solid and selection.model.version_hash() != solid.version_hash())
-        ):
+        if selection.kind != "face" or selection.frame is not None:
             raise CadError(
                 "E_PARAM_TYPE",
-                "control points to another part or a non-face",
+                "control points to a non-face",
                 "select faces on the specified model",
                 param="frame",
             )
@@ -79,6 +75,8 @@ def control(ctx: Ctx, solid: Model, raw: dict, *, annotation: bool = False) -> C
     if not 0 < value < math.inf:
         raise CadError("E_PARAM_RANGE", "invalid tolerance", "give a finite positive tolerance", param="frame")
     ref = read("ref", "target")
+    if isinstance(ref, str) and ref.strip():
+        ref = ctx.selector(ref, solid)  # the drawing shows it, and finds the number of the hole by it
     target = None if ref == "all" and not annotation and kind != "position" else resolve(ref)
     if target and (annotation or kind == "position"):
         target.one()
@@ -94,6 +92,8 @@ def control(ctx: Ctx, solid: Model, raw: dict, *, annotation: bool = False) -> C
             "E_PARAM_CONFLICT", "wrong datum count", "flatness takes no datum and parallelism needs one", param="frame"
         )
     base = resolve(datum[0]).one() if datum else None
+    if base:
+        datum = [ctx.selector(datum[0], solid)]
     if base:
         if solid.face_props(base.ids[0]).type != "plane":
             raise CadError("E_PARAM_TYPE", "datum is not planar", "select a single plane", param="frame")

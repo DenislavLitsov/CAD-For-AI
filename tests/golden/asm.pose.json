@@ -52,7 +52,7 @@
      }
     },
     "models": {
-     "out": "pose1@v1"
+     "out": "asm_hinge-pose@v1"
     },
     "method": "analytic",
     "accuracy": {

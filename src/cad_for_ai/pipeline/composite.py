@@ -127,7 +127,7 @@ def _run(ctx: Any, pipeline: Any, kwargs: Mapping[str, Any]) -> Any:
 
     outcome = run_pipeline(ctx, pipeline, inputs=kwargs, record=False)
     data = {key: outcome.outputs[key] for key in pipeline.returns}
-    for w in [*outcome.warnings, *critical_warnings(outcome.states)]:
+    for w in [*outcome.warnings, *critical_warnings(outcome.states, told=outcome.warnings)]:
         ctx.warn(str(w.get("code")), str(w.get("msg")))
     summary = None
     if outcome.failed:

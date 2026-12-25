@@ -151,10 +151,6 @@ def miter(ctx: Ctx, ref: Any, vertices: str, angle: float, end: str) -> Result:
     edges = features.free_edges_named(base, vertices)
     if edges is None:
         sel = ctx.entities(vertices, base)
-        if sel.model is not base and sel.model.version_hash() != base.version_hash():
-            raise CadError(
-                "E_PARAM_CONFLICT", "corner belongs to a different sheet", "pick corners from the selected sheet"
-            )
         if sel.kind == "edge":
             edges = list(sel.ids)
         elif sel.kind == "vertex":

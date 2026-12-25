@@ -22,6 +22,8 @@ register_error("W_PART_NO_EFFECT", **failures.WARNINGS["W_PART_NO_EFFECT"])
         "bodies": Metric("count", "solids in the result", priority=0),
     },
     produces="brep",
+    edits="a",
+    derives_when=("op", "intersect"),  # often made for the volume alone: a must not be the overlap afterwards
     requires=("brep",),
     cost="fast",
     stability="stable",

@@ -21,7 +21,7 @@
      "remaining_dof": 3
     },
     "models": {
-     "out": "mate1@v1"
+     "out": "asm_hinge@v1"
     },
     "method": "analytic",
     "accuracy": {

@@ -18,7 +18,7 @@
      "regions": 1
     },
     "models": {
-     "out": "boolean1@v1"
+     "out": "sketch_rect@v1"
     },
     "method": "analytic",
     "accuracy": {

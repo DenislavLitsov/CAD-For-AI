@@ -93,7 +93,7 @@ def fill(ctx: Ctx, boundary: str, base: BrepModel | None) -> tuple[BrepModel, fl
     if base is None:
         sel = ctx.entities(boundary)
     else:
-        sel = features.selected(ctx, "edges(all)" if boundary == "all" else boundary, base, "edge", "boundary")
+        sel = features.selected(ctx, boundary, base, "edge", "boundary")
         if any(len(base._topo().edge_faces[i]) != 1 for i in sel.ids):
             raise CadError(
                 "E_PARAM_TYPE",

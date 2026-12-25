@@ -19,7 +19,7 @@ Output model kind is `asm`.
 | `value_deg` | `float deg \| None` | `null` | angle only, between normals (0..180) or axes (0..90). |
 | `move` | `str \| None` | `null` | instance to reposition, default b's part. |
 | `feature` | string | automatic | feature id of the produced entities (default: <op short><n>) |
-| `save_as` | string | automatic | workspace name for the produced model |
+| `save_as` | string | automatic | workspace name for the produced model (default: the next version of asm) |
 
 ## Results
 
@@ -67,7 +67,7 @@ Recorded result at normal detail. Local IDs, metadata and machine-specific value
   },
   "method": "analytic",
   "models": {
-    "out": "mate1@v1"
+    "out": "asm_hinge@v1"
   },
   "ok": true,
   "op": "asm.mate@1.0.0",

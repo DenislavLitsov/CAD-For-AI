@@ -45,6 +45,24 @@ faces move by 1 mm. Reversing the inputs reverses the signed differences.
 points to the result that saved the model. Saving identical content to the current
 name can reuse a version number. Count history rows when you need revisions.
 
+## Know what a result is called
+
+Without `save_as`, an operation that changes a part saves the next version under the same name. It does not matter how
+the parameter is called: `part.hole model=plate`, `part.boolean a=plate`, `arch.opening wall=house` and
+`asm.mate asm=rig` all go on from the plain name, and a second call keeps the first change. An operation that makes
+something else leaves the name alone and adds its own: `plate-views` is a drawing of `plate`, `beam-topology` a lighter
+beam, `peg-materials` a coloured surface for a picture. A second setting therefore starts from the same part again.
+An intersection is saved in this way too (`case-boolean`), because it is often made only to see how far two parts
+overlap. `model.history` lists the earlier versions. The page of an operation says under `save_as` what its result is
+called.
+
+A reply shows in `meta.read` which version a plain name stood for. When several people or steps work on one part, pass
+the exact reference from `models.out` on. A change to an older version that you name yourself (`plate@v1`) becomes the
+newest one, and the reply warns that what changed in between is not in it.
+
+An exact part can come back as triangles, for example from `print.place` or `mesh.hollow`. The name then stands for the
+mesh. The warning says which version is the exact part, such as `plate@v2`. Use this one for a STEP file or a fillet.
+
 ## Check a part without changing it
 
 Operations that check, measure or report leave the names and versions of a project as they
@@ -74,7 +92,11 @@ that you run yourself.
 
 A cache hit returns the stored answer with the same result ID and `meta.cached`. The
 runtime can save a returned model under a name again on a cache hit. A previous run's ID
-alone therefore says little about what a bare name means now.
+alone therefore says little about what a bare name means now. When a repeated change of an
+older version (`part.hole model=plate@v1`) takes the name back, its reply says up to which
+version changes are missing in it (`W_VERSION_RACE`), just as a fresh calculation would. A call
+that makes the part anew, or that chooses the name with `save_as`, starts the name again without
+a warning.
 
 A stored answer is used again only while everything it was made from is unchanged. That is
 more than the parameters of the call. It includes a zone, a print or another part that a

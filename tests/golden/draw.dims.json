@@ -35,7 +35,7 @@
      ]
     },
     "models": {
-     "out": "dims1@v1"
+     "out": "flat_square@v1"
     },
     "method": "analytic",
     "accuracy": {

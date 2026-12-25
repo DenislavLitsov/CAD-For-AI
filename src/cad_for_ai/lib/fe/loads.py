@@ -305,9 +305,14 @@ def parse_fixtures(fixtures: Sequence[Any]) -> list[Fixture]:
     return out
 
 
-def from_intents(model: Any) -> tuple[list[Fixture], list[Load], list[str], str]:
+def from_intents(model: Any, ctx: Any = None) -> tuple[list[Fixture], list[Load], list[str], str]:
     """Fixture and load intents of a model: (fixtures, loads, cases, case solved). One load case is solved: the
-    case-less one, else the first by name; case-less fixtures hold in every case."""
+    case-less one, else the first by name; case-less fixtures hold in every case. `ctx` knows the earlier names of the
+    model (Ctx.targets)."""
+
+    def targets(intent: Any) -> tuple[str, ...]:
+        return intent.selectors if ctx is None else ctx.targets(intent, model)  # type: ignore[no-any-return]
+
     intents = tuple(getattr(model, "intents", ()) or ())
     fix_i = [i for i in intents if i.kind == "fixture"]
     load_i = [i for i in intents if i.kind == "load"]
@@ -319,13 +324,13 @@ def from_intents(model: Any) -> tuple[list[Fixture], list[Load], list[str], str]
         if c not in ("", case):
             continue
         dofs = _dofs(str(it.params.get("dofs") or "xyz"), f"fixture intent {it.id} dofs")
-        for t in it.targets:
-            fixtures.append(Fixture(at=str(t), dofs=dofs))
+        for t in targets(it):
+            fixtures.append(Fixture(at=t, dofs=dofs))
     loads: list[Load] = []
     for it in load_i:
         if str(it.params.get("case") or "") != case:
             continue
-        at = "+".join(str(t) for t in it.targets)
+        at = "+".join(targets(it))
         if it.params.get("force_n") is not None:
             loads.append(Load(at=at, force_n=_vec3(list(it.params["force_n"]), "n", f"intent {it.id} force_n")))
         elif it.params.get("pressure_mpa") is not None:

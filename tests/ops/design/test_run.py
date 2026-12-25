@@ -7,6 +7,7 @@ the cache tests use this package's own cacheable ops (model.tag, model.intent on
 from __future__ import annotations
 
 import json
+import math
 import os
 import subprocess
 import sys
@@ -21,7 +22,7 @@ from cad_for_ai.core.ctx import Ctx
 from cad_for_ai.core.errors import CadError
 from cad_for_ai.core.op import Metric, op
 from cad_for_ai.core.result import Result
-from cad_for_ai.core.types import Length
+from cad_for_ai.core.types import Length, MeshIn
 from cad_for_ai.testing import call, envelope, fixture_model, stub_op
 
 
@@ -491,6 +492,377 @@ def _warner(ctx: Ctx, v_mm: Length = 1.0) -> Result:
     """
     ctx.warn("W_UNITS_ASSUMED", "part.stl has no units: read as mm")
     return Result(data={"v_mm": v_mm})
+
+
+# --- steps that start from the same step -----------------------------------------------------------------------------
+
+_PLATE = {"op": "part.primitive", "with": {"shape": "box", "size_mm": [60, 40, 5]}}  # 12000 mm3
+
+
+def _hole(model: str, x: Any = 9, **step: Any) -> dict[str, Any]:
+    given = {"model": model, "face": "plate.top", "at_mm": [[x, 0]], "diameter_mm": 4}
+    return {"op": "part.hole", "with": given, **step}
+
+
+def _run(steps: dict[str, Any], **more: Any) -> tuple[Any, list[str]]:
+    """One run of a recipe: the reply and what W_VERSION_RACE says in it."""
+    from cad_for_ai.core.execute import execute, in_process
+
+    with in_process():
+        env = execute("design.run", {"pipeline": {"cadforai": 1, "name": "variants", "steps": steps, **more}})
+    assert env.ok, env.error
+    said = [w["msg"] for w in env.warn if w["code"] == "W_VERSION_RACE"]
+    assert ("version moved" in env.summary) == bool(said)
+    return env, said
+
+
+def _models(env: Any) -> dict[str, Any]:
+    return {step: row["model"] for step, row in _rows(env).items()}
+
+
+@pytest.mark.brep
+@pytest.mark.parametrize("ordered", [False, True])
+def test_two_steps_that_change_the_same_part(ws: Any, ordered: bool) -> None:
+    """left and right both change $plate. Each saves a version of plate, and the name alone means the one that was saved
+    last, whichever that is. The reply says so and which version each step made; also when nothing is computed anew."""
+    pin = "fixture:box:x_mm=4,y_mm=6,z_mm=40,kernel=brep"  # stands on z = 0, the middle of the plate
+    steps = {
+        "plate": _PLATE,
+        "left": {"op": "part.boolean", "with": {"a": "$plate", "b": pin, "op": "cut"}},
+        "right": _hole("$plate", **({"needs": ["left"]} if ordered else {})),
+        "size": {"op": "measure.volume", "with": {"model": "$left"}, "assert": ["volume_mm3 == 12000 - 4 * 6 * 2.5"]},
+    }
+    for first, again in ((1, False), (4, True)):
+        env, said = _run(steps)
+        assert env.verdict == "pass"  # each step has got the plate it asked for
+        made = _models(env)
+        assert made["plate"] == f"plate@v{first}" and made["size"] is None
+        assert {made["left"], made["right"]} == {f"plate@v{first + 1}", f"plate@v{first + 2}"}
+        assert all(row["cached"] is again for row in _rows(env).values())
+        last = max(("left", "right"), key=lambda step: made[step])
+        other = "left" if last == "right" else "right"
+        assert last == "right" or not ordered
+        assert str(ws.resolve("plate")) == made[last]
+        (text,) = said
+        assert f"plate alone now means {last} ({made[last]}), not {other} ({made[other]})" in text
+        assert f"both start from plate@v{first}" in text and "save:" in text
+    events = [json.loads(line) for line in (Path(ws.root) / ".cadforai" / "events.jsonl").read_text().splitlines()]
+    saved = {e["v"]: e["race"] for e in events if e["ev"] == "model" and e["name"] == "plate" and e["v"] < 4}
+    assert saved == {1: False, 2: False, 3: True}  # the viewer shows the second one as made beside the first
+    planned = envelope("design.run", detail="full", steps=steps, dry_run=True)
+    rows = [dict(zip(planned["data"]["steps"]["cols"], row)) for row in planned["data"]["steps"]["rows"]]
+    assert "warn" not in planned and all(row["cached"] and row["model"] is None for row in rows)  # nothing is saved
+
+
+@pytest.mark.brep
+def test_a_foreach_on_one_part_makes_variants(ws: Any) -> None:
+    """Three holes with foreach on $plate: three plates with one hole each, not one with three. Those who go on with the
+    name are told; a chain, or one step with all places, makes the one with three."""
+    holes = _hole("$plate", "$item.x", foreach={"x": [-12, 0, 12]})
+    env, said = _run({"plate": _PLATE, "hole": holes})
+    made = _models(env)
+    assert sorted(made.values()) == ["plate@v1", "plate@v2", "plate@v3", "plate@v4"]
+    (text,) = said
+    last = next(step for step, model in made.items() if model == "plate@v4")
+    assert f"plate alone now means {last} (plate@v4), not " in text and "all start from plate@v1" in text
+    assert all(f"{step} ({model})" in text for step, model in made.items() if step != "plate")
+    chain = {"plate": _PLATE, "a": _hole("$plate", -12), "b": _hole("$a", 0), "c": _hole("$b", 12)}
+    env, said = _run(chain)
+    assert not said and str(ws.resolve("plate")) == _models(env)["c"]
+    volume = envelope("measure.volume", detail="full", model="plate")["data"]["volume_mm3"]
+    assert volume == pytest.approx(12000 - 3 * math.pi * 4 * 5, rel=1e-6)
+
+
+@pytest.mark.brep
+def test_variants_with_names_of_their_own_or_put_together(ws: Any) -> None:
+    """No warning where the name means everything that was done to the part: the variants have names of their own, or a
+    later step unites them, in whatever order they were saved."""
+    named = {"plate": _PLATE, "hole": _hole("$plate", "$item.x", foreach={"x": [-12, 12]}, save="holed")}
+    env, said = _run(named)
+    assert not said and _models(env) == {"plate": "plate@v1", "hole[0]": "holed-0@v1", "hole[1]": "holed-1@v1"}
+    together = {
+        "plate": _PLATE,
+        "left": _hole("$plate", -12),
+        "right": _hole("$plate", 12),
+        "both": {"op": "part.boolean", "with": {"a": "$left", "b": ["$right"], "op": "intersect"}, "save": "plate"},
+    }
+    env, said = _run(together)
+    assert not said and str(ws.resolve("plate")) == _models(env)["both"]
+    # what goes on from one of them has the hole of this one, and the other is still missing
+    env, said = _run({**together, "both": _hole("$left", 20), "more": _hole("$both", 25)})
+    made = _models(env)
+    (text,) = said
+    assert f"more ({made['more']})" in text and f"right ({made['right']})" in text
+    assert f"both start from {made['plate']}" in text
+    assert made["left"] not in text and made["both"] not in text
+
+
+@pytest.mark.brep
+@pytest.mark.parametrize("look", ["print.zones", "print.support_blocker", "part.boolean", "arch.scale_for_print"])
+def test_variants_that_are_only_looked_at(ws: Any, look: str) -> None:
+    """A zone or a blocker for the slicer, the overlap with a pin and a scaled copy are made of each plate, all under names
+    of their own. The plates themselves are in none of them, so the reply says which one the name means."""
+    given = {
+        "print.zones": {"source": "tags", "tags": ["plate.side[-x]"], "reach_mm": 3},
+        "print.support_blocker": {"region": "plate.bottom"},
+        "part.boolean": {"b": "fixture:box:x_mm=4,y_mm=60,z_mm=40,kernel=brep", "op": "intersect"},
+        "arch.scale_for_print": {"scale_ratio": 0.5, "min_wall_mm": 1},
+    }[look]
+    steps = {"plate": _PLATE, "left": _hole("$plate", -12), "right": _hole("$plate", 12)}
+    for name in ("left", "right"):
+        part = "a" if look == "part.boolean" else "model"
+        steps[f"see_{name}"] = {"op": look, "with": {part: f"${name}", **given}, "save": f"seen_{name}"}
+    env, said = _run(steps)
+    made = _models(env)
+    assert made["see_left"].startswith("seen_left") and made["see_right"].startswith("seen_right")
+    last, other = sorted(("left", "right"), key=lambda step: made[step], reverse=True)
+    assert len(said) == 1 and said[0].startswith(f"plate alone now means {last} (plate@v3), not {other} (plate@v2): ")
+
+
+def test_a_variant_that_is_made_twice(ws: Any) -> None:
+    """a and c move the plate by the same way, b by another one. c is saved again as the newest version, and what a has done
+    is in it: only b is missing."""
+
+    def moved(x: float, *after: str) -> dict[str, Any]:
+        return {"op": "model.transform", "with": {"model": "$plate", "translate_mm": [x, 0, 0]}, "needs": list(after)}
+
+    plate = {"op": "mesh.primitive", "with": {"shape": "box", "size_mm": [60, 40, 5]}}
+    env, said = _run({"plate": plate, "a": moved(5), "b": moved(-3, "a"), "c": moved(5, "b")})
+    assert _models(env) == {"plate": "plate@v1", "a": "plate@v2", "b": "plate@v3", "c": "plate@v4"}
+    (text,) = said
+    assert text.startswith("plate alone now means c (plate@v4), not b (plate@v3): both start from plate@v1. ")
+
+
+@pytest.mark.brep
+def test_the_cases_of_a_matrix_are_variants(ws: Any) -> None:
+    """Each case has a plate of its own size: they have no version in common, and the name means one of them."""
+    plate = {"op": "part.primitive", "with": {"shape": "box", "size_mm": ["$vars.x_mm", 40, 5]}}
+    more = {"vars": {"x_mm": 60}, "matrix": {"x_mm": [60, 70]}}
+    env, said = _run({"plate": plate, "hole": _hole("$plate")}, **more)
+    made = _models(env)
+    (text,) = said
+    last, other = sorted(("hole@0", "hole@1"), key=lambda step: made[step], reverse=True)
+    assert f"plate alone now means {last} ({made[last]}), not {other} ({made[other]})" in text
+    assert "start from" not in text
+    # a matrix that only makes parts has changed none
+    assert not _run({"plate": plate}, **more)[1]
+
+
+@pytest.mark.brep
+def test_a_matrix_that_names_its_parts(ws: Any) -> None:
+    """The usual recipe with a matrix over one radius: plate and hole are the same in every case, and the last step of
+    each has a name of its own. Without this name the three parts share one."""
+    rounded = {"model": "$hole", "edges": "edges(parallel=z,convex)", "radius_mm": "$vars.r_mm"}
+    steps = {
+        "plate": _PLATE,
+        "hole": _hole("$plate"),
+        "round": {"op": "part.fillet", "with": rounded, "save": "bracket"},
+    }
+    more = {"vars": {"r_mm": 1}, "matrix": {"r_mm": [1, 2, 3]}}
+    env, said = _run(steps, **more)
+    assert not said and [_models(env)[f"round@{k}"] for k in range(3)] == [f"bracket-{k}@v1" for k in range(3)]
+    del steps["round"]["save"]
+    env, said = _run(steps, **more)
+    made = _models(env)
+    last, *others = sorted((f"round@{k}" for k in range(3)), key=lambda step: -int(made[step].partition("@v")[2]))
+    (text,) = said
+    assert f"plate alone now means {last} ({made[last]}), not " in text and "hole@" not in text
+    assert all(f"{step} ({made[step]})" in text for step in others)
+
+
+@pytest.mark.brep
+def test_two_variants_are_finished_under_one_name(ws: Any) -> None:
+    """The holes at x = -15 and 15 are in two plates, and both plates are saved as bracket: chance decides which one that
+    is, and the reply says it."""
+    corners = {"edges": "edges(parallel=z,convex)", "radius_mm": 3}
+    steps = {"plate": _PLATE}
+    for step, x in (("left", -15), ("right", 15)):
+        steps[step] = _hole("$plate", x)
+        steps[f"{step}_done"] = {"op": "part.fillet", "with": {"model": f"${step}", **corners}, "save": "bracket"}
+    env, said = _run(steps)
+    made = _models(env)
+    last, other = sorted(("left_done", "right_done"), key=lambda step: made[step], reverse=True)
+    (text,) = said
+    assert text.startswith(f"bracket alone now means {last} (bracket@v2), not {other} (bracket@v1). ")
+    assert text.endswith("for variants give each its own name with save:")
+    steps["right_done"]["save"] = "bracket_right"  # as it says
+    assert not _run(steps)[1]
+
+
+@pytest.mark.brep
+def test_a_recipe_that_names_its_part_runs_again(ws: Any) -> None:
+    """The part gets its name with save: and is changed once more; then the recipe runs again with another number. The
+    versions of the run before are no changes that are missing."""
+    steps = {
+        "plate": _PLATE,
+        "pin": {"op": "part.primitive", "with": {"shape": "cylinder", "r_mm": 4, "h_mm": 30}},
+        "body": {"op": "part.boolean", "with": {"a": "$plate", "b": "$pin", "op": "cut"}, "save": "body"},
+        "hole": _hole("$body", 18),
+    }
+    for run, d_mm in enumerate((5, 6, 6)):
+        steps["hole"]["with"]["diameter_mm"] = d_mm
+        env, said = _run(steps)
+        assert not said and _models(env)["hole"] == f"body@v{2 * run + 2}"
+        volume = envelope("measure.volume", detail="full", model="body")["data"]["volume_mm3"]
+        assert volume == pytest.approx(12000 - math.pi * (4**2 + (d_mm / 2) ** 2) * 5, rel=1e-6)
+
+
+@pytest.mark.brep
+def test_somebody_else_saves_the_part_of_a_recipe(ws: Any) -> None:
+    """While the recipe works on its part lid, somebody else saves another one under this name. What he did is not in the
+    result, and the many versions of the plate that the lid was made from do not hide it."""
+    plate = call("part.primitive", shape="box", size_mm=[60, 40, 5], feature="plate").models["out"]
+    for model in (*(fixture_model("box", x_mm=x)[0] for x in range(5, 11)), plate):
+        ws.save(model, "plate", op="test", result=None)
+
+    def save(**_: Any) -> dict[str, Any]:
+        ws.save(fixture_model("cube")[0], "lid", op="somebody", result=None)
+        return {"v_mm": 1.0}
+
+    steps = {
+        "first": _hole("plate", -12, save="lid"),
+        "other": {"op": "x.pipetest.other", "needs": ["first"]},
+        "second": _hole("$first", 0, needs=["other"]),
+        "third": _hole("$second", 12),
+    }
+    with stub_op("x.pipetest.other", fn=save):
+        env, said = _run(steps)
+    assert _models(env) == {"first": "lid@v1", "other": None, "second": "lid@v3", "third": "lid@v4"}
+    assert said == ["lid@v4 is made from v1: what changed up to v2 is not in it"]
+
+
+@pytest.mark.brep
+def test_a_step_that_is_named_without_the_dollar(ws: Any) -> None:
+    """The step body cuts the plate and saves it as plate. The name body alone is a model of an earlier run then, with a
+    volume of 1000: the reply says so, and what to write. A model that is really meant gives no warning."""
+    ws.save(fixture_model("box", x_mm=10, y_mm=10, z_mm=10)[0], "body", op="test", result=None)
+    pin = "fixture:box:x_mm=4,y_mm=6,z_mm=40,kernel=brep"
+
+    def run(asked: str, volume: float, **step: Any) -> list[str]:
+        cut = {"op": "part.boolean", "with": {"a": "$plate", "b": pin, "op": "cut"}, **step}
+        size = {"op": "measure.volume", "with": {"model": asked}, "needs": ["body"]}
+        env, said = _run({"plate": _PLATE, "body": cut, "size": size}, outputs={"v_mm3": "$size.data.volume_mm3"})
+        assert env.data["outputs"]["v_mm3"] == pytest.approx(volume)
+        return said
+
+    (text,) = run("body", 1000)
+    assert text.startswith(
+        "size has read body@v1, which no step of this run has made: the step body has saved plate@v2. "
+    )
+    assert "Write $body for that" in text
+    assert not run("$body", 12000 - 4 * 6 * 2.5)
+    assert not run("body", 12000 - 4 * 6 * 2.5, save="body")
+    # the step has chosen another name, so that body goes on meaning the stored one; or it starts from that one itself
+    ws.save(fixture_model("box", x_mm=10, y_mm=10, z_mm=10)[0], "body", op="test", result=None)
+    assert not run("body", 1000, save="cut_plate")
+    moved = {"op": "model.transform", "with": {"model": "body", "translate_mm": [1, 0, 0]}, "save": "moved"}
+    size = {"op": "measure.volume", "with": {"model": "body"}, "needs": ["body"]}
+    assert not _run({"body": moved, "size": size})[1]
+
+
+def test_one_pin_at_two_places(ws: Any) -> None:
+    """A pin is put to the left and to the right, and both are cut from the plate: they are at x = -15 and 15, as asked, so
+    there is nothing to say. Neither is there when each is cut from a part of its own. A pin that no step takes is told."""
+
+    def box(*size: float) -> dict[str, Any]:
+        return {"op": "mesh.primitive", "with": {"shape": "box", "size_mm": list(size)}}
+
+    def cut(a: str, *b: str) -> dict[str, Any]:
+        return {"op": "mesh.boolean", "with": {"a": a, "b": list(b), "op": "cut"}}
+
+    pins = {
+        "pin": box(4, 4, 30),
+        "l": {"op": "model.transform", "with": {"model": "$pin", "translate_mm": [-15, 0, 0]}},
+        "r": {"op": "model.transform", "with": {"model": "$pin", "translate_mm": [15, 0, 0]}},
+    }
+    env, said = _run({**pins, "plate": box(60, 40, 5), "out": cut("$plate", "$l", "$r")})
+    assert not said and env.data["steps"]["rows"][-1][2].startswith("volume_mm3 11840")
+    env, said = _run(
+        {**pins, "plate": box(60, 40, 5), "lid": box(60, 40, 3), "a": cut("$plate", "$l"), "b": cut("$lid", "$r")}
+    )
+    assert not said and {"plate", "lid"} == {_models(env)[step].partition("@")[0] for step in ("a", "b")}
+    env, said = _run({**pins, "plate": box(60, 40, 5), "out": cut("$plate", "$l")})
+    (text,) = said
+    assert text.startswith("pin alone now means ") and "l (pin@v" in text and "r (pin@v" in text
+
+
+@pytest.mark.brep
+def test_what_the_cases_of_a_matrix_go_into(ws: Any) -> None:
+    """Every case puts its plate into an assembly of its own name: all plates can be found. As long as the assemblies share
+    one name, only the last can, and a drawing shows a plate but does not hold it."""
+    into = {
+        "rig": {"op": "asm.create", "with": {"parts": {"base": "$hole"}}},
+        "sheet": {"op": "draw.views", "with": {"model": "$hole", "views": ["top"]}},
+    }
+    more = {"vars": {"x_mm": 0}, "matrix": {"x_mm": [-12, 12]}}
+    for step, named, told in (("rig", True, False), ("rig", False, True), ("sheet", True, True)):
+        steps = {"plate": _PLATE, "hole": _hole("$plate", "$vars.x_mm"), step: {**into[step]}}
+        if named:
+            steps[step]["save"] = f"{step}_of"
+        env, said = _run(steps, **more)
+        names = {_models(env)[f"{step}@{k}"].partition("@")[0] for k in range(2)}
+        assert len(names) == (2 if named else 1)
+        assert [text.partition(" alone")[0] for text in said] == (["plate"] if told else []), (step, named)
+
+
+@pytest.mark.brep
+def test_a_recipe_says_where_the_exact_part_is(ws: Any) -> None:
+    """The plate laid on the printer is a mesh and has the name. The warning of the step is quoted up to the version that is
+    still exact."""
+    env, said = _run(
+        {"plate": _PLATE, "hole": _hole("$plate"), "laid": {"op": "print.place", "with": {"model": "$hole"}}}
+    )
+    assert not said and _models(env) == {"plate": "plate@v1", "hole": "plate@v2", "laid": "plate@v3"}
+    (warning,) = [w["msg"] for w in env.warn if w["code"] == "W_AUTO_TESSELLATED"]
+    assert warning.startswith("steps laid: ") and warning.endswith("; the exact part is plate@v2")
+
+
+@pytest.mark.brep
+def test_what_others_saved_in_between(ws: Any) -> None:
+    """A step that names an older version itself, or that somebody else was faster than: what they did is not in the
+    result, as in a call."""
+    plate = call("part.primitive", shape="box", size_mm=[60, 40, 5], feature="plate").models["out"]
+    ws.save(plate, "plate", op="test", result=None)
+    for x in (-12, 0):
+        _run({"hole": _hole("plate", x)})
+    env, said = _run({"hole": _hole("plate@v1", 12)})
+    assert _models(env)["hole"] == "plate@v4"
+    assert said == ["plate@v4 is made from v1: what changed up to v3 is not in it"]
+
+
+def test_a_composite_says_it_too(ws: Any, tmp_path: Path) -> None:
+    """The steps of an operation made of steps are named in the same way."""
+    from cad_for_ai.core.registry import Registry, use_registry
+    from cad_for_ai.pipeline.composite import load_composite
+
+    path = Path(ws.root) / "pair.cadforai.json"
+    step = {"op": "mesh.fakeshift", "with": {"model": "$inputs.part", "x_mm": 1}}
+    composite = {
+        "cadforai": 1,
+        "op": {"name": "x.pipetest.pair", "version": "0.1.0"},
+        "inputs": {"part": {"type": "ref", "kinds": ["mesh"]}},
+        "steps": {"near": step, "far": {**step, "with": {**step["with"], "x_mm": 9}}},
+        "returns": {"x_mm": {"from": "$near.data.x_mm"}},
+    }
+    path.write_text(json.dumps(composite), encoding="utf-8")
+    ws.save(fixture_model("cube")[0], "plate", op="test", result=None)
+    with use_registry(Registry(packages=(), plugins=False, cache_dir=tmp_path / "cache")) as reg:
+
+        @op("mesh.fakeshift", version="1.0.0", returns={"x_mm": Metric("mm", "the way")}, produces="mesh")
+        def shift(ctx: Ctx, model: MeshIn, x_mm: Length) -> Result:
+            """Move a part.
+
+            Args:
+                model: the part.
+                x_mm: how far.
+            """
+            return Result(data={"x_mm": x_mm}, models={"out": ctx.load(model, "mesh").translate((x_mm, 0, 0))})
+
+        reg.register(load_composite(path))
+        env = envelope("x.pipetest.pair", part="plate@v1")
+    (warning,) = env["warn"]
+    assert warning["code"] == "W_VERSION_RACE" and "(version moved)" in env["summary"]
+    assert "plate alone now means " in warning["msg"] and "near (plate@v" in warning["msg"]
 
 
 def test_var_typo(ws: Any) -> None:

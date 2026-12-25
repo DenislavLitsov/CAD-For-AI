@@ -24,6 +24,16 @@ design.search(pipeline, var, range, goal=boundary|min|max, constraint=None, obje
 - `"$plate"` is a step's `models.out`; `"$mass.data.mass_g"`, `"$load[1].data.safety_factor"`, `"$vars.t_mm"`,
   `"$item.f_n"`, `"$baseline.mass.data.mass_g"`; `"=vars.h_mm ** 4 / 12"` is an expression
   ([units](#units-in-formulas-and-limits)).
+- Refer to a result by its step (`$body`). In the workspace a step is called as any call is: a step that changes a
+  model saves the next version of it (`plate@v2`), one that makes a new model is called after the step. `save: body`
+  gives it a name of its own. The table `steps` shows under `model` what each step has saved. `body` without the `$` is a
+  model of the workspace. When that is one from before the run, although a step has this id, `W_VERSION_RACE` says so.
+- Steps that change the same step make variants: `left` and `right`, both with `a: $plate`, are two plates with one cut
+  each. `plate` alone means the one that was saved last, which can be either. `W_VERSION_RACE` says which one it is and
+  which are missing in it. For one part with both cuts let the second step start from the first (`a: $left`). For
+  variants give each its own name with `save:`. Nothing is said when every variant can be found under another name: two
+  copies of `$pin` that are moved and cut from the plate are where they belong. A drawing, a zone for the slicer or an
+  overlap that is made of a variant does not hold it.
 - Validation runs first: every problem is a `candidates` row of one `E_PIPELINE_INVALID`. Unknown vars (`--set`,
   grid keys) and metric names are errors.
 - An op error skips its dependents, a failed assertion does not. `matrix: {r_mm: [1, 2]}` runs every step per
@@ -185,6 +195,7 @@ A dimension without `nominal_mm` stores the value measured now. An `assert` on a
 refused. The verdict is `incomplete` when evidence is missing (no `run_fe`, no `gcode`, no assembly, an op not
 installed: its row names it) or there are no intents. A row with status `error` could not be judged: it holds an error
 code instead of a value, and the summary gives the reason. The check leaves the model and its versions as they are.
+A requirement between two parts belongs to an assembly: `asm.create`, then targets such as `lid/lid.bottom`.
 
 ### Distinguish a measurement from a passing requirement
 

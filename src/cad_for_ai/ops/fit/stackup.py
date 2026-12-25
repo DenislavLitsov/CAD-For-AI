@@ -87,10 +87,11 @@ def stackup(
         raise CadError("E_PARAM_RANGE", "invalid sample count", "use 1000 to 2000000", param="samples")
     if seed < 0:
         raise CadError("E_PARAM_RANGE", "negative seed", "use seed=0 or higher", param="seed")
-    rows = measured_chain(ctx, model, intents) if model is not None else chain
+    rows, note = measured_chain(ctx, model, intents) if model is not None else (chain, None)
     data = evaluate(ctx, parse_chain(ctx, rows), method, samples, seed, sigma)
     return Result(
         data=data,
         summary=f"{method} stack {data['nominal_mm']:.7g} mm, {data['min_mm']:.7g} to {data['max_mm']:.7g} mm",
         method="sampled" if method == "mc" else "analytic",
+        note=note,
     )
